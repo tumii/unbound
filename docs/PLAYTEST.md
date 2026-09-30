@@ -784,3 +784,14 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 920. **Shotgun and thumper at rest.** Hold melee with shotgun or thumper in the side-arm slot, third person, all suits. Correct: the side arm rests on the forearm without cutting into the body. Tell me whether the 130 mm thumper next to a 156 mm pistol looks odd (coder's open question).
 921. **Ball launcher as the arm weapon**, chase camera, light and medium. Correct: the stowed cone does not hide the suit's silhouette. Wrong (critic expects this): a traffic cone behind the head.
 922. **Fire each side arm.** Correct: rounds leave from the muzzle as before.
+
+## FS. Laser ballistic aim (PLAN-laser-ballistic-aim merged 2026-09-30 `d9f38ea`; flight model, low-arc solve, out-of-reach pick, which weapons apply, agent entry point, world landings within 1.5 m / 5 % and an authored-replay round trip tested)
+
+923. **Mortar onto the beam.** Local play, first or third person, heavy, mortar in the large slot. Aim the beam at open ground 50 m away, fire. Correct: the shell lands on the beam's end (within a couple of metres). Wrong: it lands far short as before. Over-corrected: it overshoots or takes the high arc.
+924. **Out of reach.** Aim at ground 200 m+ away: the shell flies its longest low arc toward the mark.
+925. **Manual lob.** Aim into the sky above a hill: the shell leaves along the crosshair as before.
+926. **Moving shooter.** Ski at speed toward and away from the mark and fire: still lands near it along the bearing (sideways drift is not compensated).
+927. **Other large weapons.** Grenade launcher L and impaler L as in 923; chaingun L feels unchanged at short range. A grenade launcher L mark near 200 m may burst in the air short of it (fuse not modelled).
+928. **Side view.** Switch to the side view: shots go to the cursor as before.
+929. **Drawn barrel.** Fire at a near mark and watch the shoulder weapon: the barrel points along the crosshair while the round leaves steeper; report how much it bothers (the drawn elevation is a follow-up).
+930. **Networked.** `--host` plus one joiner as the heavy: the joiner's shells land on its marks, no rubber-banded rounds. Also watch the frame time with several bot heavies lobbing at far marks.

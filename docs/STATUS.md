@@ -730,6 +730,15 @@ aims at the flag's centre of mass (`plantedFlagBlastVelocityDelta`, `k_flag_com_
 magnitude as the flying push; a chaingun never contributes. Kernel hash unchanged (its scenario never
 unearths a flag).
 
+**Laser ballistic aim** (PLAN-laser-ballistic-aim merged 2026-09-30 `d9f38ea`; High pair; PLAYTEST §FS): when a heavy fires a
+gravity weapon from its large carrier (chaingun L, impaler L and ex-tip, grenade launcher L, mortar; a medium weapon on the
+large carrier too) in free heading and the wrist laser's eye ray ends on a solid or an agent, `stepWorld` launches the deciding
+`k_fire` toward `ballisticAimTarget`: the low arc onto the mark (solid marks lifted by the round's radius, agents at the beam's
+entry point), or the candidate that comes nearest when out of reach. Laser on the sky, clamped sessions, the disc/shuriken
+launchers, other carriers and (admitted) light/medium loadouts are unchanged. The solver steps the round's own gravity and drag
+(`ballisticFlight`) but ignores fuse and lifetime; the drawn weapon is not tilted. `k_marker_laser_range_mm` moved to
+`physics/laser_ray.hpp`; `LaserRayHit::solid`. The kernel hash is unchanged; the solve runs once per fire, authored fires replay it.
+
 **Running-target prediction** (PLAN-ground-target-prediction merged 2026-09-30 `5e7433c`): `inferHeldControls(agent, constraint)` gives a grounded, non-skiing agent moving at >= 1 m/s the one or two move keys nearest its horizontal velocity (free heading: 8 sectors around the view yaw; clamped: right/left by the slice direction), so a lasered or marked runner shows a tube along its path; standing, slow and skiing targets still show none, airborne ones the old arc.
 
 **Kill-cam** (R7 PLAN-kill-cam merged 2026-09-30 `c394be9`; High pair; run log D10, O1): killed by another
