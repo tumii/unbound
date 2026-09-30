@@ -4,11 +4,16 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <utility>
 #include <vector>
 
+#include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/replay/playback_clock.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/match_event.hpp"
 
@@ -166,6 +171,228 @@ TEST(ApplyViewMessageTest, GarbageAndTruncatedDatagramsChangeNothingAndDoNotThro
     chat.resize(chat.size() - 2);
     EXPECT_NO_THROW(f.apply(chat));
     expectUntouched(f);
+}
+
+// --- nextSpoolState (PLAN-live-spooling "Live and spooled") -------------------------------------
+
+constexpr std::int64_t k_s = 1'000'000'000;
+constexpr std::int64_t k_start = 1 * k_s;
+constexpr std::int64_t k_head = 61 * k_s;
+
+NanosecondI64 at(std::int64_t v) { return NanosecondI64{v * ns}; }
+
+std::optional<PlaybackCommand> cmd(PlaybackCommandKind kind, std::int64_t ns_arg = 0) {
+    return PlaybackCommand{/*request_id=*/1, kind, ns_arg};
+}
+
+// One iteration at a fixed start, watching.
+SpoolState step(SpoolState state, std::optional<PlaybackCommand> const& command,
+                std::int64_t head = k_head, std::int64_t wall = 0, bool watching = true) {
+    return nextSpoolState(std::move(state), command, watching, at(k_start), at(head), at(wall));
+}
+
+// Spooled at `position` (behind the head), playing at 100 %.
+SpoolState spooledAt(std::int64_t position) {
+    SpoolState s = step({}, cmd(PlaybackCommandKind::k_jump_to, position));
+    EXPECT_TRUE(s.clock.has_value());
+    return s;
+}
+
+void setPercent(replay::PlaybackClock* clock, int percent) {
+    while (clock->percent() < percent) clock->faster();
+    while (clock->percent() > percent) clock->slower();
+}
+
+TEST(NextSpoolStateTest, LiveWithoutACommandStaysLive) {
+    EXPECT_FALSE(step({}, std::nullopt, k_head, k_s).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, NotWatchingIsLiveAndIgnoresCommands) {
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_toggle_pause), k_head, 0, /*watching=*/false)
+                     .clock.has_value());
+    SpoolState const spooled = spooledAt(30 * k_s);
+    EXPECT_FALSE(step(spooled, std::nullopt, k_head, 0, /*watching=*/false).clock.has_value());
+    EXPECT_FALSE(step(spooled, cmd(PlaybackCommandKind::k_jump_by, -k_s), k_head, 0,
+                      /*watching=*/false)
+                     .clock.has_value());
+}
+
+TEST(NextSpoolStateTest, PauseFromLiveSpoolsPausedAtTheHead) {
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_toggle_pause));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->position());
+    EXPECT_QUANTITY_EQ(at(k_start), s.clock->start());
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->end());
+    EXPECT_TRUE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), 100);
+    EXPECT_GE(s.clock->jumps(), 1u);
+}
+
+TEST(NextSpoolStateTest, SlowerFromLiveSpoolsPlayingOneStepBelowFullSpeed) {
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_slower));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->position());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), 100 - replay::k_speed_step_percent);
+}
+
+TEST(NextSpoolStateTest, FasterAndResetFromLiveAreIgnored) {
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_faster)).clock.has_value());
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_reset)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, AJumpBackFromLiveSpoolsThereClampedToTheStart) {
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_jump_by, -10 * k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head - (10 * k_s)), s.clock->position());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), 100);
+    EXPECT_GE(s.clock->jumps(), 1u);
+
+    SpoolState const far = step({}, cmd(PlaybackCommandKind::k_jump_by, -1000 * k_s));
+    ASSERT_TRUE(far.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_start), far.clock->position());
+}
+
+TEST(NextSpoolStateTest, AForwardOrZeroJumpFromLiveIsIgnored) {
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_jump_by, 0)).clock.has_value());
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_jump_by, k_s)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, AJumpToBeforeTheHeadFromLiveSpoolsThereClampedToTheStart) {
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_jump_to, 20 * k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(20 * k_s), s.clock->position());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), 100);
+
+    SpoolState const early = step({}, cmd(PlaybackCommandKind::k_jump_to, 0));
+    ASSERT_TRUE(early.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_start), early.clock->position());
+}
+
+TEST(NextSpoolStateTest, AJumpToTheHeadOrLaterFromLiveIsIgnored) {
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_jump_to, k_head)).clock.has_value());
+    EXPECT_FALSE(step({}, cmd(PlaybackCommandKind::k_jump_to, k_head + k_s)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, SpooledTheEndFollowsAGrowingHead) {
+    SpoolState s = spooledAt(30 * k_s);
+    s.clock->togglePause();
+    s = step(s, std::nullopt, k_head + (5 * k_s), k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head + (5 * k_s)), s.clock->end());
+    EXPECT_QUANTITY_EQ(at(30 * k_s), s.clock->position()) << "paused: the position holds";
+}
+
+TEST(NextSpoolStateTest, AHeadBelowTheClocksEndReturnsToLive) {
+    SpoolState const s = spooledAt(30 * k_s);
+    EXPECT_FALSE(step(s, std::nullopt, k_head - k_s).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, SpooledPlayingAdvancesByTheWallTime) {
+    SpoolState const s = step(spooledAt(30 * k_s), std::nullopt, k_head + k_s, 2 * k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(32 * k_s), s.clock->position());
+}
+
+TEST(NextSpoolStateTest, BelowFullSpeedTheBufferFallsBehindTheGrowingHead) {
+    SpoolState s = step({}, cmd(PlaybackCommandKind::k_slower));
+    std::int64_t head = k_head;
+    for (int i = 0; i < 10; ++i) {
+        head += k_s;
+        s = step(s, std::nullopt, head, k_s);
+        ASSERT_TRUE(s.clock.has_value()) << i;
+    }
+    EXPECT_LT(s.clock->position(), at(head));
+    EXPECT_GT(s.clock->position(), at(k_head));
+}
+
+TEST(NextSpoolStateTest, ForwardPlayReachingTheHeadReturnsToLive) {
+    SpoolState s = spooledAt(k_head - (2 * k_s));
+    setPercent(&*s.clock, 200);
+    // The head moves 1 s per iteration, the clock 2 s: 2 s behind, it catches up in two.
+    s = step(s, std::nullopt, k_head + k_s, k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    s = step(s, std::nullopt, k_head + (2 * k_s), k_s);
+    EXPECT_FALSE(s.clock.has_value());
+}
+
+TEST(NextSpoolStateTest, BackwardPlayReachingTheStartStaysSpooledAndPauses) {
+    SpoolState s = spooledAt(k_start + k_s);
+    setPercent(&*s.clock, -100);
+    s = step(s, std::nullopt, k_head, 5 * k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_start), s.clock->position());
+    EXPECT_TRUE(s.clock->paused());
+}
+
+TEST(NextSpoolStateTest, PlayingForwardAtTheHeadIsLiveBeforeTheCommand) {
+    // Spooled by `slower` at the head: with the head unmoved, the next iteration is at the head
+    // with a positive speed, so it is live and the command acts from live.
+    SpoolState const s = step({}, cmd(PlaybackCommandKind::k_slower));
+    EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_faster)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, UnpausingAtTheHeadWithAPositiveSpeedReturnsToLive) {
+    SpoolState const paused = step({}, cmd(PlaybackCommandKind::k_toggle_pause));
+    EXPECT_FALSE(step(paused, cmd(PlaybackCommandKind::k_toggle_pause)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, UnpausingBehindTheHeadPlaysSpooled) {
+    SpoolState s = spooledAt(30 * k_s);
+    s = step(s, cmd(PlaybackCommandKind::k_toggle_pause));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_TRUE(s.clock->paused());
+    s = step(s, cmd(PlaybackCommandKind::k_toggle_pause));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_QUANTITY_EQ(at(30 * k_s), s.clock->position());
+}
+
+TEST(NextSpoolStateTest, UnpausingAtTheStartInReverseMovesToTheHead) {
+    SpoolState s = spooledAt(k_start);
+    setPercent(&*s.clock, -100);
+    s.clock->togglePause();
+    s = step(s, cmd(PlaybackCommandKind::k_toggle_pause));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->position());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_LT(s.clock->percent(), 0);
+}
+
+TEST(NextSpoolStateTest, SpeedKeysWhileSpooledStaySpooled) {
+    SpoolState s = spooledAt(30 * k_s);
+    s = step(s, cmd(PlaybackCommandKind::k_slower));
+    s = step(s, cmd(PlaybackCommandKind::k_faster));
+    ASSERT_TRUE(s.clock.has_value()) << "spooled at 100 % is still spooled";
+    EXPECT_EQ(s.clock->percent(), 100);
+    s = step(s, cmd(PlaybackCommandKind::k_slower));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_EQ(s.clock->percent(), 100 - replay::k_speed_step_percent);
+    s = step(s, cmd(PlaybackCommandKind::k_reset));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_EQ(s.clock->percent(), 100);
+    EXPECT_FALSE(s.clock->paused());
+}
+
+TEST(NextSpoolStateTest, AJumpBySpooledMovesTheClockAndLandingOnTheHeadIsLive) {
+    SpoolState s = spooledAt(30 * k_s);
+    std::uint64_t const jumps = s.clock->jumps();
+    s = step(s, cmd(PlaybackCommandKind::k_jump_by, 5 * k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(35 * k_s), s.clock->position());
+    EXPECT_EQ(s.clock->jumps(), jumps + 1);
+    EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_by, 1000 * k_s)).clock.has_value());
+}
+
+TEST(NextSpoolStateTest, AJumpToSpooledMovesTheClockAndTheHeadOrLaterIsLive) {
+    SpoolState s = spooledAt(30 * k_s);
+    s = step(s, cmd(PlaybackCommandKind::k_jump_to, 10 * k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(10 * k_s), s.clock->position());
+    EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head)).clock.has_value());
+    EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head + k_s)).clock.has_value());
 }
 
 }  // namespace
