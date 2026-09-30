@@ -333,7 +333,9 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
 
 /// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (the CSV's
 ///   mortar entry uses the same "explodes on impact after min 2s" phrasing), just heavier, duller,
-///   and with a far huger blast: invented, clearly-flagged assumptions, tune later.
+///   and with a far huger blast: invented, clearly-flagged assumptions, tune later. The shell now
+///   arms at 0.5 s and bounces for 1 s (weapon::Fuse, developer 2026-10-01), departing from that
+///   CSV row, which the developer is to update.
 class MortarShell : public ProjectileEntity<MortarShell> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
@@ -352,7 +354,8 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr KilogramF64 k_mass =
         10.0 * kg;  // a real artillery shell, heavier than a grenade
     static constexpr MilliMeterF64 k_radius_mm = 150.0 * mm;
-    static constexpr double k_restitution = 0.15;  // 0.75x the earlier 0.2 (developer 2026-10-01)
+    /// 0.75x the earlier 0.2 (developer 2026-10-01)
+    static constexpr double k_restitution = 0.15;
     static constexpr PerMilliMeterF64 k_air_drag_coeff =
         4.5e-6 / mm;  // "non-aerodynamic", heavier than grenade -- developer's hand-tuning pass
     // "HUGE" splash/knockback per the user's spec -- clearly bigger than both DiscProjectile's and
@@ -627,10 +630,15 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   and which, on landing (damageLands), also raises the target's `overcharge_remaining_ns` to
 ///   `k_overcharge_ns` (never lowers it), even when the computed hitpoints round to 0. Agents are
 ///   mutated in place: armor/shield damage (via applyDamage) on every body, but velocity knockback
-///   only for a `k_ball` body (the one bouncing body, via `resolveBodyCollision` -- see
+///   only for a `k_ball` body and for an unarmed round (`!contactRule(p, now).armed`, see the
+///   unarmed paragraph below): both bounce off via `resolveBodyCollision` and keep flying (see
 ///   ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing)
 ///   -- every other round despawns on contact (or, for a sticky weapon, see below) and imparts
-///   none, however light its own mass; a `k_ball` body is also exempt from the owner grace above. A
+///   none, however light its own mass; a `k_ball` body is also exempt from the owner grace above.
+///   An unarmed round is NOT exempt: it passes through its owner for `k_owner_collision_grace`
+///   only, so a shell that comes back to its shooter after that grace but before its
+///   `weapon::Fuse::arm_delay` (0.1 s to 0.5 s for the mortar) hits the shooter, dealing its
+///   kinetic direct-hit damage (self-damage always lands) and bouncing off without a blast. A
 ///   landing hit's `flag_drop` (see `FlagDropKind`'s own doc) is `k_conc`/`k_in_place` when the
 ///   round's weapon is an arm throwable (`weapon::isArmThrowable(p.weapon)`) whose payload is
 ///   `k_impulse`/`k_shock` respectively, the target is not the round's own owner (no self-drop),
