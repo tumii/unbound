@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D19, O2
+Next: D22, O2
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -24,6 +24,9 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D16. drop-map fix round 2: circle clamps settle to a whole-mm point strictly inside (`clampToBoundsWholeMm`), so a slice through the ego always crosses the play area.
 - D17. drop-map: contract-only rounds made `selectSpawn`'s circle rule and the unbounded structure push-out overshoot say what the code does.
 - D18. drop-map: merged after round 2's tester pass without a third reviewer_high pass (small, fully tested change).
+- D19. drop rescale: the orchestrator judged the rescale pictures itself instead of an art critic (parameter change to an already-critiqued map).
+- D20. loadout-deployable-category: the orchestrator checked the loadout-menu pictures itself (one new menu row, no new art).
+- D21. laser-beam-glow: rule for the fist-clip fix — the wrist beam must never enter the hand sphere for any suit, carrier and pitch -45..45 while the laser is shown; the coder moved the box on top of the fist to meet it.
 
 ## Open points for the developer (O)
 
@@ -148,6 +151,20 @@ The developer's five findings fixed directly (no plan): heavy utility-arm offset
 
 ### PLAN-drop-map (attended)
 Round play areas, frustum and sphere structures and the drop map. Two fix rounds (unused-deps line, clamped-slice overshoot, inward whole-mm settle) and two contract-only rounds (D14-D17); art critic mergeable (palette notes); merged without a final reviewer pass (D18). Merged `64cc07e`, 278/278 + smoke, unused_deps clean (523), kernel hash unchanged. STATUS/ISSUES/PLAYTEST §FL/MAP touched; plan deleted; worktree removed.
+
+### Small fix plans 2026-09-30 (attended)
+PLAN-flag-unearth-cost merged `846b59e`, PLAN-ground-target-prediction `5e7433c`, PLAN-loadout-deployable-category `68e722d` (D20), drop rescale (developer request, no plan) `2252be2` (D19); each written back in its own docs commit.
+
+### PLAN-marker-compact (attended)
+The marker is a 30×30×20 cm box with a 5 cm emitter ball, no barrel; the beam and the sim ray start at the ball. No fix round; reviewer mergeable (nits), art critic mergeable after a second batch, with one should-fix (the ball's team colour is unreadable past ~5 m, filed). MERGED `ab0e66b`, 278/278 + smoke, unused_deps clean (523), kernel hash re-pinned `0xb0540d2aef9c76f1`.
+- STATUS: touched: "Grapple aim help and the marker turret" (compact-marker bullet), Kill-cam hash line superseded.
+- ISSUES: touched: new "Marker-compact leftovers"; Arm-aim-aids (d) squat-mast item closed.
+- PLAYTEST: touched: §FP steps 912-914.
+- KEYS: unchanged: no bindings.
+- MAP: unchanged: no header added, moved or deleted (`deployableShieldShellBox` lives in the existing `render/entity_effects.hpp`).
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
 
 ## Points of attention
 
