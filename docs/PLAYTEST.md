@@ -802,3 +802,7 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 932. **Crosshair at launch height.** Same, first person. Correct: the crosshair ladder sits above screen centre by the barrel's elevation (far mark: well above; near mark: slightly), and drops back to centre when the laser hits nothing. Wrong: it stays centred or jumps. Say whether it reads as "where the gun points" and whether you want a mark at the laser's landing point.
 933. **Dumb fire.** Tap V with the mortar out. Correct: beam gone for you and other players, left arm down, barrel level, crosshair centred, panel row "Mortar (dumb fire)", shots leave along the crosshair; tap V again: laser back. Switch weapons and back: still latched; die and respawn: laser on again. Wrong: other players still see your beam, or the shell still lobs onto the old mark.
 934. **Many heavies.** Several bot heavies lasering far marks while moving: frame time stays smooth (the client solves each moving heavy every tick).
+
+## FU. Animation split (PLAN-animation-split merged 2026-09-30 `693a301`; a package rename and two function moves, 280 tests green; not photographed, nothing drawn changes)
+
+935. **Nothing differs.** `./play`, local game, medium suit, default loadout, third person (Z). Switch through all weapon slots, fire each, throw a grenade, fire a disc launcher. Correct: weapons hand over, arms pose and the disc flies flat exactly as before. Wrong: any weapon, arm or disc drawn differently, or a disc drawn as a sphere.
