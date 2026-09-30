@@ -2579,9 +2579,11 @@ TEST(UnearthPlantedFlagsTest, LaunchSpeedIsTheScaledExcessAndGrowsWithThePush) {
             Vec3<Speed> const got{world.flags[0].velocity};
             Speed const m = magnitude(push);
             Speed const excess = m - k_flag_unearth_min_delta_mm_s;
+            // Each component rounded to mm/s: |error| <= sqrt(3) / 2 mm/s.
             EXPECT_QUANTITY_NEAR(excess * k_flag_unearth_excess_scale, magnitude(got),
-                                 2.0 * (mm / s));
+                                 1.0 * (mm / s));
             EXPECT_LT(magnitude(got), excess);
+            EXPECT_LT(magnitude(got), m * k_flag_unearth_excess_scale);
             EXPECT_GT(magnitude(got), previous) << "stronger push, faster launch";
             previous = magnitude(got);
             ++unearthed;
@@ -2643,6 +2645,70 @@ TEST(UnearthPlantedFlagsTest, TwoBlastsOfAWeaponTooWeakAloneUnearthTogether) {
         ++checked;
     }
     EXPECT_GT(checked, 0) << "setup: some weak weapon must clear the threshold doubled";
+}
+
+// Blasts straight below the bottom cap push along +z from a whole-mm distance. For every blast
+// weapon whose peak push exceeds T and whose distance giving a push of exactly T is whole mm, the
+// blast there does not unearth (strict m > T). When the floating-point push is not exactly T, the
+// documented side of the threshold is asserted instead.
+TEST(UnearthPlantedFlagsTest, APushOfExactlyTheThresholdDoesNotUnearth) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    int exact = 0;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        weapon::Explosion const* ex = extension<weapon::Explosion>(w.type);
+        if (ex == nullptr || ex->radius <= 0.0 * mm) continue;
+        double const push = ex->push.numerical_value_in(mp_units::percent) / 100.0;
+        Speed const peak = ex->peak_impulse * push * k_flag_impulse_scale /
+                           weapon::describe(weapon::ProjectileType::k_flag).mass;
+        if (peak <= k_flag_unearth_min_delta_mm_s) continue;
+        Length const d =
+            ex->radius *
+            (1.0 - (k_flag_unearth_min_delta_mm_s / peak).numerical_value_in(mp_units::one));
+        double const d_mm = d.numerical_value_in(mm);
+        if (std::abs(d_mm - std::round(d_mm)) > 1e-9) continue;
+        Vec3<Length> const at{Length{base.x}, Length{base.y},
+                              Length{base.z} - k_flag_pole_radius_mm - d};
+        ExplosionEvent blast = blastAt(pointFromLength(at), 5);
+        blast.weapon = w.type;
+        Vec3<Speed> const got_push = documentedPush(base, blast);
+        WorldState world = plantedFlagWorld(base, 0);
+        unearthPlantedFlags(&world, {blast});
+        if (magnitude(got_push) == k_flag_unearth_min_delta_mm_s) {
+            ++exact;
+            EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped) << static_cast<int>(w.type);
+            EXPECT_TRUE(world.projectiles.empty());
+        } else {
+            EXPECT_EQ(world.flags[0].phase,
+                      unearths(got_push) ? FlagPhase::k_flying : FlagPhase::k_dropped)
+                << static_cast<int>(w.type);
+        }
+    }
+    EXPECT_GT(exact, 0) << "setup: some weapon must reach exactly T at a whole-mm distance";
+}
+
+TEST(UnearthPlantedFlagsTest, NoExplosionsIsANoOp) {
+    WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 3);
+    FlagState const before = world.flags[0];
+    unearthPlantedFlags(&world, {});
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_EQ(world.flags[0].launches, before.launches);
+    EXPECT_EQ(world.flags[0].return_remaining_ns, before.return_remaining_ns);
+    EXPECT_TRUE(world.projectiles.empty());
+}
+
+TEST(UnearthPlantedFlagsTest, FlyingAndCarriedFlagsAreUntouched) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    for (FlagPhase const phase : {FlagPhase::k_flying, FlagPhase::k_carried}) {
+        WorldState world = plantedFlagWorld(base, 3);
+        world.flags[0].phase = phase;
+        if (phase == FlagPhase::k_carried) world.flags[0].holder = 7;
+        FlagState const before = world.flags[0];
+        unearthPlantedFlags(&world, {blastAt(base, 11), blastAt(base, 12)});
+        EXPECT_EQ(world.flags[0].phase, phase);
+        EXPECT_EQ(world.flags[0].launches, before.launches);
+        EXPECT_EQ(world.flags[0].holder, before.holder);
+        EXPECT_TRUE(world.projectiles.empty()) << static_cast<int>(phase);
+    }
 }
 
 // Through stepWorld: a disc rising into the underside of a planted flag's patch explodes there and
