@@ -34,9 +34,11 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/score_clock.hpp"
 #include "src/unbound/render/shield_regen.hpp"
+#include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/render/weapon_pips.hpp"
+#include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -44,6 +46,8 @@
 #include "unbound/game/arm.hpp"
 
 namespace unbound {
+
+static_assert(render::k_hud_max_team == k_max_teams);
 
 namespace {
 
@@ -1699,6 +1703,234 @@ void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
     }
 }
 
+/// \brief `color` with its alpha multiplied by `alpha_scale`.
+ImU32 scaleAlpha(ImU32 color, float alpha_scale) {
+    auto const a = static_cast<float>((color >> IM_COL32_A_SHIFT) & 0xFFu);
+    auto const scaled = static_cast<ImU32>(std::clamp(a * alpha_scale, 0.0f, 255.0f) + 0.5f);
+    return (color & ~IM_COL32_A_MASK) | (scaled << IM_COL32_A_SHIFT);
+}
+
+/// \brief The hue of `team` (`k_no_team_hue` for team 0 or an unknown team) at `alpha`.
+ImU32 teamHueU32(std::uint8_t team, float alpha) {
+    TeamHue const hue = teamHue(team).value_or(k_no_team_hue);
+    return colorU32FromSDL(SDL_FColor{hue.r, hue.g, hue.b, 1.0f}, alpha);
+}
+
+/// \brief Draws a spectator-HUD element's backdrop: `bg` fill, then the `border` outline in
+///   `border_color` when `border_px > 0`.
+void drawSpectatorBackdrop(ImDrawList* draw_list, render::HudRect const& rect,
+                           render::HudElement const& e, ImU32 border_color) {
+    ImVec2 const box_min(rect.x, rect.y);
+    ImVec2 const box_max(rect.x + rect.w, rect.y + rect.h);
+    if (e.bg.a != 0) draw_list->AddRectFilled(box_min, box_max, colorU32(e.bg));
+    if (e.border_px > 0.0f) {
+        draw_list->AddRect(box_min, box_max, border_color, 0.0f, 0, e.border_px);
+    }
+}
+
+/// \brief Draws the suit glyph of `render::overviewSuitGlyph` (dot, one bar, two bars) centred in
+///   `rect`, in `color`, without the overview's disc and ring.
+void drawRowSuitGlyph(ImDrawList* draw_list, render::HudRect const& rect, suit::SuitType suit,
+                      ImU32 color) {
+    ImVec2 const center(rect.x + rect.w * 0.5f, rect.y + rect.h * 0.5f);
+    render::OverviewSuitGlyph const glyph =
+        render::overviewSuitGlyph(suit, std::max(1.0f, rect.h * 0.3f), 1.0f);
+    if (glyph.has_dot) draw_list->AddCircleFilled(center, glyph.dot_radius_px, color);
+    for (int i = 0; i < glyph.segment_count; ++i) {
+        render::OverviewGlyphSegment const& segment = glyph.segments[i];
+        draw_list->AddLine(ImVec2(center.x + segment.from.x, center.y + segment.from.y),
+                           ImVec2(center.x + segment.to.x, center.y + segment.to.y), color,
+                           segment.thickness_px);
+    }
+}
+
+/// \brief Draws one thin vital bar: dark track, `fraction` filled from the left in `color`, both
+///   at `alpha_scale` of their alpha.
+void drawRowBar(ImDrawList* draw_list, render::HudRect const& rect, float fraction, ImU32 color,
+                float alpha_scale) {
+    ImVec2 const origin(rect.x, rect.y);
+    ImVec2 const end(rect.x + rect.w, rect.y + rect.h);
+    draw_list->AddRectFilled(origin, end, scaleAlpha(IM_COL32(40, 40, 40, 200), alpha_scale));
+    float const filled = rect.w * std::clamp(fraction, 0.0f, 1.0f);
+    if (filled > 0.0f) {
+        draw_list->AddRectFilled(origin, ImVec2(rect.x + filled, end.y),
+                                 scaleAlpha(color, alpha_scale));
+    }
+}
+
+/// \brief Draws one resolved spectator row into its `RowLayout`; a dead row at half alpha, the
+///   followed row outlined 1 px white.
+void drawSpectatorRow(ImDrawList* draw_list, render::RowLayout const& layout,
+                      render::SpectatorRow const& row, float font_px, render::SpeedUnit unit) {
+    float const alpha_scale = row.status == render::SpectatorStatus::k_dead ? 0.5f : 1.0f;
+    ImU32 const white = scaleAlpha(IM_COL32(255, 255, 255, 255), alpha_scale);
+    drawRowSuitGlyph(draw_list, layout.suit, row.suit, teamHueU32(row.team, alpha_scale));
+    float const text_y = layout.row.y + (layout.row.h - font_px) * 0.5f;
+    if (layout.name.w > 0.0f) {
+        draw_list->PushClipRect(
+            ImVec2(layout.name.x, layout.name.y),
+            ImVec2(layout.name.x + layout.name.w, layout.name.y + layout.name.h), true);
+        addTextAt(draw_list, ImVec2(layout.name.x, text_y), white, row.name.c_str(), font_px);
+        draw_list->PopClipRect();
+    }
+    drawRowBar(draw_list, layout.health, row.health, naturalBarColor(render::HudBarStat::k_health),
+               alpha_scale);
+    drawRowBar(draw_list, layout.shield, row.shield, naturalBarColor(render::HudBarStat::k_shield),
+               alpha_scale);
+    drawRowBar(draw_list, layout.energy, row.energy, naturalBarColor(render::HudBarStat::k_energy),
+               alpha_scale);
+    drawMonospaced(draw_list, ImVec2(layout.weapon.x, text_y), font_px, row.weapon_badge,
+                   render::k_weapon_badge_cells, white);
+    std::string const speed_text = row.status == render::SpectatorStatus::k_dead
+                                       ? std::string()
+                                       : render::spectatorSpeedText(row.speed_mm_s, unit);
+    drawMonospaced(draw_list, ImVec2(layout.speed.x, text_y), font_px, speed_text,
+                   render::k_speed_cells, white);
+    ImVec2 const status_center(layout.status.x + layout.status.w * 0.5f,
+                               layout.status.y + layout.status.h * 0.5f);
+    if (row.status == render::SpectatorStatus::k_dead) {
+        drawSkullSymbol(draw_list, status_center, layout.status.h * 0.7f, white);
+    } else if (row.status == render::SpectatorStatus::k_flag) {
+        float const flag_h = layout.status.h * 0.6f;
+        ImVec2 const base(status_center.x - flag_h * 0.375f, status_center.y + flag_h * 0.5f);
+        drawOverviewFlagSymbol(draw_list, base, flag_h, 1.0f, row.flag_team, true);
+    }
+    if (row.followed) {
+        draw_list->AddRect(ImVec2(layout.row.x, layout.row.y),
+                           ImVec2(layout.row.x + layout.row.w, layout.row.y + layout.row.h),
+                           IM_COL32(255, 255, 255, 255), 0.0f, 0, 1.0f);
+    }
+}
+
+/// \brief Draws a `player_list` element: backdrop (the border in the list's own team hue when
+///   `team_border`), the title "TEAM <n>" / "PLAYERS", then one row per matching entry of
+///   `hud_state.spectator_rows` that fits (render/spectator_hud_geometry.hpp's playerListRows).
+void drawPlayerListElement(HudState const& hud_state, render::HudRect const& rect,
+                           render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    ImU32 const border_color = e.team_border
+                                   ? teamHueU32(e.team, static_cast<float>(e.color.a) / 255.0f)
+                                   : colorU32(e.color);
+    drawSpectatorBackdrop(draw_list, rect, e, border_color);
+    float const row_h = e.font_px * render::k_player_row_height_em;
+    std::string const title = e.team == 0 ? "PLAYERS" : "TEAM " + std::to_string(e.team);
+    ImU32 const title_color = e.team == 0 ? IM_COL32(255, 255, 255, 255) : teamHueU32(e.team, 1.0f);
+    addTextWithHalo(draw_list, ImVec2(rect.x + row_h * 0.2f, rect.y + (row_h - e.font_px) * 0.5f),
+                    title_color, title.c_str(), e.font_px);
+    std::size_t const listed = render::rowsForTeam(*hud_state.spectator_rows, e.team).size();
+    std::vector<render::SpectatorRow> const rows = render::shownListRows(
+        *hud_state.spectator_rows, e.team, render::playerListCapacity(rect, e.font_px));
+    std::vector<render::RowLayout> const layouts =
+        render::playerListRows(rect, e.font_px, rows.size());
+    if (listed > rows.size()) {
+        std::string const more = "+" + std::to_string(listed - rows.size());
+        ImVec2 const more_size = calcTextSizeAt(more.c_str(), e.font_px);
+        addTextWithHalo(draw_list,
+                        ImVec2(rect.x + rect.w - row_h * 0.2f - more_size.x,
+                               rect.y + (row_h - e.font_px) * 0.5f),
+                        IM_COL32(255, 255, 255, 255), more.c_str(), e.font_px);
+    }
+    for (std::size_t i = 0; i < layouts.size(); ++i) {
+        drawSpectatorRow(draw_list, layouts[i], rows[i], e.font_px, hud_state.speed_unit);
+    }
+}
+
+/// \brief Draws a `timeline` element: track and played fill in the rect's middle third, a handle
+///   at the playback position, the position clock left of the rect and the duration right of it.
+void drawTimelineElement(PlaybackView const& playback, render::HudRect const& rect,
+                         render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.color));
+    double const span = static_cast<double>(playback.end_ns - playback.start_ns);
+    double const fraction =
+        span > 0.0 ? static_cast<double>(playback.position_ns - playback.start_ns) / span : 0.0;
+    render::TimelineLayout const layout = render::timelineLayout(rect, fraction);
+    ImVec2 const bar_min(layout.bar.x, layout.bar.y);
+    ImVec2 const bar_max(layout.bar.x + layout.bar.w, layout.bar.y + layout.bar.h);
+    draw_list->AddRectFilled(bar_min, bar_max, IM_COL32(40, 40, 40, 200));
+    draw_list->AddRectFilled(bar_min, ImVec2(layout.handle_x, bar_max.y),
+                             IM_COL32(200, 200, 200, 230));
+    draw_list->AddRect(bar_min, bar_max, IM_COL32(200, 200, 200, 255));
+    float const handle_half_w = std::max(3.0f, rect.h * 0.15f);
+    draw_list->AddRectFilled(ImVec2(layout.handle_x - handle_half_w, rect.y),
+                             ImVec2(layout.handle_x + handle_half_w, rect.y + rect.h),
+                             IM_COL32(255, 255, 255, 255), 2.0f);
+    std::string const position_text =
+        render::playbackClockText(playback.position_ns - playback.start_ns);
+    std::string const duration_text =
+        render::playbackClockText(playback.end_ns - playback.start_ns);
+    ImVec2 const position_size = calcTextSizeAt(position_text.c_str(), e.font_px);
+    float const text_y = rect.y + (rect.h - e.font_px) * 0.5f;
+    float const text_gap = 8.0f;
+    addTextWithHalo(draw_list, ImVec2(rect.x - text_gap - position_size.x, text_y),
+                    IM_COL32(255, 255, 255, 255), position_text.c_str(), e.font_px);
+    addTextWithHalo(draw_list, ImVec2(rect.x + rect.w + text_gap, text_y),
+                    IM_COL32(255, 255, 255, 255), duration_text.c_str(), e.font_px);
+}
+
+/// \brief Draws one square HUD button: a dark translucent plate with a light rim, slightly inset.
+void drawHudButton(ImDrawList* draw_list, render::HudRect const& button) {
+    float const inset = std::max(1.0f, button.w * 0.06f);
+    ImVec2 const button_min(button.x + inset, button.y + inset);
+    ImVec2 const button_max(button.x + button.w - inset, button.y + button.h - inset);
+    draw_list->AddRectFilled(button_min, button_max, IM_COL32(0, 0, 0, 160), 4.0f);
+    draw_list->AddRect(button_min, button_max, IM_COL32(200, 200, 200, 255), 4.0f);
+}
+
+/// \brief Draws `text` centred in `rect`, white with a halo.
+void drawCenteredInRect(ImDrawList* draw_list, render::HudRect const& rect, char const* text,
+                        float font_px) {
+    ImVec2 const size = calcTextSizeAt(text, font_px);
+    addTextWithHalo(draw_list,
+                    ImVec2(rect.x + (rect.w - size.x) * 0.5f, rect.y + (rect.h - size.y) * 0.5f),
+                    IM_COL32(255, 255, 255, 255), text, font_px);
+}
+
+/// \brief Draws a `transport` element: five buttons labelled "-30", "-5", a play triangle while
+///   paused (the action a click takes) or two pause bars while playing, "+5", "+30".
+void drawTransportElement(PlaybackView const& playback, render::HudRect const& rect,
+                          render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.color));
+    std::array<render::HudRect, 5> const buttons = render::transportButtons(rect);
+    std::array<char const*, 5> const labels = {"-30", "-5", "", "+5", "+30"};
+    float const label_px = std::min(e.font_px, buttons[0].h * 0.5f);
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+        drawHudButton(draw_list, buttons[i]);
+        if (i != 2) drawCenteredInRect(draw_list, buttons[i], labels[i], label_px);
+    }
+    render::HudRect const& middle = buttons[2];
+    ImVec2 const c(middle.x + middle.w * 0.5f, middle.y + middle.h * 0.5f);
+    float const r = middle.h * 0.25f;
+    ImU32 const white = IM_COL32(255, 255, 255, 255);
+    if (playback.paused) {
+        draw_list->AddTriangleFilled(ImVec2(c.x - r * 0.8f, c.y - r),
+                                     ImVec2(c.x - r * 0.8f, c.y + r), ImVec2(c.x + r, c.y), white);
+    } else {
+        float const bar_w = r * 0.55f;
+        draw_list->AddRectFilled(ImVec2(c.x - r * 0.8f, c.y - r),
+                                 ImVec2(c.x - r * 0.8f + bar_w, c.y + r), white);
+        draw_list->AddRectFilled(ImVec2(c.x + r * 0.8f - bar_w, c.y - r),
+                                 ImVec2(c.x + r * 0.8f, c.y + r), white);
+    }
+}
+
+/// \brief Draws a `speed_dial` element: a "-" button, the playback percent ("<n> %", a click
+///   resets it) and a "+" button.
+void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& rect,
+                          render::HudElement const& e) {
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.color));
+    std::array<render::HudRect, 3> const parts = render::speedDialParts(rect);
+    drawHudButton(draw_list, parts[0]);
+    drawHudButton(draw_list, parts[2]);
+    float const label_px = std::min(e.font_px, rect.h * 0.6f);
+    drawCenteredInRect(draw_list, parts[0], "-", label_px);
+    drawCenteredInRect(draw_list, parts[2], "+", label_px);
+    std::string const percent = std::to_string(playback.percent) + " %";
+    drawCenteredInRect(draw_list, parts[1], percent.c_str(), label_px);
+}
+
 /// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud /
 ///   ::world_hud / ::slice_view / ::bar_stat_visible, filled by each backend's drawFrame from its
 ///   FrameScene) allow `element` to draw at all this frame.
@@ -1706,13 +1938,13 @@ void drawEventLogElement(HudState const& hud_state, render::HudRect const& rect,
 ///   `world_hud && !slice_view` (wider than gameplay_hud -- a free-flying spectator has no body
 ///   yet watches the world -- but hidden while the frame is a clamped-slice view, where the
 ///   overview would show a top-down projection of a side-scrolling slice); bar additionally needs
-///   `bar_stat_visible[element.stat]`; `score` requires `gameplay_hud && hud_state.match !=
-///   nullptr && hud_state.match->show`; `compass` requires `world_hud && has_player_state &&
-///   compass_yaw_rad && flags != nullptr`; `announce` requires `gameplay_hud` and draws nothing
-///   with an empty `announcements` (drawAnnounceElement's own check); `eventlog` requires
-///   `gameplay_hud || world_hud` (a spectator watches the combat log too) and likewise draws
-///   nothing with an empty `event_log`; every other type (panel/weapons/debug_vectors) needs
-///   gameplay_hud; drawHudLayout skips chat before asking.
+///   `bar_stat_visible[element.stat]`; `score` requires `(gameplay_hud || (world_hud &&
+///   spectator_layout)) && hud_state.match != nullptr && hud_state.match->show`; `compass` requires
+///   `world_hud && has_player_state && compass_yaw_rad && flags != nullptr`; `announce` requires
+///   `gameplay_hud` and draws nothing with an empty `announcements` (drawAnnounceElement's own
+///   check); `eventlog` requires `gameplay_hud || world_hud` (a spectator watches the combat log
+///   too) and likewise draws nothing with an empty `event_log`; every other type
+///   (panel/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before asking.
 bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& element) {
     switch (element.type) {
         case render::HudElementType::k_fps:
@@ -1730,10 +1962,19 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
             return hud_state.gameplay_hud &&
                    hud_state.bar_stat_visible[static_cast<std::size_t>(element.stat)];
         case render::HudElementType::k_score:
-            return hud_state.gameplay_hud && hud_state.match != nullptr && hud_state.match->show;
+            return (hud_state.gameplay_hud ||
+                    (hud_state.world_hud && hud_state.spectator_layout)) &&
+                   hud_state.match != nullptr && hud_state.match->show;
         case render::HudElementType::k_compass:
             return hud_state.world_hud && hud_state.has_player_state &&
                    hud_state.compass_yaw_rad.has_value() && hud_state.flags != nullptr;
+        case render::HudElementType::k_player_list:
+            return hud_state.world_hud && hud_state.spectator_rows != nullptr;
+        case render::HudElementType::k_timeline:
+        case render::HudElementType::k_transport:
+        case render::HudElementType::k_speed_dial:
+            return hud_state.world_hud && hud_state.playback != nullptr &&
+                   hud_state.playback->active;
         case render::HudElementType::k_eventlog:
             // Wider than the rest of the gameplay HUD: a spectator (world_hud, no gameplay_hud)
             // still watches the combat log.
@@ -1792,6 +2033,37 @@ void drawOverviewAgentSymbol(ImDrawList* draw_list, ImVec2 center, float radius_
             draw_list->AddLine(center, ImVec2(center.x + heading_dx, center.y + heading_dy),
                                IM_COL32(255, 255, 255, 255), 1.5f * scale);
         }
+    }
+}
+
+void drawSkullSymbol(ImDrawList* draw_list, ImVec2 center, float size_px, ImU32 color) {
+    float const r = size_px * 0.5f;
+    ImVec2 const cranium(center.x, center.y - r * 0.15f);
+    float const cranium_r = r * 0.75f;
+    draw_list->AddCircleFilled(cranium, cranium_r, color);
+    ImU32 const hole = IM_COL32(0, 0, 0, 255);
+    float const eye_r = cranium_r * 0.28f;
+    draw_list->AddCircleFilled(ImVec2(cranium.x - cranium_r * 0.38f, cranium.y + cranium_r * 0.1f),
+                               eye_r, hole);
+    draw_list->AddCircleFilled(ImVec2(cranium.x + cranium_r * 0.38f, cranium.y + cranium_r * 0.1f),
+                               eye_r, hole);
+    float const jaw_half_w = cranium_r * 0.55f;
+    float const jaw_top = cranium.y + cranium_r * 0.7f;
+    draw_list->AddRectFilled(ImVec2(center.x - jaw_half_w, jaw_top),
+                             ImVec2(center.x + jaw_half_w, center.y + r), color);
+}
+
+void drawMonospaced(ImDrawList* draw_list, ImVec2 top_left, float font_px, std::string_view text,
+                    std::size_t cells, ImU32 color) {
+    float const cell_w = render::monospaceCellWidth(font_px);
+    std::vector<float> const xs = render::monospaceCellXs(top_left.x, cell_w, cells);
+    std::size_t const shown = std::min(cells, text.size());
+    for (std::size_t i = 0; i < shown; ++i) {
+        char const glyph[2] = {text[i], '\0'};
+        if (glyph[0] == ' ') continue;
+        float const glyph_w = calcTextSizeAt(glyph, font_px).x;
+        addTextAt(draw_list, ImVec2(xs[i] + (cell_w - glyph_w) * 0.5f, top_left.y), color, glyph,
+                  font_px);
     }
 }
 
@@ -1921,6 +2193,18 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 break;
             case render::HudElementType::k_eventlog:
                 drawEventLogElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_player_list:
+                drawPlayerListElement(hud_state, rect, element);
+                break;
+            case render::HudElementType::k_timeline:
+                drawTimelineElement(*hud_state.playback, rect, element);
+                break;
+            case render::HudElementType::k_transport:
+                drawTransportElement(*hud_state.playback, rect, element);
+                break;
+            case render::HudElementType::k_speed_dial:
+                drawSpeedDialElement(*hud_state.playback, rect, element);
                 break;
             case render::HudElementType::k_chat:
                 break;

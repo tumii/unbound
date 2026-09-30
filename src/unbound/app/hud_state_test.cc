@@ -8,6 +8,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/app/session_view.hpp"
@@ -651,6 +652,95 @@ TEST(HudStateInputFromTest, EveryShellOnlyFieldIsCopiedThroughUnchanged) {
     EXPECT_EQ(input.announcements[0].segments[0].text, "a");
     ASSERT_EQ(input.event_log.size(), 1u);
     EXPECT_EQ(input.event_log[0].segments[0].text, "b");
+}
+
+// -- spectator layout (PLAN-spectator-hud) ---------------------------------------------------
+
+TEST(SpectatorHudLinesFromConfigTest, IndicesMapOntoSpectatorElementsInOrder) {
+    GameConfig config;
+    config.spectator_element_1 = "a";
+    config.spectator_element_37 = "b";
+    config.spectator_element_64 = "c";
+    std::array<std::string, 64> const lines = spectatorHudLinesFromConfig(config);
+    EXPECT_EQ(lines[0], "a");
+    EXPECT_EQ(lines[36], "b");
+    EXPECT_EQ(lines[63], "c");
+    EXPECT_EQ(lines[1], GameConfig{}.spectator_element_2);
+}
+
+TEST(DefaultSpectatorLayoutTest, ParsesWithZeroErrors) {
+    render::HudLayout const layout =
+        render::parseHudLayout(spectatorHudLinesFromConfig(GameConfig{}));
+    for (render::HudParseError const& e : layout.errors) {
+        ADD_FAILURE() << "line " << e.line_index << ": " << e.message;
+    }
+    EXPECT_FALSE(layout.elements.empty());
+}
+
+TEST(DefaultSpectatorLayoutTest, HasTwoTeamListsAndThePlaybackControls) {
+    render::HudLayout const layout =
+        render::parseHudLayout(spectatorHudLinesFromConfig(GameConfig{}));
+    std::vector<int> list_teams;
+    int timelines = 0;
+    int transports = 0;
+    int dials = 0;
+    for (render::HudElement const& e : layout.elements) {
+        if (e.type == render::HudElementType::k_player_list) list_teams.push_back(e.team);
+        if (e.type == render::HudElementType::k_timeline) ++timelines;
+        if (e.type == render::HudElementType::k_transport) ++transports;
+        if (e.type == render::HudElementType::k_speed_dial) ++dials;
+    }
+    EXPECT_EQ(list_teams, (std::vector<int>{1, 2}));
+    EXPECT_EQ(timelines, 1);
+    EXPECT_EQ(transports, 1);
+    EXPECT_EQ(dials, 1);
+}
+
+// The plan's acceptance: nothing overlaps at 720p and 1080p, and everything is on screen.
+TEST(DefaultSpectatorLayoutTest, NoTwoElementsOverlapAndAllAreOnScreenAt720pAnd1080p) {
+    render::HudLayout const layout =
+        render::parseHudLayout(spectatorHudLinesFromConfig(GameConfig{}));
+    for (auto const& [w, h] : {std::pair{1280.0f, 720.0f}, std::pair{1920.0f, 1080.0f}}) {
+        std::vector<render::HudRect> rects;
+        std::vector<std::string> names;
+        for (render::HudElement const& e : layout.elements) {
+            if (!e.enabled) continue;
+            render::HudRect const r = render::resolveHudRect(e, w, h, 0.0f, 0.0f);
+            EXPECT_GE(r.x, 0.0f) << e.name << " at " << w;
+            EXPECT_GE(r.y, 0.0f) << e.name << " at " << w;
+            EXPECT_LE(r.x + r.w, w) << e.name << " at " << w;
+            EXPECT_LE(r.y + r.h, h) << e.name << " at " << w;
+            rects.push_back(r);
+            names.push_back(e.name);
+        }
+        for (std::size_t i = 0; i < rects.size(); ++i) {
+            for (std::size_t j = i + 1; j < rects.size(); ++j) {
+                render::HudRect const& a = rects[i];
+                render::HudRect const& b = rects[j];
+                bool const overlap =
+                    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+                EXPECT_FALSE(overlap) << names[i] << " vs " << names[j] << " at " << w << "x" << h;
+            }
+        }
+    }
+}
+
+TEST(HudStateInputFromTest, PlaybackPointsAtTheViewsPlaybackOnlyWhileActive) {
+    SessionView view;
+    view.replay_playback.active = false;
+    EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).playback, nullptr);
+    view.replay_playback.active = true;
+    EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).playback, &view.replay_playback);
+}
+
+TEST(HudStateInputFromTest, SpectatorLayoutAndRowsAreCopiedFromTheShell) {
+    std::vector<render::SpectatorRow> const rows(2);
+    ShellHudInputs shell;
+    shell.spectator_layout = true;
+    shell.spectator_rows = &rows;
+    HudStateInput const input = hudStateInputFrom(SessionView{}, shell);
+    EXPECT_TRUE(input.spectator_layout);
+    EXPECT_EQ(input.spectator_rows, &rows);
 }
 
 }  // namespace

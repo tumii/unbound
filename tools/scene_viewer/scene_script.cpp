@@ -372,6 +372,14 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             script.laser = true;
             continue;
         }
+        if (flag == "--spectator-hud") {
+            script.spectator_hud = true;
+            continue;
+        }
+        if (flag == "--playback-paused") {
+            script.playback_paused = true;
+            continue;
+        }
         if (i + 1 >= args.size()) return "'" + std::string(flag) + "' needs a value";
         std::string_view const value = args[++i];
 
@@ -467,6 +475,28 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 if (!ms) return "invalid --at value '" + std::string(part) + "'";
                 script.shots_ms.push_back(*ms);
             }
+        } else if (flag == "--spectator-rows") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 1 || *n > 16)
+                return "invalid --spectator-rows '" + std::string(value) + "'";
+            script.spectator_rows = static_cast<int>(*n);
+        } else if (flag == "--playback") {
+            std::size_t const slash = value.find('/');
+            if (slash == std::string_view::npos) {
+                return "invalid --playback '" + std::string(value) + "'";
+            }
+            auto const pos = parseI64(std::string(value.substr(0, slash)));
+            auto const end = parseI64(std::string(value.substr(slash + 1)));
+            if (!pos || !end || *end <= 0 || *pos < 0 || *pos > *end) {
+                return "invalid --playback '" + std::string(value) + "'";
+            }
+            script.playback_s = std::pair<std::int64_t, std::int64_t>{*pos, *end};
+        } else if (flag == "--playback-speed") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n == 0 || *n < -10000 || *n > 10000) {
+                return "invalid --playback-speed '" + std::string(value) + "'";
+            }
+            script.playback_percent = static_cast<int>(*n);
         } else if (flag == "--hud") {
             script.hud_source = std::string(value);
         } else if (flag == "--menu") {

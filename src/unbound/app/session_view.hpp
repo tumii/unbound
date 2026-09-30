@@ -6,7 +6,6 @@
 #include <vector>
 
 #include "src/unbound/app/connect_progress.hpp"
-#include "src/unbound/app/playback_view.hpp"
 #include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/vec3.hpp"

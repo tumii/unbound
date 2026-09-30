@@ -30,7 +30,10 @@ struct StartAction {
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the six active domain files as one blob)
 //   POST /config                 replace all six active domain files from one
-//                                 blob; responds with parse warnings
+//                                 blob; responds with parse warnings, then one
+//                                 "<key>: <message>" line per HUD grammar error
+//                                 of the player layout (hud_element_N) and the
+//                                 spectator layout (spectator_element_N)
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
@@ -38,7 +41,9 @@ struct StartAction {
 //                                 name/domain is invalid or the file is absent
 //   POST /configs/<domain>/<name>   validate name/domain/body, write the
 //                                 file; 400 on a cross-domain key, else parse
-//                                 warnings (same response shape as /config)
+//                                 warnings (same response shape as /config; a
+//                                 hud save also lists both layouts' grammar
+//                                 errors, the file is saved regardless)
 //   POST /configs/active          body is active.cfg text (domain = name per
 //                                 line); writes the active-selection file
 //   GET  /crosshairs               JSON array of discovered crosshair names (default first)

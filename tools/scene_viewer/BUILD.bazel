@@ -143,6 +143,7 @@ cc_binary(
         "//src/unbound/render:visuals",
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/ui:funnel_dialog_layout",
+        "//src/unbound/ui:spectator_rows",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
         "//src/unbound/world",
