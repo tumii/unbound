@@ -1026,8 +1026,12 @@ double distanceMm(Vec3d const& a, Vec3d const& b) {
     return std::hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
-TEST(BuildPreviewOverlaysTest, ALaseredGroundedRunnerGetsATubeLongerThanItsSuit) {
+constexpr suit::SuitType k_all_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                          suit::SuitType::k_heavy};
+
+void expectLaseredRunnerTube(suit::SuitType suit) {
     Scene scene;
+    scene.world.agents[1].suit_type = suit;
     run(scene.world.agents[1]);
     PreviewOverlayInputs in = scene.inputs();
     in.laser_on = true;
@@ -1044,8 +1048,16 @@ TEST(BuildPreviewOverlaysTest, ALaseredGroundedRunnerGetsATubeLongerThanItsSuit)
                       out.tubes[0]);
 }
 
-TEST(BuildPreviewOverlaysMarkerTest, AMarkedGroundedRunnerGetsATube) {
+TEST(BuildPreviewOverlaysTest, ALaseredGroundedRunnerGetsATubeLongerThanItsSuit) {
+    for (suit::SuitType const suit : k_all_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        expectLaseredRunnerTube(suit);
+    }
+}
+
+void expectMarkedRunnerTube(suit::SuitType suit) {
     Scene scene;
+    scene.world.agents[1].suit_type = suit;
     run(scene.world.agents[1]);
     DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
     turret.marked_agent = 1;
@@ -1060,6 +1072,13 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedGroundedRunnerGetsATube) {
         withoutBodyCentres(predictFor(scene, target, inferHeldControls(target, in.constraint)),
                            target),
         out.tubes[0]);
+}
+
+TEST(BuildPreviewOverlaysMarkerTest, AMarkedGroundedRunnerGetsATube) {
+    for (suit::SuitType const suit : k_all_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        expectMarkedRunnerTube(suit);
+    }
 }
 
 TEST(BuildPreviewOverlaysMarkerTest, AMarkedSlowWalkerGetsNoTube) {

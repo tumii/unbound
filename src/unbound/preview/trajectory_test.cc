@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <span>
 #include <string>
 #include <vector>
@@ -345,8 +346,9 @@ void expectNoMoveKeys(PlayerControls const& c, char const* what) {
 }
 
 // A grounded, non-skiing agent with horizontal velocity `speed` mm/s at world angle `angle` rad.
-PlayerState groundedMovingAt(double speed, double angle) {
-    PlayerState state = makeAgent(suit::SuitType::k_light, 0, 0, 0);
+PlayerState groundedMovingAt(double speed, double angle,
+                             suit::SuitType suit = suit::SuitType::k_light) {
+    PlayerState state = makeAgent(suit, 0, 0, 0);
     state.body.grounded = true;
     state.body.velocity =
         Vec3<ExactSpeed>{std::llround(speed * std::cos(angle)) * (mm / s),
@@ -355,7 +357,7 @@ PlayerState groundedMovingAt(double speed, double angle) {
 }
 
 constexpr double k_fast = 5.0 * k_infer_run_min_speed_mm_s;
-constexpr double k_deg = 3.14159265358979323846 / 180.0;
+constexpr double k_deg = std::numbers::pi / 180.0;
 
 // Relative angle (CCW from the view yaw) -> the eight-way keys. The right vector is
 // (sin h, -cos h), i.e. -90 deg: CCW +90 is left.
@@ -375,10 +377,12 @@ constexpr std::array<SectorCase, 8> k_sectors = {{
 }};
 
 TEST(InferHeldControlsTest, AFreeHeadingRunnerGetsTheEightWayKeysNearestItsVelocity) {
-    for (SectorCase const& sc : k_sectors) {
-        PlayerState const state = groundedMovingAt(k_fast, sc.degrees * k_deg);
-        expectKeys(sc.keys, inferHeldControls(state, freeHeading()),
-                   std::to_string(sc.degrees).c_str());
+    for (suit::SuitType const suit : k_suits) {
+        for (SectorCase const& sc : k_sectors) {
+            PlayerState const state = groundedMovingAt(k_fast, sc.degrees * k_deg, suit);
+            expectKeys(sc.keys, inferHeldControls(state, freeHeading()),
+                       (std::string{suit::name(suit)} + "/" + std::to_string(sc.degrees)).c_str());
+        }
     }
 }
 
@@ -409,18 +413,22 @@ TEST(InferHeldControlsTest, OppositeKeysAreNeverSetTogetherEvenOnSectorEdges) {
 }
 
 TEST(InferHeldControlsTest, AGroundedAgentBelowTheThresholdGetsNoMoveKeys) {
-    PlayerState const slow = groundedMovingAt(k_infer_run_min_speed_mm_s - 1.0, 0.0);
-    expectNoMoveKeys(inferHeldControls(slow, freeHeading()), "free");
-    expectNoMoveKeys(inferHeldControls(slow, clampedTo(Slice{})), "clamped");
-    PlayerState standing = makeAgent(suit::SuitType::k_light, 0, 0, 0);
-    standing.body.grounded = true;
-    expectNoMoveKeys(inferHeldControls(standing, freeHeading()), "standing");
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const slow = groundedMovingAt(k_infer_run_min_speed_mm_s - 1.0, 0.0, suit);
+        expectNoMoveKeys(inferHeldControls(slow, freeHeading()), "free");
+        expectNoMoveKeys(inferHeldControls(slow, clampedTo(Slice{})), "clamped");
+        PlayerState standing = makeAgent(suit, 0, 0, 0);
+        standing.body.grounded = true;
+        expectNoMoveKeys(inferHeldControls(standing, freeHeading()), "standing");
+    }
 }
 
 TEST(InferHeldControlsTest, ExactlyTheThresholdCountsAsRunning) {
-    PlayerState const at = groundedMovingAt(k_infer_run_min_speed_mm_s, 0.0);
-    EXPECT_TRUE(inferHeldControls(at, freeHeading()).move_forward);
-    EXPECT_TRUE(inferHeldControls(at, clampedTo(Slice{})).move_right);
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const at = groundedMovingAt(k_infer_run_min_speed_mm_s, 0.0, suit);
+        EXPECT_TRUE(inferHeldControls(at, freeHeading()).move_forward) << suit::name(suit);
+        EXPECT_TRUE(inferHeldControls(at, clampedTo(Slice{})).move_right) << suit::name(suit);
+    }
 }
 
 TEST(InferHeldControlsTest, SpeedIsHorizontalOnly) {
@@ -468,15 +476,15 @@ TEST(InferHeldControlsTest, AClampedRunnerAlongTheSliceHoldsRightAndAgainstItLef
 
 TEST(InferHeldControlsTest, AClampedRunnerIgnoresTheViewYaw) {
     PlayerState state = groundedMovingAt(k_fast, 0.0);
-    state.look.view_yaw = 32768;  // facing -x
+    // Facing -x.
+    state.look.view_yaw = 32768;
     expectKeys({false, false, false, true}, inferHeldControls(state, clampedTo(Slice{})),
                "yaw ignored");
 }
 
 TEST(InferHeldControlsTest, AClampedRunnerStraightAcrossTheSliceGetsNoKeys) {
-    PlayerState state = makeAgent(suit::SuitType::k_light, 0, 0, 0);
-    state.body.grounded = true;
-    state.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 5000 * (mm / s), 0 * (mm / s)};
+    PlayerState const state = groundedMovingAt(k_fast, 90.0 * k_deg);
+    ASSERT_EQ(state.body.velocity.x, 0 * (mm / s));
     expectNoMoveKeys(inferHeldControls(state, clampedTo(Slice{})), "across");
 }
 
