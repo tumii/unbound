@@ -1923,6 +1923,10 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 drawEventLogElement(hud_state, rect, element);
                 break;
             case render::HudElementType::k_chat:
+            case render::HudElementType::k_player_list:
+            case render::HudElementType::k_timeline:
+            case render::HudElementType::k_transport:
+            case render::HudElementType::k_speed_dial:
                 break;
         }
     }
