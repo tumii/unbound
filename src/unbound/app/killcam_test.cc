@@ -83,6 +83,7 @@ constexpr int k_f11 = 501;
 constexpr int k_return = 601;
 constexpr int k_letter = 4;
 constexpr int k_escape = 41;
+constexpr int k_menu = 701;
 
 KillCamBindings bindings() {
     KillCamBindings b;
@@ -92,6 +93,7 @@ KillCamBindings bindings() {
     b.screenshot = {k_screenshot};
     b.window_mode = {k_f11};
     b.window_mode_with_alt = {k_return};
+    b.screens = {k_escape, k_menu};
     return b;
 }
 
@@ -189,6 +191,118 @@ TEST(ClassifyKillCamInputTest, ALeftClickOnNothingAndOtherButtonsSkip) {
               KillCamInput::k_skip);
     EXPECT_EQ(classify(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_other)),
               KillCamInput::k_skip);
+}
+
+// With a held body (body_held = true).
+KillCamInput classifyHeld(KillCamInputEvent const& e, bool ready = false, bool over_hud = false,
+                          bool over_button = false) {
+    return classifyKillCamInput(e, bindings(), ready, over_hud, over_button, /*body_held=*/true);
+}
+
+TEST(ClassifyKillCamInputHeldTest, AnOrdinaryKeySkipsAndRequestsTheRelease) {
+    EXPECT_EQ(classifyHeld(keyDown(k_letter)), KillCamInput::k_skip_and_release);
+    EXPECT_EQ(classifyHeld(keyDown(k_return, /*alt=*/false)), KillCamInput::k_skip_and_release);
+}
+
+TEST(ClassifyKillCamInputHeldTest, ScreenKeysOnlySkip) {
+    EXPECT_EQ(classifyHeld(keyDown(k_escape)), KillCamInput::k_skip);
+    EXPECT_EQ(classifyHeld(keyDown(k_menu)), KillCamInput::k_skip);
+}
+
+TEST(ClassifyKillCamInputHeldTest, TheSpawnNowKeyAndButtonRequestTheReleaseBeforeReady) {
+    KillCamInputEvent const left =
+        mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left);
+    EXPECT_EQ(classifyHeld(keyDown(k_spawn_key), /*ready=*/false),
+              KillCamInput::k_skip_and_release);
+    EXPECT_EQ(classifyHeld(left, /*ready=*/false, false, /*over_button=*/true),
+              KillCamInput::k_skip_and_release);
+    EXPECT_EQ(classifyHeld(keyDown(k_spawn_key), /*ready=*/true), KillCamInput::k_spawn_now);
+    EXPECT_EQ(classifyHeld(left, /*ready=*/true, false, /*over_button=*/true),
+              KillCamInput::k_spawn_now);
+}
+
+TEST(ClassifyKillCamInputHeldTest, ClicksOffTheHudAndOtherButtonsRequestTheRelease) {
+    for (KillCamMouseButton const b :
+         {KillCamMouseButton::k_left, KillCamMouseButton::k_middle, KillCamMouseButton::k_other}) {
+        EXPECT_EQ(classifyHeld(mouse(KillCamInputKind::k_mouse_down, b)),
+                  KillCamInput::k_skip_and_release)
+            << static_cast<int>(b);
+    }
+}
+
+TEST(ClassifyKillCamInputHeldTest, KillCamControlsAndIgnoredInputsAreUnchanged) {
+    for (int const key : {k_speed_down, k_jump_back, k_spec_next, k_view_first}) {
+        EXPECT_EQ(classifyHeld(keyDown(key)), KillCamInput::k_interact) << key;
+    }
+    EXPECT_EQ(classifyHeld(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left), false,
+                           /*over_hud=*/true),
+              KillCamInput::k_interact);
+    EXPECT_EQ(classifyHeld(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_right)),
+              KillCamInput::k_interact);
+    EXPECT_EQ(classifyHeld(mouse(KillCamInputKind::k_wheel, KillCamMouseButton::k_none)),
+              KillCamInput::k_interact);
+    for (int const key : {k_screenshot, k_f11}) {
+        EXPECT_EQ(classifyHeld(keyDown(key)), KillCamInput::k_ignore) << key;
+    }
+    EXPECT_EQ(classifyHeld(keyDown(k_return, /*alt=*/true)), KillCamInput::k_ignore);
+    KillCamInputEvent repeat = keyDown(k_letter);
+    repeat.repeat = true;
+    EXPECT_EQ(classifyHeld(repeat), KillCamInput::k_ignore);
+    EXPECT_EQ(classifyHeld(mouse(KillCamInputKind::k_mouse_up, KillCamMouseButton::k_left)),
+              KillCamInput::k_ignore);
+}
+
+TEST(ClassifyKillCamInputTest, WithoutAHeldBodyScreenKeysAndOtherKeysBothSkip) {
+    EXPECT_EQ(classify(keyDown(k_menu)), KillCamInput::k_skip);
+    EXPECT_EQ(classify(keyDown(k_letter)), KillCamInput::k_skip);
+}
+
+// --- requestsSpawnRelease -----------------------------------------------------------------------
+
+bool requests(KillCamInputEvent const& e, bool over_hud = false) {
+    return requestsSpawnRelease(e, bindings(), over_hud);
+}
+
+TEST(RequestsSpawnReleaseTest, AnOrdinaryKeyDownRequests) {
+    EXPECT_TRUE(requests(keyDown(k_letter)));
+    EXPECT_TRUE(requests(keyDown(k_return, /*alt=*/false)));
+}
+
+TEST(RequestsSpawnReleaseTest, TheSpawnNowKeyAlwaysRequests) {
+    EXPECT_TRUE(requests(keyDown(k_spawn_key)));
+}
+
+TEST(RequestsSpawnReleaseTest, ExcludedKeysDoNotRequest) {
+    for (int const key : {k_f11, k_screenshot, k_speed_down, k_jump_back, k_spec_next, k_view_first,
+                          k_escape, k_menu}) {
+        EXPECT_FALSE(requests(keyDown(key))) << key;
+    }
+    EXPECT_FALSE(requests(keyDown(k_return, /*alt=*/true)));
+}
+
+TEST(RequestsSpawnReleaseTest, RepeatsUpsMotionAndTheWheelDoNotRequest) {
+    KillCamInputEvent repeat = keyDown(k_letter);
+    repeat.repeat = true;
+    EXPECT_FALSE(requests(repeat));
+    KillCamInputEvent spawn_repeat = keyDown(k_spawn_key);
+    spawn_repeat.repeat = true;
+    EXPECT_FALSE(requests(spawn_repeat));
+    KillCamInputEvent up = keyDown(k_letter);
+    up.kind = KillCamInputKind::k_key_up;
+    EXPECT_FALSE(requests(up));
+    EXPECT_FALSE(requests(mouse(KillCamInputKind::k_mouse_up, KillCamMouseButton::k_left)));
+    EXPECT_FALSE(requests(mouse(KillCamInputKind::k_motion, KillCamMouseButton::k_none)));
+    EXPECT_FALSE(requests(mouse(KillCamInputKind::k_wheel, KillCamMouseButton::k_none)));
+}
+
+TEST(RequestsSpawnReleaseTest, ClicksRequestExceptTheLookButtonAndHudActions) {
+    EXPECT_TRUE(requests(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left)));
+    EXPECT_TRUE(requests(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_middle)));
+    EXPECT_TRUE(requests(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_other)));
+    EXPECT_FALSE(requests(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left),
+                          /*over_hud=*/true));
+    EXPECT_FALSE(requests(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_right)));
+    EXPECT_FALSE(requests(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_none)));
 }
 
 // --- texts ------------------------------------------------------------------------------------
