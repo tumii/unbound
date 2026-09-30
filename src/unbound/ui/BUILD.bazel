@@ -393,8 +393,6 @@ cc_test(
     deps = [
         ":spectator_camera",
         "//src/unbound/core",
-        "//src/unbound/physics:types",
-        "//src/unbound/render:api",
         "//src/unbound/render:camera3d",
         "//src/unbound/world:game_mode",
         "@googletest//:gtest",
