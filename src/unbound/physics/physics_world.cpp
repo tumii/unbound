@@ -713,6 +713,14 @@ PlayerInputState heldInput(PlayerInputState const& input) {
     return held;
 }
 
+bool nextLargeLaserOff(PlayerState const& prev, std::uint8_t current_slot, bool laser_held) {
+    bool const pressed = laser_held && !prev.look.laser_on;
+    bool const large = carrierClass(prev.suit_type, prev.loadout.weapons,
+                                    static_cast<InventorySlot>(current_slot)) ==
+                       weapon::WeaponCategoryType::k_large;
+    return pressed && large ? !prev.look.large_laser_off : prev.look.large_laser_off;
+}
+
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint) {
     return step(prev, input, now, map, constraint, map.structures);
@@ -2255,6 +2263,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.look.view_pitch = input.controls.view_pitch;
     out.look.aim_target = input.controls.aim_target;
     out.look.laser_on = input.controls.laser_held;
+    out.look.large_laser_off =
+        nextLargeLaserOff(prev, out.slots.current, input.controls.laser_held);
     PlayerDebugInfo debug;
     debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     debug.movement_accel = toVec3d(movement_accel);
