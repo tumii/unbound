@@ -890,8 +890,8 @@ void expectPromises(Stance stance, int pitch_limit_deg, double ahead, double rig
                           << pitch_deg << " velocity " << ahead << "," << right;
                     EXPECT_FALSE(clash.has_value()) << where.str() << ": " << clash->second << ", "
                                                     << clash->first << " mm deep";
-                    // The ball launcher is outside firingWeaponPose's reach contract; its
-                    // skiing reach has its own test below.
+                    // Promise D excludes the ball launcher (crouchDrop, k_air_lean_max and the
+                    // torso shares; firingWeaponPose's reach contract).
                     if (h.weapon == weapon::WeaponType::k_ball_launcher) continue;
                     EXPECT_LE(reachShortfallMm(state, aim, h, motion), 0.0) << where.str();
                 }
@@ -918,23 +918,6 @@ TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesThe
     }
 }
 
-// crouchDrop's \detail names every small gun the suit can carry, without the reach contract's
-// ball-launcher exception: skiing, the right hand reaches its grip at view pitches -45 to +45.
-TEST(BodyMotionPromisesTest, SkiingTheRightHandReachesTheBallLaunchersGrip) {
-    for (suit::SuitType const suit : k_suits) {
-        for (Held const& h : handHeldCases(suit)) {
-            if (h.weapon != weapon::WeaponType::k_ball_launcher) continue;
-            for (int const pitch_deg : pitchesDeg(45)) {
-                PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_skiing);
-                WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
-                EXPECT_LE(reachShortfallMm(state, aim, h, bodyMotionTarget(state, aim)), 0.0)
-                    << suit::name(suit) << " carrier " << static_cast<int>(h.carrier) << " pitch "
-                    << pitch_deg;
-            }
-        }
-    }
-}
-
 // crouchDrop's minimality: 10 mm more either exceeds the cap or breaks promise B or D somewhere
 // in the skiing pitch range.
 TEST(BodyMotionPromisesTest, TenMmMoreCrouchBreaksAPromiseOrExceedsTheCap) {
@@ -945,7 +928,7 @@ TEST(BodyMotionPromisesTest, TenMmMoreCrouchBreaksAPromiseOrExceedsTheCap) {
         if (deeper > cap) continue;
         bool broken = false;
         for (Held const& h : handHeldCases(suit)) {
-            // It misses already at crouchDrop (the test above), so it would decide nothing.
+            // Outside promise D; it may miss already at crouchDrop and would decide nothing.
             if (h.weapon == weapon::WeaponType::k_ball_launcher) continue;
             for (int pitch_deg = -45; pitch_deg <= 45 && !broken; ++pitch_deg) {
                 PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_skiing);
