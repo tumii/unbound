@@ -260,12 +260,21 @@ TEST(GameHostRecordFeedTest, ACommandsPrivateReplyNeverAppears) {
     EXPECT_TRUE(chatLinesOf(rig.host.takeRecordFeed()).empty());
 }
 
-TEST(GameHostRecordFeedTest, ChangeMapFeedsOneSessionInfo) {
+TEST(GameHostRecordFeedTest, ChangeMapFeedsTheConvergentGroupForTheNewMap) {
     Rig rig(egoWorld());
     rig.host.setRecordFeed(true);
     (void)rig.host.takeRecordFeed();
     rig.host.changeMap("flat2", makeFlatMap(), egoWorld());
-    EXPECT_EQ(countOf(rig.host.takeRecordFeed(), MessageType::k_session_info), 1u);
+    std::vector<std::vector<std::byte>> const feed = rig.host.takeRecordFeed();
+    for (MessageType const type :
+         {MessageType::k_roster, MessageType::k_spawn_markers, MessageType::k_stats,
+          MessageType::k_session_info, MessageType::k_match_state, MessageType::k_sim_rules}) {
+        EXPECT_EQ(countOf(feed, type), 1u) << static_cast<int>(type);
+    }
+    for (std::vector<std::byte> const& datagram : feed) {
+        if (messageType(datagram) != MessageType::k_session_info) continue;
+        EXPECT_EQ(decodeSessionInfo(datagram).map_name, "maps/flat2.fpsmap");
+    }
 }
 
 TEST(GameHostRecordFeedTest, LastAppliedInputIsNullBeforeTheFirstTick) {

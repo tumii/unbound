@@ -24,8 +24,6 @@ namespace {
 // potential delta baselines. At 20 Hz this is >3s of history -- an ack older
 // than that (a badly stalled client) just falls back to full snapshots.
 constexpr std::size_t k_max_cached_snapshots = 64;
-// Roster re-broadcast cadence (2s): a lost k_roster datagram heals itself.
-constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
 
 // A direction's unit horizontal component, quantized to SpawnMarkerData/SpawnRequestData's
 // milli-units.
@@ -422,7 +420,6 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
     SessionInfoData const session_info{
         m_server.state().constraint, m_respawn_delay_s, m_reservation_mm / 1000.0,
         m_server_info_base.map_name, m_slice_view_allowed || m_server.state().constraint.clamped()};
-    feedRecord(encodeSessionInfo(session_info));
     // Sent once plainly (the fast path) and once through each joiner's reliable stream, so a
     // lossy link cannot lose them for good; the stream delivers in order, after every old-map
     // batch still unacked and before the first new-map one. The client adopts whichever copy
@@ -436,6 +433,7 @@ void GameHost::changeMap(std::string map_name, GameMap map, WorldState initial) 
         joiner.reliable.send(session_datagram);
         joiner.reliable.send(welcome);
     }
+    feedConvergent();
 }
 
 void GameHost::respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only) {
@@ -883,7 +881,11 @@ void GameHost::setRecordFeed(bool enabled) {
     if (enabled == m_record_feed_enabled) return;
     m_record_feed_enabled = enabled;
     m_record_feed.clear();
-    if (!enabled) return;
+    feedConvergent();
+}
+
+void GameHost::feedConvergent() {
+    if (!m_record_feed_enabled) return;
     feedRecord(encodeRoster(roster()));
     feedRecord(encodeSpawnMarkers(spawnMarkers()));
     feedRecord(encodeStats(scores()));

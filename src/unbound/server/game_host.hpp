@@ -47,6 +47,13 @@ inline constexpr int k_client_timeout_ticks = 500;
 ///   emitted on the very next `tick()`, the same batch every other match event of that tick rides.
 inline constexpr int k_stale_takeover_ticks = 100;
 
+/// \brief The convergent re-broadcast cadence (2 s at the 100 Hz sim): `tick()` broadcasts
+///   k_roster, k_spawn_markers, k_stats, k_session_info, k_match_state and k_sim_rules on every
+///   tick whose count since construction is a multiple of this, so every one of the six goes out at
+///   least once in any window of this many consecutive ticks (roster and spawn markers also on
+///   change, sim rules also on a phase flip). A lost datagram heals itself within this bound.
+inline constexpr std::uint64_t k_roster_rebroadcast_ticks = 200;
+
 /// \brief A listen-server host that serves N remote joiners over a Channel while the host also
 ///   plays locally (its own ego is k_ego_agent_id).
 /// \detail It owns the authoritative GameServer and drives the wire protocol (net/messages):
@@ -169,7 +176,8 @@ class GameHost {
     ///   loss. The reliable copy arrives in stream order, after every old-map k_game_events batch
     ///   still in flight and before the first new-map one. The two copies are identical (same world
     ///   tick, same generation), so a client adopts whichever arrives first and ignores the other
-    ///   as stale.
+    ///   as stale. While the record feed is on, the convergent group for the new map is queued last
+    ///   (see setRecordFeed).
     /// \pre Between ticks; `map_name` is the catalogue stem (no path, no extension).
     void changeMap(std::string map_name, GameMap map, WorldState initial);
 
@@ -245,7 +253,8 @@ class GameHost {
     void poll();
 
     /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.
-    /// \detail A no-op until a client is connected. `debug_out` is forwarded to
+    /// \detail Runs whether or not any joiner is connected (broadcasts to no peer are no-ops on the
+    ///   link, but still reach the record feed, see setRecordFeed). `debug_out` is forwarded to
     ///   `GameServer::tick`.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
@@ -259,9 +268,14 @@ class GameHost {
     /// \brief The match announcements from the most recent tick() (round transitions, promotions,
     ///   eliminations, kills, flag grabs/returns/captures/drops (k_flag_dropped for a death, a
     ///   forced drop, or a throw), k_overtime (continuous modes only, see
-    ///   GameServer::overtime()), team picks, PLUS this host's own k_player_joined/k_player_left
-    ///   for a joiner that connected/disconnected this tick) -- the local ego's source, mirroring
-    ///   events(). Every joiner gets the same set over its own reliable stream as k_match_event.
+    ///   GameServer::overtime()), team picks, PLUS this host's own k_player_joined/k_player_left)
+    ///   -- the local ego's source, mirroring events(). Every joiner gets the same set over its own
+    ///   reliable stream as k_match_event.
+    /// \detail A joiner's k_player_joined comes on the first tick() at which it has BOTH an agent
+    ///   id (its first non-reserve_only k_spawn_request) and an identity (its own k_player_info),
+    ///   whichever arrived last, and never twice for one connection. Its k_player_left comes on the
+    ///   tick() that times it out, or on the first tick() after a stale-uid takeover or kick
+    ///   released it -- only for a joiner that had an agent id.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Connected joiners, spawned or still choosing a spawn.
@@ -318,31 +332,38 @@ class GameHost {
 
     /// \brief Turns the record feed on or off (off at construction); a call that does not change
     ///   the state does nothing.
-    /// \detail Turning it on queues, at once, one copy of each convergent datagram as the host
-    /// would
-    ///   broadcast it now, in this order: k_roster, k_spawn_markers, k_stats, k_session_info,
-    ///   k_match_state, k_sim_rules. While on, the feed also gets: every datagram `tick()`
-    ///   broadcasts to all peers (whether or not any peer is connected); per `tick()`, each
-    ///   k_agent_loadouts message it builds, one k_match_event per `matchEvents()` entry, and the
-    ///   tick's `toNetEvents(events())` as k_game_events batches (at most
-    ///   k_max_game_events_per_message each, stamped with the current map generation; none for a
-    ///   tick without events); one k_chat_line per line `deliverChat` routes, whatever its scope or
-    ///   recipients (private command replies and `deliverPrivateChat` lines never, nor the recent
-    ///   chat a Hello replays to one joiner); and the k_session_info `changeMap` sends (once).
+    /// \detail Turning it on queues, at once, the convergent group: one copy of each convergent
+    ///   datagram as the host would broadcast it now, in this order: k_roster, k_spawn_markers,
+    ///   k_stats, k_session_info, k_match_state, k_sim_rules. While on, the feed also gets:
+    ///   - every datagram `tick()` broadcasts to all peers, whether or not any peer is connected
+    ///     (so each convergent type at least once every k_roster_rebroadcast_ticks ticks);
+    ///   - per `tick()`, each k_agent_loadouts message it builds, one k_match_event per
+    ///     `matchEvents()` entry, and the tick's `toNetEvents(events())` as k_game_events batches
+    ///     (at most k_max_game_events_per_message each, stamped with `mapGeneration()`; none for a
+    ///     tick without events);
+    ///   - one k_chat_line per line `deliverChat` routes, whatever its scope or recipients (never
+    ///     private command replies or other `deliverPrivateChat` lines, nor the recent chat a Hello
+    ///     replays to one joiner);
+    ///   - at the end of every `changeMap`, the convergent group again, describing the new map
+    ///     (its k_session_info names it), so a recording rolled to the new map starts with that
+    ///     map's state rather than the previous map's.
     ///   Within one `tick()` the order is: loadouts, match events, game events, then the broadcasts
     ///   in the order they are sent. Turning it off discards what is queued.
     void setRecordFeed(bool enabled);
     /// \brief The queued feed datagrams, oldest first; the queue is empty afterwards.
     [[nodiscard]] std::vector<std::vector<std::byte>> takeRecordFeed();
     /// \brief The WorldInput the most recent `tick()` applied
-    /// (`GameServer::history().newest().input`);
-    ///   nullptr before the first tick; after `changeMap` and before the next `tick()`, an empty
-    ///   WorldInput (the reset history's own entry). Valid until the next `tick()` or `changeMap`.
+    ///   (`GameServer::history().newest().input`); nullptr before the first tick; after
+    ///   `changeMap` and before the next `tick()`, an empty WorldInput (the reset history's own
+    ///   entry). Valid until the next `tick()` or `changeMap`.
     [[nodiscard]] WorldInput const* lastAppliedInput() const;
     /// \brief What `/record` replies are built from: the fidelity of the recording running now
     ///   (unset when idle) and the configured fidelity. Handed to runChatCommand through
     ///   CommandContext. Idle and k_low until set.
     void setRecordingStatus(std::optional<replay::Fidelity> recording, replay::Fidelity configured);
+    /// \brief The map generation every k_game_events batch and k_welcome carries: 0 at
+    ///   construction, raised by one on every `changeMap`.
+    [[nodiscard]] std::uint32_t mapGeneration() const { return m_map_generation; }
 
     /// \brief Server-browser info: name/map/max set once (`local_player_is_playing`
     ///   distinguishes a listen-server, whose host counts as a player, from the dedicated
@@ -405,6 +426,8 @@ class GameHost {
 
     /// \brief Queues `datagram` on the record feed while it is on.
     void feedRecord(std::vector<std::byte> const& datagram);
+    /// \brief Queues the convergent group (see setRecordFeed) while the record feed is on.
+    void feedConvergent();
     /// \brief `m_link->broadcast(datagram)`, fed to the record feed as well.
     void broadcastAndFeed(std::vector<std::byte> datagram);
     // Routes one accepted line to whoever the server says may see it: the local
