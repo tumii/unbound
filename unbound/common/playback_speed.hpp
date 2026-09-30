@@ -3,11 +3,12 @@
 #include <algorithm>
 #include <cmath>
 
-// The playback speed range, as plain data plus its pure snapping: the replay clock
-// (src/unbound/replay/playback_clock.hpp) runs on it and the spectator HUD's speed bar
-// (src/unbound/render/spectator_hud_geometry.hpp) maps it to screen x, without either reaching
-// the other.
+/// \file
+/// \brief The playback speed range, as plain data plus its pure snapping: the replay clock
+///   (src/unbound/replay/playback_clock.hpp) runs on it and the app maps the spectator HUD's
+///   speed-bar fraction (src/unbound/render/spectator_hud_geometry.hpp) to a speed with it.
 namespace unbound {
+inline namespace common {
 
 /// \brief One speed step, in percent: a speed key press or a speed-bar notch changes the playback
 ///   speed by this much (the dev time scale's step).
@@ -49,4 +50,5 @@ inline constexpr int k_playback_speed_max_percent = 400;
     return std::clamp((static_cast<double>(percent) + max) / (2.0 * max), 0.0, 1.0);
 }
 
+}  // namespace common
 }  // namespace unbound
