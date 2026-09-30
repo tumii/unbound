@@ -29,7 +29,10 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/projectile_palette.hpp"
+#include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/flag.hpp"
@@ -279,6 +282,26 @@ void withPanel(std::string const& config_dir, std::function<void(std::uint16_t p
     auto const quit = httpRequest(port, "POST", "/start", "quit");
     ASSERT_TRUE(quit.has_value());
     serve_thread.join();
+}
+
+// GET / carries the watch view's projectile colour table built from projectileHue, one row per
+// ProjectileType in ascending order (config_server.hpp's GET / doc).
+TEST(ConfigServerTest, PageCarriesTheProjectileColourTableFromThePalette) {
+    std::string expected = "const overviewProjectileRgb = [";
+    for (std::uint8_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
+        Color const c = projectileHue(static_cast<weapon::ProjectileType>(kind));
+        if (kind != 0) expected += ", ";
+        expected += "[" + std::to_string(c.r) + ", " + std::to_string(c.g) + ", " +
+                    std::to_string(c.b) + "]";
+    }
+    expected += "];";
+
+    std::string const config_dir = tempConfigDir("config_server_test_projectile_rgb");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find(expected), std::string::npos) << "expected: " << expected;
+    });
 }
 
 TEST(ConfigServerTest, GetConfigsListsDiscoveredNamesPerDomain) {
