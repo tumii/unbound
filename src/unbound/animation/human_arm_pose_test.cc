@@ -20,6 +20,7 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
+#include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -1910,6 +1911,99 @@ TEST(HumanArmInnerReachTest, NoWristFallsInsideTheInnerReachDuringASwitch) {
                 }
             }
         }
+    }
+}
+
+// PLAN-body-motion smoke: per suit, through stepWorld on a flat floor, the agent jets up and
+// forward, flies, lands and skis, with a BodyMotionHold resolved every tick at the tick's time.
+// Airborne with forward speed the root pitch turns positive and never passes the largest target
+// seen; after landing it decays toward zero without changing sign; skiing the drop rises toward
+// crouchDrop without passing it; every posed skeleton frame is orthonormal.
+TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState agent;
+        agent.agent_id = k_shooter;
+        agent.suit_type = suit;
+        agent.vitals.energy = suit::describe(suit).energy;
+        agent.vitals.armor = suit::describe(suit).armor;
+        agent.body.grounded = true;
+        agent.body.position = Vec3Point<ExactLength>{-5000 * mm, 0 * mm, 0 * mm};
+        agent.body.prev_position = agent.body.position;
+        agent.loadout.weapons = defaultLoadout(suit).weapons;
+        agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        agent.slots.previous = agent.slots.current;
+        WorldState world;
+        world.agents.push_back(agent);
+
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(0.0);
+        BodyMotionHold hold;
+        int airborne_ticks = 0;
+        int landed_ticks = 0;
+        int ski_ticks = 0;
+        bool was_airborne = false;
+        bool landed = false;
+        double largest_lean_target = 0.0;
+        double previous_pitch = 0.0;
+        Length previous_drop = 0.0 * mm;
+        for (int t = 0; t < 600; ++t) {
+            // Jet up and forward for the first 40 ticks, then coast, land and ski. The fixture's
+            // clamped (slice) mode moves along +x with the right key, the view faces +x.
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            in.controls.jet_held = t < 40;
+            in.controls.thrust_z = t < 40 ? 1 : 0;
+            in.controls.move_right = t < 40;
+            in.controls.ski_held = landed;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(in));
+            world = stepWorld(world, wi, map, nullptr, nullptr);
+            PlayerState const& a = world.agents.front();
+            WeaponAim const aim = weaponAimOf(a);
+            BodyMotion const target = bodyMotionTarget(a, aim);
+            BodyMotion const m = resolveBodyMotion(hold, a, aim, toNanos(world.tick));
+            pruneBodyMotionHold(hold);
+
+            SkeletonPose const skeleton = posedSkeleton(a, aim, world.tick, m);
+            for (BoneFrame const& f : skeleton.bones) {
+                EXPECT_NEAR(dot(f.right, f.forward), 0.0, 1e-9);
+                EXPECT_NEAR(dot(f.forward, f.up), 0.0, 1e-9);
+                EXPECT_NEAR(dot(f.up, f.right), 0.0, 1e-9);
+                EXPECT_NEAR(magnitude(f.up), 1.0, 1e-9);
+            }
+
+            bool const airborne =
+                !a.body.grounded && !a.body.structure_supported && !a.body.wall_supported;
+            double const ahead =
+                dot(Vec3<double>{static_cast<double>(a.body.velocity.x.numerical_value_in(mm / s)),
+                                 static_cast<double>(a.body.velocity.y.numerical_value_in(mm / s)),
+                                 0.0},
+                    detail::headingBasis(aim.frame).horizontal);
+            if (airborne && ahead > 0.0) {
+                ++airborne_ticks;
+                largest_lean_target = std::max(largest_lean_target, target.root_pitch);
+                EXPECT_GT(m.root_pitch, 0.0) << "tick " << t;
+                EXPECT_LE(m.root_pitch, largest_lean_target + 1e-12) << "tick " << t;
+                was_airborne = true;
+            } else if (was_airborne && !airborne) {
+                landed = true;
+                ++landed_ticks;
+                EXPECT_GE(m.root_pitch, 0.0) << "tick " << t;
+                EXPECT_LE(m.root_pitch, previous_pitch) << "tick " << t;
+                if (a.body.skiing) {
+                    ++ski_ticks;
+                    EXPECT_GE(m.drop, previous_drop) << "tick " << t;
+                    EXPECT_LE(m.drop, crouchDrop(suit)) << "tick " << t;
+                }
+            }
+            previous_pitch = m.root_pitch;
+            previous_drop = m.drop;
+        }
+        EXPECT_GT(airborne_ticks, 0);
+        EXPECT_GT(landed_ticks, 0);
+        EXPECT_GT(ski_ticks, 0);
+        EXPECT_GT(previous_drop, 0.0 * mm);
     }
 }
 
