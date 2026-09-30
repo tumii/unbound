@@ -2707,7 +2707,9 @@ int main(int argc, char** argv) {
         }
         set_time_scale(menu_time_scale);
         // The loadouts section's "Open loadout screen" button (PLAN-loadout-screen-v2): close
-        // this menu and open the loadout screen the same way bind_loadout_screen (N) does.
+        // this menu and open the loadout screen the same way bind_loadout_screen (N) does. Inert
+        // while a replay plays, like N.
+        if (replay_mode) open_loadout_screen_from_menu = false;
         if (open_loadout_screen_from_menu) config_menu.open = false;
         if (open_loadout_screen_from_menu) {
             loadout_screen.open = true;

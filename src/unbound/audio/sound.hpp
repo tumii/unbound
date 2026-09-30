@@ -28,16 +28,18 @@ enum class SoundOrigin : std::uint8_t {
 /// \brief A world point in raw millimetres.
 /// \detail The audio layer is untyped (like render): the typed sim vectors cross into it as plain
 ///   doubles at the producer bridge, so nothing here pulls in mp-units.
-/// \brief The smallest and largest replay playback rate magnitude a sound honours (tape-like
-///   playback, PLAN-replay-playback): a faster or slower rate plays as if it were this one.
-inline constexpr double k_playback_rate_min = 0.25;
-inline constexpr double k_playback_rate_max = 4.0;
-
 struct SoundVec3 {
     double x = 0.0;
     double y = 0.0;
     double z = 0.0;
 };
+
+/// \brief The smallest replay playback rate magnitude a sound honours (tape-like playback,
+///   PLAN-replay-playback): a slower rate plays as if it were this one.
+inline constexpr double k_playback_rate_min = 0.25;
+/// \brief The largest replay playback rate magnitude a sound honours (tape-like playback,
+///   PLAN-replay-playback): a faster rate plays as if it were this one.
+inline constexpr double k_playback_rate_max = 4.0;
 
 /// \brief One sound to play: what/why (kind/origin/projectile_kind), where, and when.
 struct SoundEvent {
@@ -220,7 +222,7 @@ class LoopVoice {
     bool m_releasing = false;
     double m_carve_pitch = 1.0;
     double m_rate_pitch = 1.0;
-    double m_pitch = 1.0;                       // ramped toward m_carve_pitch * m_rate_pitch
+    double m_pitch = 1.0;
     StereoGain m_target{};                      // requested placement
     StereoGain m_smoothed{0.0F, 0.0F};          // ramped toward m_target
     std::uint32_t m_noise_state = 0x9E3779B9u;  // deterministic LCG for the jet noise

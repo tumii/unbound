@@ -57,12 +57,14 @@ inline constexpr std::int64_t k_one_shot_window_ns = 30'000'000'000;
 ///      the previously published world (an empty one before the first) and is logged once each
 ///      time decoding starts failing.
 ///   3. `setWorld(world, k_unspawned_agent_id, {0,0,0}, BodilessKind::k_watching,
-///      k_spectator_team)`; the view-only state is rebuilt from scratch: chat cleared, then every
-///      `convergentAt(position)` datagram through applyViewMessage, then every
-///      `oneShotsBetween(position - k_one_shot_window_ns, position)` datagram stamped
-///      `now - (position - its time)`; then `setMatch(makeMatchView(latest match state (default
-///      when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt match-event
-///      ring))`.
+///      k_spectator_team)`; the view-only state is rebuilt from scratch every iteration: chat,
+///      roster, stats and spawn markers set empty and the session set to `SessionInfo{}` with
+///      team_count 0 (so a type with no record at or before the position shows its default,
+///      also after a backward jump), then every `convergentAt(position)` datagram through
+///      applyViewMessage, then every `oneShotsBetween(position - k_one_shot_window_ns, position)`
+///      datagram stamped `now - (position - its time)`; then `setMatch(makeMatchView(latest match
+///      state (default when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt
+///      match-event ring))`.
 ///   4. Sounds, only when the clock moved without a jump: for every k_game_events datagram in
 ///      `oneShotsBetween(previous position, position)` (newest first in reverse), each k_fire and
 ///      k_explosion event is pushed to `sound_queue` at now with `playback_rate` = percent / 100,

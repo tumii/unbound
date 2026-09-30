@@ -57,10 +57,9 @@ struct NetConfig {
 ///   replay_path (a trailing `--replay` still sets the mode and leaves replay_path empty);
 ///   `--configure` sets configure_first; `--tutorial` sets tutorial (unconditionally, even
 ///   alongside an incompatible mode flag); `--play` selects nothing beyond the k_local default --
-///   it only sets explicit_mode. Any of --host/--connect/--serve/
-///   --configure/--tutorial/--play/--replay appearing anywhere in argv sets explicit_mode true;
-///   --port,
-///   --config-dir and --config alone do not. Any other token is ignored and warned to stdout.
+///   it only sets explicit_mode. Any of --host/--connect/--serve/--configure/--tutorial/--play/
+///   --replay appearing anywhere in argv sets explicit_mode true; --port, --config-dir and
+///   --config alone do not. Any other token is ignored and warned to stdout.
 ///   Later flags win over earlier ones for the same field.
 [[nodiscard]] NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port);
 
