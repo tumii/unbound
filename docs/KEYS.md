@@ -130,6 +130,7 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Spectator: next / previous player of team 2 (`bind_spec_team2_next`, `bind_spec_team2_prev`); Shift glides there | Keypad 2 / Keypad 5 | spectating or replay |
 | Spectator: whole-map top view (`bind_spec_top`); Shift glides up | Keypad 0 | spectating or replay; left click on a player glides into their eyes |
 | Spectator: follow in first person / third person / freelook (`bind_spec_first`, `bind_spec_third`, `bind_spec_freelook`) | Keypad . / Keypad 3 / Keypad 6 | spectating or replay |
+| Spectator HUD (PLAN-spectator-hud): click a player row to glide to them; click/drag the timeline to seek; click the transport buttons and the speed dial (replay only) | LMB | spectating or replay, cursor free |
 | Spectator: look around (free fly, freelook orbit) | hold RMB | spectating or replay; the cursor is visible otherwise; LMB picks in top view or free fly; wheel: fly speed (free fly) or dolly (third/freelook) |
 
 **F5 has two meanings, on disjoint gates**: on the map/spawn screen and while

@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D5, O1
+Next: D8, O1
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -10,6 +10,10 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D2. replay-playback fix round 1 (orchestrator): the replay thread's view-only state is really rebuilt from scratch on every publish (roster, stats, spawn markers, session reset before applying `convergentAt`), as its Doxygen promised, instead of narrowing the doc; a backward jump to the file start must not keep a later scoreboard.
 - D3. spectator-cameras fix round 1 (orchestrator, planner unavailable): the plan's FreeFly ramp and FlyTo brake formulas contradicted its own promises (stop within the ramp after a boost; catch a target slower than max speed). The coder replaces them with the reviewer's proposals (per-axis rate latched when the target changes; brake cap plus the target's closing speed) and states them in the header; the plan's `sqrt(2·a·d)` bound now reads "for a stationary target". The config range of `spectator_fly_speed_mps` narrows to 5..60 to match the clamp.
 - D4. spectator-cameras: merged with the reviewer's round-1 finding R1 (`FreeFly::stop()` keeps a stale latch; a too-fast restart in an edge case) filed in ISSUES instead of spending fix round 2 on it.
+- D5. spectator-hud: the coder's eighth dependency rule `render:spectator_hud_geometry -> render:api` (the plan listed seven, but its own `spectatorHudHit` takes `HudState`) is accepted.
+- D6. spectator-hud: a whole new HUD layout, overlap checked by arithmetic and a test only, is not merged unseen: fix round 1 adds a scene-viewer `--spectator-hud` path (layout, rows, optional playback) so the art critic judges real pictures at 720p and 1080p.
+- D7. spectator-hud: the default spectator layout's score element is also drawn for a free-flying spectator (it was gated on following), since AC3 promises spectators the default layout.
+- D8. spectator-hud: the art critic's round-2 fixes (badge/speed gap, flag inside the border, "+N" overflow) were checked by the orchestrator from a reshoot (`/tmp/unbound_sv/spectator-hud/r2/`) instead of a second critic run.
 
 ## Open points for the developer (O)
 
@@ -53,6 +57,20 @@ MERGED `38b7f01`, `tools/run_tests.sh` 269/269 + smoke 1/1, `unused_deps.py --ch
 - PLAYTEST: touched: §FE, steps 851-858.
 - KEYS: touched: F5 fly keys, F6/F7 bindings, the eight new spectator rows, RMB/LMB/wheel.
 - MAP: touched: ui `spectator_camera`; app `follow_camera_pose`; render `camera_pose.hpp` in `:api`.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-spectator-hud (R4)
+Spectators and replay viewers get their own configurable HUD layout: per-team player lists with suit, vitals, weapon badge, speed and status that glide the camera to a clicked player, plus a clickable timeline, transport bar and speed dial in replays. Two fix rounds: review nits, a scene-viewer spectator path so the layout could be photographed (D6), the score for free-flying spectators (D7), then the art critic's column gap, flag placement and overflow hint (checked by the orchestrator, D8). Eighth dependency rule accepted (D5).
+
+MERGED `04000a0`, `tools/run_tests.sh` 271/271 + smoke 1/1, `unused_deps.py --check` clean (512 targets), dependency graph at main's 11 render edges.
+
+- STATUS: touched: new "Spectator HUD" paragraph before "HUD as data" (incl. the scene-viewer flags).
+- ISSUES: touched: new "Spectator-hud leftovers"; "Replay-playback leftovers" (a) updated (`PlaybackView` moved).
+- PLAYTEST: touched: §FF, steps 859-864.
+- KEYS: touched: LMB on the spectator HUD.
+- MAP: touched: render `spectator_row`, `spectator_hud_geometry`, `view_state.hpp` holds `PlaybackView`; ui `spectator_rows`; app `playback_view.hpp` removed.
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.

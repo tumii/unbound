@@ -679,3 +679,12 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 856. **Death.** Follow someone until they die: the camera glides up to the overview; on respawn it glides back into them, same view as before. Report whether the trip is too long on big maps.
 857. **Replay.** In a replay (R2): the same keys and behaviour; the replay starts in the recorded player's eyes.
 858. **Tuning.** Too slow, too fast, too twitchy? Tune the five `spectator_*` graphics settings live in the config menu (fly speed range 5–60) and report the values you like.
+
+## FF. Spectator HUD (PLAN-spectator-hud R4, merged 2026-09-30 `04000a0`; grammar, rows, geometry, capacity and overflow, hit test, seek, default layout overlap at 720p/1080p tested; photographed in `/tmp/unbound_sv/spectator-hud/` (+ `r2/`) with the scene viewer's fixture rows, not a real match)
+
+859. **Lists.** Spectate a 4v4 bot match (F8). Correct: left and right lists per team with a team-coloured border; names, suit glyphs, bars moving with damage, weapon badges, speed changing as they ski; a skull while dead; a coloured flag on the carrier; the score at the top also in free fly.
+860. **Click.** Click a player row: the camera glides into their first person, and the bottom bars show their health, shield and energy (never photographed).
+861. **Replay controls.** In a replay: timeline at the bottom with the times, buttons above. Click the middle of the timeline: jumps to half time. Drag the handle: scrubs. Play/pause, ±5 s, ±30 s, speed −/label/+.
+862. **Fit.** At 720p and 1080p nothing overlaps; with 8 per team every row is readable; with more than 8 the title shows "+N" and the followed player stays listed.
+863. **Browser.** In the browser HUD tab switch to "spectator HUD", move the timeline, save: the game shows it moved within a second; a broken spectator line is reported on save. (The in-game settings tab still says "0 errors" for spectator lines: known.)
+864. **Badges.** Are the weapon badges readable enough, or do you want icons (note "SHO" is both shock lance and shotgun)?
