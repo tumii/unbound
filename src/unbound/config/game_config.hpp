@@ -542,7 +542,8 @@ struct GameConfig {
     // PLAN-spectator-hud: the spectator layout, the same grammar and re-read as hud_element_*, used
     // while watching (usesSpectatorCameras) or in a replay. spectator_element_1..12 default to the
     // two team player lists, score, eventlog, chat, minimap, the followed player's three vital
-    // bars and the replay speed dial, transport and timeline; 13..64 are empty.
+    // bars and the replay speed dial, transport and timeline; 13 is the crosshair, drawn only in a
+    // first-person follow (HudState::crosshair_hud); 14..64 are empty.
     std::string spectator_element_1 = "type=score name=score anchor=top offset=0,12 size=520,40";
     std::string spectator_element_2 =
         "type=player_list name=team1 anchor=left pivot=left offset=12,20 size=380,240 team=1 "
@@ -568,7 +569,8 @@ struct GameConfig {
         "type=transport name=transport anchor=bottom offset=0,-58 size=240,36";
     std::string spectator_element_12 =
         "type=timeline name=timeline anchor=bottom offset=0,-12 size=900,28";
-    std::string spectator_element_13;
+    std::string spectator_element_13 =
+        "type=crosshair name=crosshair anchor=center offset=0,0 file=default";
     std::string spectator_element_14;
     std::string spectator_element_15;
     std::string spectator_element_16;

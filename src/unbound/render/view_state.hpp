@@ -247,6 +247,13 @@ struct HudState {
     ///   backend has none of those to narrow by. Gates the `line`/`circle`/`text`/`keymap` element
     ///   types in drawHudLayout. Implies `gameplay_hud` (a strict subset of its gate).
     bool aim_hud = false;
+    /// \brief The `crosshair` element's own gate: `aim_hud`, or a first-person follow of another
+    ///   player (a spectator's or a replay's `k_follow` camera in its first-person view), where the
+    ///   crosshair shows the followed player's aim (developer playtest 2026-09-30). Filled by each
+    ///   backend's drawFrame like `aim_hud`: the 3D backend sets it to `aim_hud || (!modal_open &&
+    ///   playing && follow_active && follow_first_person)`; the 2D backend, which has no
+    ///   first-person follow, to `aim_hud`.
+    bool crosshair_hud = false;
     /// \brief Gates the free-floating "Player Debug" ImGui window (`drawPlayerDebugPanel`), drawn
     ///   unconditionally by both backends' `drawFrame` otherwise. Defaults to true so the game's
     ///   own always-on debug window is unaffected; `tools/scene_viewer` is the one caller that

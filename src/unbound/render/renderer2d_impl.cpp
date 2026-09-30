@@ -170,6 +170,7 @@ class Renderer2d final : public Renderer {
         hud_for_layout.gameplay_hud =
             !hud.modal_open && playing && (s.ego_has_body || s.follow_active);
         hud_for_layout.aim_hud = !hud.modal_open && playing && s.ego_has_body;
+        hud_for_layout.crosshair_hud = hud_for_layout.aim_hud;
         hud_for_layout.world_hud = !hud.modal_open && playing;
         hud_for_layout.slice_view = true;
         // The minimap heading tick's viewer override (HudState::viewer_heading_yaw_override): the

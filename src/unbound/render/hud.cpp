@@ -1015,10 +1015,10 @@ void drawCircleElement(render::HudRect const& rect, render::HudElement const& e)
 ///   drawers an ordinary element uses -- each shape's `offset` is relative to `rect`'s own anchor
 ///   point (viewport centre re-based onto `rect.x`/`rect.y`) rather than the viewport itself.
 ///   `drawHurtRing` is called with `hud_state.has_player_state`'s own snapshot (this element only
-///   ever draws while `aim_hud` holds, which already implies a real body -- never a spectator
-///   following one, per `HudState::aim_hud`'s own doc), viewport_h for sizing, and `std::nullopt`
-///   for the view yaw while `hud_state.slice_view` (the 2D side view has no meaningful yaw-
-///   relative bearing) instead of `hud_state.compass_yaw_rad`.
+///   draws while `crosshair_hud` holds: the ego's own body, or the followed player's in a
+///   first-person follow, whose snapshot `hud_state.snapshot` then is), viewport_h for sizing, and
+///   `std::nullopt` for the view yaw while `hud_state.slice_view` (the 2D side view has no
+///   meaningful yaw- relative bearing) instead of `hud_state.compass_yaw_rad`.
 void drawCrosshairElement(HudState const& hud_state, render::HudRect const& rect, float viewport_w,
                           float viewport_h) {
     if (hud_state.crosshair == nullptr) return;
@@ -1934,7 +1934,8 @@ void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& r
 /// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud /
 ///   ::world_hud / ::slice_view / ::bar_stat_visible, filled by each backend's drawFrame from its
 ///   FrameScene) allow `element` to draw at all this frame.
-/// \detail fps/ping always draw; text/line/circle/keymap/crosshair need aim_hud; minimap needs
+/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; crosshair needs
+///   crosshair_hud (aim_hud or a first-person follow); minimap needs
 ///   `world_hud && !slice_view` (wider than gameplay_hud -- a free-flying spectator has no body
 ///   yet watches the world -- but hidden while the frame is a clamped-slice view, where the
 ///   overview would show a top-down projection of a side-scrolling slice); bar additionally needs
@@ -1954,8 +1955,9 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
         case render::HudElementType::k_line:
         case render::HudElementType::k_circle:
         case render::HudElementType::k_keymap:
-        case render::HudElementType::k_crosshair:
             return hud_state.aim_hud;
+        case render::HudElementType::k_crosshair:
+            return hud_state.crosshair_hud;
         case render::HudElementType::k_minimap:
             return hud_state.world_hud && !hud_state.slice_view;
         case render::HudElementType::k_bar:
