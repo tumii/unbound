@@ -6,13 +6,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iostream>
 #include <limits>
 #include <numbers>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -356,6 +359,88 @@ TEST(DropMapTest, EverySuitSpawnedForEitherTeamStandsOnItsTowerTopFor100Ticks) {
             }
         }
     }
+}
+
+// --- the wedge where a corner tower meets the play circle (reviewer F5) ---
+// step() documents that a structure push-out resolved after the play-area clamp in the same tick
+// is not re-clamped, so a body driven into the wedge between a corner tower and the circle wall
+// may end a tick outside the circle. That escape is documented, so this test only bounds it by
+// the suit's own capsule radius (a push-out moves the centre off a face by at most that) and
+// records the worst excess seen.
+TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeStaysWithinACapsuleRadiusOfTheCircle) {
+    GameMap const& map = dropMap();
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    double const r = bounds.radius_mm;
+    double worst_mm = 0.0;
+    int ticks_outside = 0;
+    for (StructurePrimitive const& tower : census().corners) {
+        double const tower_az = std::atan2(tower.center_y_mm, tower.center_x_mm);
+        for (double const side : {-1.0, 1.0}) {
+            // The wedge azimuth: walk along the wall away from the tower until the base footprint
+            // no longer reaches it.
+            double wedge = tower_az;
+            for (int k = 0; k < 2000; ++k) {
+                double const az = tower_az + side * k * 1e-4;
+                if (std::hypot(r * std::cos(az) - tower.center_x_mm,
+                               r * std::sin(az) - tower.center_y_mm) > tower.radius_mm) {
+                    wedge = az;
+                    break;
+                }
+            }
+            for (double const back_deg : {2.0, 5.0, 10.0}) {
+                for (suit::SuitType const t :
+                     {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+                    double const start_az = wedge + side * back_deg * std::numbers::pi / 180.0;
+                    double const sx = (r - 3000.0) * std::cos(start_az);
+                    double const sy = (r - 3000.0) * std::sin(start_az);
+                    double const tx = r * std::cos(wedge);
+                    double const ty = r * std::sin(wedge);
+                    double const len = std::hypot(tx - sx, ty - sy);
+                    WorldState world;
+                    world.constraint = freeHeading();
+                    PlayerState agent;
+                    agent.agent_id = 1;
+                    agent.suit_type = t;
+                    agent.vitals.energy = suit::describe(t).energy;
+                    agent.vitals.armor = suit::describe(t).armor;
+                    agent.body.position = Vec3Point<ExactLength>{
+                        static_cast<std::int64_t>(std::llround(sx)) * mm,
+                        static_cast<std::int64_t>(std::llround(sy)) * mm,
+                        static_cast<std::int64_t>(std::llround(terrainAt(sx, sy) + 50.0)) * mm};
+                    agent.body.prev_position = agent.body.position;
+                    agent.body.velocity = Vec3<ExactSpeed>{
+                        static_cast<std::int64_t>(std::llround(40000.0 * (tx - sx) / len)) *
+                            (mm / s),
+                        static_cast<std::int64_t>(std::llround(40000.0 * (ty - sy) / len)) *
+                            (mm / s),
+                        0 * (mm / s)};
+                    world.agents.push_back(agent);
+                    PlayerInputState in;
+                    in.controls.ski_held = true;
+                    WorldInput input;
+                    input.agent_inputs = {in};
+                    for (int tick = 0; tick < 120; ++tick) {
+                        world = stepWorld(world, input, map);
+                        if (world.agents.empty()) break;
+                        AgentBody const& b = world.agents[0].body;
+                        double const x = static_cast<double>(b.position.x.numerical_value_in(mm));
+                        double const y = static_cast<double>(b.position.y.numerical_value_in(mm));
+                        if (!boundsContain(bounds, x, y)) {
+                            ++ticks_outside;
+                            worst_mm = std::max(worst_mm, std::hypot(x, y) - r);
+                        }
+                        EXPECT_LE(std::hypot(x, y) - r,
+                                  suitCapsule(t).radius_mm.numerical_value_in(mm))
+                            << "tick " << tick;
+                    }
+                }
+            }
+        }
+    }
+    RecordProperty("ticks_outside", ticks_outside);
+    RecordProperty("worst_excess_mm", std::to_string(worst_mm));
+    std::cout << "corner wedge: " << ticks_outside << " ticks outside, worst " << worst_mm
+              << " mm\n";
 }
 
 }  // namespace
