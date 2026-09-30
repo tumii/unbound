@@ -1529,7 +1529,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     // border above -- the shield border is now gated purely on shieldFlashAlpha (PLAN-night9-
     // shield-flash), unrelated to overchargeBlinkOn's own blink clock, so the two can draw on the
     // same tick or not entirely independently of one another.
-    if (render::overchargeBlinkOn(state, now)) {
+    if (render::overchargeBlinkOn(isOvercharged(state), now)) {
         double const overcharge_border_mm = k_capsule_border_px / camera.pixels_per_mm;
         SDL_FColor const overcharge_border_color = opaqueSdlColor(render::k_overcharge_color);
         drawCapsule(renderer, camera, s, base_z - overcharge_border_mm,

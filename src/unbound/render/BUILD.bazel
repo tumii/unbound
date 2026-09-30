@@ -722,10 +722,10 @@ cc_test(
     ],
 )
 
-# Pure overcharge-blink gate (PLAN-overcharge-visuals): isOvercharged(state) plus the shield-regen
-# blink's OPPOSITE half-period, so a suit that is both regenerating shield and overcharged
-# alternates blue/cyan instead of the two colours ever lighting the same frame. physics:types
-# plus :visuals (the shared blink-period constant) only, so both renderer backends and the HUD can
+# Pure overcharge-blink gate (PLAN-overcharge-visuals): the caller's isOvercharged(state) plus the
+# shield-regen blink's OPPOSITE half-period, so a suit that is both regenerating shield and
+# overcharged alternates blue/cyan instead of the two colours ever lighting the same frame. :visuals
+# (the shared blink-period constant) plus core and //unbound/common only, so both renderer backends and the HUD can
 # depend on it without pulling in the 3D mesh/GPU leaves suit_render carries. //unbound/common:projectile_palette
 # is the k_shock_hue source k_overcharge_color derives from (PLAN-night2-color-redesign).
 cc_library(
@@ -735,7 +735,7 @@ cc_library(
     hdrs = ["overcharge_visual.hpp"],
     deps = [
         ":visuals",
-        "//src/unbound/physics:types",
+        "//src/unbound/core",
         "//unbound/common:color",
         "//unbound/common:projectile_palette",
     ],
@@ -748,7 +748,6 @@ cc_test(
         ":overcharge_visual",
         ":visuals",
         "//src/unbound/core",
-        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
