@@ -248,6 +248,10 @@ void copyHudDomainFields(unbound::GameConfig const& src, unbound::GameConfig* ds
     }
 }
 
+/// \brief The tutorial's spawn hold in seconds (PLAN-kill-cam): fixed, independent of
+///   `respawn_delay_s`, because the tutorial's pacing was built on it.
+constexpr double k_tutorial_spawn_hold_s = 1.0;
+
 constexpr float k_time_scale_label_top_px = 64.0f;
 constexpr ImU32 k_time_scale_label_color = IM_COL32(255, 191, 64, 255);
 
@@ -970,7 +974,7 @@ int main(int argc, char** argv) {
             }
             return 1;
         }
-        tutorial_director.emplace(config.respawn_delay_s, &map);
+        tutorial_director.emplace(k_tutorial_spawn_hold_s, &map);
     }
     unbound::app::TutorialChannels const tutorial_channels =
         tutorial_active ? unbound::app::TutorialChannels{&*tutorial_director, &tutorial_app_buffer}
