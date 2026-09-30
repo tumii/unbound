@@ -658,3 +658,13 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 841. **Crash.** `./play --serve` (auto-record on); join, play 30 s; Ctrl-C the server. Correct: `replay_info` reads the file, duration within 1 s of the recorded time (`truncated` either).
 842. **Map roll.** `/map <another map>` while recording: a new file with the new map's stem starts; `/restart` keeps writing the same file.
 843. **Label and local play.** Check the label at 1280×720 and 1920×1080, alone and with a TIME label from the time-scale keys: both readable, neither overlapping the score or announce line. In local play, `/record start` answers exactly one line, "local play does not record".
+
+## FD. Replay playback (PLAN-replay-playback R2, merged 2026-09-30 `30e8841`; reader, interpolation, clock, retimeTone, applyViewMessage, playbackLabel, --replay parsing and a replay-thread smoke with sounds, loops, round epoch, prev_position and view rebuild tested; nothing photographed)
+
+844. **Basic.** Record 2 minutes on `./play --host` with 4 bots (low). Then `./play --replay replays/<file>` (also with `render_mode = 2d`: it must open in 3D). Correct: your own first-person view replays with your recorded look; bots move smoothly; the label reads "REPLAY 0:00 / 2:0x  100 %" at the time-label position, readable at 1280×720 and 1920×1080.
+845. **Speed.** Keypad − repeatedly to 5 %: motion stays smooth (no 20 Hz stepping); sounds lower and longer. Keep pressing: after 5 % comes −5 %, the scene runs backward with reversed sounds. Keypad / pauses: silence, frozen. Keypad * returns to 100 % playing.
+846. **Jumps.** Right ×3, Shift+Left, Home, End: the position jumps as labelled; the event log and chat show the last 30 s of the new position; after Home the scoreboard shows only what the file had at its start.
+847. **Cameras.** F6 (free fly), F7 (next agent), Z (view cycle): as for a live spectator. Following someone other than the viewer in first person uses their recorded look.
+848. **Client file.** A client file (`client_record_replays = true` on a joiner): first person shows your predicted view including your own shots and the reconstructed remote rounds.
+849. **High file.** At 5 % every tick shows exactly (compare a ski bounce with the low file).
+850. **Errors.** `./play --replay missing.ubreplay` and a file whose map is missing: a clear message and exit code 1. Also: the config menu's "Open loadout screen" does nothing during a replay.

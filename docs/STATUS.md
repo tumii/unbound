@@ -2443,7 +2443,14 @@ a keyframe group restating the six convergent messages and the viewer after ever
 file). `/record [start [low|high] | stop]`, F9 start/stop, F10 saves the last 60 s ring
 (`replay_ring = true`); auto-record by config; a REC/SAVED label under the time label. Local play
 does not record. `bazel run //src/unbound/replay:replay_info -- FILE` prints a file's summary.
-Playback is R2.
+Playback (R2 PLAN-replay-playback merged 2026-09-30 `30e8841`; run log D2): `./play --replay FILE` loads
+the file and its map and plays it in 3D through a fourth thread main (`runReplayThread`) that
+publishes interpolated worlds (`ReplayReader`, `interpolateWorld`, `PlaybackClock`: ±400 % in
+5 % steps skipping 0, pause, jumps; tape-like sound via `retimeTone`/loop rate). The spectator
+camera starts on the recorded viewer in first person with its recorded look (free fly when the file
+has none). View state (roster, stats, markers, session, chat, event log) is rebuilt every publish
+from the file (last 30 s of one-shots). Chat, loadout screen, K, M, 1-9, F1-F10 are inert in replay.
+Label "REPLAY m:ss / m:ss  NNN %" (+ PAUSED) at the time-label position.
 
 **Netcode** (`src/unbound/net`, `server`, `client`, `app/session`)
 - **Client-authored actions** (PLAN-client-actions, merged 2026-09-26 `845d09c`; design in git
