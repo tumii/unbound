@@ -1,0 +1,260 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/app/killcam.hpp"
+#include "src/unbound/app/session_feed.hpp"
+#include "src/unbound/app/session_view.hpp"
+#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/net/loopback_link.hpp"
+#include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/replay/playback_clock.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/server/game_host.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
+#include "src/unbound/world/match_event.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/units.hpp"
+
+// PLAN-kill-cam smoke: a GameHost (the host's ego, one bot, one joiner) feeds a client-role
+// RecordingSession with a live buffer, as in live_spooling_smoke_test. The joiner is the local
+// player whose kill-cam runs: another player (the host's ego, the one agent a test can make fire
+// through GameHost's public API) guns it down. The kill event starts a kill-cam through
+// startsKillCam/startKillCam, and nextSpoolState plus a SpoolPublisher are stepped by hand with
+// one physics tick of wall time per iteration. Then the joiner re-spawns held until release,
+// SPAWN NOW readiness is read through SessionViewBuilder::setWorld, and k_spawn_release frees it.
+namespace unbound {
+namespace {
+
+constexpr std::int64_t k_now = 1'700'000'000;
+constexpr std::int64_t k_s = 1'000'000'000;
+constexpr std::int64_t k_hold_ns = 500'000'000;
+
+NanosecondI64 at(std::int64_t v) { return NanosecondI64{v * ns}; }
+
+struct KillCamMatch {
+    LoopbackLink link;
+    GameHost host;
+    replay::RecordingSession session;
+    ReliableStream stream;
+    std::int64_t stream_ticks = 0;
+    std::uint64_t me = k_unspawned_agent_id;
+    SpoolState spool;
+    SpoolPublisher publisher;
+    SessionViewBuilder view;
+    SoundQueue sounds;
+    LoopQueue loops;
+    std::uint64_t spooled_jumps = 0;
+    std::int64_t wall_ns = 0;
+    bool published = false;
+    std::optional<MatchEventData> my_death;  // the kill that started a kill-cam
+
+    static replay::Settings liveSettings() {
+        replay::Settings s;
+        s.live_buffer = true;
+        return s;
+    }
+
+    static WorldState withEgo() {
+        WorldState w;
+        w.agents = {makeAgent(3000.0, 5000.0, k_ego_agent_id)};  // chaingun-armed
+        return w;
+    }
+
+    KillCamMatch()
+        : host(
+              makeFlatMap(), withEgo(), &link.server(),
+              [](Loadout const& loadout, double x, double /*y*/) {
+                  PlayerState p = makeAgent(x, 5000.0, 0);  // level with the ego
+                  p.suit_type = loadout.suit;
+                  p.loadout.weapons = loadout.weapons;
+                  p.vitals.spawn_hold_remaining_ns = k_hold_ns * ns;
+                  return p;
+              },
+              256, 5),
+          session(replay::Role::k_client, liveSettings()) {
+        (void)host.addBot(makeAgent(-6000.0, 5000.0, 0, suit::SuitType::k_heavy));
+        host.setRecordFeed(true);
+        session.beginMap("flat", k_now);
+    }
+
+    [[nodiscard]] PlayerState const* agent(std::uint64_t id) const {
+        for (PlayerState const& a : host.state().agents) {
+            if (a.agent_id == id) return &a;
+        }
+        return nullptr;
+    }
+
+    void pumpJoiner() {
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : link.client().receive()) stream.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte>& out : stream.drainOutgoing(++stream_ticks))
+            link.client().send(std::move(out));
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id && me == k_unspawned_agent_id) {
+                link.client().send(encodeSpawnRequest(
+                    SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 800, 0}));
+            } else if (id != k_unspawned_agent_id) {
+                me = id;
+            }
+        }
+    }
+
+    // One live-thread iteration: the match moves on one tick, the buffer records it, a kill of
+    // `me` by another starts a kill-cam at the buffer's head, the spool state steps with no
+    // command, and a spooled state publishes from the live reader.
+    void iterate(std::optional<PlayerInputState> const& ego_input = std::nullopt) {
+        if (ego_input) host.setLocalInput(*ego_input);
+        link.advance();
+        host.poll();
+        host.tick();
+        pumpJoiner();
+        if (wall_ns > 0) session.clientTick();
+        for (std::vector<std::byte> const& m : host.takeRecordFeed()) session.clientMessage(m);
+        session.clientWorld(host.state());
+        wall_ns += k_physics_tick_ns;
+        replay::ReplayReader* reader = session.liveReader();
+        ASSERT_NE(reader, nullptr);
+        bool started = false;
+        if (me != k_unspawned_agent_id && !my_death) {
+            for (MatchEventData const& e : host.matchEvents()) {
+                if (app::startsKillCam(e, me)) {
+                    my_death = e;
+                    spool = startKillCam(reader->start(), session.liveHead(), session.liveHead());
+                    death_ns = toNanos(session.liveHead());
+                    started = true;
+                }
+            }
+        }
+        if (!started) {
+            spool = nextSpoolState(spool, std::nullopt, /*watching=*/false, reader->start(),
+                                   session.liveHead(), at(k_physics_tick_ns));
+        }
+        published = false;
+        if (!spool.clock) return;
+        bool const jumped = started || spool.clock->jumps() != spooled_jumps;
+        spooled_jumps = spool.clock->jumps();
+        publisher.publish(*reader, *spool.clock, jumped, /*live=*/true, /*at_live=*/false, "live",
+                          wall_ns, &view, &sounds, &loops);
+        published = true;
+    }
+
+    // The local player as the joiner's thread would publish it from the live world.
+    [[nodiscard]] LocalPlayerView live() const {
+        SessionViewBuilder b;
+        b.setWorld(host.state(), me, Vec3i{}, ui::BodilessKind::k_owed, 0);
+        return b.current().local;
+    }
+
+    [[nodiscard]] bool publishedHas(std::uint64_t id) const {
+        auto const& others = *view.current().others;
+        return std::any_of(others.begin(), others.end(),
+                           [&](PlayerState const& a) { return a.agent_id == id; });
+    }
+
+    std::int64_t death_ns = 0;
+};
+
+TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleasesTheHold) {
+    KillCamMatch match;
+    match.link.client().send(encodeHello());
+    // 4 s of match before anyone fires: more than the lead, so the kill-cam is not clamped.
+    while (match.wall_ns < 4 * k_s) match.iterate();
+    ASSERT_NE(match.me, k_unspawned_agent_id) << "the joiner never spawned";
+    ASSERT_NE(match.agent(match.me), nullptr);
+    ASSERT_FALSE(match.spool.clock.has_value());
+
+    // The host's ego guns the joiner down, aiming at it every tick.
+    std::int64_t const fire_deadline = match.wall_ns + (30 * k_s);
+    while (!match.my_death && match.wall_ns < fire_deadline) {
+        PlayerInputState fire;
+        fire.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        fire.intents.fire_held = true;
+        if (PlayerState const* target = match.agent(match.me)) {
+            fire.controls.aim_target = target->body.position;
+        }
+        match.iterate(fire);
+    }
+    ASSERT_TRUE(match.my_death.has_value()) << "the joiner was never killed by another";
+    EXPECT_EQ(match.my_death->other_agent, k_ego_agent_id);
+
+    // The first kill-cam frame: the lead before the death, killer and victim in the world.
+    ASSERT_TRUE(match.published);
+    ASSERT_TRUE(match.spool.killcam.has_value());
+    PlaybackView const first = match.view.current().replay_playback;
+    EXPECT_EQ(first.position_ns, match.death_ns - app::k_killcam_lead_ns);
+    EXPECT_TRUE(match.publishedHas(k_ego_agent_id)) << "the killer is in the published world";
+    EXPECT_TRUE(match.publishedHas(match.me)) << "the victim's past self is visible";
+
+    // Left alone it plays forward and ends by itself at the death plus the tail.
+    std::int64_t last_position = first.position_ns;
+    bool ended = false;
+    std::int64_t const end_deadline = match.wall_ns + (10 * k_s);
+    while (match.wall_ns < end_deadline) {
+        match.iterate();
+        if (match.spool.killcam_ended) {
+            ended = true;
+            break;
+        }
+        ASSERT_TRUE(match.spool.clock.has_value()) << "live before its end, without the signal";
+        PlaybackView const p = match.view.current().replay_playback;
+        EXPECT_GE(p.position_ns, last_position);
+        EXPECT_LT(p.position_ns, match.death_ns + app::k_killcam_tail_ns);
+        last_position = p.position_ns;
+    }
+    ASSERT_TRUE(ended) << "the kill-cam never ended by itself";
+    EXPECT_FALSE(match.spool.clock.has_value());
+    EXPECT_GE(last_position + k_physics_tick_ns, match.death_ns + app::k_killcam_tail_ns - k_s / 10)
+        << "it ran up to about its end";
+
+    // The spawn screen's pick: a re-spawn held until release.
+    SpawnRequestData respawn{defaultLoadout(suit::SuitType::k_light), -800, 0};
+    respawn.hold_until_release = true;
+    match.link.client().send(encodeSpawnRequest(respawn));
+    std::int64_t const respawn_at = match.wall_ns;
+    std::optional<std::int64_t> ready_at;
+    while (match.wall_ns < respawn_at + (3 * k_s)) {
+        match.iterate();
+        LocalPlayerView const local = match.live();
+        if (!local.has_body) continue;
+        if (local.spawn_release_ready) {
+            if (!ready_at) ready_at = match.wall_ns;
+        } else {
+            EXPECT_FALSE(ready_at.has_value()) << "readiness came and went without a release";
+        }
+    }
+    ASSERT_TRUE(ready_at.has_value()) << "SPAWN NOW never became ready";
+    EXPECT_GE(*ready_at - respawn_at, k_hold_ns - k_physics_tick_ns)
+        << "ready only once the hold has run";
+    ASSERT_TRUE(match.live().spawn_release_ready) << "it waits for the release";
+
+    // SPAWN NOW: k_spawn_release on the joiner's reliable stream.
+    match.stream.send(encodeSpawnRelease());
+    for (std::vector<std::byte>& dg : match.stream.drainOutgoing(++match.stream_ticks))
+        match.link.client().send(std::move(dg));
+    match.iterate();  // the release arrives; this tick is the last held one
+    ASSERT_NE(match.agent(match.me), nullptr);
+    EXPECT_FALSE(match.agent(match.me)->vitals.hold_until_release);
+    EXPECT_FALSE(match.live().spawn_release_ready);
+    match.iterate();  // live
+    ASSERT_NE(match.agent(match.me), nullptr);
+    EXPECT_QUANTITY_EQ(match.agent(match.me)->vitals.spawn_hold_remaining_ns,
+                       NanosecondI64{0 * ns});
+}
+
+}  // namespace
+}  // namespace unbound

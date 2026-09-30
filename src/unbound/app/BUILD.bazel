@@ -274,6 +274,32 @@ cc_test(
 )
 
 cc_test(
+    name = "killcam_smoke_test",
+    srcs = ["killcam_smoke_test.cc"],
+    deps = [
+        ":killcam",
+        ":session",
+        "//src/unbound/audio:sound",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/physics:types",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/world:match_event",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "replay_thread_smoke_test",
     size = "medium",
     srcs = ["replay_thread_smoke_test.cc"],
