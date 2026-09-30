@@ -998,13 +998,15 @@ cc_test(
 )
 
 # Death debris (PLAN-death-debris): a vanished suit's body parts as loose pieces against the
-# static map, and the per-renderer memory that notices the vanished suit. No SDL runtime.
+# static map, and the per-renderer memory that notices the vanished suit. No SDL runtime; the
+# SDL_FColor it names comes with bodyPartTone (:entity_visual_tuning).
 cc_library(
     name = "debris",
     srcs = ["debris.cpp"],
     hdrs = ["debris.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//third_party/sdl3",
         ":api",
         ":entity_visual_tuning",
         "//src/unbound/animation:body",
@@ -1023,6 +1025,7 @@ cc_test(
     name = "debris_test",
     srcs = ["debris_test.cc"],
     deps = [
+        "//third_party/sdl3",
         ":api",
         ":debris",
         ":entity_visual_tuning",

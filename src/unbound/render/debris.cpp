@@ -1,5 +1,7 @@
 #include "src/unbound/render/debris.hpp"
 
+#include <SDL3/SDL.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -98,6 +100,13 @@ void rotatePiece(BodyPartPose& part, Vec3<double> const& center_mm, Vec3<double>
     }
 }
 
+/// \brief The collision cast's sample spacing for a piece of `contact_radius_mm`:
+///   `k_debris_cast_step_mm`, or the contact radius when that is smaller and positive.
+double castStepMm(double contact_radius_mm) {
+    double const step = k_debris_cast_step_mm.numerical_value_in(mm);
+    return contact_radius_mm > 0.0 ? std::min(step, contact_radius_mm) : step;
+}
+
 void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
     double const gravity_mm_s2 = k_gravity.numerical_value_in(mm / (s * s));
     piece.velocity.z -= gravity_mm_s2 * dt;
@@ -105,10 +114,16 @@ void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
     Vec3<double> const center = toMm(debrisCenter(piece.part));
     double const travel = speed * dt;
     double const range = travel + piece.contact_radius_mm;
+    double const cast_step = castStepMm(piece.contact_radius_mm);
     ClearanceHit hit{};
     if (speed > 0.0 && range > 0.0) {
-        hit = clearanceAlong(map, center, piece.velocity / speed, range,
-                             k_debris_cast_step_mm.numerical_value_in(mm), 0.0);
+        Vec3<double> const direction = piece.velocity / speed;
+        hit = clearanceAlong(map, center, direction, range, cast_step, 0.0);
+        if (!hit.hit && travel > 0.0) {
+            ClearanceHit const at_end = clearanceAlong(map, center + direction * travel, direction,
+                                                       cast_step, cast_step, 0.0);
+            if (at_end.hit && at_end.distance_mm == 0.0) hit = ClearanceHit{true, travel};
+        }
     }
     if (!hit.hit) {
         translatePiece(piece.part, piece.velocity * dt);
@@ -119,10 +134,11 @@ void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
         return;
     }
     Vec3<double> const u = piece.velocity / speed;
+    bool const moving_down = piece.velocity.z < 0.0;
     translatePiece(piece.part, u * std::max(0.0, hit.distance_mm - piece.contact_radius_mm));
     piece.velocity = piece.velocity * -k_debris_restitution;
     piece.spin_rate *= k_debris_restitution;
-    if (lengthOf(piece.velocity) < k_debris_rest_speed.numerical_value_in(mm / s)) {
+    if (moving_down && lengthOf(piece.velocity) < k_debris_rest_speed.numerical_value_in(mm / s)) {
         piece.velocity = {};
         piece.spin_rate = 0.0;
         piece.resting = true;
