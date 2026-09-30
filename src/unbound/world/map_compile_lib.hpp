@@ -186,7 +186,10 @@ struct LayerImage {
 /// "half_height_mm" (> 0, `structure.half_height_mm must be > 0`), mapped to radius_mm,
 /// top_radius_mm, half_z_mm; kind "sphere" requires "radius_mm" (> 0, `structure.radius_mm must
 /// be > 0`). A missing required key fails with the existing requireMember message
-/// (`structure: missing required field "<key>"`). An unknown kind fails with
+/// (`structure: missing required field "<key>"`); a present key that is not a number fails with
+/// readNumber's message (`structure.<key>: expected a number`, e.g. `structure.bottom_radius_mm:
+/// expected a number`), as does a non-number play-area radius (`manifest.play_bounds.radius_mm:
+/// expected a number`). An unknown kind fails with
 /// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Both new kinds
 /// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
 /// shape) like every kind.
