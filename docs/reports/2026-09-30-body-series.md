@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D19, O5
+Next: D20, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -36,6 +36,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D16. body-motion (orchestrator, within D15): the smallest-share search gave a downward torso share of 0 (no lean looking down), contradicting the developer's "lean toward the look both ways"; the orchestrator's own wording "smallest shares win" was the cause. Down share set to 30/90 (the probe's start, passes every promise, keeps the heavy's steadying hand far longer); up share stays 12/90 (smallest passing).
 - D17. body-motion (orchestrator): criterion 12 applies with body motion on; `body_motion = off` reproduces today's upright body by design (criterion 7), whose right-hand misses (light side-arm thumper from +53, up to 35.4 mm; heavy chaingun M +80..+83, 0.4 mm) go to ISSUES.
 - D18. body-motion fix round 1 (orchestrator, art critic's blocker and should-fix): the torso pitch pivoted about the shoulder line and opened the waist (see-through on the heavy) and read as a stoop at 30 degrees looking down; the chest now bends at the waist (chest/abdomen joint) and the downward bend is 15 degrees at straight down (developer's "lean toward the look both ways" kept; the critic reads 15 degrees as aiming). The up share 12 is re-verified under the new pivot.
+- D19. body-motion (orchestrator, on the coder's stop in round 1): pivoting the chest on its back-bottom edge closes the waist but lowers the shoulders, and the light side-arm thumper then misses its grip at steep upward looks (10.9 mm at up share 12; no up share 11-30 passes, best 0.31 mm at 25). Taken: the coder's option 2, the upper body lifted back by the pivot's drop so the shoulders keep today's height and the waist overlaps; criterion 12 not narrowed, the body geometry in `//unbound/modelling` not touched.
 
 ## Open points (O)
 
