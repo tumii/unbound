@@ -383,7 +383,8 @@ class Renderer {
 
     /// \brief Mouse pixel -> world aim point, using the given view mode and last frame's cameras
     ///   (one-frame lag -- the sim derives launch direction from this point minus the ego, so the
-    ///   camera never leaks into the sim).
+    ///   camera never leaks into the sim). In the side view with `fly_active` the 3D backend casts
+    ///   through last frame's `camera_override` camera instead of the chase camera.
     [[nodiscard]] virtual Vec3d aimWorldPosition(ViewMode view_mode, bool fly_active,
                                                  Slice const& slice, float mouse_x,
                                                  float mouse_y) = 0;
@@ -407,15 +408,6 @@ class Renderer {
     /// \detail Lets the shell compute the exact pose the third-person follow camera will take
     ///   (PLAN-spectator-cameras' fly-to destination).
     [[nodiscard]] virtual double thirdPersonDistanceScale() const = 0;
-
-    /// \brief The free-fly debug camera's own position (world mm), last frame's -- so the shell
-    ///   can publish the sound listener from it while a bodiless spectator is free-flying.
-    /// \detail Only meaningful when `supportsMouselook()` is true (the 2D backend has no free-fly
-    ///   camera and returns the origin; the shell never asks it to, since `fly_active` there is
-    ///   never set).
-    [[nodiscard]] virtual Vec3d flyCameraPosition() const = 0;
-    /// \brief The free-fly debug camera's own yaw (radians), last frame's; see flyCameraPosition.
-    [[nodiscard]] virtual double flyCameraYaw() const = 0;
 
     /// \brief Applies one mouse-wheel notch: 2D zoom, or dolly the active 3D gameplay camera.
     /// \detail The shell does not call this in first person -- the unbound notch steps the FOV

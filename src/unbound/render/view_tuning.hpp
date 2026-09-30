@@ -11,12 +11,8 @@
 // main loop can name it without a cycle.
 namespace unbound::render {
 
-// Debug fly-camera tuning: hand-edited knobs for the free-fly debug camera in
-// the 3D path -- not gameplay balance. World units are millimetres; the
-// rolling-hills map is ~800 m across.
-constexpr double k_fly_speed_mm_per_s = 120'000.0;    // 120 m/s base glide
-constexpr double k_fly_boost = 4.0;                   // Left Shift multiplier
-constexpr double k_fly_mouse_sensitivity = 0.0025;    // radians per pixel of look
+// Free-camera tuning (FrameScene::camera_override: the F5 fly and the spectator
+// cameras, PLAN-spectator-cameras; their speeds live in the graphics config).
 constexpr double k_fly_pitch_limit = 1.5533;          // ~89 deg, avoids gimbal flip
 constexpr double k_free_camera_far_mm = 3'000'000.0;  // FrameScene::camera_override's far plane
 
