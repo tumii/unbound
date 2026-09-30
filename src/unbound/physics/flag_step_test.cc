@@ -256,8 +256,8 @@ TEST(AdvanceFlagsTest, FlyingFlagIsClampedIntoThePlayBoundsAndThatAxisVelocityIs
     EXPECT_EQ(next.flags[0].velocity.x.numerical_value_in(mm / s), 0);
 }
 
-// A circle play area: a flying flag pushed outside ends on the disc (whole-mm rounding) with no
-// outward radial velocity left, at every azimuth.
+// A circle play area: a flying flag pushed outside moves to clampToBoundsWholeMm (inside the circle
+// exactly) with no outward radial velocity left, at every azimuth.
 TEST(AdvanceFlagsTest, FlyingFlagOnACircleMapEndsInsideWithNoOutwardRadialVelocity) {
     GameMap map = flatFloor();  // extent +-8000 mm
     PlayBoundsMm const c = circleBounds(500.0, -300.0, 6000.0);
@@ -288,7 +288,14 @@ TEST(AdvanceFlagsTest, FlyingFlagOnACircleMapEndsInsideWithNoOutwardRadialVeloci
         double const dx = fx - c.center_x_mm;
         double const dy = fy - c.center_y_mm;
         double const rho = std::hypot(dx, dy);
-        EXPECT_LE(rho, c.radius_mm + 1.0) << i;
+        EXPECT_TRUE(boundsContain(c, fx, fy)) << i;  // whole mm, inside exactly
+        // The centre moved to clampToBoundsWholeMm of the projectile centre; the flag position is
+        // that centre lowered by r, so x/y are that point.
+        BoundsPointMm const expected =
+            clampToBoundsWholeMm(c, static_cast<double>(std::llround(c.center_x_mm + 6500.0 * ux)),
+                                 static_cast<double>(std::llround(c.center_y_mm + 6500.0 * uy)));
+        EXPECT_EQ(fx, expected.x_mm) << i;
+        EXPECT_EQ(fy, expected.y_mm) << i;
         double const vx = static_cast<double>(next.flags[0].velocity.x.numerical_value_in(mm / s));
         double const vy = static_cast<double>(next.flags[0].velocity.y.numerical_value_in(mm / s));
         // Whole mm/s rounding, plus the direction error of reading the normal off the

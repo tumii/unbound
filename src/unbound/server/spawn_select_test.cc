@@ -689,14 +689,36 @@ TEST(SpawnSelectCircle, AnyRequestLandsWithinAMillimetreOfTheDisc) {
             double const x = c.center_x_mm + dist * std::cos(a);
             double const y = c.center_y_mm + dist * std::sin(a);
             SpawnPoint const p = selectSpawn(map, 1, {}, x, y, {}, k_separation_mm, std::nullopt);
-            EXPECT_LE(std::hypot(p.x_mm - c.center_x_mm, p.y_mm - c.center_y_mm), c.radius_mm + 1.0)
+            EXPECT_TRUE(boundsContain(c, std::round(p.x_mm), std::round(p.y_mm)))
                 << i << " " << dist;
+            if (!boundsContain(c, static_cast<double>(std::llround(x)),
+                               static_cast<double>(std::llround(y)))) {
+                // Documented: any request whose whole-mm rounding is outside becomes
+                // clampToBoundsWholeMm (no zones, nobody else to relocate for).
+                EXPECT_EQ(p.x_mm, clampToBoundsWholeMm(c, x, y).x_mm) << i << " " << dist;
+                EXPECT_EQ(p.y_mm, clampToBoundsWholeMm(c, x, y).y_mm) << i << " " << dist;
+                EXPECT_TRUE(boundsContain(c, p.x_mm, p.y_mm)) << i << " " << dist;
+            }
             if (dist < c.radius_mm) {
                 EXPECT_DOUBLE_EQ(p.x_mm, x);  // inside, no zones, nobody else: unchanged
                 EXPECT_DOUBLE_EQ(p.y_mm, y);
             }
         }
     }
+}
+
+// Documented: a request a fraction of a mm outside the circle whose per-axis llround lies inside
+// is kept as given (not moved onto the circle).
+TEST(SpawnSelectCircle, ARequestWhoseRoundingIsInsideIsKeptAsGiven) {
+    GameMap map = flatSlabWithShaft();
+    map.play_bounds = circleBounds(0.0, 0.0, 6000.0);
+    PlayBoundsMm const c = *map.play_bounds;
+    double const x = 6000.3;  // outside the circle, rounds to 6000 on it
+    ASSERT_FALSE(boundsContain(c, x, 0.0));
+    ASSERT_TRUE(boundsContain(c, 6000.0, 0.0));
+    SpawnPoint const p = selectSpawn(map, 1, {}, x, 0.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(p.x_mm, x);
+    EXPECT_DOUBLE_EQ(p.y_mm, 0.0);
 }
 
 TEST(SpawnPickRefusalTest, CircleJustOutsideIsOutsideBoundsAndJustInsideIsNot) {
