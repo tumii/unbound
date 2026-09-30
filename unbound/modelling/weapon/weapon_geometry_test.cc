@@ -996,5 +996,74 @@ TEST(WeaponTriggerBoxTest, EverySuitsHandSphereContainsIt) {
     }
 }
 
+TEST(WeaponClassTargetTest, SideArmTargetIsTheDocumentedMaximumBelowTheSmallClass) {
+    FrameOffsetMm const side = weaponClassTarget(Category::k_side_arm);
+    EXPECT_EQ(side, (FrameOffsetMm{.right = 48 * mm, .forward = 156 * mm, .up = 54 * mm}));
+    FrameOffsetMm const small = weaponClassTarget(Category::k_small);
+    EXPECT_LT(side.right, small.right);
+    EXPECT_LT(side.forward, small.forward);
+    EXPECT_LT(side.up, small.up);
+}
+
+TEST(WeaponBoxHalfExtentsTest, SideArmGripFloorIsWiderThanTheGeneralOneAndBoundsThePistol) {
+    EXPECT_GT(k_weapon_side_arm_grip_min_half_section.right, k_weapon_grip_min_half_section.right);
+    EXPECT_GT(k_weapon_side_arm_grip_min_half_section.up, k_weapon_grip_min_half_section.up);
+    FrameOffsetMm const pistol = weaponBoxHalfExtents(weapon::WeaponType::k_pistol);
+    EXPECT_GE(pistol.right, k_weapon_side_arm_grip_min_half_section.right);
+    EXPECT_GE(pistol.up, k_weapon_side_arm_grip_min_half_section.up);
+    EXPECT_EQ(pistol.forward, weaponClassTarget(Category::k_side_arm).forward);
+}
+
+TEST(WeaponBoxHalfExtentsTest, ThumperIsShorterThanItsClassButHoldsItsBore) {
+    FrameOffsetMm const box = weaponBoxHalfExtents(weapon::WeaponType::k_thumper);
+    FrameOffsetMm const bore = weaponBoreHalfExtents(weapon::WeaponType::k_thumper);
+    EXPECT_GT(box.forward, 0 * mm);
+    EXPECT_LT(box.forward, weaponClassTarget(Category::k_side_arm).forward);
+    EXPECT_GE(box.right, bore.right);
+    EXPECT_GE(box.up, bore.up);
+}
+
+TEST(BallLauncherTest, EnvelopeIsTheConesMuzzleRadiusAndHalfLengthAndShorterThanItsClass) {
+    FrameOffsetMm const env = weaponBoxHalfExtents(weapon::WeaponType::k_ball_launcher);
+    EXPECT_EQ(env, (FrameOffsetMm{.right = k_ball_launcher_muzzle_radius,
+                                  .forward = k_ball_launcher_half_length,
+                                  .up = k_ball_launcher_muzzle_radius}));
+    Category const c = weapon::describe(weapon::WeaponType::k_ball_launcher).category;
+    EXPECT_LT(env.forward, weaponClassTarget(c).forward);
+}
+
+TEST(BallLauncherTest, BoreIsTheMuzzleAndNarrowerThanTheBall) {
+    EXPECT_EQ(weaponBoreHalfExtents(weapon::WeaponType::k_ball_launcher),
+              (FrameOffsetMm{.right = k_ball_launcher_muzzle_radius,
+                             .forward = 0 * mm,
+                             .up = k_ball_launcher_muzzle_radius}));
+    EXPECT_LT(k_ball_launcher_muzzle_radius, drawnRoundRadius(weapon::WeaponType::k_ball_launcher));
+}
+
+TEST(BallLauncherTest, IsOneFrustumWiderAtTheMuzzleEndingOnTheFrontFace) {
+    std::span<WeaponPart const> const parts = weaponParts(weapon::WeaponType::k_ball_launcher);
+    ASSERT_EQ(parts.size(), 1U);
+    WeaponPart const& cone = parts[0];
+    FrameOffsetMm const env = weaponBoxHalfExtents(weapon::WeaponType::k_ball_launcher);
+    EXPECT_EQ(cone.shape, WeaponPartShape::k_frustum);
+    EXPECT_EQ(cone.offset, (FrameOffsetMm{0 * mm, 0 * mm, 0 * mm}));
+    EXPECT_GT(cone.half_extents.right, cone.half_extents.up);  // front radius > rear radius
+    EXPECT_GT(cone.half_extents.up, 0 * mm);
+    EXPECT_FALSE(cone.spins);
+    EXPECT_FALSE(cone.folds);
+    EXPECT_FALSE(cone.breaks);
+    EXPECT_LE(cone.half_extents.right, env.right);
+    EXPECT_LE(cone.half_extents.right, env.up);
+    EXPECT_EQ(cone.offset.forward + cone.half_extents.forward, env.forward);
+}
+
+TEST(BallLauncherTest, TriggerHangsUnderTheConesRearRadiusInsideTheEnvelope) {
+    std::optional<WeaponPart> const trigger = weaponTriggerBox(weapon::WeaponType::k_ball_launcher);
+    ASSERT_TRUE(trigger.has_value());
+    EXPECT_EQ(trigger->offset.up + trigger->half_extents.up, -k_ball_launcher_rear_radius);
+    EXPECT_GE(trigger->offset.up - trigger->half_extents.up,
+              -weaponBoxHalfExtents(weapon::WeaponType::k_ball_launcher).up);
+}
+
 }  // namespace
 }  // namespace unbound
