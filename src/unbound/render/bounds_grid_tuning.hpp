@@ -41,6 +41,11 @@ inline constexpr double k_bounds_wall_above_mm = 500000.0;
 ///   structure face ending exactly on the extent never z-fights them (engineering choice).
 inline constexpr double k_bounds_wall_inset_mm = 20.0;
 
+/// \brief How many straight segments approximate a circular play area: the 3D wall's quads, the
+///   overview ring's quads and the bird's-eye stroke (engineering choice: the chord sagitta at a
+///   100 m radius is 7.5 mm).
+inline constexpr int k_bounds_circle_segments = 256;
+
 /// \brief Half-length of a 2D side-view tick mark, in world millimetres (engineering choice).
 inline constexpr double k_bounds_2d_tick_mm = 400.0;
 
