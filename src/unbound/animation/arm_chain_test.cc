@@ -95,6 +95,49 @@ TEST(SolveTwoBoneTest, BeyondReachTheLimbIsStraightTowardTheTarget) {
     }
 }
 
+// The full-reach band (k_two_bone_full_reach_tolerance_mm): a target within it, or on the reach
+// sphere up to rounding on either side, gives the exactly straight limb with no bend toward the
+// hint, the same limb whichever side the rounding falls.
+TEST(SolveTwoBoneTest, TargetsWithinTheFullReachBandGiveTheSameStraightLimbWithNoBend) {
+    Vec3<double> const dir = normalized(Vec3<double>{0.6, -0.3, 0.2});
+    // A hint orthogonal to the direction, so a bend would show fully along it.
+    Vec3<double> const hint = normalized(cross(dir, Vec3<double>{0.0, 0.0, 1.0}));
+    for (Lengths const& l : k_lengths) {
+        Length const reach = l.first + l.second;
+        Vec3<Length> const straight_joint = k_root + dir * l.first;
+        Vec3<Length> const straight_effector = k_root + dir * reach;
+        std::array<Length, 4> const distances = {reach - (k_two_bone_full_reach_tolerance_mm * 0.5),
+                                                 reach - (1e-13 * mm), reach, reach + (1e-13 * mm)};
+        for (Length const d : distances) {
+            Vec3<Length> const target = k_root + dir * d;
+            TwoBonePosture const p = solveTwoBone(k_root, target, l.first, l.second, hint);
+            SCOPED_TRACE(::testing::Message()
+                         << "reach - d = " << (reach - d).numerical_value_in(mm));
+            expectSegmentLengths(p, l);
+            EXPECT_NEAR(distanceMm(p.joint, straight_joint), 0.0, 1e-9);
+            EXPECT_NEAR(distanceMm(p.effector, straight_effector), 0.0, 1e-9);
+            EXPECT_NEAR(dot(mmVec(p.joint - p.root), hint), 0.0, 1e-9);
+            // The joint on the root-to-target line.
+            EXPECT_NEAR(magnitude(cross(mmVec(p.joint - p.root), dir)), 0.0, 1e-9);
+        }
+    }
+}
+
+// Just inside the band's lower edge the limb is no longer forced straight: the effector is on the
+// target and the joint bends toward the hint.
+TEST(SolveTwoBoneTest, JustBelowTheFullReachBandTheLimbBendsTowardTheHint) {
+    Vec3<double> const dir = normalized(Vec3<double>{0.6, -0.3, 0.2});
+    Vec3<double> const hint = normalized(cross(dir, Vec3<double>{0.0, 0.0, 1.0}));
+    for (Lengths const& l : k_lengths) {
+        Length const d = l.first + l.second - (k_two_bone_full_reach_tolerance_mm * 1000.0);
+        Vec3<Length> const target = k_root + dir * d;
+        TwoBonePosture const p = solveTwoBone(k_root, target, l.first, l.second, hint);
+        expectSegmentLengths(p, l);
+        EXPECT_NEAR(distanceMm(p.effector, target), 0.0, 1e-6);
+        EXPECT_GT(dot(mmVec(p.joint - p.root), hint), 0.0);
+    }
+}
+
 TEST(SolveTwoBoneTest, BelowTheInnerRadiusTheLimbFoldsTowardTheTarget) {
     Lengths const l{320.0 * mm, 250.0 * mm};
     Vec3<double> const dir = normalized(Vec3<double>{-0.3, 0.8, 0.2});

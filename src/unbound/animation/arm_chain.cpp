@@ -144,6 +144,14 @@ TwoBonePosture solveTwoBone(Vec3<Length> const& root, Vec3<Length> const& target
     bend = normalized(bend);
     double along_mm = 0.0;
     double across_mm = first_mm;
+    bool const straight =
+        distance_mm >=
+        first_mm + second_mm - k_two_bone_full_reach_tolerance_mm.numerical_value_in(mm);
+    if (straight) {
+        Vec3<Length> const joint = root + direction * (first_mm * mm);
+        Vec3<Length> const effector = root + direction * ((first_mm + second_mm) * mm);
+        return TwoBonePosture{.root = root, .joint = joint, .effector = effector};
+    }
     if (reach_mm > k_two_bone_parallel_epsilon) {
         along_mm =
             (first_mm * first_mm - second_mm * second_mm + reach_mm * reach_mm) / (2.0 * reach_mm);

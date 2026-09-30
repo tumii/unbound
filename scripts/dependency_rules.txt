@@ -4,7 +4,8 @@
 # ignored. `lhs -> *` is a shorthand for "any out-edge from lhs" and is
 # reserved for `app`, the shell (PLAN-housekeep-architecture's "app has no
 # in-edges" rule -- nothing may depend on app, so app's own out-edges don't
-# need enumerating one by one).
+# need enumerating one by one). `* -> rhs` is the mirror image, "any in-edge
+# of rhs", and is reserved for `core`.
 #
 # `render` is kept at *target* granularity (`render:api`,
 # `render:backend_2d`, `render:backend_3d`, plus every individual :common/
@@ -14,6 +15,10 @@
 # that was under it lives here as `render:<target>`).
 
 app -> *
+# core is the leaf of units, ticks and math every package may read (developer decision
+# 2026-09-30). //unbound/common, game and modelling still reach nothing in //src:
+# scripts/check_structural_deps.sh assertions 6-8.
+* -> core
 # PLAN-dev-time-scale: app:frame_scene advances the drawn agents' animation timers with
 # animation:sub_tick. animation never reaches app or render.
 app -> animation
@@ -21,7 +26,6 @@ app -> animation
 audio -> physics
 audio -> sync
 
-client -> core
 client -> game
 client -> net
 client -> physics
@@ -53,10 +57,8 @@ render:backend_3d -> modelling
 render:entity_effects -> common
 render:entity_effects -> render:hover_mine_pose
 
-input -> core
 input -> physics
 
-net -> core
 net -> game
 net -> overview
 net -> physics
@@ -68,21 +70,17 @@ net -> world
 # minimap, a spawn map or a browser watch view draws -- its own package
 # rather than part of physics (docs/ISSUES.md "Refactor / architecture"), on
 # the forward path to a standalone map-editor deliverable.
-overview -> core
 overview -> physics
 overview -> world
 
-physics -> core
 physics -> game
 physics -> world
 
 # PLAN-trajectory-preview: the headless path and marker-laser previews over step().
 preview -> common
-preview -> core
 preview -> physics
 preview -> world
 
-render:api -> core
 render:api -> game
 render:api -> overview
 render:api -> render:hud_layout
@@ -91,7 +89,6 @@ render:api -> render:suit_model
 render:api -> physics
 render:api -> world
 
-render:backend_2d -> core
 render:backend_2d -> overview
 render:backend_2d -> physics
 render:backend_2d -> render:api
@@ -120,7 +117,6 @@ render:backend_2d -> world
 # render:backend_3d -> ui is a known deviation from the plan's target
 # picture (the backends should reach ui only through render:api):
 # it needs ui:projectile_tracer. Flagged here rather than silently allowed.
-render:backend_3d -> core
 render:backend_3d -> physics
 render:backend_3d -> render:api
 render:backend_3d -> render:bounds_grid_renderer
@@ -172,7 +168,6 @@ render:bounds_grid_renderer -> world
 render:camera_arm -> render:camera3d
 render:camera_arm -> world
 
-render:disc_pose -> core
 render:disc_pose -> physics
 
 # PLAN-trajectory-preview: addTrajectoryTube/addMarkerBeam draw render:api's TrajectoryTube and
@@ -262,7 +257,6 @@ render:hud_common -> render:visuals
 render:hud_common -> ui
 render:hud_common -> world
 
-render:hud_overlay_tuning -> core
 render:hud_overlay_tuning -> physics
 
 render:hud_overlays_3d -> physics
@@ -279,7 +273,6 @@ render:hud_overlays_3d -> world
 # PLAN-extract-1-weapon-tables-to-common: the melee trail reads meleeOf/melee rows from
 # //unbound/common:weapon's melee_table.hpp.
 render:melee_trail -> common
-render:melee_trail -> core
 render:melee_trail -> physics
 render:melee_trail -> render:entity_visual_tuning
 
@@ -288,7 +281,6 @@ render:primitives -> render:terrain_mesh
 render:region_wall_mesh -> render:terrain_mesh
 render:region_wall_mesh -> world
 
-render:shield_flash -> core
 render:shield_flash -> physics
 
 render:shield_regen -> physics
@@ -325,7 +317,6 @@ render:structure_renderer -> world
 # render:suit_render -> render:camera3d/render:entity_renderer: fine now
 # that render3d's content lives in this same package (the deviation this
 # used to be, before this step's merge, is gone).
-render:suit_render -> core
 render:suit_render -> physics
 render:suit_render -> render:camera3d
 render:suit_render -> render:entity_renderer
@@ -340,7 +331,6 @@ render:terrain_renderer -> render:terrain_mesh
 render:terrain_renderer -> render:terrain_vert
 render:terrain_renderer -> world
 
-render:view_cameras -> core
 render:view_cameras -> physics
 render:view_cameras -> render:camera3d
 render:view_cameras -> render:camera_arm
@@ -353,7 +343,6 @@ render:visuals -> physics
 render:visuals -> world
 # PLAN-tracer-visibility: EndedRound, the data leaf both :api (FrameScene) and :visuals
 # (mergeEndedRound) name
-render:ended_round -> core
 render:ended_round -> common
 render:api -> render:ended_round
 render:visuals -> render:ended_round
@@ -369,7 +358,6 @@ serve -> world
 # PLAN-replay-browser: the configure panel's replays tab lists and previews recordings.
 serve -> replay
 
-server -> core
 server -> game
 server -> net
 server -> physics
@@ -421,7 +409,6 @@ serve -> common
 testing -> common
 ui -> common
 
-testing -> core
 testing -> physics
 testing -> world
 
@@ -431,7 +418,6 @@ testing -> world
 # binary, so this is its own package rather than folded into `app`.
 tools/scene_viewer -> app
 tools/scene_viewer -> config
-tools/scene_viewer -> core
 tools/scene_viewer -> overview
 tools/scene_viewer -> physics
 tools/scene_viewer -> platform
@@ -463,7 +449,6 @@ ui -> audio
 # the coder's handover).
 ui -> render:camera3d
 
-ui -> core
 ui -> game
 ui -> physics
 ui -> render:api
@@ -472,7 +457,6 @@ ui -> render:api
 ui -> render:speed_unit
 ui -> world
 
-world -> core
 
 # PLAN-extract-2: arm items, arm rules, shock and shield constants moved to //unbound/game;
 # these modules read them from there.
@@ -502,7 +486,6 @@ render:backend_3d -> game
 # //src/unbound/animation; animation reads physics:types, core, //unbound/common and //unbound/game, and
 # these render targets read the poses from there.
 animation -> common
-animation -> core
 animation -> game
 animation -> physics
 render:backend_2d -> animation
@@ -518,7 +501,6 @@ render:backend_2d -> render:ski_dish
 render:entity_effects -> render:ski_dish
 render:entity_renderer -> render:ski_dish_tuning
 render:ski_dish -> common
-render:ski_dish -> core
 render:ski_dish -> physics
 render:ski_dish -> render:ski_dish_tuning
 render:ski_dish -> world
@@ -530,8 +512,6 @@ replay -> common
 replay -> sync
 replay -> net
 replay -> physics
-# PLAN-replay-playback: replay:playback interpolates recorded worlds with core/interp.hpp.
-replay -> core
 server -> replay
 
 # PLAN-spectator-hud: the spectator player-list row is a render data leaf (HudState points at the
@@ -545,3 +525,18 @@ render:spectator_hud_geometry -> render:speed_unit
 render:spectator_hud_geometry -> render:spectator_row
 render:hud -> render:spectator_hud_geometry
 ui -> render:spectator_row
+
+# The overcharge blink and the HUD rings (PLAN-overcharge-visuals, PLAN-hurt-ring, both
+# 2026-09-20; rules added 2026-09-30). The last three are TEMPORARY, so the later --check stages run again:
+# docs/backlog/move-projectile-palette-narrow-overcharge.md removes -> world (the palette moves
+# to //unbound/common) and both -> physics edges (the functions take values, not a PlayerState).
+# Delete these three lines with that change.
+render:hud -> render:hud_overlay_tuning
+render:hud -> render:hurt_ring
+render:hud -> render:overcharge_visual
+render:backend_2d -> render:overcharge_visual
+render:entity_visual_tuning -> render:overcharge_visual
+render:overcharge_visual -> render:visuals
+render:overcharge_visual -> world
+render:overcharge_visual -> physics
+render:hurt_ring -> physics
