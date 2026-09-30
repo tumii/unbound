@@ -400,6 +400,35 @@ cc_test(
     ],
 )
 
+# PLAN-human-hands: hand_pose.hpp, the hand relations of human_arm_pose.hpp and
+# weapon_motion.hpp, and a stepWorld smoke.
+cc_test(
+    name = "hand_pose_test",
+    srcs = ["hand_pose_test.cc"],
+    deps = [
+        ":hand",
+        ":human_arm",
+        ":skeleton",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-flag: animation/flag_pose.hpp's pure held/standing geometry.
 cc_test(
     name = "flag_pose_test",
