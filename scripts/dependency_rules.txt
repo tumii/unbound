@@ -527,8 +527,8 @@ render:hud -> render:spectator_hud_geometry
 ui -> render:spectator_row
 
 # The overcharge blink and the HUD rings (PLAN-overcharge-visuals, PLAN-hurt-ring, both
-# 2026-09-20). Both leaves take values, not a PlayerState, and read the shock colour from
-# //unbound/common:projectile_palette (PLAN-move-projectile-palette-narrow-overcharge).
+# 2026-09-20). Both leaves take values, not a PlayerState; :overcharge_visual reads the shock
+# colour from //unbound/common:projectile_palette (PLAN-move-projectile-palette-narrow-overcharge).
 render:hud -> render:hud_overlay_tuning
 render:hud -> render:hurt_ring
 render:hud -> render:overcharge_visual

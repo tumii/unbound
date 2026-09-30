@@ -531,7 +531,7 @@ int main(int argc, char** argv) {
     // projectileHue (unbound/common/weapon/projectile_palette.hpp), the same colour projectile
     // trails/explosions use), a self/environment death ("k-ed out"), a flag grab with speed (the
     // "flag" word its own segment tinted by world::teamColor(2), never "your"/"enemy"), a throw
-    // (the new k_flag_dropped kind, PLAN- event-feed-polish), a team join, a capture naming team
+    // (the new k_flag_dropped kind, PLAN-event-feed-polish), a team join, a capture naming team
     // 1's own flag inside a bad-tone line, and a return naming team 4's flag inside a good-tone
     // line (PLAN-event-feed-polish fix round 2: the art critic's worst cases -- a numbered team's
     // own colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so

@@ -4,6 +4,8 @@
 
 #include <cstddef>
 
+#include "src/unbound/render/overcharge_visual.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 
 // PLAN-chaingun-tracer: k_bullet_light switches to the cone tracer with its own brighter head
