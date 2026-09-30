@@ -45,7 +45,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0x95a18a8a5f1c66eaULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0xf6bfcab3f8c31d3aULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -148,7 +148,7 @@ struct AgentSetup {
 
 constexpr std::array<AgentSetup, 6> k_setups = {
     AgentSetup{suit::SuitType::k_light, 1, ArmChoice::k_grapple, -6000},
-    AgentSetup{suit::SuitType::k_medium, 2, ArmChoice::k_shock_grenade, -3000},
+    AgentSetup{suit::SuitType::k_medium, 2, ArmChoice::k_shock_grenade, -2500},
     AgentSetup{suit::SuitType::k_heavy, 1, ArmChoice::k_protector, 3000},
     AgentSetup{suit::SuitType::k_medium, 2, ArmChoice::k_ground_mine, 0},
     AgentSetup{suit::SuitType::k_light, 2, ArmChoice::k_default_grenade, 5500},
