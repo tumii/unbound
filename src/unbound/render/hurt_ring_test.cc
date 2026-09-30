@@ -48,6 +48,11 @@ TEST(HurtRingAlphaTest, BeyondDurationIsZero) {
 
 TEST(HurtRingAlphaTest, DeadAgentIsZero) { EXPECT_EQ(hurtRingAlpha(k_now, false, k_now), 0.0f); }
 
+TEST(HurtRingAlphaTest, OneNanosecondBeforeTheDurationIsStillLit) {
+    TickPoint const last = tickFromNanos(1'000'000'000 - toNanos(k_hurt_ring_duration_ns) + 1);
+    EXPECT_GT(hurtRingAlpha(last, true, k_now), 0.0f);
+}
+
 TEST(HurtRingAlphaTest, LastDamageLaterThanTimestampCountsAsAgeZero) {
     TickPoint const last = tickFromNanos(1'000'000'000 + 50'000'000);
     EXPECT_FLOAT_EQ(hurtRingAlpha(last, true, k_now), k_hurt_ring_peak_alpha);
@@ -217,6 +222,15 @@ TEST(OverchargeRingVertexAlphaTest, StrictlyIncreasingTowardTheBorder) {
 TEST(OverchargeRingVertexAlphaTest, ZeroOutsideItsSpan) {
     EXPECT_EQ(overchargeRingVertexAlpha(k_ring_alpha, -0.01f), 0.0f);
     EXPECT_EQ(overchargeRingVertexAlpha(k_ring_alpha, 1.01f), 0.0f);
+}
+
+// The documented shape is `ring_alpha * sin(pi/2 * t)`: linear in ring_alpha at a fixed t.
+TEST(OverchargeRingVertexAlphaTest, ScalesLinearlyWithTheRingAlpha) {
+    for (float const t : {0.1f, 0.5f, 0.9f}) {
+        EXPECT_NEAR(overchargeRingVertexAlpha(2.0f * k_ring_alpha, t),
+                    2.0f * overchargeRingVertexAlpha(k_ring_alpha, t), 1e-6f)
+            << "t = " << t;
+    }
 }
 
 TEST(OverchargeRingVertexAlphaTest, ZeroEverywhereWhenTheRingAlphaIsZero) {

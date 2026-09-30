@@ -158,7 +158,9 @@ cc_test(
     name = "projectile_palette_test",
     srcs = ["weapon/projectile_palette_test.cc"],
     deps = [
+        ":color",
         ":projectile_palette",
+        ":weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
