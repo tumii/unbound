@@ -152,6 +152,11 @@ struct GameConfig {
     bool client_record_replays = false;
     std::string client_replay_fidelity = "low";
     bool replay_ring = false;
+    // The spectator rewind buffer (PLAN-live-spooling): whether this player's hosting or
+    // joined session keeps the whole current map in memory as a low-fidelity replay, so a watching
+    // spectator can pause, rewind and catch up (on by default; about 2 MB per minute). Read once
+    // at session start; never written to disk.
+    bool spectator_rewind_buffer = true;
 
     // -- World / net --
     std::string map_path = "maps/rolling_hills_1600x1600.fpsmap";
