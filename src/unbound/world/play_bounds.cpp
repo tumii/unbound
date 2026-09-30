@@ -19,6 +19,33 @@ BoundsPointMm clampToBounds(PlayBoundsMm const& bounds, double x_mm, double y_mm
     return BoundsPointMm{bounds.center_x_mm + dx * scale, bounds.center_y_mm + dy * scale};
 }
 
+BoundsPointMm clampToBoundsWholeMm(PlayBoundsMm const& bounds, double x_mm, double y_mm) {
+    auto const whole = [](double v) { return static_cast<double>(std::llround(v)); };
+    if (bounds.shape != PlayBoundsShape::k_circle) {
+        BoundsPointMm const clamped = clampToBounds(bounds, x_mm, y_mm);
+        return BoundsPointMm{std::clamp(whole(clamped.x_mm), std::ceil(bounds.min_x_mm),
+                                        std::floor(bounds.max_x_mm)),
+                             std::clamp(whole(clamped.y_mm), std::ceil(bounds.min_y_mm),
+                                        std::floor(bounds.max_y_mm))};
+    }
+    if (boundsContain(bounds, whole(x_mm), whole(y_mm))) {
+        return BoundsPointMm{whole(x_mm), whole(y_mm)};
+    }
+    BoundsPointMm const clamped = clampToBounds(bounds, x_mm, y_mm);
+    double inside_x = whole(clamped.x_mm);
+    double inside_y = whole(clamped.y_mm);
+    auto const toward = [](double v, double target) {
+        if (v > target) return v - 1.0;
+        if (v < target) return v + 1.0;
+        return v;
+    };
+    while (!boundsContain(bounds, inside_x, inside_y)) {
+        inside_x = toward(inside_x, bounds.center_x_mm);
+        inside_y = toward(inside_y, bounds.center_y_mm);
+    }
+    return BoundsPointMm{inside_x, inside_y};
+}
+
 std::array<std::optional<double>, 2> boundsLineCrossings(PlayBoundsMm const& bounds,
                                                          Slice const& slice) {
     if (bounds.shape == PlayBoundsShape::k_circle) {
