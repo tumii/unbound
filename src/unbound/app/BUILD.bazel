@@ -1165,6 +1165,38 @@ cc_library(
     ],
 )
 
+# The spectator camera's destination poses (PLAN-spectator-cameras): the follow camera's exact pose
+# on an agent and the map's terrain top, so main.cpp need not name render:view_cameras.
+cc_library(
+    name = "follow_camera_pose",
+    srcs = ["follow_camera_pose.cpp"],
+    hdrs = ["follow_camera_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:camera3d",
+        "//src/unbound/render:view_cameras",
+        "//src/unbound/ui:spectator_camera",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+    ],
+)
+
+cc_test(
+    name = "follow_camera_pose_test",
+    srcs = ["follow_camera_pose_test.cc"],
+    deps = [
+        ":follow_camera_pose",
+        "//src/unbound/core",
+        "//src/unbound/render:view_cameras",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The app shell: SDL/ImGui window, input sampling, event loop, and the
 # per-frame FrameScene it hands to the abstract render:api Renderer. It names
 # ONLY the interface (render:api) + the select()ed concrete backend(s) -- never
@@ -1250,6 +1282,8 @@ cc_binary(
         "//src/unbound/ui:tutorial_view",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/ui:spectate",
+        ":follow_camera_pose",
+        "//src/unbound/ui:spectator_camera",
         "//src/unbound/world",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:team_palette",

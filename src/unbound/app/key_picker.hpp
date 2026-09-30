@@ -67,7 +67,11 @@ struct KeyPickerState {
 ///   `bind_time_pause` (PLAN-dev-time-scale), minus the two replay keys `bind_replay_record` and
 ///   `bind_replay_save_ring` (PLAN-replay-recording), minus the four replay playback jumps
 ///   `bind_replay_back`, `bind_replay_forward`, `bind_replay_start` and `bind_replay_end`
-///   (PLAN-replay-playback), and minus `bind_open_menu`: Escape
+///   (PLAN-replay-playback), minus the ten spectator camera keys `bind_spec_next_team_1`,
+///   `bind_spec_next_team_2`, `bind_spec_prev_team_1`, `bind_spec_prev_team_2`,
+///   `bind_spec_top_view`, `bind_spec_first_person`, `bind_spec_third_person`,
+///   `bind_spec_freelook`, `bind_spec_toggle_free` and `bind_spec_next`
+///   (PLAN-spectator-cameras), and minus `bind_open_menu`: Escape
 ///   is the walkthrough's own "keep this key" answer, so asking for it would make the question
 ///   unanswerable. The menu key stays whatever the config says and is editable in the settings menu
 ///   like any other.

@@ -16,6 +16,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -32,6 +33,7 @@
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/ego_context.hpp"
+#include "src/unbound/app/follow_camera_pose.hpp"
 #include "src/unbound/app/fov_input.hpp"
 #include "src/unbound/app/frame_scene.hpp"
 #include "src/unbound/app/hold_or_toggle.hpp"
@@ -109,6 +111,7 @@
 #include "src/unbound/ui/session_derivations.hpp"
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/ui/spectate.hpp"
+#include "src/unbound/ui/spectator_camera.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -256,6 +259,55 @@ void drawTimeScaleLabel(std::string const& label) {
     ImVec2 const position{viewport->Pos.x + ((viewport->Size.x - text_size.x) * 0.5f),
                           viewport->Pos.y + k_time_scale_label_top_px};
     ImGui::GetForegroundDrawList()->AddText(position, k_time_scale_label_color, label.c_str());
+}
+
+/// \brief Where the free fly (F5 and the spectator cameras) starts: 200 m south of and 300 m
+///   above the map centre, facing +y (the centre), tilted 0.6 rad down.
+constexpr unbound::CameraPose k_free_camera_start_pose{unbound::Vec3d{0.0, -200'000.0, 300'000.0},
+                                                       std::numbers::pi / 2, -0.6};
+/// \brief The longest frame time, in seconds, the free fly and the spectator camera integrate in
+///   one step (a stall does not fling the camera).
+constexpr double k_max_camera_dt_s = 0.1;
+
+/// \brief One spectator camera key press (the ten `bind_spec_*` bindings).
+enum class SpectatorCommandKind : std::uint8_t {
+    k_next_team_1,
+    k_next_team_2,
+    k_prev_team_1,
+    k_prev_team_2,
+    k_top,
+    k_first_person,
+    k_third_person,
+    k_freelook,
+    k_toggle_free,
+    k_next,
+};
+
+/// \brief A spectator camera key press and whether Shift was held with it.
+struct SpectatorCommand {
+    SpectatorCommandKind kind = SpectatorCommandKind::k_next;
+    bool shift = false;
+};
+
+/// \brief The free-fly keys held right now (W/S forward, D/A right, Space or E up, C or Q down,
+///   Left Shift boost), as a FlyInput with no look and no wheel.
+[[nodiscard]] unbound::ui::FlyInput flyKeysHeld() {
+    bool const* const keys = SDL_GetKeyboardState(nullptr);
+    unbound::ui::FlyInput input;
+    input.forward = (keys[SDL_SCANCODE_W] ? 1 : 0) - (keys[SDL_SCANCODE_S] ? 1 : 0);
+    input.right = (keys[SDL_SCANCODE_D] ? 1 : 0) - (keys[SDL_SCANCODE_A] ? 1 : 0);
+    input.up = ((keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_E]) ? 1 : 0) -
+               ((keys[SDL_SCANCODE_C] || keys[SDL_SCANCODE_Q]) ? 1 : 0);
+    input.boost = keys[SDL_SCANCODE_LSHIFT];
+    return input;
+}
+
+/// \brief The spectator camera tuning from the graphics config's five `spectator_*` fields.
+[[nodiscard]] unbound::ui::CameraTuning cameraTuningFrom(unbound::GameConfig const& config) {
+    return unbound::ui::CameraTuning{config.spectator_fly_speed_mps, config.spectator_fly_boost,
+                                     config.spectator_flyto_max_speed_mps,
+                                     config.spectator_flyto_accel_mps2,
+                                     config.spectator_flyto_turn_dps};
 }
 
 constexpr std::int64_t k_saved_label_ms = 3000;
@@ -447,6 +499,16 @@ int main(int argc, char** argv) {
     SDL_Scancode replay_forward_keys[2];
     SDL_Scancode replay_start_keys[2];
     SDL_Scancode replay_end_keys[2];
+    SDL_Scancode spec_next_team_1_keys[2];
+    SDL_Scancode spec_next_team_2_keys[2];
+    SDL_Scancode spec_prev_team_1_keys[2];
+    SDL_Scancode spec_prev_team_2_keys[2];
+    SDL_Scancode spec_top_view_keys[2];
+    SDL_Scancode spec_first_person_keys[2];
+    SDL_Scancode spec_third_person_keys[2];
+    SDL_Scancode spec_freelook_keys[2];
+    SDL_Scancode spec_toggle_free_keys[2];
+    SDL_Scancode spec_next_keys[2];
     unbound::KeymapSettings keymap_settings;
     auto const action_binding = [&](unbound::InputAction action) {
         return &bindings.actions[static_cast<std::size_t>(action)];
@@ -527,6 +589,16 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_replay_forward, replay_forward_keys);
         resolveBinding(config.bind_replay_start, replay_start_keys);
         resolveBinding(config.bind_replay_end, replay_end_keys);
+        resolveBinding(config.bind_spec_next_team_1, spec_next_team_1_keys);
+        resolveBinding(config.bind_spec_next_team_2, spec_next_team_2_keys);
+        resolveBinding(config.bind_spec_prev_team_1, spec_prev_team_1_keys);
+        resolveBinding(config.bind_spec_prev_team_2, spec_prev_team_2_keys);
+        resolveBinding(config.bind_spec_top_view, spec_top_view_keys);
+        resolveBinding(config.bind_spec_first_person, spec_first_person_keys);
+        resolveBinding(config.bind_spec_third_person, spec_third_person_keys);
+        resolveBinding(config.bind_spec_freelook, spec_freelook_keys);
+        resolveBinding(config.bind_spec_toggle_free, spec_toggle_free_keys);
+        resolveBinding(config.bind_spec_next, spec_next_keys);
         keymap_settings.jet_down_enabled = config.jet_down_enabled;
         keymap_settings.attach_with_ski = config.attach_with_ski;
         keymap_settings.attach_with_direction = config.attach_with_direction;
@@ -624,6 +696,7 @@ int main(int argc, char** argv) {
     // The map's own flag stands (PLAN-flag) -- static map data, rebuilt below alongside
     // overview_terrain whenever the map changes.
     std::vector<unbound::MapObjective> flag_stands = flagStandObjectives(map);
+    double map_max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
 
     // The served session's clamp: "y0" reproduces the old shared y=0 slice,
     // anything else (default "none") runs the session unclamped so each client's
@@ -1108,10 +1181,16 @@ int main(int argc, char** argv) {
     // player who asked to watch (F8). A player still walking the join funnel is
     // a server-side spectator too, but belongs in the map overview instead.
     bool watching_cameras = false;
-    // The spectator camera, render-only: free-fly (the F5 camera) until F6
-    // follows a live agent; F7 steps to the next one, bind_toggle_view flips
-    // that follow between third and first person.
+    // The spectator cameras (PLAN-spectator-cameras), render-only: ui::SpectatorCamera owns the
+    // mode (free fly, top view, follow first/third/freelook, fly-to); `spectate` mirrors whom it
+    // follows this frame for the HUD panels and the sound listener. The third-person and freelook
+    // follow views use the rig of third-person port `spectate_port` (the Z cycle picks it).
+    unbound::ui::SpectatorCamera spectator_camera{k_free_camera_start_pose};
     unbound::ui::SpectateState spectate;
+    std::int64_t last_spectator_ns = -1;
+    std::optional<std::uint64_t> last_followed_id;
+    double spectator_look_yaw = 0.0;
+    double spectator_wheel_notches = 0.0;
 
     // Debug free-fly camera, 3D path only. Controls (while active):
     //   F5           toggle fly mode (grabs the mouse via relative mode)
@@ -1119,11 +1198,14 @@ int main(int argc, char** argv) {
     //   mouse        look (yaw/pitch)
     //   W/A/S/D      forward / left / back / right, relative to yaw
     //   Space / E    up;  C / Q  down
-    //   Left Shift   speed boost
-    // The camera + its WASD/mouse integration live in the 3D backend now; the
-    // shell only owns this on/off intent (fed via FrameScene) and gates the
-    // toggle on a backend that supports it.
+    //   Left Shift   speed boost; the wheel scales the base speed
+    // The shell integrates it with ui::FreeFly (PLAN-spectator-cameras) and hands the pose to the
+    // renderer as FrameScene::camera_override.
     bool fly_active = false;
+    unbound::ui::FreeFly free_fly;
+    unbound::CameraPose fly_pose = k_free_camera_start_pose;
+    std::int64_t last_fly_ns = -1;
+    double fly_wheel_notches = 0.0;
     // F3-toggled debug overlay: the corner force widget + at-ego ground-normal
     // line in 3D, the force arrows in 2D. Starts hidden (PLAN-hud-polish); F3
     // shows it in both backends now (PLAN-improve-first-half-of-tutorial).
@@ -1183,7 +1265,7 @@ int main(int argc, char** argv) {
     int mouselook_view = 0;
     int last_mouselook_view =
         config.view_mode == "first" ? 0 : unbound::app::launchThirdPort(third_ports_enabled());
-    int spectate_view = unbound::app::launchThirdPort(third_ports_enabled());
+    int spectate_port = unbound::app::launchThirdPort(third_ports_enabled());
     double look_heading_yaw = 0.0;  // radians; seeded from the slice on entry
     double look_view_pitch = 0.0;   // radians, clamped per view_mode (mouselook_pitch.hpp)
     // FOV (render/fov.hpp): fov_state is the stepped base the player has dialled in, seeded from
@@ -1204,7 +1286,9 @@ int main(int argc, char** argv) {
     // third/first-person one, whatever the (bodiless) ego's view_mode says.
     auto const active_view_mode = [&] {
         if (!spectate.following) return view_mode;
-        return mouselook_view_mode(spectate_view);
+        return spectator_camera.followView() == unbound::ui::FollowView::k_first
+                   ? unbound::ViewMode::k_first
+                   : unbound::ViewMode::k_third;
     };
 
     // Whether the current session lets the client's view drive a free heading.
@@ -1549,7 +1633,7 @@ int main(int argc, char** argv) {
                     // fly + spectator follow.
                     fly_active = false;
                     spectate = unbound::ui::SpectateState{};
-                    spectate_view = unbound::app::launchThirdPort(third_ports_enabled());
+                    spectator_camera.freeFly();
                     leave_mouselook();
                 }
                 std::printf("[render] swapped to %s backend\n", render3d ? "3D" : "2D");
@@ -1663,6 +1747,7 @@ int main(int argc, char** argv) {
                         map, unbound::k_overview_terrain_cells, unbound::k_overview_terrain_cells);
                     overview_structures = unbound::buildOverviewStructures(map);
                     flag_stands = flagStandObjectives(map);
+                    map_max_terrain_mm = unbound::app::maxTerrainHeightMm(map);
                     current_map_name = announced.map_name;
                     renderer.reset();
                     renderer = make_renderer(render3d);
@@ -1714,10 +1799,10 @@ int main(int argc, char** argv) {
         }
         unbound::ui::syncTeamCount(&join_funnel, view->team_count);
 
-        // Spectator camera key presses, consumed once this frame's agent
-        // snapshot has been read (the target list is what they act on).
-        bool spectate_follow_requested = false;
-        bool spectate_cycle_requested = false;
+        // Spectator camera key presses and clicks, consumed once this frame's agent snapshot has
+        // been read (the target list is what they act on).
+        std::vector<SpectatorCommand> spectator_commands;
+        std::optional<std::pair<float, float>> spectator_click;
 
         // Accumulated from this frame's SDL_EVENT_MOUSE_WHEEL events, consumed once by
         // sampleActions below and reset next frame -- see input/input_sampler.hpp's WheelNotches.
@@ -2098,28 +2183,57 @@ int main(int argc, char** argv) {
             // mode grabs the cursor for look while active (owned by the
             // per-frame wantsRelativeMouse reconciliation, which also drains
             // accumulated deltas so entering doesn't snap the view). Fly overrides third-person
-            // mouselook while active. The camera itself + its WASD/mouse
-            // integration live in the 3D backend (fed fly_active via FrameScene).
+            // mouselook while active. The shell integrates it with ui::FreeFly and hands the pose
+            // to the renderer as FrameScene::camera_override.
             // F5 is ALSO the map-screen auto-join key (below), but the
             // k_playing gate here means the two can never fire on the same
             // press: the map screen is pointer-driven and the fly camera would
             // take the mouse away from the picker. (F3 keeps the same gate for
             // the older reason too -- it is still team 3 there.)
+            // A spectator's cameras are the spectator keys' (below), not F5's.
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
-                !loadout_screen.open && renderer->supportsMouselook() &&
+                !loadout_screen.open && renderer->supportsMouselook() && !spectating &&
                 app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN &&
                 event.key.scancode == SDL_SCANCODE_F5) {
                 fly_active = !fly_active;
             }
-            // F6 / F7, spectators only: F6 swaps between following a live agent
-            // and the free-fly camera (F5's), F7 steps to the next agent and
-            // wraps. Same k_playing gate as F5/F3 -- the map screen owns the
-            // cursor and the function keys while the funnel runs.
+            // The spectator camera keys (PLAN-spectator-cameras), spectators and replays only,
+            // same k_playing gate as F5/F3 -- the map screen owns the cursor and the function
+            // keys while the funnel runs. Shift with a team or top-view key flies instead of
+            // cutting.
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
-                !loadout_screen.open && spectating && renderer->supportsMouselook() &&
-                app_mode == unbound::AppMode::k_playing && event.type == SDL_EVENT_KEY_DOWN) {
-                if (event.key.scancode == SDL_SCANCODE_F6) spectate_follow_requested = true;
-                if (event.key.scancode == SDL_SCANCODE_F7) spectate_cycle_requested = true;
+                !loadout_screen.open && !chat_input_open && spectating &&
+                renderer->supportsMouselook() && app_mode == unbound::AppMode::k_playing &&
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                SDL_Scancode const key = event.key.scancode;
+                bool const shift = (event.key.mod & SDL_KMOD_SHIFT) != 0;
+                auto const push = [&](SpectatorCommandKind kind) {
+                    spectator_commands.push_back(SpectatorCommand{kind, shift});
+                };
+                if (matchesBinding(key, spec_next_team_1_keys)) {
+                    push(SpectatorCommandKind::k_next_team_1);
+                }
+                if (matchesBinding(key, spec_next_team_2_keys)) {
+                    push(SpectatorCommandKind::k_next_team_2);
+                }
+                if (matchesBinding(key, spec_prev_team_1_keys)) {
+                    push(SpectatorCommandKind::k_prev_team_1);
+                }
+                if (matchesBinding(key, spec_prev_team_2_keys)) {
+                    push(SpectatorCommandKind::k_prev_team_2);
+                }
+                if (matchesBinding(key, spec_top_view_keys)) push(SpectatorCommandKind::k_top);
+                if (matchesBinding(key, spec_first_person_keys)) {
+                    push(SpectatorCommandKind::k_first_person);
+                }
+                if (matchesBinding(key, spec_third_person_keys)) {
+                    push(SpectatorCommandKind::k_third_person);
+                }
+                if (matchesBinding(key, spec_freelook_keys)) push(SpectatorCommandKind::k_freelook);
+                if (matchesBinding(key, spec_toggle_free_keys)) {
+                    push(SpectatorCommandKind::k_toggle_free);
+                }
+                if (matchesBinding(key, spec_next_keys)) push(SpectatorCommandKind::k_next);
             }
             // bind_toggle_view (default Z): cycles first person -> the enabled
             // third-person ports -> first person live, mid-life, no respawn
@@ -2134,8 +2248,14 @@ int main(int argc, char** argv) {
                 !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
                 (!tutorial_active || tutorial_view.gates.view_toggle || tutorial_view.completed);
             std::optional<int> requested_view;
+            bool const spectator_views = spectating && renderer->supportsMouselook();
             if (view_keys_open) {
-                int const current_view = spectate.following ? spectate_view : mouselook_view;
+                int const current_view =
+                    spectate.following
+                        ? (spectator_camera.followView() == unbound::ui::FollowView::k_first
+                               ? 0
+                               : spectate_port)
+                        : mouselook_view;
                 if (matchesBinding(event.key.scancode, toggle_view_keys)) {
                     if (spectate.following || view_mode != unbound::ViewMode::k_side) {
                         int const next_view =
@@ -2151,13 +2271,20 @@ int main(int argc, char** argv) {
                 if (matchesBinding(event.key.scancode, view_third_3_keys)) requested_view = 3;
             }
             if (requested_view.has_value()) {
-                if (spectate.following) {
-                    // Same cycle, applied to the followed agent: a spectator has
-                    // no view_mode of its own. Third person clamps pitch tighter,
-                    // so re-clamp on the way.
-                    spectate_view = *requested_view;
-                    look_view_pitch =
-                        unbound::app::clampMouselookPitch(look_view_pitch, active_view_mode());
+                if (spectator_views) {
+                    // Same cycle, applied to the followed agent: 0 is first person, a port is the
+                    // rig the third-person and freelook views use (freelook stays freelook). A
+                    // spectator that is not following has no view to change.
+                    if (spectate.following) {
+                        if (*requested_view == 0) {
+                            spectator_camera.setFollowView(unbound::ui::FollowView::k_first);
+                        } else {
+                            spectate_port = *requested_view;
+                            if (spectator_camera.followView() == unbound::ui::FollowView::k_first) {
+                                spectator_camera.setFollowView(unbound::ui::FollowView::k_third);
+                            }
+                        }
+                    }
                 } else if (view_mode == unbound::ViewMode::k_side) {
                     if (!mouselook_blocked()) {
                         if (!renderer->supportsMouselook())
@@ -2280,7 +2407,23 @@ int main(int argc, char** argv) {
                 // unbound notch steps the FOV instead (render/fov.hpp) and never reaches the
                 // renderer -- see onMouseWheel's own \detail. wheel_y == 0 (wheel_bit == 0) always
                 // reaches the renderer exactly as before this plan.
-                if (wheel_bit == 0) {
+                bool const camera_takes_wheel =
+                    renderer->supportsMouselook() && (spectating || fly_active);
+                if (camera_takes_wheel) {
+                    (wheel_y > 0.0f ? wheel_notches.up : wheel_notches.down) = false;
+                }
+                if (spectating && renderer->supportsMouselook()) {
+                    bool const following_third =
+                        spectate.following &&
+                        spectator_camera.followView() != unbound::ui::FollowView::k_first;
+                    if (spectator_camera.mode() == unbound::ui::SpectatorMode::k_free_fly) {
+                        spectator_wheel_notches += wheel_y;
+                    } else if (following_third) {
+                        renderer->onMouseWheel(wheel_y, unbound::ViewMode::k_third);
+                    }
+                } else if (fly_active && renderer->supportsMouselook()) {
+                    fly_wheel_notches += wheel_y;
+                } else if (wheel_bit == 0) {
                     renderer->onMouseWheel(wheel_y, active_view_mode());
                 } else if (!unbound::wheelDirectionBound(bindings, wheel_bit)) {
                     if (active_view_mode() == unbound::ViewMode::k_first &&
@@ -2293,6 +2436,11 @@ int main(int argc, char** argv) {
             }
             if (!unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                if (event.button.button == SDL_BUTTON_LEFT && spectating &&
+                    renderer->supportsMouselook() && app_mode == unbound::AppMode::k_playing &&
+                    !ImGui::GetIO().WantCaptureMouse) {
+                    spectator_click = std::pair<float, float>{event.button.x, event.button.y};
+                }
                 if (event.button.button == SDL_BUTTON_RIGHT &&
                     app_mode == unbound::AppMode::k_birds_eye_select_spawn) {
                     // Right button now pans the map view (no longer cancels the screen -- Escape
@@ -2366,6 +2514,13 @@ int main(int argc, char** argv) {
         // evaluated once per frame, after every event and before the first delta read, and
         // applied only on change, so no transition (a server map change included) can forget
         // it. The drain keeps deltas accumulated while unowned from snapping the view on entry.
+        bool const spectator_turns_view =
+            spectator_camera.mode() == unbound::ui::SpectatorMode::k_free_fly ||
+            (spectator_camera.mode() == unbound::ui::SpectatorMode::k_follow &&
+             spectator_camera.followView() == unbound::ui::FollowView::k_freelook);
+        bool const spectator_look_held =
+            spectating && renderer->supportsMouselook() && spectator_turns_view &&
+            (SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON_RMASK) != 0;
         {
             unbound::app::MouseOwners owners;
             owners.config_menu_open = config_menu.open;
@@ -2374,7 +2529,9 @@ int main(int argc, char** argv) {
             owners.key_picker_open = unbound::app::keyPickerOpen(key_picker);
             owners.tutorial_dialog_open = tutorial_shell.dialogOpen();
             owners.fly_active = fly_active;
-            owners.spectate_following = spectate.following;
+            owners.spectating = spectating;
+            owners.has_body = !spectating;
+            owners.spectator_look_held = spectator_look_held;
             owners.app_mode = app_mode;
             owners.view_mode = view_mode;
             bool const want_relative = unbound::app::wantsRelativeMouse(owners);
@@ -2387,19 +2544,18 @@ int main(int argc, char** argv) {
 
         // Third-person mouselook: consume the relative mouse deltas into the
         // heading + camera pitch. Skipped while the fly camera is active (F5
-        // overrides -- the 3D backend consumes the deltas for the fly camera
-        // then), outside play (map select releases the cursor), and while the
+        // overrides -- the free fly below consumes the deltas then), for a
+        // spectator (the spectator camera below takes them while the look button
+        // is held), outside play (map select releases the cursor), and while the
         // config menu or loadout screen is open -- wantsRelativeMouse already
         // released the OS capture then, but without this gate the camera kept
         // spinning under the menu as the cursor moved to click its widgets
         // (the accumulated delta is drained by the reconciliation on close
         // instead, so no snap on re-entry). Pitch is view/aim only -- the sim
-        // never consumes it. A following spectator steers the same look
-        // state, so the pitch clamp follows the camera actually on screen.
-        if (renderer->supportsMouselook() &&
-            (view_mode != unbound::ViewMode::k_side || spectate.following) && !fly_active &&
-            !config_menu.open && !loadout_screen.open && !chat_input_open &&
-            app_mode == unbound::AppMode::k_playing) {
+        // never consumes it.
+        if (renderer->supportsMouselook() && view_mode != unbound::ViewMode::k_side &&
+            !spectating && !fly_active && !config_menu.open && !loadout_screen.open &&
+            !chat_input_open && app_mode == unbound::AppMode::k_playing) {
             float rel_dx = 0.0f;
             float rel_dy = 0.0f;
             SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
@@ -2411,6 +2567,38 @@ int main(int argc, char** argv) {
             look_view_pitch -= rel_dy * mouse_sensitivity;   // drag up -> look up
             look_view_pitch =
                 unbound::app::clampMouselookPitch(look_view_pitch, active_view_mode());
+        }
+
+        // The free fly (F5, and a free-flying spectator): ui::FreeFly advances the pose from the
+        // held keys, the captured mouse and the wheel, frame time clamped like the old in-renderer
+        // integration. Keys and look only while no modal owns input.
+        {
+            double const fly_dt_s =
+                last_fly_ns >= 0
+                    ? std::min(k_max_camera_dt_s, static_cast<double>(now_ns - last_fly_ns) / 1e9)
+                    : 0.0;
+            last_fly_ns = now_ns;
+            if (fly_active && renderer->supportsMouselook()) {
+                bool const camera_input_live = !config_menu.open && !loadout_screen.open &&
+                                               !chat_input_open &&
+                                               !unbound::app::keyPickerOpen(key_picker);
+                unbound::ui::FlyInput fly_input =
+                    camera_input_live ? flyKeysHeld() : unbound::ui::FlyInput{};
+                if (camera_input_live && applied_relative_mouse.value_or(false)) {
+                    float rel_dx = 0.0f;
+                    float rel_dy = 0.0f;
+                    SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
+                    double const mouse_sensitivity = unbound::app::mouseRadiansPerPixel(
+                        config.mouse_dpi, config.mouse_cm_per_360);
+                    fly_input.look_yaw_rad = -rel_dx * mouse_sensitivity;
+                    fly_input.look_pitch_rad = -rel_dy * mouse_sensitivity;
+                }
+                fly_input.wheel_notches = fly_wheel_notches;
+                fly_pose = free_fly.step(fly_pose, fly_input, cameraTuningFrom(config), fly_dt_s);
+            } else {
+                free_fly.stop();
+            }
+            fly_wheel_notches = 0.0;
         }
 
         // Aiming: a pure screen/camera projection resolved by the backend from
@@ -2560,48 +2748,113 @@ int main(int argc, char** argv) {
         if (server_watching != spectating || watching != watching_cameras) {
             spectating = server_watching;
             watching_cameras = watching;
-            // No body to frame: fall back to the free-fly camera, the one
-            // camera that needs no ego (3D backend only -- see ISSUES.md).
-            // F6 picks the follow camera up from there.
+            // No body to frame: the spectator cameras start in free fly from wherever they
+            // were (3D backend only -- see ISSUES.md); the player's own F5 fly ends.
             spectate = unbound::ui::SpectateState{};
-            spectate_view = unbound::app::launchThirdPort(third_ports_enabled());
-            if (renderer->supportsMouselook()) fly_active = watching;
+            spectator_camera.freeFly();
+            fly_active = false;
             if (watching) {
                 map_edit_mode = false;
                 app_mode = unbound::AppMode::k_playing;
             }
         }
         // A replay starts on its recorded viewer, in first person, the first frame that viewer is
-        // a followable agent (PLAN-replay-playback); F6/F7 take over from there as for any watcher.
+        // a followable agent (PLAN-replay-playback); the spectator keys take over from there as
+        // for any watcher.
         if (replay_mode && !replay_follow_started && spectating && renderer->supportsMouselook() &&
             view->replay_playback.viewer.has_value()) {
             unbound::ui::SpectateState const on_viewer{true, view->replay_playback.viewer};
             if (unbound::ui::followedAgent(bots, on_viewer) != nullptr) {
-                spectate = on_viewer;
-                spectate_view = 0;
+                spectator_camera.followInstant(*view->replay_playback.viewer,
+                                               unbound::ui::FollowView::k_first);
                 replay_follow_started = true;
             }
         }
-        // Spectator camera: F6 attaches/detaches, F7 steps to the next live
-        // agent, and a target that died or left is replaced by the next one --
-        // dropping back to free fly when nobody is left to watch. Free fly and
-        // follow are mutually exclusive owners of the mouse.
+        // The spectator camera keys and the click pick (PLAN-spectator-cameras), applied in the
+        // order they were pressed; a dead or departed target is the camera's own business
+        // (SpectatorCamera::step).
         if (spectating && renderer->supportsMouselook()) {
-            if (spectate_follow_requested) {
-                spectate.following = !spectate.following;
-                if (spectate.following && !spectate.target_id) {
-                    spectate.target_id = unbound::ui::nextSpectateTarget(bots, std::nullopt);
+            bool const teamless = view->team_count == 0;
+            bool const on_agent = spectate.following || spectator_camera.flyingToAgent() ||
+                                  spectator_camera.awaiting();
+            unbound::ui::FollowView const team_view =
+                on_agent ? spectator_camera.followView() : unbound::ui::FollowView::k_first;
+            auto const go_to = [&](std::optional<std::uint64_t> agent_id, bool fly) {
+                if (!agent_id.has_value()) return;
+                if (fly) {
+                    spectator_camera.flyToAgent(*agent_id, team_view);
+                } else {
+                    spectator_camera.followInstant(*agent_id, team_view);
+                }
+            };
+            auto const step_team = [&](std::uint8_t team, int direction, bool fly) {
+                go_to(unbound::ui::nextInTeam(bots, team, teamless, spectator_camera.target(),
+                                              direction),
+                      fly);
+            };
+            for (SpectatorCommand const& command : spectator_commands) {
+                switch (command.kind) {
+                    case SpectatorCommandKind::k_next_team_1:
+                        step_team(1, +1, command.shift);
+                        break;
+                    case SpectatorCommandKind::k_next_team_2:
+                        step_team(2, +1, command.shift);
+                        break;
+                    case SpectatorCommandKind::k_prev_team_1:
+                        step_team(1, -1, command.shift);
+                        break;
+                    case SpectatorCommandKind::k_prev_team_2:
+                        step_team(2, -1, command.shift);
+                        break;
+                    case SpectatorCommandKind::k_top:
+                        if (command.shift) {
+                            spectator_camera.flyToTop();
+                        } else {
+                            spectator_camera.topView();
+                        }
+                        break;
+                    case SpectatorCommandKind::k_first_person:
+                        spectator_camera.setFollowView(unbound::ui::FollowView::k_first);
+                        break;
+                    case SpectatorCommandKind::k_third_person:
+                        spectator_camera.setFollowView(unbound::ui::FollowView::k_third);
+                        break;
+                    case SpectatorCommandKind::k_freelook:
+                        spectator_camera.setFollowView(unbound::ui::FollowView::k_freelook);
+                        break;
+                    case SpectatorCommandKind::k_toggle_free:
+                        if (on_agent) {
+                            spectator_camera.freeFly();
+                        } else {
+                            unbound::ui::SpectateState const last{true, last_followed_id};
+                            std::optional<std::uint64_t> const back_to =
+                                unbound::ui::followedAgent(bots, last) != nullptr
+                                    ? last_followed_id
+                                    : unbound::ui::nextSpectateTarget(bots, std::nullopt);
+                            if (back_to.has_value()) {
+                                spectator_camera.followInstant(*back_to,
+                                                               spectator_camera.followView());
+                            }
+                        }
+                        break;
+                    case SpectatorCommandKind::k_next:
+                        spectator_camera.cycleNext(bots);
+                        break;
                 }
             }
-            if (spectate.following && spectate_cycle_requested) {
-                spectate.target_id = unbound::ui::nextSpectateTarget(bots, spectate.target_id);
-            }
-            if (spectate.following && unbound::ui::followedAgent(bots, spectate) == nullptr) {
-                spectate.target_id = unbound::ui::nextSpectateTarget(bots, spectate.target_id);
-                spectate.following = spectate.target_id.has_value();
-            }
-            if (fly_active == spectate.following) {
-                fly_active = !spectate.following;
+            bool const pick_mode =
+                spectator_camera.mode() == unbound::ui::SpectatorMode::k_top ||
+                spectator_camera.mode() == unbound::ui::SpectatorMode::k_free_fly;
+            if (spectator_click.has_value() && pick_mode) {
+                std::optional<unbound::Ray3d> const ray =
+                    renderer->cursorRay(spectator_click->first, spectator_click->second);
+                std::optional<std::uint64_t> const picked =
+                    ray.has_value()
+                        ? unbound::ui::pickAgentAlongRay(*ray, bots, unbound::ui::k_pick_radius_mm)
+                        : std::nullopt;
+                if (picked.has_value()) {
+                    spectator_camera.flyToAgent(*picked, unbound::ui::FollowView::k_first);
+                }
             }
         }
         // The K suicide is confirmed the moment the body is actually gone.
@@ -2637,10 +2890,10 @@ int main(int argc, char** argv) {
         // spectating: the ego's own world position + the heading it faces (the
         // mouselook yaw, or the slice direction in side view) -- unchanged.
         // Spectating: unbound::ui::listenerPose picks the followed agent's
-        // position (at the spectator's own view yaw) or the free-fly camera's
-        // own pose instead, so audio comes from where the spectator is
-        // actually watching, not the ego's last live spot. Panning/
-        // attenuation track this.
+        // position (at the follow camera's yaw) or the spectator camera's own
+        // pose (free fly, top view, fly-to; last frame's) instead, so audio comes
+        // from where the spectator is actually watching, not the ego's last live
+        // spot. Panning/attenuation track this.
         {
             double const facing_yaw =
                 view_mode != unbound::ViewMode::k_side
@@ -2649,14 +2902,13 @@ int main(int argc, char** argv) {
             unbound::ListenerPose const ego_pose{
                 unbound::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
                 facing_yaw};
-            unbound::ListenerPose const fly_pose{[&] {
-                                                     unbound::Vec3d const p =
-                                                         renderer->flyCameraPosition();
-                                                     return unbound::SoundVec3{p.x, p.y, p.z};
-                                                 }(),
-                                                 renderer->flyCameraYaw()};
+            unbound::CameraPose const free_pose = spectating ? spectator_camera.pose() : fly_pose;
+            unbound::ListenerPose const fly_listener{
+                unbound::SoundVec3{free_pose.position_mm.x, free_pose.position_mm.y,
+                                   free_pose.position_mm.z},
+                free_pose.yaw_rad};
             listener_buffer.publish(unbound::ui::listenerPose(
-                bots, spectate, spectating, look_heading_yaw, fly_pose, ego_pose));
+                bots, spectate, spectating, spectator_look_yaw, fly_listener, ego_pose));
         }
 
         // Stamp when this snapshot's tick first showed up (steady now_ns), so
@@ -3035,16 +3287,82 @@ int main(int argc, char** argv) {
             master_volume_buffer.publish(volume_gain(local_master_volume_percent));
         }
 
+        // Sub-tick render smoothing: agents glide between authoritative ticks
+        // by the wall-clock fraction into the current tick, exactly as the
+        // projectile head does below. Presentation only -- the HUD reads the raw
+        // snapshot; the scene's drawn body/plate/effects and the spectator
+        // camera's follow pose use this.
+        std::int64_t const tick_wall_ns =
+            unbound::app::tickWallPeriodNs(time_scale, unbound::k_physics_tick_ns);
+        double sub_tick_frac = unbound::subTickFraction(now_ns, snapshot_arrival_ns, tick_wall_ns);
+        if (snapshot_ns == sub_tick_frac_snapshot_ns) {
+            sub_tick_frac = std::max(sub_tick_frac, last_sub_tick_frac);
+        }
+        sub_tick_frac_snapshot_ns = snapshot_ns;
+        last_sub_tick_frac = sub_tick_frac;
+
+        // The spectator cameras (PLAN-spectator-cameras): the destination pose of the agent the
+        // camera follows, flies to or awaits is the follow camera's exact pose this frame
+        // (app/follow_camera_pose.hpp), so a glide hands over without a cut. Keys and the held
+        // look button move free fly and the freelook orbit while no modal owns input.
+        std::optional<unbound::ui::SpectatorFrame> spectator_frame;
+        {
+            double const camera_dt_s =
+                last_spectator_ns >= 0
+                    ? std::min(k_max_camera_dt_s,
+                               static_cast<double>(now_ns - last_spectator_ns) / 1e9)
+                    : 0.0;
+            last_spectator_ns = now_ns;
+            if (spectating && renderer->supportsMouselook()) {
+                bool const camera_input_live = !config_menu.open && !loadout_screen.open &&
+                                               !chat_input_open &&
+                                               !unbound::app::keyPickerOpen(key_picker);
+                unbound::ui::FlyInput camera_input =
+                    camera_input_live ? flyKeysHeld() : unbound::ui::FlyInput{};
+                if (camera_input_live && spectator_look_held &&
+                    applied_relative_mouse.value_or(false)) {
+                    float rel_dx = 0.0f;
+                    float rel_dy = 0.0f;
+                    SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
+                    double const mouse_sensitivity = unbound::app::mouseRadiansPerPixel(
+                        config.mouse_dpi, config.mouse_cm_per_360);
+                    camera_input.look_yaw_rad = -rel_dx * mouse_sensitivity;
+                    camera_input.look_pitch_rad = -rel_dy * mouse_sensitivity;
+                }
+                camera_input.wheel_notches = spectator_wheel_notches;
+                unbound::ui::SpectateState const destination_target{true,
+                                                                    spectator_camera.target()};
+                std::optional<unbound::CameraPose> destination;
+                if (unbound::PlayerState const* const agent =
+                        unbound::ui::followedAgent(bots, destination_target);
+                    agent != nullptr) {
+                    destination = unbound::app::followCameraPose(
+                        *agent, spectator_camera.followView(), spectator_camera.followLook(*agent),
+                        third_port_rig(spectate_port), renderer->thirdPersonDistanceScale(), map,
+                        sub_tick_frac);
+                }
+                double const aspect = window_height > 0 ? static_cast<double>(window_width) /
+                                                              static_cast<double>(window_height)
+                                                        : 16.0 / 9.0;
+                unbound::CameraPose const top_pose = unbound::ui::topViewPose(
+                    map.width_m * 1000.0, map.depth_m * 1000.0, map_max_terrain_mm,
+                    unbound::render::verticalFovRad(fov_target_deg, aspect), aspect);
+                spectator_frame = spectator_camera.step(bots, destination, top_pose, camera_input,
+                                                        cameraTuningFrom(config), camera_dt_s);
+                spectate = unbound::ui::SpectateState{spectator_frame->follow_id.has_value(),
+                                                      spectator_frame->follow_id};
+                if (spectate.following) last_followed_id = spectate.target_id;
+                spectator_look_yaw = spectator_frame->look_yaw_rad;
+            } else {
+                spectate = unbound::ui::SpectateState{};
+            }
+            spectator_wheel_notches = 0.0;
+        }
+
         // The agent a spectator follows, if any: the follow camera's anchor and
         // the source of every per-player HUD panel this frame.
         unbound::PlayerState const* const followed =
             spectating ? unbound::ui::followedAgent(bots, spectate) : nullptr;
-        // In a replay, first-person follow looks where the followed agent recorded looking (its
-        // replicated look), not where the mouse points; third person keeps the mouse orbit.
-        if (replay_mode && followed != nullptr && spectate_view == 0) {
-            look_heading_yaw = unbound::yawFromQuantum(followed->look.view_yaw);
-            look_view_pitch = unbound::pitchFromQuantum(followed->look.view_pitch);
-        }
 
         // Display name for any agent id (roster name, or a locally-derived bot name) -- shared by
         // the scoreboard, the score element's flag carrier name and the flag announcement feed
@@ -3256,6 +3574,7 @@ int main(int argc, char** argv) {
         scene_input.app_mode = app_mode;
         scene_input.view_mode = view_mode;
         scene_input.fly_active = fly_active;
+        if (fly_active) scene_input.camera_override = fly_pose;
         scene_input.debug_overlay = debug_overlay_visible;
         scene_input.allow_camera_input =
             !config_menu.open && !loadout_screen.open && !chat_input_open;
@@ -3267,23 +3586,24 @@ int main(int argc, char** argv) {
         // by the wall-clock fraction into the current tick, exactly as the
         // projectile head does below. Presentation only -- camera/HUD read the
         // raw snapshot; only the scene's drawn body/plate/effects use this.
-        scene_input.tick_wall_ns =
-            unbound::app::tickWallPeriodNs(time_scale, unbound::k_physics_tick_ns);
-        double sub_tick_frac =
-            unbound::subTickFraction(now_ns, snapshot_arrival_ns, scene_input.tick_wall_ns);
-        if (snapshot_ns == sub_tick_frac_snapshot_ns) {
-            sub_tick_frac = std::max(sub_tick_frac, last_sub_tick_frac);
-        }
-        sub_tick_frac_snapshot_ns = snapshot_ns;
-        last_sub_tick_frac = sub_tick_frac;
+        scene_input.tick_wall_ns = tick_wall_ns;
         scene_input.agent_frac = sub_tick_frac;
         scene_input.pose_frac = scene_input.agent_frac;
         scene_input.follow_active = followed != nullptr;
-        scene_input.follow_first_person = spectate_view == 0;
+        scene_input.follow_first_person =
+            spectator_camera.followView() == unbound::ui::FollowView::k_first;
         if (followed != nullptr) {
-            if (spectate_view != 0) scene_input.third_person_rig = third_port_rig(spectate_view);
+            if (!scene_input.follow_first_person) {
+                scene_input.third_person_rig = third_port_rig(spectate_port);
+            }
         } else if (view_mode == unbound::ViewMode::k_third) {
             scene_input.third_person_rig = third_port_rig(mouselook_view);
+        }
+        if (spectator_frame.has_value()) {
+            scene_input.look_heading_yaw = spectator_frame->look_yaw_rad;
+            scene_input.look_view_pitch = spectator_frame->look_pitch_rad;
+            scene_input.camera_override = spectator_frame->camera_override;
+            scene_input.fly_active = spectator_frame->camera_override.has_value();
         }
         scene_input.follow_state = followed != nullptr ? *followed : unbound::PlayerState{};
         scene_input.ego_has_body = local_view.has_body;
