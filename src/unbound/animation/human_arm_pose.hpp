@@ -43,8 +43,87 @@ namespace unbound {
 enum class HandHold : std::uint8_t { k_ready, k_grip, k_steady, k_laser, k_melee, k_reload };
 
 /// \brief How a hand is closed: `k_open` flat; `k_relaxed` slightly curled (the ready hand);
-///   `k_fist` closed; `k_trigger` closed with the index finger half curled.
-enum class HandGrip : std::uint8_t { k_open, k_relaxed, k_fist, k_trigger };
+///   `k_fist` closed; `k_trigger` closed with the index finger half curled; `k_cradle` the fingers
+///   flat and the thumb raised at a right angle toward the palm side (the steadying hand: palm
+///   under the gun, thumb along its side).
+enum class HandGrip : std::uint8_t { k_open, k_relaxed, k_fist, k_trigger, k_cradle };
+
+/// \brief The curl of one digit's two segments, in radians: `proximal` about the knuckle,
+///   `distal` about the joint between the segments, relative to the proximal segment.
+struct DigitCurl {
+    double proximal;
+    double distal;
+};
+
+/// \brief The curl of `digit`'s two segments in `grip`, in radians, each in [0, pi/2].
+/// \pre `digit != Digit::k_count`.
+/// \detail `k_open`: 0 and 0 for every digit. `k_fist`: pi/2 and pi/2 for every digit.
+///   `k_cradle`: pi/2 and 0 for the thumb, 0 and 0 for the index and the mitt.
+///   `k_trigger`: pi/2 and pi/2 for the thumb and the mitt; the index less than pi/2 on both
+///   segments and more than `k_relaxed`'s. `k_relaxed`: strictly between 0 and pi/2 on both
+///   segments of every digit. So on each segment `0 = k_open < k_relaxed < k_trigger's index <
+///   pi/2 = k_fist`; the in-between values are engineering choices to be judged in pictures and
+///   are not part of this contract.
+[[nodiscard]] constexpr DigitCurl digitCurl(HandGrip grip, Digit digit) {
+    double const closed = std::numbers::pi / 2.0;
+    switch (grip) {
+        case HandGrip::k_open:
+            return DigitCurl{.proximal = 0.0, .distal = 0.0};
+        case HandGrip::k_relaxed:
+            return DigitCurl{.proximal = std::numbers::pi / 6.0, .distal = std::numbers::pi / 6.0};
+        case HandGrip::k_fist:
+            return DigitCurl{.proximal = closed, .distal = closed};
+        case HandGrip::k_cradle:
+            if (digit == Digit::k_thumb) return DigitCurl{.proximal = closed, .distal = 0.0};
+            return DigitCurl{.proximal = 0.0, .distal = 0.0};
+        case HandGrip::k_trigger:
+            break;
+    }
+    if (digit == Digit::k_index) {
+        return DigitCurl{.proximal = std::numbers::pi / 4.0, .distal = std::numbers::pi / 4.0};
+    }
+    return DigitCurl{.proximal = closed, .distal = closed};
+}
+
+namespace detail {
+
+/// \brief The largest `forward` coordinate, about the palm centre, of any corner of the two boxes
+///   of `finger` (`k_index` or `k_mitt` geometry) curled by `curl`, as `handPose` builds them (the
+///   knuckle `forward` of `finger`, `e = forward`, `n = -up`): with `(x, y) = curl`, `l1`, `l2`,
+///   `t` the finger's lengths and half thickness and `k` its knuckle's `forward`, the larger of `k
+///   + l1 cos x + t sin x` (proximal) and `k + l1 cos x + max(0, l2 cos(x + y)) + t |sin(x + y)|`
+///   (distal).
+/// \pre each curl in [0, pi/2].
+[[nodiscard]] inline Length fingerForwardReach(DigitGeometry const& finger, DigitCurl curl) {
+    double const k = finger.knuckle.forward.numerical_value_in(mm);
+    double const l1 = finger.proximal_length.numerical_value_in(mm);
+    double const l2 = finger.distal_length.numerical_value_in(mm);
+    double const t = finger.half_thickness.numerical_value_in(mm);
+    double const bent = curl.proximal + curl.distal;
+    double const knuckle_to_joint = l1 * std::cos(curl.proximal);
+    double const proximal = k + knuckle_to_joint + (t * std::sin(curl.proximal));
+    double const distal =
+        k + knuckle_to_joint + std::max(0.0, l2 * std::cos(bent)) + (t * std::abs(std::sin(bent)));
+    return std::max(proximal, distal) * mm;
+}
+
+/// \brief How far ahead of its palm centre, along the hand's `forward`, `suit`'s hand closed as
+///   `grip` reaches (`handPose`'s boxes): the largest of the palm's `palm_half.forward`, the
+///   thumb's half thickness (its boxes' extent along `forward`) and `fingerForwardReach` of the
+///   index and the mitt with `digitCurl(grip, .)`.
+/// \pre `suit` valid.
+[[nodiscard]] inline Length handForwardReach(suit::SuitType suit, HandGrip grip) {
+    HandGeometry const& g = suitHand(suit);
+    Length reach = MilliMeterF64{
+        std::max(g.palm_half.forward, g.digits[toUnderlying(Digit::k_thumb)].half_thickness)};
+    for (Digit const digit : {Digit::k_index, Digit::k_mitt}) {
+        reach = std::max(reach,
+                         fingerForwardReach(g.digits[toUnderlying(digit)], digitCurl(grip, digit)));
+    }
+    return reach;
+}
+
+}  // namespace detail
 
 /// \brief One posed human arm in world space: shoulder joint centre, elbow, wrist joint; the
 ///   hand's axes `hand_forward` (wrist toward knuckles) and `hand_up` (out of the back of the
@@ -549,10 +628,25 @@ namespace detail {
 ///     unequip pose): `grip(X, w, side)` = `P = gripPalmPoint(X, w, suit, side)`, `f = X.forward`,
 ///     `u = X.right * s`, `k_trigger` for the right hand and `k_fist` for the left. The back of
 ///     the hand faces outward and the thumb is on top.
-///   - `k_steady` on `B`: `P = W + f * o` with `W = leftSteadyPoint(B', left shoulder, R *
-///     k_steady_reach_fraction)` and `B'` = `B` with `center - B.up * c - B.forward * o` (so the
-///     reach test is a test on the wrist `W`); `f = B.forward`, `u = -B.up`, `k_open`. The palm
-///     lies flat under `B`'s bottom-left edge, its face toward the gun in `B`'s bottom face plane.
+///   - `k_steady` on `B` (fix round 1, 2026-09-30, art critic: the whole hand under the fore-end
+///     and behind the muzzle, the thumb along the gun's side): `P = W + f * o` with `W =
+///     leftSteadyPoint(B', left shoulder, R * k_steady_reach_fraction)` and `B'` = `B` with
+///     `center - B.up * c - B.forward * (o + 2/3 z - m) + B.right * (a - t)`, where `z =
+///     B.half_extents.z`, `t` the thumb's half thickness and `m = max(min(2/3 z, z - e), k_t +
+///     e_t + b)` the palm centre's largest distance ahead of `B`'s centre: `e =
+///     detail::handForwardReach(suit, k_cradle)` (the open fingers' reach ahead of the palm centre,
+///     `b` plus the mitt's two lengths), `k_t = weaponTriggerBox(weapon)->offset.forward` (the
+///     right hand's palm centre, `gripPalmPoint`, along `B.forward`) and `e_t =
+///     detail::handForwardReach(suit, k_trigger)` (the gripping right hand's reach ahead of it). So
+///     the reach test is a test on the wrist `W`; `f = B.forward`, `u = -B.up`, `k_cradle`. The
+///     palm lies flat under `B`, its face toward the gun in `B`'s bottom face plane, its thumb-side
+///     edge `t` outside `B`'s left face (`P` is `a - t` inward of the bottom-left edge line), the
+///     thumb raised along that face. At the edge's front end (`W` within reach there) the palm
+///     centre is `m` ahead of `B`'s centre: the fingertips at or behind `B`'s front face when
+///     `min(2/3 z, z - e) >= k_t + e_t + b`, and in every case the steadying hand's rearmost plane
+///     (`m - b`) at or ahead of the settled right hand's foremost plane (`k_t + e_t`), so the two
+///     hands do not overlap; when the two limits conflict (the heavy's 200 mm guns on today's
+///     tables) the second wins and the fingertips pass the front face by `k_t + e_t + b + e - z`.
 ///   - `k_laser`: `P = W + f * o` with `W = left shoulder + aim.frame * R *
 ///     k_laser_reach_fraction`; `f = aim.frame`, `u = levelUp(f, heading.right)`, `k_fist`.
 ///   - `k_melee` at swing progress `q`: `P = W + f * o` with `W = meleeHandPoint(state, q)`; `f =
@@ -665,12 +759,15 @@ namespace detail {
 ///   on `X` has `up` strictly between the mitt's distal segment's nearer face (`-(l1 - t_d)`,
 ///   `l1` the mitt's proximal length, `t_d` its half thickness) and the palm's inner face (`-c`);
 ///   a `k_steady` hand whose target is the steady target itself has the palm's face toward the
-///   gun (the face through `P - u * c`) in `B`'s bottom face plane. Heading covariance: turning
-///   `aim.frame`, `aim.target` (about the vertical line through the feet), `state.look.view_yaw`
-///   and `state.melee.swing_yaw` by the same angle about world up turns every point and axis about
-///   the vertical through the feet (the left hand in a melee swing follows the latched
-///   `swing_yaw`, not `aim.frame`); translating `state.body.position` and `aim.target` translates
-///   every point. Pure.
+///   gun (the face through `P - u * c`) in `B`'s bottom face plane, no point strictly inside `B`,
+///   its raised thumb's inner face in `B`'s left face plane, and, when `W` is the edge's front end,
+///   the placement along `B.forward` of the `k_steady` row (fingertips behind the front face
+///   unless the right hand's reach forbids it; never overlapping the settled right hand). Heading
+///   covariance: turning `aim.frame`, `aim.target` (about the vertical line through the feet),
+///   `state.look.view_yaw` and `state.melee.swing_yaw` by the same angle about world up turns every
+///   point and axis about the vertical through the feet (the left hand in a melee swing follows the
+///   latched `swing_yaw`, not `aim.frame`); translating `state.body.position` and `aim.target`
+///   translates every point. Pure.
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now) {
     using Category = weapon::WeaponCategoryType;
@@ -722,14 +819,26 @@ namespace detail {
             right = grip_on(grip_box, held_weapon, BodySide::k_right);
             if (carrier == Category::k_side_arm) break;
             WeaponBoxPose steady_box = grip_box;
+            Length const half_length = grip_box.half_extents.z;
+            Length const edge_front = half_length * (2.0 / 3.0);
+            Length const before_muzzle = std::min(
+                edge_front, half_length - detail::handForwardReach(suit, HandGrip::k_cradle));
+            Length const after_right_hand =
+                MilliMeterF64{weaponTriggerBox(held_weapon)->offset.forward} +
+                detail::handForwardReach(suit, HandGrip::k_trigger) +
+                MilliMeterF64{hand.palm_half.forward};
+            Length const palm_ahead = std::max(before_muzzle, after_right_hand);
+            Length const inward = MilliMeterF64{
+                hand.palm_half.right - hand.digits[toUnderlying(Digit::k_thumb)].half_thickness};
             steady_box.center = grip_box.center - grip_box.up * MilliMeterF64{hand.palm_half.up} -
-                                grip_box.forward * to_palm;
+                                grip_box.forward * (to_palm + edge_front - palm_ahead) +
+                                grip_box.right * inward;
             std::optional<Vec3<Length>> const steady =
                 leftSteadyPoint(steady_box, ready_left.shoulder, reach * k_steady_reach_fraction);
             if (steady.has_value()) {
                 left_hold = HandHold::k_steady;
                 left = detail::handFromWrist(suit, *steady, grip_box.forward, -grip_box.up,
-                                             HandGrip::k_open);
+                                             HandGrip::k_cradle);
             }
             break;
         }

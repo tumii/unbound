@@ -49,39 +49,6 @@ struct HumanHandPoses {
     HandPose right;
 };
 
-/// \brief The curl of one digit's two segments, in radians: `proximal` about the knuckle,
-///   `distal` about the joint between the segments, relative to the proximal segment.
-struct DigitCurl {
-    double proximal;
-    double distal;
-};
-
-/// \brief The curl of `digit`'s two segments in `grip`, in radians, each in [0, pi/2].
-/// \pre `digit != Digit::k_count`.
-/// \detail `k_open`: 0 and 0 for every digit. `k_fist`: pi/2 and pi/2 for every digit.
-///   `k_trigger`: pi/2 and pi/2 for the thumb and the mitt; the index less than pi/2 on both
-///   segments and more than `k_relaxed`'s. `k_relaxed`: strictly between 0 and pi/2 on both
-///   segments of every digit. So on each segment `0 = k_open < k_relaxed < k_trigger's index <
-///   pi/2 = k_fist`; the in-between values are engineering choices to be judged in pictures and
-///   are not part of this contract.
-[[nodiscard]] constexpr DigitCurl digitCurl(HandGrip grip, Digit digit) {
-    double const closed = std::numbers::pi / 2.0;
-    switch (grip) {
-        case HandGrip::k_open:
-            return DigitCurl{.proximal = 0.0, .distal = 0.0};
-        case HandGrip::k_relaxed:
-            return DigitCurl{.proximal = std::numbers::pi / 6.0, .distal = std::numbers::pi / 6.0};
-        case HandGrip::k_fist:
-            return DigitCurl{.proximal = closed, .distal = closed};
-        case HandGrip::k_trigger:
-            break;
-    }
-    if (digit == Digit::k_index) {
-        return DigitCurl{.proximal = std::numbers::pi / 4.0, .distal = std::numbers::pi / 4.0};
-    }
-    return DigitCurl{.proximal = closed, .distal = closed};
-}
-
 namespace detail {
 
 /// \brief The two boxes of one digit hinged at `knuckle`: with `e` the digit's straight direction,
@@ -142,7 +109,10 @@ namespace detail {
 ///   also no corner is beyond `forward = b + t`. For `k_open` every digit lies flat: every finger
 ///   box has the hand's axes, every thumb box has `forward = -hand.right * s`, `right =
 ///   hand.forward` and `up = hand.up * s` (within 1e-12), and every digit box lies within `|up|
-///   <= t` of `P`.
+///   <= t` of `P`. For `k_cradle` the fingers lie as in `k_open` (the hand's axes, within `|up| <=
+///   t`) and the thumb stands at a right angle toward the palm side: both thumb boxes have
+///   `forward = -hand.up`, `right = hand.forward`, their centres at `right = -a` (`s`-scaled) and
+///   `up` from `-l1/2` (proximal) to `-(l1 + l2/2)` (distal) about `P`.
 ///   The boxes move rigidly with `hand`: transforming `hand` by a rotation and a translation
 ///   transforms every box's centre and axes alike. The left hand on a frame is the mirror image of
 ///   the right hand on that frame through the plane of `hand.forward` and `hand.up` through `P`
