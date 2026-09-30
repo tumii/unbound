@@ -80,13 +80,22 @@ struct TwoBonePosture {
     Vec3<Length> effector;
 };
 
+/// \brief How close to full reach (`first + second`) a `solveTwoBone` target counts as at full
+///   reach. Engineering (PLAN-human-proportions): a target a caller clamped onto the reach sphere
+///   lands within rounding (about 1e-13 mm) of it on either side; without the band the elbow's
+///   offset from the shoulder line would be the square root of that rounding noise.
+inline constexpr MilliMeterF64 k_two_bone_full_reach_tolerance_mm = 1e-6 * mm;
+
 /// \brief The two-segment limb from `root` with segment lengths `first` and `second` that puts
 ///   its effector on `target`, bending toward `bend_hint`.
 /// \pre `first > 0`, `second > 0`; `bend_hint` non-zero.
 /// \detail With `d = |target - root|`: `|joint - root| == first` and `|effector - joint| ==
 ///   second` (relative 1e-9) always. If `|first - second| <= d <= first + second`, `effector ==
-///   target` (within 1e-6 mm). If `d > first + second`, the limb is straight toward `target`
-///   (`effector = root + unit(target - root) * (first + second)`). If `d < |first - second|`,
+///   target` (within 1e-6 mm). If `d >= first + second - k_two_bone_full_reach_tolerance_mm`, the
+///   limb is exactly straight toward `target`: `joint = root + unit(target - root) * first` and
+///   `effector = root + unit(target - root) * (first + second)`, with no component along
+///   `bend_hint` at all (so targets on the reach sphere up to rounding give the same straight limb
+///   whichever side of it the rounding falls). If `d < |first - second|`,
 ///   the limb folds with `effector = root + unit(target - root) * |first - second|`. If `d` is
 ///   below 1e-6 mm, `unit(bend_hint)` stands in for the direction. The joint lies in the plane of
 ///   `target - root` and `bend_hint`, on `bend_hint`'s side: with `n` the part of `bend_hint`
