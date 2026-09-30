@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <span>
 
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -123,18 +124,28 @@ namespace detail {
     return bodyPartPosesOn(state, restSkeletonPose(state, aim_dir));
 }
 
-/// \brief The body with the human arms posed by `humanArmPoses(state, aim, now)`:
-///   `bodyPartPosesOn(state, posedSkeleton(state, aim, now))`. Per side, `k_shoulder_joint` is the
-///   sphere at the shoulder, `k_upper_arm` the capsule shoulder -> elbow, `k_elbow_joint` the
-///   sphere at the elbow, `k_forearm` the capsule elbow -> wrist, `k_wrist_joint` the sphere at
-///   the wrist, each exactly `humanArmPoses`' points. Radii, kinds, sides, order and every other
-///   part equal `bodyPartPoses(state, aim.frame)`'s.
-/// \pre as `bodyPartPoses` and `humanArmPoses`.
-/// \detail When both arms are `k_ready` the result equals `bodyPartPoses(state, aim.frame)`
-///   within 1e-6 mm. A sphere's `b` stays the feet, as in `bodyPartPoses`.
+/// \brief The body moved by `motion` with the human arms posed by `humanArmPoses(state, aim, now,
+///   motion)`: `bodyPartPosesOn(state, posedSkeleton(state, aim, now, motion))`. Per side,
+///   `k_shoulder_joint` is the sphere at the shoulder, `k_upper_arm` the capsule shoulder -> elbow,
+///   `k_elbow_joint` the sphere at the elbow, `k_forearm` the capsule elbow -> wrist,
+///   `k_wrist_joint` the sphere at the wrist, each exactly `humanArmPoses`' points. Radii, kinds,
+///   sides, order and every other part equal `bodyPartPoses(state, aim.frame)`'s.
+/// \pre as `bodyPartPoses` and `humanArmPoses` (every field of `motion` finite).
+/// \detail When both arms are `k_ready` and `motion` is zero the result equals
+///   `bodyPartPoses(state, aim.frame)` within 1e-6 mm. A sphere's `b` stays the feet, as in
+///   `bodyPartPoses`.
+///   `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. Every part that is not
+///   an arm part (`k_shoulder_joint` .. `k_wrist_joint` of either side) is `bodyPartPosesOn(state,
+///   torsoSkeletonPose(state, aim.frame, motion))`'s; so `head_pitch` moves only the parts on the
+///   head bone.
 [[nodiscard]] inline BodyPartPoses posedBodyPartPoses(PlayerState const& state,
-                                                      WeaponAim const& aim, TickPoint now) {
-    return bodyPartPosesOn(state, posedSkeleton(state, aim, now));
+                                                      WeaponAim const& aim, TickPoint now,
+                                                      BodyMotion const& motion = {}) {
+    return bodyPartPosesOn(state, posedSkeleton(state, aim, now, motion));
 }
 
 }  // namespace unbound

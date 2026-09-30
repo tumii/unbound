@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <numbers>
 
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/core/units.hpp"
@@ -156,15 +157,20 @@ namespace detail {
 }
 
 /// \brief Both hands of `state` for `aim` at `now`: `handPose(state.suit_type, side,
-///   posedSkeleton(state, aim, now).bones[that side's hand bone], humanArmPoses(state, aim,
-///   now).<side>.grip)`.
+///   posedSkeleton(state, aim, now, motion).bones[that side's hand bone], humanArmPoses(state, aim,
+///   now, motion).<side>.grip)`.
 /// \pre as `humanArmPoses`.
-/// \detail The hand bone is built from `humanArmPoses(state, aim, now)` directly, exactly as
-///   `posedSkeleton` builds it (origin the arm's wrist, axes `cross(hand_forward, hand_up)`,
-///   `hand_forward`, `hand_up`), so the result equals the formula above bit for bit. Pure.
+/// \detail The hand bone is built from `humanArmPoses(state, aim, now, motion)` directly, exactly
+///   as `posedSkeleton` builds it (origin the arm's wrist, axes `cross(hand_forward, hand_up)`,
+///   `hand_forward`, `hand_up`), so the result equals the formula above bit for bit.
+///   `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. The hands follow the arms. Pure.
 [[nodiscard]] inline HumanHandPoses humanHandPoses(PlayerState const& state, WeaponAim const& aim,
-                                                   TickPoint now) {
-    HumanArmPoses const arms = humanArmPoses(state, aim, now);
+                                                   TickPoint now, BodyMotion const& motion = {}) {
+    HumanArmPoses const arms = humanArmPoses(state, aim, now, motion);
     auto const bone = [](HumanArmPose const& arm) {
         return BoneFrame{.origin = arm.wrist,
                          .right = cross(arm.hand_forward, arm.hand_up),

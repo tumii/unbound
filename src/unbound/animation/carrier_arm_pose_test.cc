@@ -26,6 +26,7 @@
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/angle.hpp"
@@ -40,6 +41,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/magazine.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -64,6 +66,12 @@ constexpr std::array<InventorySlot, 4> k_positions = {
     InventorySlot::k_weapon_4};
 
 double lengthMm(Length v) { return v.numerical_value_in(mm); }
+
+// The chest bone of `state`'s upright body facing `aim_dir`'s heading: what armForward and
+// blendArmJoints read in place of the aim since PLAN-movable-rig.
+BoneFrame restChest(PlayerState const& state, Vec3<double> const& aim_dir) {
+    return restSkeletonPose(state, aim_dir).bones[toUnderlying(Bone::k_chest)];
+}
 
 // --- state helpers ---
 
@@ -207,7 +215,7 @@ Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
         if (holds != nullptr) *holds = carried.has_value();
         if (carried.has_value()) return largeTarget(state, carried->first, carried->second);
         std::array<Vec3<Length>, 4> const idle =
-            armForward(weaponArmRoot(state, aim.frame, -1.0), aim.frame,
+            armForward(weaponArmRoot(state, aim.frame, -1.0), restChest(state, aim.frame),
                        armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, -1.0),
                        detail::weaponArmSegmentLengths(state.suit_type), 2);
         return idle[2];
@@ -916,8 +924,8 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
             std::array<Length, 3> const lengths = detail::armSegmentLengths(author->suit_type);
             Vec3<Length> const root = arm.joint[0];
             auto const fk_joints = [&](ArmKeyframe k) {
-                return armForward(root, aim.frame, armKeyframeDirections(k, author->suit_type, 1.0),
-                                  lengths, 3);
+                return armForward(root, restChest(*author, aim.frame),
+                                  armKeyframeDirections(k, author->suit_type, 1.0), lengths, 3);
             };
             auto const fk = [&](ArmKeyframe k) { return fk_joints(k)[3]; };
             double const to_ready =
@@ -925,7 +933,7 @@ TEST(UtilityArmRigSmokeTest, AMediumThrowsFromItsHandAndCatchesTheChaingunAtTheH
             if (first_off_blend < 0.0) {
                 std::array<Vec3<Length>, 4> const expected = blendArmJoints(
                     fk_joints(ArmKeyframe::k_idle), fk_joints(ArmKeyframe::k_fling_ready), lengths,
-                    3, armMotion(*author).progress, aim.frame);
+                    3, armMotion(*author).progress, restChest(*author, aim.frame));
                 first_off_blend = 0.0;
                 for (std::size_t j = 0; j < 4; ++j) {
                     first_off_blend =
