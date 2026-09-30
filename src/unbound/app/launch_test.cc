@@ -31,5 +31,17 @@ TEST(LaunchGameProcessTest, LocalModeEmitsThePlayFlag) {
     EXPECT_NE(status.find("--play"), std::string::npos) << status;
 }
 
+// PLAN-replay-browser: a k_replay launch answers "watching <file>", not the generic status.
+TEST(LaunchGameProcessTest, ReplayModeAnswersWatchingTheFile) {
+    StartAction action;
+    action.mode = StartAction::Mode::k_replay;
+    action.replay_file = "19700101-000000-cave-server-low.ubreplay";
+    std::string const status = launchGameProcess("/bin/true", action);
+    if (status.find("launch failed") != std::string::npos) {
+        GTEST_SKIP() << "could not spawn /bin/true here: " << status;
+    }
+    EXPECT_EQ(status, "watching " + action.replay_file);
+}
+
 }  // namespace
 }  // namespace unbound::app
