@@ -1,8 +1,10 @@
 #pragma once
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 
+#include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -16,7 +18,8 @@
 // body about the shoulder point, a bend of the torso and a pitch of the head, and the torso
 // skeleton that motion gives. Every body-attached pose (pack, thrusters, stowed guns, carrier and
 // utility arms, the human arms' shoulders) places through this skeleton; world-referenced poses
-// (the held gun, the muzzle, the throw point) do not. Presentation only; pure, header-only.
+// (the held gun, the muzzle, the throw point) do not. A drop lowers everything above the legs
+// with the feet planted (PLAN-body-motion). Presentation only; pure, header-only.
 namespace unbound {
 
 /// \brief How the body is moved out of its upright rest pose, in radians; all zero at rest.
@@ -25,12 +28,14 @@ namespace unbound {
 ///   shoulder point around its pitched `forward` axis, positive leaning right. `torso_pitch`: the
 ///   chest and everything on it about the chest joint around the body's `right` axis, positive
 ///   bending forward. `head_pitch`: the head about the head joint around the chest's `right`
-///   axis, positive looking up.
+///   axis, positive looking up. `drop`: how far the body above the legs is lowered along its own
+///   up axis, the feet staying planted and the knees bending forward; zero at rest.
 struct BodyMotion {
     double root_pitch = 0.0;
     double root_roll = 0.0;
     double torso_pitch = 0.0;
     double head_pitch = 0.0;
+    Length drop{};
     constexpr bool operator==(BodyMotion const&) const = default;
 };
 
@@ -60,11 +65,97 @@ namespace detail {
                      .up = frame.up * c + frame.right * s};
 }
 
+/// \brief The distance below which two unit directions count as the same (`|d1 - d0| <
+///   1e-12`).
+inline constexpr double k_same_direction_distance = 1e-12;
+
+/// \brief How far above -1 the dot product of two unit directions must stay for them not to count
+///   as opposite.
+inline constexpr double k_opposite_direction_margin = 1e-12;
+
+/// \brief The length (as a plain number: mm for a segment, 1 for a unit vector's part) below
+///   which a vector has no usable direction.
+inline constexpr double k_degenerate_direction_length = 1e-9;
+
+/// \brief The length below which the part of an axis orthogonal to a direction is too short to
+///   serve as a half-turn axis.
+inline constexpr double k_half_turn_axis_min_length = 1e-6;
+
+/// \brief `v` mirrored through the plane whose unit normal is `normal`: `v - 2 * normal *
+///   dot(normal, v)`.
+/// \pre `normal` unit.
+[[nodiscard]] inline Vec3<double> reflected(Vec3<double> const& v, Vec3<double> const& normal) {
+    return v - normal * (2.0 * dot(normal, v));
+}
+
+/// \brief `v` turned by the shortest rotation that takes the unit direction `from` onto the unit
+///   direction `to`.
+/// \pre `from` and `to` unit and not opposite (`|from + to| > 1e-6`).
+/// \detail Two mirrorings: through the plane normal to `from`, then through the plane normal to
+///   `unit(from + to)`. Their product is the rotation about `cross(from, to)` by the angle
+///   between them; it is orthogonal to rounding for every such pair, and the identity when `from
+///   == to`.
+[[nodiscard]] inline Vec3<double> shortestTurned(Vec3<double> const& v, Vec3<double> const& from,
+                                                 Vec3<double> const& to) {
+    return reflected(reflected(v, from), normalized(from + to));
+}
+
+/// \brief The unit axis of the half turn `posedSkeleton` documents for opposite directions: the
+///   part of `rest.right` orthogonal to `from`, normalized; when that part is shorter than 1e-6,
+///   the part of `rest.forward` orthogonal to `from`, normalized.
+/// \pre `from` unit; `rest` orthonormal.
+[[nodiscard]] inline Vec3<double> halfTurnAxis(BoneFrame const& rest, Vec3<double> const& from) {
+    Vec3<double> const across_right = rest.right - from * dot(from, rest.right);
+    if (dot(across_right, across_right) >=
+        k_half_turn_axis_min_length * k_half_turn_axis_min_length) {
+        return normalized(across_right);
+    }
+    return normalized(rest.forward - from * dot(from, rest.forward));
+}
+
+/// \brief `rest` with `origin` as its origin and its three axes turned by the rotation
+///   `posedSkeleton` documents for the rest segment `rest_segment` and the posed segment
+///   `posed_segment`.
+/// \pre `rest` orthonormal; `rest_segment` longer than 1e-9 mm.
+/// \detail A `posed_segment` shorter than 1e-9 mm keeps `rest`'s axes. Otherwise, with `d0 =
+///   unit(rest_segment)` and `d1 = unit(posed_segment)`: `|d1 - d0| < 1e-12` keeps `rest`'s axes
+///   exactly; `dot(d0, d1) < -1 + 1e-12` is a half turn about `halfTurnAxis(rest, d0)` (`v -> 2 *
+///   k * dot(k, v) - v`, which takes `d0` onto `-d0`) followed by `shortestTurned(., -d0, d1)`;
+///   every other pair is `shortestTurned(., d0, d1)`.
+[[nodiscard]] inline BoneFrame turnedFrame(BoneFrame const& rest, Vec3<Length> const& origin,
+                                           Vec3<Length> const& rest_segment,
+                                           Vec3<Length> const& posed_segment) {
+    BoneFrame frame = rest;
+    frame.origin = origin;
+    if (magnitude(posed_segment) < k_degenerate_direction_length * mm) return frame;
+    Vec3<double> const from = normalized(rest_segment);
+    Vec3<double> const to = normalized(posed_segment);
+    Vec3<double> const difference = to - from;
+    if (dot(difference, difference) < k_same_direction_distance * k_same_direction_distance) {
+        return frame;
+    }
+    if (dot(from, to) < -1.0 + k_opposite_direction_margin) {
+        Vec3<double> const axis = halfTurnAxis(rest, from);
+        auto const turned = [&](Vec3<double> const& v) {
+            return shortestTurned(axis * (2.0 * dot(axis, v)) - v, -from, to);
+        };
+        frame.right = turned(rest.right);
+        frame.forward = turned(rest.forward);
+        frame.up = turned(rest.up);
+        return frame;
+    }
+    frame.right = shortestTurned(rest.right, from, to);
+    frame.forward = shortestTurned(rest.forward, from, to);
+    frame.up = shortestTurned(rest.up, from, to);
+    return frame;
+}
+
 }  // namespace detail
 
 /// \brief `state`'s skeleton facing the heading of `aim_dir` and moved by `motion`, the arms in
 ///   the ready pose carried by the chest.
-/// \pre `aim_dir` unit; `state.suit_type` valid; every field of `motion` finite.
+/// \pre `aim_dir` unit; `state.suit_type` valid; every field of `motion` finite; `0 <=
+///   motion.drop`, and `motion.drop` below the rest distance from hip to ankle.
 /// \detail With `R = restSkeletonPose(state, aim_dir)`, `j = suitSkeleton(suit).joint`, `P0 =
 ///   state.body.position + (0, 0, shoulder_up)` (`suitGeometry(suit).body_proportions`). A pitch
 ///   by `p` about `right` maps `forward` to `forward cos p - up sin p` and `up` to `up cos p +
@@ -80,6 +171,18 @@ namespace detail {
 ///     - j[k_chest])` (as lengths, `bonePoint(chest, j[bone] - j[k_chest])`), the chest's axes.
 ///   - `k_head`: origin likewise; axes the chest's pitched by `-head_pitch` about the chest's
 ///     `right` (so `forward` tilts toward `up` for a positive `head_pitch`).
+///   - Drop: with `d = motion.drop`, every bone but thighs, shins and feet is moved by `-T.up *
+///     d` after the rules above. Per side: the thigh's origin (the hip) moves with the pelvis; the
+///     foot keeps `T`'s frame (origin and axes, the ankle planted); the shin's origin (the knee)
+///     is the joint of `solveTwoBone(hip, ankle, a, b, T.forward)` with `a`, `b` the rest
+///     distances hip to knee and knee to ankle. The thigh's axes are `T`'s turned by the shortest
+///     rotation taking its rest direction (hip to knee under `T`) onto the posed one; the shin's
+///     likewise (knee to ankle); when the two directions differ by less than 1e-12 the axes are
+///     exactly `T`'s (`detail::turnedFrame`).
+///   Consequences of a drop: `|knee - hip| == a` and `|ankle - knee| == b` (1e-6 mm); the knee is
+///   ahead of the line hip to ankle along `T.forward`; both feet are where they are without the
+///   drop; the head, chest and pelvis origins are `d` lower along `T.up`; with `d == 0` the leg
+///   bones are exactly the rest legs under `T` and every bone is what it is without the drop rule.
 ///   Exactness: a bone whose frame the motion does not move is `R`'s bit for bit. With
 ///   `root_pitch == root_roll == 0` the pelvis, abdomen and leg bones are exactly `R`'s and the
 ///   chest origin is exactly `R`'s; with `torso_pitch` also 0 the neck, arm and head origins and
@@ -151,6 +254,31 @@ namespace detail {
     Vec3<Length> const head_origin = head.origin;
     head = detail::pitchedFrame(chest, -motion.head_pitch);
     head.origin = head_origin;
+    if (motion.drop == Length{}) return pose;
+
+    Vec3<Length> const lowered = root.up * motion.drop;
+    for (Bone const bone :
+         {Bone::k_pelvis, Bone::k_abdomen, Bone::k_chest, Bone::k_neck, Bone::k_head,
+          Bone::k_left_upper_arm, Bone::k_left_forearm, Bone::k_left_hand, Bone::k_right_upper_arm,
+          Bone::k_right_forearm, Bone::k_right_hand}) {
+        Vec3<Length>& origin = pose.bones[toUnderlying(bone)].origin;
+        origin = origin - lowered;
+    }
+    for (auto const [thigh, shin, foot] :
+         {std::array{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot},
+          std::array{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}}) {
+        BoneFrame const rest_thigh = pose.bones[toUnderlying(thigh)];
+        BoneFrame const rest_shin = pose.bones[toUnderlying(shin)];
+        Vec3<Length> const ankle = pose.bones[toUnderlying(foot)].origin;
+        Vec3<Length> const hip = rest_thigh.origin - lowered;
+        TwoBonePosture const leg =
+            solveTwoBone(hip, ankle, magnitude(rest_shin.origin - rest_thigh.origin),
+                         magnitude(ankle - rest_shin.origin), root.forward);
+        pose.bones[toUnderlying(thigh)] = detail::turnedFrame(
+            rest_thigh, hip, rest_shin.origin - rest_thigh.origin, leg.joint - hip);
+        pose.bones[toUnderlying(shin)] =
+            detail::turnedFrame(rest_shin, leg.joint, ankle - rest_shin.origin, ankle - leg.joint);
+    }
     return pose;
 }
 
