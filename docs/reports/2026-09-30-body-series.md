@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D7, O3
+Next: D7, O4
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -27,8 +27,9 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 
 ## Open points (O)
 
-- O1. Main had four unstaged deletions under `docs/backlog/` (add-glow, add-replay-capabilities, fix-arms-part-deux, organize-windows-test) when skeleton-joint-tree was merged; the orchestrator merged in the same command instead of waiting. They are untouched and unstaged. Are they yours to commit, and should merges wait while they are open?
+- O1. (settled: the developer committed them as `add4082`) Main had four unstaged deletions under `docs/backlog/` (add-glow, add-replay-capabilities, fix-arms-part-deux, organize-windows-test) when skeleton-joint-tree was merged; the orchestrator merged in the same command instead of waiting. They are untouched and unstaged. Are they yours to commit, and should merges wait while they are open?
 - O2. PLAN-steep-aim-standoff stopped at its fallback 3: the planned standoff clears the body but the right hand misses the grip by up to 73 mm (pistol, heavy) inside the tested +-45 degrees and up to 226 mm beyond (ISSUES "Steep-aim-standoff stopped"). Decision wanted: re-plan the standoff for the sidearm mount, or re-sequence the plan after PLAN-body-motion (shoulder follows the look) or PLAN-human-proportions (arm lengths), and whether the ball launcher is in the reach contract. Recommendation: re-measure after human-proportions lands, then let the planner revise; body-motion is blocked until then.
+- O3. PLAN-human-proportions stopped at its fallback 5 (ISSUES "Human-proportions stopped"): the table breaks the heavy flag pull-in (15 mm), the heavy large draw head gap (3 mm), the medium unequip hand-over (10.8 mm) and exposes a pre-existing rounding fragility in the clamped two-bone solve. Tested remedies: heavy chest depth 215 (abdomen 180, left-shoulder forward 305) for the first two, medium arm split 360/305 for the third, an animation fix for the fourth, criterion 9 widened for the kernel hash and that animation file. Recommendation: take those remedies and continue on the same branch. Every remaining plan waits on this.
 
 ## Plans
 
@@ -72,6 +73,15 @@ Not merged. coder_high landed the standoff data (step 1) and stopped at the plan
 - plan file: status set to in-progress (stopped)
 - worktree and branch: kept for the decision (O2)
 - journals: the coder's `.handover/steep-aim-standoff.md` stays in the kept worktree; its content is in the ISSUES entry
+### PLAN-human-proportions
+
+Not merged. coder_high applied the plan's table and stopped at fallback 5 with four relation tests failing that no allowed input fixes; the branch holds one red WIP commit. No tester, reviewer or critic ran.
+
+- STATUS, PLAYTEST, KEYS, MAP: unchanged: nothing landed
+- ISSUES: touched: "Human-proportions stopped"
+- plan file: status set to in-progress (stopped)
+- worktree and branch: kept for the decision (O3)
+- journals: `.handover/human-proportions.md` stays in the kept worktree; its content is in the ISSUES entry
 
 ## Points of attention
 

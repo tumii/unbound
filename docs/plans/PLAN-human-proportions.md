@@ -1,6 +1,6 @@
 # PLAN-human-proportions: human-proportioned suit bodies inside the unchanged hit capsules
 
-Status: ready (start only after PLAN-skeleton-joint-tree is merged; paths below are post-merge)
+Status: in-progress (STOPPED 2026-09-30 at the plan's fallback 5, waiting for a developer/planner decision: the table makes four relation tests fail that no allowed input fixes, see ISSUES "Human-proportions stopped" and run log 2026-09-30-body-series O3; branch `worktree-agent-a0c7d67d8049370cd` kept with one red WIP commit `63b825a`. Before the stop: ready, start only after PLAN-skeleton-joint-tree is merged; paths below are post-merge)
 High pair: yes (the work is a constrained value search against about a dozen relation tests; a wrong shortcut is loosening a rule, which the reviewer must catch)
 Backlog source: none. The developer decided on 2026-09-30 that the planning conversation is the draft. His words, quoted:
 - "This is primarily a physics/netcode playground project, but the box-based approximations are rather off-putting to look at for the "first time viewer""
