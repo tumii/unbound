@@ -121,10 +121,18 @@
     ctx.strokeStyle = "rgba(" + Math.round(color[0] * 255) + "," + Math.round(color[1] * 255) + "," +
       Math.round(color[2] * 255) + "," + color[3] + ")";
     ctx.lineWidth = 2;
-    var min = worldToScreen(view, model.playBounds.xMm[0], model.playBounds.yMm[0]);
-    var max = worldToScreen(view, model.playBounds.xMm[1], model.playBounds.yMm[1]);
-    ctx.strokeRect(Math.min(min[0], max[0]), Math.min(min[1], max[1]),
-      Math.abs(max[0] - min[0]), Math.abs(max[1] - min[1]));
+    if (model.playBounds.shape === "circle") {
+      var c = worldToScreen(view, model.playBounds.centerMm[0], model.playBounds.centerMm[1]);
+      var r = model.playBounds.radiusMm * (view.zoom / view.cellMm);
+      ctx.beginPath();
+      ctx.arc(c[0], c[1], r, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      var min = worldToScreen(view, model.playBounds.xMm[0], model.playBounds.yMm[0]);
+      var max = worldToScreen(view, model.playBounds.xMm[1], model.playBounds.yMm[1]);
+      ctx.strokeRect(Math.min(min[0], max[0]), Math.min(min[1], max[1]),
+        Math.abs(max[0] - min[0]), Math.abs(max[1] - min[1]));
+    }
     ctx.restore();
   }
 

@@ -280,7 +280,11 @@
       model.boundsGridSpacingMm !== DEFAULT_BOUNDS_GRID_SPACING_MM;
     if (!hasBounds && !colorSet && !spacingSet) return null;
     var out = {};
-    if (hasBounds) {
+    if (hasBounds && model.playBounds.shape === "circle") {
+      out.shape = "circle";
+      out.center_mm = model.playBounds.centerMm.slice();
+      out.radius_mm = model.playBounds.radiusMm;
+    } else if (hasBounds) {
       out.x_mm = model.playBounds.xMm.slice();
       out.y_mm = model.playBounds.yMm.slice();
     }
@@ -332,7 +336,11 @@
 
     if (manifest.play_bounds) {
       var pb = manifest.play_bounds;
-      if (pb.x_mm && pb.y_mm) model.playBounds = { xMm: pb.x_mm.slice(), yMm: pb.y_mm.slice() };
+      if (pb.shape === "circle" && pb.center_mm && pb.radius_mm !== undefined) {
+        model.playBounds = { shape: "circle", centerMm: pb.center_mm.slice(), radiusMm: pb.radius_mm };
+      } else if (pb.x_mm && pb.y_mm) {
+        model.playBounds = { xMm: pb.x_mm.slice(), yMm: pb.y_mm.slice() };
+      }
       if (pb.color) model.boundsColor = pb.color.slice();
       if (pb.grid_spacing_mm !== undefined) model.boundsGridSpacingMm = pb.grid_spacing_mm;
     }
@@ -591,31 +599,42 @@
 
     if (model.playBounds) {
       var b = model.playBounds;
-      if (!(b.xMm[0] < b.xMm[1]) || !(b.yMm[0] < b.yMm[1])) {
+      var isCircle = b.shape === "circle";
+      if (isCircle && !(b.radiusMm > 0)) {
+        findings.push("play_bounds.radius_mm must be > 0");
+      } else if (!isCircle && (!(b.xMm[0] < b.xMm[1]) || !(b.yMm[0] < b.yMm[1]))) {
         findings.push("play_bounds: min must be < max on both axes");
       }
+      var boxX = isCircle ? [b.centerMm[0] - b.radiusMm, b.centerMm[0] + b.radiusMm] : b.xMm;
+      var boxY = isCircle ? [b.centerMm[1] - b.radiusMm, b.centerMm[1] + b.radiusMm] : b.yMm;
+      var boundsContain = function (x, y) {
+        if (isCircle) {
+          var dx = x - b.centerMm[0];
+          var dy = y - b.centerMm[1];
+          return dx * dx + dy * dy <= b.radiusMm * b.radiusMm;
+        }
+        return x >= b.xMm[0] && x <= b.xMm[1] && y >= b.yMm[0] && y <= b.yMm[1];
+      };
       var halfWidthMm = ((width - 1) * model.cellSizeMm) / 2;
       var halfHeightMm = ((height - 1) * model.cellSizeMm) / 2;
-      if (b.xMm[0] < -halfWidthMm || b.xMm[1] > halfWidthMm ||
-          b.yMm[0] < -halfHeightMm || b.yMm[1] > halfHeightMm) {
+      if (boxX[0] < -halfWidthMm || boxX[1] > halfWidthMm ||
+          boxY[0] < -halfHeightMm || boxY[1] > halfHeightMm) {
         findings.push("play_bounds lies outside the map extent");
       }
       model.spawnZones.forEach(function (z, i) {
         var anchor = planShapeAnchor(z);
-        if (anchor[0] < b.xMm[0] || anchor[0] > b.xMm[1] || anchor[1] < b.yMm[0] || anchor[1] > b.yMm[1]) {
+        if (!boundsContain(anchor[0], anchor[1])) {
           findings.push("spawn_zone " + i + " anchor outside play_bounds");
         }
       });
       model.zones.forEach(function (z, i) {
         var anchor = planShapeAnchor(z);
-        if (anchor[0] < b.xMm[0] || anchor[0] > b.xMm[1] || anchor[1] < b.yMm[0] || anchor[1] > b.yMm[1]) {
+        if (!boundsContain(anchor[0], anchor[1])) {
           findings.push("zone " + i + " anchor outside play_bounds");
         }
       });
       model.objectives.forEach(function (o, i) {
-        var x = o.position_mm[0];
-        var y = o.position_mm[1];
-        if (x < b.xMm[0] || x > b.xMm[1] || y < b.yMm[0] || y > b.yMm[1]) {
+        if (!boundsContain(o.position_mm[0], o.position_mm[1])) {
           findings.push("objective " + i + " outside play_bounds");
         }
       });
