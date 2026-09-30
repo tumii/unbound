@@ -116,7 +116,6 @@ cc_test(
         ":weapon",
         "//unbound/common:enum",
         "//unbound/common:suit",
-        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
