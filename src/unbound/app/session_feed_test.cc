@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound.hpp"
@@ -401,6 +402,160 @@ TEST(NextSpoolStateTest, AJumpToSpooledMovesTheClockAndTheHeadOrLaterIsLive) {
     EXPECT_QUANTITY_EQ(at(10 * k_s), s.clock->position());
     EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head)).clock.has_value());
     EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head + k_s)).clock.has_value());
+}
+
+// --- the kill-cam state of nextSpoolState (PLAN-kill-cam) ----------------------------------------
+
+constexpr std::int64_t k_death = k_head;  // the kill enters the buffer at its head
+
+SpoolState killCam(std::int64_t death = k_death, std::int64_t head = k_head) {
+    return startKillCam(at(k_start), at(head), at(death));
+}
+
+TEST(StartKillCamTest, EntersPlayingAtFullSpeedTheLeadBeforeTheDeath) {
+    SpoolState const s = killCam();
+    ASSERT_TRUE(s.clock.has_value());
+    ASSERT_TRUE(s.killcam.has_value());
+    EXPECT_QUANTITY_EQ(at(k_death) - NanosecondI64{app::k_killcam_lead_ns * ns},
+                       s.clock->position());
+    EXPECT_QUANTITY_EQ(at(k_start), s.clock->start());
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->end());
+    EXPECT_FALSE(s.clock->paused());
+    EXPECT_EQ(s.clock->percent(), 100);
+    EXPECT_QUANTITY_EQ(at(k_death) + NanosecondI64{app::k_killcam_tail_ns * ns}, s.killcam->end);
+    EXPECT_FALSE(s.killcam->interacted);
+    EXPECT_FALSE(s.killcam_ended);
+}
+
+TEST(StartKillCamTest, IsClampedToTheBuffer) {
+    SpoolState const early = killCam(/*death=*/k_start + (app::k_killcam_lead_ns / 2));
+    ASSERT_TRUE(early.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_start), early.clock->position());
+
+    SpoolState const late = killCam(/*death=*/k_head + (10 * k_s));
+    ASSERT_TRUE(late.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head), late.clock->position());
+}
+
+TEST(KillCamSpoolTest, PlaysOnWithoutInteractionUntilItsEnd) {
+    SpoolState s = killCam();
+    s = step(s, std::nullopt, k_head + k_s, k_s);
+    ASSERT_TRUE(s.clock.has_value());
+    ASSERT_TRUE(s.killcam.has_value());
+    EXPECT_FALSE(s.killcam_ended);
+    EXPECT_QUANTITY_EQ(at(k_death) - NanosecondI64{app::k_killcam_lead_ns * ns} + at(k_s),
+                       s.clock->position());
+}
+
+TEST(KillCamSpoolTest, ReachingItsEndWithoutInteractionIsLiveWithTheEndedSignal) {
+    SpoolState s = killCam();
+    std::int64_t head = k_head;
+    int iterations = 0;
+    while (s.clock && iterations < 100) {
+        head += k_s / 10;
+        s = step(s, std::nullopt, head, k_s / 10);
+        ++iterations;
+        if (s.clock) {
+            EXPECT_FALSE(s.killcam_ended);
+            EXPECT_LT(s.clock->position(),
+                      at(k_death) + NanosecondI64{app::k_killcam_tail_ns * ns});
+        }
+    }
+    EXPECT_FALSE(s.clock.has_value());
+    EXPECT_FALSE(s.killcam.has_value());
+    EXPECT_TRUE(s.killcam_ended);
+    // The signal is one step's only.
+    EXPECT_FALSE(step(s, std::nullopt, head + k_s, k_s).killcam_ended);
+}
+
+TEST(KillCamSpoolTest, IgnoresWatching) {
+    SpoolState const s = step(killCam(), std::nullopt, k_head, 0, /*watching=*/false);
+    EXPECT_TRUE(s.clock.has_value());
+    EXPECT_TRUE(s.killcam.has_value());
+}
+
+TEST(KillCamSpoolTest, ABufferRestartUnderItIsLiveWithTheEndedSignal) {
+    SpoolState const s = step(killCam(), std::nullopt, k_head - k_s);
+    EXPECT_FALSE(s.clock.has_value());
+    EXPECT_TRUE(s.killcam_ended);
+}
+
+TEST(KillCamSpoolTest, InteractedItNeverEndsAndPausesAtTheHead) {
+    SpoolState s = interactKillCam(killCam());
+    ASSERT_TRUE(s.killcam.has_value());
+    EXPECT_TRUE(s.killcam->interacted);
+    // Far more wall time than the lead and tail, the head unmoved.
+    s = step(s, std::nullopt, k_head, 10 * k_s);
+    ASSERT_TRUE(s.clock.has_value()) << "an interacted kill-cam never goes live on its own";
+    EXPECT_FALSE(s.killcam_ended);
+    EXPECT_QUANTITY_EQ(at(k_head), s.clock->position());
+    EXPECT_TRUE(s.clock->paused());
+}
+
+TEST(KillCamSpoolTest, APlaybackCommandMarksItInteracted) {
+    SpoolState s = step(killCam(), cmd(PlaybackCommandKind::k_slower));
+    ASSERT_TRUE(s.killcam.has_value());
+    EXPECT_TRUE(s.killcam->interacted);
+    s = step(s, std::nullopt, k_head, 10 * k_s);
+    EXPECT_TRUE(s.clock.has_value());
+    EXPECT_FALSE(s.killcam_ended);
+}
+
+TEST(KillCamSpoolTest, CommandsThatWouldGoLiveStayPausedAtTheHead) {
+    SpoolState const by = step(killCam(), cmd(PlaybackCommandKind::k_jump_by, 1000 * k_s));
+    ASSERT_TRUE(by.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head), by.clock->position());
+    EXPECT_TRUE(by.clock->paused());
+
+    SpoolState const to = step(killCam(), cmd(PlaybackCommandKind::k_jump_to, k_head + k_s));
+    ASSERT_TRUE(to.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_head), to.clock->position());
+    EXPECT_TRUE(to.clock->paused());
+
+    // Paused at the head with a positive speed, a toggle stays too.
+    SpoolState const unpause = step(to, cmd(PlaybackCommandKind::k_toggle_pause));
+    ASSERT_TRUE(unpause.clock.has_value());
+    EXPECT_TRUE(unpause.killcam.has_value());
+}
+
+TEST(KillCamSpoolTest, ARewindActsAsFromSpooled) {
+    SpoolState const s = step(killCam(), cmd(PlaybackCommandKind::k_jump_by, -k_s));
+    ASSERT_TRUE(s.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(k_death) - NanosecondI64{app::k_killcam_lead_ns * ns} - at(k_s),
+                       s.clock->position());
+}
+
+TEST(LeaveKillCamTest, SkipAndReleaseAreLiveWithoutTheEndedSignal) {
+    SpoolState const s = leaveKillCam(killCam());
+    EXPECT_FALSE(s.clock.has_value());
+    EXPECT_FALSE(s.killcam.has_value());
+    EXPECT_FALSE(s.killcam_ended);
+    SpoolState const interacted = leaveKillCam(interactKillCam(killCam()));
+    EXPECT_FALSE(interacted.clock.has_value());
+}
+
+TEST(LeaveKillCamTest, OtherStatesAreUnchanged) {
+    EXPECT_FALSE(leaveKillCam(SpoolState{}).clock.has_value());
+    SpoolState const spooled = spooledAt(30 * k_s);
+    SpoolState const left = leaveKillCam(spooled);
+    ASSERT_TRUE(left.clock.has_value());
+    EXPECT_QUANTITY_EQ(spooled.clock->position(), left.clock->position());
+    EXPECT_FALSE(left.killcam.has_value());
+}
+
+TEST(InteractKillCamTest, OtherStatesAreUnchanged) {
+    EXPECT_FALSE(interactKillCam(SpoolState{}).clock.has_value());
+    SpoolState const spooled = interactKillCam(spooledAt(30 * k_s));
+    ASSERT_TRUE(spooled.clock.has_value());
+    EXPECT_FALSE(spooled.killcam.has_value());
+}
+
+TEST(KillCamSpoolTest, OrdinarySpoolingNeverCarriesAKillCam) {
+    SpoolState s = spooledAt(30 * k_s);
+    EXPECT_FALSE(s.killcam.has_value());
+    s = step(s, cmd(PlaybackCommandKind::k_jump_to, k_head));
+    EXPECT_FALSE(s.clock.has_value());
+    EXPECT_FALSE(s.killcam_ended);
 }
 
 // --- SpoolPublisher's first publish (PLAN-live-spooling fix round) ---------------------------

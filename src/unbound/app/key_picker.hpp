@@ -71,7 +71,8 @@ struct KeyPickerState {
 ///   `bind_spec_next_team_2`, `bind_spec_prev_team_1`, `bind_spec_prev_team_2`,
 ///   `bind_spec_top_view`, `bind_spec_first_person`, `bind_spec_third_person`,
 ///   `bind_spec_freelook`, `bind_spec_toggle_free` and `bind_spec_next`
-///   (PLAN-spectator-cameras), and minus `bind_open_menu`: Escape
+///   (PLAN-spectator-cameras), minus `bind_spawn_now` (PLAN-kill-cam), and minus
+///   `bind_open_menu`: Escape
 ///   is the walkthrough's own "keep this key" answer, so asking for it would make the question
 ///   unanswerable. The menu key stays whatever the config says and is editable in the settings menu
 ///   like any other.

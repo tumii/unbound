@@ -3186,5 +3186,206 @@ TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
     EXPECT_GT(*std::min_element(after.begin(), after.end()), old_max);
 }
 
+// --- PLAN-kill-cam: held-until-release re-spawns and k_spawn_release
+// ------------------------------
+
+constexpr std::int64_t k_factory_hold_ns = 30'000'000;  // three ticks
+
+// A host whose spawn factory gives every body a short hold, as the real factory does.
+GameHost makeHoldingHost(GameMap const& map, WorldState initial, LoopbackLink& link) {
+    return GameHost(
+        map, std::move(initial), &link.server(),
+        [](Loadout const&, double x, double y) {
+            PlayerState p = makeAgent(x, y, 0);
+            p.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
+            return p;
+        },
+        256, 5);
+}
+
+PlayerState const* agentIn(WorldState const& world, std::uint64_t id) {
+    for (PlayerState const& a : world.agents) {
+        if (a.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+// Like handshakeOn, but the spawn request sent after the first Welcome is `request`; the
+// joiner's reliable stream is pumped throughout.
+std::uint64_t handshakeRequesting(GameHost& host, LoopbackLink& link, Channel& client,
+                                  ReliableStream& reliable, SpawnRequestData const& request) {
+    client.send(encodeHello());
+    std::uint64_t my_id = k_unspawned_agent_id;
+    std::int64_t ticks = 0;
+    for (int t = 0; t < 200 && my_id == k_unspawned_agent_id; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : client.receive()) reliable.unwrap(std::move(dg), &inner);
+        for (std::vector<std::byte>& out : reliable.drainOutgoing(++ticks))
+            client.send(std::move(out));
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) != MessageType::k_welcome) continue;
+            std::uint64_t const id = decodeWelcomeAgentId(dg);
+            if (id == k_unspawned_agent_id) {
+                client.send(encodeSpawnRequest(request));
+            } else {
+                my_id = id;
+            }
+        }
+    }
+    return my_id;
+}
+
+void runTicks(GameHost& host, LoopbackLink& link, int ticks) {
+    for (int t = 0; t < ticks; ++t) {
+        link.advance();
+        host.poll();
+        host.tick();
+    }
+}
+
+void sendReliable(ReliableStream& stream, Channel& client, std::vector<std::byte> message) {
+    stream.send(std::move(message));
+    for (std::vector<std::byte>& dg : stream.drainOutgoing(100'000)) client.send(std::move(dg));
+}
+
+SpawnRequestData holdingRequest(std::int64_t x_mm) {
+    SpawnRequestData request{defaultLoadout(suit::SuitType::k_light), x_mm, 0};
+    request.hold_until_release = true;
+    return request;
+}
+
+// Held (hold above 0, flag set) well past the factory's hold.
+void expectHeldUntilRelease(WorldState const& world, std::uint64_t id) {
+    PlayerState const* a = agentIn(world, id);
+    ASSERT_NE(a, nullptr) << id;
+    EXPECT_TRUE(a->vitals.hold_until_release) << id;
+    EXPECT_GT(a->vitals.spawn_hold_remaining_ns, 0 * ns) << id;
+}
+
+TEST(GameHostSpawnHoldTest, AFirstSpawnNeverHoldsUntilRelease) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    GameHost host = makeHoldingHost(map, WorldState{}, link);
+    ReliableStream stream;
+    std::uint64_t const id =
+        handshakeRequesting(host, link, link.client(), stream, holdingRequest(0));
+    ASSERT_NE(id, k_unspawned_agent_id);
+    runTicks(host, link, 20);
+    PlayerState const* a = agentIn(host.state(), id);
+    ASSERT_NE(a, nullptr);
+    EXPECT_FALSE(a->vitals.hold_until_release);
+    EXPECT_EQ(a->vitals.spawn_hold_remaining_ns, 0 * ns);
+}
+
+TEST(GameHostSpawnHoldTest, AJoinersReSpawnStampsTheFlagFromTheRequest) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    GameHost host = makeHoldingHost(map, WorldState{}, link);
+    ReliableStream stream;
+    std::uint64_t const id =
+        handshakeRequesting(host, link, link.client(), stream,
+                            SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0});
+    ASSERT_NE(id, k_unspawned_agent_id);
+    runTicks(host, link, 10);
+
+    link.client().send(encodeSpawnRequest(holdingRequest(2000)));
+    runTicks(host, link, 30);
+    expectHeldUntilRelease(host.state(), id);
+
+    // A re-spawn without the flag is an ordinary held spawn that runs out.
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 1000, 0}));
+    runTicks(host, link, 30);
+    PlayerState const* a = agentIn(host.state(), id);
+    ASSERT_NE(a, nullptr);
+    EXPECT_FALSE(a->vitals.hold_until_release);
+    EXPECT_EQ(a->vitals.spawn_hold_remaining_ns, 0 * ns);
+}
+
+TEST(GameHostSpawnHoldTest, AJoinersReleaseFreesItsOwnBodyOnly) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    Channel& second_link = link.addClient();
+    GameHost host = makeHoldingHost(map, WorldState{}, link);
+    ReliableStream stream_a;
+    ReliableStream stream_b;
+    SpawnRequestData const plain{defaultLoadout(suit::SuitType::k_light), 0, 0};
+    std::uint64_t const id_a = handshakeRequesting(host, link, link.client(), stream_a, plain);
+    std::uint64_t const id_b = handshakeRequesting(host, link, second_link, stream_b, plain);
+    ASSERT_NE(id_a, k_unspawned_agent_id);
+    ASSERT_NE(id_b, k_unspawned_agent_id);
+
+    link.client().send(encodeSpawnRequest(holdingRequest(-3000)));
+    second_link.send(encodeSpawnRequest(holdingRequest(3000)));
+    runTicks(host, link, 30);
+    expectHeldUntilRelease(host.state(), id_a);
+    expectHeldUntilRelease(host.state(), id_b);
+
+    sendReliable(stream_a, link.client(), encodeSpawnRelease());
+    runTicks(host, link, 10);
+    PlayerState const* a = agentIn(host.state(), id_a);
+    ASSERT_NE(a, nullptr);
+    EXPECT_FALSE(a->vitals.hold_until_release);
+    EXPECT_EQ(a->vitals.spawn_hold_remaining_ns, 0 * ns) << "the sender is live";
+    expectHeldUntilRelease(host.state(), id_b);
+}
+
+TEST(GameHostSpawnHoldTest, AReleaseFromAPeerWithoutAnAgentDoesNothing) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    Channel& idle_link = link.addClient();
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host = makeHoldingHost(map, initial, link);
+    ReliableStream stream_a;
+    std::uint64_t const id_a =
+        handshakeRequesting(host, link, link.client(), stream_a,
+                            SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0});
+    ASSERT_NE(id_a, k_unspawned_agent_id);
+    link.client().send(encodeSpawnRequest(holdingRequest(-3000)));
+    PlayerState ego = makeAgent(3000.0, 5000.0, k_ego_agent_id);
+    ego.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
+    ego.vitals.hold_until_release = true;
+    host.respawnLocal(ego, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
+    runTicks(host, link, 30);
+    expectHeldUntilRelease(host.state(), id_a);
+    expectHeldUntilRelease(host.state(), k_ego_agent_id);
+
+    // A peer that said Hello and never spawned.
+    idle_link.send(encodeHello());
+    runTicks(host, link, 5);
+    ReliableStream idle_stream;
+    sendReliable(idle_stream, idle_link, encodeSpawnRelease());
+    runTicks(host, link, 10);
+    expectHeldUntilRelease(host.state(), id_a);
+    expectHeldUntilRelease(host.state(), k_ego_agent_id);
+}
+
+TEST(GameHostSpawnHoldTest, TheHostsOwnReleaseFreesTheEgoOnce) {
+    GameMap const map = makeFlatMap();
+    LoopbackLink link;
+    WorldState initial;
+    initial.agents = {makeAgent(0.0, 5000.0, k_ego_agent_id)};
+    GameHost host = makeHoldingHost(map, initial, link);
+    EXPECT_FALSE(host.releaseLocalSpawnHold()) << "a live ego is not held until release";
+
+    PlayerState ego = makeAgent(1000.0, 5000.0, k_ego_agent_id);
+    ego.vitals.spawn_hold_remaining_ns = k_factory_hold_ns * ns;
+    ego.vitals.hold_until_release = true;
+    host.respawnLocal(ego, Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false);
+    runTicks(host, link, 30);
+    expectHeldUntilRelease(host.state(), k_ego_agent_id);
+
+    EXPECT_TRUE(host.releaseLocalSpawnHold());
+    EXPECT_FALSE(host.releaseLocalSpawnHold());
+    runTicks(host, link, 2);
+    PlayerState const* a = agentIn(host.state(), k_ego_agent_id);
+    ASSERT_NE(a, nullptr);
+    EXPECT_EQ(a->vitals.spawn_hold_remaining_ns, 0 * ns);
+}
+
 }  // namespace
 }  // namespace unbound

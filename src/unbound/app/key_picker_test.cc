@@ -116,6 +116,7 @@ TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBound
     walkthrough_keys.insert("bind_spec_freelook");
     walkthrough_keys.insert("bind_spec_toggle_free");
     walkthrough_keys.insert("bind_spec_next");
+    walkthrough_keys.insert("bind_spawn_now");
 
     GameConfig const defaults;
     std::set<std::string_view> default_bound_input_bindings;

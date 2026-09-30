@@ -241,6 +241,79 @@ TEST(GameServerTest, DeadEgoIsPrunedAndRespawnsById) {
     EXPECT_EQ(server.state().agents.front().agent_id, k_ego_agent_id);
 }
 
+// PLAN-kill-cam: a body held until release.
+PlayerState heldUntilRelease(double x_mm) {
+    PlayerState body = makeAgent(x_mm, 1000.0);
+    body.vitals.spawn_hold_remaining_ns = 30'000'000 * ns;
+    body.vitals.hold_until_release = true;
+    return body;
+}
+
+TEST(GameServerReleaseSpawnHoldTest, ClearsTheFlagAndTheBodyGoesLiveTwoTicksLater) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(heldUntilRelease(0.0));
+    for (int t = 0; t < 20; ++t) server.tick();
+    PlayerState const* held = findAgent(server.state(), id);
+    ASSERT_NE(held, nullptr);
+    EXPECT_GT(held->vitals.spawn_hold_remaining_ns, 0 * ns) << "still held long past its hold";
+
+    EXPECT_TRUE(server.releaseSpawnHold(id));
+    PlayerState const* released = findAgent(server.state(), id);
+    ASSERT_NE(released, nullptr);
+    EXPECT_FALSE(released->vitals.hold_until_release);
+
+    server.tick();
+    ASSERT_NE(findAgent(server.state(), id), nullptr);
+    EXPECT_EQ(findAgent(server.state(), id)->vitals.spawn_hold_remaining_ns, 0 * ns)
+        << "the first tick after the release is the last held one";
+}
+
+TEST(GameServerReleaseSpawnHoldTest, AnUnreleasedTwinStaysHeld) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const a = server.addAgent(heldUntilRelease(0.0));
+    std::uint64_t const b = server.addAgent(heldUntilRelease(3000.0));
+    for (int t = 0; t < 10; ++t) server.tick();
+    ASSERT_TRUE(server.releaseSpawnHold(a));
+    for (int t = 0; t < 5; ++t) server.tick();
+    ASSERT_NE(findAgent(server.state(), b), nullptr);
+    EXPECT_TRUE(findAgent(server.state(), b)->vitals.hold_until_release);
+    EXPECT_GT(findAgent(server.state(), b)->vitals.spawn_hold_remaining_ns, 0 * ns);
+    ASSERT_NE(findAgent(server.state(), a), nullptr);
+    EXPECT_EQ(findAgent(server.state(), a)->vitals.spawn_hold_remaining_ns, 0 * ns);
+}
+
+TEST(GameServerReleaseSpawnHoldTest, FalseForAnUnknownAgent) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    (void)server.addAgent(heldUntilRelease(0.0));
+    EXPECT_FALSE(server.releaseSpawnHold(999));
+}
+
+TEST(GameServerReleaseSpawnHoldTest, FalseAndNothingChangesForABodyWithoutTheFlag) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    PlayerState plain_held = makeAgent(0.0, 1000.0);
+    plain_held.vitals.spawn_hold_remaining_ns = 500'000'000 * ns;
+    std::uint64_t const id = server.addAgent(plain_held);
+    std::vector<std::byte> const before = serializeWorldState(server.state());
+    EXPECT_FALSE(server.releaseSpawnHold(id));
+    EXPECT_EQ(serializeWorldState(server.state()), before);
+}
+
+TEST(GameServerReleaseSpawnHoldTest, ASecondReleaseIsFalse) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(heldUntilRelease(0.0));
+    EXPECT_TRUE(server.releaseSpawnHold(id));
+    EXPECT_FALSE(server.releaseSpawnHold(id));
+}
+
+TEST(GameServerReleaseSpawnHoldTest, ABodyReleasedBeforeItsHoldRanCountsDownNormally) {
+    GameServer server(makeFlatMap(), Slice{}, 64);
+    std::uint64_t const id = server.addAgent(heldUntilRelease(0.0));  // a 3-tick hold
+    ASSERT_TRUE(server.releaseSpawnHold(id));
+    for (int t = 0; t < 3; ++t) server.tick();
+    ASSERT_NE(findAgent(server.state(), id), nullptr);
+    EXPECT_EQ(findAgent(server.state(), id)->vitals.spawn_hold_remaining_ns, 0 * ns);
+}
+
 TEST(GameServerTest, SnapshotDecodesToAuthoritativeState) {
     GameServer server(makeFlatMap(), Slice{}, 128);
     std::uint64_t const shooter = server.addAgent(makeAgent(0.0, 4000.0));

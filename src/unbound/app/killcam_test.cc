@@ -1,0 +1,259 @@
+#include "src/unbound/app/killcam.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <string>
+#include <utility>
+
+#include "src/unbound/world/match_event.hpp"
+#include "unbound/common/units.hpp"
+
+// killcam.hpp (PLAN-kill-cam): the trigger, the input classification, the texts and the SPAWN NOW
+// button's place. Scancodes are opaque ints here, as the header takes them.
+namespace unbound::app {
+namespace {
+
+constexpr std::uint64_t k_me = 7;
+constexpr std::uint64_t k_bot = 12;
+constexpr std::uint8_t k_weapon_byte = 0;  // a raw weapon::WeaponType byte
+
+MatchEventData kill(std::uint64_t victim, std::uint64_t killer, std::uint8_t detail) {
+    MatchEventData e;
+    e.kind = MatchEventKind::k_kill;
+    e.subject_agent = victim;
+    e.other_agent = killer;
+    e.detail = detail;
+    return e;
+}
+
+// --- startsKillCam ----------------------------------------------------------------------------
+
+TEST(StartsKillCamTest, AKillByAnotherWithAWeaponStartsOne) {
+    EXPECT_TRUE(startsKillCam(kill(k_me, k_bot, k_weapon_byte), k_me));
+}
+
+TEST(StartsKillCamTest, AMeleeKillByAnotherStartsOne) {
+    EXPECT_TRUE(startsKillCam(kill(k_me, k_bot, k_kill_detail_melee), k_me));
+}
+
+TEST(StartsKillCamTest, TheListenHostsEgoIdZeroCanBeTheVictim) {
+    EXPECT_TRUE(startsKillCam(kill(0, k_bot, k_weapon_byte), 0));
+}
+
+TEST(StartsKillCamTest, ASuicideDoesNot) {
+    EXPECT_FALSE(startsKillCam(kill(k_me, k_me, k_weapon_byte), k_me));
+    EXPECT_FALSE(startsKillCam(kill(k_me, k_me, k_kill_detail_environment), k_me));
+}
+
+TEST(StartsKillCamTest, EnvironmentAndCollisionDeathsDoNot) {
+    EXPECT_FALSE(startsKillCam(kill(k_me, k_bot, k_kill_detail_environment), k_me));
+    EXPECT_FALSE(startsKillCam(kill(k_me, k_bot, k_kill_detail_collision), k_me));
+}
+
+TEST(StartsKillCamTest, AnotherVictimDoesNot) {
+    EXPECT_FALSE(startsKillCam(kill(k_bot, k_me, k_weapon_byte), k_me));
+    EXPECT_FALSE(startsKillCam(kill(99, k_bot, k_weapon_byte), k_me));
+}
+
+TEST(StartsKillCamTest, OtherEventKindsDoNot) {
+    for (MatchEventKind const kind :
+         {MatchEventKind::k_round_start, MatchEventKind::k_round_end, MatchEventKind::k_match_end,
+          MatchEventKind::k_up_next, MatchEventKind::k_elimination, MatchEventKind::k_flag_taken,
+          MatchEventKind::k_flag_returned, MatchEventKind::k_flag_captured,
+          MatchEventKind::k_player_joined, MatchEventKind::k_player_left,
+          MatchEventKind::k_team_joined, MatchEventKind::k_flag_dropped,
+          MatchEventKind::k_overtime}) {
+        MatchEventData e = kill(k_me, k_bot, k_weapon_byte);
+        e.kind = kind;
+        EXPECT_FALSE(startsKillCam(e, k_me)) << static_cast<int>(kind);
+    }
+}
+
+// --- classifyKillCamInput ---------------------------------------------------------------------
+
+// Distinct scancodes per binding group; `k_letter` and `k_escape` are in none.
+constexpr int k_speed_down = 101;
+constexpr int k_jump_back = 102;
+constexpr int k_spec_next = 201;
+constexpr int k_view_first = 202;
+constexpr int k_spawn_key = 301;
+constexpr int k_screenshot = 401;
+constexpr int k_f11 = 501;
+constexpr int k_return = 601;
+constexpr int k_letter = 4;
+constexpr int k_escape = 41;
+
+KillCamBindings bindings() {
+    KillCamBindings b;
+    b.playback = {k_speed_down, k_jump_back};
+    b.camera = {k_spec_next, k_view_first};
+    b.spawn_now = {k_spawn_key};
+    b.screenshot = {k_screenshot};
+    b.window_mode = {k_f11};
+    b.window_mode_with_alt = {k_return};
+    return b;
+}
+
+KillCamInputEvent keyDown(int scancode, bool alt = false) {
+    return KillCamInputEvent{KillCamInputKind::k_key_down, scancode, false, alt,
+                             KillCamMouseButton::k_none};
+}
+
+KillCamInputEvent mouse(KillCamInputKind kind, KillCamMouseButton button) {
+    return KillCamInputEvent{kind, 0, false, false, button};
+}
+
+KillCamInput classify(KillCamInputEvent const& e, bool ready = false, bool over_hud = false,
+                      bool over_button = false) {
+    return classifyKillCamInput(e, bindings(), ready, over_hud, over_button);
+}
+
+TEST(ClassifyKillCamInputTest, EachPlaybackKeyInteracts) {
+    for (int const key : bindings().playback) {
+        EXPECT_EQ(classify(keyDown(key)), KillCamInput::k_interact) << key;
+    }
+}
+
+TEST(ClassifyKillCamInputTest, EachCameraKeyInteracts) {
+    for (int const key : bindings().camera) {
+        EXPECT_EQ(classify(keyDown(key)), KillCamInput::k_interact) << key;
+    }
+}
+
+TEST(ClassifyKillCamInputTest, TheRightButtonAndTheWheelInteract) {
+    EXPECT_EQ(classify(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_right)),
+              KillCamInput::k_interact);
+    EXPECT_EQ(classify(mouse(KillCamInputKind::k_wheel, KillCamMouseButton::k_none)),
+              KillCamInput::k_interact);
+}
+
+TEST(ClassifyKillCamInputTest, ALeftClickOnAHudActionInteracts) {
+    EXPECT_EQ(classify(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left),
+                       /*ready=*/false, /*over_hud=*/true),
+              KillCamInput::k_interact);
+}
+
+TEST(ClassifyKillCamInputTest, TheSpawnNowKeyReleasesOnlyWhenReady) {
+    EXPECT_EQ(classify(keyDown(k_spawn_key), /*ready=*/true), KillCamInput::k_spawn_now);
+    EXPECT_EQ(classify(keyDown(k_spawn_key), /*ready=*/false), KillCamInput::k_ignore);
+}
+
+TEST(ClassifyKillCamInputTest, AClickOnTheSpawnButtonReleasesOnlyWhenReady) {
+    KillCamInputEvent const left =
+        mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left);
+    EXPECT_EQ(classify(left, /*ready=*/true, false, /*over_button=*/true),
+              KillCamInput::k_spawn_now);
+    EXPECT_EQ(classify(left, /*ready=*/false, false, /*over_button=*/true), KillCamInput::k_ignore);
+}
+
+TEST(ClassifyKillCamInputTest, TheSpawnButtonWinsOverAHudActionUnderIt) {
+    KillCamInputEvent const left =
+        mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left);
+    EXPECT_EQ(classify(left, /*ready=*/true, /*over_hud=*/true, /*over_button=*/true),
+              KillCamInput::k_spawn_now);
+}
+
+TEST(ClassifyKillCamInputTest, UpsMotionAndRepeatsAreIgnored) {
+    KillCamInputEvent up = keyDown(k_letter);
+    up.kind = KillCamInputKind::k_key_up;
+    EXPECT_EQ(classify(up), KillCamInput::k_ignore);
+    EXPECT_EQ(classify(mouse(KillCamInputKind::k_mouse_up, KillCamMouseButton::k_left)),
+              KillCamInput::k_ignore);
+    EXPECT_EQ(classify(mouse(KillCamInputKind::k_motion, KillCamMouseButton::k_none)),
+              KillCamInput::k_ignore);
+    KillCamInputEvent repeat = keyDown(k_letter);
+    repeat.repeat = true;
+    EXPECT_EQ(classify(repeat), KillCamInput::k_ignore) << "a held key never skips";
+}
+
+TEST(ClassifyKillCamInputTest, ScreenshotAndWindowModeKeysAreIgnored) {
+    EXPECT_EQ(classify(keyDown(k_screenshot)), KillCamInput::k_ignore);
+    EXPECT_EQ(classify(keyDown(k_f11)), KillCamInput::k_ignore);
+    EXPECT_EQ(classify(keyDown(k_return, /*alt=*/true)), KillCamInput::k_ignore);
+}
+
+TEST(ClassifyKillCamInputTest, AnAltOnlyWindowModeKeyWithoutAltSkips) {
+    EXPECT_EQ(classify(keyDown(k_return, /*alt=*/false)), KillCamInput::k_skip);
+}
+
+TEST(ClassifyKillCamInputTest, ALetterAndEscapeSkip) {
+    EXPECT_EQ(classify(keyDown(k_letter)), KillCamInput::k_skip);
+    EXPECT_EQ(classify(keyDown(k_escape)), KillCamInput::k_skip);
+}
+
+TEST(ClassifyKillCamInputTest, ALeftClickOnNothingAndOtherButtonsSkip) {
+    EXPECT_EQ(classify(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left)),
+              KillCamInput::k_skip);
+    EXPECT_EQ(classify(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_middle)),
+              KillCamInput::k_skip);
+    EXPECT_EQ(classify(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_other)),
+              KillCamInput::k_skip);
+}
+
+// --- texts ------------------------------------------------------------------------------------
+
+TEST(KillCamLabelTest, NamesTheKillerAfterAMiddleDot) {
+    EXPECT_EQ(killCamLabel("bot_3"), "KILLCAM \xC2\xB7 bot_3");
+}
+
+TEST(SpawnButtonTextTest, CountsDownInTenthsRoundedToTheNearest) {
+    EXPECT_EQ(spawnButtonText(NanosecondI64{2'430'000'000 * ns}, false), "spawning in 2.4 s");
+    EXPECT_EQ(spawnButtonText(NanosecondI64{2'450'000'000 * ns}, false), "spawning in 2.5 s");
+}
+
+TEST(SpawnButtonTextTest, ReadyReadsSpawnNowWhateverTheHold) {
+    EXPECT_EQ(spawnButtonText(NanosecondI64{0 * ns}, true), "SPAWN NOW");
+    EXPECT_EQ(spawnButtonText(NanosecondI64{10'000'000 * ns}, true), "SPAWN NOW");
+}
+
+TEST(SpawnButtonTextTest, NoHoldAndNotReadyIsEmpty) {
+    EXPECT_EQ(spawnButtonText(NanosecondI64{0 * ns}, false), "");
+    EXPECT_EQ(spawnButtonText(NanosecondI64{-5 * ns}, false), "");
+}
+
+// --- the button's place -----------------------------------------------------------------------
+
+TEST(SpawnButtonRectTest, IsCentredHorizontallyAndInsideTheScreen) {
+    for (auto const [w, h] : {std::pair{1280, 720}, std::pair{1920, 1080}, std::pair{640, 360}}) {
+        ScreenRect const r = spawnButtonRect(w, h);
+        EXPECT_FLOAT_EQ(r.x + (r.width / 2.0f), static_cast<float>(w) / 2.0f) << w;
+        EXPECT_GE(r.x, 0.0f);
+        EXPECT_GE(r.y, 0.0f);
+        EXPECT_LE(r.x + r.width, static_cast<float>(w));
+        EXPECT_LE(r.y + r.height, static_cast<float>(h));
+        EXPECT_GE(r.width, k_spawn_button_min_width_px);
+        EXPECT_GE(r.height, k_spawn_button_min_height_px);
+    }
+}
+
+TEST(SpawnButtonRectTest, AtTheReferenceHeightItHasItsNominalSize) {
+    ScreenRect const r = spawnButtonRect(1920, 1080);
+    EXPECT_FLOAT_EQ(r.width, k_spawn_button_width_px);
+    EXPECT_FLOAT_EQ(r.height, k_spawn_button_height_px);
+    EXPECT_FLOAT_EQ(r.y + (r.height / 2.0f), 1080.0f * k_spawn_button_centre_height_fraction);
+}
+
+TEST(SpawnButtonRectTest, GrowsWithTheScreenAndIsFlooredOnATinyOne) {
+    EXPECT_GT(spawnButtonRect(3840, 2160).width, spawnButtonRect(1920, 1080).width);
+    ScreenRect const tiny = spawnButtonRect(320, 100);
+    EXPECT_FLOAT_EQ(tiny.width, k_spawn_button_min_width_px);
+    EXPECT_FLOAT_EQ(tiny.height, k_spawn_button_min_height_px);
+}
+
+TEST(RectContainsTest, IncludesTheEdgesAndExcludesOutside) {
+    ScreenRect const r{10.0f, 20.0f, 100.0f, 50.0f};
+    EXPECT_TRUE(rectContains(r, 60.0f, 45.0f));
+    EXPECT_TRUE(rectContains(r, 10.0f, 20.0f));
+    EXPECT_TRUE(rectContains(r, 110.0f, 70.0f));
+    EXPECT_FALSE(rectContains(r, 9.9f, 45.0f));
+    EXPECT_FALSE(rectContains(r, 60.0f, 70.1f));
+}
+
+TEST(RectContainsTest, TheButtonsCentreIsInsideTheButton) {
+    ScreenRect const r = spawnButtonRect(1280, 720);
+    EXPECT_TRUE(rectContains(r, r.x + (r.width / 2.0f), r.y + (r.height / 2.0f)));
+}
+
+}  // namespace
+}  // namespace unbound::app

@@ -28,6 +28,7 @@ cc_library(
         "//unbound/game:arm",
         ":connect_progress",
         ":host_port_mapping",
+        ":killcam",
         ":mine_sound_edges",
         ":playback_command",
         ":round_ledger",
@@ -80,6 +81,7 @@ cc_test(
     name = "session_feed_test",
     srcs = ["session_feed_test.cc"],
     deps = [
+        ":killcam",
         ":playback_command",
         ":session",
         "//src/unbound/audio:sound",
@@ -120,6 +122,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/server:spawn_select",
         "//src/unbound/sync:serialization",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world",
         "//unbound/common:suit",
@@ -207,6 +210,31 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# PLAN-kill-cam: the kill-cam's pure rules (trigger, input classification, texts, the SPAWN NOW
+# button's place). SDL-free.
+cc_library(
+    name = "killcam",
+    srcs = ["killcam.cpp"],
+    hdrs = ["killcam.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:match_event",
+        "//unbound/common:units",
+    ],
+)
+
+cc_test(
+    name = "killcam_test",
+    srcs = ["killcam_test.cc"],
+    deps = [
+        ":killcam",
+        "//src/unbound/world:match_event",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-replay-playback: the replay thread main, playing one decoded file into a SessionView.
 cc_library(
     name = "replay_thread",
@@ -238,6 +266,32 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "killcam_smoke_test",
+    srcs = ["killcam_smoke_test.cc"],
+    deps = [
+        ":killcam",
+        ":session",
+        "//src/unbound/audio:sound",
+        "//src/unbound/net",
+        "//src/unbound/net:messages",
+        "//src/unbound/net:reliable_stream",
+        "//src/unbound/physics:types",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:playback",
+        "//src/unbound/replay:recording_session",
+        "//src/unbound/server:game_host",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/world:match_event",
         "//unbound/common:suit",
         "//unbound/common:units",
         "@googletest//:gtest",
@@ -1245,6 +1299,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":hold_or_toggle",
+        ":killcam",
         ":preview_overlays",
         ":binding_resolve",
         ":config_menu",

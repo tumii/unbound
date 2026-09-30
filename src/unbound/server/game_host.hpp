@@ -94,7 +94,9 @@ class GameHost {
     ///   result as the ego's reservation (with `direction`), and -- unless `reserve_only` -- resets
     ///   the ego's body to the (possibly relocated) spawn state.
     /// \detail `spawn` must come from the host's own spawn factory (the hold is already set); a
-    ///   relocated point is rebuilt through that factory. Reservation and last-spawn-request are
+    ///   relocated point is rebuilt through that factory, keeping `spawn.vitals.hold_until_release`
+    ///   (PLAN-kill-cam); the recorded last spawn request never asks for the hold, so a promotion
+    ///   replay (spawnPromoted) spawns unheld. Reservation and last-spawn-request are
     ///   remembered even while the ego is a spectator (a later promotion replays them). Keeps the
     ///   rest of the world (bots, joiners) intact -- so the host dying doesn't disturb anyone.
     void respawnLocal(PlayerState spawn, Vec3d const& direction, bool reserve_only);
@@ -102,6 +104,12 @@ class GameHost {
     /// The host's own suicide -- the local counterpart of a joiner's k_suicide_request, through
     ///   the same authoritative death path (false = no living body to kill).
     [[nodiscard]] bool killLocal() { return m_server.killAgent(k_ego_agent_id); }
+
+    /// \brief The host's own SPAWN NOW (PLAN-kill-cam) -- the local counterpart of a joiner's
+    ///   k_spawn_release: `GameServer::releaseSpawnHold(k_ego_agent_id)`.
+    /// \detail Returns false (nothing changes) when the ego has no body held until release.
+    /// \pre Between ticks.
+    [[nodiscard]] bool releaseLocalSpawnHold() { return m_server.releaseSpawnHold(k_ego_agent_id); }
 
     /// \brief Re-clamp/unclamp the served session live (the host owns its clamp).
     /// \detail The next k_session_info broadcast announces the new mode to every joiner, whose
@@ -249,7 +257,11 @@ class GameHost {
     ///   waiting in takePendingCommands.
     void setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars);
 
-    /// Handle everything queued on the client link (join / spawn / inputs).
+    /// \brief Handle everything queued on the client link (join / spawn / inputs).
+    /// \detail PLAN-kill-cam: a k_spawn_request re-spawning a joiner that already has an agent id
+    ///   stamps the new body's `vitals.hold_until_release` from the request; a first spawn (a new
+    ///   id) never does. A k_spawn_release calls `GameServer::releaseSpawnHold` on the sender's own
+    ///   agent only; a sender without an agent id is ignored.
     void poll();
 
     /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.

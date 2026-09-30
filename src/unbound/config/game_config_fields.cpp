@@ -347,6 +347,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"replay_ring", ConfigSection::k_player, BoolField{&GameConfig::replay_ring}},
         {"spectator_rewind_buffer", ConfigSection::k_player,
          BoolField{&GameConfig::spectator_rewind_buffer}},
+        {"kill_cam", ConfigSection::k_player, BoolField{&GameConfig::kill_cam}},
 
         {"map_path", ConfigSection::k_server, StringField{&GameConfig::map_path}},
         {"net_port", ConfigSection::k_server, IntField{&GameConfig::net_port, 1, 65535}},
@@ -468,6 +469,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          BindingField{&GameConfig::bind_replay_forward}},
         {"bind_replay_start", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_start}},
         {"bind_replay_end", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_end}},
+        {"bind_spawn_now", ConfigSection::k_input, BindingField{&GameConfig::bind_spawn_now}},
         {"bind_spec_next_team_1", ConfigSection::k_input,
          BindingField{&GameConfig::bind_spec_next_team_1}},
         {"bind_spec_next_team_2", ConfigSection::k_input,

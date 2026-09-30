@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <utility>
 
+#include "src/unbound/app/killcam.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/ui/attach_support.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
@@ -162,6 +163,39 @@ SpoolState commandFromSpooled(PlaybackCommand const& command, replay::PlaybackCl
             break;
     }
     return SpoolState{clock};
+}
+
+/// \brief `command` applied to a kill-cam's `clock` at `head`: as from spooled, but where that
+///   would go live the clock stays, paused at `head` (see nextSpoolState).
+replay::PlaybackClock killCamCommand(PlaybackCommand const& command, replay::PlaybackClock clock,
+                                     NanosecondI64 head) {
+    SpoolState const spooled = commandFromSpooled(command, clock, head);
+    if (spooled.clock) return *spooled.clock;
+    if (command.kind == PlaybackCommandKind::k_jump_by) {
+        clock.jumpBy(command.ns * ns);
+    } else if (command.kind == PlaybackCommandKind::k_jump_to) {
+        clock.jumpTo(head);
+    }
+    if (!clock.paused()) clock.togglePause();
+    return clock;
+}
+
+/// \brief Step 3 of nextSpoolState for a kill-cam: plays on, and ends it on its own at its end
+///   unless interacted.
+SpoolState advanceKillCam(SpoolState state, NanosecondI64 wall) {
+    replay::PlaybackClock& clock = *state.clock;
+    if (state.killcam->interacted) {
+        if (!clock.paused()) clock.advance(wall);
+        return state;
+    }
+    if (clock.paused() && clock.position() < clock.end()) clock.togglePause();
+    clock.advance(wall);
+    if (clock.position() >= state.killcam->end) {
+        SpoolState ended;
+        ended.killcam_ended = true;
+        return ended;
+    }
+    return state;
 }
 
 }  // namespace
@@ -399,20 +433,50 @@ void SpoolPublisher::reset() {
     m_decode_failing = false;
 }
 
+SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head, NanosecondI64 death_time) {
+    SpoolState state;
+    state.clock = spooledAt(start, head, death_time - app::k_killcam_lead_ns * ns);
+    state.killcam = KillCamSpool{death_time + app::k_killcam_tail_ns * ns, false};
+    return state;
+}
+
+SpoolState interactKillCam(SpoolState state) {
+    if (state.killcam) state.killcam->interacted = true;
+    return state;
+}
+
+SpoolState leaveKillCam(SpoolState state) {
+    if (!state.killcam) return state;
+    return SpoolState{};
+}
+
 SpoolState nextSpoolState(SpoolState state, std::optional<PlaybackCommand> const& command,
                           bool watching, NanosecondI64 start, NanosecondI64 head,
                           NanosecondI64 wall) {
-    if (!watching) return SpoolState{};
+    state.killcam_ended = false;
+    if (!watching && !state.killcam) return SpoolState{};
     if (state.clock) {
-        if (head < state.clock->end()) return SpoolState{};
+        if (head < state.clock->end()) {
+            SpoolState restarted;
+            restarted.killcam_ended = state.killcam.has_value();
+            return restarted;
+        }
         state.clock->setEnd(head);
-        if (!state.clock->paused()) {
+        if (state.killcam) {
+            state = advanceKillCam(std::move(state), wall);
+            if (!state.clock) return state;
+        } else if (!state.clock->paused()) {
             state.clock->advance(wall);
             if (state.clock->percent() > 0 && state.clock->position() == head) state.clock.reset();
         }
     }
     if (!command) return state;
     if (!state.clock) return commandFromLive(*command, start, head);
+    if (state.killcam) {
+        state.clock = killCamCommand(*command, *state.clock, head);
+        state.killcam->interacted = true;
+        return state;
+    }
     return commandFromSpooled(*command, *state.clock, head);
 }
 
