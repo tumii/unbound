@@ -225,6 +225,10 @@ struct FrameScene {
     /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in both
     /// modes.
     render::SuitModel suit_model = render::SuitModel::k_body;
+    /// Whether suit bodies move this frame (`graphics` config `body_motion`, applied live). When
+    /// false every suit is posed with the zero `BodyMotion`: the head, torso and legs hold their
+    /// rest pose and only the arms move.
+    bool body_motion = true;
     /// Glow strength in percent for this frame (`graphics` config `glow_percent`, applied live);
     /// the 2D backend ignores it. 0 is fully off: the 3D backend skips the bloom passes and draws
     /// no emissive term, so every effect looks exactly as before PLAN-add-glow.
