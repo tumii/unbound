@@ -773,7 +773,7 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
         unbound::BodyPartPose const& part = poses.parts[i];
         if (part.kind != unbound::BodyPartKind::k_elbow_joint &&
             part.kind != unbound::BodyPartKind::k_forearm &&
-            part.kind != unbound::BodyPartKind::k_hand) {
+            part.kind != unbound::BodyPartKind::k_wrist_joint) {
             continue;
         }
         addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));

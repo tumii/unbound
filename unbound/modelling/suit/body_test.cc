@@ -108,7 +108,7 @@ TEST(BodyTest, KindsAndSidesFollowTheDocumentedOrder) {
     std::array<BodyPartKind, k_body_side_part_count> const side_kinds = {
         BodyPartKind::k_shoulder_joint, BodyPartKind::k_upper_arm,
         BodyPartKind::k_elbow_joint,    BodyPartKind::k_forearm,
-        BodyPartKind::k_hand,           BodyPartKind::k_hip_joint,
+        BodyPartKind::k_wrist_joint,    BodyPartKind::k_hip_joint,
         BodyPartKind::k_thigh,          BodyPartKind::k_knee_joint,
         BodyPartKind::k_shin,           BodyPartKind::k_foot};
     for (NamedBody const& body : allBodies()) {
@@ -203,7 +203,7 @@ TEST(BodyTest, ArmsHoldTheReadyPose) {
     for (NamedBody const& body : allBodies()) {
         BodyPart const& shoulder = rightPart(body, BodyPartKind::k_shoulder_joint);
         BodyPart const& elbow = rightPart(body, BodyPartKind::k_elbow_joint);
-        BodyPart const& hand = rightPart(body, BodyPartKind::k_hand);
+        BodyPart const& hand = rightPart(body, BodyPartKind::k_wrist_joint);
         EXPECT_LT(elbow.a.up, shoulder.a.up) << body.name;
         EXPECT_GT(hand.a.forward, elbow.a.forward) << body.name;
         EXPECT_EQ(hand.a.up, elbow.a.up) << body.name;
@@ -281,7 +281,8 @@ TEST(SuitBodyTest, EveryPartExceptForearmsAndHandsStaysWithinTheCapsuleRadius) {
     for (suit::SuitType const t : k_suit_types) {
         MilliMeterI32 const radius = suit::describe(t).radius;
         for (BodyPart const& part : suitBody(t)) {
-            if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_hand) continue;
+            if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_wrist_joint)
+                continue;
             bool const box = part.shape == BodyPartShape::k_box;
             MilliMeterI32 const er = box ? part.half_extents.right : part.radius;
             MilliMeterI32 const ef = box ? part.half_extents.forward : part.radius;
