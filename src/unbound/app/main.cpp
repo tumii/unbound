@@ -89,6 +89,7 @@
 #include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/spectator_hud_geometry.hpp"
 #include "src/unbound/render/speed_unit.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/suit_render.hpp"
@@ -112,6 +113,7 @@
 #include "src/unbound/ui/spawn_marker.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "src/unbound/ui/spectator_camera.hpp"
+#include "src/unbound/ui/spectator_rows.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -427,6 +429,18 @@ int main(int argc, char** argv) {
     std::array<std::string, 64> last_hud_lines = hudLinesFromConfig(config);
     unbound::render::HudLayout hud_layout = unbound::render::parseHudLayout(last_hud_lines);
     logHudLayoutErrors(hud_layout.errors);
+    // PLAN-spectator-hud: the spectator layout (spectator_element_*), parsed and re-read like the
+    // player layout; drawn while watching or in a replay.
+    std::array<std::string, 64> last_spectator_hud_lines =
+        unbound::app::spectatorHudLinesFromConfig(config);
+    unbound::render::HudLayout spectator_hud_layout =
+        unbound::render::parseHudLayout(last_spectator_hud_lines);
+    logHudLayoutErrors(spectator_hud_layout.errors);
+    // The spectator player-list rows last built (the HUD's clicks hit what was drawn) and whether
+    // a timeline scrub is in progress (the element index it drags on, the last time sent).
+    std::vector<unbound::render::SpectatorRow> spectator_rows;
+    std::optional<std::size_t> scrub_timeline_index;
+    std::int64_t scrub_last_ns = 0;
     // The crosshair file the layout's `crosshair` element names (render/hud_layout.hpp's
     // CrosshairSet), loaded next to the HUD layout and kept up to date the same way: a once-a-
     // second mtime poll below, plus a recompute whenever the layout's own crosshair `file=` name
@@ -1803,6 +1817,7 @@ int main(int argc, char** argv) {
         // been read (the target list is what they act on).
         std::vector<SpectatorCommand> spectator_commands;
         std::optional<std::pair<float, float>> spectator_click;
+        std::optional<std::pair<float, float>> spectator_hud_press;
 
         // Accumulated from this frame's SDL_EVENT_MOUSE_WHEEL events, consumed once by
         // sampleActions below and reset next frame -- see input/input_sampler.hpp's WheelNotches.
@@ -2441,6 +2456,11 @@ int main(int argc, char** argv) {
                     !ImGui::GetIO().WantCaptureMouse) {
                     spectator_click = std::pair<float, float>{event.button.x, event.button.y};
                 }
+                if (event.button.button == SDL_BUTTON_LEFT && (spectating || replay_mode) &&
+                    app_mode == unbound::AppMode::k_playing && !ImGui::GetIO().WantCaptureMouse &&
+                    !SDL_GetWindowRelativeMouseMode(window)) {
+                    spectator_hud_press = std::pair<float, float>{event.button.x, event.button.y};
+                }
                 if (event.button.button == SDL_BUTTON_RIGHT &&
                     app_mode == unbound::AppMode::k_birds_eye_select_spawn) {
                     // Right button now pans the map view (no longer cancels the screen -- Escape
@@ -2500,6 +2520,9 @@ int main(int argc, char** argv) {
             if (event.type == SDL_EVENT_MOUSE_BUTTON_UP &&
                 event.button.button == SDL_BUTTON_RIGHT) {
                 map_pan_active = false;
+            }
+            if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT) {
+                scrub_timeline_index.reset();
             }
             // The map/spawn screen's own pan: a right-button drag, read from the same relative
             // deltas mouselook consumes elsewhere -- mutually exclusive since map_pan_active is
@@ -2700,6 +2723,85 @@ int main(int argc, char** argv) {
         std::vector<unbound::DeployableState> const& deployables = *view->deployables;
         std::vector<unbound::FlagState> const& flags = *view->flags;
         std::vector<unbound::PlayerTag> const& roster = *view->roster;
+        // PLAN-spectator-hud: the spectator layout replaces the player layout while watching or
+        // in a replay; a left press on it is hit-tested against what was drawn last frame before
+        // the spectator camera's own top-view pick sees it.
+        bool const spectator_hud_active =
+            unbound::ui::usesSpectatorCameras(view->local.has_body, view->local.bodiless_kind) ||
+            replay_mode;
+        unbound::render::HudLayout const& active_hud_layout =
+            spectator_hud_active ? spectator_hud_layout : hud_layout;
+        {
+            unbound::HudState hit_state;
+            hit_state.spectator_rows = spectator_hud_active ? &spectator_rows : nullptr;
+            hit_state.playback = view->replay_playback.active ? &view->replay_playback : nullptr;
+            ImVec2 const display_size = ImGui::GetIO().DisplaySize;
+            int const hud_w = std::max(1, static_cast<int>(display_size.x));
+            int const hud_h = std::max(1, static_cast<int>(display_size.y));
+            auto const send_hud_playback = [&](unbound::PlaybackCommandKind kind,
+                                               std::int64_t command_ns) {
+                playback_command_buffer.publish(
+                    unbound::PlaybackCommand{next_playback_request_id++, kind, command_ns});
+            };
+            if (spectator_hud_press.has_value() && spectator_hud_active) {
+                std::optional<unbound::render::SpectatorHudAction> const action =
+                    unbound::render::spectatorHudHit(active_hud_layout, hit_state, hud_w, hud_h,
+                                                     spectator_hud_press->first,
+                                                     spectator_hud_press->second);
+                if (action.has_value()) {
+                    spectator_click.reset();
+                    switch (action->kind) {
+                        case unbound::render::SpectatorHudActionKind::k_follow: {
+                            bool const on_agent = spectate.following ||
+                                                  spectator_camera.flyingToAgent() ||
+                                                  spectator_camera.awaiting();
+                            spectator_camera.flyToAgent(
+                                action->agent_id, on_agent ? spectator_camera.followView()
+                                                           : unbound::ui::FollowView::k_first);
+                            break;
+                        }
+                        case unbound::render::SpectatorHudActionKind::k_seek:
+                            send_hud_playback(unbound::PlaybackCommandKind::k_jump_to, action->ns);
+                            scrub_timeline_index = action->element_index;
+                            scrub_last_ns = action->ns;
+                            break;
+                        case unbound::render::SpectatorHudActionKind::k_jump_by:
+                            send_hud_playback(unbound::PlaybackCommandKind::k_jump_by, action->ns);
+                            break;
+                        case unbound::render::SpectatorHudActionKind::k_toggle_pause:
+                            send_hud_playback(unbound::PlaybackCommandKind::k_toggle_pause, 0);
+                            break;
+                        case unbound::render::SpectatorHudActionKind::k_faster:
+                            send_hud_playback(unbound::PlaybackCommandKind::k_faster, 0);
+                            break;
+                        case unbound::render::SpectatorHudActionKind::k_slower:
+                            send_hud_playback(unbound::PlaybackCommandKind::k_slower, 0);
+                            break;
+                        case unbound::render::SpectatorHudActionKind::k_reset_speed:
+                            send_hud_playback(unbound::PlaybackCommandKind::k_reset, 0);
+                            break;
+                    }
+                }
+            }
+            if (scrub_timeline_index.has_value() && !spectator_hud_press.has_value()) {
+                bool const scrub_valid = spectator_hud_active && hit_state.playback != nullptr &&
+                                         *scrub_timeline_index < active_hud_layout.elements.size();
+                if (scrub_valid) {
+                    float mouse_x = 0.0f;
+                    float mouse_y = 0.0f;
+                    (void)SDL_GetMouseState(&mouse_x, &mouse_y);
+                    std::int64_t const seek_ns = unbound::render::timelineSeekNs(
+                        active_hud_layout.elements[*scrub_timeline_index], *hit_state.playback,
+                        hud_w, hud_h, mouse_x);
+                    if (seek_ns != scrub_last_ns) {
+                        scrub_last_ns = seek_ns;
+                        send_hud_playback(unbound::PlaybackCommandKind::k_jump_to, seek_ns);
+                    }
+                } else {
+                    scrub_timeline_index.reset();
+                }
+            }
+        }
         // Unwrapped once for the render/interp bookkeeping below, which is
         // kept in raw int64 nanoseconds (render-side timing is out of the
         // physics-units migration's scope -- see core/units.hpp).
@@ -3005,6 +3107,16 @@ int main(int argc, char** argv) {
             }
         }
         {
+            std::array<std::string, 64> const current_spectator_hud_lines =
+                unbound::app::spectatorHudLinesFromConfig(config);
+            if (current_spectator_hud_lines != last_spectator_hud_lines) {
+                last_spectator_hud_lines = current_spectator_hud_lines;
+                unbound::render::HudLayout parsed =
+                    unbound::render::parseHudLayout(last_spectator_hud_lines);
+                logHudLayoutErrors(parsed.errors);
+                spectator_hud_layout = std::move(parsed);
+                scrub_timeline_index.reset();
+            }
             std::array<std::string, 64> const current_hud_lines = hudLinesFromConfig(config);
             if (current_hud_lines != last_hud_lines) {
                 last_hud_lines = current_hud_lines;
@@ -3060,7 +3172,7 @@ int main(int argc, char** argv) {
             // The chat window's rect comes from the layout's first ENABLED `chat` element -- none
             // (missing or every one disabled) hides chat entirely, same as any other element type.
             unbound::render::HudElement const* chat_element = nullptr;
-            for (unbound::render::HudElement const& element : hud_layout.elements) {
+            for (unbound::render::HudElement const& element : active_hud_layout.elements) {
                 if (element.enabled && element.type == unbound::render::HudElementType::k_chat) {
                     chat_element = &element;
                     break;
@@ -3514,7 +3626,21 @@ int main(int argc, char** argv) {
         shell_hud_inputs.pending_suit_type = pending_loadout.suit;
         shell_hud_inputs.fps = fps;
         shell_hud_inputs.max_fps = config.max_render_fps;
-        shell_hud_inputs.layout = &hud_layout;
+        shell_hud_inputs.layout = &active_hud_layout;
+        shell_hud_inputs.spectator_layout = spectator_hud_active;
+        if (spectator_hud_active) {
+            std::vector<unbound::PlayerState> row_agents;
+            if (local_view.has_body) row_agents.push_back(snapshot);
+            row_agents.insert(row_agents.end(), bots.begin(), bots.end());
+            spectator_rows = unbound::ui::buildSpectatorRows(
+                row_agents, roster, *view->stats, flags,
+                followed != nullptr ? std::optional<std::uint64_t>(followed->agent_id)
+                                    : std::nullopt,
+                spectator_rows);
+            shell_hud_inputs.spectator_rows = &spectator_rows;
+        } else {
+            spectator_rows.clear();
+        }
         shell_hud_inputs.crosshair = &crosshair_set;
         shell_hud_inputs.keys = hudKeyLevelsFromActionLevels(levels);
         shell_hud_inputs.weapon_keys = weapon_key_labels;

@@ -26,6 +26,33 @@ std::array<std::string, 64> hudLinesFromConfig(GameConfig const& config) {
     };
 }
 
+std::array<std::string, 64> spectatorHudLinesFromConfig(GameConfig const& config) {
+    return {
+        config.spectator_element_1,  config.spectator_element_2,  config.spectator_element_3,
+        config.spectator_element_4,  config.spectator_element_5,  config.spectator_element_6,
+        config.spectator_element_7,  config.spectator_element_8,  config.spectator_element_9,
+        config.spectator_element_10, config.spectator_element_11, config.spectator_element_12,
+        config.spectator_element_13, config.spectator_element_14, config.spectator_element_15,
+        config.spectator_element_16, config.spectator_element_17, config.spectator_element_18,
+        config.spectator_element_19, config.spectator_element_20, config.spectator_element_21,
+        config.spectator_element_22, config.spectator_element_23, config.spectator_element_24,
+        config.spectator_element_25, config.spectator_element_26, config.spectator_element_27,
+        config.spectator_element_28, config.spectator_element_29, config.spectator_element_30,
+        config.spectator_element_31, config.spectator_element_32, config.spectator_element_33,
+        config.spectator_element_34, config.spectator_element_35, config.spectator_element_36,
+        config.spectator_element_37, config.spectator_element_38, config.spectator_element_39,
+        config.spectator_element_40, config.spectator_element_41, config.spectator_element_42,
+        config.spectator_element_43, config.spectator_element_44, config.spectator_element_45,
+        config.spectator_element_46, config.spectator_element_47, config.spectator_element_48,
+        config.spectator_element_49, config.spectator_element_50, config.spectator_element_51,
+        config.spectator_element_52, config.spectator_element_53, config.spectator_element_54,
+        config.spectator_element_55, config.spectator_element_56, config.spectator_element_57,
+        config.spectator_element_58, config.spectator_element_59, config.spectator_element_60,
+        config.spectator_element_61, config.spectator_element_62, config.spectator_element_63,
+        config.spectator_element_64,
+    };
+}
+
 std::string crosshairNameFromLayout(render::HudLayout const& layout) {
     for (render::HudElement const& e : layout.elements) {
         if (e.enabled && e.type == render::HudElementType::k_crosshair) return e.file;
@@ -98,6 +125,9 @@ HudState buildHudState(HudStateInput const& input) {
             : std::nullopt;
     hud_state.announcements = input.announcements;
     hud_state.event_log = input.event_log;
+    hud_state.spectator_layout = input.spectator_layout;
+    hud_state.spectator_rows = input.spectator_rows;
+    hud_state.playback = input.playback;
     return hud_state;
 }
 
@@ -138,6 +168,9 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     input.fov_deg = shell.fov_deg;
     input.announcements = shell.announcements;
     input.event_log = shell.event_log;
+    input.spectator_layout = shell.spectator_layout;
+    input.spectator_rows = shell.spectator_rows;
+    input.playback = view.replay_playback.active ? &view.replay_playback : nullptr;
     return input;
 }
 

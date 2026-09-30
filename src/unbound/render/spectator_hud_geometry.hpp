@@ -125,7 +125,18 @@ struct SpectatorHudAction {
     std::uint64_t agent_id = 0;
     /// \brief `k_seek`: the recording time; `k_jump_by`: the signed delta.
     std::int64_t ns = 0;
+    /// \brief The index into `HudLayout::elements` of the element hit (the timeline a `k_seek`
+    ///   scrubs on while the button stays down, see `timelineSeekNs`).
+    std::size_t element_index = 0;
 };
+
+/// \brief The recording time under screen x on a `timeline` element `e` of a `w` x `h` viewport:
+///   `playback.start_ns + llround(timelineLayout(rect, 0).fractionAt(x) * (end_ns - start_ns))`
+///   with `rect = resolveHudRect(e, w, h, 0, 0)`; x outside the rect clamps to the start or end.
+///   Does not look at `e.type` or `playback.active`. Pure.
+/// \pre w > 0 && h > 0.
+[[nodiscard]] std::int64_t timelineSeekNs(HudElement const& e, PlaybackView const& playback, int w,
+                                          int h, float x);
 
 /// \brief The jump of each transport button, left to right (the middle one, play/pause, is 0).
 inline constexpr std::array<std::int64_t, 5> k_transport_jump_ns = {
@@ -140,8 +151,10 @@ inline constexpr std::array<std::int64_t, 5> k_transport_jump_ns = {
 ///     `rowsForTeam(*spectator_rows, e.team)` laid out by `playerListRows(rect, e.font_px, n)`; a
 ///     point inside a laid-out row's `row` gives `k_follow` of that row's agent. The title band,
 ///     the empty space below the rows and the rows cut off by the height do not hit.
-///   - `timeline`: a point anywhere in the element's rect gives `k_seek` with `ns = start_ns +
-///     llround(timelineLayout(rect, 0).fractionAt(x) * (end_ns - start_ns))`.
+///   - `timeline`: a point anywhere in the element's rect gives `k_seek` with `ns =
+///     timelineSeekNs(e, *playback, w, h, x)`, i.e. `start_ns + llround(timelineLayout(rect,
+///     0).fractionAt(x) * (end_ns - start_ns))`.
+///   Every action carries `element_index`, the hit element's index in `layout.elements`.
 ///   - `transport`: a point in button i of `transportButtons(rect)` gives `k_toggle_pause` for the
 ///     middle button, else `k_jump_by` with `ns = k_transport_jump_ns[i]`.
 ///   - `speed_dial`: `speedDialParts(rect)` minus -> `k_slower`, label -> `k_reset_speed`, plus ->
