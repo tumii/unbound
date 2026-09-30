@@ -396,6 +396,11 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          BindingField{&GameConfig::bind_replay_record}},
         {"bind_replay_save_ring", ConfigSection::k_input,
          BindingField{&GameConfig::bind_replay_save_ring}},
+        {"bind_replay_back", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_back}},
+        {"bind_replay_forward", ConfigSection::k_input,
+         BindingField{&GameConfig::bind_replay_forward}},
+        {"bind_replay_start", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_start}},
+        {"bind_replay_end", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_end}},
 
         {"screenshot_dir", ConfigSection::k_graphics, StringField{&GameConfig::screenshot_dir}},
     };

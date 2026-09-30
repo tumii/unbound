@@ -381,6 +381,13 @@ struct GameConfig {
     // local play), and save the in-memory last-minute ring (needs replay_ring).
     Binding bind_replay_record{"F9", ""};
     Binding bind_replay_save_ring{"F10", ""};
+    // PLAN-replay-playback: jumps while a replay plays (`--replay FILE`; read only then). Back and
+    // forward jump 5 s, 30 s with either Shift held; start and end jump to the recording's ends.
+    // The playback speed keys are the four bind_time_* bindings above.
+    Binding bind_replay_back{"Left", ""};
+    Binding bind_replay_forward{"Right", ""};
+    Binding bind_replay_start{"Home", ""};
+    Binding bind_replay_end{"End", ""};
 
     // -- Screenshots --
     std::string screenshot_dir = "screenshots";

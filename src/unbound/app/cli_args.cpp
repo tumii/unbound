@@ -30,6 +30,10 @@ NetConfig parseNetConfig(int argc, char** argv, std::uint16_t default_port) {
         } else if (arg == "--tutorial") {
             config.tutorial = true;
             config.explicit_mode = true;
+        } else if (arg == "--replay") {
+            config.mode = NetMode::k_replay;
+            if (i + 1 < argc) config.replay_path = argv[++i];
+            config.explicit_mode = true;
         } else if (arg == "--play") {
             config.explicit_mode = true;
         } else if (arg == "--config-dir") {
