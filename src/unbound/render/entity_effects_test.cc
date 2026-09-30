@@ -93,7 +93,7 @@ void expectEndAndColorKept(MarkerBeam const& want, MarkerBeam const& got) {
 TEST(WristAnchoredBeamTest, ABeamNamingNoAgentIsUnchanged) {
     FrameScene const scene = laserScene();
     MarkerBeam const beam = fallbackBeam(std::nullopt);
-    MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego), BodyMotionHold{});
     expectSameStart(beam, out);
     expectEndAndColorKept(beam, out);
 }
@@ -102,7 +102,7 @@ TEST(WristAnchoredBeamTest, TheEgosBeamStartsAtItsWristPointWithTheDrawnAimAtThe
     FrameScene const scene = laserScene();
     WeaponAim const aim = egoAim(scene.ego);
     MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
-    MarkerBeam const out = wristAnchoredBeam(beam, scene, aim);
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, aim, BodyMotionHold{});
     expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
     expectEndAndColorKept(beam, out);
 }
@@ -111,7 +111,7 @@ TEST(WristAnchoredBeamTest, ARemoteAgentsBeamStartsAtItsWristPointWithItsOwnAim)
     FrameScene const scene = laserScene();
     for (RenderAgent const& agent : scene.agents) {
         MarkerBeam const beam = fallbackBeam(agent.state.agent_id);
-        MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+        MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego), BodyMotionHold{});
         SCOPED_TRACE(agent.state.agent_id);
         expectStartAt(
             wristLaserPoint(agent.state, weaponAimOf(agent.state), tickFromNanos(k_pose_ns)), out);
@@ -123,7 +123,8 @@ TEST(WristAnchoredBeamTest, TheFirstAgentEntryWithTheIdWins) {
     FrameScene scene = laserScene();
     PlayerState duplicate = laserAgent(2, -6000, -6000);
     scene.agents.push_back(renderAgent(duplicate));
-    MarkerBeam const out = wristAnchoredBeam(fallbackBeam(2), scene, egoAim(scene.ego));
+    MarkerBeam const out =
+        wristAnchoredBeam(fallbackBeam(2), scene, egoAim(scene.ego), BodyMotionHold{});
     PlayerState const& first = scene.agents[0].state;
     expectStartAt(wristLaserPoint(first, weaponAimOf(first), tickFromNanos(k_pose_ns)), out);
 }
@@ -132,13 +133,14 @@ TEST(WristAnchoredBeamTest, ABodilessEgosIdResolvesThroughTheAgentsOrFallsBack) 
     FrameScene scene = laserScene();
     scene.ego_has_body = false;
     MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
-    MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego), BodyMotionHold{});
     expectSameStart(beam, out);
     expectEndAndColorKept(beam, out);
 
     PlayerState const listed = laserAgent(scene.ego.agent_id, 1500, -2000);
     scene.agents.push_back(renderAgent(listed));
-    MarkerBeam const via_agents = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+    MarkerBeam const via_agents =
+        wristAnchoredBeam(beam, scene, egoAim(scene.ego), BodyMotionHold{});
     expectStartAt(wristLaserPoint(listed, weaponAimOf(listed), tickFromNanos(k_pose_ns)),
                   via_agents);
     expectEndAndColorKept(beam, via_agents);
@@ -152,7 +154,7 @@ TEST(WristAnchoredBeamTest, ABodiedEgosIdResolvesToTheEgoEvenWhenAnAgentSharesIt
     scene.agents.insert(scene.agents.begin(), renderAgent(listed));
     WeaponAim const aim = egoAim(scene.ego);
     MarkerBeam const beam = fallbackBeam(scene.ego.agent_id);
-    MarkerBeam const out = wristAnchoredBeam(beam, scene, aim);
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, aim, BodyMotionHold{});
     expectStartAt(wristLaserPoint(scene.ego, aim, tickFromNanos(k_pose_ns)), out);
     expectEndAndColorKept(beam, out);
 }
@@ -160,7 +162,7 @@ TEST(WristAnchoredBeamTest, ABodiedEgosIdResolvesToTheEgoEvenWhenAnAgentSharesIt
 TEST(WristAnchoredBeamTest, AnIdMatchingNoDrawnAgentKeepsTheFallbackStart) {
     FrameScene const scene = laserScene();
     MarkerBeam const beam = fallbackBeam(99);
-    MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego));
+    MarkerBeam const out = wristAnchoredBeam(beam, scene, egoAim(scene.ego), BodyMotionHold{});
     expectSameStart(beam, out);
     expectEndAndColorKept(beam, out);
 }
@@ -220,7 +222,8 @@ TEST(MarkerBeamStartOffsetTest, AZeroLengthBeamGivesZero) {
 TEST(MarkerBeamStartOffsetTest, TheEgosWristBeamInFirstPersonStartsAtItsWristPoint) {
     FrameScene const scene = laserScene();
     WeaponAim const aim = egoAim(scene.ego);
-    MarkerBeam const out = wristAnchoredBeam(fallbackBeam(scene.ego.agent_id), scene, aim);
+    MarkerBeam const out =
+        wristAnchoredBeam(fallbackBeam(scene.ego.agent_id), scene, aim, BodyMotionHold{});
     Vec3<Length> const eye = eyePoint(scene.ego);
     render3d::Vec3 const camera{eye.x.numerical_value_in(mm), eye.y.numerical_value_in(mm),
                                 eye.z.numerical_value_in(mm)};
