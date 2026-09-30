@@ -111,14 +111,16 @@ TEST(PlaybackClockTest, AdvanceWithANegativeSpeedMovesBackward) {
 }
 
 TEST(PlaybackClockTest, AdvanceRoundsHalvesAwayFromZero) {
-    static_assert(50 % k_speed_step_percent == 0, "50 % must be a reachable speed");
+    static_assert(50 % k_speed_step_percent == 0, "a half ns must be reachable at the step speed");
+    // At k_speed_step_percent, this much wall time is half a ns of recording time.
+    constexpr std::int64_t k_half_ns_wall = 50 / k_speed_step_percent;
     PlaybackClock clock = makeClock();
     clock.jumpTo(at(6'000'000'000));
-    setPercent(&clock, 50);
-    clock.advance(at(1));  // 0.5 ns
+    setPercent(&clock, k_speed_step_percent);
+    clock.advance(at(k_half_ns_wall));
     EXPECT_QUANTITY_EQ(at(6'000'000'001), clock.position());
-    setPercent(&clock, -50);
-    clock.advance(at(1));  // -0.5 ns
+    setPercent(&clock, -k_speed_step_percent);
+    clock.advance(at(k_half_ns_wall));
     EXPECT_QUANTITY_EQ(at(6'000'000'000), clock.position());
 }
 
@@ -208,7 +210,8 @@ TEST(PlaybackClockTest, UnpausingAtStartBackwardRestartsFromEndAndCountsAJump) {
 TEST(PlaybackClockTest, UnpausingAtAnEndPlayingAwayFromItDoesNotJump) {
     PlaybackClock clock = makeClock();
     clock.togglePause();
-    clock.togglePause();  // at start, forward
+    // At start, forward.
+    clock.togglePause();
     EXPECT_QUANTITY_EQ(at(k_start), clock.position());
     EXPECT_EQ(clock.jumps(), 0u);
 }

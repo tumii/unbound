@@ -159,7 +159,6 @@ TEST(ApplyViewMessageTest, OtherTypesChangeNothing) {
 TEST(ApplyViewMessageTest, GarbageAndTruncatedDatagramsChangeNothingAndDoNotThrow) {
     Fixture f;
     EXPECT_NO_THROW(f.apply({}));
-    EXPECT_NO_THROW(f.apply({std::byte{0xFE}, std::byte{1}}));
     std::vector<std::byte> roster = encodeRoster({RosterEntryData{4, PlayerInfoData{"ada"}}});
     roster.resize(roster.size() - 2);
     EXPECT_NO_THROW(f.apply(roster));

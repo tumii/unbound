@@ -38,7 +38,8 @@ constexpr std::int64_t k_s = 1'000'000'000;
 PlaybackView activeView(std::int64_t position_s, std::int64_t end_s) {
     PlaybackView view;
     view.active = true;
-    view.start_ns = 50 * k_s;  // a ring file: times do not start at 0
+    // A ring file: times do not start at 0.
+    view.start_ns = 50 * k_s;
     view.position_ns = view.start_ns + (position_s * k_s);
     view.end_ns = view.start_ns + (end_s * k_s);
     return view;

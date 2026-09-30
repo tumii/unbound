@@ -28,7 +28,8 @@ namespace {
 
 constexpr SnapshotSections k_sections = SnapshotSections::k_full | SnapshotSections::k_loadouts;
 constexpr std::int64_t k_ms = 1'000'000;
-constexpr std::int64_t k_origin_ns = 1'000 * k_ms;  // a ring-like file: the first world is not at 0
+// A ring-like file: the first world is not at 0.
+constexpr std::int64_t k_origin_ns = 1'000 * k_ms;
 constexpr std::int64_t k_step_ns = 100 * k_ms;
 
 NanosecondI64 at(std::int64_t v) { return NanosecondI64{v * ns}; }
@@ -217,7 +218,8 @@ std::vector<std::byte> stats(std::int64_t kills) {
 std::vector<std::byte> chat(char const* text) {
     return encodeChatLine(ChatLine{1, ChatScope::k_all, text});
 }
-std::vector<std::byte> const k_garbage{std::byte{0xFE}, std::byte{1}};
+// The empty datagram: messageType rejects it whatever the tag table holds.
+std::vector<std::byte> const k_garbage{};
 
 std::vector<Record> withMessages() {
     return {rec(RecordKind::k_world_key, timeOf(0), bytesOf(worldN(0))),
