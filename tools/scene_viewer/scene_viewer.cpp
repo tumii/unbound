@@ -17,6 +17,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/config_menu.hpp"
 #include "src/unbound/app/frame_scene.hpp"
 #include "src/unbound/app/hud_state.hpp"
@@ -750,7 +751,8 @@ int main(int argc, char** argv) {
             preview_inputs.constraint = unbound::effectiveConstraint(world);
             preview_inputs.ego_has_body = scene_input.ego_has_body;
             preview_inputs.ego = scene_input.ego;
-            preview_inputs.laser_on = script.laser;
+            preview_inputs.laser_on =
+                unbound::app::smallLaserPreviewOn(scene_input.ego, script.laser);
             preview_inputs.viewer_id = scene_input.ego.agent_id;
             preview_inputs.viewer_team = scene_input.ego.team_id;
             preview_inputs.effect_color = scene_input.ego_effect_color;
@@ -786,6 +788,10 @@ int main(int argc, char** argv) {
                                       overlays.agent_beams.end());
             scene.grapple_aim = overlays.grapple_aim;
         }
+        scene.ballistic_tilts =
+            unbound::app::ballisticTilts(world.agents, map, unbound::effectiveConstraint(world));
+        scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
+            scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
         if (script.menu == SceneMenu::k_map_select) {
             scene.show_spawn_zones = !map.spawn_zones.empty();
             scene.spawn_zone_team = 0;

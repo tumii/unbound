@@ -116,6 +116,7 @@ cc_binary(
         "//unbound/common:weapon",
         ":scene_runner",
         ":scene_script",
+        "//src/unbound/app:ballistic_tilt",
         "//src/unbound/app:config_menu",
         "//src/unbound/app:connect_progress",
         "//src/unbound/app:frame_scene",

@@ -17,6 +17,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
@@ -603,6 +604,51 @@ TEST(DashMarkerFractionsTest, OneMarkerPerAffordableDashAtKCostOverEnergyForEver
             if (k > 0) EXPECT_GT(marks[k], marks[k - 1]);
         }
         EXPECT_EQ(marks.back() == 1.0f, energy % cost == 0) << s;
+    }
+}
+
+// -- weaponRowName: the dumb-fire cue on the large carrier's row -------------
+
+// A heavy with a medium weapon in position 3 and a mortar in position 4; which slot is the large
+// carrier is read from carrierClass, never assumed.
+PlayerState heavyWithMortar() {
+    PlayerState p;
+    p.suit_type = suit::SuitType::k_heavy;
+    for (std::size_t i = 0; i < p.loadout.weapons.size(); ++i) {
+        p.loadout.weapons[i] = weapon::WeaponType::k_none;
+    }
+    p.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_chaingun_m;
+    p.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_mortar;
+    p.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+    return p;
+}
+
+std::string plainName(PlayerState const& p, InventorySlot slot) {
+    return std::string{weapon::displayName(p.loadout.weapons[static_cast<std::size_t>(slot)])};
+}
+
+TEST(WeaponRowNameTest, WithoutTheLatchEveryRowIsTheDisplayName) {
+    PlayerState const p = heavyWithMortar();
+    for (InventorySlot const s : {InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        EXPECT_EQ(weaponRowName(p, static_cast<std::uint8_t>(s)), plainName(p, s));
+    }
+}
+
+TEST(WeaponRowNameTest, TheLatchMarksOnlyTheLargeCarriersRowCurrentOrNot) {
+    PlayerState p = heavyWithMortar();
+    p.look.large_laser_off = true;
+    ASSERT_EQ(carrierClass(p.suit_type, p.loadout.weapons, InventorySlot::k_weapon_4),
+              weapon::WeaponCategoryType::k_large);
+    ASSERT_NE(carrierClass(p.suit_type, p.loadout.weapons, InventorySlot::k_weapon_3),
+              weapon::WeaponCategoryType::k_large);
+    for (InventorySlot const current : {InventorySlot::k_weapon_4, InventorySlot::k_weapon_3}) {
+        p.slots.current = static_cast<std::uint8_t>(current);
+        EXPECT_EQ(weaponRowName(p, static_cast<std::uint8_t>(InventorySlot::k_weapon_4)),
+                  plainName(p, InventorySlot::k_weapon_4) + " (dumb fire)");
+        EXPECT_EQ(weaponRowName(p, static_cast<std::uint8_t>(InventorySlot::k_weapon_3)),
+                  plainName(p, InventorySlot::k_weapon_3));
     }
 }
 

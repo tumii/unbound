@@ -415,6 +415,23 @@ cc_library(
     ],
 )
 
+# Playtest fixup after PLAN-laser-ballistic-aim: the large weapon drawn tilted onto its ballistic
+# launch, solved at most once per sim tick, and the crosshair's launch elevation.
+cc_library(
+    name = "ballistic_tilt",
+    srcs = ["ballistic_tilt.cpp"],
+    hdrs = ["ballistic_tilt.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/world",
+        "//unbound/common:weapon",
+    ],
+)
+
 # PLAN-trajectory-preview: a shell key that is either held or toggled (C and V).
 cc_library(
     name = "hold_or_toggle",
@@ -444,6 +461,24 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm_item",
+    ],
+)
+
+cc_test(
+    name = "ballistic_tilt_test",
+    srcs = ["ballistic_tilt_test.cc"],
+    deps = [
+        ":ballistic_tilt",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -1320,6 +1355,7 @@ cc_binary(
     data = ["//maps:all_fpsmaps"],
     visibility = ["//visibility:public"],
     deps = [
+        ":ballistic_tilt",
         ":hold_or_toggle",
         ":killcam",
         ":preview_overlays",
@@ -1366,6 +1402,7 @@ cc_binary(
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
+        "//src/unbound/pose:human_arm",
         "//src/unbound/render:api",
         "//src/unbound/render:fov",
         "//src/unbound/render:hud_common",

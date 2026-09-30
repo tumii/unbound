@@ -30,6 +30,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/binding_resolve.hpp"
 #include "src/unbound/app/cli_args.hpp"
 #include "src/unbound/app/config_menu.hpp"
@@ -87,6 +88,7 @@
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -1460,6 +1462,8 @@ int main(int argc, char** argv) {
     unbound::app::HoldOrToggle trajectory_preview_key;
     unbound::app::HoldOrToggle marker_laser_key;
     unbound::app::PreviewOverlayCache preview_cache;
+    unbound::app::BallisticTiltCache ballistic_tilt_cache;
+    std::uint64_t ballistic_tilt_epoch = 0;
     std::uint64_t next_constraint_request_id = 1;
     // Which camera is actually on screen: a following spectator's IS the
     // third/first-person one, whatever the (bodiless) ego's view_mode says.
@@ -3206,14 +3210,16 @@ int main(int argc, char** argv) {
             &trajectory_preview_key,
             levels[static_cast<std::size_t>(unbound::InputAction::k_trajectory_preview)],
             config.trajectory_preview_toggle);
-        bool const marker_laser_on = unbound::app::updateHoldOrToggle(
+        bool const large_carrier_current = unbound::largeCarrierCurrent(snapshot);
+        bool const laser_key_held = unbound::app::updateLaserKey(
             &marker_laser_key,
             levels[static_cast<std::size_t>(unbound::InputAction::k_marker_laser)],
-            config.marker_laser_toggle);
+            config.marker_laser_toggle, large_carrier_current);
+        bool const marker_laser_on = unbound::app::smallLaserPreviewOn(snapshot, laser_key_held);
         unbound::PlayerInputState input =
             key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
                            aim_world_position, view_angles);
-        input.controls.laser_held = input_live && marker_laser_on;
+        input.controls.laser_held = input_live && laser_key_held;
         input_buffer.publish(input);
         // The vector-valued fields are zero-copy: the published SessionView hands out the
         // session thread's immutable snapshot; only the pointer crosses the lock.
@@ -4491,8 +4497,23 @@ int main(int argc, char** argv) {
             scene.marker_beams.insert(scene.marker_beams.end(), previews.agent_beams.begin(),
                                       previews.agent_beams.end());
             scene.grapple_aim = previews.grapple_aim;
+            if (view->round_epoch != ballistic_tilt_epoch) {
+                ballistic_tilt_cache.reset();
+                ballistic_tilt_epoch = view->round_epoch;
+            }
+            if (!ballistic_tilt_cache.current(view->world_tick)) {
+                std::vector<unbound::PlayerState> tilt_agents;
+                if (ego_in_world) tilt_agents.push_back(snapshot);
+                tilt_agents.insert(tilt_agents.end(), bots.begin(), bots.end());
+                static_cast<void>(ballistic_tilt_cache.update(view->world_tick, tilt_agents, map,
+                                                              view->constraint));
+            }
+            scene.ballistic_tilts = ballistic_tilt_cache.tilts();
+            scene.crosshair_launch_elevation_rad = unbound::app::crosshairLaunchElevation(
+                scene.ballistic_tilts, unbound::app::crosshairOwner(scene));
         } else {
             preview_cache.reset();
+            ballistic_tilt_cache.reset();
         }
 
         // Hit-confirmation marker: drawn (by the backend, at the aim point) for

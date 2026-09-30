@@ -70,6 +70,13 @@ struct PreviewOverlays {
 ///   every viewer sees the same neutral grey-blue beam); alpha 1. Pure.
 [[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
+/// \brief Whether the shell's own V laser preview (`PreviewOverlayInputs::laser_on`,
+///   `PreviewFrame::laser_on`) is on for `ego` with the laser key's state `laser_key_on`:
+///   `laser_key_on && !largeCarrierCurrent(ego)`. On the large carrier V flips the dumb-fire latch
+///   instead of lighting a laser, so the preview follows `laserShown(ego)` alone there. Pure.
+/// \pre `ego.slots.current < k_inventory_slot_count`.
+[[nodiscard]] bool smallLaserPreviewOn(PlayerState const& ego, bool laser_key_on);
+
 /// \brief Whether any agent of `world.agents` shows its wrist laser (`laserShown`,
 ///   pose/human_arm_pose.hpp); false for a world without agents. Pure.
 /// \pre every agent's `slots.current < k_inventory_slot_count`.
@@ -82,7 +89,7 @@ struct PreviewOverlays {
 ///   world->tick, *map, constraint, worldSolids(*map, world->deployables),
 ///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
 ///   Let `L = laser_on || laserShown(ego)` (pose/human_arm_pose.hpp: V, or the large weapon
-///   held).
+///   held and not latched off).
 ///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.agent_id,
 ///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that
 ///   is in world->agents, that agent's predictTrajectory with

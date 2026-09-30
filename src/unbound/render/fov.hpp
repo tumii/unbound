@@ -89,4 +89,16 @@ struct FovTransition {
 ///   returns a smaller vertical angle (the horizontal span is what the number fixes).
 [[nodiscard]] double verticalFovRad(double horizontal_deg, double aspect);
 
+/// \brief How far below the viewport centre, in pixels, a direction at `elevation_rad` in the
+///   camera's own vertical plane projects for a perspective camera pitched at `camera_pitch_rad`
+///   with vertical FOV `vertical_fov_rad` on a viewport `viewport_h_px` tall (negative = above).
+/// \pre `0 < vertical_fov_rad < pi`; `viewport_h_px >= 0`; the angles finite.
+/// \detail With `d = elevation_rad - camera_pitch_rad` clamped to `[-pi/2 + 1e-3, pi/2 - 1e-3]`,
+///   the result is `-(viewport_h_px / 2) * tan(d) / tan(vertical_fov_rad / 2)`, clamped to
+///   `[-viewport_h_px / 2, +viewport_h_px / 2]` (a direction off screen pins the mark to the
+///   edge). So `d == 0` gives 0, a direction above the view gives a negative offset (screen y
+///   grows downward), and one on the top or bottom FOV edge gives `-/+ viewport_h_px / 2`. Pure.
+[[nodiscard]] double crosshairOffsetYPx(double elevation_rad, double camera_pitch_rad,
+                                        double vertical_fov_rad, double viewport_h_px);
+
 }  // namespace unbound::render

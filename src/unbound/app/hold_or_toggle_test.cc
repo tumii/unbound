@@ -50,5 +50,43 @@ TEST(UpdateHoldOrToggleTest, SwitchingToHoldAppliesTheLevelOnTheNextUpdate) {
     EXPECT_FALSE(updateHoldOrToggle(&key, false, false));
 }
 
+// --- updateLaserKey (playtest fixup large-laser dumb fire) ---
+
+TEST(UpdateLaserKeyTest, WithASmallerWeaponCurrentItIsTheHoldOrToggleKey) {
+    for (bool const toggle : {false, true}) {
+        HoldOrToggle a;
+        HoldOrToggle b;
+        for (bool const level : {true, true, false, true, false, false}) {
+            EXPECT_EQ(updateLaserKey(&a, level, toggle, false),
+                      updateHoldOrToggle(&b, level, toggle))
+                << "toggle " << toggle;
+            EXPECT_EQ(a.active, b.active);
+            EXPECT_EQ(a.previous_level, b.previous_level);
+        }
+    }
+}
+
+TEST(UpdateLaserKeyTest, WithTheLargeCarrierCurrentTheRawLevelPassesInBothModes) {
+    for (bool const toggle : {false, true}) {
+        HoldOrToggle key;
+        for (bool const level : {true, true, false, true, false}) {
+            EXPECT_EQ(updateLaserKey(&key, level, toggle, true), level) << "toggle " << toggle;
+            EXPECT_EQ(key.previous_level, level);
+        }
+    }
+}
+
+TEST(UpdateLaserKeyTest, TheLargeCarrierKeepsTheSmallWeaponsToggledStateForLater) {
+    HoldOrToggle key;
+    ASSERT_TRUE(updateLaserKey(&key, true, true, false));
+    ASSERT_TRUE(updateLaserKey(&key, false, true, false));
+    // Large weapon current: presses pass raw and leave the small laser's toggle alone.
+    (void)updateLaserKey(&key, true, true, true);
+    (void)updateLaserKey(&key, false, true, true);
+    EXPECT_TRUE(key.active);
+    // Back on the small weapon with the key up: still on.
+    EXPECT_TRUE(updateLaserKey(&key, false, true, false));
+}
+
 }  // namespace
 }  // namespace unbound::app

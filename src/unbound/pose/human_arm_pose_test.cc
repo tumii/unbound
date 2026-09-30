@@ -1127,16 +1127,22 @@ std::vector<HoldCase> laserCases() {
     return cases;
 }
 
-TEST(LaserShownTest, TrueExactlyWhenLaserOnOrTheCurrentCarrierIsLarge) {
+TEST(LaserShownTest, LargeCarrierShowsUnlessLatchedOffOtherCarriersFollowLaserOn) {
     std::array<int, static_cast<std::size_t>(Category::k_count)> seen{};
     for (HoldCase const& hc : laserCases()) {
         Category const c = carrierClass(hc.suit, hc.weapons, hc.slot);
         ++seen[static_cast<std::size_t>(c)];
         for (bool const on : {false, true}) {
-            PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
-            state.look.laser_on = on;
-            EXPECT_EQ(laserShown(state), on || c == Category::k_large)
-                << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot) << " on " << on;
+            for (bool const off : {false, true}) {
+                PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+                state.look.laser_on = on;
+                state.look.large_laser_off = off;
+                bool const large = c == Category::k_large;
+                EXPECT_EQ(largeCarrierCurrent(state), large);
+                EXPECT_EQ(laserShown(state), large ? !off : on)
+                    << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot) << " on " << on
+                    << " off " << off;
+            }
         }
     }
     for (Category const c :
