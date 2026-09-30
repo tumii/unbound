@@ -11,9 +11,6 @@
 
 namespace unbound {
 
-/// \brief How far the marker laser reaches (500 m; the CSV's "certain range" has no number).
-inline constexpr double k_marker_laser_range_mm = 500'000.0;
-
 /// \brief Where the laser's eye ray ends and which agent, if any, it ends on.
 struct MarkerLaserHit {
     Vec3<Length> end;
