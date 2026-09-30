@@ -29,7 +29,6 @@ cc_library(
         ":connect_progress",
         ":host_port_mapping",
         ":mine_sound_edges",
-        ":replay_label",
         ":round_ledger",
         ":time_scale",
         ":tutorial_channels",
