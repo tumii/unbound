@@ -156,6 +156,9 @@ render:backend_3d -> render:visuals
 render:backend_3d -> ui
 render:backend_3d -> world
 
+# PLAN-drop-map: the circle wall and ring tessellate with bounds_grid_tuning's
+# k_bounds_circle_segments (a header-only leaf with no deps of its own).
+render:bounds_grid_mesh -> render:bounds_grid_tuning
 render:bounds_grid_mesh -> render:terrain_mesh
 render:bounds_grid_mesh -> world
 
