@@ -752,3 +752,15 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 903. **Disc.** ctf, drop the enemy flag on flat ground, step back 10 m, disc launcher S at the ground 1 m beside the pole. Correct: the flag hops less than a body height and lands within a few metres. Wrong: it flies above head height or does not move. Over-corrected: even a disc at the pole base does nothing.
 904. **Grenade and thumper.** One explosive arm grenade at the base: the flag stays planted. A thumper round touching the pole may make it twitch; anywhere else it stays planted.
 905. **Mortar.** Mortar beside the pole: thrown clearly farther than by a disc but not out of sight (about 26 m/s at the centre); report if still too much (a cap is the follow-up).
+
+## FN. Running-target prediction (PLAN-ground-target-prediction merged 2026-09-30 `5e7433c`; sectors, threshold, clamped slices and per-suit runner tubes tested)
+
+906. **Lasered runner.** Local play with a moving bot (or a second client), heavy on the large weapon or V: laser an enemy running across open ground. Correct: a translucent tube leads along its running direction for ~2 s. Wrong: no tube, or it points the wrong way. A standing bot shows none by design.
+907. **Marker.** Team mode, place a marker turret; an enemy runs through its view: its tube shows ahead of the enemy. A jetting enemy: arc as before.
+
+## FO. Loadout Deployable category (PLAN-loadout-deployable-category merged 2026-09-30 `68e722d`; helpers and a heavy-row round trip tested; closed menu photographed)
+
+908. **Heavy.** N, heavy row: Arm shows Utility; the Utility line's first combo ends with Deployable. Pick it: the second combo shows Marker; pick Protector. Select, spawn, F places a protector.
+909. **Light.** Light row → Deployable: the second combo lists "Protector (heavy)" greyed and Marker.
+910. **Back to a grenade.** Pick chassis Sticky again: the payload combo returns, the arm line on the right reads a grenade count.
+911. **Persist.** Save, reopen the game: the row still shows the deployable. Wrong anywhere: Protector or Marker listed in the Arm combo; an INVALID tag after a pick.
