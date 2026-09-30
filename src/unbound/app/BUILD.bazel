@@ -186,7 +186,6 @@ cc_library(
     deps = [
         ":session",
         "//src/unbound/audio:sound",
-        "//src/unbound/core",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
