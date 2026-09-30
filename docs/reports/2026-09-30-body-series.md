@@ -150,6 +150,21 @@ MERGED `a6a594f`, 286 tests + smoke green on main, dependency check clean.
 - graphs: unchanged: no edge changed
 - worktree and branch: removed
 - journals: `.handover/steep-aim-standoff.md` folded into ISSUES, removed with the worktree
+### PLAN-robot-grippers
+
+The robotic arms end in grippers (hand grippers on the utility and large arms, clamps on the carrier pairs) that open, cradle or close per state; carrier members report `holding`. No fix round; one test-only round (ratio-pinning tests replaced by relations); reviewer mergeable after it; art critic mergeable after a 100-picture close-up batch.
+
+MERGED `da822bf`, 288 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "Grippers on the robotic arms"
+- ISSUES: touched: new "Robot-grippers leftovers"
+- PLAYTEST: touched: §GA steps 954-957
+- KEYS: unchanged: no binding
+- MAP: touched: modelling (`suit/gripper.hpp`), animation (`:gripper`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
 
 ## Points of attention
 
