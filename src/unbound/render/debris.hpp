@@ -17,7 +17,8 @@
 
 // Death debris (PLAN-death-debris): a suit that leaves the drawn set falls into its body parts,
 // which keep the body's velocity, are thrown by a nearby explosion, fall against the static map,
-// fade and are gone. Presentation only: no simulation, wire or replay code reads it. No SDL.
+// fade and are gone. Presentation only: no simulation, wire or replay code reads it. No SDL
+// runtime; the colour tone comes from `bodyPartTone`, which speaks `SDL_FColor`.
 namespace unbound::render {
 
 /// \brief How long a piece lives: it is removed when its age reaches this.
@@ -104,15 +105,22 @@ struct DebrisSuit {
 /// \detail `elapsed_ns <= 0` changes nothing. The elapsed time is applied as consecutive steps of
 ///   `k_debris_max_step_ns` followed by one step of the remainder (when non-zero), so one call
 ///   equals the sequence of calls with those step lengths. Per step of `dt` seconds and piece:
-///   `velocity.z -= k_gravity * dt`; with `u = unit(velocity)`, `t = |velocity| * dt` and `hit =
-///   clearanceAlong(map, centre, u, t + contact_radius, k_debris_cast_step_mm, 0)`: without a hit
-///   (or with a zero velocity) the piece moves by `velocity * dt` and turns by `spin_rate * dt`
-///   about `spin_axis` through its centre (every point `a`, `b`, `box.center` and the box axes
-///   rotate); with a hit at distance `h` it moves by `u * max(0, h - contact_radius)` without
-///   turning, `velocity` becomes `-velocity * k_debris_restitution` and `spin_rate` is multiplied
-///   by `k_debris_restitution`; when the speed after a hit is below `k_debris_rest_speed` the
-///   piece is `resting` with zero velocity and spin rate, and later steps skip it. A resting piece
-///   is never changed. A piece moves rigidly: its radius, half extents, segment length and the
+///   `velocity.z -= k_gravity * dt`; with `u = unit(velocity)`, `t = |velocity| * dt`, the cast
+///   step `c = min(k_debris_cast_step_mm, contact_radius)` (`k_debris_cast_step_mm` for a zero
+///   contact radius) and `hit = clearanceAlong(map, centre, u, t + contact_radius, c, 0)`; when
+///   that finds nothing but the move's end point `centre + u * t` is itself solid
+///   (`clearanceAlong(map, centre + u * t, u, c, c, 0)` hits at distance 0), the hit is at `h =
+///   t`. So for every contact radius > 0 a piece never ends a step with its centre inside a
+///   solid it moved into. Without a hit (or with a zero velocity) the piece moves by `velocity *
+///   dt` and turns by `spin_rate * dt` about `spin_axis` through its centre (every point `a`, `b`,
+///   `box.center` and the box axes rotate); with a hit at distance `h` it moves by `u * max(0, h -
+///   contact_radius)` without turning, `velocity` becomes `-velocity * k_debris_restitution` and
+///   `spin_rate` is multiplied by `k_debris_restitution`. A piece comes to rest only after a hit
+///   while it was moving downward (`velocity.z < 0` just before the hit, after gravity) whose speed
+///   after the hit is below `k_debris_rest_speed`: it is then `resting` with zero velocity and spin
+///   rate, and later steps skip it. After any other hit (sideways into a wall, upward into a
+///   ceiling, or fast) it keeps its reversed, damped velocity and falls on. A resting piece is
+///   never changed. A piece moves rigidly: its radius, half extents, segment length and the
 ///   orthonormality of a box's axes are preserved (within rounding). Pieces do not affect each
 ///   other. Pure in its arguments.
 void stepDebris(std::vector<DebrisPiece>& pieces, GameMap const& map, std::int64_t elapsed_ns);
