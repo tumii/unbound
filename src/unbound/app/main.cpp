@@ -44,6 +44,7 @@
 #include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/launch.hpp"
 #include "src/unbound/app/loadout_config.hpp"
+#include "src/unbound/app/loadout_notice.hpp"
 #include "src/unbound/app/loadout_screen.hpp"
 #include "src/unbound/app/mouse_mode.hpp"
 #include "src/unbound/app/mouse_sensitivity.hpp"
@@ -353,6 +354,25 @@ void drawReplayLabel(std::string const& label, ImU32 color) {
     ImGui::GetForegroundDrawList()->AddText(position, color, label.c_str());
 }
 
+/// \brief Draws the saved-loadout pick notice (PLAN-numpad-loadouts-and-flag-unearth,
+///   app/loadout_notice.hpp) on ImGui's foreground draw list, horizontally centred on the main
+///   viewport, two ImGui text lines (`GetTextLineHeightWithSpacing`) below the time-scale label's
+///   top edge (the row under the replay label, so it overlaps neither), in the time-scale amber
+///   with its alpha channel scaled by `alpha`.
+/// \pre An ImGui frame is open; `alpha` in [0, 1].
+void drawLoadoutNotice(std::string const& text, float alpha) {
+    ImGuiViewport const* const viewport = ImGui::GetMainViewport();
+    ImVec2 const text_size = ImGui::CalcTextSize(text.c_str());
+    ImVec2 const position{viewport->Pos.x + ((viewport->Size.x - text_size.x) * 0.5f),
+                          viewport->Pos.y + k_time_scale_label_top_px +
+                              (2.0f * ImGui::GetTextLineHeightWithSpacing())};
+    ImU32 const base_alpha = (k_time_scale_label_color >> IM_COL32_A_SHIFT) & 0xFFu;
+    ImU32 const scaled_alpha = static_cast<ImU32>(static_cast<float>(base_alpha) * alpha + 0.5f);
+    ImU32 const color =
+        (k_time_scale_label_color & ~IM_COL32_A_MASK) | (scaled_alpha << IM_COL32_A_SHIFT);
+    ImGui::GetForegroundDrawList()->AddText(position, color, text.c_str());
+}
+
 /// \brief The KILLCAM label's top edge as a fraction of the viewport height (below the score,
 ///   time-scale and replay labels, above the player lists).
 constexpr float k_killcam_label_top_fraction = 0.18f;
@@ -602,6 +622,7 @@ int main(int argc, char** argv) {
     SDL_Scancode spec_toggle_free_keys[2];
     SDL_Scancode spec_next_keys[2];
     SDL_Scancode spawn_now_keys[2];
+    SDL_Scancode loadout_pick_keys[9][2];
     unbound::KeymapSettings keymap_settings;
     auto const action_binding = [&](unbound::InputAction action) {
         return &bindings.actions[static_cast<std::size_t>(action)];
@@ -693,6 +714,15 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_spec_freelook, spec_freelook_keys);
         resolveBinding(config.bind_spec_toggle_free, spec_toggle_free_keys);
         resolveBinding(config.bind_spec_next, spec_next_keys);
+        resolveBinding(config.bind_loadout_1, loadout_pick_keys[0]);
+        resolveBinding(config.bind_loadout_2, loadout_pick_keys[1]);
+        resolveBinding(config.bind_loadout_3, loadout_pick_keys[2]);
+        resolveBinding(config.bind_loadout_4, loadout_pick_keys[3]);
+        resolveBinding(config.bind_loadout_5, loadout_pick_keys[4]);
+        resolveBinding(config.bind_loadout_6, loadout_pick_keys[5]);
+        resolveBinding(config.bind_loadout_7, loadout_pick_keys[6]);
+        resolveBinding(config.bind_loadout_8, loadout_pick_keys[7]);
+        resolveBinding(config.bind_loadout_9, loadout_pick_keys[8]);
         keymap_settings.jet_down_enabled = config.jet_down_enabled;
         keymap_settings.attach_with_ski = config.attach_with_ski;
         keymap_settings.attach_with_direction = config.attach_with_direction;
@@ -1577,16 +1607,35 @@ int main(int argc, char** argv) {
     // Set by a loadout pick while the body waits for SPAWN NOW: the frame re-spawns it held with
     // the new loadout (PLAN-kill-cam: a new loadout on the spawn screen restarts the hold).
     bool loadout_repick_pending = false;
-    auto const choose_loadout = [&](std::optional<int> index, unbound::Loadout const& loadout) {
-        if (!unbound::ui::suitAllowedForTeam(loadout.suit, join_funnel.team.value_or(0))) return;
+    // Returns false (and changes nothing) when the team's suit rules refuse the loadout.
+    auto const choose_loadout = [&](std::optional<int> index,
+                                    unbound::Loadout const& loadout) -> bool {
+        if (!unbound::ui::suitAllowedForTeam(loadout.suit, join_funnel.team.value_or(0))) {
+            return false;
+        }
         pending_loadout = loadout;
         pending_loadout_index = index;
         unbound::ui::confirmLoadout(&join_funnel);
         if (held_for_release()) loadout_repick_pending = true;
+        return true;
     };
-    // Keys 1-9 / the map-screen panel: the i-th (1-based) SAVED config loadout.
+    // PLAN-numpad-loadouts-and-flag-unearth: the amber "Loadout <name> selected" notice of the
+    // last accepted saved-row pick, drawn and faded below the time-scale row.
+    struct LoadoutNotice {
+        std::string text;
+        std::chrono::steady_clock::time_point shown_at;
+    };
+    std::optional<LoadoutNotice> loadout_notice;
+    // Keys 1-9 / Keypad 1-9 / the map-screen panel: the i-th (1-based) SAVED config loadout. The
+    // notice shows only when the pick took effect for the next spawn: the suit is allowed, a team
+    // is picked and the player is not watching (confirmLoadout is a no-op otherwise).
     auto const choose_loadout_by_index = [&](int i) {
-        choose_loadout(i, unbound::app::loadoutFromConfig(config, i));
+        if (choose_loadout(i, unbound::app::loadoutFromConfig(config, i)) &&
+            join_funnel.team.has_value() && !join_funnel.watching) {
+            loadout_notice = LoadoutNotice{
+                unbound::app::loadoutSelectedText(unbound::app::loadoutName(config, i)),
+                std::chrono::steady_clock::now()};
+        }
     };
 
     // Chat input capture. Opening arms an empty field for `scope`; closing
@@ -2741,6 +2790,22 @@ int main(int argc, char** argv) {
                 }
                 if (event.key.scancode == SDL_SCANCODE_F8) request_spectate();
             }
+            // bind_loadout_1..9 (PLAN-numpad-loadouts-and-flag-unearth, default Keypad 1..9): pick
+            // saved loadout i for the next spawn, alive or on the map screen; no funnelInputLive
+            // gate. Inert while spectating, in a replay (or watching one live) and in the
+            // kill-cam: there the spectator camera keys and the playback keys own the keypad, so
+            // no press fires both. Keypad scancodes never equal the top-row digits above.
+            if (!replay_mode && !spectating && !killcam_on && !view->replay_playback.active &&
+                !unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
+                !loadout_screen.open && !chat_input_open &&
+                app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
+                !event.key.repeat) {
+                for (int i = 1; i <= 9; ++i) {
+                    if (matchesBinding(event.key.scancode, loadout_pick_keys[i - 1])) {
+                        choose_loadout_by_index(i);
+                    }
+                }
+            }
             // Confirm-without-clicking: reuse the remembered spawn instead of picking a new one.
             // Meaningless mid-drag (have_live_pick) -- the mouse-up is what commits that pick --
             // but Enter is not gated on it: a stray press mid-drag would need an extra check for
@@ -3701,7 +3766,8 @@ int main(int argc, char** argv) {
         float loadout_panel_height_px = 0.0f;
         if (loadout_panel_shown) {
             unbound::app::FunnelPanelActions const funnel_panel_actions{
-                request_team, request_auto_team, request_spectate, choose_loadout};
+                request_team, request_auto_team, request_spectate,
+                [&](int index, unbound::Loadout const&) { choose_loadout_by_index(index); }};
             loadout_panel_height_px = unbound::app::drawFunnelPanel(
                 join_funnel, config, pending_loadout_index, window_width, funnel_panel_actions);
         }
@@ -4360,6 +4426,16 @@ int main(int argc, char** argv) {
                 !replay_label.empty()) {
                 drawReplayLabel(replay_label,
                                 show_saved ? k_time_scale_label_color : k_replay_rec_label_color);
+            }
+        }
+        if (loadout_notice.has_value()) {
+            double const age_s = std::max(
+                0.0, std::chrono::duration<double>(frame_start - loadout_notice->shown_at).count());
+            float const alpha = unbound::app::loadoutNoticeAlpha(age_s);
+            if (alpha > 0.0f) {
+                drawLoadoutNotice(loadout_notice->text, alpha);
+            } else {
+                loadout_notice.reset();
             }
         }
         // PLAN-kill-cam: the KILLCAM label while one runs, and the SPAWN NOW button (or its

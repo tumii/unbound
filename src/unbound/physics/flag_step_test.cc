@@ -2168,26 +2168,23 @@ TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocit
 // --- PLAN-flag-as-projectile: unearthPlantedFlags ---
 
 // The push unearthPlantedFlags' header documents for one blast on a planted flag at `pole_base`:
-// measured at the nearest point of the flag hit volume (PLAN-flag-blast-push), from the weapon's
-// Explosion row and the k_flag body mass, scaled by k_flag_impulse_scale.
+// its magnitude measured at the nearest point of the flag hit volume (PLAN-flag-blast-push), from
+// the weapon's Explosion row and the k_flag body mass, scaled by k_flag_impulse_scale; aimed from
+// the blast at the flag's centre of mass (PLAN-numpad-loadouts-and-flag-unearth).
 Vec3<Speed> documentedPush(Vec3Point<ExactLength> const& pole_base, ExplosionEvent const& e) {
     weapon::Explosion const& ex = *extension<weapon::Explosion>(e.weapon);
     Vec3<Length> const base{pole_base.x, pole_base.y, pole_base.z};
     Vec3<Length> const centre{e.position.x, e.position.y, e.position.z};
-    Vec3<Length> const diff = nearestFlagPoint(base, centre) - centre;
-    Length const d = magnitude(diff);
+    Length const d = magnitude(nearestFlagPoint(base, centre) - centre);
     if (d >= ex.radius) return Vec3<Speed>{};
     double const falloff = 1.0 - (d / ex.radius).numerical_value_in(mp_units::one);
     double const push = ex.push.numerical_value_in(mp_units::percent) / 100.0;
     Speed const magnitude_speed = ex.peak_impulse * push * falloff * k_flag_impulse_scale /
                                   weapon::describe(weapon::ProjectileType::k_flag).mass;
+    Vec3<Length> const com{base.x, base.y, base.z + k_flag_com_height_mm};
+    Vec3<Length> const aim = com - centre;
     Vec3<double> direction{0.0, 0.0, 1.0};
-    if (d >= 1.0 * mm) {
-        direction = normalized(diff);
-    } else {
-        Vec3<Length> const across{base.x - centre.x, base.y - centre.y, 0.0 * mm};
-        if (magnitude(across) >= 1.0 * mm) direction = normalized(across);
-    }
+    if (magnitude(aim) >= 1.0 * mm) direction = normalized(aim);
     return direction * magnitude_speed;
 }
 
@@ -2358,9 +2355,116 @@ TEST(UnearthPlantedFlagsTest, OnlyPlantedFlagsAreUnearthed) {
     EXPECT_TRUE(world.projectiles.empty());
 }
 
+// --- PLAN-numpad-loadouts-and-flag-unearth: the documented disc band ---
+
+// One disc of `w` at `offset` from the pole base of a planted flag, preceded by a chaingun event
+// (no Explosion row, never contributes) at the same point with another owner: the documented
+// unearth, velocity equal to documentedPush, lifting and pointing away from the blast.
+void expectADiscAtUnearths(weapon::WeaponType w, Vec3<Length> const& offset) {
+    Vec3Point<ExactLength> const base = pointAt(2000.0, -1000.0, 400.0);
+    WorldState world = plantedFlagWorld(base, 3);
+    NanosecondI64 const running = world.flags[0].return_remaining_ns;
+    Vec3<Length> const base_len{Length{base.x}, Length{base.y}, Length{base.z}};
+    ExplosionEvent chaingun = blastAt(pointFromLength(base_len + offset), 10);
+    chaingun.weapon = weapon::WeaponType::k_chaingun_s;
+    ExplosionEvent disc = blastAt(pointFromLength(base_len + offset), 11);
+    disc.weapon = w;
+    Vec3<Speed> const push = documentedPush(base, disc);
+
+    unearthPlantedFlags(&world, {chaingun, disc});
+
+    FlagState const& flag = world.flags[0];
+    ASSERT_EQ(flag.phase, FlagPhase::k_flying) << static_cast<int>(w);
+    EXPECT_EQ(flag.launches, 4u);
+    EXPECT_EQ(flag.return_remaining_ns, running) << "an unearthing keeps the running timer";
+    Vec3<Speed> const got{flag.velocity};
+    EXPECT_QUANTITY_NEAR(push.x, got.x, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(push.y, got.y, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(push.z, got.z, 1.0 * (mm / s));
+    EXPECT_GT(got.z, 0.0 * (mm / s));
+    // Horizontal part away from the blast (the blast sits at -offset from the axis).
+    Speed const away =
+        -(got.x * offset.x.numerical_value_in(mm) + got.y * offset.y.numerical_value_in(mm));
+    if (magnitude(Vec3<Length>{offset.x, offset.y, 0.0 * mm}) > 1.0 * mm) {
+        EXPECT_GT(away, 0.0 * (mm / s)) << static_cast<int>(w);
+    }
+    ProjectileState const* p = findProjectile(world, flagProjectileId(0, 4));
+    ASSERT_NE(p, nullptr);
+    EXPECT_EQ(p->owner, 11u) << "the first CONTRIBUTING event's owner";
+}
+
+std::vector<weapon::WeaponType> discWeapons() {
+    return {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_disc_launcher_m,
+            weapon::WeaponType::k_disc_launcher_l};
+}
+
+TEST(UnearthPlantedFlagsTest, EachDiscAtBaseHeightOneMetreFromTheAxisUnearthsIt) {
+    for (weapon::WeaponType const w : discWeapons()) {
+        expectADiscAtUnearths(w, Vec3<Length>{-1000.0 * mm, 0.0 * mm, 0.0 * mm});
+    }
+}
+
+TEST(UnearthPlantedFlagsTest, EachDiscHalfAMetreUpOneMetreFromTheAxisUnearthsIt) {
+    for (weapon::WeaponType const w : discWeapons()) {
+        expectADiscAtUnearths(w, Vec3<Length>{0.0 * mm, 1000.0 * mm, 500.0 * mm});
+    }
+}
+
+TEST(UnearthPlantedFlagsTest, EachDiscOnTheAxisAtTheBaseUnearthsIt) {
+    for (weapon::WeaponType const w : discWeapons()) {
+        expectADiscAtUnearths(w, Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm});
+    }
+}
+
+TEST(UnearthPlantedFlagsTest, AChaingunEventAtThePoleBaseNeverContributes) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 3);
+    FlagState const before = world.flags[0];
+    ExplosionEvent e = blastAt(base, 11);
+    e.weapon = weapon::WeaponType::k_chaingun_s;
+
+    unearthPlantedFlags(&world, {e});
+
+    EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped);
+    EXPECT_EQ(world.flags[0].launches, before.launches);
+    EXPECT_EQ(world.flags[0].return_remaining_ns, before.return_remaining_ns);
+    expectVelocity(world.flags[0].velocity, 0, 0, 0);
+    EXPECT_TRUE(world.projectiles.empty());
+}
+
+// Smoke, through stepWorld: a light disc falling straight down onto flat ground 1 m beside a
+// planted flag's pole explodes there and pops the flag up and out of the ground.
+TEST(StepWorldFlagIntegrationTest, ADiscLandingOneMetreBesideAPlantedFlagUnearthsItUpward) {
+    GameMap const map = flatFloor();
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    WorldState world = plantedFlagWorld(base, 0);
+    ProjectileState disc;
+    disc.id = 1;
+    disc.owner = 9;
+    disc.weapon = weapon::WeaponType::k_disc_launcher_s;
+    disc.spawn_timestamp = world.tick;
+    disc.position = pointAt(1000.0, 0.0, 600.0);
+    disc.prev_position = disc.position;
+    disc.velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), -30'000 * (mm / s)};
+    world.projectiles = {disc};
+
+    bool exploded = false;
+    for (int tick = 0; tick < 50 && !exploded; ++tick) {
+        WorldStepEvents events;
+        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+        exploded = !events.explosions.empty();
+    }
+    ASSERT_TRUE(exploded) << "the disc never exploded on the ground";
+    ASSERT_EQ(world.flags[0].phase, FlagPhase::k_flying) << "unearthed the tick of the blast";
+    EXPECT_GT(world.flags[0].velocity.z, 0 * (mm / s));
+
+    for (int tick = 0; tick < 5; ++tick) world = stepWorld(world, WorldInput{}, map);
+    EXPECT_GT(world.flags[0].position.z, base.z) << "the pole base left the ground";
+}
+
 // Through stepWorld: a disc rising into the underside of a planted flag's patch explodes there and
-// pops the flag out (PLAN-flag-blast-push: a blast beside the pole pushes only horizontally, so
-// the lift comes from below the volume).
+// pops the flag out (PLAN-numpad-loadouts-and-flag-unearth: the blast is below the centre of mass,
+// so the push aimed at it lifts).
 TEST(StepWorldFlagIntegrationTest, ADiscExplodingUnderAPlantedFlagsPatchUnearthsIt) {
     GameMap const map = flatFloor();
     WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 0);

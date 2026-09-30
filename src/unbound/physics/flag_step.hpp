@@ -123,24 +123,28 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   with `base` its `position` (the pole base), the push is summed over every event of
 ///   `explosions` whose `weapon` has a `weapon::Explosion` with `radius > 0` and whose centre lies
 ///   strictly within that radius of `nearestFlagPoint(base, centre)` (physics/flag_hit_volume.hpp):
-///   each such event adds `flagBlastVelocityDelta(explosion, peak_impulse * push / 100, base)`,
-///   `explosion` at the event's position with the event's weapon as source, `peak_impulse` and
-///   `push` that weapon's `weapon::Explosion`. A sum whose magnitude is
+///   each such event adds `plantedFlagBlastVelocityDelta(explosion, peak_impulse * push / 100,
+///   base)`, `explosion` at the event's position with the event's weapon as source, `peak_impulse`
+///   and `push` that weapon's `weapon::Explosion`. A sum whose magnitude is
 ///   `>= k_flag_unearth_min_delta_mm_s` and whose z component is `>= k_flag_unearth_min_lift_mm_s`
 ///   launches the flag through `launchFlagProjectile` at its `position` with that sum as velocity
 ///   (rounded to mm/s), owner the first contributing event's `owner`, keeping the return timer.
 ///   Every other flag, and a planted flag whose sum misses either threshold, is untouched. No
 ///   event is emitted.
 /// \pre `next->flags.size() < 2^30`.
-/// \detail The push is the one `applyExplosionForce` gives a free `k_flag` body (same nearest-point
-///   rule, falloff, push percent, mass and `k_flag_impulse_scale`, no cap), so a planted flag and
-///   a flying one react alike; the thresholds compare against the scaled sum. A blast beside the
-///   pole pushes horizontally (its nearest point is level with it), so only a blast below the pole
-///   base or one whose nearest point is a lower corner of the volume (for instance below the patch
-///   and outboard of the pole) gives lift. Pure over its inputs; no flags or no explosions is a
-///   no-op. Direct hits never move a planted flag: a planted flag has no projectile, so neither
-///   the agent nor the pair pass moves it (it is a static obstacle for flying rounds, see
-///   `resolveProjectileCollisions`).
+/// \detail The magnitude is the one `applyExplosionForce` gives a free `k_flag` body (same
+///   nearest-point distance, falloff, push percent, mass and `k_flag_impulse_scale`, no cap). The
+///   direction differs: a planted flag is pushed toward its centre of mass
+///   (`k_flag_com_height_mm` above the base), a flying one at the nearest volume point. Therefore:
+///   - A blast below the centre-of-mass height lifts the flag up and away from the blast.
+///   - Every `disc_launcher_s`/`_m`/`_l` blast whose centre is within 1 m horizontally of the pole
+///     axis and between the pole base and 0.5 m above it unearths the flag on its own.
+///   - A blast level with or above the centre of mass never unearths it on its own.
+///   - An event whose weapon has no `weapon::Explosion` (a chaingun, a bullet) never contributes.
+///   The thresholds compare against the scaled sum. Pure over its inputs; no flags or no
+///   explosions is a no-op. Direct hits never move a planted flag: a planted flag has no
+///   projectile, so neither the agent nor the pair pass moves it (it is a static obstacle for
+///   flying rounds, see `resolveProjectileCollisions`).
 void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& explosions);
 
 /// \brief Forces the flag out of every carrier named by a `damage_events` entry with `flag_drop
