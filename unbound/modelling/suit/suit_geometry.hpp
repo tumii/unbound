@@ -716,7 +716,10 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///   - every `k_shoulder_joint`, `k_elbow_joint`, `k_hand`, `k_hip_joint` and `k_knee_joint` part
 ///     has `a == joint[bones.bone]`;
 ///   - every left joint is `mirroredAcrossRight` of its `mirroredBone` twin;
-///   - every joint's `up` is in `[0, describe(t).height]`.
+///   - every joint's `up` is in `[0, describe(t).height]`;
+///   - the joints' `up` increase strictly along `k_abdomen`, `k_chest`, `k_neck`, `k_head`, and
+///     decrease strictly along thigh, shin, foot on each side. This is a property of the suit
+///     table, not of `buildSkeleton` for arbitrary proportions.
 [[nodiscard]] constexpr Skeleton const& suitSkeleton(suit::SuitType t) {
     return suitGeometry(t).skeleton;
 }
@@ -812,6 +815,17 @@ namespace detail {
             return false;
         }
         if (joint[i].up < 0 * mm || joint[i].up > height) return false;
+    }
+    auto const up_of = [&](Bone bone) { return joint[toUnderlying(bone)].up; };
+    if (!(up_of(Bone::k_abdomen) < up_of(Bone::k_chest) &&
+          up_of(Bone::k_chest) < up_of(Bone::k_neck) &&
+          up_of(Bone::k_neck) < up_of(Bone::k_head))) {
+        return false;
+    }
+    for (Bone const thigh : {Bone::k_left_thigh, Bone::k_right_thigh}) {
+        Bone const shin = static_cast<Bone>(toUnderlying(thigh) + 1);
+        Bone const foot = static_cast<Bone>(toUnderlying(thigh) + 2);
+        if (!(up_of(thigh) > up_of(shin) && up_of(shin) > up_of(foot))) return false;
     }
     return true;
 }
