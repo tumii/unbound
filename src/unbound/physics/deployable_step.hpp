@@ -73,7 +73,10 @@ namespace unbound {
 ///   `marked_agent` empty. No kind carries a lifetime any more
 ///   (2026-09-07 developer finding: a mine "should stay alive until destroyed") -- a mine is pruned
 ///   only by damage, a chain-reaction blast, leaving the map's play bounds, or
-///   `GameServer::resetAgent`'s own detonate-on-switch. Pure.
+///   `GameServer::resetAgent`'s own detonate-on-switch. The play-bounds cull is stepWorld's: on
+///   the same tick a live deployable's centre x/y fails `boundsContain(effectivePlayBounds(map),
+///   ...)` (so a circle play area culls by the circle, not its bounding square), its hitpoints go
+///   to 0 without a blast and a `DeployableDestroyedEvent` with killer 0 is emitted. Pure.
 [[nodiscard]] DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
                                                std::uint16_t yaw, Vec3Point<ExactLength> center,
                                                std::uint64_t id);

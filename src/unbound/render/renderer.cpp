@@ -685,28 +685,12 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
 
 namespace {
 
-/// \brief The entry and exit slice coordinates of the slice line through `bounds`, or nullopt for
-///   both when the line misses the rectangle entirely.
-/// \detail The same ray/AABB slab clip as sliceVisibleRange, generalised to an off-center
-///   rectangle.
-std::array<std::optional<double>, 2> boundsSliceCrossings(Slice const& slice,
-                                                          PlayBoundsMm const& bounds) {
-    double lo = -std::numeric_limits<double>::max();
-    double hi = std::numeric_limits<double>::max();
-    // Clips [lo, hi] against one axis-aligned slab (`min_v`/`max_v` on this axis); a `dir` this
-    // close to zero means the line runs parallel to the axis, so it contributes no constraint.
-    auto const clip_axis = [&](double origin, double dir, double min_v, double max_v) {
-        if (std::abs(dir) < 1e-12) return;
-        double t0 = (min_v - origin) / dir;
-        double t1 = (max_v - origin) / dir;
-        if (t0 > t1) std::swap(t0, t1);
-        lo = std::max(lo, t0);
-        hi = std::min(hi, t1);
-    };
-    clip_axis(slice.origin.x, slice.direction.x, bounds.min_x_mm, bounds.max_x_mm);
-    clip_axis(slice.origin.y, slice.direction.y, bounds.min_y_mm, bounds.max_y_mm);
-    if (lo > hi) return {std::nullopt, std::nullopt};
-    return {lo, hi};
+/// \brief The horizontal distance from world (x, y) to the slice line (x/y only).
+/// \pre `slice.direction` is a unit vector in x/y.
+double slicePerpendicularDistance(Slice const& slice, double world_x, double world_y) {
+    double const rel_x = world_x - slice.origin.x;
+    double const rel_y = world_y - slice.origin.y;
+    return std::abs(rel_x * slice.direction.y - rel_y * slice.direction.x);
 }
 
 // Where the slice line crosses a yaw-oriented footprint rectangle centered at
@@ -786,7 +770,7 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
                       Slice const& slice, int window_width, int window_height, bool ego_has_body,
                       double ego_x_mm, double ego_y_mm) {
     PlayBoundsMm const bounds = effectivePlayBounds(map);
-    std::array<std::optional<double>, 2> const crossings = boundsSliceCrossings(slice, bounds);
+    std::array<std::optional<double>, 2> const crossings = boundsLineCrossings(bounds, slice);
 
     double const s_focus =
         ego_has_body ? sliceCoordinate(slice, ego_x_mm, ego_y_mm)
@@ -890,6 +874,43 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                 fillSliceQuad(renderer, camera,
                               {span->first, span->second, span->second, span->first},
                               {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
+                break;
+            }
+            case StructureKind::k_frustum: {
+                double const s0 = sliceCoordinate(slice, sp.center_x_mm, sp.center_y_mm);
+                double const d = slicePerpendicularDistance(slice, sp.center_x_mm, sp.center_y_mm);
+                double const r_b = sp.radius_mm;
+                double const r_t = sp.top_radius_mm;
+                if (d >= std::max(r_b, r_t)) break;
+                double const z0 = cz - sp.half_z_mm;
+                double const z1 = cz + sp.half_z_mm;
+                double const z_at_d = r_b != r_t ? z0 + (r_b - d) / (r_b - r_t) * (z1 - z0) : z0;
+                double const half_bottom = d < r_b ? std::sqrt(r_b * r_b - d * d) : 0.0;
+                double const half_top = d < r_t ? std::sqrt(r_t * r_t - d * d) : 0.0;
+                double const z_bottom = d < r_b ? z0 : z_at_d;
+                double const z_top = d < r_t ? z1 : z_at_d;
+                fillSliceQuad(renderer, camera,
+                              {s0 - half_bottom, s0 + half_bottom, s0 + half_top, s0 - half_top},
+                              {z_bottom, z_bottom, z_top, z_top}, fill_color, outline_color,
+                              outline_thickness_px);
+                break;
+            }
+            case StructureKind::k_sphere: {
+                double const d = slicePerpendicularDistance(slice, sp.center_x_mm, sp.center_y_mm);
+                if (d >= sp.radius_mm) break;
+                double const section_radius_mm = std::sqrt(sp.radius_mm * sp.radius_mm - d * d);
+                SDL_FPoint const center = worldToScreen(
+                    camera, sliceCoordinate(slice, sp.center_x_mm, sp.center_y_mm), cz);
+                float const radius_px =
+                    static_cast<float>(section_radius_mm * camera.pixels_per_mm);
+                drawScreenFilledCircle(renderer, center, radius_px, fill_color);
+                int const steps = std::max(
+                    1, static_cast<int>(std::lround((outline_thickness_px - 1.0f) * 2.0f)) + 1);
+                for (int step = 0; step < steps; ++step) {
+                    drawScreenCircleOutline(renderer, center,
+                                            radius_px + static_cast<float>(step) * 0.5f,
+                                            outline_color);
+                }
                 break;
             }
         }
@@ -1845,9 +1866,24 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
     SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(map.bounds_style.color.r * 255.0f),
                            static_cast<Uint8>(map.bounds_style.color.g * 255.0f),
                            static_cast<Uint8>(map.bounds_style.color.b * 255.0f), 255);
-    SDL_FRect const bounds_rect = rect_from_world_corners(
-        play_bounds.min_x_mm, play_bounds.min_y_mm, play_bounds.max_x_mm, play_bounds.max_y_mm);
-    SDL_RenderRect(renderer, &bounds_rect);
+    if (play_bounds.shape == PlayBoundsShape::k_circle) {
+        std::vector<SDL_FPoint> ring;
+        ring.reserve(static_cast<std::size_t>(render::k_bounds_circle_segments) + 1);
+        for (int i = 0; i <= render::k_bounds_circle_segments; ++i) {
+            double const angle = 2.0 * k_pi *
+                                 static_cast<double>(i % render::k_bounds_circle_segments) /
+                                 render::k_bounds_circle_segments;
+            render::OverviewScreenPoint const p = render::overviewToScreen(
+                view, play_bounds.center_x_mm + play_bounds.radius_mm * std::cos(angle),
+                play_bounds.center_y_mm + play_bounds.radius_mm * std::sin(angle));
+            ring.push_back(SDL_FPoint{p.x, p.y});
+        }
+        SDL_RenderLines(renderer, ring.data(), static_cast<int>(ring.size()));
+    } else {
+        SDL_FRect const bounds_rect = rect_from_world_corners(
+            play_bounds.min_x_mm, play_bounds.min_y_mm, play_bounds.max_x_mm, play_bounds.max_y_mm);
+        SDL_RenderRect(renderer, &bounds_rect);
+    }
 
     // Zones sit on the terrain, under every structure/pick/marker overlay.
     if (zones != nullptr) {

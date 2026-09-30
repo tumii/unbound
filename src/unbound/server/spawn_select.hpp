@@ -44,7 +44,13 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
                                      std::span<SpawnPoint const> reservations,
                                      double min_separation_mm);
 
-/// \brief Where `team_id` actually spawns: the request clamped to effectivePlayBounds(map), held
+/// \brief Where `team_id` actually spawns: the request clamped to effectivePlayBounds(map) --
+///   clampToBounds per axis for a rectangle. For a circle, a request whose whole-mm rounding
+///   (std::llround per axis) lies outside the circle becomes clampToBoundsWholeMm (whole mm,
+///   inside the circle exactly); any other request goes through clampToBounds: kept as given
+///   when boundsContain accepts it, else moved onto the circle along its ray from the centre (so
+///   a request just outside whose rounding is inside, e.g. (6000.3, 0) on a 6000 mm circle about
+///   the origin, becomes (6000, 0)) -- held
 ///   to a zone the team may use (kept when already inside one, else pulled to the nearest matching
 ///   zone's anchor), then relocated only if reservationBlocks it.
 /// \detail Relocation is a deterministic outward walk, no RNG, returning the FIRST point that is

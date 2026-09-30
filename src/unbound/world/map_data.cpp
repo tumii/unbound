@@ -23,6 +23,8 @@ namespace {
 //   uint8     has_play_bounds
 //   4x double play_bounds min_x/max_x/min_y/max_y_mm (written always, ignored
 //             on read when has_play_bounds is 0)
+//   uint8     play_bounds shape (0 rectangle, 1 circle; written always)
+//   3x double play_bounds center_x/center_y/radius_mm (written always)
 //   4x float  bounds_style colour r/g/b/a
 //   double    bounds_style.grid_spacing_mm
 //   12x float structure_style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
@@ -42,6 +44,7 @@ namespace {
 //     double  thickness_mm
 //     uint8   arc_edge
 //     double  sweep_start_rad
+//     double  top_radius_mm
 //     12x float style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
 //   uint32    region_count
 //   per region:
@@ -147,6 +150,10 @@ void saveMap(GameMap const& map, std::string const& path) {
     writeRaw(out, bounds_to_write.max_x_mm);
     writeRaw(out, bounds_to_write.min_y_mm);
     writeRaw(out, bounds_to_write.max_y_mm);
+    writeRaw(out, static_cast<std::uint8_t>(bounds_to_write.shape));
+    writeRaw(out, bounds_to_write.center_x_mm);
+    writeRaw(out, bounds_to_write.center_y_mm);
+    writeRaw(out, bounds_to_write.radius_mm);
     writeRaw(out, map.bounds_style.color.r);
     writeRaw(out, map.bounds_style.color.g);
     writeRaw(out, map.bounds_style.color.b);
@@ -216,6 +223,7 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, s.thickness_mm);
         writeRaw(out, static_cast<std::uint8_t>(s.arc_edge));
         writeRaw(out, s.sweep_start_rad);
+        writeRaw(out, s.top_radius_mm);
         writeRaw(out, s.style.fill_color.r);
         writeRaw(out, s.style.fill_color.g);
         writeRaw(out, s.style.fill_color.b);
@@ -341,6 +349,12 @@ GameMap loadMap(std::string const& path) {
     readRaw(in, bounds_read.max_x_mm);
     readRaw(in, bounds_read.min_y_mm);
     readRaw(in, bounds_read.max_y_mm);
+    std::uint8_t bounds_shape = 0;
+    readRaw(in, bounds_shape);
+    bounds_read.shape = static_cast<PlayBoundsShape>(bounds_shape);
+    readRaw(in, bounds_read.center_x_mm);
+    readRaw(in, bounds_read.center_y_mm);
+    readRaw(in, bounds_read.radius_mm);
     if (has_play_bounds != 0) map.play_bounds = bounds_read;
     readRaw(in, map.bounds_style.color.r);
     readRaw(in, map.bounds_style.color.g);
@@ -423,6 +437,7 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, edge);
         s.arc_edge = static_cast<ArcEdge>(edge);
         readRaw(in, s.sweep_start_rad);
+        readRaw(in, s.top_radius_mm);
         readRaw(in, s.style.fill_color.r);
         readRaw(in, s.style.fill_color.g);
         readRaw(in, s.style.fill_color.b);
@@ -652,6 +667,20 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
                 s.radius_mm + (s.arc_concave ? std::max(0.0, s.thickness_mm) : 0.0);
             if (std::abs(ly) > 0.5 * s.length_mm || std::abs(lx) > r_out) return std::nullopt;
             return s.center_z_mm + std::sqrt(r_out * r_out - lx * lx);
+        }
+        case StructureKind::k_frustum: {
+            double const rho = std::sqrt(dx * dx + dy * dy);
+            double const top_z_mm = s.center_z_mm + s.half_z_mm;
+            if (rho <= s.top_radius_mm) return top_z_mm;
+            if (rho > s.radius_mm) return std::nullopt;
+            double const bottom_z_mm = s.center_z_mm - s.half_z_mm;
+            return bottom_z_mm +
+                   (s.radius_mm - rho) / (s.radius_mm - s.top_radius_mm) * 2.0 * s.half_z_mm;
+        }
+        case StructureKind::k_sphere: {
+            double const rho_sq = dx * dx + dy * dy;
+            if (rho_sq > s.radius_mm * s.radius_mm) return std::nullopt;
+            return s.center_z_mm + std::sqrt(s.radius_mm * s.radius_mm - rho_sq);
         }
     }
     return std::nullopt;

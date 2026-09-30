@@ -257,6 +257,34 @@ struct AgentStep {
 ///   melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
 ///   admitted without the cooldown check, as before, so they are not switch-gated either.
+///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
+///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
+///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it
+///   is placed on the circle along its ray from the centre (clampToBounds) and its velocity gets
+///   the same wall response, once, along the inward radial normal at the clamped point. A clamped
+///   (slice) session whose line crosses the play area (boundsLineCrossings returns both ends)
+///   instead clamps the body's along-line coordinate into [s_enter, s_exit], places it on the line
+///   at the chord end it crossed, and gives the wall response once along the line's own
+///   horizontal direction pointing inward (+direction at s_enter, -direction at s_exit), for
+///   rectangles and circles alike. That chord-end response takes the body's full along-line speed
+///   as head-on wall impact (impact energy and damage included), even where the line meets the
+///   wall obliquely. Vertical velocity is never touched. The stored position is rounded to whole
+///   mm; on a circle the rounding never carries the body out: when the rounded point fails
+///   boundsContain while the unrounded one lies within k_play_area_rounding_band_mm (1 mm) of
+///   the circle, the stored x/y become clampToBoundsWholeMm of the unrounded point instead, so a
+///   body the play-area clamp confined ends the tick inside the circle exactly, at whole mm. A
+///   rectangle ends inside up to rounding of its own bounds (exactly inside for whole-mm
+///   bounds). A structure push-out resolved after the clamp in the same tick is not re-clamped:
+///   the body can end that tick outside the play area by that push-out's horizontal correction
+///   (on a circle, the whole-mm settle above still pulls in any overshoot within 1 mm). No bound
+///   on that correction is part of this contract: a single contact pushes along its normal by
+///   its penetration (the capsule radius minus the gap, or the capsule radius plus the depth when
+///   the capsule axis is already inside the solid), and several contacts in one tick add up.
+///   A slice through a point inside the play area always crosses it, with that point on the
+///   chord. A caller-supplied clamped line that misses the play area entirely first gets the
+///   free-heading clamp above, but the end-of-tick slice projection then wins: the body ends on
+///   the line, outside the play area (a slice at y = 30 m over a 20 m circle leaves it at
+///   y = 30000 mm), so containment is NOT guaranteed for such a line.
 AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, GameMap const& map,
                MovementConstraint const& constraint = MovementConstraint{});
 

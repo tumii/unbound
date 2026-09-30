@@ -98,7 +98,8 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
                 Slice const& slice, int window_width, int window_height);
 
 /// \brief Draws a vertical yellow (map.bounds_style) line with grid ticks at every crossing of
-///   `slice` with `effectivePlayBounds(map)`, faded by distance from the ego (or the camera's own
+///   `slice` with `effectivePlayBounds(map)` (boundsLineCrossings: a rectangle's slab entry/exit
+///   or a circle's two chord ends), faded by distance from the ego (or the camera's own
 ///   centre when it has no body) the same way the 3D faces fade.
 /// \detail Up to two crossings (entry/exit); each independently faded and skipped once its alpha
 ///   drops to/below 0.01. A tick is drawn at every multiple of `map.bounds_style.grid_spacing_mm`
@@ -117,6 +118,13 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 ///   silhouettes sit over the terrain curtain. `drawDeployableSlices` (below) reuses this for a
 ///   single deployable's own solid, so its box cross-section is drawn identically to a map
 ///   structure's.
+///   With `d` the horizontal distance from the slice line to a frustum's axis or a sphere's
+///   centre and `s0` the slice coordinate of the foot of that perpendicular: a frustum draws the
+///   straight-sided quad joining its bottom chord `s0 +- sqrt(r_b^2 - d^2)` at the bottom z to
+///   its top chord `s0 +- sqrt(r_t^2 - d^2)` at the top z (the true section has hyperbolic sides;
+///   this is the planned approximation), an end at or beyond its disc's radius collapsing to the
+///   point `(s0, z*)` with `r(z*) = d`, nothing when `d >= max(r_b, r_t)`; a sphere draws a filled,
+///   outlined circle at `(s0, center_z)` of radius `sqrt(R^2 - d^2)`, nothing when `d >= R`.
 void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          std::span<StructurePrimitive const> structures, Slice const& slice,
                          SDL_FColor fill_color, SDL_FColor outline_color,
@@ -324,7 +332,8 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 ///   browser watch view draw). `overview` is null when there is no live world to show (a fresh
 ///   connection before the first snapshot) -- then only terrain/structures/zones/pick draw. After
 ///   the map extent's own border, strokes `effectivePlayBounds(map)` in `map.bounds_style.color`
-///   (full alpha, 1px) -- absent play_bounds draws exactly over the extent border. The overview
+///   (full alpha, 1px; a circle as a closed polyline of k_bounds_circle_segments segments) --
+///   absent play_bounds draws exactly over the extent border. The overview
 ///   camera still frames the map's own extent, not the (possibly inset) play area. Terrain,
 ///   border, play bounds, zones, structures, symbols and the live pick all go through ONE
 ///   `render::OverviewView` (birdsEyeOverviewView), so every element agrees pixel for pixel.

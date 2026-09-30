@@ -155,7 +155,18 @@ struct LayerImage {
 /// not at all -- `manifest.play_bounds: x_mm and y_mm must be given together`), `color`
 /// (parseLayerRgba rules, `manifest.play_bounds.color: ...`) and `grid_spacing_mm` (a number
 /// > 0, else `manifest.play_bounds.grid_spacing_mm must be > 0`). An absent object leaves
-/// `spec.play_bounds` nullopt and `spec.bounds_style` at its default. A top-level "zones" array
+/// `spec.play_bounds` nullopt and `spec.bounds_style` at its default. "play_bounds" may carry
+/// "shape": "rectangle" (default when absent) or "circle" (`manifest.play_bounds.shape: unknown
+/// value "<v>" (expected rectangle|circle)` otherwise; a non-string fails with
+/// `manifest.play_bounds.shape: expected a string`). A circle takes "center_mm" ([x, y], exactly
+/// two numbers, `manifest.play_bounds.center_mm: expected [x, y]` otherwise) and "radius_mm" (a
+/// number > 0, `manifest.play_bounds.radius_mm must be > 0` otherwise), both required
+/// (`manifest.play_bounds: a circle needs center_mm and radius_mm`), and rejects "x_mm"/"y_mm"
+/// (`manifest.play_bounds: a circle takes center_mm and radius_mm, not x_mm/y_mm`, checked
+/// before the missing-key message); the result is `circleBounds(x, y, radius_mm)`. A rectangle
+/// rejects "center_mm"/"radius_mm" (`manifest.play_bounds: center_mm and radius_mm need
+/// "shape": "circle"`, checked before the x_mm/y_mm rules). "color" and "grid_spacing_mm" apply
+/// to both shapes. A top-level "zones" array
 /// (optional; absent leaves `spec.zones` empty) holds objects of the plan-shape keys
 /// (`parsePlanShape`'s "shape" vocabulary) plus a required `"kind"` (`"capture"` ->
 /// MapZoneKind::k_capture or `"course"` -> k_course; `zone.kind: missing required field "kind"`
@@ -170,6 +181,18 @@ struct LayerImage {
 /// entry it links to, `>= 0`, `spawn_zone.zone: must be >= 0` otherwise; absent leaves it
 /// unlinked) alongside its existing `"team"`, and an optional `"z_span_mm"` (`[min, max]` ->
 /// SpawnZone::z_span, same shape rule, message `spawn_zone.z_span_mm: expected [min, max]`).
+/// A structure of kind "frustum" requires "bottom_radius_mm" (> 0, `structure.bottom_radius_mm
+/// must be > 0`), "top_radius_mm" (>= 0, `structure.top_radius_mm must be >= 0`) and
+/// "half_height_mm" (> 0, `structure.half_height_mm must be > 0`), mapped to radius_mm,
+/// top_radius_mm, half_z_mm; kind "sphere" requires "radius_mm" (> 0, `structure.radius_mm must
+/// be > 0`). A missing required key fails with the existing requireMember message
+/// (`structure: missing required field "<key>"`); a present key that is not a number fails with
+/// readNumber's message (`structure.<key>: expected a number`, e.g. `structure.bottom_radius_mm:
+/// expected a number`), as does a non-number play-area radius (`manifest.play_bounds.radius_mm:
+/// expected a number`). An unknown kind fails with
+/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Both new kinds
+/// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
+/// shape) like every kind.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -239,10 +262,11 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 ///   width_m/depth_m (swapped on an odd turn count), structures (centre + yaw, yaw wrapped with
 ///   std::remainder(yaw, 2*pi) into [-pi, pi]), regions, spawn zones and zones (footprints; polygon
 ///   points rewritten in place, a flip
-///   reversing each polygon's own vertex order), objectives (x, y), play_bounds (when set: its two
-///   corners (min, min) and (max, max) transformed the same way and re-normalised per axis with
-///   std::minmax). Skybox, cell_size_m, bounds_style and every z/height field are untouched; the
-///   region index is rebuilt.
+///   reversing each polygon's own vertex order), objectives (x, y), play_bounds (when set: a
+///   rectangle's two corners (min, min) and (max, max) transformed the same way and re-normalised
+///   per axis with std::minmax; a circle's centre transformed like a point, its radius kept).
+///   Skybox, cell_size_m, bounds_style and every z/height field are untouched; the region index is
+///   rebuilt.
 /// \detail Grid rule for one turn on a w x h layer: the result is h wide, w high and
 ///   new[iy'][ix'] = old[h-1-ix'][iy'], normal (nx, ny) -> (-ny, nx); a flip is
 ///   new[iy][ix] = old[iy][w-1-ix], nx -> -nx. Rigid: sampleGround(result, T(p)) equals
@@ -283,8 +307,8 @@ SkyboxImage loadSkyboxImage(std::string const& path);
 /// (`k_spawn_zone_unlinked`) always passes; else "bake: spawn_zone N links zone M, but the map
 /// declares K zones" when out of range) alongside its existing team/footprint/anchor checks.
 /// `spec.play_bounds`/`spec.bounds_style` are copied onto the map (bounds_style verbatim); when
-/// play_bounds is set it must lie within the mirror-expanded extent, inclusive (else "bake:
-/// play_bounds lies outside the map extent"), and every spawn-zone anchor, zone anchor
+/// play_bounds is set its boundsAabb must lie within the mirror-expanded extent, inclusive (else
+/// "bake: play_bounds lies outside the map extent"), and every spawn-zone anchor, zone anchor
 /// (planShapeAnchorMm) and objective must lie inside it, inclusive (else "bake: spawn_zone N has
 /// its anchor outside the play bounds" / "bake: zone N has its anchor outside the play bounds" /
 /// "bake: objective N stands outside the play bounds") -- checked before transformMapOrientation,
@@ -323,7 +347,14 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 /// parseManifest (angles in degrees, lengths in millimetres).
 /// \detail Pure. "play_bounds" is emitted only when `spec.play_bounds` is set or
 ///   `spec.bounds_style != BoundsStyle{}`, and inside it only the keys (`x_mm`/`y_mm`, `color`,
-///   `grid_spacing_mm`) that differ from the defaults. The top-level `structure_fill_color`/
+///   `grid_spacing_mm`) that differ from the defaults. A circle play area is written as
+///   `"shape": "circle"`, `"center_mm"` and `"radius_mm"` (all three always); a rectangle is
+///   written with no "shape" key. A circle survives parseManifest(serializeManifest(spec)) with
+///   equal fields. A frustum structure writes "kind": "frustum", "center_mm",
+///   "bottom_radius_mm", "top_radius_mm" and "half_height_mm"; a sphere writes "kind":
+///   "sphere", "center_mm" and "radius_mm" (all of them always; "yaw_deg" only when non-zero, as
+///   for every kind); both survive parseManifest(serializeManifest(spec)) with equal fields. The
+///   top-level `structure_fill_color`/
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
 ///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
 ///   `grid_color`/`outline_color` key is emitted only when its `StructurePlacement` optional is

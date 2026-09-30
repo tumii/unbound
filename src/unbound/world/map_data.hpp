@@ -100,8 +100,9 @@ struct GameMap {
     std::vector<std::uint32_t> region_index_ids;
 };
 
-/// \brief The rectangle suits are confined to: `map.play_bounds` when set, else the map's own
-///   extent `[-width_m*500, +width_m*500] x [-depth_m*500, +depth_m*500]` (mm).
+/// \brief The area suits are confined to: `map.play_bounds` when set (rectangle or circle), else
+///   the map's own extent as a rectangle `[-width_m*500, +width_m*500] x [-depth_m*500,
+///   +depth_m*500]` (mm).
 /// \detail Pure. A map with width_m == depth_m == 0 (a bare default GameMap) yields the
 ///   degenerate {0, 0, 0, 0}; callers that step such a map already clamp every body to the origin
 ///   today, so nothing new happens.
@@ -174,6 +175,12 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 ///   (x, y), the highest candidate overall. Box/wedge tops are exact; an arc uses its outer shell
 ///   as a full ring (sweep ignored -- a spawn over a missing top quarter starts at ring height and
 ///   drops in). Spawn-time only, never the hot path.
+///   A frustum (yaw ignored) contributes its top height at (x, y), with rho the horizontal
+///   distance from its axis: the flat top (center_z + half_z) when rho <= top_radius_mm; the
+///   conical side's height `center_z - half_z + (radius_mm - rho) / (radius_mm - top_radius_mm) *
+///   2 half_z` when top_radius_mm < rho <= radius_mm (only possible when the bottom is the wider
+///   end); nothing beyond. A sphere contributes `center_z + sqrt(R^2 - rho^2)` for rho <= R,
+///   nothing beyond.
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
 }  // namespace unbound

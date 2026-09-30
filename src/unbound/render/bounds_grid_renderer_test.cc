@@ -1,28 +1,31 @@
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 
+#include <cmath>
+#include <numbers>
+
 #include "gtest/gtest.h"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 
 namespace unbound::render3d {
 namespace {
 
-TEST(BoundsGridFragUniformsTest, StructSizeMatchesTheFourVec4Layout) {
-    EXPECT_EQ(sizeof(BoundsGridFragUniforms), 64u);
+TEST(BoundsGridFragUniformsTest, StructSizeMatchesTheFiveVec4Layout) {
+    EXPECT_EQ(sizeof(BoundsGridFragUniforms), 80u);
 }
 
 TEST(MakeBoundsGridFragUniformsTest, OverviewFlagLandsInFocusPosW) {
     BoundsStyle const style;
     BoundsGridFragUniforms const on =
-        makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, true, style, 0.0f, 0.0f, 0.0f);
-    BoundsGridFragUniforms const off =
-        makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, false, style, 0.0f, 0.0f, 0.0f);
+        makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, true, style, 0.0f, 0.0f, 0.0f, PlayBoundsMm{});
+    BoundsGridFragUniforms const off = makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, false, style,
+                                                                  0.0f, 0.0f, 0.0f, PlayBoundsMm{});
     EXPECT_FLOAT_EQ(on.focus_pos_mm[3], 1.0f);
     EXPECT_FLOAT_EQ(off.focus_pos_mm[3], 0.0f);
 }
 
 TEST(MakeBoundsGridFragUniformsTest, PacksTheFocusPosition) {
-    BoundsGridFragUniforms const u = makeBoundsGridFragUniforms(1000.0f, -2000.0f, 3000.0f, false,
-                                                                BoundsStyle{}, 0.0f, 0.0f, 0.0f);
+    BoundsGridFragUniforms const u = makeBoundsGridFragUniforms(
+        1000.0f, -2000.0f, 3000.0f, false, BoundsStyle{}, 0.0f, 0.0f, 0.0f, PlayBoundsMm{});
     EXPECT_FLOAT_EQ(u.focus_pos_mm[0], 1000.0f);
     EXPECT_FLOAT_EQ(u.focus_pos_mm[1], -2000.0f);
     EXPECT_FLOAT_EQ(u.focus_pos_mm[2], 3000.0f);
@@ -31,8 +34,8 @@ TEST(MakeBoundsGridFragUniformsTest, PacksTheFocusPosition) {
 TEST(MakeBoundsGridFragUniformsTest, PacksTheStyleColourInOrder) {
     BoundsStyle style;
     style.color = LayerRgba{0.1f, 0.2f, 0.3f, 0.4f};
-    BoundsGridFragUniforms const u =
-        makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, false, style, 0.0f, 0.0f, 0.0f);
+    BoundsGridFragUniforms const u = makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, false, style,
+                                                                0.0f, 0.0f, 0.0f, PlayBoundsMm{});
     EXPECT_FLOAT_EQ(u.color[0], 0.1f);
     EXPECT_FLOAT_EQ(u.color[1], 0.2f);
     EXPECT_FLOAT_EQ(u.color[2], 0.3f);
@@ -42,8 +45,8 @@ TEST(MakeBoundsGridFragUniformsTest, PacksTheStyleColourInOrder) {
 TEST(MakeBoundsGridFragUniformsTest, PacksSpacingAndTheHostFadeConstants) {
     BoundsStyle style;
     style.grid_spacing_mm = 2000.0;
-    BoundsGridFragUniforms const u =
-        makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, false, style, 0.0f, 0.0f, 0.0f);
+    BoundsGridFragUniforms const u = makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, false, style,
+                                                                0.0f, 0.0f, 0.0f, PlayBoundsMm{});
     EXPECT_FLOAT_EQ(u.params[0], 2000.0f);
     EXPECT_FLOAT_EQ(u.params[1], static_cast<float>(unbound::render::k_bounds_fade_start_mm));
     EXPECT_FLOAT_EQ(u.params[2], static_cast<float>(unbound::render::k_bounds_fade_full_mm));
@@ -52,11 +55,40 @@ TEST(MakeBoundsGridFragUniformsTest, PacksSpacingAndTheHostFadeConstants) {
 
 TEST(MakeBoundsGridFragUniformsTest, PacksTheCameraPosition) {
     BoundsGridFragUniforms const u = makeBoundsGridFragUniforms(
-        0.0f, 0.0f, 0.0f, false, BoundsStyle{}, 4000.0f, -5000.0f, 6000.0f);
+        0.0f, 0.0f, 0.0f, false, BoundsStyle{}, 4000.0f, -5000.0f, 6000.0f, PlayBoundsMm{});
     EXPECT_FLOAT_EQ(u.camera_pos_mm[0], 4000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[1], -5000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[2], 6000.0f);
     EXPECT_FLOAT_EQ(u.camera_pos_mm[3], 0.0f);
+}
+
+TEST(MakeBoundsGridFragUniformsTest, RectangleShapeIsZeroCentreRadiusAndTheStyleSpacing) {
+    BoundsStyle style;
+    style.grid_spacing_mm = 1500.0;
+    BoundsGridFragUniforms const u =
+        makeBoundsGridFragUniforms(0.0f, 0.0f, 0.0f, false, style, 0.0f, 0.0f, 0.0f,
+                                   PlayBoundsMm{-1000.0, 1000.0, -2000.0, 2000.0});
+    EXPECT_FLOAT_EQ(u.shape[0], 0.0f);
+    EXPECT_FLOAT_EQ(u.shape[1], 0.0f);
+    EXPECT_FLOAT_EQ(u.shape[2], 0.0f);
+    EXPECT_FLOAT_EQ(u.shape[3], 1500.0f);
+}
+
+TEST(MakeBoundsGridFragUniformsTest, CircleCopiesCentreAndRadiusAndClosesTheRingInWholeCells) {
+    for (double r : {3000.0, 47123.0, 99750.0}) {
+        for (double spacing : {1000.0, 1700.0}) {
+            BoundsStyle style;
+            style.grid_spacing_mm = spacing;
+            BoundsGridFragUniforms const u = makeBoundsGridFragUniforms(
+                0.0f, 0.0f, 0.0f, false, style, 0.0f, 0.0f, 0.0f, circleBounds(1200.0, -3400.0, r));
+            EXPECT_FLOAT_EQ(u.shape[0], 1200.0f);
+            EXPECT_FLOAT_EQ(u.shape[1], -3400.0f);
+            EXPECT_FLOAT_EQ(u.shape[2], static_cast<float>(r));
+            double const cells = 2.0 * std::numbers::pi * r / u.shape[3];
+            EXPECT_NEAR(cells, std::round(cells), 1e-3) << r << " " << spacing;
+            EXPECT_LE(std::abs(u.shape[3] - spacing), spacing / 2.0) << r << " " << spacing;
+        }
+    }
 }
 
 }  // namespace
