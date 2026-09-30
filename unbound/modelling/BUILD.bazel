@@ -37,6 +37,7 @@ cc_library(
     hdrs = [
         "suit/body.hpp",
         "suit/body_proportions.hpp",
+        "suit/gripper.hpp",
         "suit/hand.hpp",
         "suit/skeleton.hpp",
         "suit/suit_geometry.hpp",
