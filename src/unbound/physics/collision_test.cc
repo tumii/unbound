@@ -9,6 +9,7 @@
 
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound {
@@ -933,6 +934,265 @@ TEST(CapsuleArcOverlapTest, ClosedPipeResolvesInnerShellAtEveryClockPosition) {
         EXPECT_NEAR(normal.x, -std::sin(th), 1e-6) << "angle " << th;
         EXPECT_NEAR(normal.z, std::cos(th), 1e-6) << "angle " << th;
         EXPECT_NEAR(asMm(penetration), 100.0, 1e-6) << "angle " << th;  // 300 - (3000-2800)
+    }
+}
+
+// --- capsuleFrustumOverlap / capsuleSphereOverlap ---
+
+namespace {
+
+constexpr double k_cap_r = 300.0;
+
+// A frustum standing on z = 0, 2000 mm tall, about (0, 0).
+StructurePrimitive frustum(double bottom_r, double top_r) {
+    StructurePrimitive f;
+    f.kind = StructureKind::k_frustum;
+    f.center_z_mm = 1000.0;
+    f.half_z_mm = 1000.0;
+    f.radius_mm = bottom_r;
+    f.top_radius_mm = top_r;
+    return f;
+}
+
+StructurePrimitive sphere(double r) {
+    StructurePrimitive sp;
+    sp.kind = StructureKind::k_sphere;
+    sp.center_z_mm = 1000.0;
+    sp.radius_mm = r;
+    return sp;
+}
+
+struct Hit {
+    bool hit = false;
+    Vec3<double> normal{7.0, 7.0, 7.0};
+    Length penetration = 7.0 * mm;
+    Vec3<Length> contact{7.0 * mm, 7.0 * mm, 7.0 * mm};
+};
+
+Hit frustumHit(Vec3<Length> const& b, Vec3<Length> const& t, StructurePrimitive const& f) {
+    Hit h;
+    h.hit = capsuleFrustumOverlap(b, t, k_cap_r * mm, f, &h.normal, &h.penetration, &h.contact);
+    return h;
+}
+
+Hit sphereHit(Vec3<Length> const& b, Vec3<Length> const& t, StructurePrimitive const& sp) {
+    Hit h;
+    h.hit = capsuleSphereOverlap(b, t, k_cap_r * mm, sp, &h.normal, &h.penetration, &h.contact);
+    return h;
+}
+
+void expectNormal(Vec3<double> const& n, double x, double y, double z) {
+    EXPECT_NEAR(n.x, x, 1e-9);
+    EXPECT_NEAR(n.y, y, 1e-9);
+    EXPECT_NEAR(n.z, z, 1e-9);
+}
+
+void expectUnit(Vec3<double> const& n) {
+    EXPECT_NEAR(std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z), 1.0, 1e-9);
+}
+
+void expectUntouched(Hit const& h) {
+    EXPECT_FALSE(h.hit);
+    expectNormal(h.normal, 7.0, 7.0, 7.0);
+    EXPECT_QUANTITY_EQ(7.0 * mm, h.penetration);
+    EXPECT_QUANTITY_EQ(7.0 * mm, h.contact.x);
+}
+
+// True when `p` lies on the frustum's side, top disc or bottom disc (relative tolerance 1e-6).
+bool onFrustumSurface(Vec3<Length> const& p, StructurePrimitive const& f) {
+    double const s = std::hypot(asMm(p.x) - f.center_x_mm, asMm(p.y) - f.center_y_mm);
+    double const z = asMm(p.z);
+    double const z0 = f.center_z_mm - f.half_z_mm;
+    double const z1 = f.center_z_mm + f.half_z_mm;
+    double const tol = 1e-6 * (f.radius_mm + f.half_z_mm);
+    if (z < z0 - tol || z > z1 + tol) return false;
+    double const r = f.radius_mm + (f.top_radius_mm - f.radius_mm) * (z - z0) / (z1 - z0);
+    bool const on_disc = (std::abs(z - z0) <= tol && s <= f.radius_mm + tol) ||
+                         (std::abs(z - z1) <= tol && s <= f.top_radius_mm + tol);
+    return on_disc || std::abs(s - r) <= tol;
+}
+
+}  // namespace
+
+TEST(CapsuleFrustumOverlapTest, CylinderSideContactIsHorizontalOutward) {
+    StructurePrimitive const f = frustum(2000.0, 2000.0);
+    Hit const h = frustumHit(pos(0, 2200, 500), pos(0, 2200, 1500), f);  // 200 mm gap on +y
+    ASSERT_TRUE(h.hit);
+    expectNormal(h.normal, 0.0, 1.0, 0.0);
+    EXPECT_QUANTITY_NEAR(100.0 * mm, h.penetration, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(2000.0 * mm, h.contact.y, 1e-6 * mm);
+    EXPECT_TRUE(onFrustumSurface(h.contact, f));
+}
+
+TEST(CapsuleFrustumOverlapTest, NarrowingTopSideNormalTiltsUpByTheTaper) {
+    // r(z) = 2000 - z / 2: outward side normal (2, 0, 1) / sqrt(5).
+    StructurePrimitive const f = frustum(2000.0, 1000.0);
+    double const k = 1.0 / std::sqrt(5.0);
+    double const bx = 1500.0 + 200.0 * 2.0 * k;
+    double const bz = 1000.0 + 200.0 * k;
+    Hit const h = frustumHit(pos(bx, 0, bz), pos(bx, 0, bz + 600.0), f);
+    ASSERT_TRUE(h.hit);
+    expectNormal(h.normal, 2.0 * k, 0.0, k);
+    EXPECT_QUANTITY_NEAR(100.0 * mm, h.penetration, 1e-6 * mm);
+    EXPECT_TRUE(onFrustumSurface(h.contact, f));
+}
+
+TEST(CapsuleFrustumOverlapTest, WideningTopSideNormalTiltsDownByTheTaper) {
+    // r(z) = 1000 + z / 2: outward side normal (2, 0, -1) / sqrt(5).
+    StructurePrimitive const f = frustum(1000.0, 2000.0);
+    double const k = 1.0 / std::sqrt(5.0);
+    double const tx = 1500.0 + 200.0 * 2.0 * k;
+    double const tz = 1000.0 - 200.0 * k;
+    Hit const h = frustumHit(pos(tx, 0, tz - 600.0), pos(tx, 0, tz), f);
+    ASSERT_TRUE(h.hit);
+    expectNormal(h.normal, 2.0 * k, 0.0, -k);
+    EXPECT_QUANTITY_NEAR(100.0 * mm, h.penetration, 1e-6 * mm);
+    EXPECT_TRUE(onFrustumSurface(h.contact, f));
+}
+
+TEST(CapsuleFrustumOverlapTest, RestingOnTheTopDiscGetsUpNormal) {
+    for (double top_r : {2000.0, 1000.0}) {
+        StructurePrimitive const f = frustum(2000.0, top_r);
+        Hit const h = frustumHit(pos(500, 0, 2200), pos(500, 0, 3000), f);
+        ASSERT_TRUE(h.hit) << top_r;
+        expectNormal(h.normal, 0.0, 0.0, 1.0);
+        EXPECT_QUANTITY_NEAR(100.0 * mm, h.penetration, 1e-6 * mm);
+        EXPECT_QUANTITY_NEAR(2000.0 * mm, h.contact.z, 1e-6 * mm);
+        EXPECT_TRUE(onFrustumSurface(h.contact, f));
+    }
+}
+
+TEST(CapsuleFrustumOverlapTest, UnderTheBottomDiscGetsDownNormal) {
+    StructurePrimitive const f = frustum(2000.0, 0.0);
+    Hit const h = frustumHit(pos(500, 0, -1000), pos(500, 0, -200), f);
+    ASSERT_TRUE(h.hit);
+    expectNormal(h.normal, 0.0, 0.0, -1.0);
+    EXPECT_QUANTITY_NEAR(100.0 * mm, h.penetration, 1e-6 * mm);
+    EXPECT_TRUE(onFrustumSurface(h.contact, f));
+}
+
+TEST(CapsuleFrustumOverlapTest, AxisInsideIsPushedOutTheNearestFace) {
+    StructurePrimitive const f = frustum(2000.0, 2000.0);
+    Hit const side = frustumHit(pos(1900, 0, 800), pos(1900, 0, 1200), f);  // 100 mm in
+    ASSERT_TRUE(side.hit);
+    expectNormal(side.normal, 1.0, 0.0, 0.0);
+    EXPECT_QUANTITY_NEAR(400.0 * mm, side.penetration, 1e-6 * mm);  // radius + depth
+    EXPECT_TRUE(onFrustumSurface(side.contact, f));
+    Hit const top = frustumHit(pos(0, 500, 1800), pos(0, 500, 1900), f);  // 150 mm under the top
+    ASSERT_TRUE(top.hit);
+    expectNormal(top.normal, 0.0, 0.0, 1.0);
+    EXPECT_QUANTITY_NEAR(450.0 * mm, top.penetration, 1e-6 * mm);
+    EXPECT_TRUE(onFrustumSurface(top.contact, f));
+}
+
+TEST(CapsuleFrustumOverlapTest, OnTheAxisInsideGivesAUnitNormal) {
+    // Thin cylinder: the side is nearest; on the axis world +x stands in for the meridian.
+    StructurePrimitive const f = frustum(500.0, 500.0);
+    Hit const h = frustumHit(pos(0, 0, 900), pos(0, 0, 1100), f);
+    ASSERT_TRUE(h.hit);
+    expectUnit(h.normal);
+    expectNormal(h.normal, 1.0, 0.0, 0.0);
+    EXPECT_QUANTITY_NEAR(800.0 * mm, h.penetration, 1e-6 * mm);
+}
+
+TEST(CapsuleFrustumOverlapTest, ClearByMoreThanTheRadiusIsFalseAndLeavesOutputsUntouched) {
+    StructurePrimitive const f = frustum(2000.0, 1000.0);
+    expectUntouched(frustumHit(pos(2400, 0, 0), pos(2400, 0, 500), f));
+    expectUntouched(frustumHit(pos(0, 0, 2400), pos(0, 0, 3000), f));
+    expectUntouched(frustumHit(pos(0, 0, -1000), pos(0, 0, -400), f));
+}
+
+TEST(CapsuleFrustumOverlapTest, PointCapsuleAgainstTheSide) {
+    StructurePrimitive const f = frustum(2000.0, 2000.0);
+    Hit const h = frustumHit(pos(-2250, 0, 1000), pos(-2250, 0, 1000), f);
+    ASSERT_TRUE(h.hit);
+    expectNormal(h.normal, -1.0, 0.0, 0.0);
+    EXPECT_QUANTITY_NEAR(50.0 * mm, h.penetration, 1e-6 * mm);
+    EXPECT_TRUE(onFrustumSurface(h.contact, f));
+}
+
+TEST(CapsuleFrustumOverlapTest, YawIsIgnored) {
+    StructurePrimitive f = frustum(2000.0, 1000.0);
+    Hit const a = frustumHit(pos(1900, 700, 500), pos(1900, 700, 1500), f);
+    f.yaw_rad = 1.1;
+    Hit const b = frustumHit(pos(1900, 700, 500), pos(1900, 700, 1500), f);
+    ASSERT_EQ(a.hit, b.hit);
+    expectNormal(b.normal, a.normal.x, a.normal.y, a.normal.z);
+    EXPECT_QUANTITY_EQ(a.penetration, b.penetration);
+}
+
+TEST(CapsuleSphereOverlapTest, BesideAboveAndBelow) {
+    StructurePrimitive const sp = sphere(1000.0);
+    Hit const beside = sphereHit(pos(1200, 0, 800), pos(1200, 0, 1200), sp);
+    ASSERT_TRUE(beside.hit);
+    expectNormal(beside.normal, 1.0, 0.0, 0.0);
+    EXPECT_QUANTITY_NEAR(100.0 * mm, beside.penetration, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(1000.0 * mm, beside.contact.x, 1e-6 * mm);
+
+    Hit const above = sphereHit(pos(0, 0, 2200), pos(0, 0, 3000), sp);
+    ASSERT_TRUE(above.hit);
+    expectNormal(above.normal, 0.0, 0.0, 1.0);
+    EXPECT_QUANTITY_NEAR(100.0 * mm, above.penetration, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(2000.0 * mm, above.contact.z, 1e-6 * mm);
+
+    Hit const below = sphereHit(pos(0, 0, -1000), pos(0, 0, -200), sp);
+    ASSERT_TRUE(below.hit);
+    expectNormal(below.normal, 0.0, 0.0, -1.0);
+    EXPECT_QUANTITY_NEAR(100.0 * mm, below.penetration, 1e-6 * mm);
+}
+
+TEST(CapsuleSphereOverlapTest, CentreOnTheCapsuleAxisGetsUpNormal) {
+    StructurePrimitive const sp = sphere(1000.0);
+    Hit const h = sphereHit(pos(0, 0, 500), pos(0, 0, 1500), sp);
+    ASSERT_TRUE(h.hit);
+    expectNormal(h.normal, 0.0, 0.0, 1.0);
+    EXPECT_QUANTITY_NEAR(1300.0 * mm, h.penetration, 1e-6 * mm);
+}
+
+TEST(CapsuleSphereOverlapTest, ClearIsFalseAndLeavesOutputsUntouched) {
+    StructurePrimitive const sp = sphere(1000.0);
+    expectUntouched(sphereHit(pos(1400, 0, 0), pos(1400, 0, 2000), sp));
+    expectUntouched(sphereHit(pos(0, 0, 2400), pos(0, 0, 3000), sp));
+}
+
+TEST(CapsuleSphereOverlapTest, ContactPointLiesOnTheSphere) {
+    StructurePrimitive const sp = sphere(1000.0);
+    for (int i = 0; i < 12; ++i) {
+        double const a = 2.0 * k_pi * i / 12.0;
+        double const x = 1150.0 * std::cos(a);
+        double const y = 1150.0 * std::sin(a);
+        Hit const h = sphereHit(pos(x, y, 1300), pos(x, y, 1600), sp);
+        ASSERT_TRUE(h.hit) << i;
+        double const r =
+            std::hypot(asMm(h.contact.x), asMm(h.contact.y), asMm(h.contact.z) - 1000.0);
+        EXPECT_NEAR(r, 1000.0, 1e-6 * 1000.0) << i;
+        expectUnit(h.normal);
+    }
+}
+
+TEST(CapsuleStructureOverlapTest, DispatchEqualsThePerKindCall) {
+    StructurePrimitive const f = frustum(2000.0, 1000.0);
+    StructurePrimitive const sp = sphere(1000.0);
+    for (double x : {0.0, 900.0, 1700.0, 2250.0, 3000.0}) {
+        Vec3<Length> const b = pos(x, 300, 700);
+        Vec3<Length> const t = pos(x, 300, 1900);
+        Hit const fk = frustumHit(b, t, f);
+        Hit fd;
+        fd.hit = capsuleStructureOverlap(b, t, k_cap_r * mm, f, &fd.normal, &fd.penetration,
+                                         &fd.contact);
+        ASSERT_EQ(fk.hit, fd.hit) << x;
+        expectNormal(fd.normal, fk.normal.x, fk.normal.y, fk.normal.z);
+        EXPECT_QUANTITY_EQ(fk.penetration, fd.penetration);
+        EXPECT_QUANTITY_EQ(fk.contact.z, fd.contact.z);
+
+        Hit const sk = sphereHit(b, t, sp);
+        Hit sd;
+        sd.hit = capsuleStructureOverlap(b, t, k_cap_r * mm, sp, &sd.normal, &sd.penetration,
+                                         &sd.contact);
+        ASSERT_EQ(sk.hit, sd.hit) << x;
+        expectNormal(sd.normal, sk.normal.x, sk.normal.y, sk.normal.z);
+        EXPECT_QUANTITY_EQ(sk.penetration, sd.penetration);
+        EXPECT_QUANTITY_EQ(sk.contact.x, sd.contact.x);
     }
 }
 
