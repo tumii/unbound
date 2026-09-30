@@ -26,6 +26,8 @@ struct SpectatorRow {
     /// \brief Fraction of the suit's energy maximum, [0, 1].
     float energy = 0.0f;
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    /// \brief `ui::weaponBadge(weapon)`, resolved by the builder so render never reaches ui.
+    std::string weapon_badge;
     double speed_mm_s = 0.0;
     SpectatorStatus status = SpectatorStatus::k_none;
     /// \brief The carried flag's team; meaningful only for `SpectatorStatus::k_flag`.

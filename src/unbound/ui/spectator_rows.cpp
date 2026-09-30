@@ -74,6 +74,7 @@ SpectatorRow makeRow(std::uint64_t id, PlayerState const* agent, PlayerScore con
     } else {
         row.name = std::string(botDisplayName(row.suit));
     }
+    row.weapon_badge = weaponBadge(row.weapon);
     row.followed = followed.has_value() && *followed == id;
     return row;
 }

@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string>
 
-#include "src/unbound/app/playback_view.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 
