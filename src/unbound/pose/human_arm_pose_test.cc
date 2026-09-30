@@ -1240,7 +1240,7 @@ TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFron
             state.look.laser_on = on;
             Length const hand_radius = handRadius(hc.suit);
             for (double const yaw_deg : {0.0, 125.0}) {
-                for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
+                for (double const pitch_deg : {-45.0, -20.0, 0.0, 20.0, 45.0}) {
                     WeaponAim const aim =
                         aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
                     SCOPED_TRACE(::testing::Message()
@@ -1260,6 +1260,8 @@ TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFron
                     EXPECT_NEAR(rh.y, box.up.y, 1e-9);
                     EXPECT_NEAR(rh.z, box.up.z, 1e-9);
                     EXPECT_NEAR(dot(box.forward, normalized(left.wrist - left.elbow)), 1.0, 1e-9);
+                    // Up is world up made orthogonal to the forearm, so it never points down.
+                    EXPECT_GE(box.up.z, 0.0);
                     // Bottom face in the plane tangent to the hand sphere's top; every corner on
                     // or above that plane, so none inside the fist.
                     Vec3<Length> const bottom = box.center - box.up * box.half_extents.y;
@@ -1285,14 +1287,14 @@ TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFron
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(from_center, box.up), k_tol);
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(left.wrist - point, box.forward), k_tol);
                     // While the laser is shown (arm pointed), the beam toward the aim target never
-                    // enters the hand sphere.
+                    // enters the hand sphere, clearing it by more than the beam's 2 mm radius.
                     if (!laserShown(state)) continue;
                     Vec3<double> const beam_dir = normalized(aim.target - point);
                     Vec3<Length> const to_wrist = left.wrist - point;
                     Length const along = dot(to_wrist, beam_dir);
                     Vec3<Length> const nearest =
                         along > 0.0 * mm ? to_wrist - beam_dir * along : to_wrist;
-                    EXPECT_GT(magnitude(nearest), hand_radius);
+                    EXPECT_GT(magnitude(nearest), hand_radius + (2.0 * mm));
                 }
             }
         }
