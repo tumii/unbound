@@ -20,6 +20,7 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -753,6 +754,202 @@ TEST(BallisticAimWorldTest, AFreeHeadingFloorLaserLaunchesTowardTheLiftedAimPoin
                            plain, shot->action.first_projectile_id);
     EXPECT_FALSE(samePoint(lifted, plain));
     EXPECT_TRUE(samePoint(shot->action.basis.aim_target, lifted));
+}
+
+// --- playtest fixup large-laser dumb fire: the latch, ballisticLaunch, and stepWorld ---
+
+TEST(BallisticAimAppliesTest, TheDumbFireLatchSwitchesItOff) {
+    for (WeaponType const w : k_large_gravity) {
+        PlayerState p = heavyWith(w);
+        ASSERT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
+        p.look.large_laser_off = true;
+        EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
+    }
+}
+
+TEST(NextLargeLaserOffTest, APressOnTheLargeCarrierFlipsTheLatch) {
+    for (bool const off : {false, true}) {
+        PlayerState p = heavyWith(WeaponType::k_mortar);
+        p.look.laser_on = false;
+        p.look.large_laser_off = off;
+        EXPECT_EQ(nextLargeLaserOff(p, slotOf(k_w4), true), !off);
+    }
+}
+
+TEST(NextLargeLaserOffTest, NoPressHeldKeyOrReleaseKeepsTheLatch) {
+    for (bool const off : {false, true}) {
+        PlayerState p = heavyWith(WeaponType::k_mortar);
+        p.look.large_laser_off = off;
+        for (bool const was_on : {false, true}) {
+            p.look.laser_on = was_on;
+            EXPECT_EQ(nextLargeLaserOff(p, slotOf(k_w4), false), off) << was_on;
+        }
+        p.look.laser_on = true;
+        EXPECT_EQ(nextLargeLaserOff(p, slotOf(k_w4), true), off);
+    }
+}
+
+TEST(NextLargeLaserOffTest, APressOnAnyOtherSlotKeepsTheLatch) {
+    PlayerState p = heavyWith(WeaponType::k_mortar);
+    putInSlot(p, k_w3, WeaponType::k_chaingun_m);
+    ASSERT_NE(carrierClass(p.suit_type, p.loadout.weapons, k_w3),
+              weapon::WeaponCategoryType::k_large);
+    for (bool const off : {false, true}) {
+        p.look.large_laser_off = off;
+        p.look.laser_on = false;
+        for (InventorySlot const s : {k_w3, InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                      InventorySlot::k_arm, InventorySlot::k_melee}) {
+            EXPECT_EQ(nextLargeLaserOff(p, slotOf(s), true), off) << static_cast<int>(s);
+        }
+    }
+}
+
+TEST(NextLargeLaserOffTest, TheCurrentSlotAfterTheSwitchDecidesNotThePrevious) {
+    PlayerState p = heavyWith(WeaponType::k_mortar);
+    putInSlot(p, k_w3, WeaponType::k_chaingun_m);
+    select(p, k_w3);
+    EXPECT_TRUE(nextLargeLaserOff(p, slotOf(k_w4), true));
+    select(p, k_w4);
+    EXPECT_FALSE(nextLargeLaserOff(p, slotOf(k_w3), true));
+}
+
+TEST(NextLargeLaserOffTest, AFreshStateStartsWithTheLatchClear) {
+    EXPECT_FALSE(PlayerState{}.look.large_laser_off);
+    EXPECT_FALSE(AgentLook{}.large_laser_off);
+}
+
+TEST(BallisticLaunchTest, NulloptExactlyWhereTheAimTargetIsUnchanged) {
+    GameMap const map = wideFlatFloor();
+    struct Case {
+        std::string name;
+        std::int16_t pitch;
+        bool off;
+    };
+    PlayerState const base = heavyWith(WeaponType::k_mortar);
+    for (Case const& c : {Case{"sky", pitchToQuantum(20.0 * k_deg), false},
+                          Case{"latched", pitchOnFloorAhead(base, 30'000.0), true}}) {
+        PlayerState p = base;
+        p.look.view_pitch = c.pitch;
+        p.look.large_laser_off = c.off;
+        std::vector<PlayerState> const agents{p};
+        EXPECT_FALSE(
+            ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p)).has_value())
+            << c.name;
+        EXPECT_TRUE(samePoint(ballisticAimTarget(agents, map, freeHeading(), p, slotOf(k_w4),
+                                                 k_plain_aim, firstId(p)),
+                              k_plain_aim))
+            << c.name;
+    }
+}
+
+TEST(BallisticLaunchTest, OnTheFloorItIsTheAimTargetAndTiltsAboveTheMarksLineOfSight) {
+    GameMap const map = wideFlatFloor();
+    for (WeaponType const w : k_large_gravity) {
+        PlayerState p = heavyWith(w);
+        p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+        std::vector<PlayerState> const agents{p};
+        std::optional<BallisticLaunch> const launch =
+            ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
+        ASSERT_TRUE(launch.has_value()) << weapon::name(w);
+        EXPECT_TRUE(
+            samePoint(launch->aim_point, ballisticAimTarget(agents, map, freeHeading(), p,
+                                                            slotOf(k_w4), k_plain_aim, firstId(p))))
+            << weapon::name(w);
+        EXPECT_GT(launch->elevation_rad, -std::numbers::pi / 2.0);
+        EXPECT_LT(launch->elevation_rad, std::numbers::pi / 2.0);
+        Vec3<Length> const mark = markOf(laserOf(agents, map, p), w);
+        Vec3<Length> const muzzle =
+            asLength(fireLaunchBasis(p, launch->aim_point, firstId(p)).origin);
+        EXPECT_GT(launch->elevation_rad, elevationOf(mark - muzzle)) << weapon::name(w);
+        // The elevation is the aim point's elevation from the muzzle, to within the mm rounding
+        // of the aim point and the real muzzle's shift from O2.
+        EXPECT_NEAR(launch->elevation_rad, elevationOf(asLength(launch->aim_point) - muzzle),
+                    1.0 * k_deg)
+            << weapon::name(w);
+    }
+}
+
+TEST(BallisticLaunchTest, AFartherMarkNeedsAHigherLaunch) {
+    GameMap const map = wideFlatFloor();
+    double prev = -std::numbers::pi;
+    for (double const ahead : {15'000.0, 30'000.0, 50'000.0}) {
+        PlayerState p = heavyWith(WeaponType::k_mortar);
+        p.look.view_pitch = pitchOnFloorAhead(p, ahead);
+        std::vector<PlayerState> const agents{p};
+        std::optional<BallisticLaunch> const launch =
+            ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
+        ASSERT_TRUE(launch.has_value()) << ahead;
+        EXPECT_GT(launch->elevation_rad, prev) << ahead;
+        prev = launch->elevation_rad;
+    }
+}
+
+WorldState stepOnce(WorldState const& w, GameMap const& map, PlayerInputState const& in) {
+    WorldInput wi;
+    wi.agent_inputs.push_back(AgentInput(in));
+    WorldStepEvents events;
+    return stepWorld(w, wi, map, nullptr, &events);
+}
+
+PlayerInputState idleAt(WorldState const& w, std::int16_t pitch, bool laser) {
+    PlayerInputState in;
+    in.controls.tick = w.tick + k_physics_tick_ns * ns;
+    in.controls.view_pitch = pitch;
+    in.controls.laser_held = laser;
+    return in;
+}
+
+PlayerState shooterIn(WorldState const& w) {
+    for (PlayerState const& a : w.agents) {
+        if (a.agent_id == k_shooter) return a;
+    }
+    ADD_FAILURE() << "no shooter";
+    return PlayerState{};
+}
+
+// The developer's scenario: a laser-key tap on the large carrier switches its laser off, and the
+// next shot is dumb-fired along the crosshair; a second tap brings the ballistic aim back.
+TEST(BallisticAimWorldTest, ALaserTapOnTheLargeCarrierMakesTheNextShotFireAlongTheCrosshair) {
+    GameMap const map = wideFlatFloor();
+    PlayerState const shooter = heavyWith(WeaponType::k_mortar);
+    std::int16_t const pitch = pitchOnFloorAhead(shooter, 30'000.0);
+    Vec3Point<ExactLength> const plain{30'000 * mm, 0 * mm, 0 * mm};
+    WorldState w = sceneFor(shooter, false);
+    w = stepOnce(w, map, idleAt(w, pitch, true));
+    ASSERT_TRUE(shooterIn(w).look.large_laser_off);
+    w = stepOnce(w, map, idleAt(w, pitch, false));
+    ASSERT_TRUE(shooterIn(w).look.large_laser_off);
+    std::optional<Shot> const dumb = fireOnce(w, map, fireAt(w, pitch, plain));
+    ASSERT_TRUE(dumb.has_value());
+    EXPECT_TRUE(samePoint(dumb->action.basis.aim_target, plain));
+
+    WorldState w2 = dumb->world;
+    w2 = stepOnce(w2, map, idleAt(w2, pitch, true));
+    ASSERT_FALSE(shooterIn(w2).look.large_laser_off);
+    w2 = stepOnce(w2, map, idleAt(w2, pitch, false));
+    // Wait out the refire interval before the aimed shot.
+    std::optional<Shot> aimed;
+    for (int t = 0; t < 2000 && !aimed; ++t) {
+        aimed = fireOnce(w2, map, fireAt(w2, pitch, plain));
+        if (!aimed) w2 = stepOnce(w2, map, idleAt(w2, pitch, false));
+    }
+    ASSERT_TRUE(aimed.has_value());
+    EXPECT_FALSE(samePoint(aimed->action.basis.aim_target, plain));
+}
+
+TEST(BallisticAimWorldTest, TheLatchSurvivesSlotSwitchesAndPressesOnOtherSlots) {
+    GameMap const map = wideFlatFloor();
+    PlayerState shooter = heavyWith(WeaponType::k_mortar);
+    putInSlot(shooter, k_w3, WeaponType::k_chaingun_m);
+    shooter.look.large_laser_off = true;
+    WorldState w = sceneFor(shooter, false);
+    PlayerInputState in = idleAt(w, 0, false);
+    in.intents.select_slot = slotOf(k_w3);
+    w = stepOnce(w, map, in);
+    ASSERT_EQ(shooterIn(w).slots.current, slotOf(k_w3));
+    EXPECT_TRUE(shooterIn(w).look.large_laser_off);
+    for (int t = 0; t < 20; ++t) w = stepOnce(w, map, idleAt(w, 0, t % 2 == 0));
+    EXPECT_TRUE(shooterIn(w).look.large_laser_off);
 }
 
 }  // namespace
