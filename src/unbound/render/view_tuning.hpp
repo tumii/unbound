@@ -13,7 +13,6 @@ namespace unbound::render {
 
 // Free-camera tuning (FrameScene::camera_override: the F5 fly and the spectator
 // cameras, PLAN-spectator-cameras; their speeds live in the graphics config).
-constexpr double k_fly_pitch_limit = 1.5533;          // ~89 deg, avoids gimbal flip
 constexpr double k_free_camera_far_mm = 3'000'000.0;  // FrameScene::camera_override's far plane
 
 // Gameplay chase-camera tuning: the camera sits OFF the slice plane,
@@ -40,7 +39,6 @@ constexpr double k_chase_far_mm = 3'000'000.0;    // 3 km: see across the ~800 m
 // wheel feels identical in both views. Look sensitivity is NOT a knob here --
 // it is a player setting (GameConfig's mouse_dpi/mouse_cm_per_360, converted
 // by app/mouse_sensitivity.hpp).
-constexpr double k_third_pitch_limit = 1.2;              // rad (~69 deg): camera tilt clamp
 constexpr double k_third_distance_default_mm = 5'000.0;  // 5 m behind the ego
 constexpr double k_third_height_mm = 1'400.0;  // camera height above the ego's feet anchor
 // The wheel's dolly scale on a third-person port rig's distance: the legacy wheel range relative
@@ -55,11 +53,8 @@ constexpr double k_third_dolly_scale_max = k_chase_distance_max_mm / k_third_dis
 constexpr double k_third_aim_max_distance_mm = 3'000'000.0;
 constexpr double k_third_aim_step_mm = 500.0;
 
-// First-person mouselook: no chase camera to protect here, so the only real
-// bound at vertical is the forward-vector gimbal flip the fly camera also
-// avoids -- reuse its value rather than inventing a second "near vertical"
-// number.
-constexpr double k_first_pitch_limit = k_fly_pitch_limit;  // ~89 deg
+// The pitch bounds (k_fly_pitch_limit, k_first_pitch_limit, k_third_pitch_limit) live in
+// render/camera_pose.hpp (render:api), shared with the spectator cameras.
 
 // Respawn "map select" camera: a static, true top-down ORTHOGRAPHIC look at
 // the whole terrain -- parallel projection removes the perspective error a

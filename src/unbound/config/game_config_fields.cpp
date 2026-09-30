@@ -263,7 +263,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"fov_transition_ms", ConfigSection::k_graphics,
          IntField{&GameConfig::fov_transition_ms, 0, 5000}},
         {"spectator_fly_speed_mps", ConfigSection::k_graphics,
-         DoubleField{&GameConfig::spectator_fly_speed_mps, 1.0, 200.0}},
+         DoubleField{&GameConfig::spectator_fly_speed_mps, 5.0, 60.0}},
         {"spectator_fly_boost", ConfigSection::k_graphics,
          DoubleField{&GameConfig::spectator_fly_boost, 1.0, 10.0}},
         {"spectator_flyto_max_speed_mps", ConfigSection::k_graphics,

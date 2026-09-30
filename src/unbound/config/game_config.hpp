@@ -98,7 +98,8 @@ struct GameConfig {
     int fov_transition_ms = 100;
 
     // -- Spectator cameras (PLAN-spectator-cameras; spectators, replays and the F5 fly; live) --
-    // Free fly: base speed in m/s (the wheel scales it within 5..60) and the Shift multiplier.
+    // Free fly: base speed in m/s (5..60, the range the wheel scales it within, ui::FreeFly) and
+    // the Shift multiplier.
     // Fly-to glide: top speed, acceleration and turn rate.
     double spectator_fly_speed_mps = 15.0;
     double spectator_fly_boost = 4.0;

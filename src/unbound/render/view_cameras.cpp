@@ -12,10 +12,6 @@
 #include "src/unbound/render/view_tuning.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
-static_assert(unbound::render::k_first_pitch_limit < unbound::k_aim_frame_max_elevation + 1e-4 &&
-                  unbound::render::k_first_pitch_limit > unbound::k_aim_frame_max_elevation - 1e-4,
-              "the first-person pitch limit is the aim frame's elevation cap (89 deg)");
-
 namespace unbound::render {
 
 void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::Vec3 const& ego_pos,

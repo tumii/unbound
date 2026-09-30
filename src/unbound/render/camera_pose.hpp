@@ -22,4 +22,22 @@ struct Ray3d {
     Vec3d direction{1.0, 0.0, 0.0};
 };
 
+/// \brief Free-camera and first-person pitch bound in radians (~89 degrees): the free fly, the
+///   top view and first-person mouselook stop short of the forward-vector gimbal flip. Equals the
+///   aim frame's elevation cap (`k_aim_frame_max_elevation`, checked in ui/spectator_camera.cpp).
+inline constexpr double k_camera_pitch_limit_rad = 1.5533;
+/// \brief Third-person (and spectator freelook) orbit pitch bound in radians (~69 degrees): keeps
+///   the orbiting camera from swinging under or over the framed body.
+inline constexpr double k_orbit_pitch_limit_rad = 1.2;
+
 }  // namespace unbound
+
+// The render-side names of the two bounds above (one source of truth, shared with the spectator
+// cameras in ui, which may not depend on the SDL-linked render:view_tuning leaf).
+namespace unbound::render {
+
+inline constexpr double k_fly_pitch_limit = k_camera_pitch_limit_rad;
+inline constexpr double k_first_pitch_limit = k_camera_pitch_limit_rad;
+inline constexpr double k_third_pitch_limit = k_orbit_pitch_limit_rad;
+
+}  // namespace unbound::render
