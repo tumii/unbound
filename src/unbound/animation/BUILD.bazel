@@ -243,6 +243,26 @@ cc_library(
     ],
 )
 
+# The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
+# carrierGripperPoses, PLAN-robot-grippers). Nothing in this package depends on it.
+cc_library(
+    name = "gripper",
+    hdrs = ["gripper_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":carrier_arm",
+        ":pose",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The chain kernel (slerpUnit, solveChain, solveTwoBone) -- :arm_chain + core only, no
 # state/map/render types, matching the library's own dependency direction.
 cc_test(
