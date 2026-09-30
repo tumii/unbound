@@ -33,7 +33,8 @@ inline constexpr double k_head_look_limit = 50.0 * k_body_motion_degree;
 ///   2026-09-30: the torso leans toward the look both ways; orchestrator decision D16). 30 degrees
 ///   of bend at a straight-down look, set by that intent (the first attempt's probe value), not by
 ///   a smallest-share search: no downward bend at all would already keep promises A to D. With
-///   it every promise holds (PLAN-body-motion step 3, 1-degree steps) and the heavy suit's
+///   it every promise holds (PLAN-body-motion step 3, 1-degree steps; the right hand's reach,
+///   promise D, for every gun but the ball launcher, which never blocks) and the heavy suit's
 ///   steadying hand holds down to -87 degrees on every gun (`humanArmPoses`' steadying ranges).
 ///   A first value, to be judged in play.
 inline constexpr double k_torso_look_down_share = 30.0 / 90.0;
@@ -42,12 +43,17 @@ inline constexpr double k_torso_look_down_share = 30.0 / 90.0;
 ///   2026-09-30). Found by search, the smallest in whole degrees of bend at a straight-up look
 ///   that keeps promises A to D of PLAN-body-motion: 12 degrees; at 11 the right hand misses the
 ///   grip of the light suit's thumper on its side-arm carrier by 0.2 mm around a 70-degree look
-///   (promise D); at 12 it keeps 2.6 mm, the thinnest right-hand margin of every suit and gun. A
-///   first value, to be judged in play.
+///   (promise D); at 12 it keeps 2.6 mm, the thinnest right-hand margin of every suit and gun. The
+///   ball launcher (a development tool that never blocks, developer decision D9) is outside
+///   promise D here as in `firingWeaponPose`'s reach contract: its grip may be out of reach at
+///   steep looks. A first value, to be judged in play.
 inline constexpr double k_torso_look_up_share = 12.0 / 90.0;
 
 /// \brief The largest lean of the whole body into its flight, in radians (15 degrees).
-///   Engineering; bounded by promise C of PLAN-body-motion.
+///   Engineering; bounded by promise C of PLAN-body-motion: airborne at any horizontal velocity
+///   and view pitches -45 to +45 degrees no side arm, small or medium gun enters the posed body
+///   and the right hand reaches the grip of every such gun but the ball launcher (which never
+///   blocks; at +45 with full sideways velocity the light suit's misses).
 inline constexpr double k_air_lean_max = 15.0 * k_body_motion_degree;
 
 /// \brief The horizontal speed, in mm/s, at which the flight lean reaches `k_air_lean_max`
@@ -71,7 +77,9 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 /// \detail A multiple of 10 mm, greater than 0 and at most `describe(suit).height *
 ///   k_crouch_drop_cap_percent / 100`: the largest such value for which, skiing at view pitches
 ///   -45 to +45 degrees, no side arm, small or medium gun the suit can carry enters the posed body
-///   and the right hand reaches its grip (promises B and D of PLAN-body-motion). Found by search
+///   and the right hand reaches the grip of every such gun but the ball launcher (promises B and
+///   D of PLAN-body-motion; the ball launcher never blocks, developer decision D9, and under the
+///   drop its grip may be out of reach at upward looks on every suit). Found by search
 ///   from the cap down in 10 mm steps (PLAN-body-motion step 3): light 110 mm (its cap is 144 mm;
 ///   at 120 mm the right hand misses the grip of the thumper on the side-arm carrier by 5.6 mm at
 ///   +45 degrees), medium 160 mm (the cap), heavy 170 mm (its cap is 176 mm); no gun enters the
