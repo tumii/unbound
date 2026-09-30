@@ -134,11 +134,11 @@ void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
         return;
     }
     Vec3<double> const u = piece.velocity / speed;
-    bool const moving_down = piece.velocity.z < 0.0;
+    bool const mostly_down = -piece.velocity.z > std::hypot(piece.velocity.x, piece.velocity.y);
     translatePiece(piece.part, u * std::max(0.0, hit.distance_mm - piece.contact_radius_mm));
     piece.velocity = piece.velocity * -k_debris_restitution;
     piece.spin_rate *= k_debris_restitution;
-    if (moving_down && lengthOf(piece.velocity) < k_debris_rest_speed.numerical_value_in(mm / s)) {
+    if (mostly_down && lengthOf(piece.velocity) < k_debris_rest_speed.numerical_value_in(mm / s)) {
         piece.velocity = {};
         piece.spin_rate = 0.0;
         piece.resting = true;
