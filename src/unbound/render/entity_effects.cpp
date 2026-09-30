@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <numbers>
 #include <optional>
 
@@ -87,8 +88,9 @@ void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
 void addHands(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
               unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor color) {
     unbound::HumanHandPoses const hands = unbound::humanHandPoses(state, aim, now);
-    for (unbound::HandPose const* hand : {&hands.left, &hands.right}) {
-        for (unbound::WeaponBoxPose const& box : hand->parts) {
+    for (std::reference_wrapper<unbound::HandPose const> const hand :
+         {std::cref(hands.left), std::cref(hands.right)}) {
+        for (unbound::WeaponBoxPose const& box : hand.get().parts) {
             entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
                                            toRenderDir(box.forward), toRenderDir(box.right),
                                            toRenderDir(box.up), color);

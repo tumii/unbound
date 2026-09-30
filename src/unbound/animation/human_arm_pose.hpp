@@ -215,6 +215,7 @@ struct HandTarget {
 ///   made orthogonal to `f` and normalised (`levelUp(f, side)` when that is shorter than 1e-6),
 ///   and its wrist solved (`solveTwoBone`, elbow bent toward `hint`) for `target.palm - f *
 ///   wristToPalm`.
+/// \pre `target.forward` unit.
 [[nodiscard]] inline HumanArmPose solvedArmPose(PlayerState const& state, HumanArmPose const& ready,
                                                 HandTarget const& target, Vec3<double> const& hint,
                                                 HandHold hold, Vec3<double> const& side) {
@@ -530,14 +531,16 @@ namespace detail {
 ///   detail::innerReachForward(shoulder, P, f, o, r_in)`: `f` turned in the plane of `f` and `P -
 ///   shoulder`, away from the shoulder, by the least angle that puts the wrist `P - f' * o` at
 ///   exactly `r_in` from the shoulder. The palm stays on `P` (on the grip). Everywhere else `f' =
-///   f`, so every table value below stands. Measured with a throwaway probe (2026-09-30; every
-///   suit, its default loadout plus the railgun in the arm slot, every pair of outgoing and
-///   incoming slots, pitch -45..45 in 5-degree steps, switch progress in steps of 1/96, laser on
-///   and off, every reload and melee progress of the settled slots): the turn happens only on a
-///   `k_grip` hand during a switch (`0 < t < 1`) at pitches of 30 degrees and more, never at a
-///   settled hold, in a reload or in a melee swing; the angle between `f'` and `f` is at most
-///   15.5 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch 45, `t`
-///   about 0.094), at most 3 degrees on the medium and 0 on the light. Per hold:
+///   f`, so every table value below stands. Promise: for every suit, carrier and pitch in
+///   [-45, 45] degrees the angle between `f'` and `f` is at most 15.5 degrees. Measurement, not a
+///   promise (throwaway probe of 2026-09-30 on that day's suit and hand tables, which are first
+///   values to be retuned; every suit, its default loadout plus the railgun in the arm slot,
+///   every pair of outgoing and incoming slots, pitch -45..45 in 5-degree steps, switch progress
+///   in steps of 1/96, laser on and off, every reload and melee progress of the settled slots):
+///   the turn happened only on a `k_grip` hand during a switch (`0 < t < 1`) at pitches of 30
+///   degrees and more, never at a settled hold, in a reload or in a melee swing; the largest angle
+///   was 15.49 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch 45,
+///   `t` about 0.094), 2.94 on the medium and 0 on the light. Per hold:
 ///   - `k_ready`: `P = ready wrist + f * o`, `f = unit(ready wrist - ready elbow)`, `u = levelUp(f,
 ///     heading.right)`, `k_relaxed`. A `k_ready` arm is exactly the ready pose: `elbow`/`wrist`
 ///     equal the `k_elbow_joint`/`k_wrist_joint` centres of `bodyPartPoses(state, aim.frame)`,
@@ -551,8 +554,7 @@ namespace detail {
 ///     reach test is a test on the wrist `W`); `f = B.forward`, `u = -B.up`, `k_open`. The palm
 ///     lies flat under `B`'s bottom-left edge, its face toward the gun in `B`'s bottom face plane.
 ///   - `k_laser`: `P = W + f * o` with `W = left shoulder + aim.frame * R *
-///   k_laser_reach_fraction`;
-///     `f = aim.frame`, `u = levelUp(f, heading.right)`, `k_fist`.
+///     k_laser_reach_fraction`; `f = aim.frame`, `u = levelUp(f, heading.right)`, `k_fist`.
 ///   - `k_melee` at swing progress `q`: `P = W + f * o` with `W = meleeHandPoint(state, q)`; `f =
 ///     detail::meleeHandDirection(state, q)` (the swing direction of that progress); `u =
 ///     levelUp(f, heading.right)`, `k_fist`.
@@ -647,13 +649,18 @@ namespace detail {
 ///   `palmCenter(suit, arm) == wrist + hand_forward * o`; the wrist is on `P - f' * o` whenever
 ///   that point is within reach (`|P - f' * o - shoulder| <= R`), so the palm centre is then on
 ///   `P`; `|P - f' * o - shoulder| >= r_in` whenever some direction allows it (`|P - shoulder| +
-///   o >= r_in`). Every non-ready arm outside the reload's elbow-blend windows: `|elbow - shoulder|
+///   o >= r_in`), except when `|P - shoulder|` is below 1e-9 mm or `f` is parallel to `P -
+///   shoulder` within 1e-9, where `f' = f` and the wrist may lie inside `r_in`. Every non-ready arm
+///   outside the reload's elbow-blend windows: `|elbow - shoulder|
 ///   == upper_arm_length`, `|wrist - elbow| == forearm_length`. With the hand's boxes
 ///   (`humanHandPoses`, animation/hand_pose.hpp), for an arm whose wrist is on its target and not
-///   turned at the inner reach (`f' == f`): a
-///   `k_grip` hand whose target is `grip(X, w, side)` itself (not a blend toward or away from it)
-///   has no point above `X`'s bottom face plane (its thumb side reaches exactly `grip_span`
-///   from the palm centre, which `gripPalmPoint` puts that far under the face), and in the hand's
+///   turned at the inner reach (`f' == f`): a `k_grip` hand whose target is `grip(X, w, side)`
+///   itself (not a blend toward or away from it) has no point above the plane of the top face of
+///   `w`'s trigger box on `X` (the grip box's bottom face; `X`'s own bottom face when `X` carries
+///   `weaponGripHalfExtents(w)`, as `B` does; for the impalers and the ball launcher at a
+///   hand-over key or an unequip pose, which carry the taller envelope, the plane lies inside
+///   `X`), since its thumb side reaches exactly `grip_span` from the palm centre and
+///   `gripPalmPoint` puts the palm centre that far under that face; and in the hand's
 ///   own coordinates about the palm centre (`up` along `hand_up`) the trigger box centre of `w`
 ///   on `X` has `up` strictly between the mitt's distal segment's nearer face (`-(l1 - t_d)`,
 ///   `l1` the mitt's proximal length, `t_d` its half thickness) and the palm's inner face (`-c`);

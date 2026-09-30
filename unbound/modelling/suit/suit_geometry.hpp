@@ -757,9 +757,8 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///   `bones = bodyPartBones(part.kind, part.side)` for each part:
 ///   - every capsule and cylinder part has `a == joint[bones.bone]` and `b ==
 ///     joint[bones.end_bone]`;
-///   - every `k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint` and `k_knee_joint`
-///   part
-///     has `a == joint[bones.bone]`;
+///   - every `k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint` and
+///     `k_knee_joint` part has `a == joint[bones.bone]`;
 ///   - every left joint is `mirroredAcrossRight` of its `mirroredBone` twin;
 ///   - every joint's `up` is in `[0, describe(t).height]`;
 ///   - the joints' `up` increase strictly along `k_abdomen`, `k_chest`, `k_neck`, `k_head`, and
@@ -774,8 +773,11 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 /// \detail Per suit (static_asserted on `k_suit_geometries`): `palm_half.right >=
 ///   k_weapon_trigger_half_extents.up` (the palm covers the grip's height); the mitt's
 ///   `proximal_length >= 2 * k_weapon_trigger_half_extents.right + half_thickness` (the fingers
-///   reach around the grip); every length, half width and half thickness is > 0, and so is every
-///   `palm_half` component; `wrist_to_palm > palm_half.forward`.
+///   reach around the grip); the mitt's `proximal_length - half_thickness >
+///   k_weapon_trigger_half_extents.right + palm_half.up` (a gripping hand's trigger box centre lies
+///   between the palm and the mitt's distal segment, `humanArmPoses`); every length, half width
+///   and half thickness is > 0, and so is every `palm_half` component; `wrist_to_palm >
+///   palm_half.forward`.
 [[nodiscard]] constexpr HandGeometry const& suitHand(suit::SuitType t) {
     return suitGeometry(t).hand;
 }
@@ -1187,6 +1189,8 @@ namespace detail {
     return hand.palm_half.right >= k_weapon_trigger_half_extents.up &&
            mitt.proximal_length >=
                (2 * k_weapon_trigger_half_extents.right) + mitt.half_thickness &&
+           mitt.proximal_length - mitt.half_thickness >
+               k_weapon_trigger_half_extents.right + hand.palm_half.up &&
            hand.wrist_to_palm > hand.palm_half.forward;
 }
 
@@ -1249,7 +1253,8 @@ static_assert(
         return true;
     }(),
     "every suit's hand is buildHand of its proportions and keeps the suitHand relations: the palm "
-    "covers the grip, the fingers reach around it, every size is positive and the palm lies ahead "
+    "covers the grip, the fingers reach around it and past the trigger box's centre, every size is "
+    "positive and the palm lies ahead "
     "of the wrist");
 
 }  // namespace unbound
