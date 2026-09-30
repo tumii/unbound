@@ -418,3 +418,23 @@ cc_library(
         "//unbound/game:shield",
     ],
 )
+
+cc_test(
+    name = "spectator_rows_test",
+    srcs = ["spectator_rows_test.cc"],
+    deps = [
+        ":spectator_rows",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:spectator_hud_geometry",
+        "//src/unbound/render:spectator_row",
+        "//src/unbound/world:game_mode",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:bot_name",
+        "//unbound/game:shield",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
