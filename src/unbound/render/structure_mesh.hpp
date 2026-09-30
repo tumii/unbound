@@ -28,12 +28,18 @@
 // Yaw-only orientation is applied about the primitive's center in world mm.
 // Arcs are thick-walled pipes: an inner and an outer shell (each tessellated
 // into k_arc_segments quads across the sweep), the two annular end faces, and
-// a finished edge (flat cut or rounded lip) at each sweep end.
+// a finished edge (flat cut or rounded lip) at each sweep end. Frustums and
+// spheres are faceted solids of revolution about +z (yaw ignored), tessellated
+// with the same arc_segments count around their axis.
 
 namespace unbound::render3d {
 
 /// \brief One arc shell is split into this many quads across its sweep angle.
 inline constexpr int k_arc_segments = 24;
+
+/// \brief A sphere's latitude bands (pole to pole); its longitudes use the arc_segments argument.
+/// \detail Even, so a band boundary lies on the equator (the sphere's one crease ring).
+inline constexpr int k_sphere_rings = 12;
 
 /// \brief A rounded pipe lip's semicircular profile is split into this many quads.
 inline constexpr int k_arc_edge_segments = 6;
@@ -128,9 +134,17 @@ struct StructurePlanarFace {
 ///   built, a crease edge of a box/wedge face or an arc straight end cap for which creaseContinues
 ///   holds (against the collected StructurePlanarFace set of every OTHER structure) is downgraded
 ///   to `k_no_edge_mm` on that edge's slot, on every vertex of that face -- so two touching
-///   structures read as one silhouette instead of two.
-/// \todo PLAN-drop-map step B4: k_frustum and k_sphere emit no geometry (an empty batch) until
-///   implemented.
+///   structures read as one silhouette instead of two. A frustum (yaw ignored) emits `n =
+///   max(3, arc_segments)` side facets (quads; triangles up to the apex when top_radius_mm is 0)
+///   starting at world +x, CCW seen from +z, plus a bottom cap and a top cap fan of n triangles
+///   each, a cap of radius 0 omitted; its crease edges are the bottom rim and the top rim (when
+///   top_radius_mm > 0), never a side seam or cap spoke; `local_position` is (theta * (radius_mm +
+///   top_radius_mm) / 2, rho, z - bottom z) on the side and (x - cx, y - cy, z - bottom z) on the
+///   caps. A sphere (yaw ignored) emits k_sphere_rings x n faces (the two polar bands triangles,
+///   the rest quads); its only crease is the equator; `local_position` is (longitude * R,
+///   latitude * R, R), latitude 0 at the equator. Every frustum/sphere vertex lies on the
+///   primitive's surface (within float rounding) and every face normal is that flat facet's
+///   outward normal. Neither kind contributes StructurePlanarFaces.
 [[nodiscard]] StructureMesh buildStructureMesh(GameMap const& map,
                                                int arc_segments = k_arc_segments);
 
