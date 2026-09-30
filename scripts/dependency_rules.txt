@@ -363,6 +363,7 @@ serve -> platform
 # data leaf (orchestrator, 2026-09-12)
 serve -> render:hud_layout
 serve -> world
+# PLAN-replay-browser: the configure panel's replays tab lists and previews recordings.
 serve -> replay
 
 server -> core
