@@ -489,6 +489,15 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"bind_spec_toggle_free", ConfigSection::k_input,
          BindingField{&GameConfig::bind_spec_toggle_free}},
         {"bind_spec_next", ConfigSection::k_input, BindingField{&GameConfig::bind_spec_next}},
+        {"bind_loadout_1", ConfigSection::k_input, BindingField{&GameConfig::bind_loadout_1}},
+        {"bind_loadout_2", ConfigSection::k_input, BindingField{&GameConfig::bind_loadout_2}},
+        {"bind_loadout_3", ConfigSection::k_input, BindingField{&GameConfig::bind_loadout_3}},
+        {"bind_loadout_4", ConfigSection::k_input, BindingField{&GameConfig::bind_loadout_4}},
+        {"bind_loadout_5", ConfigSection::k_input, BindingField{&GameConfig::bind_loadout_5}},
+        {"bind_loadout_6", ConfigSection::k_input, BindingField{&GameConfig::bind_loadout_6}},
+        {"bind_loadout_7", ConfigSection::k_input, BindingField{&GameConfig::bind_loadout_7}},
+        {"bind_loadout_8", ConfigSection::k_input, BindingField{&GameConfig::bind_loadout_8}},
+        {"bind_loadout_9", ConfigSection::k_input, BindingField{&GameConfig::bind_loadout_9}},
 
         {"screenshot_dir", ConfigSection::k_graphics, StringField{&GameConfig::screenshot_dir}},
     };
