@@ -218,10 +218,13 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   swept capsule; cylinder: segment rectangle; box: its forward x up face), in the tone rule of
 ///   `render::addSuitBody`; the far side (the side whose shoulder joint lies less toward the
 ///   viewer, `cross(slice.direction, world_up)`) draws first, further darkened by
-///   `render::k_body_far_side_darken`, then the centre parts, then the near side; the wrist laser
-///   box (`wristLaserBox`, animation/human_arm_pose.hpp) as its forward x up face in `effect_color`
-///   right after the left side's parts (darkened likewise when the left side is far). The shield,
-///   overcharge and spawn shells, the ski dish and the status bars are the same in both modes.
+///   `render::k_body_far_side_darken`, then the centre parts, then the near side; each side's hand
+///   (the seven boxes of that side of `humanHandPoses(state, aim, now)`, animation/hand_pose.hpp,
+///   each as its forward x up face in the `k_wrist_joint` tone) right after that side's parts; the
+///   wrist laser box (`wristLaserBox`, animation/human_arm_pose.hpp) as its forward x up face in
+///   `effect_color` right after the left hand (darkened likewise when the left side is far).
+///   `k_capsule` draws no hand. The shield, overcharge and spawn shells, the ski dish and the
+///   status bars are the same in both modes.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,

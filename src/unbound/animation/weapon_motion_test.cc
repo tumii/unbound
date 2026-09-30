@@ -2024,9 +2024,9 @@ TEST(TriggerGripPointTest, KeepsItsOffsetInTheBoxFrameUnderRotation) {
     }
 }
 
-// fistGripPoint's \brief: a hand sphere there has its top on the grip box's bottom face, straight
-// under the trigger box's centre.
-TEST(FistGripPointTest, TheFistsTopMeetsTheGripsBottomFaceUnderTheTrigger) {
+// fistGripPoint's \brief: the point `hand_radius` below the grip box's bottom face, straight under
+// the trigger box's centre.
+TEST(FistGripPointTest, IsHandRadiusBelowTheGripsBottomFaceUnderTheTrigger) {
     for (weapon::WeaponType const type : everyWeaponType()) {
         std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
         if (!trigger.has_value()) continue;
@@ -2039,28 +2039,7 @@ TEST(FistGripPointTest, TheFistsTopMeetsTheGripsBottomFaceUnderTheTrigger) {
             EXPECT_QUANTITY_NEAR(o.x, dot(d, box.right), k_tol) << weapon::name(type);
             EXPECT_QUANTITY_NEAR(o.z, dot(d, box.forward), k_tol) << weapon::name(type);
             Vec3<Length> const below = triggerGripPoint(box, type) - fistGripPoint(box, type, hand);
-            EXPECT_GT(dot(below, box.up), 0.0 * mm) << "the wrist is under the trigger";
-        }
-    }
-}
-
-// Every corner of the trigger box's bottom face lies inside the fist of a hand radius above the
-// trigger's half diagonal.
-TEST(FistGripPointTest, AFistLargerThanTheTriggerHoldsItsLowerCorners) {
-    Vec3<Length> const t = weaponFrameVec(k_weapon_trigger_half_extents);
-    Length const hand = magnitude(t) + 1.0 * mm;
-    for (weapon::WeaponType const type :
-         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_l,
-          weapon::WeaponType::k_impaler_m}) {
-        WeaponBoxPose const box = tiltedEnvelope(type);
-        Vec3<Length> const fist = fistGripPoint(box, type, hand);
-        Vec3<Length> const trigger = triggerGripPoint(box, type);
-        for (double const sx : {-1.0, 1.0}) {
-            for (double const sz : {-1.0, 1.0}) {
-                Vec3<Length> const corner =
-                    trigger + box.right * (t.x * sx) + box.forward * (t.z * sz) - box.up * t.y;
-                EXPECT_LE(magnitude(corner - fist), hand) << weapon::name(type);
-            }
+            EXPECT_GT(dot(below, box.up), 0.0 * mm) << "the point is under the trigger";
         }
     }
 }

@@ -15,6 +15,7 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
+#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
@@ -1439,13 +1440,16 @@ void drawBodyPart(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
 /// \detail The viewer looks along -cross(slice.direction, world_up) = -(direction.y,
 ///   -direction.x, 0); the far side is the one whose shoulder joint lies less toward the viewer
 ///   (ties: the right side is far). Far-side parts draw first, darkened by k_body_far_side_darken
-///   on top of their tone, then the centre parts, then the near side. The wrist laser box
-///   (`wristLaserBox`) draws right after the left side's parts, in `effect_color` (darkened
-///   likewise when the left side is far).
+///   on top of their tone, then the centre parts, then the near side. Each side's hand boxes
+///   (`humanHandPoses`, drawWeaponBoxRect) draw right after that side's parts in the
+///   `k_wrist_joint` tone (darkened likewise on the far side), and the wrist laser box
+///   (`wristLaserBox`) right after the left hand, in `effect_color` (darkened likewise when the
+///   left side is far).
 void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                   PlayerState const& state, WeaponAim const& aim, TickPoint now,
                   SDL_FColor const& color, SDL_FColor const& effect_color) {
     BodyPartPoses const poses = posedBodyPartPoses(state, aim, now);
+    HumanHandPoses const hands = humanHandPoses(state, aim, now);
     Vec3d const toward_viewer{slice.direction.y, -slice.direction.x, 0.0};
     double left_shoulder_toward = 0.0;
     double right_shoulder_toward = 0.0;
@@ -1468,6 +1472,15 @@ void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
             SDL_FColor tone = render::bodyPartTone(part.kind, color, effect_color);
             if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
             drawBodyPart(renderer, camera, slice, part, tone);
+        }
+        if (side != BodySide::k_center) {
+            SDL_FColor tone =
+                render::bodyPartTone(BodyPartKind::k_wrist_joint, color, effect_color);
+            if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
+            HandPose const& hand = side == BodySide::k_left ? hands.left : hands.right;
+            for (WeaponBoxPose const& box : hand.parts) {
+                drawWeaponBoxRect(renderer, camera, slice, box, tone);
+            }
         }
         if (side == BodySide::k_left) {
             SDL_FColor tone = effect_color;

@@ -80,7 +80,7 @@ TEST(BodyPartToneTest, VisorTakesTheEffectColour) {
     expectColorEq(effect, bodyPartTone(BodyPartKind::k_visor, body, effect), "visor");
 }
 
-TEST(BodyPartToneTest, JointsHandsAndBackpackAreTheBodyColourDarkenedWithAlphaKept) {
+TEST(BodyPartToneTest, JointsWristJointsAndBackpackAreTheBodyColourDarkenedWithAlphaKept) {
     SDL_FColor const body{0.5F, 0.4F, 0.3F, 0.9F};
     SDL_FColor const effect{0.1F, 0.8F, 1.0F, 1.0F};
     SDL_FColor const darkened{static_cast<float>(body.r * k_arm_darken_scale),
@@ -88,7 +88,7 @@ TEST(BodyPartToneTest, JointsHandsAndBackpackAreTheBodyColourDarkenedWithAlphaKe
                               static_cast<float>(body.b * k_arm_darken_scale), body.a};
     for (BodyPartKind const kind :
          {BodyPartKind::k_shoulder_joint, BodyPartKind::k_elbow_joint, BodyPartKind::k_hip_joint,
-          BodyPartKind::k_knee_joint, BodyPartKind::k_hand, BodyPartKind::k_backpack}) {
+          BodyPartKind::k_knee_joint, BodyPartKind::k_wrist_joint, BodyPartKind::k_backpack}) {
         SDL_FColor const tone = bodyPartTone(kind, body, effect);
         expectColorEq(darkened, tone, "darkened kind");
         EXPECT_LE(tone.r, body.r);

@@ -106,8 +106,8 @@ constexpr double k_body_far_side_darken = 0.75;
 /// \brief The tone of a suit body part of `kind`, shared by both backends (PLAN-suit-body-model):
 ///   `effect_color` for the visor (the artwork prompt's secondary colour, "thrusters and
 ///   visor/eyes only"); `body_color` with its RGB scaled by `k_arm_darken_scale` (alpha kept) for
-///   the shoulder, elbow, hip and knee joints, the hands and the backpack; `body_color` for every
-///   other kind.
+///   the shoulder, elbow, wrist, hip and knee joints and the backpack; `body_color` for every other
+///   kind.
 [[nodiscard]] inline SDL_FColor bodyPartTone(unbound::BodyPartKind kind, SDL_FColor body_color,
                                              SDL_FColor effect_color) {
     switch (kind) {
@@ -117,7 +117,7 @@ constexpr double k_body_far_side_darken = 0.75;
         case unbound::BodyPartKind::k_elbow_joint:
         case unbound::BodyPartKind::k_hip_joint:
         case unbound::BodyPartKind::k_knee_joint:
-        case unbound::BodyPartKind::k_hand:
+        case unbound::BodyPartKind::k_wrist_joint:
         case unbound::BodyPartKind::k_backpack:
             return {static_cast<float>(body_color.r * k_arm_darken_scale),
                     static_cast<float>(body_color.g * k_arm_darken_scale),
