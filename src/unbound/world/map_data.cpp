@@ -668,9 +668,20 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
             if (std::abs(ly) > 0.5 * s.length_mm || std::abs(lx) > r_out) return std::nullopt;
             return s.center_z_mm + std::sqrt(r_out * r_out - lx * lx);
         }
-        case StructureKind::k_frustum:
-        case StructureKind::k_sphere:
-            return std::nullopt;
+        case StructureKind::k_frustum: {
+            double const rho = std::sqrt(dx * dx + dy * dy);
+            double const top_z_mm = s.center_z_mm + s.half_z_mm;
+            if (rho <= s.top_radius_mm) return top_z_mm;
+            if (rho > s.radius_mm) return std::nullopt;
+            double const bottom_z_mm = s.center_z_mm - s.half_z_mm;
+            return bottom_z_mm +
+                   (s.radius_mm - rho) / (s.radius_mm - s.top_radius_mm) * 2.0 * s.half_z_mm;
+        }
+        case StructureKind::k_sphere: {
+            double const rho_sq = dx * dx + dy * dy;
+            if (rho_sq > s.radius_mm * s.radius_mm) return std::nullopt;
+            return s.center_z_mm + std::sqrt(s.radius_mm * s.radius_mm - rho_sq);
+        }
     }
     return std::nullopt;
 }

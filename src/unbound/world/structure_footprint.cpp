@@ -56,8 +56,17 @@ StructureFootprint structureFootprint(StructurePrimitive const& s) {
             result.top_z_mm = s.center_z_mm + r_out * arcTopZOffset(s.sweep_start_rad, s.sweep_rad);
             break;
         }
-        case StructureKind::k_frustum:
+        case StructureKind::k_frustum: {
+            double const half_extent_mm = std::max(s.radius_mm, s.top_radius_mm);
+            result.corners =
+                rotatedRect(s.center_x_mm, s.center_y_mm, half_extent_mm, half_extent_mm, 0.0);
+            result.top_z_mm = s.center_z_mm + s.half_z_mm;
+            break;
+        }
         case StructureKind::k_sphere:
+            result.corners =
+                rotatedRect(s.center_x_mm, s.center_y_mm, s.radius_mm, s.radius_mm, 0.0);
+            result.top_z_mm = s.center_z_mm + s.radius_mm;
             break;
     }
     return result;

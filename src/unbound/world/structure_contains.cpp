@@ -80,6 +80,26 @@ bool arcContains(StructurePrimitive const& s, LocalPoint const& p) {
     return false;
 }
 
+/// \brief Frustum containment in world axes (yaw ignored): within the height span and no farther
+///   from the axis than the radius interpolated linearly from bottom to top at that height.
+bool frustumContains(StructurePrimitive const& s, Vec3<double> const& point_mm) {
+    double const dz = point_mm.z - s.center_z_mm;
+    if (std::abs(dz) > s.half_z_mm) return false;
+    double const dx = point_mm.x - s.center_x_mm;
+    double const dy = point_mm.y - s.center_y_mm;
+    double const t = (dz + s.half_z_mm) / (2.0 * s.half_z_mm);
+    double const radius_at_z = s.radius_mm + (s.top_radius_mm - s.radius_mm) * t;
+    return dx * dx + dy * dy <= radius_at_z * radius_at_z;
+}
+
+/// \brief Sphere containment in world axes: the squared distance to the centre at most R^2.
+bool sphereContains(StructurePrimitive const& s, Vec3<double> const& point_mm) {
+    double const dx = point_mm.x - s.center_x_mm;
+    double const dy = point_mm.y - s.center_y_mm;
+    double const dz = point_mm.z - s.center_z_mm;
+    return dx * dx + dy * dy + dz * dz <= s.radius_mm * s.radius_mm;
+}
+
 }  // namespace
 
 bool structureContainsPoint(StructurePrimitive const& structure, Vec3<double> const& point_mm) {
@@ -92,8 +112,9 @@ bool structureContainsPoint(StructurePrimitive const& structure, Vec3<double> co
         case StructureKind::k_arc:
             return arcContains(structure, p);
         case StructureKind::k_frustum:
+            return frustumContains(structure, point_mm);
         case StructureKind::k_sphere:
-            return false;
+            return sphereContains(structure, point_mm);
     }
     return false;
 }
