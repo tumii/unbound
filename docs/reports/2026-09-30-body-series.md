@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D8, O4
+Next: D9, O4
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -25,11 +25,12 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D5. skeleton-joint-tree fix round 1 (orchestrator): although the verdict was mergeable, the coder fixed the reviewer's two low-severity rotation defects with the five confirmed header gaps, because PLAN-human-hands hangs geometry on the forearm axes. The opposite-direction rule now differs from the plan's sketch (half turn about an axis orthogonal to the rest direction, not about `right`); later coders are told in their briefs.
 - D6. steep-aim-standoff parked, the series continues with human-proportions, human-hands, robot-grippers and movable-rig, none of which names it as a prerequisite; step 1 is not merged alone (unused data whose numbers may change with the decision). PLAN-body-motion and everything after it wait on O2.
 - D7. human-proportions (developer's decision on O3, recorded here for the follow-up plans): heavy chest depth 215 instead of 190 (abdomen 180, left-shoulder forward 305), medium arm split 360/305 instead of 365/295, the clamped two-bone rounding fixed in animation code, criterion 9 widened for that file and the kernel hash. PLAN-human-hands, PLAN-robot-grippers and PLAN-movable-rig quote the old table; their coders get the final numbers in the brief.
+- D8. human-proportions: reviewer_high's two Doxygen must-fixes went back to the coder as a text-only round with criterion 9 widened to `arm_pose.hpp` for Doxygen; the art critic ran in parallel on the unchanged build; the text round was not re-reviewed.
 
 ## Open points (O)
 
 - O1. (settled: the developer committed them as `add4082`) Main had four unstaged deletions under `docs/backlog/` (add-glow, add-replay-capabilities, fix-arms-part-deux, organize-windows-test) when skeleton-joint-tree was merged; the orchestrator merged in the same command instead of waiting. They are untouched and unstaged. Are they yours to commit, and should merges wait while they are open?
-- O2. PLAN-steep-aim-standoff stopped at its fallback 3: the planned standoff clears the body but the right hand misses the grip by up to 73 mm (pistol, heavy) inside the tested +-45 degrees and up to 226 mm beyond (ISSUES "Steep-aim-standoff stopped"). Decision wanted: re-plan the standoff for the sidearm mount, or re-sequence the plan after PLAN-body-motion (shoulder follows the look) or PLAN-human-proportions (arm lengths), and whether the ball launcher is in the reach contract. Recommendation: re-measure after human-proportions lands, then let the planner revise; body-motion is blocked until then.
+- O2. PLAN-steep-aim-standoff stopped at its fallback 3: the planned standoff clears the body but the right hand misses the grip by up to 73 mm (pistol, heavy) inside the tested +-45 degrees and up to 226 mm beyond (ISSUES "Steep-aim-standoff stopped"). Decision wanted: re-plan the standoff for the sidearm mount, or re-sequence the plan after PLAN-body-motion (shoulder follows the look) or PLAN-human-proportions (arm lengths), and whether the ball launcher is in the reach contract. Recommendation: re-measure after human-proportions lands, then let the planner revise; body-motion is blocked until then. Update: human-proportions landed (`511f321`); worst right-hand margin without a standoff 39.7 / 79.1 / 106.1 mm over -45..45 (ISSUES entry updated); the re-measure with the standoff is the planner's next step.
 - O3. (answered 2026-09-30: the developer chose the tested remedies; the same coder continues) PLAN-human-proportions stopped at its fallback 5 (ISSUES "Human-proportions stopped"): the table breaks the heavy flag pull-in (15 mm), the heavy large draw head gap (3 mm), the medium unequip hand-over (10.8 mm) and exposes a pre-existing rounding fragility in the clamped two-bone solve. Tested remedies: heavy chest depth 215 (abdomen 180, left-shoulder forward 305) for the first two, medium arm split 360/305 for the third, an animation fix for the fourth, criterion 9 widened for the kernel hash and that animation file. Recommendation: take those remedies and continue on the same branch. Every remaining plan waits on this.
 
 ## Plans
@@ -83,6 +84,21 @@ Not merged. coder_high applied the plan's table and stopped at fallback 5 with f
 - plan file: status set to in-progress (stopped)
 - worktree and branch: kept for the decision (O3)
 - journals: `.handover/human-proportions.md` stays in the kept worktree; its content is in the ISSUES entry
+### PLAN-human-proportions
+
+The suits have human proportions held as static relations, with your heavy chest depth 215 and medium arms 360/305; the two-bone solve is straight at full reach. First attempt stopped at fallback 5, finished after your decision; one Doxygen-only round; art critic mergeable after two batches (at 50 m a lone heavy head-on reads like a large medium, left to the mesh plans).
+
+MERGED `511f321`, 282 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "Human body proportions per suit"
+- ISSUES: touched: new "Human-proportions leftovers"; closed "Human-proportions stopped"; "Steep-aim-standoff stopped" gains the new reach margins
+- PLAYTEST: touched: §FW steps 938-943
+- KEYS: unchanged: no binding
+- MAP: touched: `solveTwoBone` full-reach band; no header added, moved or deleted
+- graphs: unchanged: no BUILD edge changed
+- plan file: deleted
+- worktree and branch: removed
+- journals: `.handover/human-proportions.md` folded into ISSUES, removed with the worktree
 
 ## Points of attention
 
