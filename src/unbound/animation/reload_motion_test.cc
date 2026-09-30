@@ -549,6 +549,30 @@ TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedTo
     }
 }
 
+// humanArmPoses' "Inner reach" paragraph: no hand turns in a reload, so in the middle window the
+// reloading hand points along the gun at every pitch in -45..45.
+TEST(HumanArmPosesReloadTest, TheReloadingHandPointsAlongTheGunAtEveryPitch) {
+    for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
+        for (suit::SuitType const suit : k_suits) {
+            for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
+                for (double const p : {0.25, 0.4, 0.55, 0.7}) {
+                    PlayerState const state = reloadAt(type, suit, p);
+                    double const pitch = pitch_deg * std::numbers::pi / 180.0;
+                    Vec3<double> const view = aimDirFromYawPitch(0.5, pitch);
+                    WeaponAim const aim =
+                        weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+                    HumanArmPose const left = humanArmPoses(state, aim, k_now).left;
+                    SCOPED_TRACE(std::string(weapon::name(type)) + " suit " +
+                                 std::to_string(static_cast<int>(suit)) + " pitch " +
+                                 std::to_string(pitch_deg) + " p " + std::to_string(p));
+                    ASSERT_EQ(left.hold, HandHold::k_reload);
+                    expectDirNear(heldWeaponPose(state, aim).forward, left.hand_forward);
+                }
+            }
+        }
+    }
+}
+
 TEST(HumanArmPosesReloadTest, TheRightArmIsUnchangedByAReload) {
     for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
         for (suit::SuitType const suit : k_suits) {
