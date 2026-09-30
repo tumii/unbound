@@ -24,6 +24,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/session_types.hpp"  // PlayerTag/PlayerScore/ChatLineTag/... (SDL-free)
 #include "src/unbound/render/view_state.hpp"     // PhysicsTickTiming (SDL-free view contract)
+#include "src/unbound/replay/recording_session.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/spawn_select.hpp"  // SpawnPoint (spawnBots' initial_occupied)
 #include "src/unbound/sync/latched_input_buffer.hpp"
@@ -134,6 +135,18 @@ struct ChatRequest {
     std::string text;
 };
 
+/// \brief Which replay key was pressed (PLAN-replay-recording).
+enum class ReplayRequestKind : std::uint8_t { k_toggle_recording, k_save_ring };
+
+/// \brief One press of a replay key; a session thread acts once per new request_id (0 = none).
+/// \detail Same request_id dedup pattern as ChatRequest. `k_toggle_recording` stops the running
+///   recording, or starts one at the configured fidelity when idle; `k_save_ring` saves the
+///   last-minute ring (replay::RecordingSession::saveRing).
+struct ReplayRequest {
+    std::uint64_t request_id = 0;
+    ReplayRequestKind kind = ReplayRequestKind::k_toggle_recording;
+};
+
 /// \brief What the render thread sees of the locally-controlled agent.
 /// \detail `has_body` makes "no local agent in the world" (unspawned client, dead-and-
 ///   pruned agent) explicit -- death/respawn UI keys on it, never on a faked armor value
@@ -209,6 +222,9 @@ struct ServeSettings {
     /// Whether joiners may use the 2D slice view (false for `server_clamp = "no_slice"`);
     /// handed to GameHost::setSliceViewAllowed and the listen host's own SessionInfo.
     bool slice_view_allowed = true;
+    /// The served session's replay recording (PLAN-replay-recording): auto-record, fidelity, ring
+    /// (ignored by runDedicatedServer, which has no ring) and the replays directory.
+    replay::Settings replay;
 };
 
 /// \brief Whether `event` confirms the LOCAL player's own shot landed on someone else --
@@ -398,6 +414,17 @@ inline constexpr double k_bot_spawn_separation_mm = 2000.0;
 ///   after `port` is bound (PLAN-win3-upnp-port-mapping); since this function only returns by
 ///   process termination, that mapping is released on a clean stop but not on a kill/Ctrl-C
 ///   (there is no signal handler on this path today) -- it then simply expires with its lease.
+///   Replay recording (PLAN-replay-recording): a server-role replay::RecordingSession over
+///   `serve_settings.replay` with `ring` forced off. GameHost::setRecordFeed(true) runs before the
+///   first tick; `beginMap(<stem of serve_settings.map_name>)` runs before the loop (so
+///   `record_on_start` opens the first file, and "[serve] recording replays to <dir> (<fidelity>)"
+///   is logged at start-up) and again after every `/map` that loaded; after every tick,
+///   `serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed())`. `/restart` and
+///   `/mode` keep the file. A RecordCommand starts recording ("recording to <name>", or
+///   "recording failed: <what>") or stops it ("saved <name>"; nothing when idle), answered
+///   privately to its sender and logged as "[serve] <line>". GameHost::setRecordingStatus is set
+///   at start and after every executed command. A file that cannot be created is logged as
+///   "[serve] recording failed: <what>" and leaves recording off.
 void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::uint16_t port,
                         MovementConstraint session_constraint, ModeRules mode_rules,
                         std::int32_t ctf_overtime_min, double respawn_delay_s,
@@ -443,7 +470,11 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   spectators), `/bot spawn` adds bots (capped at k_max_bots as runDedicatedServer describes),
 ///   `/kick` removes a bot, `/spec` and `/team` move the ego (a forced move: a private "you were
 ///   moved ..." line and `forced_team_moves` incremented) or replace a bot with a same-suit bot on
-///   the new team. `time_scale_buffer` (PLAN-dev-time-scale; nullable: `nullptr` runs at the
+///   the new team. Local play does not record replays: a `/record` line that runChatCommand
+///   accepts (`start` or `stop`, yielding a RecordCommand) is answered with the single line "local
+///   play does not record" instead of its reply, and nothing is executed; `/record`'s other
+///   replies (status, usage, "not recording", "already recording") are shown unchanged.
+///   `time_scale_buffer` (PLAN-dev-time-scale; nullable: `nullptr` runs at the
 ///   default scale, exactly the pacing without a time scale): read once per loop iteration, at
 ///   the top. While `paused`, no tick runs and nothing is consumed or published (no respawn,
 ///   command, chat or tutorial handling, no input consume, no `SessionView` publish; the jet and
@@ -492,6 +523,13 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   `upnp_enabled` (GameConfig::upnp) starts a HostPortMapping right after `port` is bound
 ///   (PLAN-win3-upnp-port-mapping): window close (`stop_token` requested) releases the mapping
 ///   before this function returns.
+///   Replay recording as runDedicatedServer describes (log tag "net"), over
+///   `serve_settings.replay` including its ring, with k_ego_agent_id as the recorded viewer. Each
+///   new `replay_buffer` request (nullable: `nullptr` means no replay keys; request_id 0 and
+///   repeats are ignored) toggles recording (stop when recording, else start at the configured
+///   fidelity) or saves the ring, the result line ("recording to <name>", "saved <name>",
+///   "recording failed: <what>", or the ring's own refusal such as "replay ring is off") going to
+///   the host's own chat and the console. `SessionView::replay_status` is published every tick.
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SessionView>* session_view_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -504,7 +542,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
                    std::int32_t ctf_overtime_min, double respawn_delay_s,
-                   double spawn_reservation_distance_m, int bots, int bot_team, bool upnp_enabled);
+                   double spawn_reservation_distance_m, int bots, int bot_team, bool upnp_enabled,
+                   SnapshotBuffer<ReplayRequest>* replay_buffer);
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
@@ -538,6 +577,22 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   as a map change does. A `k_team_assigned` with `forced` set updates the published team and
 ///   increments `LocalPlayerView::forced_team_moves`; a `k_join_refused` prints "kicked by the
 ///   server" for k_kicked ("the server is full" otherwise) and ends the session.
+///   Replay recording (PLAN-replay-recording): a client-role replay::RecordingSession over
+///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
+///   does not tick, so everything received while connecting is recorded at recording time 0);
+///   every datagram received (the main loop: every unwrapped one) goes to `clientMessage` before
+///   it is dispatched; the handshake's Welcome and every adopted main-loop k_welcome set the
+///   viewer to its agent id (`clientViewer`), or clear it (`clearClientViewer`) when the id is
+///   k_unspawned_agent_id; after the predict
+///   steps, `clientOwnTick(<their controls>, <their actions>)` (empty while the connection is
+///   lost); the presented world (predicted agents, reconstructed remote projectiles, own predicted
+///   shots, the explosion feed) goes to `clientWorld` just before it is published, so an
+///   iteration without a client (awaiting a map Welcome) records no world. A k_session_info whose
+///   map_name differs from the last one begins a map (`beginMap(stemOfMapPath(map_name))`; the
+///   first announced map begins the first). Each new `replay_buffer` request (nullable, as for
+///   runHostThread) acts as on the host, its line printed as "[replay] <line>" ("[replay] no map
+///   announced yet" before any map). `SessionView::replay_status` is published every iteration
+///   that publishes a world.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -546,6 +601,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
                      LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
-                     std::string host_address, std::uint16_t port, PlayerIdentity local_identity);
+                     std::string host_address, std::uint16_t port, PlayerIdentity local_identity,
+                     SnapshotBuffer<ReplayRequest>* replay_buffer,
+                     replay::Settings replay_settings);
 
 }  // namespace unbound

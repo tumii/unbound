@@ -42,6 +42,8 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:ended_round",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
         "//src/unbound/server:bot_roster",
         "//src/unbound/server:chat_commands",
         "//src/unbound/server:game_host",
@@ -86,6 +88,7 @@ cc_test(
         "//src/unbound/net:messages",
         "//src/unbound/net:game_events",
         "//src/unbound/net:reliable_stream",
+        "//src/unbound/replay:recording_session",
         "//src/unbound/server:game_host",
         "//src/unbound/server:spawn_select",
         "//src/unbound/sync:serialization",
@@ -168,6 +171,17 @@ cc_test(
     ],
 )
 
+# PLAN-replay-recording: the REC/SAVED label text under the time-scale label, header-only and pure.
+cc_library(
+    name = "replay_label",
+    hdrs = ["replay_label.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
+    ],
+)
+
 # PLAN-dev-time-scale: the development time scale, a header-only pure leaf with no deps.
 cc_library(
     name = "time_scale",
@@ -180,6 +194,18 @@ cc_test(
     srcs = ["time_scale_test.cc"],
     deps = [
         ":time_scale",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "replay_label_test",
+    srcs = ["replay_label_test.cc"],
+    deps = [
+        ":replay_label",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1104,6 +1130,7 @@ cc_binary(
         ":launch",
         ":mouselook_pitch",
         ":player_config",
+        ":replay_label",
         ":screenshot_writer",
         ":session",
         ":shell_panels",
@@ -1136,6 +1163,8 @@ cc_binary(
         "//src/unbound/render:suit_model",
         "//src/unbound/render:suit_render",
         "//src/unbound/render:view_tuning",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
         "//src/unbound/serve",
         "//src/unbound/server:slice_wars",
         "//src/unbound/server:spawn_select",
@@ -1186,6 +1215,8 @@ cc_binary(
         "//src/unbound/config",
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
+        "//src/unbound/replay:format",
+        "//src/unbound/replay:recording_session",
         "//src/unbound/server:slice_wars",
         "//src/unbound/world",
         "//src/unbound/world:game_mode",

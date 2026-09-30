@@ -5,6 +5,7 @@
 #include <string>
 #include <variant>
 
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
@@ -46,9 +47,17 @@ struct MoveTeamCommand {
     std::uint8_t team = 0;
 };
 
+/// \brief Start or stop the server's replay recording (`/record`).
+struct RecordCommand {
+    enum class Action : std::uint8_t { k_start, k_stop };
+    Action action = Action::k_start;
+    std::optional<replay::Fidelity> fidelity;  ///< k_start only; unset = the configured one
+};
+
 /// \brief One resolved chat command, executed by the session thread between ticks.
-using ServerCommand = std::variant<ChangeMapCommand, SetModeCommand, RestartCommand,
-                                   SpawnBotsCommand, KickCommand, SpectateCommand, MoveTeamCommand>;
+using ServerCommand =
+    std::variant<ChangeMapCommand, SetModeCommand, RestartCommand, SpawnBotsCommand, KickCommand,
+                 SpectateCommand, MoveTeamCommand, RecordCommand>;
 
 /// \brief A command awaiting execution on the session thread, with the agent that issued it
 ///   (the recipient of any execution-time reply).

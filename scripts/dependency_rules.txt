@@ -517,3 +517,12 @@ render:ski_dish -> core
 render:ski_dish -> physics
 render:ski_dish -> render:ski_dish_tuning
 render:ski_dish -> world
+
+# PLAN-replay-recording: //src/unbound/replay, the replay file format, recorder and recording
+# session. replay reads common, physics:types, sync and net; server names replay::Fidelity
+# (replay:format) in GameHost and RecordCommand. replay never reaches server, client, app or render.
+replay -> common
+replay -> sync
+replay -> net
+replay -> physics
+server -> replay

@@ -9,6 +9,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_server.hpp"
 #include "src/unbound/server/server_command.hpp"
 #include "src/unbound/world/chat.hpp"
@@ -25,6 +26,8 @@ struct CommandContext {
     std::size_t bot_count = 0;
     /// sliceWarsLayoutError(active map) has no value.
     bool map_hosts_slice_wars = false;
+    std::optional<replay::Fidelity> recording;                   ///< unset when not recording
+    replay::Fidelity replay_fidelity = replay::Fidelity::k_low;  ///< the configured one
 };
 
 /// \brief The private answer to one command: the lines for its sender and the command to execute.
@@ -92,6 +95,15 @@ struct PlayerResolution {
 ///     not playable: "no team <team> in <mode>". Unresolved player: resolvePlayer's lines. Chosen
 ///     player already on that team: "<name> is already on team <team>". Else MoveTeamCommand and
 ///     "moving <name> to team <team>".
+///   - "record": no args: "recording (<low|high>)" while `recording` is set, else "not recording".
+///     "start" (case-insensitive) with at most one more arg, which must parse with
+///     replay::parseFidelity: while recording, "already recording (<f>)" (<f> the running
+///     fidelity) and no command; else RecordCommand{k_start, parsed or unset} and "starting a <f>
+///     recording", <f> being the parsed fidelity or `replay_fidelity`. "stop" (case-insensitive)
+///     with no further args: not recording, "not recording" and no command; else
+///     RecordCommand{k_stop} and "stopping the recording". Anything else (unknown first arg, a
+///     bad fidelity, extra args): "usage: /record [start [low|high] | stop]", checked before the
+///     recording state. Fidelities are written as replay::fidelityName.
 ///   - anything else, including "": "unknown command /<name>".
 ///   Exactly one of: a non-empty `lines` with no command (a refusal), or a non-empty `lines`
 ///   with a command.

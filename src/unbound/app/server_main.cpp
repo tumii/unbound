@@ -10,6 +10,8 @@
 #include "src/unbound/app/view_policy.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/platform/paths.hpp"
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/slice_wars.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -82,10 +84,15 @@ int main(int argc, char** argv) {
     unbound::MovementConstraint const session_constraint =
         config.server_clamp == "y0" ? unbound::clampedTo(unbound::Slice{}) : unbound::freeHeading();
 
+    unbound::replay::Settings const replay_settings{
+        unbound::replay::parseFidelity(config.replay_fidelity)
+            .value_or(unbound::replay::Fidelity::k_low),
+        config.record_replays != 0, false, unbound::platform::resolveRuntimePath("replays")};
     unbound::runDedicatedServer(
         &map,
         unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
-                               unbound::app::sliceViewAllowedByClamp(config.server_clamp)},
+                               unbound::app::sliceViewAllowedByClamp(config.server_clamp),
+                               replay_settings},
         args.port, session_constraint, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
         config.spawn_reservation_distance_m, config.bots, config.bot_team, config.upnp != 0);
     return 0;  // unreachable: runDedicatedServer runs until the process is killed
