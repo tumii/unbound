@@ -129,10 +129,10 @@ struct FrameSceneInput {
 ///   function does not list on `FrameSceneInput` is left default-constructed, except `pose_ns`:
 ///   `snapshot_ns + llround(pose_frac * k_physics_tick_ns)`; the ego, the follow target and every
 ///   agent are also passed through `subTickPoseState(·, pose_ns - snapshot_ns)`
-///   (pose/sub_tick.hpp) after the position blend. The blend moves each agent's `look.aim_target`,
-///   when set, by the same whole-mm offset as its position (`aim_target - position` is unchanged
-///   for every `agent_frac`, so the drawn eye-to-target geometry, and with it `weaponAimOf`'s
-///   frame, is rigid within a tick); an unset `aim_target` stays unset. Pure.
+///   (animation/sub_tick.hpp) after the position blend. The blend moves each agent's
+///   `look.aim_target`, when set, by the same whole-mm offset as its position (`aim_target -
+///   position` is unchanged for every `agent_frac`, so the drawn eye-to-target geometry, and with
+///   it `weaponAimOf`'s frame, is rigid within a tick); an unset `aim_target` stays unset. Pure.
 /// \pre `0 <= input.pose_frac <= 1`.
 [[nodiscard]] FrameScene buildFrameScene(FrameSceneInput const& input);
 

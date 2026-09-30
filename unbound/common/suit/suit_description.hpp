@@ -38,7 +38,7 @@ struct SuitDescription {
     WeaponCapacity capacity;
     U8 grenades;  ///< grenade pouch size
     /// Time from a weapon-slot switch until the new slot may fire; also the swap animation's
-    /// length (pose/weapon_motion.hpp `slotSwitchProgress`). > 0 for every row.
+    /// length (animation/weapon_motion.hpp `slotSwitchProgress`). > 0 for every row.
     NanosecondI64 slot_switch_duration;
 };
 

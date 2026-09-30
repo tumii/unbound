@@ -1,7 +1,7 @@
-// PLAN-held-weapon-poses: pose/human_arm_pose.hpp (triggerGripPoint, leftSteadyPoint,
+// PLAN-held-weapon-poses: animation/human_arm_pose.hpp (triggerGripPoint, leftSteadyPoint,
 // meleeHandPoint, humanArmPoses), body_pose.hpp's posedBodyPartPoses, the right hand's reach to
 // every held grip, and the stepWorld smoke of a heavy's medium weapon riding the large carrier.
-#include "src/unbound/pose/human_arm_pose.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
 
 #include <gtest/gtest.h>
 
@@ -15,6 +15,11 @@
 #include <tuple>
 #include <vector>
 
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/handover_pose.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
+#include "src/unbound/animation/weapon_parts.hpp"
+#include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -25,11 +30,6 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/pose/body_pose.hpp"
-#include "src/unbound/pose/handover_pose.hpp"
-#include "src/unbound/pose/weapon_motion.hpp"
-#include "src/unbound/pose/weapon_parts.hpp"
-#include "src/unbound/pose/weapon_progress.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"

@@ -30,6 +30,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/app/ballistic_tilt.hpp"
 #include "src/unbound/app/binding_resolve.hpp"
 #include "src/unbound/app/cli_args.hpp"
@@ -88,7 +89,6 @@
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
-#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"

@@ -8,12 +8,12 @@
 #include <numbers>
 #include <span>
 
+#include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/body_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/arm_chain.hpp"
-#include "src/unbound/pose/body_frame.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"

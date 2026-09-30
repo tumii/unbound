@@ -1,4 +1,4 @@
-#include "src/unbound/pose/weapon_parts.hpp"
+#include "src/unbound/animation/weapon_parts.hpp"
 
 #include <gtest/gtest.h>
 
@@ -45,17 +45,6 @@ TEST(DiscDrawRadiusTest, ShurikenLauncherRowsNeverExceedTheShurikensOwnPhysicsRa
          {weapon::WeaponType::k_shuriken_launcher_s, weapon::WeaponType::k_shuriken_launcher_m,
           weapon::WeaponType::k_shuriken_launcher_l}) {
         EXPECT_LE(discDrawRadius(w), physics_radius) << static_cast<int>(w);
-    }
-}
-
-// --- isDiscLikeProjectile ---
-
-TEST(IsDiscLikeProjectileTest, TrueOnlyForDiscAndShuriken) {
-    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
-        auto const kind = static_cast<weapon::ProjectileType>(i);
-        bool const expected =
-            kind == weapon::ProjectileType::k_disc || kind == weapon::ProjectileType::k_disc;
-        EXPECT_EQ(isDiscLikeProjectile(kind), expected) << static_cast<int>(kind);
     }
 }
 

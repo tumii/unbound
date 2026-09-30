@@ -30,7 +30,7 @@
 // melee swing frame. Pure, and a function of state (plus a caller-supplied aim) alone -- no camera
 // state, no render types -- so the sim and both renderers compute the identical pose from the
 // identical inputs. How a weapon is drawn (parts, spin, carrier rests, switch blends, the melee
-// blade) lives in pose/weapon_motion.hpp.
+// blade) lives in animation/weapon_motion.hpp.
 namespace unbound {
 
 /// \brief One weapon box in world space: an orthonormal basis (`forward`/`right`/`up`, unit
@@ -355,19 +355,6 @@ namespace detail {
         return normalized(spawn_to_target);
     }
     return aim.frame;
-}
-
-/// \brief Which of `weaponMuzzles(weapon)` a shot leaves from, given the author's spawn count
-///   before the shot: `(spawned_before / p) % weaponMuzzles(weapon).size()` with
-///   `p = max(1, weapon::describe(weapon).firing.pellets)`.
-/// \detail Always below `weaponMuzzles(weapon).size()`; 0 for every single-muzzle weapon. Two
-///   consecutive shots of a two-muzzle weapon (the second's `spawned_before` = the first's plus
-///   `p`) get different indices.
-[[nodiscard]] inline std::size_t muzzleIndexForShot(weapon::WeaponType weapon,
-                                                    std::uint64_t spawned_before) {
-    std::uint64_t const pellets =
-        std::max<std::uint64_t>(1, weapon::describe(weapon).firing.pellets);
-    return static_cast<std::size_t>((spawned_before / pellets) % weaponMuzzles(weapon).size());
 }
 
 /// \brief The firing mount of the weapon in `slot` of a `suit` loadout: `k_right_shoulder` for

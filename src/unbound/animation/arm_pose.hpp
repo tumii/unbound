@@ -8,6 +8,12 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/flag_grip.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
+#include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -16,12 +22,6 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/arm_chain.hpp"
-#include "src/unbound/pose/arm_rig.hpp"
-#include "src/unbound/pose/body_frame.hpp"
-#include "src/unbound/pose/flag_grip.hpp"
-#include "src/unbound/pose/weapon_motion.hpp"
-#include "src/unbound/pose/weapon_progress.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -37,8 +37,8 @@
 
 // The utility arm (PLAN-utility-arm-rig): a phase/progress readout from PlayerState alone
 // (armMotion) and the world-space pose that phase implies (armPose), posed from the named
-// keyframes of pose/arm_rig.hpp by forward kinematics and per-segment slerp blends -- idle, the
-// throw's windup, release and follow-through, the flag reach, pull-in and carry, the held
+// keyframes of animation/arm_rig.hpp by forward kinematics and per-segment slerp blends -- idle,
+// the throw's windup, release and follow-through, the flag reach, pull-in and carry, the held
 // deployable -- or, for the arm-slot railgun and the grapple launcher, the two-segment weapon arm
 // gripping the drawn box. Pure, header-only, a function of state (plus a caller-supplied aim,
 // time and the world's flags) alone, so both renderers and a joined client draw an identical arm.
