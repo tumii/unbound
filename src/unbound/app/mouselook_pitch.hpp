@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "src/unbound/render/camera_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 

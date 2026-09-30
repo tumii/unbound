@@ -6,10 +6,15 @@
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/ui/spectate.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound::ui {
+
+static_assert(k_camera_pitch_limit_rad < k_aim_frame_max_elevation + 1e-4 &&
+                  k_camera_pitch_limit_rad > k_aim_frame_max_elevation - 1e-4,
+              "the free-camera and first-person pitch limit is the aim frame's elevation cap");
 
 namespace {
 
@@ -69,14 +74,23 @@ CameraPose FreeFly::step(CameraPose pose, FlyInput const& input, CameraTuning co
                             k_fly_base_min_mps, k_fly_base_max_mps);
 
     double const speed = m_base_mps * (input.boost ? tuning.fly_boost : 1.0);
-    auto const ramp_axis = [&](double current, int axis) {
-        double const target = static_cast<double>(axis) * speed;
-        double const max_step = std::max(speed, std::abs(current)) / k_fly_ramp_s * dt_s;
+    Vec3d const target_mps{static_cast<double>(input.forward) * speed,
+                           static_cast<double>(input.right) * speed,
+                           static_cast<double>(input.up) * speed};
+    auto const ramp_axis = [&](double current, double target, double previous_target,
+                               double* latched) {
+        if (!m_target_mps.has_value() || target != previous_target) *latched = std::abs(current);
+        double const max_step = std::max(speed, *latched) / k_fly_ramp_s * dt_s;
         return approach(current, target, max_step);
     };
-    m_velocity_mps.x = ramp_axis(m_velocity_mps.x, input.forward);
-    m_velocity_mps.y = ramp_axis(m_velocity_mps.y, input.right);
-    m_velocity_mps.z = ramp_axis(m_velocity_mps.z, input.up);
+    Vec3d const previous_target = m_target_mps.value_or(Vec3d{});
+    m_velocity_mps.x =
+        ramp_axis(m_velocity_mps.x, target_mps.x, previous_target.x, &m_latched_mps.x);
+    m_velocity_mps.y =
+        ramp_axis(m_velocity_mps.y, target_mps.y, previous_target.y, &m_latched_mps.y);
+    m_velocity_mps.z =
+        ramp_axis(m_velocity_mps.z, target_mps.z, previous_target.z, &m_latched_mps.z);
+    m_target_mps = target_mps;
 
     double const cos_yaw = std::cos(pose.yaw_rad);
     double const sin_yaw = std::sin(pose.yaw_rad);
@@ -100,7 +114,14 @@ FlyTo::Step FlyTo::step(CameraPose const& current, CameraPose const& target,
     Vec3d const offset = target.position_mm - current.position_mm;
     double const distance_mm = length(offset);
     double const accel = tuning.flyto_accel_mps2;
-    double const brake_cap_mps = std::sqrt(2.0 * accel * distance_mm / k_mm_per_m);
+    double closing_mps = 0.0;
+    if (m_last_target_mm.has_value() && dt_s > 0.0 && distance_mm > 0.0) {
+        Vec3d const line = offset * (1.0 / distance_mm);
+        closing_mps = dot(target.position_mm - *m_last_target_mm, line) / (k_mm_per_m * dt_s);
+    }
+    m_last_target_mm = target.position_mm;
+    double const brake_cap_mps =
+        std::max(0.0, closing_mps) + std::sqrt(2.0 * accel * distance_mm / k_mm_per_m);
     m_speed_mps = std::min({m_speed_mps + accel * dt_s, tuning.flyto_max_speed_mps, brake_cap_mps});
     double const move_mm = std::min(m_speed_mps * k_mm_per_m * dt_s, distance_mm);
 
@@ -123,7 +144,10 @@ FlyTo::Step FlyTo::step(CameraPose const& current, CameraPose const& target,
     return result;
 }
 
-void FlyTo::reset() { m_speed_mps = 0.0; }
+void FlyTo::reset() {
+    m_speed_mps = 0.0;
+    m_last_target_mm.reset();
+}
 
 double FlyTo::speedMps() const { return m_speed_mps; }
 
@@ -280,8 +304,6 @@ bool SpectatorCamera::flyingToAgent() const {
 
 CameraPose SpectatorCamera::pose() const { return m_pose; }
 
-double SpectatorCamera::flyBaseSpeedMps() const { return m_free_fly.baseSpeedMps(); }
-
 std::optional<std::uint64_t> nextInTeam(std::vector<PlayerState> const& agents, std::uint8_t team,
                                         bool teamless, std::optional<std::uint64_t> current,
                                         int direction) {
@@ -332,10 +354,10 @@ CameraPose topViewPose(double map_width_mm, double map_depth_mm, double max_terr
     double const height_mm =
         std::max(map_width_mm / 2.0 / tan_half_h, map_depth_mm / 2.0 / tan_half_v) *
         k_top_view_margin;
-    double const tilt = std::numbers::pi / 2.0 - k_camera_pitch_limit_rad;
+    double const tilt = (std::numbers::pi / 2) - k_camera_pitch_limit_rad;
     CameraPose pose;
     pose.position_mm = Vec3d{0.0, -height_mm * std::tan(tilt), height_mm + max_terrain_mm};
-    pose.yaw_rad = std::numbers::pi / 2.0;
+    pose.yaw_rad = std::numbers::pi / 2;
     pose.pitch_rad = -k_camera_pitch_limit_rad;
     return pose;
 }

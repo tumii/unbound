@@ -16,6 +16,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <sstream>
@@ -260,8 +261,12 @@ void drawTimeScaleLabel(std::string const& label) {
     ImGui::GetForegroundDrawList()->AddText(position, k_time_scale_label_color, label.c_str());
 }
 
+/// \brief Where the free fly (F5 and the spectator cameras) starts: 200 m south of and 300 m
+///   above the map centre, facing +y (the centre), tilted 0.6 rad down.
 constexpr unbound::CameraPose k_free_camera_start_pose{unbound::Vec3d{0.0, -200'000.0, 300'000.0},
-                                                       1.5707963267948966, -0.6};
+                                                       std::numbers::pi / 2, -0.6};
+/// \brief The longest frame time, in seconds, the free fly and the spectator camera integrate in
+///   one step (a stall does not fling the camera).
 constexpr double k_max_camera_dt_s = 0.1;
 
 /// \brief One spectator camera key press (the ten `bind_spec_*` bindings).
@@ -2178,8 +2183,8 @@ int main(int argc, char** argv) {
             // mode grabs the cursor for look while active (owned by the
             // per-frame wantsRelativeMouse reconciliation, which also drains
             // accumulated deltas so entering doesn't snap the view). Fly overrides third-person
-            // mouselook while active. The camera itself + its WASD/mouse
-            // integration live in the 3D backend (fed fly_active via FrameScene).
+            // mouselook while active. The shell integrates it with ui::FreeFly and hands the pose
+            // to the renderer as FrameScene::camera_override.
             // F5 is ALSO the map-screen auto-join key (below), but the
             // k_playing gate here means the two can never fire on the same
             // press: the map screen is pointer-driven and the fly camera would
@@ -2402,6 +2407,11 @@ int main(int argc, char** argv) {
                 // unbound notch steps the FOV instead (render/fov.hpp) and never reaches the
                 // renderer -- see onMouseWheel's own \detail. wheel_y == 0 (wheel_bit == 0) always
                 // reaches the renderer exactly as before this plan.
+                bool const camera_takes_wheel =
+                    renderer->supportsMouselook() && (spectating || fly_active);
+                if (camera_takes_wheel) {
+                    (wheel_y > 0.0f ? wheel_notches.up : wheel_notches.down) = false;
+                }
                 if (spectating && renderer->supportsMouselook()) {
                     bool const following_third =
                         spectate.following &&
