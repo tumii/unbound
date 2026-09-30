@@ -340,7 +340,7 @@ other (shared data goes to `:visuals` or `:common`). Render code stays untyped
 (`toRenderVec3i` lives there).
 
 ### world (additions 2026-09-30)
-`play_bounds.hpp` + `play_bounds.cpp` (in `:world`, PLAN-drop-map: rectangle or circle play areas, `clampToBounds`, `clampToBoundsWholeMm`, `boundsLineCrossings`); `structure_primitive.hpp` gains `k_frustum`/`k_sphere`. Maps: `maps/drop_source/` + `maps/tools/gen_drop.py` (genrule) bake `drop.fpsmap`.
+`play_bounds.hpp` + `play_bounds.cpp` (in `:world`, PLAN-drop-map: rectangle or circle play areas, `clampToBounds`, `clampToBoundsWholeMm`, `boundsLineCrossings`); `structure_primitive.hpp` gains `k_frustum`/`k_sphere`. Maps: `maps/drop_source/` with `gen_drop.py` (genrule) bake `drop.fpsmap`.
 
 ### ui
 `spectator_rows.hpp` (`:spectator_rows`, R4: `buildSpectatorRows`, `weaponBadge`). `spectator_camera.hpp` (`:spectator_camera`, pure, SDL-free, R3 PLAN-spectator-cameras: `FreeFly`, `FlyTo`, `SpectatorCamera` mode machine, `nextInTeam`, `pickAgentAlongRay`, `topViewPose`; pitch limits from `render/camera_pose.hpp`). Pure, tested leaves that shape what the shell shows, split out of `app`
