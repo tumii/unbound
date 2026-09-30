@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D20, O5
+Next: D21, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -37,6 +37,8 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D17. body-motion (orchestrator): criterion 12 applies with body motion on; `body_motion = off` reproduces today's upright body by design (criterion 7), whose right-hand misses (light side-arm thumper from +53, up to 35.4 mm; heavy chaingun M +80..+83, 0.4 mm) go to ISSUES.
 - D18. body-motion fix round 1 (orchestrator, art critic's blocker and should-fix): the torso pitch pivoted about the shoulder line and opened the waist (see-through on the heavy) and read as a stoop at 30 degrees looking down; the chest now bends at the waist (chest/abdomen joint) and the downward bend is 15 degrees at straight down (developer's "lean toward the look both ways" kept; the critic reads 15 degrees as aiming). The up share 12 is re-verified under the new pivot.
 - D19. body-motion (orchestrator, on the coder's stop in round 1): pivoting the chest on its back-bottom edge closes the waist but lowers the shoulders, and the light side-arm thumper then misses its grip at steep upward looks (10.9 mm at up share 12; no up share 11-30 passes, best 0.31 mm at 25). Taken: the coder's option 2, the upper body lifted back by the pivot's drop so the shoulders keep today's height and the waist overlaps; criterion 12 not narrowed, the body geometry in `//unbound/modelling` not touched.
+- D20. body-motion: the heavy ball launcher's steadying range shrank to start at -49 with the 15-degree down lean; accepted (the ball launcher never blocks, D9).
+- D21. death-debris and stride-and-surface-lean run in parallel: disjoint file sets (renderers and entity_effects vs `src/unbound/animation/` only), each told of the other.
 
 ## Open points (O)
 
@@ -195,6 +197,21 @@ Not merged. coder_high measured before coding and stopped at fallback 3: the pla
 - plan file: status set to in-progress (stopped)
 - worktree and branch: removed automatically (no commit); a fresh coder restarted from ISSUES after D15
 - journals: `.handover/body-motion.md` stays in the kept worktree; its numbers are in the ISSUES entry
+### PLAN-body-motion
+
+The body moves: head and waist follow the look (15 down, 12 up), ski crouch, air lean and roll, per-agent smoothing, a live `body_motion` setting; the right hand holds the grip at every pitch (steep-aim degradation lifted). First attempt stopped before code; restarted on the developer's D15 (after its worktree vanished); D16-D20 by the orchestrator; one fix round (waist gap and stoop, contract fixes); reviewer_high and art critic mergeable.
+
+MERGED `37a7a34`, 292 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "The body moves"
+- ISSUES: touched: new "Body-motion leftovers"; closed "Body-motion stopped" and Steep-aim-standoff leftovers (a)
+- PLAYTEST: touched: §GC steps 959-964
+- KEYS: unchanged: no binding (a graphics setting)
+- MAP: touched: animation (`:body_motion` contents, `:body_motion_drive`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: none left (the first attempt's were lost with its worktree)
 
 ## Points of attention
 
