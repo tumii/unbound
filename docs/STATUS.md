@@ -697,6 +697,17 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
 - Cameras `front/side/back/top` are the third-person camera at a fixed yaw;
   `top` is the steepest pitch third person allows (~69°), not straight down.
 
+**Live spooling** (R6 PLAN-live-spooling merged 2026-09-30 `d34e9a1`; High pair): a joined client or
+listen host that is watching (F8) keeps the match so far in memory (`RecordingSession` live
+buffer, player setting `spectator_rewind_buffer`, default on; the dedicated server keeps none)
+and can pause, rewind, slow down or reverse it with the replay keys and the R4 timeline/transport/
+dial, then catch up (faster than 100 % reaching the head, End, or ⏭) back to live. The pure
+`nextSpoolState` table decides live vs spooled; `SpoolPublisher` (shared with R2's replay thread)
+publishes the spooled view while the live view keeps filling. The head is the live recorder's
+continuous time (`liveHead()`). Label "LIVE" or "LIVE -m:ss  NNN %" (+ PAUSED). Joining a team or
+spawning returns to live; a new map or a reconnect clears the buffer (a same-map `/restart` does
+not). Memory after 20 min with 8 players not yet measured (PLAYTEST 874).
+
 **Replay browser** (R5 PLAN-replay-browser merged 2026-09-30 `86703ba`; run log D9): the configure panel
 (`./play --configure`) has a "replays" tab: every `replays/*.ubreplay` newest first with map,
 role, fidelity, date, duration ("(cut)" when truncated) and size, broken files as red rows; a

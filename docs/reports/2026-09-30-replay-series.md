@@ -90,4 +90,18 @@ MERGED `86703ba`, `tools/run_tests.sh` 271/271 + smoke 1/1, `unused_deps.py --ch
 - Worktree and branch: removed.
 - Journals: none.
 
+### PLAN-live-spooling (R6)
+A watching client or listen host can pause, rewind, slow, reverse and seek the live match from an in-memory buffer and catch back up to live, with the R4 controls and a LIVE label. reviewer_high mergeable as is; one small round restored the replay's first-iteration sounds and bounded the return-to-live step. Nothing photographed.
+
+MERGED `d34e9a1`, `tools/run_tests.sh` 272/272 + smoke 1/1, `unused_deps.py --check` clean (514 targets), dependency graph at main's 11 render edges.
+
+- STATUS: touched: new "Live spooling" paragraph.
+- ISSUES: touched: new "Live-spooling leftovers" (incl. the R7 note on the spooled view's `local`).
+- PLAYTEST: touched: §FH, steps 869-875.
+- KEYS: touched: replay keys also while watching live; Home/End meaning live.
+- MAP: touched: app `playback_command`, `session_feed` spool types; replay `recording_session` live buffer.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: `.handover/PLAN-live-spooling.md` (head decision) folded into STATUS and the leftovers; not merged to main.
+
 ## Points of attention
