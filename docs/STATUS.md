@@ -2451,6 +2451,13 @@ camera starts on the recorded viewer in first person with its recorded look (fre
 has none). View state (roster, stats, markers, session, chat, event log) is rebuilt every publish
 from the file (last 30 s of one-shots). Chat, loadout screen, K, M, 1-9, F1-F10 are inert in replay.
 Label "REPLAY m:ss / m:ss  NNN %" (+ PAUSED) at the time-label position.
+Spectator cameras (R3 PLAN-spectator-cameras merged 2026-09-30 `38b7f01`; run log D3-D4): spectators and
+replays run through the pure `ui::SpectatorCamera` (follow in first/third/freelook, free fly,
+whole-map top view, team stepping, click pick, glide `FlyTo` at ≤ 60 m/s and 120°/s, a dead or
+departed target awaited from the top view and glided back into on respawn); the 3D renderer draws
+through `FrameScene::camera_override` and reads no SDL input for the camera any more; F5 as a
+player uses the same `FreeFly`. Five live `spectator_*` graphics settings tune it. The cursor is
+free for spectators; RMB looks.
 
 **Netcode** (`src/unbound/net`, `server`, `client`, `app/session`)
 - **Client-authored actions** (PLAN-client-actions, merged 2026-09-26 `845d09c`; design in git

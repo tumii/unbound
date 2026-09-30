@@ -122,10 +122,15 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Confirm spawn at the remembered point | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release) | LMB | map/spawn screen; a plain click faces the map centre |
 | Cycle window mode (borderless, fullscreen, windowed) | F11 / Alt+Enter (either Alt) | anywhere, menus and play, 2D and 3D; not rebindable; saved as graphics `window_mode` (PLAN-night3-fullscreen); ignored while chat is open |
-| Fly camera (debug) | F5 | in-game only (`app_mode == k_playing`) |
+| Fly camera (debug): WASD, Space/E up, C/Q down, LShift ×4, wheel sets base speed 5–60 m/s, mouse look (configured sensitivity) | F5 | in-game only (`app_mode == k_playing`); ignored while spectating |
 | Force widget / debug overlay | F3 | in-game only (`app_mode == k_playing`); starts hidden since `00aca87`; since tutorial pass 2 it also toggles the 2D backend's force arrows |
-| Spectator: follow ↔ free-fly | F6 | spectating, in-game only |
-| Spectator: next follow target | F7 | spectating, in-game only |
+| Spectator: follow ↔ free-fly (`bind_spec_free_fly`) | F6 | spectating or replay |
+| Spectator: next follow target (`bind_spec_next`) | F7 | spectating or replay |
+| Spectator: next / previous player of team 1 (`bind_spec_team1_next`, `bind_spec_team1_prev`); Shift glides there | Keypad 1 / Keypad 4 | spectating or replay (PLAN-spectator-cameras) |
+| Spectator: next / previous player of team 2 (`bind_spec_team2_next`, `bind_spec_team2_prev`); Shift glides there | Keypad 2 / Keypad 5 | spectating or replay |
+| Spectator: whole-map top view (`bind_spec_top`); Shift glides up | Keypad 0 | spectating or replay; left click on a player glides into their eyes |
+| Spectator: follow in first person / third person / freelook (`bind_spec_first`, `bind_spec_third`, `bind_spec_freelook`) | Keypad . / Keypad 3 / Keypad 6 | spectating or replay |
+| Spectator: look around (free fly, freelook orbit) | hold RMB | spectating or replay; the cursor is visible otherwise; LMB picks in top view or free fly; wheel: fly speed (free fly) or dolly (third/freelook) |
 
 **F5 has two meanings, on disjoint gates**: on the map/spawn screen and while
 watching it is auto-join (team modes only; the server answers with
