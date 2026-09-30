@@ -95,6 +95,7 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:chat",
         "//src/unbound/world:match_event",
+        "//unbound/common:playback_speed",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

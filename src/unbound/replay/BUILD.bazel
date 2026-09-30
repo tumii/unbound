@@ -225,6 +225,7 @@ cc_test(
     deps = [
         ":playback",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:playback_speed",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

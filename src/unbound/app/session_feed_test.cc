@@ -25,6 +25,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/match_event.hpp"
+#include "unbound/common/playback_speed.hpp"
 
 // session_feed.hpp: applyViewMessage, the view-only messages of a recorded stream landing in the
 // builder and the stream state (PLAN-replay-playback).
@@ -402,6 +403,48 @@ TEST(NextSpoolStateTest, AJumpToSpooledMovesTheClockAndTheHeadOrLaterIsLive) {
     EXPECT_QUANTITY_EQ(at(10 * k_s), s.clock->position());
     EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head)).clock.has_value());
     EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head + k_s)).clock.has_value());
+}
+
+std::optional<PlaybackCommand> setSpeed(int percent) {
+    PlaybackCommand c{/*request_id=*/1, PlaybackCommandKind::k_set_speed};
+    c.percent = percent;
+    return c;
+}
+
+TEST(NextSpoolStateTest, SetSpeedFromLiveAtFullSpeedOrFasterIsIgnored) {
+    for (int const p : {100, 101, 250, replay::k_speed_max_percent, 10'000}) {
+        EXPECT_FALSE(step({}, setSpeed(p)).clock.has_value()) << p;
+    }
+}
+
+TEST(NextSpoolStateTest, SetSpeedFromLiveBelowFullSpeedSpoolsPlayingAtTheHead) {
+    for (int const p : {50, 1, 0, -1, -200, -10'000}) {
+        SpoolState const s = step({}, setSpeed(p));
+        ASSERT_TRUE(s.clock.has_value()) << p;
+        EXPECT_QUANTITY_EQ(at(k_head), s.clock->position());
+        EXPECT_QUANTITY_EQ(at(k_start), s.clock->start());
+        EXPECT_QUANTITY_EQ(at(k_head), s.clock->end());
+        EXPECT_FALSE(s.clock->paused()) << p;
+        EXPECT_EQ(s.clock->percent(), snappedPlaybackPercent(p)) << p;
+    }
+}
+
+TEST(NextSpoolStateTest, ANegativeSetSpeedFromLivePlaysBackwardsFromTheHead) {
+    SpoolState const s = step({}, setSpeed(-100));
+    ASSERT_TRUE(s.clock.has_value());
+    SpoolState const later = step(s, std::nullopt, k_head, k_s);
+    ASSERT_TRUE(later.clock.has_value());
+    EXPECT_LT(later.clock->position(), at(k_head));
+}
+
+TEST(NextSpoolStateTest, SetSpeedWhileSpooledSetsTheClockAndStaysSpooledAtAnySpeed) {
+    for (int const p : {-300, 50, 100, 300}) {
+        SpoolState s = spooledAt(30 * k_s);
+        s = step(s, setSpeed(p));
+        ASSERT_TRUE(s.clock.has_value()) << p;
+        EXPECT_EQ(s.clock->percent(), snappedPlaybackPercent(p)) << p;
+        EXPECT_QUANTITY_EQ(at(30 * k_s), s.clock->position());
+    }
 }
 
 // --- the kill-cam state of nextSpoolState (PLAN-kill-cam) ----------------------------------------
