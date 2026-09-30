@@ -442,18 +442,18 @@ inline constexpr std::array
                             .head_radius = 130 * mm,
                             .neck_radius = 55 * mm,
                             .shoulder_up = 1470 * mm,
-                            .shoulder_half_width = 210 * mm,
+                            .shoulder_half_width = 200 * mm,
                             .shoulder_joint_radius = 60 * mm,
-                            .upper_arm_length = 300 * mm,
-                            .forearm_length = 270 * mm,
+                            .upper_arm_length = 330 * mm,
+                            .forearm_length = 265 * mm,
                             .arm_radius = 50 * mm,
-                            .chest_half = {.right = 190 * mm, .forward = 120 * mm, .up = 170 * mm},
-                            .abdomen_half = {.right = 150 * mm,
+                            .chest_half = {.right = 180 * mm, .forward = 120 * mm, .up = 170 * mm},
+                            .abdomen_half = {.right = 145 * mm,
                                              .forward = 100 * mm,
                                              .up = 110 * mm},
-                            .hip_half_width = 110 * mm,
+                            .hip_half_width = 100 * mm,
                             .hip_joint_radius = 70 * mm,
-                            .knee_up = 490 * mm,
+                            .knee_up = 510 * mm,
                             .ankle_up = 90 * mm,
                             .leg_radius = 65 * mm,
                             .foot_half = {.right = 55 * mm, .forward = 120 * mm, .up = 45 * mm},
@@ -471,7 +471,7 @@ inline constexpr std::array
                         {},
                         {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
                     }},
-                    .carrier_segment_lengths = {{110 * mm, 0 * mm, 0 * mm}},
+                    .carrier_segment_lengths = {{100 * mm, 0 * mm, 0 * mm}},
                     .idle_tilt_back = 20 * deg,
                 },
                 SuitGeometryInputs{
@@ -482,20 +482,20 @@ inline constexpr std::array
                             .head_radius = 145 * mm,
                             .neck_radius = 70 * mm,
                             .shoulder_up = 1620 * mm,
-                            .shoulder_half_width = 330 * mm,
-                            .shoulder_joint_radius = 95 * mm,
-                            .upper_arm_length = 330 * mm,
-                            .forearm_length = 300 * mm,
-                            .arm_radius = 75 * mm,
-                            .chest_half = {.right = 300 * mm, .forward = 180 * mm, .up = 200 * mm},
-                            .abdomen_half = {.right = 240 * mm,
-                                             .forward = 150 * mm,
-                                             .up = 130 * mm},
-                            .hip_half_width = 170 * mm,
-                            .hip_joint_radius = 100 * mm,
-                            .knee_up = 520 * mm,
+                            .shoulder_half_width = 250 * mm,
+                            .shoulder_joint_radius = 80 * mm,
+                            .upper_arm_length = 365 * mm,
+                            .forearm_length = 295 * mm,
+                            .arm_radius = 65 * mm,
+                            .chest_half = {.right = 225 * mm, .forward = 150 * mm, .up = 185 * mm},
+                            .abdomen_half = {.right = 180 * mm,
+                                             .forward = 125 * mm,
+                                             .up = 120 * mm},
+                            .hip_half_width = 125 * mm,
+                            .hip_joint_radius = 90 * mm,
+                            .knee_up = 570 * mm,
                             .ankle_up = 110 * mm,
-                            .leg_radius = 95 * mm,
+                            .leg_radius = 85 * mm,
                             .foot_half = {.right = 80 * mm, .forward = 150 * mm, .up = 55 * mm},
                             .foot_forward = 60 * mm,
                             .backpack_half = {.right = 215 * mm,
@@ -506,12 +506,12 @@ inline constexpr std::array
                     .flames = {.back = 4, .shoulder = 1, .boot = 1},
                     .firing = {{
                         {.right = 170 * mm, .forward = 600 * mm, .up = -170 * mm},
-                        {.right = -270 * mm, .forward = 340 * mm, .up = 255 * mm},
+                        {.right = -270 * mm, .forward = 370 * mm, .up = 270 * mm},
                         {.right = 300 * mm, .forward = 450 * mm, .up = 110 * mm},
                         {},
                         {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
                     }},
-                    .carrier_segment_lengths = {{140 * mm, 200 * mm, 0 * mm}},
+                    .carrier_segment_lengths = {{110 * mm, 180 * mm, 0 * mm}},
                     .idle_tilt_back = 20 * deg,
                 },
                 SuitGeometryInputs{
@@ -522,20 +522,20 @@ inline constexpr std::array
                             .head_radius = 150 * mm,
                             .neck_radius = 90 * mm,
                             .shoulder_up = 1780 * mm,
-                            .shoulder_half_width = 460 * mm,
-                            .shoulder_joint_radius = 140 * mm,
-                            .upper_arm_length = 360 * mm,
-                            .forearm_length = 330 * mm,
-                            .arm_radius = 105 * mm,
-                            .chest_half = {.right = 420 * mm, .forward = 250 * mm, .up = 230 * mm},
-                            .abdomen_half = {.right = 340 * mm,
-                                             .forward = 210 * mm,
-                                             .up = 150 * mm},
-                            .hip_half_width = 240 * mm,
-                            .hip_joint_radius = 140 * mm,
-                            .knee_up = 550 * mm,
+                            .shoulder_half_width = 310 * mm,
+                            .shoulder_joint_radius = 105 * mm,
+                            .upper_arm_length = 400 * mm,
+                            .forearm_length = 325 * mm,
+                            .arm_radius = 85 * mm,
+                            .chest_half = {.right = 280 * mm, .forward = 190 * mm, .up = 200 * mm},
+                            .abdomen_half = {.right = 225 * mm,
+                                             .forward = 160 * mm,
+                                             .up = 135 * mm},
+                            .hip_half_width = 155 * mm,
+                            .hip_joint_radius = 115 * mm,
+                            .knee_up = 625 * mm,
                             .ankle_up = 130 * mm,
-                            .leg_radius = 130 * mm,
+                            .leg_radius = 110 * mm,
                             .foot_half = {.right = 110 * mm, .forward = 180 * mm, .up = 65 * mm},
                             .foot_forward = 70 * mm,
                             .backpack_half = {.right = 300 * mm,
@@ -546,12 +546,12 @@ inline constexpr std::array
                     .flames = {.back = 4, .shoulder = 2, .boot = 4},
                     .firing = {{
                         {.right = 200 * mm, .forward = 650 * mm, .up = -200 * mm},
-                        {.right = -344 * mm, .forward = 270 * mm, .up = 215 * mm},
+                        {.right = -344 * mm, .forward = 330 * mm, .up = 245 * mm},
                         {.right = 350 * mm, .forward = 500 * mm, .up = 120 * mm},
                         {},
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
                     }},
-                    .carrier_segment_lengths = {{180 * mm, 240 * mm, 0 * mm}},
+                    .carrier_segment_lengths = {{130 * mm, 210 * mm, 0 * mm}},
                     .idle_tilt_back = 40 * deg,
                 },
             });
@@ -615,9 +615,21 @@ inline constexpr std::array
 ///     k_utility_arm_segment_lengths[0]` and `segment_radius == k_utility_arm_segment_radius`.
 ///     Every input row's `carrier_segment_lengths[2]` is 0 (the large arm's length is not an
 ///     input).
+///   - Proportions (PLAN-human-proportions), with `H = describe(type).height`, `L =
+///     bodyLandmarks(body_proportions)`: `H / 2 <= L.hip_up` and `100 * L.hip_up <= 54 * H`; the
+///     thigh `L.hip_up - knee_up` and the shin `knee_up - ankle_up` differ by at most a tenth of
+///     the longer; `forearm_length < upper_arm_length`; `30 * H <= 100 * (upper_arm_length +
+///     forearm_length) <= 36 * H`; `100 * 2 * (shoulder_half_width + shoulder_joint_radius) <= 40
+///     * H`; `hip_half_width < shoulder_half_width`; `abdomen_half.right < chest_half.right <
+///     shoulder_half_width`; `leg_radius <= hip_half_width`.
 ///
 ///   Across rows, light to medium to heavy: for the hand, the right shoulder and the sidearm every
-///   component's magnitude is non-decreasing.
+///   component's magnitude is non-decreasing; `shoulder_half_width`, `hip_half_width`,
+///   `chest_half.right`, `upper_arm_length` and `forearm_length` are strictly increasing;
+///   `chest_half.forward`, `arm_radius` and `leg_radius` are non-decreasing.
+///
+///   The body may be narrower than the capsule: no relation ties a body width to
+///   `describe(type).radius` from below.
 ///
 ///   Sources: the eye height is the capsule height minus 150 mm; the hand and right-shoulder
 ///   firing positions are the developer-approved table (2026-09-27); the left-shoulder (large)
@@ -830,14 +842,52 @@ namespace detail {
     return true;
 }
 
+/// \brief Whether `row.body_proportions` keeps every per-row clause of the "Proportions"
+///   paragraph documented on `k_suit_geometries`.
+[[nodiscard]] constexpr bool proportionsHold(SuitGeometry const& row) {
+    MilliMeterI32 const height = suit::describe(row.type).height;
+    BodyProportions const& p = row.body_proportions;
+    MilliMeterI32 const hip_up = bodyLandmarks(p).hip_up;
+    if (!(height <= 2 * hip_up && 100 * hip_up <= 54 * height)) return false;
+    MilliMeterI32 const thigh = hip_up - p.knee_up;
+    MilliMeterI32 const shin = p.knee_up - p.ankle_up;
+    if (!(10 * magnitudeMm(thigh - shin) <= std::max(thigh, shin))) return false;
+    if (!(p.forearm_length < p.upper_arm_length)) return false;
+    MilliMeterI32 const arm = p.upper_arm_length + p.forearm_length;
+    if (!(30 * height <= 100 * arm && 100 * arm <= 36 * height)) return false;
+    if (!(100 * 2 * (p.shoulder_half_width + p.shoulder_joint_radius) <= 40 * height)) {
+        return false;
+    }
+    if (!(p.hip_half_width < p.shoulder_half_width && p.abdomen_half.right < p.chest_half.right &&
+          p.chest_half.right < p.shoulder_half_width)) {
+        return false;
+    }
+    return p.leg_radius <= p.hip_half_width;
+}
+
+/// \brief Whether the proportions keep the across-row clause documented on `k_suit_geometries`
+///   from `smaller` to `larger`: `shoulder_half_width`, `hip_half_width`, `chest_half.right`,
+///   `upper_arm_length` and `forearm_length` strictly increasing; `chest_half.forward`,
+///   `arm_radius` and `leg_radius` non-decreasing.
+[[nodiscard]] constexpr bool proportionsGrowWithSuit(SuitGeometry const& smaller,
+                                                     SuitGeometry const& larger) {
+    BodyProportions const& a = smaller.body_proportions;
+    BodyProportions const& b = larger.body_proportions;
+    return a.shoulder_half_width < b.shoulder_half_width && a.hip_half_width < b.hip_half_width &&
+           a.chest_half.right < b.chest_half.right && a.upper_arm_length < b.upper_arm_length &&
+           a.forearm_length < b.forearm_length && a.chest_half.forward <= b.chest_half.forward &&
+           a.arm_radius <= b.arm_radius && a.leg_radius <= b.leg_radius;
+}
+
 /// \brief Whether `row.body` keeps every body clause documented on `k_suit_geometries`, the
-///   skeleton clauses (`skeletonHolds`) included.
+///   skeleton clauses (`skeletonHolds`) and the proportion clauses (`proportionsHold`) included.
 [[nodiscard]] constexpr bool bodyHolds(SuitGeometry const& row) {
     suit::SuitDescription const& suit_row = suit::describe(row.type);
     BodyProportions const& p = row.body_proportions;
     std::array<BodyPart, k_body_part_max> const& body = row.body;
     if (body != buildBody(p, row.eye_height)) return false;
     if (!skeletonHolds(row)) return false;
+    if (!proportionsHold(row)) return false;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body[i];
         if (part.kind != documentedBodyPartKind(i) || part.side != documentedBodySide(i)) {
@@ -1116,7 +1166,9 @@ static_assert(
         for (std::size_t i = 0; i < k_suit_geometries.size(); ++i) {
             if (!detail::suitGeometryRowHolds(k_suit_geometries[i], i)) return false;
             if (i > 0 &&
-                !detail::firingGrowsWithSuit(k_suit_geometries[i - 1], k_suit_geometries[i])) {
+                !(detail::firingGrowsWithSuit(k_suit_geometries[i - 1], k_suit_geometries[i]) &&
+                  detail::proportionsGrowWithSuit(k_suit_geometries[i - 1],
+                                                  k_suit_geometries[i]))) {
                 return false;
             }
         }
