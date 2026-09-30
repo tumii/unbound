@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -10,7 +11,11 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <iomanip>
+#include <iterator>
 #include <map>
+#include <memory>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -24,12 +29,18 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
+#include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/socket.hpp"
 #include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/units.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -2468,19 +2479,289 @@ std::string queryOverviewTerrain(std::string const& address, int default_port) {
 
 std::optional<StartAction> parseStartAction(std::string const& body) {
     std::string const text = trimmed(body);
-    if (text == "local") return StartAction{StartAction::Mode::k_local, {}};
-    if (text == "host") return StartAction{StartAction::Mode::k_host, {}};
-    if (text == "serve") return StartAction{StartAction::Mode::k_serve, {}};
-    if (text == "tutorial") return StartAction{StartAction::Mode::k_tutorial, {}};
+    if (text == "local") return StartAction{StartAction::Mode::k_local, {}, {}};
+    if (text == "host") return StartAction{StartAction::Mode::k_host, {}, {}};
+    if (text == "serve") return StartAction{StartAction::Mode::k_serve, {}, {}};
+    if (text == "tutorial") return StartAction{StartAction::Mode::k_tutorial, {}, {}};
     if (text.rfind("connect ", 0) == 0) {
         std::string const address = trimmed(text.substr(std::strlen("connect ")));
         if (address.empty()) return std::nullopt;
-        return StartAction{StartAction::Mode::k_connect, address};
+        return StartAction{StartAction::Mode::k_connect, address, {}};
+    }
+    if (text == "replay") return StartAction{StartAction::Mode::k_replay, {}, {}};
+    if (text.rfind("replay ", 0) == 0) {
+        return StartAction{
+            StartAction::Mode::k_replay, {}, trimmed(text.substr(std::strlen("replay ")))};
     }
     return std::nullopt;
 }
 
+/// \brief What identifies one version of a replay file on disk: its size and modification time.
+struct ReplayFileStamp {
+    std::uintmax_t bytes = 0;
+    std::filesystem::file_time_type modified{};
+    bool operator==(ReplayFileStamp const&) const = default;
+};
+
+/// \brief One cached `scanReplay` result: the stamp it was taken at, and the scan or the reason
+///   the file could not be scanned.
+struct CachedReplayScan {
+    ReplayFileStamp stamp;
+    std::optional<replay::ReplayScan> scan;
+    std::string error;
+};
+
+/// \brief The one replay kept open for previews: its name, stamp, reader and map.
+struct OpenReplay {
+    std::string file;
+    ReplayFileStamp stamp;
+    std::unique_ptr<replay::ReplayReader> reader;
+    std::unique_ptr<GameMap> map;
+};
+
+/// \brief The panel's replay state across requests: the directories, the scan cache and the
+///   open preview.
+struct ReplayPanel {
+    std::string replays_dir;
+    std::string maps_dir;
+    std::map<std::string, CachedReplayScan> scans;
+    std::optional<OpenReplay> open;
+};
+
+/// \brief `{"ok":false,"error":"bad replay name"}`.
+std::string badReplayNameJson() { return overviewFailureJson("bad replay name"); }
+
+/// \brief The directory the replay routes read: the panel's own, or
+///   platform::resolveRuntimePath("replays") (re-resolved per request) when it is empty.
+std::filesystem::path replaysDirectory(ReplayPanel const& panel) {
+    if (!panel.replays_dir.empty()) return panel.replays_dir;
+    return platform::resolveRuntimePath("replays");
+}
+
+/// \brief The size and modification time of `path`; nullopt when either cannot be read.
+std::optional<ReplayFileStamp> stampOf(std::filesystem::path const& path) {
+    std::error_code ec;
+    std::uintmax_t const bytes = std::filesystem::file_size(path, ec);
+    if (ec) return std::nullopt;
+    std::filesystem::file_time_type const modified = std::filesystem::last_write_time(path, ec);
+    if (ec) return std::nullopt;
+    return ReplayFileStamp{bytes, modified};
+}
+
+/// \brief The path of replay `name` in the panel's directory when `name` passes
+///   isReplayFileName and names a regular file there; nullopt otherwise.
+std::optional<std::filesystem::path> replayFilePath(ReplayPanel const& panel,
+                                                    std::string const& name) {
+    if (!isReplayFileName(name)) return std::nullopt;
+    std::filesystem::path const path = replaysDirectory(panel) / name;
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
+    return path;
+}
+
+/// \brief The whole file at `path`.
+/// \throws std::runtime_error when it cannot be opened or read.
+std::vector<std::byte> readFileBytes(std::filesystem::path const& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) throw std::runtime_error("cannot open " + path.filename().string());
+    std::vector<char> const chars{std::istreambuf_iterator<char>(file),
+                                  std::istreambuf_iterator<char>()};
+    if (file.bad()) throw std::runtime_error("cannot read " + path.filename().string());
+    std::vector<std::byte> bytes(chars.size());
+    if (!chars.empty()) std::memcpy(bytes.data(), chars.data(), chars.size());
+    return bytes;
+}
+
+/// \brief The scan of replay `name` at `path`, from the cache when its stamp is unchanged, else
+///   read and scanned now (a failure is cached as its error text, "replay: ..." as scanReplay
+///   words it, or the read error).
+CachedReplayScan const& cachedScan(ReplayPanel* panel, std::string const& name,
+                                   std::filesystem::path const& path) {
+    std::optional<ReplayFileStamp> const stamp = stampOf(path);
+    auto const found = panel->scans.find(name);
+    if (stamp.has_value() && found != panel->scans.end() && found->second.stamp == *stamp) {
+        return found->second;
+    }
+    CachedReplayScan entry;
+    entry.stamp = stamp.value_or(ReplayFileStamp{});
+    if (!stamp.has_value()) {
+        entry.error = "cannot read " + name;
+    } else {
+        try {
+            std::vector<std::byte> const bytes = readFileBytes(path);
+            entry.scan = replay::scanReplay(bytes);
+        } catch (std::exception const& e) {
+            entry.error = e.what();
+        }
+    }
+    CachedReplayScan& slot = panel->scans[name];
+    slot = std::move(entry);
+    return slot;
+}
+
+/// \brief The map file of `stem`, or nullopt when the stem is empty, holds '/', '\\' or "..",
+///   or names no regular file.
+std::optional<std::string> replayMapPath(ReplayPanel const& panel, std::string const& stem) {
+    if (stem.empty() || stem.find('/') != std::string::npos ||
+        stem.find('\\') != std::string::npos || stem.find("..") != std::string::npos) {
+        return std::nullopt;
+    }
+    std::string const path = panel.maps_dir.empty()
+                                 ? platform::resolveRuntimePath("maps/" + stem + ".fpsmap")
+                                 : panel.maps_dir + "/" + stem + ".fpsmap";
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) return std::nullopt;
+    return path;
+}
+
+/// \brief `{"ok":false,"error":"map '<stem>' not found"}`.
+std::string mapNotFoundJson(std::string const& stem) {
+    return overviewFailureJson("map '" + stem + "' not found");
+}
+
+/// \brief GET /replays: every replay file of the panel's directory, scanned through the cache
+///   (entries of files no longer present are dropped from it), in the header comment's order.
+std::string replaysJson(ReplayPanel* panel) {
+    std::filesystem::path const dir = replaysDirectory(*panel);
+    std::vector<std::string> names;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code type_ec;
+        if (!it->is_regular_file(type_ec)) continue;
+        std::string const name = it->path().filename().string();
+        if (isReplayFileName(name)) names.push_back(name);
+    }
+    std::erase_if(panel->scans, [&](auto const& entry) {
+        return std::find(names.begin(), names.end(), entry.first) == names.end();
+    });
+    struct Entry {
+        std::string name;
+        CachedReplayScan const* cached = nullptr;
+    };
+    std::vector<Entry> entries;
+    entries.reserve(names.size());
+    for (std::string const& name : names) {
+        entries.push_back(Entry{name, &cachedScan(panel, name, dir / name)});
+    }
+    std::sort(entries.begin(), entries.end(), [](Entry const& a, Entry const& b) {
+        bool const a_ok = a.cached->scan.has_value();
+        bool const b_ok = b.cached->scan.has_value();
+        if (a_ok != b_ok) return a_ok;
+        if (a_ok) {
+            std::int64_t const a_start = a.cached->scan->header.started_unix_s;
+            std::int64_t const b_start = b.cached->scan->header.started_unix_s;
+            if (a_start != b_start) return a_start > b_start;
+        }
+        return a.name < b.name;
+    });
+    std::ostringstream out;
+    out << "{\"ok\":true,\"dir\":" << jsonString(dir.string()) << ",\"replays\":[";
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        if (i != 0) out << ",";
+        Entry const& entry = entries[i];
+        out << "{\"file\":" << jsonString(entry.name);
+        if (!entry.cached->scan.has_value()) {
+            out << ",\"ok\":false,\"error\":" << jsonString(entry.cached->error) << "}";
+            continue;
+        }
+        replay::ReplayScan const& scan = *entry.cached->scan;
+        double const duration_s =
+            static_cast<double>(toNanos(scan.last_time - scan.first_time)) / 1e9;
+        out << ",\"ok\":true,\"map\":" << jsonString(scan.header.map_stem)
+            << ",\"role\":" << jsonString(std::string(replay::roleName(scan.header.role)))
+            << ",\"fidelity\":"
+            << jsonString(std::string(replay::fidelityName(scan.header.fidelity)))
+            << ",\"started_unix_s\":" << scan.header.started_unix_s
+            << ",\"duration_s\":" << std::fixed << std::setprecision(3) << duration_s
+            << std::defaultfloat << ",\"bytes\":" << entry.cached->stamp.bytes
+            << ",\"truncated\":" << (scan.truncated ? "true" : "false") << "}";
+    }
+    out << "]}";
+    return out.str();
+}
+
+/// \brief POST /replay_terrain: the shading of the map named by replay `body`'s header.
+std::string replayTerrainJson(ReplayPanel* panel, std::string const& body) {
+    std::string const name = trimmed(body);
+    std::optional<std::filesystem::path> const path = replayFilePath(*panel, name);
+    if (!path.has_value()) return badReplayNameJson();
+    CachedReplayScan const& cached = cachedScan(panel, name, *path);
+    if (!cached.scan.has_value()) return overviewFailureJson(cached.error);
+    std::string const& stem = cached.scan->header.map_stem;
+    std::optional<std::string> const map_path = replayMapPath(*panel, stem);
+    if (!map_path.has_value()) return mapNotFoundJson(stem);
+    try {
+        GameMap const map = loadMap(*map_path);
+        return overviewTerrainJson(
+            buildOverviewTerrain(map, k_overview_terrain_cells, k_overview_terrain_cells));
+    } catch (std::exception const& e) {
+        return overviewFailureJson(e.what());
+    }
+}
+
+/// \brief The open preview for replay `name` at `path`: the kept one when its name and stamp
+///   match, else the file decoded, indexed and its map loaded now (replacing the kept one).
+/// \throws std::runtime_error with the reason when the file or its map cannot be opened;
+///   nothing stays open then.
+OpenReplay& openReplay(ReplayPanel* panel, std::string const& name,
+                       std::filesystem::path const& path) {
+    std::optional<ReplayFileStamp> const stamp = stampOf(path);
+    if (panel->open.has_value() && stamp.has_value() && panel->open->file == name &&
+        panel->open->stamp == *stamp) {
+        return *panel->open;
+    }
+    panel->open.reset();
+    if (!stamp.has_value()) throw std::runtime_error("cannot read " + name);
+    auto reader = std::make_unique<replay::ReplayReader>(replay::decodeReplay(readFileBytes(path)));
+    std::string const stem = reader->header().map_stem;
+    std::optional<std::string> const map_path = replayMapPath(*panel, stem);
+    if (!map_path.has_value()) throw std::runtime_error("map '" + stem + "' not found");
+    auto map = std::make_unique<GameMap>(loadMap(*map_path));
+    panel->open = OpenReplay{name, *stamp, std::move(reader), std::move(map)};
+    return *panel->open;
+}
+
+/// \brief POST /replay_overview: body "<file> <ms>", split at its last space.
+std::string replayOverviewJson(ReplayPanel* panel, std::string const& body) {
+    std::string const text = trimmed(body);
+    std::size_t const space = text.rfind(' ');
+    std::string const name = trimmed(space == std::string::npos ? text : text.substr(0, space));
+    std::optional<std::filesystem::path> const path = replayFilePath(*panel, name);
+    if (!path.has_value()) return badReplayNameJson();
+    if (space == std::string::npos) return overviewFailureJson("bad position");
+    std::string const ms_text = trimmed(text.substr(space + 1));
+    std::int64_t requested_ms = 0;
+    auto const [end, parse_error] =
+        std::from_chars(ms_text.data(), ms_text.data() + ms_text.size(), requested_ms);
+    if (ms_text.empty() || parse_error != std::errc{} || end != ms_text.data() + ms_text.size()) {
+        return overviewFailureJson("bad position");
+    }
+    try {
+        OpenReplay& open = openReplay(panel, name, *path);
+        std::int64_t const duration_ms =
+            toNanos(open.reader->end() - open.reader->start()) / 1'000'000;
+        std::int64_t const position_ms = std::clamp<std::int64_t>(requested_ms, 0, duration_ms);
+        NanosecondI64 const at = open.reader->start() + (position_ms * 1'000'000) * ns;
+        std::string json = overviewJson(
+            buildOverviewFrame(open.reader->worldAt(at), *open.map, open.reader->viewerAt(at)));
+        json.pop_back();
+        json += ",\"position_ms\":" + std::to_string(position_ms) +
+                ",\"duration_ms\":" + std::to_string(duration_ms) + "}";
+        return json;
+    } catch (std::exception const& e) {
+        panel->open.reset();
+        return overviewFailureJson(e.what());
+    }
+}
+
 }  // namespace
+
+bool isReplayFileName(std::string_view name) {
+    constexpr std::string_view k_suffix = ".ubreplay";
+    if (name.size() <= k_suffix.size() || !name.ends_with(k_suffix)) return false;
+    return name.find('/') == std::string_view::npos && name.find('\\') == std::string_view::npos &&
+           name.find("..") == std::string_view::npos;
+}
 
 ConfigServer::ConfigServer(std::uint16_t port) {
     platform::initSockets();
@@ -2508,7 +2789,11 @@ std::uint16_t ConfigServer::port() const {
 }
 
 void ConfigServer::servePanel(std::string const& config_dir,
-                              std::function<std::string(StartAction const&)> launch) {
+                              std::function<std::string(StartAction const&)> launch,
+                              std::string const& replays_dir, std::string const& maps_dir) {
+    ReplayPanel replay_panel;
+    replay_panel.replays_dir = replays_dir;
+    replay_panel.maps_dir = maps_dir;
     while (true) {
         platform::SocketHandle const fd = ::accept(m_listen_fd, nullptr, nullptr);
         if (!platform::isValidSocket(fd)) {
@@ -2657,6 +2942,14 @@ void ConfigServer::servePanel(std::string const& config_dir,
             GameConfig const config = parseGameConfig(mergedConfigText(config_dir));
             respond(fd, "200 OK", "application/json",
                     queryOverviewTerrain(request.body, config.net_port));
+        } else if (request.method == "GET" && request.target == "/replays") {
+            respond(fd, "200 OK", "application/json", replaysJson(&replay_panel));
+        } else if (request.method == "POST" && request.target == "/replay_terrain") {
+            respond(fd, "200 OK", "application/json",
+                    replayTerrainJson(&replay_panel, request.body));
+        } else if (request.method == "POST" && request.target == "/replay_overview") {
+            respond(fd, "200 OK", "application/json",
+                    replayOverviewJson(&replay_panel, request.body));
         } else if (request.method == "POST" && request.target == "/start") {
             if (trimmed(request.body) == "quit") {
                 respond(fd, "200 OK", "text/plain", "panel closed\n");
@@ -2666,6 +2959,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::optional<StartAction> const action = parseStartAction(request.body);
             if (!action) {
                 respond(fd, "400 Bad Request", "text/plain", "unknown start action\n");
+            } else if (action->mode == StartAction::Mode::k_replay &&
+                       !replayFilePath(replay_panel, action->replay_file).has_value()) {
+                respond(fd, "400 Bad Request", "text/plain", "bad replay name\n");
             } else {
                 // Launch and KEEP SERVING -- the panel is a launcher, not a
                 // one-shot gate.

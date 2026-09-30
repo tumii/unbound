@@ -363,6 +363,7 @@ serve -> platform
 # data leaf (orchestrator, 2026-09-12)
 serve -> render:hud_layout
 serve -> world
+serve -> replay
 
 server -> core
 server -> game
