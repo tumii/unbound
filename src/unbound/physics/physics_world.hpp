@@ -193,7 +193,12 @@ struct AgentStep {
 ///   jetting/skiing false, `grounded`/`structure_supported`/`wall_supported`/`attach_normal` held
 ///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
 ///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
-///   floored at 0. The tick that brings it to 0 is still a held tick; the next one is live. With
+///   floored at 0 -- or, while `prev.vitals.hold_until_release` is set, floored at one tick
+///   (`k_physics_tick_ns`), so such a body stays held for as long as the flag is set; the flag
+///   itself is carried to the output unchanged (a body with hold 0 is unaffected by the flag and
+///   stays live). The tick that brings it to 0 is still a held tick; the next one is live, so a
+///   flag cleared between ticks (hold at one tick) makes the body live on the second following
+///   step. With
 ///   `prev.arm.item == k_grapple` and `prev.grapple.target != k_none`, a tick with
 ///   `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields reset,
 ///   `grapple.remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
