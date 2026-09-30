@@ -366,6 +366,98 @@ TEST(CarrierArmPosesTest, AnEmptyCarrierFoldsOntoItsFoldTarget) {
     }
 }
 
+// PLAN-robot-grippers `holding`: a pair member holds exactly when it has a documented target within
+// 4L of its waypoint (else it is folded); the large arm exactly when its slot has a drawn box.
+void expectDocumentedHolding(PlayerState const& state, WeaponAim const& aim,
+                             CarrierArmPoses const& poses) {
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        CarrierArmPose const& arm = poses.arms[i];
+        bool has_target = false;
+        Vec3<Length> const target = documentedTarget(state, aim, arm, &has_target);
+        bool expected = has_target;
+        if (arm.carrier != Category::k_large && has_target) {
+            CarrierArmGeometry const& g = carrierGeometry(state.suit_type, arm.carrier);
+            expected = magnitude(target - waypointOf(state, aim, arm)) <=
+                       MilliMeterF64{g.segment_length} * 4.0;
+        }
+        EXPECT_EQ(arm.holding, expected) << "arm " << i;
+    }
+}
+
+TEST(CarrierArmHoldingTest, SettledDefaultLoadoutHoldsEveryStowedGunAndEmptyCarriersHoldNothing) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const pitch : {-45.0, 0.0, 45.0}) {
+            SCOPED_TRACE(std::string(suit::name(suit)) + " pitch " + std::to_string(pitch));
+            PlayerState const state =
+                stateWith(suit, defaultLoadout(suit).weapons, InventorySlot::k_melee, 0.0, pitch);
+            WeaponAim const aim = aimOf(state, 0.0, pitch);
+            CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+            expectDocumentedHolding(state, aim, poses);
+            if (pitch == 0.0) {
+                // At level aim every stowed gun of the default loadout is within reach.
+                for (std::size_t i = 0; i < poses.count; ++i) {
+                    if (carriedBoxOf(state, aim, poses.arms[i]).has_value()) {
+                        EXPECT_TRUE(poses.arms[i].holding) << "arm " << i;
+                    }
+                }
+            }
+
+            SlotWeapons empty{};
+            empty.fill(weapon::WeaponType::k_none);
+            empty[static_cast<std::size_t>(InventorySlot::k_melee)] = weapon::WeaponType::k_melee;
+            PlayerState const bare = stateWith(suit, empty, InventorySlot::k_melee, 0.0, pitch);
+            CarrierArmPoses const none = carrierArmPoses(bare, aim, k_now);
+            for (std::size_t i = 0; i < none.count; ++i) {
+                EXPECT_FALSE(none.arms[i].holding) << "empty carrier arm " << i;
+            }
+        }
+    }
+}
+
+TEST(CarrierArmHoldingTest, MidSwitchHoldingFollowsTheDocumentedWindowsAndTheLargeSlot) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        std::int64_t const duration = toNanos(suit::describe(suit).slot_switch_duration);
+        for (InventorySlot const slot : k_positions) {
+            Category const c = carrierClass(suit, weapons, slot);
+            if (c != Category::k_small && c != Category::k_medium && c != Category::k_large) {
+                continue;
+            }
+            for (bool const equip : {true, false}) {
+                for (double const t : {0.0, 0.1, 0.49, 0.51, 0.9}) {
+                    SCOPED_TRACE(std::string(suit::name(suit)) + " slot " +
+                                 std::to_string(static_cast<int>(slot)) +
+                                 (equip ? " equip" : " unequip") + " t " + std::to_string(t));
+                    PlayerState state =
+                        stateWith(suit, weapons, equip ? slot : InventorySlot::k_melee, 0.0, 0.0);
+                    state.slots.previous =
+                        static_cast<std::uint8_t>(equip ? InventorySlot::k_melee : slot);
+                    state.slots.switched_at =
+                        k_now -
+                        static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) *
+                            ns;
+                    WeaponAim const aim = aimOf(state, 0.0, 0.0);
+                    CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                    expectDocumentedHolding(state, aim, poses);
+                    for (std::size_t i = 0; i < poses.count; ++i) {
+                        CarrierArmPose const& arm = poses.arms[i];
+                        if (arm.carrier != c) continue;
+                        ++checked;
+                        // A member the header documents as folded is not holding.
+                        if (c != Category::k_large && !pairHolds(state, slot, arm)) {
+                            EXPECT_FALSE(arm.holding) << "arm " << i;
+                        }
+                        // The large arm holds exactly while a large weapon is in its slot.
+                        if (c == Category::k_large) EXPECT_TRUE(arm.holding) << "arm " << i;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 TEST(CarrierArmPosesTest, TwoCallsGiveIdenticalBits) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state =
