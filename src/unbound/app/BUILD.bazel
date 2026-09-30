@@ -29,6 +29,7 @@ cc_library(
         ":connect_progress",
         ":host_port_mapping",
         ":mine_sound_edges",
+        ":replay_label",
         ":round_ledger",
         ":time_scale",
         ":tutorial_channels",
@@ -176,10 +177,33 @@ cc_test(
     ],
 )
 
+# PLAN-replay-playback: the replay thread main, playing one decoded file into a SessionView.
+cc_library(
+    name = "replay_thread",
+    srcs = ["replay_thread.cpp"],
+    hdrs = ["replay_thread.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":session",
+        "//src/unbound/audio:sound",
+        "//src/unbound/core",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/replay:playback",
+        "//src/unbound/sync",
+        "//src/unbound/ui:bodiless_kind",
+        "//src/unbound/world:game_mode",
+    ],
+)
+
 # PLAN-replay-recording: the REC/SAVED label text under the time-scale label, header-only and pure.
 cc_library(
     name = "replay_label",
-    hdrs = ["replay_label.hpp"],
+    hdrs = [
+        "playback_view.hpp",
+        "replay_label.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/replay:format",

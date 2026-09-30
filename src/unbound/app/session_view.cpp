@@ -102,6 +102,10 @@ void SessionViewBuilder::setReplayStatus(replay::Status status) {
     m_view.replay_status = std::move(status);
 }
 
+void SessionViewBuilder::setReplayPlayback(PlaybackView playback) {
+    m_view.replay_playback = std::move(playback);
+}
+
 void SessionViewBuilder::observeRounds(WorldState const& world) { m_round_ledger.observe(world); }
 
 void SessionViewBuilder::resetRounds() {
