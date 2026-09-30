@@ -10,9 +10,17 @@
 
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
+#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/playback_clock.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/sync/serialization.hpp"
+#include "src/unbound/sync/snapshot_buffer.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/match_event.hpp"
@@ -393,6 +401,129 @@ TEST(NextSpoolStateTest, AJumpToSpooledMovesTheClockAndTheHeadOrLaterIsLive) {
     EXPECT_QUANTITY_EQ(at(10 * k_s), s.clock->position());
     EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head)).clock.has_value());
     EXPECT_FALSE(step(s, cmd(PlaybackCommandKind::k_jump_to, k_head + k_s)).clock.has_value());
+}
+
+// --- SpoolPublisher's first publish (PLAN-live-spooling fix round) ---------------------------
+
+constexpr std::int64_t k_sec = 1'000'000'000;
+constexpr std::int64_t k_t0 = k_sec;
+constexpr std::uint64_t k_shooter = 1;
+
+replay::Record record(replay::RecordKind kind, std::int64_t t, std::vector<std::byte> payload) {
+    return replay::Record{kind, NanosecondI64{t * ns}, std::move(payload)};
+}
+
+// World keys at k_t0 and k_t0 + 1 s, and a k_fire by agent 1 every 100 ms at k_t0 + 50 ms + n *
+// 100 ms in between: (k_t0, k_t0 + 500 ms] holds exactly five fires.
+replay::ReplayReader fireReader() {
+    WorldState world;
+    world.agents = {makeAgent(0.0, 5000.0, k_shooter)};
+    std::vector<replay::Record> records;
+    records.push_back(record(replay::RecordKind::k_world_key, k_t0,
+                             serializeWorldState(world, SnapshotSections::k_full)));
+    for (std::int64_t n = 0; n < 10; ++n) {
+        std::int64_t const t = k_t0 + (k_sec / 20) + (n * k_sec / 10);
+        NetGameEvent e;
+        e.kind = NetEventKind::k_fire;
+        e.tick = tickFromNanos(t - k_t0);
+        e.owner = k_shooter;
+        e.projectile_id = static_cast<std::uint64_t>(n + 1);
+        records.push_back(record(replay::RecordKind::k_message, t, encodeGameEvents({e})));
+    }
+    world.tick = tickFromNanos(k_sec);
+    records.push_back(record(replay::RecordKind::k_world_key, k_t0 + k_sec,
+                             serializeWorldState(world, SnapshotSections::k_full)));
+    replay::ReplayReader reader(replay::Header{});
+    reader.append(std::move(records));
+    return reader;
+}
+
+struct SpoolFixture {
+    replay::ReplayReader reader = fireReader();
+    replay::PlaybackClock clock{NanosecondI64{k_t0 * ns}, NanosecondI64{(k_t0 + k_sec) * ns}};
+    SessionViewBuilder view;
+    SoundQueue sounds;
+    LoopQueue loops;
+
+    SpoolFixture() { clock.advance(NanosecondI64{(k_sec / 2) * ns}); }
+
+    std::vector<SoundEvent> publish(SpoolPublisher& publisher, bool jumped) {
+        publisher.publish(reader, clock, jumped, false, false, "t", 0, &view, &sounds, &loops);
+        return sounds.drain();
+    }
+};
+
+TEST(SpoolPublisherTest, ASeededFirstPublishPlaysTheFiresSinceTheSeed) {
+    SpoolFixture f;
+    SpoolPublisher publisher(NanosecondI64{k_t0 * ns});
+    std::vector<SoundEvent> const played = f.publish(publisher, false);
+    ASSERT_EQ(played.size(), 5u);
+    for (SoundEvent const& e : played) EXPECT_EQ(e.kind, SoundKind::k_fire);
+}
+
+TEST(SpoolPublisherTest, ASeedLaterThanTheStartPlaysOnlyWhatFollowsIt) {
+    SpoolFixture f;
+    SpoolPublisher publisher(NanosecondI64{(k_t0 + (k_sec / 5)) * ns});
+    EXPECT_EQ(f.publish(publisher, false).size(), 3u);
+}
+
+TEST(SpoolPublisherTest, ASeededFirstPublishThatJumpedPlaysNothing) {
+    SpoolFixture f;
+    SpoolPublisher publisher(NanosecondI64{k_t0 * ns});
+    EXPECT_TRUE(f.publish(publisher, true).empty());
+}
+
+TEST(SpoolPublisherTest, ADefaultConstructedFirstPublishPlaysNothing) {
+    SpoolFixture f;
+    SpoolPublisher publisher;
+    EXPECT_TRUE(f.publish(publisher, false).empty());
+}
+
+TEST(SpoolPublisherTest, ResetForgetsTheSeedAsIfDefaultConstructed) {
+    SpoolFixture f;
+    SpoolPublisher publisher(NanosecondI64{k_t0 * ns});
+    publisher.reset();
+    EXPECT_TRUE(f.publish(publisher, false).empty());
+}
+
+// --- SessionViewBuilder::resetRoundsAbove -------------------------------------------------------
+
+TEST(SessionViewBuilderResetRoundsAboveTest, AHigherEpochIsExceededByOne) {
+    SessionViewBuilder builder;
+    std::uint64_t const own = builder.current().round_epoch;
+    builder.resetRoundsAbove(own + 7);
+    EXPECT_EQ(builder.current().round_epoch, own + 8);
+}
+
+TEST(SessionViewBuilderResetRoundsAboveTest, ALowerOrEqualEpochBumpsTheOwnByOne) {
+    SessionViewBuilder builder;
+    builder.resetRounds();
+    builder.resetRounds();
+    std::uint64_t const own = builder.current().round_epoch;
+    builder.resetRoundsAbove(own - 1);
+    EXPECT_EQ(builder.current().round_epoch, own + 1);
+    builder.resetRoundsAbove(own + 1);
+    EXPECT_EQ(builder.current().round_epoch, own + 2);
+}
+
+TEST(SessionViewBuilderResetRoundsAboveTest, ClearsTheEndedRoundsLikeResetRounds) {
+    ProjectileState p;
+    p.id = 11;
+    p.prev_position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    p.position = Vec3Point<ExactLength>{100 * mm, 0 * mm, 0 * mm};
+    WorldState with_round;
+    with_round.projectiles = {p};
+    WorldState without_round;
+    without_round.tick = tickFromNanos(k_physics_tick_ns);
+    SessionViewBuilder builder;
+    SnapshotBuffer<SessionView> buffer;
+    builder.observeRounds(with_round);
+    builder.observeRounds(without_round);
+    builder.publish(&buffer);
+    ASSERT_FALSE(buffer.read().ended_rounds->empty());
+    builder.resetRoundsAbove(0);
+    builder.publish(&buffer);
+    EXPECT_TRUE(buffer.read().ended_rounds->empty());
 }
 
 }  // namespace
