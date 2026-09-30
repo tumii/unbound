@@ -8,47 +8,55 @@
 
 // Pure play-area boundary mesh builder for the 3D render path (PLAN-out-of-bounds-grid).
 //
-// Self-contained geometry kernel (no SDL, no mp-units, no I/O): the four vertical faces of a
-// PlayBoundsMm rectangle, in the same TerrainVertex layout terrain/structure/spawn-zone geometry
-// already uses, so BoundsGridRenderer uploads it exactly like every other pass.
+// Self-contained geometry kernel (no SDL, no mp-units, no I/O): the vertical wall of a
+// PlayBoundsMm rectangle or circle, in the same TerrainVertex layout terrain/structure/spawn-zone
+// geometry already uses, so BoundsGridRenderer uploads it exactly like every other pass.
 
 namespace unbound::render3d {
 
-/// \brief The four vertical faces of a play-area rectangle as drawable geometry (TerrainVertex
-///   layout, triangle list).
+/// \brief A play-area boundary as drawable geometry (TerrainVertex layout, triangle list): a
+///   rectangle's four vertical faces or a circle's k_bounds_circle_segments quads.
 struct BoundsGridMesh {
-    std::vector<TerrainVertex> vertices;  // 16: 4 per face
-    std::vector<std::uint32_t> indices;   // 24: 2 triangles per face
+    std::vector<TerrainVertex> vertices;
+    std::vector<std::uint32_t> indices;
 };
 
-/// \brief Builds the four faces of `bounds` spanning z in [z_min_mm, z_max_mm].
-/// \detail Face order: min_x, max_x, min_y, max_y. Each face's four vertices carry that face's
-///   inward unit normal (+x, -x, +y, -y respectively); triangles wind CCW seen from inside the
-///   play area. Vertex positions are exactly the rectangle's plane coordinates -- no inset here
-///   (the renderer shrinks the rectangle it passes by k_bounds_wall_inset_mm).
-/// \pre `bounds.min_x_mm < bounds.max_x_mm`, `bounds.min_y_mm < bounds.max_y_mm`,
-///   `z_min_mm < z_max_mm`; violated -> std::invalid_argument.
+/// \brief Builds the vertical wall of `bounds` spanning z in [z_min_mm, z_max_mm].
+/// \detail Rectangle: four faces, 16 vertices, 24 indices, face order min_x, max_x, min_y, max_y.
+///   Each face's four vertices carry that face's inward unit normal (+x, -x, +y, -y
+///   respectively); triangles wind CCW seen from inside the play area. Circle:
+///   k_bounds_circle_segments (N) quads, 4 vertices and 6 indices each, the quad corners on the
+///   circle at angles 2*pi*i/N from +x counter-clockwise (i and i + 1, the last quad closing at
+///   angle 0); each vertex carries the inward unit radial normal at its own angle; triangles wind
+///   CCW seen from inside. Vertex positions are exactly the shape's own coordinates -- no inset
+///   here (the renderer shrinks the bounds it passes by k_bounds_wall_inset_mm).
+/// \pre Rectangle: `bounds.min_x_mm < bounds.max_x_mm`, `bounds.min_y_mm < bounds.max_y_mm`.
+///   Circle: `bounds.radius_mm > 0`. Both: `z_min_mm < z_max_mm`. Violated ->
+///   std::invalid_argument.
 [[nodiscard]] BoundsGridMesh buildBoundsGridMesh(PlayBoundsMm const& bounds, double z_min_mm,
                                                  double z_max_mm);
 
-/// \brief `bounds` shrunk by `inset_mm` on every side.
-/// \pre `inset_mm >= 0` and less than half the rectangle's smaller side; violated ->
-///   std::invalid_argument.
+/// \brief `bounds` shrunk by `inset_mm`: a rectangle on every side, a circle's radius (centre
+///   kept).
+/// \pre `inset_mm >= 0`; less than half the rectangle's smaller side, or less than the circle's
+///   radius. Violated -> std::invalid_argument.
 [[nodiscard]] PlayBoundsMm insetBounds(PlayBoundsMm const& bounds, double inset_mm);
 
-/// \brief A flat rectangular picture-frame outline of `bounds`, `ring_width_mm` wide, lying
-///   entirely in the world plane `z = z_mm` -- the map-select overview's own boundary geometry.
+/// \brief The flat overview outline of `bounds` at z = z_mm, `ring_width_mm` wide, lying entirely
+///   in that plane -- the map-select overview's own boundary geometry.
 /// \detail A vertical wall is exactly edge-on (zero projected area) under the map-select camera's
 ///   true top-down orthographic view (render/view_tuning.hpp's k_map_cam_pitch), so it never
-///   rasterizes there (art-critic fix round 1); a horizontal quad facing that camera does. Four
-///   independent quads (bottom, top, left, right), every vertex carrying the +z unit normal, CCW
-///   seen from +z; the top/bottom strips span the full `bounds` width so the four corners are
-///   covered without mitering. `BoundsGridRenderer` draws this only when its `overview` flag is
-///   set, and `bounds_grid.frag` skips the periodic grid line/glow entirely in that case (a solid
-///   fill), so the exact vertex count/winding here is a rendering-only concern -- not pinned by
-///   the same per-triangle-normal test `buildBoundsGridMesh` is.
-/// \pre `bounds.min_x_mm < bounds.max_x_mm`, `bounds.min_y_mm < bounds.max_y_mm`; `ring_width_mm`
-///   in `(0, half the rectangle's smaller side]`; violated -> std::invalid_argument.
+///   rasterizes there (art-critic fix round 1); a horizontal quad facing that camera does.
+///   Rectangle: four independent quads (bottom, top, left, right), every vertex carrying the +z
+///   unit normal, CCW seen from +z; the top/bottom strips span the full `bounds` width so the four
+///   corners are covered without mitering. Circle: the annulus between radius - ring_width_mm and
+///   radius, k_bounds_circle_segments quads at the same angles as buildBoundsGridMesh, every
+///   vertex normal +z, CCW seen from +z. `BoundsGridRenderer` draws this only when its `overview`
+///   flag is set, and `bounds_grid.frag` skips the periodic grid line/glow entirely in that case
+///   (a solid fill).
+/// \pre Rectangle: `bounds.min_x_mm < bounds.max_x_mm`, `bounds.min_y_mm < bounds.max_y_mm`;
+///   `ring_width_mm` in `(0, half the rectangle's smaller side]`. Circle: `ring_width_mm` in
+///   `(0, bounds.radius_mm]`. Violated -> std::invalid_argument.
 [[nodiscard]] BoundsGridMesh buildBoundsRingMesh(PlayBoundsMm const& bounds, double z_mm,
                                                  double ring_width_mm);
 

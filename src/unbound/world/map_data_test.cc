@@ -660,5 +660,123 @@ TEST(SpawnSurfaceHeightBandTest, APolygonSpawnZonesEastAndNorthEdgesCountAsInsid
     EXPECT_DOUBLE_EQ(surfaceAt(map, 1100.0, 0.0), k_roof_top_mm);   // just outside
 }
 
+StructurePrimitive tallFrustum(double bottom_r, double top_r) {
+    StructurePrimitive f;
+    f.kind = StructureKind::k_frustum;
+    f.center_z_mm = 50'000.0;
+    f.half_z_mm = 2000.0;  // z in [48 m, 52 m]
+    f.radius_mm = bottom_r;
+    f.top_radius_mm = top_r;
+    return f;
+}
+
+TEST(SpawnSurfaceHeightTest, FrustumTopDiscIsFlat) {
+    GameMap map = makeMap();
+    map.structures.push_back(tallFrustum(4000.0, 2000.0));
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), 52'000.0);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 2000.0), 52'000.0);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, -1000.0, 1000.0), 52'000.0);
+}
+
+TEST(SpawnSurfaceHeightTest, FrustumSideBandIsLinearInRho) {
+    GameMap map = makeMap();
+    map.structures.push_back(tallFrustum(4000.0, 2000.0));
+    // Half-way through the band: half the height.
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 3000.0, 0.0), 50'000.0);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, -3500.0), 49'000.0);
+    double const a = surfaceAt(map, 2400.0, 0.0);
+    double const b = surfaceAt(map, 2800.0, 0.0);
+    double const c = surfaceAt(map, 3200.0, 0.0);
+    EXPECT_NEAR(b - a, c - b, 1e-6);
+    EXPECT_LT(c, a);
+}
+
+TEST(SpawnSurfaceHeightTest, BeyondTheFrustumReturnsTerrain) {
+    GameMap map = makeMap();
+    map.structures.push_back(tallFrustum(4000.0, 2000.0));
+    double const terrain =
+        sampleGround(map, 4500.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 4500.0, 0.0), terrain);
+}
+
+TEST(SpawnSurfaceHeightTest, WideningFrustumIsFlatOverItsTopDisc) {
+    GameMap map = makeMap();
+    map.structures.push_back(tallFrustum(2000.0, 4000.0));
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 3500.0, 0.0), 52'000.0);
+}
+
+TEST(SpawnSurfaceHeightTest, SphereFollowsItsUpperHemisphere) {
+    GameMap map = makeMap();
+    StructurePrimitive s;
+    s.kind = StructureKind::k_sphere;
+    s.center_z_mm = 50'000.0;
+    s.radius_mm = 5000.0;
+    map.structures.push_back(s);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 0.0, 0.0), 55'000.0);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 3000.0, 0.0), 54'000.0);
+    double const terrain =
+        sampleGround(map, 5500.0 * mm, 0.0 * mm).height_mm.numerical_value_in(mm);
+    EXPECT_DOUBLE_EQ(surfaceAt(map, 5500.0, 0.0), terrain);
+}
+
+TEST(SpawnSurfaceHeightTest, FrustumAndSphereIgnoreYaw) {
+    GameMap map = makeMap();
+    map.structures.push_back(tallFrustum(4000.0, 2000.0));
+    StructurePrimitive s;
+    s.kind = StructureKind::k_sphere;
+    s.center_x_mm = 8000.0;
+    s.center_z_mm = 50'000.0;
+    s.radius_mm = 3000.0;
+    map.structures.push_back(s);
+    GameMap yawed = map;
+    for (StructurePrimitive& p : yawed.structures) p.yaw_rad = 1.2;
+    for (double x : {0.0, 2500.0, 3700.0, 6000.0, 9000.0}) {
+        EXPECT_DOUBLE_EQ(surfaceAt(map, x, 700.0), surfaceAt(yawed, x, 700.0)) << x;
+    }
+}
+
+TEST(MapFormatTest, CircleBoundsFrustumAndSphereRoundTripThroughTheBinary) {
+    GameMap map = makeMap();
+    map.play_bounds = circleBounds(1000.0, -2000.0, 7500.0);
+    StructurePrimitive f;
+    f.kind = StructureKind::k_frustum;
+    f.center_x_mm = 100.0;
+    f.center_y_mm = 200.0;
+    f.center_z_mm = 3000.0;
+    f.half_z_mm = 1500.0;
+    f.radius_mm = 2500.0;
+    f.top_radius_mm = 1000.0;
+    map.structures.push_back(f);
+    StructurePrimitive cone = f;
+    cone.top_radius_mm = 0.0;
+    map.structures.push_back(cone);
+    StructurePrimitive sp;
+    sp.kind = StructureKind::k_sphere;
+    sp.center_x_mm = -300.0;
+    sp.center_y_mm = 400.0;
+    sp.center_z_mm = 5000.0;
+    sp.radius_mm = 1250.0;
+    map.structures.push_back(sp);
+
+    std::string const path = tempPath("drop_roundtrip.fpsmap");
+    saveMap(map, path);
+    GameMap const loaded = loadMap(path);
+    ASSERT_TRUE(loaded.play_bounds.has_value());
+    EXPECT_EQ(*loaded.play_bounds, *map.play_bounds);
+    EXPECT_EQ(effectivePlayBounds(loaded), *map.play_bounds);
+    ASSERT_EQ(loaded.structures.size(), 3u);
+    for (std::size_t i = 0; i < 3; ++i) {
+        StructurePrimitive const& a = map.structures[i];
+        StructurePrimitive const& b = loaded.structures[i];
+        EXPECT_EQ(a.kind, b.kind) << i;
+        EXPECT_DOUBLE_EQ(a.center_x_mm, b.center_x_mm) << i;
+        EXPECT_DOUBLE_EQ(a.center_y_mm, b.center_y_mm) << i;
+        EXPECT_DOUBLE_EQ(a.center_z_mm, b.center_z_mm) << i;
+        EXPECT_DOUBLE_EQ(a.half_z_mm, b.half_z_mm) << i;
+        EXPECT_DOUBLE_EQ(a.radius_mm, b.radius_mm) << i;
+        EXPECT_DOUBLE_EQ(a.top_radius_mm, b.top_radius_mm) << i;
+    }
+}
+
 }  // namespace
 }  // namespace unbound

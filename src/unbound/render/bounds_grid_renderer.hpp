@@ -10,7 +10,8 @@
 // Play-area boundary grid draw pass for the 3D render path (PLAN-out-of-bounds-grid).
 //
 // Owns one translucent graphics pipeline (terrain.vert + bounds_grid.frag) plus one vertex/index
-// buffer holding TWO geometries of insetBounds(effectivePlayBounds(map), k_bounds_wall_inset_mm),
+// buffer holding TWO geometries of insetBounds(effectivePlayBounds(map), k_bounds_wall_inset_mm)
+// (a rectangle's four faces or a circle's round wall),
 // both uploaded once at construction since the play area is static map data: the tall vertical
 // faces (buildBoundsGridMesh) for every in-game camera, spanning z from heightRangeMm(map).min -
 // k_bounds_wall_below_mm to .max + k_bounds_wall_above_mm; and a flat overview ring
@@ -28,28 +29,33 @@
 
 namespace unbound::render3d {
 
-/// \brief The boundary-grid fragment uniform block, std140-trivial (four vec4, 64 bytes): the fade
+/// \brief The boundary-grid fragment uniform block, std140-trivial (five vec4, 80 bytes): the fade
 ///   focus xyz plus the overview flag in w, the style colour, then
 ///   {grid_spacing_mm, fade_start_mm, fade_full_mm, 0}, then the render camera's own world
 ///   position xyz (w unused) -- the near-camera fade's centre (art-critic fix round 1: a
 ///   third-person camera standing at/past the boundary plane otherwise paints the grid over the
-///   player's own body).
+///   player's own body) -- then shape = {center_x_mm, center_y_mm, radius_mm (0 = rectangle),
+///   tangent_spacing_mm}.
 struct BoundsGridFragUniforms {
     float focus_pos_mm[4];
     float color[4];
     float params[4];
     float camera_pos_mm[4];
+    float shape[4];
 };
-static_assert(sizeof(BoundsGridFragUniforms) == 64);
+static_assert(sizeof(BoundsGridFragUniforms) == 80);
 
 /// \brief Packs the block: focus = {x, y, z, overview ? 1 : 0}, colour copied r, g, b, a,
 ///   params = {style.grid_spacing_mm, k_bounds_fade_start_mm, k_bounds_fade_full_mm, 0},
-///   camera_pos_mm = {camera_x_mm, camera_y_mm, camera_z_mm, 0}.
+///   camera_pos_mm = {camera_x_mm, camera_y_mm, camera_z_mm, 0}, and shape from `bounds` (the
+///   inset bounds the wall was built from): a rectangle gives {0, 0, 0, style.grid_spacing_mm}; a
+///   circle gives {cx, cy, r, 2*pi*r / max(1, round(2*pi*r / style.grid_spacing_mm))}, the
+///   spacing that closes the ring in whole cells.
 /// \detail Pure; the only place the host-side order is decided, so a gtest pins it against the
 ///   GLSL declaration without a GPU.
 [[nodiscard]] BoundsGridFragUniforms makeBoundsGridFragUniforms(
     float focus_x_mm, float focus_y_mm, float focus_z_mm, bool overview, BoundsStyle const& style,
-    float camera_x_mm, float camera_y_mm, float camera_z_mm);
+    float camera_x_mm, float camera_y_mm, float camera_z_mm, PlayBoundsMm const& bounds);
 
 class BoundsGridRenderer {
    public:
@@ -71,7 +77,7 @@ class BoundsGridRenderer {
     BoundsGridRenderer(BoundsGridRenderer&&) = delete;
     BoundsGridRenderer& operator=(BoundsGridRenderer&&) = delete;
 
-    /// \brief Records the four-face draw into `pass`: the tall in-game geometry, or the flat
+    /// \brief Records the boundary wall draw into `pass`: the tall in-game geometry, or the flat
     ///   overview ring when `overview` is set.
     /// \pre `pass` is already begun with a depth target; call after every opaque pass.
     /// \detail `mvp` is 16 floats, column-major (projection * view). `focus_*_mm` is the point the
@@ -100,6 +106,7 @@ class BoundsGridRenderer {
     DrawRange m_tall;
     DrawRange m_overview;
     BoundsStyle m_style;
+    PlayBoundsMm m_inset_bounds;
 };
 
 }  // namespace unbound::render3d

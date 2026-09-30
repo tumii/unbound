@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <utility>
 #include <variant>
 
@@ -37,6 +38,14 @@ static_assert(toNanos(k_slot_switch_granularity) == k_physics_tick_ns,
               "slotSwitchDuration rounds to 10 ms, which must be one physics tick");
 
 namespace {
+
+/// \brief How far outside a circular play area (mm) a body's unrounded end-of-tick position may
+///   lie and still count as a whole-mm rounding artefact of the play-area clamp, settled inward
+///   with clampToBoundsWholeMm; farther out (a structure push-out, a clamped line that misses the
+///   play area) is left alone (engineering choice: the free-heading clamp and the chord clamp
+///   both leave the body on or inside the circle up to floating-point error, so only the final
+///   whole-mm rounding can carry it out, by at most half a millimetre per axis).
+constexpr double k_play_area_rounding_band_mm = 1.0;
 
 Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
 
@@ -1285,26 +1294,62 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
-    // resolveWallImpact. The confining rectangle is the map's authored
+    // resolveWallImpact. The confining area is the map's authored
     // play_bounds when set, else its own extent (effectivePlayBounds).
+    // A clamped session's body lives on the slice line, so the wall it meets is where that line
+    // leaves the play area (the chord end), met head-on along the line; clamping in the plane and
+    // projecting back onto the line afterwards would leave the body outside whenever the line is
+    // not perpendicular to the crossed wall.
     PlayBoundsMm const bounds = effectivePlayBounds(map);
-    Length const min_x = bounds.min_x_mm * mm;
-    Length const max_x = bounds.max_x_mm * mm;
-    Length const min_y = bounds.min_y_mm * mm;
-    Length const max_y = bounds.max_y_mm * mm;
-    if (new_pos.x < min_x) {
-        new_pos.x = min_x;
-        resolve_wall(Vec3<double>{1.0, 0.0, 0.0});
-    } else if (new_pos.x > max_x) {
-        new_pos.x = max_x;
-        resolve_wall(Vec3<double>{-1.0, 0.0, 0.0});
-    }
-    if (new_pos.y < min_y) {
-        new_pos.y = min_y;
-        resolve_wall(Vec3<double>{0.0, 1.0, 0.0});
-    } else if (new_pos.y > max_y) {
-        new_pos.y = max_y;
-        resolve_wall(Vec3<double>{0.0, -1.0, 0.0});
+    std::array<std::optional<double>, 2> const chord =
+        constraint.clamped() ? boundsLineCrossings(bounds, constraint.slice())
+                             : std::array<std::optional<double>, 2>{};
+    if (chord[0].has_value() && chord[1].has_value()) {
+        Slice const& slice = constraint.slice();
+        double const dir_x = slice.direction.x;
+        double const dir_y = slice.direction.y;
+        double const dir_sq = dir_x * dir_x + dir_y * dir_y;
+        double const along = ((new_pos.x.numerical_value_in(mm) - slice.origin.x) * dir_x +
+                              (new_pos.y.numerical_value_in(mm) - slice.origin.y) * dir_y) /
+                             dir_sq;
+        double const clamped_along = std::clamp(along, *chord[0], *chord[1]);
+        if (clamped_along != along) {
+            new_pos.x = (slice.origin.x + dir_x * clamped_along) * mm;
+            new_pos.y = (slice.origin.y + dir_y * clamped_along) * mm;
+            double const inward_sign = clamped_along > along ? 1.0 : -1.0;
+            double const dir_len = std::sqrt(dir_sq);
+            resolve_wall(
+                Vec3<double>{inward_sign * dir_x / dir_len, inward_sign * dir_y / dir_len, 0.0});
+        }
+    } else if (bounds.shape == PlayBoundsShape::k_circle) {
+        double const x_mm = new_pos.x.numerical_value_in(mm);
+        double const y_mm = new_pos.y.numerical_value_in(mm);
+        BoundsPointMm const clamped = clampToBounds(bounds, x_mm, y_mm);
+        if (clamped.x_mm != x_mm || clamped.y_mm != y_mm) {
+            new_pos.x = clamped.x_mm * mm;
+            new_pos.y = clamped.y_mm * mm;
+            resolve_wall(Vec3<double>{(bounds.center_x_mm - clamped.x_mm) / bounds.radius_mm,
+                                      (bounds.center_y_mm - clamped.y_mm) / bounds.radius_mm, 0.0});
+        }
+    } else {
+        Length const min_x = bounds.min_x_mm * mm;
+        Length const max_x = bounds.max_x_mm * mm;
+        Length const min_y = bounds.min_y_mm * mm;
+        Length const max_y = bounds.max_y_mm * mm;
+        if (new_pos.x < min_x) {
+            new_pos.x = min_x;
+            resolve_wall(Vec3<double>{1.0, 0.0, 0.0});
+        } else if (new_pos.x > max_x) {
+            new_pos.x = max_x;
+            resolve_wall(Vec3<double>{-1.0, 0.0, 0.0});
+        }
+        if (new_pos.y < min_y) {
+            new_pos.y = min_y;
+            resolve_wall(Vec3<double>{0.0, 1.0, 0.0});
+        } else if (new_pos.y > max_y) {
+            new_pos.y = max_y;
+            resolve_wall(Vec3<double>{0.0, -1.0, 0.0});
+        }
     }
 
     Vec3<Length> const start_feet = toLengthVec(prev.body.position);
@@ -2110,6 +2155,20 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.agent_id = prev.agent_id;
     out.projectiles_spawned = prev.projectiles_spawned;
     out.body.position = toExactLengthPoint(new_pos);
+    if (bounds.shape == PlayBoundsShape::k_circle &&
+        !boundsContain(bounds, static_cast<double>(toMillimeters(out.body.position.x)),
+                       static_cast<double>(toMillimeters(out.body.position.y)))) {
+        double const x_mm = new_pos.x.numerical_value_in(mm);
+        double const y_mm = new_pos.y.numerical_value_in(mm);
+        double const offset_x = x_mm - bounds.center_x_mm;
+        double const offset_y = y_mm - bounds.center_y_mm;
+        double const reach_mm = bounds.radius_mm + k_play_area_rounding_band_mm;
+        if (offset_x * offset_x + offset_y * offset_y <= reach_mm * reach_mm) {
+            BoundsPointMm const inside = clampToBoundsWholeMm(bounds, x_mm, y_mm);
+            out.body.position.x = roundToMm(inside.x_mm) * mm;
+            out.body.position.y = roundToMm(inside.y_mm) * mm;
+        }
+    }
     // The other end of this tick's swept capsule path (where the agent was
     // before this step), so resolveProjectileCollisions can sweep it.
     out.body.prev_position = prev.body.position;

@@ -14,14 +14,17 @@ namespace unbound {
 ///   a fixed vertical plane (the slice). "Left/right" runs along `plane.direction`, skiing is
 ///   slice-directional, and position + horizontal velocity are projected back onto the line every
 ///   tick. move_forward/move_back and the input's view_yaw are ignored (the heading IS the slice
-///   direction). UNCLAMPED (`plane` absent -- free heading): the plane clamp is dropped. Horizontal
-///   accel follows the agent input's quantized view_yaw (W/S along the heading, A/D strafing
-///   perpendicular to it); momentum stays world-space (turning re-aims thrust, it does not rotate
-///   velocity). Ski is omnidirectional. Selected by the client's view toggles in local play, and by
-///   the server-announced session clamp in networked play. The default is CLAMPED to the origin/+x
-///   slice, matching Slice{}'s own default, so a default-constructed constraint keeps the
-///   established clamped behavior. Implicitly constructible from a Slice ("clamped to this plane")
-///   so call sites that pass a slice keep compiling unchanged.
+///   direction). The slice line wins over the play area: step() confines the body to the play
+///   area only where the line crosses it, so a caller must choose a line that crosses the play
+///   area (see step()'s play-area paragraph). UNCLAMPED (`plane` absent -- free heading): the plane
+///   clamp is dropped. Horizontal accel follows the agent input's quantized view_yaw (W/S along the
+///   heading, A/D strafing perpendicular to it); momentum stays world-space (turning re-aims
+///   thrust, it does not rotate velocity). Ski is omnidirectional. Selected by the client's view
+///   toggles in local play, and by the server-announced session clamp in networked play. The
+///   default is CLAMPED to the origin/+x slice, matching Slice{}'s own default, so a
+///   default-constructed constraint keeps the established clamped behavior. Implicitly
+///   constructible from a Slice ("clamped to this plane") so call sites that pass a slice keep
+///   compiling unchanged.
 struct MovementConstraint {
     // Present => clamped to this plane; absent => unclamped / free heading.
     std::optional<Slice> plane = Slice{};

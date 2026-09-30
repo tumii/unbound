@@ -82,6 +82,15 @@ manifest without re-deriving `k` from the ACTUAL flag positions (the rule is
 `k = argmax over {dy, dx, -dy, -dx}` on `flag2 - flag1`, so that the baked
 map has team 1 south, team 2 north, `|dy| >= |dx|`).
 
+The optional top-level `play_bounds` object is the area suits are confined
+to. `"shape"` is `"rectangle"` (the default when absent) or `"circle"`. A
+rectangle takes `x_mm` and `y_mm` (`[min, max]` each, given together); a
+circle takes `center_mm` (`[x, y]`) and `radius_mm` (> 0), both required, and
+neither shape accepts the other's keys. `color` (`[r, g, b, a]`) and
+`grid_spacing_mm` (> 0) style the boundary wall for both shapes. A circle's
+bounding square must lie inside the map extent; `flip_x` and
+`rotate_quarter_turns` move its centre like a point.
+
 `classify_interior` now maps a bridge stem ("brdg"/"bridge") to `"bridge"`
 instead of dropping it: `build_manifest` writes it as an absolute-z box
 (`ground_relative: false`, `BRIDGE_HALF_MM` = 60 x 12 x 1.5 m) rather than a

@@ -121,10 +121,18 @@
     ctx.strokeStyle = "rgba(" + Math.round(color[0] * 255) + "," + Math.round(color[1] * 255) + "," +
       Math.round(color[2] * 255) + "," + color[3] + ")";
     ctx.lineWidth = 2;
-    var min = worldToScreen(view, model.playBounds.xMm[0], model.playBounds.yMm[0]);
-    var max = worldToScreen(view, model.playBounds.xMm[1], model.playBounds.yMm[1]);
-    ctx.strokeRect(Math.min(min[0], max[0]), Math.min(min[1], max[1]),
-      Math.abs(max[0] - min[0]), Math.abs(max[1] - min[1]));
+    if (model.playBounds.shape === "circle") {
+      var c = worldToScreen(view, model.playBounds.centerMm[0], model.playBounds.centerMm[1]);
+      var r = model.playBounds.radiusMm * (view.zoom / view.cellMm);
+      ctx.beginPath();
+      ctx.arc(c[0], c[1], r, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      var min = worldToScreen(view, model.playBounds.xMm[0], model.playBounds.yMm[0]);
+      var max = worldToScreen(view, model.playBounds.xMm[1], model.playBounds.yMm[1]);
+      ctx.strokeRect(Math.min(min[0], max[0]), Math.min(min[1], max[1]),
+        Math.abs(max[0] - min[0]), Math.abs(max[1] - min[1]));
+    }
     ctx.restore();
   }
 
@@ -204,7 +212,12 @@
       ctx.rotate((-(s.yaw_deg || 0) * Math.PI) / 180);
       ctx.strokeStyle = "rgb(200,200,220)";
       ctx.lineWidth = 2;
-      if (s.kind === "arc") {
+      if (s.kind === "frustum" || s.kind === "sphere") {
+        var reachMm = s.kind === "frustum" ? Math.max(s.bottom_radius_mm, s.top_radius_mm) : s.radius_mm;
+        ctx.beginPath();
+        ctx.arc(0, 0, reachMm * pxPerMm, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (s.kind === "arc") {
         var thickness = s.concave === false ? 0 : s.thickness_mm;
         var outerR = (s.radius_mm + thickness) * pxPerMm;
         var halfLen = (s.length_mm / 2) * pxPerMm;
@@ -311,7 +324,8 @@
   /** \brief Every drag handle of the current selection, in world mm, `{role, world, [corner |
    *   index]}`: box/wedge structures get 4 corner handles (scale half_mm[0..1] together), 4 edge
    *   midpoint handles (scale one of half_mm[0]/half_mm[1] alone) and a rotate handle; other
-   *   structures (arc) get only a rotate handle; circle regions/zones get a radius handle; walls
+   *   structures get only a rotate handle, except frustum and sphere (rotationally symmetric),
+   *   which get none (only the move drag applies); circle regions/zones get a radius handle; walls
    *   get their two endpoints plus a half_width_mm handle offset perpendicular to the segment;
    *   polygons get one vertex handle per point. Pure. */
   function selectionHandles(model, selection) {
@@ -338,6 +352,8 @@
       handles.push({ role: "edgeTop", world: rot(0, hy) });
       handles.push({ role: "edgeBottom", world: rot(0, -hy) });
       handles.push({ role: "rotate", world: rot(0, hy + 2000) });
+    } else if (kind === "structure" && (record.kind === "frustum" || record.kind === "sphere")) {
+      return handles;
     } else if (kind === "structure") {
       handles.push({
         role: "rotate",

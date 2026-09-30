@@ -1053,7 +1053,19 @@
           });
         });
       });
-    } else {
+    } else if (record.kind === "frustum") {
+      addNumberField("bottom_radius_mm", record.bottom_radius_mm, function (v) {
+        updateSelectedRecord(function (r) { r.bottom_radius_mm = v; return r; });
+      });
+      addNumberField("top_radius_mm", record.top_radius_mm, function (v) {
+        updateSelectedRecord(function (r) { r.top_radius_mm = v; return r; });
+      });
+      addNumberField("half_height_mm", record.half_height_mm, function (v) {
+        updateSelectedRecord(function (r) { r.half_height_mm = v; return r; });
+      });
+    } else if (record.kind === "sphere") {
+      addNumberField("radius_mm", record.radius_mm, function (v) { updateSelectedRecord(function (r) { r.radius_mm = v; return r; }); });
+    } else if (record.kind === "arc") {
       addNumberField("radius_mm", record.radius_mm, function (v) { updateSelectedRecord(function (r) { r.radius_mm = v; return r; }); });
       addNumberField("length_mm", record.length_mm, function (v) { updateSelectedRecord(function (r) { r.length_mm = v; return r; }); });
       addNumberField("sweep_deg", record.sweep_deg, function (v) { updateSelectedRecord(function (r) { r.sweep_deg = v; return r; }); });

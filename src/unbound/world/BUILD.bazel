@@ -4,6 +4,7 @@ cc_library(
     name = "world",
     srcs = [
         "map_data.cpp",
+        "play_bounds.cpp",
         "spawn_zone.cpp",
         "terrain_square.cpp",
         "volume_sample.cpp",
@@ -465,6 +466,31 @@ cc_test(
         ":world",
         "//src/unbound/render:structure_mesh",
         "//src/unbound/render:structure_renderer",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "play_bounds_test",
+    srcs = ["play_bounds_test.cc"],
+    deps = [
+        ":world",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "drop_map_test",
+    srcs = ["drop_map_test.cc"],
+    data = ["//maps:drop_fpsmap"],
+    deps = [
+        ":structure_contains",
+        ":world",
+        "//src/unbound/physics:sim",
+        "//src/unbound/server:spawn_select",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

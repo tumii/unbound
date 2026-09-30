@@ -1,0 +1,557 @@
+{
+  "name": "drop",
+  "cell_size_mm": 1000,
+  "layers": [
+    {
+      "heightmap": "drop_layer0.png",
+      "z_zero_mm": 0,
+      "z_step_mm": 1,
+      "fill_color": [
+        0.0,
+        0.45,
+        0.95,
+        0.85
+      ],
+      "grid_color": [
+        0.3,
+        0.85,
+        1.0,
+        0.5
+      ],
+      "height_line_color": [
+        0.0,
+        0.2,
+        0.6,
+        0.5
+      ]
+    }
+  ],
+  "play_bounds": {
+    "shape": "circle",
+    "center_mm": [
+      0,
+      0
+    ],
+    "radius_mm": 100000
+  },
+  "structure_fill_color": [
+    0.93,
+    0.89,
+    0.8,
+    1.0
+  ],
+  "structure_grid_color": [
+    0.84,
+    0.8,
+    0.71,
+    1.0
+  ],
+  "structure_outline_color": [
+    1.0,
+    0.08,
+    0.02,
+    1.0
+  ],
+  "structures": [
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -70000,
+        70000,
+        9070.5
+      ],
+      "bottom_radius_mm": 6000,
+      "top_radius_mm": 5000,
+      "half_height_mm": 5929.5
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        70000,
+        70000,
+        9070.5
+      ],
+      "bottom_radius_mm": 6000,
+      "top_radius_mm": 5000,
+      "half_height_mm": 5929.5
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -70000,
+        -70000,
+        9070.5
+      ],
+      "bottom_radius_mm": 6000,
+      "top_radius_mm": 5000,
+      "half_height_mm": 5929.5
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        70000,
+        -70000,
+        9070.5
+      ],
+      "bottom_radius_mm": 6000,
+      "top_radius_mm": 5000,
+      "half_height_mm": 5929.5
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        11647,
+        43467,
+        13075.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 11925.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        31820,
+        31820,
+        9327.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 8173.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        43467,
+        11647,
+        5575.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 4425.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        43467,
+        -11647,
+        5575.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 4425.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        31820,
+        -31820,
+        9327.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 8173.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        11647,
+        -43467,
+        13075.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 11925.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -11647,
+        -43467,
+        13075.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 11925.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -31820,
+        -31820,
+        9327.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 8173.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -43467,
+        -11647,
+        5575.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 4425.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -43467,
+        11647,
+        5575.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 4425.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -31820,
+        31820,
+        9327.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 8173.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -11647,
+        43467,
+        13075.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 11925.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        0,
+        55000,
+        7903.5
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 2096.5
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        27500,
+        47631,
+        9708.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 4042.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        47631,
+        27500,
+        13458.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 7792.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        55000,
+        0,
+        15403.5
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 9596.5
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        47631,
+        -27500,
+        13458.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 7792.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        27500,
+        -47631,
+        9708.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 4042.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        0,
+        -55000,
+        7903.5
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 2096.5
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -27500,
+        -47631,
+        9708.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 4042.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -47631,
+        -27500,
+        13458.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 7792.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -55000,
+        0,
+        15403.5
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 9596.5
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -47631,
+        27500,
+        13458.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 7792.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -27500,
+        47631,
+        9708.0
+      ],
+      "bottom_radius_mm": 1200,
+      "top_radius_mm": 1000,
+      "half_height_mm": 4042.0
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        0,
+        0,
+        35000
+      ],
+      "radius_mm": 3000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        7500,
+        12990,
+        13735
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        12990,
+        -7500,
+        13735
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        -7500,
+        -12990,
+        13735
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        -12990,
+        7500,
+        13735
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        30311,
+        17500,
+        11477
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        17500,
+        -30311,
+        11477
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        -30311,
+        -17500,
+        11477
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        -17500,
+        30311,
+        11477
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        19411,
+        72444,
+        9565
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        72444,
+        -19411,
+        9565
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        -19411,
+        -72444,
+        9565
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        -72444,
+        19411,
+        9565
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        32492,
+        89271,
+        9048
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        89271,
+        -32492,
+        9048
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        -32492,
+        -89271,
+        9048
+      ],
+      "radius_mm": 1000
+    },
+    {
+      "kind": "sphere",
+      "center_mm": [
+        -89271,
+        32492,
+        9048
+      ],
+      "radius_mm": 1000
+    }
+  ],
+  "spawn_zones": [
+    {
+      "shape": "circle",
+      "center_mm": [
+        -68589,
+        68589
+      ],
+      "radius_mm": 2000,
+      "team": 2
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        68589,
+        68589
+      ],
+      "radius_mm": 2000,
+      "team": 2
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        -68589,
+        -68589
+      ],
+      "radius_mm": 2000,
+      "team": 1
+    },
+    {
+      "shape": "circle",
+      "center_mm": [
+        68589,
+        -68589
+      ],
+      "radius_mm": 2000,
+      "team": 1
+    }
+  ],
+  "objectives": []
+}

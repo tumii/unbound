@@ -1,7 +1,10 @@
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <numbers>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -44,7 +47,8 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 BoundsGridFragUniforms makeBoundsGridFragUniforms(float focus_x_mm, float focus_y_mm,
                                                   float focus_z_mm, bool overview,
                                                   BoundsStyle const& style, float camera_x_mm,
-                                                  float camera_y_mm, float camera_z_mm) {
+                                                  float camera_y_mm, float camera_z_mm,
+                                                  PlayBoundsMm const& bounds) {
     BoundsGridFragUniforms u = {};
     u.focus_pos_mm[0] = focus_x_mm;
     u.focus_pos_mm[1] = focus_y_mm;
@@ -62,14 +66,27 @@ BoundsGridFragUniforms makeBoundsGridFragUniforms(float focus_x_mm, float focus_
     u.camera_pos_mm[1] = camera_y_mm;
     u.camera_pos_mm[2] = camera_z_mm;
     u.camera_pos_mm[3] = 0.0f;
+    if (bounds.shape == PlayBoundsShape::k_circle) {
+        double const circumference_mm = 2.0 * std::numbers::pi * bounds.radius_mm;
+        double const cell_count =
+            std::max(1.0, std::round(circumference_mm / style.grid_spacing_mm));
+        u.shape[0] = static_cast<float>(bounds.center_x_mm);
+        u.shape[1] = static_cast<float>(bounds.center_y_mm);
+        u.shape[2] = static_cast<float>(bounds.radius_mm);
+        u.shape[3] = static_cast<float>(circumference_mm / cell_count);
+    } else {
+        u.shape[3] = static_cast<float>(style.grid_spacing_mm);
+    }
     return u;
 }
 
 BoundsGridRenderer::BoundsGridRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                                        SDL_GPUTextureFormat depth_format, GameMap const& map)
-    : m_device(device), m_style(map.bounds_style) {
-    PlayBoundsMm const inset =
-        insetBounds(effectivePlayBounds(map), unbound::render::k_bounds_wall_inset_mm);
+    : m_device(device),
+      m_style(map.bounds_style),
+      m_inset_bounds(
+          insetBounds(effectivePlayBounds(map), unbound::render::k_bounds_wall_inset_mm)) {
+    PlayBoundsMm const& inset = m_inset_bounds;
     HeightRangeMm const range = heightRangeMm(map);
     BoundsGridMesh const tall_mesh =
         buildBoundsGridMesh(inset, range.min_mm - unbound::render::k_bounds_wall_below_mm,
@@ -230,7 +247,7 @@ void BoundsGridRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pa
 
     BoundsGridFragUniforms const frag_uniforms =
         makeBoundsGridFragUniforms(focus_x_mm, focus_y_mm, focus_z_mm, overview, m_style,
-                                   camera_x_mm, camera_y_mm, camera_z_mm);
+                                   camera_x_mm, camera_y_mm, camera_z_mm, m_inset_bounds);
     SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
 
     SDL_GPUBufferBinding vbind = {};

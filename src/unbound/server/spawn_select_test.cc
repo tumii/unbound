@@ -1,6 +1,8 @@
 #include "src/unbound/server/spawn_select.hpp"
 
+#include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -668,6 +670,82 @@ TEST(SpawnPickAllowed, RefusedPickRaisesTheOutOfZonePrompt) {
                                spawnPickRefusal(map, 1, {}, -6000.0, 0.0, {}, k_separation_mm));
     EXPECT_STRNE(accepted.action, ui::k_spawn_zone_refusal_text);
     EXPECT_STREQ(accepted.title, "CHOOSE YOUR SPAWN POINT");
+}
+
+// --- circle play area ---------------------------------------------------
+
+GameMap circleMap() {
+    GameMap map = flatSlabWithShaft();  // extent +-8000 mm
+    map.play_bounds = circleBounds(1000.0, -500.0, 6000.0);
+    return map;
+}
+
+TEST(SpawnSelectCircle, AnyRequestLandsWithinAMillimetreOfTheDisc) {
+    GameMap const map = circleMap();
+    PlayBoundsMm const c = *map.play_bounds;
+    for (int i = 0; i < 16; ++i) {
+        double const a = 2.0 * std::numbers::pi * i / 16.0 + 0.05;
+        for (double dist : {0.0, 3000.0, 5999.0, 6000.5, 7000.0, 1e6}) {
+            double const x = c.center_x_mm + dist * std::cos(a);
+            double const y = c.center_y_mm + dist * std::sin(a);
+            SpawnPoint const p = selectSpawn(map, 1, {}, x, y, {}, k_separation_mm, std::nullopt);
+            if (boundsContain(c, static_cast<double>(std::llround(x)),
+                              static_cast<double>(std::llround(y)))) {
+                // Documented: otherwise the request goes through clampToBounds.
+                EXPECT_EQ(p.x_mm, clampToBounds(c, x, y).x_mm) << i << " " << dist;
+                EXPECT_EQ(p.y_mm, clampToBounds(c, x, y).y_mm) << i << " " << dist;
+            } else {
+                // Documented: any request whose whole-mm rounding is outside becomes
+                // clampToBoundsWholeMm (no zones, nobody else to relocate for).
+                EXPECT_EQ(p.x_mm, clampToBoundsWholeMm(c, x, y).x_mm) << i << " " << dist;
+                EXPECT_EQ(p.y_mm, clampToBoundsWholeMm(c, x, y).y_mm) << i << " " << dist;
+                EXPECT_TRUE(boundsContain(c, p.x_mm, p.y_mm)) << i << " " << dist;
+            }
+            if (dist < c.radius_mm) {
+                EXPECT_DOUBLE_EQ(p.x_mm, x);  // inside, no zones, nobody else: unchanged
+                EXPECT_DOUBLE_EQ(p.y_mm, y);
+            }
+        }
+    }
+}
+
+// Documented: a request just outside the circle whose per-axis llround lies inside goes through
+// clampToBounds, onto the circle along its ray ((6000.3, 0) becomes (6000, 0)); a contained
+// fractional request is kept as given.
+TEST(SpawnSelectCircle, ARequestWhoseRoundingIsInsideGoesThroughClampToBounds) {
+    GameMap map = flatSlabWithShaft();
+    map.play_bounds = circleBounds(0.0, 0.0, 6000.0);
+    PlayBoundsMm const c = *map.play_bounds;
+    ASSERT_FALSE(boundsContain(c, 6000.3, 0.0));
+    ASSERT_TRUE(boundsContain(c, 6000.0, 0.0));
+    SpawnPoint const out = selectSpawn(map, 1, {}, 6000.3, 0.0, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(out.x_mm, 6000.0);
+    EXPECT_DOUBLE_EQ(out.y_mm, 0.0);
+    SpawnPoint const in = selectSpawn(map, 1, {}, 5999.6, -0.4, {}, k_separation_mm, std::nullopt);
+    EXPECT_DOUBLE_EQ(in.x_mm, 5999.6);
+    EXPECT_DOUBLE_EQ(in.y_mm, -0.4);
+}
+
+TEST(SpawnPickRefusalTest, CircleJustOutsideIsOutsideBoundsAndJustInsideIsNot) {
+    GameMap const map = circleMap();
+    PlayBoundsMm const c = *map.play_bounds;
+    for (int i = 0; i < 8; ++i) {
+        double const a = 2.0 * std::numbers::pi * i / 8.0 + 0.3;
+        double const ux = std::cos(a);
+        double const uy = std::sin(a);
+        EXPECT_EQ(spawnPickRefusal(map, 1, {}, c.center_x_mm + (c.radius_mm + 1.0) * ux,
+                                   c.center_y_mm + (c.radius_mm + 1.0) * uy, {}, k_separation_mm),
+                  SpawnPickRefusal::k_outside_bounds)
+            << i;
+        EXPECT_NE(spawnPickRefusal(map, 1, {}, c.center_x_mm + (c.radius_mm - 1.0) * ux,
+                                   c.center_y_mm + (c.radius_mm - 1.0) * uy, {}, k_separation_mm),
+                  SpawnPickRefusal::k_outside_bounds)
+            << i;
+    }
+    // Inside the bounding square but outside the circle.
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, c.center_x_mm + 5000.0, c.center_y_mm + 5000.0, {},
+                               k_separation_mm),
+              SpawnPickRefusal::k_outside_bounds);
 }
 
 }  // namespace

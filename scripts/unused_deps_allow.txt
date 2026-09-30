@@ -79,6 +79,7 @@
 //src/unbound/ui:attach_support_test -> //src/unbound/physics:types  # used without include: PlayerState at src/unbound/ui/attach_support_test.cc:9
 //src/unbound/ui:join_flow_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/ui/join_flow_test.cc:278
 //src/unbound/ui:join_prompt_test -> //src/unbound/world:world  # used without include: SpawnPickRefusal at src/unbound/ui/join_prompt_test.cc:126
+//src/unbound/world:drop_map_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in src/unbound/world/drop_map_test.cc
 //tools/scene_viewer:preview_smoke_test -> //src/unbound/render:api  # used without include: TrajectoryTube at tools/scene_viewer/preview_smoke_test.cc:84
 //tools/scene_viewer:scene_runner -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at tools/scene_viewer/scene_runner.cpp:327
 //tools/scene_viewer:scene_viewer -> //src/unbound/app:connect_progress  # used without include: ConnectProgress at tools/scene_viewer/scene_viewer.cpp:775

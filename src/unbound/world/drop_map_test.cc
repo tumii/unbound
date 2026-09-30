@@ -1,0 +1,443 @@
+// The baked maps/drop.fpsmap (PLAN-drop-map, acceptance criteria 17 to 21), checked as relations:
+// the play circle and the structure census use the plan's documented numbers; tower heights are
+// read from one rest level (corner top - 10 m); footprints are sampled on a 0.25 m grid. No tower
+// or sphere centre is pinned -- the developer retunes maps by hand. The last test spawns every suit
+// through selectSpawn for both teams and lets it stand 100 ticks with no input.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <numbers>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/server/spawn_select.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "src/unbound/world/play_bounds.hpp"
+#include "src/unbound/world/structure_contains.hpp"
+#include "src/unbound/world/structure_primitive.hpp"
+#include "src/unbound/world/volume_sample.hpp"
+#include "unbound/common/suit/suits.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr double k_grid_mm = 250.0;
+constexpr double k_tol_mm = 1.0;  // authored structure numbers
+
+GameMap const& dropMap() {
+    static GameMap const k_map = loadMap("maps/drop.fpsmap");
+    return k_map;
+}
+
+double terrainAt(double x_mm, double y_mm) {
+    return sampleGround(dropMap(), x_mm * mm, y_mm * mm).height_mm.numerical_value_in(mm);
+}
+
+double topOf(StructurePrimitive const& s) { return s.center_z_mm + s.half_z_mm; }
+double baseOf(StructurePrimitive const& s) { return s.center_z_mm - s.half_z_mm; }
+double rhoOf(StructurePrimitive const& s) { return std::hypot(s.center_x_mm, s.center_y_mm); }
+
+// Azimuth from +x counter-clockwise, rounded to the nearest 15 degrees, in [0, 360).
+int azimuth15(StructurePrimitive const& s) {
+    double deg = std::atan2(s.center_y_mm, s.center_x_mm) * 180.0 / std::numbers::pi;
+    int const a = static_cast<int>(std::lround(deg / 15.0)) * 15;
+    return ((a % 360) + 360) % 360;
+}
+
+struct Census {
+    std::vector<StructurePrimitive> corners;
+    std::vector<StructurePrimitive> inner;
+    std::vector<StructurePrimitive> outer;
+    std::vector<StructurePrimitive> big_spheres;
+    std::vector<StructurePrimitive> small_spheres;
+};
+
+// Rings by distance from the centre: towers nearer 45 m are inner, nearer 55 m outer, anything
+// beyond the rings a corner tower.
+Census const& census() {
+    static Census const k_census = [] {
+        Census c;
+        for (StructurePrimitive const& s : dropMap().structures) {
+            if (s.kind == StructureKind::k_frustum) {
+                double const rho = rhoOf(s);
+                if (rho > 75000.0) {
+                    c.corners.push_back(s);
+                } else if (rho < 50000.0) {
+                    c.inner.push_back(s);
+                } else {
+                    c.outer.push_back(s);
+                }
+            } else if (s.kind == StructureKind::k_sphere) {
+                (s.radius_mm > 2000.0 ? c.big_spheres : c.small_spheres).push_back(s);
+            }
+        }
+        return c;
+    }();
+    return k_census;
+}
+
+double cornerTop() {
+    EXPECT_FALSE(census().corners.empty());
+    return census().corners.empty() ? 0.0 : topOf(census().corners.front());
+}
+
+// (min, max) of the terrain on the 0.25 m grid inside `radius_mm` of (cx, cy).
+std::pair<double, double> terrainRangeInDisc(double cx, double cy, double radius_mm) {
+    double lo = std::numeric_limits<double>::infinity();
+    double hi = -std::numeric_limits<double>::infinity();
+    for (double dx = -radius_mm; dx <= radius_mm; dx += k_grid_mm) {
+        for (double dy = -radius_mm; dy <= radius_mm; dy += k_grid_mm) {
+            if (dx * dx + dy * dy > radius_mm * radius_mm) continue;
+            double const h = terrainAt(cx + dx, cy + dy);
+            lo = std::min(lo, h);
+            hi = std::max(hi, h);
+        }
+    }
+    return {lo, hi};
+}
+
+// --- criterion 17: what the map holds ---
+
+TEST(DropMapTest, PlayAreaIsTheHundredMetreCircleAtTheCentre) {
+    ASSERT_TRUE(dropMap().play_bounds.has_value());
+    EXPECT_EQ(dropMap().play_bounds->shape, PlayBoundsShape::k_circle);
+    EXPECT_DOUBLE_EQ(dropMap().play_bounds->center_x_mm, 0.0);
+    EXPECT_DOUBLE_EQ(dropMap().play_bounds->center_y_mm, 0.0);
+    EXPECT_DOUBLE_EQ(dropMap().play_bounds->radius_mm, 100000.0);
+    EXPECT_EQ(effectivePlayBounds(dropMap()), *dropMap().play_bounds);
+}
+
+TEST(DropMapTest, HoldsFourCornerTowersWithTheirDocumentedRadii) {
+    ASSERT_EQ(census().corners.size(), 4u);
+    for (StructurePrimitive const& s : census().corners) {
+        EXPECT_NEAR(s.top_radius_mm, 5000.0, k_tol_mm);
+        EXPECT_NEAR(s.radius_mm, 6000.0, k_tol_mm);
+    }
+    // One per quadrant.
+    int quadrants = 0;
+    for (StructurePrimitive const& s : census().corners) {
+        quadrants |= 1 << ((s.center_x_mm > 0 ? 1 : 0) + (s.center_y_mm > 0 ? 2 : 0));
+    }
+    EXPECT_EQ(quadrants, 0b1111);
+}
+
+TEST(DropMapTest, HoldsTwoRingsOfTwelveNarrowTowersAlternatingAtFifteenDegrees) {
+    ASSERT_EQ(census().inner.size(), 12u);
+    ASSERT_EQ(census().outer.size(), 12u);
+    std::vector<int> inner_az;
+    std::vector<int> outer_az;
+    for (StructurePrimitive const& s : census().inner) {
+        EXPECT_NEAR(rhoOf(s), 45000.0, k_tol_mm);
+        EXPECT_NEAR(s.top_radius_mm, 1000.0, k_tol_mm);
+        inner_az.push_back(azimuth15(s));
+    }
+    for (StructurePrimitive const& s : census().outer) {
+        EXPECT_NEAR(rhoOf(s), 55000.0, k_tol_mm);
+        EXPECT_NEAR(s.top_radius_mm, 1000.0, k_tol_mm);
+        outer_az.push_back(azimuth15(s));
+    }
+    std::ranges::sort(inner_az);
+    std::ranges::sort(outer_az);
+    std::vector<int> want_outer;
+    std::vector<int> want_inner;
+    for (int a = 0; a < 360; a += 30) {
+        want_outer.push_back(a);  // includes 90 = north
+        want_inner.push_back(a + 15);
+    }
+    EXPECT_EQ(outer_az, want_outer);
+    EXPECT_EQ(inner_az, want_inner);
+}
+
+TEST(DropMapTest, HoldsOneBigSphereAboveTheCentreAndSixteenSmallOnes) {
+    ASSERT_EQ(census().big_spheres.size(), 1u);
+    StructurePrimitive const& big = census().big_spheres.front();
+    EXPECT_NEAR(big.radius_mm, 3000.0, k_tol_mm);
+    EXPECT_NEAR(big.center_x_mm, 0.0, k_tol_mm);
+    EXPECT_NEAR(big.center_y_mm, 0.0, k_tol_mm);
+    ASSERT_EQ(census().small_spheres.size(), 16u);
+    for (StructurePrimitive const& s : census().small_spheres) {
+        EXPECT_NEAR(s.radius_mm, 1000.0, k_tol_mm);
+    }
+    EXPECT_EQ(dropMap().structures.size(), 45u);
+}
+
+TEST(DropMapTest, HoldsFourSpawnZones) { EXPECT_EQ(dropMap().spawn_zones.size(), 4u); }
+
+// --- criterion 18: tower heights from one rest level ---
+
+TEST(DropMapTest, AllCornerTopsAreEqual) {
+    for (StructurePrimitive const& s : census().corners) {
+        EXPECT_NEAR(topOf(s), cornerTop(), k_tol_mm);
+    }
+}
+
+TEST(DropMapTest, ThePeakTerrainIsTenMetresAboveTheCornerTops) {
+    double peak = -std::numeric_limits<double>::infinity();
+    for (double x = -100000.0; x <= 100000.0; x += 1000.0) {
+        for (double y = -100000.0; y <= 100000.0; y += 1000.0) {
+            if (x * x + y * y > 1e10) continue;
+            peak = std::max(peak, terrainAt(x, y));
+        }
+    }
+    // Heightfield quantization and the 1 m search grid near the rounded peak.
+    EXPECT_NEAR(peak - cornerTop(), 10000.0, 50.0);
+}
+
+void expectRingHeights(std::vector<StructurePrimitive> const& ring, std::vector<int> const& lowest,
+                       std::vector<int> const& highest) {
+    double lo = std::numeric_limits<double>::infinity();
+    double hi = -std::numeric_limits<double>::infinity();
+    for (StructurePrimitive const& s : ring) {
+        lo = std::min(lo, topOf(s));
+        hi = std::max(hi, topOf(s));
+    }
+    EXPECT_NEAR(hi - lo, 15000.0, k_tol_mm);
+    EXPECT_NEAR(lo, cornerTop() - 5000.0, k_tol_mm);
+    for (StructurePrimitive const& s : ring) {
+        int const az = azimuth15(s);
+        if (std::ranges::find(lowest, az) != lowest.end()) {
+            EXPECT_NEAR(topOf(s), lo, k_tol_mm) << "azimuth " << az;
+        }
+        if (std::ranges::find(highest, az) != highest.end()) {
+            EXPECT_NEAR(topOf(s), hi, k_tol_mm) << "azimuth " << az;
+        }
+    }
+}
+
+TEST(DropMapTest, OuterRingIsLowestNorthAndSouthHighestEastAndWest) {
+    expectRingHeights(census().outer, {90, 270}, {0, 180});
+}
+
+TEST(DropMapTest, InnerRingIsLowestNearEastAndWestHighestNearNorthAndSouth) {
+    expectRingHeights(census().inner, {15, 345, 165, 195}, {75, 105, 255, 285});
+}
+
+// --- criterion 19: no tower under water ---
+
+TEST(DropMapTest, EveryTowerTopClearsItsFootprintAndItsBaseIsBuried) {
+    for (auto const* ring : {&census().corners, &census().inner, &census().outer}) {
+        for (StructurePrimitive const& s : *ring) {
+            auto const [lo, hi] = terrainRangeInDisc(s.center_x_mm, s.center_y_mm, s.radius_mm);
+            EXPECT_GE(topOf(s) - hi, 2000.0) << s.center_x_mm << "," << s.center_y_mm;
+            EXPECT_LT(baseOf(s), lo) << s.center_x_mm << "," << s.center_y_mm;
+        }
+    }
+}
+
+// --- criterion 20: spawn zones on the corner tower tops ---
+
+StructurePrimitive const* cornerUnder(double x_mm, double y_mm) {
+    for (StructurePrimitive const& s : census().corners) {
+        if (std::hypot(x_mm - s.center_x_mm, y_mm - s.center_y_mm) <= s.top_radius_mm + 3000.0) {
+            return &s;
+        }
+    }
+    return nullptr;
+}
+
+TEST(DropMapTest, EverySpawnZoneLiesOnItsCornerTowerTopInsideTheCircle) {
+    GameMap const& map = dropMap();
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    int north_team2 = 0;
+    int south_team1 = 0;
+    for (SpawnZone const& zone : map.spawn_zones) {
+        // Find the zone's tower from any point of it, then sample a window around that tower
+        // wider than its top disc: every zone point must be on the disc, in the circle, and
+        // spawn on the tower top.
+        StructurePrimitive const* tower = nullptr;
+        for (StructurePrimitive const& s : census().corners) {
+            if (pointInOrOnPlanShape(map, zone.footprint, s.center_x_mm, s.center_y_mm)) tower = &s;
+        }
+        ASSERT_NE(tower, nullptr) << "a spawn zone does not cover a corner tower's axis";
+        int samples = 0;
+        double const w = tower->radius_mm + 2000.0;
+        for (double dx = -w; dx <= w; dx += k_grid_mm) {
+            for (double dy = -w; dy <= w; dy += k_grid_mm) {
+                double const x = tower->center_x_mm + dx;
+                double const y = tower->center_y_mm + dy;
+                if (!pointInOrOnPlanShape(map, zone.footprint, x, y)) continue;
+                ++samples;
+                EXPECT_LE(std::hypot(dx, dy), tower->top_radius_mm) << x << "," << y;
+                EXPECT_TRUE(boundsContain(bounds, x, y)) << x << "," << y;
+                EXPECT_NEAR(spawnSurfaceHeight(map, x * mm, y * mm).numerical_value_in(mm),
+                            topOf(*tower), k_tol_mm)
+                    << x << "," << y;
+            }
+        }
+        EXPECT_GT(samples, 0);
+        if (tower->center_y_mm > 0.0 && zone.team_id == 2) ++north_team2;
+        if (tower->center_y_mm < 0.0 && zone.team_id == 1) ++south_team1;
+    }
+    EXPECT_EQ(north_team2, 2);
+    EXPECT_EQ(south_team1, 2);
+}
+
+// --- criterion 21: spheres ---
+
+TEST(DropMapTest, BigSphereBottomIsAboveThePeakTerrain) {
+    ASSERT_EQ(census().big_spheres.size(), 1u);
+    StructurePrimitive const& big = census().big_spheres.front();
+    auto const [lo, hi] = terrainRangeInDisc(big.center_x_mm, big.center_y_mm, big.radius_mm);
+    EXPECT_GT(big.center_z_mm - big.radius_mm, hi);
+}
+
+TEST(DropMapTest, EverySmallSphereFloatsAboveTheTerrainAndClearsEveryTower) {
+    for (StructurePrimitive const& sp : census().small_spheres) {
+        auto const [lo, hi] = terrainRangeInDisc(sp.center_x_mm, sp.center_y_mm, sp.radius_mm);
+        EXPECT_GT(sp.center_z_mm - sp.radius_mm, hi) << sp.center_x_mm << "," << sp.center_y_mm;
+        // No point of the sphere (surface samples and the centre) lies inside a tower.
+        for (int lat = -6; lat <= 6; ++lat) {
+            double const phi = lat * std::numbers::pi / 12.0;
+            for (int lon = 0; lon < 24; ++lon) {
+                double const th = lon * std::numbers::pi / 12.0;
+                Vec3<double> const p{sp.center_x_mm + sp.radius_mm * std::cos(phi) * std::cos(th),
+                                     sp.center_y_mm + sp.radius_mm * std::cos(phi) * std::sin(th),
+                                     sp.center_z_mm + sp.radius_mm * std::sin(phi)};
+                for (auto const* ring : {&census().corners, &census().inner, &census().outer}) {
+                    for (StructurePrimitive const& t : *ring) {
+                        EXPECT_FALSE(structureContainsPoint(t, p))
+                            << "sphere at " << sp.center_x_mm << "," << sp.center_y_mm;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// --- criterion 20: every suit spawned by selectSpawn stands on its tower top ---
+
+TEST(DropMapTest, EverySuitSpawnedForEitherTeamStandsOnItsTowerTopFor100Ticks) {
+    GameMap const& map = dropMap();
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    for (std::uint8_t const team : {std::uint8_t{1}, std::uint8_t{2}}) {
+        for (suit::SuitType const t :
+             {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+            SpawnPoint const p = selectSpawn(map, team, {}, 0.0, 0.0, {}, 0.0, std::nullopt);
+            StructurePrimitive const* tower = cornerUnder(p.x_mm, p.y_mm);
+            ASSERT_NE(tower, nullptr) << "team " << int{team};
+            EXPECT_EQ(tower->center_y_mm > 0.0, team == 2) << "team " << int{team};
+            double const top = topOf(*tower);
+            double const surface =
+                spawnSurfaceHeight(map, p.x_mm * mm, p.y_mm * mm).numerical_value_in(mm);
+            EXPECT_NEAR(surface, top, k_tol_mm);
+
+            WorldState world;
+            world.constraint = freeHeading();  // the 3D game
+            PlayerState agent;
+            agent.agent_id = 1;
+            agent.team_id = team;
+            agent.suit_type = t;
+            agent.vitals.energy = suit::describe(t).energy;
+            agent.vitals.armor = suit::describe(t).armor;
+            agent.body.position =
+                Vec3Point<ExactLength>{static_cast<std::int64_t>(std::llround(p.x_mm)) * mm,
+                                       static_cast<std::int64_t>(std::llround(p.y_mm)) * mm,
+                                       static_cast<std::int64_t>(std::llround(surface)) * mm};
+            agent.body.prev_position = agent.body.position;
+            world.agents.push_back(agent);
+            WorldInput input;
+            input.agent_inputs = {PlayerInputState{}};
+            for (int tick = 0; tick < 100; ++tick) {
+                world = stepWorld(world, input, map);
+                ASSERT_EQ(world.agents.size(), 1u);
+                AgentBody const& b = world.agents[0].body;
+                double const z = static_cast<double>(b.position.z.numerical_value_in(mm));
+                double const x = static_cast<double>(b.position.x.numerical_value_in(mm));
+                double const y = static_cast<double>(b.position.y.numerical_value_in(mm));
+                EXPECT_NEAR(z, top, 100.0)
+                    << "team " << int{team} << " suit " << static_cast<int>(t) << " tick " << tick;
+                EXPECT_LE(std::hypot(x, y), bounds.radius_mm + 1.0);
+            }
+        }
+    }
+}
+
+// --- the wedge where a corner tower meets the play circle (reviewer F5) ---
+// step() documents that a structure push-out resolved after the play-area clamp in the same tick
+// is not re-clamped, so a body driven into the wedge between a corner tower and the circle wall
+// may end a tick outside the circle, by an amount the contract does not bound. This is a report,
+// not an assertion: it runs every suit into every wedge (each run must keep its agent) and
+// records how many ticks ended outside and the worst excess.
+TEST(DropMapTest, SkiingIntoTheCornerTowerWedgeReportsAnyOvershoot) {
+    GameMap const& map = dropMap();
+    PlayBoundsMm const bounds = effectivePlayBounds(map);
+    double const r = bounds.radius_mm;
+    double worst_mm = 0.0;
+    int ticks_outside = 0;
+    for (StructurePrimitive const& tower : census().corners) {
+        double const tower_az = std::atan2(tower.center_y_mm, tower.center_x_mm);
+        for (double const side : {-1.0, 1.0}) {
+            // The wedge azimuth: walk along the wall away from the tower until the base footprint
+            // no longer reaches it.
+            double wedge = tower_az;
+            for (int k = 0; k < 2000; ++k) {
+                double const az = tower_az + side * k * 1e-4;
+                if (std::hypot(r * std::cos(az) - tower.center_x_mm,
+                               r * std::sin(az) - tower.center_y_mm) > tower.radius_mm) {
+                    wedge = az;
+                    break;
+                }
+            }
+            for (double const back_deg : {2.0, 5.0, 10.0}) {
+                for (suit::SuitType const t :
+                     {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+                    double const start_az = wedge + side * back_deg * std::numbers::pi / 180.0;
+                    double const sx = (r - 3000.0) * std::cos(start_az);
+                    double const sy = (r - 3000.0) * std::sin(start_az);
+                    double const tx = r * std::cos(wedge);
+                    double const ty = r * std::sin(wedge);
+                    double const len = std::hypot(tx - sx, ty - sy);
+                    WorldState world;
+                    world.constraint = freeHeading();
+                    PlayerState agent;
+                    agent.agent_id = 1;
+                    agent.suit_type = t;
+                    agent.vitals.energy = suit::describe(t).energy;
+                    agent.vitals.armor = suit::describe(t).armor;
+                    agent.body.position = Vec3Point<ExactLength>{
+                        static_cast<std::int64_t>(std::llround(sx)) * mm,
+                        static_cast<std::int64_t>(std::llround(sy)) * mm,
+                        static_cast<std::int64_t>(std::llround(terrainAt(sx, sy) + 50.0)) * mm};
+                    agent.body.prev_position = agent.body.position;
+                    agent.body.velocity = Vec3<ExactSpeed>{
+                        static_cast<std::int64_t>(std::llround(40000.0 * (tx - sx) / len)) *
+                            (mm / s),
+                        static_cast<std::int64_t>(std::llround(40000.0 * (ty - sy) / len)) *
+                            (mm / s),
+                        0 * (mm / s)};
+                    world.agents.push_back(agent);
+                    PlayerInputState in;
+                    in.controls.ski_held = true;
+                    WorldInput input;
+                    input.agent_inputs = {in};
+                    for (int tick = 0; tick < 120; ++tick) {
+                        world = stepWorld(world, input, map);
+                        ASSERT_EQ(world.agents.size(), 1u);
+                        AgentBody const& b = world.agents[0].body;
+                        double const x = static_cast<double>(b.position.x.numerical_value_in(mm));
+                        double const y = static_cast<double>(b.position.y.numerical_value_in(mm));
+                        if (!boundsContain(bounds, x, y)) {
+                            ++ticks_outside;
+                            worst_mm = std::max(worst_mm, std::hypot(x, y) - r);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    RecordProperty("ticks_outside", ticks_outside);
+    RecordProperty("worst_excess_mm", std::to_string(worst_mm));
+    std::cout << "corner wedge: " << ticks_outside << " ticks outside, worst " << worst_mm
+              << " mm\n";
+}
+
+}  // namespace
+}  // namespace unbound
