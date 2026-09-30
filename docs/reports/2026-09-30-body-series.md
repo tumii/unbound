@@ -165,9 +165,25 @@ MERGED `da822bf`, 288 tests + smoke green on main, dependency check clean.
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written
+### PLAN-movable-rig
+
+Every presentation pose takes a body motion and follows the torso skeleton; body-attached and world-referenced parts classified and documented per helper; zero motion byte-identical in 224 pictures. One fix round (gripper up rule misclassified, exact held box); reviewer_high mergeable; no art critic.
+
+MERGED `07ef98a`, 291 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "A movable rig"
+- ISSUES: touched: new "Movable-rig leftovers"
+- PLAYTEST: touched: §GB step 958
+- KEYS: unchanged: no binding
+- MAP: touched: animation (`:skeleton_frame`, `:body_motion`, the chain)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
 
 ## Points of attention
 
 - Subagents follow the orchestrator's worktree: switching the session with EnterWorktree while a tester runs in another worktree takes that tester's write access away (the palette tester's first follow-up did nothing). With two plans in flight, run one tester or reviewer at a time, or stay out of `EnterWorktree` while another worktree's agent writes; the orchestrator's own git on main also fails while it stands in a worktree.
 - Three High-pair plans in a row stopped on their own fallback (steep-aim, human-proportions) or on an unlisted rule (human-hands): relation tests written by earlier plans (reach, inner reach, clearance) bind later plans' numbers. A planner pass that lists every relation test a plan's values must satisfy, and their current margins, would have predicted all three stops.
+- Testers cannot write `scripts/unused_deps_allow.txt`, and every new smoke through `stepWorld` needs a link-only `:sim` line there: three times this run a finished branch went back to the coder for one line. Either the tester's path guard allows that file, or coder briefs pre-authorise the coder to add it for the tester's targets (done from body-motion on).
 - Thin margins accumulate: after human-proportions three rules hold by 1-6 mm; later body plans should get the margin table in their brief.

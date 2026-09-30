@@ -846,3 +846,7 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 955. **Throw.** Charge and throw a grenade. Correct: the round sits between the utility arm's fingers, the hand opens as it leaves.
 956. **Flag and deployable.** Grab and carry a flag: the fingers close around the pole. Charge a deployable: it hangs from closed fingers.
 957. **Heavy large weapon.** Heavy with the mortar: the large arm's hand is closed on the weapon's rail at rest and drawn (known: the hand currently sits inside the mortar, ISSUES "Robot-grippers leftovers" (a); say how it reads).
+
+## GB. Movable rig (PLAN-movable-rig merged 2026-09-30 `07ef98a`; torso skeleton, body motion, the relations of every pose under motion and a smoke tested; 224 scene-viewer pictures byte-identical to before; nothing to see until PLAN-body-motion)
+
+958. **Nothing differs.** `./play`, each suit, third and first person: stand, turn, switch through every slot, throw, carry a flag, reload, jet. Correct: everything looks and moves exactly as before. Wrong: any attachment (thruster, stowed gun, carrier arm, utility arm) displaced, doubled or lagging.
