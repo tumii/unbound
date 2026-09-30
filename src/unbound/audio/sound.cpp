@@ -195,7 +195,32 @@ double loopPitchScale(double carve_work) {
     return 1.0 + std::clamp(carve_work, 0.0, 1.0) * k_loop_pitch_range;
 }
 
+std::vector<float> retimeTone(std::vector<float> const& pcm, double rate) {
+    if (pcm.empty()) return {};
+    double const step = std::clamp(std::abs(rate), k_playback_rate_min, k_playback_rate_max);
+    auto const count =
+        static_cast<std::size_t>(std::llround(static_cast<double>(pcm.size()) / step));
+    std::size_t const last = pcm.size() - 1;
+    std::vector<float> out(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        double const at = static_cast<double>(i) * step;
+        auto const lower = static_cast<std::size_t>(at);
+        if (lower >= last) {
+            out[i] = pcm[last];
+            continue;
+        }
+        double const fraction = at - static_cast<double>(lower);
+        out[i] = static_cast<float>(pcm[lower] + (pcm[lower + 1] - pcm[lower]) * fraction);
+    }
+    if (rate < 0.0) std::reverse(out.begin(), out.end());
+    return out;
+}
+
 LoopVoice::LoopVoice(LoopKind kind, int sample_rate) : m_kind(kind), m_sample_rate(sample_rate) {}
+
+void LoopVoice::setRate(double rate) {
+    m_rate_pitch = std::clamp(std::abs(rate), k_playback_rate_min, k_playback_rate_max);
+}
 
 void LoopVoice::render(std::vector<float>* out, int samples) {
     double const attack_step = 1.0 / (k_loop_attack_ms / 1000.0 * m_sample_rate);
@@ -209,7 +234,7 @@ void LoopVoice::render(std::vector<float>* out, int samples) {
         } else if (m_level > target_level) {
             m_level = std::max(target_level, m_level - release_step);
         }
-        m_pitch += (m_pitch_target - m_pitch) * smooth;  // smooth pitch (no zipper)
+        m_pitch += (m_carve_pitch * m_rate_pitch - m_pitch) * smooth;
         m_phase += 2.0 * k_pi * base_freq * m_pitch / m_sample_rate;
         if (m_phase > 2.0 * k_pi) m_phase -= 2.0 * k_pi;
         double sample = 0.0;

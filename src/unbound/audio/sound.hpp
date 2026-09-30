@@ -28,6 +28,11 @@ enum class SoundOrigin : std::uint8_t {
 /// \brief A world point in raw millimetres.
 /// \detail The audio layer is untyped (like render): the typed sim vectors cross into it as plain
 ///   doubles at the producer bridge, so nothing here pulls in mp-units.
+/// \brief The smallest and largest replay playback rate magnitude a sound honours (tape-like
+///   playback, PLAN-replay-playback): a faster or slower rate plays as if it were this one.
+inline constexpr double k_playback_rate_min = 0.25;
+inline constexpr double k_playback_rate_max = 4.0;
+
 struct SoundVec3 {
     double x = 0.0;
     double y = 0.0;
@@ -48,6 +53,10 @@ struct SoundEvent {
     ///   wall-clock). A past time -- or 0 -- plays as soon as possible; events predicted a few
     ///   ticks ahead thus fire exactly on time, not late.
     std::int64_t play_at_ns = 0;
+    /// Replay playback speed (speed percent / 100); 1.0 for live play. Its magnitude scales pitch
+    ///   and duration (clamped to [k_playback_rate_min, k_playback_rate_max], see retimeTone); a
+    ///   negative value plays the tone reversed. Never 0.
+    double playback_rate = 1.0;
 };
 
 /// \brief The synthesized tone for a sound: a sine at `freq_hz` plus an octave-down partial
@@ -79,6 +88,16 @@ ToneSpec synthesize(SoundEvent event);
 /// \detail Pure (deterministic noise), so it is unit-testable and shared by the one-shot sound
 ///   thread. The mono tone is placed into stereo separately (see SoundMixer / StereoGain).
 std::vector<float> renderTone(ToneSpec const& tone, int sample_rate);
+
+/// \brief `pcm` played at `rate`, like a tape: with r = clamp(|rate|, k_playback_rate_min,
+///   k_playback_rate_max), `round(pcm.size() / r)` samples, sample i the linear interpolation of
+///   `pcm` at position i*r (the last sample of `pcm` repeats past its end); the whole result
+///   reversed when rate < 0. Empty in, empty out. Pure.
+/// \detail Rate 1 returns `pcm` unchanged; rate 2 returns every second sample (pcm[2i]); rate -1
+///   returns `pcm` reversed. The sound thread applies it to every event whose `playback_rate` is
+///   not 1.0.
+/// \pre rate != 0.
+[[nodiscard]] std::vector<float> retimeTone(std::vector<float> const& pcm, double rate);
 
 /// \brief The listener (the local ego): world position + horizontal facing yaw (radians, +x is
 ///   0), published each frame by the app and read by the sound thread. Drives spatialize().
@@ -130,6 +149,10 @@ struct LoopSource {
     ///   biting a wall); it lifts the hum pitch (see loopPitchScale). 0 for a straight glide and
     ///   for jet loops.
     double carve_work = 0.0;
+    /// Replay playback speed (speed percent / 100); 1.0 for live play. The voice's pitch is
+    ///   multiplied by clamp(|rate|, k_playback_rate_min, k_playback_rate_max)
+    ///   (LoopVoice::setRate).
+    double rate = 1.0;
 };
 
 /// \brief Maps a normalized carve-work rate to a loop pitch multiplier: 1.0 at rest (base hum)
@@ -169,7 +192,11 @@ class LoopVoice {
     /// Tracks the source's current placement. Called per chunk.
     void setPlacement(StereoGain gain) { m_target = gain; }
     /// Tracks the source's carve-work this chunk -> target hum pitch.
-    void setCarveWork(double carve_work) { m_pitch_target = loopPitchScale(carve_work); }
+    void setCarveWork(double carve_work) { m_carve_pitch = loopPitchScale(carve_work); }
+    /// \brief Tracks the source's playback rate this chunk: the target pitch (carve-work pitch)
+    ///   is multiplied by clamp(|rate|, k_playback_rate_min, k_playback_rate_max); 1.0 restores
+    ///   the live pitch. Rate 0 counts as k_playback_rate_min.
+    void setRate(double rate);
     /// \brief (Re)sustains the voice at full level.
     /// \detail Called every frame the loop is wanted, so a voice mid-fade from a one-frame flag
     ///   drop is revived rather than dying + being recreated (which reset phase -> a click). This
@@ -191,8 +218,9 @@ class LoopVoice {
     double m_phase = 0.0;
     double m_level = 0.0;  // envelope, [0,1]
     bool m_releasing = false;
-    double m_pitch_target = 1.0;                // requested freq multiplier (carve-work driven)
-    double m_pitch = 1.0;                       // ramped toward m_pitch_target (no zipper)
+    double m_carve_pitch = 1.0;
+    double m_rate_pitch = 1.0;
+    double m_pitch = 1.0;                       // ramped toward m_carve_pitch * m_rate_pitch
     StereoGain m_target{};                      // requested placement
     StereoGain m_smoothed{0.0F, 0.0F};          // ramped toward m_target
     std::uint32_t m_noise_state = 0x9E3779B9u;  // deterministic LCG for the jet noise

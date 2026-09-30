@@ -78,7 +78,9 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
             StereoGain const gain = event.origin == SoundOrigin::k_local
                                         ? StereoGain{}
                                         : stereoGainFrom(spatialize(pose, event.source_position));
-            mixer.schedule(event.play_at_ns, renderTone(synthesize(event), k_sample_rate), gain);
+            std::vector<float> pcm = renderTone(synthesize(event), k_sample_rate);
+            if (event.playback_rate != 1.0) pcm = retimeTone(pcm, event.playback_rate);
+            mixer.schedule(event.play_at_ns, std::move(pcm), gain);
         }
         // Reconcile the continuous voices against this frame's replace-set:
         // start (attack) new ones, keep+reposition present ones, release
@@ -95,6 +97,7 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
             it->second->attack();  // revive a mid-fade voice so a 1-frame flag drop can't retrigger
             it->second->setPlacement(stereoGainFrom(spatialize(pose, src.position)));
             it->second->setCarveWork(src.carve_work);
+            it->second->setRate(src.rate);
         }
         for (auto& [key, voice] : voices) {
             if (wanted.find(key) == wanted.end()) voice->release();
