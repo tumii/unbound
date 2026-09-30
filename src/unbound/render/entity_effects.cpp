@@ -387,6 +387,24 @@ HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose) {
             rotateAboutUnitAxis(world_x, world_z, pose.vertical_yaw_rad)};
 }
 
+ShieldShellBox deployableShieldShellBox(unbound::DeployableState const& deployable) {
+    unbound::render3d::Vec3 const center{
+        static_cast<double>(unbound::toMillimeters(deployable.center.x)),
+        static_cast<double>(unbound::toMillimeters(deployable.center.y)),
+        static_cast<double>(unbound::toMillimeters(deployable.center.z))};
+    double const half_x_mm = static_cast<double>(unbound::toMillimeters(deployable.half_extents.x));
+    double const half_y_mm = static_cast<double>(unbound::toMillimeters(deployable.half_extents.y));
+    double const half_z_mm = static_cast<double>(unbound::toMillimeters(deployable.half_extents.z));
+    double const raise_mm = deployable.kind == unbound::DeployableKind::k_marker_turret
+                                ? unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm)
+                                : 0.0;
+    return ShieldShellBox{
+        unbound::render3d::Vec3{center.x, center.y, center.z + raise_mm},
+        unbound::render3d::Vec3{half_x_mm + k_deployable_shield_shell_inflate_mm,
+                                half_y_mm + k_deployable_shield_shell_inflate_mm,
+                                half_z_mm + raise_mm + k_deployable_shield_shell_inflate_mm}};
+}
+
 void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::DeployableState const& deployable,
                         unbound::WeaponBoxPose const& frame, std::int64_t now_ns) {
@@ -413,27 +431,11 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
             entity_renderer.addOrientedBox(center, half_extents, forward, right, up,
                                            deployableColor(hitpoint_fraction));
             Vec3 const emitter = along_up(
-                static_cast<double>(deployable.half_extents.z.numerical_value_in(unbound::mm)));
-            entity_renderer.addSphere(emitter, k_marker_emitter_draw_radius_mm,
-                                      markerTeamColor(deployable.team_id));
-            unbound::Vec3<double> const aim_dir = unbound::markerAimDirection(deployable);
-            Vec3 const barrel_forward{aim_dir.x, aim_dir.y, aim_dir.z};
-            Vec3 const barrel_right_raw = unbound::render3d::cross(barrel_forward, up);
-            double const barrel_right_length = unbound::render3d::length(barrel_right_raw);
-            Vec3 const barrel_right = barrel_right_length > 1e-9
-                                          ? Vec3{barrel_right_raw.x / barrel_right_length,
-                                                 barrel_right_raw.y / barrel_right_length,
-                                                 barrel_right_raw.z / barrel_right_length}
-                                          : right;
-            Vec3 const barrel_up = unbound::render3d::cross(barrel_right, barrel_forward);
-            double const half_length_mm = k_marker_barrel_length_mm * 0.5;
-            Vec3 const barrel_center{emitter.x + aim_dir.x * half_length_mm,
-                                     emitter.y + aim_dir.y * half_length_mm,
-                                     emitter.z + aim_dir.z * half_length_mm};
-            entity_renderer.addOrientedBox(
-                barrel_center,
-                Vec3{k_marker_barrel_half_width_mm, k_marker_barrel_half_width_mm, half_length_mm},
-                barrel_forward, barrel_right, barrel_up, deployableColor(hitpoint_fraction));
+                static_cast<double>(deployable.half_extents.z.numerical_value_in(unbound::mm)) +
+                unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm));
+            entity_renderer.addSphere(
+                emitter, unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm),
+                markerTeamColor(deployable.team_id));
             break;
         }
         case unbound::DeployableKind::k_mine: {
@@ -682,11 +684,26 @@ void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+double markerBeamStartOffsetMm(unbound::MarkerBeam const& beam,
+                               unbound::render3d::Vec3 const& camera_pos_mm) {
+    using unbound::render3d::Vec3;
+    if (beam.wrist_agent.has_value()) return 0.0;
+    Vec3 const start{beam.start_mm.x, beam.start_mm.y, beam.start_mm.z};
+    double const length = unbound::render3d::length(
+        Vec3{beam.end_mm.x - start.x, beam.end_mm.y - start.y, beam.end_mm.z - start.z});
+    double const camera_distance = unbound::render3d::length(
+        Vec3{camera_pos_mm.x - start.x, camera_pos_mm.y - start.y, camera_pos_mm.z - start.z});
+    if (camera_distance < k_grapple_line_min_camera_distance_mm) {
+        return std::min(k_grapple_line_min_camera_distance_mm, length * 0.5);
+    }
+    return 0.0;
+}
+
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian) {
     using unbound::render3d::Vec3;
-    Vec3 near_point{beam.start_mm.x, beam.start_mm.y, beam.start_mm.z};
+    Vec3 const near_point{beam.start_mm.x, beam.start_mm.y, beam.start_mm.z};
     Vec3 const far_point{beam.end_mm.x, beam.end_mm.y, beam.end_mm.z};
     Vec3 const full_delta{far_point.x - near_point.x, far_point.y - near_point.y,
                           far_point.z - near_point.z};
@@ -698,10 +715,8 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
         return unbound::render3d::length(
             Vec3{camera_pos_mm.x - p.x, camera_pos_mm.y - p.y, camera_pos_mm.z - p.z});
     };
-    double pushed_mm = 0.0;
-    if (camera_distance(near_point) < k_grapple_line_min_camera_distance_mm) {
-        pushed_mm = std::min(k_grapple_line_min_camera_distance_mm, full_length * 0.5);
-    }
+    double const pushed_mm = markerBeamStartOffsetMm(beam, camera_pos_mm);
+    float const glow = glowForAlpha(k_glow_marker_beam, 1.0f);
     double const half_angle_rad = (k_marker_beam_target_px * 0.5) / viewport_px_per_radian;
     SDL_FColor const color{beam.color.r, beam.color.g, beam.color.b, beam.color.a};
     auto const point_at = [&](double t) {
@@ -726,7 +741,8 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
         double const length = t1 - t0;
         if (length > 1e-6) {
             Vec3 const midpoint{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5};
-            entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
+            entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color,
+                                                glow);
         }
         t0 = t1;
     }

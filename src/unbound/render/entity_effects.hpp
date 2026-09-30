@@ -173,6 +173,27 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
             SDL_FColor effect_color);
 
+/// \brief An axis-aligned-in-yaw box: centre and half extents (right, forward, up order of the
+///   deployable's own `half_extents` x, y, z), in mm.
+struct ShieldShellBox {
+    unbound::render3d::Vec3 center_mm;
+    unbound::render3d::Vec3 half_extents_mm;
+};
+
+/// \brief The translucent shield shell box of a box-shaped deployable (every kind but the
+///   protector, whose shell is a capsule).
+/// \pre `deployable.kind != DeployableKind::k_protector_turret`.
+/// \detail With `h = deployable.half_extents` (mm) and `i =
+///   k_deployable_shield_shell_inflate_mm`: for `k_box` and `k_mine`, centre `deployable.center`
+///   and half extents `(h.x + i, h.y + i, h.z + i)` (as drawn before). For `k_marker_turret`,
+///   with `r = k_marker_emitter_radius_mm`: centre `deployable.center + (0, 0, r)` and half
+///   extents `(h.x + i, h.y + i, h.z + r + i)`, so the shell's bottom stays `i` below the solid's
+///   bottom face and its top is `i` above the top of the emitter ball: the solid and the whole
+///   ball lie strictly inside it. The box is not rotated here: the caller orients it with the
+///   deployable's yaw axes about the returned centre (the centre only moves along world up, so
+///   yaw does not change it). Pure.
+[[nodiscard]] ShieldShellBox deployableShieldShellBox(unbound::DeployableState const& deployable);
+
 /// \brief One deployable's model placed in `frame` (its centre and axes; `frame.up` is the
 ///   model's up, `frame.half_extents` the body box's half extents in the `WeaponBoxPose`
 ///   convention) at sim time `now_ns` (mine blink and hover-disc spin), coloured by hit points
@@ -180,11 +201,10 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
 ///   exactly as the placed-deployable pass always drew them:
 ///   - `k_box`: one box `addOrientedBox(frame.center, frame.half_extents, frame.forward,
 ///     frame.right, frame.up)`.
-///   - `k_marker_turret`: that box; an emitter sphere of `k_marker_emitter_draw_radius_mm` in
-///     `markerTeamColor(team_id)` at `frame.center + frame.up * deployable.half_extents.z` (the top
-///     face of the placed solid, `markerEmitterPoint` for a placed turret); a barrel box of
-///     `k_marker_barrel_length_mm` along `markerAimDirection(deployable)` from the emitter (its
-///     right `cross(aim, frame.up)` normalised, `frame.right` when that is shorter than 1e-9).
+///   - `k_marker_turret`: that box; an emitter sphere of `k_marker_emitter_radius_mm` in
+///     `markerTeamColor(team_id)` at `frame.center + frame.up * (deployable.half_extents.z +
+///     k_marker_emitter_radius_mm)` (`markerEmitterPoint` for a placed turret). No barrel: the
+///     beam shows the aim.
 ///   - `k_mine`: when `mine_hovers`, the two discs of `hoverMineDiscAxes(hoverMinePose(now_ns,
 ///     id))` (radius `k_mine_radius_mm`, half thickness half of `k_mine_half_thickness_mm`) at
 ///     `frame.center` in `mineDisplayColor(deployable, now_ns)` and `mineCoreColor(payload)`;
@@ -288,20 +308,31 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
 void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::GrappleAimOverlay const& aim);
 
-/// \brief Draws `beam` as an unbroken chain of opaque cylinders in `beam.color` from `start_mm` to
-///   `end_mm`, every point at least `k_marker_beam_target_px` wide on screen; nothing when start
-///   and end coincide.
-/// \detail When `start_mm` is closer than `k_grapple_line_min_camera_distance_mm` to the camera,
-///   the drawn beam starts `min(k_grapple_line_min_camera_distance_mm, length / 2)` along the
-///   beam from `start_mm` (addGrappleLine's first-person rule); otherwise at `start_mm`. From
-///   there, consecutive segments each span `max(k_grapple_line_min_camera_distance_mm,
+/// \brief How far along `beam` (from `start_mm` toward `end_mm`, in mm) its drawn part starts.
+/// \detail 0 when `beam.wrist_agent` is set (a wrist laser starts on its box, in every view),
+///   also when `wristAnchoredBeam` could not anchor it and left `start_mm` at the fallback (the
+///   field stays set, so that beam skips the push-out too). For
+///   a beam without `wrist_agent`: `min(k_grapple_line_min_camera_distance_mm, length / 2)` when
+///   `start_mm` is strictly closer than `k_grapple_line_min_camera_distance_mm` to
+///   `camera_pos_mm`, else 0 (`length` = `|end_mm - start_mm|`; a zero-length beam gives 0). Never
+///   negative, never above `length / 2`. Pure.
+[[nodiscard]] double markerBeamStartOffsetMm(unbound::MarkerBeam const& beam,
+                                             unbound::render3d::Vec3 const& camera_pos_mm);
+
+/// \brief Draws `beam` as an unbroken chain of opaque, emissive cylinders in `beam.color` from
+///   `markerBeamStartOffsetMm(beam, camera_pos_mm)` along the beam to `end_mm`, each with glow
+///   `glowForAlpha(k_glow_marker_beam, 1.0f)`, every point at least `k_marker_beam_target_px` wide
+///   on screen; nothing when start and end coincide.
+/// \detail From the start offset, consecutive segments each span
+///   `max(k_grapple_line_min_camera_distance_mm,
 ///   k_marker_beam_segment_distance_fraction * max(d_near, k_grapple_line_min_camera_distance_mm))`
 ///   (d_near = the segment start's camera distance), clipped to the end; the
 ///   `k_marker_beam_max_segments`-th segment runs to `end_mm`. Each segment's radius is
 ///   `max(k_grapple_line_min_radius_mm, d_far * half_angle)` with d_far the larger camera distance
 ///   of its two ends (floored at k_grapple_line_min_camera_distance_mm) and `half_angle =
 ///   k_marker_beam_target_px / 2 / viewport_px_per_radian`; the distance to a segment is largest
-///   at one of its ends, so no point of the beam is drawn thinner than the target.
+///   at one of its ends, so no point of the beam is drawn thinner than the target. With the
+///   renderer's glow percent at 0 the glow is ignored and the beam draws without glow, as before.
 /// \pre `viewport_px_per_radian > 0`.
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
@@ -345,7 +376,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts
 ///   of `posedBodyPartPoses(state, aim, now)`, both sides, drawn as `addSuitBody` draws them
-///   (shape and `bodyPartTone`), plus the wrist laser box on the left forearm (`wristLaserBox`,
+///   (shape and `bodyPartTone`), plus the wrist laser box on the left wrist (`wristLaserBox`,
 ///   one `addOrientedBox` in `effect_color`).
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,

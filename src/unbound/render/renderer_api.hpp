@@ -143,7 +143,9 @@ struct TrajectoryTube {
 /// \detail `wrist_agent`: set for an agent's wrist laser (PLAN-wrist-laser); the 3D renderer then
 ///   starts the beam at that agent's drawn wrist box instead of `start_mm`
 ///   (`render::wristAnchoredBeam`); `start_mm` is the fallback when that agent is not drawn.
-///   Empty for a marker turret's beam, which is drawn from `start_mm` as is.
+///   Empty for a marker turret's beam, which starts at `start_mm` except that the 3D renderer
+///   skips its first part near the camera (`render::markerBeamStartOffsetMm`); a set
+///   `wrist_agent` never skips any part.
 struct MarkerBeam {
     Vec3d start_mm;
     Vec3d end_mm;

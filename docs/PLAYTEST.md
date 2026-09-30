@@ -764,3 +764,16 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 909. **Light.** Light row → Deployable: the second combo lists "Protector (heavy)" greyed and Marker.
 910. **Back to a grenade.** Pick chassis Sticky again: the payload combo returns, the arm line on the right reads a grenade count.
 911. **Persist.** Save, reopen the game: the row still shows the deployable. Wrong anywhere: Protector or Marker listed in the Arm combo; an INVALID tag after a pick.
+
+## FP. Compact marker (PLAN-marker-compact merged 2026-09-30 `ab0e66b`; half extents, emitter point, shell enclosure and marking from the lower origin tested; photographed in `/tmp/unbound_sv/marker-compact/` + `marker-compact2/`)
+
+912. **Shape and legibility.** Any suit, arm item marker, place one on flat ground, look from 4 m and 20 m. Correct: a low flat box with a small team-coloured ball on it; when shot, the square shield shell encloses the ball. Wrong: the ball sticks out of the shell, or a barrel is drawn. Over-corrected: the turret is hard to find at 20 m (the art critic expects this: the ball is lost beyond ~5 m); report, the fix would be an emissive ball, not a bigger box. Also compare a team-1 and a team-2 marker side by side (not photographable).
+913. **Line of sight from 25 cm.** `game_mode = tdm`, enemy bots, marker on rolling terrain (e.g. katabatic): watch how often the low emitter loses sight behind terrain bumps compared with before. Correct: it still marks bots in the open. Wrong: it rarely marks anyone past a gentle bump.
+914. **Toughness.** Shoot a placed marker. Correct: it dies as fast as before. Wrong: noticeably harder or easier to kill.
+
+## FQ. Laser beam glow (PLAN-laser-beam-glow merged 2026-09-30 `abb8ae7`; offset rule, wrist anchoring, box geometry and the pointed-arm fist clearance tested; photographed in `/tmp/unbound_sv/laser-glow2/`, `laser-glow3/`)
+
+915. **Heavy first person.** Heavy with the large weapon equipped (laser always on), first person, 1080p and 720p, `glow_percent = 100`. Correct: the beam leaves the small box on top of the left fist and has a visible coloured halo along its whole length, still readable at 100 m against the grid. Wrong: a gap between box and beam, the beam cutting through the fist, or a flat line without a halo. Over-corrected: the halo washes out the crosshair area or the target's silhouette; then lower `k_glow_marker_beam` to `k_bright`. Also judge the mount: is a box on the knuckles acceptable, or should it read as wrist-mounted (D23)?
+916. **Third person, light suit, V held.** Correct: the beam starts at the box on the fist; the box is visibly smaller than the hand and does not meet the stowed sword. Wrong: the box overlaps the sword.
+917. **Marker turret beam.** Place a marker turret with enemy bots around, `glow_percent = 100`. Correct: its beam glows and keeps its team colour. Wrong (critic expects this): the core reads white with only a thin coloured fringe.
+918. **Glow off.** `glow_percent = 0`: every beam is visible, with no halo.
