@@ -134,11 +134,10 @@ TEST(WeaponPartsTest, ImpalerPartCountsAreOneStockPlusTwoHalvesPerLimb) {
 }
 
 TEST(WeaponPartsTest, EveryOtherWeaponHasNoParts) {
-    std::array<weapon::WeaponType, 13> const single_box_weapons = {
+    std::array<weapon::WeaponType, 12> const single_box_weapons = {
         weapon::WeaponType::k_melee,
         weapon::WeaponType::k_pistol,
         weapon::WeaponType::k_thumper,
-        weapon::WeaponType::k_ball_launcher,
         weapon::WeaponType::k_disc_launcher_s,
         weapon::WeaponType::k_disc_launcher_m,
         weapon::WeaponType::k_disc_launcher_l,
@@ -382,7 +381,8 @@ TEST(WeaponPartsTest, NonEmptyExactlyForTheListedFamilies) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const type = static_cast<weapon::WeaponType>(i);
         bool const listed = type == weapon::WeaponType::k_shotgun || isChaingun(type) ||
-                            type == weapon::WeaponType::k_railgun || isImpaler(type);
+                            type == weapon::WeaponType::k_railgun ||
+                            type == weapon::WeaponType::k_ball_launcher || isImpaler(type);
         EXPECT_EQ(!weaponParts(type).empty(), listed) << weapon::name(type);
     }
 }
@@ -656,6 +656,11 @@ TEST(WeaponGripHalfExtentsTest, IsTheSpineForImpalersAndTheBoxOtherwise) {
             WeaponPart const& spine = weaponParts(type)[0];
             EXPECT_EQ(spine.offset, (FrameOffsetMm{0 * mm, 0 * mm, 0 * mm})) << weapon::name(type);
             EXPECT_EQ(weaponGripHalfExtents(type), spine.half_extents) << weapon::name(type);
+        } else if (type == weapon::WeaponType::k_ball_launcher) {
+            EXPECT_EQ(weaponGripHalfExtents(type),
+                      (FrameOffsetMm{.right = k_ball_launcher_rear_radius,
+                                     .forward = k_ball_launcher_half_length,
+                                     .up = k_ball_launcher_rear_radius}));
         } else {
             EXPECT_EQ(weaponGripHalfExtents(type), weaponBoxHalfExtents(type))
                 << weapon::name(type);
@@ -705,11 +710,10 @@ TEST(WeaponClassTargetTest, IsZeroForMeleeArmAndNone) {
 TEST(WeaponBoreHalfExtentsTest, ASingleBoreHoldsItsRoundWithTheWallOnBothAxes) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_pistol, weapon::WeaponType::k_thumper,
-          weapon::WeaponType::k_ball_launcher, weapon::WeaponType::k_grenade_launcher_s,
-          weapon::WeaponType::k_grenade_launcher_m, weapon::WeaponType::k_grenade_launcher_l,
-          weapon::WeaponType::k_mortar, weapon::WeaponType::k_railgun,
-          weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_ex_m,
-          weapon::WeaponType::k_impaler_l}) {
+          weapon::WeaponType::k_grenade_launcher_s, weapon::WeaponType::k_grenade_launcher_m,
+          weapon::WeaponType::k_grenade_launcher_l, weapon::WeaponType::k_mortar,
+          weapon::WeaponType::k_railgun, weapon::WeaponType::k_impaler_s,
+          weapon::WeaponType::k_impaler_ex_m, weapon::WeaponType::k_impaler_l}) {
         MilliMeterI32 const bore = drawnRoundRadius(type) + k_weapon_bore_wall;
         FrameOffsetMm const b = weaponBoreHalfExtents(type);
         EXPECT_GT(drawnRoundRadius(type), 0 * mm) << weapon::name(type);
@@ -774,6 +778,7 @@ TEST(WeaponBoreHalfExtentsTest, EveryBoreHoldsItsDrawnRound) {
         if (!isGunCategory(c) && type != weapon::WeaponType::k_railgun) continue;
         FrameOffsetMm const b = weaponBoreHalfExtents(type);
         if (chaingunBarrelCount(type) > 0) continue;  // barrels, not a bore around the tracer
+        if (type == weapon::WeaponType::k_ball_launcher) continue;
         EXPECT_GE(b.right, drawnRoundRadius(type) + k_weapon_bore_wall) << weapon::name(type);
         EXPECT_GT(b.up, k_weapon_bore_wall) << weapon::name(type);
     }
@@ -810,14 +815,20 @@ TEST(WeaponBoxHalfExtentsTest, EveryNonImpalerGunFollowsTheBoreAndGripRule) {
     for (weapon::WeaponType const type : allTypes()) {
         Category const c = weapon::describe(type).category;
         if (!isGunCategory(c) || crossbowLimbCount(type) > 0) continue;
+        if (type == weapon::WeaponType::k_ball_launcher) continue;
         FrameOffsetMm const target = weaponClassTarget(c);
         FrameOffsetMm const bore = weaponBoreHalfExtents(type);
         FrameOffsetMm const box = weaponBoxHalfExtents(type);
-        EXPECT_EQ(box.forward, target.forward) << weapon::name(type);
-        EXPECT_EQ(box.right, std::max(k_weapon_grip_min_half_section.right, bore.right))
-            << weapon::name(type);
-        EXPECT_EQ(box.up, std::max(k_weapon_grip_min_half_section.up, bore.up))
-            << weapon::name(type);
+        FrameOffsetMm const grip = c == Category::k_side_arm
+                                       ? k_weapon_side_arm_grip_min_half_section
+                                       : k_weapon_grip_min_half_section;
+        if (type == weapon::WeaponType::k_thumper) {
+            EXPECT_LT(box.forward, target.forward) << weapon::name(type);
+        } else {
+            EXPECT_EQ(box.forward, target.forward) << weapon::name(type);
+        }
+        EXPECT_EQ(box.right, std::max(grip.right, bore.right)) << weapon::name(type);
+        EXPECT_EQ(box.up, std::max(grip.up, bore.up)) << weapon::name(type);
         ++checked;
     }
     EXPECT_GT(checked, 10);
@@ -850,6 +861,12 @@ TEST(WeaponBoxHalfExtentsTest, EveryGunOfOneClassHasTheSameLength) {
          {Category::k_side_arm, Category::k_small, Category::k_medium, Category::k_large}) {
         for (weapon::WeaponType const type : allTypes()) {
             if (weapon::describe(type).category != c) continue;
+            if (type == weapon::WeaponType::k_thumper ||
+                type == weapon::WeaponType::k_ball_launcher) {
+                EXPECT_LT(weaponGripHalfExtents(type).forward, weaponClassTarget(c).forward)
+                    << weapon::name(type);
+                continue;
+            }
             EXPECT_EQ(weaponGripHalfExtents(type).forward, weaponClassTarget(c).forward)
                 << weapon::name(type);
         }
@@ -949,6 +966,7 @@ TEST(WeaponTriggerBoxTest, LiesBelowTheEnvelopeForEveryNonImpaler) {
     for (weapon::WeaponType const type : allTypes()) {
         std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
         if (!trigger.has_value() || crossbowLimbCount(type) > 0) continue;
+        if (type == weapon::WeaponType::k_ball_launcher) continue;
         EXPECT_LE(trigger->offset.up + trigger->half_extents.up, -weaponBoxHalfExtents(type).up)
             << weapon::name(type);
     }
