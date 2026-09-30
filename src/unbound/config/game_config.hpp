@@ -97,6 +97,15 @@ struct GameConfig {
     int fov_step_deg = 5;
     int fov_transition_ms = 100;
 
+    // -- Spectator cameras (PLAN-spectator-cameras; spectators, replays and the F5 fly; live) --
+    // Free fly: base speed in m/s (the wheel scales it within 5..60) and the Shift multiplier.
+    // Fly-to glide: top speed, acceleration and turn rate.
+    double spectator_fly_speed_mps = 15.0;
+    double spectator_fly_boost = 4.0;
+    double spectator_flyto_max_speed_mps = 60.0;
+    double spectator_flyto_accel_mps2 = 30.0;
+    double spectator_flyto_turn_dps = 120.0;
+
     // -- Player identity --
     std::string player_name = "player";
     // 0-255 each ("player_color = #RRGGBB" in the file). Defaults to the
@@ -388,6 +397,18 @@ struct GameConfig {
     Binding bind_replay_forward{"Right", ""};
     Binding bind_replay_start{"Home", ""};
     Binding bind_replay_end{"End", ""};
+    // PLAN-spectator-cameras: spectator and replay camera keys (read only while spectating or in a
+    // replay). Shift with one of the first five flies to the target instead of cutting.
+    Binding bind_spec_next_team_1{"Keypad 1", ""};
+    Binding bind_spec_next_team_2{"Keypad 2", ""};
+    Binding bind_spec_prev_team_1{"Keypad 4", ""};
+    Binding bind_spec_prev_team_2{"Keypad 5", ""};
+    Binding bind_spec_top_view{"Keypad 0", ""};
+    Binding bind_spec_first_person{"Keypad .", ""};
+    Binding bind_spec_third_person{"Keypad 3", ""};
+    Binding bind_spec_freelook{"Keypad 6", ""};
+    Binding bind_spec_toggle_free{"F6", ""};
+    Binding bind_spec_next{"F7", ""};
 
     // -- Screenshots --
     std::string screenshot_dir = "screenshots";
