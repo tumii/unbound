@@ -130,7 +130,8 @@ TEST(BodyMotionTargetTest, TheTorsoIsUprightAtALevelLookAndBendsMoreTheFurtherIt
 TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheClampedShareOfTheLook) {
     for (suit::SuitType const suit : k_suits) {
         for (PlayerState const& state :
-             {grounded(suit), airborne(suit, k_air_lean_full_speed_mm_per_s / 2.0, 0.0)}) {
+             {grounded(suit),
+              airborne(suit, k_air_lean_full_speed.numerical_value_in(mm / s) / 2.0, 0.0)}) {
             for (double pitch_deg = -89.0; pitch_deg <= 89.0; pitch_deg += 1.0) {
                 WeaponAim const aim = aimAt(pitch_deg);
                 BodyMotion const motion = bodyMotionTarget(state, aim);
@@ -174,8 +175,9 @@ TEST(BodyMotionTargetTest, PastTheClampPitchTheHeadHoldsItsLimitOnBothSides) {
 
 TEST(BodyMotionTargetTest, EachSupportFlagAloneSuppressesTheLean) {
     for (suit::SuitType const suit : k_suits) {
-        PlayerState const flying = airborne(suit, k_air_lean_full_speed_mm_per_s / 2.0,
-                                            -k_air_lean_full_speed_mm_per_s / 2.0);
+        PlayerState const flying =
+            airborne(suit, k_air_lean_full_speed.numerical_value_in(mm / s) / 2.0,
+                     -k_air_lean_full_speed.numerical_value_in(mm / s) / 2.0);
         BodyMotion const free = bodyMotionTarget(flying, aimAt(0.0));
         EXPECT_GT(free.root_pitch, 0.0) << suit::name(suit);
         EXPECT_GT(free.root_roll, 0.0) << suit::name(suit);
@@ -203,7 +205,7 @@ TEST(BodyMotionTargetTest, SkiingCrouchesByTheSuitsDropAndNotSkiingDoesNot) {
 // --- bodyMotionTarget: the velocity ---
 
 TEST(BodyMotionTargetTest, AirborneTheBodyLeansIntoItsHorizontalVelocity) {
-    double const full = k_air_lean_full_speed_mm_per_s;
+    double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
     for (suit::SuitType const suit : k_suits) {
         // Heading +x, its right -y.
         auto const at = [&](double vx, double vy) {
