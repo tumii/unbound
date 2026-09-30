@@ -189,6 +189,10 @@ std::optional<HudElementType> typeFromString(std::string const& s) {
     if (s == "compass") return HudElementType::k_compass;
     if (s == "announce") return HudElementType::k_announce;
     if (s == "eventlog") return HudElementType::k_eventlog;
+    if (s == "player_list") return HudElementType::k_player_list;
+    if (s == "timeline") return HudElementType::k_timeline;
+    if (s == "transport") return HudElementType::k_transport;
+    if (s == "speed_dial") return HudElementType::k_speed_dial;
     return std::nullopt;
 }
 
@@ -228,6 +232,14 @@ std::string_view typeToString(HudElementType t) {
             return "announce";
         case HudElementType::k_eventlog:
             return "eventlog";
+        case HudElementType::k_player_list:
+            return "player_list";
+        case HudElementType::k_timeline:
+            return "timeline";
+        case HudElementType::k_transport:
+            return "transport";
+        case HudElementType::k_speed_dial:
+            return "speed_dial";
     }
     return "text";
 }
@@ -244,6 +256,10 @@ bool typeRequiresSize(HudElementType t) {
         case HudElementType::k_score:
         case HudElementType::k_compass:
         case HudElementType::k_eventlog:
+        case HudElementType::k_player_list:
+        case HudElementType::k_timeline:
+        case HudElementType::k_transport:
+        case HudElementType::k_speed_dial:
             return true;
         default:
             return false;
@@ -311,6 +327,20 @@ bool isValidHudGroupValue(std::string const& s) {
     });
 }
 
+/// \brief A `team=` value: a non-empty run of at most 3 decimal digits (leading zeros allowed,
+///   e.g. "02") whose value is at most k_hud_max_team; nullopt otherwise (the length cap only
+///   keeps std::stoi in range; any longer run is out of range anyway).
+std::optional<std::uint8_t> parseHudTeam(std::string const& s) {
+    if (s.empty() || s.size() > 3) return std::nullopt;
+    if (!std::all_of(s.begin(), s.end(),
+                     [](char c) { return std::isdigit(static_cast<unsigned char>(c)) != 0; })) {
+        return std::nullopt;
+    }
+    int const value = std::stoi(s);
+    if (value > k_hud_max_team) return std::nullopt;
+    return static_cast<std::uint8_t>(value);
+}
+
 struct HudAnchorFraction {
     float x = 0.0f;
     float y = 0.0f;
@@ -375,6 +405,7 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     bool seen_set = false;
     bool seen_file = false;
     bool seen_team_border = false;
+    bool seen_team = false;
 
     for (std::size_t i = 1; i < tokens.size(); ++i) {
         std::string const& key = tokens[i].key;
@@ -550,6 +581,14 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                 return HudParseError{line_index, "team_border must be 0 or 1"};
             }
             seen_team_border = true;
+        } else if (key == "team") {
+            std::optional<std::uint8_t> const team = parseHudTeam(value);
+            if (!team.has_value()) {
+                return HudParseError{line_index,
+                                     "team must be 0.." + std::to_string(k_hud_max_team)};
+            }
+            e.team = *team;
+            seen_team = true;
         } else {
             return HudParseError{line_index, "unknown key: " + key};
         }
@@ -595,9 +634,15 @@ std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
     }
     bool const team_border_allowed =
         e.type == HudElementType::k_panel || e.type == HudElementType::k_minimap ||
-        e.type == HudElementType::k_score || e.type == HudElementType::k_compass;
+        e.type == HudElementType::k_score || e.type == HudElementType::k_compass ||
+        e.type == HudElementType::k_player_list;
     if (!team_border_allowed && seen_team_border) {
         return HudParseError{line_index, "unknown key: team_border"};
+    }
+    if (e.type == HudElementType::k_player_list) {
+        if (!seen_team) return HudParseError{line_index, "missing required key: team"};
+    } else if (seen_team) {
+        return HudParseError{line_index, "unknown key: team"};
     }
     return e;
 }
@@ -614,6 +659,7 @@ std::string serializeHudElement(HudElement const& e) {
     if (typeRequiresSize(e.type) || e.width != 0.0f || e.height != 0.0f) {
         out << " size=" << formatFloat(e.width) << "," << formatFloat(e.height);
     }
+    if (e.type == HudElementType::k_player_list) out << " team=" << static_cast<int>(e.team);
     if (e.color != HudColor{255, 255, 255, 255}) out << " color=" << colorToString(e.color);
     if (e.bg != HudColor{0, 0, 0, 0}) out << " bg=" << colorToString(e.bg);
     if (e.fill != HudColor{0, 0, 0, 0}) out << " fill=" << colorToString(e.fill);

@@ -24,6 +24,10 @@ namespace unbound::app {
 ///   `hud_element_64` at index 63) -- what `render::parseHudLayout` takes. Pure.
 [[nodiscard]] std::array<std::string, 64> hudLinesFromConfig(GameConfig const& config);
 
+/// \brief The spectator layout's 64 lines (PLAN-spectator-hud), off `config` in order
+///   (`spectator_element_1` at index 0 .. `spectator_element_64` at index 63). Pure.
+[[nodiscard]] std::array<std::string, 64> spectatorHudLinesFromConfig(GameConfig const& config);
+
 /// \brief The `file` of the first ENABLED `k_crosshair` element of `layout`, in element order;
 ///   "" when there is none. Pure.
 [[nodiscard]] std::string crosshairNameFromLayout(render::HudLayout const& layout);
@@ -113,6 +117,14 @@ struct HudStateInput {
     std::vector<HudAnnouncement> announcements;
     /// This frame's `eventlog` feed lines (see `HudState::event_log`); copied through unchanged.
     std::vector<HudAnnouncement> event_log;
+    /// Whether `layout` is the spectator layout (see `HudState::spectator_layout`); copied through.
+    bool spectator_layout = false;
+    /// The spectator player-list rows (see `HudState::spectator_rows`); copied through.
+    /// Non-owning, may be null.
+    std::vector<render::SpectatorRow> const* spectator_rows = nullptr;
+    /// The replay's playback state (see `HudState::playback`); copied through. Non-owning, may be
+    /// null.
+    PlaybackView const* playback = nullptr;
 };
 
 /// \brief Builds a frame's `HudState` from `input`.
@@ -167,6 +179,10 @@ struct ShellHudInputs {
     std::vector<HudAnnouncement> announcements;
     /// This frame's `eventlog` feed lines (see `HudStateInput::event_log`).
     std::vector<HudAnnouncement> event_log;
+    /// Whether `layout` is the spectator layout (see `HudState::spectator_layout`).
+    bool spectator_layout = false;
+    /// The spectator player-list rows (see `HudState::spectator_rows`); non-owning, may be null.
+    std::vector<render::SpectatorRow> const* spectator_rows = nullptr;
 };
 
 /// \brief `HudStateInput` from the published `view` plus the shell-only `shell` inputs.
@@ -180,7 +196,8 @@ struct ShellHudInputs {
 ///   `buildHudState`'s own followed-wins snapshot swap, so the arm row's crossed-out pips always
 ///   match whichever agent's bars are on screen. `hide_melee_slot`/`hide_arm_slot` are
 ///   `view.tutorial.has_value() && view.tutorial->hide_melee`/ `hide_arm` (false outside the
-///   tutorial). Every other field is the same-named `shell` field, copied through unchanged. Pure.
+///   tutorial). `playback = &view.replay_playback` while `view.replay_playback.active`, else
+///   null. Every other field is the same-named `shell` field, copied through unchanged. Pure.
 [[nodiscard]] HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& shell);
 
 }  // namespace unbound::app

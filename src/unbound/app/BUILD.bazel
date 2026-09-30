@@ -29,7 +29,6 @@ cc_library(
         ":connect_progress",
         ":host_port_mapping",
         ":mine_sound_edges",
-        ":replay_label",
         ":round_ledger",
         ":time_scale",
         ":tutorial_channels",
@@ -237,12 +236,10 @@ cc_test(
 # PLAN-replay-recording: the REC/SAVED label text under the time-scale label, header-only and pure.
 cc_library(
     name = "replay_label",
-    hdrs = [
-        "playback_view.hpp",
-        "replay_label.hpp",
-    ],
+    hdrs = ["replay_label.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/render:api",
         "//src/unbound/replay:format",
         "//src/unbound/replay:recording_session",
     ],
@@ -1258,6 +1255,7 @@ cc_binary(
         "//src/unbound/render:hud_common",
         "//src/unbound/render:hud_layout",
         "//src/unbound/render:hud_overlay_tuning",
+        "//src/unbound/render:spectator_hud_geometry",
         "//src/unbound/render:speed_unit",
         "//src/unbound/render:suit_model",
         "//src/unbound/render:suit_render",
@@ -1284,6 +1282,7 @@ cc_binary(
         "//src/unbound/ui:spectate",
         ":follow_camera_pose",
         "//src/unbound/ui:spectator_camera",
+        "//src/unbound/ui:spectator_rows",
         "//src/unbound/world",
         "//src/unbound/world:game_mode",
         "//src/unbound/world:team_palette",

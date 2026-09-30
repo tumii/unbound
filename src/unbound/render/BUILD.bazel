@@ -56,6 +56,7 @@ cc_library(
         "//unbound/game:flag",
         ":ended_round",
         ":hud_layout",
+        ":spectator_row",
         ":speed_unit",
         ":suit_model",
         "//src/unbound/core",
@@ -69,6 +70,46 @@ cc_library(
         "//src/unbound/world:overview_terrain",
         "//unbound/common:suit",
         "//unbound/game:match_phase",
+    ],
+)
+
+# PLAN-spectator-hud: one resolved spectator player-list row, a data leaf so HudState (render:api)
+# can point at rows that ui:spectator_rows builds without render reaching ui.
+cc_library(
+    name = "spectator_row",
+    hdrs = ["spectator_row.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+    ],
+)
+
+# PLAN-spectator-hud: the spectator HUD's rectangles and click hit-test, pure (no ImGui); :hud draws
+# from the same functions.
+cc_library(
+    name = "spectator_hud_geometry",
+    srcs = ["spectator_hud_geometry.cpp"],
+    hdrs = ["spectator_hud_geometry.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        ":hud_layout",
+        ":spectator_row",
+        ":speed_unit",
+    ],
+)
+
+cc_test(
+    name = "spectator_hud_geometry_test",
+    srcs = ["spectator_hud_geometry_test.cc"],
+    deps = [
+        ":api",
+        ":hud_layout",
+        ":spectator_hud_geometry",
+        ":speed_unit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -967,6 +1008,7 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":spectator_hud_geometry",
         "//unbound/game:arm",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -988,6 +1030,7 @@ cc_library(
         "//src/unbound/core",
         "//src/unbound/overview",
         "//src/unbound/physics:types",
+        "//src/unbound/world:game_mode",
         "//src/unbound/world:overview_terrain",
         "//src/unbound/world:team_palette",
         "@imgui",

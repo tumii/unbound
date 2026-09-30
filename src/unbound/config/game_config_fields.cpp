@@ -210,6 +210,61 @@ std::vector<FieldDescriptor> hudElementFieldDescriptors() {
     return fields;
 }
 
+// "spectator_element_1".."spectator_element_64" (PLAN-spectator-hud): static storage like
+// hudElementFieldKeys().
+std::vector<std::string> const& spectatorElementFieldKeys() {
+    static std::vector<std::string> const k_keys = [] {
+        std::vector<std::string> keys;
+        for (int i = 1; i <= 64; ++i) keys.push_back("spectator_element_" + std::to_string(i));
+        return keys;
+    }();
+    return k_keys;
+}
+
+// One StringField per spectator_element_<i>, all tagged ConfigSection::k_hud, in line order.
+std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
+    std::array<std::string GameConfig::*, 64> const members = {
+        &GameConfig::spectator_element_1,  &GameConfig::spectator_element_2,
+        &GameConfig::spectator_element_3,  &GameConfig::spectator_element_4,
+        &GameConfig::spectator_element_5,  &GameConfig::spectator_element_6,
+        &GameConfig::spectator_element_7,  &GameConfig::spectator_element_8,
+        &GameConfig::spectator_element_9,  &GameConfig::spectator_element_10,
+        &GameConfig::spectator_element_11, &GameConfig::spectator_element_12,
+        &GameConfig::spectator_element_13, &GameConfig::spectator_element_14,
+        &GameConfig::spectator_element_15, &GameConfig::spectator_element_16,
+        &GameConfig::spectator_element_17, &GameConfig::spectator_element_18,
+        &GameConfig::spectator_element_19, &GameConfig::spectator_element_20,
+        &GameConfig::spectator_element_21, &GameConfig::spectator_element_22,
+        &GameConfig::spectator_element_23, &GameConfig::spectator_element_24,
+        &GameConfig::spectator_element_25, &GameConfig::spectator_element_26,
+        &GameConfig::spectator_element_27, &GameConfig::spectator_element_28,
+        &GameConfig::spectator_element_29, &GameConfig::spectator_element_30,
+        &GameConfig::spectator_element_31, &GameConfig::spectator_element_32,
+        &GameConfig::spectator_element_33, &GameConfig::spectator_element_34,
+        &GameConfig::spectator_element_35, &GameConfig::spectator_element_36,
+        &GameConfig::spectator_element_37, &GameConfig::spectator_element_38,
+        &GameConfig::spectator_element_39, &GameConfig::spectator_element_40,
+        &GameConfig::spectator_element_41, &GameConfig::spectator_element_42,
+        &GameConfig::spectator_element_43, &GameConfig::spectator_element_44,
+        &GameConfig::spectator_element_45, &GameConfig::spectator_element_46,
+        &GameConfig::spectator_element_47, &GameConfig::spectator_element_48,
+        &GameConfig::spectator_element_49, &GameConfig::spectator_element_50,
+        &GameConfig::spectator_element_51, &GameConfig::spectator_element_52,
+        &GameConfig::spectator_element_53, &GameConfig::spectator_element_54,
+        &GameConfig::spectator_element_55, &GameConfig::spectator_element_56,
+        &GameConfig::spectator_element_57, &GameConfig::spectator_element_58,
+        &GameConfig::spectator_element_59, &GameConfig::spectator_element_60,
+        &GameConfig::spectator_element_61, &GameConfig::spectator_element_62,
+        &GameConfig::spectator_element_63, &GameConfig::spectator_element_64,
+    };
+    std::vector<std::string> const& keys = spectatorElementFieldKeys();
+    std::vector<FieldDescriptor> fields;
+    for (std::size_t i = 0; i < members.size(); ++i) {
+        fields.push_back({keys[i], ConfigSection::k_hud, StringField{members[i]}});
+    }
+    return fields;
+}
+
 // The one mutable static: `fieldDescriptors()` and `setEnumFieldChoices` share this storage, the
 // former exposing it as `const&` (every field FIXED once built) and the latter alone reaching in
 // to replace one `EnumField`'s runtime-filled `choices` (see game_config_fields.hpp).
@@ -444,6 +499,9 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         std::vector<FieldDescriptor> hud_fields = hudElementFieldDescriptors();
         k_table.insert(k_table.end(), std::make_move_iterator(hud_fields.begin()),
                        std::make_move_iterator(hud_fields.end()));
+        std::vector<FieldDescriptor> spectator_fields = spectatorElementFieldDescriptors();
+        k_table.insert(k_table.end(), std::make_move_iterator(spectator_fields.begin()),
+                       std::make_move_iterator(spectator_fields.end()));
         return true;
     }();
     (void)k_hud_fields_appended;

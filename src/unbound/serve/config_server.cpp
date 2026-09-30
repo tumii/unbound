@@ -1,6 +1,7 @@
 #include "src/unbound/serve/config_server.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -12,10 +13,14 @@
 #include <map>
 #include <sstream>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <thread>
+#include <variant>
 #include <vector>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
@@ -38,6 +43,32 @@ namespace unbound {
 namespace {
 
 constexpr std::size_t k_max_request_bytes = 128 * 1024;  // config text is tiny; be generous
+
+/// \brief One "<key>: <message>" line per HUD grammar error of `config`'s player layout
+///   (`hud_element_1..64`) and spectator layout (`spectator_element_1..64`), each set parsed with
+///   render::parseHudLayout (PLAN-spectator-hud); "" when both parse cleanly.
+std::string hudLayoutReport(GameConfig const& config) {
+    std::string report;
+    for (std::string_view const prefix :
+         {std::string_view("hud_element_"), std::string_view("spectator_element_")}) {
+        std::array<std::string, 64> lines;
+        for (FieldDescriptor const& field : fieldDescriptors()) {
+            if (field.section != ConfigSection::k_hud || !field.key.starts_with(prefix)) continue;
+            auto const* string_field = std::get_if<StringField>(&field.spec);
+            if (string_field == nullptr) continue;
+            std::size_t const number =
+                static_cast<std::size_t>(std::stoi(std::string(field.key.substr(prefix.size()))));
+            if (number >= 1 && number <= lines.size()) {
+                lines[number - 1] = config.*string_field->member;
+            }
+        }
+        for (render::HudParseError const& error : render::parseHudLayout(lines).errors) {
+            report += std::string(prefix) + std::to_string(error.line_index + 1) + ": " +
+                      error.message + "\n";
+        }
+    }
+    return report;
+}
 
 [[noreturn]] void fail(char const* what) {
     throw std::runtime_error(std::string("ConfigServer: ") + what + ": " +
@@ -112,6 +143,8 @@ p.dim { color:#778; }
 pivot, offset, size, colours, per-type options. Click a box to highlight its row (and the other way
 round); elements sharing `group=` move together; drag a box to move it (rewrites its `offset`);
 `undo drag` reverts the last drag; the color pickers edit each `#RRGGBB[AA]` token in place.</p>
+<button class="small" id="hud-kind-player" onclick="setHudLayoutKind('player')">player HUD</button>
+<button class="small" id="hud-kind-spectator" onclick="setHudLayoutKind('spectator')">spectator HUD</button>
 <button class="small" id="hud-undo" onclick="undoHudDrag()" disabled>undo drag (0)</button>
 <canvas id="hud-preview" width="960" height="540" style="background:#0a0a12;border:1px solid #334;max-width:100%;cursor:move;"></canvas>
 <div id="crosshair-panel">
@@ -332,9 +365,37 @@ function hudContentRect(ctx, tokens) {
 // enough to click, small enough to look like the tiny crosshair it stands in for).
 const k_hud_crosshair_marker_px = 24;
 
+// PLAN-spectator-hud: which of the hud domain's two 64-line layouts the rows and the preview show
+// -- 'player' (hud_element_N) or 'spectator' (spectator_element_N).
+let hudLayoutKind = 'player';
+
+function hudLayoutKindOf(key) {
+  return key.startsWith('spectator_element_') ? 'spectator' : 'player';
+}
+
+// Shows only the current layout's rows, marks the active switch button, redraws the preview.
+function applyHudLayoutKind() {
+  document.querySelectorAll('#form-hud .row').forEach(row => {
+    const key = row.id.startsWith('row_') ? row.id.slice(4) : '';
+    row.style.display = hudLayoutKindOf(key) === hudLayoutKind ? '' : 'none';
+  });
+  for (const kind of ['player', 'spectator']) {
+    const button = document.getElementById('hud-kind-' + kind);
+    if (button) button.disabled = kind === hudLayoutKind;
+  }
+}
+
+function setHudLayoutKind(kind) {
+  hudLayoutKind = kind;
+  hudResetUndoAndSelection();
+  applyHudLayoutKind();
+  renderHudPreview();
+}
+
 function hudElementsFromValues(ctx) {
   const elements = [];
   for (const field of fieldsForDomain('hud')) {
+    if (hudLayoutKindOf(field.key) !== hudLayoutKind) continue;
     const line = (values[field.key] || '').trim();
     if (!line) continue;
     const tokens = parseHudLineTokens(line);
@@ -1119,6 +1180,7 @@ async function load() {
     else makeRow(parent, field, key, values[key]);
   }
   hudResetUndoAndSelection();
+  applyHudLayoutKind();
   renderHudPreview();
   setupHudPreviewDrag();
 
@@ -1207,6 +1269,7 @@ function renderDomainForm(domain) {
   }
   if (domain === 'hud') {
     hudResetUndoAndSelection();
+    applyHudLayoutKind();
     renderHudPreview();
     setupHudPreviewDrag();
   }
@@ -2508,6 +2571,7 @@ void ConfigServer::servePanel(std::string const& config_dir,
             } else {
                 report = "saved " + config_dir + "\n" + report;
                 for (std::string const& warning : warnings) report += warning + "\n";
+                report += hudLayoutReport(parsed);
                 respond(fd, "200 OK", "text/plain", report);
             }
         } else if ((request.method == "GET" || request.method == "POST") &&
@@ -2544,6 +2608,8 @@ void ConfigServer::servePanel(std::string const& config_dir,
                         file << request.body;
                         std::string report = "saved " + path + "\n";
                         for (std::string const& warning : result.warnings) report += warning + "\n";
+                        if (*domain == ConfigSection::k_hud)
+                            report += hudLayoutReport(result.config);
                         respond(fd, "200 OK", "text/plain", report);
                     }
                 }
