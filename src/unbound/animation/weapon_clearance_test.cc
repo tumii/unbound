@@ -322,7 +322,7 @@ std::vector<double> contractPitchesDeg(Category carrier) {
     return pitches;
 }
 
-TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtLevelAndUpwardAims) {
+TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtAnyContractPitch) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<Held> const cases = contractCases(suit);
         ASSERT_GT(cases.size(), 10u);
