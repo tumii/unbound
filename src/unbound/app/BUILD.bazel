@@ -28,6 +28,7 @@ cc_library(
         "//unbound/game:arm",
         ":connect_progress",
         ":host_port_mapping",
+        ":killcam",
         ":mine_sound_edges",
         ":playback_command",
         ":round_ledger",
@@ -205,6 +206,19 @@ cc_library(
     name = "playback_command",
     hdrs = ["playback_command.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# PLAN-kill-cam: the kill-cam's pure rules (trigger, input classification, texts, the SPAWN NOW
+# button's place). SDL-free.
+cc_library(
+    name = "killcam",
+    srcs = ["killcam.cpp"],
+    hdrs = ["killcam.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/world:match_event",
+        "//unbound/common:units",
+    ],
 )
 
 # PLAN-replay-playback: the replay thread main, playing one decoded file into a SessionView.
