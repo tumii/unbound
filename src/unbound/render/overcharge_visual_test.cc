@@ -22,7 +22,9 @@ TEST(OverchargeVisualTest, NotOverchargedIsAlwaysFalseRegardlessOfTimestamp) {
     bool const overcharged = false;
     for (std::int64_t const ns_value :
          {std::int64_t{0}, k_shield_blink_half_period_ns, 2 * k_shield_blink_half_period_ns,
-          k_shield_blink_half_period_ns / 2, 7 * k_shield_blink_half_period_ns + 1}) {
+          k_shield_blink_half_period_ns / 2, 7 * k_shield_blink_half_period_ns + 1,
+          std::int64_t{3'000'000'001} * k_shield_blink_half_period_ns,
+          std::int64_t{3'000'000'002} * k_shield_blink_half_period_ns}) {
         now = tickFromNanos(ns_value);
         EXPECT_FALSE(overchargeBlinkOn(overcharged, now)) << "ns=" << ns_value;
     }
