@@ -82,6 +82,26 @@ TEST(CastLaserRayTest, NothingInRangeEndsAtFullRange) {
         castLaserRay({}, map, std::nullopt, origin, up, k_range_mm, k_marker_laser_solid_step_mm);
     EXPECT_FALSE(hit.agent_id.has_value());
     EXPECT_QUANTITY_NEAR((1000.0 + k_range_mm) * mm, hit.end.z, 1e-6 * mm);
+    EXPECT_FALSE(hit.solid);
+}
+
+TEST(CastLaserRayTest, ATerrainEndIsSolid) {
+    GameMap const map = flatFloor();
+    Vec3<Length> const origin{0.0 * mm, 0.0 * mm, 1030.0 * mm};
+    LaserRayHit const hit = castLaserRay({}, map, std::nullopt, origin, k_down, k_range_mm,
+                                         k_marker_laser_solid_step_mm);
+    EXPECT_TRUE(hit.solid);
+    EXPECT_FALSE(hit.agent_id.has_value());
+}
+
+TEST(CastLaserRayTest, AnAgentEndIsNotSolid) {
+    GameMap const map = flatFloor();
+    std::vector<PlayerState> const agents{agentAt(2, 2000)};
+    Vec3<Length> const origin{0.0 * mm, 0.0 * mm, 1000.0 * mm};
+    LaserRayHit const hit = castLaserRay(agents, map, std::nullopt, origin, k_plus_x, k_range_mm,
+                                         k_marker_laser_solid_step_mm);
+    ASSERT_TRUE(hit.agent_id.has_value());
+    EXPECT_FALSE(hit.solid);
 }
 
 }  // namespace
