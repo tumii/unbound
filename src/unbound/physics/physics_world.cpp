@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <utility>
 #include <variant>
 
@@ -1287,8 +1288,32 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // but never let it touch vertical (falling) motion -- see
     // resolveWallImpact. The confining area is the map's authored
     // play_bounds when set, else its own extent (effectivePlayBounds).
+    // A clamped session's body lives on the slice line, so the wall it meets is where that line
+    // leaves the play area (the chord end), met head-on along the line; clamping in the plane and
+    // projecting back onto the line afterwards would leave the body outside whenever the line is
+    // not perpendicular to the crossed wall.
     PlayBoundsMm const bounds = effectivePlayBounds(map);
-    if (bounds.shape == PlayBoundsShape::k_circle) {
+    std::array<std::optional<double>, 2> const chord =
+        constraint.clamped() ? boundsLineCrossings(bounds, constraint.slice())
+                             : std::array<std::optional<double>, 2>{};
+    if (chord[0].has_value() && chord[1].has_value()) {
+        Slice const& slice = constraint.slice();
+        double const dir_x = slice.direction.x;
+        double const dir_y = slice.direction.y;
+        double const dir_sq = dir_x * dir_x + dir_y * dir_y;
+        double const along = ((new_pos.x.numerical_value_in(mm) - slice.origin.x) * dir_x +
+                              (new_pos.y.numerical_value_in(mm) - slice.origin.y) * dir_y) /
+                             dir_sq;
+        double const clamped_along = std::clamp(along, *chord[0], *chord[1]);
+        if (clamped_along != along) {
+            new_pos.x = (slice.origin.x + dir_x * clamped_along) * mm;
+            new_pos.y = (slice.origin.y + dir_y * clamped_along) * mm;
+            double const inward_sign = clamped_along > along ? 1.0 : -1.0;
+            double const dir_len = std::sqrt(dir_sq);
+            resolve_wall(
+                Vec3<double>{inward_sign * dir_x / dir_len, inward_sign * dir_y / dir_len, 0.0});
+        }
+    } else if (bounds.shape == PlayBoundsShape::k_circle) {
         double const x_mm = new_pos.x.numerical_value_in(mm);
         double const y_mm = new_pos.y.numerical_value_in(mm);
         BoundsPointMm const clamped = clampToBounds(bounds, x_mm, y_mm);
