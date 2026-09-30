@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <span>
+#include <utility>
 
 #include "unbound/common/enum.hpp"
 #include "unbound/common/fundamental_types.hpp"
@@ -16,6 +17,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/gripper.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
@@ -889,6 +891,35 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     return FiringMount::k_hand;
 }
 
+/// \brief The utility arm's gripper: `handGripper(suitGeometry(t).arm.segment_radius)`
+///   (PLAN-robot-grippers).
+/// \pre as `suitGeometry`.
+/// \detail Per suit (static_asserted): `grasp_offset` is below every segment length of the arm (a
+///   two-segment weapon arm ends on its second segment).
+[[nodiscard]] constexpr GripperGeometry utilityGripper(suit::SuitType t) {
+    return handGripper(suitGeometry(t).arm.segment_radius);
+}
+
+/// \brief The gripper of `t`'s carrier of class `category`: `clampGripper(segment_radius)` of the
+///   small or medium pair, `handGripper(segment_radius)` of the large arm (PLAN-robot-grippers).
+/// \pre as `suitGeometry`; `category` is `k_small`, `k_medium` or `k_large` and that carrier is
+///   present on `t` (`segment_count > 0`).
+/// \detail Per suit and present carrier (static_asserted): `grasp_offset` is below the carrier's
+///   `segment_length`.
+[[nodiscard]] constexpr GripperGeometry carrierGripper(suit::SuitType t,
+                                                       weapon::WeaponCategoryType category) {
+    CarrierArms const& carriers = suitGeometry(t).carriers;
+    switch (category) {
+        case weapon::WeaponCategoryType::k_small:
+            return clampGripper(carriers.small_pair.segment_radius);
+        case weapon::WeaponCategoryType::k_medium:
+            return clampGripper(carriers.medium_pair.segment_radius);
+        default:
+            break;
+    }
+    return handGripper(carriers.large_arm.segment_radius);
+}
+
 }  // namespace modelling
 
 namespace detail {
@@ -1357,5 +1388,29 @@ static_assert(
     "covers the grip, the fingers reach around it and past the trigger box's centre, every size is "
     "positive and the palm lies ahead "
     "of the wrist");
+
+static_assert(
+    [] {
+        for (std::size_t i = 0; i < k_suit_geometries.size(); ++i) {
+            auto const t = static_cast<suit::SuitType>(i);
+            GripperGeometry const utility = utilityGripper(t);
+            for (MilliMeterI32 const length : suitGeometry(t).arm.segment_lengths) {
+                if (!(utility.grasp_offset < length)) return false;
+            }
+            CarrierArms const& carriers = suitGeometry(t).carriers;
+            std::array<std::pair<CarrierArmGeometry, weapon::WeaponCategoryType>, 3> const arms{{
+                {carriers.small_pair, weapon::WeaponCategoryType::k_small},
+                {carriers.medium_pair, weapon::WeaponCategoryType::k_medium},
+                {carriers.large_arm, weapon::WeaponCategoryType::k_large},
+            }};
+            for (auto const& [arm, category] : arms) {
+                if (arm.segment_count == 0) continue;
+                if (!(carrierGripper(t, category).grasp_offset < arm.segment_length)) return false;
+            }
+        }
+        return true;
+    }(),
+    "every gripper's grasp point lies within its arm's last segment: grasp_offset is below every "
+    "utility arm segment and below each present carrier's segment length");
 
 }  // namespace unbound
