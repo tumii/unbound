@@ -952,5 +952,83 @@ TEST(BallisticAimWorldTest, TheLatchSurvivesSlotSwitchesAndPressesOnOtherSlots) 
     EXPECT_TRUE(shooterIn(w).look.large_laser_off);
 }
 
+// --- ballisticMark, BallisticLaunch::mark / muzzle ---
+
+TEST(BallisticMarkTest, OnTheFloorItIsTheLiftedRayEndInWholeMm) {
+    GameMap const map = wideFlatFloor();
+    for (WeaponType const w : k_large_gravity) {
+        PlayerState p = heavyWith(w);
+        p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+        std::vector<PlayerState> const agents{p};
+        std::optional<Vec3Point<ExactLength>> const q =
+            ballisticMark(agents, map, freeHeading(), p, slotOf(k_w4));
+        ASSERT_TRUE(q.has_value()) << weapon::name(w);
+        Vec3<Length> const expected = markOf(laserOf(agents, map, p), w);
+        EXPECT_NEAR(static_cast<double>(q->x.numerical_value_in(mm)),
+                    expected.x.numerical_value_in(mm), 0.5)
+            << weapon::name(w);
+        EXPECT_NEAR(static_cast<double>(q->y.numerical_value_in(mm)),
+                    expected.y.numerical_value_in(mm), 0.5)
+            << weapon::name(w);
+        EXPECT_NEAR(static_cast<double>(q->z.numerical_value_in(mm)),
+                    expected.z.numerical_value_in(mm), 0.5)
+            << weapon::name(w);
+    }
+}
+
+TEST(BallisticMarkTest, NulloptWhenTheAimDoesNotApplyOrTheLaserHitsNothing) {
+    GameMap const map = wideFlatFloor();
+    PlayerState const base = heavyWith(WeaponType::k_mortar);
+    PlayerState sky = base;
+    sky.look.view_pitch = pitchToQuantum(20.0 * k_deg);
+    PlayerState latched = base;
+    latched.look.view_pitch = pitchOnFloorAhead(base, 30'000.0);
+    latched.look.large_laser_off = true;
+    PlayerState floor = base;
+    floor.look.view_pitch = pitchOnFloorAhead(base, 30'000.0);
+    EXPECT_FALSE(ballisticMark(std::vector<PlayerState>{sky}, map, freeHeading(), sky, slotOf(k_w4))
+                     .has_value());
+    EXPECT_FALSE(
+        ballisticMark(std::vector<PlayerState>{latched}, map, freeHeading(), latched, slotOf(k_w4))
+            .has_value());
+    EXPECT_FALSE(
+        ballisticMark(std::vector<PlayerState>{floor}, map, clampedTo(Slice{}), floor, slotOf(k_w4))
+            .has_value());
+}
+
+TEST(BallisticMarkTest, HasAValueExactlyWhereTheLaunchDoesAndIsItsMark) {
+    GameMap const map = wideFlatFloor();
+    PlayerState const base = heavyWith(WeaponType::k_mortar);
+    for (double const pitch_ahead : {10'000.0, 30'000.0, -1.0}) {
+        PlayerState p = base;
+        p.look.view_pitch =
+            pitch_ahead > 0.0 ? pitchOnFloorAhead(base, pitch_ahead) : pitchToQuantum(20.0 * k_deg);
+        std::vector<PlayerState> const agents{p};
+        std::optional<Vec3Point<ExactLength>> const q =
+            ballisticMark(agents, map, freeHeading(), p, slotOf(k_w4));
+        std::optional<BallisticLaunch> const launch =
+            ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
+        ASSERT_EQ(q.has_value(), launch.has_value()) << pitch_ahead;
+        if (q.has_value()) {
+            EXPECT_TRUE(samePoint(*q, launch->mark)) << pitch_ahead;
+        }
+    }
+}
+
+TEST(BallisticLaunchTest, TheMuzzleIsNearTheRealFiringPointTowardTheAimPoint) {
+    GameMap const map = wideFlatFloor();
+    PlayerState p = heavyWith(WeaponType::k_mortar);
+    p.look.view_pitch = pitchOnFloorAhead(p, 30'000.0);
+    std::vector<PlayerState> const agents{p};
+    std::optional<BallisticLaunch> const launch =
+        ballisticLaunch(agents, map, freeHeading(), p, slotOf(k_w4), firstId(p));
+    ASSERT_TRUE(launch.has_value());
+    Vec3<Length> const real = asLength(fireLaunchBasis(p, launch->aim_point, firstId(p)).origin);
+    Vec3<Length> const gap = asLength(launch->muzzle) - real;
+    // O2 is the muzzle for the first-pass direction; the real one is for the final aim point, a
+    // barrel rotation of a fraction of a degree away. Loose: well under a barrel length.
+    EXPECT_LT(std::hypot(horizontalMm(gap), gap.z.numerical_value_in(mm)), 500.0);
+}
+
 }  // namespace
 }  // namespace unbound
