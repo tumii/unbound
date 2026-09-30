@@ -72,10 +72,12 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
 // Criterion 3's four motions.
-std::array<BodyMotion, 4> const k_motions = {
+std::array<BodyMotion, 5> const k_motions = {
     BodyMotion{.root_pitch = k_angle}, BodyMotion{.root_roll = k_angle},
     BodyMotion{.torso_pitch = k_angle},
-    BodyMotion{.root_pitch = k_angle, .root_roll = k_angle, .torso_pitch = k_angle}};
+    BodyMotion{.root_pitch = k_angle, .root_roll = k_angle, .torso_pitch = k_angle},
+    // PLAN-body-motion: the ski crouch's drop with a bend and a lean.
+    BodyMotion{.root_pitch = -k_angle, .torso_pitch = k_angle, .drop = 80.0 * mm}};
 
 std::array<Vec3<double>, 2> const k_aim_dirs = {aimDirFromYawPitch(30.0 * k_deg, 0.0),
                                                 aimDirFromYawPitch(200.0 * k_deg, 20.0 * k_deg)};

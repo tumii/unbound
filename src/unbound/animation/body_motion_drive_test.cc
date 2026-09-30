@@ -21,9 +21,11 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
-#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
 namespace {
@@ -261,6 +263,48 @@ TEST(BodyMotionTargetTest, OtherStateFieldsDoNotChangeTheTarget) {
             expectSameMotion(bodyMotionTarget(base, aimAt(pitch_deg)),
                              bodyMotionTarget(other, aimAt(pitch_deg)));
         }
+    }
+}
+
+// --- the waist under the standing target (PLAN-body-motion fix round 1) ---
+
+// At every standing view pitch the waist is closed (torsoSkeletonPose's waist rule): the chest
+// box's bottom edge away from the bend lies in the plane of the bent abdomen box's top face, the
+// chest's bottom face turns into the abdomen from there, and the abdomen box's top edge on that
+// side lies on or inside the chest box, so no gap opens between them.
+TEST(BodyMotionTargetTest, StandingTheChestMeetsTheAbdomenWithoutAGapAtEveryPitch) {
+    for (suit::SuitType const suit : k_suits) {
+        BodyProportions const& p = suitGeometry(suit).body_proportions;
+        Skeleton const& skeleton = suitSkeleton(suit);
+        FrameOffsetMm const j_abdomen = skeleton.joint[toUnderlying(Bone::k_abdomen)];
+        FrameOffsetMm const j_chest = skeleton.joint[toUnderlying(Bone::k_chest)];
+        PlayerState const state = grounded(suit);
+        int bent = 0;
+        for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            BodyMotion const m = bodyMotionTarget(state, aim);
+            if (m.torso_pitch == 0.0) continue;
+            ++bent;
+            double const side = m.torso_pitch > 0.0 ? 1.0 : -1.0;
+            Length const a = MilliMeterF64{p.abdomen_half.forward} * side;
+            Length const c = MilliMeterF64{p.chest_half.forward} * side;
+            SkeletonPose const pose = torsoSkeletonPose(state, aim.frame, m);
+            BoneFrame const& abdomen = pose.bones[toUnderlying(Bone::k_abdomen)];
+            BoneFrame const& chest = pose.bones[toUnderlying(Bone::k_chest)];
+            Vec3<Length> const top =
+                bonePoint(abdomen, FrameOffsetMm{.right = j_chest.right - j_abdomen.right,
+                                                 .forward = j_chest.forward - j_abdomen.forward,
+                                                 .up = j_chest.up - j_abdomen.up});
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+            Vec3<Length> const chest_edge = chest.origin - chest.forward * c;
+            EXPECT_QUANTITY_NEAR(dot(chest_edge - top, abdomen.up), 0.0 * mm, 1e-6 * mm);
+            EXPECT_LE(dot(chest.origin + chest.forward * c - top, abdomen.up), 0.0 * mm);
+            Vec3<Length> const rel = (top - abdomen.forward * a) - chest.origin;
+            EXPECT_LE(abs(dot(rel, chest.forward)), abs(c) + 1e-6 * mm);
+            EXPECT_GE(dot(rel, chest.up), -1e-6 * mm);
+            EXPECT_LE(dot(rel, chest.up), 2.0 * MilliMeterF64{p.chest_half.up} + 1e-6 * mm);
+        }
+        EXPECT_GT(bent, 0) << suit::name(suit);
     }
 }
 
