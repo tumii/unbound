@@ -138,3 +138,35 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "ring_test",
+    srcs = ["ring_test.cc"],
+    deps = [
+        ":format",
+        ":ring",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "summary_test",
+    srcs = ["summary_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":recorder",
+        ":summary",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world:chat",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
