@@ -180,6 +180,56 @@ TEST(PlayerListRowsTest, TooNarrowARowGivesTheNameZeroWidth) {
     EXPECT_FLOAT_EQ(rows[0].name.w, 0.0f);
 }
 
+TEST(PlayerListRowsTest, NonPositiveFontGivesNoRows) {
+    EXPECT_TRUE(playerListRows(HudRect{0, 0, 380, 600}, 0.0f, 3).empty());
+    EXPECT_TRUE(playerListRows(HudRect{0, 0, 380, 600}, -4.0f, 3).empty());
+}
+
+TEST(PlayerListRowsTest, BadgeAndSpeedAreSeparatedByAtLeastOneMonospaceCell) {
+    for (float font : {10.0f, 18.0f, 30.0f}) {
+        std::vector<RowLayout> const rows = playerListRows(HudRect{0, 0, 600, 400}, font, 1);
+        ASSERT_EQ(rows.size(), 1u) << font;
+        float const gap = rows[0].speed.x - (rows[0].weapon.x + rows[0].weapon.w);
+        EXPECT_GE(gap + k_eps, monospaceCellWidth(font)) << font;
+    }
+}
+
+// -- playerListCapacity ---------------------------------------------------------------
+
+TEST(PlayerListCapacityTest, EqualsTheRowsLaidOutWhenAtLeastThatManyAreRequested) {
+    for (float h : {60.0f, 120.0f, 300.0f, 1000.0f}) {
+        HudRect const rect{5.0f, 7.0f, 380.0f, h};
+        std::size_t const cap = playerListCapacity(rect, 18.0f);
+        EXPECT_EQ(playerListRows(rect, 18.0f, cap).size(), cap) << h;
+        EXPECT_EQ(playerListRows(rect, 18.0f, cap + 5).size(), cap) << h;
+        EXPECT_EQ(playerListRows(rect, 18.0f, 100).size(), cap) << h;
+    }
+}
+
+TEST(PlayerListCapacityTest, TitleBandTakesOneRowAndRoomForLessThanTwoIsZero) {
+    float const font = 18.0f;
+    float const row_h = font * k_player_row_height_em;
+    EXPECT_EQ(playerListCapacity(HudRect{0, 0, 380, 2.0f * row_h - 0.5f}, font), 0u);
+    EXPECT_EQ(playerListCapacity(HudRect{0, 0, 380, 2.0f * row_h + 0.5f}, font), 1u);
+    EXPECT_EQ(playerListCapacity(HudRect{0, 0, 380, 5.5f * row_h}, font), 4u);
+    EXPECT_EQ(playerListCapacity(HudRect{0, 0, 380, 0.0f}, font), 0u);
+}
+
+TEST(PlayerListCapacityTest, NonPositiveFontIsZero) {
+    EXPECT_EQ(playerListCapacity(HudRect{0, 0, 380, 600}, 0.0f), 0u);
+    EXPECT_EQ(playerListCapacity(HudRect{0, 0, 380, 600}, -1.0f), 0u);
+}
+
+TEST(PlayerListCapacityTest, GrowsWithHeight) {
+    std::size_t prev = 0;
+    for (float h = 0.0f; h < 800.0f; h += 13.0f) {
+        std::size_t const cap = playerListCapacity(HudRect{0, 0, 380, h}, 18.0f);
+        EXPECT_GE(cap, prev) << h;
+        prev = cap;
+    }
+    EXPECT_GT(prev, 0u);
+}
+
 // -- timelineLayout ----------------------------------------------------------------
 
 TEST(TimelineLayoutTest, HandleAtTheBarEndsForZeroAndOneAndClamps) {
@@ -247,6 +297,60 @@ TEST(RowsForTeamTest, TeamZeroKeepsEveryRowOtherTeamsFilterInOrder) {
     EXPECT_TRUE(rowsForTeam(rows, 3).empty());
 }
 
+// -- shownListRows ------------------------------------------------------------------
+
+std::vector<std::uint64_t> ids(std::vector<SpectatorRow> const& rows) {
+    std::vector<std::uint64_t> out;
+    for (SpectatorRow const& r : rows) out.push_back(r.agent_id);
+    return out;
+}
+
+TEST(ShownListRowsTest, WhenTheTeamFitsItIsRowsForTeam) {
+    std::vector<SpectatorRow> const rows = {row(1, 1), row(2, 2), row(3, 1), row(4, 2)};
+    EXPECT_EQ(ids(shownListRows(rows, 1, 2)), ids(rowsForTeam(rows, 1)));
+    EXPECT_EQ(ids(shownListRows(rows, 1, 10)), ids(rowsForTeam(rows, 1)));
+    EXPECT_EQ(ids(shownListRows(rows, 0, 4)), ids(rows));
+}
+
+TEST(ShownListRowsTest, OverflowKeepsTheFirstCapacityRowsInOrder) {
+    std::vector<SpectatorRow> const rows = {row(1, 2), row(2, 1), row(3, 2), row(4, 2), row(5, 2)};
+    EXPECT_EQ(ids(shownListRows(rows, 2, 2)), (std::vector<std::uint64_t>{1, 3}));
+    EXPECT_EQ(ids(shownListRows(rows, 0, 3)), (std::vector<std::uint64_t>{1, 2, 3}));
+}
+
+TEST(ShownListRowsTest, CutOffFollowedRowReplacesTheLastShownRow) {
+    std::vector<SpectatorRow> rows = {row(1, 1), row(2, 1), row(3, 1), row(4, 1), row(5, 1)};
+    rows[3].followed = true;
+    EXPECT_EQ(ids(shownListRows(rows, 1, 3)), (std::vector<std::uint64_t>{1, 2, 4}));
+    EXPECT_EQ(ids(shownListRows(rows, 1, 1)), (std::vector<std::uint64_t>{4}));
+}
+
+TEST(ShownListRowsTest, VisibleFollowedRowChangesNothing) {
+    std::vector<SpectatorRow> rows = {row(1, 1), row(2, 1), row(3, 1), row(4, 1)};
+    rows[1].followed = true;
+    EXPECT_EQ(ids(shownListRows(rows, 1, 2)), (std::vector<std::uint64_t>{1, 2}));
+}
+
+TEST(ShownListRowsTest, OnlyTheFirstFollowedRowIsKept) {
+    std::vector<SpectatorRow> rows = {row(1, 1), row(2, 1), row(3, 1), row(4, 1), row(5, 1)};
+    rows[3].followed = true;
+    rows[4].followed = true;
+    EXPECT_EQ(ids(shownListRows(rows, 1, 2)), (std::vector<std::uint64_t>{1, 4}));
+}
+
+TEST(ShownListRowsTest, FollowedRowOfAnotherTeamIsNotPulledIn) {
+    std::vector<SpectatorRow> rows = {row(1, 1), row(2, 1), row(3, 1), row(9, 2)};
+    rows[3].followed = true;
+    EXPECT_EQ(ids(shownListRows(rows, 1, 2)), (std::vector<std::uint64_t>{1, 2}));
+}
+
+TEST(ShownListRowsTest, ZeroCapacityIsEmpty) {
+    std::vector<SpectatorRow> rows = {row(1, 1), row(2, 1)};
+    rows[1].followed = true;
+    EXPECT_TRUE(shownListRows(rows, 1, 0).empty());
+    EXPECT_TRUE(shownListRows({}, 0, 0).empty());
+}
+
 // -- spectatorHudHit ---------------------------------------------------------------
 
 constexpr int k_w = 1920;
@@ -308,6 +412,47 @@ TEST(SpectatorHudHitTest, TitleBandAndEmptySpaceBelowTheRowsDoNotHit) {
     EXPECT_FALSE(f.hit(centreX(r), r.y + r.h - 1.0f).has_value());
 }
 
+TEST(SpectatorHudHitTest, OverflowingListHitsTheShownRowsSoTheFollowedPlayerIsClickable) {
+    HitFixture f;
+    HudElement const& list = f.layout.elements[0];
+    std::size_t const cap = playerListCapacity(f.rect(0), list.font_px);
+    ASSERT_GE(cap, 2u);
+    f.rows.clear();
+    for (std::uint64_t i = 0; i < cap + 3; ++i) f.rows.push_back(row(100 + i, 2));
+    f.rows.back().followed = true;
+    std::vector<SpectatorRow> const shown = shownListRows(f.rows, 2, cap);
+    ASSERT_EQ(shown.size(), cap);
+    std::vector<RowLayout> const laid = playerListRows(f.rect(0), list.font_px, shown.size());
+    ASSERT_EQ(laid.size(), cap);
+    for (std::size_t i = 0; i < laid.size(); ++i) {
+        auto const action = f.hit(centreX(laid[i].row), centreY(laid[i].row));
+        ASSERT_TRUE(action.has_value()) << i;
+        EXPECT_EQ(action->agent_id, shown[i].agent_id) << i;
+    }
+    auto const last = f.hit(centreX(laid.back().row), centreY(laid.back().row));
+    ASSERT_TRUE(last.has_value());
+    EXPECT_EQ(last->agent_id, f.rows.back().agent_id);
+}
+
+TEST(TimelineSeekNsTest, EndBeforeStartRunsBackwardsWithinEndAndStart) {
+    HitFixture f;
+    f.playback.start_ns = 50'000'000'000;
+    f.playback.end_ns = 10'000'000'000;
+    HudRect const r = f.rect(1);
+    HudElement const& e = f.layout.elements[1];
+    EXPECT_EQ(timelineSeekNs(e, f.playback, k_w, k_h, r.x - 100.0f), f.playback.start_ns);
+    EXPECT_EQ(timelineSeekNs(e, f.playback, k_w, k_h, r.x + r.w + 100.0f), f.playback.end_ns);
+    std::int64_t prev = f.playback.start_ns;
+    for (int i = 1; i <= 10; ++i) {
+        std::int64_t const ns =
+            timelineSeekNs(e, f.playback, k_w, k_h, r.x + r.w * static_cast<float>(i) / 10.0f);
+        EXPECT_LE(ns, prev) << i;
+        EXPECT_GE(ns, f.playback.end_ns) << i;
+        EXPECT_LE(ns, f.playback.start_ns) << i;
+        prev = ns;
+    }
+}
+
 TEST(SpectatorHudHitTest, NullRowsMakeThePlayerListNeverHit) {
     HitFixture f;
     std::vector<RowLayout> const laid = playerListRows(f.rect(0), f.layout.elements[0].font_px, 2);
@@ -327,13 +472,17 @@ TEST(SpectatorHudHitTest, TimelineAtStartMiddleEndSeeksToStartMidpointEnd) {
         EXPECT_EQ(a.kind, SpectatorHudActionKind::k_seek);
         EXPECT_EQ(a.element_index, 1u);
     }
-    std::int64_t const tolerance = 1'000'000;  // under a millisecond of the float x grid
+    auto const formula = [&](float x) {
+        return f.playback.start_ns +
+               std::llround(t.fractionAt(x) *
+                            static_cast<double>(f.playback.end_ns - f.playback.start_ns));
+    };
     EXPECT_EQ(start->ns, f.playback.start_ns);
-    EXPECT_NEAR(static_cast<double>(mid->ns),
-                static_cast<double>((f.playback.start_ns + f.playback.end_ns) / 2),
-                static_cast<double>(tolerance) * 100);
-    EXPECT_NEAR(static_cast<double>(end->ns), static_cast<double>(f.playback.end_ns),
-                static_cast<double>(tolerance) * 100);
+    EXPECT_EQ(mid->ns, formula(t.bar.x + t.bar.w / 2.0f));
+    EXPECT_EQ(end->ns, formula(t.bar.x + t.bar.w - 0.001f));
+    EXPECT_LT(start->ns, mid->ns);
+    EXPECT_LT(mid->ns, end->ns);
+    EXPECT_LE(end->ns, f.playback.end_ns);
     EXPECT_EQ(mid->ns,
               timelineSeekNs(f.layout.elements[1], f.playback, k_w, k_h, t.bar.x + t.bar.w / 2.0f));
 }

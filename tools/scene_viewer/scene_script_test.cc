@@ -1158,4 +1158,73 @@ TEST(ParseSceneArgsTest, LaserSetsLaserAndLeavesPredictUnset) {
     EXPECT_FALSE(std::get<SceneScript>(result).predict_agent.has_value());
 }
 
+// -- PLAN-spectator-hud: --spectator-hud / --spectator-rows / --playback* ------------------
+
+TEST(ParseSceneArgsTest, SpectatorAndPlaybackFlagsDefaultOff) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& s = std::get<SceneScript>(result);
+    EXPECT_FALSE(s.spectator_hud);
+    EXPECT_FALSE(s.spectator_rows.has_value());
+    EXPECT_FALSE(s.playback_s.has_value());
+    EXPECT_EQ(s.playback_percent, 100);
+    EXPECT_FALSE(s.playback_paused);
+}
+
+TEST(ParseSceneArgsTest, SpectatorHudAndRowsRoundTrip) {
+    for (int n : {1, 5, 16}) {
+        std::string const value = std::to_string(n);
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--spectator-hud", "--spectator-rows", value});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+        EXPECT_TRUE(std::get<SceneScript>(result).spectator_hud);
+        EXPECT_EQ(std::get<SceneScript>(result).spectator_rows, std::optional<int>{n});
+    }
+}
+
+TEST(ParseSceneArgsTest, SpectatorRowsOutsideOneToSixteenOrNotAnIntegerIsAnError) {
+    for (char const* value : {"0", "17", "-1", "x", "2.5"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--spectator-hud", "--spectator-rows", value});
+        EXPECT_TRUE(std::holds_alternative<std::string>(result)) << value;
+    }
+}
+
+TEST(ParseSceneArgsTest, PlaybackPositionEndSpeedAndPausedRoundTrip) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--playback", "30/120", "--playback-speed", "-200",
+                        "--playback-paused"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << std::get<std::string>(result);
+    SceneScript const& s = std::get<SceneScript>(result);
+    ASSERT_TRUE(s.playback_s.has_value());
+    EXPECT_EQ(s.playback_s->first, 30);
+    EXPECT_EQ(s.playback_s->second, 120);
+    EXPECT_EQ(s.playback_percent, -200);
+    EXPECT_TRUE(s.playback_paused);
+}
+
+TEST(ParseSceneArgsTest, PlaybackBoundariesAccepted) {
+    for (char const* value : {"0/1", "7/7"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--playback", value});
+        EXPECT_TRUE(std::holds_alternative<SceneScript>(result)) << value;
+    }
+}
+
+TEST(ParseSceneArgsTest, MalformedOrOutOfRangePlaybackIsAnError) {
+    for (char const* value : {"0/0", "8/7", "-1/5", "5", "a/b", "5/", "/5"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--playback", value});
+        EXPECT_TRUE(std::holds_alternative<std::string>(result)) << value;
+    }
+}
+
+TEST(ParseSceneArgsTest, ZeroOrNonIntegerPlaybackSpeedIsAnError) {
+    for (char const* value : {"0", "x", "1.5"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--playback-speed", value});
+        EXPECT_TRUE(std::holds_alternative<std::string>(result)) << value;
+    }
+}
+
 }  // namespace
