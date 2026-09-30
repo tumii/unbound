@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D12, O2
+Next: D13, O2
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -17,6 +17,7 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D9. replay-browser: no art critic run; the orchestrator loaded the real configure panel in headless Chromium through chromedriver (throwaway harness `/tmp/unbound_sv/replay-browser/drive.py`) with a recorded dedicated-server file plus a truncated and a junk file: no JS errors, list, "(cut)", broken row, terrain preview and slider all work (`/tmp/unbound_sv/replay-browser/*.png`). The page is a plain table plus the existing minimap drawing.
 - D10. kill-cam fix round 2 (orchestrator): reviewer_high's round-1 should-fix N1 ("Spawning..." stuck after a refused automatic held re-spawn, i.e. after every elimination in round-based modes) is fixed rather than filed, using the last normal round; the body-removed-without-death follow-up (held re-spawn also after a forced team move or a slice-wars round end) is accepted as the plan's own trigger.
 - D11. numpad-loadouts: the plan's Keypad 1-9 loadout keys collide with R3's spectator keys (Keypad 0-6, .) and R2/R6's playback keys; unless the plan settles it, the loadout keys act only when not spectating and not in a replay or kill-cam, where the spectator/playback keys win.
+- D12. numpad-loadouts: Keypad 7/8/9 (which collide with no spectator key) also stay inert while watching, so the rule is one sentence for the whole keypad; watchers still pick with the top-row digits and the funnel panel. The "Loadout X selected" notice shows only when the pick takes effect (team known, suit allowed).
 
 ## Open points for the developer (O)
 
@@ -122,4 +123,28 @@ MERGED `c394be9`, `tools/run_tests.sh` 274/274 + smoke 1/1, `unused_deps.py --ch
 - Worktree and branch: removed.
 - Journals: none.
 
+### PLAN-numpad-loadouts-and-flag-unearth
+Keypad 1-9 pick a saved loadout with an amber notice, inert while spectating, in replays and in the kill-cam (D11, D12); a floor blast near a planted flag unearths it again because the planted push now aims at the centre of mass. One small round (a self-contradicting comment, the notice only when the pick takes effect, doc wording); reviewer mergeable. Closes "Flag-blast-push leftovers" (a)/(b); PLAYTEST 802 superseded.
+
+MERGED `fb511fc`, `tools/run_tests.sh` 275/275 + smoke 1/1, `unused_deps.py --check` clean (519 targets), dependency graph at main's 11 render edges; kernel hash unchanged.
+
+- STATUS: touched: new "Numpad loadouts and flag unearth" paragraph.
+- ISSUES: touched: new leftovers entry; "Flag-blast-push leftovers" (a)/(b) closed.
+- PLAYTEST: touched: §FJ 885-889; 802 struck as superseded.
+- KEYS: touched: `bind_loadout_1..9` row.
+- MAP: touched: app `loadout_notice`.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
 ## Points of attention
+
+- Seven replay plans plus one more landed in one unattended night, one agent at a time; every plan needed at least one fix round, and the defects that mattered were all in code no test reaches (thread mains, `main.cpp`): the kill-cam's held body never spawned on a host, live spooling's thread paths, R2's first-iteration sounds. Plans with thread or `main.cpp` behaviour should name a pure seam the tester can drive, or accept that the reviewer is the only check.
+- Later plans in a series drift from earlier landed code (target names, header locations, key bindings). Passing the drift in each coder's brief (from ISSUES) worked; a planner pass over the queued plans after each landing would be cheaper.
+- The scene viewer grew a spectator HUD path (`--spectator-hud`, `--spectator-rows`, `--playback`) because a HUD layout should not merge unseen; the configure panel was checked with a throwaway headless-Chromium harness (`/tmp/unbound_sv/replay-browser/drive.py`). A small committed tool for driving the panel headlessly would make that repeatable for the tester and the critic.
+- Nothing from R2-R7 except the spectator HUD and the replay browser could be photographed; the playtest sections §FC-§FJ carry the visual checks.
+- Worktree removal needed `--force` every time for an empty read-only `.vscode` file the sandbox creates in each worktree; worth adding `.vscode` to `.git/info/exclude` or the known-artifact rule.
+
+## Series result
+
+All eight plans landed: replay-recording `dee45bc`, replay-playback `30e8841`, spectator-cameras `38b7f01`, spectator-hud `04000a0`, replay-browser `86703ba`, live-spooling `d34e9a1`, kill-cam `c394be9`, numpad-loadouts-and-flag-unearth `fb511fc`. Main green at 275/275 + smoke. For the developer: O1 (kill-cam local-play rebuild timing), PLAYTEST §FC-§FJ (steps 835-889), and the leftovers entries per plan in ISSUES.

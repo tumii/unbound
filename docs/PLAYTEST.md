@@ -586,7 +586,7 @@ All steps: `./play`, local, medium suit with grenades (4).
 All steps: `./play`, local, CTF map, any suit with a disc launcher.
 
 801. **Thrown flag, side hit.** Throw the flag (F while carrying) high, shoot a disc at its patch from the side. Correct: the flag is knocked sideways, away from you. Wrong: it drops straight down. Then shoot below a flying flag: it goes up.
-802. **Planted flag, floor blast (decision D13).** Shoot a disc at the floor right beside a planted flag's pole, then one under its patch. Current behaviour: the floor blast only nudges it sideways, the one under the patch pops it out. Say whether a floor splash should still pop a planted flag out.
+~~802.~~ (superseded by 885-889, PLAN-numpad-loadouts-and-flag-unearth `fb511fc`) **Planted flag, floor blast (decision D13).** Shoot a disc at the floor right beside a planted flag's pole, then one under its patch. Current behaviour: the floor blast only nudges it sideways, the one under the patch pops it out. Say whether a floor splash should still pop a planted flag out.
 
 ## EW. Suit pack and arms (PLAN-suit-pack-and-arms, merged 2026-09-29 `68b7444`; pack taper and landmarks, nozzle rows/columns on every suit, arm roots and lengths, release offset and throw spawn clearance, head clearance of every throw phase, pair clearance against the drawn pack, grip ranges, the wedge mesh tested; photographed in `/tmp/unbound_sv/suit-pack/` (+ `extra/`))
 
@@ -717,3 +717,13 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 882. **Tutorial and off.** Tutorial deaths still respawn after 1 s, no kill-cam. `kill_cam = false`: no kill-cam, spawn screen with countdown and SPAWN NOW. `respawn_delay_s = 0`: you spawn live at once, no SPAWN NOW.
 883. **Layout.** 720p and 1080p: the KILLCAM label and the SPAWN NOW button are clear of the HUD.
 884. **Local play (O1).** Local play: when you die, do the bots jump/reset at the moment of death? Decide whether that is acceptable.
+
+## FJ. Numpad loadouts and flag unearth (PLAN-numpad-loadouts-and-flag-unearth, merged 2026-09-30 `fb511fc`; plantedFlagBlastVelocityDelta, the S/M/L disc cases, the chaingun, a stepWorld disc-beside-flag smoke, the notice text/fade and the bindings tested; nothing photographed)
+
+All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (carry, throw, let it plant).
+
+885. **Disc.** Fire a small disc launcher at the floor ~0.5 m, then ~1 m beside the pole. Correct: it pops up and away from the blast, clearly off the ground. Wrong: stays planted or only jitters. Over-corrected: rockets out of sight (expect roughly a disc-jumped light suit's height).
+886. **Grenades and chaingun.** An explosive hand grenade at the pole base pops it out, lower; a shock grenade only just at ~1 m; a chaingun on the pole base never moves it; a disc at the patch (above 2 m) does not pop it out.
+887. **Numpad pick.** In play and alive, Keypad 2: "Loadout <row 2 name> selected" in amber, ~2 s, gone by ~3 s; your current body unchanged. K and spawn: row 2. On the map screen (team picked), Keypad 5 selects row 5 and its row lights up. Before a team is picked: no notice.
+888. **Keypad owners.** While watching (F8) Keypad 1/2/4/5 step the spectator camera and no notice appears (Keypad 7-9 do nothing); in a replay and in the kill-cam likewise. With chat (Y) open, numpad digits select nothing. NumLock on and off both work.
+889. **Layout.** 1280×720 and 1920×1080: the notice is centred and overlaps neither the score box, the time-scale label (Keypad + in local play), nor the REC label.

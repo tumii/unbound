@@ -697,6 +697,16 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
 - Cameras `front/side/back/top` are the third-person camera at a fixed yaw;
   `top` is the steepest pitch third person allows (~69°), not straight down.
 
+**Numpad loadouts and flag unearth** (PLAN-numpad-loadouts-and-flag-unearth merged 2026-09-30 `fb511fc`; run log
+D11-D12): `bind_loadout_1..9` (Keypad 1-9) pick a saved loadout for the next spawn while alive or on the
+map screen, with an amber "Loadout <name> selected" notice (`app:loadout_notice`; shown only when the
+pick takes effect: team known, not watching, suit allowed) two text lines below the time-scale label;
+inert while spectating/watching, in a replay or live rewind and in the kill-cam (the spectator and
+playback keys own the keypad). A floor blast near a planted flag unearths it again: the planted push
+aims at the flag's centre of mass (`plantedFlagBlastVelocityDelta`, `k_flag_com_height_mm`), same
+magnitude as the flying push; a chaingun never contributes. Kernel hash unchanged (its scenario never
+unearths a flag).
+
 **Kill-cam** (R7 PLAN-kill-cam merged 2026-09-30 `c394be9`; High pair; run log D10, O1): killed by another
 player on a host or joined client (rewind buffer and player setting `kill_cam` on), you watch the
 last 2 s before your death from the killer's first person (label "KILLCAM · <name>"); left alone it
