@@ -1065,5 +1065,39 @@ TEST(BallLauncherTest, TriggerHangsUnderTheConesRearRadiusInsideTheEnvelope) {
               -weaponBoxHalfExtents(weapon::WeaponType::k_ball_launcher).up);
 }
 
+// --- muzzleIndexForShot (moved from physics/weapon_aim_test.cc by PLAN-animation-split) ---
+
+static_assert(muzzleIndexForShot(weapon::WeaponType::k_none, 0) == 0);
+
+TEST(MuzzleIndexForShotTest, IsZeroForEverySingleMuzzleWeapon) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (weaponMuzzles(w).size() != 1) continue;
+        for (std::uint64_t const n : {0ULL, 1ULL, 2ULL, 7ULL, 12345ULL}) {
+            EXPECT_EQ(muzzleIndexForShot(w, n), 0U) << static_cast<int>(w) << " " << n;
+        }
+    }
+}
+
+TEST(MuzzleIndexForShotTest, ConsecutiveShotsOfATwoMuzzleWeaponAlternateAndStayInRange) {
+    int checked = 0;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        if (weaponMuzzles(w).size() != 2) continue;
+        ++checked;
+        std::uint64_t const p = std::max<std::uint64_t>(1, weapon::describe(w).firing.pellets);
+        for (std::uint64_t shot = 0; shot < 6; ++shot) {
+            std::uint64_t const n = shot * p;
+            std::size_t const a = muzzleIndexForShot(w, n);
+            std::size_t const b = muzzleIndexForShot(w, n + p);
+            EXPECT_LT(a, weaponMuzzles(w).size());
+            EXPECT_LT(b, weaponMuzzles(w).size());
+            EXPECT_NE(a, b) << static_cast<int>(w) << " shot " << shot;
+        }
+        EXPECT_LT(muzzleIndexForShot(w, 0), weaponMuzzles(w).size());
+    }
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound
