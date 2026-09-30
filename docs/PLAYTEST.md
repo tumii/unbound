@@ -668,3 +668,14 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 848. **Client file.** A client file (`client_record_replays = true` on a joiner): first person shows your predicted view including your own shots and the reconstructed remote rounds.
 849. **High file.** At 5 % every tick shows exactly (compare a ski bounce with the low file).
 850. **Errors.** `./play --replay missing.ubreplay` and a file whose map is missing: a clear message and exit code 1. Also: the config menu's "Open loadout screen" does nothing during a replay.
+
+## FE. Spectator cameras (PLAN-spectator-cameras R3, merged 2026-09-30 `38b7f01`; FreeFly ramp and latch, FlyTo caps and closing speed, the SpectatorCamera mode machine incl. awaiting, nextInTeam, pickAgentAlongRay, topViewPose corners, followCameraPose and the mouse rule tested; nothing photographed)
+
+851. **Cursor.** Join a server with bots as spectator (F8). Correct: the cursor is visible; holding RMB looks around, release gives the cursor back.
+852. **Free fly.** F6: WASD at a calm 15 m/s, Shift 60 m/s; starts and stops smoothly (within half a second even after Shift). The wheel changes the base speed. F5 as a player feels the same. Also: F5 off and on again with W held: the start is as smooth as the first time (known: may be abrupt, ISSUES "Spectator-cameras leftovers" (a)).
+853. **Team keys.** Keypad 1 / 2 / 4 / 5 step through each team's players instantly. Shift+Keypad 1 glides there and never whips around faster than you can follow; gliding onto a jetpacking player reaches them and hands over without a cut. On Windows with NumLock on, check Shift+Keypad works at all.
+854. **Views.** Keypad . / 3 / 6 while following: first person shows exactly where they look; third person sits behind their aim; freelook orbits with RMB.
+855. **Top view.** Keypad 0: the whole map from above, all four corners visible (also on the biggest map). Click a player: the camera glides down into their eyes.
+856. **Death.** Follow someone until they die: the camera glides up to the overview; on respawn it glides back into them, same view as before. Report whether the trip is too long on big maps.
+857. **Replay.** In a replay (R2): the same keys and behaviour; the replay starts in the recorded player's eyes.
+858. **Tuning.** Too slow, too fast, too twitchy? Tune the five `spectator_*` graphics settings live in the config menu (fly speed range 5–60) and report the values you like.
