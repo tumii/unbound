@@ -1317,6 +1317,7 @@ cc_binary(
         ":hud_weapon_keys",
         ":key_picker",
         ":loadout_config",
+        ":loadout_notice",
         ":loadout_screen",
         ":mouse_mode",
         ":mouse_sensitivity",
