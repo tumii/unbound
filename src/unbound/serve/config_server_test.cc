@@ -978,16 +978,19 @@ constexpr std::int64_t k_replay_step_ns = 100 * k_replay_ms;
 constexpr std::int64_t k_replay_worlds = 12;
 
 // World n: two agents moving along x inside flatFloor's 16 m x 16 m.
-WorldState replayWorld(std::int64_t n) {
+WorldState replayWorld(std::int64_t n, double shift_mm = 0.0) {
     WorldState w;
     w.tick = tickFromNanos(n * 10 * k_replay_ms);
-    w.agents = {makeAgent(-6000.0 + (static_cast<double>(n) * 1013.0), 0.0, 4242),
+    w.agents = {makeAgent(shift_mm - 6000.0 + (static_cast<double>(n) * 1013.0), 0.0, 4242),
                 makeAgent(5000.0 - (static_cast<double>(n) * 737.0), 0.0, 4343)};
     return w;
 }
 
-// A replay file: `header`, then k_replay_worlds world keys (or one message and no world).
-std::vector<std::byte> replayFileBytes(replay::Header const& header, bool with_worlds) {
+// A replay file: `header`, then k_replay_worlds world keys (or one message and no world). A
+// `viewer` adds a k_viewer record naming it after each world key; `shift_mm` moves agent 4242.
+std::vector<std::byte> replayFileBytes(replay::Header const& header, bool with_worlds,
+                                       std::optional<std::uint64_t> viewer = std::nullopt,
+                                       double shift_mm = 0.0) {
     std::vector<std::byte> out = replay::encodeHeader(header);
     auto const append = [&](replay::Record const& r) {
         std::vector<std::byte> const bytes = replay::encodeRecord(r);
@@ -999,9 +1002,16 @@ std::vector<std::byte> replayFileBytes(replay::Header const& header, bool with_w
         return out;
     }
     for (std::int64_t n = 0; n < k_replay_worlds; ++n) {
-        append(replay::Record{replay::RecordKind::k_world_key,
-                              NanosecondI64{(k_replay_origin_ns + (n * k_replay_step_ns)) * ns},
-                              serializeWorldState(replayWorld(n))});
+        NanosecondI64 const at{(k_replay_origin_ns + (n * k_replay_step_ns)) * ns};
+        append(replay::Record{replay::RecordKind::k_world_key, at,
+                              serializeWorldState(replayWorld(n, shift_mm))});
+        if (viewer.has_value()) {
+            std::vector<std::byte> id(8);
+            for (std::size_t i = 0; i < 8; ++i) {
+                id[i] = static_cast<std::byte>((*viewer >> (8 * i)) & 0xFFu);
+            }
+            append(replay::Record{replay::RecordKind::k_viewer, at, id});
+        }
     }
     return out;
 }
@@ -1288,6 +1298,128 @@ TEST(ReplayRoutesTest, StartReplayHandsAReplayActionWithThatFileToTheLauncher) {
     ASSERT_EQ(launched.size(), 1u);
     EXPECT_EQ(launched[0].mode, StartAction::Mode::k_replay);
     EXPECT_EQ(launched[0].replay_file, name);
+}
+
+// Writes a replay with an explicit header (and optional viewer) into `dir`.
+std::string writeReplayAs(std::string const& dir, replay::Header const& header,
+                          std::optional<std::uint64_t> viewer = std::nullopt) {
+    std::string const name = replay::replayFileName(header, false);
+    writeBytes(dir + "/" + name, replayFileBytes(header, true, viewer));
+    return name;
+}
+
+TEST(ReplayRoutesTest, ClientAndHighFidelityFilesAreListedWithTheirRoleAndFidelity) {
+    ReplayDirs const dirs = replayDirs("replay_routes_roles");
+    std::string const client = writeReplayAs(
+        dirs.replays, {replay::Role::k_client, replay::Fidelity::k_low, "floor", 1'700'000'000},
+        4242);
+    std::string const high = writeReplayAs(
+        dirs.replays, {replay::Role::k_server, replay::Fidelity::k_high, "floor", 1'600'000'000});
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const listing = responseBody(httpRequest(port, "GET", "/replays"));
+        std::size_t const at_client = listing.find("\"" + client + "\"");
+        std::size_t const at_high = listing.find("\"" + high + "\"");
+        ASSERT_NE(at_client, std::string::npos) << listing;
+        ASSERT_NE(at_high, std::string::npos) << listing;
+        ASSERT_LT(at_client, at_high) << listing;  // newer first
+        std::string const client_entry = listing.substr(at_client, at_high - at_client);
+        std::string const high_entry = listing.substr(at_high);
+        EXPECT_NE(client_entry.find(R"("role":"client")"), std::string::npos) << listing;
+        EXPECT_NE(client_entry.find(R"("fidelity":"low")"), std::string::npos) << listing;
+        EXPECT_NE(high_entry.find(R"("role":"server")"), std::string::npos) << listing;
+        EXPECT_NE(high_entry.find(R"("fidelity":"high")"), std::string::npos) << listing;
+        EXPECT_EQ(listing.find(R"("ok":false)"), std::string::npos) << listing;
+    });
+}
+
+TEST(ReplayRoutesTest, OverviewOfAClientFileWithAViewerAndOfAHighFidelityFileMatchesTheReader) {
+    ReplayDirs const dirs = replayDirs("replay_routes_roles_overview");
+    std::string const client = writeReplayAs(
+        dirs.replays, {replay::Role::k_client, replay::Fidelity::k_low, "floor", 1'700'000'000},
+        4242);
+    std::string const plain = writeReplayAs(
+        dirs.replays, {replay::Role::k_server, replay::Fidelity::k_low, "floor", 1'650'000'000});
+    std::string const high = writeReplayAs(
+        dirs.replays, {replay::Role::k_server, replay::Fidelity::k_high, "floor", 1'600'000'000});
+    std::string const map_path = dirs.maps + "/floor.fpsmap";
+    std::int64_t const mid = 333;
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const at = " " + std::to_string(mid);
+        std::string const at_client =
+            responseBody(httpRequest(port, "POST", "/replay_overview", client + at));
+        std::string const at_plain =
+            responseBody(httpRequest(port, "POST", "/replay_overview", plain + at));
+        std::string const at_high =
+            responseBody(httpRequest(port, "POST", "/replay_overview", high + at));
+        for (std::string const* overview : {&at_client, &at_plain, &at_high}) {
+            EXPECT_NE(overview->find(R"("ok":true)"), std::string::npos) << *overview;
+            EXPECT_NE(overview->find("\"position_ms\":" + std::to_string(mid)), std::string::npos)
+                << *overview;
+        }
+        expectOverviewAgentsAt(at_client, dirs.replays + "/" + client, map_path, mid);
+        expectOverviewAgentsAt(at_high, dirs.replays + "/" + high, map_path, mid);
+        // A viewer does not move anyone: the client file previews the same agents as the plain one.
+        // (Whether the JSON marks the viewer is not documented, so it is not asserted.)
+        expectOverviewAgentsAt(at_client, dirs.replays + "/" + plain, map_path, mid);
+    });
+}
+
+TEST(ReplayRoutesTest, AnUnchangedFileIsNotRescannedButOneWithANewModificationTimeIs) {
+    ReplayDirs const dirs = replayDirs("replay_routes_cache");
+    std::string const name = writeReplay(dirs.replays, "floor", 1'700'000'000);
+    std::string const path = dirs.replays + "/" + name;
+    auto const mtime = std::filesystem::last_write_time(path);
+    // Same size, another start time: the header a rescan would read.
+    std::vector<std::byte> const other = replayFileBytes(
+        {replay::Role::k_server, replay::Fidelity::k_low, "floor", 1'700'000'555}, true);
+    ASSERT_EQ(other.size(), std::filesystem::file_size(path));
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const first = responseBody(httpRequest(port, "GET", "/replays"));
+        ASSERT_NE(first.find(R"("started_unix_s":1700000000)"), std::string::npos) << first;
+
+        writeBytes(path, other);
+        std::filesystem::last_write_time(path, mtime);
+        std::string const cached = responseBody(httpRequest(port, "GET", "/replays"));
+        EXPECT_NE(cached.find(R"("started_unix_s":1700000000)"), std::string::npos) << cached;
+
+        std::filesystem::last_write_time(path, mtime + std::chrono::seconds(5));
+        std::string const rescanned = responseBody(httpRequest(port, "GET", "/replays"));
+        EXPECT_NE(rescanned.find(R"("started_unix_s":1700000555)"), std::string::npos) << rescanned;
+    });
+}
+
+TEST(ReplayRoutesTest, ThePreviewedFileStaysOpenUntilItsModificationTimeChanges) {
+    ReplayDirs const dirs = replayDirs("replay_routes_preview_cache");
+    replay::Header const header{replay::Role::k_server, replay::Fidelity::k_low, "floor",
+                                1'700'000'000};
+    std::string const name = writeReplayAs(dirs.replays, header);
+    std::string const path = dirs.replays + "/" + name;
+    std::string const map_path = dirs.maps + "/floor.fpsmap";
+    auto const mtime = std::filesystem::last_write_time(path);
+    std::vector<std::byte> const shifted = replayFileBytes(header, true, std::nullopt, 500.0);
+    ASSERT_EQ(shifted.size(), std::filesystem::file_size(path));
+    // Copies outside the replays dir to rebuild the expected frames from.
+    std::string const original_copy = dirs.maps + "/original.ubreplay";
+    std::filesystem::copy_file(path, original_copy);
+    std::string const shifted_copy = dirs.maps + "/shifted.ubreplay";
+    writeBytes(shifted_copy, shifted);
+    withReplayPanel(dirs, nullptr, [&](std::uint16_t port) {
+        std::string const first =
+            responseBody(httpRequest(port, "POST", "/replay_overview", name + " 0"));
+        expectOverviewAgentsAt(first, original_copy, map_path, 0);
+
+        writeBytes(path, shifted);
+        std::filesystem::last_write_time(path, mtime);
+        std::string const kept =
+            responseBody(httpRequest(port, "POST", "/replay_overview", name + " 0"));
+        EXPECT_EQ(kept, first);
+
+        std::filesystem::last_write_time(path, mtime + std::chrono::seconds(5));
+        std::string const reopened =
+            responseBody(httpRequest(port, "POST", "/replay_overview", name + " 0"));
+        EXPECT_NE(reopened, first);
+        expectOverviewAgentsAt(reopened, shifted_copy, map_path, 0);
+    });
 }
 
 }  // namespace
