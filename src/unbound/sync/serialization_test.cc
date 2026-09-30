@@ -491,6 +491,47 @@ TEST(SerializationTest, LaserOnRoundTripsInAFullSnapshot) {
     }
 }
 
+// PLAN-kill-cam: vitals.hold_until_release rides the snapshot; both values survive, per agent.
+TEST(SerializationTest, HoldUntilReleaseRoundTripsBothValues) {
+    for (bool const on : {false, true}) {
+        WorldState original = makeVariedWorld();
+        ASSERT_GE(original.agents.size(), 2u);
+        original.agents.front().vitals.spawn_hold_remaining_ns = 10'000'000 * ns;
+        original.agents.front().vitals.hold_until_release = on;
+        original.agents.back().vitals.hold_until_release = !on;
+        WorldState const restored = deserializeWorldState(serializeWorldState(original));
+        ASSERT_EQ(restored.agents.size(), original.agents.size());
+        EXPECT_EQ(restored.agents.front().vitals.hold_until_release, on);
+        EXPECT_EQ(restored.agents.back().vitals.hold_until_release, !on);
+    }
+}
+
+// PLAN-kill-cam: the flag is a u8 of 0 or 1; any other value rejects the snapshot. The byte is
+// found by diffing two snapshots that differ only in the first agent's flag.
+TEST(SerializationTest, HoldUntilReleaseByteOtherThanZeroOrOneIsRejected) {
+    WorldState off = makeVariedWorld();
+    off.agents.front().vitals.hold_until_release = false;
+    WorldState on = off;
+    on.agents.front().vitals.hold_until_release = true;
+    std::vector<std::byte> const bytes = serializeWorldState(off);
+    std::vector<std::byte> const probe = serializeWorldState(on);
+    ASSERT_EQ(bytes.size(), probe.size());
+    std::size_t flag_byte = bytes.size();
+    int differing = 0;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (bytes[i] != probe[i]) {
+            flag_byte = i;
+            ++differing;
+        }
+    }
+    ASSERT_EQ(differing, 1) << "test setup: the flag is one wire byte";
+    for (std::uint8_t const bad_value : {std::uint8_t{2}, std::uint8_t{255}}) {
+        std::vector<std::byte> bad = bytes;
+        bad[flag_byte] = std::byte{bad_value};
+        EXPECT_THROW((void)deserializeWorldState(bad), std::runtime_error) << int{bad_value};
+    }
+}
+
 // The delta snapshot is a byte delta of the encoded world against the acked base: a laser
 // switching on or off between base and target decodes to the target's value.
 TEST(SerializationTest, LaserOnRoundTripsInADeltaSnapshot) {
