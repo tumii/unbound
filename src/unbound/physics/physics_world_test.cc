@@ -20,6 +20,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -1170,6 +1171,221 @@ TEST(PlayBoundsClampTest, ClampedSessionAlsoConfinesToPlayBounds) {
     EXPECT_EQ(bounded.body.position.x, 20000 * mm);
     EXPECT_EQ(bounded.body.position.y, 0 * mm);
     EXPECT_LT(bounded.body.velocity.x, 0 * mm / s);  // resolveWallImpact bounced it back inward
+}
+
+// --- step(): a circle play area (PLAN-drop-map) ------------------------------
+
+constexpr double k_circle_r_mm = 20000.0;
+
+GameMap circleTestMap() {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.play_bounds = circleBounds(0.0, 0.0, k_circle_r_mm);
+    return map;
+}
+
+// The same map with the play area at the map's own extent: the circle's "no clamp" twin.
+GameMap unclampedTwin(GameMap map) {
+    map.play_bounds = PlayBoundsMm{-100000.0, 100000.0, -100000.0, 100000.0};
+    return map;
+}
+
+double mmOf(ExactLength v) { return static_cast<double>(v.numerical_value_in(mm)); }
+double mmsOf(ExactSpeed v) { return static_cast<double>(v.numerical_value_in(mm / s)); }
+ExactLength exactMm(double v) { return static_cast<std::int64_t>(std::llround(v)) * mm; }
+ExactSpeed exactMms(double v) { return static_cast<std::int64_t>(std::llround(v)) * (mm / s); }
+bool samePoint(Vec3Point<ExactLength> const& a, Vec3Point<ExactLength> const& b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+bool sameExactVelocity(Vec3<ExactSpeed> const& a, Vec3<ExactSpeed> const& b) {
+    return a.x == b.x && a.y == b.y && a.z == b.z;
+}
+
+TEST(CirclePlayBoundsTest, OutwardLaunchEndsInsideWithNoOutwardRadialVelocityForEverySuit) {
+    GameMap const map = circleTestMap();
+    GameMap const twin = unclampedTwin(map);
+    PlayerInputState const input;
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (int i = 0; i < 12; ++i) {
+            double const a = 2.0 * std::numbers::pi * i / 12.0 + 0.1;
+            double const ux = std::cos(a);
+            double const uy = std::sin(a);
+            PlayerState state = freshAgent();
+            state.suit_type = t;
+            state.body.position =
+                Vec3Point<ExactLength>{exactMm(19700.0 * ux), exactMm(19700.0 * uy), 5000 * mm};
+            state.body.velocity =
+                Vec3<ExactSpeed>{exactMms(30000.0 * ux), exactMms(30000.0 * uy), 1000 * mm / s};
+            bool clamped = false;
+            for (int tick = 0; tick < 5; ++tick) {
+                PlayerState const next = step(state, input, k_step_now, map, freeHeading()).state;
+                PlayerState const free = step(state, input, k_step_now, twin, freeHeading()).state;
+                double const x = mmOf(next.body.position.x);
+                double const y = mmOf(next.body.position.y);
+                double const rho = std::hypot(x, y);
+                EXPECT_LE(rho, k_circle_r_mm + 1.0) << i << " tick " << tick;
+                EXPECT_QUANTITY_EQ(free.body.velocity.z, next.body.velocity.z);  // z untouched
+                // A clamp shows as a different position or a wall response in the velocity (a
+                // sub-mm crossing can round back to the same whole-mm position).
+                if (!samePoint(next.body.position, free.body.position) ||
+                    !(next.body.velocity.x == free.body.velocity.x &&
+                      next.body.velocity.y == free.body.velocity.y)) {
+                    clamped = true;
+                    double const vr =
+                        (mmsOf(next.body.velocity.x) * x + mmsOf(next.body.velocity.y) * y) / rho;
+                    EXPECT_LE(vr, 0.0) << i << " tick " << tick;
+                }
+                state = next;
+            }
+            EXPECT_TRUE(clamped) << "never reached the wall at azimuth " << i;
+        }
+    }
+}
+
+TEST(CirclePlayBoundsTest, GrazingTheWallKeepsTangentialSpeedLikeARectangleWall) {
+    // The same graze against the circle and against a straight wall tangent at the same point.
+    GameMap const circle = circleTestMap();
+    GameMap rect = circle;
+    rect.play_bounds = PlayBoundsMm{-k_circle_r_mm, k_circle_r_mm, -k_circle_r_mm, k_circle_r_mm};
+    PlayerState start = freshAgent();
+    start.body.position = Vec3Point<ExactLength>{19990 * mm, 0 * mm, 5000 * mm};
+    start.body.velocity = Vec3<ExactSpeed>{2000 * mm / s, 20000 * mm / s, 0 * mm / s};
+    PlayerInputState const input;
+    PlayerState const on_circle = step(start, input, k_step_now, circle, freeHeading()).state;
+    PlayerState const on_rect = step(start, input, k_step_now, rect, freeHeading()).state;
+    double const x = mmOf(on_circle.body.position.x);
+    double const y = mmOf(on_circle.body.position.y);
+    double const rho = std::hypot(x, y);
+    double const tangential =
+        (-mmsOf(on_circle.body.velocity.x) * y + mmsOf(on_circle.body.velocity.y) * x) / rho;
+    double const rect_tangential = mmsOf(on_rect.body.velocity.y);
+    EXPECT_GT(rect_tangential, 0.0);
+    EXPECT_GE(tangential, 0.99 * rect_tangential);
+}
+
+TEST(CirclePlayBoundsTest, ABodyInsideIsUntouched) {
+    GameMap const map = circleTestMap();
+    PlayerState start = freshAgent();
+    start.body.position = Vec3Point<ExactLength>{5000 * mm, 3000 * mm, 5000 * mm};
+    start.body.velocity = Vec3<ExactSpeed>{2000 * mm / s, -1000 * mm / s, 0 * mm / s};
+    PlayerInputState const input;
+    PlayerState const a = step(start, input, k_step_now, map, freeHeading()).state;
+    PlayerState const b = step(start, input, k_step_now, unclampedTwin(map), freeHeading()).state;
+    EXPECT_TRUE(samePoint(a.body.position, b.body.position));
+    EXPECT_QUANTITY_EQ(a.body.velocity.x, b.body.velocity.x);
+    EXPECT_QUANTITY_EQ(a.body.velocity.y, b.body.velocity.y);
+    EXPECT_QUANTITY_EQ(a.body.velocity.z, b.body.velocity.z);
+}
+
+TEST(StepWorldDeployablesTest, MineOutsideACirclePlayAreaButInsideItsSquareIsCulled) {
+    GameMap map = makeFlatTestMap();
+    map.play_bounds = circleBounds(0.0, 0.0, 10000.0);
+    PlayerState placer = freshAgent();
+    placer.agent_id = 1;
+    placer.suit_type = suit::SuitType::k_light;
+    placer.arm.weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
+
+    WorldState world;
+    world.deployables.push_back(
+        placedDeployable(DeployableKind::k_mine, placer, 0,
+                         Vec3Point<ExactLength>{8000 * mm, 8000 * mm, 0 * mm}, 7));
+    world.deployables.push_back(
+        placedDeployable(DeployableKind::k_mine, placer, 0,
+                         Vec3Point<ExactLength>{3000 * mm, 3000 * mm, 0 * mm}, 8));
+    world.next_deployable_id = 9;
+
+    WorldStepEvents events;
+    WorldState const after = stepWorld(world, WorldInput{}, map, nullptr, &events);
+
+    ASSERT_EQ(after.deployables.size(), 1u);
+    EXPECT_EQ(after.deployables[0].id, 8u);
+    bool culled = false;
+    for (DeployableDestroyedEvent const& e : events.deployable_destroyed) {
+        if (e.deployable_id == 7 && e.killer == 0) culled = true;
+    }
+    EXPECT_TRUE(culled);
+}
+
+// Smoke (PLAN-drop-map phases A+B): a suit skis across a flat floor inside a 20 m circle, rides
+// up a frustum, drops toward a sphere and heads on to the wall. Its body centre is never inside a
+// solid nor outside the circle, and two runs are identical.
+std::vector<PlayerState> runDropSmoke(GameMap const& map, suit::SuitType t) {
+    WorldState world;
+    PlayerState agent = freshAgent();
+    agent.agent_id = 1;
+    agent.suit_type = t;
+    agent.body.position = Vec3Point<ExactLength>{-12000 * mm, 0 * mm, 1500 * mm};
+    agent.body.prev_position = agent.body.position;
+    agent.body.velocity = Vec3<ExactSpeed>{25000 * mm / s, 0 * mm / s, 0 * mm / s};
+    world.agents.push_back(agent);
+
+    PlayerInputState in;
+    in.controls.ski_held = true;
+    in.controls.attach_held = true;
+    in.controls.move_forward = true;  // view_yaw 0: toward +x
+    WorldInput input;
+    input.agent_inputs = {in};
+
+    std::vector<PlayerState> trace;
+    for (int tick = 0; tick < 600; ++tick) {
+        world = stepWorld(world, input, map);
+        if (world.agents.empty()) break;
+        trace.push_back(world.agents[0]);
+    }
+    return trace;
+}
+
+TEST(CirclePlayBoundsSmokeTest, SkiOverAFrustumAndASphereToTheWall) {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 200.0;
+    map.depth_m = 200.0;
+    map.play_bounds = circleBounds(0.0, 0.0, 20000.0);
+    StructurePrimitive frustum;
+    frustum.kind = StructureKind::k_frustum;
+    frustum.center_x_mm = -2000.0;
+    frustum.center_z_mm = 1000.0;
+    frustum.half_z_mm = 1000.0;
+    frustum.radius_mm = 4000.0;
+    frustum.top_radius_mm = 1500.0;
+    map.structures.push_back(frustum);
+    StructurePrimitive sphere;
+    sphere.kind = StructureKind::k_sphere;
+    sphere.center_x_mm = 6000.0;
+    sphere.center_y_mm = 500.0;
+    sphere.center_z_mm = 500.0;
+    sphere.radius_mm = 1500.0;
+    map.structures.push_back(sphere);
+
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::vector<PlayerState> const run = runDropSmoke(map, t);
+        ASSERT_FALSE(run.empty());
+        Capsule const cap = suitCapsule(t);
+        double const centre_up =
+            (cap.radius_mm + cap.segment_length_mm / 2.0).numerical_value_in(mm);
+        double max_x = -1e18;
+        for (std::size_t i = 0; i < run.size(); ++i) {
+            AgentBody const& b = run[i].body;
+            Vec3<double> const centre{mmOf(b.position.x), mmOf(b.position.y),
+                                      mmOf(b.position.z) + centre_up};
+            EXPECT_FALSE(structureContainsPoint(frustum, centre)) << "tick " << i;
+            EXPECT_FALSE(structureContainsPoint(sphere, centre)) << "tick " << i;
+            EXPECT_LE(std::hypot(centre.x, centre.y), 20000.0 + 1.0) << "tick " << i;
+            max_x = std::max(max_x, centre.x);
+        }
+        EXPECT_GT(max_x, 6000.0) << "the suit never got past the sphere";
+
+        std::vector<PlayerState> const again = runDropSmoke(map, t);
+        ASSERT_EQ(again.size(), run.size());
+        for (std::size_t i = 0; i < run.size(); ++i) {
+            EXPECT_TRUE(samePoint(again[i].body.position, run[i].body.position)) << "tick " << i;
+            EXPECT_TRUE(sameExactVelocity(again[i].body.velocity, run[i].body.velocity))
+                << "tick " << i;
+        }
+    }
 }
 
 // Regression test: kZeroVelocityThreshold must stay well
