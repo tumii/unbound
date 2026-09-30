@@ -22,11 +22,6 @@ namespace unbound {
 ///   person (the blade tip sits 17 degrees below the eye line at full reach).
 inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
 
-/// \brief Hand sphere radius as a multiple of the segment radius -- developer's 2026-09-15
-///   decision: "not much thicker than the segments" (down from 1.4, alongside the joint spheres'
-///   own drop from 1.75).
-inline constexpr double k_arm_hand_radius_scale = 1.2;
-
 /// \brief The root joint's drawn sphere radius, as a multiple of the segment radius
 ///   (`ArmGeometry::segment_radius`, //unbound/modelling:suit) -- stands proud of the segment
 ///   cylinders (both render backends draw every cylinder from joint centre to joint centre, so the

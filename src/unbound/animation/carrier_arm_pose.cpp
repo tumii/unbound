@@ -274,10 +274,12 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
             std::array<Vec3<Length>, 6> joints =
                 foldedPair(root, heading, sign, length, radius, rise);
             bool const holds_front = sign == front_side;
+            bool holding = false;
             if (box.has_value() && (holds_front ? front_holds : aft_holds)) {
                 Vec3<Length> const target =
                     box->center + box->forward * (box->half_extents.z * (holds_front ? 1.0 : -1.0));
                 if (magnitude(target - joints[1]) <= 4.0 * length) {
+                    holding = true;
                     joints = reachWithCandidates(
                         joints, target, heading, sign, length, torso, other_rests,
                         at_rest ? std::optional<double>{width_bound_mm} : std::nullopt, state);
@@ -287,7 +289,8 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                                                          .side = side,
                                                          .joint = joints,
                                                          .segment_count = pair.segment_count,
-                                                         .segment_radius = radius};
+                                                         .segment_radius = radius,
+                                                         .holding = holding};
         }
     };
     add_pair(carriers.small_pair, Category::k_small, 1.0);
@@ -297,7 +300,8 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
     if (large.segment_count > 0) {
         std::optional<std::size_t> const slot = carriedSlot(state, Category::k_large);
         std::array<Vec3<Length>, 6> joints{};
-        if (slot.has_value() && boxes[*slot].has_value()) {
+        bool const holding = slot.has_value() && boxes[*slot].has_value();
+        if (holding) {
             WeaponBoxPose const& box = *boxes[*slot];
             bool const current = *slot == state.slots.current;
             double const slide = current                                 ? progress
@@ -321,7 +325,8 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                            .side = BodySide::k_left,
                            .joint = joints,
                            .segment_count = large.segment_count,
-                           .segment_radius = MilliMeterF64{large.segment_radius}};
+                           .segment_radius = MilliMeterF64{large.segment_radius},
+                           .holding = holding};
     }
     return result;
 }
