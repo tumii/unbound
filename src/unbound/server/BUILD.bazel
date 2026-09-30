@@ -157,6 +157,7 @@ cc_test(
         ":chat_commands",
         ":game_server",
         ":server_command",
+        "//src/unbound/replay:format",
         "//src/unbound/testing:net_test_util",
         "//src/unbound/world:game_mode",
         "//unbound/common:suit",

@@ -2,12 +2,15 @@
 
 #include <gtest/gtest.h>
 
+#include <optional>
 #include <span>
 #include <string>
 #include <variant>
 #include <vector>
 
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_server.hpp"
+#include "src/unbound/server/server_command.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/chat_command.hpp"
@@ -686,6 +689,113 @@ TEST(HandleChatOrCommandTest, WhitespaceOnlyTextIsRefused) {
     auto const result = handleChatOrCommand(server, id, ChatScope::k_all, "   ", mapContext({}));
     EXPECT_TRUE(std::holds_alternative<std::monostate>(result));
     EXPECT_TRUE(server.recentChat().empty());
+}
+
+// --- "record" (PLAN-replay-recording) -----------------------------------------------------------
+
+ChatCommand recordCommand(std::vector<std::string> args = {}) {
+    ChatCommand c;
+    c.name = "record";
+    c.args = std::move(args);
+    return c;
+}
+
+CommandContext recordContext(std::optional<replay::Fidelity> recording,
+                             replay::Fidelity configured = replay::Fidelity::k_low) {
+    CommandContext context;
+    context.recording = recording;
+    context.replay_fidelity = configured;
+    return context;
+}
+
+std::string const k_record_usage = "usage: /record [start [low|high] | stop]";
+
+RecordCommand expectRecord(CommandReply const& reply, std::string const& line) {
+    EXPECT_EQ(reply.lines, std::vector<std::string>{line});
+    EXPECT_TRUE(reply.command.has_value() && std::holds_alternative<RecordCommand>(*reply.command));
+    if (!reply.command || !std::holds_alternative<RecordCommand>(*reply.command)) return {};
+    return std::get<RecordCommand>(*reply.command);
+}
+
+TEST(RecordChatCommandTest, StatusWhileIdle) {
+    expectRefusal(runChatCommand(recordCommand(), recordContext(std::nullopt)), "not recording");
+}
+
+TEST(RecordChatCommandTest, StatusWhileRecording) {
+    expectRefusal(runChatCommand(recordCommand(), recordContext(replay::Fidelity::k_high)),
+                  "recording (high)");
+}
+
+TEST(RecordChatCommandTest, StartWithoutAFidelityUsesTheConfiguredOne) {
+    RecordCommand const command =
+        expectRecord(runChatCommand(recordCommand({"start"}),
+                                    recordContext(std::nullopt, replay::Fidelity::k_high)),
+                     "starting a high recording");
+    EXPECT_EQ(command.action, RecordCommand::Action::k_start);
+    EXPECT_FALSE(command.fidelity.has_value());
+}
+
+TEST(RecordChatCommandTest, StartLow) {
+    RecordCommand const command =
+        expectRecord(runChatCommand(recordCommand({"start", "low"}),
+                                    recordContext(std::nullopt, replay::Fidelity::k_high)),
+                     "starting a low recording");
+    EXPECT_EQ(command.action, RecordCommand::Action::k_start);
+    EXPECT_EQ(command.fidelity, replay::Fidelity::k_low);
+}
+
+TEST(RecordChatCommandTest, StartAndFidelityAreCaseInsensitive) {
+    RecordCommand const command =
+        expectRecord(runChatCommand(recordCommand({"START", "HIGH"}), recordContext(std::nullopt)),
+                     "starting a high recording");
+    EXPECT_EQ(command.action, RecordCommand::Action::k_start);
+    EXPECT_EQ(command.fidelity, replay::Fidelity::k_high);
+}
+
+TEST(RecordChatCommandTest, StartWithABadFidelityIsUsage) {
+    expectRefusal(runChatCommand(recordCommand({"start", "fast"}), recordContext(std::nullopt)),
+                  k_record_usage);
+}
+
+TEST(RecordChatCommandTest, StartWithAnExtraArgIsUsage) {
+    expectRefusal(
+        runChatCommand(recordCommand({"start", "low", "now"}), recordContext(std::nullopt)),
+        k_record_usage);
+}
+
+TEST(RecordChatCommandTest, UsageIsCheckedBeforeTheRecordingState) {
+    expectRefusal(
+        runChatCommand(recordCommand({"start", "fast"}), recordContext(replay::Fidelity::k_low)),
+        k_record_usage);
+}
+
+TEST(RecordChatCommandTest, StartWhileRecordingNamesTheRunningFidelity) {
+    expectRefusal(
+        runChatCommand(recordCommand({"start", "low"}), recordContext(replay::Fidelity::k_high)),
+        "already recording (high)");
+}
+
+TEST(RecordChatCommandTest, StopWhileIdle) {
+    expectRefusal(runChatCommand(recordCommand({"stop"}), recordContext(std::nullopt)),
+                  "not recording");
+}
+
+TEST(RecordChatCommandTest, StopWhileRecording) {
+    RecordCommand const command = expectRecord(
+        runChatCommand(recordCommand({"Stop"}), recordContext(replay::Fidelity::k_low)),
+        "stopping the recording");
+    EXPECT_EQ(command.action, RecordCommand::Action::k_stop);
+}
+
+TEST(RecordChatCommandTest, StopWithExtraArgsIsUsage) {
+    expectRefusal(
+        runChatCommand(recordCommand({"stop", "now"}), recordContext(replay::Fidelity::k_low)),
+        k_record_usage);
+}
+
+TEST(RecordChatCommandTest, AnUnknownSubCommandIsUsage) {
+    expectRefusal(runChatCommand(recordCommand({"fast"}), recordContext(std::nullopt)),
+                  k_record_usage);
 }
 
 }  // namespace
