@@ -28,6 +28,8 @@
 // `upper_arm_length + forearm_length` of the posed right shoulder):
 //   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
+//   A and B hold as well with `body.structure_supported` or `body.wall_supported` set and any
+//   horizontal `body.attach_normal` (orchestrator decision D22), and so does D for them.
 //   C. Airborne at any horizontal velocity, view pitches -45 to +45 degrees: every gun is clear.
 //   D. In A, B and C the right hand reaches the grip of every gun but the ball launcher (a
 //      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
@@ -39,6 +41,14 @@
 // E was verified by a throwaway probe (speeds just above the minimum and well past the leg-limited
 // one, travel forward, backward, sideways and diagonal, phases in 1/16 steps, pitches in 15-degree
 // steps) with this header's constants; no fallback was needed.
+// The attached extension of A, B and D is why the body does not lean onto an attached face: a
+// whole-degree lean of the body toward the face (root pitch and roll along the face's outward
+// normal) was searched from 20 degrees down with a throwaway probe (8 face directions, pitches at
+// 1-degree steps, every hand-held gun and suit, target motion) and already 1 degree breaks D (the
+// light suit's right hand misses the grip of its side-arm thumper by 1.1 mm skiing at +45 with
+// the face behind; 17 to 20 degrees miss the light pistol by up to 3.4 mm, 14 to 16 put the light
+// pistol up to 27.6 mm into the body standing at -89 with the face ahead), so the largest value
+// that keeps them is 0 and the lean was removed (PLAN-stride-and-surface-lean, D22).
 // A to D were verified at 1-degree steps (24 barrel spins, the posed body of this header's
 // constants and animation/body_motion.hpp's `k_waist_abdomen_share`) by a throwaway probe during
 // PLAN-body-motion fix round 1.
@@ -130,11 +140,6 @@ inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
 /// \brief The largest foot lift as a share of the suit's leg. Engineering, a first value.
 inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 
-/// \brief The largest lean of a suit riding a structure or wall face toward that face, in radians
-///   (20 degrees: on a vertical wall it brings the feet of every suit to about the capsule's
-///   surface). Engineering, a first value.
-inline constexpr double k_attach_lean_max = 20.0 * k_body_motion_degree;
-
 /// \brief The body motion `state` calls for when it aims along `aim`, before smoothing.
 /// \pre `aim.frame` unit; `state.suit_type` valid.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
@@ -144,8 +149,8 @@ inline constexpr double k_attach_lean_max = 20.0 * k_body_motion_degree;
 ///     k_torso_look_up_share` for `theta >= 0` (never negative: the torso bends forward toward the
 ///     look, zero at a level look, strictly growing with `|theta|` on each side).
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
-///     when airborne, the attach lean below when attached, else 0; `root_roll` the same with
-///     `h.right`. Vertical velocity has no effect.
+///     when airborne, else 0 (also when attached: the body does not lean onto a face); `root_roll`
+///     the same with `h.right`. Vertical velocity has no effect.
 ///   - `drop = crouchDrop(state.suit_type)` when `body.skiing`, else 0.
 ///   - `head_pitch = clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
 ///     torso_pitch + root_pitch`, so the head bone's `forward` of `torsoSkeletonPose(state,
@@ -156,16 +161,10 @@ inline constexpr double k_attach_lean_max = 20.0 * k_body_motion_degree;
 ///     k_step_half_leg_share, s * k_step_half_time_ns)` and `d` the unit horizontal velocity:
 ///     `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * dot(d, h.right)`,
 ///     `stride_lift = min(leg * k_step_lift_leg_share, A / 2)`. Otherwise all three are 0.
-///   - Attached (`body.structure_supported` or `body.wall_supported`): with `n =
-///     body.attach_normal`, `n_h` its horizontal part and `tilt = min(k_attach_lean_max,
-///     acos(clamp(n.z, -1, 1)))`: `root_pitch = tilt * dot(unit(n_h), h.horizontal)`, `root_roll
-///     = tilt * dot(unit(n_h), h.right)`; both 0 when `|n_h| <= 1e-6`. So the head leans along
-///     the face's outward normal and the feet swing toward the face. Attached excludes airborne,
-///     so this lean and the flight lean never add.
 ///   - `stride_phase` is always 0.
-///   A level aim standing still on the ground without skis and unattached gives the zero motion.
-///   Depends on `state` only through `suit_type`, `body.velocity`, `body.attach_normal` and the
-///   four body flags. Pure.
+///   A level aim standing still on the ground without skis gives the zero motion. Depends on
+///   `state` only through `suit_type`, `body.velocity` and the four body flags (not on
+///   `body.attach_normal`). Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
@@ -187,17 +186,6 @@ inline constexpr double k_attach_lean_max = 20.0 * k_body_motion_degree;
     motion.root_pitch = lean(heading.horizontal);
     motion.root_roll = lean(heading.right);
     motion.drop = state.body.skiing ? crouchDrop(state.suit_type) : Length{};
-    if (state.body.structure_supported || state.body.wall_supported) {
-        Vec3<double> const normal = state.body.attach_normal;
-        double const across = std::hypot(normal.x, normal.y);
-        if (across > 1e-6) {
-            double const tilt =
-                std::min(k_attach_lean_max, std::acos(std::clamp(normal.z, -1.0, 1.0)));
-            Vec3<double> const outward{normal.x / across, normal.y / across, 0.0};
-            motion.root_pitch = tilt * dot(outward, heading.horizontal);
-            motion.root_roll = tilt * dot(outward, heading.right);
-        }
-    }
     double const speed = std::hypot(velocity.x, velocity.y);
     if (state.body.grounded && !state.body.skiing &&
         speed > k_walk_min_speed.numerical_value_in(mm / s)) {
