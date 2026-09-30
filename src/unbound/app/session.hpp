@@ -470,8 +470,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   spectators), `/bot spawn` adds bots (capped at k_max_bots as runDedicatedServer describes),
 ///   `/kick` removes a bot, `/spec` and `/team` move the ego (a forced move: a private "you were
 ///   moved ..." line and `forced_team_moves` incremented) or replace a bot with a same-suit bot on
-///   the new team. Local play does not record replays: an accepted `/record start` or
-///   `/record stop` (a RecordCommand) only adds the line "local play does not record".
+///   the new team. Local play does not record replays: a `/record` line that runChatCommand
+///   accepts (`start` or `stop`, yielding a RecordCommand) is answered with the single line "local
+///   play does not record" instead of its reply, and nothing is executed; `/record`'s other
+///   replies (status, usage, "not recording", "already recording") are shown unchanged.
 ///   `time_scale_buffer` (PLAN-dev-time-scale; nullable: `nullptr` runs at the
 ///   default scale, exactly the pacing without a time scale): read once per loop iteration, at
 ///   the top. While `paused`, no tick runs and nothing is consumed or published (no respawn,
@@ -576,9 +578,12 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   increments `LocalPlayerView::forced_team_moves`; a `k_join_refused` prints "kicked by the
 ///   server" for k_kicked ("the server is full" otherwise) and ends the session.
 ///   Replay recording (PLAN-replay-recording): a client-role replay::RecordingSession over
-///   `replay_settings`. Every handshake and main-loop iteration starts with `clientTick()`; every
-///   datagram received (the main loop: every unwrapped one) goes to `clientMessage` before it is
-///   dispatched; an adopted k_welcome calls `clientViewer(<its agent id>)`; after the predict
+///   `replay_settings`. Every main-loop iteration starts with `clientTick()` (the handshake loop
+///   does not tick, so everything received while connecting is recorded at recording time 0);
+///   every datagram received (the main loop: every unwrapped one) goes to `clientMessage` before
+///   it is dispatched; the handshake's Welcome and every adopted main-loop k_welcome set the
+///   viewer to its agent id (`clientViewer`), or clear it (`clearClientViewer`) when the id is
+///   k_unspawned_agent_id; after the predict
 ///   steps, `clientOwnTick(<their controls>, <their actions>)` (empty while the connection is
 ///   lost); the presented world (predicted agents, reconstructed remote projectiles, own predicted
 ///   shots, the explosion feed) goes to `clientWorld` just before it is published, so an

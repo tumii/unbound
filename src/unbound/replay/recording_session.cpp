@@ -206,6 +206,8 @@ void RecordingSession::clientViewer(std::uint64_t agent_id) {
     drainRecorders();
 }
 
+void RecordingSession::clearClientViewer() { m_memory.setViewer(std::nullopt); }
+
 void RecordingSession::clientOwnTick(std::span<PlayerControls const> controls,
                                      std::span<AgentAction const> actions) {
     if (m_file) m_file->recorder.recordOwnTick(controls, actions);

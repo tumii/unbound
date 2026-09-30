@@ -32,6 +32,12 @@ inline constexpr std::uint8_t k_role_count = 2;
 ///   `serializeWorldInput`; `k_own_controls` `serializePlayerControls` of one client loop
 ///   iteration; `k_message` one complete wire datagram, verbatim; `k_viewer` a little-endian
 ///   `u64` agent id (the agent whose view the file follows).
+/// \detail The viewer at a recording time is the agent of the latest k_viewer record at or before
+///   it, counted from the latest k_world_key at or before it (a keyframe group restates the viewer
+///   when one is known). No such k_viewer record -- a keyframe group without one, or a file with
+///   none -- means no viewer: a player shows the world from a free camera. A k_viewer never
+///   carries k_unspawned_agent_id; a viewer id that names no agent in the world at that time
+///   (dead, or not yet spawned) likewise has nothing to follow.
 enum class RecordKind : std::uint8_t {
     k_world_key = 0,
     k_world_delta = 1,
