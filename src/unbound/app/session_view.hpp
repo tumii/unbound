@@ -82,6 +82,9 @@ struct SessionView {
     bool attach_refused = false;
     std::optional<ui::TutorialView> tutorial;
     ConnectProgress connect;  ///< the joining client's handshake progress (k_connecting box)
+    /// The publishing thread's replay recording (PLAN-replay-recording): idle, no saves, on a
+    /// thread that does not record (local play).
+    replay::Status replay_status;
 };
 
 /// \brief Accumulates the pieces a thread main knows and publishes one consistent SessionView.
@@ -127,6 +130,8 @@ class SessionViewBuilder {
     void setTutorial(std::optional<ui::TutorialView> view);
     /// \brief Replaces `SessionView::connect`.
     void setConnectProgress(ConnectProgress progress);
+    /// \brief Replaces `SessionView::replay_status`.
+    void setReplayStatus(replay::Status status);
     /// \brief Sets `SessionView::local.forced_team_moves` now and on every later `setWorld`
     ///   (which otherwise rebuilds `local` from the world alone).
     void setForcedTeamMoves(std::uint32_t count);
