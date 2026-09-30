@@ -70,7 +70,9 @@ struct RowLayout {
 ///   side `row_h`); `name` (the remaining width, never negative); the bar block (`0.2 * rect.w`
 ///   wide) holding `health`, `shield` and `energy` stacked top to bottom, each `0.2 * row_h` tall
 ///   with `0.1 * row_h` between them, the stack vertically centred; `weapon`
-///   (`k_weapon_badge_cells * monospaceCellWidth(font_px)` wide); `speed`
+///   (`k_weapon_badge_cells * monospaceCellWidth(font_px)` wide); then a gap of
+///   `max(0.2 * row_h, monospaceCellWidth(font_px))` (at least one blank monospace cell, so the
+///   badge and the speed digits never run together); `speed`
 ///   (`k_speed_cells * monospaceCellWidth(font_px)` wide); `status` (square, side `row_h`), its
 ///   right edge on the row's. `name`, `weapon` and `speed` span the row's full height. When the
 ///   row is narrower than the fixed parts plus gaps, `name` has width 0 and the parts right of it
@@ -106,6 +108,20 @@ struct TimelineLayout {
 ///   the rows whose `team` equals it. Pure.
 [[nodiscard]] std::vector<SpectatorRow> rowsForTeam(std::vector<SpectatorRow> const& rows,
                                                     std::uint8_t team);
+
+/// \brief How many rows a `player_list` at `rect` lays out: `floor(rect.h / row_h) - 1` with
+///   `row_h = font_px * k_player_row_height_em` (the title band takes one), 0 when `rect.h <
+///   2 * row_h` or `font_px <= 0`. Equals `playerListRows(rect, font_px, n).size()` for any
+///   `n >= capacity`. Pure.
+[[nodiscard]] std::size_t playerListCapacity(HudRect const& rect, float font_px);
+
+/// \brief The rows a `player_list` of `team` shows given room for `capacity`: `rowsForTeam(rows,
+///   team)` when it fits; otherwise its first `capacity` rows, except that when the `followed`
+///   row (the first one with `followed == true`) would be cut off it replaces the last shown row
+///   (so the followed player stays visible). `capacity == 0` gives an empty list. The drawer's
+///   overflow hint counts `rowsForTeam(rows, team).size() - result.size()` hidden rows. Pure.
+[[nodiscard]] std::vector<SpectatorRow> shownListRows(std::vector<SpectatorRow> const& rows,
+                                                      std::uint8_t team, std::size_t capacity);
 
 /// \brief What a click on the spectator HUD does.
 enum class SpectatorHudActionKind : std::uint8_t {
@@ -151,7 +167,8 @@ inline constexpr std::array<std::int64_t, 5> k_transport_jump_ns = {
 ///   hit and never block. Each element's rect is `resolveHudRect(e, w, h, 0, 0)`; a rect contains
 ///   a point when `x in [rect.x, rect.x + rect.w)` and `y in [rect.y, rect.y + rect.h)`.
 ///   - `player_list` (only while `hud_state.spectator_rows` is non-null): the rows are
-///     `rowsForTeam(*spectator_rows, e.team)` laid out by `playerListRows(rect, e.font_px, n)`; a
+///     `shownListRows(*spectator_rows, e.team, playerListCapacity(rect, e.font_px))` laid out
+///     by `playerListRows(rect, e.font_px, n)`; a
 ///     point inside a laid-out row's `row` gives `k_follow` of that row's agent. The title band,
 ///     the empty space below the rows and the rows cut off by the height do not hit.
 ///   - `timeline`: a point anywhere in the element's rect gives `k_seek` with `ns =

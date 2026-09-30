@@ -83,13 +83,16 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   PLAN-spectator-hud: `player_list` requires `hud_state.world_hud && hud_state.spectator_rows
 ///   != nullptr` and draws its `bg`, its `border` (in the list's own team hue when `team_border`,
 ///   `k_no_team_hue` for team 0), a title band "TEAM <n>" (team 0: "PLAYERS"), then the rows of
-///   `render::rowsForTeam(*spectator_rows, team)` laid out by `render::playerListRows` (suit glyph
+///   `render::shownListRows(*spectator_rows, team, render::playerListCapacity(rect, font))`
+///   laid out by `render::playerListRows`; when rows are cut off, "+<hidden count>" draws
+///   right-aligned in the title band (suit glyph
 ///   in the team hue, clipped name, health/shield/energy bars in the `bar` element's natural
 ///   colours, the row's `weapon_badge` and `render::spectatorSpeedText` in `hud_state.speed_unit`
-///   through `drawMonospaced`, a skull when dead or the carried flag's pennant); a dead row draws
-///   at half alpha, the followed row gets a 1 px white outline. `timeline`, `transport` and
-///   `speed_dial` require `hud_state.world_hud && hud_state.playback != nullptr &&
-///   hud_state.playback->active`: the timeline's track, played part and handle
+///   through `drawMonospaced`, a skull when dead or the carried flag's pennant centred in the
+///   status cell; a dead row leaves the speed blank); a dead row draws at half alpha, the followed
+///   row gets a 1 px white outline. `timeline`, `transport` and `speed_dial` require
+///   `hud_state.world_hud && hud_state.playback != nullptr && hud_state.playback->active`: the
+///   timeline's track, played part and handle
 ///   (`render::timelineLayout`) with `render::playbackClockText` of the position left of the rect
 ///   and of the duration right of it; the five transport buttons ("-30", "-5", play triangle while
 ///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
