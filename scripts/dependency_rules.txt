@@ -15,8 +15,8 @@
 
 app -> *
 # PLAN-dev-time-scale: app:frame_scene advances the drawn agents' animation timers with
-# pose:sub_tick. pose never reaches app or render.
-app -> pose
+# animation:sub_tick. animation never reaches app or render.
+app -> animation
 
 audio -> physics
 audio -> sync
@@ -39,7 +39,7 @@ game -> common
 # in //src or //unbound/game (scripts/check_structural_deps.sh assertion 8).
 modelling -> common
 physics -> modelling
-pose -> modelling
+animation -> modelling
 render:entity_effects -> modelling
 # PLAN-weapon-models: the drawn round sizes (round_size.hpp) moved into modelling; the live-round
 # draw (visuals' projectileHeadRenderRadiusMm, disc_pose, both backends' disc radius) reads them.
@@ -499,18 +499,18 @@ tools/scene_viewer -> game
 render:backend_3d -> game
 
 # PLAN-extract-5: the arm, held-flag and grapple-rope presentation poses moved to
-# //src/unbound/pose; pose reads physics:types, core, //unbound/common and //unbound/game, and
+# //src/unbound/animation; animation reads physics:types, core, //unbound/common and //unbound/game, and
 # these render targets read the poses from there.
-pose -> common
-pose -> core
-pose -> game
-pose -> physics
-render:backend_2d -> pose
-render:backend_3d -> pose
-render:entity_effects -> pose
-# PLAN-extract-6: the drawn-weapon poses and sizes moved to //src/unbound/pose:weapon. The melee
-# trail reads meleeSwingProgress/meleeBladePose (pose/weapon_motion.hpp).
-render:melee_trail -> pose
+animation -> common
+animation -> core
+animation -> game
+animation -> physics
+render:backend_2d -> animation
+render:backend_3d -> animation
+render:entity_effects -> animation
+# PLAN-extract-6: the drawn-weapon poses and sizes moved to //src/unbound/animation:weapon. The melee
+# trail reads meleeSwingProgress/meleeBladePose (animation/weapon_motion.hpp).
+render:melee_trail -> animation
 
 # PLAN-ego-view-polish: the ski dish pose leaf (render -> physics:types, world, common:suit) and
 # its tuning data leaf, used by both backends' entity drawing.

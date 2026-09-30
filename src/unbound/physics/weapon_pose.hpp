@@ -30,7 +30,7 @@
 // melee swing frame. Pure, and a function of state (plus a caller-supplied aim) alone -- no camera
 // state, no render types -- so the sim and both renderers compute the identical pose from the
 // identical inputs. How a weapon is drawn (parts, spin, carrier rests, switch blends, the melee
-// blade) lives in pose/weapon_motion.hpp.
+// blade) lives in animation/weapon_motion.hpp.
 namespace unbound {
 
 /// \brief One weapon box in world space: an orthonormal basis (`forward`/`right`/`up`, unit

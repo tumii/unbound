@@ -6,11 +6,11 @@
 #include <cstdint>
 #include <optional>
 
+#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suit_type.hpp"

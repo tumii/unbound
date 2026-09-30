@@ -1,4 +1,4 @@
-#include "src/unbound/pose/body_pose.hpp"
+#include "src/unbound/animation/body_pose.hpp"
 
 #include <gtest/gtest.h>
 
@@ -9,6 +9,8 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -16,8 +18,6 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/pose/body_frame.hpp"
-#include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/modelling/suit/body.hpp"

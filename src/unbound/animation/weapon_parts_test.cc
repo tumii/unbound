@@ -1,4 +1,4 @@
-#include "src/unbound/pose/weapon_parts.hpp"
+#include "src/unbound/animation/weapon_parts.hpp"
 
 #include <gtest/gtest.h>
 

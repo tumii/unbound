@@ -4,12 +4,12 @@
 #include <cstddef>
 #include <span>
 
+#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/body_frame.hpp"
-#include "src/unbound/pose/human_arm_pose.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 

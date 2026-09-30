@@ -5,7 +5,7 @@
 // smoke of a medium's default loadout (grenade throw from throwOrigin, the medium pair handing the
 // drawn disc launcher over and folding).
 
-#include "src/unbound/pose/carrier_arm_pose.hpp"
+#include "src/unbound/animation/carrier_arm_pose.hpp"
 
 #include <gtest/gtest.h>
 
@@ -19,6 +19,15 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/handover_pose.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
+#include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -29,15 +38,6 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
-#include "src/unbound/pose/arm_chain.hpp"
-#include "src/unbound/pose/arm_pose.hpp"
-#include "src/unbound/pose/arm_rig.hpp"
-#include "src/unbound/pose/body_frame.hpp"
-#include "src/unbound/pose/body_pose.hpp"
-#include "src/unbound/pose/handover_pose.hpp"
-#include "src/unbound/pose/human_arm_pose.hpp"
-#include "src/unbound/pose/weapon_motion.hpp"
-#include "src/unbound/pose/weapon_progress.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"

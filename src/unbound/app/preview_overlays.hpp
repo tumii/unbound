@@ -78,7 +78,7 @@ struct PreviewOverlays {
 [[nodiscard]] bool smallLaserPreviewOn(PlayerState const& ego, bool laser_key_on);
 
 /// \brief Whether any agent of `world.agents` shows its wrist laser (`laserShown`,
-///   pose/human_arm_pose.hpp); false for a world without agents. Pure.
+///   animation/human_arm_pose.hpp); false for a world without agents. Pure.
 /// \pre every agent's `slots.current < k_inventory_slot_count`.
 [[nodiscard]] bool anyLaserShown(WorldState const& world);
 
@@ -88,7 +88,7 @@ struct PreviewOverlays {
 ///   (1) when show_path and path_subject is set, predictTrajectory(*path_subject, held,
 ///   world->tick, *map, constraint, worldSolids(*map, world->deployables),
 ///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
-///   Let `L = laser_on || laserShown(ego)` (pose/human_arm_pose.hpp: V, or the large weapon
+///   Let `L = laser_on || laserShown(ego)` (animation/human_arm_pose.hpp: V, or the large weapon
 ///   held and not latched off).
 ///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.agent_id,
 ///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that

@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -16,7 +17,6 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/flag_pose.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -191,7 +191,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 /// \brief Draws `state`'s suit on the slice: the primitive body when `suit_model == k_body` (the
 ///   default), or the collision capsule when `k_capsule` (exactly the pre-PLAN-suit-body-model
 ///   fill).
-/// \pre `aim.frame` is a unit vector (it forwards to `weaponBoxPoses`, pose/weapon_motion.hpp,
+/// \pre `aim.frame` is a unit vector (it forwards to `weaponBoxPoses`, animation/weapon_motion.hpp,
 ///   which requires one).
 /// \detail `color` defaults to the ego's green; uncontrolled bot agents pass a distinct color so
 ///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
@@ -218,10 +218,10 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   rectangle; box: its forward x up face), in the tone rule of `render::addSuitBody`; the far
 ///   side (the side whose shoulder joint lies less toward the viewer, `cross(slice.direction,
 ///   world_up)`) draws first, further darkened by `render::k_body_far_side_darken`, then the centre
-///   parts, then the near side; the wrist laser box (`wristLaserBox`, pose/human_arm_pose.hpp) as
-///   its forward x up face in `effect_color` right after the left side's parts (darkened likewise
-///   when the left side is far). The shield, overcharge and spawn shells, the ski dish and the
-///   status bars are the same in both modes.
+///   parts, then the near side; the wrist laser box (`wristLaserBox`, animation/human_arm_pose.hpp)
+///   as its forward x up face in `effect_color` right after the left side's parts (darkened
+///   likewise when the left side is far). The shield, overcharge and spawn shells, the ski dish and
+///   the status bars are the same in both modes.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,

@@ -12,14 +12,14 @@
 #include <optional>
 #include <string>
 
+#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
+#include "src/unbound/animation/weapon_parts.hpp"
+#include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/human_arm_pose.hpp"
-#include "src/unbound/pose/weapon_motion.hpp"
-#include "src/unbound/pose/weapon_parts.hpp"
-#include "src/unbound/pose/weapon_progress.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"

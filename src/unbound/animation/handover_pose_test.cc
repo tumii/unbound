@@ -3,7 +3,7 @@
 // medium carrier's swing keys the small ones mirrored across the mirror plane; heading covariance
 // and pitch invariance. Anchors and landmarks are read from suitGeometry, never assumed.
 
-#include "src/unbound/pose/handover_pose.hpp"
+#include "src/unbound/animation/handover_pose.hpp"
 
 #include <gtest/gtest.h>
 
@@ -18,11 +18,11 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/body_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/body_frame.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
