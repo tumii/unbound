@@ -39,6 +39,14 @@ static_assert(toNanos(k_slot_switch_granularity) == k_physics_tick_ns,
 
 namespace {
 
+/// \brief How far outside a circular play area (mm) a body's unrounded end-of-tick position may
+///   lie and still count as a whole-mm rounding artefact of the play-area clamp, settled inward
+///   with clampToBoundsWholeMm; farther out (a structure push-out, a clamped line that misses the
+///   play area) is left alone (engineering choice: the free-heading clamp and the chord clamp
+///   both leave the body on or inside the circle up to floating-point error, so only the final
+///   whole-mm rounding can carry it out, by at most half a millimetre per axis).
+constexpr double k_play_area_rounding_band_mm = 1.0;
+
 Millimeters roundToMm(double v) { return static_cast<Millimeters>(std::llround(v)); }
 
 // Read the stored affine position (mm int64) as a typed length vector for
@@ -2147,6 +2155,20 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.agent_id = prev.agent_id;
     out.projectiles_spawned = prev.projectiles_spawned;
     out.body.position = toExactLengthPoint(new_pos);
+    if (bounds.shape == PlayBoundsShape::k_circle &&
+        !boundsContain(bounds, static_cast<double>(toMillimeters(out.body.position.x)),
+                       static_cast<double>(toMillimeters(out.body.position.y)))) {
+        double const x_mm = new_pos.x.numerical_value_in(mm);
+        double const y_mm = new_pos.y.numerical_value_in(mm);
+        double const offset_x = x_mm - bounds.center_x_mm;
+        double const offset_y = y_mm - bounds.center_y_mm;
+        double const reach_mm = bounds.radius_mm + k_play_area_rounding_band_mm;
+        if (offset_x * offset_x + offset_y * offset_y <= reach_mm * reach_mm) {
+            BoundsPointMm const inside = clampToBoundsWholeMm(bounds, x_mm, y_mm);
+            out.body.position.x = roundToMm(inside.x_mm) * mm;
+            out.body.position.y = roundToMm(inside.y_mm) * mm;
+        }
+    }
     // The other end of this tick's swept capsule path (where the agent was
     // before this step), so resolveProjectileCollisions can sweep it.
     out.body.prev_position = prev.body.position;
