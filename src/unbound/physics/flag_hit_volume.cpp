@@ -116,6 +116,22 @@ Vec3d flagBlastVelocityDelta(Explosion const& explosion, MomentumF64 scaled_peak
     return Vec3d{direction.x * speed_mm_s, direction.y * speed_mm_s, direction.z * speed_mm_s};
 }
 
+Vec3d plantedFlagBlastVelocityDelta(Explosion const& explosion, MomentumF64 scaled_peak_impulse,
+                                    Vec3<Length> const& base) {
+    Vec3d const push = flagBlastVelocityDelta(explosion, scaled_peak_impulse, base);
+    double const speed_mm_s = std::sqrt(push.x * push.x + push.y * push.y + push.z * push.z);
+    if (speed_mm_s <= 0.0) return Vec3d{};
+    Vec3<double> const c =
+        toMmVec(Vec3<Length>{explosion.position.x, explosion.position.y, explosion.position.z});
+    Vec3<double> const b = toMmVec(base);
+    Vec3<double> const com{b.x, b.y, b.z + k_flag_com_height_mm.numerical_value_in(mm)};
+    Vec3<double> const offset = com - c;
+    double const distance = magnitude(offset);
+    Vec3<double> direction{0.0, 0.0, 1.0};
+    if (distance >= 1.0) direction = offset * (1.0 / distance);
+    return Vec3d{direction.x * speed_mm_s, direction.y * speed_mm_s, direction.z * speed_mm_s};
+}
+
 std::optional<FlagContact> sweptSphereFlagHit(Vec3<Length> const& sphere_start,
                                               Vec3<Length> const& sphere_end, Length radius,
                                               Vec3<Length> const& base_start,

@@ -87,7 +87,7 @@ TEST(KeyPickerTableTest, TheTwentyFiveConfigKeysAreDistinctAndExcludeBindOpenMen
 // and bind_marker_laser (PLAN-trajectory-preview's Scope, "Out"), and the four development
 // time-scale bindings (PLAN-dev-time-scale), the two replay keys (PLAN-replay-recording), and the
 // four replay playback jumps (PLAN-replay-playback), and the ten spectator camera keys
-// (PLAN-spectator-cameras).
+// (PLAN-spectator-cameras), and the nine loadout picks (PLAN-numpad-loadouts-and-flag-unearth).
 TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBoundInputBinding) {
     std::set<std::string_view> walkthrough_keys;
     for (KeyPickerStep const& s : keyPickerEssentials()) walkthrough_keys.insert(s.config_key);
@@ -117,6 +117,15 @@ TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBound
     walkthrough_keys.insert("bind_spec_toggle_free");
     walkthrough_keys.insert("bind_spec_next");
     walkthrough_keys.insert("bind_spawn_now");
+    walkthrough_keys.insert("bind_loadout_1");
+    walkthrough_keys.insert("bind_loadout_2");
+    walkthrough_keys.insert("bind_loadout_3");
+    walkthrough_keys.insert("bind_loadout_4");
+    walkthrough_keys.insert("bind_loadout_5");
+    walkthrough_keys.insert("bind_loadout_6");
+    walkthrough_keys.insert("bind_loadout_7");
+    walkthrough_keys.insert("bind_loadout_8");
+    walkthrough_keys.insert("bind_loadout_9");
 
     GameConfig const defaults;
     std::set<std::string_view> default_bound_input_bindings;

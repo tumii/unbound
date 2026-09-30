@@ -318,7 +318,7 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
             MomentumF64 const scaled_peak_impulse =
                 blast->peak_impulse *
                 (static_cast<double>(blast->push.numerical_value_in(percent)) / 100.0);
-            sum = sum + flagBlastVelocityDelta(explosion, scaled_peak_impulse, base);
+            sum = sum + plantedFlagBlastVelocityDelta(explosion, scaled_peak_impulse, base);
             if (!owner.has_value()) owner = event.owner;
         }
         if (!owner.has_value()) continue;

@@ -405,6 +405,45 @@ TEST(GameConfigTest, TimeScaleBindingsRoundTripThroughTheInputDomain) {
     EXPECT_EQ(result.config.bind_time_pause.secondary, "End");
 }
 
+// PLAN-numpad-loadouts-and-flag-unearth: bind_loadout_1..9 default to Keypad 1..9, no secondary,
+// are input-domain binding fields and parse an override.
+std::array<GameConfig::Binding GameConfig::*, 9> const k_loadout_bindings = {
+    &GameConfig::bind_loadout_1, &GameConfig::bind_loadout_2, &GameConfig::bind_loadout_3,
+    &GameConfig::bind_loadout_4, &GameConfig::bind_loadout_5, &GameConfig::bind_loadout_6,
+    &GameConfig::bind_loadout_7, &GameConfig::bind_loadout_8, &GameConfig::bind_loadout_9};
+
+TEST(GameConfigTest, LoadoutPickBindingsDefaultToKeypadOneToNine) {
+    GameConfig const defaults;
+    for (int i = 1; i <= 9; ++i) {
+        GameConfig::Binding const& b =
+            defaults.*k_loadout_bindings[static_cast<std::size_t>(i - 1)];
+        EXPECT_EQ(b.primary, "Keypad " + std::to_string(i)) << i;
+        EXPECT_TRUE(b.secondary.empty()) << i;
+    }
+}
+
+TEST(GameConfigTest, LoadoutPickBindingsAreInputDomainBindingFields) {
+    auto const& descriptors = fieldDescriptors();
+    for (int i = 1; i <= 9; ++i) {
+        std::string const key = "bind_loadout_" + std::to_string(i);
+        auto const it = std::find_if(descriptors.begin(), descriptors.end(),
+                                     [&](FieldDescriptor const& f) { return f.key == key; });
+        ASSERT_NE(it, descriptors.end()) << key << " missing from fieldDescriptors()";
+        EXPECT_EQ(it->section, ConfigSection::k_input) << key;
+        BindingField const* field = std::get_if<BindingField>(&it->spec);
+        ASSERT_NE(field, nullptr) << key;
+        EXPECT_EQ(field->member, k_loadout_bindings[static_cast<std::size_t>(i - 1)]) << key;
+    }
+}
+
+TEST(GameConfigTest, LoadoutPickBindingParsesAnOverride) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("bind_loadout_3 = K\n", &warnings);
+    EXPECT_TRUE(warnings.empty());
+    EXPECT_EQ(config.bind_loadout_3.primary, "K");
+    EXPECT_EQ(config.bind_loadout_4.primary, "Keypad 4") << "the others keep their defaults";
+}
+
 // PLAN-impaler: the manual magazine reload binding, default R, independent of
 // bind_fire/bind_throw/bind_melee.
 TEST(GameConfigTest, BindReloadDefaultsToRAndParsesAnOverride) {

@@ -1059,4 +1059,148 @@ TEST(FlagBlastSmokeTest, AThrownFlagPassingADetonatingDiscTurnsAwayNotDown) {
         << "not pushed downward beyond one tick of gravity";
 }
 
+// --- PLAN-numpad-loadouts-and-flag-unearth: plantedFlagBlastVelocityDelta ---
+
+namespace {
+
+// A blast of `w` at `at` (rounded to mm), with the scaled impulse unearthPlantedFlags documents:
+// the weapon's peak impulse times its push percent.
+struct TableBlast {
+    Explosion e;
+    MomentumF64 impulse;
+};
+
+TableBlast tableBlastAt(WeaponType w, Vec3<Length> const& at) {
+    weapon::Explosion const& ex = *extension<weapon::Explosion>(w);
+    Explosion e;
+    e.source_weapon = w;
+    e.position = roundedPoint(at);
+    return TableBlast{e, ex.peak_impulse * (ex.push.numerical_value_in(mp_units::percent) / 100.0)};
+}
+
+// Every table weapon with an Explosion row of positive radius.
+std::vector<WeaponType> blastWeapons() {
+    std::vector<WeaponType> out;
+    for (weapon::WeaponDescription const& w : weapon::k_weapons) {
+        weapon::Explosion const* ex = extension<weapon::Explosion>(w.type);
+        if (ex != nullptr && ex->radius > 0.0 * mm) out.push_back(w.type);
+    }
+    return out;
+}
+
+Vec3<Length> comOf(Vec3<Length> const& base) {
+    return Vec3<Length>{base.x, base.y, base.z + k_flag_com_height_mm};
+}
+
+Vec3d plantedAt(TableBlast const& b, Vec3<Length> const& base) {
+    return plantedFlagBlastVelocityDelta(b.e, b.impulse, base);
+}
+
+// Blast positions, relative to the base, one per class the contract names.
+std::vector<Vec3<Length>> classOffsets(Vec3<Length> const& base) {
+    VolumeFrame const f = frameAt(base);
+    Length const r = f.v.pole_radius;
+    Length const com_h = k_flag_com_height_mm;
+    return {
+        // Below the base.
+        lenOf(0.0, 0.0, -400.0),
+        // Beside, base height.
+        lenOf(0.0, -600.0, 0.0),
+        // Beside, COM height.
+        Vec3<Length>{0.0 * mm, -600.0 * mm, com_h},
+        // Beside, above COM.
+        Vec3<Length>{0.0 * mm, -600.0 * mm, com_h + 400.0 * mm},
+        // Beside the patch.
+        Vec3<Length>{f.half_x + 300.0 * mm, 0.0 * mm, f.patch_mid_z - base.z},
+        // Inside the pole.
+        Vec3<Length>{r / 2.0, 0.0 * mm, (f.patch_bottom_z - base.z) / 2.0},
+    };
+}
+
+}  // namespace
+
+TEST(PlantedFlagBlastVelocityDeltaTest, MagnitudeEqualsTheFlyingPushForEveryClassAndWeapon) {
+    Vec3<Length> const base = lenOf(300.0, -200.0, 1000.0);
+    for (WeaponType const w : blastWeapons()) {
+        for (Vec3<Length> const& off : classOffsets(base)) {
+            TableBlast const b = tableBlastAt(w, base + off);
+            double const expected = magnitudeOf(flagBlastVelocityDelta(b.e, b.impulse, base));
+            EXPECT_NEAR(magnitudeOf(plantedAt(b, base)), expected, 1e-9 * (1.0 + expected))
+                << static_cast<int>(w) << " at z+" << mmOf(off.z);
+        }
+    }
+}
+
+TEST(PlantedFlagBlastVelocityDeltaTest, IsAimedFromTheBlastAtTheCentreOfMass) {
+    Vec3<Length> const base = lenOf(300.0, -200.0, 1000.0);
+    for (Vec3<Length> const& off : classOffsets(base)) {
+        TableBlast const b = tableBlastAt(WeaponType::k_disc_launcher_s, base + off);
+        Vec3d const dv = plantedAt(b, base);
+        double const m = magnitudeOf(dv);
+        ASSERT_GT(m, 0.0) << "setup: within the radius, z+" << mmOf(off.z);
+        Vec3<double> const aim = normalized(comOf(base) - len(b.e.position));
+        EXPECT_NEAR(dv.x / m, aim.x, 1e-6) << mmOf(off.z);
+        EXPECT_NEAR(dv.y / m, aim.y, 1e-6) << mmOf(off.z);
+        EXPECT_NEAR(dv.z / m, aim.z, 1e-6) << mmOf(off.z);
+    }
+}
+
+TEST(PlantedFlagBlastVelocityDeltaTest, ZSignFollowsTheBlastHeightRelativeToTheCentreOfMass) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 0.0);
+    Length const com_h = k_flag_com_height_mm;
+    auto const at = [&](Length z) {
+        return plantedAt(
+            tableBlastAt(WeaponType::k_disc_launcher_s, Vec3<Length>{0.0 * mm, -600.0 * mm, z}),
+            base);
+    };
+    Vec3d const below = at(com_h - 500.0 * mm);
+    Vec3d const level = at(com_h);
+    Vec3d const above = at(com_h + 400.0 * mm);
+    ASSERT_GT(magnitudeOf(level), 0.0) << "setup: within the radius";
+    EXPECT_GT(below.z, 0.0);
+    EXPECT_NEAR(level.z, 0.0, 1e-6 * magnitudeOf(level)) << "level with the centre of mass";
+    EXPECT_LT(above.z, 0.0);
+    for (Vec3d const& dv : {below, level, above}) {
+        EXPECT_GT(dv.y, 0.0) << "away from a blast on -y, toward the axis";
+    }
+}
+
+TEST(PlantedFlagBlastVelocityDeltaTest, ABlastAtTheCentreOfMassPushesStraightUp) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 500.0);
+    Vec3d const dv = plantedAt(tableBlastAt(WeaponType::k_disc_launcher_s, comOf(base)), base);
+    EXPECT_GT(dv.z, 0.0);
+    EXPECT_DOUBLE_EQ(dv.x, 0.0);
+    EXPECT_DOUBLE_EQ(dv.y, 0.0);
+}
+
+TEST(PlantedFlagBlastVelocityDeltaTest, IsZeroAtAndBeyondTheRadiusFromTheNearestPoint) {
+    Vec3<Length> const base = lenOf(0.0, 0.0, 5000.0);
+    VolumeFrame const f = frameAt(base);
+    for (Length extra : {0.0 * mm, 1.0 * mm, 1000.0 * mm}) {
+        Length const x = f.half_x + discRadius() + extra;
+        if (std::abs(std::round(mmOf(x)) - mmOf(x)) > 1e-9) GTEST_SKIP() << "edge not mm exact";
+        TableBlast const b =
+            tableBlastAt(WeaponType::k_disc_launcher_s, Vec3<Length>{x, 0.0 * mm, f.patch_mid_z});
+        Vec3d const dv = plantedAt(b, base);
+        EXPECT_DOUBLE_EQ(dv.x, 0.0) << mmOf(extra);
+        EXPECT_DOUBLE_EQ(dv.y, 0.0) << mmOf(extra);
+        EXPECT_DOUBLE_EQ(dv.z, 0.0) << mmOf(extra);
+        EXPECT_DOUBLE_EQ(magnitudeOf(flagBlastVelocityDelta(b.e, b.impulse, base)), 0.0);
+    }
+}
+
+TEST(PlantedFlagBlastVelocityDeltaTest, IsTranslationInvariantInBaseAndBlastTogether) {
+    Vec3<Length> const shift = lenOf(1234.0, -567.0, 890.0);
+    Vec3<Length> const base = lenOf(0.0, 0.0, 0.0);
+    for (Vec3<Length> const& off : classOffsets(base)) {
+        Vec3d const a = plantedAt(tableBlastAt(WeaponType::k_disc_launcher_m, base + off), base);
+        Vec3d const b = plantedAt(tableBlastAt(WeaponType::k_disc_launcher_m, base + shift + off),
+                                  base + shift);
+        double const tol = 1e-6 * (1.0 + magnitudeOf(a));
+        EXPECT_NEAR(a.x, b.x, tol);
+        EXPECT_NEAR(a.y, b.y, tol);
+        EXPECT_NEAR(a.z, b.z, tol);
+    }
+}
+
 }  // namespace unbound
