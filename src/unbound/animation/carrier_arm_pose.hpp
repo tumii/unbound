@@ -57,8 +57,7 @@ struct CarrierArmPoses {
 ///   restPointOn(suit, Sk, k_chest, .)` (with the zero motion the point `detail::bodyPoint`
 ///   places at `headingBasis(aim.frame)`, within 1e-6 mm), `t = slotSwitchProgress(state, now)` and
 ///   `boxes = weaponBoxPoses(state, aim, now, motion)`. A carrier's slot `s` is the first numbered
-///   slot
-///   (`k_weapon_1..4`) with `carrierClass(state.suit_type, state.loadout.weapons, s) ==
+///   slot (`k_weapon_1..4`) with `carrierClass(state.suit_type, state.loadout.weapons, s) ==
 ///   carrier`; `B = boxes[s]`, `(x, y, z) = B.half_extents`.
 ///
 ///   Pair member (side sign `c` = +1 right, -1 left; `L`, `r` the pair's `segment_length` and
@@ -138,9 +137,8 @@ struct CarrierArmPoses {
 ///   assumes a rail attached to the weapons bottom"): the joints of `weaponArmPoseAt(state,
 ///   aim.frame, -1, G, motion)` with `G = A + (J - A) * τ`, `A = armGripPoint(B, +z)` the front
 ///   of the rail (the bottom face), `J = triggerGripPoint(B, weapon)` and `τ = t` while `s` is
-///   current
-///   (1 once the switch is done), `1 - t` while it is the just-left previous slot (`t < 1`), 0
-///   otherwise. So at rest the effector holds the hanging gun at the front of its rail
+///   current (1 once the switch is done), `1 - t` while it is the just-left previous slot (`t <
+///   1`), 0 otherwise. So at rest the effector holds the hanging gun at the front of its rail
 ///   (`hangingWeaponPose`), and as the gun blends to the firing pose it slides along its rail past
 ///   the effector until the effector is on the trigger. The trigger of the drawn, settled gun is
 ///   within the arm's reach (effector on it within 1e-6 mm) at yaw 0 for pitches -45..+45 in

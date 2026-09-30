@@ -331,8 +331,8 @@ struct FlagReach {
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
 ///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. The held box, the
-///   grapple launcher and its roll are world-referenced; only the hanging box follows the chest.
+///   motion. The held box, the grapple launcher and its roll are world-referenced; only the hanging
+///   box follows the chest.
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state, WeaponAim const& aim,
                                                     TickPoint now, BodyMotion const& motion = {}) {
     if (state.arm.item == ArmItem::k_grapple) {
@@ -394,8 +394,7 @@ struct FlagReach {
 ///     set: `reach(that grip, up)` (the hand on the travelling flag when it is within reach,
 ///     straight toward it otherwise; at the end of the pull-in the grip is `FK(k_flag_carry)`'s
 ///     hand and the reach pose is `FK(k_flag_carry)` within 1e-6 mm with the zero motion);
-///     otherwise exactly
-///     `FK(k_flag_carry)`.
+///     otherwise exactly `FK(k_flag_carry)`.
 ///   - `k_idle`, `armCanHandleFlag(item)` with reach weight `w > 0` (below): `blend(FK(k_idle),
 ///     reach(G, up), w)` with `G = flagGripPoint(flagPoseAt(f.position))` of the reached
 ///     flag `f` (exactly the reach pose at `w == 1`). Every other idle case: exactly `FK(k_idle)`.
@@ -445,13 +444,12 @@ struct FlagReach {
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
 ///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. In the idle phase with
-///   nothing reached for (no flag carried or reached for, a `k_idle` arm), every joint is `C` of
-///   its zero-motion point, `C` the rigid map that takes the rest chest frame onto the posed one;
-///   at `k_return` progress 0 of a throw the hand is on `throwOrigin` (unchanged by `motion`) for
-///   every `motion` whose root is within reach (`|throwOrigin - R| <= l1 + l2 + l3`). The flag
-///   pull-in grip (`flagPullInGrip`), `throwOrigin` and the follow-through direction are
-///   world-referenced.
+///   motion. In the idle phase with nothing reached for (no flag carried or reached for, a `k_idle`
+///   arm), every joint is `C` of its zero-motion point, `C` the rigid map that takes the rest chest
+///   frame onto the posed one; at `k_return` progress 0 of a throw the hand is on `throwOrigin`
+///   (unchanged by `motion`) for every `motion` whose root is within reach (`|throwOrigin - R| <=
+///   l1 + l2 + l3`). The flag pull-in grip (`flagPullInGrip`), `throwOrigin` and the follow-through
+///   direction are world-referenced.
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                      std::span<FlagState const> flags,
                                      BodyMotion const& motion = {}) {
@@ -594,9 +592,8 @@ struct FlagReach {
 ///   (`nullopt` otherwise). With `(x, y, z) = deployableHalfExtents(armPlacedKind(
 ///   state.arm.item))` (the deployable's own half extents, `z` vertical), `h =
 ///   detail::headingBasis(aim.frame)`, `hand = armPose(state, aim, now, {}, motion).joint[3]` and
-///   `e` the
-///   elevation of `hand - eyePoint(state)` in the heading's vertical plane (`atan2` of its world-z
-///   component over its `h.horizontal` component): the box is pitched up by `e`, `forward =
+///   `e` the elevation of `hand - eyePoint(state)` in the heading's vertical plane (`atan2` of its
+///   world-z component over its `h.horizontal` component): the box is pitched up by `e`, `forward =
 ///   h.horizontal * cos e + up_w * sin e`, `up = -h.horizontal * sin e + up_w * cos e` (`up_w`
 ///   world up), `right = h.right`; `half_extents = (x, z, y)` along (right, up, forward) in the
 ///   `WeaponBoxPose` convention; `center = hand + forward * y - up * z`. So the hand holds the box
@@ -618,9 +615,8 @@ struct FlagReach {
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
 ///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. The sight line from
-///   the eye, `h` and world up are world-referenced, so the result differs from its zero-motion
-///   result only through the hand of `armPose` it reads.
+///   motion. The sight line from the eye, `h` and world up are world-referenced, so the result
+///   differs from its zero-motion result only through the hand of `armPose` it reads.
 /// \pre `aim.frame` unit; every field of `motion` finite.
 [[nodiscard]] inline std::optional<WeaponBoxPose> heldPlaceablePose(PlayerState const& state,
                                                                     WeaponAim const& aim,
@@ -646,8 +642,7 @@ struct FlagReach {
 
 /// \brief The deployable a placing arm holds, as a `DeployableState` to draw in
 ///   `heldPlaceablePose(state, aim, now, motion)` (render's `addDeployableModel`): engaged exactly
-///   when
-///   `heldPlaceablePose` is. Then `kind = armPlacedKind(state.arm.item)`, `half_extents =
+///   when `heldPlaceablePose` is. Then `kind = armPlacedKind(state.arm.item)`, `half_extents =
 ///   deployableHalfExtents(kind)` (the placed solid's, `z` vertical), `team_id = state.team_id`,
 ///   `hitpoints == hitpoints_max` = the kind's own maximum (mine `k_mine_hitpoints`, protector
 ///   `weapon::Protector::hitpoints`, marker `weapon::Marker::hitpoints`), `payload =
@@ -692,14 +687,13 @@ struct FlagReach {
 }
 
 /// \brief Where the round being thrown sits in the hand: `armPose(state, aim, now, {},
-///   motion).joint[3]`
-///   (the hand) while `state.arm.item == ArmItem::k_grenade`, `!armPlaces(state.arm.item,
-///   state.arm.weapon)` (a thrown grenade or hover mine, not a ground mine) and
-///   `armMotion(state).phase` is `k_windup` or `k_throw`; `nullopt` otherwise (idle, return,
-///   placing, every other item). So the in-hand round ends on the release tick: `k_return` at
-///   progress 0, where the hand is on `throwOrigin` within 1e-6 mm and the live round spawns; while
-///   `k_throw` lasts, the hand (and this centre) approaches that release point as its progress
-///   approaches 1. Pure.
+///   motion).joint[3]` (the hand) while `state.arm.item == ArmItem::k_grenade`,
+///   `!armPlaces(state.arm.item, state.arm.weapon)` (a thrown grenade or hover mine, not a ground
+///   mine) and `armMotion(state).phase` is `k_windup` or `k_throw`; `nullopt` otherwise (idle,
+///   return, placing, every other item). So the in-hand round ends on the release tick: `k_return`
+///   at progress 0, where the hand is on `throwOrigin` within 1e-6 mm and the live round spawns;
+///   while `k_throw` lasts, the hand (and this centre) approaches that release point as its
+///   progress approaches 1. Pure.
 /// \pre `aim.frame` unit; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),

@@ -133,15 +133,13 @@ namespace detail {
 /// \pre as `bodyPartPoses` and `humanArmPoses` (every field of `motion` finite).
 /// \detail When both arms are `k_ready` and `motion` is zero the result equals
 ///   `bodyPartPoses(state, aim.frame)` within 1e-6 mm. A sphere's `b` stays the feet, as in
-///   `bodyPartPoses`.
-///   `motion`: the body's motion; body-attached points and directions follow
+///   `bodyPartPoses`. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
 ///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. Every part that is not
-///   an arm part (`k_shoulder_joint` .. `k_wrist_joint` of either side) is `bodyPartPosesOn(state,
-///   torsoSkeletonPose(state, aim.frame, motion))`'s; so `head_pitch` moves only the parts on the
-///   head bone.
+///   motion. Every part that is not an arm part (`k_shoulder_joint` .. `k_wrist_joint` of either
+///   side) is `bodyPartPosesOn(state, torsoSkeletonPose(state, aim.frame, motion))`'s; so
+///   `head_pitch` moves only the parts on the head bone.
 [[nodiscard]] inline BodyPartPoses posedBodyPartPoses(PlayerState const& state,
                                                       WeaponAim const& aim, TickPoint now,
                                                       BodyMotion const& motion = {}) {
