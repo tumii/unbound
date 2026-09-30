@@ -968,10 +968,6 @@ class Renderer3d final : public Renderer {
                     unbound::Vec3<Length>{deployable.half_extents.x, deployable.half_extents.y,
                                           deployable.half_extents.z}};
                 render::addDeployableModel(*m_entity, deployable, frame, s.pose_ns);
-                render3d::Vec3 const half_extents{
-                    static_cast<double>(toMillimeters(deployable.half_extents.x)),
-                    static_cast<double>(toMillimeters(deployable.half_extents.y)),
-                    static_cast<double>(toMillimeters(deployable.half_extents.z))};
                 render3d::Vec3 const forward{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
                 render3d::Vec3 const right{-std::sin(yaw_rad), std::cos(yaw_rad), 0.0};
                 render3d::Vec3 const up{0.0, 0.0, 1.0};
@@ -997,12 +993,10 @@ class Renderer3d final : public Renderer {
                             render::suitMeshIndex(suit::SuitType::k_medium), capsule_feet,
                             render::k_shield_shell_inflate_scale, shell_color);
                     } else {
-                        render3d::Vec3 const shell_half_extents{
-                            half_extents.x + k_deployable_shield_shell_inflate_mm,
-                            half_extents.y + k_deployable_shield_shell_inflate_mm,
-                            half_extents.z + k_deployable_shield_shell_inflate_mm};
-                        m_entity->addTranslucentOrientedBox(center, shell_half_extents, forward,
-                                                            right, up, shell_color);
+                        render::ShieldShellBox const shell =
+                            render::deployableShieldShellBox(deployable);
+                        m_entity->addTranslucentOrientedBox(shell.center_mm, shell.half_extents_mm,
+                                                            forward, right, up, shell_color);
                     }
                 }
             }

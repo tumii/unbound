@@ -218,6 +218,11 @@ D7, D8, D10, D11; PLAYTEST §EM)
   per light/medium/heavy); live placed items hold their pouch slot until destroyed, also across
   respawns. The marker arm grabs, returns and captures flags (`armCanHandleFlag`, developer).
 - Laser cast shared by sim and preview: `physics:sim` `castLaserRay`.
+- Compact marker (PLAN-marker-compact merged 2026-09-30 `ab0e66b`; PLAYTEST §FP): a 30×30×20 cm box
+  (`deployableHalfExtents` 150/150/100 mm) with a 5 cm team-coloured emitter ball resting on its top face
+  (`k_marker_emitter_radius_mm`), no barrel; `markerEmitterPoint` is the ball centre and both the sim ray and the
+  drawn beam start there. `render::deployableShieldShellBox` computes the shield shell for box, mine and
+  marker (the marker's shell encloses the ball). Kernel hash `0xb0540d2aef9c76f1`.
 
 **Third-person view ports, a ski dish, a crosshair per projectile family** (landed 2026-09-28
 `5422e54`, PLAN-ego-view-polish; design in git history of that plan plus run log
@@ -711,6 +716,8 @@ aims at the flag's centre of mass (`plantedFlagBlastVelocityDelta`, `k_flag_com_
 magnitude as the flying push; a chaingun never contributes. Kernel hash unchanged (its scenario never
 unearths a flag).
 
+**Running-target prediction** (PLAN-ground-target-prediction merged 2026-09-30 `5e7433c`): `inferHeldControls(agent, constraint)` gives a grounded, non-skiing agent moving at >= 1 m/s the one or two move keys nearest its horizontal velocity (free heading: 8 sectors around the view yaw; clamped: right/left by the slice direction), so a lasered or marked runner shows a tube along its path; standing, slow and skiing targets still show none, airborne ones the old arc.
+
 **Kill-cam** (R7 PLAN-kill-cam merged 2026-09-30 `c394be9`; High pair; run log D10, O1): killed by another
 player on a host or joined client (rewind buffer and player setting `kill_cam` on), you watch the
 last 2 s before your death from the killer's first person (label "KILLCAM · <name>"); left alone it
@@ -722,7 +729,7 @@ shown as "spawning in s.s s" then a boxed "SPAWN NOW" (`bind_spawn_now`, Return)
 or a new loadout on the spawn screen re-spawn held and restart the countdown. `respawn_delay_s`
 default 3 (tutorial fixed 1 s); at 0 nothing is held. Snapshot format 55. Pure rules in
 `app:killcam`; kill-cam rows in `nextSpoolState`.
-- Kernel identity hash `0x20d0d299b9bcbdee` (2026-09-30, PLAN-kill-cam: `AgentVitals::hold_until_release`, serialization only).
+- Kernel identity hash `0x20d0d299b9bcbdee` (2026-09-30, PLAN-kill-cam: `AgentVitals::hold_until_release`, serialization only; superseded by PLAN-marker-compact `0xb0540d2aef9c76f1`, see "Grapple aim help and the marker turret").
 
 **Live spooling** (R6 PLAN-live-spooling merged 2026-09-30 `d34e9a1`; High pair): a joined client or
 listen host that is watching (F8) keeps the match so far in memory (`RecordingSession` live
@@ -1104,6 +1111,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   pool really reaches 0; a fresh press needs energy for `k_jet_initiate_ms`
   = 200 ms of thrust at the suit's own drain rate, a burn in progress runs
   to 0 (`PlayerState::jetting` doubles as the latch). Wire format 14.
+- **Loadout arm line: Utility / Weapon / Grapple** (PLAN-loadout-deployable-category merged 2026-09-30 `68e722d`): the arm combo picks a category; "Utility:" then shows the chassis combo (throwable chassis, Deployable last) and either the payload combo or Protector/Marker (Protector greyed as "Protector (heavy)" where the suit cannot carry it). Pure helpers in `app/loadout_screen.hpp`; no config change.
 - **Loadout screen v2: two columns with a stats panel** (landed 2026-09-19
   `81b3dc1`, PLAN-loadout-screen-v2; design in git history of
   `docs/plans/PLAN-loadout-screen-v2.md`; PLAYTEST §CF). `loadout_stats`
