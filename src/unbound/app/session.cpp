@@ -286,7 +286,7 @@ struct LiveSpool {
 ///   not at live), after which the live session info and team count replace the recorded ones
 ///   (the render thread reloads the map and re-reads the clamp from them), and `spool->view` is
 ///   published; `live_loops` are dropped. Live: on returning,
-///   `live_view->resetRounds()` until its round_epoch exceeds the spooled view's (so the renderer
+///   `live_view->resetRoundsAbove(<the spooled view's round_epoch>)` (so the renderer
 ///   always sees a new epoch at the switch and drops the spooled trails); the PlaybackView is
 ///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
 ///   `watching` with a reader, inactive otherwise; `live_loops` are published and `live_view` is
@@ -340,9 +340,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         return;
     }
     if (was_spooled) {
-        while (live_view->current().round_epoch <= spool->view.current().round_epoch) {
-            live_view->resetRounds();
-        }
+        live_view->resetRoundsAbove(spool->view.current().round_epoch);
     }
     PlaybackView playback;
     if (watching && reader != nullptr) {

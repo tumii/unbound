@@ -114,6 +114,16 @@ inline constexpr std::int64_t k_one_shot_window_ns = 30'000'000'000;
 ///   Not thread-safe; one per publishing thread.
 class SpoolPublisher {
    public:
+    /// \brief A publisher that remembers nothing: its first publish has no prev_position
+    ///   continuity and pushes no sounds.
+    SpoolPublisher() = default;
+    /// \brief A publisher that remembers `previous_position` as the previously published position
+    ///   (and no world): unless jumped, its first publish pushes the sounds of
+    ///   (previous_position, p] (runReplayThread seeds the clock's start, so the first iteration
+    ///   plays the events it advanced over, as before the extraction).
+    explicit SpoolPublisher(NanosecondI64 previous_position)
+        : m_previous_position(previous_position) {}
+
     /// \brief Fills `view` with the frame at `clock.position()` (= p) of `reader`, pushes its
     ///   sounds to `sound_queue` and publishes its loops to `loop_queue`; the caller publishes
     ///   `view`.
@@ -135,7 +145,8 @@ class SpoolPublisher {
     ///      `now_ns - (p - its time)`; then `setMatch(makeMatchView(latest match state (default
     ///      when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt
     ///      match-event ring))`.
-    ///   3. Sounds, only when a previous position is remembered, `!jumped` and p differs from it:
+    ///   3. Sounds, only when a previous position is remembered (the last publish's, or the
+    ///      constructor's seed), `!jumped` and p differs from it:
     ///      for every k_game_events datagram in `oneShotsBetween(previous position, p)`, each
     ///      k_fire and k_explosion event is pushed at `now_ns` with `playback_rate` =
     ///      percent / 100, origin k_local when its owner is `viewerAt(p)`, else k_remote. Loops:
@@ -151,7 +162,7 @@ class SpoolPublisher {
                  bool live, bool at_live, std::string const& file_name, std::int64_t now_ns,
                  SessionViewBuilder* view, SoundQueue* sound_queue, LoopQueue* loop_queue);
     /// \brief Forgets the previously published world and position, the last observed world
-    ///   tick, the loop velocities and the decode-failure state, as if newly constructed (the
+    ///   tick, the loop velocities and the decode-failure state, as if default-constructed (the
     ///   next publish has no prev_position continuity and pushes no sounds).
     void reset();
 

@@ -44,7 +44,7 @@ void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, st
                      LoopQueue* loop_queue) {
     replay::PlaybackClock clock(reader.start(), reader.end());
     SessionViewBuilder view;
-    SpoolPublisher publisher;
+    SpoolPublisher publisher(clock.position());
     std::uint64_t last_request_id = 0;
     std::uint64_t seen_jumps = clock.jumps();
     auto last_wall = std::chrono::steady_clock::now();
