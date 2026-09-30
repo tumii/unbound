@@ -316,6 +316,37 @@ TEST(GameConfigTest, BodyMotionRoundTripsThroughTheGraphicsDomain) {
     }
 }
 
+// PLAN-death-debris: death_debris defaults to on, parses both tokens, rejects another word and
+// round-trips through the graphics domain.
+TEST(GameConfigTest, DeathDebrisDefaultsToOnAndParsesOff) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(GameConfig{}.death_debris, "on");
+    EXPECT_EQ(parseGameConfig("", &warnings).death_debris, "on");
+    EXPECT_EQ(parseGameConfig("death_debris = off\n", &warnings).death_debris, "off");
+    EXPECT_EQ(parseGameConfig("death_debris = on\n", &warnings).death_debris, "on");
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, DeathDebrisUnknownTokenWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("death_debris = maybe\n", &warnings);
+    EXPECT_EQ(config.death_debris, "on");
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("death_debris"), std::string::npos);
+}
+
+TEST(GameConfigTest, DeathDebrisRoundTripsThroughTheGraphicsDomain) {
+    for (std::string const token : {"on", "off"}) {
+        GameConfig custom;
+        custom.death_debris = token;
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_graphics,
+                                  serializeGameConfigDomain(ConfigSection::k_graphics, custom));
+        EXPECT_TRUE(result.ok());
+        EXPECT_EQ(result.config.death_debris, token) << token;
+    }
+}
+
 TEST(GameConfigTest, ToggleViewBindingParsesAndDefaults) {
     std::vector<std::string> warnings;
     EXPECT_EQ(parseGameConfig("", &warnings).bind_toggle_view.primary, "Z");
