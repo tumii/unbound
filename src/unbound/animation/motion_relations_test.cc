@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
@@ -20,6 +21,7 @@
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/flag_grip.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
+#include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
@@ -32,6 +34,7 @@
 #include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
@@ -125,6 +128,14 @@ void expectBoxNear(WeaponBoxPose const& expected, WeaponBoxPose const& actual) {
     expectDirNear(expected.forward, actual.forward, k_axis_tol);
     expectDirNear(expected.right, actual.right, k_axis_tol);
     expectDirNear(expected.up, actual.up, k_axis_tol);
+    expectVecEq(expected.half_extents, actual.half_extents);
+}
+
+void expectBoxEq(WeaponBoxPose const& expected, WeaponBoxPose const& actual) {
+    expectVecEq(expected.center, actual.center);
+    expectDirEq(expected.forward, actual.forward);
+    expectDirEq(expected.right, actual.right);
+    expectDirEq(expected.up, actual.up);
     expectVecEq(expected.half_extents, actual.half_extents);
 }
 
@@ -244,11 +255,9 @@ TEST(MotionRelationsTest, EveryStowedPairOrLargeGunRidesOnTheChestAndTheHeldGunD
                         ASSERT_TRUE(rest[idx(slot)].has_value());
                         ASSERT_TRUE(moved[idx(slot)].has_value());
                         if (slot == current) {
-                            expectVecNear(rest[idx(slot)]->center, moved[idx(slot)]->center,
-                                          1e-9 * mm);
-                            expectDirEq(rest[idx(slot)]->forward, moved[idx(slot)]->forward);
-                            expectDirEq(rest[idx(slot)]->right, moved[idx(slot)]->right);
-                            expectDirEq(rest[idx(slot)]->up, moved[idx(slot)]->up);
+                            WeaponBoxPose const held = heldWeaponPose(state, aim);
+                            expectBoxEq(held, *rest[idx(slot)]);
+                            expectBoxEq(held, *moved[idx(slot)]);
                             continue;
                         }
                         Category const cls = classOf(state, slot);
@@ -665,6 +674,296 @@ TEST(MotionRelationsTest, TheHangingArmSlotGunRidesOnTheChest) {
     }
 }
 
+// --- fix round 1: folded and holding pair members, held items, head pitch, grippers ---
+
+CarrierArmGeometry const& carrierGeometryOf(suit::SuitType suit, Category carrier) {
+    CarrierArms const& arms = suitGeometry(suit).carriers;
+    if (carrier == Category::k_small) return arms.small_pair;
+    if (carrier == Category::k_medium) return arms.medium_pair;
+    return arms.large_arm;
+}
+
+// The first numbered slot `carrier` carries (carrierArmPoses' "carrier's slot").
+std::optional<InventorySlot> carrierSlot(PlayerState const& state, Category carrier) {
+    for (InventorySlot const slot : k_numbered) {
+        if (occupied(state, slot) && classOf(state, slot) == carrier) return slot;
+    }
+    return std::nullopt;
+}
+
+// A folded pair member (`holding == false`) rides on the chest joint for joint.
+TEST(MotionRelationsTest, EveryJointOfAFoldedPairMemberRidesOnTheChest) {
+    int folded = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (InventorySlot const current : {InventorySlot::k_melee, InventorySlot::k_weapon_1,
+                                            InventorySlot::k_weapon_2, InventorySlot::k_weapon_3}) {
+            PlayerState const state = settled(suit, current);
+            if (!occupied(state, current)) continue;
+            for (Vec3<double> const& dir : k_aim_dirs) {
+                WeaponAim const aim = along(state, dir);
+                CarrierArmPoses const rest = carrierArmPoses(state, aim, k_now);
+                for (BodyMotion const& m : k_motions) {
+                    RigidMap const c = chestMap(state, dir, m);
+                    CarrierArmPoses const moved = carrierArmPoses(state, aim, k_now, m);
+                    for (std::size_t a = 0; a < rest.count; ++a) {
+                        CarrierArmPose const& r = rest.arms[a];
+                        if (r.carrier == Category::k_large || r.holding) continue;
+                        ASSERT_FALSE(moved.arms[a].holding);
+                        ++folded;
+                        for (std::size_t j = 0; j <= r.segment_count; ++j) {
+                            SCOPED_TRACE(::testing::Message()
+                                         << suit::name(suit) << " arm " << a << " joint " << j);
+                            expectVecNear(c.point(r.joint[j]), moved.arms[a].joint[j], k_point_tol);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(folded, 0);
+}
+
+// At rest (the pair's slot neither current nor just left) the front member holds `front = B.center
+// + B.forward * z` and the aft member `aft = B.center - B.forward * z` of the moved stow box; the
+// front member is the small pair's left and the medium pair's right. A member on its target at
+// zero motion stays on it within the chain tolerance while the target is within 4L of joint[1].
+TEST(MotionRelationsTest, AHoldingPairMemberStaysOnItsTarget) {
+    int held = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = settled(suit, InventorySlot::k_melee);
+        for (Vec3<double> const& dir : k_aim_dirs) {
+            WeaponAim const aim = along(state, dir);
+            auto const target = [&](CarrierArmPose const& arm, BodyMotion const& m) {
+                std::optional<InventorySlot> const slot = carrierSlot(state, arm.carrier);
+                WeaponBoxPose const b = *weaponBoxPoses(state, aim, k_now, m)[idx(*slot)];
+                bool const front =
+                    (arm.carrier == Category::k_small) == (arm.side == BodySide::k_left);
+                return b.center + b.forward * (front ? b.half_extents.z : -b.half_extents.z);
+            };
+            CarrierArmPoses const rest = carrierArmPoses(state, aim, k_now);
+            for (BodyMotion const& m : k_motions) {
+                CarrierArmPoses const moved = carrierArmPoses(state, aim, k_now, m);
+                for (std::size_t a = 0; a < rest.count; ++a) {
+                    CarrierArmPose const& r = rest.arms[a];
+                    if (r.carrier == Category::k_large || !r.holding) continue;
+                    CarrierArmPose const& p = moved.arms[a];
+                    Length const four_l =
+                        4.0 * MilliMeterF64{carrierGeometryOf(suit, r.carrier).segment_length};
+                    if (magnitude(target(r, {}) - r.joint[r.segment_count]) >
+                        k_arm_chain_target_tolerance_mm) {
+                        continue;
+                    }
+                    Vec3<Length> const t = target(r, m);
+                    if (magnitude(t - p.joint[1]) > four_l) continue;
+                    ++held;
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " arm " << a);
+                    EXPECT_LE(magnitude(t - p.joint[p.segment_count]),
+                              k_arm_chain_target_tolerance_mm);
+                }
+            }
+        }
+    }
+    EXPECT_GT(held, 0);
+}
+
+// A placing arm in its windup holds the deployable by the documented formula of the moved hand.
+TEST(MotionRelationsTest, TheHeldPlaceableIsTheDocumentedBoxOfTheMovedHand) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = settled(suit, InventorySlot::k_weapon_1);
+        state.arm.item = ArmItem::k_protector_turret;
+        state.arm.items_ready = armCapacity(suit, state.arm.item);
+        state.arm.charge_ns = k_arm_spinup_ns / 2;
+        Vec3<ExactLength> const ext = deployableHalfExtents(armPlacedKind(state.arm.item));
+        for (Vec3<double> const& dir : k_aim_dirs) {
+            WeaponAim const aim = along(state, dir);
+            detail::HeadingBasis const h = detail::headingBasis(dir);
+            Vec3<double> const up_w{0.0, 0.0, 1.0};
+            for (BodyMotion const& m : k_motions) {
+                std::optional<WeaponBoxPose> const box = heldPlaceablePose(state, aim, k_now, m);
+                ASSERT_TRUE(box.has_value());
+                Vec3<Length> const hand = armPose(state, aim, k_now, {}, m).joint[3];
+                Vec3<Length> const s = hand - eyePoint(state);
+                double const e = std::atan2(dot(up_w, s).numerical_value_in(mm),
+                                            dot(h.horizontal, s).numerical_value_in(mm));
+                Vec3<double> const fwd = h.horizontal * std::cos(e) + up_w * std::sin(e);
+                Vec3<double> const up = h.horizontal * -std::sin(e) + up_w * std::cos(e);
+                SCOPED_TRACE(::testing::Message() << suit::name(suit));
+                expectDirNear(fwd, box->forward, k_axis_tol);
+                expectDirNear(up, box->up, k_axis_tol);
+                expectDirNear(h.right, box->right, k_axis_tol);
+                expectVecNear(hand + fwd * Length{ext.y} - up * Length{ext.z}, box->center,
+                              k_point_tol);
+                std::optional<DeployableState> const d = heldDeployableState(state, aim, k_now, m);
+                EXPECT_TRUE(d.has_value());
+            }
+        }
+    }
+}
+
+TEST(MotionRelationsTest, TheHeldThrowableIsTheMovedHand) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = settled(suit, InventorySlot::k_weapon_1);
+        state.arm.charge_ns = k_arm_spinup_ns / 2;
+        for (Vec3<double> const& dir : k_aim_dirs) {
+            WeaponAim const aim = along(state, dir);
+            for (BodyMotion const& m : k_motions) {
+                std::optional<Vec3<Length>> const c = heldThrowableCenter(state, aim, k_now, m);
+                ASSERT_TRUE(c.has_value());
+                expectVecEq(armPose(state, aim, k_now, {}, m).joint[3], *c);
+            }
+        }
+    }
+}
+
+// The left hand's steadying palm and the laser wrist target are world-referenced (the laser's from
+// the rest left shoulder); checked where the target stays clear of both reach limits.
+TEST(MotionRelationsTest, TheSteadyPalmAndTheLaserWristDoNotMoveWithTheBody) {
+    int steady = 0;
+    int laser = 0;
+    for (suit::SuitType const suit : k_suits) {
+        auto const& p = suitGeometry(suit).body_proportions;
+        Length const upper = MilliMeterF64{p.upper_arm_length};
+        Length const fore = MilliMeterF64{p.forearm_length};
+        Length const outer = upper + fore;
+        Length const inner = upper > fore ? upper - fore : fore - upper;
+        Length const o = detail::wristToPalm(suit);
+        auto const clear = [&](Length d) { return d < outer - 1.0 * mm && d > inner + 1.0 * mm; };
+        for (InventorySlot const current : k_numbered) {
+            for (bool const laser_on : {false, true}) {
+                PlayerState state = settled(suit, current);
+                if (!occupied(state, current) || classOf(state, current) == Category::k_large) {
+                    continue;
+                }
+                state.look.laser_on = laser_on;
+                for (Vec3<double> const& dir : k_aim_dirs) {
+                    WeaponAim const aim = along(state, dir);
+                    HumanArmPose const rest = humanArmPoses(state, aim, k_now).left;
+                    Vec3<Length> const rest_shoulder =
+                        restSkeletonPose(state, dir)
+                            .bones[toUnderlying(Bone::k_left_upper_arm)]
+                            .origin;
+                    for (BodyMotion const& m : k_motions) {
+                        HumanArmPose const moved = humanArmPoses(state, aim, k_now, m).left;
+                        SCOPED_TRACE(::testing::Message() << suit::name(suit) << " slot "
+                                                          << idx(current) << " laser " << laser_on);
+                        if (rest.hold == HandHold::k_laser) {
+                            Vec3<Length> const w =
+                                rest_shoulder + dir * (outer * k_laser_reach_fraction);
+                            if (!clear(magnitude(w - moved.shoulder))) continue;
+                            ++laser;
+                            EXPECT_EQ(moved.hold, HandHold::k_laser);
+                            expectVecNear(w, moved.wrist, k_point_tol);
+                        } else if (rest.hold == HandHold::k_steady) {
+                            Vec3<Length> const palm = palmCenter(suit, rest);
+                            Length const d = magnitude(palm - moved.shoulder);
+                            if (!clear(d + o) || !clear(d - o)) continue;
+                            ++steady;
+                            EXPECT_EQ(moved.hold, HandHold::k_steady);
+                            expectVecNear(palm, palmCenter(suit, moved), k_point_tol);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(steady, 0);
+    EXPECT_GT(laser, 0);
+}
+
+void expectSameArm(HumanArmPose const& a, HumanArmPose const& b) {
+    expectVecEq(a.shoulder, b.shoulder);
+    expectVecEq(a.elbow, b.elbow);
+    expectVecEq(a.wrist, b.wrist);
+    expectDirEq(a.hand_forward, b.hand_forward);
+    expectDirEq(a.hand_up, b.hand_up);
+    EXPECT_EQ(a.hold, b.hold);
+    EXPECT_EQ(a.grip, b.grip);
+}
+
+// Criterion 4, "nothing else": head_pitch leaves the gun boxes, the carrier arms, the utility arm
+// and the human arms bit for bit.
+TEST(MotionRelationsTest, HeadPitchMovesNoGunNoArm) {
+    for (suit::SuitType const suit : k_suits) {
+        for (InventorySlot const current : {InventorySlot::k_melee, InventorySlot::k_weapon_1}) {
+            PlayerState const state = settled(suit, current);
+            for (Vec3<double> const& dir : k_aim_dirs) {
+                WeaponAim const aim = along(state, dir);
+                for (double const pitch : {k_angle, -k_angle}) {
+                    BodyMotion const m{.head_pitch = pitch};
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch);
+                    auto const b0 = weaponBoxPoses(state, aim, k_now);
+                    auto const b1 = weaponBoxPoses(state, aim, k_now, m);
+                    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+                        ASSERT_EQ(b0[i].has_value(), b1[i].has_value());
+                        if (b0[i].has_value()) expectBoxEq(*b0[i], *b1[i]);
+                    }
+                    CarrierArmPoses const c0 = carrierArmPoses(state, aim, k_now);
+                    CarrierArmPoses const c1 = carrierArmPoses(state, aim, k_now, m);
+                    ASSERT_EQ(c0.count, c1.count);
+                    for (std::size_t a = 0; a < c0.count; ++a) {
+                        for (std::size_t j = 0; j < c0.arms[a].joint.size(); ++j) {
+                            expectVecEq(c0.arms[a].joint[j], c1.arms[a].joint[j]);
+                        }
+                    }
+                    ArmPose const u0 = armPose(state, aim, k_now, {});
+                    ArmPose const u1 = armPose(state, aim, k_now, {}, m);
+                    for (std::size_t j = 0; j < u0.joint.size(); ++j) {
+                        expectVecEq(u0.joint[j], u1.joint[j]);
+                    }
+                    HumanArmPoses const h0 = humanArmPoses(state, aim, k_now);
+                    HumanArmPoses const h1 = humanArmPoses(state, aim, k_now, m);
+                    expectSameArm(h0.left, h1.left);
+                    expectSameArm(h0.right, h1.right);
+                }
+            }
+        }
+    }
+}
+
+void expectGripperNear(RigidMap const& c, GripperPose const& rest, GripperPose const& moved) {
+    expectVecNear(c.point(rest.hub_center), moved.hub_center, k_point_tol);
+    ASSERT_EQ(rest.count, moved.count);
+    for (std::size_t i = 0; i < rest.count; ++i)
+        expectBoxNear(c.box(rest.parts[i]), moved.parts[i]);
+}
+
+// D1: a gripper with no hold axis on a chest-riding arm rides on the chest: the idle utility
+// gripper, folded pair members' grippers, the large arm's without a large weapon.
+TEST(MotionRelationsTest, AGripperWithoutAHoldAxisOnAChestRidingArmRidesOnTheChest) {
+    int carriers = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (InventorySlot const current : k_numbered) {
+            PlayerState const state = settled(suit, current);
+            if (!occupied(state, current)) continue;
+            bool const has_large = carrierSlot(state, Category::k_large).has_value();
+            for (Vec3<double> const& dir : k_aim_dirs) {
+                WeaponAim const aim = along(state, dir);
+                GripperPose const u0 = utilityGripperPose(state, aim, k_now, {});
+                CarrierArmPoses const arms = carrierArmPoses(state, aim, k_now);
+                CarrierGripperPoses const g0 = carrierGripperPoses(state, aim, k_now);
+                for (BodyMotion const& m : k_motions) {
+                    RigidMap const c = chestMap(state, dir, m);
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit));
+                    expectGripperNear(c, u0, utilityGripperPose(state, aim, k_now, {}, m));
+                    CarrierGripperPoses const g1 = carrierGripperPoses(state, aim, k_now, m);
+                    ASSERT_EQ(g0.count, arms.count);
+                    ASSERT_EQ(g1.count, arms.count);
+                    for (std::size_t a = 0; a < arms.count; ++a) {
+                        CarrierArmPose const& arm = arms.arms[a];
+                        bool const pair_folded = arm.carrier != Category::k_large && !arm.holding;
+                        bool const large_idle = arm.carrier == Category::k_large && !has_large;
+                        if (!pair_folded && !large_idle) continue;
+                        ++carriers;
+                        SCOPED_TRACE(::testing::Message() << "arm " << a);
+                        expectGripperNear(c, g0.grippers[a], g1.grippers[a]);
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(carriers, 0);
+}
+
 // --- smoke ---
 
 constexpr std::uint64_t k_agent = 7;
@@ -764,10 +1063,9 @@ TEST(MovableRigSmokeTest, ASwitchAndAThrowPoseFinitelyUnderAnyMotionAndTheHeldGu
                 auto const moved = weaponBoxPoses(*author, aim, world.tick, motion);
                 std::size_t const cur = author->slots.current;
                 ASSERT_TRUE(rest[cur].has_value() && moved[cur].has_value());
-                expectVecNear(rest[cur]->center, moved[cur]->center, 1e-9 * mm);
-                expectDirEq(rest[cur]->forward, moved[cur]->forward);
-                expectDirEq(rest[cur]->right, moved[cur]->right);
-                expectDirEq(rest[cur]->up, moved[cur]->up);
+                WeaponBoxPose const held = heldWeaponPose(*author, aim);
+                expectBoxEq(held, *rest[cur]);
+                expectBoxEq(held, *moved[cur]);
             }
         }
         EXPECT_TRUE(switched);
