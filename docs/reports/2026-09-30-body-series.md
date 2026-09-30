@@ -189,12 +189,13 @@ Not merged. coder_high measured before coding and stopped at fallback 3: the pla
 - STATUS, PLAYTEST, KEYS, MAP: unchanged: nothing landed
 - ISSUES: touched: "Body-motion stopped"
 - plan file: status set to in-progress (stopped)
-- worktree and branch: kept for the probes (O4)
+- worktree and branch: removed automatically (no commit); a fresh coder restarted from ISSUES after D15
 - journals: `.handover/body-motion.md` stays in the kept worktree; its numbers are in the ISSUES entry
 
 ## Points of attention
 
 - Subagents follow the orchestrator's worktree: switching the session with EnterWorktree while a tester runs in another worktree takes that tester's write access away (the palette tester's first follow-up did nothing). With two plans in flight, run one tester or reviewer at a time, or stay out of `EnterWorktree` while another worktree's agent writes; the orchestrator's own git on main also fails while it stands in a worktree.
 - Three High-pair plans in a row stopped on their own fallback (steep-aim, human-proportions) or on an unlisted rule (human-hands): relation tests written by earlier plans (reach, inner reach, clearance) bind later plans' numbers. A planner pass that lists every relation test a plan's values must satisfy, and their current margins, would have predicted all three stops.
+- A coder that stops without a single commit loses its worktree when it ends (auto-cleanup of unchanged worktrees), gitignored `.handover` journals and probes included: the body-motion stop's worktree and probes were gone when the decisions came back, and a fresh coder had to start from the ISSUES entry. Stop reports must carry every number (this one did), and coder briefs now say to commit early; the ORCHESTRATION note "worktree kept for the decision" is only true once the branch has a commit.
 - Testers cannot write `scripts/unused_deps_allow.txt`, and every new smoke through `stepWorld` needs a link-only `:sim` line there: three times this run a finished branch went back to the coder for one line. Either the tester's path guard allows that file, or coder briefs pre-authorise the coder to add it for the tester's targets (done from body-motion on).
 - Thin margins accumulate: after human-proportions three rules hold by 1-6 mm; later body plans should get the margin table in their brief.
