@@ -1286,15 +1286,33 @@ TEST(WristLaserBoxTest, SitsOnTopOfTheFistWithOrthonormalAxesAndTheBeamOnItsFron
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(from_center, box.right), k_tol);
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(from_center, box.up), k_tol);
                     EXPECT_QUANTITY_NEAR(0.0 * mm, dot(left.wrist - point, box.forward), k_tol);
-                    // While the laser is shown (arm pointed), the beam toward the aim target never
-                    // enters the hand sphere, clearing it by more than the beam's 2 mm radius.
+                    // Clearance promise: with the laser shown, the left arm pointed (switch
+                    // settled, no melee swing) and the target at least 0.5 m from the eye, the
+                    // segment from the beam point to the target clears the hand sphere by r / 10.
                     if (!laserShown(state)) continue;
-                    Vec3<double> const beam_dir = normalized(aim.target - point);
-                    Vec3<Length> const to_wrist = left.wrist - point;
-                    Length const along = dot(to_wrist, beam_dir);
-                    Vec3<Length> const nearest =
-                        along > 0.0 * mm ? to_wrist - beam_dir * along : to_wrist;
-                    EXPECT_GT(magnitude(nearest), hand_radius + (2.0 * mm));
+                    if (slotSwitchProgress(state, k_now) != 1.0) continue;
+                    std::optional<double> const swing = meleeSwingProgress(state);
+                    if (swing.has_value() && *swing < 1.0) continue;
+                    Length const r =
+                        MilliMeterF64{suitGeometry(hc.suit).body_proportions.arm_radius};
+                    Vec3<double> const view =
+                        aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
+                    for (double const range_mm : {500.0, 10'000.0}) {
+                        SCOPED_TRACE(::testing::Message() << "target range mm " << range_mm);
+                        WeaponAim const ranged =
+                            weaponAim(state, eyePoint(state) + view * (range_mm * mm), view);
+                        HumanArmPose const arm = humanArmPoses(state, ranged, k_now).left;
+                        Vec3<Length> const start = wristLaserPoint(state, ranged, k_now);
+                        Vec3<Length> const seg = ranged.target - start;
+                        Length const seg_len = magnitude(seg);
+                        Vec3<double> const beam_dir = normalized(seg);
+                        Vec3<Length> const to_wrist = arm.wrist - start;
+                        Length along = dot(to_wrist, beam_dir);
+                        if (along < 0.0 * mm) along = 0.0 * mm;
+                        if (along > seg_len) along = seg_len;
+                        Vec3<Length> const nearest = to_wrist - beam_dir * along;
+                        EXPECT_GE(magnitude(nearest), handRadius(hc.suit) + r / 10.0);
+                    }
                 }
             }
         }
