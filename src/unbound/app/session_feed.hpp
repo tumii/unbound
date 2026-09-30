@@ -239,12 +239,15 @@ struct SpoolState {
 ///      k_slower -> spooled at `head`, 95 % (one `slower` from 100), playing; k_faster and
 ///      k_reset -> ignored; k_jump_by(d) -> d < 0: spooled at max(start, head + d), 100 %,
 ///      playing; d >= 0 ignored; k_jump_to(t) -> t < head: spooled at max(start, t), 100 %,
-///      playing; t >= head ignored. From spooled: k_toggle_pause -> when paused with a positive
-///      speed at `head`, live; otherwise the clock's `togglePause` (so unpausing at `start` with
-///      a negative speed moves to `head` and plays backwards from there); k_slower, k_faster,
-///      k_reset -> the clock's `slower`, `faster`, `reset` (stays spooled, also at 100 %);
-///      k_jump_by(d) -> the clock's `jumpBy(d)`, then live when that lands on `head`;
-///      k_jump_to(t) -> t >= head: live; otherwise the clock's `jumpTo(t)`.
+///      playing; t >= head ignored; k_set_speed(p) -> `snappedPlaybackPercent(p) >= 100`
+///      ignored (live cannot run ahead of the head), otherwise spooled at `head` at that speed,
+///      playing (a negative speed plays backwards from `head`). From spooled: k_toggle_pause ->
+///      when paused with a positive speed at `head`, live; otherwise the clock's `togglePause` (so
+///      unpausing at `start` with a negative speed moves to `head` and plays backwards from there);
+///      k_slower, k_faster, k_reset -> the clock's `slower`, `faster`, `reset` (stays spooled, also
+///      at 100 %); k_jump_by(d) -> the clock's `jumpBy(d)`, then live when that lands on `head`;
+///      k_jump_to(t) -> t >= head: live; otherwise the clock's `jumpTo(t)`; k_set_speed(p) ->
+///      the clock's `setSpeed(p)` (stays spooled, also at 100 % or more).
 ///   A spooled clock created here spans [start, head] and counts the jump to its first position
 ///   (`jumps()` >= 1); the caller treats entering the spooled state as a jump anyway. Returning
 ///   to live drops the clock.

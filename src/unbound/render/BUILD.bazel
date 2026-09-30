@@ -97,6 +97,7 @@ cc_library(
         ":hud_layout",
         ":spectator_row",
         ":speed_unit",
+        "//unbound/common:playback_speed",
     ],
 )
 

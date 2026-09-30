@@ -539,6 +539,10 @@ int main(int argc, char** argv) {
     std::vector<unbound::render::SpectatorRow> spectator_rows;
     std::optional<std::size_t> scrub_timeline_index;
     std::int64_t scrub_last_ns = 0;
+    // A speed-bar drag in progress (the speed_dial element index it drags on, the last speed
+    // sent), the speed counterpart of the timeline scrub.
+    std::optional<std::size_t> scrub_speed_index;
+    int scrub_last_percent = 0;
     // The crosshair file the layout's `crosshair` element names (render/hud_layout.hpp's
     // CrosshairSet), loaded next to the HUD layout and kept up to date the same way: a once-a-
     // second mtime poll below, plus a recompute whenever the layout's own crosshair `file=` name
@@ -2953,6 +2957,7 @@ int main(int argc, char** argv) {
             }
             if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT) {
                 scrub_timeline_index.reset();
+                scrub_speed_index.reset();
             }
             // The map/spawn screen's own pan: a right-button drag, read from the same relative
             // deltas mouselook consumes elsewhere -- mutually exclusive since map_pan_active is
@@ -3173,6 +3178,12 @@ int main(int argc, char** argv) {
                 playback_command_buffer.publish(
                     unbound::PlaybackCommand{next_playback_request_id++, kind, command_ns});
             };
+            auto const send_hud_speed = [&](int percent) {
+                unbound::PlaybackCommand command{next_playback_request_id++,
+                                                 unbound::PlaybackCommandKind::k_set_speed, 0};
+                command.percent = percent;
+                playback_command_buffer.publish(command);
+            };
             if (spectator_hud_press.has_value() && spectator_hud_active) {
                 std::optional<unbound::render::SpectatorHudAction> const action =
                     unbound::render::spectatorHudHit(active_hud_layout, hit_state, hud_w, hud_h,
@@ -3210,6 +3221,11 @@ int main(int argc, char** argv) {
                         case unbound::render::SpectatorHudActionKind::k_reset_speed:
                             send_hud_playback(unbound::PlaybackCommandKind::k_reset, 0);
                             break;
+                        case unbound::render::SpectatorHudActionKind::k_set_speed:
+                            send_hud_speed(action->percent);
+                            scrub_speed_index = action->element_index;
+                            scrub_last_percent = action->percent;
+                            break;
                     }
                 }
             }
@@ -3229,6 +3245,23 @@ int main(int argc, char** argv) {
                     }
                 } else {
                     scrub_timeline_index.reset();
+                }
+            }
+            if (scrub_speed_index.has_value() && !spectator_hud_press.has_value()) {
+                bool const drag_valid = spectator_hud_active && hit_state.playback != nullptr &&
+                                        *scrub_speed_index < active_hud_layout.elements.size();
+                if (drag_valid) {
+                    float mouse_x = 0.0f;
+                    float mouse_y = 0.0f;
+                    (void)SDL_GetMouseState(&mouse_x, &mouse_y);
+                    int const percent = unbound::render::speedBarPercent(
+                        active_hud_layout.elements[*scrub_speed_index], hud_w, hud_h, mouse_x);
+                    if (percent != scrub_last_percent) {
+                        scrub_last_percent = percent;
+                        send_hud_speed(percent);
+                    }
+                } else {
+                    scrub_speed_index.reset();
                 }
             }
         }
@@ -3628,6 +3661,7 @@ int main(int argc, char** argv) {
                 logHudLayoutErrors(parsed.errors);
                 spectator_hud_layout = std::move(parsed);
                 scrub_timeline_index.reset();
+                scrub_speed_index.reset();
             }
             std::array<std::string, 64> const current_hud_lines = hudLinesFromConfig(config);
             if (current_hud_lines != last_hud_lines) {

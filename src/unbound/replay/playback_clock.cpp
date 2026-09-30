@@ -27,6 +27,8 @@ void PlaybackClock::slower() {
                     : std::max(m_percent - k_speed_step_percent, -k_speed_max_percent);
 }
 
+void PlaybackClock::setSpeed(int percent) { m_percent = snappedPlaybackPercent(percent); }
+
 void PlaybackClock::reset() {
     m_percent = 100;
     m_paused = false;

@@ -33,6 +33,9 @@ void applyCommand(PlaybackCommand const& command, replay::PlaybackClock* clock) 
         case PlaybackCommandKind::k_jump_to:
             clock->jumpTo(command.ns * ns);
             break;
+        case PlaybackCommandKind::k_set_speed:
+            clock->setSpeed(command.percent);
+            break;
     }
 }
 

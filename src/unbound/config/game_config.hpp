@@ -564,7 +564,7 @@ struct GameConfig {
     std::string spectator_element_9 =
         "type=bar name=energy anchor=bottom offset=160,-110 size=100,10 stat=energy";
     std::string spectator_element_10 =
-        "type=speed_dial name=speed anchor=bottom offset=260,-58 size=150,32";
+        "type=speed_dial name=speed anchor=bottom offset=280,-58 size=220,44";
     std::string spectator_element_11 =
         "type=transport name=transport anchor=bottom offset=0,-58 size=240,36";
     std::string spectator_element_12 =
