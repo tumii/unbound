@@ -45,6 +45,7 @@ cc_test(
 cc_library(
     name = "api",
     hdrs = [
+        "camera_pose.hpp",
         "renderer_api.hpp",
         "screenshot.hpp",
         "session_types.hpp",

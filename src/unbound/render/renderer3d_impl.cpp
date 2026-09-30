@@ -177,6 +177,7 @@ class Renderer3d final : public Renderer {
         m_fly.yaw = 1.5707963267948966;  // +pi/2: face +y (map center)
         m_fly.pitch = -0.6;
         m_fly.far_mm = 3'000'000.0;
+        m_override.far_mm = render::k_free_camera_far_mm;
 
         // Seed the gameplay cameras + held aim at the map-center ground, so the
         // first frame's aim is sane before the shell's first drawFrame.
@@ -189,6 +190,7 @@ class Renderer3d final : public Renderer {
         render::updateFirstPersonCamera(
             &m_first, seed_pos, render::firstPersonEyeHeightMm(suit::SuitType::k_light), 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
+        m_active = m_chase;
     }
 
     ~Renderer3d() override {
@@ -249,6 +251,15 @@ class Renderer3d final : public Renderer {
         }
         return clampToMap(point);
     }
+
+    [[nodiscard]] std::optional<Ray3d> cursorRay(float x, float y) const override {
+        render3d::Ray const ray = render3d::screenRay(m_active, x, y, static_cast<double>(m_width),
+                                                      static_cast<double>(m_height));
+        return Ray3d{Vec3d{ray.origin.x, ray.origin.y, ray.origin.z},
+                     Vec3d{ray.direction.x, ray.direction.y, ray.direction.z}};
+    }
+
+    [[nodiscard]] double thirdPersonDistanceScale() const override { return m_third_dolly_scale; }
 
     [[nodiscard]] Vec3d flyCameraPosition() const override {
         return Vec3d{m_fly.position.x, m_fly.position.y, m_fly.position.z};
@@ -341,17 +352,27 @@ class Renderer3d final : public Renderer {
         m_third.vertical_fov = vertical_fov;
         m_first.vertical_fov = vertical_fov;
         m_fly.vertical_fov = vertical_fov;
+        if (s.camera_override.has_value()) {
+            m_override.position =
+                Vec3{s.camera_override->position_mm.x, s.camera_override->position_mm.y,
+                     s.camera_override->position_mm.z};
+            m_override.yaw = s.camera_override->yaw_rad;
+            m_override.pitch = s.camera_override->pitch_rad;
+        }
+        m_override.vertical_fov = vertical_fov;
 
         bool const map_select = !playing;
         // A follow camera outranks the view mode: a spectator's own view_mode has no body to
         // frame. There is no separate spawn-preview camera any more: confirming a pick spawns
         // immediately in the player's own last view, held body and all (PLAN-spawn-funnel).
-        Camera3D const& cam = map_select        ? m_map_camera
+        Camera3D const& cam = map_select                      ? m_map_camera
+                              : s.camera_override.has_value() ? m_override
                               : s.follow_active ? (s.follow_first_person ? m_first : m_third)
                               : s.fly_active    ? m_fly
                               : s.view_mode == ViewMode::k_first ? m_first
                               : s.view_mode == ViewMode::k_third ? m_third
                                                                  : m_chase;
+        m_active = cam;
 
         updateTrails(s);
 
@@ -1507,6 +1528,8 @@ class Renderer3d final : public Renderer {
     Camera3D m_third;
     Camera3D m_first;
     Camera3D m_fly;
+    Camera3D m_override;
+    Camera3D m_active;
     Camera3D const m_map_camera_fit;  // the whole-map fit, built once at construction
     Camera3D m_map_camera;  // applyMapView(m_map_camera_fit, m_map_view), refreshed per frame
     render::MapViewState m_map_view;
