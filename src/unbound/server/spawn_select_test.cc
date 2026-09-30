@@ -1,6 +1,8 @@
 #include "src/unbound/server/spawn_select.hpp"
 
+#include <cmath>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <vector>
 
@@ -668,6 +670,55 @@ TEST(SpawnPickAllowed, RefusedPickRaisesTheOutOfZonePrompt) {
                                spawnPickRefusal(map, 1, {}, -6000.0, 0.0, {}, k_separation_mm));
     EXPECT_STRNE(accepted.action, ui::k_spawn_zone_refusal_text);
     EXPECT_STREQ(accepted.title, "CHOOSE YOUR SPAWN POINT");
+}
+
+// --- circle play area ---------------------------------------------------
+
+GameMap circleMap() {
+    GameMap map = flatSlabWithShaft();  // extent +-8000 mm
+    map.play_bounds = circleBounds(1000.0, -500.0, 6000.0);
+    return map;
+}
+
+TEST(SpawnSelectCircle, AnyRequestLandsWithinAMillimetreOfTheDisc) {
+    GameMap const map = circleMap();
+    PlayBoundsMm const c = *map.play_bounds;
+    for (int i = 0; i < 16; ++i) {
+        double const a = 2.0 * std::numbers::pi * i / 16.0 + 0.05;
+        for (double dist : {0.0, 3000.0, 5999.0, 6000.5, 7000.0, 1e6}) {
+            double const x = c.center_x_mm + dist * std::cos(a);
+            double const y = c.center_y_mm + dist * std::sin(a);
+            SpawnPoint const p = selectSpawn(map, 1, {}, x, y, {}, k_separation_mm, std::nullopt);
+            EXPECT_LE(std::hypot(p.x_mm - c.center_x_mm, p.y_mm - c.center_y_mm), c.radius_mm + 1.0)
+                << i << " " << dist;
+            if (dist < c.radius_mm) {
+                EXPECT_DOUBLE_EQ(p.x_mm, x);  // inside, no zones, nobody else: unchanged
+                EXPECT_DOUBLE_EQ(p.y_mm, y);
+            }
+        }
+    }
+}
+
+TEST(SpawnPickRefusalTest, CircleJustOutsideIsOutsideBoundsAndJustInsideIsNot) {
+    GameMap const map = circleMap();
+    PlayBoundsMm const c = *map.play_bounds;
+    for (int i = 0; i < 8; ++i) {
+        double const a = 2.0 * std::numbers::pi * i / 8.0 + 0.3;
+        double const ux = std::cos(a);
+        double const uy = std::sin(a);
+        EXPECT_EQ(spawnPickRefusal(map, 1, {}, c.center_x_mm + (c.radius_mm + 1.0) * ux,
+                                   c.center_y_mm + (c.radius_mm + 1.0) * uy, {}, k_separation_mm),
+                  SpawnPickRefusal::k_outside_bounds)
+            << i;
+        EXPECT_NE(spawnPickRefusal(map, 1, {}, c.center_x_mm + (c.radius_mm - 1.0) * ux,
+                                   c.center_y_mm + (c.radius_mm - 1.0) * uy, {}, k_separation_mm),
+                  SpawnPickRefusal::k_outside_bounds)
+            << i;
+    }
+    // Inside the bounding square but outside the circle.
+    EXPECT_EQ(spawnPickRefusal(map, 1, {}, c.center_x_mm + 5000.0, c.center_y_mm + 5000.0, {},
+                               k_separation_mm),
+              SpawnPickRefusal::k_outside_bounds);
 }
 
 }  // namespace
