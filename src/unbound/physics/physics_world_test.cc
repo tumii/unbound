@@ -1314,6 +1314,7 @@ TEST(StepWorldDeployablesTest, MineOutsideACirclePlayAreaButInsideItsSquareIsCul
 // solid nor outside the circle, and two runs are identical.
 std::vector<PlayerState> runDropSmoke(GameMap const& map, suit::SuitType t) {
     WorldState world;
+    world.constraint = freeHeading();
     PlayerState agent = freshAgent();
     agent.agent_id = 1;
     agent.suit_type = t;
