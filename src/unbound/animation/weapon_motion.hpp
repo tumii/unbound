@@ -230,12 +230,12 @@ struct WeaponPartPoses {
 ///   - for `0.2 <= p < 0.8`: `palmCenter(suit, L) + L.hand_forward * (b + t + e)` (just ahead of
 ///     the closed left hand; the hand holds `k_reload` on the plan's target where reachable, else
 ///     at the arm's reach toward it, and the magazine vanishes into the grip at 0.8).
-///   Promise: while it rides in the left hand (`0.2 <= p < 0.8`, no melee swing in flight) no
-///   point of the magazine box lies strictly inside a box of the left hand (`humanHandPoses`):
-///   the hand is `k_fist`, whose every point lies at or behind `b + t` along `hand_forward` from
-///   the palm centre, and every point of the magazine lies at or ahead of it. Axes `G`'s
-///   `forward`/`right`/`up`, `half_extents = weaponFrameVec(k_pistol_magazine_half_extents)`.
-///   Pure.
+///   Promise: while it rides in the left hand (`0.2 <= p < 0.8`) no point of the magazine box
+///   lies strictly inside a box of the left hand (`humanHandPoses`): the hand is `k_fist` (the
+///   reload's hold, or a melee swing's), whose every point lies at or behind `b + t` along
+///   `hand_forward` from the palm centre, and every point of the magazine lies at or ahead of it.
+///   Axes `G`'s `forward`/`right`/`up`, `half_extents =
+///   weaponFrameVec(k_pistol_magazine_half_extents)`. Pure.
 /// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid;
 ///   `now >= *state.slots.switched_at` when set.
 [[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(PlayerState const& state,
