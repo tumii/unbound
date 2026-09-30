@@ -271,7 +271,8 @@ namespace detail {
 ///   torsoSkeletonPose(state, aim_frame, motion), k_chest, o)` with `o` the utility root
 ///   `suitGeometry(suit).arm.root` (`+1`) or the large carrier's root
 ///   `suitGeometry(suit).carriers.large_arm.root` (`-1`); with the zero motion that is
-///   `detail::bodyPoint(state, detail::headingBasis(aim_frame), o)` within 1e-6 mm.
+///   the point `detail::bodyPoint` places at `detail::headingBasis(aim_frame)` for `o`, within 1e-6
+///   mm.
 /// \pre `side` +1, or -1 on a suit with a large carrier; `aim_frame` unit; every field of
 ///   `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow

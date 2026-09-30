@@ -54,9 +54,10 @@ struct CarrierArmPoses {
 /// \detail With `Sk = torsoSkeletonPose(state, aim.frame, motion)` and `Q` its chest bone:
 ///   `h.right = Q.right`, `h.horizontal = Q.forward`, `world_up = Q.up` (with the zero motion
 ///   exactly the heading basis `detail::headingBasis(aim.frame)` and world up), `P =
-///   restPointOn(suit, Sk, k_chest, .)` (with the zero motion `detail::bodyPoint(state,
-///   headingBasis(aim.frame), .)` within 1e-6 mm), `t = slotSwitchProgress(state, now)` and `boxes
-///   = weaponBoxPoses(state, aim, now, motion)`. A carrier's slot `s` is the first numbered slot
+///   restPointOn(suit, Sk, k_chest, .)` (with the zero motion the point `detail::bodyPoint`
+///   places at `headingBasis(aim.frame)`, within 1e-6 mm), `t = slotSwitchProgress(state, now)` and
+///   `boxes = weaponBoxPoses(state, aim, now, motion)`. A carrier's slot `s` is the first numbered
+///   slot
 ///   (`k_weapon_1..4`) with `carrierClass(state.suit_type, state.loadout.weapons, s) ==
 ///   carrier`; `B = boxes[s]`, `(x, y, z) = B.half_extents`.
 ///
@@ -160,8 +161,11 @@ struct CarrierArmPoses {
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
 ///   before this parameter existed; every reach and clearance statement above is for the zero
 ///   motion. For every `motion`, with `C` the rigid map that takes the rest chest frame onto the
-///   posed one: `joint[0]` and `joint[1]` of every arm, and every joint of a folded member, are `C`
-///   of their zero-motion points; a holding member's effector is on its target within
+///   posed one: `joint[0]` of every arm, `joint[1]` of every pair member, and every joint of a
+///   folded member, are `C` of their zero-motion points; the large arm's `joint[1]` and `joint[2]`
+///   are `C` of theirs whenever its target is (no large weapon, or its slot neither current nor the
+///   just-left previous slot: the hanging gun rides on the chest), while a drawn large weapon's
+///   trigger is world-referenced; a holding pair member's effector is on its target within
 ///   `k_arm_chain_target_tolerance_mm` whenever it was at zero motion and the target is still
 ///   within `4L` of `joint[1]`.
 [[nodiscard]] CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim,
