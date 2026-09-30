@@ -1366,6 +1366,7 @@ cc_binary(
         "//src/unbound/physics:types",
         "//src/unbound/platform:paths",
         "//src/unbound/platform:process",
+        "//src/unbound/pose:human_arm",
         "//src/unbound/render:api",
         "//src/unbound/render:fov",
         "//src/unbound/render:hud_common",

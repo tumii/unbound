@@ -87,6 +87,7 @@
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
+#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/render/fov.hpp"
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -3206,14 +3207,16 @@ int main(int argc, char** argv) {
             &trajectory_preview_key,
             levels[static_cast<std::size_t>(unbound::InputAction::k_trajectory_preview)],
             config.trajectory_preview_toggle);
-        bool const marker_laser_on = unbound::app::updateHoldOrToggle(
+        bool const large_carrier_current = unbound::largeCarrierCurrent(snapshot);
+        bool const laser_key_held = unbound::app::updateLaserKey(
             &marker_laser_key,
             levels[static_cast<std::size_t>(unbound::InputAction::k_marker_laser)],
-            config.marker_laser_toggle);
+            config.marker_laser_toggle, large_carrier_current);
+        bool const marker_laser_on = !large_carrier_current && laser_key_held;
         unbound::PlayerInputState input =
             key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
                            aim_world_position, view_angles);
-        input.controls.laser_held = input_live && marker_laser_on;
+        input.controls.laser_held = input_live && laser_key_held;
         input_buffer.publish(input);
         // The vector-valued fields are zero-copy: the published SessionView hands out the
         // session thread's immutable snapshot; only the pointer crosses the lock.
