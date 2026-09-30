@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
 #include "src/unbound/audio/sound.hpp"
@@ -530,6 +531,21 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   fidelity) or saves the ring, the result line ("recording to <name>", "saved <name>",
 ///   "recording failed: <what>", or the ring's own refusal such as "replay ring is off") going to
 ///   the host's own chat and the console. `SessionView::replay_status` is published every tick.
+///   Live spooling (PLAN-live-spooling): with `live_buffer` in the replay settings the recording
+///   session keeps the whole map as a k_low live buffer. Every iteration that publishes ends by
+///   stepping a live/spooled state (`nextSpoolState` over the live reader's start, the buffer's
+///   head `liveHead()` and the wall time since the previous step) with the newest
+///   `playback_commands` entry (nullable: `nullptr` means no playback keys; request_id 0 and
+///   repeats are no command), "watching" being the published local view's own bodiless
+///   k_watching. Live: the live view is published as before, with an active PlaybackView
+///   `{live, at_live, start = reader start, end = position = head, 100 %, not paused}` while
+///   watching with a buffer, inactive otherwise. Spooled: the live reception, simulation and
+///   recording keep running, but the live view is not published and its sounds and loops are
+///   dropped; instead a copy of the live view taken on entering is filled by a SpoolPublisher
+///   from the live reader at the clock's position (live, not at live), keeps the live forced
+///   team moves, mode changes, replay status, ping, connect progress, timing, session info and
+///   team count, and is published. Returning to live republishes the live view the same
+///   iteration and resets its rounds (to a round_epoch above the spooled view's).
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SessionView>* session_view_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -543,7 +559,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
                    std::int32_t ctf_overtime_min, double respawn_delay_s,
                    double spawn_reservation_distance_m, int bots, int bot_team, bool upnp_enabled,
-                   SnapshotBuffer<ReplayRequest>* replay_buffer);
+                   SnapshotBuffer<ReplayRequest>* replay_buffer,
+                   SnapshotBuffer<PlaybackCommand> const* playback_commands);
 
 /// \brief Remote client: join a host over UDP, spawn via the bird's-eye picker
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
@@ -592,7 +609,24 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   first announced map begins the first). Each new `replay_buffer` request (nullable, as for
 ///   runHostThread) acts as on the host, its line printed as "[replay] <line>" ("[replay] no map
 ///   announced yet" before any map). `SessionView::replay_status` is published every iteration
-///   that publishes a world.
+///   that publishes a world. The live buffer (below) is cleared (`clearLive`) by the k_welcome
+///   that ends a declared connection loss (a reconnect), and by a new map stem (beginMap).
+///   Live spooling (PLAN-live-spooling): with `live_buffer` in the replay settings the recording
+///   session keeps the whole map as a k_low live buffer. Every iteration that publishes ends by
+///   stepping a live/spooled state (`nextSpoolState` over the live reader's start, the buffer's
+///   head `liveHead()` and the wall time since the previous step) with the newest
+///   `playback_commands` entry (nullable: `nullptr` means no playback keys; request_id 0 and
+///   repeats are no command), "watching" being the published local view's own bodiless
+///   k_watching. Live: the live view is published as before, with an active PlaybackView
+///   `{live, at_live, start = reader start, end = position = head, 100 %, not paused}` while
+///   watching with a buffer, inactive otherwise. Spooled: the live reception, simulation and
+///   recording keep running, but the live view is not published and its sounds and loops are
+///   dropped; instead a copy of the live view taken on entering is filled by a SpoolPublisher
+///   from the live reader at the clock's position (live, not at live), keeps the live forced
+///   team moves, mode changes, replay status, ping, connect progress, timing, session info and
+///   team count, and is published. Returning to live republishes the live view the same
+///   iteration and resets its rounds (to a round_epoch above the spooled view's). A k_session_info
+///   received while spooled updates the live view without publishing it.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -602,7 +636,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
                      LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
                      std::string host_address, std::uint16_t port, PlayerIdentity local_identity,
-                     SnapshotBuffer<ReplayRequest>* replay_buffer,
-                     replay::Settings replay_settings);
+                     SnapshotBuffer<ReplayRequest>* replay_buffer, replay::Settings replay_settings,
+                     SnapshotBuffer<PlaybackCommand> const* playback_commands);
 
 }  // namespace unbound
