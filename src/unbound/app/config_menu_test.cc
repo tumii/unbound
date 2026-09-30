@@ -155,6 +155,18 @@ TEST(ConfigMenuFieldAppliesLiveTest, BodyMotionIsLiveDespiteGraphicsSection) {
     FAIL() << "body_motion missing from the descriptor table";
 }
 
+// PLAN-death-debris: death_debris is read off `config` into every frame's scene, so it is live
+// despite the graphics section (fieldAppliesLive's \detail).
+TEST(ConfigMenuFieldAppliesLiveTest, DeathDebrisIsLiveDespiteGraphicsSection) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "death_debris") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        return;
+    }
+    FAIL() << "death_debris missing from the descriptor table";
+}
+
 // PLAN-add-glow: glow_percent is read off `config` into every frame's scene, so it is live
 // despite the graphics section (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
