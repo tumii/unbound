@@ -997,6 +997,28 @@ cc_test(
     ],
 )
 
+# Death debris (PLAN-death-debris): a vanished suit's body parts as loose pieces against the
+# static map, and the per-renderer memory that notices the vanished suit. No SDL runtime.
+cc_library(
+    name = "debris",
+    srcs = ["debris.cpp"],
+    hdrs = ["debris.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":api",
+        ":entity_visual_tuning",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:hand",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//src/unbound/world:jet_clearance",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+    ],
+)
+
 # Pure primitive mesh generators: capsule and UV sphere, in the same
 # TerrainVertex layout as the terrain mesh. Standard-library only -- no SDL,
 # no mp-units, no I/O -- exercised entirely by gtest.

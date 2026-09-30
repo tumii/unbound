@@ -1,0 +1,163 @@
+#pragma once
+
+#include <cstdint>
+#include <span>
+#include <unordered_map>
+#include <vector>
+
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/explosion.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/world/map_data.hpp"
+
+// Death debris (PLAN-death-debris): a suit that leaves the drawn set falls into its body parts,
+// which keep the body's velocity, are thrown by a nearby explosion, fall against the static map,
+// fade and are gone. Presentation only: no simulation, wire or replay code reads it. No SDL.
+namespace unbound::render {
+
+/// \brief How long a piece lives: it is removed when its age reaches this.
+inline constexpr std::int64_t k_debris_life_ns = 5'000'000'000;
+/// \brief How long a piece stays fully opaque before it fades.
+inline constexpr std::int64_t k_debris_hold_ns = 3'000'000'000;
+/// \brief The speed every piece gains away from the body's middle.
+inline constexpr Speed k_debris_scatter_speed = 1.5 * m / s;
+/// \brief The speed a piece gains at the centre of a full-push blast.
+inline constexpr Speed k_debris_blast_speed = 12.0 * m / s;
+/// \brief How far an explosion's spawn time may lie from the spawn pose time (either side) to
+///   throw the pieces.
+inline constexpr std::int64_t k_debris_blast_window_ns = 150'000'000;
+/// \brief The largest tumble rate, rad/s.
+inline constexpr double k_debris_spin_max = 6.0;
+/// \brief The share of speed and spin a piece keeps when it hits something.
+inline constexpr double k_debris_restitution = 0.25;
+/// \brief Below this speed after a hit a piece rests.
+inline constexpr Speed k_debris_rest_speed = 0.4 * m / s;
+/// \brief The sample spacing of the collision cast.
+inline constexpr MilliMeterF64 k_debris_cast_step_mm = 50.0 * mm;
+/// \brief The longest single integration step.
+inline constexpr std::int64_t k_debris_max_step_ns = 20'000'000;
+/// \brief A pose-time jump above this resets a `DebrisField`.
+inline constexpr std::int64_t k_debris_snap_ns = 1'000'000'000;
+/// \brief The most pieces a `DebrisField` keeps.
+inline constexpr std::size_t k_debris_max_pieces = 448;
+
+/// \brief One loose body part: its shape in world space as drawn now, its motion, the sphere it
+///   collides as, its colour, the pose time it was spawned at, and whether it has come to rest.
+struct DebrisPiece {
+    BodyPartPose part{};
+    Vec3<double> velocity{};  ///< mm/s
+    Vec3<double> spin_axis{0.0, 0.0, 1.0};
+    double spin_rate = 0.0;  ///< rad/s
+    double contact_radius_mm = 0.0;
+    RenderColor color{};
+    std::int64_t born_ns = 0;
+    bool resting = false;
+};
+
+/// \brief A suit as a renderer last drew it: what `spawnDebris` needs.
+struct DebrisSuit {
+    PlayerState state;
+    WeaponAim aim;
+    BodyMotion motion;
+    RenderColor body_color;
+    RenderColor effect_color;
+};
+
+/// \brief The centre a piece turns about and collides at: a sphere's `a`, the midpoint of a
+///   capsule's or cylinder's `a` and `b`, a box's `box.center`.
+[[nodiscard]] Vec3<Length> debrisCenter(BodyPartPose const& part);
+
+/// \brief The pieces `suit` falls into at pose time `pose_ns`.
+/// \pre as `posedBodyPartPoses` for `suit.state`, `suit.aim` (`aim.frame` unit, valid suit type,
+///   every field of `suit.motion` finite); every explosion of `explosions` has an explosive
+///   source weapon (as `explosionRadius`).
+/// \detail `k_body_part_max + 2` pieces: every part of `posedBodyPartPoses(suit.state, suit.aim,
+///   tickFromNanos(pose_ns), suit.motion)` in order, coloured `bodyPartTone(kind, body_color,
+///   effect_color)`, then the left and the right palm box of `humanHandPoses(suit.state, suit.aim,
+///   tickFromNanos(pose_ns), suit.motion)` as box parts (`kind = k_wrist_joint`, `side` the hand's,
+///   `a = b = box.center`, zero `radius` and taper) in the `k_wrist_joint` tone. For each:
+///   `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's radius (sphere,
+///   capsule, cylinder) or its smallest half extent (box).
+///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
+///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
+///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with
+///   `|pose_ns - toNanos(e.spawn_timestamp)| <= k_debris_blast_window_ns` and `d = |centre -
+///   e.position| < R = explosionRadius(e)`: `k_debris_blast_speed * (1 - d / R) *
+///   explosionPushPercent(e) / 100` along the unit vector from `e.position` to the centre (world
+///   up when `d < 1 mm`); contributions of several explosions add. An explosion outside the window
+///   or at `d >= R` adds nothing.
+///   `spin_axis` is unit and `0 <= spin_rate <= k_debris_spin_max`; both depend only on
+///   `suit.state.agent_id` and the piece's index (a fixed integer hash, no random number
+///   generator), and differ between indices of one agent. Two calls with equal arguments give
+///   identical pieces. Pure.
+[[nodiscard]] std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit,
+                                                   std::span<Explosion const> explosions,
+                                                   std::int64_t pose_ns);
+
+/// \brief Moves every piece of `pieces` that is not resting by `elapsed_ns` of pose time against
+///   the static solids of `map` (terrain, regions, structures, as `clearanceAlong` sees them).
+/// \detail `elapsed_ns <= 0` changes nothing. The elapsed time is applied as consecutive steps of
+///   `k_debris_max_step_ns` followed by one step of the remainder (when non-zero), so one call
+///   equals the sequence of calls with those step lengths. Per step of `dt` seconds and piece:
+///   `velocity.z -= k_gravity * dt`; with `u = unit(velocity)`, `t = |velocity| * dt` and `hit =
+///   clearanceAlong(map, centre, u, t + contact_radius, k_debris_cast_step_mm, 0)`: without a hit
+///   (or with a zero velocity) the piece moves by `velocity * dt` and turns by `spin_rate * dt`
+///   about `spin_axis` through its centre (every point `a`, `b`, `box.center` and the box axes
+///   rotate); with a hit at distance `h` it moves by `u * max(0, h - contact_radius)` without
+///   turning, `velocity` becomes `-velocity * k_debris_restitution` and `spin_rate` is multiplied
+///   by `k_debris_restitution`; when the speed after a hit is below `k_debris_rest_speed` the
+///   piece is `resting` with zero velocity and spin rate, and later steps skip it. A resting piece
+///   is never changed. A piece moves rigidly: its radius, half extents, segment length and the
+///   orthonormality of a box's axes are preserved (within rounding). Pieces do not affect each
+///   other. Pure in its arguments.
+void stepDebris(std::vector<DebrisPiece>& pieces, GameMap const& map, std::int64_t elapsed_ns);
+
+/// \brief A piece's opacity `age_ns` after it was spawned: 1 for `age_ns <= k_debris_hold_ns`
+///   (negative ages included), linear down to 0 at `k_debris_life_ns`, 0 from there on.
+///   Monotone non-increasing in `age_ns`.
+[[nodiscard]] float debrisAlpha(std::int64_t age_ns);
+
+/// \brief A renderer's debris memory: the live pieces, the suits it drew last frame by agent id,
+///   and the pose time and round epoch of that frame. Lives in a renderer, never in the
+///   simulation.
+struct DebrisField {
+    std::vector<DebrisPiece> pieces;
+    std::unordered_map<std::uint64_t, DebrisSuit> seen;
+    std::int64_t last_pose_ns = 0;
+    std::uint64_t round_epoch = 0;
+    bool primed = false;
+};
+
+/// \brief Advances `field` to this frame: suits that were drawn last frame and are not in `suits`
+///   fall into pieces, every piece is stepped, expired pieces are dropped.
+/// \pre as `spawnDebris` for every remembered suit and `explosions`.
+/// \detail In order:
+///   1. When the field is not `primed`, or `round_epoch` differs from the field's, or `pose_ns <
+///      field.last_pose_ns`, or `pose_ns - field.last_pose_ns > k_debris_snap_ns`: every piece
+///      and every remembered suit is dropped, `suits` are remembered, the two values stored,
+///      `primed` set, and nothing else happens this call.
+///   2. For every remembered suit whose `agent_id` is in no entry of `suits`:
+///      `spawnDebris(it, explosions, pose_ns)` is appended (in no specified order across suits).
+///   3. `stepDebris(field.pieces, map, pose_ns - field.last_pose_ns)`; the pieces spawned in step
+///      2 are stepped too (by that elapsed time).
+///   4. Every piece with `pose_ns - born_ns >= k_debris_life_ns` is removed; then, while more
+///      than `k_debris_max_pieces` remain, the piece with the smallest `born_ns` is removed.
+///   5. `suits` are remembered (replacing the previous ones; of several entries with one
+///      `agent_id` the last is kept); `pose_ns` and `round_epoch` stored.
+///   A suit present in both frames spawns nothing however far it moved. An empty `suits` makes
+///   every remembered suit fall apart (unless step 1 applies).
+void updateDebrisField(DebrisField& field, std::span<DebrisSuit const> suits,
+                       std::span<Explosion const> explosions, GameMap const& map,
+                       std::int64_t pose_ns, std::uint64_t round_epoch);
+
+/// \brief Empties `field` (pieces and remembered suits) and marks it not primed, so the next
+///   `updateDebrisField` only remembers its suits. Called while debris is switched off or the
+///   capsule model is drawn.
+void clearDebrisField(DebrisField& field);
+
+}  // namespace unbound::render
