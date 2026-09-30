@@ -106,6 +106,22 @@ cc_test(
     ],
 )
 
+# PLAN-human-hands: buildHand and suitHand.
+cc_test(
+    name = "hand_test",
+    srcs = ["suit/hand_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        ":weapon",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "suit_geometry_test",
     srcs = ["suit/suit_geometry_test.cc"],
