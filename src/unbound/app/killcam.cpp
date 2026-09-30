@@ -16,37 +16,41 @@ bool contains(std::vector<int> const& keys, int scancode) {
 
 /// \brief The kill-cam verdict for a fresh key press (see classifyKillCamInput).
 KillCamInput classifyKeyDown(KillCamInputEvent const& event, KillCamBindings const& bindings,
-                             bool spawn_ready) {
+                             bool spawn_ready, bool body_held) {
     int const key = event.scancode;
     bool const window_mode_key = contains(bindings.window_mode, key) ||
                                  (event.alt && contains(bindings.window_mode_with_alt, key));
     if (window_mode_key || contains(bindings.screenshot, key)) return KillCamInput::k_ignore;
     if (contains(bindings.spawn_now, key)) {
-        return spawn_ready ? KillCamInput::k_spawn_now : KillCamInput::k_ignore;
+        if (spawn_ready) return KillCamInput::k_spawn_now;
+        return body_held ? KillCamInput::k_skip_and_release : KillCamInput::k_ignore;
     }
     if (contains(bindings.playback, key) || contains(bindings.camera, key)) {
         return KillCamInput::k_interact;
     }
-    return KillCamInput::k_skip;
+    if (contains(bindings.screens, key)) return KillCamInput::k_skip;
+    return body_held ? KillCamInput::k_skip_and_release : KillCamInput::k_skip;
 }
 
 /// \brief The kill-cam verdict for a mouse button press (see classifyKillCamInput).
 KillCamInput classifyMouseDown(KillCamMouseButton button, bool spawn_ready, bool over_hud_action,
-                               bool over_spawn_button) {
+                               bool over_spawn_button, bool body_held) {
+    KillCamInput const skip = body_held ? KillCamInput::k_skip_and_release : KillCamInput::k_skip;
     switch (button) {
         case KillCamMouseButton::k_right:
             return KillCamInput::k_interact;
         case KillCamMouseButton::k_left:
             if (over_spawn_button) {
-                return spawn_ready ? KillCamInput::k_spawn_now : KillCamInput::k_ignore;
+                if (spawn_ready) return KillCamInput::k_spawn_now;
+                return body_held ? KillCamInput::k_skip_and_release : KillCamInput::k_ignore;
             }
-            return over_hud_action ? KillCamInput::k_interact : KillCamInput::k_skip;
+            return over_hud_action ? KillCamInput::k_interact : skip;
         case KillCamMouseButton::k_none:
         case KillCamMouseButton::k_middle:
         case KillCamMouseButton::k_other:
-            return KillCamInput::k_skip;
+            return skip;
     }
-    return KillCamInput::k_skip;
+    return skip;
 }
 
 }  // namespace
@@ -58,13 +62,15 @@ bool startsKillCam(MatchEventData const& event, std::uint64_t local_agent) {
 }
 
 KillCamInput classifyKillCamInput(KillCamInputEvent const& event, KillCamBindings const& bindings,
-                                  bool spawn_ready, bool over_hud_action, bool over_spawn_button) {
+                                  bool spawn_ready, bool over_hud_action, bool over_spawn_button,
+                                  bool body_held) {
     switch (event.kind) {
         case KillCamInputKind::k_key_down:
             if (event.repeat) return KillCamInput::k_ignore;
-            return classifyKeyDown(event, bindings, spawn_ready);
+            return classifyKeyDown(event, bindings, spawn_ready, body_held);
         case KillCamInputKind::k_mouse_down:
-            return classifyMouseDown(event.button, spawn_ready, over_hud_action, over_spawn_button);
+            return classifyMouseDown(event.button, spawn_ready, over_hud_action, over_spawn_button,
+                                     body_held);
         case KillCamInputKind::k_wheel:
             return KillCamInput::k_interact;
         case KillCamInputKind::k_key_up:
@@ -99,6 +105,41 @@ ScreenRect spawnButtonRect(int screen_width, int screen_height) {
 
 bool rectContains(ScreenRect const& rect, float x, float y) {
     return x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
+}
+
+bool requestsSpawnRelease(KillCamInputEvent const& event, KillCamBindings const& bindings,
+                          bool over_hud_action) {
+    switch (event.kind) {
+        case KillCamInputKind::k_key_down: {
+            if (event.repeat) return false;
+            int const key = event.scancode;
+            if (contains(bindings.spawn_now, key)) return true;
+            bool const window_mode_key =
+                contains(bindings.window_mode, key) ||
+                (event.alt && contains(bindings.window_mode_with_alt, key));
+            return !window_mode_key && !contains(bindings.screenshot, key) &&
+                   !contains(bindings.playback, key) && !contains(bindings.camera, key) &&
+                   !contains(bindings.screens, key);
+        }
+        case KillCamInputKind::k_mouse_down:
+            switch (event.button) {
+                case KillCamMouseButton::k_left:
+                    return !over_hud_action;
+                case KillCamMouseButton::k_middle:
+                case KillCamMouseButton::k_other:
+                    return true;
+                case KillCamMouseButton::k_none:
+                case KillCamMouseButton::k_right:
+                    return false;
+            }
+            return false;
+        case KillCamInputKind::k_key_up:
+        case KillCamInputKind::k_mouse_up:
+        case KillCamInputKind::k_motion:
+        case KillCamInputKind::k_wheel:
+            return false;
+    }
+    return false;
 }
 
 }  // namespace unbound::app

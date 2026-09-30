@@ -31,10 +31,12 @@ inline constexpr std::int64_t k_killcam_start_grace_ns = 300'000'000;
 
 /// \brief What one key or mouse event does while a kill-cam runs.
 enum class KillCamInput : std::uint8_t {
-    k_interact,   ///< keeps the kill-cam up (and still does what it does as a spectator key)
-    k_skip,       ///< ends the kill-cam and opens the spawn screen
-    k_spawn_now,  ///< releases the held spawn (SPAWN NOW)
-    k_ignore,     ///< changes nothing about the kill-cam
+    k_interact,          ///< keeps the kill-cam up (and still does what it does as a spectator key)
+    k_skip,              ///< ends the kill-cam and opens the spawn screen
+    k_skip_and_release,  ///< ends the kill-cam into play and requests the held body's release
+                         ///< (released at once when ready, else latched until it is)
+    k_spawn_now,         ///< releases the held spawn (SPAWN NOW)
+    k_ignore,            ///< changes nothing about the kill-cam
 };
 
 /// \brief The kind of a shell input event, as `classifyKillCamInput` sees it.
@@ -76,28 +78,54 @@ struct KillCamBindings {
     std::vector<int> window_mode;
     /// Keys that change the window mode when Alt is held (Return).
     std::vector<int> window_mode_with_alt;
+    /// Keys that open a screen or a field of their own (Escape, `bind_open_menu`,
+    /// `bind_respawn`, `bind_map`, `bind_loadout_screen`, `bind_chat`, `bind_chat_team`): they
+    /// never request the release of a held body (developer playtest 2026-09-30 rule, see
+    /// `requestsSpawnRelease`).
+    std::vector<int> screens;
 };
 
-/// \brief Classifies one input event during a kill-cam.
+/// \brief Classifies one input event during a kill-cam. `body_held` says whether the local
+///   player's re-spawned body is held for release (the SPAWN NOW button or its countdown shows).
 /// \detail In order:
 ///   - key up, mouse up and mouse motion -> k_ignore; a key repeat -> k_ignore (a key held from
 ///     before the death never skips);
 ///   - a key down that changes the window mode (in `window_mode`, or in `window_mode_with_alt`
 ///     with `alt`) or is in `screenshot` -> k_ignore;
-///   - a key down in `spawn_now` -> k_spawn_now when `spawn_ready`, else k_ignore;
+///   - a key down in `spawn_now` -> k_spawn_now when `spawn_ready`; otherwise
+///     k_skip_and_release when `body_held`, else k_ignore;
 ///   - a key down in `playback` or `camera` -> k_interact;
-///   - any other key down (Escape included) -> k_skip;
+///   - a key down in `screens` (Escape included) -> k_skip;
+///   - any other key down -> k_skip_and_release when `body_held`, else k_skip;
 ///   - the wheel -> k_interact (it zooms the follow camera);
 ///   - a right button press -> k_interact (the look button);
 ///   - a left press over the SPAWN NOW button (`over_spawn_button`) -> k_spawn_now when
-///     `spawn_ready`, else k_ignore; otherwise a left press over an action of the spectator HUD
-///     (`over_hud_action`, `render::spectatorHudHit` resolved one) -> k_interact; any other left
-///     press -> k_skip;
-///   - a middle or other button press -> k_skip.
-///   Pure.
+///     `spawn_ready`; otherwise k_skip_and_release when `body_held`, else k_ignore; otherwise a
+///     left press over an action of the spectator HUD (`over_hud_action`,
+///     `render::spectatorHudHit` resolved one) -> k_interact; any other left press ->
+///     k_skip_and_release when `body_held`, else k_skip;
+///   - a middle or other button press -> k_skip_and_release when `body_held`, else k_skip.
+///   So with a held body every input other than the kill-cam's own controls, the screen keys and
+///   the ignored ones requests the release (developer playtest 2026-09-30, replacing
+///   PLAN-kill-cam's "SPAWN NOW only once ready"). Pure.
 [[nodiscard]] KillCamInput classifyKillCamInput(KillCamInputEvent const& event,
                                                 KillCamBindings const& bindings, bool spawn_ready,
-                                                bool over_hud_action, bool over_spawn_button);
+                                                bool over_hud_action, bool over_spawn_button,
+                                                bool body_held);
+
+/// \brief Whether one input event in play (the 3D or side view, no kill-cam, no spawn screen, no
+///   menu) requests the release of the local player's held body (developer playtest 2026-09-30:
+///   "spawn hold shall release on any key ... just hold on no key input (other than killcam
+///   control)").
+/// \detail True for: a key down that is not a repeat and is in none of `window_mode` (nor
+///   `window_mode_with_alt` with `alt`), `screenshot`, `playback`, `camera` and `screens` (a key
+///   in `spawn_now` is always true when not a repeat); a left button press not over a spectator
+///   HUD action (`over_hud_action`); a middle or other button press. False for key up, mouse up,
+///   motion, the wheel, a right button press (the look button) and a `k_none` button, and for
+///   every excluded key. The caller releases at once when the body is ready and otherwise
+///   latches the request until it is. Pure.
+[[nodiscard]] bool requestsSpawnRelease(KillCamInputEvent const& event,
+                                        KillCamBindings const& bindings, bool over_hud_action);
 
 /// \brief "KILLCAM · <killer_name>" (the name as the roster shows it; a middle dot, U+00B7, in
 ///   UTF-8). Pure.

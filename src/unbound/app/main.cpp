@@ -1611,6 +1611,11 @@ int main(int argc, char** argv) {
     // Set by a loadout pick while the body waits for SPAWN NOW: the frame re-spawns it held with
     // the new loadout (PLAN-kill-cam: a new loadout on the spawn screen restarts the hold).
     bool loadout_repick_pending = false;
+    // Developer playtest 2026-09-30: a key or click in play (or one that skipped the kill-cam)
+    // asked for the held body's release before it was ready; it is released the moment it is.
+    // Cleared once the body is no longer held or the shell leaves play (the spawn screen keeps
+    // PLAN-kill-cam's own rule).
+    bool spawn_release_latched = false;
     // Returns false (and changes nothing) when the team's suit rules refuse the loadout.
     auto const choose_loadout = [&](std::optional<int> index,
                                     unbound::Loadout const& loadout) -> bool {
@@ -1801,6 +1806,19 @@ int main(int argc, char** argv) {
     auto const release_spawn = [&](std::optional<std::int64_t> killcam_death_ns) {
         spawn_release_buffer.publish(unbound::SpawnReleaseRequest{next_spawn_release_request_id++});
         if (killcam_death_ns.has_value()) dismissed_killcam_death_ns = killcam_death_ns;
+        killcam_grace_until_ns.reset();
+        have_live_pick = false;
+        map_pan_active = false;
+        map_edit_mode = false;
+        app_mode = unbound::AppMode::k_playing;
+    };
+    // Developer playtest 2026-09-30: leaves the kill-cam `death_ns` for play on the held body
+    // (not the spawn screen) -- a key that skipped it also asked for the release, which waits for
+    // the body to be ready (spawn_release_latched).
+    auto const leave_killcam_for_held_play = [&](std::int64_t death_ns) {
+        killcam_request_buffer.publish(unbound::KillCamRequest{
+            next_killcam_request_id++, unbound::KillCamRequestKind::k_skip});
+        dismissed_killcam_death_ns = death_ns;
         killcam_grace_until_ns.reset();
         have_live_pick = false;
         map_pan_active = false;
@@ -2193,12 +2211,56 @@ int main(int argc, char** argv) {
             }
             add_keys(&killcam_bindings.spawn_now, spawn_now_keys);
             add_keys(&killcam_bindings.screenshot, screenshot_keys);
+            killcam_bindings.screens.push_back(static_cast<int>(SDL_SCANCODE_ESCAPE));
+            for (auto const* keys : {&open_menu_keys, &respawn_keys, &map_keys,
+                                     &loadout_screen_keys, &chat_keys, &chat_team_keys}) {
+                add_keys(&killcam_bindings.screens, *keys);
+            }
             killcam_bindings.window_mode.push_back(static_cast<int>(SDL_SCANCODE_F11));
             killcam_bindings.window_mode_with_alt.push_back(static_cast<int>(SDL_SCANCODE_RETURN));
         }
         unbound::app::ScreenRect const spawn_button_rect =
             unbound::app::spawnButtonRect(static_cast<int>(ImGui::GetIO().DisplaySize.x),
                                           static_cast<int>(ImGui::GetIO().DisplaySize.y));
+        // One SDL key or mouse event as the kill-cam rules see it (nullopt for any other event).
+        auto const killcam_input_event =
+            [](SDL_Event const& e) -> std::optional<unbound::app::KillCamInputEvent> {
+            switch (e.type) {
+                case SDL_EVENT_KEY_DOWN:
+                case SDL_EVENT_KEY_UP:
+                    return unbound::app::KillCamInputEvent{
+                        e.type == SDL_EVENT_KEY_DOWN ? unbound::app::KillCamInputKind::k_key_down
+                                                     : unbound::app::KillCamInputKind::k_key_up,
+                        static_cast<int>(e.key.scancode), e.key.repeat,
+                        (e.key.mod & SDL_KMOD_ALT) != 0, unbound::app::KillCamMouseButton::k_none};
+                case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                case SDL_EVENT_MOUSE_BUTTON_UP: {
+                    unbound::app::KillCamMouseButton const button =
+                        e.button.button == SDL_BUTTON_LEFT
+                            ? unbound::app::KillCamMouseButton::k_left
+                        : e.button.button == SDL_BUTTON_RIGHT
+                            ? unbound::app::KillCamMouseButton::k_right
+                        : e.button.button == SDL_BUTTON_MIDDLE
+                            ? unbound::app::KillCamMouseButton::k_middle
+                            : unbound::app::KillCamMouseButton::k_other;
+                    return unbound::app::KillCamInputEvent{
+                        e.type == SDL_EVENT_MOUSE_BUTTON_DOWN
+                            ? unbound::app::KillCamInputKind::k_mouse_down
+                            : unbound::app::KillCamInputKind::k_mouse_up,
+                        0, false, false, button};
+                }
+                case SDL_EVENT_MOUSE_MOTION:
+                    return unbound::app::KillCamInputEvent{
+                        unbound::app::KillCamInputKind::k_motion, 0, false, false,
+                        unbound::app::KillCamMouseButton::k_none};
+                case SDL_EVENT_MOUSE_WHEEL:
+                    return unbound::app::KillCamInputEvent{
+                        unbound::app::KillCamInputKind::k_wheel, 0, false, false,
+                        unbound::app::KillCamMouseButton::k_none};
+                default:
+                    return std::nullopt;
+            }
+        };
 
         SDL_Event event;
         bool chat_opened_this_frame = false;
@@ -2268,75 +2330,43 @@ int main(int argc, char** argv) {
             // interaction tells the thread and then acts as it would for a spectator; anything
             // else passes through untouched.
             if (killcam_on && !config_menu.open && !loadout_screen.open) {
-                std::optional<unbound::app::KillCamInputEvent> input_event;
+                std::optional<unbound::app::KillCamInputEvent> const input_event =
+                    killcam_input_event(event);
                 bool over_hud_action = false;
                 bool over_spawn_button = false;
-                switch (event.type) {
-                    case SDL_EVENT_KEY_DOWN:
-                    case SDL_EVENT_KEY_UP:
-                        input_event = unbound::app::KillCamInputEvent{
-                            event.type == SDL_EVENT_KEY_DOWN
-                                ? unbound::app::KillCamInputKind::k_key_down
-                                : unbound::app::KillCamInputKind::k_key_up,
-                            static_cast<int>(event.key.scancode), event.key.repeat,
-                            (event.key.mod & SDL_KMOD_ALT) != 0,
-                            unbound::app::KillCamMouseButton::k_none};
-                        break;
-                    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                    case SDL_EVENT_MOUSE_BUTTON_UP: {
-                        unbound::app::KillCamMouseButton const button =
-                            event.button.button == SDL_BUTTON_LEFT
-                                ? unbound::app::KillCamMouseButton::k_left
-                            : event.button.button == SDL_BUTTON_RIGHT
-                                ? unbound::app::KillCamMouseButton::k_right
-                            : event.button.button == SDL_BUTTON_MIDDLE
-                                ? unbound::app::KillCamMouseButton::k_middle
-                                : unbound::app::KillCamMouseButton::k_other;
-                        input_event = unbound::app::KillCamInputEvent{
-                            event.type == SDL_EVENT_MOUSE_BUTTON_DOWN
-                                ? unbound::app::KillCamInputKind::k_mouse_down
-                                : unbound::app::KillCamInputKind::k_mouse_up,
-                            0, false, false, button};
-                        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
-                            button == unbound::app::KillCamMouseButton::k_left) {
-                            over_spawn_button =
-                                spawn_button_shown &&
-                                unbound::app::rectContains(spawn_button_rect, event.button.x,
-                                                           event.button.y);
-                            unbound::HudState hit_state;
-                            hit_state.spectator_rows = &spectator_rows;
-                            hit_state.playback =
-                                view->replay_playback.active ? &view->replay_playback : nullptr;
-                            ImVec2 const display_size = ImGui::GetIO().DisplaySize;
-                            over_hud_action = unbound::render::spectatorHudHit(
-                                                  spectator_hud_layout, hit_state,
-                                                  std::max(1, static_cast<int>(display_size.x)),
-                                                  std::max(1, static_cast<int>(display_size.y)),
-                                                  event.button.x, event.button.y)
-                                                  .has_value();
-                        }
-                        break;
-                    }
-                    case SDL_EVENT_MOUSE_MOTION:
-                        input_event = unbound::app::KillCamInputEvent{
-                            unbound::app::KillCamInputKind::k_motion, 0, false, false,
-                            unbound::app::KillCamMouseButton::k_none};
-                        break;
-                    case SDL_EVENT_MOUSE_WHEEL:
-                        input_event = unbound::app::KillCamInputEvent{
-                            unbound::app::KillCamInputKind::k_wheel, 0, false, false,
-                            unbound::app::KillCamMouseButton::k_none};
-                        break;
-                    default:
-                        break;
+                if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                    event.button.button == SDL_BUTTON_LEFT) {
+                    over_spawn_button = spawn_button_shown &&
+                                        unbound::app::rectContains(spawn_button_rect,
+                                                                   event.button.x, event.button.y);
+                    unbound::HudState hit_state;
+                    hit_state.spectator_rows = &spectator_rows;
+                    hit_state.playback =
+                        view->replay_playback.active ? &view->replay_playback : nullptr;
+                    ImVec2 const display_size = ImGui::GetIO().DisplaySize;
+                    over_hud_action = unbound::render::spectatorHudHit(
+                                          spectator_hud_layout, hit_state,
+                                          std::max(1, static_cast<int>(display_size.x)),
+                                          std::max(1, static_cast<int>(display_size.y)),
+                                          event.button.x, event.button.y)
+                                          .has_value();
                 }
                 if (input_event.has_value()) {
                     std::int64_t const killcam_death_ns = view->killcam.death_time_ns;
                     switch (unbound::app::classifyKillCamInput(
                         *input_event, killcam_bindings, view->local.spawn_release_ready,
-                        over_hud_action, over_spawn_button)) {
+                        over_hud_action, over_spawn_button, spawn_button_shown)) {
                         case unbound::app::KillCamInput::k_skip:
                             skip_killcam(killcam_death_ns);
+                            killcam_on = false;
+                            continue;
+                        case unbound::app::KillCamInput::k_skip_and_release:
+                            if (view->local.spawn_release_ready) {
+                                release_spawn(killcam_death_ns);
+                            } else {
+                                leave_killcam_for_held_play(killcam_death_ns);
+                                spawn_release_latched = true;
+                            }
                             killcam_on = false;
                             continue;
                         case unbound::app::KillCamInput::k_spawn_now:
@@ -2354,13 +2384,19 @@ int main(int argc, char** argv) {
             // SPAWN NOW outside a kill-cam (PLAN-kill-cam): on the spawn screen and in play while
             // the body waits for it. bind_spawn_now releases once ready and is swallowed before
             // (so Enter never re-confirms the remembered spot under a held body); a click on the
-            // ready button releases.
+            // ready button releases. Developer playtest 2026-09-30: in play (not on the spawn
+            // screen) every other key or click that is not a kill-cam control or a screen key
+            // (app::requestsSpawnRelease) also asks for the release, and one before the body is
+            // ready (bind_spawn_now included) is latched; those keys still act as they would.
             if (!killcam_on && spawn_button_shown && !unbound::app::keyPickerOpen(key_picker) &&
                 !config_menu.open && !loadout_screen.open) {
+                bool const in_play = app_mode == unbound::AppMode::k_playing;
                 if (event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) == 0 &&
                     matchesBinding(event.key.scancode, spawn_now_keys)) {
                     if (!event.key.repeat && view->local.spawn_release_ready) {
                         release_spawn(std::nullopt);
+                    } else if (!event.key.repeat && in_play) {
+                        spawn_release_latched = true;
                     }
                     continue;
                 }
@@ -2370,6 +2406,17 @@ int main(int argc, char** argv) {
                     unbound::app::rectContains(spawn_button_rect, event.button.x, event.button.y)) {
                     release_spawn(std::nullopt);
                     continue;
+                }
+                std::optional<unbound::app::KillCamInputEvent> const play_input =
+                    killcam_input_event(event);
+                if (in_play && play_input.has_value() &&
+                    unbound::app::requestsSpawnRelease(*play_input, killcam_bindings,
+                                                       /*over_hud_action=*/false)) {
+                    if (view->local.spawn_release_ready) {
+                        release_spawn(std::nullopt);
+                    } else {
+                        spawn_release_latched = true;
+                    }
                 }
             }
             // Escape closes the open loadout screen exactly as N does (working copy kept) and never
@@ -3486,6 +3533,16 @@ int main(int argc, char** argv) {
                 } else {
                     open_spawn_screen();
                 }
+            }
+        }
+        // A release latched in play fires the moment the held body is ready; it lapses once the
+        // body is no longer held or the shell left play (developer playtest 2026-09-30).
+        if (spawn_release_latched) {
+            if (!held_for_release() || app_mode != unbound::AppMode::k_playing || killcam_on) {
+                spawn_release_latched = false;
+            } else if (view->local.spawn_release_ready) {
+                spawn_release_latched = false;
+                release_spawn(std::nullopt);
             }
         }
         // A loadout picked on the spawn screen while the body waits for SPAWN NOW re-spawns it

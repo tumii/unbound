@@ -106,7 +106,7 @@ KillCamInputEvent mouse(KillCamInputKind kind, KillCamMouseButton button) {
 
 KillCamInput classify(KillCamInputEvent const& e, bool ready = false, bool over_hud = false,
                       bool over_button = false) {
-    return classifyKillCamInput(e, bindings(), ready, over_hud, over_button);
+    return classifyKillCamInput(e, bindings(), ready, over_hud, over_button, /*body_held=*/false);
 }
 
 TEST(ClassifyKillCamInputTest, EachPlaybackKeyInteracts) {
