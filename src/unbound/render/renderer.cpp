@@ -868,6 +868,9 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                               {z0, z0, z1, z1}, fill_color, outline_color, outline_thickness_px);
                 break;
             }
+            case StructureKind::k_frustum:
+            case StructureKind::k_sphere:
+                break;
         }
     }
 }

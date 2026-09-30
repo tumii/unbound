@@ -56,6 +56,9 @@ StructureFootprint structureFootprint(StructurePrimitive const& s) {
             result.top_z_mm = s.center_z_mm + r_out * arcTopZOffset(s.sweep_start_rad, s.sweep_rad);
             break;
         }
+        case StructureKind::k_frustum:
+        case StructureKind::k_sphere:
+            break;
     }
     return result;
 }

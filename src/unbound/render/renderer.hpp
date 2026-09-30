@@ -118,6 +118,7 @@ void drawPlayBounds2D(SDL_Renderer* renderer, Camera const& camera, GameMap cons
 ///   silhouettes sit over the terrain curtain. `drawDeployableSlices` (below) reuses this for a
 ///   single deployable's own solid, so its box cross-section is drawn identically to a map
 ///   structure's.
+/// \todo PLAN-drop-map step B4: k_frustum and k_sphere draw nothing until implemented.
 void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
                          std::span<StructurePrimitive const> structures, Slice const& slice,
                          SDL_FColor fill_color, SDL_FColor outline_color,

@@ -29,6 +29,8 @@ struct StructureFootprint {
 ///   sweep_rad, pi if pi lies within [sweep_start_rad, sweep_start_rad + sweep_rad]} -- a full ring
 ///   (sweep_rad >= 2 pi) therefore reaches `center_z + R_out`. A zero-extent primitive yields four
 ///   coincident corners (not an error). Corners are counter-clockwise when viewed north-up.
+/// \todo PLAN-drop-map step B2: k_frustum and k_sphere yield a default footprint until
+///   implemented.
 [[nodiscard]] StructureFootprint structureFootprint(StructurePrimitive const& s);
 
 }  // namespace unbound

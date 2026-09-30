@@ -44,6 +44,7 @@ namespace {
 //     double  thickness_mm
 //     uint8   arc_edge
 //     double  sweep_start_rad
+//     double  top_radius_mm
 //     12x float style: fill r/g/b/a, grid r/g/b/a, outline r/g/b/a
 //   uint32    region_count
 //   per region:
@@ -222,6 +223,7 @@ void saveMap(GameMap const& map, std::string const& path) {
         writeRaw(out, s.thickness_mm);
         writeRaw(out, static_cast<std::uint8_t>(s.arc_edge));
         writeRaw(out, s.sweep_start_rad);
+        writeRaw(out, s.top_radius_mm);
         writeRaw(out, s.style.fill_color.r);
         writeRaw(out, s.style.fill_color.g);
         writeRaw(out, s.style.fill_color.b);
@@ -435,6 +437,7 @@ GameMap loadMap(std::string const& path) {
         readRaw(in, edge);
         s.arc_edge = static_cast<ArcEdge>(edge);
         readRaw(in, s.sweep_start_rad);
+        readRaw(in, s.top_radius_mm);
         readRaw(in, s.style.fill_color.r);
         readRaw(in, s.style.fill_color.g);
         readRaw(in, s.style.fill_color.b);
@@ -665,6 +668,9 @@ std::optional<double> structureTopMm(StructurePrimitive const& s, double x_mm, d
             if (std::abs(ly) > 0.5 * s.length_mm || std::abs(lx) > r_out) return std::nullopt;
             return s.center_z_mm + std::sqrt(r_out * r_out - lx * lx);
         }
+        case StructureKind::k_frustum:
+        case StructureKind::k_sphere:
+            return std::nullopt;
     }
     return std::nullopt;
 }

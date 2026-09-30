@@ -660,6 +660,9 @@ bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> co
         case StructureKind::k_arc:
             return capsuleArcOverlap(capsule_bottom, capsule_top, radius, structure, normal,
                                      penetration, contact_point);
+        case StructureKind::k_frustum:
+        case StructureKind::k_sphere:
+            return false;
     }
     return false;
 }

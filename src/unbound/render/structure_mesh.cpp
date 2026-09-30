@@ -554,6 +554,9 @@ StructureMesh buildStructureMesh(GameMap const& map, int arc_segments) {
             case StructureKind::k_arc:
                 addArc(mesh, x, s, arc_segments, s_idx, &planar_faces, &planar_face_slots);
                 break;
+            case StructureKind::k_frustum:
+            case StructureKind::k_sphere:
+                break;
         }
         auto const index_count = static_cast<std::uint32_t>(mesh.indices.size()) - first_index;
         mesh.batches.push_back(StructureBatch{first_index, index_count, s.style});

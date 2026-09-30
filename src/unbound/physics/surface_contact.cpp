@@ -35,6 +35,14 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
             reach = std::sqrt(r_out * r_out + 0.25 * s.length_mm * s.length_mm);
             break;
         }
+        case StructureKind::k_frustum: {
+            double const r_max = std::max(s.radius_mm, s.top_radius_mm);
+            reach = std::sqrt(r_max * r_max + s.half_z_mm * s.half_z_mm);
+            break;
+        }
+        case StructureKind::k_sphere:
+            reach = s.radius_mm;
+            break;
     }
     return {center, reach * mm};
 }

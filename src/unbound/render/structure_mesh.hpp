@@ -129,6 +129,8 @@ struct StructurePlanarFace {
 ///   holds (against the collected StructurePlanarFace set of every OTHER structure) is downgraded
 ///   to `k_no_edge_mm` on that edge's slot, on every vertex of that face -- so two touching
 ///   structures read as one silhouette instead of two.
+/// \todo PLAN-drop-map step B4: k_frustum and k_sphere emit no geometry (an empty batch) until
+///   implemented.
 [[nodiscard]] StructureMesh buildStructureMesh(GameMap const& map,
                                                int arc_segments = k_arc_segments);
 
