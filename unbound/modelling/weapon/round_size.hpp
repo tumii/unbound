@@ -43,6 +43,13 @@ inline constexpr double k_disc_half_thickness_fraction = 0.12;
     }
 }
 
+/// \brief Whether a round of `kind` is drawn as a flat disc: true for `k_disc` only (the disc and
+///   shuriken launchers both fire `k_disc`); every other kind, including `k_none` and `k_count`,
+///   gives false.
+[[nodiscard]] constexpr bool isDiscLikeProjectile(weapon::ProjectileType kind) {
+    return kind == weapon::ProjectileType::k_disc;
+}
+
 /// \brief The drawn radius of the round `type` fires, integer mm: `k_bullet_draw_radius` for a
 ///   `k_bullet_light` weapon; `discDrawRadius(type)` for a `k_disc` weapon; otherwise the physics
 ///   radius of `weapon::describe(type).projectile`, rounded up to whole mm; 0 for a weapon without

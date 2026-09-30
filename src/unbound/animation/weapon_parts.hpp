@@ -6,14 +6,13 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
-#include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // Data leaf for how a weapon, the arm and a disc are drawn, never read by the simulation: the arm's
-// joint sizes, the melee blade's pivot height and which rounds draw as discs. Constexpr only, no
+// joint sizes and the melee blade's pivot height. Constexpr only, no
 // algorithm. Every weapon's envelope, parts, part-count bound, crossbow limb count, the grapple
 // launcher's box and the drawn round sizes live in //unbound/modelling:weapon; carrier rests in
 // //unbound/modelling:suit.
@@ -22,13 +21,6 @@ namespace unbound {
 /// \brief `meleeBladePose`'s pivot height below the eye -- shoulder height, readable in first
 ///   person (the blade tip sits 17 degrees below the eye line at full reach).
 inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
-
-/// \brief Whether `kind` is drawn as a flat disc (`render::discPose`): `k_disc` or the shuriken (a
-/// kinetic disc)
-///   (PLAN-shuriken-launcher) -- everything else draws as a sphere/capsule instead.
-[[nodiscard]] constexpr bool isDiscLikeProjectile(weapon::ProjectileType kind) {
-    return kind == weapon::ProjectileType::k_disc || kind == weapon::ProjectileType::k_disc;
-}
 
 /// \brief Hand sphere radius as a multiple of the segment radius -- developer's 2026-09-15
 ///   decision: "not much thicker than the segments" (down from 1.4, alongside the joint spheres'
