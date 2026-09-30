@@ -100,6 +100,24 @@ cc_test(
     ],
 )
 
+# PLAN-death-debris: scene_viewer's shot-only frame sequence for death_debris_a_blast_kill.sh fed
+# into a DebrisField, without a GPU.
+cc_test(
+    name = "death_debris_scene_test",
+    srcs = ["death_debris_scene_test.cc"],
+    deps = [
+        ":scene_runner",
+        ":scene_script",
+        "//src/unbound/animation:body",
+        "//src/unbound/config",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:debris",
+        "//src/unbound/testing:map_fixtures",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The agent-facing dev tool: boots the 3D renderer on a scripted scene (one
 # suit, a chosen camera), steps stepWorld through the scripted commands, and
 # writes a screenshot at every scripted time. testonly because its flat-map

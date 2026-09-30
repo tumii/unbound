@@ -538,3 +538,15 @@ render:overcharge_visual -> render:visuals
 render:overcharge_visual -> common
 render:hud_overlay_tuning -> common
 render:entity_visual_tuning -> common
+
+# Death debris (PLAN-death-debris): a vanished suit's parts as loose pieces against the static map.
+# :debris reads physics:types only, never physics:sim (check_structural_deps.sh assertion 5).
+render:debris -> common
+render:debris -> physics
+render:debris -> world
+render:debris -> animation
+render:debris -> render:entity_visual_tuning
+render:debris -> render:api
+render:entity_effects -> render:debris
+render:backend_2d -> render:debris
+render:backend_3d -> render:debris

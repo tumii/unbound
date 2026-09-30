@@ -14,6 +14,7 @@
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
@@ -425,6 +426,16 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                         unbound::TickPoint now, SDL_FColor body_color, SDL_FColor effect_color,
                         unbound::BodyMotion const& motion);
+
+/// \brief Draws every piece of `pieces` (render/debris.hpp, PLAN-death-debris) at pose time
+///   `pose_ns`: its `part` in its `color`, as `addSuitBody` draws a part (sphere, capsule,
+///   cylinder, box; a tapered box with its wedges) while `debrisAlpha(pose_ns - born_ns)` is 1;
+///   below 1 and above 0 through the translucent calls with that alpha (a sphere as
+///   `addTranslucentSphere`, a capsule as two translucent end spheres and a translucent cylinder,
+///   a cylinder as `addTranslucentOrientedCylinder`, a box, tapered or not, as
+///   `addTranslucentOrientedBox` of its full half extents); a piece at alpha 0 draws nothing.
+void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
+               std::span<DebrisPiece const> pieces, std::int64_t pose_ns);
 
 }  // namespace unbound::render
 

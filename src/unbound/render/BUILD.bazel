@@ -997,6 +997,53 @@ cc_test(
     ],
 )
 
+# Death debris (PLAN-death-debris): a vanished suit's body parts as loose pieces against the
+# static map, and the per-renderer memory that notices the vanished suit. No SDL runtime; the
+# SDL_FColor it names comes with bodyPartTone (:entity_visual_tuning).
+cc_library(
+    name = "debris",
+    srcs = ["debris.cpp"],
+    hdrs = ["debris.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//third_party/sdl3",
+        ":api",
+        ":entity_visual_tuning",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:hand",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//src/unbound/world:jet_clearance",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+    ],
+)
+
+cc_test(
+    name = "debris_test",
+    srcs = ["debris_test.cc"],
+    deps = [
+        "//third_party/sdl3",
+        ":api",
+        ":debris",
+        ":entity_visual_tuning",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:hand",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure primitive mesh generators: capsule and UV sphere, in the same
 # TerrainVertex layout as the terrain mesh. Standard-library only -- no SDL,
 # no mp-units, no I/O -- exercised entirely by gtest.
@@ -1100,6 +1147,7 @@ cc_library(
         "//unbound/game:arm_item",
         ":api",
         ":bounds_grid_tuning",
+        ":debris",
         ":entity_visual_tuning",
         ":hover_mine_pose",
         ":hud",
@@ -1229,6 +1277,7 @@ cc_library(
     deps = [
         "//unbound/game:deployable",
         ":ski_dish",
+        ":debris",
         ":api",
         ":bounds_grid_renderer",
         ":camera3d",
@@ -1620,6 +1669,7 @@ cc_library(
     hdrs = ["entity_effects.hpp"],
     deps = [
         ":api",
+        ":debris",
         ":hover_mine_pose",
         "//unbound/common:extension",
         "//unbound/common:weapon",

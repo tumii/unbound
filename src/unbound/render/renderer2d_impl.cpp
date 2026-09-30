@@ -234,6 +234,7 @@ class Renderer2d final : public Renderer {
                            s.ego_name.c_str(), player_effect_color, s.suit_model);
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
+            updateDebris(s, ego_aim, player_color, player_effect_color);
             for (auto const& [id, entries] : m_projectile_trails) {
                 drawProjectileTrail(m_renderer, m_camera, s.slice, entries, s.snapshot_ns);
             }
@@ -288,6 +289,44 @@ class Renderer2d final : public Renderer {
             static_cast<void>(resolveBodyMotion(m_body_motion_hold, agent.state,
                                                 weaponAimOf(agent.state), s.pose_ns));
         }
+    }
+
+    /// \brief Advances `m_debris` to this frame and draws its pieces into the slice
+    ///   (PLAN-death-debris).
+    /// \detail When `s.death_debris` and `s.suit_model == k_body`: the suits of this frame (the
+    ///   ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every `s.agents` entry with
+    ///   `weaponAimOf`, its team-tinted colour and its effect colour; each with `heldBodyMotion`)
+    ///   go to `updateDebrisField` with `s.explosions`, `s.pose_ns` and `s.round_epoch`, then
+    ///   `drawDebris` draws the pieces. Otherwise the field is cleared, so switching back on
+    ///   spawns nothing for the suits standing then.
+    void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
+                      SDL_FColor ego_effect_color) {
+        if (!s.death_debris || s.suit_model != render::SuitModel::k_body) {
+            render::clearDebrisField(m_debris);
+            return;
+        }
+        auto const to_render = [](SDL_FColor c) { return RenderColor{c.r, c.g, c.b, c.a}; };
+        std::vector<render::DebrisSuit> suits;
+        suits.reserve(s.agents.size() + 1);
+        if (s.ego_has_body) {
+            suits.push_back(
+                render::DebrisSuit{.state = s.ego,
+                                   .aim = ego_aim,
+                                   .motion = heldBodyMotion(m_body_motion_hold, s.ego.agent_id),
+                                   .body_color = to_render(ego_color),
+                                   .effect_color = to_render(ego_effect_color)});
+        }
+        for (RenderAgent const& agent : s.agents) {
+            suits.push_back(render::DebrisSuit{
+                .state = agent.state,
+                .aim = weaponAimOf(agent.state),
+                .motion = heldBodyMotion(m_body_motion_hold, agent.state.agent_id),
+                .body_color =
+                    to_render(teamTinted(toFColor(agent.body_color), agent.state.team_id)),
+                .effect_color = agent.effect_color});
+        }
+        render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns, s.round_epoch);
+        drawDebris(m_renderer, m_camera, s.slice, m_debris.pieces, s.pose_ns);
     }
 
     [[nodiscard]] Vec3d clampToMap(Vec3d p) const {
@@ -411,6 +450,7 @@ class Renderer2d final : public Renderer {
     GameMap const* m_map = nullptr;
     render::SkiDishHold m_ski_dish_hold;
     BodyMotionHold m_body_motion_hold;
+    render::DebrisField m_debris;
     int m_width = 0;
     int m_height = 0;
     Camera m_camera;
