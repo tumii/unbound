@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D13, O2
+Next: D19, O2
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -18,6 +18,12 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D10. kill-cam fix round 2 (orchestrator): reviewer_high's round-1 should-fix N1 ("Spawning..." stuck after a refused automatic held re-spawn, i.e. after every elimination in round-based modes) is fixed rather than filed, using the last normal round; the body-removed-without-death follow-up (held re-spawn also after a forced team move or a slice-wars round end) is accepted as the plan's own trigger.
 - D11. numpad-loadouts: the plan's Keypad 1-9 loadout keys collide with R3's spectator keys (Keypad 0-6, .) and R2/R6's playback keys; unless the plan settles it, the loadout keys act only when not spectating and not in a replay or kill-cam, where the spectator/playback keys win.
 - D12. numpad-loadouts: Keypad 7/8/9 (which collide with no spectator key) also stay inert while watching, so the rule is one sentence for the whole keypad; watchers still pick with the top-row digits and the funnel panel. The "Loadout X selected" notice shows only when the pick takes effect (team known, suit allowed).
+- D13. playtest fixups (attended, developer asked for direct fixes without a plan): in play every key except view/playback/screen/screenshot/window keys releases a held body, including the free-fly and spectator keypad keys (camera controls only while spectating or in a kill-cam).
+- D14. drop-map: `boundsLineCrossings` returns a miss for an axis-parallel rectangle line outside the other axis's range (the brief wins over the detail).
+- D15. drop-map: a caller-supplied clamped slice that misses the play area keeps the slice constraint (not contained); documented.
+- D16. drop-map fix round 2: circle clamps settle to a whole-mm point strictly inside (`clampToBoundsWholeMm`), so a slice through the ego always crosses the play area.
+- D17. drop-map: contract-only rounds made `selectSpawn`'s circle rule and the unbounded structure push-out overshoot say what the code does.
+- D18. drop-map: merged after round 2's tester pass without a third reviewer_high pass (small, fully tested change).
 
 ## Open points for the developer (O)
 
@@ -137,6 +143,12 @@ MERGED `fb511fc`, `tools/run_tests.sh` 275/275 + smoke 1/1, `unused_deps.py --ch
 - Worktree and branch: removed.
 - Journals: none.
 
+### Playtest fixups 2026-09-30 (attended)
+The developer's five findings fixed directly (no plan): heavy utility-arm offset, any-key latched spawn release, spectator first-person crosshair, speed bar, flag unearth push minus threshold. One fix round (movement keys never released the hold in play). Merged `33a6adf`, 276/276 + smoke, unused_deps clean. STATUS/ISSUES/PLAYTEST §FK/KEYS/MAP touched; worktree removed.
+
+### PLAN-drop-map (attended)
+Round play areas, frustum and sphere structures and the drop map. Two fix rounds (unused-deps line, clamped-slice overshoot, inward whole-mm settle) and two contract-only rounds (D14-D17); art critic mergeable (palette notes); merged without a final reviewer pass (D18). Merged `64cc07e`, 278/278 + smoke, unused_deps clean (523), kernel hash unchanged. STATUS/ISSUES/PLAYTEST §FL/MAP touched; plan deleted; worktree removed.
+
 ## Points of attention
 
 - Seven replay plans plus one more landed in one unattended night, one agent at a time; every plan needed at least one fix round, and the defects that mattered were all in code no test reaches (thread mains, `main.cpp`): the kill-cam's held body never spawned on a host, live spooling's thread paths, R2's first-iteration sounds. Plans with thread or `main.cpp` behaviour should name a pure seam the tester can drive, or accept that the reviewer is the only check.
@@ -148,3 +160,5 @@ MERGED `fb511fc`, `tools/run_tests.sh` 275/275 + smoke 1/1, `unused_deps.py --ch
 ## Series result
 
 All eight plans landed: replay-recording `dee45bc`, replay-playback `30e8841`, spectator-cameras `38b7f01`, spectator-hud `04000a0`, replay-browser `86703ba`, live-spooling `d34e9a1`, kill-cam `c394be9`, numpad-loadouts-and-flag-unearth `fb511fc`. Main green at 275/275 + smoke. For the developer: O1 (kill-cam local-play rebuild timing), PLAYTEST §FC-§FJ (steps 835-889), and the leftovers entries per plan in ISSUES.
+- Switching the session into a second worktree (EnterWorktree) while a tester runs in the first rebinds that tester's isolation and blocks every command it runs; with two branches in flight, run their testers one after the other.
+- The developer's GUI saved into the repo's `configs/default.*.cfg` while playtesting with another config dir, which blocked two merges for hours; filed in ISSUES.
