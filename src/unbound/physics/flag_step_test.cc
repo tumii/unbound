@@ -2197,8 +2197,15 @@ ExplosionEvent blastAt(Vec3Point<ExactLength> const& at, std::uint64_t owner) {
 }
 
 bool unearths(Vec3<Speed> const& push) {
-    return magnitude(push) >= k_flag_unearth_min_delta_mm_s &&
+    return magnitude(push) > k_flag_unearth_min_delta_mm_s &&
            push.z >= k_flag_unearth_min_lift_mm_s;
+}
+
+// The documented launch velocity of an unearthing push: its direction, its magnitude reduced by
+// the unearth threshold.
+Vec3<Speed> launchOf(Vec3<Speed> const& push) {
+    Speed const m = magnitude(push);
+    return push * ((m - k_flag_unearth_min_delta_mm_s) / m).numerical_value_in(mp_units::one);
 }
 
 Vec3Point<ExactLength> pointFromLength(Vec3<Length> const& v) { return roundedToMm(v); }
@@ -2208,8 +2215,9 @@ TEST(UnearthPlantedFlagsTest, ABlastAtTheFlagsPointUnearthsItWithTheDocumentedVe
     WorldState world = plantedFlagWorld(base, 3);
     NanosecondI64 const running = world.flags[0].return_remaining_ns;
     ExplosionEvent const blast = blastAt(base, 11);
-    Vec3<Speed> const push = documentedPush(base, blast);
-    ASSERT_TRUE(unearths(push)) << "setup: this blast must clear both thresholds";
+    Vec3<Speed> const push = launchOf(documentedPush(base, blast));
+    ASSERT_TRUE(unearths(documentedPush(base, blast)))
+        << "setup: this blast must clear both thresholds";
 
     unearthPlantedFlags(&world, {blast});
 
@@ -2300,7 +2308,7 @@ TEST(UnearthPlantedFlagsTest, TwoSubThresholdBlastsInOneTickSumAndUnearth) {
     unearthPlantedFlags(&both, {first, second});
     ASSERT_EQ(both.flags[0].phase, FlagPhase::k_flying);
     Vec3<Speed> const got{both.flags[0].velocity};
-    EXPECT_QUANTITY_NEAR((one + one).z, got.z, 1.0 * (mm / s));
+    EXPECT_QUANTITY_NEAR(launchOf(one + one).z, got.z, 1.0 * (mm / s));
     EXPECT_QUANTITY_NEAR(0.0 * (mm / s), got.x, 1.0 * (mm / s));
     ProjectileState const* p = findProjectile(both, flagProjectileId(0, 1));
     ASSERT_NE(p, nullptr);
@@ -2359,7 +2367,8 @@ TEST(UnearthPlantedFlagsTest, OnlyPlantedFlagsAreUnearthed) {
 
 // One disc of `w` at `offset` from the pole base of a planted flag, preceded by a chaingun event
 // (no Explosion row, never contributes) at the same point with another owner: the documented
-// unearth, velocity equal to documentedPush, lifting and pointing away from the blast.
+// unearth, velocity equal to documentedPush less the unearth threshold, lifting and pointing away
+// from the blast.
 void expectADiscAtUnearths(weapon::WeaponType w, Vec3<Length> const& offset) {
     Vec3Point<ExactLength> const base = pointAt(2000.0, -1000.0, 400.0);
     WorldState world = plantedFlagWorld(base, 3);
@@ -2369,7 +2378,7 @@ void expectADiscAtUnearths(weapon::WeaponType w, Vec3<Length> const& offset) {
     chaingun.weapon = weapon::WeaponType::k_chaingun_s;
     ExplosionEvent disc = blastAt(pointFromLength(base_len + offset), 11);
     disc.weapon = w;
-    Vec3<Speed> const push = documentedPush(base, disc);
+    Vec3<Speed> const push = launchOf(documentedPush(base, disc));
 
     unearthPlantedFlags(&world, {chaingun, disc});
 
