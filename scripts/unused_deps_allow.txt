@@ -89,3 +89,4 @@
 //tools/scene_viewer:scene_viewer -> //src/unbound/render:speed_unit  # used without include: SpeedUnit at tools/scene_viewer/scene_viewer.cpp:745
 //unbound/game:loadout -> //unbound/common:enum  # used without include: toUnderlying at unbound/game/loadout.hpp:165
 //src/unbound/animation:hand_pose_test -> //src/unbound/physics:sim  # link: stepWorld and the other kernel functions its :types headers declare are defined in :sim
+//src/unbound/animation:gripper_pose_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/animation/gripper_pose_test.cc (GripperSmokeTest)
