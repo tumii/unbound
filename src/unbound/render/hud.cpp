@@ -1781,16 +1781,19 @@ void drawSpectatorRow(ImDrawList* draw_list, render::RowLayout const& layout,
                alpha_scale);
     drawMonospaced(draw_list, ImVec2(layout.weapon.x, text_y), font_px, row.weapon_badge,
                    render::k_weapon_badge_cells, white);
-    drawMonospaced(draw_list, ImVec2(layout.speed.x, text_y), font_px,
-                   render::spectatorSpeedText(row.speed_mm_s, unit), render::k_speed_cells, white);
+    std::string const speed_text = row.status == render::SpectatorStatus::k_dead
+                                       ? std::string()
+                                       : render::spectatorSpeedText(row.speed_mm_s, unit);
+    drawMonospaced(draw_list, ImVec2(layout.speed.x, text_y), font_px, speed_text,
+                   render::k_speed_cells, white);
     ImVec2 const status_center(layout.status.x + layout.status.w * 0.5f,
                                layout.status.y + layout.status.h * 0.5f);
     if (row.status == render::SpectatorStatus::k_dead) {
         drawSkullSymbol(draw_list, status_center, layout.status.h * 0.7f, white);
     } else if (row.status == render::SpectatorStatus::k_flag) {
-        ImVec2 const base(layout.status.x + layout.status.w * 0.35f,
-                          layout.status.y + layout.status.h * 0.9f);
-        drawOverviewFlagSymbol(draw_list, base, layout.status.h * 0.8f, 1.0f, row.flag_team, true);
+        float const flag_h = layout.status.h * 0.6f;
+        ImVec2 const base(status_center.x - flag_h * 0.375f, status_center.y + flag_h * 0.5f);
+        drawOverviewFlagSymbol(draw_list, base, flag_h, 1.0f, row.flag_team, true);
     }
     if (row.followed) {
         draw_list->AddRect(ImVec2(layout.row.x, layout.row.y),
@@ -1814,10 +1817,19 @@ void drawPlayerListElement(HudState const& hud_state, render::HudRect const& rec
     ImU32 const title_color = e.team == 0 ? IM_COL32(255, 255, 255, 255) : teamHueU32(e.team, 1.0f);
     addTextWithHalo(draw_list, ImVec2(rect.x + row_h * 0.2f, rect.y + (row_h - e.font_px) * 0.5f),
                     title_color, title.c_str(), e.font_px);
-    std::vector<render::SpectatorRow> const rows =
-        render::rowsForTeam(*hud_state.spectator_rows, e.team);
+    std::size_t const listed = render::rowsForTeam(*hud_state.spectator_rows, e.team).size();
+    std::vector<render::SpectatorRow> const rows = render::shownListRows(
+        *hud_state.spectator_rows, e.team, render::playerListCapacity(rect, e.font_px));
     std::vector<render::RowLayout> const layouts =
         render::playerListRows(rect, e.font_px, rows.size());
+    if (listed > rows.size()) {
+        std::string const more = "+" + std::to_string(listed - rows.size());
+        ImVec2 const more_size = calcTextSizeAt(more.c_str(), e.font_px);
+        addTextWithHalo(draw_list,
+                        ImVec2(rect.x + rect.w - row_h * 0.2f - more_size.x,
+                               rect.y + (row_h - e.font_px) * 0.5f),
+                        IM_COL32(255, 255, 255, 255), more.c_str(), e.font_px);
+    }
     for (std::size_t i = 0; i < layouts.size(); ++i) {
         drawSpectatorRow(draw_list, layouts[i], rows[i], e.font_px, hud_state.speed_unit);
     }

@@ -19,7 +19,8 @@ bool contains(HudRect const& r, float x, float y) {
 std::optional<SpectatorHudAction> playerListHit(HudElement const& e, HudRect const& rect,
                                                 HudState const& hud_state, float x, float y) {
     if (hud_state.spectator_rows == nullptr) return std::nullopt;
-    std::vector<SpectatorRow> const rows = rowsForTeam(*hud_state.spectator_rows, e.team);
+    std::vector<SpectatorRow> const rows =
+        shownListRows(*hud_state.spectator_rows, e.team, playerListCapacity(rect, e.font_px));
     std::vector<RowLayout> const layouts = playerListRows(rect, e.font_px, rows.size());
     for (std::size_t i = 0; i < layouts.size(); ++i) {
         if (contains(layouts[i].row, x, y)) {
@@ -114,7 +115,9 @@ std::vector<RowLayout> playerListRows(HudRect const& rect, float font_px, std::s
     float const bars_w = 0.2f * rect.w;
     float const weapon_w = static_cast<float>(k_weapon_badge_cells) * cell_w;
     float const speed_w = static_cast<float>(k_speed_cells) * cell_w;
-    float const fixed_w = row_h + bars_w + weapon_w + speed_w + row_h + 5.0f * gap;
+    float const badge_speed_gap = std::max(gap, cell_w);
+    float const fixed_w =
+        row_h + bars_w + weapon_w + speed_w + row_h + 4.0f * gap + badge_speed_gap;
     float const name_w = std::max(0.0f, rect.w - fixed_w);
     float const bar_h = 0.2f * row_h;
     float const bar_gap = 0.1f * row_h;
@@ -136,7 +139,7 @@ std::vector<RowLayout> playerListRows(HudRect const& rect, float font_px, std::s
         r.energy = HudRect{cursor, stack_y + 2.0f * (bar_h + bar_gap), bars_w, bar_h};
         cursor += bars_w + gap;
         r.weapon = HudRect{cursor, y, weapon_w, row_h};
-        cursor += weapon_w + gap;
+        cursor += weapon_w + badge_speed_gap;
         r.speed = HudRect{cursor, y, speed_w, row_h};
         cursor += speed_w + gap;
         r.status = HudRect{cursor, y, row_h, row_h};
@@ -174,6 +177,26 @@ std::array<HudRect, 3> speedDialParts(HudRect const& rect) {
     float const label_w = std::max(0.0f, rect.w - 2.0f * side);
     return {HudRect{rect.x, rect.y, side, side}, HudRect{rect.x + side, rect.y, label_w, side},
             HudRect{rect.x + rect.w - side, rect.y, side, side}};
+}
+
+std::size_t playerListCapacity(HudRect const& rect, float font_px) {
+    float const row_h = font_px * k_player_row_height_em;
+    if (row_h <= 0.0f || rect.h < 2.0f * row_h) return 0;
+    return static_cast<std::size_t>(std::floor(rect.h / row_h)) - 1;
+}
+
+std::vector<SpectatorRow> shownListRows(std::vector<SpectatorRow> const& rows, std::uint8_t team,
+                                        std::size_t capacity) {
+    std::vector<SpectatorRow> listed = rowsForTeam(rows, team);
+    if (listed.size() <= capacity) return listed;
+    auto const followed = std::ranges::find_if(listed, &SpectatorRow::followed);
+    bool const followed_hidden =
+        followed != listed.end() &&
+        static_cast<std::size_t>(std::distance(listed.begin(), followed)) >= capacity;
+    SpectatorRow const followed_row = followed_hidden ? *followed : SpectatorRow{};
+    listed.resize(capacity);
+    if (followed_hidden && capacity > 0) listed.back() = followed_row;
+    return listed;
 }
 
 std::vector<SpectatorRow> rowsForTeam(std::vector<SpectatorRow> const& rows, std::uint8_t team) {
