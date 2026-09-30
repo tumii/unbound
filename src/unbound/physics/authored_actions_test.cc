@@ -11,12 +11,14 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/agent_action.hpp"
 #include "src/unbound/physics/agent_input.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -1770,6 +1772,57 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
                    firingPoint(light_before, aim,
                                firingMountForSlot(light_before.suit_type, *sidearm,
                                                   light_before.loadout.weapons)));
+}
+
+// PLAN-laser-ballistic-aim: a heavy's mortar shot whose laser rests on the floor is decided
+// toward ballisticAimTarget (world_state.hpp); replayed as an authored k_fire from the same prior
+// state it passes checkAuthoredActions and spawns the identical round.
+TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDecided) {
+    GameMap const map = flatFloor();
+    PlayerState a = agentAt(k_author, suit::SuitType::k_heavy, -6000);
+    putInSlot(a, InventorySlot::k_weapon_4, WeaponType::k_mortar);
+    a.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
+    a.slots.previous = a.slots.current;
+    WorldState w;
+    w.constraint = freeHeading();
+    w.agents.push_back(a);
+
+    // The view meets the floor 8 m ahead; the plain aim point is that floor point.
+    double const eye_z = eyePoint(a).z.numerical_value_in(mm);
+    PlayerInputState fire;
+    fire.controls.view_pitch = pitchToQuantum(-std::atan2(eye_z, 8000.0));
+    fire.controls.aim_target = pointAt(2000, 0, 0);
+    fire.intents.fire_pressed = true;
+    fire.intents.fire_held = true;
+
+    Decided const d = decide(w, fire, map);
+    std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
+    ASSERT_TRUE(shot.has_value());
+    ASSERT_FALSE(samePoint(shot->basis.aim_target, *fire.controls.aim_target))
+        << "the decided shot was not lifted";
+
+    PlayerControls controls = fire.controls;
+    controls.tick = nextTick(w.tick);
+    std::vector<std::optional<ActionRejectReason>> const verdicts = checkAuthoredActions(
+        author(w), controls, std::vector<AgentAction>{*shot}, map, freeHeading());
+    ASSERT_EQ(verdicts.size(), 1U);
+    EXPECT_EQ(verdicts[0], std::nullopt);
+
+    WorldInput wi;
+    wi.agent_inputs.push_back(AgentInput(controls, d.actions));
+    WorldStepEvents applied_events;
+    WorldState const applied = stepWorld(w, wi, map, nullptr, &applied_events);
+    EXPECT_TRUE(applied_events.rejected_actions.empty());
+    ASSERT_EQ(applied_events.fires.size(), d.events.fires.size());
+    for (std::size_t i = 0; i < d.events.fires.size(); ++i) {
+        EXPECT_TRUE(sameFire(d.events.fires[i], applied_events.fires[i])) << "fire " << i;
+    }
+    ProjectileState const* decided_round = findRound(d.world, shot->first_projectile_id);
+    ProjectileState const* applied_round = findRound(applied, shot->first_projectile_id);
+    ASSERT_NE(decided_round, nullptr);
+    ASSERT_NE(applied_round, nullptr);
+    EXPECT_TRUE(samePoint(decided_round->position, applied_round->position));
+    EXPECT_TRUE(sameVelocity(decided_round->velocity, applied_round->velocity));
 }
 
 }  // namespace

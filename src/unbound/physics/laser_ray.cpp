@@ -102,10 +102,10 @@ LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map
     std::optional<double> solid_t;
     if (solid.hit) solid_t = std::max(solid.distance_mm, solid_step_mm);
     if (agent_t.has_value() && (!solid_t.has_value() || *agent_t <= *solid_t)) {
-        return LaserRayHit{origin + dir * (*agent_t * mm), agent_id};
+        return LaserRayHit{origin + dir * (*agent_t * mm), agent_id, false};
     }
     double const end_t = solid_t.value_or(range_mm);
-    return LaserRayHit{origin + dir * (end_t * mm), std::nullopt};
+    return LaserRayHit{origin + dir * (end_t * mm), std::nullopt, solid_t.has_value()};
 }
 
 }  // namespace unbound
