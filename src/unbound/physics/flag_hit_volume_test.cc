@@ -1102,12 +1102,18 @@ std::vector<Vec3<Length>> classOffsets(Vec3<Length> const& base) {
     Length const r = f.v.pole_radius;
     Length const com_h = k_flag_com_height_mm;
     return {
-        lenOf(0.0, 0.0, -400.0),                                  // below the base
-        lenOf(0.0, -600.0, 0.0),                                  // beside, base height
-        Vec3<Length>{0.0 * mm, -600.0 * mm, com_h},               // beside, COM height
-        Vec3<Length>{0.0 * mm, -600.0 * mm, com_h + 400.0 * mm},  // beside, above COM
-        Vec3<Length>{f.half_x + 300.0 * mm, 0.0 * mm, f.patch_mid_z - base.z},  // beside the patch
-        Vec3<Length>{r / 2.0, 0.0 * mm, (f.patch_bottom_z - base.z) / 2.0},     // inside the pole
+        // Below the base.
+        lenOf(0.0, 0.0, -400.0),
+        // Beside, base height.
+        lenOf(0.0, -600.0, 0.0),
+        // Beside, COM height.
+        Vec3<Length>{0.0 * mm, -600.0 * mm, com_h},
+        // Beside, above COM.
+        Vec3<Length>{0.0 * mm, -600.0 * mm, com_h + 400.0 * mm},
+        // Beside the patch.
+        Vec3<Length>{f.half_x + 300.0 * mm, 0.0 * mm, f.patch_mid_z - base.z},
+        // Inside the pole.
+        Vec3<Length>{r / 2.0, 0.0 * mm, (f.patch_bottom_z - base.z) / 2.0},
     };
 }
 
@@ -1152,8 +1158,7 @@ TEST(PlantedFlagBlastVelocityDeltaTest, ZSignFollowsTheBlastHeightRelativeToTheC
     Vec3d const above = at(com_h + 400.0 * mm);
     ASSERT_GT(magnitudeOf(level), 0.0) << "setup: within the radius";
     EXPECT_GT(below.z, 0.0);
-    EXPECT_NEAR(level.z, 0.0, 1e-6 * magnitudeOf(level) + 1e-3 * magnitudeOf(level))
-        << "level with the centre of mass up to the blast's mm rounding";
+    EXPECT_NEAR(level.z, 0.0, 1e-6 * magnitudeOf(level)) << "level with the centre of mass";
     EXPECT_LT(above.z, 0.0);
     for (Vec3d const& dv : {below, level, above}) {
         EXPECT_GT(dv.y, 0.0) << "away from a blast on -y, toward the axis";

@@ -1626,9 +1626,12 @@ int main(int argc, char** argv) {
         std::chrono::steady_clock::time_point shown_at;
     };
     std::optional<LoadoutNotice> loadout_notice;
-    // Keys 1-9 / Keypad 1-9 / the map-screen panel: the i-th (1-based) SAVED config loadout.
+    // Keys 1-9 / Keypad 1-9 / the map-screen panel: the i-th (1-based) SAVED config loadout. The
+    // notice shows only when the pick took effect for the next spawn: the suit is allowed, a team
+    // is picked and the player is not watching (confirmLoadout is a no-op otherwise).
     auto const choose_loadout_by_index = [&](int i) {
-        if (choose_loadout(i, unbound::app::loadoutFromConfig(config, i))) {
+        if (choose_loadout(i, unbound::app::loadoutFromConfig(config, i)) &&
+            join_funnel.team.has_value() && !join_funnel.watching) {
             loadout_notice = LoadoutNotice{
                 unbound::app::loadoutSelectedText(unbound::app::loadoutName(config, i)),
                 std::chrono::steady_clock::now()};

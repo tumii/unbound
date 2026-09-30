@@ -70,16 +70,16 @@ struct FlagHitVolume {
 ///   base `base`, as `unearthPlantedFlags` judges and launches it (PLAN-numpad-loadouts-and-flag-
 ///   unearth): the magnitude of `flagBlastVelocityDelta`, aimed at the flag's centre of mass.
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
-/// \detail Magnitude: exactly `magnitude(flagBlastVelocityDelta(explosion, scaled_peak_impulse,
-///   base))`. It is measured from `nearestFlagPoint(base, centre)` with the same linear falloff,
-///   `k_flag` body mass and `k_flag_impulse_scale`, and it is zero (the zero vector) when
-///   `explosionRadius(explosion) <= 0` or the nearest point is at or beyond the radius. Direction:
-///   `normalize(com - centre)` with `com = base + (0, 0, k_flag_com_height_mm)` and `centre` the
-///   blast position; `+z` when `centre` is within 1 mm of `com`. So a blast below the centre-of-
-///   mass height has a positive z component, one level with it (and farther than 1 mm) has none,
-///   and one above it has a negative one. The horizontal component always points from the blast
-///   toward the pole axis (away from the blast). Translation invariant in (`base`, blast position)
-///   together. Pure.
+/// \detail Magnitude: equal, to floating-point rounding, to
+///   `magnitude(flagBlastVelocityDelta(explosion, scaled_peak_impulse, base))`. It is measured
+///   from `nearestFlagPoint(base, centre)` with the same linear falloff, `k_flag` body mass and
+///   `k_flag_impulse_scale`, and it is zero (the zero vector) when `explosionRadius(explosion) <=
+///   0` or the nearest point is at or beyond the radius. Direction: `normalize(com - centre)` with
+///   `com = base + (0, 0, k_flag_com_height_mm)` and `centre` the blast position; `+z` when
+///   `centre` is within 1 mm of `com`. So a blast below the centre-of-mass height has a positive
+///   z component, one level with it (and farther than 1 mm) has none, and one above it has a
+///   negative one. The horizontal component, when non-zero, points from the blast toward the pole
+///   axis (away from the blast). Translation invariant in (`base`, blast position) together. Pure.
 [[nodiscard]] Vec3d plantedFlagBlastVelocityDelta(Explosion const& explosion,
                                                   MomentumF64 scaled_peak_impulse,
                                                   Vec3<Length> const& base);
