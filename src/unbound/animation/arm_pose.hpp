@@ -12,6 +12,7 @@
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_frame.hpp"
 #include "src/unbound/animation/flag_grip.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/units.hpp"
@@ -22,6 +23,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -267,9 +269,10 @@ struct FlagReach {
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
     Vec3<Length> const root =
         detail::bodyPoint(state, heading, suitGeometry(state.suit_type).arm.root);
-    Vec3<Length> const carry_hand = armForward(
-        root, aim.frame, armKeyframeDirections(ArmKeyframe::k_flag_carry, state.suit_type, 1.0),
-        detail::armSegmentLengths(state.suit_type), 3)[3];
+    Vec3<Length> const carry_hand =
+        armForward(root, restSkeletonPose(state, aim.frame).bones[toUnderlying(Bone::k_chest)],
+                   armKeyframeDirections(ArmKeyframe::k_flag_carry, state.suit_type, 1.0),
+                   detail::armSegmentLengths(state.suit_type), 3)[3];
     Vec3<Length> const start = detail::standingFlagGrip(flag.grabbed_from);
     Vec3<Length> const feet = toLength(state.body.position);
     Vec3<Length> const from_feet = start - feet;
@@ -455,21 +458,23 @@ struct FlagReach {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     std::array<Length, 3> const lengths = detail::armSegmentLengths(state.suit_type);
     Vec3<Length> const root = detail::bodyPoint(state, heading, geometry.arm.root);
+    SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+    BoneFrame const& chest = rest.bones[toUnderlying(Bone::k_chest)];
     auto const forward_pose = [&](ArmKeyframe keyframe) {
-        return armForward(root, aim.frame, armKeyframeDirections(keyframe, state.suit_type, 1.0),
+        return armForward(root, chest, armKeyframeDirections(keyframe, state.suit_type, 1.0),
                           lengths, 3);
     };
     auto const blend = [&](std::array<Vec3<Length>, 4> const& from,
                            std::array<Vec3<Length>, 4> const& to,
-                           double t) { return blendArmJoints(from, to, lengths, 3, t, aim.frame); };
+                           double t) { return blendArmJoints(from, to, lengths, 3, t, chest); };
     auto const blend_via_fling = [&](std::array<Vec3<Length>, 4> const& from,
                                      std::array<Vec3<Length>, 4> const& to, double t) {
         std::array<Vec3<Length>, 4> const fling = forward_pose(ArmKeyframe::k_fling_ready);
         return t < 0.5 ? blend(from, fling, 2.0 * t) : blend(fling, to, 2.0 * t - 1.0);
     };
     auto const release_pose = [&] {
-        Vec3<double> const hint = detail::headingDirection(
-            heading,
+        Vec3<double> const hint = boneDirection(
+            chest,
             armKeyframeDirections(ArmKeyframe::k_release_level, state.suit_type, 1.0).segment[0]);
         return detail::armReachJoints(root, throwOrigin(state, aim.frame), lengths, hint);
     };

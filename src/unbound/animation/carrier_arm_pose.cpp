@@ -13,12 +13,14 @@
 #include "src/unbound/animation/body_frame.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -315,7 +317,8 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                       Vec3<Length>{},   Vec3<Length>{},   Vec3<Length>{}};
         } else {
             std::array<Vec3<Length>, 4> const idle =
-                armForward(weaponArmRoot(state, aim.frame, -1.0), aim.frame,
+                armForward(weaponArmRoot(state, aim.frame, -1.0),
+                           restSkeletonPose(state, aim.frame).bones[toUnderlying(Bone::k_chest)],
                            armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, -1.0),
                            detail::weaponArmSegmentLengths(state.suit_type), 2);
             joints = {idle[0], idle[1], idle[2], Vec3<Length>{}, Vec3<Length>{}, Vec3<Length>{}};

@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
@@ -128,11 +129,12 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 
 }  // namespace detail
 
-/// \brief `state`'s skeleton for `aim` at `now`: the rest skeleton with both arms posed by
-///   `humanArmPoses(state, aim, now)`.
+/// \brief `state`'s skeleton for `aim` at `now`: the torso skeleton of `motion` with both arms
+///   posed by `humanArmPoses(state, aim, now, motion)`.
 /// \pre as `humanArmPoses` (`aim.frame` unit; `state.slots.current < k_inventory_slot_count`;
-///   `state.suit_type` valid).
-/// \detail Let `R = restSkeletonPose(state, aim.frame)` and `A = humanArmPoses(state, aim, now)`.
+///   `state.suit_type` valid; every field of `motion` finite).
+/// \detail Let `R = torsoSkeletonPose(state, aim.frame, motion)` (with the zero motion exactly
+///   `restSkeletonPose(state, aim.frame)`) and `A = humanArmPoses(state, aim, now, motion)`.
 ///   - `k_pelvis`, `k_abdomen`, `k_chest`, `k_neck`, `k_head` and the six leg bones equal `R`'s
 ///     (origin and axes, exactly).
 ///   - Per side, with `arm` that side's `HumanArmPose`: the upper arm's `origin` is
@@ -173,11 +175,17 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 ///   (within floating-point rounding). The exception inherited from `humanArmPoses`: while a
 ///   melee swing is in flight the left hand follows the latched `state.melee.swing_yaw`, not
 ///   `aim.frame`, so turning the aim alone leaves the left hand's world point where the latched
-///   yaw puts it and the left arm's bones do not turn with the heading. Pure.
+///   yaw puts it and the left arm's bones do not turn with the heading.
+///   `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. Every non-arm bone is
+///   `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules above are unchanged. Pure.
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
-                                                TickPoint now) {
-    SkeletonPose const rest = restSkeletonPose(state, aim.frame);
-    HumanArmPoses const arms = humanArmPoses(state, aim, now);
+                                                TickPoint now, BodyMotion const& motion = {}) {
+    SkeletonPose const rest = torsoSkeletonPose(state, aim.frame, motion);
+    HumanArmPoses const arms = humanArmPoses(state, aim, now, motion);
     SkeletonPose pose = rest;
     detail::poseArm(pose, rest, arms.left, Bone::k_left_upper_arm, Bone::k_left_forearm,
                     Bone::k_left_hand);
