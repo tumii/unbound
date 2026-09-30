@@ -1031,6 +1031,9 @@ cc_test(
     srcs = ["loadout_screen_test.cc"],
     deps = [
         "//unbound/game:loadout",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/common:weapon",
         ":loadout_config",
         ":loadout_screen",
         "//src/unbound/config",
