@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D8, O1
+Next: D10, O1
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -14,6 +14,7 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D6. spectator-hud: a whole new HUD layout, overlap checked by arithmetic and a test only, is not merged unseen: fix round 1 adds a scene-viewer `--spectator-hud` path (layout, rows, optional playback) so the art critic judges real pictures at 720p and 1080p.
 - D7. spectator-hud: the default spectator layout's score element is also drawn for a free-flying spectator (it was gated on following), since AC3 promises spectators the default layout.
 - D8. spectator-hud: the art critic's round-2 fixes (badge/speed gap, flag inside the border, "+N" overflow) were checked by the orchestrator from a reshoot (`/tmp/unbound_sv/spectator-hud/r2/`) instead of a second critic run.
+- D9. replay-browser: no art critic run; the orchestrator loaded the real configure panel in headless Chromium through chromedriver (throwaway harness `/tmp/unbound_sv/replay-browser/drive.py`) with a recorded dedicated-server file plus a truncated and a junk file: no JS errors, list, "(cut)", broken row, terrain preview and slider all work (`/tmp/unbound_sv/replay-browser/*.png`). The page is a plain table plus the existing minimap drawing.
 
 ## Open points for the developer (O)
 
@@ -71,6 +72,20 @@ MERGED `04000a0`, `tools/run_tests.sh` 271/271 + smoke 1/1, `unused_deps.py --ch
 - PLAYTEST: touched: §FF, steps 859-864.
 - KEYS: touched: LMB on the spectator HUD.
 - MAP: touched: render `spectator_row`, `spectator_hud_geometry`, `view_state.hpp` holds `PlaybackView`; ui `spectator_rows`; app `playback_view.hpp` removed.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-replay-browser (R5)
+The configure panel lists recorded replays (newest first, broken files marked), launches one with Watch, and previews any file on a minimap with a slider and 1× play. One fix round made the slider's last frame reachable for any duration; the orchestrator verified the page in headless Chromium (D9) instead of an art-critic run. Reviewer mergeable after the round.
+
+MERGED `86703ba`, `tools/run_tests.sh` 271/271 + smoke 1/1, `unused_deps.py --check` clean (512 targets), dependency graph at main's 11 render edges plus the new rule `serve -> replay`.
+
+- STATUS: touched: new "Replay browser" paragraph.
+- ISSUES: touched: new "Replay-browser leftovers".
+- PLAYTEST: touched: §FG, steps 865-868.
+- KEYS: unchanged: browser page, no binding.
+- MAP: touched: serve (replays tab and routes, `serve -> replay`), replay `scanReplay`.
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: none.

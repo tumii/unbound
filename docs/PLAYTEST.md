@@ -688,3 +688,10 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 862. **Fit.** At 720p and 1080p nothing overlaps; with 8 per team every row is readable; with more than 8 the title shows "+N" and the followed player stays listed.
 863. **Browser.** In the browser HUD tab switch to "spectator HUD", move the timeline, save: the game shows it moved within a second; a broken spectator line is reported on save. (The in-game settings tab still says "0 errors" for spectator lines: known.)
 864. **Badges.** Are the weapon badges readable enough, or do you want icons (note "SHO" is both shock lance and shotgun)?
+
+## FG. Replay browser (PLAN-replay-browser R5, merged 2026-09-30 `86703ba`; scanReplay, the routes incl. bad names, client/high files and the scan/reader caches tested; page driven headless by the orchestrator: no JS errors, list, preview, end-of-slider play, `/tmp/unbound_sv/replay-browser/`)
+
+865. **List.** Record two matches (§FC). `./play --configure`, replays tab: both listed newest first with map, duration and size.
+866. **Preview.** Click a row: the minimap shows the start. Drag the slider: players move, shots and flags appear; ▶ plays at normal speed; at the end ▶ restarts from the start.
+867. **Watch.** Click Watch: the game opens that replay (from the absolute path); the panel keeps working.
+868. **Broken.** Put a random file renamed `x.ubreplay` in `replays/`: listed as a red broken row; the rest still work. A replay whose map is missing from `maps/` previews "map '<stem>' not found".

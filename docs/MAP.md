@@ -211,7 +211,7 @@ their map-generation-stamped codec, carried on each joiner's reliable stream),
 through a real link) and per-transport session tests.
 
 ### replay
-`src/unbound/replay` (R1 PLAN-replay-recording; deps common, physics, sync, net; `server -> replay:format` only; nothing in replay reaches server, client, app or render): `replay_format.hpp` (`:format`, data leaf: `Fidelity`, `Role`, `RecordKind` incl. the viewer rule, `Header`, `Record`, constants), `replay_codec.hpp` (`:codec`: `encodeHeader`/`encodeRecord`/`decodeReplay`, `ChainDecoder` — the delta-chain rebuild R2 reads with), `stream_memory.hpp` + `recorder.hpp` (`:recorder`: message whitelists, convergent memory, the per-tick `Recorder`), `ring.hpp` (`:ring`), `summary.hpp` (`:summary`), `interpolate.hpp` + `reader.hpp` + `playback_clock.hpp` (`:playback`, R2: `interpolateWorld`, `ReplayReader` with `worldAt`/`convergentAt`/`oneShotsBetween`/`viewerAt`, `PlaybackClock`; rule `replay -> core`), `recording_session.hpp` (`:recording_session`: `Settings`, `Status`, `replayFileName`, `RecordingSession` — file lifecycle, map roll, flush, ring save), `replay_info_main.cpp` (`:replay_info` binary). App side: `app:replay_label`; `GameHost` gains the record feed (`setRecordFeed`, `takeRecordFeed`, `lastAppliedInput`, `mapGeneration`).
+`src/unbound/replay` (R1 PLAN-replay-recording; deps common, physics, sync, net; `server -> replay:format` only; nothing in replay reaches server, client, app or render): `replay_format.hpp` (`:format`, data leaf: `Fidelity`, `Role`, `RecordKind` incl. the viewer rule, `Header`, `Record`, constants), `replay_codec.hpp` (`:codec`: `encodeHeader`/`encodeRecord`/`decodeReplay`, `scanReplay` (R5), `ChainDecoder` — the delta-chain rebuild R2 reads with), `stream_memory.hpp` + `recorder.hpp` (`:recorder`: message whitelists, convergent memory, the per-tick `Recorder`), `ring.hpp` (`:ring`), `summary.hpp` (`:summary`), `interpolate.hpp` + `reader.hpp` + `playback_clock.hpp` (`:playback`, R2: `interpolateWorld`, `ReplayReader` with `worldAt`/`convergentAt`/`oneShotsBetween`/`viewerAt`, `PlaybackClock`; rule `replay -> core`), `recording_session.hpp` (`:recording_session`: `Settings`, `Status`, `replayFileName`, `RecordingSession` — file lifecycle, map roll, flush, ring save), `replay_info_main.cpp` (`:replay_info` binary). App side: `app:replay_label`; `GameHost` gains the record feed (`setRecordFeed`, `takeRecordFeed`, `lastAppliedInput`, `mapGeneration`).
 
 ### server
 `slice_wars.hpp` (`:slice_wars`, pure: the slice-wars map contract, front, zone owners, capturer, protector; deps core, physics:types, world) — read by `game_server` and both binaries' startup refusal.
@@ -236,7 +236,7 @@ Also the crosshair-file helpers (`crosshairFileName`, `discoverCrosshairNames`,
 `defaultCrosshairFileText`; `configs/<name>.crosshair.cfg` is not a domain).
 
 ### serve
-The loopback HTTP config/launcher UI the binary serves (`config_server.hpp`).
+The loopback HTTP config/launcher UI the binary serves (`config_server.hpp`). Owns the replays tab and `/replays`, `/replay_terrain`, `/replay_overview`, `/start replay` (R5; rule `serve -> replay`).
 Round-trips the same text form as the config files; `/crosshairs*` and
 `/crosshair_selectors` serve the crosshair files, validated through
 `render:hud_layout` (the one `serve → render` edge, a parser leaf; allowed in
