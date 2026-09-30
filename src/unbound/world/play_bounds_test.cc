@@ -167,12 +167,18 @@ TEST(BoundsLineCrossingsTest, RectangleDiagonalLineTakesTheTighterSlab) {
 }
 
 TEST(BoundsLineCrossingsTest, RectangleAxisParallelDirectionAddsNoConstraintOnTheOtherAxis) {
-    // Documented: a direction component below 1e-12 adds no constraint on its axis, so only the
-    // x slab clips, whatever the origin's y.
-    auto const [enter, exit] = boundsLineCrossings(k_rect, line(0.0, 5000.0, 1.0, 0.0));
+    // Documented: a direction component below 1e-12 adds no constraint on its axis while the
+    // origin lies within that axis's range, so only the x slab clips.
+    auto const [enter, exit] = boundsLineCrossings(k_rect, line(0.0, 1000.0, 1.0, 0.0));
     ASSERT_TRUE(enter && exit);
     EXPECT_DOUBLE_EQ(*enter, -1000.0);
     EXPECT_DOUBLE_EQ(*exit, 2000.0);
+}
+
+TEST(BoundsLineCrossingsTest, RectangleAxisParallelLineOutsideTheOtherAxisRangeMisses) {
+    auto const [enter, exit] = boundsLineCrossings(k_rect, line(0.0, 5000.0, 1.0, 0.0));
+    EXPECT_FALSE(enter.has_value());
+    EXPECT_FALSE(exit.has_value());
 }
 
 TEST(BoundsLineCrossingsTest, RectangleDiagonalLineThatMissesGivesBothNullopt) {

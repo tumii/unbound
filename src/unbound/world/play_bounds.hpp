@@ -101,8 +101,10 @@ struct BoundsPointMm {
 /// \brief Where the line `slice.origin + s * slice.direction` (x/y only, z ignored) enters and
 ///   leaves `bounds`: {s_enter, s_exit} with s_enter <= s_exit, or {nullopt, nullopt} when the
 ///   line misses.
-/// \detail Rectangle: a ray/AABB slab clip (the 2D side view's former private helper, moved here
-///   unchanged); a direction component with |v| < 1e-12 adds no constraint on its axis. Circle:
+/// \detail Rectangle: a ray/AABB slab clip (the 2D side view's former private helper). A
+///   direction component with |v| < 1e-12 means the line runs parallel to that axis: it adds no
+///   constraint when the origin's coordinate on that axis lies within the rectangle's range
+///   (edges inclusive), and the line misses ({nullopt, nullopt}) when it lies outside. Circle:
 ///   the two roots of |o + s v - c| = r, i.e. the foot parameter of the perpendicular from the
 ///   centre plus and minus the half chord; a tangent line returns two equal values. `s` is in
 ///   units of `slice.direction`'s length (unit direction: millimetres).

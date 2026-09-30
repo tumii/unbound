@@ -37,8 +37,17 @@ std::array<std::optional<double>, 2> boundsLineCrossings(PlayBoundsMm const& bou
     }
     double lo = -std::numeric_limits<double>::max();
     double hi = std::numeric_limits<double>::max();
+    /// \brief Clips [lo, hi] against one axis-aligned slab [min_v, max_v]. A `dir` this close to
+    ///   zero means the line runs parallel to the axis: it adds no constraint when `origin` lies
+    ///   within the slab, and empties the range (a miss) when it lies outside.
     auto const clip_axis = [&](double origin, double dir, double min_v, double max_v) {
-        if (std::abs(dir) < 1e-12) return;
+        if (std::abs(dir) < 1e-12) {
+            if (origin < min_v || origin > max_v) {
+                lo = std::numeric_limits<double>::max();
+                hi = -std::numeric_limits<double>::max();
+            }
+            return;
+        }
         double t0 = (min_v - origin) / dir;
         double t1 = (max_v - origin) / dir;
         if (t0 > t1) std::swap(t0, t1);
