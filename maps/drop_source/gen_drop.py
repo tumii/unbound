@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generates the "drop" map (PLAN-drop-map.md phase C): a water surface frozen just after a drop
-hit it -- a 20 m peak in the middle and concentric ripples around it -- with bone-white towers
-standing in the ripples inside a round 100 m play area.
+hit it -- a 30 m peak in the middle and concentric ripples around it -- with bone-white towers
+standing in the ripples inside a round 200 m play area.
 
 Frame: +x east, +y north, the map centre at (0, 0). Azimuth `az` is the compass angle (0 = N,
 90 = E): x = r sin(az), y = r cos(az). Every height below is first computed in "wave space",
@@ -22,49 +22,49 @@ import struct
 import sys
 import zlib
 
-GRID = 201
+GRID = 401
 CELL_MM = 1000
 HALF_EXTENT_M = (GRID - 1) * CELL_MM / 1000.0 / 2.0
 
-PLAY_RADIUS_M = 100.0
+PLAY_RADIUS_M = 200.0
 
-PEAK_HEIGHT_M = 20.0
-PEAK_WIDTH_M = 8.0
-RIPPLE_DECAY_M = 50.0
-RIPPLE_WAVELENGTH_M = 20.0
-RIPPLE_CREST_M = 55.0
+PEAK_HEIGHT_M = 30.0
+PEAK_WIDTH_M = 16.0
+RIPPLE_DECAY_M = 100.0
+RIPPLE_WAVELENGTH_M = 40.0
+RIPPLE_CREST_M = 110.0
 START_AMPLITUDE_M = 7.0
 AMPLITUDE_SHRINK = 0.9
 MIN_AMPLITUDE_M = 1.0
 
-CORNER_OFFSET_M = 70.0
-CORNER_TOP_M = 10.0
+CORNER_OFFSET_M = 140.714
+CORNER_TOP_M = 20.0
 CORNER_TOP_RADIUS_M = 5.0
 CORNER_BOTTOM_RADIUS_M = 6.0
 
-RING_TOP_RADIUS_M = 1.0
-RING_BOTTOM_RADIUS_M = 1.2
-INNER_RING_RADIUS_M = 45.0
-OUTER_RING_RADIUS_M = 55.0
+RING_TOP_RADIUS_M = 1.5
+RING_BOTTOM_RADIUS_M = 1.7
+INNER_RING_RADIUS_M = 90.0
+OUTER_RING_RADIUS_M = 110.0
 RING_COUNT = 12
 RING_LOW_TOP_M = 5.0
-RING_HIGH_TOP_M = 20.0
+RING_HIGH_TOP_M = 30.0
 
 FOOTPRINT_MARGIN_M = 1.5
 BASE_PLUNGE_M = 1.0
 CLEARANCE_M = 2.0
 
-BIG_SPHERE_CENTER_M = (0.0, 0.0, 30.0)
+BIG_SPHERE_CENTER_M = (0.0, 0.0, 40.0)
 BIG_SPHERE_RADIUS_M = 3.0
 SMALL_SPHERE_RADIUS_M = 1.0
 SMALL_SPHERE_LIFT_M = 3.0
 SMALL_SPHERE_SEARCH_M = 1.5
-SMALL_SPHERE_CRESTS = [(15.0, 30.0), (35.0, 60.0), (75.0, 15.0), (95.0, 20.0)]
+SMALL_SPHERE_CRESTS = [(30.0, 30.0), (70.0, 60.0), (150.0, 15.0), (190.0, 20.0)]
 
-SPAWN_DIAGONAL_M = 97.0
+SPAWN_DIAGONAL_M = 197.0
 SPAWN_RADIUS_M = 2.0
 
-LAYER_FILL = [0.0, 0.45, 0.95, 0.85]
+LAYER_FILL = [0.10, 0.27, 0.48, 0.85]
 LAYER_GRID = [0.3, 0.85, 1.0, 0.5]
 LAYER_HEIGHT_LINES = [0.0, 0.2, 0.6, 0.5]
 STRUCTURE_FILL = [0.93, 0.89, 0.80, 1.0]
