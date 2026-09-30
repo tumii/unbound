@@ -30,7 +30,7 @@ cc_library(
         "//src/unbound/replay:playback",
         "//src/unbound/world",
         "//src/unbound/world:overview_terrain",
-        "//src/unbound/world:projectile_palette",
+        "//unbound/common:projectile_palette",
         "//src/unbound/world:team_palette",
         "//unbound/common:suit",
         "//unbound/common:units",

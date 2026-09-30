@@ -49,9 +49,9 @@
 #include "src/unbound/ui/spectator_rows.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
-#include "src/unbound/world/projectile_palette.hpp"
 #include "tools/scene_viewer/scene_runner.hpp"
 #include "tools/scene_viewer/scene_script.hpp"
+#include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectile_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/flag.hpp"
@@ -528,15 +528,16 @@ int main(int argc, char** argv) {
     // --match's own scripted `eventlog` feed (PLAN-event-feed-polish): seven lines at decreasing
     // alpha, one per ui/event_log.hpp text shape -- a kill naming the weapon (killer "guy" team 1,
     // victim "bot_medium" team 2, each its own coloured segment; the weapon segment tinted by
-    // world::projectileHue, the same colour projectile trails/explosions use), a self/environment
-    // death ("k-ed out"), a flag grab with speed (the "flag" word its own segment tinted by
-    // world::teamColor(2), never "your"/"enemy"), a throw (the new k_flag_dropped kind, PLAN-
-    // event-feed-polish), a team join, a capture naming team 1's own flag inside a bad-tone line,
-    // and a return naming team 4's flag inside a good-tone line (PLAN-event-feed-polish fix round
-    // 2: the art critic's worst cases -- a numbered team's own colour, not just team 2's, sitting
-    // inside a line whose tone colour differs from it) -- so a `--hud default --match` shot shows
-    // player-coloured names, a projectile-tinted weapon and every one of the four team-tinted
-    // "flag" colours this scene can reach, each against both a good and a bad tone.
+    // projectileHue (unbound/common/weapon/projectile_palette.hpp), the same colour projectile
+    // trails/explosions use), a self/environment death ("k-ed out"), a flag grab with speed (the
+    // "flag" word its own segment tinted by world::teamColor(2), never "your"/"enemy"), a throw
+    // (the new k_flag_dropped kind, PLAN- event-feed-polish), a team join, a capture naming team
+    // 1's own flag inside a bad-tone line, and a return naming team 4's flag inside a good-tone
+    // line (PLAN-event-feed-polish fix round 2: the art critic's worst cases -- a numbered team's
+    // own colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so
+    // a `--hud default --match` shot shows player-coloured names, a projectile-tinted weapon and
+    // every one of the four team-tinted "flag" colours this scene can reach, each against both a
+    // good and a bad tone.
     std::vector<unbound::HudAnnouncement> scripted_event_log;
     if (script.match) {
         unbound::ProjectileHue const disc_hue =

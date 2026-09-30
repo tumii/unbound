@@ -1,4 +1,4 @@
-#include "src/unbound/world/projectile_palette.hpp"
+#include "unbound/common/weapon/projectile_palette.hpp"
 
 #include <gtest/gtest.h>
 

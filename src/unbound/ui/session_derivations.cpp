@@ -6,9 +6,9 @@
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
 #include "src/unbound/ui/scoreboard_layout.hpp"
-#include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/bot_name.hpp"
 
 namespace unbound::ui {
@@ -72,9 +72,9 @@ std::optional<SegmentColor> segmentColorFor(std::uint64_t agent_id,
 }
 
 // ui/event_log.hpp's TextSegment::tint resolved to an actual colour: `k_weapon` ->
-// world::weaponHue(tint_value) (the raw weapon::WeaponType byte); `k_team` -> world::teamHue
-// (white for a tint_value teamHue does not know, e.g. 0 or the spectator sentinel); `k_none` ->
-// nullopt (the line's own tone colour).
+// weaponHue(tint_value) (unbound/common/weapon/projectile_palette.hpp; the raw weapon::WeaponType
+// byte); `k_team` -> world::teamHue (white for a tint_value teamHue does not know, e.g. 0 or the
+// spectator sentinel); `k_none` -> nullopt (the line's own tone colour).
 std::optional<SegmentColor> tintColorFor(SegmentTint tint, std::uint8_t tint_value) {
     switch (tint) {
         case SegmentTint::k_weapon: {

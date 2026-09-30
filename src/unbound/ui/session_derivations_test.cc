@@ -19,9 +19,9 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/match_event.hpp"
-#include "src/unbound/world/projectile_palette.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/game/bot_name.hpp"
 

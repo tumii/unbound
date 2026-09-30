@@ -376,7 +376,7 @@ sync -> world
 core -> common
 # physics:types uses the weapon definitions
 physics -> common
-# world uses common's colour and weapon definitions
+# world uses common's suit definitions
 world -> common
 # PLAN-weapon-common-cleanup: the targets that name weapon::ProjectileType (or read
 # the projectile table) depend on //unbound/common:weapon directly instead of
@@ -537,6 +537,6 @@ render:hud -> render:overcharge_visual
 render:backend_2d -> render:overcharge_visual
 render:entity_visual_tuning -> render:overcharge_visual
 render:overcharge_visual -> render:visuals
-render:overcharge_visual -> world
+render:overcharge_visual -> common
 render:overcharge_visual -> physics
 render:hurt_ring -> physics
