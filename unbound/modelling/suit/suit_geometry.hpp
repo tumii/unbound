@@ -214,8 +214,9 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 ///   former anchor (backpack depth centre, abdomen height) among the landmark heights and depths
 ///   tried for which the right fist (`fistGripPoint`) on every small-carrier gun (ball launcher
 ///   included) at the hand-over key lies within `upper_arm_length + forearm_length` of the right
-///   shoulder joint on every suit (margins 95, 63 and 18 mm for the ball launcher on the light,
-///   medium and heavy); the former anchor left it 77..336 mm out of reach.
+///   shoulder joint on every suit (margins then 95, 63 and 18 mm for the ball launcher on the
+///   light, medium and heavy; with the PLAN-human-proportions bodies the smallest margins are 203,
+///   220 and 207 mm, the grenade launcher S); the former anchor left it 77..336 mm out of reach.
 [[nodiscard]] constexpr FrameOffsetMm derivedHandover(BodyProportions const& p) {
     BodyLandmarks const land = bodyLandmarks(p);
     return {.right = p.shoulder_half_width + 2 * (p.arm_radius * 6 / 5),
@@ -484,8 +485,8 @@ inline constexpr std::array
                             .shoulder_up = 1620 * mm,
                             .shoulder_half_width = 250 * mm,
                             .shoulder_joint_radius = 80 * mm,
-                            .upper_arm_length = 365 * mm,
-                            .forearm_length = 295 * mm,
+                            .upper_arm_length = 360 * mm,
+                            .forearm_length = 305 * mm,
                             .arm_radius = 65 * mm,
                             .chest_half = {.right = 225 * mm, .forward = 150 * mm, .up = 185 * mm},
                             .abdomen_half = {.right = 180 * mm,
@@ -527,9 +528,9 @@ inline constexpr std::array
                             .upper_arm_length = 400 * mm,
                             .forearm_length = 325 * mm,
                             .arm_radius = 85 * mm,
-                            .chest_half = {.right = 280 * mm, .forward = 190 * mm, .up = 200 * mm},
+                            .chest_half = {.right = 280 * mm, .forward = 215 * mm, .up = 200 * mm},
                             .abdomen_half = {.right = 225 * mm,
-                                             .forward = 160 * mm,
+                                             .forward = 180 * mm,
                                              .up = 135 * mm},
                             .hip_half_width = 155 * mm,
                             .hip_joint_radius = 115 * mm,
@@ -546,7 +547,7 @@ inline constexpr std::array
                     .flames = {.back = 4, .shoulder = 2, .boot = 4},
                     .firing = {{
                         {.right = 200 * mm, .forward = 650 * mm, .up = -200 * mm},
-                        {.right = -344 * mm, .forward = 330 * mm, .up = 245 * mm},
+                        {.right = -344 * mm, .forward = 305 * mm, .up = 245 * mm},
                         {.right = 350 * mm, .forward = 500 * mm, .up = 120 * mm},
                         {},
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
@@ -640,31 +641,52 @@ inline constexpr std::array
 ///   weaponClassTarget(k_large)`, `firing[k_left_shoulder] = E_f + F * (z_L + z_L * 2/3) + U *
 ///   (y_L + k_weapon_trigger_half_extents.up) - (0, 0, eye_height)`, rounded to 5 mm per
 ///   component on the light and medium: the muzzle anchor of a class-target large box whose
-///   trigger centre sits on `E_f` at level aim (light (-211.7, 400.0, 303.9) -> (-210, 400, 305),
-///   medium (-271.7, 340.0, 253.9) -> (-270, 340, 255)); the heavy (-339.7, 270.0, 213.9) is set
-///   to (-344, 270, 215), its `right` 4.3 mm outward of the construction and still within the
-///   5 mm trigger relation, because at -340 the impaler L's limbs dip 1.7 mm into the head at +20
-///   degrees; the throw position is derived
+///   trigger centre sits on `E_f` at level aim. The point is rigid to the large arm's root and
+///   the keyframe's directions do not depend on the proportions, so PLAN-human-proportions
+///   (2026-09-30) moved the probe's values by the root's move (`forward` by the decrease of
+///   `chest_half.forward`: 0, 30, 35 mm; `up` by the rise of `chest_center_up`: 0, 15, 30 mm):
+///   light (-211.7, 400.0, 303.9) -> (-210, 400, 305), medium (-271.7, 370.0, 268.9) -> (-270,
+///   370, 270); the heavy (-339.7, 305.0, 243.9) is set to (-344, 305, 245), its `right` kept 4.3
+///   mm outward of the construction and still within the 5 mm trigger relation (chosen 2026-09-29
+///   because at -340 the impaler L's limbs dipped 1.7 mm into the head at +20 degrees); the throw
+///   position is derived
 ///   (`derivedThrowOffset`: the utility arm's fling-end tip, `k_arm_release_offset` from its root,
-///   PLAN-utility-arm-rig); the body proportions are an engineering choice
-///   (PLAN-suit-body-model), the backpack's by developer decision (2026-09-29,
+///   PLAN-utility-arm-rig); the body proportions are those of a person of the suit's height
+///   (PLAN-human-proportions, developer-approved table 2026-09-30, "Human frame, pack kept"; the
+///   body is narrower than the capsule by decision, "Keep capsule, narrow body"): shoulder half
+///   width 200, 250, 310 and shoulder joint radius 60, 80, 105; upper arm 330, 360, 400 and
+///   forearm 265, 305, 325 (together about 33 % of the height; the medium's split is 360/305
+///   instead of the table's 365/295 because the left hand passes an outgoing medium gun 59 mm from
+///   its shoulder, which `upper_arm_length - forearm_length` must stay below); arm radius 50, 65,
+///   85; chest half width 180, 225, 280 and half depth 120, 150, 215 (the light keeps 120 so the
+///   utility arm root stays 170 mm behind the head centre, `k_utility_arm_segment_radius`; the
+///   heavy is 215 instead of the table's 190 because the pulled-in flag's pole and the drawn large
+///   weapon need the pack that far back to clear the capsule and the head); chest half height 170,
+///   185, 200 and abdomen half height 110, 120, 135, which put the hip at 52 % of the height (940,
+///   1040, 1140); abdomen half width 145, 180, 225 (four fifths of the chest's) and half depth
+///   100, 125, 180 (five sixths of the chest's, rounded to 5); hip half width 100, 125, 155; hip
+///   joint radius 70, 90, 115 (`leg_radius + 5`); knee height 510, 570, 625 (about 28.4 %); leg
+///   radius 65, 85, 110; head, neck, shoulder height, ankle and feet as PLAN-suit-body-model chose
+///   them; the backpack's by developer decision (2026-09-29,
 ///   PLAN-suit-pack-and-arms: the depth halved, the top half width 5/4 of the former half width
 ///   rounded to 5 mm, the bottom half width the former one); thrusters and the utility-arm root are
 ///   derived from them (`derivedThrusters`, `derivedArmRoot`); the utility arm's segments and
 ///   radius are the same on every suit (`k_utility_arm_segment_lengths`,
 ///   `k_utility_arm_segment_radius`); `idle_tilt_back` follows the rule on
 ///   `ArmGeometry::idle_tilt_back` (computed by that rule with a throwaway probe, 2026-09-29,
-///   PLAN-weapon-stow-and-equip: light 20, medium 20, heavy 40 degrees; the light and medium are
-///   limited by the rolled small stows' trigger boxes against the hanging segment 3, the heavy by
-///   the medium stows against its hanging large weapons); the sidearm position is a planner
-///   computation (2026-09-28, PLAN-held-weapon-poses): the pistol's grip at 80 % of
-///   `upper_arm_length + forearm_length` from the right shoulder joint, `shoulder_half_width / 2`
-///   right of the axis, 30 mm above the shoulder, rounded to 5 mm. The carrier roots and the
-///   hand-over and swing anchors are derived (`derivedCarrierArms`, `derivedHandover`,
-///   `derivedSwing`); the pair segment lengths (light 110; medium 140, 200; heavy 180, 240 mm;
-///   computed by the rule with a throwaway probe, 2026-09-29, PLAN-weapon-stow-and-equip fix round
-///   2 with the pair roots on the pack's bottom and top side edges; the small pairs set by the
-///   disc launcher S at the hand-over key, the medium pairs by the thumper at the hip-down key)
+///   PLAN-weapon-stow-and-equip: light 20, medium 20, heavy 40 degrees, limited then by the rolled
+///   small stows' trigger boxes against the hanging segment 3 on the light and medium and by the
+///   medium stows against the hanging large weapons on the heavy; the rule gives the same three
+///   values for the PLAN-human-proportions bodies); the sidearm position is a planner
+///   computation (2026-09-28, PLAN-held-weapon-poses) for the proportions of that day: the
+///   pistol's grip at 80 % of the then `upper_arm_length + forearm_length` from the right shoulder
+///   joint, half the then `shoulder_half_width` right of the axis, 30 mm above the shoulder,
+///   rounded to 5 mm; PLAN-human-proportions kept the hand, right-shoulder and sidearm positions
+///   (points in front of the eye, within the right arm's reach of the new bodies). The carrier
+///   roots and the hand-over and swing anchors are derived (`derivedCarrierArms`,
+///   `derivedHandover`, `derivedSwing`); the pair segment lengths (light 100; medium 110, 180;
+///   heavy 130, 210 mm; re-solved by the rule for the PLAN-human-proportions bodies, 2026-09-30,
+///   with the pair roots on the pack's bottom and top side edges)
 ///   are each the smallest multiple of 10
 ///   mm greater than `backpack_half.forward + 2 * segment_radius` (the first segment ends behind
 ///   the pack) for which, for every weapon `carrierClass` can put on the pair except the ball
