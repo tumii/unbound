@@ -16,7 +16,10 @@ layout(set = 3, binding = 0) uniform FragParams {
     vec4 color;          // straight rgba; a = line strength
     vec4 params;         // x grid_spacing_mm, y fade_start_mm, z fade_full_mm, w unused
     vec4 camera_pos_mm;  // xyz: the render camera's own world position; w unused
+    vec4 shape;          // circle centre xy, z radius (0 = rectangle), w tangent spacing
 } u;
+
+const float k_pi = 3.14159265358979;
 
 // k_bounds_line_width_px (render/bounds_grid_tuning.hpp): AA line half-width, in screen px.
 const float k_line_width_px = 1.25;
@@ -41,14 +44,18 @@ const float k_camera_clear_mm = 1500.0;
 // fwidth()-based AA, and fading toward 0 as that AA width approaches the spacing (a grazing angle
 // or a wide `width_px` merges the lines into a solid band well before that; identical to
 // terrain.frag/structure.frag's lineMask).
-float lineMask(float coord, float spacing, float width_px) {
+float lineMaskWithDerivative(float coord, float coord_fwidth, float spacing, float width_px) {
     float half_spacing = spacing * 0.5;
     float dist_to_line = abs(mod(coord + half_spacing, spacing) - half_spacing);
-    float aa = fwidth(coord) * width_px;
+    float aa = coord_fwidth * width_px;
     float width = max(aa, k_min_line_width_mm);
     float line = 1.0 - smoothstep(0.0, width, dist_to_line);
     float fade = 1.0 - smoothstep(spacing * k_grid_fade_start, half_spacing, aa);
     return line * fade;
+}
+
+float lineMask(float coord, float spacing, float width_px) {
+    return lineMaskWithDerivative(coord, fwidth(coord), spacing, width_px);
 }
 
 void main() {
@@ -66,15 +73,33 @@ void main() {
     float fade_start_mm = u.params.y;
     float fade_full_mm = u.params.z;
 
-    // Tangent coordinates: drop whichever world axis this face's normal points along -- the
-    // min_x/max_x faces vary in (y, z), the min_y/max_y faces vary in (x, z) (buildBoundsGridMesh's
+    // Rectangle tangent coordinate: drop whichever world axis this face's normal points along --
+    // the min_x/max_x faces vary in y, the min_y/max_y faces vary in x (buildBoundsGridMesh's
     // face normals are always axis-aligned, never a blend).
-    vec2 t = abs(v_normal.x) > 0.5 ? v_world_pos.yz : v_world_pos.xz;
+    // Circle tangent coordinate: the arc length from +x. Branch A (atan2 of the offset) jumps at
+    // the -x axis, branch B (atan2 of the negated offset, shifted by pi) at the +x axis; each is
+    // used on the side away from its own jump, and both agree modulo the circumference, which the
+    // host made a whole number of tangent cells. Both derivatives are taken unconditionally and
+    // the smaller one wins, so the anti-aliasing width never sees either jump.
+    bool circle = u.shape.z > 0.0;
+    vec2 offset = v_world_pos.xy - u.shape.xy;
+    float arc_a = atan(offset.y, offset.x) * u.shape.z;
+    float arc_b = (atan(-offset.y, -offset.x) + k_pi) * u.shape.z;
+    float arc = abs(atan(offset.y, offset.x)) < 0.5 * k_pi ? arc_a : arc_b;
+    float arc_fwidth = min(fwidth(arc_a), fwidth(arc_b));
+    float flat_tangent = abs(v_normal.x) > 0.5 ? v_world_pos.y : v_world_pos.x;
+    float flat_fwidth = fwidth(flat_tangent);
 
-    float line = max(lineMask(t.x, grid_spacing_mm, k_line_width_px),
-                     lineMask(t.y, grid_spacing_mm, k_line_width_px));
-    float glow = max(lineMask(t.x, grid_spacing_mm, k_glow_width_px),
-                     lineMask(t.y, grid_spacing_mm, k_glow_width_px)) * k_glow_strength;
+    float tangent = circle ? arc : flat_tangent;
+    float tangent_fwidth = circle ? arc_fwidth : flat_fwidth;
+    float tangent_spacing_mm = circle ? u.shape.w : grid_spacing_mm;
+
+    float line = max(lineMaskWithDerivative(tangent, tangent_fwidth, tangent_spacing_mm,
+                                            k_line_width_px),
+                     lineMask(v_world_pos.z, grid_spacing_mm, k_line_width_px));
+    float glow = max(lineMaskWithDerivative(tangent, tangent_fwidth, tangent_spacing_mm,
+                                            k_glow_width_px),
+                     lineMask(v_world_pos.z, grid_spacing_mm, k_glow_width_px)) * k_glow_strength;
 
     float near = 1.0 - smoothstep(fade_full_mm, fade_start_mm,
                                   length(v_world_pos - u.focus_pos_mm.xyz));

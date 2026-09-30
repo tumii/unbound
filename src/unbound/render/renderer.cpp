@@ -1821,9 +1821,24 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
     SDL_SetRenderDrawColor(renderer, static_cast<Uint8>(map.bounds_style.color.r * 255.0f),
                            static_cast<Uint8>(map.bounds_style.color.g * 255.0f),
                            static_cast<Uint8>(map.bounds_style.color.b * 255.0f), 255);
-    SDL_FRect const bounds_rect = rect_from_world_corners(
-        play_bounds.min_x_mm, play_bounds.min_y_mm, play_bounds.max_x_mm, play_bounds.max_y_mm);
-    SDL_RenderRect(renderer, &bounds_rect);
+    if (play_bounds.shape == PlayBoundsShape::k_circle) {
+        std::vector<SDL_FPoint> ring;
+        ring.reserve(static_cast<std::size_t>(render::k_bounds_circle_segments) + 1);
+        for (int i = 0; i <= render::k_bounds_circle_segments; ++i) {
+            double const angle = 2.0 * k_pi *
+                                 static_cast<double>(i % render::k_bounds_circle_segments) /
+                                 render::k_bounds_circle_segments;
+            render::OverviewScreenPoint const p = render::overviewToScreen(
+                view, play_bounds.center_x_mm + play_bounds.radius_mm * std::cos(angle),
+                play_bounds.center_y_mm + play_bounds.radius_mm * std::sin(angle));
+            ring.push_back(SDL_FPoint{p.x, p.y});
+        }
+        SDL_RenderLines(renderer, ring.data(), static_cast<int>(ring.size()));
+    } else {
+        SDL_FRect const bounds_rect = rect_from_world_corners(
+            play_bounds.min_x_mm, play_bounds.min_y_mm, play_bounds.max_x_mm, play_bounds.max_y_mm);
+        SDL_RenderRect(renderer, &bounds_rect);
+    }
 
     // Zones sit on the terrain, under every structure/pick/marker overlay.
     if (zones != nullptr) {

@@ -882,7 +882,7 @@ cc_test(
     ],
 )
 
-# Pure play-area boundary mesh builder: the four vertical faces of a PlayBoundsMm rectangle, in
+# Pure play-area boundary mesh builder: the vertical wall of a PlayBoundsMm rectangle or circle, in
 # TerrainVertex layout, for the 3D boundary-grid pass. Standard-library only -- no SDL, no
 # mp-units, no I/O -- exercised entirely by gtest.
 cc_library(
@@ -891,6 +891,7 @@ cc_library(
     hdrs = ["bounds_grid_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":bounds_grid_tuning",
         ":terrain_mesh",
         "//src/unbound/world",
     ],

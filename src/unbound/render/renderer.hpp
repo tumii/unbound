@@ -98,7 +98,8 @@ void drawGround(SDL_Renderer* renderer, Camera const& camera, GameMap const& map
                 Slice const& slice, int window_width, int window_height);
 
 /// \brief Draws a vertical yellow (map.bounds_style) line with grid ticks at every crossing of
-///   `slice` with `effectivePlayBounds(map)`, faded by distance from the ego (or the camera's own
+///   `slice` with `effectivePlayBounds(map)` (boundsLineCrossings: a rectangle's slab entry/exit
+///   or a circle's two chord ends), faded by distance from the ego (or the camera's own
 ///   centre when it has no body) the same way the 3D faces fade.
 /// \detail Up to two crossings (entry/exit); each independently faded and skipped once its alpha
 ///   drops to/below 0.01. A tick is drawn at every multiple of `map.bounds_style.grid_spacing_mm`
@@ -324,7 +325,8 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 ///   browser watch view draw). `overview` is null when there is no live world to show (a fresh
 ///   connection before the first snapshot) -- then only terrain/structures/zones/pick draw. After
 ///   the map extent's own border, strokes `effectivePlayBounds(map)` in `map.bounds_style.color`
-///   (full alpha, 1px) -- absent play_bounds draws exactly over the extent border. The overview
+///   (full alpha, 1px; a circle as a closed polyline of k_bounds_circle_segments segments) --
+///   absent play_bounds draws exactly over the extent border. The overview
 ///   camera still frames the map's own extent, not the (possibly inset) play area. Terrain,
 ///   border, play bounds, zones, structures, symbols and the live pick all go through ONE
 ///   `render::OverviewView` (birdsEyeOverviewView), so every element agrees pixel for pixel.
