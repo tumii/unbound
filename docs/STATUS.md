@@ -291,7 +291,7 @@ PLAN-trajectory-preview; design in git history of that plan; PLAYTEST §EH)
 - Holding C shows the ego's next 2 s as a translucent tube of capsule radius along the capsule
   centre, predicted by the real `step()` with the frame's held controls (`preview/trajectory.hpp`;
   no other agents, projectiles, grapple tether, collisions or damage in the prediction).
-- Holding V shines a beam in the ego's effect colour from the wrist laser box on the left forearm
+- Holding V shines a beam in the ego's effect colour from the wrist laser box on top of the left fist
   (`wristLaserPoint`, PLAN-wrist-laser) to the first agent or solid on the eye ray (500 m); a hit
   agent's path draws as a tube from controls inferred from its state (jet/ski/attach flags, no
   direction keys). Networked since PLAN-wrist-laser (see below): other players see the beam. Both keys hold by default;
@@ -415,12 +415,19 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
   hand at the breech. The flag reach lead is 2 m (`k_flag_reach_lead_mm`; grab radius unchanged);
   the pull-in after a grab swings round the side nearer the flag (`flagPullInGrip`, the side blends
   continuously over a 200 mm band when the flag is nearly straight behind).
+- Beam glow (PLAN-laser-beam-glow merged 2026-09-30 `abb8ae7`; PLAYTEST §FQ): wrist and marker-turret beams
+  draw with the flash glow level (`glow_tuning.hpp`; none at `glow_percent = 0`) and start on their emitter:
+  a wrist beam on the wrist box's front face with no push-out, a turret beam at `markerEmitterPoint`
+  (the 3D renderer skips only a turret beam's first part near the camera, `markerBeamStartOffsetMm`).
+  The wrist box is half its old size and sits on top of the fist, its beam point straight above the wrist:
+  the arm aims from the shoulder, so the beam runs 9-11° off the forearm and a forearm box sent it
+  through the fist (run log D21). Promise (D22): while the left arm is the pointed laser arm and the
+  target is at least 0.5 m from the eye, the beam clears the hand sphere by at least r/10.
 - Wrist laser (PLAN-wrist-laser, merged 2026-09-30 `097803d`; design in the plan's git history,
   run log D37-D38): `PlayerControls::laser_held` (V, gated by `input_live`) is copied by `step()`
   into `AgentLook::laser_on` (snapshot format 54). `laserShown` (laser on, or the current carrier
   is large) points the left arm along the aim (`HandHold::k_laser`, after the carrier rule: reload,
-  melee and an outgoing-gun hold keep the left hand). `wristLaserBox` sits on top of the posed left
-  forearm on every agent (`k_body` model, first-person arms, 2D left layer). Every viewer's overlays
+  melee and an outgoing-gun hold keep the left hand). `wristLaserBox` sits on top of the left fist (PLAN-laser-beam-glow, below) on every agent (`k_body` model, first-person arms, 2D left layer). Every viewer's overlays
   carry one `agent_beams` entry per other agent with `laserShown`; beams carry `wrist_agent` and the
   3D renderer starts them at the drawn (interpolated) wrist via `render::wristAnchoredBeam`. 2D
   draws no marker beams (as before). `markerLaserOrigin` is gone. Scene viewer: `laser:<ms>`.
