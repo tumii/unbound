@@ -915,6 +915,81 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
     EXPECT_TRUE(fired);
 }
 
+// PLAN-human-proportions smoke: a light with a chaingun S in its small position switches to it
+// through stepWorld, waits out the switch and fires at level aim: the round leaves from
+// `muzzlePoint` of the hand mount and the right hand is on the grip of the new body's arm.
+TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHandOnTheGrip) {
+    GameMap const map = flatFloor();
+    PlayerState shooter;
+    shooter.agent_id = k_shooter;
+    shooter.suit_type = suit::SuitType::k_light;
+    shooter.vitals.energy = suit::describe(shooter.suit_type).energy;
+    shooter.vitals.armor = suit::describe(shooter.suit_type).armor;
+    shooter.body.grounded = true;
+    shooter.loadout.weapons = emptyWeapons();
+    auto const small = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    shooter.loadout.weapons[small] = weapon::WeaponType::k_chaingun_s;
+    ASSERT_EQ(weapon::category(weapon::WeaponType::k_chaingun_s), Category::k_small);
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        shooter.slots.magazine_rounds[i] = magazineRounds(shooter.loadout.weapons[i]);
+    }
+    shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    shooter.slots.previous = shooter.slots.current;
+    WorldState world;
+    world.agents.push_back(shooter);
+
+    PlayerInputState in;
+    in.intents.fire_held = true;
+    in.intents.select_slot = small;
+
+    bool fired = false;
+    for (int t = 0; t < 400 && !fired; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        in.intents.fire_pressed = t > 0;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        WorldStepEvents events;
+        WorldState const next = stepWorld(world, wi, map, nullptr, &events);
+        in.intents.select_slot.reset();
+        world = next;
+        PlayerState const* author = nullptr;
+        for (PlayerState const& a : world.agents) {
+            if (a.agent_id == k_shooter) author = &a;
+        }
+        ASSERT_NE(author, nullptr);
+        for (AgentActionRecord const& r : events.actions) {
+            if (r.agent_id != k_shooter || r.action.kind != ActionKind::k_fire) continue;
+            fired = true;
+            EXPECT_EQ(r.action.slot, small);
+            ASSERT_EQ(author->slots.current, small);
+            EXPECT_EQ(firingMountForSlot(author->suit_type, InventorySlot::k_weapon_2,
+                                         author->loadout.weapons),
+                      FiringMount::k_hand);
+            FireEvent const* fire = nullptr;
+            for (FireEvent const& f : events.fires) {
+                if (f.projectile_id == r.action.first_projectile_id) fire = &f;
+            }
+            ASSERT_NE(fire, nullptr);
+            WeaponAim const aim = weaponAimOf(*author);
+            Vec3<Length> const muzzle =
+                muzzlePoint(*author, aim, r.action.first_projectile_id & 0xFFFF'FFFFU);
+            // spawnFromBasis rounds the spawn to whole mm.
+            expectVecNear(muzzle,
+                          Vec3<Length>{fire->position.x, fire->position.y, fire->position.z},
+                          0.5 * mm);
+            EXPECT_NEAR(slotSwitchProgress(*author, world.tick), 1.0, 1e-12);
+            HumanArmPoses const arms = humanArmPoses(*author, aim, world.tick);
+            EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+            Vec3<Length> const grip =
+                fistGripPoint(firingWeaponPose(*author, aim, InventorySlot::k_weapon_2),
+                              weapon::WeaponType::k_chaingun_s, handRadius(author->suit_type));
+            ASSERT_TRUE(reachable(author->suit_type, arms.right.shoulder, grip));
+            expectReachingFor(author->suit_type, arms.right, grip);
+        }
+    }
+    EXPECT_TRUE(fired);
+}
+
 // --- PLAN-folding-weapons ---
 
 constexpr std::array<weapon::WeaponType, 3> k_impaler_sizes = {weapon::WeaponType::k_impaler_s,
