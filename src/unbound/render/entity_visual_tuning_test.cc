@@ -78,7 +78,7 @@ TEST(BodyPartToneTest, VisorTakesTheEffectColour) {
     expectColorEq(effect, bodyPartTone(BodyPartKind::k_visor, body, effect), "visor");
 }
 
-TEST(BodyPartToneTest, JointsHandsAndBackpackAreTheBodyColourDarkenedWithAlphaKept) {
+TEST(BodyPartToneTest, JointsWristJointsAndBackpackAreTheBodyColourDarkenedWithAlphaKept) {
     SDL_FColor const body{0.5F, 0.4F, 0.3F, 0.9F};
     SDL_FColor const effect{0.1F, 0.8F, 1.0F, 1.0F};
     SDL_FColor const darkened{static_cast<float>(body.r * k_arm_darken_scale),

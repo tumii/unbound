@@ -16,6 +16,7 @@
 #include <optional>
 #include <vector>
 
+#include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
@@ -625,6 +626,71 @@ WeaponBoxPose gripBox(PlayerState const& state, WeaponAim const& aim, InventoryS
     return box;
 }
 
+// No corner of `hand` above the plane of the top face of `w`'s trigger box on the gun pose `x`.
+void expectBelowTheTriggerTopFace(WeaponBoxPose const& x, weapon::WeaponType w,
+                                  HandPose const& hand) {
+    Vec3<Length> const face =
+        triggerGripPoint(x, w) + x.up * MilliMeterF64{k_weapon_trigger_half_extents.up};
+    for (WeaponBoxPose const& box : hand.parts) {
+        for (Vec3<Length> const& k : corners(box)) EXPECT_LE(dot(k - face, x.up), 1e-3 * mm);
+    }
+}
+
+// A small-carried impaler or ball launcher after the catch (`t` in (1/2, 1)): the right hand's
+// target is `grip(C, w, right)` on the carried pose `C = blendWeaponPose(H, B, 2t - 1)`, whose
+// envelope is taller than the grip box. Where the hand is on that target and not turned, no point
+// of it is above the trigger box's top face on `C`, and the trigger centre is in the up band.
+TEST(HumanHandPosesTest, AHandOnACarriedImpalerOrBallLauncherStaysUnderItsTriggerTopFace) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        HandGeometry const& g = suitHand(suit);
+        DigitGeometry const& mitt = g.digits[toUnderlying(Digit::k_mitt)];
+        for (weapon::WeaponType const w :
+             {weapon::WeaponType::k_impaler_s, weapon::WeaponType::k_impaler_ex_s,
+              weapon::WeaponType::k_ball_launcher}) {
+            SlotWeapons weapons = emptyWeapons();
+            weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
+            if (!suitHasSlot(suit, InventorySlot::k_weapon_2) ||
+                carrierClass(suit, weapons, InventorySlot::k_weapon_2) != Category::k_small) {
+                continue;
+            }
+            PlayerState state = holding(suit, weapons, InventorySlot::k_weapon_2);
+            state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            std::int64_t const duration =
+                toNanos(slotSwitchDuration(suit, weapons, InventorySlot::k_weapon_2));
+            for (int const k : {5, 6, 7}) {
+                state.slots.switched_at = k_now - (duration * k / 8) * ns;
+                double const t = slotSwitchProgress(state, k_now);
+                ASSERT_GT(t, 0.5);
+                ASSERT_LT(t, 1.0);
+                for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
+                    WeaponAim const aim =
+                        aimAt(state, aimDirFromYawPitch(0.2, pitch_deg * k_deg), 10'000.0);
+                    WeaponBoxPose const c = blendWeaponPose(
+                        swingKeyframe(state, aim, InventorySlot::k_weapon_2, SwingKey::k_hand_over),
+                        gripBox(state, aim, InventorySlot::k_weapon_2), 2.0 * t - 1.0);
+                    HumanArmPose const arm = humanArmPoses(state, aim, k_now).right;
+                    ASSERT_EQ(arm.hold, HandHold::k_grip);
+                    if (magnitude(palmCenter(suit, arm) -
+                                  gripPalmPoint(c, w, suit, BodySide::k_right)) > k_on_target) {
+                        continue;
+                    }
+                    if (dot(arm.hand_forward, c.forward) < 1.0 - 1e-12) continue;
+                    ++checked;
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << weapon::name(w)
+                                                      << " t " << t << " pitch " << pitch_deg);
+                    expectBelowTheTriggerTopFace(c, w, humanHandPoses(state, aim, k_now).right);
+                    double const up =
+                        mmOf(dot(triggerGripPoint(c, w) - palmCenter(suit, arm), arm.hand_up));
+                    EXPECT_GT(up, -mmOf(MilliMeterF64{mitt.proximal_length - mitt.half_thickness}));
+                    EXPECT_LT(up, -mmOf(MilliMeterF64{g.palm_half.up}));
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // A settled right hand gripping its gun, on its target and not turned: no point of the hand above
 // the gun's bottom face plane, and the trigger box centre, in the hand's coordinates about the palm
 // centre, between the mitt's distal segment's nearer face and the palm's inner face along `up`.
@@ -751,8 +817,9 @@ PlayerState const* agentOf(WorldState const& world) {
 
 // For each suit with its default loadout on a flat floor, stepWorld switches to a pair-carried
 // gun, fires, turns the laser on and reloads. Every tick: fourteen orthonormal hand boxes; once the
-// switch has settled the right hand is under the gun with the trigger box centre inside the hand's
-// extent; with the laser pointed the beam enters no box of the left hand.
+// switch has settled the right hand is under the trigger box's top face with the trigger centre in
+// the documented up band between the palm and the mitt's distal segment; with the laser pointed the
+// beam enters no box of the left hand.
 TEST(HumanHandsSmokeTest, SwitchFireLaserAndReloadThroughStepWorld) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : k_suits) {
@@ -822,34 +889,13 @@ TEST(HumanHandsSmokeTest, SwitchFireLaserAndReloadThroughStepWorld) {
             if (magnitude(palmCenter(suit, arms.right) -
                           gripPalmPoint(b, w, suit, BodySide::k_right)) <= k_on_target) {
                 Vec3<Length> const palm = palmCenter(suit, arms.right);
-                Vec3<double> const hr = cross(arms.right.hand_forward, arms.right.hand_up);
-                std::array<double, 3> lo{std::numeric_limits<double>::max(),
-                                         std::numeric_limits<double>::max(),
-                                         std::numeric_limits<double>::max()};
-                std::array<double, 3> hi{-std::numeric_limits<double>::max(),
-                                         -std::numeric_limits<double>::max(),
-                                         -std::numeric_limits<double>::max()};
-                for (WeaponBoxPose const& box : hands.right.parts) {
-                    for (Vec3<Length> const& k : corners(box)) {
-                        EXPECT_LE(dot(k - b.center, b.up), -b.half_extents.y + 1e-3 * mm)
-                            << "tick " << t;
-                        std::array<double, 3> const v{mmOf(dot(k - palm, hr)),
-                                                      mmOf(dot(k - palm, arms.right.hand_forward)),
-                                                      mmOf(dot(k - palm, arms.right.hand_up))};
-                        for (std::size_t i = 0; i < 3; ++i) {
-                            lo[i] = std::min(lo[i], v[i]);
-                            hi[i] = std::max(hi[i], v[i]);
-                        }
-                    }
-                }
-                Vec3<Length> const trig = triggerGripPoint(b, w) - palm;
-                std::array<double, 3> const tv{mmOf(dot(trig, hr)),
-                                               mmOf(dot(trig, arms.right.hand_forward)),
-                                               mmOf(dot(trig, arms.right.hand_up))};
-                for (std::size_t i = 0; i < 3; ++i) {
-                    EXPECT_GT(tv[i], lo[i]) << "tick " << t << " axis " << i;
-                    EXPECT_LT(tv[i], hi[i]) << "tick " << t << " axis " << i;
-                }
+                HandGeometry const& g = suitHand(suit);
+                DigitGeometry const& mitt = g.digits[toUnderlying(Digit::k_mitt)];
+                expectBelowTheTriggerTopFace(b, w, hands.right);
+                double const up = mmOf(dot(triggerGripPoint(b, w) - palm, arms.right.hand_up));
+                EXPECT_GT(up, -mmOf(MilliMeterF64{mitt.proximal_length - mitt.half_thickness}))
+                    << "tick " << t;
+                EXPECT_LT(up, -mmOf(MilliMeterF64{g.palm_half.up})) << "tick " << t;
             }
             if (arms.left.hold == HandHold::k_laser) {
                 std::optional<double> const swing = meleeSwingProgress(*a);

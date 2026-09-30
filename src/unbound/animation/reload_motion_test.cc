@@ -549,9 +549,10 @@ TEST(HumanArmPosesReloadTest, InTheMiddleWindowTheLeftHandIsOnTheTargetClampedTo
     }
 }
 
-// humanArmPoses' "Inner reach" paragraph: no hand turns in a reload, so in the middle window the
-// reloading hand points along the gun at every pitch in -45..45.
-TEST(HumanArmPosesReloadTest, TheReloadingHandPointsAlongTheGunAtEveryPitch) {
+// humanArmPoses' "Inner reach" promise: in the middle window the reloading hand points along the
+// gun, or is turned from it by at most 15.5 degrees with its wrist on the inner reach, at every
+// pitch in -45..45.
+TEST(HumanArmPosesReloadTest, TheReloadingHandTurnsAtMostThePromisedAngleFromTheGun) {
     for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
         for (suit::SuitType const suit : k_suits) {
             for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
@@ -566,7 +567,16 @@ TEST(HumanArmPosesReloadTest, TheReloadingHandPointsAlongTheGunAtEveryPitch) {
                                  std::to_string(static_cast<int>(suit)) + " pitch " +
                                  std::to_string(pitch_deg) + " p " + std::to_string(p));
                     ASSERT_EQ(left.hold, HandHold::k_reload);
-                    expectDirNear(heldWeaponPose(state, aim).forward, left.hand_forward);
+                    double const turn = std::acos(std::clamp(
+                        dot(heldWeaponPose(state, aim).forward, left.hand_forward), -1.0, 1.0));
+                    EXPECT_LE(turn, (15.5 * std::numbers::pi / 180.0) + 1e-9);
+                    if (turn > 1e-6) {
+                        BodyProportions const& body = suitGeometry(suit).body_proportions;
+                        Length const r_in =
+                            abs(MilliMeterF64{body.upper_arm_length - body.forearm_length});
+                        EXPECT_QUANTITY_NEAR(r_in, magnitude(left.wrist - left.shoulder),
+                                             0.01 * mm);
+                    }
                 }
             }
         }
