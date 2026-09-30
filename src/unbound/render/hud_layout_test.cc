@@ -1445,6 +1445,16 @@ TEST(SpectatorHudGrammarTest, PlayerListTeamOutOfRangeOrNotAnIntegerIsRejected) 
     }
 }
 
+TEST(SpectatorHudGrammarTest, PlayerListTeamLongOrWrappingValuesAreOutOfRange) {
+    // Values that would wrap to a valid team in a narrow integer are still out of range.
+    for (std::string const value :
+         {"257", "1000", "4294967297", "18446744073709551617", "99999999999999999999999"}) {
+        std::string const line =
+            "type=player_list anchor=left offset=0,0 size=300,200 team=" + value;
+        EXPECT_EQ(parseErr(line).message, "team must be 0..4") << line;
+    }
+}
+
 TEST(SpectatorHudGrammarTest, TeamOnAnyOtherTypeIsAnUnknownKey) {
     for (char const* line : {"type=panel anchor=top-left offset=0,0 size=100,50 team=1",
                              "type=timeline anchor=bottom offset=0,0 size=600,24 team=1",
