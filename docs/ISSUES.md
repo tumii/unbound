@@ -11,7 +11,7 @@ nice-to-haves and backlog last) — not by the date an item was added.
 
 All five items CLOSED by the playtest fixups merged `33a6adf` (heavy utility-arm offset; spawn-hold release on any key, latched; spectator first-person crosshair; speed bar; flag unearth launches with push minus threshold). Leftovers:
 - Personal hud config files carry an empty `spectator_element_13`, so the spectator crosshair appears only after copying the default line in.
-- A push just over the unearth threshold launches the flag at almost zero speed; the lift gate (2000 mm/s on the raw z) no longer guarantees it leaves the ground (developer's 7 − 5 = 2 rule). Decide whether a minimum launch speed is wanted.
+- A push just over the unearth threshold launches the flag at almost zero speed; the lift gate (2000 mm/s on the raw z) no longer guarantees it leaves the ground. PLAN-flag-unearth-cost (`846b59e`) made this intended: T = 15 m/s and a quarter of the excess, so weak blasts twitch it (a mortar cap is the plan's follow-up). Leftovers: the plan's range consequences ("impulse rows exceed T only within ~0.37 m", "a disc within ~2.8 m") are not in the Doxygen; `flag_step.hpp` says "below a quarter of its push" (restates k) and "the scaled sum" (ambiguous between the impulse scale and k); the smoke's hop bound (below the pole height) is the plan's, not a header promise.
 - The SPAWN NOW button still reads "[Return]" though any key releases now.
 - A latched release fires even while the settings menu or loadout screen is open (the latch clears only on leaving play, a new kill-cam or no longer held).
 - The crosshair gate `crosshair_hud` lives inside each backend's `drawFrame` (untestable); a first-person follow also shows it during every kill-cam.
