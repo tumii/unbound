@@ -1,0 +1,775 @@
+// PLAN-skeleton-joint-tree: animation/skeleton_pose.hpp (bonePoint, restSkeletonPose,
+// posedSkeleton), body_pose.hpp's bodyPartPosesOn, and the stepWorld smoke of a weapon switch and
+// one shot per suit.
+#include "src/unbound/animation/skeleton_pose.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <numbers>
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/weapon_progress.hpp"
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/agent_action.hpp"
+#include "src/unbound/physics/agent_input.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/magazine.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/loadout.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
+constexpr double k_deg = std::numbers::pi / 180.0;
+constexpr double k_unit_tol = 1e-9;
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+// One side's arm bones.
+struct ArmBones {
+    Bone upper_arm;
+    Bone forearm;
+    Bone hand;
+};
+constexpr ArmBones k_left_arm{Bone::k_left_upper_arm, Bone::k_left_forearm, Bone::k_left_hand};
+constexpr ArmBones k_right_arm{Bone::k_right_upper_arm, Bone::k_right_forearm, Bone::k_right_hand};
+
+bool isArmBone(Bone bone) {
+    for (ArmBones const& arm : {k_left_arm, k_right_arm}) {
+        if (bone == arm.upper_arm || bone == arm.forearm || bone == arm.hand) return true;
+    }
+    return false;
+}
+
+BoneFrame const& frameOf(SkeletonPose const& pose, Bone bone) {
+    return pose.bones[static_cast<std::size_t>(bone)];
+}
+
+FrameOffsetMm jointOf(suit::SuitType suit, Bone bone) {
+    return suitSkeleton(suit).joint[static_cast<std::size_t>(bone)];
+}
+
+void expectVecNear(Vec3<Length> const& expected, Vec3<Length> const& actual, Length tolerance) {
+    EXPECT_QUANTITY_NEAR(expected.x, actual.x, tolerance);
+    EXPECT_QUANTITY_NEAR(expected.y, actual.y, tolerance);
+    EXPECT_QUANTITY_NEAR(expected.z, actual.z, tolerance);
+}
+
+void expectVecEq(Vec3<Length> const& expected, Vec3<Length> const& actual) {
+    EXPECT_QUANTITY_EQ(expected.x, actual.x);
+    EXPECT_QUANTITY_EQ(expected.y, actual.y);
+    EXPECT_QUANTITY_EQ(expected.z, actual.z);
+}
+
+void expectDirNear(Vec3<double> const& expected, Vec3<double> const& actual, double tolerance) {
+    EXPECT_NEAR(expected.x, actual.x, tolerance);
+    EXPECT_NEAR(expected.y, actual.y, tolerance);
+    EXPECT_NEAR(expected.z, actual.z, tolerance);
+}
+
+void expectDirEq(Vec3<double> const& expected, Vec3<double> const& actual) {
+    EXPECT_EQ(expected.x, actual.x);
+    EXPECT_EQ(expected.y, actual.y);
+    EXPECT_EQ(expected.z, actual.z);
+}
+
+void expectSameAxes(BoneFrame const& expected, BoneFrame const& actual) {
+    expectDirEq(expected.right, actual.right);
+    expectDirEq(expected.forward, actual.forward);
+    expectDirEq(expected.up, actual.up);
+}
+
+void expectSameFrame(BoneFrame const& expected, BoneFrame const& actual) {
+    expectVecEq(expected.origin, actual.origin);
+    expectSameAxes(expected, actual);
+}
+
+// Unit, mutually orthogonal, `cross(right, forward) == up`.
+void expectOrthonormal(BoneFrame const& frame) {
+    EXPECT_NEAR(magnitude(frame.right), 1.0, k_unit_tol);
+    EXPECT_NEAR(magnitude(frame.forward), 1.0, k_unit_tol);
+    EXPECT_NEAR(magnitude(frame.up), 1.0, k_unit_tol);
+    EXPECT_NEAR(dot(frame.right, frame.forward), 0.0, k_unit_tol);
+    EXPECT_NEAR(dot(frame.right, frame.up), 0.0, k_unit_tol);
+    EXPECT_NEAR(dot(frame.forward, frame.up), 0.0, k_unit_tol);
+    expectDirNear(frame.up, cross(frame.right, frame.forward), k_unit_tol);
+}
+
+Vec3<Length> feetOf(PlayerState const& state) {
+    return Vec3<Length>{state.body.position.x, state.body.position.y, state.body.position.z};
+}
+
+PlayerState standing(suit::SuitType suit, Vec3Point<ExactLength> const& feet) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.body.position = feet;
+    state.body.prev_position = state.body.position;
+    return state;
+}
+
+Vec3Point<ExactLength> const k_origin_feet{0 * mm, 0 * mm, 0 * mm};
+Vec3Point<ExactLength> const k_moved_feet{1200 * mm, -700 * mm, 300 * mm};
+
+// An orthonormal right-handed frame turned about the vertical, off every world axis.
+BoneFrame turnedFrame(Vec3<Length> const& origin) {
+    return BoneFrame{.origin = origin,
+                     .right = Vec3<double>{0.6, 0.8, 0.0},
+                     .forward = Vec3<double>{-0.8, 0.6, 0.0},
+                     .up = Vec3<double>{0.0, 0.0, 1.0}};
+}
+
+// --- bonePoint ---
+
+TEST(BonePointTest, TheZeroOffsetIsTheOriginExactly) {
+    BoneFrame const frame = turnedFrame(Vec3<Length>{123.25 * mm, -45.5 * mm, 678.125 * mm});
+    expectVecEq(frame.origin, bonePoint(frame, FrameOffsetMm{}));
+}
+
+TEST(BonePointTest, AnOffsetAlongOneAxisMovesAlongThatAxisByThatLength) {
+    BoneFrame const frame = turnedFrame(Vec3<Length>{100.0 * mm, 200.0 * mm, 300.0 * mm});
+    Length const tol = 1e-9 * mm;
+    Length const step = 250.0 * mm;
+    expectVecNear(frame.origin + frame.right * step,
+                  bonePoint(frame, {.right = 250 * mm, .forward = 0 * mm, .up = 0 * mm}), tol);
+    expectVecNear(frame.origin + frame.forward * step,
+                  bonePoint(frame, {.right = 0 * mm, .forward = 250 * mm, .up = 0 * mm}), tol);
+    expectVecNear(frame.origin + frame.up * step,
+                  bonePoint(frame, {.right = 0 * mm, .forward = 0 * mm, .up = 250 * mm}), tol);
+    expectVecNear(frame.origin - frame.right * step,
+                  bonePoint(frame, {.right = -250 * mm, .forward = 0 * mm, .up = 0 * mm}), tol);
+}
+
+TEST(BonePointTest, IsLinearInTheOffset) {
+    BoneFrame const frame = turnedFrame(Vec3<Length>{-40.0 * mm, 70.0 * mm, 900.0 * mm});
+    Length const tol = 1e-9 * mm;
+    FrameOffsetMm const p{.right = 30 * mm, .forward = -110 * mm, .up = 45 * mm};
+    FrameOffsetMm const q{.right = -75 * mm, .forward = 20 * mm, .up = 260 * mm};
+    FrameOffsetMm const sum{
+        .right = p.right + q.right, .forward = p.forward + q.forward, .up = p.up + q.up};
+    FrameOffsetMm const doubled{.right = 2 * p.right, .forward = 2 * p.forward, .up = 2 * p.up};
+    Vec3<Length> const dp = bonePoint(frame, p) - frame.origin;
+    Vec3<Length> const dq = bonePoint(frame, q) - frame.origin;
+    expectVecNear(frame.origin + dp + dq, bonePoint(frame, sum), tol);
+    expectVecNear(frame.origin + dp * 2.0, bonePoint(frame, doubled), tol);
+}
+
+// --- restSkeletonPose ---
+
+TEST(RestSkeletonPoseTest, FacingEastEveryBoneSitsOnItsJointWithTheBodyFramesAxes) {
+    Vec3<double> const east{1.0, 0.0, 0.0};
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3Point<ExactLength> const& feet_point : {k_origin_feet, k_moved_feet}) {
+            PlayerState const state = standing(suit, feet_point);
+            Vec3<Length> const feet = feetOf(state);
+            SkeletonPose const pose = restSkeletonPose(state, east);
+            for (std::size_t i = 0; i < k_bone_count; ++i) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+                FrameOffsetMm const j = suitSkeleton(suit).joint[i];
+                expectDirNear(Vec3<double>{0.0, -1.0, 0.0}, pose.bones[i].right, 1e-12);
+                expectDirNear(Vec3<double>{1.0, 0.0, 0.0}, pose.bones[i].forward, 1e-12);
+                expectDirNear(Vec3<double>{0.0, 0.0, 1.0}, pose.bones[i].up, 1e-12);
+                expectVecNear(feet + Vec3<Length>{MilliMeterF64{j.forward}, -MilliMeterF64{j.right},
+                                                  MilliMeterF64{j.up}},
+                              pose.bones[i].origin, 1e-9 * mm);
+            }
+        }
+    }
+}
+
+TEST(RestSkeletonPoseTest, EveryBoneIsItsJointPlacedThroughBodyPointAtTheHeading) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit, k_moved_feet);
+        for (double const yaw_deg : {0.0, 90.0, 225.0}) {
+            Vec3<double> const aim = aimDirFromYawPitch(yaw_deg * k_deg, 20.0 * k_deg);
+            detail::HeadingBasis const heading = detail::headingBasis(aim);
+            SkeletonPose const pose = restSkeletonPose(state, aim);
+            for (std::size_t i = 0; i < k_bone_count; ++i) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+                expectVecNear(detail::bodyPoint(state, heading, suitSkeleton(suit).joint[i]),
+                              pose.bones[i].origin, 1e-9 * mm);
+                expectDirNear(heading.right, pose.bones[i].right, 1e-12);
+                expectDirNear(heading.horizontal, pose.bones[i].forward, 1e-12);
+                expectDirNear(Vec3<double>{0.0, 0.0, 1.0}, pose.bones[i].up, 1e-12);
+                expectOrthonormal(pose.bones[i]);
+            }
+        }
+    }
+}
+
+TEST(RestSkeletonPoseTest, PitchDoesNotMoveTheSkeleton) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit, k_moved_feet);
+        for (double const yaw_deg : {0.0, 90.0, 225.0}) {
+            SkeletonPose const level =
+                restSkeletonPose(state, aimDirFromYawPitch(yaw_deg * k_deg, 0.0));
+            for (double const pitch_deg : {60.0, -60.0}) {
+                SkeletonPose const pitched =
+                    restSkeletonPose(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
+                for (std::size_t i = 0; i < k_bone_count; ++i) {
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+                    expectVecNear(level.bones[i].origin, pitched.bones[i].origin, 1e-6 * mm);
+                    expectDirNear(level.bones[i].right, pitched.bones[i].right, 1e-9);
+                    expectDirNear(level.bones[i].forward, pitched.bones[i].forward, 1e-9);
+                    expectDirNear(level.bones[i].up, pitched.bones[i].up, 1e-9);
+                }
+            }
+        }
+    }
+}
+
+TEST(RestSkeletonPoseTest, AVerticalAimStaysFiniteAndOrthonormal) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& aim :
+             {Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{0.0, 0.0, -1.0}}) {
+            SkeletonPose const pose = restSkeletonPose(standing(suit, k_moved_feet), aim);
+            for (std::size_t i = 0; i < k_bone_count; ++i) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+                BoneFrame const& f = pose.bones[i];
+                EXPECT_TRUE(std::isfinite(f.origin.x.numerical_value_in(mm)) &&
+                            std::isfinite(f.origin.y.numerical_value_in(mm)) &&
+                            std::isfinite(f.origin.z.numerical_value_in(mm)));
+                for (Vec3<double> const& axis : {f.right, f.forward, f.up}) {
+                    EXPECT_TRUE(std::isfinite(axis.x) && std::isfinite(axis.y) &&
+                                std::isfinite(axis.z));
+                }
+                expectOrthonormal(f);
+            }
+        }
+    }
+}
+
+TEST(RestSkeletonPoseTest, MovingTheFeetTranslatesEveryOriginAndNoAxis) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const at_origin = standing(suit, k_origin_feet);
+        PlayerState const moved = standing(suit, k_moved_feet);
+        Vec3<Length> const shift = feetOf(moved) - feetOf(at_origin);
+        for (double const yaw_deg : {0.0, 90.0, 225.0}) {
+            Vec3<double> const aim = aimDirFromYawPitch(yaw_deg * k_deg, -30.0 * k_deg);
+            SkeletonPose const a = restSkeletonPose(at_origin, aim);
+            SkeletonPose const b = restSkeletonPose(moved, aim);
+            for (std::size_t i = 0; i < k_bone_count; ++i) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+                expectVecNear(a.bones[i].origin + shift, b.bones[i].origin, 1e-9 * mm);
+                expectSameAxes(a.bones[i], b.bones[i]);
+            }
+        }
+    }
+}
+
+TEST(RestSkeletonPoseTest, TurningTheHeadingRotatesOriginsAndAxesAboutTheVerticalThroughTheFeet) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit, k_moved_feet);
+        Vec3<Length> const feet = feetOf(state);
+        SkeletonPose const base = restSkeletonPose(state, aimDirFromYawPitch(0.0, 0.0));
+        for (double const turn_deg : {90.0, 225.0}) {
+            double const c = std::cos(turn_deg * k_deg);
+            double const s = std::sin(turn_deg * k_deg);
+            auto const rotated_point = [&](Vec3<Length> const& p) {
+                Vec3<Length> const d = p - feet;
+                return feet + Vec3<Length>{d.x * c - d.y * s, d.x * s + d.y * c, d.z};
+            };
+            auto const rotated_dir = [&](Vec3<double> const& v) {
+                return Vec3<double>{v.x * c - v.y * s, v.x * s + v.y * c, v.z};
+            };
+            SkeletonPose const turned =
+                restSkeletonPose(state, aimDirFromYawPitch(turn_deg * k_deg, 0.0));
+            for (std::size_t i = 0; i < k_bone_count; ++i) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+                expectVecNear(rotated_point(base.bones[i].origin), turned.bones[i].origin,
+                              1e-6 * mm);
+                expectDirNear(rotated_dir(base.bones[i].right), turned.bones[i].right, 1e-9);
+                expectDirNear(rotated_dir(base.bones[i].forward), turned.bones[i].forward, 1e-9);
+                expectDirNear(rotated_dir(base.bones[i].up), turned.bones[i].up, 1e-9);
+            }
+        }
+    }
+}
+
+// --- posedSkeleton ---
+
+PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot current) {
+    PlayerState state = standing(suit, k_moved_feet);
+    state.loadout.weapons = weapons;
+    state.slots.current = static_cast<std::uint8_t>(current);
+    state.slots.previous = state.slots.current;
+    if (current == InventorySlot::k_arm) state.arm.item = ArmItem::k_weapon;
+    return state;
+}
+
+// The aim along `view` from `state`'s eye, target 10 m out.
+WeaponAim aimAlong(PlayerState const& state, Vec3<double> const& view) {
+    return weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+}
+
+struct PosedCase {
+    std::string name;
+    PlayerState state;
+};
+
+// States covering every HandHold: each slot of the default loadout settled (ready, grip, steady,
+// laser), the same slots half-way through their switch, a melee swing half run, a pistol reload
+// half run.
+std::vector<PosedCase> posedCases() {
+    std::vector<PosedCase> cases;
+    for (suit::SuitType const suit : k_suits) {
+        std::string const suit_name{suit::name(suit)};
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const slot = static_cast<InventorySlot>(i);
+            if (!suitHasSlot(suit, slot)) continue;
+            PlayerState const settled = holding(suit, weapons, slot);
+            cases.push_back({suit_name + " settled slot " + std::to_string(i), settled});
+            if (weapons[i] == weapon::WeaponType::k_none) continue;
+            PlayerState switching = settled;
+            switching.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            switching.slots.switched_at = k_now - (slotSwitchDuration(suit, weapons, slot) / 2);
+            cases.push_back({suit_name + " mid-switch slot " + std::to_string(i), switching});
+        }
+        PlayerState swinging = holding(suit, weapons, InventorySlot::k_weapon_1);
+        swinging.melee.swing_yaw = yawToQuantum(50.0 * k_deg);
+        swinging.melee.swing_pitch = pitchToQuantum(10.0 * k_deg);
+        weapon::WeaponType const blade = weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        swinging.melee.cooldown_remaining = meleeCooldown(blade) - (meleeOf(blade).swing / 2);
+        cases.push_back({suit_name + " melee mid-swing", swinging});
+
+        SlotWeapons with_pistol = weapons;
+        auto const first = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+        with_pistol[first] = weapon::WeaponType::k_pistol;
+        PlayerState reloading = holding(suit, with_pistol, InventorySlot::k_weapon_1);
+        reloading.slots.magazine_reload_remaining[first] =
+            magazineReload(weapon::WeaponType::k_pistol) / 2;
+        cases.push_back({suit_name + " pistol reload", reloading});
+    }
+    return cases;
+}
+
+std::vector<Vec3<double>> posedAims() {
+    return {aimDirFromYawPitch(0.0, 0.0), aimDirFromYawPitch(50.0 * k_deg, 0.0),
+            aimDirFromYawPitch(125.0 * k_deg, 30.0 * k_deg),
+            aimDirFromYawPitch(250.0 * k_deg, -30.0 * k_deg)};
+}
+
+// Runs `check(state, aim)` over every posed case and aim.
+template <typename Check>
+void forEveryPosedCase(Check const& check) {
+    for (PosedCase const& pc : posedCases()) {
+        for (Vec3<double> const& view : posedAims()) {
+            SCOPED_TRACE(::testing::Message()
+                         << pc.name << " aim " << view.x << "," << view.y << "," << view.z);
+            check(pc.state, aimAlong(pc.state, view));
+        }
+    }
+}
+
+TEST(PosedSkeletonTest, TheCasesCoverEveryHandHold) {
+    std::array<int, 6> seen{};
+    forEveryPosedCase([&](PlayerState const& state, WeaponAim const& aim) {
+        HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+        ++seen[static_cast<std::size_t>(arms.left.hold)];
+        ++seen[static_cast<std::size_t>(arms.right.hold)];
+    });
+    for (HandHold const hold : {HandHold::k_ready, HandHold::k_grip, HandHold::k_steady,
+                                HandHold::k_laser, HandHold::k_melee, HandHold::k_reload}) {
+        EXPECT_GT(seen[static_cast<std::size_t>(hold)], 0) << static_cast<int>(hold);
+    }
+}
+
+TEST(PosedSkeletonTest, TorsoHeadAndLegBonesAreTheRestPoses) {
+    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        for (std::size_t i = 0; i < k_bone_count; ++i) {
+            if (isArmBone(static_cast<Bone>(i))) continue;
+            SCOPED_TRACE(::testing::Message() << "bone " << i);
+            expectSameFrame(rest.bones[i], posed.bones[i]);
+        }
+    });
+}
+
+TEST(PosedSkeletonTest, ArmBonesSitOnTheHumanArmPosesShoulderElbowAndWrist) {
+    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+        for (auto const& [bones, arm] :
+             {std::pair{k_left_arm, arms.left}, std::pair{k_right_arm, arms.right}}) {
+            expectVecEq(arm.shoulder, frameOf(posed, bones.upper_arm).origin);
+            expectVecEq(arm.elbow, frameOf(posed, bones.forearm).origin);
+            expectVecEq(arm.wrist, frameOf(posed, bones.hand).origin);
+        }
+    });
+}
+
+TEST(PosedSkeletonTest, EveryFrameIsOrthonormalAndRightHanded) {
+    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        for (std::size_t i = 0; i < k_bone_count; ++i) {
+            SCOPED_TRACE(::testing::Message() << "bone " << i);
+            expectOrthonormal(posed.bones[i]);
+        }
+    });
+}
+
+// `direction` (world) expressed along `frame`'s axes, then rebuilt on `onto`'s axes.
+Vec3<double> carried(Vec3<double> const& direction, BoneFrame const& frame, BoneFrame const& onto) {
+    return onto.right * dot(direction, frame.right) + onto.forward * dot(direction, frame.forward) +
+           onto.up * dot(direction, frame.up);
+}
+
+TEST(PosedSkeletonTest, EachArmSegmentsAxesCarryItsRestDirectionOntoItsPosedDirection) {
+    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        for (ArmBones const& bones : {k_left_arm, k_right_arm}) {
+            for (auto const& [bone, child] : {std::pair{bones.upper_arm, bones.forearm},
+                                              std::pair{bones.forearm, bones.hand}}) {
+                SCOPED_TRACE(::testing::Message() << "bone " << static_cast<int>(bone));
+                Vec3<double> const rest_direction =
+                    normalized(frameOf(rest, child).origin - frameOf(rest, bone).origin);
+                Vec3<double> const posed_direction =
+                    normalized(frameOf(posed, child).origin - frameOf(posed, bone).origin);
+                expectDirNear(posed_direction,
+                              carried(rest_direction, frameOf(rest, bone), frameOf(posed, bone)),
+                              k_unit_tol);
+            }
+        }
+    });
+}
+
+TEST(PosedSkeletonTest, TheHandsAxesAreItsForearms) {
+    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        for (ArmBones const& bones : {k_left_arm, k_right_arm}) {
+            expectSameAxes(frameOf(posed, bones.forearm), frameOf(posed, bones.hand));
+        }
+    });
+}
+
+TEST(PosedSkeletonTest, AReadyArmIsTheRestPose) {
+    int ready_arms = 0;
+    forEveryPosedCase([&](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+        for (auto const& [bones, arm] :
+             {std::pair{k_left_arm, arms.left}, std::pair{k_right_arm, arms.right}}) {
+            if (arm.hold != HandHold::k_ready) continue;
+            ++ready_arms;
+            for (Bone const bone : {bones.upper_arm, bones.forearm, bones.hand}) {
+                SCOPED_TRACE(::testing::Message() << "bone " << static_cast<int>(bone));
+                expectVecNear(frameOf(rest, bone).origin, frameOf(posed, bone).origin, 1e-9 * mm);
+                expectSameAxes(frameOf(rest, bone), frameOf(posed, bone));
+            }
+        }
+    });
+    EXPECT_GT(ready_arms, 0);
+}
+
+TEST(PosedSkeletonTest, MovingTheFeetTranslatesEveryOriginAndNoAxisTurns) {
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        PlayerState moved = holding(suit, weapons, InventorySlot::k_weapon_1);
+        PlayerState at_origin = moved;
+        at_origin.body.position = k_origin_feet;
+        at_origin.body.prev_position = at_origin.body.position;
+        Vec3<Length> const shift = feetOf(moved) - feetOf(at_origin);
+        Vec3<double> const view = aimDirFromYawPitch(70.0 * k_deg, 15.0 * k_deg);
+        SkeletonPose const a = posedSkeleton(at_origin, aimAlong(at_origin, view), k_now);
+        SkeletonPose const b = posedSkeleton(moved, aimAlong(moved, view), k_now);
+        for (std::size_t i = 0; i < k_bone_count; ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+            expectVecNear(a.bones[i].origin + shift, b.bones[i].origin, 1e-6 * mm);
+            expectDirNear(a.bones[i].right, b.bones[i].right, 1e-9);
+            expectDirNear(a.bones[i].forward, b.bones[i].forward, 1e-9);
+            expectDirNear(a.bones[i].up, b.bones[i].up, 1e-9);
+        }
+    }
+}
+
+// --- bodyPartPosesOn ---
+
+bool isSegment(BodyPartShape shape) {
+    return shape == BodyPartShape::k_capsule || shape == BodyPartShape::k_cylinder;
+}
+
+void expectSamePartPose(BodyPartPose const& expected, BodyPartPose const& actual) {
+    EXPECT_EQ(expected.kind, actual.kind);
+    EXPECT_EQ(expected.side, actual.side);
+    EXPECT_EQ(expected.shape, actual.shape);
+    EXPECT_QUANTITY_EQ(expected.radius, actual.radius);
+    EXPECT_QUANTITY_EQ(expected.taper_bottom_half_right, actual.taper_bottom_half_right);
+    expectVecEq(expected.a, actual.a);
+    expectVecEq(expected.b, actual.b);
+    expectVecEq(expected.box.center, actual.box.center);
+    expectVecEq(expected.box.half_extents, actual.box.half_extents);
+    expectDirEq(expected.box.right, actual.box.right);
+    expectDirEq(expected.box.forward, actual.box.forward);
+    expectDirEq(expected.box.up, actual.box.up);
+}
+
+TEST(BodyPartPosesOnTest, OnTheRestPoseItIsBodyPartPoses) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit, k_moved_feet);
+        for (Vec3<double> const& aim : posedAims()) {
+            BodyPartPoses const expected = bodyPartPoses(state, aim);
+            BodyPartPoses const on_rest = bodyPartPosesOn(state, restSkeletonPose(state, aim));
+            ASSERT_EQ(on_rest.count, k_body_part_max);
+            ASSERT_EQ(expected.count, on_rest.count);
+            for (std::size_t i = 0; i < on_rest.count; ++i) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+                expectSamePartPose(expected.parts[i], on_rest.parts[i]);
+            }
+        }
+    }
+}
+
+TEST(BodyPartPosesOnTest, OnThePosedSkeletonItIsPosedBodyPartPoses) {
+    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
+        BodyPartPoses const expected = posedBodyPartPoses(state, aim, k_now);
+        BodyPartPoses const on_posed = bodyPartPosesOn(state, posedSkeleton(state, aim, k_now));
+        ASSERT_EQ(on_posed.count, k_body_part_max);
+        ASSERT_EQ(expected.count, on_posed.count);
+        for (std::size_t i = 0; i < on_posed.count; ++i) {
+            SCOPED_TRACE(::testing::Message() << "part " << i);
+            expectSamePartPose(expected.parts[i], on_posed.parts[i]);
+        }
+    });
+}
+
+TEST(BodyPartPosesOnTest, PartsKeepTheBodysOrderKindShapeAndRadius) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit, k_moved_feet);
+        std::span<BodyPart const> const body = suitBody(suit);
+        BodyPartPoses const poses =
+            bodyPartPosesOn(state, restSkeletonPose(state, aimDirFromYawPitch(0.7, 0.0)));
+        ASSERT_EQ(poses.count, body.size());
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+            EXPECT_EQ(poses.parts[i].kind, body[i].kind);
+            EXPECT_EQ(poses.parts[i].side, body[i].side);
+            EXPECT_EQ(poses.parts[i].shape, body[i].shape);
+            EXPECT_QUANTITY_EQ(Length{MilliMeterF64{body[i].radius}}, poses.parts[i].radius);
+            if (!isSegment(body[i].shape)) expectVecEq(feetOf(state), poses.parts[i].b);
+        }
+    }
+}
+
+TEST(BodyPartPosesOnTest, TranslatingOneBoneMovesExactlyThePointsThatBoneCarries) {
+    Vec3<Length> const shift{37.0 * mm, -53.0 * mm, 91.0 * mm};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit, k_moved_feet);
+        std::span<BodyPart const> const body = suitBody(suit);
+        SkeletonPose const rest = restSkeletonPose(state, aimDirFromYawPitch(0.7, 0.0));
+        BodyPartPoses const base = bodyPartPosesOn(state, rest);
+        for (std::size_t moved_bone = 0; moved_bone < k_bone_count; ++moved_bone) {
+            SkeletonPose pose = rest;
+            pose.bones[moved_bone].origin = pose.bones[moved_bone].origin + shift;
+            BodyPartPoses const moved = bodyPartPosesOn(state, pose);
+            ASSERT_EQ(moved.count, base.count);
+            for (std::size_t i = 0; i < moved.count; ++i) {
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(suit) << " moved bone " << moved_bone << " part " << i);
+                BodyPartBones const bones = bodyPartBones(body[i].kind, body[i].side);
+                if (static_cast<std::size_t>(bones.bone) == moved_bone) {
+                    expectVecNear(base.parts[i].a + shift, moved.parts[i].a, 1e-9 * mm);
+                } else {
+                    expectVecEq(base.parts[i].a, moved.parts[i].a);
+                }
+                if (isSegment(body[i].shape) &&
+                    static_cast<std::size_t>(bones.end_bone) == moved_bone) {
+                    expectVecNear(base.parts[i].b + shift, moved.parts[i].b, 1e-9 * mm);
+                } else {
+                    expectVecEq(base.parts[i].b, moved.parts[i].b);
+                }
+            }
+        }
+    }
+}
+
+TEST(BodyPartPosesOnTest, ASegmentEndsOnItsEndBonesJoint) {
+    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const pose = posedSkeleton(state, aim, k_now);
+        BodyPartPoses const poses = bodyPartPosesOn(state, pose);
+        std::span<BodyPart const> const body = suitBody(state.suit_type);
+        ASSERT_EQ(poses.count, body.size());
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            if (!isSegment(body[i].shape)) continue;
+            SCOPED_TRACE(::testing::Message() << "part " << i);
+            BodyPartBones const bones = bodyPartBones(body[i].kind, body[i].side);
+            expectVecNear(frameOf(pose, bones.bone).origin, poses.parts[i].a, 1e-9 * mm);
+            expectVecNear(frameOf(pose, bones.end_bone).origin, poses.parts[i].b, 1e-9 * mm);
+        }
+    });
+}
+
+TEST(BodyPartPosesOnTest, ABoxOnATurnedBoneTakesThatBonesAxes) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit, k_moved_feet);
+        std::span<BodyPart const> const body = suitBody(suit);
+        SkeletonPose const rest = restSkeletonPose(state, Vec3<double>{1.0, 0.0, 0.0});
+        BodyPartPoses const base = bodyPartPosesOn(state, rest);
+        SkeletonPose pose = rest;
+        BoneFrame const chest = turnedFrame(frameOf(rest, Bone::k_chest).origin);
+        pose.bones[static_cast<std::size_t>(Bone::k_chest)] = chest;
+        BodyPartPoses const poses = bodyPartPosesOn(state, pose);
+        ASSERT_EQ(poses.count, body.size());
+        int boxes_on_chest = 0;
+        int other_boxes = 0;
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            if (body[i].shape != BodyPartShape::k_box) continue;
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+            BodyPartPose const& part = poses.parts[i];
+            BodyPartBones const bones = bodyPartBones(body[i].kind, body[i].side);
+            expectVecEq(part.a, part.box.center);
+            if (bones.bone != Bone::k_chest) {
+                ++other_boxes;
+                expectSamePartPose(base.parts[i], part);
+                continue;
+            }
+            ++boxes_on_chest;
+            expectDirEq(chest.right, part.box.right);
+            expectDirEq(chest.forward, part.box.forward);
+            expectDirEq(chest.up, part.box.up);
+            FrameOffsetMm const joint = jointOf(suit, Bone::k_chest);
+            FrameOffsetMm const local{.right = body[i].a.right - joint.right,
+                                      .forward = body[i].a.forward - joint.forward,
+                                      .up = body[i].a.up - joint.up};
+            expectVecNear(bonePoint(chest, local), part.a, 1e-9 * mm);
+            expectVecEq(base.parts[i].box.half_extents, part.box.half_extents);
+            EXPECT_QUANTITY_EQ(base.parts[i].taper_bottom_half_right, part.taper_bottom_half_right);
+        }
+        EXPECT_GT(boxes_on_chest, 0);
+        EXPECT_GT(other_boxes, 0);
+    }
+}
+
+// --- smoke ---
+
+constexpr std::uint64_t k_shooter = 9;
+
+// Per suit: one agent with its default loadout on the flat test map switches from the blade to its
+// first gun and fires once, stepped by stepWorld as the app steps it. At every tick the posed body
+// has every part, its arm parts sit on humanArmPoses' points, and the skeleton's frames are
+// orthonormal.
+TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(::testing::Message() << suit::name(suit));
+        PlayerState shooter;
+        shooter.agent_id = k_shooter;
+        shooter.suit_type = suit;
+        shooter.vitals.energy = suit::describe(suit).energy;
+        shooter.vitals.armor = suit::describe(suit).armor;
+        shooter.body.grounded = true;
+        shooter.loadout.weapons = defaultLoadout(suit).weapons;
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            shooter.slots.magazine_rounds[i] = magazineRounds(shooter.loadout.weapons[i]);
+        }
+        shooter.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        shooter.slots.previous = shooter.slots.current;
+        ASSERT_NE(shooter.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)],
+                  weapon::WeaponType::k_none);
+        WorldState world;
+        world.agents.push_back(shooter);
+
+        auto const gun = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(35.0 * k_deg);
+        in.controls.view_pitch = pitchToQuantum(10.0 * k_deg);
+        in.intents.fire_held = true;
+        in.intents.select_slot = gun;
+
+        bool fired = false;
+        bool switching_seen = false;
+        for (int t = 0; t < 400 && !fired; ++t) {
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            in.intents.fire_pressed = t > 0;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(in));
+            WorldStepEvents events;
+            world = stepWorld(world, wi, map, nullptr, &events);
+            in.intents.select_slot.reset();
+            PlayerState const* author = nullptr;
+            for (PlayerState const& a : world.agents) {
+                if (a.agent_id == k_shooter) author = &a;
+            }
+            ASSERT_NE(author, nullptr);
+            for (AgentActionRecord const& r : events.actions) {
+                if (r.agent_id == k_shooter && r.action.kind == ActionKind::k_fire) fired = true;
+            }
+            if (author->slots.current == gun && slotSwitchProgress(*author, world.tick) < 1.0) {
+                switching_seen = true;
+            }
+
+            WeaponAim const aim = weaponAimOf(*author);
+            SkeletonPose const skeleton = posedSkeleton(*author, aim, world.tick);
+            for (std::size_t i = 0; i < k_bone_count; ++i) {
+                SCOPED_TRACE(::testing::Message() << "tick " << t << " bone " << i);
+                expectOrthonormal(skeleton.bones[i]);
+            }
+            HumanArmPoses const arms = humanArmPoses(*author, aim, world.tick);
+            BodyPartPoses const body = posedBodyPartPoses(*author, aim, world.tick);
+            ASSERT_EQ(body.count, k_body_part_max);
+            for (std::size_t i = 0; i < body.count; ++i) {
+                BodyPartPose const& p = body.parts[i];
+                if (p.side == BodySide::k_center) continue;
+                SCOPED_TRACE(::testing::Message() << "tick " << t << " part " << i);
+                HumanArmPose const& arm = p.side == BodySide::k_left ? arms.left : arms.right;
+                switch (p.kind) {
+                    case BodyPartKind::k_shoulder_joint:
+                        expectVecEq(arm.shoulder, p.a);
+                        break;
+                    case BodyPartKind::k_upper_arm:
+                        expectVecEq(arm.shoulder, p.a);
+                        expectVecEq(arm.elbow, p.b);
+                        break;
+                    case BodyPartKind::k_elbow_joint:
+                        expectVecEq(arm.elbow, p.a);
+                        break;
+                    case BodyPartKind::k_forearm:
+                        expectVecEq(arm.elbow, p.a);
+                        expectVecEq(arm.wrist, p.b);
+                        break;
+                    case BodyPartKind::k_hand:
+                        expectVecEq(arm.wrist, p.a);
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+        EXPECT_TRUE(switching_seen);
+        EXPECT_TRUE(fired);
+    }
+}
+
+}  // namespace
+}  // namespace unbound
