@@ -210,13 +210,9 @@ cc_library(
         ":playback_command",
         ":session",
         "//src/unbound/audio:sound",
-        "//src/unbound/net:game_events",
-        "//src/unbound/net:messages",
         "//src/unbound/physics:types",
         "//src/unbound/replay:playback",
         "//src/unbound/sync",
-        "//src/unbound/ui:bodiless_kind",
-        "//src/unbound/world:game_mode",
     ],
 )
 

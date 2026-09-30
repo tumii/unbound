@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -771,7 +772,12 @@ int main(int argc, char** argv) {
     unbound::replay::Settings const client_replay_settings{
         unbound::replay::parseFidelity(config.client_replay_fidelity)
             .value_or(unbound::replay::Fidelity::k_low),
-        config.client_record_replays, config.replay_ring, replay_directory};
+        config.client_record_replays, config.replay_ring, replay_directory,
+        config.spectator_rewind_buffer};
+    // PLAN-live-spooling: a listen host keeps the spectator rewind buffer like a joined client (the
+    // dedicated server does not).
+    unbound::replay::Settings host_replay_settings = server_replay_settings;
+    host_replay_settings.live_buffer = config.spectator_rewind_buffer;
 
     // Dedicated server: headless, no SDL, no window -- the pure authoritative
     // side. Runs until the process is terminated.
@@ -904,8 +910,9 @@ int main(int argc, char** argv) {
     // threads, which own the recording; local play has no reader.
     unbound::SnapshotBuffer<unbound::ReplayRequest> replay_buffer;
     unbound::SnapshotBuffer<unbound::app::TimeScale> time_scale_buffer;
-    // Playback key channel (replay_thread.hpp's PlaybackCommand): the speed and jump keys while a
-    // replay plays, read by the replay thread.
+    // Playback key channel (playback_command.hpp's PlaybackCommand): the speed and jump keys while
+    // a replay plays, read by the replay thread, or while a live spectator watches with a rewind
+    // buffer, read by the host or client thread (PLAN-live-spooling).
     unbound::SnapshotBuffer<unbound::PlaybackCommand> playback_command_buffer;
     // Bot suit memory, client-local and scoreboard-only: a bot has no roster
     // entry (PlayerTag), so its display name is derived from `suit_type` on
@@ -1006,10 +1013,10 @@ int main(int argc, char** argv) {
                 &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
                                        unbound::app::sliceViewAllowedByClamp(config.server_clamp),
-                                       server_replay_settings},
+                                       host_replay_settings},
                 net.port, server_constraint, mode_rules, config.ctf_overtime_min,
                 config.respawn_delay_s, config.spawn_reservation_distance_m, config.bots,
-                config.bot_team, config.upnp != 0, &replay_buffer);
+                config.bot_team, config.upnp != 0, &replay_buffer, &playback_command_buffer);
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
@@ -1018,7 +1025,7 @@ int main(int argc, char** argv) {
                 unbound::runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
                 &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity,
-                &replay_buffer, client_replay_settings);
+                &replay_buffer, client_replay_settings, &playback_command_buffer);
             break;
         case NetMode::k_serve:
             break;  // handled above (headless path never reaches here)
@@ -2072,10 +2079,14 @@ int main(int argc, char** argv) {
             }
             // PLAN-replay-playback: while a replay plays, the four time-scale keys drive its speed
             // and the four replay keys jump (5 s, 30 s with either Shift held; start; end). One
-            // command per press for the replay thread.
-            if (replay_mode && !unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
-                !ImGui::GetIO().WantTextInput && event.type == SDL_EVENT_KEY_DOWN &&
-                !event.key.repeat) {
+            // command per press for the replay thread. PLAN-live-spooling: the same keys drive a
+            // watching live spectator's rewind buffer (the host or client thread publishes an
+            // active live PlaybackView exactly then); there End means "go live".
+            bool const live_playback =
+                !replay_mode && view->replay_playback.active && view->replay_playback.live;
+            if ((replay_mode || live_playback) && !unbound::app::keyPickerOpen(key_picker) &&
+                !config_menu.open && !ImGui::GetIO().WantTextInput &&
+                event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
                 auto const send_playback = [&](unbound::PlaybackCommandKind kind,
                                                std::int64_t command_ns) {
                     playback_command_buffer.publish(
@@ -2104,10 +2115,13 @@ int main(int argc, char** argv) {
                     send_playback(unbound::PlaybackCommandKind::k_jump_by, jump_ns);
                 }
                 if (matchesBinding(key, replay_start_keys)) {
-                    send_playback(unbound::PlaybackCommandKind::k_jump_to, replay_start_ns);
+                    send_playback(unbound::PlaybackCommandKind::k_jump_to,
+                                  live_playback ? view->replay_playback.start_ns : replay_start_ns);
                 }
                 if (matchesBinding(key, replay_end_keys)) {
-                    send_playback(unbound::PlaybackCommandKind::k_jump_to, replay_end_ns);
+                    send_playback(
+                        unbound::PlaybackCommandKind::k_jump_to,
+                        live_playback ? std::numeric_limits<std::int64_t>::max() : replay_end_ns);
                 }
             }
             // F11 and Alt+Enter cycle the window mode (borderless -> fullscreen -> windowed ->
@@ -3889,7 +3903,7 @@ int main(int argc, char** argv) {
         // FrameScene::match is simply that value copied through.
         scene.match = match_view;
 
-        if (replay_mode) {
+        if (replay_mode || (view->replay_playback.active && view->replay_playback.live)) {
             drawTimeScaleLabel(unbound::app::playbackLabel(view->replay_playback));
         } else if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
                    !time_label.empty()) {
