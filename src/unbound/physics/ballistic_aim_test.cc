@@ -25,7 +25,6 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
@@ -84,7 +83,7 @@ double closedFormLowArc(double v_mm_s, double d_mm, double h_mm) {
 TEST(BallisticFlightTest, AStraightFlyingBodyAtTheLineOfSightReachesTheTargetsHeight) {
     ASSERT_FALSE(weapon::describe(ProjectileType::k_rail_slug).affected_by_gravity);
     Vec3<Length> const origin = at(0, 0, 1000);
-    Vec3<Length> const target = at(60'000, 80'000, 11'000);  // 100 m away horizontally
+    Vec3<Length> const target = at(60'000, 80'000, 11'000);
     double const los = elevationOf(target - origin);
     BallisticFlight const f = ballisticFlight(origin, target, k_at_rest, speedOf(200'000.0),
                                               ProjectileType::k_rail_slug, los, 1000);
@@ -133,7 +132,6 @@ TEST(BallisticFlightTest, ClosestNeverExceedsTheStartDistance) {
 
 TEST(BallisticFlightTest, OneTickReachesANearTargetButNotAFarOne) {
     Vec3<Length> const origin = at(0, 0, 0);
-    // 1000 m/s covers 10 m in one physics tick.
     BallisticFlight const near =
         ballisticFlight(origin, at(500, 0, 0), k_at_rest, speedOf(1'000'000.0),
                         ProjectileType::k_rail_slug, 0.0, 1);
@@ -155,7 +153,6 @@ TEST(BallisticFlightTest, ATargetBelowTheOriginIsReachedAlongTheDownwardLineOfSi
                                               ProjectileType::k_rail_slug, los, 1000);
     EXPECT_TRUE(f.reaches);
     EXPECT_LT(std::abs(f.height_error_mm), 1.0);
-    // A gravity body along the same line drops below it.
     BallisticFlight const g = ballisticFlight(origin, target, k_at_rest, speedOf(30'000.0),
                                               ProjectileType::k_mortar_shell, los, 1000);
     ASSERT_TRUE(g.reaches);
@@ -172,7 +169,7 @@ TEST(BallisticLaunchDirectionTest, TheResultIsUnitAndOnTheTargetsBearing) {
     EXPECT_NEAR(magnitude(d), 1.0, 1e-9);
     double const ax = 20'000.0;
     double const ay = -15'000.0;
-    EXPECT_NEAR(d.x * ay - d.y * ax, 0.0, 1e-6 * std::hypot(ax, ay));  // horizontal cross
+    EXPECT_NEAR(d.x * ay - d.y * ax, 0.0, 1e-6 * std::hypot(ax, ay));
     EXPECT_GT(d.x * ax + d.y * ay, 0.0);
 }
 
@@ -225,14 +222,13 @@ TEST(BallisticLaunchDirectionTest, TheFlightAtTheResultHitsTheTargetWithinHalfAP
 TEST(BallisticLaunchDirectionTest, WithTwoArcsThroughTheTargetTheLowerOneIsReturned) {
     constexpr double k_v = 40'000.0;
     constexpr double k_dist = 50'000.0;
-    ASSERT_FALSE(std::isnan(closedFormLowArc(k_v, k_dist, 0.0)));  // two drag-free arcs exist
+    ASSERT_FALSE(std::isnan(closedFormLowArc(k_v, k_dist, 0.0)));
     Vec3<Length> const origin = at(0, 0, 0);
     Vec3<Length> const target = at(k_dist, 0, 0);
     Vec3<double> const d = ballisticLaunchDirection(origin, target, k_at_rest, speedOf(k_v),
                                                     ProjectileType::k_bolt, 1000);
     EXPECT_GT(elevationOf(d), 0.0);
     EXPECT_LT(elevationOf(d), 45.0 * k_deg);
-    // A steeper arc also passes the target from above: the high solution exists.
     BallisticFlight const steep = ballisticFlight(origin, target, k_at_rest, speedOf(k_v),
                                                   ProjectileType::k_bolt, 60.0 * k_deg, 1000);
     ASSERT_TRUE(steep.reaches);
@@ -261,7 +257,7 @@ TEST(BallisticLaunchDirectionTest, OutOfReachGivesAPositiveElevationNoFartherTha
 
 TEST(BallisticLaunchDirectionTest, AForwardShooterVelocityLowersTheElevationABackwardOneRaisesIt) {
     Vec3<Length> const origin = at(0, 0, 1500);
-    Vec3<Length> const target = at(0, 40'000, 0);  // bearing +y
+    Vec3<Length> const target = at(0, 40'000, 0);
     Speed const v = speedOf(35'000.0);
     auto const elevation = [&](double vy) {
         Vec3<Speed> const shooter{0.0 * mm / s, vy * mm / s, 0.0 * mm / s};
@@ -297,6 +293,10 @@ PlayerState suitAt(std::uint64_t id, suit::SuitType suit, Vec3Point<ExactLength>
     p.body.position = feet;
     p.body.prev_position = feet;
     p.body.grounded = true;
+    for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                  InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+        p.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
+    }
     return p;
 }
 
@@ -361,21 +361,67 @@ TEST(BallisticAimAppliesTest, AClampedSessionNeverApplies) {
     }
 }
 
-TEST(BallisticAimAppliesTest, LightAndMediumSuitsNeverApply) {
+std::vector<WeaponType> gravityHandWeapons() {
+    std::vector<WeaponType> out;
+    for (auto i = 1U; i < toUnderlying(WeaponType::k_count); ++i) {
+        auto const w = static_cast<WeaponType>(i);
+        weapon::WeaponCategoryType const c = weapon::category(w);
+        bool const carried = c == weapon::WeaponCategoryType::k_side_arm ||
+                             c == weapon::WeaponCategoryType::k_small ||
+                             c == weapon::WeaponCategoryType::k_medium ||
+                             c == weapon::WeaponCategoryType::k_large;
+        if (carried && weapon::describe(w).launch_speed > 0 * mm / s &&
+            weapon::describe(weapon::projectile(w)).affected_by_gravity) {
+            out.push_back(w);
+        }
+    }
+    return out;
+}
+
+TEST(BallisticAimAppliesTest, AdmittedLoadoutsOfLightAndMediumSuitsNeverApply) {
     for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
-        // Weapons these suits can carry (a large weapon has no carrier on them; see the report).
-        for (WeaponType const w : {WeaponType::k_grenade_launcher_m, WeaponType::k_impaler_m,
-                                   WeaponType::k_grenade_launcher_s}) {
-            PlayerState p = suitAt(k_shooter, suit, Vec3Point<ExactLength>{});
+        int admitted = 0;
+        for (WeaponType const w : gravityHandWeapons()) {
             for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                           InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
-                PlayerState q = p;
+                PlayerState q = suitAt(k_shooter, suit, Vec3Point<ExactLength>{});
                 putInSlot(q, s, w);
+                if (!capacityHolds(q.suit_type, q.loadout.weapons)) continue;
+                ++admitted;
                 EXPECT_FALSE(ballisticAimApplies(q, slotOf(s), freeHeading()))
                     << weapon::name(w) << " slot " << static_cast<int>(s);
             }
         }
+        EXPECT_GT(admitted, 0);
     }
+}
+
+TEST(BallisticAimAppliesTest, AnOverCapacityLargeGravityWeaponOnALightOrMediumSuitApplies) {
+    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_medium}) {
+        PlayerState p = suitAt(k_shooter, suit, Vec3Point<ExactLength>{});
+        putInSlot(p, k_w4, WeaponType::k_mortar);
+        ASSERT_FALSE(capacityHolds(p.suit_type, p.loadout.weapons));
+        EXPECT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading()));
+        EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), clampedTo(Slice{})));
+    }
+}
+
+TEST(BallisticAimAppliesTest, AGravityWeaponOnAHeavysSmallOrSideArmCarrierDoesNotApply) {
+    int seen = 0;
+    for (WeaponType const w : gravityHandWeapons()) {
+        PlayerState p = heavyWith(WeaponType::k_mortar);
+        putInSlot(p, InventorySlot::k_weapon_1, w);
+        if (!capacityHolds(p.suit_type, p.loadout.weapons)) continue;
+        weapon::WeaponCategoryType const c =
+            carrierClass(p.suit_type, p.loadout.weapons, InventorySlot::k_weapon_1);
+        if (c != weapon::WeaponCategoryType::k_small && c != weapon::WeaponCategoryType::k_side_arm)
+            continue;
+        ++seen;
+        EXPECT_FALSE(ballisticAimApplies(p, slotOf(InventorySlot::k_weapon_1), freeHeading()))
+            << weapon::name(w);
+        EXPECT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
+    }
+    EXPECT_GT(seen, 0);
 }
 
 TEST(BallisticAimAppliesTest, AMediumWeaponAppliesOnTheLargeCarrierButNotOnTheMedium) {
@@ -405,7 +451,7 @@ TEST(BallisticAimAppliesTest, MeleeArmAndEmptySlotsNeverApply) {
 
 // A flat floor large enough for marks tens of metres out (flatFloor is only 16 m across).
 GameMap wideFlatFloor() {
-    constexpr std::uint32_t k_n = 81;  // 160 m across, centred on the origin
+    constexpr std::uint32_t k_n = 81;
     constexpr double k_cell = 2000.0;
     GameMap map;
     map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
@@ -481,7 +527,7 @@ TEST(BallisticAimTargetTest, ALaserOnTheFloorLiftsTheMortarsAimAboveTheMarksLine
     EXPECT_GT(elevationOf(asLength(r) - muzzle), elevationOf(mark - muzzle));
 }
 
-TEST(BallisticAimTargetTest, TheResultLiesOnTheMarksBearingFromTheMuzzle) {
+TEST(BallisticAimTargetTest, TheResultLiesNearTheMarksBearingFromTheShotsRealMuzzle) {
     GameMap const map = wideFlatFloor();
     for (WeaponType const w : k_large_gravity) {
         PlayerState p = heavyWith(w);
@@ -500,7 +546,6 @@ TEST(BallisticAimTargetTest, TheResultLiesOnTheMarksBearingFromTheMuzzle) {
             std::atan2(to_r.y.numerical_value_in(mm), to_r.x.numerical_value_in(mm));
         double const bearing_mark =
             std::atan2(to_mark.y.numerical_value_in(mm), to_mark.x.numerical_value_in(mm));
-        // Within the muzzle's move between the two passes and the mm rounding.
         EXPECT_NEAR(bearing_r, bearing_mark, 2e-3) << weapon::name(w);
     }
 }
@@ -518,7 +563,6 @@ TEST(BallisticAimTargetTest, ALaserOnAnAgentAimsAtTheEntryPointWithoutTheRadiusL
     Vec3Point<ExactLength> const r =
         ballisticAimTarget(agents, map, freeHeading(), p, slotOf(k_w4), k_plain_aim, firstId(p));
     EXPECT_FALSE(samePoint(r, k_plain_aim));
-    // The round launched toward `r` passes the entry point, nearer than the lifted point.
     LaunchBasis const basis = fireLaunchBasis(p, r, firstId(p));
     Vec3<Length> const muzzle = asLength(basis.origin);
     double const e = elevationOf(asLength(r) - muzzle);
@@ -532,6 +576,7 @@ TEST(BallisticAimTargetTest, ALaserOnAnAgentAimsAtTheEntryPointWithoutTheRadiusL
         muzzle, lifted, k_at_rest, v, ProjectileType::k_mortar_shell, e, k_ballistic_max_ticks);
     ASSERT_TRUE(to_entry.reaches);
     ASSERT_TRUE(to_lifted.reaches);
+    EXPECT_LT(std::abs(to_entry.height_error_mm), 0.005 * horizontalMm(entry - muzzle));
     EXPECT_LT(std::abs(to_entry.height_error_mm), std::abs(to_lifted.height_error_mm));
 }
 
@@ -539,8 +584,8 @@ TEST(BallisticAimTargetTest, ALaserOnAnAgentAimsAtTheEntryPointWithoutTheRadiusL
 
 struct Shot {
     AgentAction action;
-    PlayerState author;  // post-step
-    WorldState world;    // post-step
+    PlayerState author;
+    WorldState world;
 };
 
 WorldState sceneFor(PlayerState const& shooter, bool clamped) {
@@ -598,8 +643,6 @@ std::optional<Vec3<Length>> firstFloorContact(WorldState w, GameMap const& map, 
             double const vz =
                 std::abs(static_cast<double>(p.velocity.z.numerical_value_in(mm / s)));
             if (z - radius > vz * tick_s) continue;
-            // Within one tick of the floor: follow this tick's velocity down to the contact
-            // height (a resting or stuck round has no vertical speed and is already there).
             double const dt = vz > 0.0 ? std::max(0.0, z - radius) / vz : 0.0;
             Vec3<Length> contact = asLength(p.position);
             contact.x =
@@ -615,6 +658,7 @@ std::optional<Vec3<Length>> firstFloorContact(WorldState w, GameMap const& map, 
 double horizontalMiss(Vec3<Length> const& a, Vec3<Length> const& b) { return horizontalMm(a - b); }
 
 struct Landing {
+    Vec3<Length> mark;
     double miss_mm = 0.0;
     double distance_mm = 0.0;
     Shot shot;
@@ -633,13 +677,25 @@ std::optional<Landing> landOnFloor(PlayerState const& shooter, bool clamped, dou
         firstFloorContact(shot->world, map, shot->action.first_projectile_id, w);
     if (!contact) return std::nullopt;
     Vec3<Length> const eye = eyePoint(shot->author);
-    return Landing{horizontalMiss(*contact, mark), horizontalMiss(mark, eye), *shot};
+    return Landing{mark, horizontalMiss(*contact, mark), horizontalMiss(mark, eye), *shot};
 }
 
 void expectLandsOnTheMark(PlayerState const& shooter, WeaponType w, double ahead_mm,
                           GameMap const& map) {
     std::optional<Landing> const with = landOnFloor(shooter, false, ahead_mm, map, w);
     ASSERT_TRUE(with.has_value()) << weapon::name(w) << ": no shot or no floor contact";
+    Vec3<Length> const origin = asLength(with->shot.action.basis.origin);
+    Vec3<ExactSpeed> const sv = with->shot.author.body.velocity;
+    Vec3<Speed> const shooter_v{Speed{sv.x}, Speed{sv.y}, Speed{sv.z}};
+    Speed const launch = weapon::describe(w).launch_speed;
+    ProjectileType const body = weapon::projectile(w);
+    Vec3<double> const d = ballisticLaunchDirection(origin, with->mark, shooter_v, launch, body,
+                                                    k_ballistic_max_ticks);
+    BallisticFlight const reach = ballisticFlight(origin, with->mark, shooter_v, launch, body,
+                                                  elevationOf(d), k_ballistic_max_ticks);
+    ASSERT_TRUE(reach.reaches) << weapon::name(w) << " cannot reach " << ahead_mm << " mm";
+    ASSERT_LT(std::abs(reach.height_error_mm), 0.005 * horizontalMm(with->mark - origin))
+        << weapon::name(w) << " out of reach at " << ahead_mm << " mm";
     std::optional<Landing> const without = landOnFloor(shooter, true, ahead_mm, map, w);
     ASSERT_TRUE(without.has_value()) << weapon::name(w) << ": clamped run has no contact";
     double const tolerance = std::max(1500.0, 0.05 * with->distance_mm);
