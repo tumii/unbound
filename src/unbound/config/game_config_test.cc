@@ -132,6 +132,29 @@ TEST(GameConfigTest, OverridesParse) {
     EXPECT_EQ(config.bind_ski_down.primary, "Down");
 }
 
+// PLAN-kill-cam: the kill-cam is on by default and can be turned off; SPAWN NOW's binding parses
+// and survives a serialize round trip.
+TEST(GameConfigTest, KillCamDefaultsOnAndParsesOff) {
+    EXPECT_TRUE(GameConfig{}.kill_cam);
+    std::vector<std::string> warnings;
+    GameConfig const off = parseGameConfig("kill_cam = false\n", &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+    EXPECT_FALSE(off.kill_cam);
+    EXPECT_FALSE(parseGameConfig(serializeGameConfig(off), &warnings).kill_cam);
+}
+
+TEST(GameConfigTest, BindSpawnNowParsesAndRoundTrips) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("bind_spawn_now = Space, Keypad Enter\n", &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+    EXPECT_EQ(config.bind_spawn_now.primary, "Space");
+    EXPECT_EQ(config.bind_spawn_now.secondary, "Keypad Enter");
+    GameConfig const round = parseGameConfig(serializeGameConfig(config), &warnings);
+    EXPECT_EQ(round.bind_spawn_now.primary, "Space");
+    EXPECT_EQ(round.bind_spawn_now.secondary, "Keypad Enter");
+    EXPECT_FALSE(GameConfig{}.bind_spawn_now.primary.empty()) << "bound by default";
+}
+
 TEST(GameConfigTest, ServerClampParsesDefaultsAndRoundTrips) {
     std::vector<std::string> warnings;
     // Default is unclamped ("none").
