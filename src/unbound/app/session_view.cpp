@@ -98,6 +98,10 @@ void SessionViewBuilder::setTutorial(std::optional<ui::TutorialView> view) {
 
 void SessionViewBuilder::setConnectProgress(ConnectProgress progress) { m_view.connect = progress; }
 
+void SessionViewBuilder::setReplayStatus(replay::Status status) {
+    m_view.replay_status = std::move(status);
+}
+
 void SessionViewBuilder::observeRounds(WorldState const& world) { m_round_ledger.observe(world); }
 
 void SessionViewBuilder::resetRounds() {

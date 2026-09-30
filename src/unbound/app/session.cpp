@@ -38,6 +38,8 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/socket.hpp"
+#include "src/unbound/replay/recording_session.hpp"
+#include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/bot_roster.hpp"
 #include "src/unbound/server/chat_commands.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -191,6 +193,51 @@ std::vector<CommandPlayer> localCommandPlayers(GameServer const& server) {
                                         server.teamOf(agent.agent_id), true, false});
     }
     return players;
+}
+
+/// \brief Whole seconds since the Unix epoch (UTC), the wall-clock stamp a replay file's header and
+///   name carry; the only clock the replay code sees.
+std::int64_t nowUnixSeconds() {
+    return std::chrono::duration_cast<std::chrono::seconds>(
+               std::chrono::system_clock::now().time_since_epoch())
+        .count();
+}
+
+/// \brief Acts on one replay key press against `replay` and returns the line reporting it.
+/// \detail k_toggle_recording: a running recording stops ("saved <name>"), otherwise one starts at
+///   the configured fidelity ("recording to <name>", or "recording failed: <what>"). k_save_ring:
+///   RecordingSession::saveRing ("saved <name>", or the thrown text alone, e.g. "replay ring is
+///   off"). The line is chat-sanitized (control bytes dropped, at most k_max_chat_text_bytes).
+/// \pre `replay.beginMap` was called.
+std::string runReplayRequest(replay::RecordingSession& replay, ReplayRequestKind kind) {
+    std::string line;
+    if (kind == ReplayRequestKind::k_save_ring) {
+        try {
+            line = "saved " + replay.saveRing(nowUnixSeconds());
+        } catch (std::exception const& e) {
+            line = e.what();
+        }
+    } else if (std::optional<std::string> const saved = replay.stop()) {
+        line = "saved " + *saved;
+    } else {
+        try {
+            line = "recording to " + replay.start(std::nullopt, nowUnixSeconds());
+        } catch (std::exception const& e) {
+            line = std::string("recording failed: ") + e.what();
+        }
+    }
+    return sanitizeChatText(line);
+}
+
+/// \brief `replay.beginMap(stem, now)`, logging an auto-record file that cannot be created as
+///   "[<log_tag>] recording failed: <what>" instead of throwing.
+void beginReplayMap(replay::RecordingSession& replay, std::string const& stem,
+                    char const* log_tag) {
+    try {
+        replay.beginMap(stem, nowUnixSeconds());
+    } catch (std::exception const& e) {
+        std::printf("[%s] recording failed: %s\n", log_tag, e.what());
+    }
 }
 
 }  // namespace
@@ -376,6 +423,8 @@ struct HostCommandTarget {
     std::mt19937& bot_rng;
     NanosecondI64 spawn_hold;
     char const* log_tag;
+    replay::RecordingSession& replay;
+    replay::Fidelity replay_fidelity;
 };
 
 /// \brief What executing one command did that the calling thread must react to.
@@ -424,6 +473,7 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     rebuildOnActiveMap(target);
                     outcome.world_rebuilt = true;
                     std::printf("[%s] map changed to %s\n", target.log_tag, command.stem.c_str());
+                    beginReplayMap(target.replay, command.stem, target.log_tag);
                 } catch (std::exception const& e) {
                     std::printf("[%s] map '%s' failed to load: %s\n", target.log_tag,
                                 command.stem.c_str(), e.what());
@@ -469,10 +519,28 @@ HostCommandOutcome executeHostCommand(HostCommandTarget& target, PendingCommand 
                     (void)target.host.kickAgent(command.agent_id);
                     addRosterBots(target, {BotEntry{0, command.team, suit}});
                 }
+            } else if constexpr (std::is_same_v<Command, RecordCommand>) {
+                std::string line;
+                if (command.action == RecordCommand::Action::k_start) {
+                    try {
+                        line = "recording to " +
+                               target.replay.start(command.fidelity, nowUnixSeconds());
+                    } catch (std::exception const& e) {
+                        line = std::string("recording failed: ") + e.what();
+                    }
+                } else if (std::optional<std::string> const saved = target.replay.stop()) {
+                    line = "saved " + *saved;
+                }
+                if (!line.empty()) {
+                    std::printf("[%s] %s\n", target.log_tag, line.c_str());
+                    std::array<std::string, 1> const lines{sanitizeChatText(line)};
+                    target.host.deliverPrivateChat(pending.from_agent, lines);
+                }
             }
         },
         pending.command);
     target.host.setCommandSessionFacts(target.roster.size(), mapHostsSliceWars(*target.active_map));
+    target.host.setRecordingStatus(target.replay.status().recording, target.replay_fidelity);
     return outcome;
 }
 }  // namespace
@@ -531,10 +599,31 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
-    HostCommandTarget command_target{
-        host,       bot_roster,       owned_map,        active_map,         map_stem,
-        mode_rules, configured_rules, ctf_overtime_min, session_constraint, bot_rng,
-        spawn_hold, "serve"};
+    replay::Settings replay_settings = serve_settings.replay;
+    replay_settings.ring = false;
+    replay::RecordingSession replay(replay::Role::k_server, replay_settings);
+    host.setRecordFeed(true);
+    if (replay_settings.record_on_start) {
+        std::printf("[serve] recording replays to %s (%s)\n",
+                    replay_settings.directory.string().c_str(),
+                    std::string(replay::fidelityName(replay_settings.fidelity)).c_str());
+    }
+    beginReplayMap(replay, map_stem, "serve");
+    host.setRecordingStatus(replay.status().recording, replay_settings.fidelity);
+    HostCommandTarget command_target{host,
+                                     bot_roster,
+                                     owned_map,
+                                     active_map,
+                                     map_stem,
+                                     mode_rules,
+                                     configured_rules,
+                                     ctf_overtime_min,
+                                     session_constraint,
+                                     bot_rng,
+                                     spawn_hold,
+                                     "serve",
+                                     replay,
+                                     replay_settings.fidelity};
     link.setQueryResponder(static_cast<std::uint8_t>(MessageType::k_server_info_request),
                            [&host] { return encodeServerInfo(host.serverInfo()); });
     // The minimap watch queries (browser panel, out-of-band like server info above): the terrain
@@ -555,6 +644,7 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
     while (true) {
         host.poll();
         host.tick();
+        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed());
         for (PendingCommand const& pending : host.takePendingCommands()) {
             (void)executeHostCommand(command_target, pending);
         }
@@ -1657,7 +1747,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
                    std::int32_t ctf_overtime_min, double respawn_delay_s,
-                   double spawn_reservation_distance_m, int bots, int bot_team, bool upnp_enabled) {
+                   double spawn_reservation_distance_m, int bots, int bot_team, bool upnp_enabled,
+                   SnapshotBuffer<ReplayRequest>* replay_buffer) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
@@ -1715,6 +1806,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     host.setCommandSessionFacts(bot_roster.size(), mapHostsSliceWars(*map));
     std::string map_stem = stemOfMapPath(serve_settings.map_name);
     ModeRules const configured_rules = mode_rules;
+    replay::RecordingSession replay(replay::Role::k_server, serve_settings.replay);
+    host.setRecordFeed(true);
+    replay.setServerViewer(k_ego_agent_id);
+    beginReplayMap(replay, map_stem, "net");
+    host.setRecordingStatus(replay.status().recording, serve_settings.replay.fidelity);
+    session_view.setReplayStatus(replay.status());
+    std::uint64_t last_replay_request_id = 0;
     HostCommandTarget command_target{host,
                                      bot_roster,
                                      owned_map,
@@ -1726,7 +1824,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                                      session_constraint,
                                      bot_rng,
                                      bot_spawn_hold,
-                                     "net"};
+                                     "net",
+                                     replay,
+                                     serve_settings.replay.fidelity};
     std::uint32_t forced_team_moves = 0;
     std::uint32_t mode_changes = 0;
     session_view.setSession(
@@ -1857,6 +1957,20 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             host.postLocalChat(chat_request.scope, chat_request.text);
         }
 
+        // Replay keys (F9 toggle, F10 ring save): answered in the host's own chat, like /record.
+        if (replay_buffer != nullptr) {
+            ReplayRequest const replay_request = replay_buffer->read();
+            if (replay_request.request_id != 0 &&
+                replay_request.request_id != last_replay_request_id) {
+                last_replay_request_id = replay_request.request_id;
+                std::array<std::string, 1> const line{
+                    runReplayRequest(replay, replay_request.kind)};
+                std::printf("[net] %s\n", line.front().c_str());
+                host.deliverPrivateChat(k_ego_agent_id, line);
+                host.setRecordingStatus(replay.status().recording, serve_settings.replay.fidelity);
+            }
+        }
+
         PlayerInputState const local_input = input_buffer->consume();
         host.setLocalInput(local_input);
         host.poll();  // accept a joiner / ingest its spawn + inputs
@@ -1882,6 +1996,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         WorldStepTiming step_timing;
         std::vector<AgentDebugSample> host_debug;
         host.tick(&step_timing, &host_debug);
+        replay.serverTick(host.state(), host.lastAppliedInput(), host.takeRecordFeed());
+        session_view.setReplayStatus(replay.status());
         session_view.observeRounds(host.state());
         session_view.setAgentDebug(std::move(host_debug));
         publishTiming(step_timing, &session_view);
@@ -1962,8 +2078,21 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
                      LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
-                     std::string host_address, std::uint16_t port, PlayerIdentity local_identity) {
+                     std::string host_address, std::uint16_t port, PlayerIdentity local_identity,
+                     SnapshotBuffer<ReplayRequest>* replay_buffer,
+                     replay::Settings replay_settings) {
     SessionViewBuilder session_view;
+    // The client's own recording (PLAN-replay-recording): its presented world, what it was told
+    // and, at high fidelity, its own controls and actions. A map begins the first time the server
+    // announces it (adopt_session_info below) and again on every change of the announced name.
+    replay::RecordingSession replay(replay::Role::k_client, std::move(replay_settings));
+    std::optional<std::string> replay_map_name;
+    std::uint64_t last_replay_request_id = 0;
+    auto const begin_replay_map = [&](std::string const& map_name) {
+        if (map_name.empty() || replay_map_name == map_name) return;
+        replay_map_name = map_name;
+        beginReplayMap(replay, stemOfMapPath(map_name), "replay");
+    };
     // Announced to the host right after connecting and re-sent alongside every
     // Welcome adoption (respawn/reconnect) -- the host owns the roster. Rebuilt
     // by identity_buffer's live-update handling below (a config-menu edit), so
@@ -2041,6 +2170,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto const adopt_session_info = [&](std::vector<std::byte> const& datagram) {
         SessionInfoData const info = decodeSessionInfo(datagram);
         announced_constraint = info.constraint;
+        begin_replay_map(info.map_name);
         // Flushed immediately (not batched to the next tick's end-of-loop publish): this lambda
         // also runs from the pre-loop handshake spin below, before the main tick loop -- and
         // hence its own end-of-tick publish -- has run even once. main.cpp's k_connecting exit
@@ -2087,8 +2217,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto last_hello = std::chrono::steady_clock::now() - std::chrono::seconds(60);
     auto last_wait_notice = last_hello;
     while (!client && !stop_token.stop_requested()) {
+        replay.clientTick();
         for (auto const& [from, datagram] : link.receive()) {
             try {
+                replay.clientMessage(datagram);
                 if (messageType(datagram) == MessageType::k_welcome) {
                     local_id = decodeWelcomeAgentId(datagram);
                     client.emplace(*active_map, local_id, decodeWelcomeWorld(datagram),
@@ -2287,9 +2419,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     bool connection_lost = false;
     auto last_server_datagram = std::chrono::steady_clock::now();
     auto last_reconnect_hello = last_server_datagram;
+    std::vector<PlayerControls> own_controls;
+    std::vector<AgentAction> own_actions;
     auto next_tick = std::chrono::steady_clock::now();
     while (!stop_token.stop_requested()) {
         ++reliable_now_ticks;
+        replay.clientTick();
         // Unwrap first: reliable envelopes/acks are consumed by the sub-stream,
         // which hands back the inner datagrams it completed, in order. The
         // switch below then dispatches reliable and unreliable arrivals alike.
@@ -2304,6 +2439,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         for (std::vector<std::byte> const& datagram : datagrams) {
             try {
+                replay.clientMessage(datagram);
                 switch (messageType(datagram)) {
                     case MessageType::k_welcome: {
                         // (Re)spawn confirmed: adopt our (possibly new) id + world
@@ -2361,6 +2497,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         bool const first_real_id = local_id == k_unspawned_agent_id &&
                                                    new_local_id != k_unspawned_agent_id;
                         local_id = new_local_id;
+                        replay.clientViewer(new_local_id);
                         // Ordinarily adopt_session_info already reloaded active_map (SessionInfo
                         // and this Welcome are sent the same host tick, in that order); this is
                         // the defensive fallback for the rare reorder where the Welcome is
@@ -2623,6 +2760,21 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
             link.send(std::move(outgoing));
         }
 
+        // Replay keys (F9 toggle, F10 ring save): reported on the console.
+        if (replay_buffer != nullptr) {
+            ReplayRequest const replay_request = replay_buffer->read();
+            if (replay_request.request_id != 0 &&
+                replay_request.request_id != last_replay_request_id) {
+                last_replay_request_id = replay_request.request_id;
+                if (replay_map_name) {
+                    std::printf("[replay] %s\n",
+                                runReplayRequest(replay, replay_request.kind).c_str());
+                } else {
+                    std::printf("[replay] no map announced yet\n");
+                }
+            }
+        }
+
         // Everything below reads/predicts/publishes the predicted client -- absent while a
         // just-announced map change is awaiting its fresh k_welcome (PLAN-chat-commands); this
         // iteration simply skips it (adopt_session_info already published a bodiless view, and
@@ -2653,6 +2805,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         port);
         }
 
+        own_controls.clear();
+        own_actions.clear();
         if (connection_lost) {
             // Outage mode: freeze (no prediction, no input/ping traffic -- and
             // the respawn buffer is deliberately NOT consumed, so a picker
@@ -2783,6 +2937,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 session_view.setAgentDebug(std::move(predicted_debug));
                 if (predicted.attach_refused) session_view.setAttachRefused(true);
                 input_history.push_back(predicted.controls);
+                own_controls.push_back(predicted.controls);
+                own_actions.insert(own_actions.end(), predicted.actions.begin(),
+                                   predicted.actions.end());
                 while (input_history.size() > k_input_redundancy) input_history.pop_front();
                 // The tick's authored actions ride the reliable stream (resent every tick until
                 // acked), one k_actions message per predicted tick that acted.
@@ -2798,6 +2955,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 link.send(std::move(outgoing));
             }
         }
+        replay.clientOwnTick(own_controls, own_actions);
 
         // Render predicted agents (smooth local ego) but authoritative remote
         // entities: remote projectiles from RemoteProjectileReconstructor,
@@ -2839,6 +2997,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         render_world.projectiles.insert(render_world.projectiles.end(), own_shots.begin(),
                                         own_shots.end());
         smoother.decay();
+        replay.clientWorld(render_world);
+        session_view.setReplayStatus(replay.status());
         session_view.setWorld(render_world, local_id, smoother.offsetMm(), current_bodiless_kind(),
                               session_team);
         // Match HUD + banners, from the server's announcement only. The phase
