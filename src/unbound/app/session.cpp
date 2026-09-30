@@ -2959,6 +2959,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 bool const clamped = !announced_constraint || announced_constraint->clamped();
                 SpawnRequestData const request = spawnRequestFor(respawn, clamped);
                 last_spawn_request = request;  // what a promotion respawns us at
+                last_spawn_request->hold_until_release = false;
                 link.send(encodeSpawnRequest(request));
             }
 

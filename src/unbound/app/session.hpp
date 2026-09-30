@@ -640,7 +640,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   client's own promotion-replay memory unconditionally, `reserve_only` included -- matching
 ///   `GameHost::respawnLocal`'s `m_local_last_spawn_request` and a joiner's
 ///   `Joiner::last_spawn_request` (both themselves unconditional), so a promotion landing right
-///   after an M-while-alive re-pick replays the LATEST pick, never a stale pre-re-pick one. A
+///   after an M-while-alive re-pick replays the LATEST pick, never a stale pre-re-pick one; the
+///   replayed request never asks for `hold_until_release` (PLAN-kill-cam). A
 ///   server-administered map change (PLAN-chat-commands' `/map`) announces a new
 ///   SessionInfo::map_name: the predicting client is dropped (a bodiless LocalPlayerView
 ///   republished immediately) and rebuilt from the fresh k_welcome the host sends the same tick, on

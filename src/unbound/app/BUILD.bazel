@@ -1259,6 +1259,7 @@ cc_binary(
     visibility = ["//visibility:public"],
     deps = [
         ":hold_or_toggle",
+        ":killcam",
         ":preview_overlays",
         ":binding_resolve",
         ":config_menu",
