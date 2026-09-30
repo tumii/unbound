@@ -16,10 +16,19 @@ namespace unbound {
 ///   (physics/deployable_step.hpp stepMarker).
 inline constexpr double k_marker_laser_solid_step_mm = 250.0;
 
-/// \brief Where a laser ray ends and which agent, if any, it ends on.
+/// \brief How far an agent's wrist laser reaches (500 m; the CSV's "certain range" has no number):
+///   the V laser's drawn beam (preview/marker_laser.hpp) and the ballistic aim's mark
+///   (physics/ballistic_aim.hpp).
+inline constexpr double k_marker_laser_range_mm = 500'000.0;
+
+/// \brief Where a laser ray ends and what it ends on.
+/// \detail `agent_id` set: the ray's first hit is that agent's capsule (`solid` false). `solid`
+///   true: it is a solid sample (terrain, region or map structure; `agent_id` empty). Neither:
+///   nothing within range, `end = origin + dir * range_mm`.
 struct LaserRayHit {
     Vec3<Length> end;
     std::optional<std::uint64_t> agent_id;
+    bool solid = false;
 };
 
 /// \brief Casts the ray origin + t * dir, 0 < t <= range_mm, and returns its first hit.
@@ -36,9 +45,9 @@ struct LaserRayHit {
 ///   max(distance_mm, solid_step_mm) along the ray (clearanceAlong reports its probe sample,
 ///   which lies one step out, as 0).
 ///   The nearer of (a)'s nearest entry and (b) wins; an agent hit and a solid at equal distance
-///   gives the agent. `end` is that point with `agent_id` set for (a); for (b) `end` is the solid
-///   sample and `agent_id` empty; with neither, `end = origin + dir * range_mm` and `agent_id`
-///   empty. Pure.
+///   gives the agent. `end` is that point with `agent_id` set and `solid` false for (a); for (b)
+///   `end` is the solid sample, `agent_id` empty and `solid` true; with neither, `end = origin +
+///   dir * range_mm`, `agent_id` empty and `solid` false. Pure.
 [[nodiscard]] LaserRayHit castLaserRay(std::span<PlayerState const> agents, GameMap const& map,
                                        std::optional<std::uint64_t> excluded_agent,
                                        Vec3<Length> const& origin, Vec3<double> const& dir,
