@@ -8,10 +8,12 @@
 namespace unbound {
 inline namespace modelling {
 
-/// \brief A weapon part's solid: a box (half extents along right/up/forward) or a cylinder whose
+/// \brief A weapon part's solid: a box (half extents along right/up/forward), a cylinder whose
 ///   axis is the weapon's `forward` (`half_extents = {.right = radius, .forward = half_length,
-///   .up = radius}`).
-enum class WeaponPartShape : U8 { k_box, k_cylinder };
+///   .up = radius}`), or a frustum (truncated cone) about `forward`: `half_extents.right` is its
+///   radius at the front end (`+forward`), `half_extents.up` its radius at the rear end,
+///   `half_extents.forward` its half length.
+enum class WeaponPartShape : U8 { k_box, k_cylinder, k_frustum };
 
 /// \brief One solid of a weapon in the weapon frame (the box's own right/forward/up), around the
 ///   envelope centre. `offset` is the part centre; `half_extents` its half size per axis. `spins`

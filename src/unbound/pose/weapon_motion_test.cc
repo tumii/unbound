@@ -2249,5 +2249,60 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
     EXPECT_GT(forward, 0);
 }
 
+// --- PLAN-sidearm-models ---
+
+TEST(WeaponPartPosesTest, BallLauncherIsOneFrustumWithItsHalfExtentsThenTheTriggerBoxLast) {
+    weapon::WeaponType const w = weapon::WeaponType::k_ball_launcher;
+    WeaponBoxPose const envelope{Vec3<Length>{100.0 * mm, 200.0 * mm, 300.0 * mm},
+                                 Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, -1.0, 0.0},
+                                 Vec3<double>{0.0, 0.0, 1.0},
+                                 weaponFrameVec(weaponBoxHalfExtents(w))};
+    WeaponPartPoses const posed = weaponPartPoses(envelope, w, 0.0, 0.0, 0.0);
+    ASSERT_EQ(posed.count, 2U);
+    WeaponPartPose const& cone = posed.parts[0];
+    EXPECT_EQ(cone.shape, WeaponPartShape::k_frustum);
+    Vec3<Length> const expected = weaponFrameVec(weaponParts(w)[0].half_extents);
+    EXPECT_QUANTITY_NEAR(cone.pose.half_extents.x, expected.x, k_tol);  // front radius
+    EXPECT_QUANTITY_NEAR(cone.pose.half_extents.y, expected.y, k_tol);  // rear radius
+    EXPECT_QUANTITY_NEAR(cone.pose.half_extents.z, expected.z, k_tol);  // half length
+    EXPECT_NEAR(dot(cone.pose.forward, envelope.forward), 1.0, 1e-9);
+    WeaponPartPose const& trigger = posed.parts[1];
+    EXPECT_EQ(trigger.shape, WeaponPartShape::k_box);
+    Vec3<Length> const trigger_half = weaponFrameVec(k_weapon_trigger_half_extents);
+    EXPECT_QUANTITY_NEAR(trigger.pose.half_extents.x, trigger_half.x, k_tol);
+    EXPECT_QUANTITY_NEAR(trigger.pose.half_extents.y, trigger_half.y, k_tol);
+    EXPECT_QUANTITY_NEAR(trigger.pose.half_extents.z, trigger_half.z, k_tol);
+}
+
+// Smoke: a light suit holding each side arm at level aim, posed through the entry points both
+// renderers use. Every part's centre lies within the drawn envelope and the trigger box hangs below
+// the envelope's centre.
+TEST(SideArmSmokeTest, LightSuitHoldsEverySideArmWithPartsInsideAndTheTriggerBelow) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_pistol, weapon::WeaponType::k_shotgun,
+          weapon::WeaponType::k_thumper, weapon::WeaponType::k_ball_launcher}) {
+        PlayerState state = makeState(suit::SuitType::k_light);
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
+        state.slots.current = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+        state.slots.previous = state.slots.current;
+        WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
+        auto const boxes = weaponBoxPoses(state, aim, k_now);
+        std::optional<WeaponBoxPose> const& env =
+            boxes[static_cast<std::size_t>(InventorySlot::k_weapon_1)];
+        ASSERT_TRUE(env.has_value()) << weapon::name(w);
+        WeaponPartPoses const posed = weaponPartPoses(*env, w, 0.0, 0.0, 0.0);
+        ASSERT_TRUE(weaponTriggerBox(w).has_value()) << weapon::name(w);
+        ASSERT_GE(posed.count, 2U) << weapon::name(w);
+        for (std::size_t i = 0; i + 1 < posed.count; ++i) {
+            Vec3<Length> const d = posed.parts[i].pose.center - env->center;
+            EXPECT_LE(abs(dot(d, env->right)), env->half_extents.x + k_tol) << weapon::name(w);
+            EXPECT_LE(abs(dot(d, env->up)), env->half_extents.y + k_tol) << weapon::name(w);
+            EXPECT_LE(abs(dot(d, env->forward)), env->half_extents.z + k_tol) << weapon::name(w);
+        }
+        Vec3<Length> const t = posed.parts[posed.count - 1].pose.center - env->center;
+        EXPECT_LT(dot(t, env->up), 0.0 * mm) << weapon::name(w);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

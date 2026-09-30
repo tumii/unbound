@@ -80,18 +80,35 @@ void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                                    toRenderDir(box.up), color);
 }
 
+/// \brief Draws one posed weapon part in `color`: `k_box` via `addOrientedBox`, `k_cylinder` via
+///   `addOrientedCylinder` (radius `half_extents.x`, half length `half_extents.z`), `k_frustum` via
+///   `addOrientedFrustum` from the rear end (radius `half_extents.y`) to the front end (radius
+///   `half_extents.x`), the ends `half_extents.z` either side of the centre along `forward`.
 void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::WeaponPartPose const& part, SDL_FColor color) {
-    if (part.shape == unbound::WeaponPartShape::k_box) {
-        entity_renderer.addOrientedBox(toRenderVec3(part.pose.center),
-                                       toRenderVec3(part.pose.half_extents),
-                                       toRenderDir(part.pose.forward), toRenderDir(part.pose.right),
-                                       toRenderDir(part.pose.up), color);
-    } else {
-        entity_renderer.addOrientedCylinder(
-            toRenderVec3(part.pose.center), toRenderDir(part.pose.forward),
-            part.pose.half_extents.x.numerical_value_in(unbound::mm),
-            part.pose.half_extents.z.numerical_value_in(unbound::mm), color);
+    switch (part.shape) {
+        case unbound::WeaponPartShape::k_box:
+            entity_renderer.addOrientedBox(
+                toRenderVec3(part.pose.center), toRenderVec3(part.pose.half_extents),
+                toRenderDir(part.pose.forward), toRenderDir(part.pose.right),
+                toRenderDir(part.pose.up), color);
+            return;
+        case unbound::WeaponPartShape::k_cylinder:
+            entity_renderer.addOrientedCylinder(
+                toRenderVec3(part.pose.center), toRenderDir(part.pose.forward),
+                part.pose.half_extents.x.numerical_value_in(unbound::mm),
+                part.pose.half_extents.z.numerical_value_in(unbound::mm), color);
+            return;
+        case unbound::WeaponPartShape::k_frustum: {
+            unbound::render3d::Vec3 const center = toRenderVec3(part.pose.center);
+            unbound::render3d::Vec3 const forward = toRenderDir(part.pose.forward);
+            double const half_length_mm = part.pose.half_extents.z.numerical_value_in(unbound::mm);
+            entity_renderer.addOrientedFrustum(
+                center - (forward * half_length_mm), center + (forward * half_length_mm),
+                part.pose.half_extents.y.numerical_value_in(unbound::mm),
+                part.pose.half_extents.x.numerical_value_in(unbound::mm), color);
+            return;
+        }
     }
 }
 
@@ -667,11 +684,26 @@ void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+double markerBeamStartOffsetMm(unbound::MarkerBeam const& beam,
+                               unbound::render3d::Vec3 const& camera_pos_mm) {
+    using unbound::render3d::Vec3;
+    if (beam.wrist_agent.has_value()) return 0.0;
+    Vec3 const start{beam.start_mm.x, beam.start_mm.y, beam.start_mm.z};
+    double const length = unbound::render3d::length(
+        Vec3{beam.end_mm.x - start.x, beam.end_mm.y - start.y, beam.end_mm.z - start.z});
+    double const camera_distance = unbound::render3d::length(
+        Vec3{camera_pos_mm.x - start.x, camera_pos_mm.y - start.y, camera_pos_mm.z - start.z});
+    if (camera_distance < k_grapple_line_min_camera_distance_mm) {
+        return std::min(k_grapple_line_min_camera_distance_mm, length * 0.5);
+    }
+    return 0.0;
+}
+
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
                    double viewport_px_per_radian) {
     using unbound::render3d::Vec3;
-    Vec3 near_point{beam.start_mm.x, beam.start_mm.y, beam.start_mm.z};
+    Vec3 const near_point{beam.start_mm.x, beam.start_mm.y, beam.start_mm.z};
     Vec3 const far_point{beam.end_mm.x, beam.end_mm.y, beam.end_mm.z};
     Vec3 const full_delta{far_point.x - near_point.x, far_point.y - near_point.y,
                           far_point.z - near_point.z};
@@ -683,10 +715,8 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
         return unbound::render3d::length(
             Vec3{camera_pos_mm.x - p.x, camera_pos_mm.y - p.y, camera_pos_mm.z - p.z});
     };
-    double pushed_mm = 0.0;
-    if (camera_distance(near_point) < k_grapple_line_min_camera_distance_mm) {
-        pushed_mm = std::min(k_grapple_line_min_camera_distance_mm, full_length * 0.5);
-    }
+    double const pushed_mm = markerBeamStartOffsetMm(beam, camera_pos_mm);
+    float const glow = glowForAlpha(k_glow_marker_beam, 1.0f);
     double const half_angle_rad = (k_marker_beam_target_px * 0.5) / viewport_px_per_radian;
     SDL_FColor const color{beam.color.r, beam.color.g, beam.color.b, beam.color.a};
     auto const point_at = [&](double t) {
@@ -711,7 +741,8 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
         double const length = t1 - t0;
         if (length > 1e-6) {
             Vec3 const midpoint{(a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5};
-            entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color);
+            entity_renderer.addOrientedCylinder(midpoint, dir, radius_mm, length * 0.5, color,
+                                                glow);
         }
         t0 = t1;
     }

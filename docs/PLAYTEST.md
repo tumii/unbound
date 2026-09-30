@@ -764,3 +764,23 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 909. **Light.** Light row → Deployable: the second combo lists "Protector (heavy)" greyed and Marker.
 910. **Back to a grenade.** Pick chassis Sticky again: the payload combo returns, the arm line on the right reads a grenade count.
 911. **Persist.** Save, reopen the game: the row still shows the deployable. Wrong anywhere: Protector or Marker listed in the Arm combo; an INVALID tag after a pick.
+
+## FP. Compact marker (PLAN-marker-compact merged 2026-09-30 `ab0e66b`; half extents, emitter point, shell enclosure and marking from the lower origin tested; photographed in `/tmp/unbound_sv/marker-compact/` + `marker-compact2/`)
+
+912. **Shape and legibility.** Any suit, arm item marker, place one on flat ground, look from 4 m and 20 m. Correct: a low flat box with a small team-coloured ball on it; when shot, the square shield shell encloses the ball. Wrong: the ball sticks out of the shell, or a barrel is drawn. Over-corrected: the turret is hard to find at 20 m (the art critic expects this: the ball is lost beyond ~5 m); report, the fix would be an emissive ball, not a bigger box. Also compare a team-1 and a team-2 marker side by side (not photographable).
+913. **Line of sight from 25 cm.** `game_mode = tdm`, enemy bots, marker on rolling terrain (e.g. katabatic): watch how often the low emitter loses sight behind terrain bumps compared with before. Correct: it still marks bots in the open. Wrong: it rarely marks anyone past a gentle bump.
+914. **Toughness.** Shoot a placed marker. Correct: it dies as fast as before. Wrong: noticeably harder or easier to kill.
+
+## FQ. Laser beam glow (PLAN-laser-beam-glow merged 2026-09-30 `abb8ae7`; offset rule, wrist anchoring, box geometry and the pointed-arm fist clearance tested; photographed in `/tmp/unbound_sv/laser-glow2/`, `laser-glow3/`)
+
+915. **Heavy first person.** Heavy with the large weapon equipped (laser always on), first person, 1080p and 720p, `glow_percent = 100`. Correct: the beam leaves the small box on top of the left fist and has a visible coloured halo along its whole length, still readable at 100 m against the grid. Wrong: a gap between box and beam, the beam cutting through the fist, or a flat line without a halo. Over-corrected: the halo washes out the crosshair area or the target's silhouette; then lower `k_glow_marker_beam` to `k_bright`. Also judge the mount: is a box on the knuckles acceptable, or should it read as wrist-mounted (D23)?
+916. **Third person, light suit, V held.** Correct: the beam starts at the box on the fist; the box is visibly smaller than the hand and does not meet the stowed sword. Wrong: the box overlaps the sword.
+917. **Marker turret beam.** Place a marker turret with enemy bots around, `glow_percent = 100`. Correct: its beam glows and keeps its team colour. Wrong (critic expects this): the core reads white with only a thin coloured fringe.
+918. **Glow off.** `glow_percent = 0`: every beam is visible, with no halo.
+
+## FR. Side-arm models (PLAN-sidearm-models merged 2026-09-30 `76c398d`; class target, grip floor, thumper exception, ball-launcher cone, muzzle points and a light-suit smoke tested; photographed in `/tmp/unbound_sv/sidearm/`, `sidearm2/`)
+
+919. **Pistol and ball launcher in the fist.** Each suit, pistol then ball launcher in the side-arm slot, first person 720p and third person. Correct: the pistol reads as a gun in the fist with the fist under it; the ball launcher is a short cone with a muzzle just smaller than its ball. Wrong: hand through the gun, gun through the chest at level aim. Over-corrected: the gun hides the crosshair area (critic: the light suit's cone comes close at 720p). Also: does the cone read as a launcher or as a megaphone?
+920. **Shotgun and thumper at rest.** Hold melee with shotgun or thumper in the side-arm slot, third person, all suits. Correct: the side arm rests on the forearm without cutting into the body. Tell me whether the 130 mm thumper next to a 156 mm pistol looks odd (coder's open question).
+921. **Ball launcher as the arm weapon**, chase camera, light and medium. Correct: the stowed cone does not hide the suit's silhouette. Wrong (critic expects this): a traffic cone behind the head.
+922. **Fire each side arm.** Correct: rounds leave from the muzzle as before.

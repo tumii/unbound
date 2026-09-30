@@ -117,7 +117,10 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   shotgunBreakRad(state, slot, now))` (PLAN-impaler: exactly one of the two spins is ever
 ///   nonzero; PLAN-folding-weapons: the fold; PLAN-reload-and-flag-reach: the shotgun's break) and
 ///   draws whatever comes back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via
-///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`), plus
+///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`, `k_frustum`
+///   parts via `addOrientedFrustum(center - forward * half_extents.z, center + forward *
+///   half_extents.z, half_extents.y, half_extents.x, colour)`: rear radius at the rear end, front
+///   radius at the front end), plus
 ///   `pistolMagazinePose(state, aim, now)` when engaged, as one `k_box` part in
 ///   `color_for_weapon(k_pistol)`. `aim` drives every hand/shoulder/side/back pose's orientation --
 ///   the caller supplies it (the ego's own `weaponAim` of its own aim point for itself; a remote
@@ -305,20 +308,31 @@ void addTrajectoryTube(unbound::render3d::EntityRenderer& entity_renderer,
 void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::GrappleAimOverlay const& aim);
 
-/// \brief Draws `beam` as an unbroken chain of opaque cylinders in `beam.color` from `start_mm` to
-///   `end_mm`, every point at least `k_marker_beam_target_px` wide on screen; nothing when start
-///   and end coincide.
-/// \detail When `start_mm` is closer than `k_grapple_line_min_camera_distance_mm` to the camera,
-///   the drawn beam starts `min(k_grapple_line_min_camera_distance_mm, length / 2)` along the
-///   beam from `start_mm` (addGrappleLine's first-person rule); otherwise at `start_mm`. From
-///   there, consecutive segments each span `max(k_grapple_line_min_camera_distance_mm,
+/// \brief How far along `beam` (from `start_mm` toward `end_mm`, in mm) its drawn part starts.
+/// \detail 0 when `beam.wrist_agent` is set (a wrist laser starts on its box, in every view),
+///   also when `wristAnchoredBeam` could not anchor it and left `start_mm` at the fallback (the
+///   field stays set, so that beam skips the push-out too). For
+///   a beam without `wrist_agent`: `min(k_grapple_line_min_camera_distance_mm, length / 2)` when
+///   `start_mm` is strictly closer than `k_grapple_line_min_camera_distance_mm` to
+///   `camera_pos_mm`, else 0 (`length` = `|end_mm - start_mm|`; a zero-length beam gives 0). Never
+///   negative, never above `length / 2`. Pure.
+[[nodiscard]] double markerBeamStartOffsetMm(unbound::MarkerBeam const& beam,
+                                             unbound::render3d::Vec3 const& camera_pos_mm);
+
+/// \brief Draws `beam` as an unbroken chain of opaque, emissive cylinders in `beam.color` from
+///   `markerBeamStartOffsetMm(beam, camera_pos_mm)` along the beam to `end_mm`, each with glow
+///   `glowForAlpha(k_glow_marker_beam, 1.0f)`, every point at least `k_marker_beam_target_px` wide
+///   on screen; nothing when start and end coincide.
+/// \detail From the start offset, consecutive segments each span
+///   `max(k_grapple_line_min_camera_distance_mm,
 ///   k_marker_beam_segment_distance_fraction * max(d_near, k_grapple_line_min_camera_distance_mm))`
 ///   (d_near = the segment start's camera distance), clipped to the end; the
 ///   `k_marker_beam_max_segments`-th segment runs to `end_mm`. Each segment's radius is
 ///   `max(k_grapple_line_min_radius_mm, d_far * half_angle)` with d_far the larger camera distance
 ///   of its two ends (floored at k_grapple_line_min_camera_distance_mm) and `half_angle =
 ///   k_marker_beam_target_px / 2 / viewport_px_per_radian`; the distance to a segment is largest
-///   at one of its ends, so no point of the beam is drawn thinner than the target.
+///   at one of its ends, so no point of the beam is drawn thinner than the target. With the
+///   renderer's glow percent at 0 the glow is ignored and the beam draws without glow, as before.
 /// \pre `viewport_px_per_radian > 0`.
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
@@ -362,7 +376,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts
 ///   of `posedBodyPartPoses(state, aim, now)`, both sides, drawn as `addSuitBody` draws them
-///   (shape and `bodyPartTone`), plus the wrist laser box on the left forearm (`wristLaserBox`,
+///   (shape and `bodyPartTone`), plus the wrist laser box on the left wrist (`wristLaserBox`,
 ///   one `addOrientedBox` in `effect_color`).
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
