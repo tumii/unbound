@@ -263,6 +263,17 @@ class EntityRenderer {
                                     SDL_FColor const& start_color, SDL_FColor const& end_color,
                                     float glow = 0.0f);
 
+    /// \brief Submits an OPAQUE truncated cone from `start_mm` (radius `start_radius_mm`) to
+    ///   `end_mm` (radius `end_radius_mm`): the opaque twin of the four-radius
+    ///   `addTranslucentOrientedCone`, same placement and per-ring radii, lit like the cylinders.
+    ///   Either radius may be 0 (a true cone tip). Ignored when both radii are `<= 0` or `start_mm
+    ///   == end_mm`.
+    /// \detail The shared unit cylinder mesh placed by `addOrientedCylinder`'s basis with unit
+    ///   x/y columns; the two end radii are applied per ring in the vertex shader (`radius_range`,
+    ///   pushed for every opaque draw too).
+    void addOrientedFrustum(Vec3 const& start_mm, Vec3 const& end_mm, double start_radius_mm,
+                            double end_radius_mm, SDL_FColor const& color, float glow = 0.0f);
+
     /// \brief Submits an OPAQUE cylinder of `radius_mm` about `axis` (unit length, either sign),
     ///   spanning `center_mm +- axis * half_length_mm` (weapon barrels, arm segments, discs).
     /// \detail The shared unit cylinder mesh (`buildCylinder(1, 1, k_capsule_segments)`) is placed
@@ -326,7 +337,8 @@ class EntityRenderer {
         // Per-ring radial scale applied in entity.vert BEFORE mvp (in_position.z < 0 -> start,
         // >= 0 -> end): 1.0/1.0 (a no-op) for every draw except the truncated-cone tracer segments
         // (addTranslucentOrientedCone's 6-argument overload), which is the only shape whose two end
-        // rings need independent radii a single affine model matrix cannot express.
+        // rings need independent radii a single affine model matrix cannot express, and its opaque
+        // twin addOrientedFrustum.
         float radius_start_mm = 1.0f;
         float radius_end_mm = 1.0f;
         double view_depth_mm = 0.0;  // dot(camera_forward, center - camera_pos)
