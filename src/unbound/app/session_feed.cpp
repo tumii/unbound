@@ -13,6 +13,7 @@
 #include "src/unbound/ui/attach_support.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/game_mode.hpp"
+#include "unbound/common/playback_speed.hpp"
 
 namespace unbound {
 
@@ -129,6 +130,12 @@ SpoolState commandFromLive(PlaybackCommand const& command, NanosecondI64 start,
         case PlaybackCommandKind::k_jump_to:
             if (command.ns * ns >= head) return SpoolState{};
             return SpoolState{spooledAt(start, head, command.ns * ns)};
+        case PlaybackCommandKind::k_set_speed: {
+            if (snappedPlaybackPercent(command.percent) >= 100) return SpoolState{};
+            replay::PlaybackClock clock = spooledAt(start, head, head);
+            clock.setSpeed(command.percent);
+            return SpoolState{clock};
+        }
     }
     return SpoolState{};
 }
@@ -160,6 +167,9 @@ SpoolState commandFromSpooled(PlaybackCommand const& command, replay::PlaybackCl
         case PlaybackCommandKind::k_jump_to:
             if (command.ns * ns >= head) return SpoolState{};
             clock.jumpTo(command.ns * ns);
+            break;
+        case PlaybackCommandKind::k_set_speed:
+            clock.setSpeed(command.percent);
             break;
     }
     return SpoolState{clock};

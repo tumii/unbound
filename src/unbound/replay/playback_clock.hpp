@@ -2,15 +2,17 @@
 
 #include <cstdint>
 
+#include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
 
 namespace unbound::replay {
 
-/// \brief One speed key press changes the playback speed by this many percent (the dev time
-///   scale's step).
-inline constexpr int k_speed_step_percent = 5;
-/// \brief The fastest playback speed, forward and in reverse, in percent.
-inline constexpr int k_speed_max_percent = 400;
+/// \brief One speed key press changes the playback speed by this many percent
+///   (`k_playback_speed_step_percent`, unbound/common/playback_speed.hpp).
+inline constexpr int k_speed_step_percent = k_playback_speed_step_percent;
+/// \brief The fastest playback speed, forward and in reverse, in percent
+///   (`k_playback_speed_max_percent`).
+inline constexpr int k_speed_max_percent = k_playback_speed_max_percent;
 
 /// \brief Playback position and speed over the recording times [start, end] (PLAN-replay-playback
 ///   "Clock"). Pure: reads no clock; the caller passes the elapsed wall time in.
@@ -31,6 +33,10 @@ class PlaybackClock {
     void slower();
     /// \brief Speed 100 %, not paused. Position unchanged.
     void reset();
+    /// \brief Speed `snappedPlaybackPercent(percent)` (unbound/common/playback_speed.hpp: the
+    ///   nearest valid speed, 0 skipped toward `percent`'s sign, clamped to +-k_speed_max_percent).
+    ///   Position, pause and `jumps()` unchanged.
+    void setSpeed(int percent);
     /// \brief Flips pause. Unpausing at `end` with a positive speed moves to `start` first;
     ///   unpausing at `start` with a negative speed moves to `end` first; each such move counts
     ///   as a jump (`jumps()` + 1). When start == end, unpausing moves to the same point and still

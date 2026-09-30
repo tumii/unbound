@@ -26,6 +26,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:arm",
+        "//unbound/common:playback_speed",
         ":connect_progress",
         ":host_port_mapping",
         ":killcam",

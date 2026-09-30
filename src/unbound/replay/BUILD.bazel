@@ -214,6 +214,7 @@ cc_library(
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
         "//src/unbound/sync:serialization",
+        "//unbound/common:playback_speed",
         "//unbound/common:units",
     ],
 )

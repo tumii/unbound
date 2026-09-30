@@ -1915,16 +1915,37 @@ void drawTransportElement(PlaybackView const& playback, render::HudRect const& r
     }
 }
 
-/// \brief Draws a `speed_dial` element: a "-" button, the playback percent ("<n> %", a click
-///   resets it) and a "+" button.
+/// \brief Draws a `speed_dial` element (`render::speedDialLayout`): a "-" button, the playback
+///   percent ("<n> %", a click resets it) and a "+" button on top, and below them the speed bar:
+///   a track with a centre tick at 0 %, the span from 0 % to the current speed filled, and a
+///   handle at the current speed.
 void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& rect,
                           render::HudElement const& e) {
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     drawSpectatorBackdrop(draw_list, rect, e, colorU32(e.color));
-    std::array<render::HudRect, 3> const parts = render::speedDialParts(rect);
+    render::SpeedDialLayout const dial = render::speedDialLayout(rect);
+    std::array<render::HudRect, 3> const& parts = dial.buttons;
     drawHudButton(draw_list, parts[0]);
     drawHudButton(draw_list, parts[2]);
-    float const label_px = std::min(e.font_px, rect.h * 0.6f);
+    render::HudRect const& bar = dial.bar;
+    float const track_h = std::max(2.0f, bar.h * 0.4f);
+    float const track_y = bar.y + (bar.h - track_h) * 0.5f;
+    ImVec2 const track_min(bar.x, track_y);
+    ImVec2 const track_max(bar.x + bar.w, track_y + track_h);
+    draw_list->AddRectFilled(track_min, track_max, IM_COL32(40, 40, 40, 200));
+    float const zero_x = bar.x + bar.w * 0.5f;
+    float const handle_x = dial.handleX(playback.percent);
+    draw_list->AddRectFilled(ImVec2(std::min(zero_x, handle_x), track_y),
+                             ImVec2(std::max(zero_x, handle_x), track_y + track_h),
+                             IM_COL32(200, 200, 200, 230));
+    draw_list->AddRect(track_min, track_max, IM_COL32(200, 200, 200, 255));
+    draw_list->AddLine(ImVec2(zero_x, bar.y), ImVec2(zero_x, bar.y + bar.h),
+                       IM_COL32(200, 200, 200, 255), 1.0f);
+    float const handle_half_w = std::max(3.0f, bar.h * 0.2f);
+    draw_list->AddRectFilled(ImVec2(handle_x - handle_half_w, bar.y),
+                             ImVec2(handle_x + handle_half_w, bar.y + bar.h),
+                             IM_COL32(255, 255, 255, 255), 2.0f);
+    float const label_px = std::min(e.font_px, parts[0].h * 0.8f);
     drawCenteredInRect(draw_list, parts[0], "-", label_px);
     drawCenteredInRect(draw_list, parts[2], "+", label_px);
     std::string const percent = std::to_string(playback.percent) + " %";
