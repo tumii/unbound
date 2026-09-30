@@ -96,5 +96,36 @@ TEST(BulletDrawRadiusTest, IsPositiveAndNoLargerThanTheBulletsPhysicsRadius) {
               weapon::describe(weapon::ProjectileType::k_bullet_light).radius);
 }
 
+// --- isDiscLikeProjectile (moved from animation/weapon_parts_test.cc by PLAN-animation-split) ---
+
+static_assert(isDiscLikeProjectile(weapon::ProjectileType::k_disc));
+static_assert(!isDiscLikeProjectile(weapon::ProjectileType::k_none));
+
+// Every weapon whose round is a disc (the disc and shuriken launchers) fires a disc-like round,
+// and no other weapon does.
+TEST(IsDiscLikeProjectileTest, AgreesWithEveryWeaponsProjectileKind) {
+    int disc_weapons = 0;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        weapon::ProjectileType const round = weapon::describe(typeAt(i)).projectile;
+        EXPECT_EQ(isDiscLikeProjectile(round), round == weapon::ProjectileType::k_disc)
+            << weapon::name(typeAt(i));
+        if (isDiscLikeProjectile(round)) ++disc_weapons;
+    }
+    EXPECT_TRUE(
+        isDiscLikeProjectile(weapon::describe(weapon::WeaponType::k_disc_launcher_s).projectile));
+    EXPECT_TRUE(isDiscLikeProjectile(
+        weapon::describe(weapon::WeaponType::k_shuriken_launcher_s).projectile));
+    EXPECT_GT(disc_weapons, 0);
+}
+
+TEST(IsDiscLikeProjectileTest, TrueOnlyForDisc) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::ProjectileType::k_count); ++i) {
+        auto const kind = static_cast<weapon::ProjectileType>(i);
+        EXPECT_EQ(isDiscLikeProjectile(kind), kind == weapon::ProjectileType::k_disc)
+            << static_cast<int>(kind);
+    }
+    EXPECT_FALSE(isDiscLikeProjectile(weapon::ProjectileType::k_count));
+}
+
 }  // namespace
 }  // namespace unbound

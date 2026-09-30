@@ -8,14 +8,14 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/flag_grip.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_standing_pose.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/arm_pose.hpp"
-#include "src/unbound/pose/flag_grip.hpp"
 #include "unbound/game/flag.hpp"
 
 // The geometry both renderers draw a flag from -- pure, header-only, untyped Vec3<double> (mm

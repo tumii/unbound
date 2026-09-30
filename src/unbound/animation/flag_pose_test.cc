@@ -1,4 +1,4 @@
-#include "src/unbound/pose/flag_pose.hpp"
+#include "src/unbound/animation/flag_pose.hpp"
 
 #include <gtest/gtest.h>
 
@@ -11,18 +11,18 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/arm_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/arm.hpp"
 
-// pose/flag_pose.hpp's carried-flag geometry (heldFlagPose, PLAN-utility-arm-rig) and the patch
-// projection. The standing pose (flagPoseAt) is tested next to its header in
+// animation/flag_pose.hpp's carried-flag geometry (heldFlagPose, PLAN-utility-arm-rig) and the
+// patch projection. The standing pose (flagPoseAt) is tested next to its header in
 // physics/flag_standing_pose_test.cc.
 namespace unbound {
 namespace {

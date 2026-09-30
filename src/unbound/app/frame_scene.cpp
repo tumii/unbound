@@ -2,8 +2,8 @@
 
 #include <cmath>
 
+#include "src/unbound/animation/sub_tick.hpp"
 #include "src/unbound/core/interp.hpp"
-#include "src/unbound/pose/sub_tick.hpp"
 #include "unbound/game/bot_name.hpp"
 
 namespace unbound::app {

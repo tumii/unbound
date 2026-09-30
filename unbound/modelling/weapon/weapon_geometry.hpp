@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -990,6 +991,20 @@ inline namespace modelling {
     auto const count = static_cast<I32>(muzzles.size());
     return FrameOffsetMm{
         .right = sum.right / count, .forward = sum.forward / count, .up = sum.up / count};
+}
+
+/// \brief Which of `weaponMuzzles(weapon)` a shot leaves from, given the author's spawn count
+///   before the shot: `(spawned_before / p) % weaponMuzzles(weapon).size()` with
+///   `p = max(1, weapon::describe(weapon).firing.pellets)`.
+/// \pre `weapon` is a valid `weapon::WeaponType` (below `k_count`).
+/// \detail Always below `weaponMuzzles(weapon).size()`; 0 for every single-muzzle weapon, whatever
+///   `spawned_before`. Two consecutive shots of a two-muzzle weapon (the second's `spawned_before`
+///   = the first's plus `p`) get different indices. Usable in a constant expression.
+[[nodiscard]] constexpr std::size_t muzzleIndexForShot(weapon::WeaponType weapon,
+                                                       std::uint64_t spawned_before) {
+    std::uint64_t const pellets =
+        std::max<std::uint64_t>(1, weapon::describe(weapon).firing.pellets);
+    return static_cast<std::size_t>((spawned_before / pellets) % weaponMuzzles(weapon).size());
 }
 
 /// \brief The grapple launcher's own envelope (half extents, weapon frame); it has no slot row.

@@ -1,9 +1,9 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
-# Presentation poses (PLAN-extract-5-pose-package): the utility arm's keyframe rig, the carried
-# flag and the grapple rope's drawn geometry. No simulation code reads them. Depends on
-# physics:types, core, //unbound/common and //unbound/game; render and tools depend on it; nothing
-# below render may.
+# Animation: how drawn things move between the positions the simulation and `//unbound/modelling`
+# define (poses, keyframes, blends, inverse kinematics). No simulation code reads it. Depends on
+# physics:types, core, //unbound/common, //unbound/game and //unbound/modelling; render and app
+# depend on it; physics must never.
 
 # The chain kernels (slerpUnit, solveChain FABRIK, solveTwoBone) -- core only.
 cc_library(
@@ -337,7 +337,7 @@ cc_test(
     ],
 )
 
-# PLAN-flag: pose/flag_pose.hpp's pure held/standing geometry.
+# PLAN-flag: animation/flag_pose.hpp's pure held/standing geometry.
 cc_test(
     name = "flag_pose_test",
     srcs = ["flag_pose_test.cc"],
@@ -353,7 +353,7 @@ cc_test(
     ],
 )
 
-# PLAN-grapple-rope: pose/grapple_pose.hpp's pure render-facing polyline geometry
+# PLAN-grapple-rope: animation/grapple_pose.hpp's pure render-facing polyline geometry
 # (grappleRopeGeometry).
 cc_test(
     name = "grapple_pose_test",
@@ -415,7 +415,7 @@ cc_test(
 )
 
 # The drawn-only half of the former physics:weapon_shape_test (PLAN-extract-6-weapon-pose-split):
-# isDiscLikeProjectile, and the drawn disc radius (//unbound/modelling:weapon discDrawRadius).
+# the drawn disc radius (//unbound/modelling:weapon discDrawRadius).
 cc_test(
     name = "weapon_parts_test",
     srcs = ["weapon_parts_test.cc"],
