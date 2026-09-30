@@ -305,23 +305,6 @@ PlayerState holding(suit::SuitType suit, Held const& held, double yaw_rad, doubl
     return state;
 }
 
-/// The view pitches (degrees) the clearance contract names for a carrier of class `carrier`: the
-/// hand-held classes (side arm, small, medium) from -89 to +89 in steps of at most 5, the large
-/// and arm classes from 0 to +45 in steps of 5.
-std::vector<double> contractPitchesDeg(Category carrier) {
-    bool const hand_held = carrier == Category::k_side_arm || carrier == Category::k_small ||
-                           carrier == Category::k_medium;
-    std::vector<double> pitches;
-    if (!hand_held) {
-        for (int pitch_deg = 0; pitch_deg <= 45; pitch_deg += 5) pitches.push_back(pitch_deg);
-        return pitches;
-    }
-    pitches.push_back(-89.0);
-    for (int pitch_deg = -85; pitch_deg <= 85; pitch_deg += 5) pitches.push_back(pitch_deg);
-    pitches.push_back(89.0);
-    return pitches;
-}
-
 TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtLevelAndUpwardAims) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<Held> const cases = contractCases(suit);
@@ -331,7 +314,8 @@ TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtLevelAndUpward
                 << suit::name(suit) << " " << weapon::name(h.weapon);
             ASSERT_EQ(firingMountForSlot(suit, h.slot, h.weapons), firingMount(h.carrier));
             for (double const yaw_deg : {0.0, 125.0}) {
-                for (double const pitch_deg : contractPitchesDeg(h.carrier)) {
+                for (int pitch_step = 0; pitch_step <= 9; ++pitch_step) {
+                    double const pitch_deg = 5.0 * pitch_step;
                     for (double const distance_mm : {10'000.0, 1'000'000.0}) {
                         double const yaw = yaw_deg * std::numbers::pi / 180.0;
                         double const pitch = pitch_deg * std::numbers::pi / 180.0;

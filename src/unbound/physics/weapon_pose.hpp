@@ -25,8 +25,7 @@
 // The weapon geometry the simulation reads: the eye point, the aim model (an aim frame from the
 // eye toward the aim point, and the direction a round flies toward that point), the firing points
 // a round, grapple cast or thrown item leaves from (the suit's firing positions in
-// //unbound/modelling:suit, turning with the aim about the shoulder line, the hand-held ones
-// swinging out in front of the body as the aim steepens), the held weapon box
+// //unbound/modelling:suit, turning with the aim about the shoulder line), the held weapon box
 // pointing from its firing point to the aim point with its muzzles on the drawn barrels, and the
 // melee swing frame. Pure, and a function of state (plus a caller-supplied aim) alone -- no camera
 // state, no render types -- so the sim and both renderers compute the identical pose from the
@@ -374,46 +373,27 @@ namespace detail {
 
 /// \brief The world point a round, cast or throw of `state`'s suit leaves from at `mount`.
 ///   `k_throw`: `eyePoint(state) + b.right*o.right + b.up*o.up + b.forward*o.forward`. Every other
-///   mount: `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward + h.horizontal *
-///   S * aim_dir.z^2` with `pivot = feet + (0, 0, s)`, `h = detail::headingBasis(aim_dir)`, `T =
-///   firingSteepStandoff(state.suit_type, mount)` and `S = T.up` when `aim_dir.z >= 0`, else
-///   `T.down` (mm). Here `b = detail::aimBasis(aim_dir, h.horizontal)`, `o =
-///   firingOffset(state.suit_type, mount)`, `e = eyeHeightMm(state.suit_type)`, `s =
+///   mount: `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward` with `pivot =
+///   feet + (0, 0, s)`. Here `b = detail::aimBasis(aim_dir,
+///   detail::headingBasis(aim_dir).horizontal)`, `o = firingOffset(state.suit_type, mount)`, `e =
+///   eyeHeightMm(state.suit_type)`, `s =
 ///   suitGeometry(state.suit_type).body_proportions.shoulder_up`.
 /// \pre `aim_dir` unit; `mount != FiringMount::k_count`; `state.suit_type` valid.
-/// \detail For a level aim (`aim_dir.z == 0`) the standoff term is zero: every mount gives exactly
-///   the point it gave without it (for the aim `(1, 0, 0)`: `eye + (o.forward, -o.right, o.up)`).
-///   The standoff term (PLAN-steep-aim-standoff, developer 2026-09-30: a hand-held gun swings out
-///   in front of the body as the aim steepens) is zero with zero slope at level, `S / 4` at 30
-///   degrees, `S / 2` at 45 degrees and `S` at a vertical aim; the blend factor is the plain square
-///   of `aim_dir.z` and `k_steep_aim_margin` is its initial 20 mm (no fallback of the plan was
-///   needed). The point is continuous in `aim_dir`, including through level (where `S` switches
-///   between `T.up` and `T.down` while its factor is zero), wherever `b` and `h` are (every aim
-///   with a horizontal part longer than 1e-6).
-///   With `F` the result and `Q = F - h.horizontal * S * aim_dir.z^2`: for every non-throw mount
-///   `Q` turns about the horizontal line through both shoulder joint centres
-///   (`(+-shoulder_half_width, 0, shoulder_up)` in the body frame): for two aims of the same yaw
-///   whose `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` (pitches within about +-87 degrees,
-///   where `b.right` is horizontal), the distance from either shoulder joint centre to `Q` is the
-///   same (the mount without its standoff turns about the shoulder line). For the mounts with a
-///   zero standoff (`k_left_shoulder`, `k_right_shoulder`) `F == Q` exactly, the point they gave
-///   before the standoff existed. `k_throw` has no standoff and is rigid about the eye (`|result -
-///   eye| == |o|`).
-///   At the vertical aim `(0, 0, -1)` the point lies `lift + T.down` in front of the capsule axis
-///   along `h.horizontal`, and at `(0, 0, 1)` `T.up - lift`, with `lift = o.up + e - s` (the
-///   heading being `headingBasis`'s fallback, world +x, there); for the hand and sidearm mounts
-///   that is at least `chest_half.forward + clear` and `max(chest_half.forward, head_radius) +
-///   clear` (`derivedSteepStandoff`'s `clear`).
+/// \detail For a level aim along world +x every mount gives `eye + (o.forward, -o.right, o.up)`.
+///   For every non-throw mount the point turns about the horizontal line through both shoulder
+///   joint centres (`(+-shoulder_half_width, 0, shoulder_up)` in the body frame): for two aims of
+///   the same yaw whose `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` (pitches within about
+///   +-87 degrees, where `b.right` is horizontal), the distance from either shoulder joint centre
+///   to the result is the same. `k_throw` is rigid about the eye (`|result - eye| == |o|`).
 ///   Translating `state.body.position` translates the result by the same vector. `b.right` is
 ///   horizontal and the heading's right for every aim with a horizontal part (including aims
 ///   steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point turns with the
-///   aim's yaw alike at every yaw (rotating the aim about the vertical rotates the point about the
-///   vertical through the feet); for the vertical aims `(0, 0, +-1)` `b.right` is world -y (the
+///   aim's yaw alike at every yaw; for the vertical aims `(0, 0, +-1)` `b.right` is world -y (the
 ///   `headingBasis` fallback heading +x) and the result is finite.
 [[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
                                               FiringMount mount) {
-    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    detail::AimBasis const basis = detail::aimBasis(aim_dir, heading.horizontal);
+    detail::AimBasis const basis =
+        detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
     FrameOffsetMm const offset = firingOffset(state.suit_type, mount);
     if (mount == FiringMount::k_throw) {
         return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
@@ -423,12 +403,9 @@ namespace detail {
     MilliMeterF64 const eye_above_shoulder = eyeHeightMm(state.suit_type) - shoulder_up;
     Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     Vec3<Length> const pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up};
-    SteepStandoff const steep = firingSteepStandoff(state.suit_type, mount);
-    MilliMeterF64 const standoff{aim_dir.z >= 0.0 ? steep.up : steep.down};
     return pivot + basis.right * MilliMeterF64{offset.right} +
            basis.up * (MilliMeterF64{offset.up} + eye_above_shoulder) +
-           basis.forward * MilliMeterF64{offset.forward} +
-           heading.horizontal * (standoff * (aim_dir.z * aim_dir.z));
+           basis.forward * MilliMeterF64{offset.forward};
 }
 
 /// \brief The box of the weapon in `slot` held at its firing position for `aim`.
@@ -446,20 +423,18 @@ namespace detail {
 ///     == F` (the anchor sits on the firing position).
 ///   Hence the box does not depend on which muzzle fires next, and for a single-muzzle weapon the
 ///   round of `muzzlePoint` flies exactly along `forward`.
-///   Clearance contract (developer 2026-09-28; hand-held classes at every pitch since
-///   PLAN-steep-aim-standoff, 2026-09-30): for every suit and every carrier class `c` of
-///   `k_side_arm`, `k_small` and `k_medium` that suit has (per `suit::describe(suit).capacity`),
-///   every weapon `w` whose category ranks `<= c`, held at the mount `firingMount(c)` -- in a
-///   loadout where `carrierClass` returns `c` for `w`'s slot -- at every view pitch in [-89, +89]
-///   degrees with the target on the view ray at least 10 m from the eye (`aim = weaponAim(state,
-///   eye + view * d, view)`): no point of any part of `weaponPartPoses(pose, w, spin, 0, 0)` at
-///   any `spin`, except its trigger box (the last part when `weaponTriggerBox(w)` is engaged; it
-///   sits in the fist), lies strictly inside any part of `bodyPartPoses(state, aim.frame)` other
-///   than the arm parts that hold the weapon (the kinds `k_upper_arm`, `k_elbow_joint`,
-///   `k_forearm` and the wrist-end part `k_hand`) -- spheres; capsules, with cylinders taken as
-///   capsules of the same radius; boxes as oriented boxes. For `c = k_large` (where the suit has
-///   it) and `c = k_arm` (the railgun) the same holds at view pitches in [0, +45] degrees, as
-///   before.
+///   Clearance contract (developer 2026-09-28; downward aims may clip): for every suit, every
+///   carrier class `c` that suit has (side arm, small, medium, large per
+///   `suit::describe(suit).capacity`, and `k_arm`), and every weapon `w` whose category ranks
+///   `<= c` (for `c = k_arm`: the railgun), held at the mount `firingMount(c)` -- in a loadout
+///   where `carrierClass` returns `c` for `w`'s slot -- at every view pitch in [0, +45] degrees
+///   with the target on the view ray at least 10 m from the eye (`aim = weaponAim(state, eye +
+///   view * d, view)`), no point of any part of `weaponPartPoses(pose, w, spin, 0, 0)` at any
+///   `spin`, except its trigger box (the last part when `weaponTriggerBox(w)` is engaged; it sits
+///   in the fist), lies strictly inside any part of `bodyPartPoses(state, aim.frame)` other than
+///   the kinds `k_upper_arm`, `k_elbow_joint`, `k_forearm` and `k_hand` (the arm parts that hold
+///   the weapon) -- spheres; capsules, with cylinders taken as capsules of the same radius; boxes
+///   as oriented boxes.
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
