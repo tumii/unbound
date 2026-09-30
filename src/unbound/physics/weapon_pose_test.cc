@@ -542,6 +542,16 @@ Vec3<Length> shoulderJointCentre(PlayerState const& state, double yaw_rad, doubl
            Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{p.shoulder_up}};
 }
 
+/// `Q` of `firingPoint`'s contract: the point of `mount` for the aim `aim` of yaw `yaw_rad`
+/// without its steep standoff term `heading * S * aim.z^2`.
+Vec3<Length> pointWithoutStandoff(PlayerState const& state, Vec3<double> const& aim, double yaw_rad,
+                                  FiringMount mount) {
+    SteepStandoff const steep = firingSteepStandoff(state.suit_type, mount);
+    MilliMeterF64 const standoff{aim.z >= 0.0 ? steep.up : steep.down};
+    Vec3<double> const heading{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
+    return firingPoint(state, aim, mount) - heading * (standoff * (aim.z * aim.z));
+}
+
 TEST(FiringPointTest, NonThrowMountsKeepTheirDistanceToBothShoulderJointsOverPitch) {
     double const deg = std::numbers::pi_v<double> / 180.0;
     for (suit::SuitType const suit : k_suits) {
@@ -557,10 +567,224 @@ TEST(FiringPointTest, NonThrowMountsKeepTheirDistanceToBothShoulderJointsOverPit
                     for (int pitch_deg = -80; pitch_deg <= 80; pitch_deg += 10) {
                         Vec3<double> const aim = aimDirFromYawPitch(yaw, pitch_deg * deg);
                         EXPECT_QUANTITY_NEAR(
-                            level, magnitude(firingPoint(state, aim, mount) - shoulder), k_tol)
+                            level,
+                            magnitude(pointWithoutStandoff(state, aim, yaw, mount) - shoulder),
+                            k_tol)
                             << suit::name(suit) << " mount=" << static_cast<int>(mount)
                             << " yaw=" << yaw << " side=" << side << " pitch=" << pitch_deg;
                     }
+                }
+            }
+        }
+    }
+}
+
+// `firingPoint`'s documented non-throw formula without its standoff term:
+// `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward`.
+Vec3<Length> formulaWithoutStandoff(PlayerState const& state, Vec3<double> const& aim,
+                                    FiringMount mount) {
+    detail::AimBasis const b = detail::aimBasis(aim, detail::headingBasis(aim).horizontal);
+    FrameOffsetMm const o = firingOffset(state.suit_type, mount);
+    MilliMeterF64 const s{suitGeometry(state.suit_type).body_proportions.shoulder_up};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, s};
+    return pivot + b.right * MilliMeterF64{o.right} +
+           b.up * (MilliMeterF64{o.up} + eyeHeightMm(state.suit_type) - s) +
+           b.forward * MilliMeterF64{o.forward};
+}
+
+// `lift = o.up + e - s` of `firingPoint`'s vertical-aim clause.
+MilliMeterF64 liftOf(suit::SuitType suit, FiringMount mount) {
+    return MilliMeterF64{firingOffset(suit, mount).up} + eyeHeightMm(suit) -
+           MilliMeterF64{suitGeometry(suit).body_proportions.shoulder_up};
+}
+
+// `derivedSteepStandoff`'s `clear` for the class `firingSteepStandoff` documents for `mount`
+// (hand or sidearm).
+MilliMeterF64 clearOf(suit::SuitType suit, FiringMount mount) {
+    weapon::WeaponCategoryType const c =
+        mount == FiringMount::k_sidearm            ? weapon::WeaponCategoryType::k_side_arm
+        : suit::describe(suit).capacity.medium > 0 ? weapon::WeaponCategoryType::k_medium
+                                                   : weapon::WeaponCategoryType::k_small;
+    return MilliMeterF64{weaponClassTarget(c).up + (2 * k_weapon_trigger_half_extents.up) +
+                         k_steep_aim_margin};
+}
+
+MilliMeterI32 absMm(MilliMeterI32 v) { return v < 0 * mm ? -v : v; }
+MilliMeterF64 abs(MilliMeterF64 v) { return v < 0.0 * mm ? -v : v; }
+
+Vec3<Length> fromFeet(PlayerState const& state, Vec3<Length> const& point) {
+    return point -
+           Vec3<Length>{state.body.position.x, state.body.position.y, state.body.position.z};
+}
+
+TEST(FiringPointTest, LevelAimsAtAnyYawEqualTheFormulaWithoutTheStandoff) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{-700 * mm, 2200 * mm, 150 * mm};
+        for (FiringMount const mount : k_mounts) {
+            if (mount == FiringMount::k_throw) continue;
+            for (double const yaw : {0.0, 0.7, 1.9, -2.1, 3.1}) {
+                Vec3<double> const aim = aimDirFromYawPitch(yaw, 0.0);
+                expectPointNear(formulaWithoutStandoff(state, aim, mount),
+                                firingPoint(state, aim, mount));
+            }
+        }
+    }
+}
+
+TEST(FiringPointTest, ShoulderMountsHaveNoStandoffAtAnyPitch) {
+    double const deg = std::numbers::pi_v<double> / 180.0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        for (FiringMount const mount :
+             {FiringMount::k_left_shoulder, FiringMount::k_right_shoulder}) {
+            for (double const yaw : {0.0, 0.7, -2.1}) {
+                for (int pitch_deg = -89; pitch_deg <= 89; pitch_deg += 4) {
+                    Vec3<double> const aim = aimDirFromYawPitch(yaw, pitch_deg * deg);
+                    expectPointNear(formulaWithoutStandoff(state, aim, mount),
+                                    firingPoint(state, aim, mount));
+                }
+            }
+            for (Vec3<double> const aim :
+                 {Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{0.0, 0.0, -1.0}}) {
+                expectPointNear(formulaWithoutStandoff(state, aim, mount),
+                                firingPoint(state, aim, mount));
+            }
+        }
+    }
+}
+
+TEST(FiringPointTest, HandHeldMountsStandOutAlongTheHeadingByAtMostTheirStandoff) {
+    double const deg = std::numbers::pi_v<double> / 180.0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        for (FiringMount const mount : {FiringMount::k_hand, FiringMount::k_sidearm}) {
+            SteepStandoff const steep = firingSteepStandoff(suit, mount);
+            for (double const yaw : {0.0, 0.7, -2.1}) {
+                Vec3<double> const heading{std::cos(yaw), std::sin(yaw), 0.0};
+                Length previous_up = 0.0 * mm;
+                Length previous_down = 0.0 * mm;
+                for (int pitch_deg = 0; pitch_deg <= 89; ++pitch_deg) {
+                    for (double const sign : {1.0, -1.0}) {
+                        Vec3<double> const aim = aimDirFromYawPitch(yaw, sign * pitch_deg * deg);
+                        Vec3<Length> const extra = firingPoint(state, aim, mount) -
+                                                   formulaWithoutStandoff(state, aim, mount);
+                        Length const along = dot(extra, heading);
+                        EXPECT_QUANTITY_NEAR(0.0 * mm, magnitude(extra - heading * along), k_tol)
+                            << suit::name(suit) << " pitch " << sign * pitch_deg;
+                        MilliMeterF64 const full{sign > 0 ? steep.up : steep.down};
+                        EXPECT_GE(along, -k_tol)
+                            << suit::name(suit) << " pitch " << sign * pitch_deg;
+                        EXPECT_LE(along, full + k_tol)
+                            << suit::name(suit) << " pitch " << sign * pitch_deg;
+                        Length& previous = sign > 0 ? previous_up : previous_down;
+                        EXPECT_GE(along, previous - k_tol)
+                            << suit::name(suit) << " grows with steepness, pitch "
+                            << sign * pitch_deg;
+                        previous = along;
+                        if (pitch_deg == 0) EXPECT_QUANTITY_NEAR(0.0 * mm, along, k_tol);
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST(FiringPointTest, VerticalAimsStandTheDocumentedDistanceInFrontOfTheAxisAndClearTheBody) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{300 * mm, -900 * mm, 1200 * mm};
+        BodyProportions const& p = suitGeometry(suit).body_proportions;
+        MilliMeterF64 const chest{p.chest_half.forward};
+        MilliMeterF64 const front_up{std::max(p.chest_half.forward, p.head_radius)};
+        for (FiringMount const mount : k_mounts) {
+            if (mount == FiringMount::k_throw) continue;
+            SteepStandoff const steep = firingSteepStandoff(suit, mount);
+            MilliMeterF64 const lift = liftOf(suit, mount);
+            Vec3<Length> const down = firingPoint(state, {0.0, 0.0, -1.0}, mount);
+            Vec3<Length> const up = firingPoint(state, {0.0, 0.0, 1.0}, mount);
+            for (Vec3<Length> const& point : {down, up}) {
+                EXPECT_TRUE(std::isfinite(point.x.numerical_value_in(mm)));
+                EXPECT_TRUE(std::isfinite(point.y.numerical_value_in(mm)));
+                EXPECT_TRUE(std::isfinite(point.z.numerical_value_in(mm)));
+            }
+            // The heading is headingBasis's fallback, world +x.
+            EXPECT_QUANTITY_NEAR(lift + MilliMeterF64{steep.down}, fromFeet(state, down).x, k_tol)
+                << suit::name(suit) << " mount " << static_cast<int>(mount);
+            EXPECT_QUANTITY_NEAR(MilliMeterF64{steep.up} - lift, fromFeet(state, up).x, k_tol)
+                << suit::name(suit) << " mount " << static_cast<int>(mount);
+            if (mount == FiringMount::k_hand || mount == FiringMount::k_sidearm) {
+                MilliMeterF64 const clear = clearOf(suit, mount);
+                EXPECT_GE(fromFeet(state, down).x, chest + clear - k_tol) << suit::name(suit);
+                EXPECT_GE(fromFeet(state, up).x, front_up + clear - k_tol) << suit::name(suit);
+            }
+        }
+    }
+}
+
+TEST(FiringPointTest, AFinePitchSweepHasNoJumpIncludingAcrossLevel) {
+    double const deg = std::numbers::pi_v<double> / 180.0;
+    double const step_rad = 0.01 * deg;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        for (FiringMount const mount : k_mounts) {
+            if (mount == FiringMount::k_throw) continue;
+            FrameOffsetMm const o = firingOffset(suit, mount);
+            SteepStandoff const steep = firingSteepStandoff(suit, mount);
+            // The point turns about the pivot with a lever no longer than the sum of its parts, and
+            // the standoff term moves no faster than its full standoff per radian.
+            MilliMeterF64 const rate = MilliMeterF64{absMm(o.right) + absMm(o.forward)} +
+                                       abs(liftOf(suit, mount)) +
+                                       MilliMeterF64{std::max(steep.up, steep.down)};
+            Length const allowed = 1.05 * rate * step_rad;
+            for (double const yaw : {0.0, 0.7, -2.1}) {
+                Vec3<Length> previous =
+                    firingPoint(state, aimDirFromYawPitch(yaw, -89.0 * deg), mount);
+                for (int i = 1; i <= 17800; ++i) {
+                    double const pitch = (-89.0 * deg) + (i * step_rad);
+                    Vec3<Length> const point =
+                        firingPoint(state, aimDirFromYawPitch(yaw, pitch), mount);
+                    EXPECT_LE(magnitude(point - previous), allowed)
+                        << suit::name(suit) << " mount " << static_cast<int>(mount) << " yaw "
+                        << yaw << " pitch " << pitch / deg;
+                    previous = point;
+                }
+                // Just above and just below level: apart by no more than the lever turned through
+                // 2e-9 rad (the standoff's switch between `up` and `down` adds nothing there).
+                EXPECT_QUANTITY_NEAR(
+                    0.0 * mm,
+                    magnitude(firingPoint(state, aimDirFromYawPitch(yaw, 1e-9), mount) -
+                              firingPoint(state, aimDirFromYawPitch(yaw, -1e-9), mount)),
+                    1.05 * rate * 2e-9)
+                    << suit::name(suit) << " mount " << static_cast<int>(mount);
+            }
+        }
+    }
+}
+
+TEST(FiringPointTest, TurningTheAimsYawTurnsThePointAboutTheVerticalThroughTheFeet) {
+    double const deg = std::numbers::pi_v<double> / 180.0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{800 * mm, 400 * mm, -250 * mm};
+        for (FiringMount const mount : k_mounts) {
+            if (mount == FiringMount::k_throw) continue;
+            for (int const pitch_deg : {-89, -60, -20, 0, 35, 70, 89}) {
+                Vec3<Length> const base = fromFeet(
+                    state, firingPoint(state, aimDirFromYawPitch(0.3, pitch_deg * deg), mount));
+                for (double const turn : {0.9, 2.5, -1.7}) {
+                    Vec3<Length> const turned = fromFeet(
+                        state,
+                        firingPoint(state, aimDirFromYawPitch(0.3 + turn, pitch_deg * deg), mount));
+                    double const c = std::cos(turn);
+                    double const s = std::sin(turn);
+                    EXPECT_QUANTITY_NEAR(c * base.x - s * base.y, turned.x, 1e-3 * mm)
+                        << suit::name(suit) << " pitch " << pitch_deg << " turn " << turn;
+                    EXPECT_QUANTITY_NEAR(s * base.x + c * base.y, turned.y, 1e-3 * mm)
+                        << suit::name(suit) << " pitch " << pitch_deg << " turn " << turn;
+                    EXPECT_QUANTITY_NEAR(base.z, turned.z, 1e-3 * mm)
+                        << suit::name(suit) << " pitch " << pitch_deg << " turn " << turn;
                 }
             }
         }
