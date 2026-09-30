@@ -149,7 +149,9 @@ TEST(BuildPreviewOverlaysTest, TheLaserAtAnAgentGivesABeamFromTheWristLaserPoint
     EXPECT_EQ(*out.lasered_agent, 1u);
     ASSERT_EQ(out.tubes.size(), 1u);  // show_path is off: the only tube is agent 1's
     PlayerState const& target = scene.world.agents[1];
-    expectTubeMatches(predictFor(scene, target, inferHeldControls(target)), out.tubes[0]);
+    expectTubeMatches(
+        predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
+        out.tubes[0]);
 }
 
 TEST(BuildPreviewOverlaysTest, OwnPathComesFirstThenTheLaseredAgentsTube) {
@@ -161,7 +163,9 @@ TEST(BuildPreviewOverlaysTest, OwnPathComesFirstThenTheLaseredAgentsTube) {
     ASSERT_EQ(out.tubes.size(), 2u);
     expectTubeMatches(predictFor(scene, *in.path_subject, in.held), out.tubes[0]);
     PlayerState const& target = scene.world.agents[1];
-    expectTubeMatches(predictFor(scene, target, inferHeldControls(target)), out.tubes[1]);
+    expectTubeMatches(
+        predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
+        out.tubes[1]);
 }
 
 TEST(BuildPreviewOverlaysTest, TheLaserAtTheGroundGivesABeamAndNoAgentTube) {
@@ -211,7 +215,9 @@ TEST(BuildPreviewOverlaysTest, ALaseredAgentThatIsAlsoThePathSubjectGetsItsOwnTu
     ASSERT_EQ(out.tubes.size(), 2u);
     PlayerState const& target = scene.world.agents[1];
     expectTubeMatches(predictFor(scene, target, in.held), out.tubes[0]);
-    expectTubeMatches(predictFor(scene, target, inferHeldControls(target)), out.tubes[1]);
+    expectTubeMatches(
+        predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
+        out.tubes[1]);
 }
 
 // --- previewWorld ---
@@ -713,7 +719,9 @@ TEST(BuildPreviewOverlaysMarkerTest, AMarkedAgentsTubeShowsOnlyToViewersWhoMaySe
     ASSERT_EQ(own.tubes.size(), 1u);
     PlayerState const& target = scene.world.agents[1];
     expectTubeMatches(
-        withoutBodyCentres(predictFor(scene, target, inferHeldControls(target)), target),
+        withoutBodyCentres(
+            predictFor(scene, target, inferHeldControls(target, scene.inputs().constraint)),
+            target),
         own.tubes[0]);
     RenderColor const color = markerBeamColor(turret);
     expectRgb(color.r, color.g, color.b, own.tubes[0].color);

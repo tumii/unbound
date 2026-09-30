@@ -262,7 +262,7 @@ TEST(PredictTrajectoryTest, ASpawnHeldStartDoesNotMoveOnItsFirstSample) {
 TEST(InferHeldControlsTest, JettingMapsToJetHeldAlone) {
     PlayerState state;
     state.body.jetting = true;
-    PlayerControls const c = inferHeldControls(state);
+    PlayerControls const c = inferHeldControls(state, freeHeading());
     EXPECT_TRUE(c.jet_held);
     EXPECT_FALSE(c.ski_held);
     EXPECT_FALSE(c.attach_held);
@@ -271,7 +271,7 @@ TEST(InferHeldControlsTest, JettingMapsToJetHeldAlone) {
 TEST(InferHeldControlsTest, SkiingMapsToSkiHeldAlone) {
     PlayerState state;
     state.body.skiing = true;
-    PlayerControls const c = inferHeldControls(state);
+    PlayerControls const c = inferHeldControls(state, freeHeading());
     EXPECT_FALSE(c.jet_held);
     EXPECT_TRUE(c.ski_held);
     EXPECT_FALSE(c.attach_held);
@@ -283,7 +283,7 @@ TEST(InferHeldControlsTest, StructureOrWallSupportEachMapToAttachHeld) {
     PlayerState wall;
     wall.body.wall_supported = true;
     for (PlayerState const& state : {structure, wall}) {
-        PlayerControls const c = inferHeldControls(state);
+        PlayerControls const c = inferHeldControls(state, freeHeading());
         EXPECT_TRUE(c.attach_held);
         EXPECT_FALSE(c.jet_held);
         EXPECT_FALSE(c.ski_held);
@@ -291,17 +291,17 @@ TEST(InferHeldControlsTest, StructureOrWallSupportEachMapToAttachHeld) {
 }
 
 TEST(InferHeldControlsTest, NoFlagsMeansNothingHeld) {
-    PlayerControls const c = inferHeldControls(PlayerState{});
+    PlayerControls const c = inferHeldControls(PlayerState{}, freeHeading());
     EXPECT_FALSE(c.jet_held);
     EXPECT_FALSE(c.ski_held);
     EXPECT_FALSE(c.attach_held);
 }
 
-TEST(InferHeldControlsTest, MoveKeysAreFalseAndThrustZeroWhateverTheVelocity) {
+TEST(InferHeldControlsTest, MoveKeysAreFalseAndThrustZeroForAnAirborneAgentWhateverTheVelocity) {
     PlayerState state;
     state.body.jetting = true;
     state.body.velocity = Vec3<ExactSpeed>{9000 * (mm / s), -4000 * (mm / s), 6000 * (mm / s)};
-    PlayerControls const c = inferHeldControls(state);
+    PlayerControls const c = inferHeldControls(state, freeHeading());
     EXPECT_FALSE(c.move_left);
     EXPECT_FALSE(c.move_right);
     EXPECT_FALSE(c.move_forward);
@@ -315,7 +315,7 @@ TEST(InferHeldControlsTest, ViewIsTheStatesLook) {
     PlayerState state;
     state.look.view_yaw = 12345;
     state.look.view_pitch = -2345;
-    PlayerControls const c = inferHeldControls(state);
+    PlayerControls const c = inferHeldControls(state, freeHeading());
     EXPECT_EQ(c.view_yaw, state.look.view_yaw);
     EXPECT_EQ(c.view_pitch, state.look.view_pitch);
 }
