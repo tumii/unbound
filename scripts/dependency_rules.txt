@@ -528,3 +528,13 @@ replay -> physics
 # PLAN-replay-playback: replay:playback interpolates recorded worlds with core/interp.hpp.
 replay -> core
 server -> replay
+
+# PLAN-spectator-hud: the spectator player-list row is a render data leaf (HudState points at the
+# rows ui:spectator_rows builds); the shared draw/hit geometry is render:spectator_hud_geometry.
+render:spectator_row -> common
+render:api -> render:spectator_row
+render:spectator_hud_geometry -> render:hud_layout
+render:spectator_hud_geometry -> render:speed_unit
+render:spectator_hud_geometry -> render:spectator_row
+render:hud -> render:spectator_hud_geometry
+ui -> render:spectator_row
