@@ -370,3 +370,19 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# The spectator camera controller (PLAN-spectator-cameras): FreeFly, FlyTo, the SpectatorCamera
+# mode machine, team cycling, click picking and the top-view pose. Pure, SDL-free.
+cc_library(
+    name = "spectator_camera",
+    srcs = ["spectator_camera.cpp"],
+    hdrs = ["spectator_camera.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":spectate",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//unbound/common:suit",
+    ],
+)
