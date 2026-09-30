@@ -80,9 +80,12 @@ cc_test(
     name = "session_feed_test",
     srcs = ["session_feed_test.cc"],
     deps = [
+        ":playback_command",
         ":session",
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
+        "//src/unbound/replay:playback",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:chat",
         "//src/unbound/world:match_event",
         "@googletest//:gtest",

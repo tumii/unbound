@@ -79,5 +79,48 @@ TEST(PlaybackLabelTest, NegativePercentAndPaused) {
     EXPECT_EQ(playbackLabel(view), "REPLAY 1:05 / 12:00  -25 %  PAUSED");
 }
 
+// --- playbackLabel over a live buffer (PLAN-live-spooling) --------------------------------------
+
+PlaybackView liveView(std::int64_t behind_ns) {
+    PlaybackView view = activeView(0, 300);
+    view.live = true;
+    view.position_ns = view.end_ns - behind_ns;
+    view.at_live = behind_ns == 0;
+    return view;
+}
+
+TEST(PlaybackLabelTest, AtLiveShowsLiveAlone) { EXPECT_EQ(playbackLabel(liveView(0)), "LIVE"); }
+
+TEST(PlaybackLabelTest, AtLiveIgnoresPercentAndPause) {
+    PlaybackView view = liveView(0);
+    view.percent = 95;
+    view.paused = true;
+    EXPECT_EQ(playbackLabel(view), "LIVE");
+}
+
+TEST(PlaybackLabelTest, BehindLiveShowsTheDelayAndPercent) {
+    PlaybackView view = liveView(7 * k_s);
+    view.percent = 95;
+    EXPECT_EQ(playbackLabel(view), "LIVE -0:07  95 %");
+    EXPECT_EQ(playbackLabel(liveView((65 * k_s) + k_s - 1)), "LIVE -1:05  100 %");
+}
+
+TEST(PlaybackLabelTest, BehindLivePausedAppendsPaused) {
+    PlaybackView view = liveView(7 * k_s);
+    view.percent = 95;
+    view.paused = true;
+    EXPECT_EQ(playbackLabel(view), "LIVE -0:07  95 %  PAUSED");
+}
+
+TEST(PlaybackLabelTest, BehindLiveKeepsTheMinusUnderASecond) {
+    EXPECT_EQ(playbackLabel(liveView(k_s / 2)), "LIVE -0:00  100 %");
+}
+
+TEST(PlaybackLabelTest, AnInactiveLiveViewShowsNothing) {
+    PlaybackView view = liveView(0);
+    view.active = false;
+    EXPECT_EQ(playbackLabel(view), "");
+}
+
 }  // namespace
 }  // namespace unbound::app
