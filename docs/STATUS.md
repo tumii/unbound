@@ -711,6 +711,8 @@ aims at the flag's centre of mass (`plantedFlagBlastVelocityDelta`, `k_flag_com_
 magnitude as the flying push; a chaingun never contributes. Kernel hash unchanged (its scenario never
 unearths a flag).
 
+**Running-target prediction** (PLAN-ground-target-prediction merged 2026-09-30 `5e7433c`): `inferHeldControls(agent, constraint)` gives a grounded, non-skiing agent moving at >= 1 m/s the one or two move keys nearest its horizontal velocity (free heading: 8 sectors around the view yaw; clamped: right/left by the slice direction), so a lasered or marked runner shows a tube along its path; standing, slow and skiing targets still show none, airborne ones the old arc.
+
 **Kill-cam** (R7 PLAN-kill-cam merged 2026-09-30 `c394be9`; High pair; run log D10, O1): killed by another
 player on a host or joined client (rewind buffer and player setting `kill_cam` on), you watch the
 last 2 s before your death from the killer's first person (label "KILLCAM · <name>"); left alone it
@@ -1104,6 +1106,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   pool really reaches 0; a fresh press needs energy for `k_jet_initiate_ms`
   = 200 ms of thrust at the suit's own drain rate, a burn in progress runs
   to 0 (`PlayerState::jetting` doubles as the latch). Wire format 14.
+- **Loadout arm line: Utility / Weapon / Grapple** (PLAN-loadout-deployable-category merged 2026-09-30 `68e722d`): the arm combo picks a category; "Utility:" then shows the chassis combo (throwable chassis, Deployable last) and either the payload combo or Protector/Marker (Protector greyed as "Protector (heavy)" where the suit cannot carry it). Pure helpers in `app/loadout_screen.hpp`; no config change.
 - **Loadout screen v2: two columns with a stats panel** (landed 2026-09-19
   `81b3dc1`, PLAN-loadout-screen-v2; design in git history of
   `docs/plans/PLAN-loadout-screen-v2.md`; PLAYTEST §CF). `loadout_stats`
