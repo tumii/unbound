@@ -13,8 +13,8 @@
 namespace unbound::ui {
 
 /// \brief Free-fly (no target) unless `following`; a follower watches `target_id`. Which view
-///   (first person or a third-person port) the follow uses is the shell's own state (app/main.cpp,
-///   app/view_cycle.hpp), not part of this struct.
+///   the follow uses is ui/spectator_camera.hpp's SpectatorCamera, not part of this struct; the
+///   shell mirrors that camera's follow target here each frame.
 struct SpectateState {
     bool following = false;
     std::optional<std::uint64_t> target_id;
@@ -40,8 +40,8 @@ struct SpectateState {
 
 /// \brief The sound listener's pose this frame: following a player publishes
 ///   that agent's own position (via `followedAgent`, never a copy) with
-///   `view_yaw` (the spectator's own look direction around them -- audio matches
-///   what's on screen); free-flying publishes `fly_pose` unchanged; not
+///   `view_yaw` (the follow camera's yaw -- audio matches what's on screen);
+///   free-flying publishes `fly_pose` unchanged; not
 ///   spectating at all publishes `ego_pose` unchanged.
 /// \detail Pure selection only -- the app builds each candidate pose and this
 ///   just picks the live one.

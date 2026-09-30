@@ -14,23 +14,34 @@ struct MouseOwners {
     bool chat_open = false;
     bool key_picker_open = false;
     bool tutorial_dialog_open = false;
+    /// The free-fly camera is on (FrameScene::fly_active).
     bool fly_active = false;
-    bool spectate_following = false;
+    /// The local client is a bodiless spectator (or watches a replay) using the spectator cameras.
+    bool spectating = false;
+    /// The local player has (or is about to get) a body: false for a bodiless spectator. The shell
+    /// passes `!spectating`, so a player between a spawn confirm and its first body keeps the
+    /// capture.
+    bool has_body = true;
+    /// A spectator holds the look button (right mouse) in a view it turns (free fly, freelook).
+    bool spectator_look_held = false;
     AppMode app_mode = AppMode::k_playing;
     ViewMode view_mode = ViewMode::k_side;
 };
 
 /// \brief Whether SDL relative mouse mode should be on: every modal (settings, loadout, chat,
 ///   key picker, tutorial dialog) releases the mouse; outside `k_playing` (map/spawn screen,
-///   connecting) it is released; while playing with no modal open it is captured by the fly
-///   camera, a mouselook view (`view_mode != k_side`) or a spectator's follow camera, and
-///   released otherwise. Pure.
+///   connecting) it is released; while playing with no modal open it is captured by the player's
+///   own fly camera (`fly_active && !spectating`), a mouselook view of a player with a body
+///   (`view_mode != k_side && has_body`), or a spectator holding the look button
+///   (`spectator_look_held`), and released otherwise -- so spectators and replays keep a visible
+///   cursor. Pure.
 [[nodiscard]] inline bool wantsRelativeMouse(MouseOwners const& owners) {
     bool const modal_open = owners.config_menu_open || owners.loadout_screen_open ||
                             owners.chat_open || owners.key_picker_open ||
                             owners.tutorial_dialog_open;
     if (modal_open || owners.app_mode != AppMode::k_playing) return false;
-    return owners.fly_active || owners.view_mode != ViewMode::k_side || owners.spectate_following;
+    return (owners.fly_active && !owners.spectating) ||
+           (owners.view_mode != ViewMode::k_side && owners.has_body) || owners.spectator_look_held;
 }
 
 }  // namespace unbound::app
