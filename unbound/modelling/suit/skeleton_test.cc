@@ -1,0 +1,335 @@
+// PLAN-skeleton-joint-tree: the bone tree (boneParent, mirroredBone), the rest joints
+// (buildSkeleton, suitSkeleton) and the bones that carry each body part (bodyPartBones).
+// Relations only: no joint coordinate appears as a literal.
+#include "unbound/modelling/suit/skeleton.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cstddef>
+#include <optional>
+#include <span>
+#include <utility>
+#include <vector>
+
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+namespace unbound {
+namespace {
+
+constexpr std::array<suit::SuitType, 3> k_suit_types = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+constexpr std::array<Bone, 5> k_center_bones = {Bone::k_pelvis, Bone::k_abdomen, Bone::k_chest,
+                                                Bone::k_neck, Bone::k_head};
+
+// One side's limb bones, root to tip.
+struct SideBones {
+    Bone upper_arm;
+    Bone forearm;
+    Bone hand;
+    Bone thigh;
+    Bone shin;
+    Bone foot;
+};
+
+constexpr SideBones k_left_bones{Bone::k_left_upper_arm, Bone::k_left_forearm, Bone::k_left_hand,
+                                 Bone::k_left_thigh,     Bone::k_left_shin,    Bone::k_left_foot};
+constexpr SideBones k_right_bones{Bone::k_right_upper_arm, Bone::k_right_forearm,
+                                  Bone::k_right_hand,      Bone::k_right_thigh,
+                                  Bone::k_right_shin,      Bone::k_right_foot};
+
+std::vector<Bone> allBones() {
+    std::vector<Bone> bones;
+    for (std::size_t i = 0; i < k_bone_count; ++i) bones.push_back(static_cast<Bone>(i));
+    return bones;
+}
+
+std::vector<Bone> limbBones() {
+    std::vector<Bone> bones;
+    for (SideBones const& s : {k_left_bones, k_right_bones}) {
+        for (Bone const b : {s.upper_arm, s.forearm, s.hand, s.thigh, s.shin, s.foot}) {
+            bones.push_back(b);
+        }
+    }
+    return bones;
+}
+
+FrameOffsetMm jointOf(Skeleton const& skeleton, Bone bone) {
+    return skeleton.joint[toUnderlying(bone)];
+}
+
+bool isSegment(BodyPart const& part) {
+    return part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder;
+}
+
+// Usable in a constant expression.
+static_assert(buildSkeleton(suitGeometry(suit::SuitType::k_light).body_proportions,
+                            suitGeometry(suit::SuitType::k_light).eye_height) ==
+              suitSkeleton(suit::SuitType::k_light));
+static_assert(boneParent(Bone::k_pelvis) == std::nullopt);
+static_assert(mirroredBone(Bone::k_left_hand) == Bone::k_right_hand);
+static_assert(bodyPartBones(BodyPartKind::k_neck, BodySide::k_center) ==
+              BodyPartBones{.bone = Bone::k_neck, .end_bone = Bone::k_head});
+
+TEST(BoneTest, TheBoneCountIsTheSentinel) {
+    EXPECT_EQ(k_bone_count, static_cast<std::size_t>(toUnderlying(Bone::k_count)));
+    EXPECT_EQ(allBones().size(), k_center_bones.size() + limbBones().size());
+}
+
+TEST(BoneParentTest, OnlyThePelvisHasNoParent) {
+    for (Bone const bone : allBones()) {
+        EXPECT_EQ(boneParent(bone).has_value(), bone != Bone::k_pelvis) << static_cast<int>(bone);
+    }
+}
+
+TEST(BoneParentTest, AParentAlwaysPrecedesItsChild) {
+    for (Bone const bone : allBones()) {
+        std::optional<Bone> const parent = boneParent(bone);
+        if (!parent.has_value()) continue;
+        EXPECT_LT(toUnderlying(*parent), toUnderlying(bone)) << static_cast<int>(bone);
+    }
+}
+
+TEST(BoneParentTest, TheSpineRunsPelvisAbdomenChestNeckHead) {
+    EXPECT_EQ(boneParent(Bone::k_abdomen), Bone::k_pelvis);
+    EXPECT_EQ(boneParent(Bone::k_chest), Bone::k_abdomen);
+    EXPECT_EQ(boneParent(Bone::k_neck), Bone::k_chest);
+    EXPECT_EQ(boneParent(Bone::k_head), Bone::k_neck);
+}
+
+TEST(BoneParentTest, EachLimbHangsOnTheChestOrThePelvisAndChainsOnItsOwnSide) {
+    for (SideBones const& s : {k_left_bones, k_right_bones}) {
+        EXPECT_EQ(boneParent(s.upper_arm), Bone::k_chest);
+        EXPECT_EQ(boneParent(s.forearm), s.upper_arm);
+        EXPECT_EQ(boneParent(s.hand), s.forearm);
+        EXPECT_EQ(boneParent(s.thigh), Bone::k_pelvis);
+        EXPECT_EQ(boneParent(s.shin), s.thigh);
+        EXPECT_EQ(boneParent(s.foot), s.shin);
+    }
+}
+
+TEST(BoneParentTest, MirroringCommutesWithTheParentOfEveryLimbBone) {
+    for (Bone const bone : limbBones()) {
+        std::optional<Bone> const parent = boneParent(bone);
+        std::optional<Bone> const twin_parent = boneParent(mirroredBone(bone));
+        ASSERT_TRUE(parent.has_value());
+        ASSERT_TRUE(twin_parent.has_value());
+        EXPECT_EQ(*twin_parent, mirroredBone(*parent)) << static_cast<int>(bone);
+    }
+}
+
+TEST(MirroredBoneTest, IsItsOwnInverse) {
+    for (Bone const bone : allBones()) {
+        EXPECT_EQ(mirroredBone(mirroredBone(bone)), bone) << static_cast<int>(bone);
+    }
+}
+
+TEST(MirroredBoneTest, CentreBonesMapToThemselves) {
+    for (Bone const bone : k_center_bones) {
+        EXPECT_EQ(mirroredBone(bone), bone) << static_cast<int>(bone);
+    }
+}
+
+TEST(MirroredBoneTest, LimbBonesSwapSides) {
+    for (Bone const bone : limbBones()) {
+        EXPECT_NE(mirroredBone(bone), bone) << static_cast<int>(bone);
+    }
+    EXPECT_EQ(mirroredBone(k_left_bones.upper_arm), k_right_bones.upper_arm);
+    EXPECT_EQ(mirroredBone(k_left_bones.forearm), k_right_bones.forearm);
+    EXPECT_EQ(mirroredBone(k_left_bones.hand), k_right_bones.hand);
+    EXPECT_EQ(mirroredBone(k_left_bones.thigh), k_right_bones.thigh);
+    EXPECT_EQ(mirroredBone(k_left_bones.shin), k_right_bones.shin);
+    EXPECT_EQ(mirroredBone(k_left_bones.foot), k_right_bones.foot);
+}
+
+// The skeleton built from `t`'s own proportions.
+Skeleton builtFor(suit::SuitType t) {
+    SuitGeometry const& g = suitGeometry(t);
+    return buildSkeleton(g.body_proportions, g.eye_height);
+}
+
+TEST(BuildSkeletonTest, IsTheSuitTablesSkeleton) {
+    for (suit::SuitType const t : k_suit_types) {
+        EXPECT_EQ(builtFor(t), suitSkeleton(t)) << suit::name(t);
+        EXPECT_EQ(suitGeometry(t).skeleton, suitSkeleton(t)) << suit::name(t);
+    }
+}
+
+TEST(BuildSkeletonTest, CentreJointsLieOnTheVerticalAxis) {
+    for (suit::SuitType const t : k_suit_types) {
+        Skeleton const skeleton = builtFor(t);
+        for (Bone const bone : k_center_bones) {
+            EXPECT_EQ(jointOf(skeleton, bone).right, 0 * mm) << suit::name(t);
+            EXPECT_EQ(jointOf(skeleton, bone).forward, 0 * mm) << suit::name(t);
+        }
+    }
+}
+
+TEST(BuildSkeletonTest, EveryLeftJointMirrorsItsRightTwin) {
+    for (suit::SuitType const t : k_suit_types) {
+        Skeleton const skeleton = builtFor(t);
+        for (Bone const bone : limbBones()) {
+            EXPECT_EQ(jointOf(skeleton, bone),
+                      mirroredAcrossRight(jointOf(skeleton, mirroredBone(bone))))
+                << suit::name(t) << " bone " << static_cast<int>(bone);
+        }
+        // The right side is the side with positive `right`.
+        EXPECT_GT(jointOf(skeleton, k_right_bones.upper_arm).right, 0 * mm) << suit::name(t);
+        EXPECT_GT(jointOf(skeleton, k_right_bones.thigh).right, 0 * mm) << suit::name(t);
+    }
+}
+
+TEST(BuildSkeletonTest, ThePelvisAndTheAbdomenShareAJoint) {
+    for (suit::SuitType const t : k_suit_types) {
+        Skeleton const skeleton = builtFor(t);
+        EXPECT_EQ(jointOf(skeleton, Bone::k_pelvis), jointOf(skeleton, Bone::k_abdomen))
+            << suit::name(t);
+    }
+}
+
+TEST(BuildSkeletonTest, TheSpineRisesAndTheLegsDescend) {
+    for (suit::SuitType const t : k_suit_types) {
+        Skeleton const skeleton = builtFor(t);
+        EXPECT_LT(jointOf(skeleton, Bone::k_abdomen).up, jointOf(skeleton, Bone::k_chest).up)
+            << suit::name(t);
+        EXPECT_LT(jointOf(skeleton, Bone::k_chest).up, jointOf(skeleton, Bone::k_neck).up)
+            << suit::name(t);
+        EXPECT_LT(jointOf(skeleton, Bone::k_neck).up, jointOf(skeleton, Bone::k_head).up)
+            << suit::name(t);
+        for (SideBones const& s : {k_left_bones, k_right_bones}) {
+            EXPECT_GT(jointOf(skeleton, s.thigh).up, jointOf(skeleton, s.shin).up) << suit::name(t);
+            EXPECT_GT(jointOf(skeleton, s.shin).up, jointOf(skeleton, s.foot).up) << suit::name(t);
+        }
+    }
+}
+
+TEST(BuildSkeletonTest, TheArmsRestInTheReadyPose) {
+    for (suit::SuitType const t : k_suit_types) {
+        Skeleton const skeleton = builtFor(t);
+        for (SideBones const& s : {k_left_bones, k_right_bones}) {
+            EXPECT_LT(jointOf(skeleton, s.forearm).up, jointOf(skeleton, s.upper_arm).up)
+                << suit::name(t);
+            EXPECT_GT(jointOf(skeleton, s.hand).forward, jointOf(skeleton, s.forearm).forward)
+                << suit::name(t);
+        }
+    }
+}
+
+TEST(BuildSkeletonTest, TheHipsSitAtThePelvisHeight) {
+    for (suit::SuitType const t : k_suit_types) {
+        Skeleton const skeleton = builtFor(t);
+        for (SideBones const& s : {k_left_bones, k_right_bones}) {
+            EXPECT_EQ(jointOf(skeleton, s.thigh).up, jointOf(skeleton, Bone::k_pelvis).up)
+                << suit::name(t);
+        }
+    }
+}
+
+TEST(SuitSkeletonTest, EveryJointLiesBetweenTheFeetAndTheSuitsHeight) {
+    for (suit::SuitType const t : k_suit_types) {
+        for (Bone const bone : allBones()) {
+            EXPECT_GE(jointOf(suitSkeleton(t), bone).up, 0 * mm) << suit::name(t);
+            EXPECT_LE(jointOf(suitSkeleton(t), bone).up, suit::describe(t).height) << suit::name(t);
+        }
+    }
+}
+
+TEST(BodyPartBonesTest, ASphereOrBoxHangsOnOneBone) {
+    for (suit::SuitType const t : k_suit_types) {
+        for (BodyPart const& part : suitBody(t)) {
+            if (isSegment(part)) continue;
+            BodyPartBones const bones = bodyPartBones(part.kind, part.side);
+            EXPECT_EQ(bones.end_bone, bones.bone)
+                << suit::name(t) << " kind " << static_cast<int>(part.kind);
+        }
+    }
+}
+
+TEST(BodyPartBonesTest, ASegmentRunsFromItsBonesJointToItsChildBonesJoint) {
+    for (suit::SuitType const t : k_suit_types) {
+        Skeleton const& skeleton = suitSkeleton(t);
+        int segments = 0;
+        for (BodyPart const& part : suitBody(t)) {
+            if (!isSegment(part)) continue;
+            ++segments;
+            BodyPartBones const bones = bodyPartBones(part.kind, part.side);
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(t) << " kind " << static_cast<int>(part.kind) << " side "
+                         << static_cast<int>(part.side));
+            EXPECT_EQ(part.a, jointOf(skeleton, bones.bone));
+            EXPECT_EQ(part.b, jointOf(skeleton, bones.end_bone));
+            EXPECT_EQ(boneParent(bones.end_bone), bones.bone);
+        }
+        EXPECT_GT(segments, 0);
+    }
+}
+
+TEST(BodyPartBonesTest, AJointSphereOrHandSitsOnItsBonesJoint) {
+    for (suit::SuitType const t : k_suit_types) {
+        Skeleton const& skeleton = suitSkeleton(t);
+        for (BodyPart const& part : suitBody(t)) {
+            if (part.kind != BodyPartKind::k_shoulder_joint &&
+                part.kind != BodyPartKind::k_elbow_joint && part.kind != BodyPartKind::k_hand &&
+                part.kind != BodyPartKind::k_hip_joint && part.kind != BodyPartKind::k_knee_joint) {
+                continue;
+            }
+            EXPECT_EQ(part.a, jointOf(skeleton, bodyPartBones(part.kind, part.side).bone))
+                << suit::name(t) << " kind " << static_cast<int>(part.kind);
+        }
+    }
+}
+
+TEST(BodyPartBonesTest, ALeftPartsBonesMirrorItsRightTwins) {
+    for (suit::SuitType const t : k_suit_types) {
+        int left_parts = 0;
+        for (BodyPart const& part : suitBody(t)) {
+            if (part.side != BodySide::k_left) continue;
+            ++left_parts;
+            BodyPartBones const left = bodyPartBones(part.kind, BodySide::k_left);
+            BodyPartBones const right = bodyPartBones(part.kind, BodySide::k_right);
+            EXPECT_EQ(left.bone, mirroredBone(right.bone)) << static_cast<int>(part.kind);
+            EXPECT_EQ(left.end_bone, mirroredBone(right.end_bone)) << static_cast<int>(part.kind);
+            EXPECT_NE(left.bone, right.bone) << static_cast<int>(part.kind);
+        }
+        EXPECT_EQ(left_parts, static_cast<int>(k_body_side_part_count));
+    }
+}
+
+TEST(BodyPartBonesTest, CentrePartsHangOnTheirDocumentedBones) {
+    BodySide const c = BodySide::k_center;
+    EXPECT_EQ(bodyPartBones(BodyPartKind::k_head, c), (BodyPartBones{Bone::k_head, Bone::k_head}));
+    EXPECT_EQ(bodyPartBones(BodyPartKind::k_visor, c), (BodyPartBones{Bone::k_head, Bone::k_head}));
+    EXPECT_EQ(bodyPartBones(BodyPartKind::k_neck, c), (BodyPartBones{Bone::k_neck, Bone::k_head}));
+    EXPECT_EQ(bodyPartBones(BodyPartKind::k_chest, c),
+              (BodyPartBones{Bone::k_chest, Bone::k_chest}));
+    EXPECT_EQ(bodyPartBones(BodyPartKind::k_backpack, c),
+              (BodyPartBones{Bone::k_chest, Bone::k_chest}));
+    EXPECT_EQ(bodyPartBones(BodyPartKind::k_abdomen, c),
+              (BodyPartBones{Bone::k_abdomen, Bone::k_abdomen}));
+}
+
+TEST(BodyPartBonesTest, SidePartsHangOnTheirDocumentedBonesOfThatSide) {
+    for (auto const& [side, s] :
+         {std::pair{BodySide::k_left, k_left_bones}, std::pair{BodySide::k_right, k_right_bones}}) {
+        using K = BodyPartKind;
+        EXPECT_EQ(bodyPartBones(K::k_shoulder_joint, side),
+                  (BodyPartBones{s.upper_arm, s.upper_arm}));
+        EXPECT_EQ(bodyPartBones(K::k_upper_arm, side), (BodyPartBones{s.upper_arm, s.forearm}));
+        EXPECT_EQ(bodyPartBones(K::k_elbow_joint, side), (BodyPartBones{s.forearm, s.forearm}));
+        EXPECT_EQ(bodyPartBones(K::k_forearm, side), (BodyPartBones{s.forearm, s.hand}));
+        EXPECT_EQ(bodyPartBones(K::k_hand, side), (BodyPartBones{s.hand, s.hand}));
+        EXPECT_EQ(bodyPartBones(K::k_hip_joint, side), (BodyPartBones{s.thigh, s.thigh}));
+        EXPECT_EQ(bodyPartBones(K::k_thigh, side), (BodyPartBones{s.thigh, s.shin}));
+        EXPECT_EQ(bodyPartBones(K::k_knee_joint, side), (BodyPartBones{s.shin, s.shin}));
+        EXPECT_EQ(bodyPartBones(K::k_shin, side), (BodyPartBones{s.shin, s.foot}));
+        EXPECT_EQ(bodyPartBones(K::k_foot, side), (BodyPartBones{s.foot, s.foot}));
+    }
+}
+
+}  // namespace
+}  // namespace unbound
