@@ -170,3 +170,18 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "recording_session_test",
+    srcs = ["recording_session_test.cc"],
+    deps = [
+        ":codec",
+        ":format",
+        ":recording_session",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

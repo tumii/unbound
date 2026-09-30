@@ -1,0 +1,341 @@
+#include "src/unbound/replay/recording_session.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/replay/replay_codec.hpp"
+#include "src/unbound/replay/replay_format.hpp"
+#include "src/unbound/testing/net_test_util.hpp"
+#include "unbound/common/units.hpp"
+
+// recording_session.hpp: replayFileName and RecordingSession's file lifecycle (wanted, start,
+// stop, map roll, naming collisions, directory creation, flush) and ring save.
+namespace unbound::replay {
+namespace {
+
+namespace fs = std::filesystem;
+
+constexpr std::int64_t k_now = 1'700'000'000;
+
+// A fresh scratch directory per test (not created: the session creates it).
+fs::path scratch() {
+    ::testing::TestInfo const* info = ::testing::UnitTest::GetInstance()->current_test_info();
+    fs::path const dir = fs::path(::testing::TempDir()) / "recording_session_test" / info->name();
+    fs::remove_all(dir);
+    return dir;
+}
+
+std::vector<fs::path> filesIn(fs::path const& dir) {
+    std::vector<fs::path> out;
+    if (!fs::exists(dir)) return out;
+    for (fs::directory_entry const& e : fs::directory_iterator(dir)) out.push_back(e.path());
+    return out;
+}
+
+DecodedReplay readReplay(fs::path const& path) {
+    std::ifstream in(path, std::ios::binary);
+    std::vector<char> const chars{std::istreambuf_iterator<char>(in),
+                                  std::istreambuf_iterator<char>()};
+    std::vector<std::byte> bytes(chars.size());
+    for (std::size_t i = 0; i < chars.size(); ++i) bytes[i] = static_cast<std::byte>(chars[i]);
+    return decodeReplay(bytes);
+}
+
+WorldState worldAt(std::int64_t n) {
+    WorldState w;
+    w.agents = {makeAgent(static_cast<double>(n % 1000), 5000.0, 7)};
+    return w;
+}
+
+void serverTicks(RecordingSession& session, std::int64_t count) {
+    for (std::int64_t n = 0; n < count; ++n) session.serverTick(worldAt(n), nullptr, {});
+}
+
+Settings settingsIn(fs::path const& dir, bool record_on_start = false, bool ring = false) {
+    Settings s;
+    s.directory = dir;
+    s.record_on_start = record_on_start;
+    s.ring = ring;
+    return s;
+}
+
+// --- replayFileName -----------------------------------------------------------------------------
+
+TEST(ReplayFileNameTest, TheEpochIsFormattedInUtc) {
+    EXPECT_EQ(replayFileName(Header{Role::k_server, Fidelity::k_low, "cave", 0}, false),
+              "19700101-000000-cave-server-low.ubreplay");
+}
+
+TEST(ReplayFileNameTest, AKnownSecondIsFormattedInUtc) {
+    // 1700000000 is 2023-11-14 22:13:20 UTC.
+    EXPECT_EQ(replayFileName(Header{Role::k_client, Fidelity::k_high, "cave", k_now}, false),
+              "20231114-221320-cave-client-high.ubreplay");
+}
+
+TEST(ReplayFileNameTest, DisallowedStemBytesBecomeUnderscores) {
+    EXPECT_EQ(replayFileName(Header{Role::k_server, Fidelity::k_low, "a b/c.d-_Z9", 0}, false),
+              "19700101-000000-a_b_c_d-_Z9-server-low.ubreplay");
+}
+
+TEST(ReplayFileNameTest, AnEmptyStemBecomesMap) {
+    EXPECT_EQ(replayFileName(Header{Role::k_server, Fidelity::k_low, "", 0}, false),
+              "19700101-000000-map-server-low.ubreplay");
+}
+
+TEST(ReplayFileNameTest, RingSavesAndOnlyThemCarryTheRingSuffix) {
+    Header const h{Role::k_server, Fidelity::k_high, "cave", 0};
+    EXPECT_EQ(replayFileName(h, true), "19700101-000000-cave-server-high-ring.ubreplay");
+    EXPECT_EQ(replayFileName(h, false), "19700101-000000-cave-server-high.ubreplay");
+}
+
+// --- RecordingSession: lifecycle ----------------------------------------------------------------
+
+TEST(RecordingSessionTest, NothingIsWrittenBeforeBeginMap) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir, /*record_on_start=*/true));
+    serverTicks(session, 3);
+    EXPECT_TRUE(filesIn(dir).empty());
+    EXPECT_FALSE(session.status().recording.has_value());
+}
+
+TEST(RecordingSessionTest, NothingIsWrittenWhileNotWanted) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 3);
+    EXPECT_TRUE(filesIn(dir).empty());
+    EXPECT_FALSE(session.status().recording.has_value());
+    EXPECT_FALSE(session.stop().has_value());
+}
+
+TEST(RecordingSessionTest, RecordOnStartOpensOneFileAndStopSavesIt) {
+    fs::path const dir = scratch();
+    Settings settings = settingsIn(dir, /*record_on_start=*/true);
+    settings.fidelity = Fidelity::k_high;
+    RecordingSession session(Role::k_server, settings);
+    session.beginMap("cave", k_now);
+    ASSERT_EQ(filesIn(dir).size(), 1u);
+    EXPECT_EQ(session.status().recording, Fidelity::k_high);
+    std::uint32_t const saves = session.status().saves;
+    serverTicks(session, 3);
+
+    std::optional<std::string> const name = session.stop();
+    ASSERT_TRUE(name.has_value());
+    EXPECT_EQ(fs::path(filesIn(dir).at(0)).filename().string(), *name);
+    EXPECT_EQ(session.status().saves, saves + 1);
+    EXPECT_EQ(session.status().last_saved, *name);
+    EXPECT_FALSE(session.status().recording.has_value());
+
+    DecodedReplay const file = readReplay(dir / *name);
+    EXPECT_EQ(file.header.role, Role::k_server);
+    EXPECT_EQ(file.header.fidelity, Fidelity::k_high);
+    EXPECT_EQ(file.header.map_stem, "cave");
+    EXPECT_EQ(file.header.started_unix_s, k_now);
+    EXPECT_FALSE(file.truncated);
+    ASSERT_FALSE(file.records.empty());
+    EXPECT_EQ(file.records.front().kind, RecordKind::k_world_key);
+
+    EXPECT_FALSE(session.stop().has_value());
+    EXPECT_EQ(session.status().saves, saves + 1);
+}
+
+TEST(RecordingSessionTest, StartWhileRecordingReturnsTheOpenFile) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    std::string const first = session.start(std::nullopt, k_now);
+    std::string const again = session.start(Fidelity::k_high, k_now + 5);
+    EXPECT_EQ(again, first);
+    EXPECT_EQ(filesIn(dir).size(), 1u);
+    EXPECT_EQ(session.status().recording, Fidelity::k_low);
+}
+
+TEST(RecordingSessionTest, StartWithAFidelityOverridesTheSettings) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));  // settings: low
+    session.beginMap("cave", k_now);
+    std::string const name = session.start(Fidelity::k_high, k_now);
+    EXPECT_EQ(session.status().recording, Fidelity::k_high);
+    ASSERT_EQ(session.stop(), name);
+    EXPECT_EQ(readReplay(dir / name).header.fidelity, Fidelity::k_high);
+}
+
+TEST(RecordingSessionTest, BeginMapWithTheSameStemChangesNothing) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir, /*record_on_start=*/true));
+    session.beginMap("cave", k_now);
+    session.beginMap("cave", k_now + 10);
+    EXPECT_EQ(filesIn(dir).size(), 1u);
+    EXPECT_TRUE(session.status().recording.has_value());
+}
+
+TEST(RecordingSessionTest, BeginMapWithANewStemRollsToASecondFile) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir, /*record_on_start=*/true));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 2);
+    std::uint32_t const saves = session.status().saves;
+    session.beginMap("testbed", k_now + 1);
+    EXPECT_EQ(session.status().saves, saves) << "a map roll is not a save";
+    EXPECT_EQ(filesIn(dir).size(), 2u);
+    std::optional<std::string> const second = session.stop();
+    ASSERT_TRUE(second.has_value());
+    EXPECT_EQ(readReplay(dir / *second).header.map_stem, "testbed");
+    for (fs::path const& p : filesIn(dir)) {
+        if (p.filename() != *second) EXPECT_EQ(readReplay(p).header.map_stem, "cave");
+    }
+}
+
+TEST(RecordingSessionTest, BeginMapWithANewStemWhileNotWantedOpensNothing) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    session.beginMap("testbed", k_now);
+    EXPECT_TRUE(filesIn(dir).empty());
+}
+
+TEST(RecordingSessionTest, TwoFilesInTheSameSecondGetDistinctNames) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    std::string const first = session.start(std::nullopt, k_now);
+    ASSERT_EQ(session.stop(), first);
+    std::string const second = session.start(std::nullopt, k_now);
+    EXPECT_NE(second, first);
+    EXPECT_EQ(first, replayFileName(Header{Role::k_server, Fidelity::k_low, "cave", k_now}, false));
+    EXPECT_EQ(second, "20231114-221320-cave-server-low-2.ubreplay");
+    EXPECT_EQ(filesIn(dir).size(), 2u);
+}
+
+TEST(RecordingSessionTest, ANestedMissingDirectoryIsCreated) {
+    fs::path const dir = scratch() / "a" / "b";
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    std::string const name = session.start(std::nullopt, k_now);
+    EXPECT_TRUE(fs::exists(dir / name));
+}
+
+TEST(RecordingSessionTest, AnUnwritableDirectoryThrowsAndLeavesItIdle) {
+    fs::path const base = scratch();
+    fs::create_directories(base);
+    fs::path const blocker = base / "blocker";
+    std::ofstream(blocker) << "a file, not a directory";
+    RecordingSession session(Role::k_server, settingsIn(blocker / "sub"));
+    session.beginMap("cave", k_now);
+    EXPECT_THROW((void)session.start(std::nullopt, k_now), std::runtime_error);
+    EXPECT_FALSE(session.status().recording.has_value());
+}
+
+TEST(RecordingSessionTest, AnUnwritableDirectoryOnRecordOnStartThrowsFromBeginMap) {
+    fs::path const base = scratch();
+    fs::create_directories(base);
+    fs::path const blocker = base / "blocker";
+    std::ofstream(blocker) << "a file, not a directory";
+    RecordingSession session(Role::k_server, settingsIn(blocker / "sub", true));
+    EXPECT_THROW(session.beginMap("cave", k_now), std::runtime_error);
+    EXPECT_FALSE(session.status().recording.has_value());
+}
+
+// --- RecordingSession: flush and ring -----------------------------------------------------------
+
+TEST(RecordingSessionTest, AnOpenFileIsFlushedWithinTheFlushPeriod) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir, /*record_on_start=*/true));
+    session.beginMap("cave", k_now);
+    serverTicks(session, k_flush_period_ticks);
+    std::vector<fs::path> const files = filesIn(dir);
+    ASSERT_EQ(files.size(), 1u);
+    DecodedReplay const file = readReplay(files[0]);  // still open
+    bool has_key = false;
+    for (Record const& r : file.records) has_key |= r.kind == RecordKind::k_world_key;
+    EXPECT_TRUE(has_key);
+}
+
+TEST(RecordingSessionTest, SaveRingThrowsWhenTheRingIsOff) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 5);
+    EXPECT_THROW((void)session.saveRing(k_now), std::runtime_error);
+    EXPECT_TRUE(filesIn(dir).empty());
+}
+
+TEST(RecordingSessionTest, SaveRingThrowsOnAnEmptyRing) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir, false, /*ring=*/true));
+    session.beginMap("cave", k_now);
+    EXPECT_THROW((void)session.saveRing(k_now), std::runtime_error);
+}
+
+TEST(RecordingSessionTest, SaveRingWritesTheLastSpanStartingAtAWorldKey) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir, false, /*ring=*/true));
+    session.beginMap("cave", k_now);
+    serverTicks(session, k_ring_span_ticks + k_keyframe_period_ticks + 7);
+    std::uint32_t const saves = session.status().saves;
+    std::string const name = session.saveRing(k_now + 70);
+    EXPECT_EQ(session.status().saves, saves + 1);
+    EXPECT_EQ(session.status().last_saved, name);
+    EXPECT_EQ(name, replayFileName(Header{Role::k_server, Fidelity::k_high, "cave", k_now + 70},
+                                   /*ring_save=*/true));
+
+    DecodedReplay const file = readReplay(dir / name);
+    EXPECT_FALSE(file.truncated);
+    EXPECT_EQ(file.header.fidelity, Fidelity::k_high);
+    EXPECT_EQ(file.header.role, Role::k_server);
+    EXPECT_EQ(file.header.map_stem, "cave");
+    ASSERT_FALSE(file.records.empty());
+    EXPECT_EQ(file.records.front().kind, RecordKind::k_world_key);
+    std::int64_t const span_ns =
+        toNanos(file.records.back().time) - toNanos(file.records.front().time);
+    EXPECT_GE(span_ns, k_ring_span_ticks * k_physics_tick_ns);
+    EXPECT_LT(span_ns, (k_ring_span_ticks + k_keyframe_period_ticks) * k_physics_tick_ns);
+
+    // The ring keeps its records: a second save works too.
+    EXPECT_NO_THROW((void)session.saveRing(k_now + 71));
+}
+
+TEST(RecordingSessionTest, ANewMapClearsTheRing) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_server, settingsIn(dir, false, /*ring=*/true));
+    session.beginMap("cave", k_now);
+    serverTicks(session, 5);
+    session.beginMap("testbed", k_now);
+    EXPECT_THROW((void)session.saveRing(k_now), std::runtime_error);
+}
+
+// --- RecordingSession: client role --------------------------------------------------------------
+
+TEST(RecordingSessionTest, AClientRecordingHoldsPresentedWorldsAndTheViewer) {
+    fs::path const dir = scratch();
+    RecordingSession session(Role::k_client, settingsIn(dir, /*record_on_start=*/true));
+    session.clientViewer(7);
+    session.beginMap("cave", k_now);
+    for (std::int64_t n = 0; n < 3; ++n) {
+        if (n > 0) session.clientTick();
+        session.clientWorld(worldAt(n));
+    }
+    std::optional<std::string> const name = session.stop();
+    ASSERT_TRUE(name.has_value());
+    DecodedReplay const file = readReplay(dir / *name);
+    EXPECT_EQ(file.header.role, Role::k_client);
+    ASSERT_FALSE(file.records.empty());
+    EXPECT_EQ(file.records.front().kind, RecordKind::k_world_key);
+    bool has_viewer = false;
+    for (Record const& r : file.records) has_viewer |= r.kind == RecordKind::k_viewer;
+    EXPECT_TRUE(has_viewer);
+}
+
+}  // namespace
+}  // namespace unbound::replay
