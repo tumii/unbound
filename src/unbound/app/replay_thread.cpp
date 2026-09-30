@@ -172,6 +172,10 @@ void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, st
                       k_spectator_team);
         StreamViewState stream;
         view.setChat({});
+        view.setRoster({});
+        view.setStats({});
+        view.setSpawnMarkers({});
+        view.setSession(SessionInfo{}, 0);
         for (std::vector<std::byte> const& datagram : convergent) {
             applyViewMessage(datagram, now_ns, &stream, &view);
         }

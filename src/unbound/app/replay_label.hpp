@@ -19,9 +19,9 @@ namespace unbound::app {
     return {};
 }
 
-/// \brief The replay playback label (PLAN-replay-playback): "REPLAY <position> / <end>  <percent>
-/// %"
-///   with position and end as "m:ss" of (position_ns - start_ns) and (end_ns - start_ns) (whole
+/// \brief The replay playback label (PLAN-replay-playback).
+/// \detail "REPLAY <position> / <end>  <percent> %" with position and end as "m:ss" of (position_ns
+/// - start_ns) and (end_ns - start_ns) (whole
 ///   minutes unpadded, whole seconds rounded down as two digits; a negative duration shows as
 ///   0:00), the percent as a plain integer (a minus sign only when negative), plus "  PAUSED" when
 ///   paused; "" when `!view.active`. E.g. "REPLAY 1:05 / 12:00  -25 %  PAUSED". Pure.

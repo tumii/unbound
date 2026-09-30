@@ -52,10 +52,13 @@ class PlaybackClock {
     [[nodiscard]] NanosecondI64 position() const { return m_position; }
     /// \brief The speed in percent (never 0).
     [[nodiscard]] int percent() const { return m_percent; }
+    /// \brief Whether the clock is paused (advance leaves the position alone).
     [[nodiscard]] bool paused() const { return m_paused; }
     /// \brief How many jumps happened so far (a caller compares it to know one happened).
     [[nodiscard]] std::uint64_t jumps() const { return m_jumps; }
+    /// \brief The `start` the clock was constructed with.
     [[nodiscard]] NanosecondI64 start() const { return m_start; }
+    /// \brief The `end` the clock was constructed with.
     [[nodiscard]] NanosecondI64 end() const { return m_end; }
 
    private:
