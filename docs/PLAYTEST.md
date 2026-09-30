@@ -705,3 +705,15 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 873. **Host cost.** As a listen host with 3 joined clients, watch and scrub the timeline hard for 10 s: do the clients see stutter or the host's tick time spike?
 874. **Memory.** After 20 minutes with 8 players, note the client's memory (task manager) for STATUS.
 875. **Off.** Player setting `spectator_rewind_buffer = false`: no timeline, no controls while watching.
+
+## FI. Kill-cam (PLAN-kill-cam R7, merged 2026-09-30 `c394be9`; the hold-until-release sim rule and serialization, the spawn request/release wire, GameServer/GameHost release, app:killcam rules, kill-cam rows of nextSpoolState and a host-fed kill-cam smoke tested; nothing photographed)
+
+876. **Basic.** `./play --host`, `bots = 4`, get killed by a bot. Correct: the 2 s before your death from the bot's eyes, you visible; "KILLCAM · bot_…" label. Left alone it switches to the spawn screen 0.5 s after the death; "spawning in …" counts down (only one countdown), then SPAWN NOW.
+877. **Interact.** Die again; Keypad − during the kill-cam: slow motion, reverse, Left rewinds; it stays up. SPAWN NOW appears after 3 s (inside the kill-cam); click it: you are in play at your last spawn at once.
+878. **Skip and re-pick.** Die again; press a letter: straight to the spawn screen; pick another spot or another loadout (1-9): you are held there, the countdown restarts from 3 s; Enter (SPAWN NOW) once ready. K on the spawn screen while held: a fresh 3 s, no death on the scoreboard.
+879. **No kill-cam.** Jump off the map or into your own mine: no kill-cam, spawn screen with the countdown.
+880. **Client.** Second instance joined: the same, with the killer's aim as your client saw it. Is the smoothing noticeable? (Decides an exact server-side killer track follow-up.)
+881. **Duel.** Round-based: get eliminated: the kill-cam, then the usual queue/spectator view; no SPAWN NOW and no stuck "Spawning...". Slice wars: at a round end you get a held body during intermission — acceptable?
+882. **Tutorial and off.** Tutorial deaths still respawn after 1 s, no kill-cam. `kill_cam = false`: no kill-cam, spawn screen with countdown and SPAWN NOW. `respawn_delay_s = 0`: you spawn live at once, no SPAWN NOW.
+883. **Layout.** 720p and 1080p: the KILLCAM label and the SPAWN NOW button are clear of the HUD.
+884. **Local play (O1).** Local play: when you die, do the bots jump/reset at the moment of death? Decide whether that is acceptable.

@@ -419,7 +419,7 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
   carry one `agent_beams` entry per other agent with `laserShown`; beams carry `wrist_agent` and the
   3D renderer starts them at the drawn (interpolated) wrist via `render::wristAnchoredBeam`. 2D
   draws no marker beams (as before). `markerLaserOrigin` is gone. Scene viewer: `laser:<ms>`.
-- Kernel identity hash `0x0c17d122843a3f3a` (2026-09-30, PLAN-wrist-laser: `AgentLook::laser_on`).
+- Kernel identity hash `0x0c17d122843a3f3a` (2026-09-30, PLAN-wrist-laser: `AgentLook::laser_on`; superseded by PLAN-kill-cam `0x20d0d299b9bcbdee`, see "Kill-cam").
 
 **Weapon boxes and muzzle spawn** (`physics/weapon_pose.hpp`, `render`
 `addOrientedBox`/`buildBoxMesh`/`weaponColor`/`addWeaponBoxes`; landed
@@ -696,6 +696,19 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   failure, never throws).
 - Cameras `front/side/back/top` are the third-person camera at a fixed yaw;
   `top` is the steepest pitch third person allows (~69°), not straight down.
+
+**Kill-cam** (R7 PLAN-kill-cam merged 2026-09-30 `c394be9`; High pair; run log D10, O1): killed by another
+player on a host or joined client (rewind buffer and player setting `kill_cam` on), you watch the
+last 2 s before your death from the killer's first person (label "KILLCAM · <name>"); left alone it
+ends 0.5 s after the death, any key other than playback/camera/view/RMB/wheel/HUD skips to the
+spawn screen. Meanwhile the death edge publishes a held re-spawn at the remembered spot:
+`AgentVitals::hold_until_release` keeps the body held at one tick of hold until the player
+releases it (`k_spawn_release` = 40, reliable, not recorded; `GameServer::releaseSpawnHold`),
+shown as "spawning in s.s s" then a boxed "SPAWN NOW" (`bind_spawn_now`, Return). K, a new spot
+or a new loadout on the spawn screen re-spawn held and restart the countdown. `respawn_delay_s`
+default 3 (tutorial fixed 1 s); at 0 nothing is held. Snapshot format 55. Pure rules in
+`app:killcam`; kill-cam rows in `nextSpoolState`.
+- Kernel identity hash `0x20d0d299b9bcbdee` (2026-09-30, PLAN-kill-cam: `AgentVitals::hold_until_release`, serialization only).
 
 **Live spooling** (R6 PLAN-live-spooling merged 2026-09-30 `d34e9a1`; High pair): a joined client or
 listen host that is watching (F8) keeps the match so far in memory (`RecordingSession` live

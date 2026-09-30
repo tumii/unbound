@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the replay series (seven plans, then numpad loadouts)
 
-Next: D10, O2
+Next: D11, O2
 
 Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to best knowledge, record decisions for follow-up plans). Plans committed to main as `f91e912`. Sequential in the plans' own dependency order: PLAN-replay-recording (R1, High pair), PLAN-replay-playback (R2, High pair), PLAN-spectator-cameras (R3), PLAN-spectator-hud (R4), PLAN-replay-browser (R5), PLAN-live-spooling (R6, High pair), PLAN-kill-cam (R7, High pair); then PLAN-numpad-loadouts-and-flag-unearth (no dependency on the series). Starts after the suit-and-weapons series (`docs/reports/2026-09-29-suit-and-weapons-series.md`) closes with PLAN-wrist-laser.
 
@@ -15,6 +15,7 @@ Unattended (developer's word, 2026-09-29: one sub-agent at a time, decide to bes
 - D7. spectator-hud: the default spectator layout's score element is also drawn for a free-flying spectator (it was gated on following), since AC3 promises spectators the default layout.
 - D8. spectator-hud: the art critic's round-2 fixes (badge/speed gap, flag inside the border, "+N" overflow) were checked by the orchestrator from a reshoot (`/tmp/unbound_sv/spectator-hud/r2/`) instead of a second critic run.
 - D9. replay-browser: no art critic run; the orchestrator loaded the real configure panel in headless Chromium through chromedriver (throwaway harness `/tmp/unbound_sv/replay-browser/drive.py`) with a recorded dedicated-server file plus a truncated and a junk file: no JS errors, list, "(cut)", broken row, terrain preview and slider all work (`/tmp/unbound_sv/replay-browser/*.png`). The page is a plain table plus the existing minimap drawing.
+- D10. kill-cam fix round 2 (orchestrator): reviewer_high's round-1 should-fix N1 ("Spawning..." stuck after a refused automatic held re-spawn, i.e. after every elimination in round-based modes) is fixed rather than filed, using the last normal round; the body-removed-without-death follow-up (held re-spawn also after a forced team move or a slice-wars round end) is accepted as the plan's own trigger.
 
 ## Open points for the developer (O)
 
@@ -105,5 +106,19 @@ MERGED `d34e9a1`, `tools/run_tests.sh` 272/272 + smoke 1/1, `unused_deps.py --ch
 - Plan file: deleted.
 - Worktree and branch: removed.
 - Journals: `.handover/PLAN-live-spooling.md` (head decision) folded into STATUS and the leftovers; not merged to main.
+
+### PLAN-kill-cam (R7)
+When another player kills you, you see the last 2 s from the killer's eyes while your next body already waits held at your spawn; SPAWN NOW (Return) releases it once the 3 s hold has run. Two fix rounds fixed main.cpp's death flow (the held body was never created on a host, K suicided the held body, loadout re-picks, duplicate countdown, a zero delay) and a stuck "Spawning..." after eliminations (D10); reviewer_high mergeable. Open point O1 (local-play rebuild timing). Nothing photographed.
+
+MERGED `c394be9`, `tools/run_tests.sh` 274/274 + smoke 1/1, `unused_deps.py --check` clean (517 targets), dependency graph at main's 11 render edges. Kernel hash `0x20d0d299b9bcbdee`, snapshot format 55.
+
+- STATUS: touched: new "Kill-cam" paragraph with the kernel hash; the wrist-laser hash line marked superseded.
+- ISSUES: touched: new "Kill-cam leftovers"; "Live-spooling leftovers" (j) resolved.
+- PLAYTEST: touched: §FI, steps 876-884.
+- KEYS: touched: `bind_spawn_now` row, kill-cam input rules.
+- MAP: touched: app `killcam`.
+- Plan file: deleted.
+- Worktree and branch: removed.
+- Journals: none.
 
 ## Points of attention
