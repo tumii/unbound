@@ -56,7 +56,7 @@ bool sameElement(HudElement const& a, HudElement const& b) {
            a.keys == b.keys && a.keyset == b.keyset && a.range_m == b.range_m &&
            a.terrain == b.terrain && a.shots == b.shots && a.text == b.text && a.stat == b.stat &&
            a.name == b.name && a.group == b.group && a.file == b.file &&
-           a.team_border == b.team_border;
+           a.team_border == b.team_border && a.team == b.team;
 }
 
 // One minimal-but-valid line per type, exercised by both the "every type parses" test and the
@@ -87,6 +87,11 @@ std::vector<TypeLine> const& typeLines() {
         {HudElementType::k_compass, "type=compass anchor=bottom offset=0,-16 size=320,36"},
         {HudElementType::k_announce, "type=announce anchor=top offset=0,270"},
         {HudElementType::k_eventlog, "type=eventlog anchor=top-right offset=16,212 size=520,240"},
+        {HudElementType::k_player_list,
+         "type=player_list anchor=left offset=0,0 size=300,200 team=0"},
+        {HudElementType::k_timeline, "type=timeline anchor=bottom offset=0,0 size=600,24"},
+        {HudElementType::k_transport, "type=transport anchor=bottom offset=0,0 size=200,32"},
+        {HudElementType::k_speed_dial, "type=speed_dial anchor=bottom offset=0,0 size=120,32"},
     };
     return k_lines;
 }
@@ -1403,6 +1408,104 @@ TEST(DefaultCrosshairLinesTest, EveryLadderTickIsHorizontalAndLiesOnItsShaft) {
             EXPECT_FLOAT_EQ(t.from_x + t.to_x, 2.0f * l.shaft.from_x) << group << " " << t.name;
             EXPECT_LT(std::min(t.from_x, t.to_x), l.shaft.from_x) << group << " " << t.name;
         }
+    }
+}
+
+// -- PLAN-spectator-hud: player_list / timeline / transport / speed_dial ---------------
+
+TEST(SpectatorHudGrammarTest, EachNewTypeWithoutSizeIsMissingSize) {
+    for (char const* line :
+         {"type=player_list anchor=left offset=0,0 team=1",
+          "type=timeline anchor=bottom offset=0,0", "type=transport anchor=bottom offset=0,0",
+          "type=speed_dial anchor=bottom offset=0,0"}) {
+        EXPECT_EQ(parseErr(line).message, "missing required key: size") << line;
+    }
+}
+
+TEST(SpectatorHudGrammarTest, PlayerListWithoutTeamIsMissingTeam) {
+    EXPECT_EQ(parseErr("type=player_list anchor=left offset=0,0 size=300,200").message,
+              "missing required key: team");
+}
+
+TEST(SpectatorHudGrammarTest, PlayerListTeamAcceptsZeroThroughMaxTeam) {
+    for (int team = 0; team <= k_hud_max_team; ++team) {
+        std::string const line =
+            "type=player_list anchor=left offset=0,0 size=300,200 team=" + std::to_string(team);
+        EXPECT_EQ(parseOk(line).team, team) << line;
+    }
+}
+
+TEST(SpectatorHudGrammarTest, PlayerListTeamOutOfRangeOrNotAnIntegerIsRejected) {
+    std::string const above = std::to_string(k_hud_max_team + 1);
+    for (std::string const& value : {above, std::string("x"), std::string("1.5"), std::string("-1"),
+                                     std::string("+1"), std::string("")}) {
+        std::string const line =
+            "type=player_list anchor=left offset=0,0 size=300,200 team=" + value;
+        EXPECT_EQ(parseErr(line).message, "team must be 0..4") << line;
+    }
+}
+
+TEST(SpectatorHudGrammarTest, TeamOnAnyOtherTypeIsAnUnknownKey) {
+    for (char const* line : {"type=panel anchor=top-left offset=0,0 size=100,50 team=1",
+                             "type=timeline anchor=bottom offset=0,0 size=600,24 team=1",
+                             "type=transport anchor=bottom offset=0,0 size=200,32 team=1",
+                             "type=speed_dial anchor=bottom offset=0,0 size=120,32 team=1"}) {
+        EXPECT_EQ(parseErr(line).message, "unknown key: team") << line;
+    }
+}
+
+TEST(SpectatorHudGrammarTest, PlayerListAcceptsTeamBorder) {
+    HudElement const e = parseOk(
+        "type=player_list anchor=left offset=0,0 size=300,200 team=2 border=2 team_border=1");
+    EXPECT_TRUE(e.team_border);
+    EXPECT_EQ(e.team, 2);
+}
+
+TEST(SpectatorHudGrammarTest, TeamBorderOnTimelineTransportSpeedDialIsAnUnknownKey) {
+    for (char const* line :
+         {"type=timeline anchor=bottom offset=0,0 size=600,24 border=1 team_border=1",
+          "type=transport anchor=bottom offset=0,0 size=200,32 border=1 team_border=1",
+          "type=speed_dial anchor=bottom offset=0,0 size=120,32 border=1 team_border=1"}) {
+        EXPECT_EQ(parseErr(line).message, "unknown key: team_border") << line;
+    }
+}
+
+TEST(SpectatorHudGrammarTest, SerializeEmitsTeamForPlayerListIncludingZero) {
+    for (int team = 0; team <= k_hud_max_team; ++team) {
+        HudElement const e = parseOk("type=player_list anchor=left offset=0,0 size=300,200 team=" +
+                                     std::to_string(team));
+        std::string const out = serializeHudElement(e);
+        EXPECT_NE(out.find(" team=" + std::to_string(team)), std::string::npos) << out;
+    }
+}
+
+TEST(SpectatorHudGrammarTest, SerializeNeverEmitsTeamForTheOtherNewTypes) {
+    for (char const* line : {"type=timeline anchor=bottom offset=0,0 size=600,24",
+                             "type=transport anchor=bottom offset=0,0 size=200,32",
+                             "type=speed_dial anchor=bottom offset=0,0 size=120,32"}) {
+        EXPECT_EQ(serializeHudElement(parseOk(line)).find("team="), std::string::npos) << line;
+    }
+}
+
+TEST(SpectatorHudGrammarTest, NewTypesRoundTripWithAndWithoutNameBgBorderTeamBorder) {
+    std::vector<std::string> const lines = {
+        "type=player_list anchor=left offset=0,0 size=300,200 team=0",
+        "type=player_list name=t1 anchor=left pivot=left offset=12,20 size=380,240 team=1 "
+        "bg=#00000080 border=2 team_border=1",
+        "type=player_list anchor=right offset=-4,0 size=300,200 team=4 border=1",
+        "type=timeline anchor=bottom offset=0,0 size=600,24",
+        "type=timeline name=tl anchor=bottom offset=0,-12 size=900,28 bg=#10203040 border=2",
+        "type=transport anchor=bottom offset=0,0 size=200,32",
+        "type=transport name=tr anchor=bottom offset=0,-58 size=240,36 bg=#00000080 border=1",
+        "type=speed_dial anchor=bottom offset=0,0 size=120,32",
+        "type=speed_dial name=sd anchor=bottom offset=260,-58 size=150,32 bg=#00000080 border=3",
+    };
+    for (std::string const& line : lines) {
+        HudElement const e = parseOk(line);
+        std::string const text = serializeHudElement(e);
+        HudElement const again = parseOk(text);
+        EXPECT_TRUE(sameElement(e, again)) << line << " -> " << text;
+        EXPECT_EQ(serializeHudElement(again), text) << line;
     }
 }
 
