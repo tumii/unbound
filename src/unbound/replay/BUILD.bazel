@@ -24,7 +24,6 @@ cc_library(
         ":format",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:serialization",
-        "//unbound/common:units",
     ],
 )
 
@@ -47,7 +46,6 @@ cc_library(
         "//src/unbound/physics:types",
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:serialization",
-        "//unbound/common:units",
     ],
 )
 
@@ -62,7 +60,6 @@ cc_library(
         ":codec",
         ":format",
         "//src/unbound/sync:serialization",
-        "//unbound/common:units",
     ],
 )
 
@@ -79,10 +76,7 @@ cc_library(
     srcs = ["ring.cpp"],
     hdrs = ["ring.hpp"],
     visibility = ["//visibility:public"],
-    deps = [
-        ":format",
-        "//unbound/common:units",
-    ],
+    deps = [":format"],
 )
 
 # One session thread's recording: stream memory, file recording (naming, start/stop, map roll,
@@ -98,6 +92,5 @@ cc_library(
         ":recorder",
         ":ring",
         "//src/unbound/physics:types",
-        "//unbound/common:units",
     ],
 )
