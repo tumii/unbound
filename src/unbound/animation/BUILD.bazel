@@ -18,16 +18,18 @@ cc_library(
 
 # PLAN-utility-arm-rig: the utility arm's keyframes, forward kinematics and slerp blends, and the
 # two-segment weapon arm shared by the utility arm and the heavy's large carrier arm. Depends on no
-# other pose target except :arm_chain and :body_frame.
+# other pose target except :arm_chain, :skeleton_frame and :body_motion.
 cc_library(
     name = "arm_rig",
     hdrs = ["arm_rig.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
-        ":body_frame",
+        ":body_motion",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
@@ -35,13 +37,15 @@ cc_library(
 )
 
 # PLAN-weapon-stow-and-equip: the stow and swing keyframes of a pair-carried gun and the box blend
-# every switch path uses. Depends on no other pose target except :body_frame.
+# every switch path uses, placed on the torso skeleton (PLAN-movable-rig). Depends on no other pose
+# target except :skeleton_frame and :body_motion.
 cc_library(
     name = "handover",
     hdrs = ["handover_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":body_frame",
+        ":body_motion",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
@@ -49,6 +53,42 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/common:enum",
+    ],
+)
+
+# PLAN-movable-rig: the posed-skeleton data (BoneFrame, SkeletonPose, bonePoint), the rest pose
+# (restSkeletonPose), boneDirection and restPointOn. Includes no other animation header but
+# body_frame.hpp.
+cc_library(
+    name = "skeleton_frame",
+    hdrs = ["skeleton_frame.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-movable-rig: BodyMotion (lean, torso bend, head pitch) and torsoSkeletonPose, the skeleton
+# every body-attached pose places through. Includes no other animation header but
+# skeleton_frame.hpp.
+cc_library(
+    name = "body_motion",
+    hdrs = ["body_motion.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
     ],
 )
 
@@ -72,12 +112,12 @@ cc_library(
     hdrs = ["skeleton_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":body_frame",
         ":human_arm",
+        ":skeleton_frame",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
-        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
 )
@@ -91,6 +131,7 @@ cc_library(
     deps = [
         ":human_arm",
         ":skeleton",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -105,6 +146,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":skeleton",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -150,10 +192,11 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
-        ":body_frame",
         ":handover",
         ":weapon_parts",
         ":weapon_progress",
+        ":body_motion",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -177,10 +220,11 @@ cc_library(
         ":human_arm",
         ":weapon_parts",
         ":weapon_progress",
+        ":body_motion",
+        ":skeleton_frame",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
-        ":body_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -199,13 +243,15 @@ cc_library(
     deps = [
         ":arm_chain",
         ":arm_rig",
-        ":body_frame",
         ":handover",
         ":human_arm",
+        ":skeleton_frame",
         ":weapon",
         ":weapon_progress",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
@@ -229,10 +275,13 @@ cc_library(
         ":arm_chain",
         ":arm_rig",
         ":body_frame",
+        ":skeleton_frame",
         ":weapon",
         ":weapon_progress",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -253,6 +302,8 @@ cc_library(
         ":carrier_arm",
         ":pose",
         ":weapon",
+        ":body_motion",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
@@ -260,6 +311,7 @@ cc_library(
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/modelling:suit",
+        "//unbound/common:enum",
     ],
 )
 
@@ -308,6 +360,7 @@ cc_test(
     name = "arm_rig_test",
     srcs = ["arm_rig_test.cc"],
     deps = [
+        ":skeleton_frame",
         ":arm_chain",
         ":arm_rig",
         ":body_frame",
@@ -326,6 +379,8 @@ cc_test(
     name = "arm_pose_test",
     srcs = ["arm_pose_test.cc"],
     deps = [
+        "//unbound/common:enum",
+        ":skeleton_frame",
         ":body",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
@@ -413,6 +468,82 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//src/unbound/world",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-movable-rig: bonePoint, boneDirection, restPointOn.
+cc_test(
+    name = "skeleton_frame_test",
+    srcs = ["skeleton_frame_test.cc"],
+    deps = [
+        ":body_frame",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-movable-rig: torsoSkeletonPose.
+cc_test(
+    name = "body_motion_test",
+    srcs = ["body_motion_test.cc"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-movable-rig: the motion relations of the changed pose functions, and the stepWorld smoke of
+# a switch and a throw under the zero and a non-zero motion.
+cc_test(
+    name = "motion_relations_test",
+    size = "medium",
+    srcs = ["motion_relations_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":arm_rig",
+        ":gripper",
+        ":body",
+        ":body_motion",
+        ":carrier_arm",
+        ":handover",
+        ":human_arm",
+        ":pose",
+        ":skeleton",
+        ":skeleton_frame",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -520,6 +651,7 @@ cc_test(
         ":weapon_parts",
         ":human_arm",
         ":weapon",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
@@ -587,6 +719,8 @@ cc_test(
     size = "medium",
     srcs = ["carrier_arm_pose_test.cc"],
     deps = [
+        "//unbound/common:enum",
+        ":skeleton_frame",
         ":arm_chain",
         ":arm_rig",
         ":body",

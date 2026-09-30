@@ -3,44 +3,20 @@
 #include <array>
 #include <cstddef>
 
-#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
-#include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
-#include "unbound/modelling/suit/suit_geometry.hpp"
 
-// A suit's skeleton (//unbound/modelling:suit `suitSkeleton`) in world space: one frame (joint
-// position plus three axes) per bone, at rest along the horizontal heading or with the arms posed
-// by `humanArmPoses`. Presentation only; no simulation code reads it.
+// A suit's skeleton (//unbound/modelling:suit `suitSkeleton`) in world space with the arms posed by
+// `humanArmPoses` (the frame data and the rest pose are skeleton_frame.hpp). Presentation only; no
+// simulation code reads it.
 namespace unbound {
-
-/// \brief One posed bone in world space: `origin` is its joint; `right`, `forward`, `up` are unit,
-///   mutually orthogonal, and right-handed in the body-frame sense (`cross(right, forward) ==
-///   up`).
-struct BoneFrame {
-    Vec3<Length> origin{};
-    Vec3<double> right{};
-    Vec3<double> forward{};
-    Vec3<double> up{};
-};
-
-/// \brief Every bone of one suit, indexed by `Bone`.
-struct SkeletonPose {
-    std::array<BoneFrame, k_bone_count> bones{};
-};
-
-/// \brief The world point of `local`, an offset from the bone's joint along the bone's axes:
-///   `frame.origin + frame.right * local.right + frame.forward * local.forward + frame.up *
-///   local.up`. `bonePoint(frame, {})` is `frame.origin` exactly.
-[[nodiscard]] inline Vec3<Length> bonePoint(BoneFrame const& frame, FrameOffsetMm local) {
-    return frame.origin + frame.right * MilliMeterF64{local.right} +
-           frame.forward * MilliMeterF64{local.forward} + frame.up * MilliMeterF64{local.up};
-}
 
 namespace detail {
 
@@ -153,40 +129,12 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 
 }  // namespace detail
 
-/// \brief `state`'s skeleton at rest, facing the horizontal heading of `aim_dir`.
-/// \pre `aim_dir` unit; `state.suit_type` valid.
-/// \detail With `h = detail::headingBasis(aim_dir)` and `j = suitSkeleton(state.suit_type).joint`,
-///   every bone `b` has `origin = detail::bodyPoint(state, h, j[b])` (that is `feet + h.right *
-///   j[b].right + h.horizontal * j[b].forward + (0, 0, 1) * j[b].up` with `feet =
-///   state.body.position`), `right = h.right`, `forward = h.horizontal`, `up = (0, 0, 1)`. For
-///   `aim_dir == (1, 0, 0)`: `right = (0, -1, 0)`, `forward = (1, 0, 0)` and `origin = feet +
-///   (j[b].forward, -j[b].right, j[b].up)`. Pitch-invariant: only the heading of `aim_dir`
-///   matters, and a near-vertical `aim_dir` takes `headingBasis`'s fallback and stays finite.
-///   Two unit `aim_dir`s of the same heading and different pitch give the same pose up to the
-///   rounding of normalizing their horizontal part (origins within 1e-9 mm, axes within 1e-12).
-///   Translating `state.body.position` translates every origin and leaves every axis unchanged.
-///   Turning the heading of `aim_dir` by an angle about world up rotates every origin about the
-///   vertical line through the feet by that angle and every axis by that angle (`up` stays `(0,
-///   0, 1)`).
-[[nodiscard]] inline SkeletonPose restSkeletonPose(PlayerState const& state,
-                                                   Vec3<double> const& aim_dir) {
-    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    Skeleton const& skeleton = suitSkeleton(state.suit_type);
-    SkeletonPose pose;
-    for (std::size_t i = 0; i < k_bone_count; ++i) {
-        pose.bones[i] = BoneFrame{.origin = detail::bodyPoint(state, heading, skeleton.joint[i]),
-                                  .right = heading.right,
-                                  .forward = heading.horizontal,
-                                  .up = Vec3<double>{0.0, 0.0, 1.0}};
-    }
-    return pose;
-}
-
-/// \brief `state`'s skeleton for `aim` at `now`: the rest skeleton with both arms posed by
-///   `humanArmPoses(state, aim, now)`.
+/// \brief `state`'s skeleton for `aim` at `now`: the torso skeleton of `motion` with both arms
+///   posed by `humanArmPoses(state, aim, now, motion)`.
 /// \pre as `humanArmPoses` (`aim.frame` unit; `state.slots.current < k_inventory_slot_count`;
-///   `state.suit_type` valid).
-/// \detail Let `R = restSkeletonPose(state, aim.frame)` and `A = humanArmPoses(state, aim, now)`.
+///   `state.suit_type` valid; every field of `motion` finite).
+/// \detail Let `R = torsoSkeletonPose(state, aim.frame, motion)` (with the zero motion exactly
+///   `restSkeletonPose(state, aim.frame)`) and `A = humanArmPoses(state, aim, now, motion)`.
 ///   - `k_pelvis`, `k_abdomen`, `k_chest`, `k_neck`, `k_head` and the six leg bones equal `R`'s
 ///     (origin and axes, exactly).
 ///   - Per side, with `arm` that side's `HumanArmPose`: the upper arm's `origin` is
@@ -218,20 +166,24 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 ///   are longer than 1e-9 mm, the upper arm's rotation applied to its rest direction `d0` is its
 ///   posed direction `d1` within 1e-9, and likewise for the forearm, in every branch. The roll of
 ///   an arm bone about its own segment is whatever the rotation above gives; no other roll is
-///   promised.
-///   Translation: translating `state.body.position` and `aim.target` by the same vector
+///   promised. Translation: translating `state.body.position` and `aim.target` by the same vector
 ///   translates every origin by it and leaves every axis unchanged (within floating-point
 ///   rounding). Heading: turning `aim.frame`, `aim.target` (about the vertical line through the
 ///   feet), `state.look.view_yaw` and `state.melee.swing_yaw` by the same angle about world up
 ///   rotates every origin about the vertical line through the feet and every axis by that angle
-///   (within floating-point rounding). The exception inherited from `humanArmPoses`: while a
-///   melee swing is in flight the left hand follows the latched `state.melee.swing_yaw`, not
-///   `aim.frame`, so turning the aim alone leaves the left hand's world point where the latched
-///   yaw puts it and the left arm's bones do not turn with the heading. Pure.
+///   (within floating-point rounding). The exception inherited from `humanArmPoses`: while a melee
+///   swing is in flight the left hand follows the latched `state.melee.swing_yaw`, not `aim.frame`,
+///   so turning the aim alone leaves the left hand's world point where the latched yaw puts it and
+///   the left arm's bones do not turn with the heading. `motion`: the body's motion; body-attached
+///   points and directions follow `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis
+///   for the hip keys), world-referenced ones do not. With the zero motion the result is what the
+///   function returned before this parameter existed; every reach and clearance statement above is
+///   for the zero motion. Every non-arm bone is `torsoSkeletonPose(state, aim.frame, motion)`'s;
+///   the arm rules above are unchanged. Pure.
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
-                                                TickPoint now) {
-    SkeletonPose const rest = restSkeletonPose(state, aim.frame);
-    HumanArmPoses const arms = humanArmPoses(state, aim, now);
+                                                TickPoint now, BodyMotion const& motion = {}) {
+    SkeletonPose const rest = torsoSkeletonPose(state, aim.frame, motion);
+    HumanArmPoses const arms = humanArmPoses(state, aim, now, motion);
     SkeletonPose pose = rest;
     detail::poseArm(pose, rest, arms.left, Bone::k_left_upper_arm, Bone::k_left_forearm,
                     Bone::k_left_hand);
