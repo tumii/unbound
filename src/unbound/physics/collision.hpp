@@ -209,6 +209,7 @@ bool capsuleArcOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& c
 
 /// \brief Dispatches to the right per-kind test above from `structure`'s own kind tag -- the one
 ///   call surface_contact.hpp needs over a heterogeneous structure list.
+/// \todo PLAN-drop-map step B3: k_frustum and k_sphere return false until their tests land.
 bool capsuleStructureOverlap(Vec3<Length> const& capsule_bottom, Vec3<Length> const& capsule_top,
                              Length radius, StructurePrimitive const& structure,
                              Vec3<double>* normal, Length* penetration,

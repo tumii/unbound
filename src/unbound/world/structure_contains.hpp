@@ -18,6 +18,7 @@ namespace unbound {
 ///   or (b) arc_edge is k_rounded and the point falls within the rounded lip disc (radius
 ///   (outer - inner) / 2, centered at the shell midline along one sweep end's radial
 ///   direction) that fills in the corner a straight cut would leave empty. Pure.
+/// \todo PLAN-drop-map step B2: k_frustum and k_sphere return false until implemented.
 [[nodiscard]] bool structureContainsPoint(StructurePrimitive const& structure,
                                           Vec3<double> const& point_mm);
 

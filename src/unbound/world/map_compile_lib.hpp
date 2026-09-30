@@ -181,6 +181,15 @@ struct LayerImage {
 /// entry it links to, `>= 0`, `spawn_zone.zone: must be >= 0` otherwise; absent leaves it
 /// unlinked) alongside its existing `"team"`, and an optional `"z_span_mm"` (`[min, max]` ->
 /// SpawnZone::z_span, same shape rule, message `spawn_zone.z_span_mm: expected [min, max]`).
+/// A structure of kind "frustum" requires "bottom_radius_mm" (> 0, `structure.bottom_radius_mm
+/// must be > 0`), "top_radius_mm" (>= 0, `structure.top_radius_mm must be >= 0`) and
+/// "half_height_mm" (> 0, `structure.half_height_mm must be > 0`), mapped to radius_mm,
+/// top_radius_mm, half_z_mm; kind "sphere" requires "radius_mm" (> 0, `structure.radius_mm must
+/// be > 0`). A missing required key fails with the existing requireMember message
+/// (`structure: missing required field "<key>"`). An unknown kind fails with
+/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Both new kinds
+/// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
+/// shape) like every kind.
 ManifestSpec parseManifest(std::string const& json_text);
 
 /// \brief Loads a 16-bit grayscale PNG. Rejects 8-bit (or otherwise
@@ -338,7 +347,11 @@ QuantizedLayer quantizeLayer(MapLayer const& layer);
 ///   `grid_spacing_mm`) that differ from the defaults. A circle play area is written as
 ///   `"shape": "circle"`, `"center_mm"` and `"radius_mm"` (all three always); a rectangle is
 ///   written with no "shape" key. A circle survives parseManifest(serializeManifest(spec)) with
-///   equal fields. The top-level `structure_fill_color`/
+///   equal fields. A frustum structure writes "kind": "frustum", "center_mm",
+///   "bottom_radius_mm", "top_radius_mm" and "half_height_mm"; a sphere writes "kind":
+///   "sphere", "center_mm" and "radius_mm" (all of them always; "yaw_deg" only when non-zero, as
+///   for every kind); both survive parseManifest(serializeManifest(spec)) with equal fields. The
+///   top-level `structure_fill_color`/
 ///   `structure_grid_color`/`structure_outline_color` keys are emitted only for the components of
 ///   `spec.structure_style` that differ from `StructureStyle{}`; each structure's `fill_color`/
 ///   `grid_color`/`outline_color` key is emitted only when its `StructurePlacement` optional is

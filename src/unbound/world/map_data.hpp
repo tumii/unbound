@@ -175,6 +175,7 @@ GroundSample sampleGround(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 
 ///   (x, y), the highest candidate overall. Box/wedge tops are exact; an arc uses its outer shell
 ///   as a full ring (sweep ignored -- a spawn over a missing top quarter starts at ring height and
 ///   drops in). Spawn-time only, never the hot path.
+/// \todo PLAN-drop-map step B2: k_frustum and k_sphere contribute no candidate until implemented.
 MilliMeterF64 spawnSurfaceHeight(GameMap const& map, MilliMeterF64 x_mm, MilliMeterF64 y_mm);
 
 }  // namespace unbound

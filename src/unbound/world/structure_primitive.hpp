@@ -7,12 +7,16 @@
 namespace unbound {
 
 /// \brief Which shape a StructurePrimitive is.
-/// \detail A closed set: buildings/blocks, ramps, and pipes. Serialized as the
-/// record's leading tag byte.
+/// \detail A closed set: buildings/blocks, ramps, pipes, towers/cones and balls. Serialized as
+/// the record's leading tag byte.
 enum class StructureKind : std::uint8_t {
-    k_box = 0,    ///< OrientedBox: axis-aligned block, yawed about +z.
-    k_wedge = 1,  ///< Wedge: a box with one face sloped (a ramp).
-    k_arc = 2,    ///< ArcSegment: an extruded, thick-walled circular pipe.
+    k_box = 0,      ///< OrientedBox: axis-aligned block, yawed about +z.
+    k_wedge = 1,    ///< Wedge: a box with one face sloped (a ramp).
+    k_arc = 2,      ///< ArcSegment: an extruded, thick-walled circular pipe.
+    k_frustum = 3,  ///< Vertical truncated cone about the +z axis through (center_x, center_y):
+                    ///< radius_mm at z = center_z - half_z, top_radius_mm at center_z + half_z;
+                    ///< equal radii = cylinder, top_radius_mm 0 = cone. Ignores yaw_rad.
+    k_sphere = 4,   ///< Sphere of radius_mm about the centre. Ignores yaw_rad.
 };
 
 /// \brief How a pipe's sweep ENDS are finished, where the inner and outer
@@ -43,13 +47,15 @@ struct StructurePrimitive {
     // Rotation about world +z, radians. The only orientation freedom.
     double yaw_rad = 0.0;
 
-    // Box, wedge: local half-extents. The wedge's top face slopes from
+    // Box, wedge: local half-extents. Frustum: half_z_mm is its half height (center_z_mm is the
+    // mid-height); half_x/half_y are unused. The wedge's top face slopes from
     // z = -half_z_mm at local -x up to z = +half_z_mm at local +x (a ramp
     // rising along local +x); half_x/half_y are its footprint.
     double half_x_mm = 0.0;
     double half_y_mm = 0.0;
     double half_z_mm = 0.0;
 
+    // Frustum: radius_mm is the bottom face's radius. Sphere: radius_mm is its radius.
     // Arc: circular arc about the local-y (horizontal) axis, extruded by
     // length_mm along that axis. sweep_rad is the arc span (pi/2 quarter-pipe,
     // pi half-pipe, 3*pi/2 three-quarter, 2*pi a closed pipe). The covered
@@ -75,6 +81,9 @@ struct StructurePrimitive {
 
     // Arc: how each sweep end is finished (flat cut vs rounded lip).
     ArcEdge arc_edge = ArcEdge::k_straight;
+
+    // Frustum: the top face's radius (radius_mm is the bottom's). Default 0.
+    double top_radius_mm = 0.0;
 
     // Effective draw style; bakeMap resolves the manifest's per-structure
     // colour keys against GameMap::structure_style. Read by render only; the

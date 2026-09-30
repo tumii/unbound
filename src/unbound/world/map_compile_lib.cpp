@@ -476,8 +476,25 @@ StructurePrimitive parseStructure(json const& s, StructurePlacement* placement) 
         out.arc_concave = optBool(s, "concave", true, "structure.concave");
         out.thickness_mm = optNumber(s, "thickness_mm", 300.0, "structure.thickness_mm");
         out.arc_edge = parseEdge(optString(s, "edge", "straight", "structure.edge"));
+    } else if (kind == "frustum") {
+        out.kind = StructureKind::k_frustum;
+        out.radius_mm = readNumber(requireMember(s, "bottom_radius_mm", "structure"),
+                                   "structure.bottom_radius_mm");
+        out.top_radius_mm =
+            readNumber(requireMember(s, "top_radius_mm", "structure"), "structure.top_radius_mm");
+        out.half_z_mm =
+            readNumber(requireMember(s, "half_height_mm", "structure"), "structure.half_height_mm");
+        if (!(out.radius_mm > 0.0)) fail("structure.bottom_radius_mm must be > 0");
+        if (!(out.top_radius_mm >= 0.0)) fail("structure.top_radius_mm must be >= 0");
+        if (!(out.half_z_mm > 0.0)) fail("structure.half_height_mm must be > 0");
+    } else if (kind == "sphere") {
+        out.kind = StructureKind::k_sphere;
+        out.radius_mm =
+            readNumber(requireMember(s, "radius_mm", "structure"), "structure.radius_mm");
+        if (!(out.radius_mm > 0.0)) fail("structure.radius_mm must be > 0");
     } else {
-        fail("structure.kind: unknown value \"" + kind + "\" (expected box|wedge|arc)");
+        fail("structure.kind: unknown value \"" + kind +
+             "\" (expected box|wedge|arc|frustum|sphere)");
     }
     return out;
 }
@@ -536,8 +553,9 @@ std::uint32_t authoredIndex(std::uint32_t final_j, std::uint32_t authored_n, boo
     return static_cast<std::uint32_t>(seam_at_high ? center - off : off);
 }
 
-// The three primitives are symmetric across their local x-z plane, so a world
-// reflection closes over the set as a position + yaw transform (seam at 0).
+// Every primitive is symmetric across its local x-z plane (the frustum and the sphere about
+// every vertical plane through their axis), so a world reflection closes over the set as a
+// position + yaw transform (seam at 0); the yaw a frustum or sphere picks up is ignored.
 StructurePrimitive reflectX(StructurePrimitive s) {
     s.center_x_mm = -s.center_x_mm;
     s.yaw_rad = k_pi - s.yaw_rad;
@@ -1131,6 +1149,16 @@ json structureToJson(StructurePrimitive const& s, StructurePlacement const& plac
             if (!s.arc_concave) j["concave"] = false;
             if (s.thickness_mm != 300.0) j["thickness_mm"] = s.thickness_mm;
             if (s.arc_edge != ArcEdge::k_straight) j["edge"] = "rounded";
+            break;
+        case StructureKind::k_frustum:
+            j["kind"] = "frustum";
+            j["bottom_radius_mm"] = s.radius_mm;
+            j["top_radius_mm"] = s.top_radius_mm;
+            j["half_height_mm"] = s.half_z_mm;
+            break;
+        case StructureKind::k_sphere:
+            j["kind"] = "sphere";
+            j["radius_mm"] = s.radius_mm;
             break;
     }
     if (placement.ground_relative) j["ground_relative"] = true;

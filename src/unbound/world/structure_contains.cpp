@@ -91,6 +91,9 @@ bool structureContainsPoint(StructurePrimitive const& structure, Vec3<double> co
             return wedgeContains(structure, p);
         case StructureKind::k_arc:
             return arcContains(structure, p);
+        case StructureKind::k_frustum:
+        case StructureKind::k_sphere:
+            return false;
     }
     return false;
 }
