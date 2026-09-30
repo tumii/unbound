@@ -8,12 +8,16 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/audio/sound.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/session_types.hpp"
+#include "src/unbound/replay/playback_clock.hpp"
+#include "src/unbound/replay/reader.hpp"
 #include "src/unbound/world/chat.hpp"
 
 // The view helpers every session thread main shares (PLAN-replay-playback: moved out of
@@ -98,5 +102,99 @@ struct StreamViewState {
 /// \pre `state` and `view` are non-null.
 void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp_ns,
                       StreamViewState* state, SessionViewBuilder* view);
+
+/// \brief How much scene time before the position the chat overlay and the event log are rebuilt
+///   from (longer than either one's on-screen life).
+inline constexpr std::int64_t k_one_shot_window_ns = 30'000'000'000;
+
+/// \brief R2's per-iteration publish-from-a-reader (PLAN-replay-playback steps 2-6, extracted by
+///   PLAN-live-spooling), shared by runReplayThread and the live threads' spooled state.
+/// \detail Remembers, between calls, the previously published world and position, the last
+///   world tick fed to the trails, the loops' per-agent velocities and whether decoding is failing.
+///   Not thread-safe; one per publishing thread.
+class SpoolPublisher {
+   public:
+    /// \brief Fills `view` with the frame at `clock.position()` (= p) of `reader`, pushes its
+    ///   sounds to `sound_queue` and publishes its loops to `loop_queue`; the caller publishes
+    ///   `view`.
+    /// \detail In order:
+    ///   1. The world is `reader.worldAt(p)`, with `constraint` from the latest k_session_info and
+    ///      `phase`/`friendly_fire` from the latest k_sim_rules among `reader.convergentAt(p)`
+    ///      (neither rides a world record). Every agent and projectile that was in the previously
+    ///      published world under the same id gets `prev_position` = its previously published
+    ///      position, unless `jumped` (or nothing was published since construction or `reset`);
+    ///      otherwise `prev_position` = `position`. A world that fails to decode keeps the
+    ///      previously published world (an empty one before the first) and prints
+    ///      "[replay] <file_name>: cannot decode the world at <p> ns: <what>" once each time
+    ///      decoding starts failing.
+    ///   2. `setWorld(world, k_unspawned_agent_id, {0,0,0}, BodilessKind::k_watching,
+    ///      k_spectator_team)`; chat, roster, stats and spawn markers set empty and the session
+    ///      set to `SessionInfo{}` with team_count 0, then every `convergentAt(p)` datagram
+    ///      through applyViewMessage stamped `now_ns`, then every
+    ///      `oneShotsBetween(p - k_one_shot_window_ns, p)` datagram stamped
+    ///      `now_ns - (p - its time)`; then `setMatch(makeMatchView(latest match state (default
+    ///      when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt
+    ///      match-event ring))`.
+    ///   3. Sounds, only when a previous position is remembered, `!jumped` and p differs from it:
+    ///      for every k_game_events datagram in `oneShotsBetween(previous position, p)`, each
+    ///      k_fire and k_explosion event is pushed at `now_ns` with `playback_rate` =
+    ///      percent / 100, origin k_local when its owner is `viewerAt(p)`, else k_remote. Loops:
+    ///      an empty set while `clock.paused()`, otherwise `collectLoops(world.agents)` each with
+    ///      `rate` = percent / 100.
+    ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
+    ///      earlier than the last one observed since the last reset; otherwise
+    ///      `observeRounds(world)`.
+    ///   5. `setReplayPlayback({true, file_name, clock.start(), clock.end(), p, percent, paused,
+    ///      viewerAt(p), live, at_live})`.
+    /// \pre `reader.hasWorld()`; the pointers are non-null.
+    void publish(replay::ReplayReader& reader, replay::PlaybackClock const& clock, bool jumped,
+                 bool live, bool at_live, std::string const& file_name, std::int64_t now_ns,
+                 SessionViewBuilder* view, SoundQueue* sound_queue, LoopQueue* loop_queue);
+    /// \brief Forgets the previously published world and position, the last observed world
+    ///   tick, the loop velocities and the decode-failure state, as if newly constructed (the
+    ///   next publish has no prev_position continuity and pushes no sounds).
+    void reset();
+
+   private:
+    std::optional<WorldState> m_previous_world;
+    std::optional<NanosecondI64> m_previous_position;
+    std::optional<TickPoint> m_last_observed_tick;
+    std::map<std::uint64_t, Vec3d> m_loop_prev_velocity;
+    bool m_decode_failing = false;
+};
+
+/// \brief A live thread's spooling state (PLAN-live-spooling "Live and spooled"): live when
+///   `clock` is empty, spooled (showing the rewind buffer at the clock's position) otherwise.
+struct SpoolState {
+    std::optional<replay::PlaybackClock> clock;
+};
+
+/// \brief One live-thread iteration of the live/spooled state machine: `state` after the head
+///   moved to `head`, `wall` of wall time passed, and `command` (nullopt = none new this
+///   iteration) arrived. Pure.
+/// \detail In order:
+///   1. `!watching`: live (any command is ignored).
+///   2. Spooled and `head` < the clock's end (the buffer was cleared and restarted): live.
+///      Otherwise, spooled: `setEnd(head)`.
+///   3. Spooled and not paused: `advance(wall)`; then a positive speed at `head` ("forward play
+///      reaches the head") is live.
+///   4. The command, from live: k_toggle_pause -> spooled at `head`, paused, 100 %;
+///      k_slower -> spooled at `head`, 95 % (one `slower` from 100), playing; k_faster and
+///      k_reset -> ignored; k_jump_by(d) -> d < 0: spooled at max(start, head + d), 100 %,
+///      playing; d >= 0 ignored; k_jump_to(t) -> t < head: spooled at max(start, t), 100 %,
+///      playing; t >= head ignored. From spooled: k_toggle_pause -> when paused with a positive
+///      speed at `head`, live; otherwise the clock's `togglePause` (so unpausing at `start` with
+///      a negative speed moves to `head` and plays backwards from there); k_slower, k_faster,
+///      k_reset -> the clock's `slower`, `faster`, `reset` (stays spooled, also at 100 %);
+///      k_jump_by(d) -> the clock's `jumpBy(d)`, then live when that lands on `head`;
+///      k_jump_to(t) -> t >= head: live; otherwise the clock's `jumpTo(t)`.
+///   A spooled clock created here spans [start, head] and counts the jump to its first position
+///   (`jumps()` >= 1); the caller treats entering the spooled state as a jump anyway. Returning
+///   to live drops the clock.
+/// \pre start <= head; wall >= 0.
+[[nodiscard]] SpoolState nextSpoolState(SpoolState state,
+                                        std::optional<PlaybackCommand> const& command,
+                                        bool watching, NanosecondI64 start, NanosecondI64 head,
+                                        NanosecondI64 wall);
 
 }  // namespace unbound

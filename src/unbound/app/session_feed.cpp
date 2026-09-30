@@ -3,10 +3,14 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <exception>
+#include <unordered_map>
 #include <utility>
 
+#include "src/unbound/net/game_events.hpp"
 #include "src/unbound/ui/attach_support.hpp"
+#include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/game_mode.hpp"
 
 namespace unbound {
@@ -22,6 +26,143 @@ Vec3d velocityMmPerS(Vec3<ExactSpeed> const& v) {
 /// \brief The mm/s-equivalent work rate that maps to full pitch lift (audio tuning; smaller is
 ///   more sensitive).
 constexpr double k_carve_work_reference_mm_s = 8'000.0;
+
+/// \brief Copies the recorded session constraint and sim rules among `convergent` onto `world`
+///   (neither rides a world record).
+void applyStreamRules(std::vector<std::vector<std::byte>> const& convergent, WorldState* world) {
+    for (std::vector<std::byte> const& datagram : convergent) {
+        try {
+            MessageType const type = messageType(datagram);
+            if (type == MessageType::k_session_info) {
+                world->constraint = decodeSessionInfo(datagram).constraint;
+            } else if (type == MessageType::k_sim_rules) {
+                SimRulesData const rules = decodeSimRules(datagram);
+                world->phase = rules.phase;
+                world->friendly_fire = rules.friendly_fire;
+            }
+        } catch (std::exception const&) {
+            continue;
+        }
+    }
+}
+
+/// \brief Sets every agent's and projectile's `prev_position` to its position in `previous`
+///   (matched by id), or to its own position when `previous` is absent or lacks it.
+void chainPrevPositions(std::optional<WorldState> const& previous, WorldState* world) {
+    std::unordered_map<std::uint64_t, Vec3Point<ExactLength>> agent_positions;
+    std::unordered_map<std::uint64_t, Vec3Point<ExactLength>> projectile_positions;
+    if (previous) {
+        for (PlayerState const& agent : previous->agents) {
+            agent_positions.emplace(agent.agent_id, agent.body.position);
+        }
+        for (ProjectileState const& projectile : previous->projectiles) {
+            projectile_positions.emplace(projectile.id, projectile.position);
+        }
+    }
+    for (PlayerState& agent : world->agents) {
+        auto const found = agent_positions.find(agent.agent_id);
+        agent.body.prev_position =
+            found == agent_positions.end() ? agent.body.position : found->second;
+    }
+    for (ProjectileState& projectile : world->projectiles) {
+        auto const found = projectile_positions.find(projectile.id);
+        projectile.prev_position =
+            found == projectile_positions.end() ? projectile.position : found->second;
+    }
+}
+
+/// \brief Pushes a sound for every k_fire and k_explosion event of the k_game_events datagrams
+///   among `messages`.
+void pushPlaybackSounds(std::vector<replay::TimedMessage> const& messages,
+                        std::optional<std::uint64_t> viewer, double rate, std::int64_t now_ns,
+                        SoundQueue* sound_queue) {
+    for (replay::TimedMessage const& message : messages) {
+        std::vector<NetGameEvent> events;
+        try {
+            if (messageType(message.datagram) != MessageType::k_game_events) continue;
+            events = decodeGameEvents(message.datagram);
+        } catch (std::exception const&) {
+            continue;
+        }
+        for (NetGameEvent const& event : events) {
+            if (event.kind != NetEventKind::k_fire && event.kind != NetEventKind::k_explosion) {
+                continue;
+            }
+            SoundKind const kind =
+                event.kind == NetEventKind::k_fire ? SoundKind::k_fire : SoundKind::k_explosion;
+            SoundOrigin const origin =
+                viewer && *viewer == event.owner ? SoundOrigin::k_local : SoundOrigin::k_remote;
+            sound_queue->push(
+                SoundEvent{kind, origin, event.weapon, toSoundVec3(event.position), now_ns, rate});
+        }
+    }
+}
+
+/// \brief A spooled clock over [start, head] at `position` (clamped), 100 %, playing.
+replay::PlaybackClock spooledAt(NanosecondI64 start, NanosecondI64 head, NanosecondI64 position) {
+    replay::PlaybackClock clock(start, head);
+    clock.jumpTo(position);
+    return clock;
+}
+
+/// \brief `command` applied to the live state (the "From live" column of nextSpoolState).
+SpoolState commandFromLive(PlaybackCommand const& command, NanosecondI64 start,
+                           NanosecondI64 head) {
+    switch (command.kind) {
+        case PlaybackCommandKind::k_toggle_pause: {
+            replay::PlaybackClock clock = spooledAt(start, head, head);
+            clock.togglePause();
+            return SpoolState{clock};
+        }
+        case PlaybackCommandKind::k_slower: {
+            replay::PlaybackClock clock = spooledAt(start, head, head);
+            clock.slower();
+            return SpoolState{clock};
+        }
+        case PlaybackCommandKind::k_faster:
+        case PlaybackCommandKind::k_reset:
+            return SpoolState{};
+        case PlaybackCommandKind::k_jump_by:
+            if (command.ns >= 0) return SpoolState{};
+            return SpoolState{spooledAt(start, head, head + command.ns * ns)};
+        case PlaybackCommandKind::k_jump_to:
+            if (command.ns * ns >= head) return SpoolState{};
+            return SpoolState{spooledAt(start, head, command.ns * ns)};
+    }
+    return SpoolState{};
+}
+
+/// \brief `command` applied to the spooled `clock` at `head` (the "From spooled" column of
+///   nextSpoolState).
+SpoolState commandFromSpooled(PlaybackCommand const& command, replay::PlaybackClock clock,
+                              NanosecondI64 head) {
+    switch (command.kind) {
+        case PlaybackCommandKind::k_toggle_pause:
+            if (clock.paused() && clock.percent() > 0 && clock.position() == head) {
+                return SpoolState{};
+            }
+            clock.togglePause();
+            break;
+        case PlaybackCommandKind::k_slower:
+            clock.slower();
+            break;
+        case PlaybackCommandKind::k_faster:
+            clock.faster();
+            break;
+        case PlaybackCommandKind::k_reset:
+            clock.reset();
+            break;
+        case PlaybackCommandKind::k_jump_by:
+            clock.jumpBy(command.ns * ns);
+            if (clock.position() == head) return SpoolState{};
+            break;
+        case PlaybackCommandKind::k_jump_to:
+            if (command.ns * ns >= head) return SpoolState{};
+            clock.jumpTo(command.ns * ns);
+            break;
+    }
+    return SpoolState{clock};
+}
 
 }  // namespace
 
@@ -178,6 +319,101 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
         }
     } catch (std::exception const&) {
     }
+}
+
+void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock const& clock,
+                             bool jumped, bool live, bool at_live, std::string const& file_name,
+                             std::int64_t now_ns, SessionViewBuilder* view, SoundQueue* sound_queue,
+                             LoopQueue* loop_queue) {
+    NanosecondI64 const position = clock.position();
+    double const rate = static_cast<double>(clock.percent()) / 100.0;
+
+    std::vector<std::vector<std::byte>> const convergent = reader.convergentAt(position);
+    WorldState world = m_previous_world.value_or(WorldState{});
+    try {
+        world = reader.worldAt(position);
+        applyStreamRules(convergent, &world);
+        chainPrevPositions(jumped ? std::nullopt : m_previous_world, &world);
+        m_decode_failing = false;
+    } catch (std::exception const& e) {
+        if (!m_decode_failing) {
+            std::printf("[replay] %s: cannot decode the world at %lld ns: %s\n", file_name.c_str(),
+                        static_cast<long long>(position.numerical_value_in(ns)), e.what());
+        }
+        m_decode_failing = true;
+    }
+
+    view->setWorld(world, k_unspawned_agent_id, Vec3i{0, 0, 0}, ui::BodilessKind::k_watching,
+                   k_spectator_team);
+    StreamViewState stream;
+    view->setChat({});
+    view->setRoster({});
+    view->setStats({});
+    view->setSpawnMarkers({});
+    view->setSession(SessionInfo{}, 0);
+    for (std::vector<std::byte> const& datagram : convergent) {
+        applyViewMessage(datagram, now_ns, &stream, view);
+    }
+    for (replay::TimedMessage const& message :
+         reader.oneShotsBetween(position - k_one_shot_window_ns * ns, position)) {
+        applyViewMessage(message.datagram,
+                         now_ns - (position - message.time).numerical_value_in(ns), &stream, view);
+    }
+    view->setMatch(makeMatchView(stream.match_state.value_or(MatchStateData{}), toNanos(world.tick),
+                                 k_unspawned_agent_id, k_spectator_team, stream.match_event_ring));
+
+    std::optional<std::uint64_t> const viewer = reader.viewerAt(position);
+    if (!jumped && m_previous_position && position != *m_previous_position) {
+        pushPlaybackSounds(reader.oneShotsBetween(*m_previous_position, position), viewer, rate,
+                           now_ns, sound_queue);
+    }
+    std::vector<LoopSource> loops;
+    if (!clock.paused()) {
+        loops = collectLoops(world.agents, &m_loop_prev_velocity);
+        for (LoopSource& loop : loops) loop.rate = rate;
+    }
+    loop_queue->publish(std::move(loops));
+
+    bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
+    if (jumped || clock.percent() < 0 || tick_went_back) {
+        view->resetRounds();
+        m_last_observed_tick.reset();
+    } else {
+        view->observeRounds(world);
+        m_last_observed_tick = world.tick;
+    }
+
+    view->setReplayPlayback(PlaybackView{
+        true, file_name, clock.start().numerical_value_in(ns), clock.end().numerical_value_in(ns),
+        position.numerical_value_in(ns), clock.percent(), clock.paused(), viewer, live, at_live});
+
+    m_previous_position = position;
+    m_previous_world = std::move(world);
+}
+
+void SpoolPublisher::reset() {
+    m_previous_world.reset();
+    m_previous_position.reset();
+    m_last_observed_tick.reset();
+    m_loop_prev_velocity.clear();
+    m_decode_failing = false;
+}
+
+SpoolState nextSpoolState(SpoolState state, std::optional<PlaybackCommand> const& command,
+                          bool watching, NanosecondI64 start, NanosecondI64 head,
+                          NanosecondI64 wall) {
+    if (!watching) return SpoolState{};
+    if (state.clock) {
+        if (head < state.clock->end()) return SpoolState{};
+        state.clock->setEnd(head);
+        if (!state.clock->paused()) {
+            state.clock->advance(wall);
+            if (state.clock->percent() > 0 && state.clock->position() == head) state.clock.reset();
+        }
+    }
+    if (!command) return state;
+    if (!state.clock) return commandFromLive(*command, start, head);
+    return commandFromSpooled(*command, *state.clock, head);
 }
 
 }  // namespace unbound
