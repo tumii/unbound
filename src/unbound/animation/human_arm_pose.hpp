@@ -83,12 +83,9 @@ namespace detail {
     return suitBody(suit)[index].a;
 }
 
-/// \brief The radius of `suit`'s hand sphere (the `suitBody` `k_hand` part, `arm_radius * 6/5`).
+/// \brief The radius of `suit`'s fist, `arm_radius * 6/5` of its proportions (integer mm).
 [[nodiscard]] inline Length handRadius(suit::SuitType suit) {
-    std::size_t const index = k_body_center_part_count +
-                              static_cast<std::size_t>(BodyPartKind::k_hand) -
-                              static_cast<std::size_t>(BodyPartKind::k_shoulder_joint);
-    return MilliMeterF64{suitBody(suit)[index].radius};
+    return MilliMeterF64{suitGeometry(suit).body_proportions.arm_radius * 6 / 5};
 }
 
 /// \brief `box` moved along its own `-up` by `drop`, every other field unchanged.
@@ -98,7 +95,7 @@ namespace detail {
 }
 
 /// \brief The ready pose of the arm on `side` of `state` at `heading`: the `suitBody`
-///   `k_shoulder_joint`, `k_elbow_joint` and `k_hand` centres placed by `bodyPoint`, hold
+///   `k_shoulder_joint`, `k_elbow_joint` and `k_wrist_joint` centres placed by `bodyPoint`, hold
 ///   `k_ready`.
 [[nodiscard]] inline HumanArmPose readyArmPose(PlayerState const& state,
                                                HeadingBasis const& heading, BodySide side) {
@@ -107,8 +104,8 @@ namespace detail {
                               sideBodyPoint(state.suit_type, side, BodyPartKind::k_shoulder_joint)),
         .elbow = bodyPoint(state, heading,
                            sideBodyPoint(state.suit_type, side, BodyPartKind::k_elbow_joint)),
-        .wrist =
-            bodyPoint(state, heading, sideBodyPoint(state.suit_type, side, BodyPartKind::k_hand)),
+        .wrist = bodyPoint(state, heading,
+                           sideBodyPoint(state.suit_type, side, BodyPartKind::k_wrist_joint)),
         .hold = HandHold::k_ready};
 }
 
@@ -372,7 +369,7 @@ namespace detail {
 ///   state.loadout.weapons[current]`, `B = firingWeaponPose(state, aim, current)` with its
 ///   `half_extents` replaced by `weaponFrameVec(weaponGripHalfExtents(weapon))` (same centre and
 ///   axes: the impaler's spine, every other weapon's own envelope), `h` the radius of the suit's
-///   hand sphere (the `suitBody` `k_hand` part) and `B_h` = `B` with `center - B.up * h` (the box
+///   fist radius (`detail::handRadius`) and `B_h` = `B` with `center - B.up * h` (the box
 ///   lowered by one hand radius, so a hand sphere centred on its bottom face touches `B`'s bottom
 ///   face from below and never shows through `B`): `k_side_arm` -> right `k_grip` at
 ///   `fistGripPoint(B, weapon, h)` (under the trigger box, the fist's top on `B`'s bottom face),
@@ -452,9 +449,10 @@ namespace detail {
 ///   takes the left hand (`k_melee`) and overrides a left-hand hold of the outgoing gun or a
 ///   reload. A reload, a melee swing and a left hand holding the outgoing gun each take the left
 ///   hand from the laser (`k_laser`) while they run, exactly as from any other left hold.
-///   A `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the `k_elbow_joint`/`k_hand`
-///   centres of `bodyPartPoses(state, aim.frame)`. Every other arm is `solveTwoBone(shoulder,
-///   target, upper_arm_length, forearm_length, hint)` with hint `heading.right - up` (right arm) or
+///   A `k_ready` arm is exactly the ready pose: `elbow`/`wrist` equal the
+///   `k_elbow_joint`/`k_wrist_joint` centres of `bodyPartPoses(state, aim.frame)`. Every other arm
+///   is `solveTwoBone(shoulder, target, upper_arm_length, forearm_length, hint)` with hint
+///   `heading.right - up` (right arm) or
 ///   `-heading.right - up` (left arm), `heading = detail::headingBasis(aim.frame)`. Hence
 ///   `|elbow - shoulder| == upper_arm_length` and `|wrist - elbow| == forearm_length` for every
 ///   non-ready arm (except the reload blend windows above), and the wrist is on its target

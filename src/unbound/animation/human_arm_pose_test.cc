@@ -119,26 +119,20 @@ BodyPartPose const& partOf(BodyPartPoses const& poses, BodyPartKind kind, BodySi
     return poses.parts[0];
 }
 
-// The hand sphere's radius as the body table (`suitBody`, the left `k_hand`) has it.
+// The fist radius humanArmPoses' \detail reads: `arm_radius * 6/5` of the suit's proportions.
 Length handRadius(suit::SuitType suit) {
-    for (BodyPart const& part : suitBody(suit)) {
-        if (part.kind == BodyPartKind::k_hand && part.side == BodySide::k_left) {
-            return MilliMeterF64{part.radius};
-        }
-    }
-    ADD_FAILURE() << "no left hand in " << suit::name(suit);
-    return 0.0 * mm;
+    return MilliMeterF64{suitGeometry(suit).body_proportions.arm_radius * 6 / 5};
 }
 
 bool isArmKind(BodyPartKind kind) {
     return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
-           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_wrist_joint;
 }
 
 void expectReadyArm(HumanArmPose const& arm, BodyPartPoses const& body, BodySide side) {
     EXPECT_EQ(arm.hold, HandHold::k_ready);
     expectVecNear(partOf(body, BodyPartKind::k_elbow_joint, side).a, arm.elbow, k_tol);
-    expectVecNear(partOf(body, BodyPartKind::k_hand, side).a, arm.wrist, k_tol);
+    expectVecNear(partOf(body, BodyPartKind::k_wrist_joint, side).a, arm.wrist, k_tol);
 }
 
 void expectSegmentLengths(suit::SuitType suit, HumanArmPose const& arm) {
@@ -321,9 +315,7 @@ std::vector<HoldCase> holdCases() {
 // humanArmPoses' \detail takes the steady point from (`B_h`).
 WeaponBoxPose handHeldBox(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
     WeaponBoxPose box = firingWeaponPose(state, aim, slot);
-    Length const hand_radius =
-        partOf(bodyPartPoses(state, aim.frame), BodyPartKind::k_hand, BodySide::k_right).radius;
-    box.center = box.center - box.up * hand_radius;
+    box.center = box.center - box.up * handRadius(state.suit_type);
     return box;
 }
 
@@ -514,7 +506,7 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 continue;
             }
             // The settled target: the settled wrist when that one sits on its target.
-            Vec3<Length> const ready_wrist = partOf(body, BodyPartKind::k_hand, side).a;
+            Vec3<Length> const ready_wrist = partOf(body, BodyPartKind::k_wrist_joint, side).a;
             Vec3<Length> full_target{};
             if (done.hold == HandHold::k_grip) {
                 full_target = fistGripPoint(firingWeaponPose(state, aim, hc.slot),
@@ -576,8 +568,9 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtAndPassedPerTheCatchSchedule) {
             HumanArmPoses const settled = humanArmPoses(state, aim, k_now + duration * ns);
             BodyPartPoses const body = bodyPartPoses(state, aim.frame);
             Vec3<Length> const ready_right =
-                partOf(body, BodyPartKind::k_hand, BodySide::k_right).a;
-            Vec3<Length> const ready_left = partOf(body, BodyPartKind::k_hand, BodySide::k_left).a;
+                partOf(body, BodyPartKind::k_wrist_joint, BodySide::k_right).a;
+            Vec3<Length> const ready_left =
+                partOf(body, BodyPartKind::k_wrist_joint, BodySide::k_left).a;
             Length const hand_radius = handRadius(hc.suit);
             WeaponBoxPose const h = swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over);
             Vec3<Length> const caught = fistGripPoint(h, w, hand_radius);
@@ -677,7 +670,7 @@ TEST(HumanArmPosesTest, ASteadyingHandOnItsTargetStaysOutsideTheHeldBox) {
                     }
                     if (!reachable(hc.suit, arm.shoulder, target)) continue;
                     ++checked;
-                    Length const radius = partOf(body, BodyPartKind::k_hand, side).radius;
+                    Length const radius = handRadius(hc.suit);
                     EXPECT_GE(distanceToBox(held, arm.wrist), radius - 1e-3 * mm)
                         << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot) << " yaw "
                         << yaw_deg << " pitch " << pitch_deg << " hold "
@@ -1281,7 +1274,8 @@ TEST(HumanArmPosesTest, TheLaserArmBlendsFromTheReadyWristThroughASwitch) {
             ++medium;
             continue;
         }
-        Vec3<Length> const ready_wrist = partOf(body, BodyPartKind::k_hand, BodySide::k_left).a;
+        Vec3<Length> const ready_wrist =
+            partOf(body, BodyPartKind::k_wrist_joint, BodySide::k_left).a;
         if (c == Category::k_small) {
             state.slots.switched_at = k_now - (duration / 4);
             ASSERT_LT(slotSwitchProgress(state, k_now), 0.5);

@@ -272,7 +272,8 @@ TEST(BodyPartBonesTest, AJointSphereOrHandSitsOnItsBonesJoint) {
         Skeleton const& skeleton = suitSkeleton(t);
         for (BodyPart const& part : suitBody(t)) {
             if (part.kind != BodyPartKind::k_shoulder_joint &&
-                part.kind != BodyPartKind::k_elbow_joint && part.kind != BodyPartKind::k_hand &&
+                part.kind != BodyPartKind::k_elbow_joint &&
+                part.kind != BodyPartKind::k_wrist_joint &&
                 part.kind != BodyPartKind::k_hip_joint && part.kind != BodyPartKind::k_knee_joint) {
                 continue;
             }
@@ -320,7 +321,7 @@ TEST(BodyPartBonesTest, SidePartsHangOnTheirDocumentedBonesOfThatSide) {
         EXPECT_EQ(bodyPartBones(K::k_upper_arm, side), (BodyPartBones{s.upper_arm, s.forearm}));
         EXPECT_EQ(bodyPartBones(K::k_elbow_joint, side), (BodyPartBones{s.forearm, s.forearm}));
         EXPECT_EQ(bodyPartBones(K::k_forearm, side), (BodyPartBones{s.forearm, s.hand}));
-        EXPECT_EQ(bodyPartBones(K::k_hand, side), (BodyPartBones{s.hand, s.hand}));
+        EXPECT_EQ(bodyPartBones(K::k_wrist_joint, side), (BodyPartBones{s.hand, s.hand}));
         EXPECT_EQ(bodyPartBones(K::k_hip_joint, side), (BodyPartBones{s.thigh, s.thigh}));
         EXPECT_EQ(bodyPartBones(K::k_thigh, side), (BodyPartBones{s.thigh, s.shin}));
         EXPECT_EQ(bodyPartBones(K::k_knee_joint, side), (BodyPartBones{s.shin, s.shin}));

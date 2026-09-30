@@ -375,7 +375,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::TickPoint now, SuitModel model, SDL_FColor body_color,
                  SDL_FColor effect_color);
 
-/// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts
+/// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_wrist_joint`
+/// parts
 ///   of `posedBodyPartPoses(state, aim, now)`, both sides, drawn as `addSuitBody` draws them
 ///   (shape and `bodyPartTone`), plus the wrist laser box on the left wrist (`wristLaserBox`,
 ///   one `addOrientedBox` in `effect_color`).

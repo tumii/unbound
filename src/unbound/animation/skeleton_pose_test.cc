@@ -836,7 +836,7 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
                         expectVecEq(arm.elbow, p.a);
                         expectVecEq(arm.wrist, p.b);
                         break;
-                    case BodyPartKind::k_hand:
+                    case BodyPartKind::k_wrist_joint:
                         expectVecEq(arm.wrist, p.a);
                         break;
                     default:
