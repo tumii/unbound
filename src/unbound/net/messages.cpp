@@ -95,6 +95,7 @@ std::vector<std::byte> encodeSpawnRequest(SpawnRequestData const& request) {
     put_i32(request.dir_x_milli);
     put_i32(request.dir_y_milli);
     payload.push_back(static_cast<std::byte>(request.reserve_only ? 1U : 0U));
+    payload.push_back(static_cast<std::byte>(request.hold_until_release ? 1U : 0U));
     return withType(MessageType::k_spawn_request, std::move(payload));
 }
 
@@ -532,6 +533,10 @@ std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram) {
 
 std::vector<std::byte> encodeSuicideRequest() {
     return {static_cast<std::byte>(MessageType::k_suicide_request)};
+}
+
+std::vector<std::byte> encodeSpawnRelease() {
+    return {static_cast<std::byte>(MessageType::k_spawn_release)};
 }
 
 std::vector<std::byte> encodeJoinRefused(JoinRefusalReason reason) {
@@ -1034,8 +1039,8 @@ std::vector<ActionVerdict> decodeActionVerdicts(std::vector<std::byte> const& da
 SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     requireType(datagram, MessageType::k_spawn_request);
     // type(1) + suit(1) + weapons(k_inventory_slot_count, the arm slot included) + x_mm(8) +
-    // y_mm(8) + dir_x_milli(4) + dir_y_milli(4) + reserve_only(1).
-    std::size_t const header_bytes = 1 + 1 + k_inventory_slot_count + 8 + 8 + 4 + 4 + 1;
+    // y_mm(8) + dir_x_milli(4) + dir_y_milli(4) + reserve_only(1) + hold_until_release(1).
+    std::size_t const header_bytes = 1 + 1 + k_inventory_slot_count + 8 + 8 + 4 + 4 + 1 + 1;
     if (datagram.size() < header_bytes) throw std::runtime_error("net message: truncated spawn");
     SpawnRequestData request;
     std::uint8_t const suit_byte = static_cast<std::uint8_t>(datagram[1]);
@@ -1071,6 +1076,9 @@ SpawnRequestData decodeSpawnRequest(std::vector<std::byte> const& datagram) {
     request.dir_x_milli = get_i32(dir_offset);
     request.dir_y_milli = get_i32(dir_offset + 4);
     request.reserve_only = static_cast<std::uint8_t>(datagram[dir_offset + 8]) != 0;
+    std::uint8_t const hold_byte = static_cast<std::uint8_t>(datagram[dir_offset + 9]);
+    if (hold_byte > 1) throw std::runtime_error("net message: bad hold_until_release");
+    request.hold_until_release = hold_byte != 0;
     return request;
 }
 

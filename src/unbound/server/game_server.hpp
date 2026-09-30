@@ -229,6 +229,15 @@ class GameServer {
     /// \pre Call between ticks, same discipline as setConstraint.
     [[nodiscard]] bool killAgent(std::uint64_t agent_id);
 
+    /// \brief Clears `agent_id`'s `vitals.hold_until_release` (PLAN-kill-cam's SPAWN NOW), so its
+    ///   spawn hold runs out on the following ticks: a body held at one tick becomes live on the
+    ///   second following step (physics_world.hpp step's held-body rule).
+    /// \detail Returns true when a flag was cleared; false (and nothing changes) for an unknown
+    ///   agent or one without a body, and for a body whose flag is not set. A body whose hold has
+    ///   not yet counted down keeps counting down normally once cleared.
+    /// \pre Call between ticks, same discipline as killAgent.
+    [[nodiscard]] bool releaseSpawnHold(std::uint64_t agent_id);
+
     /// \brief Buffers a non-authored agent's latest input, consumed on the next tick().
     /// \detail Latest-wins (like the render-side SnapshotBuffer); the agent DECIDES its actions
     ///   from the input's intents (`AgentInput{input.controls, input.intents}`) and coasts on it

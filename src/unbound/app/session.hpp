@@ -61,7 +61,10 @@ struct SessionView;
 ///   (PlayerState::vitals.spawn_hold_remaining_ns, stamped by makeSpawnState) -- confirming a pick
 ///   publishes this immediately, with no separate timer. `direction` is the confirmed facing;
 ///   `reserve_only` is the M-while-alive re-pick (map_edit_mode in main.cpp): the
-///   reservation/marker updates, the body is left exactly as it is.
+///   reservation/marker updates, the body is left exactly as it is. `hold_until_release`
+///   (PLAN-kill-cam) asks for a body whose spawn hold waits for SPAWN NOW
+///   (`PlayerState::vitals.hold_until_release`); every session thread stamps it on the spawned
+///   body only (never on `initial_state` as remembered for a promotion replay).
 /// \pre `direction` is a horizontal unit vector (z == 0, x/y normalized) -- ui/spawn_marker.hpp's
 ///   `directionTowardMapCentre`/`spawnDirectionFromDrag` already produce one.
 struct RespawnRequest {
@@ -74,12 +77,13 @@ struct RespawnRequest {
     Slice slice;
     Vec3d direction{1.0, 0.0, 0.0};
     bool reserve_only = false;
+    bool hold_until_release = false;
 };
 
 /// \brief The k_spawn_request a joining client sends for `respawn`: `loadout = respawn.loadout`,
 ///   `x_mm` = the initial state's body x (rounded to mm, as toMillimeters), `y_mm` = 0 when
 ///   `clamped` else the initial state's body y (likewise), `dir_x_milli`/`dir_y_milli` =
-///   `lround(direction * 1000)`, `reserve_only` copied.
+///   `lround(direction * 1000)`, `reserve_only` and `hold_until_release` copied.
 /// \detail The arm slot of the result is the picked arm weapon for every arm item (grenade,
 ///   grapple, protector, weapon), so the server's `armWeapon(loadout)` is the player's choice;
 ///   `initial_state`'s own (possibly cleared) arm slot is never read. Pure.
@@ -450,7 +454,9 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   A respawn rebuilds the world and the GameServer; the ego's arm pouch is carried across it:
 ///   the rebuilt ego's `arm.items_ready`/`arm.refill_remaining_ns` are the old server's
 ///   `carriedPouchFor(k_ego_agent_id, initial_state.suit_type, initial_state.arm.item)` when that
-///   is engaged (full otherwise), so dying does not refill the pouch.
+///   is engaged (full otherwise), so dying does not refill the pouch. The rebuilt ego carries
+///   `RespawnRequest::hold_until_release` as its `vitals.hold_until_release` (PLAN-kill-cam); the
+///   state a duel promotion replays does not.
 ///   `tutorial` (default `{}`, i.e. no tutorial): when `tutorial.director` is non-null, every
 ///   loop iteration calls its `beforeTick` (after the constraint/team/suicide requests, before
 ///   the ego input is applied) and, once `server.tick()` has run, its `afterTick` followed by
@@ -514,7 +520,9 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   `GameHost::respawnLocal`'s own `m_local_last_spawn_request` (also unconditional) and a
 ///   joiner's `Joiner::last_spawn_request` (`game_host.cpp`'s `k_spawn_request` handler,
 ///   likewise unconditional), so a promotion landing right after an M-while-alive re-pick
-///   spawns the ego at the LATEST pick, never a stale pre-re-pick one. The session info
+///   spawns the ego at the LATEST pick, never a stale pre-re-pick one. The body handed to
+///   `GameHost::respawnLocal` carries `RespawnRequest::hold_until_release` (PLAN-kill-cam); the
+///   remembered promotion state does not. The session info
 ///   (`serve_settings.map_name`) is published via `SessionViewBuilder::setSession` at start and
 ///   again on every `/map` command this session's chat accepts (PLAN-chat-commands), alongside
 ///   `GameHost::changeMap` -- the same view a joining client learns the served map from.
