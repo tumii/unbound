@@ -1,6 +1,9 @@
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 
 #include <gtest/gtest.h>
+#include <imgui.h>
+
+#include "unbound/common/color.hpp"
 
 namespace unbound::render {
 namespace {

@@ -380,6 +380,8 @@ cc_test(
     name = "visuals_test",
     srcs = ["visuals_test.cc"],
     deps = [
+        "//unbound/common:color",
+        "//unbound/common:projectile_palette",
         "//unbound/game:loadout",
         ":visuals",
         "//src/unbound/physics:types",
@@ -439,6 +441,8 @@ cc_test(
     name = "hud_overlay_tuning_test",
     srcs = ["hud_overlay_tuning_test.cc"],
     deps = [
+        "//unbound/common:color",
+        "@imgui",
         ":hud_overlay_tuning",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
@@ -463,6 +467,8 @@ cc_test(
     name = "entity_visual_tuning_test",
     srcs = ["entity_visual_tuning_test.cc"],
     deps = [
+        ":overcharge_visual",
+        "//unbound/common:color",
         "//unbound/common:weapon",
         ":entity_visual_tuning",
         "//unbound/modelling:suit",
@@ -648,8 +654,9 @@ cc_test(
     ],
 )
 
-# The hurt ring's pure geometry/timing/colour-choice leaf (PLAN-hurt-ring): core only, no ImGui, so the numbers behind the peripheral damage-direction cue are unit-testable
-# without a GPU. render/hud.cpp draws on top of these.
+# The hurt ring's pure geometry/timing/colour-choice leaf (PLAN-hurt-ring): core only, no ImGui,
+# so the numbers behind the peripheral damage-direction cue are unit-testable without a GPU.
+# render/hud.cpp draws on top of these.
 cc_library(
     name = "hurt_ring",
     visibility = ["//visibility:public"],
@@ -728,10 +735,11 @@ cc_test(
 
 # Pure overcharge-blink gate (PLAN-overcharge-visuals): the caller's isOvercharged(state) plus the
 # shield-regen blink's OPPOSITE half-period, so a suit that is both regenerating shield and
-# overcharged alternates blue/cyan instead of the two colours ever lighting the same frame. :visuals
-# (the shared blink-period constant) plus core and //unbound/common only, so both renderer backends and the HUD can
-# depend on it without pulling in the 3D mesh/GPU leaves suit_render carries. //unbound/common:projectile_palette
-# is the k_shock_hue source k_overcharge_color derives from (PLAN-night2-color-redesign).
+# overcharged alternates blue/cyan instead of the two colours ever lighting the same frame.
+# :visuals (the shared blink-period constant) plus core and //unbound/common only, so both renderer
+# backends and the HUD can depend on it without pulling in the 3D mesh/GPU leaves suit_render
+# carries. //unbound/common:projectile_palette is the k_shock_hue source k_overcharge_color
+# derives from (PLAN-night2-color-redesign).
 cc_library(
     name = "overcharge_visual",
     visibility = ["//visibility:public"],
@@ -749,6 +757,8 @@ cc_test(
     name = "overcharge_visual_test",
     srcs = ["overcharge_visual_test.cc"],
     deps = [
+        "//unbound/common:color",
+        "//unbound/common:projectile_palette",
         ":overcharge_visual",
         ":visuals",
         "//src/unbound/core",
@@ -1021,6 +1031,8 @@ cc_library(
     hdrs = ["hud.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//unbound/common:color",
+        "//unbound/common:projectile_palette",
         ":spectator_hud_geometry",
         "//unbound/game:arm",
         "//unbound/common:suit",

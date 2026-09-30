@@ -98,7 +98,8 @@ struct ChatOverlayLine {
 ///   it has no roster entry, else white) -- wins over any tint; otherwise resolved from
 ///   `ui::TextSegment::tint`: for `k_weapon`, `weaponHue(tint_value)`'s r, g, b bytes exactly
 ///   (`unbound/common/weapon/projectile_palette.hpp`; `tint_value` is the raw `weapon::WeaponType`
-///   byte, white `{255, 255, 255}` for a byte `>= weapon::WeaponType::k_count`); for `k_team`,
+///   byte; `ui::eventLogLineFor` never emits a `k_weapon` tint for a byte
+///   `>= weapon::WeaponType::k_count`, so no input reaches that case); for `k_team`,
 ///   `teamHue(tint_value)` (white for a `tint_value` `teamHue` does not know); for `k_none`,
 ///   `nullopt`, the line's own tone colour.
 [[nodiscard]] std::vector<HudAnnouncement> eventLogFrom(

@@ -11,8 +11,8 @@
 #include "unbound/common/weapon/weapons.hpp"
 
 // PLAN-night2-color-redesign's own Test contract:
-//   - payloadHue: the three grenade payloads distinct from each other; no color reads white;
-//     payloadHue(k_shock) == k_shock_hue.
+//   - payloadHue: every payload is its row's colour or opaque white; the three arm-throw payloads
+//     are distinct from each other; payloadHue(k_shock) == k_shock_hue.
 //   - projectileDisplayHue: grenade kind x each payload -> payloadHue; every other kind x any
 //     payload -> projectileHue(kind).
 //   - Rail vs mortar: rail's relative luminance exceeds mortar's by at least 0.1, and
@@ -21,28 +21,24 @@
 namespace unbound {
 namespace {
 
-bool sameHue(Color const& a, Color const& b) { return a == b; }
-
 // --- payloadHue -------------------------------------------------------------
 
 TEST(PayloadHueTest, GrenadePayloadsAreDistinctFromEachOther) {
     Color const explosive = payloadHue(weapon::PayloadType::k_explosive);
     Color const impulse = payloadHue(weapon::PayloadType::k_impulse);
     Color const shock = payloadHue(weapon::PayloadType::k_shock);
-    EXPECT_FALSE(sameHue(explosive, impulse));
-    EXPECT_FALSE(sameHue(explosive, shock));
-    EXPECT_FALSE(sameHue(impulse, shock));
+    EXPECT_NE(explosive, impulse);
+    EXPECT_NE(explosive, shock);
+    EXPECT_NE(impulse, shock);
 }
 
 TEST(PayloadHueTest, PayloadWithoutColorIsWhite) {
-    EXPECT_TRUE(sameHue(payloadHue(weapon::PayloadType::k_none), Color{255, 255, 255, 255}));
+    EXPECT_EQ(payloadHue(weapon::PayloadType::k_none), (Color{255, 255, 255, 255}));
 }
 
 TEST(PayloadHueTest, ShockPayloadEqualsTheSharedShockHue) {
-    EXPECT_TRUE(sameHue(payloadHue(weapon::PayloadType::k_shock), k_shock_hue));
+    EXPECT_EQ(payloadHue(weapon::PayloadType::k_shock), k_shock_hue);
 }
-
-// --- projectileDisplayHue ----------------------------------------------------
 
 TEST(PayloadHueTest, EveryPayloadIsItsRowsColourOrWhite) {
     for (std::uint8_t byte = 0; byte < toUnderlying(weapon::PayloadType::k_count); ++byte) {
@@ -55,7 +51,7 @@ TEST(PayloadHueTest, EveryPayloadIsItsRowsColourOrWhite) {
 
 // --- projectileHue / weaponHue ------------------------------------------------
 
-TEST(ProjectileHueTest, EveryKindIsItsRowsColourOrWhite) {
+TEST(ProjectileKindHueTest, EveryKindIsItsRowsColourOrWhite) {
     for (std::uint8_t byte = 0; byte < toUnderlying(weapon::ProjectileType::k_count); ++byte) {
         auto const kind = static_cast<weapon::ProjectileType>(byte);
         std::optional<Color> const row = weapon::describe(kind).color;
@@ -64,7 +60,7 @@ TEST(ProjectileHueTest, EveryKindIsItsRowsColourOrWhite) {
     }
 }
 
-TEST(ProjectileHueTest, KindsWithoutAColourOfTheirOwnAreWhite) {
+TEST(ProjectileKindHueTest, KindsWithoutAColourOfTheirOwnAreWhite) {
     for (weapon::ProjectileType const kind :
          {weapon::ProjectileType::k_grenade, weapon::ProjectileType::k_mine,
           weapon::ProjectileType::k_flag}) {
@@ -114,7 +110,7 @@ TEST(RailVsMortarTest, RailsRelativeLuminanceExceedsMortarsByAtLeastZeroPointOne
 }
 
 TEST(RailVsMortarTest, RailIsNotTheSharedShockHue) {
-    EXPECT_FALSE(sameHue(projectileHue(weapon::ProjectileType::k_rail_slug), k_shock_hue));
+    EXPECT_NE(projectileHue(weapon::ProjectileType::k_rail_slug), k_shock_hue);
 }
 
 }  // namespace
