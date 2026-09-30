@@ -11,6 +11,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -507,6 +508,66 @@ void saveLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
 }
 
 }  // namespace
+
+std::string_view armCategoryLabel(ArmCategory category) {
+    switch (category) {
+        case ArmCategory::k_utility:
+            return "Utility";
+        case ArmCategory::k_weapon:
+            return "Weapon";
+        case ArmCategory::k_grapple:
+            return "Grapple";
+    }
+    return "Utility";
+}
+
+std::span<ArmItem const> deployableArmItems() {
+    static constexpr std::array<ArmItem, 2> k_deployables = {ArmItem::k_protector_turret,
+                                                             ArmItem::k_marker_turret};
+    return k_deployables;
+}
+
+std::vector<UtilityChassisOption> utilityChassisOptions() {
+    std::vector<UtilityChassisOption> options;
+    for (weapon::ImpactBehavior const behavior : armThrowBehaviors()) {
+        options.push_back(UtilityChassisOption{behavior});
+    }
+    options.push_back(UtilityChassisOption{std::nullopt});
+    return options;
+}
+
+std::string utilityChassisLabel(UtilityChassisOption option) {
+    if (!option.behavior) return "Deployable";
+    return capitalizedToken(weapon::name(*option.behavior));
+}
+
+UtilityChassisOption utilityChassisOf(Loadout const& loadout) {
+    if (isDeployableArmItem(armItem(loadout))) return UtilityChassisOption{std::nullopt};
+    weapon::WeaponType const arm = armWeapon(loadout);
+    weapon::WeaponType const throwable =
+        weapon::isArmThrowable(arm) ? arm : weapon::k_default_arm_throw;
+    return UtilityChassisOption{weapon::behavior(throwable)};
+}
+
+std::string deployableLabel(suit::SuitType suit, ArmItem item) {
+    if (item == ArmItem::k_protector_turret) {
+        return deployableSelectable(suit, item) ? "Protector" : "Protector (heavy)";
+    }
+    return "Marker";
+}
+
+void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
+                         weapon::PayloadType payload) {
+    if (!option.behavior) {
+        if (isDeployableArmItem(armItem(loadout))) return;
+        setArmChoices(loadout, defaultDeployable(), weapon::ImpactBehavior::k_bouncy,
+                      weapon::PayloadType::k_explosive, weapon::WeaponType::k_none);
+    } else {
+        setArmChoices(loadout, ArmItem::k_grenade, *option.behavior, payload,
+                      weapon::WeaponType::k_none);
+    }
+    loadout = sanitizeLoadout(loadout);
+}
 
 void openLoadoutScreen(LoadoutScreen* screen, GameConfig const& config) {
     screen->open = true;
