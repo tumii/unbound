@@ -386,3 +386,18 @@ cc_library(
         "//unbound/common:suit",
     ],
 )
+
+cc_test(
+    name = "spectator_camera_test",
+    srcs = ["spectator_camera_test.cc"],
+    deps = [
+        ":spectator_camera",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:camera3d",
+        "//src/unbound/world:game_mode",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
