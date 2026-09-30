@@ -80,7 +80,7 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
                 unbound::TickPoint now, SDL_FColor effect_color);
 
 /// \brief Modelled thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFires`,
-/// pose/thruster_firing.hpp): bodies and glowing outlets (always,
+/// animation/thruster_firing.hpp): bodies and glowing outlets (always,
 ///   `body_color` darkened / `effect_color` respectively), cone flames while `state.body.jetting`
 ///   for every thruster `thrusterFires` allows (brighter and fatter while `dashFlashActive(state,
 ///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the
@@ -109,7 +109,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::PlayerState const& state, SDL_FColor effect_color);
 
-/// \brief Every part of every entry of `pose/weapon_motion.hpp`'s `weaponBoxPoses(state,
+/// \brief Every part of every entry of `animation/weapon_motion.hpp`'s `weaponBoxPoses(state,
 ///   aim, now)` (PLAN-weapon-models-2, parts per PLAN-visual-fidelity-weapons-arm): mount, swap
 ///   blend and melee sweep are all `weaponBoxPoses`' own decision -- this expands each returned
 ///   pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) +
@@ -139,7 +139,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
 /// \brief The arm-held item's own box (PLAN-weapon-presentation). `ArmItem::k_weapon`:
-///   `pose/arm_pose.hpp`'s `armWeaponBoxPose(state, aim, now)` expanded through
+///   `animation/arm_pose.hpp`'s `armWeaponBoxPose(state, aim, now)` expanded through
 ///   `weaponPartPoses` exactly like `addWeaponBoxes` expands each of its own entries
 ///   (`weaponBoxPoses` itself skips `InventorySlot::k_arm`, so this is the arm-slot weapon's only
 ///   draw call); draws nothing while the arm slot is empty. `ArmItem::k_grapple` (fix round 2, "a
@@ -154,13 +154,14 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::TickPoint now,
                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
-/// \brief The utility arm (`pose/arm_pose.hpp`'s `armPose(state, aim, now, flags)`): per segment
+/// \brief The utility arm (`animation/arm_pose.hpp`'s `armPose(state, aim, now, flags)`): per
+/// segment
 ///   `i < segment_count` a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]` (joint
 ///   centre to joint centre); joint spheres of `segment_radius * k_arm_root_joint_radius_scale` at
 ///   `joint[0]` and `segment_radius * k_arm_elbow_joint_radius_scale` at `joint[1] ..
 ///   joint[segment_count - 1]`, the joints and every segment in `body_color` scaled by
 ///   `render/entity_visual_tuning.hpp`'s `k_arm_darken_scale` (both scales from
-///   pose/weapon_parts.hpp). The hand sphere (`segment_radius * k_arm_hand_radius_scale`) at
+///   animation/weapon_parts.hpp). The hand sphere (`segment_radius * k_arm_hand_radius_scale`) at
 ///   `joint[segment_count]` reads in the plain `body_color` (undarkened) whenever something hangs
 ///   off it -- `state.arm.item` is `k_weapon`, `k_grapple` or `k_flag`, or the arm places
 ///   (`armPlaces(item, state.arm.weapon)`: protector, marker, ground
@@ -226,7 +227,7 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::WeaponBoxPose const& frame, std::int64_t now_ns);
 
 /// \brief The deployable held into view while it is charged for placing: `addDeployableModel` of
-///   `pose/arm_pose.hpp`'s `heldDeployableState(state, aim, now)` in `heldPlaceablePose(state,
+///   `animation/arm_pose.hpp`'s `heldDeployableState(state, aim, now)` in `heldPlaceablePose(state,
 ///   aim, now)` at `toNanos(now)` (the protector, marker or ground mine as it will stand, hung from
 ///   the hand by its top-rear edge); draws nothing when either is `nullopt`.
 /// \pre `aim.frame` is a unit vector.
@@ -234,7 +235,7 @@ void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                       unbound::TickPoint now);
 
-/// \brief The round in the throwing hand: at `pose/arm_pose.hpp`'s `heldThrowableCenter(state,
+/// \brief The round in the throwing hand: at `animation/arm_pose.hpp`'s `heldThrowableCenter(state,
 ///   aim, now)`, the figure the 3D projectile pass draws for a live round of `state.arm.weapon`: a
 ///   hover-mine chassis (`weapon::behavior(state.arm.weapon) == k_hover`) as the two hover-mine
 ///   discs of `hoverMineDiscAxes(hoverMinePose(toNanos(now), 0))` (radius `k_mine_radius_mm`, half
@@ -249,7 +250,7 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::TickPoint now,
                       SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
 
-/// \brief Every arm of `pose/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`
+/// \brief Every arm of `animation/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`
 ///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at
 ///   every joint but the effector (`joint[0] .. joint[segment_count - 1]`) and a cylinder of
 ///   `segment_radius` from `joint[i]` to `joint[i+1]` per segment (joint centre to joint centre),
@@ -355,10 +356,10 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                                                     unbound::WeaponAim const& ego_aim);
 
 /// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now)`
-///   (pose/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms holding
-///   what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color` (exactly
-///   the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_body`: every
-///   `posedBodyPartPoses` part: a sphere as `addSphere(a, radius)`; a capsule as
+///   (animation/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms
+///   holding what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color`
+///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_body`:
+///   every `posedBodyPartPoses` part: a sphere as `addSphere(a, radius)`; a capsule as
 ///   `addOrientedCylinder` from `a` to `b` plus an `addSphere` at each end; a cylinder as
 ///   `addOrientedCylinder` only; a box as `addOrientedBox` on its `box` pose, except a box with
 ///   `taper_bottom_half_right > 0`, drawn as a central box of that half width plus a wedge
@@ -366,8 +367,8 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow, hip and knee joints, the
 ///   hands and the backpack; `body_color` otherwise. A capsule or cylinder part of zero length
 ///   draws only its end spheres (capsule) or nothing (cylinder). `k_body` also draws the wrist
-///   laser box `wristLaserBox(state, aim, now)` (pose/human_arm_pose.hpp) as one `addOrientedBox`
-///   in `effect_color`; `k_capsule` has no posed forearm and draws no box.
+///   laser box `wristLaserBox(state, aim, now)` (animation/human_arm_pose.hpp) as one
+///   `addOrientedBox` in `effect_color`; `k_capsule` has no posed forearm and draws no box.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,

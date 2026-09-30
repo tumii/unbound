@@ -48,19 +48,19 @@ enum class FiringMount : U8 {
 ///   the two short ones, is a hinge) drawn with `segment_radius`; `idle_tilt_back` how far segment
 ///   1 of the idle utility arm (and of the heavy's large arm's `k_weapon_idle` keyframe) leans back
 ///   from vertical; segment 2 then points straight back and segment 3 (or the hanging weapon)
-///   straight down (the `k_idle` and `k_weapon_idle` keyframes of pose/arm_rig.hpp). The keyframe
-///   places the large weapon hanging at rest (`hangingWeaponPose`); the resting large arm itself
-///   is solved onto that weapon's rail front with the `k_weapon_fire` elbow hint (pose's
+///   straight down (the `k_idle` and `k_weapon_idle` keyframes of animation/arm_rig.hpp). The
+///   keyframe places the large weapon hanging at rest (`hangingWeaponPose`); the resting large arm
+///   itself is solved onto that weapon's rail front with the `k_weapon_fire` elbow hint (pose's
 ///   `carrierArmPoses`), so its effector is on the keyframe's effector while its elbow may sit off
 ///   the keyframe.
 /// \detail `idle_tilt_back` is the smallest multiple of 5 degrees in [0, 45] (backlog
 ///   fix-arms-part-deux "45 deg should be enough", PLAN-weapon-stow-and-equip) for which, at level
 ///   aim and yaw 0, with the stows of every weapon `carrierClass` can put on the suit's small
 ///   carrier (side arm, small) and medium carrier (side arm, small, medium) except the ball
-///   launcher (`swingKeyframe(..., k_stow)` of pose/handover_pose.hpp, folded envelope, each with
-///   its drawn trigger box as a second solid), every stow solid grown by 10 mm:
-///   (a) no point of the idle utility arm's three segment axes, grown by `segment_radius` + 10 mm,
-///   enters a stow solid; (b) the hanging railgun (`hangingWeaponPose` on side +1,
+///   launcher (`swingKeyframe(..., k_stow)` of animation/handover_pose.hpp, folded envelope, each
+///   with its drawn trigger box as a second solid), every stow solid grown by 10 mm: (a) no point
+///   of the idle utility arm's three segment axes, grown by `segment_radius` + 10 mm, enters a stow
+///   solid; (b) the hanging railgun (`hangingWeaponPose` on side +1,
 ///   `weaponBoxHalfExtents(k_railgun)`) and, on a suit with a large carrier, every large weapon
 ///   hanging on side -1 (`weaponFoldedHalfExtents`), each with its trigger box and each grown by
 ///   10 mm, enter no stow solid, and none of them has a point strictly inside a `suitBody` part;

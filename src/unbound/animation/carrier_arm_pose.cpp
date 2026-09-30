@@ -1,4 +1,4 @@
-#include "src/unbound/pose/carrier_arm_pose.hpp"
+#include "src/unbound/animation/carrier_arm_pose.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,17 +8,17 @@
 #include <optional>
 #include <span>
 
+#include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/handover_pose.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
+#include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/arm_chain.hpp"
-#include "src/unbound/pose/arm_rig.hpp"
-#include "src/unbound/pose/body_frame.hpp"
-#include "src/unbound/pose/handover_pose.hpp"
-#include "src/unbound/pose/human_arm_pose.hpp"
-#include "src/unbound/pose/weapon_motion.hpp"
-#include "src/unbound/pose/weapon_progress.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"

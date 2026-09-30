@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 
+#include "src/unbound/animation/sub_tick.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/interp.hpp"
 #include "src/unbound/core/types.hpp"
@@ -15,7 +16,6 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/pose/sub_tick.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"

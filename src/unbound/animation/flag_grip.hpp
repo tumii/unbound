@@ -6,8 +6,8 @@
 #include "unbound/game/flag.hpp"
 
 // Where the utility arm grips a flag's pole (PLAN-utility-arm-rig): a data-and-one-formula leaf
-// shared by the arm pose (reach and pull-in, pose/arm_pose.hpp) and the held flag
-// (pose/flag_pose.hpp, which includes this header), split out because flag_pose.hpp itself
+// shared by the arm pose (reach and pull-in, animation/arm_pose.hpp) and the held flag
+// (animation/flag_pose.hpp, which includes this header), split out because flag_pose.hpp itself
 // depends on arm_pose.hpp. Pure, header-only.
 namespace unbound {
 

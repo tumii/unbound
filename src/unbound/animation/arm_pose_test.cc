@@ -1,4 +1,4 @@
-#include "src/unbound/pose/arm_pose.hpp"
+#include "src/unbound/animation/arm_pose.hpp"
 
 #include <gtest/gtest.h>
 
@@ -12,14 +12,14 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/arm_chain.hpp"
-#include "src/unbound/pose/arm_rig.hpp"
-#include "src/unbound/pose/body_pose.hpp"
-#include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"

@@ -11,7 +11,7 @@
 // A suit's static body as integer primitives in the body frame (origin at the feet,
 // `right`/`forward` along the horizontal heading, `up` world up): the part data types, the
 // per-suit proportions and the constexpr builder that turns proportions into parts. The per-suit
-// table is in suit_geometry.hpp; the world-space pose is pose/body_pose.hpp.
+// table is in suit_geometry.hpp; the world-space pose is animation/body_pose.hpp.
 namespace unbound {
 inline namespace modelling {
 

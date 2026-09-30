@@ -93,7 +93,7 @@ constexpr double k_thruster_backfire_max_radius_mm = 3000.0;
 constexpr double k_thruster_backfire_min_radius_mm = 50.0;
 constexpr float k_thruster_backfire_alpha = 0.18f;
 
-// Utility arm (pose/arm_pose.hpp's armPose) and carrier arms: the segments and joint spheres
+// Utility arm (animation/arm_pose.hpp's armPose) and carrier arms: the segments and joint spheres
 // darken the body colour by this scale (thruster bodies use 0.7; the arm sits between body and
 // thruster).
 constexpr double k_arm_darken_scale = 0.8;

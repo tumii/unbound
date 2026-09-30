@@ -6,11 +6,11 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/human_arm_pose.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"

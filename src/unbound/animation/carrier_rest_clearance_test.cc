@@ -30,12 +30,12 @@
 #include <tuple>
 #include <vector>
 
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/body_pose.hpp"
-#include "src/unbound/pose/weapon_motion.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"

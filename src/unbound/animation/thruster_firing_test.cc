@@ -1,4 +1,4 @@
-#include "src/unbound/pose/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_firing.hpp"
 
 #include <gtest/gtest.h>
 

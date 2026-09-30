@@ -12,17 +12,17 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/grapple_pose.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
+#include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/arm_pose.hpp"
-#include "src/unbound/pose/body_pose.hpp"
-#include "src/unbound/pose/grapple_pose.hpp"
-#include "src/unbound/pose/human_arm_pose.hpp"
-#include "src/unbound/pose/weapon_motion.hpp"
-#include "src/unbound/pose/weapon_parts.hpp"
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
@@ -1221,19 +1221,18 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
     drawWeaponBoxRect(renderer, camera, slice, bounds, color);
 }
 
-// Every part of every box of pose/weapon_motion.hpp's weaponBoxPoses(state, aim, now) -- the 2D
-// counterpart of entity_effects.cpp's addWeaponBoxes. `aim` is the caller's choice (the ego's own
-// weaponAim of its cursor point, weaponAimOf for everyone else -- see drawPlayer's doc comment).
-// Each pose is expanded through weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) +
-// crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot), shotgunBreakRad(state,
-// slot, now)), plus the loose pistol magazine (pistolMagazinePose) during a pistol reload in the
-// pistol's colour; every part (cylinders included) draws through the same drawWeaponBoxRect
-// projection (drawWeaponPartRect: a frustum as its bounding box), using its own half_extents.y/.z
-// as the rect's bounding box. Colour is `weaponColor`
-// (PLAN-night8-shock-lance), not the plain `weaponColor`: identical to it for every weapon but
-// `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan instead of the
-// fallback red `weaponColor` would otherwise give a row whose own `kind` is the neutral placeholder
-// `k_ball`.
+// Every part of every box of animation/weapon_motion.hpp's weaponBoxPoses(state, aim, now) -- the
+// 2D counterpart of entity_effects.cpp's addWeaponBoxes. `aim` is the caller's choice (the ego's
+// own weaponAim of its cursor point, weaponAimOf for everyone else -- see drawPlayer's doc
+// comment). Each pose is expanded through weaponPartPoses(pose, weapon, chaingunSpinAngle(state,
+// slot) + crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot),
+// shotgunBreakRad(state, slot, now)), plus the loose pistol magazine (pistolMagazinePose) during a
+// pistol reload in the pistol's colour; every part (cylinders included) draws through the same
+// drawWeaponBoxRect projection (drawWeaponPartRect: a frustum as its bounding box), using its own
+// half_extents.y/.z as the rect's bounding box. Colour is `weaponColor` (PLAN-night8-shock-lance),
+// not the plain `weaponColor`: identical to it for every weapon but `k_shock_lance` (which only a
+// melee slot can ever hold), where it reads cyan instead of the fallback red `weaponColor` would
+// otherwise give a row whose own `kind` is the neutral placeholder `k_ball`.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, WeaponAim const& aim, TickPoint now) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
@@ -1295,11 +1294,11 @@ void drawArmJointCircle(SDL_Renderer* renderer, Camera const& camera, double s, 
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-// The utility arm (2D): pose/arm_pose.hpp's armPose(state, aim, now, flags) projected the same way
-// the melee trail and weapon boxes are -- each of its segment_count segments as a slice-projected
-// rect of half width segment_radius from joint centre to joint centre, the root as a filled circle
-// of segment_radius * k_arm_root_joint_radius_scale, the inner joints at segment_radius *
-// k_arm_elbow_joint_radius_scale, the hand as a filled circle of segment_radius *
+// The utility arm (2D): animation/arm_pose.hpp's armPose(state, aim, now, flags) projected the same
+// way the melee trail and weapon boxes are -- each of its segment_count segments as a
+// slice-projected rect of half width segment_radius from joint centre to joint centre, the root as
+// a filled circle of segment_radius * k_arm_root_joint_radius_scale, the inner joints at
+// segment_radius * k_arm_elbow_joint_radius_scale, the hand as a filled circle of segment_radius *
 // k_arm_hand_radius_scale; colours as the 3D addArm (the hand undarkened whenever something hangs
 // off it: k_weapon, k_grapple, k_flag or a placing arm). From state alone, so a joined client
 // draws a remote throw identically.
@@ -1336,7 +1335,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                        hand_radius_mm, hand_color);
 }
 
-// The deployable held into view while it is charged for placing (2D): pose/arm_pose.hpp's
+// The deployable held into view while it is charged for placing (2D): animation/arm_pose.hpp's
 // heldPlaceablePose(state, aim, now) projected like the arm-held weapon box, in
 // deployableColor(1.0); nothing when it is nullopt.
 void drawHeldPlaceable(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
@@ -1347,8 +1346,8 @@ void drawHeldPlaceable(SDL_Renderer* renderer, Camera const& camera, Slice const
 }
 
 // The arm-held item's own box (2D, PLAN-weapon-presentation). ArmItem::k_weapon:
-// pose/arm_pose.hpp's armWeaponBoxPose(state, aim, now) expanded through weaponPartPoses exactly
-// like drawWeaponBoxes expands each of its own entries (weaponBoxPoses itself skips
+// animation/arm_pose.hpp's armWeaponBoxPose(state, aim, now) expanded through weaponPartPoses
+// exactly like drawWeaponBoxes expands each of its own entries (weaponBoxPoses itself skips
 // InventorySlot::k_arm, so this is the arm-slot weapon's only draw call); draws nothing while the
 // arm slot is empty. ArmItem::k_grapple (fix round 2, "a grapple launcher held in the firing
 // position"): the same armWeaponBoxPose, drawn as one plain box in k_grapple_line_color (the
@@ -1435,7 +1434,8 @@ void drawBodyPart(SDL_Renderer* renderer, Camera const& camera, Slice const& sli
     }
 }
 
-/// \brief The posed suit body (pose/body_pose.hpp's posedBodyPartPoses) projected into the slice.
+/// \brief The posed suit body (animation/body_pose.hpp's posedBodyPartPoses) projected into the
+/// slice.
 /// \detail The viewer looks along -cross(slice.direction, world_up) = -(direction.y,
 ///   -direction.x, 0); the far side is the one whose shoulder joint lies less toward the viewer
 ///   (ties: the right side is far). Far-side parts draw first, darkened by k_body_far_side_darken

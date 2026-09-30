@@ -4,11 +4,11 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "src/unbound/animation/body_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
-#include "src/unbound/pose/body_frame.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/game/loadout.hpp"
@@ -167,10 +167,11 @@ namespace detail {
 
 /// \brief Whether the current slot's carrier needs the human hand on `side` (`k_left` or
 ///   `k_right`) before half its switch, i.e. gives that hand a target other than its ready wrist
-///   for some `t < 1/2` (pose/human_arm_pose.hpp `humanArmPoses`): the right hand for a `k_small`
-///   (it reaches for the hand-over key) or `k_side_arm` carrier (it draws the side arm), the left
-///   hand for a `k_medium` (it catches the gun), `k_large` or `k_arm` carrier (the laser arm);
-///   neither for `k_melee`, `k_none` or `k_count`. A melee swing in flight is not counted. Pure.
+///   for some `t < 1/2` (animation/human_arm_pose.hpp `humanArmPoses`): the right hand for a
+///   `k_small` (it reaches for the hand-over key) or `k_side_arm` carrier (it draws the side arm),
+///   the left hand for a `k_medium` (it catches the gun), `k_large` or `k_arm` carrier (the laser
+///   arm); neither for `k_melee`, `k_none` or `k_count`. A melee swing in flight is not counted.
+///   Pure.
 /// \pre `state.slots.current < k_inventory_slot_count`; `side` is `k_left` or `k_right`.
 [[nodiscard]] inline bool currentSlotNeedsHand(PlayerState const& state, BodySide side) {
     using Category = weapon::WeaponCategoryType;

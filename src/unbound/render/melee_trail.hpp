@@ -6,8 +6,8 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 
 // The fading trail of slabs a melee swing leaves behind, pure and SDL-free: a function of state
-// alone (like pose/weapon_motion.hpp's meleeBladeReachPose it draws from), so a joined client draws
-// a remote swing's trail identically. See docs/plans/PLAN-weapon-models-2.md's "Melee swing"
+// alone (like animation/weapon_motion.hpp's meleeBladeReachPose it draws from), so a joined client
+// draws a remote swing's trail identically. See docs/plans/PLAN-weapon-models-2.md's "Melee swing"
 // section.
 namespace unbound::render {
 

@@ -171,11 +171,11 @@ struct AgentSlots {
     /// the default since every loadout always fills it.
     std::uint8_t current = 0;
     /// The slot equipped before the most recent slot change (equal to `current` until the first
-    /// change). Presentation reads it for the swap animation (pose/weapon_motion.hpp's
+    /// change). Presentation reads it for the swap animation (animation/weapon_motion.hpp's
     /// `weaponBoxPoses`); the sim never branches on it.
     std::uint8_t previous = 0;
     /// The tick `current` last changed; empty until the first change of a life. Starts both the
-    /// switch gate (see `cooldown_remaining`) and the swap animation (pose/weapon_motion.hpp
+    /// switch gate (see `cooldown_remaining`) and the swap animation (animation/weapon_motion.hpp
     /// `slotSwitchProgress`).
     std::optional<TickPoint> switched_at;
     /// Each slot's fire cooldown. The *equipped* slot's entry recovers at full speed each tick,
