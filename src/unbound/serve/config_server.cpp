@@ -12,7 +12,6 @@
 #include <fstream>
 #include <functional>
 #include <iomanip>
-#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -213,7 +212,7 @@ with the map from the settings tab. Terminate it from the terminal.</p>
 <div id="replay-preview" style="display:none">
 <canvas id="replay-map" width="360" height="360"></canvas>
 <div class="row"><button class="small" id="replay-play" onclick="toggleReplayPlay()">&#9654;</button>
-<input type="range" id="replay-slider" min="0" max="0" step="100" value="0" style="flex:1;margin:0 0.8em" oninput="requestReplayFrame()">
+<input type="range" id="replay-slider" min="0" max="0" step="1" value="0" style="flex:1;margin:0 0.8em" oninput="requestReplayFrame()">
 <span id="replay-time">0:00 / 0:00</span></div>
 </div>
 </div>
@@ -1930,6 +1929,9 @@ let replayTerrain = null;
 let replayInFlight = false;
 let replayPending = false;
 let replayTimer = null;
+// The play button's advance per tick and its tick period, in ms: 1x playback at 10 requests/s.
+// The slider itself steps by 1 ms, so every duration's last frame is reachable.
+const replayStepMs = 100;
 function formatReplayMs(ms) {
   const s = Math.floor(ms / 1000);
   return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
@@ -2054,7 +2056,7 @@ function toggleReplayPlay() {
   if (Number(slider.value) >= Number(slider.max)) slider.value = 0;
   document.getElementById('replay-play').innerHTML = '&#9208;';
   replayTimer = setInterval(() => {
-    const next = Number(slider.value) + 100;
+    const next = Number(slider.value) + replayStepMs;
     if (next >= Number(slider.max)) {
       slider.value = slider.max;
       stopReplayPlay();
@@ -2062,7 +2064,7 @@ function toggleReplayPlay() {
       slider.value = next;
     }
     requestReplayFrame();
-  }, 100);
+  }, replayStepMs);
 }
 async function quitPanel() {
   await fetch('/start', { method: 'POST', body: 'quit' });
@@ -2719,11 +2721,15 @@ std::optional<std::filesystem::path> replayFilePath(ReplayPanel const& panel,
 std::vector<std::byte> readFileBytes(std::filesystem::path const& path) {
     std::ifstream file(path, std::ios::binary);
     if (!file) throw std::runtime_error("cannot open " + path.filename().string());
-    std::vector<char> const chars{std::istreambuf_iterator<char>(file),
-                                  std::istreambuf_iterator<char>()};
-    if (file.bad()) throw std::runtime_error("cannot read " + path.filename().string());
-    std::vector<std::byte> bytes(chars.size());
-    if (!chars.empty()) std::memcpy(bytes.data(), chars.data(), chars.size());
+    file.seekg(0, std::ios::end);
+    std::streamoff const size = file.tellg();
+    if (size < 0) throw std::runtime_error("cannot read " + path.filename().string());
+    file.seekg(0, std::ios::beg);
+    std::vector<std::byte> bytes(static_cast<std::size_t>(size));
+    if (!bytes.empty() &&
+        !file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(size))) {
+        throw std::runtime_error("cannot read " + path.filename().string());
+    }
     return bytes;
 }
 

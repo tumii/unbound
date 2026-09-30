@@ -54,6 +54,7 @@ struct ReplayScan {
     NanosecondI64 last_time{};
     /// \brief How many complete k_world_key and k_world_delta records the file holds.
     std::size_t world_records = 0;
+    /// \brief Whether an incomplete trailing record was dropped (decodeReplay's rule).
     bool truncated = false;
 };
 
