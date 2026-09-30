@@ -21,7 +21,10 @@
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -32,6 +35,8 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/hand.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
@@ -791,6 +796,170 @@ TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+// --- promises A to D under the body motion (PLAN-body-motion) ---
+
+// The body states the promises name.
+enum class Stance : std::uint8_t { k_standing, k_skiing, k_airborne };
+
+// Every side-arm, small and medium carrier case of `suit` (the hand-held part of the contract).
+std::vector<Held> handHeldCases(suit::SuitType suit) {
+    std::vector<Held> cases;
+    for (Held const& h : contractCases(suit)) {
+        if (h.carrier == Category::k_side_arm || h.carrier == Category::k_small ||
+            h.carrier == Category::k_medium) {
+            cases.push_back(h);
+        }
+    }
+    return cases;
+}
+
+// `h` held by `suit` at view yaw/pitch (degrees) in `stance`, airborne with horizontal velocity
+// `(ahead, right)` in units of the full lean speed along the view's heading and its right.
+PlayerState posed(suit::SuitType suit, Held const& h, double yaw_deg, double pitch_deg,
+                  Stance stance, double ahead = 0.0, double right = 0.0) {
+    double const yaw = yaw_deg * std::numbers::pi / 180.0;
+    PlayerState state = holding(suit, h, yaw, pitch_deg * std::numbers::pi / 180.0);
+    state.slots.previous = state.slots.current;
+    state.body.grounded = stance != Stance::k_airborne;
+    state.body.skiing = stance == Stance::k_skiing;
+    detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(yaw, 0.0));
+    Vec3<double> const v =
+        (heading.horizontal * ahead + heading.right * right) * k_air_lean_full_speed_mm_per_s;
+    state.body.velocity =
+        Vec3<ExactSpeed>{static_cast<std::int32_t>(std::lround(v.x)) * mm / s,
+                         static_cast<std::int32_t>(std::lround(v.y)) * mm / s, 0 * mm / s};
+    return state;
+}
+
+WeaponAim viewAim(PlayerState const& state, double yaw_deg, double pitch_deg) {
+    Vec3<double> const view = aimDirFromYawPitch(yaw_deg * std::numbers::pi / 180.0,
+                                                 pitch_deg * std::numbers::pi / 180.0);
+    return weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+}
+
+// Promises A to C: the deepest clash of the held gun with the body posed by `motion`, or nullopt.
+std::optional<std::pair<double, std::string>> motionClash(PlayerState const& state,
+                                                          WeaponAim const& aim, Held const& h,
+                                                          BodyMotion const& motion) {
+    WeaponBoxPose const pose = firingWeaponPose(state, aim, h.slot);
+    BodyPartPoses const body = posedBodyPartPoses(state, aim, k_now, motion);
+    return deepestClash(pose, h.weapon, body, ArmParts::k_excluded);
+}
+
+// Promise D: how far the right wrist target lies beyond the arm's reach from the right shoulder
+// of the body posed by `motion` (negative when within reach).
+double reachShortfallMm(PlayerState const& state, WeaponAim const& aim, Held const& h,
+                        BodyMotion const& motion) {
+    suit::SuitType const suit = state.suit_type;
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+    Vec3<Length> const shoulder = torsoSkeletonPose(state, aim.frame, motion)
+                                      .bones[toUnderlying(Bone::k_right_upper_arm)]
+                                      .origin;
+    WeaponBoxPose const b = firingWeaponPose(state, aim, h.slot);
+    Vec3<Length> const wrist = gripPalmPoint(b, h.weapon, suit, BodySide::k_right) -
+                               b.forward * MilliMeterF64{suitHand(suit).wrist_to_palm};
+    return (magnitude(wrist - shoulder) - reach).numerical_value_in(mm);
+}
+
+std::vector<int> pitchesDeg(int limit) {
+    std::vector<int> pitches{-limit};
+    for (int pitch = -limit / 5 * 5; pitch <= limit; pitch += 5) {
+        if (pitch != -limit) pitches.push_back(pitch);
+    }
+    if (pitches.back() != limit) pitches.push_back(limit);
+    return pitches;
+}
+
+void expectPromises(Stance stance, int pitch_limit_deg, double ahead, double right) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Held const& h : handHeldCases(suit)) {
+            for (double const yaw_deg : {0.0, 125.0}) {
+                for (int const pitch_deg : pitchesDeg(pitch_limit_deg)) {
+                    PlayerState const state =
+                        posed(suit, h, yaw_deg, pitch_deg, stance, ahead, right);
+                    WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
+                    BodyMotion const motion = bodyMotionTarget(state, aim);
+                    std::optional<std::pair<double, std::string>> const clash =
+                        motionClash(state, aim, h, motion);
+                    std::ostringstream where;
+                    where << suit::name(suit) << " " << weapon::name(h.weapon) << " carrier "
+                          << static_cast<int>(h.carrier) << " yaw " << yaw_deg << " pitch "
+                          << pitch_deg << " velocity " << ahead << "," << right;
+                    EXPECT_FALSE(clash.has_value()) << where.str() << ": " << clash->second << ", "
+                                                    << clash->first << " mm deep";
+                    // The ball launcher is outside firingWeaponPose's reach contract; its
+                    // skiing reach has its own test below.
+                    if (h.weapon == weapon::WeaponType::k_ball_launcher) continue;
+                    EXPECT_LE(reachShortfallMm(state, aim, h, motion), 0.0) << where.str();
+                }
+            }
+        }
+    }
+}
+
+// Promises A and D standing: grounded, not skiing, view pitches -89 to +89.
+TEST(BodyMotionPromisesTest, StandingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    expectPromises(Stance::k_standing, 89, 0.0, 0.0);
+}
+
+// Promises B and D skiing: view pitches -45 to +45.
+TEST(BodyMotionPromisesTest, SkiingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    expectPromises(Stance::k_skiing, 45, 0.0, 0.0);
+}
+
+// Promises C and D airborne: at rest and at full speed forward, backward and to either side.
+TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    for (auto const [ahead, right] : std::vector<std::pair<double, double>>{
+             {0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}}) {
+        expectPromises(Stance::k_airborne, 45, ahead, right);
+    }
+}
+
+// crouchDrop's \detail names every small gun the suit can carry, without the reach contract's
+// ball-launcher exception: skiing, the right hand reaches its grip at view pitches -45 to +45.
+TEST(BodyMotionPromisesTest, SkiingTheRightHandReachesTheBallLaunchersGrip) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Held const& h : handHeldCases(suit)) {
+            if (h.weapon != weapon::WeaponType::k_ball_launcher) continue;
+            for (int const pitch_deg : pitchesDeg(45)) {
+                PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_skiing);
+                WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+                EXPECT_LE(reachShortfallMm(state, aim, h, bodyMotionTarget(state, aim)), 0.0)
+                    << suit::name(suit) << " carrier " << static_cast<int>(h.carrier) << " pitch "
+                    << pitch_deg;
+            }
+        }
+    }
+}
+
+// crouchDrop's minimality: 10 mm more either exceeds the cap or breaks promise B or D somewhere
+// in the skiing pitch range.
+TEST(BodyMotionPromisesTest, TenMmMoreCrouchBreaksAPromiseOrExceedsTheCap) {
+    for (suit::SuitType const suit : k_suits) {
+        Length const deeper = crouchDrop(suit) + 10.0 * mm;
+        Length const cap =
+            MilliMeterF64{suit::describe(suit).height} * k_crouch_drop_cap_percent / 100.0;
+        if (deeper > cap) continue;
+        bool broken = false;
+        for (Held const& h : handHeldCases(suit)) {
+            // It misses already at crouchDrop (the test above), so it would decide nothing.
+            if (h.weapon == weapon::WeaponType::k_ball_launcher) continue;
+            for (int pitch_deg = -45; pitch_deg <= 45 && !broken; ++pitch_deg) {
+                PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_skiing);
+                WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+                BodyMotion motion = bodyMotionTarget(state, aim);
+                motion.drop = deeper;
+                broken = reachShortfallMm(state, aim, h, motion) > 0.0 ||
+                         (pitch_deg % 5 == 0 && motionClash(state, aim, h, motion).has_value());
+            }
+            if (broken) break;
+        }
+        EXPECT_TRUE(broken) << suit::name(suit) << ": " << deeper.numerical_value_in(mm)
+                            << " mm keeps promises B and D within the cap";
+    }
 }
 
 }  // namespace

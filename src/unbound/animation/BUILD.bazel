@@ -423,6 +423,9 @@ cc_test(
     srcs = ["weapon_clearance_test.cc"],
     deps = [
         ":arm_rig",
+        ":body_motion",
+        ":body_motion_drive",
+        ":human_arm",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         ":body",
