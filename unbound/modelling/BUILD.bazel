@@ -91,6 +91,20 @@ cc_test(
     ],
 )
 
+# PLAN-skeleton-joint-tree: the bone tree, the rest joints and bodyPartBones.
+cc_test(
+    name = "skeleton_test",
+    srcs = ["suit/skeleton_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "suit_geometry_test",
     srcs = ["suit/suit_geometry_test.cc"],
