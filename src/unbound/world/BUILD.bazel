@@ -480,3 +480,18 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+cc_test(
+    name = "drop_map_test",
+    srcs = ["drop_map_test.cc"],
+    data = ["//maps:drop_fpsmap"],
+    deps = [
+        ":structure_contains",
+        ":world",
+        "//src/unbound/physics:sim",
+        "//src/unbound/server:spawn_select",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
