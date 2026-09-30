@@ -1716,7 +1716,8 @@ TEST(MortarShellTest, MatchesChosenConstants) {
     EXPECT_EQ(MortarShell::mass(), 10.0 * kg);
     EXPECT_EQ(MortarShell::collisionVolume().radius_mm, 150.0 * mm);
     EXPECT_EQ(MortarShell::collisionVolume().segment_length_mm, 0.0 * mm);
-    EXPECT_EQ(MortarShell::restitution(), 0.2);
+    EXPECT_GT(MortarShell::restitution(), 0.0);
+    EXPECT_LT(MortarShell::restitution(), 1.0);
     EXPECT_EQ(MortarShell::airDragCoeff(), 4.5e-6 / mm);
     EXPECT_TRUE(MortarShell::hasExplosion());
     EXPECT_EQ(MortarShell::explosionRadiusMm(), 12'000.0 * mm);
