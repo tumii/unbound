@@ -804,6 +804,13 @@ cc_test(
     ],
 )
 
+# The saved-loadout pick notice's text and fade (PLAN-numpad-loadouts-and-flag-unearth).
+cc_library(
+    name = "loadout_notice",
+    hdrs = ["loadout_notice.hpp"],
+    visibility = ["//visibility:public"],
+)
+
 # The loadouts config domain <-> physics/loadout.hpp bridge: config stays free of a physics
 # dependency (MAP.md), so this is the first module on both edges. Shared by both binaries (the
 # dedicated server needs installLoadoutChoices too, to validate a hand-edited loadouts file).
