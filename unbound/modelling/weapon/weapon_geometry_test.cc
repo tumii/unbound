@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -1097,6 +1098,73 @@ TEST(MuzzleIndexForShotTest, ConsecutiveShotsOfATwoMuzzleWeaponAlternateAndStayI
         EXPECT_LT(muzzleIndexForShot(w, 0), weaponMuzzles(w).size());
     }
     EXPECT_GT(checked, 0);
+}
+
+std::uint64_t pelletsPerShot(weapon::WeaponType w) {
+    return std::max<std::uint64_t>(1, weapon::describe(w).firing.pellets);
+}
+
+// \detail: "Always below weaponMuzzles(weapon).size()", from the first spawn to the last
+// representable one, for every valid weapon (k_none included).
+TEST(MuzzleIndexForShotTest, IsInRangeForEveryWeaponAtTheFirstAndTheLargestSpawnCount) {
+    std::uint64_t const largest = std::numeric_limits<std::uint64_t>::max();
+    for (weapon::WeaponType const w : allTypes()) {
+        std::size_t const size = weaponMuzzles(w).size();
+        for (std::uint64_t const n : {std::uint64_t{0}, std::uint64_t{1}, largest - 1, largest}) {
+            EXPECT_LT(muzzleIndexForShot(w, n), size) << weapon::name(w) << " " << n;
+        }
+    }
+    EXPECT_EQ(muzzleIndexForShot(weapon::WeaponType::k_none, 0), 0U);
+}
+
+TEST(MuzzleIndexForShotTest, SingleMuzzleWeaponsStayAtZeroForTheLargestSpawnCount) {
+    for (weapon::WeaponType const w : allTypes()) {
+        if (weaponMuzzles(w).size() != 1) continue;
+        EXPECT_EQ(muzzleIndexForShot(w, std::numeric_limits<std::uint64_t>::max()), 0U)
+            << weapon::name(w);
+    }
+}
+
+// \brief: the index depends on `spawned_before / p` only, so every pellet of one shot (spawn
+// counts `[k * p, (k + 1) * p)`) leaves from the same muzzle. Trivially true where `p == 1`.
+TEST(MuzzleIndexForShotTest, EveryPelletOfOneShotLeavesFromTheSameMuzzle) {
+    for (weapon::WeaponType const w : allTypes()) {
+        std::uint64_t const p = pelletsPerShot(w);
+        for (std::uint64_t shot = 0; shot < 5; ++shot) {
+            std::size_t const first = muzzleIndexForShot(w, shot * p);
+            for (std::uint64_t pellet = 1; pellet < p; ++pellet) {
+                EXPECT_EQ(muzzleIndexForShot(w, (shot * p) + pellet), first)
+                    << weapon::name(w) << " shot " << shot << " pellet " << pellet;
+            }
+        }
+    }
+}
+
+// The boundary between two shots: the last pellet of one and the first of the next differ on a
+// two-muzzle weapon, whatever the pellet count.
+TEST(MuzzleIndexForShotTest, TheMuzzleChangesExactlyAtTheShotBoundaryOfATwoMuzzleWeapon) {
+    for (weapon::WeaponType const w : allTypes()) {
+        if (weaponMuzzles(w).size() != 2) continue;
+        std::uint64_t const p = pelletsPerShot(w);
+        for (std::uint64_t shot = 1; shot < 5; ++shot) {
+            EXPECT_NE(muzzleIndexForShot(w, (shot * p) - 1), muzzleIndexForShot(w, shot * p))
+                << weapon::name(w) << " shot " << shot;
+        }
+    }
+}
+
+// \brief: the first shot leaves from `weaponMuzzles(weapon)[0]`, and shots two apart share a
+// muzzle on a two-muzzle weapon.
+TEST(MuzzleIndexForShotTest, StartsAtTheFirstMuzzleAndRepeatsEverySecondShot) {
+    for (weapon::WeaponType const w : allTypes()) {
+        EXPECT_EQ(muzzleIndexForShot(w, 0), 0U) << weapon::name(w);
+        if (weaponMuzzles(w).size() != 2) continue;
+        std::uint64_t const p = pelletsPerShot(w);
+        for (std::uint64_t shot = 0; shot < 5; ++shot) {
+            EXPECT_EQ(muzzleIndexForShot(w, shot * p), muzzleIndexForShot(w, (shot + 2) * p))
+                << weapon::name(w) << " shot " << shot;
+        }
+    }
 }
 
 }  // namespace
