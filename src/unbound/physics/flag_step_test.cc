@@ -2168,26 +2168,23 @@ TEST(AdvanceFlagsTest, DeadHoldersFlagFliesFromTheHoldersPoleBaseWithZeroVelocit
 // --- PLAN-flag-as-projectile: unearthPlantedFlags ---
 
 // The push unearthPlantedFlags' header documents for one blast on a planted flag at `pole_base`:
-// measured at the nearest point of the flag hit volume (PLAN-flag-blast-push), from the weapon's
-// Explosion row and the k_flag body mass, scaled by k_flag_impulse_scale.
+// its magnitude measured at the nearest point of the flag hit volume (PLAN-flag-blast-push), from
+// the weapon's Explosion row and the k_flag body mass, scaled by k_flag_impulse_scale; aimed from
+// the blast at the flag's centre of mass (PLAN-numpad-loadouts-and-flag-unearth).
 Vec3<Speed> documentedPush(Vec3Point<ExactLength> const& pole_base, ExplosionEvent const& e) {
     weapon::Explosion const& ex = *extension<weapon::Explosion>(e.weapon);
     Vec3<Length> const base{pole_base.x, pole_base.y, pole_base.z};
     Vec3<Length> const centre{e.position.x, e.position.y, e.position.z};
-    Vec3<Length> const diff = nearestFlagPoint(base, centre) - centre;
-    Length const d = magnitude(diff);
+    Length const d = magnitude(nearestFlagPoint(base, centre) - centre);
     if (d >= ex.radius) return Vec3<Speed>{};
     double const falloff = 1.0 - (d / ex.radius).numerical_value_in(mp_units::one);
     double const push = ex.push.numerical_value_in(mp_units::percent) / 100.0;
     Speed const magnitude_speed = ex.peak_impulse * push * falloff * k_flag_impulse_scale /
                                   weapon::describe(weapon::ProjectileType::k_flag).mass;
+    Vec3<Length> const com{base.x, base.y, base.z + k_flag_com_height_mm};
+    Vec3<Length> const aim = com - centre;
     Vec3<double> direction{0.0, 0.0, 1.0};
-    if (d >= 1.0 * mm) {
-        direction = normalized(diff);
-    } else {
-        Vec3<Length> const across{base.x - centre.x, base.y - centre.y, 0.0 * mm};
-        if (magnitude(across) >= 1.0 * mm) direction = normalized(across);
-    }
+    if (magnitude(aim) >= 1.0 * mm) direction = normalized(aim);
     return direction * magnitude_speed;
 }
 
@@ -2359,8 +2356,8 @@ TEST(UnearthPlantedFlagsTest, OnlyPlantedFlagsAreUnearthed) {
 }
 
 // Through stepWorld: a disc rising into the underside of a planted flag's patch explodes there and
-// pops the flag out (PLAN-flag-blast-push: a blast beside the pole pushes only horizontally, so
-// the lift comes from below the volume).
+// pops the flag out (PLAN-numpad-loadouts-and-flag-unearth: the blast is below the centre of mass,
+// so the push aimed at it lifts).
 TEST(StepWorldFlagIntegrationTest, ADiscExplodingUnderAPlantedFlagsPatchUnearthsIt) {
     GameMap const map = flatFloor();
     WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 0);
