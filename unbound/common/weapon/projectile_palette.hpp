@@ -2,9 +2,10 @@
 
 #include <cstdint>
 
-#include "unbound/common/color.hpp"            // for Color, ColorF32, toFloat
-#include "unbound/common/weapon/payloads.hpp"  // for PayloadType, describe
-#include "unbound/common/weapon/weapons.hpp"   // for weapon::WeaponType, color
+#include "unbound/common/color.hpp"               // for Color, ColorF32, toFloat
+#include "unbound/common/weapon/payloads.hpp"     // for PayloadType, describe
+#include "unbound/common/weapon/projectiles.hpp"  // for ProjectileType, describe
+#include "unbound/common/weapon/weapons.hpp"      // for weapon::WeaponType, color
 
 // The one projectile-body palette, SDL-free so the dedicated server and the
 // browser panel can name the same colours the renderers draw without linking
@@ -13,6 +14,7 @@
 // from it -- never a second, hand-duplicated table.
 
 namespace unbound {
+inline namespace common {
 
 /// \brief One projectile body's colour as linear RGB in [0, 1].
 struct ProjectileHue {
@@ -60,4 +62,5 @@ inline constexpr ProjectileHue k_shock_hue = payloadHue(weapon::PayloadType::k_s
     return projectileHue(kind);
 }
 
+}  // namespace common
 }  // namespace unbound

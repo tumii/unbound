@@ -4,7 +4,7 @@
 #include <cstdint>
 
 #include "src/unbound/physics/state.hpp"
-#include "src/unbound/world/projectile_palette.hpp"
+#include "unbound/common/weapon/projectile_palette.hpp"
 
 // The overcharge indicator (PLAN-overcharge-visuals): a suit hit by a shock payload or that just
 // dashed (physics/state.hpp's isOvercharged) blinks cyan (PLAN-night2-color-redesign: shock/
@@ -18,8 +18,8 @@
 namespace unbound::render {
 
 /// \brief The overcharge indicator colour (suit blink and HUD overlay), RGB 0-255 -- derived from
-///   `world/projectile_palette.hpp`'s `k_shock_hue` (PLAN-night2-color-redesign: one literal for
-///   "shock/overcharge" everywhere, never a second one here).
+///   `unbound/common/weapon/projectile_palette.hpp`'s `k_shock_hue` (PLAN-night2-color-redesign:
+///   one literal for "shock/overcharge" everywhere, never a second one here).
 inline constexpr std::array<std::uint8_t, 3> k_overcharge_color{
     static_cast<std::uint8_t>(k_shock_hue.r * 255.0f + 0.5f),
     static_cast<std::uint8_t>(k_shock_hue.g * 255.0f + 0.5f),
