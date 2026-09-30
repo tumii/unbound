@@ -32,7 +32,14 @@
 //   D. In A, B and C the right hand reaches the grip of every gun but the ball launcher (a
 //      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
 //      reach contract too).
-// All four were verified at 1-degree steps (24 barrel spins, the posed body of this header's
+//   E. Walking (grounded, not skiing, horizontal speed above `k_walk_min_speed`) at any speed and
+//      travel direction, at every `stride_phase` of the motion, view pitches -45 to +45 degrees:
+//      every gun is clear and the right hand reaches the grip of every gun but the ball launcher
+//      (PLAN-stride-and-surface-lean).
+// E was verified by a throwaway probe (speeds just above the minimum and well past the leg-limited
+// one, travel forward, backward, sideways and diagonal, phases in 1/16 steps, pitches in 15-degree
+// steps) with this header's constants; no fallback was needed.
+// A to D were verified at 1-degree steps (24 barrel spins, the posed body of this header's
 // constants and animation/body_motion.hpp's `k_waist_abdomen_share`) by a throwaway probe during
 // PLAN-body-motion fix round 1.
 namespace unbound {
