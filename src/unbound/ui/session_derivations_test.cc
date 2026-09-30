@@ -402,6 +402,23 @@ TEST(EventLogFromTest, EveryWeaponsKillSegmentResolvesToItsOwnColour) {
     }
 }
 
+// eventLogFrom's doc: eventLogLineFor never emits a k_weapon tint byte >= k_count, so a kill whose
+// weapon byte is past the table carries no weapon colour on its last segment.
+TEST(EventLogFromTest, AnOutOfRangeWeaponByteCarriesNoWeaponTint) {
+    MatchEventData event;
+    event.kind = MatchEventKind::k_kill;
+    event.subject_agent = 1;
+    event.other_agent = 2;
+    event.detail = toUnderlying(weapon::WeaponType::k_count);
+    ASSERT_NE(event.detail, k_kill_detail_melee);
+    std::vector<MatchEventTag> const events = {MatchEventTag{event, 0}};
+
+    std::vector<HudAnnouncement> const log =
+        eventLogFrom(events, {}, {}, {}, {}, 0, 0, render::SpeedUnit::k_kmh, 0);
+    ASSERT_EQ(log.size(), 1u);
+    EXPECT_FALSE(log[0].segments.back().color.has_value());
+}
+
 // Every numbered team [1, k_max_teams] resolves the "flag" segment to that team's own palette
 // colour (not just team 2, the case AFlagLinesFlagSegmentResolvesToTheTeamPaletteColourAndAgent
 // WinsOverTint above already covers); a team world::teamHue does not know (0, "no team") resolves
