@@ -52,6 +52,24 @@ cc_library(
     ],
 )
 
+# PLAN-movable-rig: the posed-skeleton data (BoneFrame, SkeletonPose, bonePoint), the rest pose
+# (restSkeletonPose), boneDirection and restPointOn. Includes no other animation header but
+# body_frame.hpp.
+cc_library(
+    name = "skeleton_frame",
+    hdrs = ["skeleton_frame.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The body frame's mapping to world space (bodyPoint), shared by the weapon, arm, thruster and
 # body poses (PLAN-suit-body-model).
 cc_library(
@@ -72,12 +90,11 @@ cc_library(
     hdrs = ["skeleton_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":body_frame",
         ":human_arm",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
-        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
 )
