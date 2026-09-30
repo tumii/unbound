@@ -13,10 +13,13 @@ namespace unbound::app {
 
 /// \brief Turns a panel start action into a child process (`self_path` re-spawned with the
 ///   flags that match `action.mode`: `--play` for k_local, `--host`, `--serve`, `--tutorial` for
-///   k_tutorial, or `--connect <ip> [--port <port>]` split from `action.address` at its last
-///   colon for k_connect).
+///   k_tutorial, `--connect <ip> [--port <port>]` split from `action.address` at its last
+///   colon for k_connect, or `--replay <dir>/<action.replay_file>` for k_replay, where `<dir>`
+///   is platform::resolveRuntimePath("replays") made absolute -- the directory the panel lists).
 /// \detail Returns a one-line status for the browser: "launch failed" if the spawn itself
-///   fails, else "launched <flags...> (pid <pid>)".
+///   fails, else "watching <action.replay_file>" for k_replay and "launched <flags...> (pid
+///   <pid>)" for every other mode. The file name is not validated here; the panel does that
+///   before it calls the launcher.
 [[nodiscard]] std::string launchGameProcess(std::string const& self_path,
                                             unbound::StartAction const& action);
 
