@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "src/unbound/app/host_port_mapping.hpp"
+#include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/mine_sound_edges.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
@@ -258,10 +259,21 @@ constexpr char const* k_live_buffer_name = "live";
 ///   and the builder of the spooled view, the last playback command acted on, the wall clock of
 ///   the last step, and the sink the live code's sounds go to while spooled.
 struct LiveSpool {
+    /// \brief A kill of the local player that should start a kill-cam on the next publish
+    ///   (PLAN-kill-cam): the killer and the recording time the kill event entered the buffer.
+    struct PendingKillCam {
+        std::uint64_t killer_id = 0;
+        NanosecondI64 death_time{};
+    };
+
     SpoolState state;
     SpoolPublisher publisher;
     SessionViewBuilder view;
     std::uint64_t last_request_id = 0;
+    std::optional<PendingKillCam> pending_killcam;
+    std::uint64_t killer_id = 0;
+    std::uint32_t killcam_ends = 0;
+    std::uint64_t last_killcam_request_id = 0;
     std::chrono::steady_clock::time_point last_wall = std::chrono::steady_clock::now();
     SoundQueue muted_sounds;
 
@@ -271,6 +283,25 @@ struct LiveSpool {
         return state.clock ? &muted_sounds : sound_queue;
     }
 };
+
+/// \brief Whether `killer_id` has a body in `reader`'s world at `first` or at `second` (a world
+///   that fails to decode counts as without it).
+bool killerInBuffer(replay::ReplayReader& reader, std::uint64_t killer_id, NanosecondI64 first,
+                    NanosecondI64 second) {
+    for (NanosecondI64 const t : {first, second}) {
+        try {
+            WorldState const world = reader.worldAt(t);
+            if (std::ranges::any_of(world.agents, [&](PlayerState const& agent) {
+                    return agent.agent_id == killer_id;
+                })) {
+                return true;
+            }
+        } catch (std::exception const&) {
+            continue;
+        }
+    }
+    return false;
+}
 
 /// \brief Ends one live-thread iteration (PLAN-live-spooling "Live and spooled"): steps the
 ///   spool state and publishes either the live view or the spooled one.
@@ -291,9 +322,19 @@ struct LiveSpool {
 ///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
 ///   `watching` with a reader, inactive otherwise; `live_loops` are published and `live_view` is
 ///   published. The muted sound sink is drained every call.
+///   PLAN-kill-cam, before the step and only with a live reader: a pending kill-cam starts
+///   (`startKillCam(reader start, head, death time)`) when its killer has a body in the buffer at
+///   the kill-cam's start or at the death, and is dropped either way; the newest new
+///   `killcam_requests` entry (nullable) then interacts with or leaves it, and `release_requested`
+///   leaves it. Without a reader the pending kill-cam is dropped. A step that ends a kill-cam on
+///   its own counts one more `KillCamView::ends`. While a kill-cam is spooled, the live local
+///   player is carried onto the spooled view (`setLocalPlayer`). Both views carry the
+///   KillCamView: active while a kill-cam is spooled.
 void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                           SnapshotBuffer<PlaybackCommand> const* commands,
-                          SessionViewBuilder* live_view, std::vector<LoopSource> live_loops,
+                          SnapshotBuffer<KillCamRequest> const* killcam_requests,
+                          bool release_requested, SessionViewBuilder* live_view,
+                          std::vector<LoopSource> live_loops,
                           SnapshotBuffer<SessionView>* session_view_buffer, SoundQueue* sound_queue,
                           LoopQueue* loop_queue) {
     (void)spool->muted_sounds.drain();
@@ -316,9 +357,47 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
     bool const was_spooled = spool->state.clock.has_value();
     std::uint64_t const jumps_before = was_spooled ? spool->state.clock->jumps() : 0;
     NanosecondI64 const head = replay.liveHead();
-    spool->state = reader == nullptr ? SpoolState{}
-                                     : nextSpoolState(std::move(spool->state), command, watching,
-                                                      reader->start(), head, wall);
+    std::optional<KillCamRequest> killcam_request;
+    if (killcam_requests != nullptr) {
+        KillCamRequest const latest = killcam_requests->read();
+        if (latest.request_id != 0 && latest.request_id != spool->last_killcam_request_id) {
+            spool->last_killcam_request_id = latest.request_id;
+            killcam_request = latest;
+        }
+    }
+    if (reader == nullptr) {
+        spool->pending_killcam.reset();
+        spool->state = SpoolState{};
+    } else {
+        if (spool->pending_killcam) {
+            NanosecondI64 const death = spool->pending_killcam->death_time;
+            NanosecondI64 const from =
+                std::max(reader->start(), death - app::k_killcam_lead_ns * ns);
+            if (killerInBuffer(*reader, spool->pending_killcam->killer_id, from, death)) {
+                spool->state = startKillCam(reader->start(), head, death);
+                spool->killer_id = spool->pending_killcam->killer_id;
+            }
+            spool->pending_killcam.reset();
+        }
+        if (killcam_request) {
+            spool->state = killcam_request->kind == KillCamRequestKind::k_skip
+                               ? leaveKillCam(std::move(spool->state))
+                               : interactKillCam(std::move(spool->state));
+        }
+        if (release_requested) spool->state = leaveKillCam(std::move(spool->state));
+        spool->state =
+            nextSpoolState(std::move(spool->state), command, watching, reader->start(), head, wall);
+        if (spool->state.killcam_ended) ++spool->killcam_ends;
+    }
+    KillCamView killcam;
+    killcam.ends = spool->killcam_ends;
+    if (spool->state.killcam) {
+        killcam.active = true;
+        killcam.killer_id = spool->killer_id;
+        killcam.end_ns = spool->state.killcam->end.numerical_value_in(ns);
+        killcam.death_time_ns = killcam.end_ns - app::k_killcam_tail_ns;
+        killcam.interacted = spool->state.killcam->interacted;
+    }
     if (spool->state.clock) {
         replay::PlaybackClock const& clock = *spool->state.clock;
         if (!was_spooled) {
@@ -335,6 +414,8 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         bool const jumped = !was_spooled || clock.jumps() != jumps_before;
         spool->publisher.publish(*reader, clock, jumped, true, false, k_live_buffer_name, nowNs(),
                                  &spool->view, sound_queue, loop_queue);
+        if (spool->state.killcam) spool->view.setLocalPlayer(live.local);
+        spool->view.setKillCam(killcam);
         spool->view.setSession(live.session, live.team_count);
         spool->view.publish(session_view_buffer);
         return;
@@ -357,6 +438,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                                 true};
     }
     live_view->setReplayPlayback(std::move(playback));
+    live_view->setKillCam(killcam);
     loop_queue->publish(std::move(live_loops));
     live_view->publish(session_view_buffer);
 }
@@ -1097,7 +1179,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
                       int bots, int bot_team, app::TutorialChannels tutorial,
-                      SnapshotBuffer<app::TimeScale> const* time_scale_buffer) {
+                      SnapshotBuffer<app::TimeScale> const* time_scale_buffer,
+                      SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     // A /map command's new copy: GameServer::resetWorld replaces its OWN map, but this thread's
@@ -1193,6 +1276,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     std::uint64_t last_identity_request_id = 0;
     std::uint64_t last_team_request_id = 0;
     std::uint64_t last_suicide_request_id = 0;
+    std::uint64_t last_spawn_release_request_id = 0;
     // The ego's accepted team, mirrored from the server. Local play rebuilds
     // the whole GameServer on respawn, so this is what carries the choice (and
     // the spectator sentinel) across that rebuild. Starts spectating: a session
@@ -1480,6 +1564,16 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             (void)server.killAgent(k_ego_agent_id);
         }
 
+        // SPAWN NOW (PLAN-kill-cam): local play is its own authority, so the release goes straight
+        // into the GameServer, between ticks.
+        if (spawn_release_buffer != nullptr) {
+            SpawnReleaseRequest const release = spawn_release_buffer->read();
+            if (release.request_id != 0 && release.request_id != last_spawn_release_request_id) {
+                last_spawn_release_request_id = release.request_id;
+                (void)server.releaseSpawnHold(k_ego_agent_id);
+            }
+        }
+
         // Chat / server commands: local play is its own server, so a plain line takes the same
         // postChat path a joiner's would and comes straight back to the overlay (the ego is
         // always a recipient of its own line); a leading '/' is a command (server/
@@ -1743,7 +1837,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    std::int32_t ctf_overtime_min, double respawn_delay_s,
                    double spawn_reservation_distance_m, int bots, int bot_team, bool upnp_enabled,
                    SnapshotBuffer<ReplayRequest>* replay_buffer,
-                   SnapshotBuffer<PlaybackCommand> const* playback_commands) {
+                   SnapshotBuffer<PlaybackCommand> const* playback_commands,
+                   SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
+                   SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam) {
     SessionViewBuilder session_view;
     NanosecondI64 const bot_spawn_hold = spawnHoldFromDelay(respawn_delay_s);
     UdpChannel link(port);
@@ -1847,6 +1943,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     std::uint64_t last_identity_request_id = 0;
     std::uint64_t last_team_request_id = 0;
     std::uint64_t last_suicide_request_id = 0;
+    std::uint64_t last_spawn_release_request_id = 0;
     std::uint64_t last_chat_request_id = 0;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
@@ -1946,6 +2043,18 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             (void)host.killLocal();
         }
 
+        // SPAWN NOW (PLAN-kill-cam): the host is the authority for its own ego; a running kill-cam
+        // ends on this iteration's publish.
+        bool release_requested = false;
+        if (spawn_release_buffer != nullptr) {
+            SpawnReleaseRequest const release = spawn_release_buffer->read();
+            if (release.request_id != 0 && release.request_id != last_spawn_release_request_id) {
+                last_spawn_release_request_id = release.request_id;
+                (void)host.releaseLocalSpawnHold();
+                release_requested = true;
+            }
+        }
+
         // Chat: the host is the authority here too -- postLocalChat routes the
         // line to whoever may see it, and takeLocalChat below drains what the
         // ego itself received (its own line included).
@@ -2027,6 +2136,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         MatchStateData const match_state = host.matchState();
         for (MatchEventData const& event : host.matchEvents()) {
             pushMatchEvent(event, host_now_ns, &match_event_ring);
+            if (kill_cam && app::startsKillCam(event, k_ego_agent_id)) {
+                spool.pending_killcam =
+                    LiveSpool::PendingKillCam{event.other_agent, replay.liveHead()};
+            }
         }
         std::uint8_t const local_team = host.localTeam();
         session_view.setMatch(makeMatchView(match_state, toNanos(host.state().tick), k_ego_agent_id,
@@ -2052,8 +2165,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                               local_team);
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
-        publishLiveOrSpooled(&spool, replay, playback_commands, &session_view,
-                             std::move(live_loops), session_view_buffer, sound_queue, loop_queue);
+        publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
+                             &session_view, std::move(live_loops), session_view_buffer, sound_queue,
+                             loop_queue);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -2077,7 +2191,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
                      std::string host_address, std::uint16_t port, PlayerIdentity local_identity,
                      SnapshotBuffer<ReplayRequest>* replay_buffer, replay::Settings replay_settings,
-                     SnapshotBuffer<PlaybackCommand> const* playback_commands) {
+                     SnapshotBuffer<PlaybackCommand> const* playback_commands,
+                     SnapshotBuffer<SpawnReleaseRequest> const* spawn_release_buffer,
+                     SnapshotBuffer<KillCamRequest> const* killcam_requests, bool kill_cam) {
     SessionViewBuilder session_view;
     // The client's own recording (PLAN-replay-recording): its presented world, what it was told
     // and, at high fidelity, its own controls and actions. A map begins the first time the server
@@ -2277,6 +2393,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::uint64_t last_identity_request_id = 0;
     std::uint64_t last_team_request_id = 0;
     std::uint64_t last_suicide_request_id = 0;
+    std::uint64_t last_spawn_release_request_id = 0;
     // session_team is declared above (with adopt_session_info, which also needs it).
     // Whether the last team pick WE sent was a spectate request, mirrored the
     // instant it is sent (this client is the only source of its own intent,
@@ -2641,11 +2758,19 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         session_view.setSession(session_view.current().session,
                                                 announced_match_state->team_count);
                         break;
-                    case MessageType::k_match_event:
+                    case MessageType::k_match_event: {
                         // A one-shot round transition / promotion / elimination:
-                        // straight to the banner overlay.
-                        pushMatchEvent(decodeMatchEvent(datagram), nowNs(), &match_event_ring);
+                        // straight to the banner overlay. A kill of this client by someone else
+                        // starts a kill-cam (PLAN-kill-cam) at the buffer's current head.
+                        MatchEventData const event = decodeMatchEvent(datagram);
+                        pushMatchEvent(event, nowNs(), &match_event_ring);
+                        if (kill_cam && local_id != k_unspawned_agent_id &&
+                            app::startsKillCam(event, local_id)) {
+                            spool.pending_killcam =
+                                LiveSpool::PendingKillCam{event.other_agent, replay.liveHead()};
+                        }
                         break;
+                    }
                     case MessageType::k_chat_line:
                         // A line the SERVER decided we may see (all-chat, or
                         // team chat from our own team): straight to the overlay.
@@ -2800,6 +2925,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         own_controls.clear();
         own_actions.clear();
+        bool release_requested = false;
         if (connection_lost) {
             // Outage mode: freeze (no prediction, no input/ping traffic -- and
             // the respawn buffer is deliberately NOT consumed, so a picker
@@ -2876,6 +3002,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 suicide_request.request_id != last_suicide_request_id) {
                 last_suicide_request_id = suicide_request.request_id;
                 reliable.send(encodeSuicideRequest());
+            }
+
+            // SPAWN NOW (PLAN-kill-cam): a one-shot like the suicide, so it rides the reliable
+            // sub-stream too; a running kill-cam ends on this iteration's publish.
+            if (spawn_release_buffer != nullptr) {
+                SpawnReleaseRequest const release = spawn_release_buffer->read();
+                if (release.request_id != 0 &&
+                    release.request_id != last_spawn_release_request_id) {
+                    last_spawn_release_request_id = release.request_id;
+                    reliable.send(encodeSpawnRelease());
+                    release_requested = true;
+                }
             }
 
             // Chat: a one-shot like the team pick, so it rides the reliable
@@ -3010,8 +3148,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
-        publishLiveOrSpooled(&spool, replay, playback_commands, &session_view,
-                             std::move(live_loops), session_view_buffer, sound_queue, loop_queue);
+        publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
+                             &session_view, std::move(live_loops), session_view_buffer, sound_queue,
+                             loop_queue);
         // The refusal cue is per predicted tick: cleared once published.
         session_view.setAttachRefused(false);
 

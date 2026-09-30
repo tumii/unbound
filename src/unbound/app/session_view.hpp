@@ -30,6 +30,22 @@
 // app/ego_context.hpp, ui/session_derivations.hpp, app/tutorial_shell.hpp).
 namespace unbound {
 
+/// \brief The kill-cam a host or client thread is showing (PLAN-kill-cam); inactive otherwise.
+/// \detail `killer_id` is whose first person the shell follows (the killer as the recording has
+///   them); the times are recording times of the live buffer (`PlaybackView`'s clock):
+///   `death_time_ns` is when the kill event entered the buffer and `end_ns` = death_time_ns +
+///   k_killcam_tail_ns, where the kill-cam ends on its own unless `interacted`. `ends` counts,
+///   for the whole session, the kill-cams that ended on their own (the shell opens the spawn
+///   screen when it rises); it is published whether or not a kill-cam is active.
+struct KillCamView {
+    bool active = false;
+    std::uint64_t killer_id = 0;
+    std::int64_t death_time_ns = 0;
+    std::int64_t end_ns = 0;
+    bool interacted = false;
+    std::uint32_t ends = 0;
+};
+
 /// \brief Everything the render thread may know about the game this tick (see Design). Every
 ///   pointer member is non-null after the first publish (empty vectors, not null) -- and, thanks
 ///   to SessionView's own default member initializers, even before the first `setWorld`/
@@ -87,6 +103,8 @@ struct SessionView {
     replay::Status replay_status;
     /// The replay being played back (PLAN-replay-playback); inactive on every other thread main.
     PlaybackView replay_playback;
+    /// The kill-cam being shown (PLAN-kill-cam); inactive outside one.
+    KillCamView killcam;
 };
 
 /// \brief Accumulates the pieces a thread main knows and publishes one consistent SessionView.
@@ -103,7 +121,10 @@ class SessionViewBuilder {
     /// \detail `offset_mm` is added to the published local position only (the correction
     ///   smoother's residual); `bodiless_kind` and `server_team` land on `SessionView::local`
     ///   unchanged, exactly like `publishWorld`'s own same-named parameters. A bodiless result
-    ///   zeros `local.state.vitals.armor` for display parity, same as before.
+    ///   zeros `local.state.vitals.armor` for display parity, same as before. PLAN-kill-cam:
+    ///   `local.spawn_hold_left` is the local body's `spawn_hold_remaining_ns` (0 without a body)
+    ///   and `local.spawn_release_ready` is true exactly when the body exists, its
+    ///   `hold_until_release` is set and 0 < its hold <= `k_physics_tick_ns`.
     void setWorld(WorldState const& world, std::uint64_t local_agent_id, Vec3i const& offset_mm,
                   ui::BodilessKind bodiless_kind, std::uint8_t server_team);
     /// \brief Replaces `SessionView::roster` with a fresh shared_ptr over `roster`.
@@ -141,6 +162,13 @@ class SessionViewBuilder {
     void setForcedTeamMoves(std::uint32_t count);
     /// \brief Sets `SessionView::local.mode_changes` now and on every later `setWorld`.
     void setModeChanges(std::uint32_t count);
+    /// \brief Replaces every field of `SessionView::local` with `local`'s except `world_tick`,
+    ///   which stays the published world's (PLAN-kill-cam: a kill-cam's spooled view carries the
+    ///   live local player -- body, hold, bodiless kind, team -- over the replayed world).
+    /// \detail Also what the next `setWorld` uses for forced team moves and mode changes.
+    void setLocalPlayer(LocalPlayerView const& local);
+    /// \brief Replaces `SessionView::killcam`.
+    void setKillCam(KillCamView killcam);
     /// \brief Feeds `world` to the builder's `RoundLedger` (`RoundLedger::observe`); call after
     ///   every stepped world, not only the published one. `setWorld` does not observe.
     /// \detail The source each thread main feeds, so the ledger sees what the renderer draws:
