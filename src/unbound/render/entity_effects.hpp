@@ -286,7 +286,9 @@ void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::GrappleAimOverlay const& aim);
 
 /// \brief How far along `beam` (from `start_mm` toward `end_mm`, in mm) its drawn part starts.
-/// \detail 0 when `beam.wrist_agent` is set (a wrist laser starts on its box, in every view). For
+/// \detail 0 when `beam.wrist_agent` is set (a wrist laser starts on its box, in every view),
+///   also when `wristAnchoredBeam` could not anchor it and left `start_mm` at the fallback (the
+///   field stays set, so that beam skips the push-out too). For
 ///   a beam without `wrist_agent`: `min(k_grapple_line_min_camera_distance_mm, length / 2)` when
 ///   `start_mm` is strictly closer than `k_grapple_line_min_camera_distance_mm` to
 ///   `camera_pos_mm`, else 0 (`length` = `|end_mm - start_mm|`; a zero-length beam gives 0). Never
@@ -307,7 +309,7 @@ void addGrappleAim(unbound::render3d::EntityRenderer& entity_renderer,
 ///   of its two ends (floored at k_grapple_line_min_camera_distance_mm) and `half_angle =
 ///   k_marker_beam_target_px / 2 / viewport_px_per_radian`; the distance to a segment is largest
 ///   at one of its ends, so no point of the beam is drawn thinner than the target. With the
-///   renderer's glow percent at 0 the glow is ignored and the beam draws unlit as before.
+///   renderer's glow percent at 0 the glow is ignored and the beam draws without glow, as before.
 /// \pre `viewport_px_per_radian > 0`.
 void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    unbound::MarkerBeam const& beam, unbound::render3d::Vec3 const& camera_pos_mm,
@@ -351,7 +353,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts
 ///   of `posedBodyPartPoses(state, aim, now)`, both sides, drawn as `addSuitBody` draws them
-///   (shape and `bodyPartTone`), plus the wrist laser box on the left forearm (`wristLaserBox`,
+///   (shape and `bodyPartTone`), plus the wrist laser box on the left wrist (`wristLaserBox`,
 ///   one `addOrientedBox` in `effect_color`).
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,

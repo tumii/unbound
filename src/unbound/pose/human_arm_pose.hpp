@@ -91,15 +91,6 @@ namespace detail {
     return MilliMeterF64{suitBody(suit)[index].radius};
 }
 
-/// \brief The radius of `suit`'s forearm capsule (the `suitBody` `k_forearm` part, integer
-///   `arm_radius * 9/10` in the body table).
-[[nodiscard]] inline Length forearmRadius(suit::SuitType suit) {
-    std::size_t const index = k_body_center_part_count +
-                              static_cast<std::size_t>(BodyPartKind::k_forearm) -
-                              static_cast<std::size_t>(BodyPartKind::k_shoulder_joint);
-    return MilliMeterF64{suitBody(suit)[index].radius};
-}
-
 /// \brief `box` moved along its own `-up` by `drop`, every other field unchanged.
 [[nodiscard]] inline WeaponBoxPose loweredBox(WeaponBoxPose box, Length drop) {
     box.center = box.center - box.up * drop;
@@ -653,7 +644,7 @@ namespace detail {
     return poses;
 }
 
-/// \brief The laser box on `state`'s left forearm, built into the suit and drawn for every agent.
+/// \brief The laser box on `state`'s left wrist, built into the suit and drawn for every agent.
 /// \pre as `humanArmPoses`.
 /// \detail On the left arm of `humanArmPoses(state, aim, now)` with elbow `E`, wrist `W` and `a =
 ///   unit(W - E)`: `forward = a` (the forearm's direction); `up` = world up made orthogonal to
@@ -661,16 +652,25 @@ namespace detail {
 ///   detail::headingBasis(aim.frame)`) made orthogonal to `a` and normalised; `right =
 ///   cross(forward, up)`. The axes are unit and orthogonal with `up == cross(right, forward)`.
 ///   With `r` the suit's `arm_radius` and `h_r` its hand sphere radius (`r * 6/5`): half extents
-///   `(r * 3/10, r / 5, r / 2)` (right, up, forward: a flat box half a hand long), centre `W - a *
-///   (h_r + r / 2) + up * (f + r / 5)` with `f` the forearm capsule's radius read from the body
-///   table (`suitBody`'s `k_forearm` part, integer `arm_radius * 9/10`). Its bottom face lies on
-///   the forearm capsule's surface along `up`, and its front face centre is `W - a * h_r`, one
-///   hand radius behind the wrist centre; every half extent is half of the PLAN-wrist-laser box
-///   (PLAN-laser-beam-glow). Heading covariance: rotating `aim.frame` (and with it the heading)
-///   about the world vertical by an angle, all else equal, rotates the box (centre and axes) about
-///   the vertical line through `state.body.position` by the same angle (except while
-///   `meleeSwingProgress(state)` (pose/weapon_progress.hpp) is a value `< 1`, when the left hand
-///   follows the latched `state.melee.swing_yaw`); translating
+///   `(r * 3/10, r / 5, r / 2)` (right, up, forward: a flat box half a hand long, every half
+///   extent half of the PLAN-wrist-laser box), centre `W - a * (r / 2) + up * (h_r + r / 5)`. So
+///   it sits on top of the fist like a watch: its bottom face lies in the plane tangent to the
+///   hand sphere (centre `W`, radius `h_r`) at its top point `W + up * h_r`, touching the sphere
+///   there at the centre of its bottom face's front edge, and its rear half reaches back over the
+///   forearm; its front face centre is `W + up * (h_r + r / 5)`, straight above the wrist centre.
+///   Why above the fist and not on the forearm behind it (PLAN-laser-beam-glow fix round 1,
+///   orchestrator decision D21): the pointed arm runs from the shoulder, not the eye, so the
+///   forearm deviates about 9 to 11 degrees from the line to the aim target; a beam leaving a box
+///   on the forearm one hand radius behind the wrist at height `< 1.5 * r` passes through the
+///   fist. From straight above the wrist at `h_r + r / 5`, whenever `laserShown(state)` (the left
+///   arm pointed), the beam from `wristLaserPoint` toward `aim.target` stays outside the hand
+///   sphere, by more than the beam's 2 mm minimum radius, for every suit, every carrier and every
+///   pitch in [-45, 45] degrees; with the laser not shown the arm is not pointed and no beam is
+///   drawn, so nothing is promised. Heading covariance: rotating
+///   `aim.frame` (and with it the heading) about the world vertical by an angle, all else equal,
+///   rotates the box (centre and axes) about the vertical line through `state.body.position` by
+///   the same angle (except while `meleeSwingProgress(state)` (pose/weapon_progress.hpp) is a value
+///   `< 1`, when the left hand follows the latched `state.melee.swing_yaw`); translating
 ///   `state.body.position` translates it. Pure.
 [[nodiscard]] inline WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now) {
@@ -686,17 +686,20 @@ namespace detail {
     Vec3<double> const right = cross(forward, up);
     Length const r = MilliMeterF64{suitGeometry(state.suit_type).body_proportions.arm_radius};
     Length const hand_radius = detail::handRadius(state.suit_type);
-    return WeaponBoxPose{.center = left.wrist - forward * (hand_radius + r * 0.5) +
-                                   up * (detail::forearmRadius(state.suit_type) + r * (1.0 / 5.0)),
-                         .forward = forward,
-                         .right = right,
-                         .up = up,
-                         .half_extents = Vec3<Length>{r * (3.0 / 10.0), r * (1.0 / 5.0), r * 0.5}};
+    return WeaponBoxPose{
+        .center = left.wrist - forward * (r * 0.5) + up * (hand_radius + r * (1.0 / 5.0)),
+        .forward = forward,
+        .right = right,
+        .up = up,
+        .half_extents = Vec3<Length>{r * (3.0 / 10.0), r * (1.0 / 5.0), r * 0.5}};
 }
 
 /// \brief Where the laser beam leaves: the front face centre of `wristLaserBox(state, aim, now)`,
-///   `center + forward * half_extents.z`. Heading covariant like `wristLaserBox` (rotates about
-///   the vertical through `state.body.position` with the heading). Pure.
+///   `center + forward * half_extents.z`, i.e. `W + up * (h_r + r / 5)` in `wristLaserBox`'s
+///   symbols. While `laserShown(state)`, the beam from here toward `aim.target` never enters the
+///   left hand sphere (centre `W`, radius `h_r`) for every suit, carrier and pitch in [-45, 45]
+///   degrees (see `wristLaserBox`). Heading covariant like `wristLaserBox` (rotates about the
+///   vertical through `state.body.position` with the heading). Pure.
 /// \pre as `humanArmPoses`.
 [[nodiscard]] inline Vec3<Length> wristLaserPoint(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now) {
