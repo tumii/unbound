@@ -25,13 +25,17 @@ namespace unbound {
 /// \brief One posed carrier arm: `joint[0]` the root .. `joint[segment_count]` the effector,
 ///   world space; which carrier (`k_small`, `k_medium`, `k_large`) and side (`k_left`/`k_right`
 ///   member of a pair, `k_left` for the large arm); drawn `segment_radius`. Joints past
-///   `segment_count` are zero.
+///   `segment_count` are zero. `holding` (PLAN-robot-grippers): true for a pair member that is on a
+///   target (the gun's front or aft end, by `carrierArmPoses`' rules, within its `4L` reach) and
+///   false when it is folded; true for the large arm exactly when its carrier's slot is occupied
+///   (a weapon box exists for the slot `carrierArmPoses` documents).
 struct CarrierArmPose {
     weapon::WeaponCategoryType carrier = weapon::WeaponCategoryType::k_none;
     BodySide side = BodySide::k_center;
     std::array<Vec3<Length>, 6> joint{};
     std::uint8_t segment_count = 0;
     Length segment_radius{};
+    bool holding = false;
 };
 
 /// \brief Every present carrier arm of a suit (at most 5: small pair, medium pair, large arm);
