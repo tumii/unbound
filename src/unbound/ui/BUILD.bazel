@@ -428,7 +428,6 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/render:api",
         "//src/unbound/render:spectator_hud_geometry",
-        "//src/unbound/render:spectator_row",
         "//src/unbound/world:game_mode",
         "//unbound/common:suit",
         "//unbound/common:weapon",
