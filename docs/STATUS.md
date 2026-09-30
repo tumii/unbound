@@ -380,6 +380,13 @@ the eye-frame muzzle constants and `suitOffsetScale` described below)
 - Weapon rating: `targetDps(category, profile, payload)` scales by `payloadFactorPercent` (impulse
   payload 50 %, all others 100 %); thumper cooldown 800 ms, grenade launchers S/M/L 400 ms
   (PLAN-grenade-dps-and-sidearm-swap).
+- Side-arm models (PLAN-sidearm-models merged 2026-09-30 `76c398d`; PLAYTEST §FR): the side-arm class target is
+  6/5 larger, (48, 156, 54) mm half extents, with its own grip floor `k_weapon_side_arm_grip_min_half_section`
+  (24, 0, 24); pistol and shotgun are 156 mm long; the thumper keeps `k_thumper_half_length` 130 mm (at 156 mm
+  it hit the light suit's left hand at rest and broke the carrier-pair length rule). The ball launcher is one
+  opaque truncated cone (`WeaponPartShape::k_frustum`, front radius 140 → rear 50 mm, 200 mm long; bore =
+  muzzle, narrower than the ball); 3D `EntityRenderer::addOrientedFrustum` (radial normals, approximate slant
+  lighting), 2D draws its bounding box. Muzzles and the kernel hash are unchanged.
 - Weapon models (PLAN-weapon-models, merged 2026-09-29 `a803970`; design in the plan's git history, run
   log D20, D23, D24): every gun keeps its class length and is sized by its bore (round plus
   `k_weapon_bore_wall`) and a 40x40 mm grip minimum inside the class maximum `weaponClassTarget`
