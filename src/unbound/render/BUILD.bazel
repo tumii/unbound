@@ -272,6 +272,7 @@ cc_test(
     deps = [
         "//unbound/game:shield",
         "//unbound/game:arm",
+        "//unbound/game:loadout",
         ":hud_bar_values",
         ":hud_layout",
         ":speed_unit",
