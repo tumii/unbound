@@ -13,6 +13,7 @@
 #include <numbers>
 #include <optional>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/body_pose.hpp"
@@ -729,6 +730,18 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
     return HoldCase{suit, weapons, static_cast<InventorySlot>(position)};
 }
 
+/// The whole-degree view pitches over which `firingWeaponPose`'s reach contract promises the
+/// right hand the grip of `w` held by a `carrier` carrier: the side-arm carrier [-78, +43] for
+/// the pistol and the shotgun and [-77, +30] for the thumper, the small and medium carriers
+/// [-79, +49]. Steeper, the hand may be off the grip until PLAN-body-motion criterion 12; the
+/// ball launcher is outside the contract (it never blocks, developer decision D9) and not asked
+/// here.
+std::pair<int, int> gripHeldPitchRangeDeg(Category carrier, weapon::WeaponType w) {
+    if (carrier != Category::k_side_arm) return {-79, 49};
+    if (w == weapon::WeaponType::k_thumper) return {-77, 30};
+    return {-78, 43};
+}
+
 TEST(HumanArmReachTest, TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEveryPitch) {
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier :
@@ -743,11 +756,13 @@ TEST(HumanArmReachTest, TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEve
                     continue;
                 }
                 if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
+                if (w == weapon::WeaponType::k_ball_launcher) continue;
                 HoldCase const hc = heldBy(suit, w, carrier);
                 ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
                 PlayerState const state = holding(suit, hc.weapons, hc.slot);
+                auto const [lowest_deg, highest_deg] = gripHeldPitchRangeDeg(carrier, w);
                 for (double const yaw_deg : {0.0, 90.0, 200.0, 315.0}) {
-                    for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 5) {
+                    for (int pitch_deg = lowest_deg; pitch_deg <= highest_deg; ++pitch_deg) {
                         Vec3<double> const view =
                             aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg);
                         WeaponAim const aim = aimAlong(state, view);

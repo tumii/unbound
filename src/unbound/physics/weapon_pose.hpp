@@ -460,6 +460,19 @@ namespace detail {
 ///   capsules of the same radius; boxes as oriented boxes. For `c = k_large` (where the suit has
 ///   it) and `c = k_arm` (the railgun) the same holds at view pitches in [0, +45] degrees, as
 ///   before.
+///   Reach contract (temporary degradation accepted by the developer, 2026-09-30, run log D9):
+///   for every suit, carrier class `c` and weapon `w` as in the clearance contract's hand-held
+///   part, except the ball launcher (a development tool that never blocks; outside this
+///   contract), with the target 10 m out on the view ray, the fist grip point of the pose
+///   (animation's `fistGripPoint(pose, w, h)`, `h` the suit's hand radius) lies within
+///   `upper_arm_length + forearm_length` of the right `k_shoulder_joint` centre of
+///   `bodyPartPoses(state, aim.frame)`, so the right hand holds the grip, at every view pitch in:
+///   [-78, +43] degrees for the pistol and the shotgun and [-77, +30] for the thumper on the
+///   side-arm carrier (`k_sidearm` mount); [-79, +49] for every weapon on the small and medium
+///   carriers (`k_hand` mount). Steeper than that the grip may lie out of reach (measured at
+///   whole degrees: at most 169 mm, worst near -82 to -83 degrees): the right arm then
+///   stretches toward the grip as the clamped two-bone solve gives and the hand is off it, until
+///   PLAN-body-motion's criterion 12 brings it back at every pitch.
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
