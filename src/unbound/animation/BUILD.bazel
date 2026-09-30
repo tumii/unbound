@@ -396,6 +396,7 @@ cc_test(
     srcs = ["arm_pose_test.cc"],
     deps = [
         "//unbound/common:enum",
+        ":body_motion",
         ":skeleton_frame",
         ":body",
         "//unbound/modelling:frame_offset",

@@ -898,6 +898,88 @@ TEST(HumanArmReachTest,
     }
 }
 
+// --- steadying ranges (PLAN-body-motion, developer decision D15 3) ---
+
+// The upper end, in whole degrees, of the view pitch range over which humanArmPoses' Doxygen
+// ("Steadying ranges") promises the left hand steadies `w` on `suit`; the lower end is -87 for all.
+int steadyingTopDeg(suit::SuitType suit, weapon::WeaponType w) {
+    using W = weapon::WeaponType;
+    switch (suit) {
+        case suit::SuitType::k_light:
+            return w == W::k_ball_launcher ? 54 : 89;
+        case suit::SuitType::k_medium:
+            return w == W::k_ball_launcher ? 42 : 89;
+        case suit::SuitType::k_heavy:
+        case suit::SuitType::k_count:
+            break;
+    }
+    switch (w) {
+        case W::k_pistol:
+            return 53;
+        case W::k_shotgun:
+            return 57;
+        case W::k_thumper:
+            return 47;
+        case W::k_ball_launcher:
+            return 27;
+        case W::k_chaingun_s:
+            return 65;
+        case W::k_chaingun_m:
+            return 59;
+        case W::k_grenade_launcher_s:
+            return 70;
+        case W::k_grenade_launcher_m:
+            return 73;
+        default:
+            return 89;
+    }
+}
+constexpr int k_steadying_bottom_deg = -87;
+
+// With the standing motion, a settled hold, no laser, the target 10 m out and the view yaw set to
+// the view's yaw, the left hand holds k_steady at every whole-degree view pitch of the gun's
+// documented range, for every gun a small or medium carrier holds. Pinned so the ranges cannot
+// shrink.
+TEST(HumanArmPosesTest, TheLeftHandSteadiesEverySmallAndMediumCarriedGunOverItsDocumentedRange) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (Category const carrier : {Category::k_small, Category::k_medium}) {
+            if (carriersOf(suit, carrier) == 0) continue;
+            for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
+                 ++i) {
+                auto const w = static_cast<weapon::WeaponType>(i);
+                Category const own = weapon::category(w);
+                if (own != Category::k_side_arm && own != Category::k_small &&
+                    own != Category::k_medium) {
+                    continue;
+                }
+                if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
+                HoldCase const hc = heldBy(suit, w, carrier);
+                ASSERT_EQ(carrierClass(suit, hc.weapons, hc.slot), carrier);
+                PlayerState state = holding(suit, hc.weapons, hc.slot);
+                state.body.grounded = true;
+                for (double const yaw_deg : {0.0, 200.0}) {
+                    state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
+                    for (int pitch_deg = k_steadying_bottom_deg;
+                         pitch_deg <= steadyingTopDeg(suit, w); ++pitch_deg) {
+                        WeaponAim const aim =
+                            aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
+                        ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
+                        HumanArmPose const left =
+                            humanArmPoses(state, aim, k_now, bodyMotionTarget(state, aim)).left;
+                        EXPECT_EQ(left.hold, HandHold::k_steady)
+                            << suit::name(suit) << " " << weapon::name(w) << " carrier "
+                            << static_cast<int>(carrier) << " yaw " << yaw_deg << " pitch "
+                            << pitch_deg;
+                        ++checked;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // --- posedBodyPartPoses ---
 
 void expectSamePart(BodyPartPose const& expected, BodyPartPose const& actual) {
