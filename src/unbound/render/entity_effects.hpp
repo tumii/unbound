@@ -85,7 +85,11 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   for every thruster `thrusterFires` allows (brighter and fatter while `dashFlashActive(state,
 ///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the
 ///   exhaust -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast, so what
-///   is drawn is what the sim used for the ground-effect gain.
+///   is drawn is what the sim used for the ground-effect gain. Each thruster body rides on the
+///   torso skeleton (`torsoSkeletonPose(state, heading of view_yaw_rad, BodyMotion{})`, so the
+///   upright body): the back-row and shoulder thrusters on its chest bone, a boot thruster
+///   (`ThrusterSide::k_down`) on its side's shin bone, each `restPointOn` of its body-frame
+///   centre; the flame directions are world-referenced (the thrust).
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
 ///   `debug` is `state`'s force breakdown of the current tick; its `thrust_accel` points the

@@ -13,6 +13,7 @@
 
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
@@ -1896,6 +1897,12 @@ TEST(WeaponBoxPosesTest, APairCarriedSwingStartsAndEndsOnItsPosesAndTurnsDownThe
     EXPECT_GT(pair_slots, 0);
 }
 
+// The chest bone of `state`'s upright body facing `aim`'s heading: what largeDrawBow reads in
+// place of the aim since PLAN-movable-rig.
+BoneFrame restChest(PlayerState const& state, WeaponAim const& aim) {
+    return restSkeletonPose(state, aim.frame).bones[toUnderlying(Bone::k_chest)];
+}
+
 // The non-pair classes keep the single blend idle -> held; the heavy's large slot's centre bows
 // out by `largeDrawBow`.
 TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
@@ -1911,7 +1918,7 @@ TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
             WeaponAim const aim = along(in, Vec3<double>{1.0, 0.0, 0.0});
             WeaponBoxPose expected =
                 blendWeaponPose(idleWeaponPose(in, aim, k_now, slot), heldWeaponPose(in, aim), t);
-            expected.center = expected.center + largeDrawBow(aim, t);
+            expected.center = expected.center + largeDrawBow(restChest(in, aim), t);
             std::optional<WeaponBoxPose> const got =
                 weaponBoxPoses(in, aim, k_now)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(got.has_value());
@@ -2124,26 +2131,31 @@ TEST(LargeDrawBowTest, IsASineBowUpAndLeftOfTheHeading) {
         WeaponAim const aim = along(state, dir);
         detail::HeadingBasis const h = detail::headingBasis(dir);
         Vec3<double> const out = normalized(h.right * -1.0 + Vec3<double>{0.0, 0.0, 1.0});
-        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 0.0)), 0.0 * mm, 1e-9 * mm);
-        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 1.0)), 0.0 * mm, 1e-9 * mm);
+        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(restChest(state, aim), 0.0)), 0.0 * mm,
+                             1e-9 * mm);
+        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(restChest(state, aim), 1.0)), 0.0 * mm,
+                             1e-9 * mm);
         double previous = 0.0;
         for (double const t : {0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9}) {
-            Vec3<Length> const bow = largeDrawBow(aim, t);
+            Vec3<Length> const bow = largeDrawBow(restChest(state, aim), t);
             double const len = magnitude(bow).numerical_value_in(mm);
             EXPECT_NEAR(len,
                         k_large_draw_bow_mm.numerical_value_in(mm) * std::sin(std::numbers::pi * t),
                         1e-9)
                 << t;
             EXPECT_NEAR(dot(normalized(bow * (1.0 / mm)), out), 1.0, 1e-12) << t;
-            EXPECT_LE(len, magnitude(largeDrawBow(aim, 0.5)).numerical_value_in(mm) + 1e-12);
-            EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 1.0 - t)), magnitude(bow), 1e-9 * mm);
+            EXPECT_LE(
+                len,
+                magnitude(largeDrawBow(restChest(state, aim), 0.5)).numerical_value_in(mm) + 1e-12);
+            EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(restChest(state, aim), 1.0 - t)),
+                                 magnitude(bow), 1e-9 * mm);
             if (t <= 0.5) EXPECT_GE(len, previous) << t;
             previous = len;
         }
     }
 }
 
-// Putting the large gun away bows it by largeDrawBow(aim, 1 - t) off the single blend firing ->
+// Putting the large gun away bows it by largeDrawBow(chest, 1 - t) off the single blend firing ->
 // idle.
 TEST(WeaponBoxPosesTest, ALargeGunPutAwayBowsByTheMirroredProgress) {
     PlayerState const base = makeState(suit::SuitType::k_heavy);
@@ -2157,7 +2169,7 @@ TEST(WeaponBoxPosesTest, ALargeGunPutAwayBowsByTheMirroredProgress) {
             WeaponAim const aim = along(out, Vec3<double>{1.0, 0.0, 0.0});
             WeaponBoxPose expected = blendWeaponPose(firingWeaponPose(out, aim, slot),
                                                      idleWeaponPose(out, aim, k_now, slot), t);
-            expected.center = expected.center + largeDrawBow(aim, 1.0 - t);
+            expected.center = expected.center + largeDrawBow(restChest(out, aim), 1.0 - t);
             std::optional<WeaponBoxPose> const got =
                 weaponBoxPoses(out, aim, k_now)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(got.has_value());

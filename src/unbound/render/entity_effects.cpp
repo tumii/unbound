@@ -9,13 +9,14 @@
 #include <optional>
 
 #include "src/unbound/animation/arm_pose.hpp"
-#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
@@ -247,13 +248,19 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         has_thrust ? unbound::normalized(thrust) : unbound::Vec3<double>{0.0, 0.0, 1.0};
     unbound::Vec3<double> const e = t * -1.0;
 
-    unbound::detail::HeadingBasis const heading = unbound::detail::headingBasis(forward);
+    unbound::SkeletonPose const torso =
+        unbound::torsoSkeletonPose(state, forward, unbound::BodyMotion{});
 
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
 
     for (unbound::ThrusterGeometry const& spec : unbound::suitThrusters(state.suit_type)) {
+        bool const boot = spec.side == unbound::ThrusterSide::k_down;
+        unbound::Bone const bone = !boot ? unbound::Bone::k_chest
+                                   : spec.center.right < 0 * unbound::mm
+                                       ? unbound::Bone::k_left_shin
+                                       : unbound::Bone::k_right_shin;
         unbound::render3d::Vec3 const center_render =
-            toRenderVec3(unbound::detail::bodyPoint(state, heading, spec.center));
+            toRenderVec3(unbound::restPointOn(state.suit_type, torso, bone, spec.center));
         unbound::Vec3<double> const thruster_center{center_render.x, center_render.y,
                                                     center_render.z};
         double const thruster_radius_mm =

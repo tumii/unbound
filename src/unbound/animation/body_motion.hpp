@@ -1,0 +1,157 @@
+#pragma once
+
+#include <cmath>
+#include <cstddef>
+
+#include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+// How the drawn body moves out of its upright rest pose (PLAN-movable-rig): a lean of the whole
+// body about the shoulder point, a bend of the torso and a pitch of the head, and the torso
+// skeleton that motion gives. Every body-attached pose (pack, thrusters, stowed guns, carrier and
+// utility arms, the human arms' shoulders) places through this skeleton; world-referenced poses
+// (the held gun, the muzzle, the throw point) do not. Presentation only; pure, header-only.
+namespace unbound {
+
+/// \brief How the body is moved out of its upright rest pose, in radians; all zero at rest.
+///   `root_pitch`: the whole body about the shoulder point (the capsule axis at `shoulder_up`)
+///   around its `right` axis, positive leaning forward. `root_roll`: the whole body about the
+///   shoulder point around its pitched `forward` axis, positive leaning right. `torso_pitch`: the
+///   chest and everything on it about the chest joint around the body's `right` axis, positive
+///   bending forward. `head_pitch`: the head about the head joint around the chest's `right`
+///   axis, positive looking up.
+struct BodyMotion {
+    double root_pitch = 0.0;
+    double root_roll = 0.0;
+    double torso_pitch = 0.0;
+    double head_pitch = 0.0;
+    constexpr bool operator==(BodyMotion const&) const = default;
+};
+
+namespace detail {
+
+/// \brief The axes of `frame` (origin kept) pitched by `angle` about its own `right`: `forward cos
+///   angle - up sin angle`, `up cos angle + forward sin angle`, `right` unchanged. Exactly `frame`
+///   for `angle == 0`.
+[[nodiscard]] inline BoneFrame pitchedFrame(BoneFrame const& frame, double angle) {
+    double const c = std::cos(angle);
+    double const s = std::sin(angle);
+    return BoneFrame{.origin = frame.origin,
+                     .right = frame.right,
+                     .forward = frame.forward * c - frame.up * s,
+                     .up = frame.up * c + frame.forward * s};
+}
+
+/// \brief The axes of `frame` (origin kept) rolled by `angle` about its own `forward`: `up cos
+///   angle + right sin angle`, `right cos angle - up sin angle`, `forward` unchanged. Exactly
+///   `frame` for `angle == 0`.
+[[nodiscard]] inline BoneFrame rolledFrame(BoneFrame const& frame, double angle) {
+    double const c = std::cos(angle);
+    double const s = std::sin(angle);
+    return BoneFrame{.origin = frame.origin,
+                     .right = frame.right * c - frame.up * s,
+                     .forward = frame.forward,
+                     .up = frame.up * c + frame.right * s};
+}
+
+}  // namespace detail
+
+/// \brief `state`'s skeleton facing the heading of `aim_dir` and moved by `motion`, the arms in
+///   the ready pose carried by the chest.
+/// \pre `aim_dir` unit; `state.suit_type` valid; every field of `motion` finite.
+/// \detail With `R = restSkeletonPose(state, aim_dir)`, `j = suitSkeleton(suit).joint`, `P0 =
+///   state.body.position + (0, 0, shoulder_up)` (`suitGeometry(suit).body_proportions`). A pitch
+///   by `p` about `right` maps `forward` to `forward cos p - up sin p` and `up` to `up cos p +
+///   forward sin p`; a roll by `q` about `forward` maps `up` to `up cos q + right sin q` and
+///   `right` to `right cos q - up sin q`.
+///   - Root transform `T`: the pitch by `root_pitch` of `R`'s axes, then the roll by `root_roll`
+///     about the pitched `forward`; a point `x` goes to `P0 + T(x - P0)` (for a rest joint that is
+///     `P0 + T.right * j[b].right + T.forward * j[b].forward + T.up * (j[b].up - shoulder_up)`).
+///   - `k_pelvis`, `k_abdomen`, thighs, shins, feet: `R`'s origin under `T`, axes `T`'s.
+///   - `k_chest`: origin `R.chest.origin` under `T`; axes `T`'s pitched by `torso_pitch` about
+///     `T`'s `right`.
+///   - `k_neck`, upper arms, forearms, hands: origin `chest.origin + boneDirection(chest, j[bone]
+///     - j[k_chest])` (as lengths, `bonePoint(chest, j[bone] - j[k_chest])`), the chest's axes.
+///   - `k_head`: origin likewise; axes the chest's pitched by `-head_pitch` about the chest's
+///     `right` (so `forward` tilts toward `up` for a positive `head_pitch`).
+///   Exactness: a bone whose frame the motion does not move is `R`'s bit for bit. With
+///   `root_pitch == root_roll == 0` the pelvis, abdomen and leg bones are exactly `R`'s and the
+///   chest origin is exactly `R`'s; with `torso_pitch` also 0 the neck, arm and head origins and
+///   the chest, neck and arm axes are exactly `R`'s; `head_pitch == 0` gives the head exactly the
+///   chest's axes. So `BodyMotion{}` gives exactly `R`.
+///   Consequences: every frame is orthonormal and right-handed (within 1e-12); the distance
+///   between a bone's origin and its parent's equals the rest distance (within 1e-9 mm); `P0` is
+///   fixed under the root transform (the point rigid with the pelvis that rests on `P0` stays on
+///   `P0`); `torso_pitch` moves only the chest, neck, head and arm bones (the chest origin
+///   stays); `head_pitch` changes only the head's axes; a forward `root_pitch` moves the head
+///   origin forward and the feet origins back, a right `root_roll` moves the head right, a
+///   forward `torso_pitch` moves the neck forward. Translating `state.body.position` translates
+///   every origin and leaves every axis unchanged; turning the heading of `aim_dir` about world
+///   up rotates every origin about the vertical line through the feet and every axis by that
+///   angle (within floating-point rounding); only the heading of `aim_dir` matters, as
+///   `restSkeletonPose`. Pure.
+[[nodiscard]] inline SkeletonPose torsoSkeletonPose(PlayerState const& state,
+                                                    Vec3<double> const& aim_dir,
+                                                    BodyMotion const& motion) {
+    SkeletonPose const rest = restSkeletonPose(state, aim_dir);
+    Skeleton const& skeleton = suitSkeleton(state.suit_type);
+    MilliMeterI32 const shoulder_up = suitGeometry(state.suit_type).body_proportions.shoulder_up;
+    bool const root_moves = motion.root_pitch != 0.0 || motion.root_roll != 0.0;
+    bool const chest_moves = root_moves || motion.torso_pitch != 0.0;
+    std::size_t const chest_index = toUnderlying(Bone::k_chest);
+
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    BoneFrame root = detail::rolledFrame(
+        detail::pitchedFrame(rest.bones[toUnderlying(Bone::k_pelvis)], motion.root_pitch),
+        motion.root_roll);
+    root.origin = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, MilliMeterF64{shoulder_up}};
+    auto const under_root = [&](std::size_t bone) {
+        FrameOffsetMm const joint = skeleton.joint[bone];
+        return BoneFrame{.origin = bonePoint(root, FrameOffsetMm{.right = joint.right,
+                                                                 .forward = joint.forward,
+                                                                 .up = joint.up - shoulder_up}),
+                         .right = root.right,
+                         .forward = root.forward,
+                         .up = root.up};
+    };
+
+    SkeletonPose pose = rest;
+    if (root_moves) {
+        for (Bone const bone :
+             {Bone::k_pelvis, Bone::k_abdomen, Bone::k_left_thigh, Bone::k_left_shin,
+              Bone::k_left_foot, Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}) {
+            pose.bones[toUnderlying(bone)] = under_root(toUnderlying(bone));
+        }
+    }
+    BoneFrame chest = detail::pitchedFrame(root, motion.torso_pitch);
+    chest.origin = root_moves ? under_root(chest_index).origin : rest.bones[chest_index].origin;
+    pose.bones[chest_index] = chest;
+    FrameOffsetMm const chest_joint = skeleton.joint[chest_index];
+    for (Bone const bone :
+         {Bone::k_neck, Bone::k_head, Bone::k_left_upper_arm, Bone::k_left_forearm,
+          Bone::k_left_hand, Bone::k_right_upper_arm, Bone::k_right_forearm, Bone::k_right_hand}) {
+        std::size_t const index = toUnderlying(bone);
+        FrameOffsetMm const joint = skeleton.joint[index];
+        BoneFrame carried = chest;
+        carried.origin =
+            chest_moves
+                ? bonePoint(chest, FrameOffsetMm{.right = joint.right - chest_joint.right,
+                                                 .forward = joint.forward - chest_joint.forward,
+                                                 .up = joint.up - chest_joint.up})
+                : rest.bones[index].origin;
+        pose.bones[index] = carried;
+    }
+    BoneFrame& head = pose.bones[toUnderlying(Bone::k_head)];
+    Vec3<Length> const head_origin = head.origin;
+    head = detail::pitchedFrame(chest, -motion.head_pitch);
+    head.origin = head_origin;
+    return pose;
+}
+
+}  // namespace unbound

@@ -10,6 +10,7 @@
 
 #include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -65,6 +66,14 @@ PlayerState stateOf(suit::SuitType suit) {
     PlayerState state;
     state.suit_type = suit;
     return state;
+}
+
+// The chest frame of the upright body facing `aim`'s heading (the rest chest's axes): what
+// armForward and blendArmJoints read in place of the aim since PLAN-movable-rig.
+BoneFrame headingChest(Vec3<double> const& aim) {
+    detail::HeadingBasis const h = detail::headingBasis(aim);
+    return BoneFrame{
+        .origin = {}, .right = h.right, .forward = h.horizontal, .up = {0.0, 0.0, 1.0}};
 }
 
 std::array<Vec3<double>, 3> const k_aims = {
@@ -194,7 +203,8 @@ TEST(ArmForwardTest, JointsAreTheRootPlusTheWorldDirectionsTimesTheLengths) {
         detail::HeadingBasis const h = detail::headingBasis(aim);
         for (ArmKeyframe const k : k_keyframes) {
             ArmDirections const d = armKeyframeDirections(k, suit::SuitType::k_medium, 1.0);
-            std::array<Vec3<Length>, 4> const joints = armForward(root, aim, d, lengths, 3);
+            std::array<Vec3<Length>, 4> const joints =
+                armForward(root, headingChest(aim), d, lengths, 3);
             Vec3<Length> expected = root;
             expectNearPoint(expected, joints[0], 0.0 * mm);
             for (std::size_t i = 0; i < 3; ++i) {
@@ -204,7 +214,8 @@ TEST(ArmForwardTest, JointsAreTheRootPlusTheWorldDirectionsTimesTheLengths) {
                 expected = expected + world * lengths[i];
                 expectNearPoint(expected, joints[i + 1], 1e-9 * mm);
             }
-            std::array<Vec3<Length>, 4> const two = armForward(root, aim, d, lengths, 2);
+            std::array<Vec3<Length>, 4> const two =
+                armForward(root, headingChest(aim), d, lengths, 2);
             EXPECT_EQ(magnitude(two[3]).numerical_value_in(mm), 0.0) << "entries past count zero";
         }
     }
@@ -219,18 +230,20 @@ TEST(BlendArmJointsTest, EndpointsAreTheInputsAndLengthsAreExactInBetween) {
         detail::HeadingBasis const h = detail::headingBasis(aim);
         for (ArmKeyframe const a : k_keyframes) {
             for (ArmKeyframe const b : k_keyframes) {
-                auto const from = armForward(
-                    root, aim, armKeyframeDirections(a, suit::SuitType::k_heavy, 1.0), lengths, 3);
-                auto const to = armForward(
-                    root, aim, armKeyframeDirections(b, suit::SuitType::k_heavy, 1.0), lengths, 3);
-                auto const at0 = blendArmJoints(from, to, lengths, 3, 0.0, aim);
-                auto const at1 = blendArmJoints(from, to, lengths, 3, 1.0, aim);
+                auto const from =
+                    armForward(root, headingChest(aim),
+                               armKeyframeDirections(a, suit::SuitType::k_heavy, 1.0), lengths, 3);
+                auto const to =
+                    armForward(root, headingChest(aim),
+                               armKeyframeDirections(b, suit::SuitType::k_heavy, 1.0), lengths, 3);
+                auto const at0 = blendArmJoints(from, to, lengths, 3, 0.0, headingChest(aim));
+                auto const at1 = blendArmJoints(from, to, lengths, 3, 1.0, headingChest(aim));
                 for (std::size_t i = 0; i < 4; ++i) {
                     expectSameBits(from[i], at0[i]);
                     expectSameBits(to[i], at1[i]);
                 }
                 for (double const t : {0.25, 0.5, 0.75}) {
-                    auto const mid = blendArmJoints(from, to, lengths, 3, t, aim);
+                    auto const mid = blendArmJoints(from, to, lengths, 3, t, headingChest(aim));
                     expectSameBits(root, mid[0]);
                     for (std::size_t i = 0; i < 3; ++i) {
                         EXPECT_QUANTITY_NEAR(lengths[i], magnitude(mid[i + 1] - mid[i]),
@@ -310,7 +323,7 @@ TEST(HangingWeaponPoseTest, HangsByItsRailEndFromTheIdleWeaponArm) {
                 WeaponBoxPose const box = hangingWeaponPose(state, aim, side, k_railish_half);
                 std::array<Length, 3> const l = detail::armSegmentLengths(suit);
                 Vec3<Length> const effector = armForward(
-                    weaponArmRoot(state, aim, side), aim,
+                    weaponArmRoot(state, aim, side), headingChest(aim),
                     armKeyframeDirections(ArmKeyframe::k_weapon_idle, suit, side), l, 2)[2];
                 Length const end = side > 0.0 ? -box.half_extents.z : box.half_extents.z;
                 expectNearPoint(effector, armGripPoint(box, end), 1e-9 * mm);
@@ -384,7 +397,7 @@ TEST(FiringGripParameterTest, IsTheGripNearestTheFiringKeyframesHand) {
         for (double const side : {1.0, sideFor(suit)}) {
             for (Vec3<double> const& aim : k_aims) {
                 Vec3<Length> const hand = armForward(
-                    weaponArmRoot(state, aim, side), aim,
+                    weaponArmRoot(state, aim, side), headingChest(aim),
                     armKeyframeDirections(ArmKeyframe::k_weapon_fire, suit, side), l, 2)[2];
                 WeaponBoxPose box = k_box;
                 box.center = hand + Vec3<Length>{50.0 * mm, -30.0 * mm, 60.0 * mm};
@@ -471,7 +484,7 @@ TEST(LargeFiringMountTest, TheMountPutsTheClassTargetTriggerOnTheFireKeyframesEf
         PlayerState const state = stateOf(suit);
         detail::HeadingBasis const h = detail::headingBasis(aim);
         Vec3<Length> const effector =
-            armForward(weaponArmRoot(state, aim, -1.0), aim,
+            armForward(weaponArmRoot(state, aim, -1.0), headingChest(aim),
                        armKeyframeDirections(ArmKeyframe::k_weapon_fire, suit, -1.0),
                        detail::weaponArmSegmentLengths(suit), 2)[2];
         FrameOffsetMm const mount = firingOffset(suit, FiringMount::k_left_shoulder);

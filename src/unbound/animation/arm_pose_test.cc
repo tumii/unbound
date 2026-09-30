@@ -15,12 +15,14 @@
 #include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -311,6 +313,12 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroTheBoxHangsAndTheArmGripsItsRearE
 
 // --- armPose ---
 
+// The chest bone of `state`'s upright body facing `aim_dir`'s heading: what armForward and
+// blendArmJoints read in place of the aim since PLAN-movable-rig.
+BoneFrame restChest(PlayerState const& state, Vec3<double> const& aim_dir) {
+    return restSkeletonPose(state, aim_dir).bones[toUnderlying(Bone::k_chest)];
+}
+
 // armPose's root: `bodyPoint(state, heading, suitGeometry(suit).arm.root)` (feet at the origin
 // for every default-constructed test state).
 Vec3<Length> expectedRoot(suit::SuitType suit, Vec3<double> const& aim_dir) {
@@ -347,7 +355,7 @@ TEST(ArmPoseTest, IdlePoseIsTheIdleKeyframe) {
             ASSERT_EQ(pose.segment_count, 3);
             std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
             std::array<Vec3<Length>, 4> const expected =
-                armForward(expectedRoot(suit, aim), aim,
+                armForward(expectedRoot(suit, aim), restChest(state, aim),
                            armKeyframeDirections(ArmKeyframe::k_idle, suit, 1.0), lengths, 3);
             for (std::size_t i = 0; i < 4; ++i) {
                 EXPECT_QUANTITY_NEAR(expected[i].x, pose.joint[i].x, 1e-9 * mm)
@@ -752,7 +760,7 @@ bool carries(suit::SuitType suit, ArmLoad const& load) { return armCapacity(suit
 
 std::array<Vec3<Length>, 4> keyframe(PlayerState const& state, Vec3<double> const& aim,
                                      ArmKeyframe k) {
-    return armForward(expectedRoot(state.suit_type, aim), aim,
+    return armForward(expectedRoot(state.suit_type, aim), restChest(state, aim),
                       armKeyframeDirections(k, state.suit_type, 1.0),
                       detail::armSegmentLengths(state.suit_type), 3);
 }
@@ -1134,7 +1142,7 @@ TEST(ArmPoseFlagReachTest, InsideTheLeadTheArmIsTheIdleBlendedTowardTheReachByTh
             std::array<FlagState, 1> const flags{flagAhead(d)};
             std::array<Vec3<Length>, 4> const expected = blendArmJoints(
                 keyframe(state, aim, ArmKeyframe::k_idle), reachPose(state, aim, flags[0].position),
-                detail::armSegmentLengths(suit), 3, w, aim);
+                detail::armSegmentLengths(suit), 3, w, restChest(state, aim));
             expectJointsNear(expected, armPose(state, along(state, aim), k_now, flags), 1e-6 * mm);
         }
     }
