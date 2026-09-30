@@ -30,20 +30,20 @@ inline constexpr double k_head_look_share = 2.0 / 3.0;
 inline constexpr double k_head_look_limit = 50.0 * k_body_motion_degree;
 
 /// \brief The torso's forward bend per radian of downward look (developer decision D15 1,
-///   2026-09-30: the torso bends forward toward the look, one share per direction, the smallest
-///   that keeps promises A to D of PLAN-body-motion). Found by search in whole degrees of bend at a
-///   straight-down look (PLAN-body-motion step 3, starting from the first attempt's 30): with no
-///   downward bend at all every promise already holds (no gun enters the body at view pitches -89
-///   to 0 at 1-degree steps, and the right hand reaches every grip there, the view yaw being the
-///   view's), so the smallest share is 0 and a downward look leaves the torso upright.
-inline constexpr double k_torso_look_down_share = 0.0 / 90.0;
+///   2026-09-30: the torso leans toward the look both ways; orchestrator decision D16). 30 degrees
+///   of bend at a straight-down look, set by that intent (the first attempt's probe value), not by
+///   a smallest-share search: no downward bend at all would already keep promises A to D. With
+///   it every promise holds (PLAN-body-motion step 3, 1-degree steps) and the heavy suit's
+///   steadying hand holds down to -87 degrees on every gun (`humanArmPoses`' steadying ranges).
+///   A first value, to be judged in play.
+inline constexpr double k_torso_look_down_share = 30.0 / 90.0;
 
 /// \brief The torso's forward bend per radian of upward look (developer decision D15 1,
-///   2026-09-30). Found by search like `k_torso_look_down_share`, in whole degrees of bend at a
-///   straight-up look: 12 degrees is the smallest; at 11 the right hand misses the grip of the
-///   light suit's thumper on its side-arm carrier by 0.2 mm around a 70-degree look (promise D);
-///   at 12 it keeps 2.6 mm, the thinnest right-hand margin of every suit and gun. A first value,
-///   to be judged in play.
+///   2026-09-30). Found by search, the smallest in whole degrees of bend at a straight-up look
+///   that keeps promises A to D of PLAN-body-motion: 12 degrees; at 11 the right hand misses the
+///   grip of the light suit's thumper on its side-arm carrier by 0.2 mm around a 70-degree look
+///   (promise D); at 12 it keeps 2.6 mm, the thinnest right-hand margin of every suit and gun. A
+///   first value, to be judged in play.
 inline constexpr double k_torso_look_up_share = 12.0 / 90.0;
 
 /// \brief The largest lean of the whole body into its flight, in radians (15 degrees).
@@ -96,8 +96,7 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 ///   of `body.grounded`, `body.structure_supported`, `body.wall_supported` is set:
 ///   - `torso_pitch = |theta| * k_torso_look_down_share` for `theta < 0` and `theta *
 ///     k_torso_look_up_share` for `theta >= 0` (never negative: the torso bends forward toward the
-///     look, zero at a level look; with today's shares zero for every downward look and strictly
-///     growing with `theta` for upward ones).
+///     look, zero at a level look, strictly growing with `|theta|` on each side).
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed_mm_per_s,
 ///     -1, 1)` when airborne, else 0; `root_roll` the same with `h.right`. Vertical velocity has no
 ///     effect.

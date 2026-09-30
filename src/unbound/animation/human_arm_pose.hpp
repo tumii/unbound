@@ -805,8 +805,8 @@ namespace detail {
 ///   Measured at 0.05-degree steps on the tables of 2026-09-30, in degrees, the same on the small
 ///   and the medium carrier:
 ///   - light: every gun [-87, 89] except the ball launcher [-87, 54].
-///   - medium: every gun [-87, 89] except the ball launcher [-50, 42].
-///   - heavy: pistol [-59, 53], shotgun [-64, 57], thumper [-83, 47], ball launcher [-29, 27],
+///   - medium: every gun [-87, 89] except the ball launcher [-87, 42].
+///   - heavy: pistol [-87, 53], shotgun [-87, 57], thumper [-87, 47], ball launcher [-87, 27],
 ///     chaingun S [-87, 65], chaingun M [-87, 59], grenade launcher S [-87, 70], grenade
 ///     launcher M [-87, 73]; every other gun [-87, 89].
 ///   Pure.
