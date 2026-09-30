@@ -7,9 +7,9 @@
       "z_zero_mm": 0,
       "z_step_mm": 1,
       "fill_color": [
-        0.0,
-        0.45,
-        0.95,
+        0.1,
+        0.27,
+        0.48,
         0.85
       ],
       "grid_color": [
@@ -32,7 +32,7 @@
       0,
       0
     ],
-    "radius_mm": 100000
+    "radius_mm": 200000
   },
   "structure_fill_color": [
     0.93,
@@ -56,397 +56,397 @@
     {
       "kind": "frustum",
       "center_mm": [
-        -70000,
-        70000,
-        9070.5
+        -140714,
+        140714,
+        14122.5
       ],
       "bottom_radius_mm": 6000,
       "top_radius_mm": 5000,
-      "half_height_mm": 5929.5
+      "half_height_mm": 10877.5
     },
     {
       "kind": "frustum",
       "center_mm": [
-        70000,
-        70000,
-        9070.5
+        140714,
+        140714,
+        14122.5
       ],
       "bottom_radius_mm": 6000,
       "top_radius_mm": 5000,
-      "half_height_mm": 5929.5
+      "half_height_mm": 10877.5
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -70000,
-        -70000,
-        9070.5
+        -140714,
+        -140714,
+        14122.5
       ],
       "bottom_radius_mm": 6000,
       "top_radius_mm": 5000,
-      "half_height_mm": 5929.5
+      "half_height_mm": 10877.5
     },
     {
       "kind": "frustum",
       "center_mm": [
-        70000,
-        -70000,
-        9070.5
+        140714,
+        -140714,
+        14122.5
       ],
       "bottom_radius_mm": 6000,
       "top_radius_mm": 5000,
-      "half_height_mm": 5929.5
+      "half_height_mm": 10877.5
     },
     {
       "kind": "frustum",
       "center_mm": [
-        11647,
-        43467,
-        13075.0
+        23294,
+        86933,
+        18074.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 11925.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 16926.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        31820,
-        31820,
-        9327.0
+        63640,
+        63640,
+        11825.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 8173.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 10675.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        43467,
-        11647,
-        5575.0
+        86933,
+        23294,
+        5574.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 4425.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 4426.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        43467,
-        -11647,
-        5575.0
+        86933,
+        -23294,
+        5574.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 4425.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 4426.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        31820,
-        -31820,
-        9327.0
+        63640,
+        -63640,
+        11825.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 8173.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 10675.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        11647,
-        -43467,
-        13075.0
+        23294,
+        -86933,
+        18074.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 11925.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 16926.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -11647,
-        -43467,
-        13075.0
+        -23294,
+        -86933,
+        18074.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 11925.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 16926.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -31820,
-        -31820,
-        9327.0
+        -63640,
+        -63640,
+        11825.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 8173.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 10675.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -43467,
-        -11647,
-        5575.0
+        -86933,
+        -23294,
+        5574.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 4425.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 4426.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -43467,
-        11647,
-        5575.0
+        -86933,
+        23294,
+        5574.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 4425.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 4426.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -31820,
-        31820,
-        9327.0
+        -63640,
+        63640,
+        11825.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 8173.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 10675.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -11647,
-        43467,
-        13075.0
+        -23294,
+        86933,
+        18074.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 11925.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 16926.0
     },
     {
       "kind": "frustum",
       "center_mm": [
         0,
-        55000,
-        7903.5
+        110000,
+        8007.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 2096.5
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        27500,
-        47631,
-        9708.0
-      ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 4042.0
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        47631,
-        27500,
-        13458.0
-      ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 7792.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 1993.0
     },
     {
       "kind": "frustum",
       "center_mm": [
         55000,
+        95263,
+        11144.0
+      ],
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 5106.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        95263,
+        55000,
+        17394.0
+      ],
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 11356.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        110000,
         0,
-        15403.5
+        20507.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 9596.5
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 14493.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        47631,
-        -27500,
-        13458.0
-      ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 7792.0
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        27500,
-        -47631,
-        9708.0
-      ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 4042.0
-    },
-    {
-      "kind": "frustum",
-      "center_mm": [
-        0,
+        95263,
         -55000,
-        7903.5
+        17394.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 2096.5
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 11356.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -27500,
-        -47631,
-        9708.0
+        55000,
+        -95263,
+        11144.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 4042.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 5106.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -47631,
-        -27500,
-        13458.0
+        0,
+        -110000,
+        8007.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 7792.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 1993.0
     },
     {
       "kind": "frustum",
       "center_mm": [
         -55000,
+        -95263,
+        11144.0
+      ],
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 5106.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -95263,
+        -55000,
+        17394.0
+      ],
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 11356.0
+    },
+    {
+      "kind": "frustum",
+      "center_mm": [
+        -110000,
         0,
-        15403.5
+        20507.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 9596.5
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 14493.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -47631,
-        27500,
-        13458.0
+        -95263,
+        55000,
+        17394.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 7792.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 11356.0
     },
     {
       "kind": "frustum",
       "center_mm": [
-        -27500,
-        47631,
-        9708.0
+        -55000,
+        95263,
+        11144.0
       ],
-      "bottom_radius_mm": 1200,
-      "top_radius_mm": 1000,
-      "half_height_mm": 4042.0
+      "bottom_radius_mm": 1700,
+      "top_radius_mm": 1500,
+      "half_height_mm": 5106.0
     },
     {
       "kind": "sphere",
       "center_mm": [
         0,
         0,
-        35000
+        45000
       ],
       "radius_mm": 3000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        7500,
-        12990,
-        13735
+        15000,
+        25981,
+        14145
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        12990,
-        -7500,
-        13735
+        25981,
+        -15000,
+        14145
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        -7500,
-        -12990,
-        13735
+        -15000,
+        -25981,
+        14145
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        -12990,
-        7500,
-        13735
+        -25981,
+        15000,
+        14145
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        30311,
-        17500,
-        11477
+        60622,
+        35000,
+        11482
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        17500,
-        -30311,
-        11477
+        35000,
+        -60622,
+        11482
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        -30311,
-        -17500,
-        11477
+        -60622,
+        -35000,
+        11482
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        -17500,
-        30311,
-        11477
+        -35000,
+        60622,
+        11482
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        19411,
-        72444,
+        38823,
+        144889,
         9565
       ],
       "radius_mm": 1000
@@ -454,8 +454,8 @@
     {
       "kind": "sphere",
       "center_mm": [
-        72444,
-        -19411,
+        144889,
+        -38823,
         9565
       ],
       "radius_mm": 1000
@@ -463,8 +463,8 @@
     {
       "kind": "sphere",
       "center_mm": [
-        -19411,
-        -72444,
+        -38823,
+        -144889,
         9565
       ],
       "radius_mm": 1000
@@ -472,8 +472,8 @@
     {
       "kind": "sphere",
       "center_mm": [
-        -72444,
-        19411,
+        -144889,
+        38823,
         9565
       ],
       "radius_mm": 1000
@@ -481,36 +481,36 @@
     {
       "kind": "sphere",
       "center_mm": [
-        32492,
-        89271,
-        9048
+        64984,
+        178542,
+        9049
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        89271,
-        -32492,
-        9048
+        178542,
+        -64984,
+        9049
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        -32492,
-        -89271,
-        9048
+        -64984,
+        -178542,
+        9049
       ],
       "radius_mm": 1000
     },
     {
       "kind": "sphere",
       "center_mm": [
-        -89271,
-        32492,
-        9048
+        -178542,
+        64984,
+        9049
       ],
       "radius_mm": 1000
     }
@@ -519,8 +519,8 @@
     {
       "shape": "circle",
       "center_mm": [
-        -68589,
-        68589
+        -139300,
+        139300
       ],
       "radius_mm": 2000,
       "team": 2
@@ -528,8 +528,8 @@
     {
       "shape": "circle",
       "center_mm": [
-        68589,
-        68589
+        139300,
+        139300
       ],
       "radius_mm": 2000,
       "team": 2
@@ -537,8 +537,8 @@
     {
       "shape": "circle",
       "center_mm": [
-        -68589,
-        -68589
+        -139300,
+        -139300
       ],
       "radius_mm": 2000,
       "team": 1
@@ -546,8 +546,8 @@
     {
       "shape": "circle",
       "center_mm": [
-        68589,
-        -68589
+        139300,
+        -139300
       ],
       "radius_mm": 2000,
       "team": 1
