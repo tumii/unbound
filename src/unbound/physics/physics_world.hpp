@@ -21,6 +21,20 @@ namespace unbound {
 /// \detail Pure; step() calls it so the freeze is one rule and not a condition per branch.
 [[nodiscard]] PlayerInputState heldInput(PlayerInputState const& input);
 
+/// \brief The large-carrier laser latch (`AgentLook::large_laser_off`) step() gives the agent
+///   `prev` whose current slot after this tick's switch is `current_slot` and whose controls carry
+///   `laser_held`.
+/// \pre `current_slot < k_inventory_slot_count`; `prev.suit_type` valid.
+/// \detail A press is `laser_held && !prev.look.laser_on` (the laser key down this tick, up the
+///   tick before). On a press while `carrierClass(prev.suit_type, prev.loadout.weapons,
+///   current_slot)` is `k_large` the result is `!prev.look.large_laser_off`; in every other case
+///   (no press, key held on, key released, or a press on any other carrier, the arm or the melee
+///   slot) it is `prev.look.large_laser_off` unchanged. So the latch survives slot switches; a
+///   freshly spawned state starts it false. A held body steps with `heldInput`, which keeps
+///   `laser_held`, so a press during a spawn hold toggles too. Pure.
+[[nodiscard]] bool nextLargeLaserOff(PlayerState const& prev, std::uint8_t current_slot,
+                                     bool laser_held);
+
 /// \brief What one agent's step() decided this tick besides its next state; never serialized.
 /// \detail `fire_requested`: the equipped slot fires this tick, with `fired_weapon` (the equipped
 ///   weapon after this tick's slot switch; `k_none` when nothing fires). `throw_released`: the

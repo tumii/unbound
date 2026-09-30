@@ -730,6 +730,7 @@ void putLook(Bytes& b, AgentLook const& look) {
     putI16(b, look.view_pitch);
     putOptionalPoint(b, look.aim_target);
     putBool(b, look.laser_on);
+    putBool(b, look.large_laser_off);
 }
 AgentLook getLook(Reader& r) {
     AgentLook look;
@@ -737,6 +738,7 @@ AgentLook getLook(Reader& r) {
     look.view_pitch = checkedViewPitch(r, "view_pitch");
     look.aim_target = getOptionalPoint(r, "aim_target");
     look.laser_on = r.boolean();
+    look.large_laser_off = r.boolean();
     return look;
 }
 

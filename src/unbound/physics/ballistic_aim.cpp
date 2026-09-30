@@ -167,6 +167,7 @@ Vec3<double> ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> c
 
 bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                          MovementConstraint const& constraint) {
+    if (author.look.large_laser_off) return false;
     if (constraint.clamped()) return false;
     auto const inventory_slot = static_cast<InventorySlot>(slot);
     if (inventory_slot < InventorySlot::k_weapon_1 || inventory_slot > InventorySlot::k_weapon_4) {
@@ -181,16 +182,16 @@ bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
     return weapon::describe(weapon::projectile(weapon)).affected_by_gravity;
 }
 
-Vec3Point<ExactLength> ballisticAimTarget(std::span<PlayerState const> agents, GameMap const& map,
-                                          MovementConstraint const& constraint,
-                                          PlayerState const& author, std::uint8_t slot,
-                                          Vec3Point<ExactLength> aim_target,
-                                          std::uint64_t first_projectile_id) {
-    if (!ballisticAimApplies(author, slot, constraint)) return aim_target;
+std::optional<BallisticLaunch> ballisticLaunch(std::span<PlayerState const> agents,
+                                               GameMap const& map,
+                                               MovementConstraint const& constraint,
+                                               PlayerState const& author, std::uint8_t slot,
+                                               std::uint64_t first_projectile_id) {
+    if (!ballisticAimApplies(author, slot, constraint)) return std::nullopt;
     LaserRayHit const hit =
         castLaserRay(agents, map, author.agent_id, eyePoint(author), aimDirFromViewAngles(author),
                      k_marker_laser_range_mm, k_marker_laser_solid_step_mm);
-    if (!hit.agent_id.has_value() && !hit.solid) return aim_target;
+    if (!hit.agent_id.has_value() && !hit.solid) return std::nullopt;
 
     weapon::WeaponType const weapon = author.loadout.weapons[slot];
     weapon::ProjectileType const body = weapon::projectile(weapon);
@@ -203,7 +204,7 @@ Vec3Point<ExactLength> ballisticAimTarget(std::span<PlayerState const> agents, G
 
     Vec3<Length> const first_origin =
         toLength(fireLaunchBasis(author, mark, first_projectile_id).origin);
-    if (horizontalDistanceMm(first_origin, mark_length) < 1.0) return aim_target;
+    if (horizontalDistanceMm(first_origin, mark_length) < 1.0) return std::nullopt;
     Vec3<double> const first_direction = ballisticLaunchDirection(
         first_origin, mark_length, shooter_velocity, launch_speed, body, k_ballistic_max_ticks);
     Vec3Point<ExactLength> const first_target =
@@ -211,10 +212,21 @@ Vec3Point<ExactLength> ballisticAimTarget(std::span<PlayerState const> agents, G
 
     Vec3<Length> const second_origin =
         toLength(fireLaunchBasis(author, first_target, first_projectile_id).origin);
-    if (horizontalDistanceMm(second_origin, mark_length) < 1.0) return aim_target;
+    if (horizontalDistanceMm(second_origin, mark_length) < 1.0) return std::nullopt;
     Vec3<double> const second_direction = ballisticLaunchDirection(
         second_origin, mark_length, shooter_velocity, launch_speed, body, k_ballistic_max_ticks);
-    return aimPointAlong(second_origin, second_direction, mark_length);
+    return BallisticLaunch{aimPointAlong(second_origin, second_direction, mark_length),
+                           std::asin(std::clamp(second_direction.z, -1.0, 1.0))};
+}
+
+Vec3Point<ExactLength> ballisticAimTarget(std::span<PlayerState const> agents, GameMap const& map,
+                                          MovementConstraint const& constraint,
+                                          PlayerState const& author, std::uint8_t slot,
+                                          Vec3Point<ExactLength> aim_target,
+                                          std::uint64_t first_projectile_id) {
+    std::optional<BallisticLaunch> const launch =
+        ballisticLaunch(agents, map, constraint, author, slot, first_projectile_id);
+    return launch.has_value() ? launch->aim_point : aim_target;
 }
 
 }  // namespace unbound

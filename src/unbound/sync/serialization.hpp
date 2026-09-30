@@ -125,8 +125,9 @@ namespace unbound {
 ///   Bumped to 54 (PLAN-wrist-laser): `PlayerControls` carries `laser_held` (a bool after
 ///   `attach_held`) and `AgentLook` carries `laser_on` (a bool after `aim_target`). Bumped to 55
 ///   (PLAN-kill-cam): `PlayerState::vitals.hold_until_release` (`u8`, 0 or 1, any other value
-///   rejected) lands right after `overcharge_remaining_ns`.
-inline constexpr std::uint8_t k_snapshot_format_version = 55;
+///   rejected) lands right after `overcharge_remaining_ns`. Bumped to 56 (playtest fixup
+///   large-laser dumb fire): `AgentLook` carries `large_laser_off` (a bool after `laser_on`).
+inline constexpr std::uint8_t k_snapshot_format_version = 56;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
