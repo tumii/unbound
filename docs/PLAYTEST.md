@@ -764,3 +764,9 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 909. **Light.** Light row → Deployable: the second combo lists "Protector (heavy)" greyed and Marker.
 910. **Back to a grenade.** Pick chassis Sticky again: the payload combo returns, the arm line on the right reads a grenade count.
 911. **Persist.** Save, reopen the game: the row still shows the deployable. Wrong anywhere: Protector or Marker listed in the Arm combo; an INVALID tag after a pick.
+
+## FP. Compact marker (PLAN-marker-compact merged 2026-09-30 `ab0e66b`; half extents, emitter point, shell enclosure and marking from the lower origin tested; photographed in `/tmp/unbound_sv/marker-compact/` + `marker-compact2/`)
+
+912. **Shape and legibility.** Any suit, arm item marker, place one on flat ground, look from 4 m and 20 m. Correct: a low flat box with a small team-coloured ball on it; when shot, the square shield shell encloses the ball. Wrong: the ball sticks out of the shell, or a barrel is drawn. Over-corrected: the turret is hard to find at 20 m (the art critic expects this: the ball is lost beyond ~5 m); report, the fix would be an emissive ball, not a bigger box. Also compare a team-1 and a team-2 marker side by side (not photographable).
+913. **Line of sight from 25 cm.** `game_mode = tdm`, enemy bots, marker on rolling terrain (e.g. katabatic): watch how often the low emitter loses sight behind terrain bumps compared with before. Correct: it still marks bots in the open. Wrong: it rarely marks anyone past a gentle bump.
+914. **Toughness.** Shoot a placed marker. Correct: it dies as fast as before. Wrong: noticeably harder or easier to kill.
