@@ -323,6 +323,11 @@ TEST(UtilityGripperPoseTest, EachRowOfTheGripTableGivesItsGripOnTheArmsEffector)
             PlayerState grapple = base;
             grapple.arm.item = ArmItem::k_grapple;
 
+            PlayerState arm_gun = base;
+            arm_gun.arm.item = ArmItem::k_weapon;
+            arm_gun.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+                weapon::WeaponType::k_railgun;
+
             PlayerState flag_carrier = base;
             flag_carrier.arm.item = ArmItem::k_flag;
             FlagState flag;
@@ -355,7 +360,8 @@ TEST(UtilityGripperPoseTest, EachRowOfTheGripTableGivesItsGripOnTheArmsEffector)
                 bool with_flag;
                 GripperGrip grip;
             };
-            for (Case const& c : {Case{"grapple", grapple, false, GripperGrip::k_closed},
+            for (Case const& c : {Case{"arm weapon", arm_gun, false, GripperGrip::k_closed},
+                                  Case{"grapple", grapple, false, GripperGrip::k_closed},
                                   Case{"flag", flag_carrier, true, GripperGrip::k_closed},
                                   Case{"placeable", placing, false, GripperGrip::k_closed},
                                   Case{"throwable", throwing, false, GripperGrip::k_cradle},
