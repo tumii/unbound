@@ -350,14 +350,16 @@ struct ThrusterFlames {
     return thrusters;
 }
 
-/// \brief The utility-arm root of `p`: `(capacity.large > 0 ? backpack_half.right / 4 : 0,
+/// \brief The utility-arm root of `p`: `(capacity.large > 0 ? backpack_half.right * 4 / 5 : 0,
 ///   bodyLandmarks(p).backpack_rear, bodyLandmarks(p).backpack_top)` -- the backpack's top rear
-///   edge at its centre, or right of centre on a suit with a large carrier (clear of the large
-///   arm's root on the left). Pure integer arithmetic (`/` truncates toward zero).
+///   edge at its centre, or, on a suit with a large carrier, right of centre at the same lateral
+///   distance from the body centre as the large arm's root on the left (`derivedCarrierArms`),
+///   mirrored (developer playtest 2026-09-30, "same offset from center as the heavy-slot arm").
+///   Pure integer arithmetic (`/` truncates toward zero).
 [[nodiscard]] constexpr FrameOffsetMm derivedArmRoot(BodyProportions const& p,
                                                      suit::WeaponCapacity const& capacity) {
     BodyLandmarks const land = bodyLandmarks(p);
-    return {.right = capacity.large > 0 ? p.backpack_half.right / 4 : 0 * mm,
+    return {.right = capacity.large > 0 ? p.backpack_half.right * 4 / 5 : 0 * mm,
             .forward = land.backpack_rear,
             .up = land.backpack_top};
 }
@@ -589,7 +591,8 @@ inline constexpr std::array
 ///     of its points, `|right|` plus the radius or half extent and `|forward|` plus the radius or
 ///     half extent are both `<= radius`); the elbow is below the shoulder and the wrist forward
 ///     of the elbow; the backpack's front face is at or behind the chest's back face plus 20 mm.
-///   - Attachments: `arm.root == (describe(type).capacity.large > 0 ? backpack_half.right / 4 : 0,
+///   - Attachments: `arm.root == (describe(type).capacity.large > 0 ? backpack_half.right * 4 / 5 :
+///   0,
 ///     backpack_rear, backpack_top)` (`derivedArmRoot`); the large arm's root is
 ///     `(-(backpack_half.right*4/5), backpack_forward + backpack_half.forward, backpack_top)`; both
 ///     pair roots have `right == backpackHalfRightAt(body_proportions, root.up)`; `handover ==
@@ -986,7 +989,7 @@ namespace detail {
 
     BodyLandmarks const land = bodyLandmarks(p);
     FrameOffsetMm const expected_root{
-        .right = suit_row.capacity.large > 0 ? p.backpack_half.right / 4 : 0 * mm,
+        .right = suit_row.capacity.large > 0 ? p.backpack_half.right * 4 / 5 : 0 * mm,
         .forward = land.backpack_rear,
         .up = land.backpack_top};
     if (row.arm.root != expected_root || row.arm.root != derivedArmRoot(p, suit_row.capacity)) {

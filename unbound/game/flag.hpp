@@ -81,13 +81,17 @@ inline constexpr NanosecondI64 k_flag_return_default_ns = 60'000'000'000 * ns;
 ///   nearest hit-volume point. Engineering value (the patch and T-bar sit in the top metre of the
 ///   3 m pole).
 inline constexpr MilliMeterF64 k_flag_com_height_mm = 2000.0 * mm;
-/// \brief Minimum magnitude the summed blast push of one tick must reach to unearth a planted
-///   (`k_dropped`) flag (`physics/flag_step.hpp`'s `unearthPlantedFlags`) -- PLAN-flag-physics-2,
-///   developer decision 2026-09-19, kept by PLAN-flag-as-projectile. Engineering value.
+/// \brief The magnitude the summed blast push of one tick must exceed to unearth a planted
+///   (`k_dropped`) flag (`physics/flag_step.hpp`'s `unearthPlantedFlags`), and which the push then
+///   spends: the unearthed flag leaves with the push's magnitude minus this value (developer
+///   playtest 2026-09-30, "use the threshold as real force that needs to be exceeded"). --
+///   PLAN-flag-physics-2, developer decision 2026-09-19, kept by PLAN-flag-as-projectile.
+///   Engineering value.
 inline constexpr Speed k_flag_unearth_min_delta_mm_s = 3000.0 * mm / s;
-/// \brief Minimum upward component the summed blast push of one tick must have to unearth a
-///   planted flag (`unearthPlantedFlags`), so an unearthed flag leaves the ground instead of
-///   landing again at once. Engineering value, PLAN-flag-physics-2 developer decision 2026-09-19.
+/// \brief Minimum upward component the summed blast push of one tick (before the
+///   `k_flag_unearth_min_delta_mm_s` deduction) must have to unearth a planted flag
+///   (`unearthPlantedFlags`): a gate on the push's direction, so a sideways blast does not unearth
+///   it; it is not deducted. Engineering value, PLAN-flag-physics-2 developer decision 2026-09-19.
 inline constexpr Speed k_flag_unearth_min_lift_mm_s = 2000.0 * mm / s;
 /// \brief Fraction of the velocity change a projectile or a blast would give a free body of the
 ///   flag's mass that the flag actually receives (developer 2026-09-26, "the 10% rule"; the

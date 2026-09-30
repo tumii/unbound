@@ -568,7 +568,8 @@ struct FlagReach {
 ///   (backward and up), out of the first-person view. Pure.
 /// \detail View frame (PLAN-utility-arm-rig criterion 11, checked 2026-09-29 at level aim and full
 ///   windup): the hand projects inside the 90 x 16:9 first-person frame, near its top edge (26 to
-///   27 degrees above the eye line on every suit); at every windup progress the eye is outside the
+///   27 degrees above the eye line on the light and medium, about 25 on the heavy, re-derived
+///   2026-09-30 for its off-centre utility root); at every windup progress the eye is outside the
 ///   box and no point of the box lies inside the suit's posed body (`posedBodyPartPoses`, at least
 ///   180 mm clear), for the protector, the marker and the ground mine on every suit. The ground
 ///   mine then covers at most about a fifth of the frame; the 1 m protector covers most of it

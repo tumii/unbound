@@ -262,7 +262,7 @@ TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopRearEdgeRightOfCentreOnlyWith
         BodyPart const& backpack = bodyCenterPart(t, BodyPartKind::k_backpack);
         FrameOffsetMm const root = suitGeometry(t).arm.root;
         MilliMeterI32 const expected_right = suit::describe(t).capacity.large > 0
-                                                 ? backpack.half_extents.right / 4
+                                                 ? -suitGeometry(t).carriers.large_arm.root.right
                                                  : backpack.a.right;
         EXPECT_EQ(root.right, expected_right) << suit::name(t);
         EXPECT_EQ(root.forward, backpack.a.forward - backpack.half_extents.forward)
@@ -428,7 +428,8 @@ TEST(DerivedArmRootTest, RecomputesFromTheDocumentedFormulaWithAndWithoutALargeC
         for (U8 large = 0; large <= 1; ++large) {
             FrameOffsetMm const root =
                 derivedArmRoot(p, {.sidearm = 1, .small = 1, .medium = 1, .large = large});
-            EXPECT_EQ(root.right, large > 0 ? p.backpack_half.right / 4 : 0 * mm) << suit::name(t);
+            EXPECT_EQ(root.right, large > 0 ? p.backpack_half.right * 4 / 5 : 0 * mm)
+                << suit::name(t);
             EXPECT_EQ(root.forward, land.backpack_rear) << suit::name(t);
             EXPECT_EQ(root.up, land.backpack_top) << suit::name(t);
         }
@@ -445,7 +446,7 @@ TEST(SuitGeometryTest, UtilityArmRootAndRadiusAreDerivedPerSuit) {
     EXPECT_EQ(suitGeometry(suit::SuitType::k_light).arm.root.right, 0 * mm);
     EXPECT_EQ(suitGeometry(suit::SuitType::k_medium).arm.root.right, 0 * mm);
     EXPECT_EQ(suitGeometry(suit::SuitType::k_heavy).arm.root.right,
-              suitGeometry(suit::SuitType::k_heavy).body_proportions.backpack_half.right / 4);
+              -suitGeometry(suit::SuitType::k_heavy).carriers.large_arm.root.right);
 }
 
 TEST(DerivedThrowOffsetTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsThrowEntry) {

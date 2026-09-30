@@ -26,6 +26,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:arm",
+        "//unbound/common:playback_speed",
         ":connect_progress",
         ":host_port_mapping",
         ":killcam",
@@ -94,6 +95,7 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:chat",
         "//src/unbound/world:match_event",
+        "//unbound/common:playback_speed",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1318,6 +1320,7 @@ cc_binary(
         ":hold_or_toggle",
         ":killcam",
         ":preview_overlays",
+        "//unbound/common:playback_speed",
         ":binding_resolve",
         ":config_menu",
         ":ego_context",

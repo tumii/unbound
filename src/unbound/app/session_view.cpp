@@ -5,6 +5,7 @@
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "unbound/common/playback_speed.hpp"
 
 namespace unbound {
 
@@ -121,6 +122,7 @@ void SessionViewBuilder::setReplayStatus(replay::Status status) {
 }
 
 void SessionViewBuilder::setReplayPlayback(PlaybackView playback) {
+    playback.speed_fraction = playbackFractionOfPercent(playback.percent);
     m_view.replay_playback = std::move(playback);
 }
 

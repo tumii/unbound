@@ -518,7 +518,7 @@ TEST(SpectatorHudHitTest, EachTransportButtonJumpsOrTogglesPause) {
 
 TEST(SpectatorHudHitTest, SpeedDialMinusLabelPlus) {
     HitFixture f;
-    std::array<HudRect, 3> const p = speedDialParts(f.rect(3));
+    std::array<HudRect, 3> const p = speedDialLayout(f.rect(3)).buttons;
     std::array<SpectatorHudActionKind, 3> const expected = {SpectatorHudActionKind::k_slower,
                                                             SpectatorHudActionKind::k_reset_speed,
                                                             SpectatorHudActionKind::k_faster};
@@ -528,6 +528,77 @@ TEST(SpectatorHudHitTest, SpeedDialMinusLabelPlus) {
         EXPECT_EQ(a->kind, expected[i]) << i;
         EXPECT_EQ(a->element_index, 3u);
     }
+}
+
+TEST(SpectatorHudHitTest, SpeedDialBarSetsTheSpeedAtTheFractionUnderThePress) {
+    HitFixture f;
+    SpeedDialLayout const dial = speedDialLayout(f.rect(3));
+    // Interior points: the header does not say whether the bar's edges belong to it.
+    for (double const fraction : {0.01, 0.25, 0.5, 0.99}) {
+        float const x = dial.handleX(fraction);
+        auto const a = f.hit(x, centreY(dial.bar));
+        ASSERT_TRUE(a.has_value()) << fraction;
+        EXPECT_EQ(a->kind, SpectatorHudActionKind::k_set_speed) << fraction;
+        EXPECT_NEAR(a->fraction, dial.fractionAt(x), 1e-9) << fraction;
+        EXPECT_NEAR(a->fraction, fraction, 1e-4) << fraction;
+        EXPECT_EQ(a->element_index, 3u);
+    }
+}
+
+// -- speedDialLayout / speedBarFraction ----------------------------------------------------
+
+TEST(SpeedDialLayoutTest, ButtonRowOnTopBarBelowSpanningTheRect) {
+    HudRect const rect{50, 60, 150, 40};
+    SpeedDialLayout const l = speedDialLayout(rect);
+    HudRect const row{rect.x, rect.y, rect.w, rect.h * k_speed_dial_row_share};
+    std::array<HudRect, 3> const expected = speedDialParts(row);
+    for (std::size_t i = 0; i < expected.size(); ++i) {
+        EXPECT_FLOAT_EQ(l.buttons[i].x, expected[i].x) << i;
+        EXPECT_FLOAT_EQ(l.buttons[i].y, expected[i].y) << i;
+        EXPECT_FLOAT_EQ(l.buttons[i].w, expected[i].w) << i;
+        EXPECT_FLOAT_EQ(l.buttons[i].h, expected[i].h) << i;
+        EXPECT_TRUE(inside(l.buttons[i], rect)) << i;
+        EXPECT_FALSE(overlaps(l.buttons[i], l.bar)) << i;
+    }
+    EXPECT_FLOAT_EQ(l.bar.x, rect.x);
+    EXPECT_FLOAT_EQ(l.bar.w, rect.w);
+    EXPECT_FLOAT_EQ(l.bar.y, rect.y + row.h);
+    EXPECT_NEAR(l.bar.y + l.bar.h, rect.y + rect.h, k_eps);
+    EXPECT_GT(k_speed_dial_row_share, 0.0f);
+    EXPECT_LT(k_speed_dial_row_share, 1.0f);
+}
+
+TEST(SpeedDialLayoutTest, HandleAtTheBarEndsClampsAndNaNIsZero) {
+    SpeedDialLayout const l = speedDialLayout(HudRect{100, 600, 300, 40});
+    EXPECT_FLOAT_EQ(l.handleX(0.0), l.bar.x);
+    EXPECT_FLOAT_EQ(l.handleX(1.0), l.bar.x + l.bar.w);
+    EXPECT_FLOAT_EQ(l.handleX(0.5), l.bar.x + (0.5f * l.bar.w));
+    EXPECT_FLOAT_EQ(l.handleX(-2.0), l.bar.x);
+    EXPECT_FLOAT_EQ(l.handleX(9.0), l.bar.x + l.bar.w);
+    EXPECT_FLOAT_EQ(l.handleX(std::numeric_limits<double>::quiet_NaN()), l.bar.x);
+}
+
+TEST(SpeedDialLayoutTest, FractionAtInvertsTheHandleClampsAndAFlatBarIsZero) {
+    SpeedDialLayout const l = speedDialLayout(HudRect{100, 600, 300, 40});
+    EXPECT_NEAR(l.fractionAt(l.handleX(0.3)), 0.3, 1e-5);
+    EXPECT_DOUBLE_EQ(l.fractionAt(l.bar.x - 40.0f), 0.0);
+    EXPECT_DOUBLE_EQ(l.fractionAt(l.bar.x + l.bar.w + 40.0f), 1.0);
+    SpeedDialLayout const flat = speedDialLayout(HudRect{0, 0, 0, 40});
+    EXPECT_DOUBLE_EQ(flat.fractionAt(5.0f), 0.0);
+}
+
+TEST(SpeedBarFractionTest, IsTheLayoutsFractionAtXOfTheResolvedElementAtAnyY) {
+    HitFixture f;
+    HudElement const& dial = f.layout.elements[3];
+    SpeedDialLayout const l = speedDialLayout(f.rect(3));
+    for (float const x : {l.bar.x - 100.0f, l.bar.x, l.handleX(0.6), l.bar.x + l.bar.w + 100.0f}) {
+        EXPECT_DOUBLE_EQ(speedBarFraction(dial, k_w, k_h, x), l.fractionAt(x)) << x;
+    }
+    // Not an element-type check: a timeline element resolves the same way.
+    HudElement const& timeline = f.layout.elements[1];
+    SpeedDialLayout const lt = speedDialLayout(f.rect(1));
+    EXPECT_DOUBLE_EQ(speedBarFraction(timeline, k_w, k_h, lt.handleX(0.2)),
+                     lt.fractionAt(lt.handleX(0.2)));
 }
 
 TEST(SpectatorHudHitTest, PlaybackAbsentOrInactiveDisablesPlaybackElementsNotRows) {
@@ -541,8 +612,9 @@ TEST(SpectatorHudHitTest, PlaybackAbsentOrInactiveDisablesPlaybackElementsNotRow
         EXPECT_FALSE(f.hit(centreX(f.rect(1)), centreY(f.rect(1))).has_value());
         std::array<HudRect, 5> const b = transportButtons(f.rect(2));
         EXPECT_FALSE(f.hit(centreX(b[2]), centreY(b[2])).has_value());
-        std::array<HudRect, 3> const p = speedDialParts(f.rect(3));
-        EXPECT_FALSE(f.hit(centreX(p[1]), centreY(p[1])).has_value());
+        SpeedDialLayout const dial = speedDialLayout(f.rect(3));
+        EXPECT_FALSE(f.hit(centreX(dial.buttons[1]), centreY(dial.buttons[1])).has_value());
+        EXPECT_FALSE(f.hit(centreX(dial.bar), centreY(dial.bar)).has_value());
         std::vector<RowLayout> const laid =
             playerListRows(f.rect(0), f.layout.elements[0].font_px, 2);
         auto const a = f.hit(centreX(laid[0].row), centreY(laid[0].row));

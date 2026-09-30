@@ -323,8 +323,11 @@ void unearthPlantedFlags(WorldState* next, std::vector<ExplosionEvent> const& ex
         }
         if (!owner.has_value()) continue;
         double const magnitude_mm_s = std::sqrt(dot(sum, sum));
-        if (magnitude_mm_s < unearth_threshold_mm_s || sum.z < unearth_lift_mm_s) continue;
-        launchFlagProjectile(next, i, flag.position, toExactSpeedVecMm(sum.x, sum.y, sum.z), *owner,
+        if (magnitude_mm_s <= unearth_threshold_mm_s || sum.z < unearth_lift_mm_s) continue;
+        double const excess_scale = (magnitude_mm_s - unearth_threshold_mm_s) / magnitude_mm_s;
+        Vec3d const launch = sum * excess_scale;
+        launchFlagProjectile(next, i, flag.position,
+                             toExactSpeedVecMm(launch.x, launch.y, launch.z), *owner,
                              /*keep_return_timer=*/true);
     }
 }

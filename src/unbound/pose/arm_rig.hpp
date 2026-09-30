@@ -71,13 +71,25 @@ inline constexpr double k_arm_follow_through_deg = 30.0;
 ///   right of the head and segment 3 comes forward level past its right side, so on every suit the
 ///   placing windup, hold and return keep every segment (grown by its radius) off the body, at
 ///   level aim the hand is inside the 90 x 16:9 first-person frame (horizontal/depth about 0.22,
-///   0.29, 0.86 and vertical/depth about 0.50, 0.48, 0.52 for light, medium, heavy, against 1 and
-///   0.5625), and the held deployable (`heldPlaceablePose`) stays out of the posed body at every
-///   windup progress.
+///   0.29 and vertical/depth about 0.50, 0.48 for light and medium, against 1 and 0.5625; the
+///   heavy, whose root is right of centre, uses `k_arm_hold_in_view_off_centre_azimuth_deg`), and
+///   the held deployable (`heldPlaceablePose`) stays out of the posed body at every windup
+///   progress.
 inline constexpr std::array<double, 3> k_arm_hold_in_view_polar_deg{45.0, 30.0, 90.0};
 
-/// \brief See `k_arm_hold_in_view_polar_deg`.
+/// \brief See `k_arm_hold_in_view_polar_deg`: the azimuths of an arm rooted on the body's
+///   centre plane (`suitGeometry(suit).arm.root.right == 0`).
 inline constexpr std::array<double, 3> k_arm_hold_in_view_azimuth_deg{70.0, 10.0, -10.0};
+
+/// \brief `k_hold_in_view`'s azimuths (degrees, root to hand) for an arm rooted right of the
+///   centre plane (`suitGeometry(suit).arm.root.right > 0`, the heavy since its utility root
+///   mirrors the large arm's, developer playtest 2026-09-30). Re-derived 2026-09-30 by a throwaway
+///   grid search: with the root already far right the first segment climbs less to the right and
+///   segment 3 comes in further, so at level aim and full windup the hand stays inside the
+///   90 x 16:9 first-person frame (horizontal/depth about 0.62, vertical/depth about 0.46 on the
+///   heavy) while the held deployable stays out of the posed body at every windup progress and
+///   every segment keeps off the body.
+inline constexpr std::array<double, 3> k_arm_hold_in_view_off_centre_azimuth_deg{30.0, 10.0, -30.0};
 
 namespace detail {
 
@@ -129,7 +141,9 @@ namespace detail {
 ///   - `k_flag_carry`: (0, 0, 1), (0, 0, 1), (0, -1, 0).
 ///   - `k_hold_in_view`: segment `i` is (sin p sin a, sin p cos a, cos p) with p =
 ///     `k_arm_hold_in_view_polar_deg[i]` (45°, 30°, 90°) and a =
-///     `k_arm_hold_in_view_azimuth_deg[i]` (70°, 10°, -10°).
+///     `k_arm_hold_in_view_azimuth_deg[i]` (70°, 10°, -10°) on a suit whose
+///     `suitGeometry(suit).arm.root.right` is 0, `k_arm_hold_in_view_off_centre_azimuth_deg[i]`
+///     (30°, 10°, -30°) on a suit whose utility root is right of centre (the heavy).
 ///   - `k_weapon_idle`: (0, -sin φ, cos φ), (0, -1, 0), and in `segment[2]` the hanging weapon's
 ///     axis: (0, 0, -1) for side +1 (the arm railgun hangs down), (0, 0, 1) for side -1 (the large
 ///     weapon's axis points up, muzzle up).
@@ -174,15 +188,19 @@ namespace detail {
         case ArmKeyframe::k_flag_carry:
             directions.segment = {up, up, back};
             break;
-        case ArmKeyframe::k_hold_in_view:
+        case ArmKeyframe::k_hold_in_view: {
+            std::array<double, 3> const& azimuths = suitGeometry(suit).arm.root.right > 0 * mm
+                                                        ? k_arm_hold_in_view_off_centre_azimuth_deg
+                                                        : k_arm_hold_in_view_azimuth_deg;
             for (std::size_t i = 0; i < directions.segment.size(); ++i) {
                 double const polar = detail::armRadians(k_arm_hold_in_view_polar_deg[i]);
-                double const azimuth = detail::armRadians(k_arm_hold_in_view_azimuth_deg[i]);
+                double const azimuth = detail::armRadians(azimuths[i]);
                 directions.segment[i] =
                     Vec3<double>{std::sin(polar) * std::sin(azimuth),
                                  std::sin(polar) * std::cos(azimuth), std::cos(polar)};
             }
             break;
+        }
         case ArmKeyframe::k_weapon_fire: {
             Vec3<double> const first = normalized(Vec3<double>{std::tan(fire_tilt), -1.0, 1.0});
             Vec3<double> const second = normalized(Vec3<double>{std::tan(fire_tilt), 1.0, 1.0});

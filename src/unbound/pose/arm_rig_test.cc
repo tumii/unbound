@@ -106,6 +106,29 @@ TEST(ArmKeyframeDirectionsTest, SideMinusOneIsTheRightNegatedMirror) {
     }
 }
 
+// k_hold_in_view reads its azimuths from the centred table on a suit whose utility root is on the
+// centre plane and from the off-centre table on one whose root is right of it.
+TEST(ArmKeyframeDirectionsTest, HoldInViewPicksTheAzimuthTableByTheUtilityRootsSide) {
+    bool saw_centred = false;
+    bool saw_off_centre = false;
+    for (suit::SuitType const suit : k_suits) {
+        bool const off_centre = suitGeometry(suit).arm.root.right > 0 * mm;
+        (off_centre ? saw_off_centre : saw_centred) = true;
+        std::array<double, 3> const& azimuths =
+            off_centre ? k_arm_hold_in_view_off_centre_azimuth_deg : k_arm_hold_in_view_azimuth_deg;
+        ArmDirections const d = armKeyframeDirections(ArmKeyframe::k_hold_in_view, suit, 1.0);
+        for (std::size_t i = 0; i < 3; ++i) {
+            double const p = radians(k_arm_hold_in_view_polar_deg[i]);
+            double const a = radians(azimuths[i]);
+            EXPECT_NEAR(d.segment[i].x, std::sin(p) * std::sin(a), 1e-12) << i;
+            EXPECT_NEAR(d.segment[i].y, std::sin(p) * std::cos(a), 1e-12) << i;
+            EXPECT_NEAR(d.segment[i].z, std::cos(p), 1e-12) << i;
+        }
+    }
+    EXPECT_TRUE(saw_centred);
+    EXPECT_TRUE(saw_off_centre) << "the heavy's utility root is right of centre";
+}
+
 // Release and follow-through share their first two segments (one straight upper arm), the
 // release's third segment points straight ahead (level), and the follow-through's third segment has
 // the release's horizontal direction and an elevation k_arm_follow_through_deg lower.

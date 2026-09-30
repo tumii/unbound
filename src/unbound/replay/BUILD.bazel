@@ -214,6 +214,7 @@ cc_library(
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
         "//src/unbound/sync:serialization",
+        "//unbound/common:playback_speed",
         "//unbound/common:units",
     ],
 )
@@ -224,6 +225,7 @@ cc_test(
     deps = [
         ":playback",
         "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:playback_speed",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
