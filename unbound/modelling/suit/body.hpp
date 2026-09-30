@@ -96,9 +96,8 @@ struct BodyPartBones {
 ///   upper arm, forearm, hand, thigh, shin, foot): `k_shoulder_joint`: `{upper arm, upper arm}`;
 ///   `k_upper_arm`: `{upper arm, forearm}`; `k_elbow_joint`: `{forearm, forearm}`; `k_forearm`:
 ///   `{forearm, hand}`; `k_wrist_joint`: `{hand, hand}`; `k_hip_joint`: `{thigh, thigh}`;
-///   `k_thigh`:
-///   `{thigh, shin}`; `k_knee_joint`: `{shin, shin}`; `k_shin`: `{shin, foot}`; `k_foot`: `{foot,
-///   foot}`. The left side's bones are `mirroredBone` of the right side's.
+///   `k_thigh`: `{thigh, shin}`; `k_knee_joint`: `{shin, shin}`; `k_shin`: `{shin, foot}`;
+///   `k_foot`: `{foot, foot}`. The left side's bones are `mirroredBone` of the right side's.
 [[nodiscard]] constexpr BodyPartBones bodyPartBones(BodyPartKind kind, BodySide side) {
     BodyPartBones right_side{.bone = Bone::k_head, .end_bone = Bone::k_head};
     switch (kind) {

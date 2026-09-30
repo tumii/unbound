@@ -33,8 +33,8 @@ enum class HandPart : std::uint8_t {
     k_count
 };
 
-/// \brief Number of boxes per hand.
-inline constexpr std::size_t k_hand_part_count = 7;
+/// \brief Number of boxes per hand: `HandPart::k_count` (7).
+inline constexpr std::size_t k_hand_part_count = static_cast<std::size_t>(HandPart::k_count);
 
 /// \brief One posed hand: `parts[p]` for `HandPart p`, world space, in the `WeaponBoxPose`
 ///   convention (`half_extents` x = right, y = up, z = forward; axes unit, orthogonal, `up ==
@@ -61,8 +61,9 @@ struct DigitCurl {
 /// \detail `k_open`: 0 and 0 for every digit. `k_fist`: pi/2 and pi/2 for every digit.
 ///   `k_trigger`: pi/2 and pi/2 for the thumb and the mitt; the index less than pi/2 on both
 ///   segments and more than `k_relaxed`'s. `k_relaxed`: strictly between 0 and pi/2 on both
-///   segments of every digit. The in-between values (30 degrees relaxed, 45 degrees for the
-///   trigger index) are engineering choices to be judged in pictures.
+///   segments of every digit. So on each segment `0 = k_open < k_relaxed < k_trigger's index <
+///   pi/2 = k_fist`; the in-between values are engineering choices to be judged in pictures and
+///   are not part of this contract.
 [[nodiscard]] constexpr DigitCurl digitCurl(HandGrip grip, Digit digit) {
     double const closed = std::numbers::pi / 2.0;
     switch (grip) {
