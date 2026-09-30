@@ -101,8 +101,9 @@ void mirrorFlyingFlag(WorldState* next, std::size_t flag_index, GameMap const& m
     if (bounds.shape == PlayBoundsShape::k_circle) {
         BoundsPointMm const clamped = clampToBounds(bounds, x_mm, y_mm);
         if (clamped.x_mm != x_mm || clamped.y_mm != y_mm) {
-            it->position.x = exactLengthFromMm(std::llround(clamped.x_mm));
-            it->position.y = exactLengthFromMm(std::llround(clamped.y_mm));
+            BoundsPointMm const inside = clampToBoundsWholeMm(bounds, x_mm, y_mm);
+            it->position.x = exactLengthFromMm(std::llround(inside.x_mm));
+            it->position.y = exactLengthFromMm(std::llround(inside.y_mm));
             double const outward_x = (clamped.x_mm - bounds.center_x_mm) / bounds.radius_mm;
             double const outward_y = (clamped.y_mm - bounds.center_y_mm) / bounds.radius_mm;
             double const vx = static_cast<double>(it->velocity.x.numerical_value_in(mm / s));
