@@ -187,3 +187,31 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-replay-playback (R2): random access over a decoded file (ReplayReader), the world between
+# two recorded worlds (interpolateWorld) and the playback position and speed (PlaybackClock).
+# Never reaches app, render or audio.
+cc_library(
+    name = "playback",
+    srcs = [
+        "interpolate.cpp",
+        "playback_clock.cpp",
+        "reader.cpp",
+    ],
+    hdrs = [
+        "interpolate.hpp",
+        "playback_clock.hpp",
+        "reader.hpp",
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":codec",
+        ":format",
+        ":recorder",
+        "//src/unbound/core",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/sync:serialization",
+        "//unbound/common:units",
+    ],
+)
