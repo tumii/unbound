@@ -243,12 +243,12 @@ cc_library(
     deps = [
         ":arm_chain",
         ":arm_rig",
-        ":body_frame",
         ":handover",
         ":human_arm",
         ":skeleton_frame",
         ":weapon",
         ":weapon_progress",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -278,6 +278,7 @@ cc_library(
         ":skeleton_frame",
         ":weapon",
         ":weapon_progress",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -301,6 +302,8 @@ cc_library(
         ":carrier_arm",
         ":pose",
         ":weapon",
+        ":body_motion",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
@@ -308,6 +311,7 @@ cc_library(
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/modelling:suit",
+        "//unbound/common:enum",
     ],
 )
 

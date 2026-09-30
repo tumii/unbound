@@ -9,13 +9,16 @@
 #include <span>
 
 #include "src/unbound/animation/arm_pose.hpp"
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -183,53 +186,62 @@ struct GripperAxes {
 }
 
 /// \brief The utility arm's gripper for `state`.
-/// \pre as `armPose` (`aim.frame` unit).
-/// \detail With `A = armPose(state, aim, now, flags)`, `n = A.segment_count`: `grasp =
+/// \pre as `armPose` (`aim.frame` unit; every field of `motion` finite).
+/// \detail With `A = armPose(state, aim, now, flags, motion)`, `n = A.segment_count`: `grasp =
 ///   A.joint[n]`, `forward = unit(A.joint[n] - A.joint[n - 1])`, geometry
 ///   `utilityGripper(state.suit_type)`. Grip and hold axis, first match:
 ///   `state.arm.item` is `k_weapon` or `k_grapple`: `k_closed`, axis `armWeaponBoxPose(state, aim,
-///   now).forward`; the agent carries a flag of `flags` (the first with `phase == k_carried`,
-///   `holder == state.agent_id`) and `state.arm.item == k_flag`: `k_closed`, axis the unit pole
-///   direction (bottom to top) of `heldFlagPose(state, that flag, aim.frame, now)`;
-///   `heldPlaceablePose(state, aim, now)` engaged: `k_closed`, axis its `right`;
-///   `heldThrowableCenter(state, aim, now)` engaged: `k_cradle`, no axis; `armMotion(state).phase
+///   now, motion).forward`; the agent carries a flag of `flags` (the first with `phase ==
+///   k_carried`, `holder == state.agent_id`) and `state.arm.item == k_flag`: `k_closed`, axis the
+///   unit pole direction (bottom to top) of `heldFlagPose(state, that flag, aim.frame, now,
+///   motion)`; `heldPlaceablePose(state, aim, now, motion)` engaged: `k_closed`, axis its `right`;
+///   `heldThrowableCenter(state, aim, now, motion)` engaged: `k_cradle`, no axis;
+///   `armMotion(state).phase
 ///   == k_return`: `k_open`, no axis; otherwise `k_cradle`, no axis.
 ///   Axes: with an axis `h`, `right` = `h` made orthogonal to `forward` and normalised and `up =
 ///   cross(right, forward)`; with no axis, or when that `right` is shorter than 1e-6, `up` = world
-///   up made orthogonal to `forward` and normalised (`detail::headingBasis(aim.frame).right` made
-///   orthogonal and normalised when shorter than 1e-6).
+///   up made orthogonal to `forward` and normalised (the chest bone's `right` of
+///   `torsoSkeletonPose(state, aim.frame, motion)`, `detail::headingBasis(aim.frame).right` with
+///   the zero motion, made orthogonal and normalised when shorter than 1e-6).
 ///   The result is `gripperPose(geometry, grasp, forward, up, grip)`. So `hub_center` lies on the
-///   arm's last segment, `grasp_offset` short of its end. Pure.
+///   arm's last segment, `grasp_offset` short of its end.
+///   `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. The gripper follows the arm. Pure.
 [[nodiscard]] inline GripperPose utilityGripperPose(PlayerState const& state, WeaponAim const& aim,
-                                                    TickPoint now,
-                                                    std::span<FlagState const> flags) {
-    ArmPose const arm = armPose(state, aim, now, flags);
+                                                    TickPoint now, std::span<FlagState const> flags,
+                                                    BodyMotion const& motion = {}) {
+    ArmPose const arm = armPose(state, aim, now, flags, motion);
     std::size_t const n = arm.segment_count;
     GripperGrip grip = GripperGrip::k_cradle;
     std::optional<Vec3<double>> axis;
     FlagState const* const flag = detail::carriedFlag(state, flags);
     if (state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple) {
         grip = GripperGrip::k_closed;
-        axis = armWeaponBoxPose(state, aim, now).forward;
+        axis = armWeaponBoxPose(state, aim, now, motion).forward;
     } else if (flag != nullptr && state.arm.item == ArmItem::k_flag) {
-        FlagPose const pole = heldFlagPose(state, *flag, aim.frame, now);
+        FlagPose const pole = heldFlagPose(state, *flag, aim.frame, now, motion);
         grip = GripperGrip::k_closed;
         axis = normalized(pole.pole_top - pole.pole_bottom);
-    } else if (std::optional<WeaponBoxPose> const placeable = heldPlaceablePose(state, aim, now);
+    } else if (std::optional<WeaponBoxPose> const placeable =
+                   heldPlaceablePose(state, aim, now, motion);
                placeable.has_value()) {
         grip = GripperGrip::k_closed;
         axis = placeable->right;
-    } else if (heldThrowableCenter(state, aim, now).has_value()) {
+    } else if (heldThrowableCenter(state, aim, now, motion).has_value()) {
         grip = GripperGrip::k_cradle;
     } else if (armMotion(state).phase == ArmPhase::k_return) {
         grip = GripperGrip::k_open;
     }
-    detail::GripperAxes const axes = detail::gripperAxes(arm.joint[n - 1], arm.joint[n], axis,
-                                                         detail::headingBasis(aim.frame).right);
+    detail::GripperAxes const axes = detail::gripperAxes(
+        arm.joint[n - 1], arm.joint[n], axis,
+        torsoSkeletonPose(state, aim.frame, motion).bones[toUnderlying(Bone::k_chest)].right);
     return gripperPose(utilityGripper(state.suit_type), arm.joint[n], axes.forward, axes.up, grip);
 }
 
-/// \brief The grippers of `carrierArmPoses(state, aim, now)`, same order and count.
+/// \brief The grippers of `carrierArmPoses(state, aim, now, motion)`, same order and count.
 struct CarrierGripperPoses {
     std::array<GripperPose, 5> grippers{};
     std::size_t count = 0;
@@ -237,20 +249,30 @@ struct CarrierGripperPoses {
 
 /// \brief One gripper per carrier arm of `state`.
 /// \pre as `carrierArmPoses`.
-/// \detail For arm `i` of `carrierArmPoses(state, aim, now)` with `n = segment_count`: `grasp =
-///   joint[n]`, `forward = unit(joint[n] - joint[n - 1])`, geometry `carrierGripper(suit,
-///   arm.carrier)`. With `B` the `weaponBoxPoses(state, aim, now)` box of the carrier's slot (the
+/// \detail For arm `i` of `carrierArmPoses(state, aim, now, motion)` with `n = segment_count`:
+///   `grasp = joint[n]`, `forward = unit(joint[n] - joint[n - 1])`, geometry `carrierGripper(suit,
+///   arm.carrier)`. With `B` the `weaponBoxPoses(state, aim, now, motion)` box of the carrier's
+///   slot (the
 ///   first numbered slot whose `carrierClass` is the arm's carrier, as `carrierArmPoses`
 ///   documents): a pair member that is `holding`: `k_closed`, axis `B.right`; not holding:
 ///   `k_open`, no axis; the large arm `holding`: `k_closed`, axis `B.forward`; not holding:
-///   `k_cradle`, no axis. Axes and result as `utilityGripperPose` (the fallback right is
-///   `detail::headingBasis(aim.frame).right`). Pure.
+///   `k_cradle`, no axis. Axes and result as `utilityGripperPose` (the fallback right is the chest
+///   bone's `right` of `torsoSkeletonPose(state, aim.frame, motion)`,
+///   `detail::headingBasis(aim.frame).right` with the zero motion).
+///   `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. The grippers follow the
+///   arms. Pure.
 [[nodiscard]] inline CarrierGripperPoses carrierGripperPoses(PlayerState const& state,
-                                                             WeaponAim const& aim, TickPoint now) {
-    CarrierArmPoses const arms = carrierArmPoses(state, aim, now);
+                                                             WeaponAim const& aim, TickPoint now,
+                                                             BodyMotion const& motion = {}) {
+    CarrierArmPoses const arms = carrierArmPoses(state, aim, now, motion);
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const boxes =
-        weaponBoxPoses(state, aim, now);
-    Vec3<double> const fallback_right = detail::headingBasis(aim.frame).right;
+        weaponBoxPoses(state, aim, now, motion);
+    Vec3<double> const fallback_right =
+        torsoSkeletonPose(state, aim.frame, motion).bones[toUnderlying(Bone::k_chest)].right;
     CarrierGripperPoses result;
     for (std::size_t i = 0; i < arms.count; ++i) {
         CarrierArmPose const& arm = arms.arms[i];
