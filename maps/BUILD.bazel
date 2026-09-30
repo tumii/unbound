@@ -160,6 +160,16 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
+# "drop" (PLAN-drop-map.md): a frozen drop-impact ripple field in a round 100 m play area, with
+# frustum towers and sphere structures. See maps/drop_source/gen_drop.py.
+genrule(
+    name = "drop_fpsmap_gen",
+    srcs = glob(["drop_source/**"]),
+    outs = ["drop.fpsmap"],
+    cmd = "$(location //src/unbound/world:map_compile) $(location drop_source/drop.json) $@",
+    tools = ["//src/unbound/world:map_compile"],
+)
+
 # The slice-wars valley (PLAN-slice-wars.md): five slice zones north to south, each with a linked
 # spawn zone per team, a hill (flag stand on its plateau) at either end. See
 # maps/slice_valley_source/gen_slice_valley.py.
@@ -200,6 +210,12 @@ filegroup(
 filegroup(
     name = "tutorial_fpsmap",
     srcs = [":tutorial.fpsmap"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "drop_fpsmap",
+    srcs = [":drop.fpsmap"],
     visibility = ["//visibility:public"],
 )
 
@@ -284,6 +300,7 @@ filegroup(
         ":dangerous_crossing_t1.fpsmap",
         ":dangerous_crossing_t2.fpsmap",
         ":dangerous_crossing_ta.fpsmap",
+        ":drop.fpsmap",
         ":drydock_ta.fpsmap",
         ":katabatic_t2.fpsmap",
         ":katabatic_ta.fpsmap",
