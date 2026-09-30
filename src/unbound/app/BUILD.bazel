@@ -122,6 +122,7 @@ cc_test(
         "//src/unbound/server:game_host",
         "//src/unbound/server:spawn_select",
         "//src/unbound/sync:serialization",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/world",
         "//unbound/common:suit",
