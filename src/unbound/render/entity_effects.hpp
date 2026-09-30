@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <span>
 
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -86,8 +88,8 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the
 ///   exhaust -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast, so what
 ///   is drawn is what the sim used for the ground-effect gain. Each thruster body rides on the
-///   torso skeleton (`torsoSkeletonPose(state, heading of view_yaw_rad, BodyMotion{})`, so the
-///   upright body): the back-row and shoulder thrusters on its chest bone, a boot thruster
+///   torso skeleton (`torsoSkeletonPose(state, heading of view_yaw_rad, motion)`, the body moved
+///   by `motion`): the back-row and shoulder thrusters on its chest bone, a boot thruster
 ///   (`ThrusterSide::k_down`) on its side's shin bone, each `restPointOn` of its body-frame
 ///   centre; the flame directions are world-referenced (the thrust).
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
@@ -97,7 +99,7 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color);
+                  SDL_FColor effect_color, unbound::BodyMotion const& motion);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
@@ -137,10 +139,13 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `weapon::WeaponType`, since only the melee slot can ever hold `k_shock_lance`). A slot holding
 ///   `weapon::WeaponType::k_none` draws nothing.
 ///   `now` is the published world tick (the chaingun barrel spin reads it).
+///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
+///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now,
-                    SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
+                    SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
+                    unbound::BodyMotion const& motion);
 
 /// \brief The arm-held item's own box (PLAN-weapon-presentation). `ArmItem::k_weapon`:
 ///   `animation/arm_pose.hpp`'s `armWeaponBoxPose(state, aim, now)` expanded through
@@ -153,10 +158,13 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 ///   nothing for any other `arm_item`.
 /// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
+///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
+///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                      unbound::TickPoint now,
-                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
+                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
+                     unbound::BodyMotion const& motion);
 
 /// \brief The utility arm (`animation/arm_pose.hpp`'s `armPose(state, aim, now, flags)`): per
 ///   segment `i < segment_count` a cylinder of `segment_radius` from `joint[i]` to `joint[i+1]`
@@ -175,11 +183,13 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   mine) -- and in the darkened body colour otherwise (`effect_color` is unused here but kept for
 ///   the signature every other `add*` entity-effect function in this header shares). Drawn in every
 ///   phase. From state alone, so a joined client draws a remote throw identically.
+///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
+///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre `aim.frame` is a unit vector.
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::WeaponAim const& aim, unbound::TickPoint now,
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
-            SDL_FColor effect_color);
+            SDL_FColor effect_color, unbound::BodyMotion const& motion);
 
 /// \brief An axis-aligned-in-yaw box: centre and half extents (right, forward, up order of the
 ///   deployable's own `half_extents` x, y, z), in mm.
@@ -237,10 +247,12 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `animation/arm_pose.hpp`'s `heldDeployableState(state, aim, now)` in `heldPlaceablePose(state,
 ///   aim, now)` at `toNanos(now)` (the protector, marker or ground mine as it will stand, hung from
 ///   the hand by its top-rear edge); draws nothing when either is `nullopt`.
+///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
+///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre `aim.frame` is a unit vector.
 void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                      unbound::TickPoint now);
+                      unbound::TickPoint now, unbound::BodyMotion const& motion);
 
 /// \brief The round in the throwing hand: at `animation/arm_pose.hpp`'s `heldThrowableCenter(state,
 ///   aim, now)`, the figure the 3D projectile pass draws for a live round of `state.arm.weapon`: a
@@ -251,11 +263,14 @@ void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `projectileHeadRenderRadiusMm(weapon::projectile(state.arm.weapon))` in
 ///   `color_for_weapon(state.arm.weapon)`. Nothing when `heldThrowableCenter` is `nullopt`. From
 ///   state alone, so a joined client draws a remote throw identically.
+///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
+///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre `aim.frame` is a unit vector.
 void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                       unbound::TickPoint now,
-                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType));
+                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
+                      unbound::BodyMotion const& motion);
 
 /// \brief Every arm of `animation/carrier_arm_pose.hpp`'s `carrierArmPoses(state, aim, now)`
 ///   (PLAN-weapon-carrier-arms): a sphere of `segment_radius * k_arm_elbow_joint_radius_scale` at
@@ -266,10 +281,13 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 ///   sphere of `hub_radius` at `hub_center` and each of its `count` digit boxes via
 ///   `addOrientedBox` (PLAN-robot-grippers). Everything in `body_color` darkened by
 ///   `k_arm_darken_scale`. From state alone, so a joined client draws the same.
+///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
+///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre `aim.frame` is a unit vector; as `carrierArmPoses`.
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                    unbound::TickPoint now, SDL_FColor body_color);
+                    unbound::TickPoint now, SDL_FColor body_color,
+                    unbound::BodyMotion const& motion);
 
 /// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
 ///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws
@@ -350,12 +368,15 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
                    double viewport_px_per_radian);
 
 /// \brief `beam` with its start moved to the front face of the wrist laser box as drawn this
-///   frame: the beam starts at `wristLaserPoint` of the interpolated agent at the drawn pose time.
-/// \detail With `tick = tickFromNanos(scene.pose_ns)`: when `beam.wrist_agent` is empty, `beam`
-///   unchanged; when it names the ego (`scene.ego_has_body` and `scene.ego.agent_id`), `start_mm =
-///   wristLaserPoint(scene.ego, ego_aim, tick)` (`ego_aim` the aim the ego's body is drawn with);
-///   else when it names the first `scene.agents` entry with that id, `start_mm =
-///   wristLaserPoint(agent.state, weaponAimOf(agent.state), tick)`; otherwise `beam` unchanged
+///   frame: the beam starts at `wristLaserPoint` of the interpolated agent at the drawn pose time,
+///   on the body as the renderer draws it this frame.
+/// \detail With `tick = tickFromNanos(scene.pose_ns)` and `m(id) = heldBodyMotion(hold, id)` (the
+///   motion the named agent's body is drawn with; zero when `hold` has no entry for it): when
+///   `beam.wrist_agent` is empty, `beam` unchanged; when it names the ego (`scene.ego_has_body`
+///   and `scene.ego.agent_id`), `start_mm = wristLaserPoint(scene.ego, ego_aim, tick,
+///   m(scene.ego.agent_id))` (`ego_aim` the aim the ego's body is drawn with); else when it names
+///   the first `scene.agents` entry with that id, `start_mm = wristLaserPoint(agent.state,
+///   weaponAimOf(agent.state), tick, m(agent.state.agent_id))`; otherwise `beam` unchanged
 ///   (the fallback start). `scene.ego`/`scene.agents` are `buildFrameScene`'s interpolated,
 ///   sub-tick posed states, so the start is the drawn box's front face. `end_mm` and `color` are
 ///   never changed (the end stays the cast from the snapshot state, at most a tick of travel away
@@ -363,9 +384,10 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 /// \pre `ego_aim.frame` unit; every named agent's state as `humanArmPoses`.
 [[nodiscard]] unbound::MarkerBeam wristAnchoredBeam(unbound::MarkerBeam beam,
                                                     unbound::FrameScene const& scene,
-                                                    unbound::WeaponAim const& ego_aim);
+                                                    unbound::WeaponAim const& ego_aim,
+                                                    unbound::BodyMotionHold const& hold);
 
-/// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now)`
+/// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now, motion)`
 ///   (animation/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms
 ///   holding what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color`
 ///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_body`:
@@ -377,26 +399,32 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow, wrist, hip and knee joints
 ///   and the backpack; `body_color` otherwise. A capsule or cylinder part of zero length draws
 ///   only its end spheres (capsule) or nothing (cylinder). After the body parts `k_body` draws the
-///   fourteen boxes of `humanHandPoses(state, aim, now)` (animation/hand_pose.hpp; the left hand's
-///   seven, then the right hand's), each one `addOrientedBox` in the tone `bodyPartTone` gives
-///   `k_wrist_joint`, then the wrist laser box `wristLaserBox(state, aim, now)`
-///   (animation/human_arm_pose.hpp) as one `addOrientedBox` in `effect_color`. `k_capsule` draws
-///   no hand and no box.
+///   fourteen boxes of `humanHandPoses(state, aim, now, motion)` (animation/hand_pose.hpp; the
+///   left hand's seven, then the right hand's), each one `addOrientedBox` in the tone
+///   `bodyPartTone` gives `k_wrist_joint`, then the wrist laser box `wristLaserBox(state, aim,
+///   now, motion)` (animation/human_arm_pose.hpp) as one `addOrientedBox` in `effect_color`.
+///   `k_capsule` draws no hand and no box (and ignores `motion`: the capsule is the collision
+///   shape).
+///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
+///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                  unbound::TickPoint now, SuitModel model, SDL_FColor body_color,
-                 SDL_FColor effect_color);
+                 SDL_FColor effect_color, unbound::BodyMotion const& motion);
 
 /// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_wrist_joint`
-///   parts of `posedBodyPartPoses(state, aim, now)`, both sides, drawn as `addSuitBody` draws them
-///   (shape and `bodyPartTone`), then both hands' fourteen boxes (`humanHandPoses`, as
+///   parts of `posedBodyPartPoses(state, aim, now, motion)`, both sides, drawn as `addSuitBody`
+///   draws them (shape and `bodyPartTone`), then both hands' fourteen boxes (`humanHandPoses`, as
 ///   `addSuitBody` draws them), then the wrist laser box on the back of the left hand
-///   (`wristLaserBox`, one `addOrientedBox` in `effect_color`).
+///   (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with `motion`.
+///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
+///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                        unbound::TickPoint now, SDL_FColor body_color, SDL_FColor effect_color);
+                        unbound::TickPoint now, SDL_FColor body_color, SDL_FColor effect_color,
+                        unbound::BodyMotion const& motion);
 
 }  // namespace unbound::render
 

@@ -12,7 +12,9 @@
 #include <optional>
 #include <string>
 
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -576,6 +578,36 @@ TEST(HumanArmPosesReloadTest, TheReloadingHandTurnsAtMostThePromisedAngleFromThe
                             abs(MilliMeterF64{body.upper_arm_length - body.forearm_length});
                         EXPECT_QUANTITY_NEAR(r_in, magnitude(left.wrist - left.shoulder),
                                              0.01 * mm);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// PLAN-body-motion (decision D15 2): the reload clamp is measured from the posed left shoulder, so
+// under a moved body the reloading wrist stays within the arm's reach of that shoulder.
+TEST(HumanArmPosesReloadTest, UnderABodyMotionTheReloadingWristIsWithinReachOfThePosedShoulder) {
+    std::array<BodyMotion, 3> const motions = {
+        BodyMotion{.root_pitch = 0.25, .root_roll = -0.15},
+        BodyMotion{.torso_pitch = 0.4, .head_pitch = 0.2},
+        BodyMotion{.root_pitch = -0.2, .root_roll = 0.2, .torso_pitch = -0.3, .drop = 60.0 * mm}};
+    for (WeaponType const type : {WeaponType::k_pistol, WeaponType::k_shotgun}) {
+        for (suit::SuitType const suit : k_suits) {
+            for (double const p : {0.1, 0.3, 0.5, 0.7, 0.9}) {
+                PlayerState const state = reloadAt(type, suit, p);
+                for (double const yaw_deg : {0.0, 135.0}) {
+                    WeaponAim const aim = levelAim(state, yaw_deg);
+                    for (BodyMotion const& m : motions) {
+                        HumanArmPose const left = humanArmPoses(state, aim, k_now, m).left;
+                        SCOPED_TRACE(::testing::Message() << suit::name(suit) << " p " << p);
+                        ASSERT_EQ(left.hold, HandHold::k_reload);
+                        Vec3<Length> const shoulder =
+                            torsoSkeletonPose(state, aim.frame, m)
+                                .bones[toUnderlying(Bone::k_left_upper_arm)]
+                                .origin;
+                        EXPECT_LT(magnitude(left.shoulder - shoulder), 1e-6 * mm);
+                        EXPECT_LE(magnitude(left.wrist - shoulder), reachOf(suit) + 1e-6 * mm);
                     }
                 }
             }

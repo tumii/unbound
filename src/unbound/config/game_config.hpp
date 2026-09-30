@@ -53,6 +53,11 @@ struct GameConfig {
     // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
     std::string suit_model = "body";
+    // Whether suit bodies move (PLAN-body-motion): "on" (the head follows the look, the body
+    // leans in flight and crouches on skis) or "off" (the rigid body, only the arms move; for
+    // weaker PCs). Any other value is rejected at parse time (the EnumField path). Applies live:
+    // a config-menu edit changes the next frame.
+    std::string body_motion = "on";
     // Glow strength of the 3D view in percent, 0 to 200; graphics section; applies live.
     // Out-of-range or non-integer values keep the default and warn. 0 is fully off: the bloom
     // passes are skipped and no draw adds its emissive term, so every effect draws exactly as

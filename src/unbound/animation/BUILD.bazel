@@ -75,20 +75,36 @@ cc_library(
     ],
 )
 
-# PLAN-movable-rig: BodyMotion (lean, torso bend, head pitch) and torsoSkeletonPose, the skeleton
-# every body-attached pose places through. Includes no other animation header but
-# skeleton_frame.hpp.
+# PLAN-movable-rig: BodyMotion (lean, torso bend, head pitch, and since PLAN-body-motion the
+# knee-bend drop) and torsoSkeletonPose, the skeleton every body-attached pose places through.
+# Includes no other animation header but skeleton_frame.hpp and arm_chain.hpp.
 cc_library(
     name = "body_motion",
     hdrs = ["body_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_chain",
         ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-body-motion: the target BodyMotion from an agent's state, its smoothing over presentation
+# time and the per-agent memory a renderer keeps of it. Includes no other animation header but
+# body_motion.hpp.
+cc_library(
+    name = "body_motion_drive",
+    hdrs = ["body_motion_drive.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
     ],
 )
 
@@ -380,6 +396,7 @@ cc_test(
     srcs = ["arm_pose_test.cc"],
     deps = [
         "//unbound/common:enum",
+        ":body_motion",
         ":skeleton_frame",
         ":body",
         "//unbound/modelling:frame_offset",
@@ -407,6 +424,9 @@ cc_test(
     srcs = ["weapon_clearance_test.cc"],
     deps = [
         ":arm_rig",
+        ":body_motion",
+        ":body_motion_drive",
+        ":human_arm",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         ":body",
@@ -431,6 +451,9 @@ cc_test(
     srcs = ["human_arm_pose_test.cc"],
     deps = [
         ":body",
+        ":skeleton",
+        ":body_motion",
+        ":body_motion_drive",
         ":handover",
         ":human_arm",
         ":weapon",
@@ -486,6 +509,28 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:enum",
         "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-body-motion: crouchDrop, bodyMotionTarget, approachBodyMotion and the per-agent hold.
+cc_test(
+    name = "body_motion_drive_test",
+    srcs = ["body_motion_drive_test.cc"],
+    deps = [
+        ":body_motion",
+        ":body_motion_drive",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
@@ -803,7 +848,9 @@ cc_test(
     name = "reload_motion_test",
     srcs = ["reload_motion_test.cc"],
     deps = [
+        ":body_motion",
         ":human_arm",
+        ":skeleton_frame",
         ":weapon",
         ":weapon_parts",
         ":weapon_progress",
