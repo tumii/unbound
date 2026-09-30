@@ -36,7 +36,7 @@ enum class BodyPartKind : U8 {
     k_upper_arm,
     k_elbow_joint,
     k_forearm,
-    k_hand,
+    k_wrist_joint,
     k_hip_joint,
     k_thigh,
     k_knee_joint,
@@ -69,8 +69,8 @@ struct BodyPart {
 };
 
 /// \brief Number of parts every suit's body has: 6 centre parts (head, visor, neck, chest,
-///   abdomen, backpack), then 10 per side (shoulder joint, upper arm, elbow joint, forearm, hand,
-///   hip joint, thigh, knee joint, shin, foot), left before right.
+///   abdomen, backpack), then 10 per side (shoulder joint, upper arm, elbow joint, forearm, wrist
+///   joint, hip joint, thigh, knee joint, shin, foot), left before right.
 inline constexpr std::size_t k_body_part_max = 26;
 
 /// \brief Number of parts per side (`k_shoulder_joint` .. `k_foot`).
@@ -95,9 +95,9 @@ struct BodyPartBones {
 ///   `k_backpack`: `{k_chest, k_chest}`. `k_abdomen`: `{k_abdomen, k_abdomen}`. On `side` (its
 ///   upper arm, forearm, hand, thigh, shin, foot): `k_shoulder_joint`: `{upper arm, upper arm}`;
 ///   `k_upper_arm`: `{upper arm, forearm}`; `k_elbow_joint`: `{forearm, forearm}`; `k_forearm`:
-///   `{forearm, hand}`; `k_hand`: `{hand, hand}`; `k_hip_joint`: `{thigh, thigh}`; `k_thigh`:
-///   `{thigh, shin}`; `k_knee_joint`: `{shin, shin}`; `k_shin`: `{shin, foot}`; `k_foot`: `{foot,
-///   foot}`. The left side's bones are `mirroredBone` of the right side's.
+///   `{forearm, hand}`; `k_wrist_joint`: `{hand, hand}`; `k_hip_joint`: `{thigh, thigh}`;
+///   `k_thigh`: `{thigh, shin}`; `k_knee_joint`: `{shin, shin}`; `k_shin`: `{shin, foot}`;
+///   `k_foot`: `{foot, foot}`. The left side's bones are `mirroredBone` of the right side's.
 [[nodiscard]] constexpr BodyPartBones bodyPartBones(BodyPartKind kind, BodySide side) {
     BodyPartBones right_side{.bone = Bone::k_head, .end_bone = Bone::k_head};
     switch (kind) {
@@ -126,7 +126,7 @@ struct BodyPartBones {
         case BodyPartKind::k_forearm:
             right_side = {.bone = Bone::k_right_forearm, .end_bone = Bone::k_right_hand};
             break;
-        case BodyPartKind::k_hand:
+        case BodyPartKind::k_wrist_joint:
             right_side = {.bone = Bone::k_right_hand, .end_bone = Bone::k_right_hand};
             break;
         case BodyPartKind::k_hip_joint:
@@ -223,7 +223,7 @@ namespace detail {
         bodySphere(BodyPartKind::k_elbow_joint, r, elbow, p.arm_radius),
         bodySegment(BodyPartKind::k_forearm, r, BodyPartShape::k_capsule, elbow, wrist,
                     p.arm_radius * 9 / 10),
-        bodySphere(BodyPartKind::k_hand, r, wrist, p.arm_radius * 6 / 5),
+        bodySphere(BodyPartKind::k_wrist_joint, r, wrist, p.arm_radius),
         bodySphere(BodyPartKind::k_hip_joint, r, hip, p.hip_joint_radius),
         bodySegment(BodyPartKind::k_thigh, r, BodyPartShape::k_capsule, hip, knee, p.leg_radius),
         bodySphere(BodyPartKind::k_knee_joint, r, knee, p.leg_radius),
@@ -255,7 +255,8 @@ inline namespace modelling {
 ///   - upper arm: capsule `shoulder` to `elbow = (shw, upper_arm_length/5, shoulder_up -
 ///     upper_arm_length*49/50)`, `arm_radius`; elbow joint: sphere at `elbow`, `arm_radius`.
 ///   - forearm: capsule `elbow` to `wrist = (shw - forearm_length/10, elbow.forward +
-///     forearm_length, elbow.up)`, `arm_radius*9/10`; hand: sphere at `wrist`, `arm_radius*6/5`.
+///     forearm_length, elbow.up)`, `arm_radius*9/10`; wrist joint: sphere at `wrist`,
+///     `arm_radius` (the hand itself is `SuitGeometry::hand`, hand.hpp, posed by animation).
 ///   - hip joint: sphere at `hip = (hhw, 0, L.hip_up)`, `hip_joint_radius`.
 ///   - thigh: capsule `hip` to `knee = (hhw, 20, knee_up)`, `leg_radius`; knee joint: sphere at
 ///     `knee`, `leg_radius`.
@@ -267,7 +268,8 @@ inline namespace modelling {
 ///   zero; every part but the backpack has `taper_bottom_half_right == 0`.
 ///   The joint positions are `buildSkeleton(proportions, eye_height)`'s: every capsule and
 ///   cylinder has `a == joint[bones.bone]` and `b == joint[bones.end_bone]`, and every `k_*_joint`
-///   sphere and `k_hand` has `a == joint[bones.bone]`, with `bones = bodyPartBones(kind, side)`.
+///   sphere (the wrist joint included) has `a == joint[bones.bone]`, with `bones =
+///   bodyPartBones(kind, side)`.
 [[nodiscard]] constexpr std::array<BodyPart, k_body_part_max> buildBody(
     BodyProportions const& proportions, MilliMeterI32 eye_height) {
     BodyProportions const& p = proportions;

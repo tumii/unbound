@@ -22,6 +22,7 @@
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
+#include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/compass_layout.hpp"
 #include "src/unbound/render/hud_bar_values.hpp"
 #include "src/unbound/render/hud_layout.hpp"
@@ -41,8 +42,10 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
 #include "src/unbound/world/team_palette.hpp"
+#include "unbound/common/color.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/arm.hpp"
 
 namespace unbound {
@@ -51,22 +54,24 @@ static_assert(render::k_hud_max_team == k_max_teams);
 
 namespace {
 
-// ImU32 conversion of `render/visuals.hpp`'s `weaponColor` (the SDL_FColor -> ImU32 crossing
-// every ImGui call site needs) -- PLAN-weapon-models-2 retired this file's own separate
-// weaponHudColor palette in favour of that one shared table.
-ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
-    SDL_FColor const c = weaponColor(weapon_type);
-    return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
-                    static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
+/// \brief `color`'s r, g, b bytes as an ImU32 at `alpha` in [0, 1] (rounded to the nearest byte);
+///   `color.a` is ignored. The palette's own bytes, never a float round trip.
+ImU32 colorU32FromPalette(Color const& color, float alpha) {
+    return IM_COL32(color.r, color.g, color.b, static_cast<int>(alpha * 255.0f + 0.5f));
 }
 
-// ImU32 conversion of `render/visuals.hpp`'s `weaponColor` (PLAN-night8-shock-lance): the
-// melee row's own bar/active-outline colour -- cyan for the shock lance, `imColorForWeapon`'s
-// white for the blade, unchanged.
+/// \brief `weaponHue(weapon_type)` (the colour `render/visuals.hpp`'s `weaponColor` draws) as an
+///   opaque ImU32 -- PLAN-weapon-models-2 retired this file's own separate weaponHudColor palette
+///   in favour of that one shared table.
+ImU32 imColorForWeapon(weapon::WeaponType weapon_type) {
+    return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
+}
+
+/// \brief `weaponHue(weapon_type)` as an opaque ImU32 (PLAN-night8-shock-lance): the
+///   melee row's own bar/active-outline colour -- cyan for the shock lance, `imColorForWeapon`'s
+///   white for the blade, unchanged.
 ImU32 imColorForMeleeBlade(weapon::WeaponType weapon_type) {
-    SDL_FColor const c = weaponColor(weapon_type);
-    return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
-                    static_cast<int>(c.b * 255.0f + 0.5f), static_cast<int>(c.a * 255.0f + 0.5f));
+    return colorU32FromPalette(weaponHue(weapon_type), 1.0f);
 }
 
 // The weapon-row dim grey a bar/pip reads while its own item is unavailable -- PLAN-overcharge-
@@ -398,21 +403,20 @@ void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, TickPo
 
 /// \brief Draws a pulsing yellow overlay over `origin`/`size` while `snap` is overcharged, a no-op
 ///   otherwise.
-/// \detail Gated by `render::overchargeBlinkOn` (overcharge_visual.hpp), the same gate the
-///   world-space overcharge border/shell (renderer.cpp's drawPlayer, suit_render.cpp) uses -- so
-///   the HUD overlay and the suit's own blink pulse in sync off the deterministic sim clock (not
-///   wall time). Unlike `drawShieldRegenPulse`'s outline-only pulse, this fills the whole
-///   `origin`/`size` rect in `render::k_overcharge_color` at alpha 90/255, plus the same 2px/220
-///   outline `drawShieldRegenPulse` uses, so the cue reads even where the bar underneath is nearly
-///   empty.
+/// \detail Gated by `render::overchargeBlinkOn(isOvercharged(snap), now)`
+///   (overcharge_visual.hpp), the same gate the world-space overcharge border/shell (renderer.cpp's
+///   drawPlayer, suit_render.cpp) uses -- so the HUD overlay and the suit's own blink pulse in sync
+///   off the deterministic sim clock (not wall time). Unlike `drawShieldRegenPulse`'s outline-only
+///   pulse, this fills the whole `origin`/`size` rect in `render::k_overcharge_color` at alpha
+///   90/255, plus the same 2px/220 outline `drawShieldRegenPulse` uses, so the cue reads even where
+///   the bar underneath is nearly empty.
 void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
                          ImVec2 origin, ImVec2 size) {
-    if (!render::overchargeBlinkOn(snap, now)) return;
-    ImU32 const fill_color = IM_COL32(render::k_overcharge_color[0], render::k_overcharge_color[1],
-                                      render::k_overcharge_color[2], 90);
-    ImU32 const outline_color =
-        IM_COL32(render::k_overcharge_color[0], render::k_overcharge_color[1],
-                 render::k_overcharge_color[2], 220);
+    if (!render::overchargeBlinkOn(isOvercharged(snap), now)) return;
+    ImU32 const fill_color = IM_COL32(render::k_overcharge_color.r, render::k_overcharge_color.g,
+                                      render::k_overcharge_color.b, 90);
+    ImU32 const outline_color = IM_COL32(render::k_overcharge_color.r, render::k_overcharge_color.g,
+                                         render::k_overcharge_color.b, 220);
     draw_list->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), fill_color);
     constexpr float k_overcharge_pulse_outset_px = 2.0f;
     constexpr float k_overcharge_pulse_thickness_px = 2.0f;
@@ -433,13 +437,14 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
                   center.y + radius_px * static_cast<float>(std::sin(imgui_theta)));
 }
 
-/// \brief Draws one vertex-coloured annulus mesh in `rgb` around `center`: at screen angle `a`
-///   it spans radii `inner_px(a)` to `outer_px(a)` over `render::k_hurt_ring_radial_rows` rows,
-///   the whole circle over `render::k_hurt_ring_angular_segments` steps, and each vertex's alpha
-///   in [0, 1] is `alpha_at(t, a)`, `t` its row's fraction from inner (0) to outer (1).
+/// \brief Draws one vertex-coloured annulus mesh in `rgb`'s r, g, b (its alpha ignored) around
+///   `center`: at screen angle `a` it spans radii `inner_px(a)` to `outer_px(a)` over
+///   `render::k_hurt_ring_radial_rows` rows, the whole circle over
+///   `render::k_hurt_ring_angular_segments` steps, and each vertex's alpha in [0, 1] is
+///   `alpha_at(t, a)`, `t` its row's fraction from inner (0) to outer (1).
 template <typename InnerFn, typename OuterFn, typename AlphaFn>
-void drawRingMesh(ImDrawList* draw_list, ImVec2 center, std::array<std::uint8_t, 3> const& rgb,
-                  InnerFn const& inner_px, OuterFn const& outer_px, AlphaFn const& alpha_at) {
+void drawRingMesh(ImDrawList* draw_list, ImVec2 center, Color const& rgb, InnerFn const& inner_px,
+                  OuterFn const& outer_px, AlphaFn const& alpha_at) {
     ImVec2 const white_uv = ImGui::GetFontTexUvWhitePixel();
     int const radial_rows = render::k_hurt_ring_radial_rows;
     int const angular_segments = render::k_hurt_ring_angular_segments;
@@ -453,7 +458,7 @@ void drawRingMesh(ImDrawList* draw_list, ImVec2 center, std::array<std::uint8_t,
         float const radius = inner + t * (outer_px(angle) - inner);
         float const alpha01 = alpha_at(t, angle);
         draw_list->PrimVtx(hurtRingPointAt(center, radius, angle), white_uv,
-                           IM_COL32(rgb[0], rgb[1], rgb[2], static_cast<int>(alpha01 * 255.0f)));
+                           IM_COL32(rgb.r, rgb.g, rgb.b, static_cast<int>(alpha01 * 255.0f)));
     };
     draw_list->PrimReserve(radial_rows * angular_segments * 6, radial_rows * angular_segments * 6);
     for (int row = 0; row < radial_rows; ++row) {
@@ -474,25 +479,31 @@ void drawRingMesh(ImDrawList* draw_list, ImVec2 center, std::array<std::uint8_t,
 ///   `center`, sized off `render::ringLayout(viewport_h)`, as two separate meshes on either side
 ///   of the shared border.
 /// \detail The overcharge ring (colour `render::k_overcharge_color`) spans [border - width,
-///   border] with alpha `render::overchargeRingVertexAlpha(snap, t)`; it draws on every frame of
-///   an overcharge and not at all while `render::overchargeRingAlpha(snap)` is 0. The hurt ring
-///   (always `render::k_hurt_ring_color`, also while overcharged) spans [border,
-///   `render::hurtRingOuterPx`] with alpha `render::hurtRingVertexAlpha(hurtRingAlpha(snap, now),
-///   weight, t)`, `weight` `render::hurtArcWeight` against the bearing `render::hurtArcScreenAngle`
-///   derives from `yawFromQuantum(snap.vitals.last_damage_yaw)` and `*view_yaw_rad`; without a view
-///   yaw (the 2D slice view) the weight is 1 and the outer radius `border + width` uniformly. It
-///   draws nothing while `hurtRingAlpha` is 0.
+///   border] with alpha `render::overchargeRingVertexAlpha(overcharge_alpha, t)`,
+///   `overcharge_alpha = render::overchargeRingAlpha(isOvercharged(snap), alive)` and `alive =
+///   snap.vitals.armor > 0`; it draws on every frame of an overcharge and not at all while
+///   `overcharge_alpha` is 0. The hurt ring (always `render::k_hurt_ring_color`, also while
+///   overcharged) spans [border, `render::hurtRingOuterPx`] with alpha
+///   `render::hurtRingVertexAlpha(hurtRingAlpha(snap.vitals.last_damage, alive, now), weight, t)`,
+///   `weight` `render::hurtArcWeight` against the bearing `render::hurtArcScreenAngle` derives from
+///   `yawFromQuantum(snap.vitals.last_damage_yaw)` and `*view_yaw_rad`; without a view yaw (the 2D
+///   slice view) the weight is 1 and the outer radius `border + width` uniformly. It draws nothing
+///   while `hurtRingAlpha` is 0.
 void drawHurtRing(ImDrawList* draw_list, PlayerState const& snap, TickPoint now, ImVec2 center,
                   float viewport_h, std::optional<double> view_yaw_rad) {
     render::RingLayout const layout = render::ringLayout(viewport_h);
-    if (render::overchargeRingAlpha(snap) > 0.0f) {
+    bool const alive = snap.vitals.armor > 0;
+    float const overcharge_alpha = render::overchargeRingAlpha(isOvercharged(snap), alive);
+    if (overcharge_alpha > 0.0f) {
         drawRingMesh(
             draw_list, center, render::k_overcharge_color,
             [&](double) { return layout.border_px - layout.width_px; },
             [&](double) { return layout.border_px; },
-            [&](float t, double) { return render::overchargeRingVertexAlpha(snap, t); });
+            [&](float t, double) {
+                return render::overchargeRingVertexAlpha(overcharge_alpha, t);
+            });
     }
-    float const ring_alpha = render::hurtRingAlpha(snap, now);
+    float const ring_alpha = render::hurtRingAlpha(snap.vitals.last_damage, alive, now);
     if (ring_alpha <= 0.0f) return;
     double const arc_center_rad =
         view_yaw_rad.has_value()
@@ -773,7 +784,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // the grapple's own colours for those items, the default arm-throw colour for the protector.
     // `k_weapon` is only reached here once a non-railgun weapon has already returned via the
     // ordinary `draw_row` above, so it always means the railgun.
-    // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(snap)`,
+    // \detail PLAN-overcharge-visuals: while `render::overchargeBlinkOn(isOvercharged(snap), now)`,
     // `drawOverchargePulse` overlays the whole row's bar (whichever branch below draws it -- pips
     // or, for a non-railgun `k_weapon` arm, the ordinary `draw_row`'s own bar via its
     // `overcharge_overlay` argument), since the arm is inert regardless of what it currently holds.
@@ -2093,13 +2104,12 @@ void drawMonospaced(ImDrawList* draw_list, ImVec2 top_left, float font_px, std::
 
 void drawOverviewShotSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
                             weapon::ProjectileType kind) {
-    SDL_FColor const color = colorForProjectileKind(kind);
-    draw_list->AddCircleFilled(center, radius_px, colorU32FromSDL(color, color.a));
+    draw_list->AddCircleFilled(center, radius_px, colorU32FromPalette(projectileHue(kind), 1.0f));
 }
 
 void drawOverviewBlastSymbol(ImDrawList* draw_list, ImVec2 center, float radius_px,
                              weapon::ProjectileType kind, float alpha) {
-    draw_list->AddCircle(center, radius_px, colorU32FromSDL(colorForProjectileKind(kind), alpha));
+    draw_list->AddCircle(center, radius_px, colorU32FromPalette(projectileHue(kind), alpha));
 }
 
 void drawOverviewFlagSymbol(ImDrawList* draw_list, ImVec2 base, float height_px, float scale,

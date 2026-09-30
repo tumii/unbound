@@ -466,11 +466,18 @@ TEST(PosedSkeletonTest, EachArmSegmentsAxesCarryItsRestDirectionOntoItsPosedDire
     });
 }
 
-TEST(PosedSkeletonTest, TheHandsAxesAreItsForearms) {
+// PLAN-human-hands: the hand bone takes the arm's hand axes, `right = cross(hand_forward,
+// hand_up)`.
+TEST(PosedSkeletonTest, TheHandsAxesAreTheArmsHandAxes) {
     forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
         SkeletonPose const posed = posedSkeleton(state, aim, k_now);
-        for (ArmBones const& bones : {k_left_arm, k_right_arm}) {
-            expectSameAxes(frameOf(posed, bones.forearm), frameOf(posed, bones.hand));
+        HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+        for (auto const& [bones, arm] :
+             {std::pair{k_left_arm, arms.left}, std::pair{k_right_arm, arms.right}}) {
+            BoneFrame const& hand = frameOf(posed, bones.hand);
+            expectDirNear(arm.hand_forward, hand.forward, k_unit_tol);
+            expectDirNear(arm.hand_up, hand.up, k_unit_tol);
+            expectDirNear(cross(arm.hand_forward, arm.hand_up), hand.right, k_unit_tol);
         }
     });
 }
@@ -485,11 +492,19 @@ TEST(PosedSkeletonTest, AReadyArmIsTheRestPose) {
              {std::pair{k_left_arm, arms.left}, std::pair{k_right_arm, arms.right}}) {
             if (arm.hold != HandHold::k_ready) continue;
             ++ready_arms;
-            for (Bone const bone : {bones.upper_arm, bones.forearm, bones.hand}) {
+            for (Bone const bone : {bones.upper_arm, bones.forearm}) {
                 SCOPED_TRACE(::testing::Message() << "bone " << static_cast<int>(bone));
                 expectVecNear(frameOf(rest, bone).origin, frameOf(posed, bone).origin, 1e-9 * mm);
                 expectSameAxes(frameOf(rest, bone), frameOf(posed, bone));
             }
+            // The hand sits on the rest wrist with the ready hand's axes: forward along the
+            // level rest forearm, up world up.
+            BoneFrame const& hand = frameOf(posed, bones.hand);
+            expectVecNear(frameOf(rest, bones.hand).origin, hand.origin, 1e-9 * mm);
+            expectDirNear(
+                normalized(frameOf(rest, bones.hand).origin - frameOf(rest, bones.forearm).origin),
+                hand.forward, k_unit_tol);
+            expectDirNear(Vec3<double>{0.0, 0.0, 1.0}, hand.up, k_unit_tol);
         }
     });
     EXPECT_GT(ready_arms, 0);
@@ -836,7 +851,7 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
                         expectVecEq(arm.elbow, p.a);
                         expectVecEq(arm.wrist, p.b);
                         break;
-                    case BodyPartKind::k_hand:
+                    case BodyPartKind::k_wrist_joint:
                         expectVecEq(arm.wrist, p.a);
                         break;
                     default:

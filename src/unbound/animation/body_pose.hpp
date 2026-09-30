@@ -126,9 +126,9 @@ namespace detail {
 /// \brief The body with the human arms posed by `humanArmPoses(state, aim, now)`:
 ///   `bodyPartPosesOn(state, posedSkeleton(state, aim, now))`. Per side, `k_shoulder_joint` is the
 ///   sphere at the shoulder, `k_upper_arm` the capsule shoulder -> elbow, `k_elbow_joint` the
-///   sphere at the elbow, `k_forearm` the capsule elbow -> wrist, `k_hand` the sphere at the
-///   wrist, each exactly `humanArmPoses`' points. Radii, kinds, sides, order and every other part
-///   equal `bodyPartPoses(state, aim.frame)`'s.
+///   sphere at the elbow, `k_forearm` the capsule elbow -> wrist, `k_wrist_joint` the sphere at
+///   the wrist, each exactly `humanArmPoses`' points. Radii, kinds, sides, order and every other
+///   part equal `bodyPartPoses(state, aim.frame)`'s.
 /// \pre as `bodyPartPoses` and `humanArmPoses`.
 /// \detail When both arms are `k_ready` the result equals `bodyPartPoses(state, aim.frame)`
 ///   within 1e-6 mm. A sphere's `b` stays the feet, as in `bodyPartPoses`.
