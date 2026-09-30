@@ -100,8 +100,9 @@ struct GameMap {
     std::vector<std::uint32_t> region_index_ids;
 };
 
-/// \brief The rectangle suits are confined to: `map.play_bounds` when set, else the map's own
-///   extent `[-width_m*500, +width_m*500] x [-depth_m*500, +depth_m*500]` (mm).
+/// \brief The area suits are confined to: `map.play_bounds` when set (rectangle or circle), else
+///   the map's own extent as a rectangle `[-width_m*500, +width_m*500] x [-depth_m*500,
+///   +depth_m*500]` (mm).
 /// \detail Pure. A map with width_m == depth_m == 0 (a bare default GameMap) yields the
 ///   degenerate {0, 0, 0, 0}; callers that step such a map already clamp every body to the origin
 ///   today, so nothing new happens.
