@@ -408,11 +408,10 @@ void drawShieldRegenPulse(ImDrawList* draw_list, PlayerState const& snap, TickPo
 void drawOverchargePulse(ImDrawList* draw_list, PlayerState const& snap, TickPoint now,
                          ImVec2 origin, ImVec2 size) {
     if (!render::overchargeBlinkOn(snap, now)) return;
-    ImU32 const fill_color = IM_COL32(render::k_overcharge_color[0], render::k_overcharge_color[1],
-                                      render::k_overcharge_color[2], 90);
-    ImU32 const outline_color =
-        IM_COL32(render::k_overcharge_color[0], render::k_overcharge_color[1],
-                 render::k_overcharge_color[2], 220);
+    ImU32 const fill_color = IM_COL32(render::k_overcharge_color.r, render::k_overcharge_color.g,
+                                      render::k_overcharge_color.b, 90);
+    ImU32 const outline_color = IM_COL32(render::k_overcharge_color.r, render::k_overcharge_color.g,
+                                         render::k_overcharge_color.b, 220);
     draw_list->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), fill_color);
     constexpr float k_overcharge_pulse_outset_px = 2.0f;
     constexpr float k_overcharge_pulse_thickness_px = 2.0f;
@@ -433,13 +432,14 @@ ImVec2 hurtRingPointAt(ImVec2 center, float radius_px, double screen_angle_rad) 
                   center.y + radius_px * static_cast<float>(std::sin(imgui_theta)));
 }
 
-/// \brief Draws one vertex-coloured annulus mesh in `rgb` around `center`: at screen angle `a`
+/// \brief Draws one vertex-coloured annulus mesh in `rgb`'s r, g, b (its alpha ignored) around
+/// `center`: at screen angle `a`
 ///   it spans radii `inner_px(a)` to `outer_px(a)` over `render::k_hurt_ring_radial_rows` rows,
 ///   the whole circle over `render::k_hurt_ring_angular_segments` steps, and each vertex's alpha
 ///   in [0, 1] is `alpha_at(t, a)`, `t` its row's fraction from inner (0) to outer (1).
 template <typename InnerFn, typename OuterFn, typename AlphaFn>
-void drawRingMesh(ImDrawList* draw_list, ImVec2 center, std::array<std::uint8_t, 3> const& rgb,
-                  InnerFn const& inner_px, OuterFn const& outer_px, AlphaFn const& alpha_at) {
+void drawRingMesh(ImDrawList* draw_list, ImVec2 center, Color const& rgb, InnerFn const& inner_px,
+                  OuterFn const& outer_px, AlphaFn const& alpha_at) {
     ImVec2 const white_uv = ImGui::GetFontTexUvWhitePixel();
     int const radial_rows = render::k_hurt_ring_radial_rows;
     int const angular_segments = render::k_hurt_ring_angular_segments;
@@ -453,7 +453,7 @@ void drawRingMesh(ImDrawList* draw_list, ImVec2 center, std::array<std::uint8_t,
         float const radius = inner + t * (outer_px(angle) - inner);
         float const alpha01 = alpha_at(t, angle);
         draw_list->PrimVtx(hurtRingPointAt(center, radius, angle), white_uv,
-                           IM_COL32(rgb[0], rgb[1], rgb[2], static_cast<int>(alpha01 * 255.0f)));
+                           IM_COL32(rgb.r, rgb.g, rgb.b, static_cast<int>(alpha01 * 255.0f)));
     };
     draw_list->PrimReserve(radial_rows * angular_segments * 6, radial_rows * angular_segments * 6);
     for (int row = 0; row < radial_rows; ++row) {

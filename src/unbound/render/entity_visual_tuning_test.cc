@@ -59,9 +59,9 @@ TEST(TracerTailRadiusScaleForProjectileTest, EveryOtherKindMatchesTheGeneralStre
 // blend read as a muddy olive/brown over a coloured body). Asserted as relations, not either
 // colour's own component literals.
 TEST(OverchargeShellColorTest, RgbComesFromKOverchargeColorAndAlphaFromItsOwnOutlineConstant) {
-    EXPECT_FLOAT_EQ(k_overcharge_shell_color.r, static_cast<float>(k_overcharge_color[0]) / 255.0f);
-    EXPECT_FLOAT_EQ(k_overcharge_shell_color.g, static_cast<float>(k_overcharge_color[1]) / 255.0f);
-    EXPECT_FLOAT_EQ(k_overcharge_shell_color.b, static_cast<float>(k_overcharge_color[2]) / 255.0f);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.r, toFloat(k_overcharge_color).r);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.g, toFloat(k_overcharge_color).g);
+    EXPECT_FLOAT_EQ(k_overcharge_shell_color.b, toFloat(k_overcharge_color).b);
     EXPECT_FLOAT_EQ(k_overcharge_shell_color.a, k_overcharge_outline_alpha);
 }
 

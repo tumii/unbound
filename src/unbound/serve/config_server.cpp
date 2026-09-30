@@ -2475,7 +2475,7 @@ std::string queryGameServer(std::string const& address, int default_port) {
     }
 }
 
-// Shared by both palette readouts below: a [0, 1] linear channel to its 0-255 byte.
+// The team palette readout below: a [0, 1] linear channel to its 0-255 byte.
 int hueByteChannel(float c) {
     return static_cast<int>(std::lround(std::clamp(c, 0.0f, 1.0f) * 255.0f));
 }
@@ -2493,16 +2493,15 @@ std::string overviewAgentColorHex(std::uint8_t team_id) {
 }
 
 // The page's `overviewProjectileRgb` JS array, one `[r, g, b]` row per weapon::ProjectileType byte
-// in ascending order: unbound/common/weapon/projectile_palette.hpp's projectileHue read into the
-// same "0-255 per channel" shape the JS side already expects, never a second, hand-duplicated
-// table.
+// in ascending order: unbound/common/weapon/projectile_palette.hpp's projectileHue bytes, the
+// "0-255 per channel" shape the JS side already expects, never a second, hand-duplicated table.
 std::string overviewProjectileRgbJs() {
     std::ostringstream out;
     for (std::size_t kind = 0; kind < toUnderlying(weapon::ProjectileType::k_count); ++kind) {
         if (kind != 0) out << ", ";
-        ProjectileHue const hue = projectileHue(static_cast<weapon::ProjectileType>(kind));
-        out << "[" << hueByteChannel(hue.r) << ", " << hueByteChannel(hue.g) << ", "
-            << hueByteChannel(hue.b) << "]";
+        Color const c = projectileHue(static_cast<weapon::ProjectileType>(kind));
+        out << "[" << static_cast<int>(c.r) << ", " << static_cast<int>(c.g) << ", "
+            << static_cast<int>(c.b) << "]";
     }
     return out.str();
 }

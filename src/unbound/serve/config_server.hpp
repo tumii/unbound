@@ -35,7 +35,13 @@ struct StartAction {
 // name/map/player-count (the out-of-band k_server_info protocol).
 //
 // Endpoints:
-//   GET  /                       the config UI page (embedded HTML/JS)
+//   GET  /                       the config UI page (embedded HTML/JS). The page carries the
+//                                 watch view's projectile colour table as the literal text
+//                                 "const overviewProjectileRgb = [" followed by one "[r, g, b]"
+//                                 row per weapon::ProjectileType byte from 0 to k_count - 1 in
+//                                 ascending order, rows joined by ", ", each channel a decimal
+//                                 0-255 equal to that kind's projectileHue(kind) byte
+//                                 (unbound/common/weapon/projectile_palette.hpp), then "];".
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the six active domain files as one blob)
 //   POST /config                 replace all six active domain files from one
