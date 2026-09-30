@@ -79,8 +79,8 @@ LaserPart buildLaserPart(PreviewOverlayInputs const& inputs,
     if (!hit.agent_id.has_value()) return part;
     for (PlayerState const& agent : world.agents) {
         if (agent.agent_id != *hit.agent_id) continue;
-        part.tube = toTube(predictTrajectory(agent, inferHeldControls(agent), world.tick,
-                                             *inputs.map, inputs.constraint, solids,
+        part.tube = toTube(predictTrajectory(agent, inferHeldControls(agent, inputs.constraint),
+                                             world.tick, *inputs.map, inputs.constraint, solids,
                                              k_trajectory_preview_ticks, k_trajectory_sample_ticks),
                            inputs.effect_color);
         part.lasered_agent = agent.agent_id;
@@ -161,8 +161,8 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs,
         for (PlayerState const& agent : world.agents) {
             if (agent.agent_id != marked) continue;
             TrajectoryPreview path = predictTrajectory(
-                agent, inferHeldControls(agent), world.tick, *inputs.map, inputs.constraint, solids,
-                k_trajectory_preview_ticks, k_trajectory_sample_ticks);
+                agent, inferHeldControls(agent, inputs.constraint), world.tick, *inputs.map,
+                inputs.constraint, solids, k_trajectory_preview_ticks, k_trajectory_sample_ticks);
             Length const clearance = suit::describe(agent.suit_type).height * 0.5 + path.radius;
             Vec3<Length> const start = path.centers.front();
             auto const first_clear = std::ranges::find_if(

@@ -370,6 +370,24 @@ HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose) {
             rotateAboutUnitAxis(world_x, world_z, pose.vertical_yaw_rad)};
 }
 
+ShieldShellBox deployableShieldShellBox(unbound::DeployableState const& deployable) {
+    unbound::render3d::Vec3 const center{
+        static_cast<double>(unbound::toMillimeters(deployable.center.x)),
+        static_cast<double>(unbound::toMillimeters(deployable.center.y)),
+        static_cast<double>(unbound::toMillimeters(deployable.center.z))};
+    double const half_x_mm = static_cast<double>(unbound::toMillimeters(deployable.half_extents.x));
+    double const half_y_mm = static_cast<double>(unbound::toMillimeters(deployable.half_extents.y));
+    double const half_z_mm = static_cast<double>(unbound::toMillimeters(deployable.half_extents.z));
+    double const raise_mm = deployable.kind == unbound::DeployableKind::k_marker_turret
+                                ? unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm)
+                                : 0.0;
+    return ShieldShellBox{
+        unbound::render3d::Vec3{center.x, center.y, center.z + raise_mm},
+        unbound::render3d::Vec3{half_x_mm + k_deployable_shield_shell_inflate_mm,
+                                half_y_mm + k_deployable_shield_shell_inflate_mm,
+                                half_z_mm + raise_mm + k_deployable_shield_shell_inflate_mm}};
+}
+
 void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::DeployableState const& deployable,
                         unbound::WeaponBoxPose const& frame, std::int64_t now_ns) {
@@ -396,27 +414,11 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
             entity_renderer.addOrientedBox(center, half_extents, forward, right, up,
                                            deployableColor(hitpoint_fraction));
             Vec3 const emitter = along_up(
-                static_cast<double>(deployable.half_extents.z.numerical_value_in(unbound::mm)));
-            entity_renderer.addSphere(emitter, k_marker_emitter_draw_radius_mm,
-                                      markerTeamColor(deployable.team_id));
-            unbound::Vec3<double> const aim_dir = unbound::markerAimDirection(deployable);
-            Vec3 const barrel_forward{aim_dir.x, aim_dir.y, aim_dir.z};
-            Vec3 const barrel_right_raw = unbound::render3d::cross(barrel_forward, up);
-            double const barrel_right_length = unbound::render3d::length(barrel_right_raw);
-            Vec3 const barrel_right = barrel_right_length > 1e-9
-                                          ? Vec3{barrel_right_raw.x / barrel_right_length,
-                                                 barrel_right_raw.y / barrel_right_length,
-                                                 barrel_right_raw.z / barrel_right_length}
-                                          : right;
-            Vec3 const barrel_up = unbound::render3d::cross(barrel_right, barrel_forward);
-            double const half_length_mm = k_marker_barrel_length_mm * 0.5;
-            Vec3 const barrel_center{emitter.x + aim_dir.x * half_length_mm,
-                                     emitter.y + aim_dir.y * half_length_mm,
-                                     emitter.z + aim_dir.z * half_length_mm};
-            entity_renderer.addOrientedBox(
-                barrel_center,
-                Vec3{k_marker_barrel_half_width_mm, k_marker_barrel_half_width_mm, half_length_mm},
-                barrel_forward, barrel_right, barrel_up, deployableColor(hitpoint_fraction));
+                static_cast<double>(deployable.half_extents.z.numerical_value_in(unbound::mm)) +
+                unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm));
+            entity_renderer.addSphere(
+                emitter, unbound::toMillimetersF64(unbound::k_marker_emitter_radius_mm),
+                markerTeamColor(deployable.team_id));
             break;
         }
         case unbound::DeployableKind::k_mine: {

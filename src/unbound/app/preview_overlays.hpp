@@ -85,7 +85,8 @@ struct PreviewOverlays {
 ///   held).
 ///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.agent_id,
 ///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that
-///   is in world->agents, that agent's predictTrajectory with inferHeldControls(agent), same
+///   is in world->agents, that agent's predictTrajectory with
+///   inferHeldControls(agent, constraint) (a grounded runner is assumed to keep running), same
 ///   start tick, constraint, solids, ticks and sampling.
 ///   Every tube uses effect_color's RGB with alpha k_trajectory_tube_alpha, and its radius and
 ///   centres converted to mm doubles. `beam` is set exactly when L and ego_has_body: from
@@ -115,13 +116,13 @@ struct PreviewOverlays {
 ///   (`render::wristAnchoredBeam`).
 ///   Marker tubes, appended to `tubes` after (1) and (2): for each such turret, in order, with
 ///   marked_agent set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
-///   world->agents: that agent's predictTrajectory with inferHeldControls(agent) (same start
-///   tick, constraint, solids, ticks and sampling as tube (2)), in markerBeamColor(d)'s RGB at
-///   k_trajectory_tube_alpha, starting outside the agent's body: the leading centres closer than
-///   `suit::describe(agent.suit_type).height / 2 + tube radius` to the first centre (the agent's
-///   current capsule centre) are dropped, and with fewer than 2 centres left there is no tube for
-///   that agent (e.g. a standing enemy). At most one tube per marked agent (the first turret in
-///   order wins), and none for the agent tube (2) shows (`lasered_agent`).
+///   world->agents: that agent's predictTrajectory with inferHeldControls(agent, constraint)
+///   (same start tick, constraint, solids, ticks and sampling as tube (2)), in markerBeamColor(d)'s
+///   RGB at k_trajectory_tube_alpha, starting outside the agent's body: the leading centres closer
+///   than `suit::describe(agent.suit_type).height / 2 + tube radius` to the first centre (the
+///   agent's current capsule centre) are dropped, and with fewer than 2 centres left there is no
+///   tube for that agent (e.g. a standing enemy). At most one tube per marked agent (the first
+///   turret in order wins), and none for the agent tube (2) shows (`lasered_agent`).
 [[nodiscard]] PreviewOverlays buildPreviewOverlays(PreviewOverlayInputs const& inputs);
 
 /// \brief One play frame's preview request, read straight from the published SessionView: the

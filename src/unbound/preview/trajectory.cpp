@@ -1,8 +1,11 @@
 #include "src/unbound/preview/trajectory.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/types.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -42,13 +45,34 @@ TrajectoryPreview predictTrajectory(PlayerState const& start, PlayerControls con
     return preview;
 }
 
-PlayerControls inferHeldControls(PlayerState const& state) {
+PlayerControls inferHeldControls(PlayerState const& state, MovementConstraint const& constraint) {
     PlayerControls controls;
     controls.jet_held = state.body.jetting;
     controls.ski_held = state.body.skiing;
     controls.attach_held = state.body.structure_supported || state.body.wall_supported;
     controls.view_yaw = state.look.view_yaw;
     controls.view_pitch = state.look.view_pitch;
+    double const vx = static_cast<double>(state.body.velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(state.body.velocity.y.numerical_value_in(mm / s));
+    double const speed = std::hypot(vx, vy);
+    if (!state.body.grounded || state.body.skiing || speed < k_infer_run_min_speed_mm_s) {
+        return controls;
+    }
+    if (constraint.clamped()) {
+        Vec3d const& dir = constraint.slice().direction;
+        double const along = vx * dir.x + vy * dir.y;
+        controls.move_right = along > 0.0;
+        controls.move_left = along < 0.0;
+        return controls;
+    }
+    double const heading = yawFromQuantum(state.look.view_yaw);
+    double const forward = vx * std::cos(heading) + vy * std::sin(heading);
+    double const right = vx * std::sin(heading) - vy * std::cos(heading);
+    double const edge = k_infer_sector_half_width * speed;
+    controls.move_forward = forward > edge;
+    controls.move_back = forward < -edge;
+    controls.move_right = right > edge;
+    controls.move_left = right < -edge;
     return controls;
 }
 
