@@ -697,6 +697,14 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
 - Cameras `front/side/back/top` are the third-person camera at a fixed yaw;
   `top` is the steepest pitch third person allows (~69°), not straight down.
 
+**Replay browser** (R5 PLAN-replay-browser merged 2026-09-30 `86703ba`; run log D9): the configure panel
+(`./play --configure`) has a "replays" tab: every `replays/*.ubreplay` newest first with map,
+role, fidelity, date, duration ("(cut)" when truncated) and size, broken files as red rows; a
+Watch button launches `--replay` for it; clicking a row previews it on a minimap canvas (the watch
+view's drawing) with a slider and ▶ at 1×. Routes `GET /replays`, `POST /replay_terrain`,
+`POST /replay_overview`, `/start replay <file>`; scans cached per (name, size, mtime), the
+previewed file kept open. `scanReplay` reads header and time range without copying payloads.
+
 **Spectator HUD** (R4 PLAN-spectator-hud merged 2026-09-30 `04000a0`; run log D5-D8): spectators and
 replay viewers see a second layout, `spectator_element_1..64` in the `hud` domain (defaults 1-12):
 per-team player lists (`player_list team=N`: suit glyph, name, health/shield/energy bars, weapon
