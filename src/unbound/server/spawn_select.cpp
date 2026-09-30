@@ -161,11 +161,10 @@ SpawnPoint selectSpawn(GameMap const& map, std::uint8_t team_id,
                        double requested_y_mm, std::span<SpawnPoint const> reservations,
                        double min_separation_mm, std::optional<Slice> const& clamp_plane) {
     PlayBoundsMm const bounds = effectivePlayBounds(map);
-    double const clamped_x_mm = std::clamp(requested_x_mm, bounds.min_x_mm, bounds.max_x_mm);
-    double const clamped_y_mm = std::clamp(requested_y_mm, bounds.min_y_mm, bounds.max_y_mm);
+    BoundsPointMm const clamped = clampToBounds(bounds, requested_x_mm, requested_y_mm);
 
     ZonePlacement const placement =
-        placeInZone(map, team_id, zone_owners, clamped_x_mm, clamped_y_mm);
+        placeInZone(map, team_id, zone_owners, clamped.x_mm, clamped.y_mm);
     SpawnPoint const candidate = placement.candidate;
 
     if (!reservationBlocks(team_id, candidate.x_mm, candidate.y_mm, reservations,

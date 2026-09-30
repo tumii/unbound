@@ -44,7 +44,9 @@ inline constexpr double k_reservation_search_step_mm = 1000.0;
                                      std::span<SpawnPoint const> reservations,
                                      double min_separation_mm);
 
-/// \brief Where `team_id` actually spawns: the request clamped to effectivePlayBounds(map), held
+/// \brief Where `team_id` actually spawns: the request clamped with clampToBounds to
+///   effectivePlayBounds(map) (per axis for a rectangle, onto the circle along the ray from its
+///   centre for a circle, so the result may lie one ulp outside the circle), held
 ///   to a zone the team may use (kept when already inside one, else pulled to the nearest matching
 ///   zone's anchor), then relocated only if reservationBlocks it.
 /// \detail Relocation is a deterministic outward walk, no RNG, returning the FIRST point that is

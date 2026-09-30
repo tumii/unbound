@@ -58,7 +58,10 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
 ///   cleared) and a `FlagEvent{k_dropped, old holder, flag team, 0}` is emitted; the return timer
 ///   does not decay on that tick. `k_flying`: looks up its projectile `flagProjectileId(i,
 ///   launches)` in `next->projectiles`. Found and `k_free`: the projectile's centre x/y is clamped
-///   into `effectivePlayBounds(map)` (a clamped axis's projectile velocity zeroed), then
+///   into `effectivePlayBounds(map)` (a rectangle clamps per axis and zeroes a clamped axis's
+///   projectile velocity; a circle clamps the centre onto the circle with clampToBounds and
+///   removes the outward radial velocity component when it is positive, position and velocity
+///   each rounded to whole mm and mm/s), then
 ///   `position` = its centre minus `(0, 0, r)` (`r` the `k_flag` body radius, rounded to mm) and
 ///   `velocity` = its velocity. Found and not `k_free` (it has come to rest): `phase = k_dropped`,
 ///   `position` = its centre minus `(0, 0, r)`, velocity zero, the projectile is erased. Not found

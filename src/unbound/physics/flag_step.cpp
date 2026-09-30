@@ -98,15 +98,32 @@ void mirrorFlyingFlag(WorldState* next, std::size_t flag_index, GameMap const& m
     PlayBoundsMm const bounds = effectivePlayBounds(map);
     double const x_mm = static_cast<double>(toMillimeters(it->position.x));
     double const y_mm = static_cast<double>(toMillimeters(it->position.y));
-    double const clamped_x_mm = std::clamp(x_mm, bounds.min_x_mm, bounds.max_x_mm);
-    double const clamped_y_mm = std::clamp(y_mm, bounds.min_y_mm, bounds.max_y_mm);
-    if (clamped_x_mm != x_mm) {
-        it->position.x = exactLengthFromMm(std::llround(clamped_x_mm));
-        it->velocity.x = 0 * (mm / s);
-    }
-    if (clamped_y_mm != y_mm) {
-        it->position.y = exactLengthFromMm(std::llround(clamped_y_mm));
-        it->velocity.y = 0 * (mm / s);
+    if (bounds.shape == PlayBoundsShape::k_circle) {
+        BoundsPointMm const clamped = clampToBounds(bounds, x_mm, y_mm);
+        if (clamped.x_mm != x_mm || clamped.y_mm != y_mm) {
+            it->position.x = exactLengthFromMm(std::llround(clamped.x_mm));
+            it->position.y = exactLengthFromMm(std::llround(clamped.y_mm));
+            double const outward_x = (clamped.x_mm - bounds.center_x_mm) / bounds.radius_mm;
+            double const outward_y = (clamped.y_mm - bounds.center_y_mm) / bounds.radius_mm;
+            double const vx = static_cast<double>(it->velocity.x.numerical_value_in(mm / s));
+            double const vy = static_cast<double>(it->velocity.y.numerical_value_in(mm / s));
+            double const outward_speed = std::max(0.0, vx * outward_x + vy * outward_y);
+            it->velocity.x =
+                static_cast<std::int64_t>(std::llround(vx - outward_speed * outward_x)) * (mm / s);
+            it->velocity.y =
+                static_cast<std::int64_t>(std::llround(vy - outward_speed * outward_y)) * (mm / s);
+        }
+    } else {
+        double const clamped_x_mm = std::clamp(x_mm, bounds.min_x_mm, bounds.max_x_mm);
+        double const clamped_y_mm = std::clamp(y_mm, bounds.min_y_mm, bounds.max_y_mm);
+        if (clamped_x_mm != x_mm) {
+            it->position.x = exactLengthFromMm(std::llround(clamped_x_mm));
+            it->velocity.x = 0 * (mm / s);
+        }
+        if (clamped_y_mm != y_mm) {
+            it->position.y = exactLengthFromMm(std::llround(clamped_y_mm));
+            it->velocity.y = 0 * (mm / s);
+        }
     }
     flag.position = flagPoleBaseOf(it->position);
     flag.velocity = it->velocity;

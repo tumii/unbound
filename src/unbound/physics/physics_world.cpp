@@ -1285,26 +1285,38 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
-    // resolveWallImpact. The confining rectangle is the map's authored
+    // resolveWallImpact. The confining area is the map's authored
     // play_bounds when set, else its own extent (effectivePlayBounds).
     PlayBoundsMm const bounds = effectivePlayBounds(map);
-    Length const min_x = bounds.min_x_mm * mm;
-    Length const max_x = bounds.max_x_mm * mm;
-    Length const min_y = bounds.min_y_mm * mm;
-    Length const max_y = bounds.max_y_mm * mm;
-    if (new_pos.x < min_x) {
-        new_pos.x = min_x;
-        resolve_wall(Vec3<double>{1.0, 0.0, 0.0});
-    } else if (new_pos.x > max_x) {
-        new_pos.x = max_x;
-        resolve_wall(Vec3<double>{-1.0, 0.0, 0.0});
-    }
-    if (new_pos.y < min_y) {
-        new_pos.y = min_y;
-        resolve_wall(Vec3<double>{0.0, 1.0, 0.0});
-    } else if (new_pos.y > max_y) {
-        new_pos.y = max_y;
-        resolve_wall(Vec3<double>{0.0, -1.0, 0.0});
+    if (bounds.shape == PlayBoundsShape::k_circle) {
+        double const x_mm = new_pos.x.numerical_value_in(mm);
+        double const y_mm = new_pos.y.numerical_value_in(mm);
+        BoundsPointMm const clamped = clampToBounds(bounds, x_mm, y_mm);
+        if (clamped.x_mm != x_mm || clamped.y_mm != y_mm) {
+            new_pos.x = clamped.x_mm * mm;
+            new_pos.y = clamped.y_mm * mm;
+            resolve_wall(Vec3<double>{(bounds.center_x_mm - clamped.x_mm) / bounds.radius_mm,
+                                      (bounds.center_y_mm - clamped.y_mm) / bounds.radius_mm, 0.0});
+        }
+    } else {
+        Length const min_x = bounds.min_x_mm * mm;
+        Length const max_x = bounds.max_x_mm * mm;
+        Length const min_y = bounds.min_y_mm * mm;
+        Length const max_y = bounds.max_y_mm * mm;
+        if (new_pos.x < min_x) {
+            new_pos.x = min_x;
+            resolve_wall(Vec3<double>{1.0, 0.0, 0.0});
+        } else if (new_pos.x > max_x) {
+            new_pos.x = max_x;
+            resolve_wall(Vec3<double>{-1.0, 0.0, 0.0});
+        }
+        if (new_pos.y < min_y) {
+            new_pos.y = min_y;
+            resolve_wall(Vec3<double>{0.0, 1.0, 0.0});
+        } else if (new_pos.y > max_y) {
+            new_pos.y = max_y;
+            resolve_wall(Vec3<double>{0.0, -1.0, 0.0});
+        }
     }
 
     Vec3<Length> const start_feet = toLengthVec(prev.body.position);
