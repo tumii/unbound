@@ -113,6 +113,9 @@ TEST(SuitHandTest, HoldsTheStaticAssertedRelations) {
         EXPECT_TRUE(mitt.proximal_length >=
                     2 * k_weapon_trigger_half_extents.right + mitt.half_thickness)
             << suit::name(t);
+        EXPECT_TRUE(mitt.proximal_length - mitt.half_thickness >
+                    k_weapon_trigger_half_extents.right + hand.palm_half.up)
+            << suit::name(t);
         EXPECT_TRUE(hand.palm_half.right > 0 * mm) << suit::name(t);
         EXPECT_TRUE(hand.palm_half.forward > 0 * mm) << suit::name(t);
         EXPECT_TRUE(hand.palm_half.up > 0 * mm) << suit::name(t);

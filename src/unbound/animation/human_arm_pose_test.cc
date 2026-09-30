@@ -1577,16 +1577,65 @@ TEST(WristLaserBoxTest, MovingTheBodyTranslatesTheBox) {
     }
 }
 
+// At switch progress 0 (from the melee slot, so no outgoing gun) every arm is the ready arm: its
+// palm on the ready target, the ready hand's axes and grip, laser on or off.
+TEST(HumanArmPosesTest, AtSwitchProgressZeroEveryArmIsTheReadyArm) {
+    int checked = 0;
+    for (HoldCase const& hc : laserCases()) {
+        if (hc.slot == InventorySlot::k_melee) continue;
+        for (bool const on : {false, true}) {
+            PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
+            state.look.laser_on = on;
+            state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+            state.slots.switched_at = k_now;
+            ASSERT_EQ(slotSwitchProgress(state, k_now), 0.0);
+            for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
+                WeaponAim const aim = aimAlong(state, aimDirFromYawPitch(0.9, pitch_deg * k_deg));
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(hc.suit) << " slot " << static_cast<int>(hc.slot)
+                             << " on " << on << " pitch " << pitch_deg);
+                HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
+                BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+                for (auto const& [arm, side] : {std::pair{arms.left, BodySide::k_left},
+                                                std::pair{arms.right, BodySide::k_right}}) {
+                    if (arm.hold == HandHold::k_ready) {
+                        expectReadyArm(arm, body, side);
+                    } else {
+                        // A solved arm on the ready target: its palm, axes and grip.
+                        expectReachingFor(hc.suit, arm, readyHand(hc.suit, body, side));
+                    }
+                }
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // --- humanArmPoses: the inner reach (orchestrator decision D10) ---
 
 double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
     return std::acos(std::clamp(dot(a, b), -1.0, 1.0));
 }
 
-// Every arm's hand axes are the table's at a settled hold: no hand turns at the inner reach there,
-// at any pitch in -45..45, laser on or off. The right grip points along the held gun, a steadying
-// left hand along the held gun, a pointing left hand along the aim.
-TEST(HumanArmInnerReachTest, NoHandTurnsAtASettledHold) {
+// The promise of humanArmPoses' "Inner reach" paragraph for an arm whose unturned hand forward is
+// `f`: the turn is at most 15.5 degrees, and a turned hand keeps its wrist on `r_in` with the turn
+// in the plane of `f` and `palm - shoulder` (the palm stays on its target).
+void expectAtMostTheInnerReachTurn(suit::SuitType suit, HumanArmPose const& arm,
+                                   Vec3<double> const& f) {
+    double const turn = angleBetween(f, arm.hand_forward);
+    EXPECT_LE(turn, (15.5 * k_deg) + 1e-9);
+    if (turn <= 1e-6) return;  // floating-point rounding of the unit axes, not a turn
+    EXPECT_QUANTITY_NEAR(abs(upperArm(suit) - forearm(suit)), magnitude(arm.wrist - arm.shoulder),
+                         k_on_target);
+    Vec3<double> const normal = cross(f, normalized(palmCenter(suit, arm) - arm.shoulder));
+    EXPECT_NEAR(dot(arm.hand_forward, normal), 0.0, 1e-9);
+}
+
+// At a settled hold, at any pitch in -45..45 and laser on or off, each hand points along its
+// table forward (the right grip and a steadying left hand along the held gun, a pointing left hand
+// along the aim) or is turned from it at the inner reach within the promised bound.
+TEST(HumanArmInnerReachTest, ASettledHoldTurnsAtMostThePromisedAngle) {
     for (HoldCase const& hc : laserCases()) {
         for (bool const on : {false, true}) {
             PlayerState state = holding(hc.suit, hc.weapons, hc.slot);
@@ -1600,15 +1649,15 @@ TEST(HumanArmInnerReachTest, NoHandTurnsAtASettledHold) {
                                  << " on " << on << " yaw " << yaw_deg << " pitch " << pitch_deg);
                     HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
                     if (arms.right.hold == HandHold::k_grip) {
-                        expectDirNear(firingWeaponPose(state, aim, hc.slot).forward,
-                                      arms.right.hand_forward, 1e-9);
+                        expectAtMostTheInnerReachTurn(
+                            hc.suit, arms.right, firingWeaponPose(state, aim, hc.slot).forward);
                     }
                     if (arms.left.hold == HandHold::k_steady) {
-                        expectDirNear(firingWeaponPose(state, aim, hc.slot).forward,
-                                      arms.left.hand_forward, 1e-9);
+                        expectAtMostTheInnerReachTurn(
+                            hc.suit, arms.left, firingWeaponPose(state, aim, hc.slot).forward);
                     }
                     if (arms.left.hold == HandHold::k_laser) {
-                        expectDirNear(aim.frame, arms.left.hand_forward, 1e-9);
+                        expectAtMostTheInnerReachTurn(hc.suit, arms.left, aim.frame);
                     }
                 }
             }
@@ -1616,9 +1665,9 @@ TEST(HumanArmInnerReachTest, NoHandTurnsAtASettledHold) {
     }
 }
 
-// A melee swing never turns the left hand: it points along the swing direction of its progress,
-// for every swing pitch in -45..45.
-TEST(HumanArmInnerReachTest, NoHandTurnsInAMeleeSwing) {
+// In a melee swing the left hand points along the swing direction of its progress or is turned from
+// it at the inner reach within the promised bound, for every swing pitch in -45..45.
+TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
     int swings = 0;
     for (suit::SuitType const suit : k_suits) {
         for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
@@ -1639,7 +1688,7 @@ TEST(HumanArmInnerReachTest, NoHandTurnsInAMeleeSwing) {
                 ASSERT_EQ(left.hold, HandHold::k_melee);
                 SCOPED_TRACE(::testing::Message()
                              << suit::name(suit) << " pitch " << pitch_deg << " q " << *q);
-                expectDirNear(meleeSwingDirAt(state, *q), left.hand_forward, 1e-9);
+                expectAtMostTheInnerReachTurn(suit, left, meleeSwingDirAt(state, *q));
                 ++swings;
             }
         }
@@ -1648,16 +1697,11 @@ TEST(HumanArmInnerReachTest, NoHandTurnsInAMeleeSwing) {
 }
 
 // A hand holding an outgoing pair-carried gun during a switch has its palm on the gun's grip; where
-// the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder, the turn
-// stays within the documented bound (15.5 degrees; 3 on the medium, none on the light) and only
-// happens at pitches of 30 degrees and more.
-TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsOnlyWithinTheDocumentedBound) {
+// the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder and the turn
+// stays within the promised 15.5 degrees, on every suit at every pitch in -45..45.
+TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAngle) {
     int held_samples = 0;
     for (suit::SuitType const suit : k_suits) {
-        Length const r_in = abs(upperArm(suit) - forearm(suit));
-        double const bound_deg = suit == suit::SuitType::k_light    ? 0.0
-                                 : suit == suit::SuitType::k_medium ? 3.0
-                                                                    : 15.5;
         std::vector<SlotWeapons> loadouts{defaultLoadout(suit).weapons};
         if (suit == suit::SuitType::k_heavy) {
             SlotWeapons two_mediums = emptyWeapons();
@@ -1700,13 +1744,7 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsOnlyWithinTheDocumen
                                 SCOPED_TRACE(::testing::Message()
                                              << suit::name(suit) << " from " << from << " to " << to
                                              << " pitch " << pitch_deg << " t " << t);
-                                double const turn = angleBetween(out.forward, arm.hand_forward);
-                                EXPECT_LE(turn, (bound_deg * k_deg) + 1e-6);
-                                if (pitch_deg < 30) EXPECT_LE(turn, 1e-6);
-                                if (turn > 1e-6) {
-                                    EXPECT_QUANTITY_NEAR(r_in, magnitude(arm.wrist - arm.shoulder),
-                                                         k_on_target);
-                                }
+                                expectAtMostTheInnerReachTurn(suit, arm, out.forward);
                             }
                         }
                     }

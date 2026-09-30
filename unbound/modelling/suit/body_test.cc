@@ -276,7 +276,7 @@ TEST(SuitBodyTest, IsTheBodyBuiltFromTheRowsProportions) {
     }
 }
 
-TEST(SuitBodyTest, EveryPartExceptForearmsAndHandsStaysWithinTheCapsuleRadius) {
+TEST(SuitBodyTest, EveryPartExceptForearmsAndWristJointsStaysWithinTheCapsuleRadius) {
     auto const magnitude = [](MilliMeterI32 v) { return v < 0 * mm ? -v : v; };
     for (suit::SuitType const t : k_suit_types) {
         MilliMeterI32 const radius = suit::describe(t).radius;

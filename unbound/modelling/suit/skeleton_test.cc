@@ -267,7 +267,7 @@ TEST(BodyPartBonesTest, ASegmentRunsFromItsBonesJointToItsChildBonesJoint) {
     }
 }
 
-TEST(BodyPartBonesTest, AJointSphereOrHandSitsOnItsBonesJoint) {
+TEST(BodyPartBonesTest, EveryJointSphereSitsOnItsBonesJoint) {
     for (suit::SuitType const t : k_suit_types) {
         Skeleton const& skeleton = suitSkeleton(t);
         for (BodyPart const& part : suitBody(t)) {
