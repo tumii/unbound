@@ -2252,10 +2252,11 @@ bool unearths(Vec3<Speed> const& push) {
 }
 
 // The documented launch velocity of an unearthing push: its direction, its magnitude reduced by
-// the unearth threshold.
+// the unearth threshold and scaled by the excess scale.
 Vec3<Speed> launchOf(Vec3<Speed> const& push) {
     Speed const m = magnitude(push);
-    return push * ((m - k_flag_unearth_min_delta_mm_s) / m).numerical_value_in(mp_units::one);
+    return push * ((m - k_flag_unearth_min_delta_mm_s) / m).numerical_value_in(mp_units::one) *
+           k_flag_unearth_excess_scale;
 }
 
 Vec3Point<ExactLength> pointFromLength(Vec3<Length> const& v) { return roundedToMm(v); }

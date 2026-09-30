@@ -67,8 +67,9 @@ struct FlagHitVolume {
                                            Vec3<Length> const& base);
 
 /// \brief The velocity change, in mm/s, a blast gives a PLANTED (`k_dropped`) flag standing at pole
-///   base `base`, the push `unearthPlantedFlags` sums, judges and (less its unearth threshold)
-///   launches it with (PLAN-numpad-loadouts-and-flag-unearth): the magnitude of
+///   base `base`, the push `unearthPlantedFlags` sums and judges; the flag is launched along the
+///   sum with `k_flag_unearth_excess_scale` of its excess over the unearth threshold
+///   (PLAN-numpad-loadouts-and-flag-unearth, PLAN-flag-unearth-cost): the magnitude of
 ///   `flagBlastVelocityDelta`, aimed at the flag's centre of mass.
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
 /// \detail Magnitude: equal, to floating-point rounding, to
