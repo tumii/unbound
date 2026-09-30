@@ -22,7 +22,8 @@ namespace unbound {
 
 /// \brief The solid half extents each kind is created with: mine {300, 300, 50} mm (a 30 cm disc
 ///   10 cm thick), protector {500, 500, 500} mm (50 cm tower + 50 cm hemisphere, 1 m cube),
-///   marker {250, 250, 500} mm (a 0.5 m x 0.5 m x 1 m mast), box {0, 0, 0} (the caller decides).
+///   marker {150, 150, 100} mm (a flat 30 x 30 x 20 cm box; its emitter ball sits on top and is
+///   not part of the solid), box {0, 0, 0} (the caller decides).
 ///   Pure.
 [[nodiscard]] constexpr Vec3<ExactLength> deployableHalfExtents(DeployableKind kind) {
     switch (kind) {
@@ -33,8 +34,8 @@ namespace unbound {
             return Vec3<ExactLength>{exactLengthFromMm(500), exactLengthFromMm(500),
                                      exactLengthFromMm(500)};
         case DeployableKind::k_marker_turret:
-            return Vec3<ExactLength>{exactLengthFromMm(250), exactLengthFromMm(250),
-                                     exactLengthFromMm(500)};
+            return Vec3<ExactLength>{exactLengthFromMm(150), exactLengthFromMm(150),
+                                     exactLengthFromMm(100)};
         case DeployableKind::k_box:
             return Vec3<ExactLength>{exactLengthFromMm(0), exactLengthFromMm(0),
                                      exactLengthFromMm(0)};
@@ -138,10 +139,11 @@ struct DeployableState {
     std::optional<std::uint64_t> marked_agent;
 };
 
-/// \brief The marker turret's laser emitter: the top-face centre, `center + (0, 0,
-///   half_extents.z)`. Pure.
+/// \brief The marker turret's laser emitter: the centre of its emitter ball, `center + (0, 0,
+///   half_extents.z + k_marker_emitter_radius_mm)` (the ball rests on the top face). Pure.
 [[nodiscard]] inline Vec3<Length> markerEmitterPoint(DeployableState const& turret) {
-    return Vec3<Length>{turret.center.x, turret.center.y, turret.center.z + turret.half_extents.z};
+    return Vec3<Length>{turret.center.x, turret.center.y,
+                        turret.center.z + turret.half_extents.z + k_marker_emitter_radius_mm};
 }
 
 /// \brief The unit direction of the turret's barrel: `(cos p cos y, cos p sin y, sin p)` with
