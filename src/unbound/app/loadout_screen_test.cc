@@ -1,7 +1,10 @@
 #include "src/unbound/app/loadout_screen.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
+#include <span>
+#include <string>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -9,6 +12,9 @@
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 
 // LoadoutScreen/openLoadoutScreen/loadoutRowValid/weaponOptionsForSlot -- drawLoadoutScreen is an
@@ -182,6 +188,207 @@ TEST(NoteLoadoutEditTest, ALaterCallOverwritesTheSelectedRowAndFocusedSlot) {
     EXPECT_EQ(screen.selected_row, 7);
     ASSERT_TRUE(screen.focused_slot.has_value());
     EXPECT_EQ(*screen.focused_slot, InventorySlot::k_arm);
+}
+
+// --- Arm category / utility chassis / deployable helpers (PLAN-loadout-deployable-category) ---
+
+constexpr suit::SuitType k_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
+                                      suit::SuitType::k_heavy};
+
+void expectSameLoadout(Loadout const& a, Loadout const& b) {
+    EXPECT_EQ(a.suit, b.suit);
+    for (std::size_t s = 0; s < k_inventory_slot_count; ++s) {
+        EXPECT_EQ(a.weapons[s], b.weapons[s]) << "slot " << s;
+    }
+}
+
+TEST(ArmCategoryOfTest, WeaponAndGrappleHaveTheirOwnCategory) {
+    EXPECT_EQ(armCategoryOf(ArmItem::k_weapon), ArmCategory::k_weapon);
+    EXPECT_EQ(armCategoryOf(ArmItem::k_grapple), ArmCategory::k_grapple);
+}
+
+TEST(ArmCategoryOfTest, GrenadeTurretsAndFlagAreUtility) {
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_protector_turret,
+                               ArmItem::k_marker_turret, ArmItem::k_flag}) {
+        EXPECT_EQ(armCategoryOf(item), ArmCategory::k_utility) << armItemToken(item);
+    }
+}
+
+TEST(ArmCategoryLabelTest, NamesTheThreeCategories) {
+    EXPECT_EQ(armCategoryLabel(ArmCategory::k_utility), "Utility");
+    EXPECT_EQ(armCategoryLabel(ArmCategory::k_weapon), "Weapon");
+    EXPECT_EQ(armCategoryLabel(ArmCategory::k_grapple), "Grapple");
+}
+
+TEST(DeployableArmItemsTest, ListsProtectorThenMarkerAndAgreesWithIsDeployableArmItem) {
+    std::span<ArmItem const> const items = deployableArmItems();
+    ASSERT_EQ(items.size(), 2U);
+    EXPECT_EQ(items[0], ArmItem::k_protector_turret);
+    EXPECT_EQ(items[1], ArmItem::k_marker_turret);
+    for (std::size_t i = 0; i < k_arm_item_count; ++i) {
+        auto const item = static_cast<ArmItem>(i);
+        bool const listed = std::find(items.begin(), items.end(), item) != items.end();
+        EXPECT_EQ(isDeployableArmItem(item), listed) << armItemToken(item);
+    }
+}
+
+TEST(DefaultDeployableTest, IsADeployableEverySuitCanCarry) {
+    EXPECT_TRUE(isDeployableArmItem(defaultDeployable()));
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_GE(armCapacity(suit, defaultDeployable()), 1) << suit::displayName(suit);
+    }
+}
+
+TEST(UtilityChassisOptionsTest, OneEntryPerThrowBehaviorInOrderThenDeployableLast) {
+    std::vector<UtilityChassisOption> const options = utilityChassisOptions();
+    std::span<weapon::ImpactBehavior const> const behaviors = armThrowBehaviors();
+    ASSERT_EQ(options.size(), behaviors.size() + 1);
+    for (std::size_t i = 0; i < behaviors.size(); ++i) {
+        ASSERT_TRUE(options[i].behavior.has_value()) << i;
+        EXPECT_EQ(*options[i].behavior, behaviors[i]) << i;
+    }
+    EXPECT_FALSE(options.back().behavior.has_value());
+}
+
+TEST(UtilityChassisLabelTest, DeployableEntryReadsDeployable) {
+    EXPECT_EQ(utilityChassisLabel(UtilityChassisOption{}), "Deployable");
+}
+
+TEST(UtilityChassisLabelTest, ThrowableEntryIsTheCapitalisedBehaviorName) {
+    for (weapon::ImpactBehavior const b : armThrowBehaviors()) {
+        std::string expected{weapon::name(b)};
+        expected[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(expected[0])));
+        EXPECT_EQ(utilityChassisLabel(UtilityChassisOption{b}), expected);
+    }
+}
+
+TEST(UtilityChassisOfTest, DefaultLoadoutShowsTheDefaultThrowablesBehavior) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_EQ(utilityChassisOf(defaultLoadout(suit)),
+                  UtilityChassisOption{weapon::behavior(weapon::k_default_arm_throw)});
+    }
+}
+
+TEST(UtilityChassisOfTest, EachThrowableShowsItsOwnBehavior) {
+    for (weapon::ImpactBehavior const b : armThrowBehaviors()) {
+        for (weapon::PayloadType const p : armThrowPayloads()) {
+            Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
+            setGrenade(loadout, weapon::armThrowWeapon(b, p));
+            EXPECT_EQ(utilityChassisOf(loadout), UtilityChassisOption{b});
+        }
+    }
+}
+
+TEST(UtilityChassisOfTest, EitherDeployableShowsTheDeployableEntry) {
+    for (ArmItem const item : deployableArmItems()) {
+        Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
+        setArmItem(loadout, item);
+        ASSERT_EQ(armItem(loadout), item);
+        EXPECT_EQ(utilityChassisOf(loadout), UtilityChassisOption{}) << armItemToken(item);
+    }
+}
+
+TEST(UtilityChassisOfTest, WeaponOrGrappleArmFallsBackToTheDefaultThrowablesBehavior) {
+    for (ArmItem const item : {ArmItem::k_weapon, ArmItem::k_grapple}) {
+        Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
+        setArmItem(loadout, item);
+        ASSERT_EQ(armItem(loadout), item);
+        EXPECT_EQ(utilityChassisOf(loadout),
+                  UtilityChassisOption{weapon::behavior(weapon::k_default_arm_throw)})
+            << armItemToken(item);
+    }
+}
+
+TEST(DeployableSelectableTest, MatchesArmCapacityOnEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmItem const item : deployableArmItems()) {
+            EXPECT_EQ(deployableSelectable(suit, item), armCapacity(suit, item) >= 1)
+                << suit::displayName(suit) << " " << armItemToken(item);
+        }
+    }
+}
+
+TEST(DeployableLabelTest, MarkerReadsMarkerAndProtectorIsTaggedHeavyOnlyWhenUnselectable) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_EQ(deployableLabel(suit, ArmItem::k_marker_turret), "Marker");
+        EXPECT_EQ(deployableLabel(suit, ArmItem::k_protector_turret),
+                  deployableSelectable(suit, ArmItem::k_protector_turret) ? "Protector"
+                                                                          : "Protector (heavy)")
+            << suit::displayName(suit);
+    }
+}
+
+TEST(ApplyUtilityChassisTest, GrenadeToDeployableSelectsTheDefaultDeployableOnEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        Loadout loadout = defaultLoadout(suit);
+        ASSERT_EQ(armItem(loadout), ArmItem::k_grenade);
+        applyUtilityChassis(loadout, UtilityChassisOption{}, weapon::PayloadType::k_explosive);
+        EXPECT_EQ(armItem(loadout), defaultDeployable()) << suit::displayName(suit);
+        EXPECT_TRUE(validateLoadout(loadout)) << suit::displayName(suit);
+    }
+}
+
+TEST(ApplyUtilityChassisTest, DeployableWhileHoldingAProtectorLeavesTheLoadoutUnchanged) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_heavy);
+    setArmItem(loadout, ArmItem::k_protector_turret);
+    ASSERT_EQ(armItem(loadout), ArmItem::k_protector_turret);
+    Loadout const before = loadout;
+    applyUtilityChassis(loadout, UtilityChassisOption{}, weapon::PayloadType::k_explosive);
+    expectSameLoadout(loadout, before);
+}
+
+TEST(ApplyUtilityChassisTest, MarkerToEachThrowableArmsThatThrowableAndStaysValid) {
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::ImpactBehavior const b : armThrowBehaviors()) {
+            for (weapon::PayloadType const p : armThrowPayloads()) {
+                Loadout loadout = defaultLoadout(suit);
+                setArmItem(loadout, ArmItem::k_marker_turret);
+                ASSERT_EQ(armItem(loadout), ArmItem::k_marker_turret);
+                applyUtilityChassis(loadout, UtilityChassisOption{b}, p);
+                EXPECT_EQ(armItem(loadout), ArmItem::k_grenade);
+                EXPECT_EQ(armWeapon(loadout), weapon::armThrowWeapon(b, p))
+                    << weapon::name(b) << "/" << weapon::name(p);
+                EXPECT_EQ(utilityChassisOf(loadout), UtilityChassisOption{b});
+                EXPECT_TRUE(validateLoadout(loadout));
+            }
+        }
+    }
+}
+
+TEST(ApplyUtilityChassisTest, DefaultThrowableIsStoredAsAnEmptyArmSlot) {
+    Loadout loadout = defaultLoadout(suit::SuitType::k_medium);
+    setArmItem(loadout, ArmItem::k_marker_turret);
+    applyUtilityChassis(loadout,
+                        UtilityChassisOption{weapon::behavior(weapon::k_default_arm_throw)},
+                        weapon::payload(weapon::k_default_arm_throw));
+    EXPECT_EQ(loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+              weapon::WeaponType::k_none);
+}
+
+// Smoke (plan Test contract): heavy row on the default throwable -> Deployable -> Protector ->
+// back to the default throwable's chassis; every step valid, the end equal to the start.
+TEST(ApplyUtilityChassisTest, SmokeDeployableRoundTripOnAHeavyRow) {
+    LoadoutScreenRow row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
+    ASSERT_EQ(armWeapon(row.loadout), weapon::k_default_arm_throw);
+    Loadout const start = row.loadout;
+    ASSERT_EQ(armCategoryOf(armItem(row.loadout)), ArmCategory::k_utility);
+
+    applyUtilityChassis(row.loadout, UtilityChassisOption{},
+                        weapon::payload(weapon::k_default_arm_throw));
+    EXPECT_TRUE(loadoutRowValid(row));
+    EXPECT_EQ(utilityChassisOf(row.loadout), UtilityChassisOption{});
+
+    ASSERT_TRUE(deployableSelectable(suit::SuitType::k_heavy, ArmItem::k_protector_turret));
+    setArmItem(row.loadout, ArmItem::k_protector_turret);
+    row.loadout = sanitizeLoadout(row.loadout);
+    EXPECT_EQ(armItem(row.loadout), ArmItem::k_protector_turret);
+    EXPECT_TRUE(loadoutRowValid(row));
+
+    applyUtilityChassis(row.loadout,
+                        UtilityChassisOption{weapon::behavior(weapon::k_default_arm_throw)},
+                        weapon::payload(weapon::k_default_arm_throw));
+    EXPECT_TRUE(loadoutRowValid(row));
+    expectSameLoadout(row.loadout, start);
 }
 
 }  // namespace
