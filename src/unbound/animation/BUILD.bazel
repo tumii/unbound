@@ -70,6 +70,23 @@ cc_library(
     ],
 )
 
+# PLAN-movable-rig: BodyMotion (lean, torso bend, head pitch) and torsoSkeletonPose, the skeleton
+# every body-attached pose places through. Includes no other animation header but
+# skeleton_frame.hpp.
+cc_library(
+    name = "body_motion",
+    hdrs = ["body_motion.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The body frame's mapping to world space (bodyPoint), shared by the weapon, arm, thruster and
 # body poses (PLAN-suit-body-model).
 cc_library(
