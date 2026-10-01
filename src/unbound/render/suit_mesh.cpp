@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <initializer_list>
 #include <numbers>
-#include <optional>
 #include <utility>
 
 #include "src/unbound/animation/thruster_firing.hpp"
@@ -621,79 +620,6 @@ EntityMeshData opticsMesh(P3 const& center, P3 const& half, ArmorLayout const& l
     add_row(upper, half.y / 2.0, 0.0);
     add_row(lower, -half.y / 2.0, (upper == lower) ? spacing / 2.0 : 0.0);
     return mesh;
-}
-
-/// \brief How far (mm) `p` (in the frame of the part's bone, whose rest joint is `joint`) lies
-///   outside `part`'s primitive solid; `<= 0` inside. The backpack's box narrowed by its taper.
-double outsideOf(BodyPart const& part, FrameOffsetMm joint, P3 const& p) {
-    P3 const a = localPoint(part.a, joint);
-    double const radius = radiusMm(part);
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return lengthP(p - a) - radius;
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            P3 const b = localPoint(part.b, joint);
-            P3 const segment = b - a;
-            double const length_sq = dotP(segment, segment);
-            double const along = length_sq > 0.0 ? dotP(p - a, segment) / length_sq : 0.0;
-            if (part.shape == BodyPartShape::k_capsule) {
-                return lengthP(p - (a + (segment * std::clamp(along, 0.0, 1.0)))) - radius;
-            }
-            double const length = std::sqrt(length_sq);
-            double const radial = lengthP(p - (a + (segment * along)));
-            return std::max({radial - radius, -along * length, (along - 1.0) * length});
-        }
-        case BodyPartShape::k_box: {
-            P3 const half = halfSizes(part.half_extents);
-            P3 const d = p - a;
-            double half_width = half.x;
-            double const bottom =
-                static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm));
-            if (bottom > 0.0) {
-                double const above = std::clamp((d.y + half.y) / (2.0 * half.y), 0.0, 1.0);
-                half_width = bottom + ((half.x - bottom) * above);
-            }
-            return std::max(
-                {std::fabs(d.x) - half_width, std::fabs(d.y) - half.y, std::fabs(d.z) - half.z});
-        }
-    }
-    return 0.0;
-}
-
-/// \brief The furthest (mm) `suitNozzle` moves a nozzle into its part.
-constexpr int k_nozzle_search_max_mm = 4096;
-
-/// \brief The part of `suitBody(suit)` of `kind` on `side`.
-BodyPart const& bodyPartOf(suit::SuitType suit, BodyPartKind kind, BodySide side) {
-    std::span<BodyPart const> const body = suitBody(suit);
-    for (BodyPart const& part : body) {
-        if (part.kind == kind && part.side == side) return part;
-    }
-    return body.front();
-}
-
-/// \brief The part whose mesh holds thruster `thruster`'s nozzle (`suitNozzle`).
-BodyPart const& nozzlePart(suit::SuitType suit, ThrusterGeometry const& thruster) {
-    if (thrusterBone(thruster) == Bone::k_chest) {
-        return bodyPartOf(suit, BodyPartKind::k_backpack, BodySide::k_center);
-    }
-    return bodyPartOf(suit, BodyPartKind::k_shin,
-                      thruster.center.right < 0 * mm ? BodySide::k_left : BodySide::k_right);
-}
-
-/// \brief The rest joint of the bone that carries `part`.
-FrameOffsetMm partJoint(suit::SuitType suit, BodyPart const& part) {
-    return suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
-}
-
-/// \brief The outward unit normal of the backpack's slanted side face on the side `sign` (`+1`
-///   right, `-1` left), in mesh axes.
-P3 packSideNormal(BodyPart const& pack, double sign) {
-    P3 const half = halfSizes(pack.half_extents);
-    double const bottom = static_cast<double>(pack.taper_bottom_half_right.numerical_value_in(mm));
-    double const bottom_half_width = bottom > 0.0 ? bottom : half.x;
-    return unitOrZero(P3{sign * 2.0 * half.y, -(half.x - bottom_half_width), 0.0});
 }
 
 /// \brief The share of the backpack's bottom half width the spine ridge's half width takes, the
@@ -1337,36 +1263,6 @@ EntityMeshData buildThrusterSockets(suit::SuitType suit, Bone bone) {
                 .floor_tone = MeshTone::k_primary}));
     }
     return mesh;
-}
-
-NozzleShape suitNozzle(suit::SuitType suit, std::size_t index) {
-    ThrusterGeometry const& thruster = suitThrusters(suit)[index];
-    BodyPart const& part = nozzlePart(suit, thruster);
-    FrameOffsetMm const joint = partJoint(suit, part);
-    P3 axis{0.0, 0.0, -1.0};
-    if (thruster.role == ThrusterRole::k_main) axis = P3{0.0, -1.0, 0.0};
-    if (thrusterBone(thruster) == Bone::k_chest && thruster.role != ThrusterRole::k_main) {
-        axis = packSideNormal(part, thruster.side == ThrusterSide::k_left ? -1.0 : 1.0);
-    }
-    auto const radius = static_cast<float>(thruster.radius.numerical_value_in(mm));
-    P3 const start = localPoint(thruster.center, joint);
-    NozzleShape nozzle{.center = toFloat3(start),
-                       .axis = toFloat3(axis),
-                       .radius = radius,
-                       .depth = radius / 2.0f,
-                       .segments = 8,
-                       .ring_tone = MeshTone::k_primary,
-                       .floor_tone = MeshTone::k_secondary};
-    for (int k = 0; k <= k_nozzle_search_max_mm; ++k) {
-        nozzle.center = toFloat3(start - (axis * static_cast<double>(k)));
-        EntityMeshData const mesh = buildNozzle(nozzle);
-        bool const inside = std::ranges::all_of(mesh.vertices, [&](EntityVertex const& vertex) {
-            return outsideOf(part, joint, toP3(vertex.position)) <=
-                   static_cast<double>(k_suit_mesh_envelope_tolerance_mm);
-        });
-        if (inside) break;
-    }
-    return nozzle;
 }
 
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {

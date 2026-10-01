@@ -69,12 +69,16 @@ inline constexpr double k_protector_barrel_half_length_mm =
 
 /// \brief Which `EntityRenderer` extra mesh draws each body part with `SuitModel::k_mesh`
 ///   (PLAN-suit-mesh-pipeline): `part_mesh[s][i]` for part `i` of `suitBody(suit)`, `s` the
-///   suit's `SuitType` value. The 3D backend fills it when it hands every suit's
-///   `buildSuitMeshes` (render/suit_mesh.hpp) to its `EntityRenderer`.
+///   suit's `SuitType` value; `pod_mesh[s]` the `buildThrusterPod` of suit `s`'s pod radius;
+///   `socket_mesh[s]` the `buildThrusterSockets` of `k_chest`, `k_left_shin`, `k_right_shin`, in
+///   that order (PLAN-thruster-pods). The 3D backend fills it when it hands every suit's
+///   meshes (render/suit_mesh.hpp) to its `EntityRenderer`.
 struct SuitMeshTable {
-    std::array<std::array<std::size_t, unbound::k_body_part_max>,
-               static_cast<std::size_t>(unbound::suit::SuitType::k_count)>
-        part_mesh{};
+    static constexpr std::size_t k_suits =
+        static_cast<std::size_t>(unbound::suit::SuitType::k_count);
+    std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> part_mesh{};
+    std::array<std::size_t, k_suits> pod_mesh{};
+    std::array<std::array<std::size_t, 3>, k_suits> socket_mesh{};
 };
 
 /// \brief The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design).
@@ -96,36 +100,33 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
                 unbound::PlayerState const& state, unbound::GameMap const& map,
                 unbound::TickPoint now, SDL_FColor effect_color);
 
-/// \brief Modelled thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterAim`,
-///   animation/thruster_firing.hpp): bodies and glowing outlets (always; for `k_mesh` see below,
-///   `body_color` darkened / `effect_color` respectively), one cone flame per pod while
-///   `state.body.jetting` and its `thrusterAim` fires (brighter and fatter while
-///   `dashFlashActive(state, now)`), and a backfire sphere per firing pod from
-///   `world::clearanceAlong` along its axis -- the render-side counterpart of
-///   `physics/jet_ground_effect.hpp`'s own cast. Each pod rides on the torso skeleton
-///   (`torsoSkeletonPose(state, heading of view_yaw_rad, motion)`, the body moved by `motion`): on
-///   its `thrusterBone`, `restPointOn` of its body-frame centre. Its wanted exhaust is
+/// \brief Thruster pods (`suitThrusters`, //unbound/modelling:suit; `thrusterAim`,
+///   animation/thruster_firing.hpp). Per pod: the bone `thrusterBone` of the torso skeleton
+///   (`torsoSkeletonPose(state, heading of view_yaw_rad, motion)`, the body moved by `motion`),
+///   the centre `restPointOn` of its body-frame centre; the wanted exhaust
 ///   `-normalized(debug.thrust_accel)` (straight down below `k_thruster_min_thrust_mm_per_s2`) in
-///   that bone's axes, aimed with `thrusterAim`; the axis is the aim's exhaust while
-///   `state.body.jetting && aim.fires`, else `thrusterIdleAxis`, both mapped with `boneDirection`.
-///   `model == k_mesh` (PLAN-deep-plates): no
-///   body sphere (the housing is part of the suit's mesh, render/suit_mesh.hpp); the outlet is a
-///   disc of `nozzleOutlet(suitNozzle(suit, i))`'s radius and a thickness of a tenth of it, centred
-///   on that outlet's centre and facing along the nozzle's axis, both placed with the posed frame
-///   of the bone that carries the nozzle's part (the torso skeleton's chest bone for the pack, its
-///   side's shin bone for a boot), in `effect_color` with the glow the outlet sphere had (opaque,
-///   whitened and glowing while firing; translucent at the idle alpha otherwise); flames and
-///   backfire start from that centre along the axis. `k_body` and `k_capsule`: the body sphere and
-///   the outlet sphere offset along the axis. Lighting: `setLighting` is never called; every draw
-///   keeps the lighting current at the call.
+///   that bone's axes, aimed with `thrusterAim`; the drawn axis is the aim's exhaust while
+///   `state.body.jetting && aim.fires`, else `thrusterIdleAxis`, both mapped with
+///   `boneDirection`. `k_mesh`: each bone's sockets (`meshes.socket_mesh`) once on its posed
+///   frame, and per pod the pod mesh (`meshes.pod_mesh`) at the centre with forward the axis,
+///   both `addRigidMesh` with `suitMeshPalette(body_color, effect_color)`; an outlet disc at
+///   `thrusterPodOutlet` along the axis, a tenth of its radius thick (opaque, whitened and
+///   glowing while firing; translucent at the idle alpha otherwise). `k_body`, `k_capsule`: the
+///   body sphere (`body_color` darkened) and the outlet sphere (`effect_color`) as before, the
+///   outlet offset along the axis. A firing pod draws exactly one flame cone from its outlet along
+///   the axis (brighter and fatter while `dashFlashActive(state, now)`) and the backfire sphere
+///   from `world::clearanceAlong` along the axis -- the render-side counterpart of
+///   `physics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
+///   draw keeps the lighting current at the call.
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
-///   `debug` is `state`'s force breakdown of the current tick; its `thrust_accel` points the
-///   flames (straight down when below `k_thruster_min_thrust_mm_per_s2`).
+///   `debug` is `state`'s force breakdown of the current tick. `meshes` filled for the
+///   `EntityRenderer` drawn into (with `k_mesh`).
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model);
+                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
+                  SuitMeshTable const& meshes);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
