@@ -40,10 +40,7 @@ TEST(ArmorLayoutTest, EverySuitsLayoutKeepsThePerSuitRelations) {
         EXPECT_GT(a.plate_thickness, 0 * mm);
         EXPECT_GT(a.scale_width, 0 * mm);
         EXPECT_LE(a.scale_width, a.scale_length);
-        expectBandValid(a.upper_arm);
-        expectBandValid(a.forearm);
         expectBandValid(a.thigh);
-        expectBandValid(a.shin);
         EXPECT_LT(a.scale_overlap_percent, 100);
         EXPECT_LT(a.chevron_overlap_percent, 100);
         for (U8 const span : {a.neck_chevron_span_percent, a.chest_chevron_span_percent,
@@ -60,8 +57,7 @@ TEST(ArmorLayoutTest, EverySuitsLayoutKeepsThePerSuitRelations) {
         EXPECT_EQ(a.helmet_optics % 2, 0);
         EXPECT_GE(a.helmet_optics, 6);
         EXPECT_LE(a.helmet_optics, 8);
-        EXPECT_GT(a.forearm.rows, 0);
-        EXPECT_GT(a.shin.rows, 0);
+        EXPECT_GE(a.shin_chevrons, 1);
     }
 }
 
@@ -71,8 +67,14 @@ TEST(ArmorLayoutTest, TheLightWearsScaleMailAndNoTorsoOrShoulderChevrons) {
     EXPECT_EQ(light.chest_chevrons, 0);
     EXPECT_EQ(light.abdomen_chevrons, 0);
     EXPECT_EQ(light.shoulder_chevrons, 0);
-    EXPECT_EQ(light.upper_arm.rows, 0);
     EXPECT_EQ(light.thigh.rows, 0);
+}
+
+TEST(ArmorLayoutTest, TheMediumHasMoreShinChevronsAndMoreOpticsThanTheLight) {
+    ArmorLayout const light = armorLayout(suit::SuitType::k_light);
+    ArmorLayout const medium = armorLayout(suit::SuitType::k_medium);
+    EXPECT_GT(medium.shin_chevrons, light.shin_chevrons);
+    EXPECT_GT(medium.helmet_optics, light.helmet_optics);
 }
 
 TEST(ArmorLayoutTest, TheHeavyEqualsTheMediumButForANotThinnerPlate) {
