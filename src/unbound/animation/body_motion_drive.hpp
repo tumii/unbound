@@ -33,9 +33,10 @@
 //   horizontal `body.attach_normal` (orchestrator decision D22), and so does D for them; an
 //   attached rider neither leans onto the face nor strides (orchestrator decision D25), so its
 //   motion is that of the same state unattached and standing still. A suit standing on a
-//   walkable structure top is not a rider and strides as on terrain (`walksOnFoot`, D31).
-//   C. Airborne at any horizontal velocity, view pitches -45 to +45 degrees: every gun is clear.
-//   D. In A, B and C the right hand reaches the grip of every gun but the ball launcher (a
+//   walkable structure top is not a rider and strides as on terrain (`walksOnFoot`, D31); A, D and
+//   E cover such a walker exactly as on terrain (its motion is the terrain walker's). C. Airborne
+//   at any horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and
+//   C the right hand reaches the grip of every gun but the ball launcher (a
 //      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
 //      reach contract too).
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
@@ -292,7 +293,9 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     of phase. `resolveBodyMotion` advances the phase at `s / (4 * untaperedHalfStep(state,
 ///     aim))`, so at a steady walk with `k == 1` that is the ground speed `s` and a settled stance
 ///     foot stays put in the world; inside the look taper (`0 < k < 1`) the steps are shorter at
-///     the same cadence, so the stance foot slides back by the share `1 - k` of the ground speed.
+///     the same cadence, so a settled stance foot moves back in the body's frame at `k * s` only
+///     and in the world moves with the body: its world velocity is `(1 - k) * s` along the travel
+///     direction `d` (forward along the travel, never against it).
 ///   - `stride_phase` is always 0.
 ///   A level aim standing still on the ground without skis gives the zero motion. Depends on
 ///   `state` only through `suit_type`, `body.velocity`, the four body flags and, only while
