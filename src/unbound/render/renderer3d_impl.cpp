@@ -539,12 +539,12 @@ class Renderer3d final : public Renderer {
 
     /// \brief Advances `m_debris` to this frame and draws its pieces (PLAN-death-debris).
     /// \detail When `s.death_debris` and `s.suit_model` is `k_body` or `k_mesh`: the suits of
-    ///   this frame (the
-    ///   ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every `s.agents` entry with
-    ///   the aim, team-tinted colour and effect colour it is drawn with; each with `motionOf`) go
-    ///   to `updateDebrisField` with `s.explosions`, `s.pose_ns` and `s.round_epoch`, then
-    ///   `addDebris` draws the pieces with `s.suit_model` and the suit mesh table. Otherwise the
-    ///   field is cleared, so switching back on spawns nothing for the suits standing then.
+    ///   this frame (the ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every
+    ///   `s.agents` entry with the aim, team-tinted colour and effect colour it is drawn with;
+    ///   each with `motionOf`) go to `updateDebrisField` with `s.explosions`, `s.pose_ns` and
+    ///   `s.round_epoch`, then `addDebris` draws the pieces with `s.suit_model` and the suit mesh
+    ///   table. Otherwise the field is cleared, so switching back on spawns nothing for the suits
+    ///   standing then.
     void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
                       SDL_FColor ego_effect_color) {
         if (!s.death_debris || s.suit_model == render::SuitModel::k_capsule) {
