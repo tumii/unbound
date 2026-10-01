@@ -1363,7 +1363,7 @@ int main(int argc, char** argv) {
     std::uint64_t next_killcam_request_id = 1;
     // Whether this session can show a kill-cam at all: a hosted or joined session with the rewind
     // buffer and the kill-cam setting on (the session threads read both once at start). Without
-    // one, a death opens the spawn screen at once instead of waiting out the grace.
+    // one, a death lands at once (land_after_death) instead of waiting out the grace.
     bool const killcam_possible = (net.mode == NetMode::k_host || net.mode == NetMode::k_client) &&
                                   config.spectator_rewind_buffer && config.kill_cam &&
                                   !tutorial_active;
@@ -2731,16 +2731,18 @@ int main(int argc, char** argv) {
                 !config_menu.open && !loadout_screen.open &&
                 app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
-                if (!join_funnel.has_body &&
-                    unbound::ui::joinStage(join_funnel) == unbound::ui::JoinStage::k_pick_spawn &&
-                    remembered_spawn) {
-                    confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
-                } else if (held_for_release() && remembered_spawn) {
-                    // PLAN-kill-cam: a body waiting for SPAWN NOW is not killed (no death on the
-                    // scoreboard): K opens the spawn screen with a fresh held re-spawn at the
-                    // remembered spot, restarting the hold.
+                if ((held_for_release() || automatic_respawn_in_flight) && remembered_spawn) {
+                    // PLAN-kill-cam: a body waiting for SPAWN NOW, or the held re-spawn a death
+                    // published before it arrived, is not killed (no death on the scoreboard): K
+                    // opens the spawn screen with a fresh held re-spawn at the remembered spot,
+                    // restarting the hold.
                     open_spawn_screen();
                     (void)publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                } else if (!join_funnel.has_body &&
+                           unbound::ui::joinStage(join_funnel) ==
+                               unbound::ui::JoinStage::k_pick_spawn &&
+                           remembered_spawn) {
+                    confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
                 } else {
                     reopen_funnel_screen(unbound::ui::respawnKeyReopen(join_funnel.has_body));
                 }
@@ -3638,7 +3640,7 @@ int main(int argc, char** argv) {
         // publishes the held re-spawn at the remembered spot and loadout after a real spawn --
         // whether or not a kill-cam is already running (on a listen host it starts in the very
         // tick the body disappears). Only the screen depends on the kill-cam: kept in play under
-        // one, or for the grace where one can still follow, else the spawn screen.
+        // one, or for the grace where one can still follow, else where land_after_death lands.
         bool const death_edge = ego_had_body_last_frame && !local_view.has_body &&
                                 !tutorial_active && !join_funnel.watching && !k_suicide_respawned;
         ego_had_body_last_frame = local_view.has_body;
