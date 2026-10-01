@@ -1998,6 +1998,74 @@ TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
         1);
 }
 
+// --- projectileHitImpulse (PLAN-unify-force-damage) ------------------------------------------
+
+namespace {
+double newtonSecondsOf(MomentumF64 j) { return j.numerical_value_in(kg * m / s); }
+double magnitudeNs(Vec3<MomentumF64> const& j) {
+    return std::sqrt(newtonSecondsOf(j.x) * newtonSecondsOf(j.x) +
+                     newtonSecondsOf(j.y) * newtonSecondsOf(j.y) +
+                     newtonSecondsOf(j.z) * newtonSecondsOf(j.z));
+}
+}  // namespace
+
+TEST(ProjectileHitImpulseTest, ARowWithoutHitImpulseGivesZeroImpulseAndOneHitpoint) {
+    ProjectileState shot;
+    shot.weapon = weapon::WeaponType::k_disc_launcher_s;
+    ASSERT_EQ(weapon::describe(shot.weapon).firing.hit_impulse, 0.0 * kg * m / s);
+    Vec3<Speed> const v{30.0 * (m / s), -10.0 * (m / s), 5.0 * (m / s)};
+    EXPECT_DOUBLE_EQ(magnitudeNs(projectileHitImpulse(shot, v)), 0.0);
+    EXPECT_EQ(projectileImpactDamage(shot, v), 1);
+}
+
+TEST(ProjectileHitImpulseTest,
+     AtLaunchSpeedTheMagnitudeIsTheRowsHitImpulseAlongTheRelativeVelocity) {
+    for (weapon::WeaponType const t :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_pistol,
+          weapon::WeaponType::k_railgun, weapon::WeaponType::k_shuriken_launcher_l}) {
+        ProjectileState shot;
+        shot.weapon = t;
+        double const speed_m_s = launchSpeedMmPerSecond(t) / 1000.0;
+        Vec3d const dir = normalized(Vec3d{3.0, -4.0, 12.0});
+        Vec3<Speed> const v{dir.x * speed_m_s * (m / s), dir.y * speed_m_s * (m / s),
+                            dir.z * speed_m_s * (m / s)};
+        Vec3<MomentumF64> const j = projectileHitImpulse(shot, v);
+        double const expected = newtonSecondsOf(weapon::describe(t).firing.hit_impulse);
+        ASSERT_GT(expected, 0.0) << static_cast<int>(t);
+        EXPECT_NEAR(magnitudeNs(j), expected, 1e-6 * expected) << static_cast<int>(t);
+        EXPECT_NEAR(newtonSecondsOf(j.x) / magnitudeNs(j), dir.x, 1e-9);
+        EXPECT_NEAR(newtonSecondsOf(j.y) / magnitudeNs(j), dir.y, 1e-9);
+        EXPECT_NEAR(newtonSecondsOf(j.z) / magnitudeNs(j), dir.z, 1e-9);
+    }
+}
+
+TEST(ProjectileHitImpulseTest, HalvingTheRelativeSpeedHalvesTheImpulse) {
+    ProjectileState shot;
+    shot.weapon = weapon::WeaponType::k_chaingun_m;
+    Vec3<Speed> const v{0.0 * (m / s), 400.0 * (m / s), -30.0 * (m / s)};
+    Vec3<Speed> const half{0.0 * (m / s), 200.0 * (m / s), -15.0 * (m / s)};
+    double const full_ns = magnitudeNs(projectileHitImpulse(shot, v));
+    ASSERT_GT(full_ns, 0.0);
+    EXPECT_NEAR(magnitudeNs(projectileHitImpulse(shot, half)), 0.5 * full_ns, 1e-9 * full_ns);
+}
+
+TEST(ProjectileImpactDamageTest, IsTheRoundedPenetratingHitpointsOfTheHitImpulseAndNonDecreasing) {
+    ProjectileState shot;
+    shot.weapon = weapon::WeaponType::k_impaler_m;
+    double const muzzle = launchSpeedMmPerSecond(shot.weapon) / 1000.0;
+    std::int32_t last = 0;
+    for (int i = 0; i <= 20; ++i) {
+        Vec3<Speed> const v{muzzle * i / 10.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
+        std::int32_t const hp = projectileImpactDamage(shot, v);
+        double const raw = penetratingHitpoints(
+            MomentumF64{magnitudeNs(projectileHitImpulse(shot, v)) * kg * m / s});
+        EXPECT_GE(hp, 1);
+        EXPECT_GE(hp, last);
+        if (std::llround(raw) >= 1) EXPECT_EQ(hp, std::llround(raw)) << i;
+        last = hp;
+    }
+}
+
 // PLAN-unify-force-damage: the hit impulse grows linearly with impact speed, so a chaingun round
 // dealt at half its own muzzle speed must deal strictly less damage than at full muzzle speed --
 // never a hardcoded hitpoint value, just the monotone relation projectileImpactDamage's own formula
