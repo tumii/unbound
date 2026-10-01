@@ -1524,6 +1524,15 @@ cc_test(
     ],
 )
 
+# PLAN-suit-shading: entityLitColor, the C++ statement of entity.frag's lighting formula. Pure.
+cc_library(
+    name = "entity_lighting",
+    srcs = ["entity_lighting.cpp"],
+    hdrs = ["entity_lighting.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":entity_shader_uniforms"],
+)
+
 # The entity-shader vertex (position, normal, tone) and the standalone mesh built from it
 # (PLAN-suit-mesh-pipeline). Header-only data leaf, no deps.
 cc_library(

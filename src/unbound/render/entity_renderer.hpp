@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 
 // Entity draw pass for the 3D render path.
@@ -70,6 +71,11 @@
 // its colour from a four-entry palette sent with the draw; every built-in mesh is tone 0 and every
 // other add* sends four copies of its one colour, so those draws look exactly as before.
 //
+// PLAN-suit-shading: every draw carries the lighting (render/entity_shader_uniforms.hpp
+// EntityLighting) that was current when it was recorded -- k_flat_entity_lighting unless
+// setLighting chose another since begin() -- and the unit direction from its centre to the camera,
+// which the highlight uses.
+//
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL, camera3d's plain-double math, and
 // plain numbers (world millimetres). Suit capsule dimensions therefore
@@ -115,12 +121,22 @@ class EntityRenderer {
     /// \brief Starts a frame: stores the view-projection matrix (double math, narrowed to float32
     ///   per draw at upload -- camera3d.hpp) and the camera position/forward (world mm; `forward`
     ///   need not be unit length, it is normalized here) used for the translucent back-to-front
-    ///   sort and the rim falloff's view direction, and clears the submit lists.
+    ///   sort, the rim falloff's view direction and each draw's highlight direction, clears the
+    ///   submit lists and resets the lighting to `k_flat_entity_lighting`.
     /// \detail `emissive` false makes render() push glow 0 (and no rim falloff) for every draw of
     ///   this frame, whatever their add* call passed, so every draw looks exactly as it did before
     ///   PLAN-add-glow (the `glow_percent` 0 path). It applies until the next begin().
     void begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm, Vec3 const& camera_forward,
                bool emissive = true);
+
+    /// \brief Sets the lighting every draw recorded from now on is rendered with, until the next
+    ///   call or the next `begin()`, which resets it to `k_flat_entity_lighting`. Draws recorded
+    ///   before the call keep the lighting they were recorded with.
+    /// \detail A draw also records the unit direction from its centre (its model matrix's
+    ///   translation) to the camera of `begin()`, which the highlight uses; it is zero when the
+    ///   camera is on the centre. render() pushes both as `EntityFragUniforms::light`,
+    ///   `tone_specular` and `view`.
+    void setLighting(EntityLighting const& lighting);
 
     /// \brief Submits an OPAQUE suit capsule.
     /// \detail `feet_pos_mm` is the ground-contact point (the capsule's LOWEST point) --
@@ -347,8 +363,8 @@ class EntityRenderer {
     /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
     ///   translucent pipeline + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
     ///   normal_matrix + radius_range) and fragment (set=3: `EntityFragUniforms`: the palette, glow
-    ///   and rim falloff, zero while begin()'s `emissive` is false, and the per-tone emissive
-    ///   weights) uniforms on `cmd`.
+    ///   and rim falloff, zero while begin()'s `emissive` is false, the per-tone emissive weights,
+    ///   and the draw's recorded lighting and view direction) uniforms on `cmd`.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:
@@ -387,6 +403,12 @@ class EntityRenderer {
         float radius_start_mm = 1.0f;
         float radius_end_mm = 1.0f;
         double view_depth_mm = 0.0;  // dot(camera_forward, center - camera_pos)
+        // The lighting current when the draw was recorded (setLighting), pushed as
+        // EntityFragUniforms::light and tone_specular.
+        EntityLighting lighting = k_flat_entity_lighting;
+        // The unit direction from the draw's centre to the camera, zero when the camera sits on
+        // the centre; pushed as EntityFragUniforms::view.
+        float view[3] = {};
     };
 
     // `model` places the mesh (mvp = view_proj * model); `normal_matrix` is what the shader's
@@ -447,6 +469,7 @@ class EntityRenderer {
     Vec3 m_camera_pos_mm{};
     Vec3 m_camera_forward{1.0, 0.0, 0.0};
     bool m_emissive = true;
+    EntityLighting m_lighting = k_flat_entity_lighting;
     std::vector<PendingDraw> m_opaque;
     std::vector<PendingDraw> m_translucent;
     std::vector<PendingDraw> m_ghost_shell;
