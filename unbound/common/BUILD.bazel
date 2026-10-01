@@ -220,3 +220,15 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-mortar-arming: weapon/fuse.hpp's table invariants (arm_delay <= bounce_window, k_bouncy only).
+cc_test(
+    name = "fuse_test",
+    srcs = ["weapon/fuse_test.cc"],
+    deps = [
+        ":extension",
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

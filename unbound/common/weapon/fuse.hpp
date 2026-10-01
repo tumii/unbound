@@ -16,6 +16,10 @@ struct Fuse {
     /// k_bouncy: bounces freely this long; a k_bouncy weapon without a Fuse bounces for its
     /// whole lifetime
     NanosecondI64 bounce_window = 0 * ns;
+    /// no trigger of any kind before this age: surface contacts bounce, an agent contact deals
+    /// the direct-hit damage and bounces off, no proximity, no hard fuse; 0 = armed at launch.
+    /// Never longer than bounce_window
+    NanosecondI64 arm_delay = 0 * ns;
     NanosecondI64 fuse_after_impact = 0 * ns;   ///< k_sticky: triggers this long after sticking
     NanosecondI64 hard_fuse = 0 * ns;           ///< triggers this long after launch at the latest
     MilliMeterF64 proximity_radius = 0.0 * mm;  ///< triggers with an agent this close
@@ -55,7 +59,8 @@ inline constexpr std::array k_fuse_extensions = std::to_array<ExtensionEntry<Wea
                    .proximity_radius = 500.0 * mm}},
         {//
          .key = WeaponType::k_mortar,
-         .value = {.bounce_window = 2'000'000'000 * ns,
+         .value = {.bounce_window = 1'000'000'000 * ns,
+                   .arm_delay = 500'000'000 * ns,
                    .hard_fuse = 20'000'000'000 * ns,
                    .proximity_radius = 900.0 * mm}},
         {//

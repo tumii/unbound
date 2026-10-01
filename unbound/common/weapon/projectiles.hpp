@@ -85,7 +85,7 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .color = Color{64, 204, 89, 255},
          .radius = 150.0 * mm,
          .mass = 10.0 * kg,
-         .restitution = 0.2,
+         .restitution = 0.15,
          .air_drag = 4.5e-6 / mm},
         {//
          .type = ProjectileType::k_rail_slug,
