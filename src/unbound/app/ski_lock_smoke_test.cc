@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <numbers>
 #include <optional>
+#include <string>
 
 #include "src/unbound/app/ego_context.hpp"
 #include "src/unbound/app/session_view.hpp"
@@ -121,8 +122,12 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
     int tick = 0;
     int hold_ticks = 0;
     bool pressed = false;
-    double peak_hold_drop_mms = 0.0;
-    double final_hold_vz_mms = 0.0;
+    double lock_z_mm = 0.0;
+    // z on the first hold tick the entry fall is arrested: vz >= 0, or the stored (whole-mm)
+    // height no longer moves.
+    std::optional<double> arrest_z_mm;
+    double prev_z_mm = 0.0;
+    double lowest_after_arrest_mm = 0.0;
     PlayerState before_jump;
     PlayerState after_jump;
 
@@ -169,23 +174,35 @@ TEST(SkiLockSmokeTest, SkiOffARampLockOntoTheWallHoldAndJumpAway) {
             // It locked on the wall, off the ramp's lip, with its skis on the wall's face.
             EXPECT_LT(next->body.position.x, exactLengthFromMm(std::llround(k_lip_x_mm)));
             EXPECT_LT(next->body.ski_normal.y, -0.99);
+            lock_z_mm = static_cast<double>(next->body.position.z.numerical_value_in(mm));
         } else if (phase == Phase::k_hold) {
             ASSERT_TRUE(next->body.ski_locked) << "lost the lock after " << hold_ticks << " ticks";
             ASSERT_GT(next->vitals.energy, 0);
             double const vz = static_cast<double>(next->body.velocity.z.numerical_value_in(mm / s));
-            peak_hold_drop_mms = std::max(peak_hold_drop_mms, -vz);
-            final_hold_vz_mms = vz;
+            double const z = static_cast<double>(next->body.position.z.numerical_value_in(mm));
+            if (!arrest_z_mm && (vz >= 0.0 || (hold_ticks > 0 && z == prev_z_mm))) {
+                arrest_z_mm = z;
+                lowest_after_arrest_mm = z;
+            }
+            if (arrest_z_mm) lowest_after_arrest_mm = std::min(lowest_after_arrest_mm, z);
+            prev_z_mm = z;
             ++hold_ticks;
         }
     }
 
     ASSERT_TRUE(pressed) << "never came within reach of the wall";
     ASSERT_EQ(phase, Phase::k_jumped) << "never locked, or never held for 2 s";
-    // During the hold the lock takes out the fall it was entered with: by the end of the 2 s the
-    // downward speed is a small fraction of its peak. (The plan's stronger "drops no more than the
-    // layer ramp" does not hold for a lock entered while falling off a lip; see the report.)
-    ASSERT_GT(peak_hold_drop_mms, 0.0);
-    EXPECT_GT(final_hold_vz_mms, -0.1 * peak_hold_drop_mms);
+    // The lock arrests the fall it was entered with (off the lip) during the hold, above the
+    // floor: the entry drop is less than the height it locked at.
+    ASSERT_TRUE(arrest_z_mm.has_value()) << "the lock never arrested the entry fall";
+    double const entry_drop_mm = lock_z_mm - *arrest_z_mm;
+    EXPECT_LT(entry_drop_mm, lock_z_mm);
+    // From the arrest on, the height drops no more than the layer ramp.
+    double const hold_drop_mm = *arrest_z_mm - lowest_after_arrest_mm;
+    EXPECT_LE(hold_drop_mm, Length{k_ski_layer_ramp}.numerical_value_in(mm));
+    ::testing::Test::RecordProperty("lip_to_lock_mm", std::to_string(k_lip_z_mm - lock_z_mm));
+    ::testing::Test::RecordProperty("entry_drop_mm", std::to_string(entry_drop_mm));
+    ::testing::Test::RecordProperty("hold_drop_mm", std::to_string(hold_drop_mm));
     // The jump ends the lock and leaves along the wall's normal (-y, away from the wall).
     EXPECT_FALSE(after_jump.body.ski_locked);
     double const dvy = static_cast<double>(
