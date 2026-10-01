@@ -281,12 +281,12 @@ bool drawDeployableCombo(suit::SuitType suit, ArmItem* item) {
     bool changed = false;
     ImGui::PushID("deployable");
     ImGui::SetNextItemWidth(140.0f);
-    std::string const current = deployableLabel(suit, *item);
+    std::string const current{deployableLabel(suit, *item)};
     if (ImGui::BeginCombo("##deployable", current.c_str())) {
         closeComboOnEscape();
         for (ArmItem const option : deployableArmItems()) {
             bool const selected = option == *item;
-            std::string const label = deployableLabel(suit, option);
+            std::string const label{deployableLabel(suit, option)};
             ImGui::BeginDisabled(!deployableSelectable(suit, option));
             if (ImGui::Selectable(label.c_str(), selected) && !selected) {
                 *item = option;
@@ -564,12 +564,6 @@ std::string_view armCategoryLabel(ArmCategory category) {
     return "Utility";
 }
 
-std::span<ArmItem const> deployableArmItems() {
-    static constexpr std::array<ArmItem, 2> k_deployables = {ArmItem::k_protector_turret,
-                                                             ArmItem::k_marker_turret};
-    return k_deployables;
-}
-
 std::vector<UtilityChassisOption> utilityChassisOptions() {
     std::vector<UtilityChassisOption> options;
     for (weapon::ImpactBehavior const behavior : armThrowBehaviors()) {
@@ -590,13 +584,6 @@ UtilityChassisOption utilityChassisOf(Loadout const& loadout) {
     weapon::WeaponType const throwable =
         weapon::isArmThrowable(arm) ? arm : weapon::k_default_arm_throw;
     return UtilityChassisOption{weapon::behavior(throwable)};
-}
-
-std::string deployableLabel(suit::SuitType suit, ArmItem item) {
-    if (item == ArmItem::k_protector_turret) {
-        return deployableSelectable(suit, item) ? "Protector" : "Protector (heavy)";
-    }
-    return "Marker";
 }
 
 void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,

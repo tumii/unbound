@@ -1048,6 +1048,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
+        "//unbound/game:deployable_choice",
         ":loadout_config",
         ":loadout_panel_model",
         ":loadout_screen_row",
