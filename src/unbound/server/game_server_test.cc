@@ -2312,7 +2312,7 @@ TEST(SetAgentWeaponsTest, ResetsTheSpinToRest) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState initial = makeAgent(0.0, 0.0);
     initial.loadout.weapons = k_valid_light_loadout;
-    initial.slots.current = 2;  // the chaingun
+    initial.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     initial.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_s);
     initial.slots.spin_rising = true;
     std::uint64_t const id = server.addAgent(initial);

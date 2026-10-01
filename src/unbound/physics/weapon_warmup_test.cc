@@ -10,9 +10,9 @@
 #include "src/unbound/physics/action_gate.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/wrist_laser.hpp"
-#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 
 namespace unbound {
@@ -217,7 +217,7 @@ TEST(StepSpinTest, ASpawnHeldBodyDoesNotSpinWithFireHeld) {
 TEST(LaserWantedTest, OffTheLargeCarrierItIsTheLaserKeyAlone) {
     PlayerState p = heavyWithMortar();
     TickPoint const now = tickFromNanos(1'000'000'000);
-    p.slots.switched_at = now;  // a draw in progress is ignored here
+    p.slots.switched_at = now;
     ASSERT_FALSE(largeCarrierCurrent(p));
     for (bool const on : {false, true}) {
         for (bool const off : {false, true}) {
@@ -235,7 +235,7 @@ TEST(LaserWantedTest, OnTheLargeCarrierItWaitsForTheDrawAndTheLatch) {
     NanosecondI64 const draw =
         slotSwitchDuration(p.suit_type, p.loadout.weapons, InventorySlot::k_weapon_4);
     TickPoint const switched = tickFromNanos(1'000'000'000);
-    p.look.laser_on = false;  // ignored on the large carrier
+    p.look.laser_on = false;
 
     EXPECT_TRUE(laserWanted(p, switched)) << "no switched_at: drawn";
     p.slots.switched_at = switched;
