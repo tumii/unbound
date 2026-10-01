@@ -4,6 +4,8 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 
+#include <array>
+
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
@@ -134,6 +136,24 @@ constexpr double k_body_far_side_darken = 0.75;
             break;
     }
     return body_color;
+}
+
+/// \brief The undersuit tone of the generated suit meshes (PLAN-suit-mesh-pipeline): the body
+///   colour's RGB scaled by this (dark, and still carrying the team hue until plates exist;
+///   engineering).
+constexpr double k_undersuit_tone_scale = 0.5;
+
+/// \brief The four-tone palette every generated suit mesh draw takes (`MeshTone` order, the one
+///   place that maps a suit's two colours onto the mesh tones): primary `body_color`; secondary
+///   `effect_color`; undersuit `body_color` with its RGB scaled by `k_undersuit_tone_scale`
+///   (alpha kept); emissive `effect_color`. Pure.
+[[nodiscard]] constexpr std::array<SDL_FColor, 4> suitMeshPalette(SDL_FColor body_color,
+                                                                  SDL_FColor effect_color) {
+    return {body_color, effect_color,
+            SDL_FColor{static_cast<float>(body_color.r * k_undersuit_tone_scale),
+                       static_cast<float>(body_color.g * k_undersuit_tone_scale),
+                       static_cast<float>(body_color.b * k_undersuit_tone_scale), body_color.a},
+            effect_color};
 }
 
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept

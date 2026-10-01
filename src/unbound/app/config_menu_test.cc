@@ -189,7 +189,8 @@ TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
         ASSERT_NE(enum_field, nullptr);
         std::vector<std::string_view> const expected = {
             render::suitModelToken(render::SuitModel::k_body),
-            render::suitModelToken(render::SuitModel::k_capsule)};
+            render::suitModelToken(render::SuitModel::k_capsule),
+            render::suitModelToken(render::SuitModel::k_mesh)};
         EXPECT_EQ(enum_field->choices, expected);
         return;
     }

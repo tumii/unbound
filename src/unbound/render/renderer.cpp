@@ -1580,6 +1580,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
             drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
             break;
         case render::SuitModel::k_body:
+        case render::SuitModel::k_mesh:
             drawSuitBody(renderer, camera, slice, state, aim, now, color, effect_color, motion);
             break;
     }

@@ -3,6 +3,8 @@
 
 #include <SDL3/SDL.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 
@@ -21,7 +23,9 @@
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/suit_model.hpp"
 #include "unbound/common/extension.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/modelling/suit/body.hpp"
 
 namespace unbound {
 struct GameMap;
@@ -62,6 +66,16 @@ inline constexpr double k_protector_barrel_offset_mm =
     (k_protector_barrel_start_mm + k_protector_barrel_end_mm) * 0.5;
 inline constexpr double k_protector_barrel_half_length_mm =
     (k_protector_barrel_end_mm - k_protector_barrel_start_mm) * 0.5;
+
+/// \brief Which `EntityRenderer` extra mesh draws each body part with `SuitModel::k_mesh`
+///   (PLAN-suit-mesh-pipeline): `part_mesh[s][i]` for part `i` of `suitBody(suit)`, `s` the
+///   suit's `SuitType` value. The 3D backend fills it when it hands every suit's
+///   `buildSuitMeshes` (render/suit_mesh.hpp) to its `EntityRenderer`.
+struct SuitMeshTable {
+    std::array<std::array<std::size_t, unbound::k_body_part_max>,
+               static_cast<std::size_t>(unbound::suit::SuitType::k_count)>
+        part_mesh{};
+};
 
 /// \brief The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design).
 struct HoverMineDiscAxes {
@@ -391,7 +405,12 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 /// \brief Adds `state`'s suit body as posed by `posedBodyPartPoses(state, aim, now, motion)`
 ///   (animation/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms
 ///   holding what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color`
-///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_body`:
+///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_mesh`
+///   (PLAN-suit-mesh-pipeline): per part `i` of `posedBodyPartPoses`, one
+///   `addRigidMesh(meshes.part_mesh[suit][i], frame_origin, frame_right, frame_up, frame_forward,
+///   suitMeshPalette(body_color, effect_color), glowForAlpha(k_glow_suit_seam, 1))` on the part's
+///   posed bone frame, then the hands and the wrist laser box exactly as `k_body` draws them.
+///   `meshes` is read only for `k_mesh`. `k_body`:
 ///   every `posedBodyPartPoses` part: a sphere as `addSphere(a, radius)`; a capsule as
 ///   `addOrientedCylinder` from `a` to `b` plus an `addSphere` at each end; a cylinder as
 ///   `addOrientedCylinder` only; a box as `addOrientedBox` on its `box` pose, except a box with
@@ -411,20 +430,23 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                 unbound::TickPoint now, SuitModel model, SDL_FColor body_color,
-                 SDL_FColor effect_color, unbound::BodyMotion const& motion);
+                 unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
+                 SDL_FColor body_color, SDL_FColor effect_color, unbound::BodyMotion const& motion);
 
 /// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_wrist_joint`
 ///   parts of `posedBodyPartPoses(state, aim, now, motion)`, both sides, drawn as `addSuitBody`
-///   draws them (shape and `bodyPartTone`), then both hands' fourteen boxes (`humanHandPoses`, as
-///   `addSuitBody` draws them), then the wrist laser box on the back of the left hand
-///   (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with `motion`.
+///   draws them with `model` (`k_mesh`: each part's mesh from `meshes` on its bone frame in
+///   `suitMeshPalette`; any other model: the primitive shapes in `bodyPartTone`), then both hands'
+///   fourteen boxes (`humanHandPoses`, as `addSuitBody` draws them), then the wrist laser box on
+///   the back of the left hand (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with
+///   `motion`. The 3D backend does not call it for `k_capsule`.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                        unbound::TickPoint now, SDL_FColor body_color, SDL_FColor effect_color,
+                        unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
+                        SDL_FColor body_color, SDL_FColor effect_color,
                         unbound::BodyMotion const& motion);
 
 /// \brief Draws every piece of `pieces` (render/debris.hpp, PLAN-death-debris) at pose time
@@ -434,8 +456,14 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `addTranslucentSphere`, a capsule as two translucent end spheres and a translucent cylinder,
 ///   a cylinder as `addTranslucentOrientedCylinder`, a box, tapered or not, as
 ///   `addTranslucentOrientedBox` of its full half extents); a piece at alpha 0 draws nothing.
+///   With `model == k_mesh` (PLAN-suit-mesh-pipeline) every piece with `part_index <
+///   k_body_part_max` instead draws `meshes.part_mesh[suit_type][part_index]` on its frame
+///   (`frame_origin`, `frame_right`, `frame_up`, `frame_forward`) in its `palette` with
+///   `glowForAlpha(k_glow_suit_seam, 1)`: `addRigidMesh` while the alpha is 1,
+///   `addTranslucentRigidMesh` with that alpha below 1; the two palm pieces stay boxes as above.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
-               std::span<DebrisPiece const> pieces, std::int64_t pose_ns);
+               std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
+               SuitMeshTable const& meshes);
 
 }  // namespace unbound::render
 

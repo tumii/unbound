@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <numbers>
@@ -213,6 +214,7 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
     for (std::size_t i = 0; i < poses.count; ++i) {
         BodyPartPose const& part = poses.parts[i];
         pieces.push_back(makePiece(part, bodyPartTone(part.kind, body, effect), pose_ns));
+        pieces.back().part_index = i;
     }
     SDL_FColor const wrist_tone = bodyPartTone(BodyPartKind::k_wrist_joint, body, effect);
     std::size_t const palm = toUnderlying(HandPart::k_palm);
@@ -220,6 +222,18 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
         makePiece(palmPart(hands.left.parts[palm], BodySide::k_left), wrist_tone, pose_ns));
     pieces.push_back(
         makePiece(palmPart(hands.right.parts[palm], BodySide::k_right), wrist_tone, pose_ns));
+    pieces[pieces.size() - 2].part_index = poses.parts.size();
+    pieces.back().part_index = poses.parts.size();
+    std::array<SDL_FColor, 4> const mesh_palette = suitMeshPalette(body, effect);
+    std::array<RenderColor, 4> palette{};
+    for (std::size_t tone = 0; tone < palette.size(); ++tone) {
+        palette[tone] = RenderColor{mesh_palette[tone].r, mesh_palette[tone].g,
+                                    mesh_palette[tone].b, mesh_palette[tone].a};
+    }
+    for (DebrisPiece& piece : pieces) {
+        piece.suit_type = suit.state.suit_type;
+        piece.palette = palette;
+    }
 
     Vec3<double> const body_velocity{
         static_cast<double>(suit.state.body.velocity.x.numerical_value_in(mm / s)),

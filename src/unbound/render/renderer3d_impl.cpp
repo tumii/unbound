@@ -3,13 +3,16 @@
 #include <imgui_impl_sdl3.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <map>
 #include <memory>
 #include <optional>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
@@ -47,6 +50,7 @@
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 #include "src/unbound/render/star_renderer.hpp"
 #include "src/unbound/render/structure_renderer.hpp"
+#include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/terrain_renderer.hpp"
 #include "src/unbound/render/view_cameras.hpp"
@@ -58,6 +62,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
@@ -133,6 +138,29 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
     return render::glowForAlpha(render::k_glow_overcharge_rim, render::k_overcharge_outline_alpha);
 }
 
+/// \brief Every suit's generated meshes (PLAN-suit-mesh-pipeline) in one list for the
+///   `EntityRenderer`, and the table that finds each part's mesh in it.
+struct SuitMeshUpload {
+    std::vector<render3d::EntityMeshData> meshes;
+    render::SuitMeshTable table;
+};
+
+/// \brief `buildSuitMeshes` of the light, medium and heavy suit, in that order, appended part by
+///   part: `table.part_mesh[s][i]` is the index in `meshes` of part `i` of suit `s`.
+[[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
+    SuitMeshUpload upload;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::array<render3d::EntityMeshData, k_body_part_max> parts =
+            render3d::buildSuitMeshes(suit);
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            upload.table.part_mesh[static_cast<std::size_t>(suit)][i] = upload.meshes.size();
+            upload.meshes.push_back(std::move(parts[i]));
+        }
+    }
+    return upload;
+}
+
 // The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
 // drawn agents -- the only two places a flag's holder can be found in a FrameScene.
 PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
@@ -156,12 +184,15 @@ class Renderer3d final : public Renderer {
                           map);
         m_structure.emplace(m_gpu->device(), render3d::k_scene_color_format,
                             render3d::k_depth_format, map);
+        SuitMeshUpload suit_meshes = buildSuitMeshUpload();
+        m_suit_meshes = suit_meshes.table;
         m_entity.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
                          std::array<render3d::EntityRenderer::CapsuleDims,
                                     render3d::EntityRenderer::k_suit_mesh_count>{
                              render::capsuleDimsForSuit(suit::SuitType::k_light),
                              render::capsuleDimsForSuit(suit::SuitType::k_medium),
-                             render::capsuleDimsForSuit(suit::SuitType::k_heavy)});
+                             render::capsuleDimsForSuit(suit::SuitType::k_heavy)},
+                         suit_meshes.meshes);
         m_star.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format);
         if (map.skybox.face_size > 0) {
             m_skybox.emplace(m_gpu->device(), render3d::k_scene_color_format,
@@ -507,15 +538,16 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Advances `m_debris` to this frame and draws its pieces (PLAN-death-debris).
-    /// \detail When `s.death_debris` and `s.suit_model == k_body`: the suits of this frame (the
+    /// \detail When `s.death_debris` and `s.suit_model` is `k_body` or `k_mesh`: the suits of
+    ///   this frame (the
     ///   ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every `s.agents` entry with
     ///   the aim, team-tinted colour and effect colour it is drawn with; each with `motionOf`) go
     ///   to `updateDebrisField` with `s.explosions`, `s.pose_ns` and `s.round_epoch`, then
-    ///   `addDebris` draws the pieces. Otherwise the field is cleared, so switching back on spawns
-    ///   nothing for the suits standing then.
+    ///   `addDebris` draws the pieces with `s.suit_model` and the suit mesh table. Otherwise the
+    ///   field is cleared, so switching back on spawns nothing for the suits standing then.
     void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
                       SDL_FColor ego_effect_color) {
-        if (!s.death_debris || s.suit_model != render::SuitModel::k_body) {
+        if (!s.death_debris || s.suit_model == render::SuitModel::k_capsule) {
             render::clearDebrisField(m_debris);
             return;
         }
@@ -539,7 +571,7 @@ class Renderer3d final : public Renderer {
                 .effect_color = agent.effect_color});
         }
         render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns, s.round_epoch);
-        render::addDebris(*m_entity, m_debris.pieces, s.pose_ns);
+        render::addDebris(*m_entity, m_debris.pieces, s.pose_ns, s.suit_model, m_suit_meshes);
     }
 
     /// \brief The motion `agent_id`'s suit is drawn with this frame: `heldBodyMotion` of
@@ -1180,7 +1212,7 @@ class Renderer3d final : public Renderer {
                     withBallisticTilt(s, agent.state, weaponAimOf(agent.state));
                 BodyMotion const motion = motionOf(agent.state.agent_id);
                 render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
-                                    color, effect, motion);
+                                    m_suit_meshes, color, effect, motion);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(agent.state, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
@@ -1231,7 +1263,7 @@ class Renderer3d final : public Renderer {
             BodyMotion const ego_motion = motionOf(s.ego.agent_id);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
-                                    player_color, player_effect_color, ego_motion);
+                                    m_suit_meshes, player_color, player_effect_color, ego_motion);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
@@ -1267,9 +1299,11 @@ class Renderer3d final : public Renderer {
             if (s.ego_has_body) {
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
                                        ego_motion);
-                if (s.view_mode == ViewMode::k_first && s.suit_model == render::SuitModel::k_body) {
-                    render::addFirstPersonArms(*m_entity, s.ego, ego_aim, frame_tick, player_color,
-                                               player_effect_color, ego_motion);
+                if (s.view_mode == ViewMode::k_first &&
+                    s.suit_model != render::SuitModel::k_capsule) {
+                    render::addFirstPersonArms(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
+                                               m_suit_meshes, player_color, player_effect_color,
+                                               ego_motion);
                 }
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
                                         ego_motion);
@@ -1570,6 +1604,7 @@ class Renderer3d final : public Renderer {
     render::SkiDishHold m_ski_dish_hold;
     BodyMotionHold m_body_motion_hold;
     render::DebrisField m_debris;
+    render::SuitMeshTable m_suit_meshes;
     int m_width = 0;
     int m_height = 0;
 

@@ -222,8 +222,8 @@ struct FrameScene {
     AppMode app_mode = AppMode::k_playing;
     ViewMode view_mode = ViewMode::k_side;
     /// How every suit body draws this frame (`graphics` config `suit_model`, applied live).
-    /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in both
-    /// modes.
+    /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in every
+    /// mode; the 2D backend draws `k_mesh` as `k_body`.
     render::SuitModel suit_model = render::SuitModel::k_body;
     /// Whether suit bodies move this frame (`graphics` config `body_motion`, applied live). When
     /// false every suit is posed with the zero `BodyMotion`: the head, torso and legs hold their
