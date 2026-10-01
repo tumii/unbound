@@ -262,6 +262,10 @@ struct GameConfig {
     // per frame, so both apply live.
     int mouse_dpi = 800;
     double mouse_cm_per_360 = 30.0;
+    // Scale mouse look by fovSensitivityScale(current FOV, fov_deg)
+    // (app/mouse_sensitivity.hpp): zoomed in turns slower, zoomed out faster.
+    // Applies live.
+    bool mouse_fov_scaling = true;
     // Up to two names per action ("bind_x = Name, Name" in the file; names may
     // contain spaces, hence the comma separator). A name is either an SDL
     // scancode name, one of the mouse BUTTONS "Mouse Left" / "Mouse Middle" /
