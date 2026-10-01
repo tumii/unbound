@@ -159,8 +159,8 @@ Vec3<double> documentedBlast(Explosion const& e, Vec3<double> const& c) {
     double const d = len(off);
     if (d >= r) return {0.0, 0.0, 0.0};
     Vec3<double> const dir = d < 1.0 ? Vec3<double>{0.0, 0.0, 1.0} : unit(off);
-    return scaled(dir,
-                  mmPerS(k_debris_blast_speed) * (1.0 - d / r) * explosionPushPercent(e) / 100.0);
+    double const f = d <= r / 2.0 ? 1.0 : (r - d) / (r / 2.0);
+    return scaled(dir, mmPerS(k_debris_blast_speed) * f);
 }
 
 constexpr std::int64_t k_pose_ns = 7'000'000'000;
@@ -402,9 +402,10 @@ TEST_P(SpawnDebrisTest, AnExplosionInsideWindowAndRadiusThrowsPiecesAwayFromItsC
     EXPECT_GT(reached, 0u) << "fixture: the blast should reach some piece";
 }
 
-TEST_P(SpawnDebrisTest, ANearerPieceIsThrownHarder) {
+TEST_P(SpawnDebrisTest, ANearerPieceIsThrownAtLeastAsHardAndHarderInTheTaper) {
     DebrisSuit const suit = suitOf(7, 0, 0);
     Explosion const blast = blastAt({300.0, 150.0, 100.0}, k_pose_ns);
+    double const half_radius = explosionRadius(blast).numerical_value_in(mm) / 2.0;
     std::vector<Explosion> const blasts{blast};
     std::vector<DebrisPiece> pieces;
     std::vector<Vec3<double>> const parts = blastParts(suit, blasts, &pieces);
@@ -413,7 +414,11 @@ TEST_P(SpawnDebrisTest, ANearerPieceIsThrownHarder) {
             double const di = len(sub(center(pieces[i]), blastPosition(blast)));
             double const dj = len(sub(center(pieces[j]), blastPosition(blast)));
             if (di + 1.0 < dj && len(parts[j]) > 0.0) {
-                EXPECT_GT(len(parts[i]), len(parts[j])) << i << " vs " << j;
+                if (dj > half_radius) {
+                    EXPECT_GT(len(parts[i]), len(parts[j])) << i << " vs " << j;
+                } else {
+                    EXPECT_GE(len(parts[i]) + 1e-6, len(parts[j])) << i << " vs " << j;
+                }
             }
         }
     }

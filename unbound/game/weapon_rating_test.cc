@@ -11,6 +11,7 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/damage.hpp"
 
 // PLAN-weapons-rating-baseline Test contract: sizeFactorPercent/profileFactorPercent/targetDps ARE
 // the rating rule (pinning their eight values is the contract itself); nominalShotDamage/
@@ -108,37 +109,26 @@ TEST(WeaponRatingTest, AnImpulsePayloadHalvesTheTargetOfTheSameSizeAndProfile) {
     }
 }
 
-// An exploding kind's one-shot damage is the blast peak scaled by damage_percent, with the
-// direct-hit extras ignored (disc S/M share one weapon::ProjectileType, so one peak, scaled by each
-// row's own damage_percent -- never a hardcoded 500/625).
-TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheScaledBlastPeak) {
-    weapon::WeaponDescription const& disc_s =
-        weapon::describe(weapon::WeaponType::k_disc_launcher_s);
-    weapon::WeaponDescription const& disc_m =
-        weapon::describe(weapon::WeaponType::k_disc_launcher_m);
-    ASSERT_EQ(weapon::projectile(disc_s.type), weapon::projectile(disc_m.type));
-    ASSERT_TRUE(
-        yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(disc_s.type))).has_explosion);
-    double const peak = yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(disc_s.type)))
-                            .explosion_peak_damage;
-    EXPECT_DOUBLE_EQ(nominalShotDamage(weapon::WeaponType::k_disc_launcher_s),
-                     peak * damagePercent(disc_s.type) / 100.0);
-    EXPECT_DOUBLE_EQ(nominalShotDamage(weapon::WeaponType::k_disc_launcher_m),
-                     peak * damagePercent(disc_m.type) / 100.0);
+// An exploding row's one-shot damage is its blast-centre hitpoints, with the direct-hit extras
+// ignored.
+TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheBlastCentre) {
+    for (weapon::WeaponType t :
+         {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_disc_launcher_m,
+          weapon::WeaponType::k_impaler_ex_s}) {
+        ASSERT_TRUE(yieldPropertiesForWeapon(t).has_explosion);
+        EXPECT_DOUBLE_EQ(nominalShotDamage(t), blastCentreHitpoints(t));
+    }
 }
 
-// A non-exploding (bullet) kind's one-shot damage is flat_hit_damage plus a modest kinetic term --
-// only the relation is checked, never chaingun S's retuned flat_hit_damage literal itself.
-TEST(WeaponRatingTest, NominalShotDamageOfABulletKindAddsAModestKineticTermToFlatDamage) {
-    weapon::WeaponDescription const& chaingun_s =
-        weapon::describe(weapon::WeaponType::k_chaingun_s);
-    ASSERT_FALSE(yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(chaingun_s.type)))
-                     .has_explosion);
-    double const damage_scale = static_cast<double>(damagePercent(chaingun_s.type)) / 100.0;
-    double const flat_scaled = chaingun_s.firing.flat_hit_damage * damage_scale;
-    double const damage = nominalShotDamage(weapon::WeaponType::k_chaingun_s);
-    EXPECT_GT(damage, flat_scaled);
-    EXPECT_LT(damage, flat_scaled + 10.0 * damage_scale);
+// A non-exploding row's one-shot damage is the penetrating hit of its hit_impulse (the hit at
+// muzzle-speed relative velocity).
+TEST(WeaponRatingTest, NominalShotDamageOfADirectRowIsPenetratingHitpointsOfItsHitImpulse) {
+    for (weapon::WeaponType t : {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_pistol,
+                                 weapon::WeaponType::k_railgun}) {
+        ASSERT_FALSE(yieldPropertiesForWeapon(t).has_explosion);
+        EXPECT_DOUBLE_EQ(nominalShotDamage(t),
+                         penetratingHitpoints(weapon::describe(t).firing.hit_impulse));
+    }
 }
 
 TEST(WeaponRatingTest, NominalShotDamageIsZeroWhenPelletsIsZero) {
@@ -221,9 +211,9 @@ TEST(WeaponRatingTest, DiscLauncherSMatchesTheBaselineDpsWithinOneHitpointPerSec
     EXPECT_NEAR(nominalDps(weapon::WeaponType::k_disc_launcher_s), k_baseline_dps, 1.0);
 }
 
-// PLAN-chaingun-mass-mortar-unique: the compensation (flat_hit_damage raised per row to offset the
-// lighter k_bullet_light) must not disturb the intended small/medium/large dps ordering -- a
-// relation on nominalDps itself, never the retuned flat_hit_damage/target literals.
+// PLAN-chaingun-mass-mortar-unique: the per-row hit_impulse must not disturb the intended
+// small/medium/large dps ordering -- a relation on nominalDps itself, never the retuned
+// hit_impulse/target literals.
 TEST(WeaponRatingTest, ChaingunNominalDpsStrictlyIncreasesBySize) {
     EXPECT_LT(nominalDps(weapon::WeaponType::k_chaingun_s),
               nominalDps(weapon::WeaponType::k_chaingun_m));
@@ -233,7 +223,7 @@ TEST(WeaponRatingTest, ChaingunNominalDpsStrictlyIncreasesBySize) {
 
 // The rating test itself (acceptance criterion): every rated row's nominalDps sits within
 // k_rating_tolerance of the rule's own targetDps for its slot/profile. Only the relation is
-// checked -- never a rated row's own retuned flat_hit_damage/cooldown literal.
+// checked -- never a rated row's own retuned hit_impulse/cooldown literal.
 TEST(WeaponRatingTest, EveryRatedRowIsWithinToleranceOfItsTargetDps) {
     for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
         auto const t = static_cast<weapon::WeaponType>(i);

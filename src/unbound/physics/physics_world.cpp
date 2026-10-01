@@ -29,6 +29,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
@@ -348,17 +349,16 @@ bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tic
     return false;
 }
 
-/// \brief Applies the crash damage `target` takes from `other` for the specific energy
-///   `dissipated`: nothing unless `damageLands(other, target)`; otherwise
-///   `applyArmorDamage(target, impactHitpoints(suit::describe(target).armor, dissipated), now)`,
-///   and when that removed hitpoints, the hurt direction toward `other`'s capsule centre and a
-///   `k_collision` DamageEvent credited to `other`.
-void applyCrashDamage(PlayerState& target, PlayerState const& other,
-                      SquareMeterPerSecondSquaredF64 dissipated, TickPoint now,
-                      std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+/// \brief Applies the crash damage `target` takes from `other` for the crash impulse `impulse`:
+///   nothing unless `damageLands(other, target)`; otherwise `applyArmorDamage(target,
+///   impactHitpoints(suit::describe(target).mass, impulse), now)`, and when that removed
+///   hitpoints, the hurt direction toward `other`'s capsule centre and a `k_collision` DamageEvent
+///   credited to `other`.
+void applyCrashDamage(PlayerState& target, PlayerState const& other, MomentumF64 impulse,
+                      TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     if (!damageLands(other.agent_id, other.team_id, target, friendly_fire)) return;
     std::int32_t const removed = applyArmorDamage(
-        target, impactHitpoints(suit::describe(target.suit_type).armor, dissipated), now);
+        target, impactHitpoints(suit::describe(target.suit_type).mass, impulse), now);
     if (removed <= 0) return;
     Length const half_target = suitCapsule(target.suit_type).heightMm() * 0.5;
     Length const half_other = suitCapsule(other.suit_type).heightMm() * 0.5;
@@ -446,15 +446,14 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 
             Vec3<Speed> velocity_a{a.body.velocity};
             Vec3<Speed> velocity_b{b.body.velocity};
-            CrashEnergies const crash =
-                crashEnergies(velocity_a, mass_a, velocity_b, mass_b, normal,
-                              k_impact_bounce_fraction, k_crash_energy_split);
+            MomentumF64 const crash = crashImpulse(velocity_a, mass_a, velocity_b, mass_b, normal,
+                                                   k_impact_bounce_fraction);
             resolveBodyCollision(&velocity_a, mass_a, &velocity_b, mass_b, normal,
                                  k_impact_bounce_fraction);
             a.body.velocity = toExactSpeedVec(velocity_a);
             b.body.velocity = toExactSpeedVec(velocity_b);
-            applyCrashDamage(a, b, crash.a, now, damage_out, friendly_fire);
-            applyCrashDamage(b, a, crash.b, now, damage_out, friendly_fire);
+            applyCrashDamage(a, b, crash, now, damage_out, friendly_fire);
+            applyCrashDamage(b, a, crash, now, damage_out, friendly_fire);
         }
     }
 }
@@ -510,14 +509,10 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
             // removed > 0 gate below, and keeps the death sweep's "last DamageEvent wins"
             // attribution pointed at whichever attacker actually finished the target off.
             if (target.vitals.armor <= 0) continue;
-            // PLAN-night8-shock-lance: a shock hit (`meleeIsShock`) replaces the flat
-            // `armor_damage` with an energy-proportional one (physics/shock.hpp's `shockHitpoints`,
-            // fraction 1.0 -- a direct hit) and overcharges the target for at least
-            // `k_overcharge_ns`, EVEN WHEN that damage is 0 (a zero-energy target still gets
-            // grounded) -- same rule the shock grenade payload follows. Never lowers an overcharge
-            // already longer than `k_overcharge_ns`.
+            auto const push_damage =
+                static_cast<std::int32_t>(std::llround(penetratingHitpoints(spec.hit_impulse)));
             std::int32_t const damage =
-                shock ? shockHitpoints(target.vitals.energy, 1.0) : spec.armor_damage;
+                shock ? shockHitpoints(target.vitals.energy, 1.0) + push_damage : push_damage;
             if (shock) {
                 target.vitals.overcharge_remaining_ns =
                     std::max(target.vitals.overcharge_remaining_ns, k_overcharge_ns);
@@ -527,14 +522,14 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
                 recordDamageDirection(target, Vec3<double>{-delta.x.numerical_value_in(mm),
                                                            -delta.y.numerical_value_in(mm), 0.0});
             }
+            Speed const knockback{spec.hit_impulse / suit::describe(target.suit_type).mass};
             Vec3<Speed> const target_velocity{target.body.velocity};
-            target.body.velocity =
-                toExactSpeedVec(target_velocity + swing_forward * spec.knockback);
+            target.body.velocity = toExactSpeedVec(target_velocity + swing_forward * knockback);
             if (damage_out != nullptr && removed > 0) {
                 damage_out->push_back(
                     DamageEvent{attacker_id, target.agent_id, removed, target.body.position,
-                                toExactSpeedVec(swing_forward * spec.knockback),
-                                DamageSource::k_melee, meleeWeapon(melee_weapon)});
+                                toExactSpeedVec(swing_forward * knockback), DamageSource::k_melee,
+                                meleeWeapon(melee_weapon)});
             }
         }
     }
@@ -1285,20 +1280,20 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     }
 
     Vec3<Length> new_pos = toLengthVec(prev.body.position) + new_v * k_physics_tick;
-    SquareMeterPerSecondSquaredF64 impact_energy{};
-    /// \brief resolveWallImpact on `new_v` against `n`, adding the energy it removed to
-    ///   `impact_energy`.
+    Speed impact_speed{};
+    /// \brief resolveWallImpact on `new_v` against `n`, adding the normal speed change it caused
+    ///   to `impact_speed`.
     auto const resolve_wall = [&](Vec3<double> const& n) {
         Vec3<Speed> const before = new_v;
         new_v = resolveWallImpact(new_v, n);
-        impact_energy += surfaceImpactEnergy(before, new_v);
+        impact_speed += surfaceImpactSpeed(before, new_v, n);
     };
-    /// \brief resolveImpactVelocity on `new_v` against `n`, adding the energy it removed to
-    ///   `impact_energy`.
+    /// \brief resolveImpactVelocity on `new_v` against `n`, adding the normal speed change it
+    ///   caused to `impact_speed`.
     auto const resolve_impact = [&](Vec3<double> const& n) {
         Vec3<Speed> const before = new_v;
         new_v = resolveImpactVelocity(new_v, n);
-        impact_energy += surfaceImpactEnergy(before, new_v);
+        impact_speed += surfaceImpactSpeed(before, new_v, n);
     };
 
     // Map edges are solid walls: clamp position and resolve the impact,
@@ -2351,7 +2346,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     output.throw_released = arm_releases_this_tick;
     output.grapple_launched = arm_launches_grapple;
     output.melee_committed = melee_commits;
-    output.impact_hitpoints = held ? 0 : impactHitpoints(suit_row.armor, impact_energy);
+    output.impact_hitpoints =
+        held ? 0 : impactHitpoints(suit_row.mass, MomentumF64{suit_row.mass * impact_speed});
     output.attach_refused = attach_refused;
     return AgentStep{std::move(out), output, debug};
 }

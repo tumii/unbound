@@ -25,6 +25,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 
 namespace unbound {
@@ -295,8 +296,19 @@ TEST(ResolveProjectileCollisionsBehaviorTest, StickyRoundHitsThenAttachesToTheAg
     EXPECT_QUANTITY_EQ(p.position.x - agent.body.position.x, p.attach_offset.x);
     EXPECT_QUANTITY_EQ(p.position.y - agent.body.position.y, p.attach_offset.y);
     EXPECT_QUANTITY_EQ(p.position.z - agent.body.position.z, p.attach_offset.z);
-    EXPECT_QUANTITY_EQ(agent.body.velocity.x, p.velocity.x);
-    EXPECT_QUANTITY_EQ(agent.body.velocity.z, p.velocity.z);
+    // The ex-tip impaler carries a hit_impulse, so the agent IS pushed before the round attaches;
+    // the attached round must take that post-push velocity, not the pre-hit one.
+    ASSERT_GT(weapon::describe(w).firing.hit_impulse, 0.0 * kg * m / s)
+        << "setup: the round must push, or the post-push check below is vacuous";
+    Vec3<MomentumF64> const j = projectileHitImpulse(
+        roundSweepingIntoAgent(w),
+        Vec3<Speed>{roundSweepingIntoAgent(w).velocity} - Vec3<Speed>{agent.body.velocity});
+    Speed const expected_vx =
+        Speed{agent.body.velocity.x} + Speed{j.x / suit::describe(agent.suit_type).mass};
+    EXPECT_QUANTITY_NEAR(expected_vx, Speed{agents[0].body.velocity.x}, 1.0 * mm / s);
+    EXPECT_NE(agents[0].body.velocity.x, agent.body.velocity.x);
+    EXPECT_QUANTITY_EQ(agents[0].body.velocity.x, p.velocity.x);
+    EXPECT_QUANTITY_EQ(agents[0].body.velocity.z, p.velocity.z);
     EXPECT_QUANTITY_EQ(fuseOf(w).fuse_after_impact, p.armed_remaining_ns);
 
     ASSERT_EQ(attaches.size(), 1u);
@@ -1146,9 +1158,9 @@ TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
         Vec3Point<ExactLength> const pole_base = flagPoleBaseOf(flag.position);
         Vec3<Length> const base{Length{pole_base.x}, Length{pole_base.y}, Length{pole_base.z}};
         Length const d = magnitude(nearestFlagPoint(base, blast_at) - blast_at);
-        double const falloff = 1.0 - (d / radius).numerical_value_in(mp_units::one);
-        Speed const expected = peak * (explosionPushPercent(blast) / 100.0) * falloff *
-                               k_flag_impulse_scale /
+        double const ratio = (d / radius).numerical_value_in(mp_units::one);
+        double const falloff = ratio <= 0.5 ? 1.0 : (1.0 - ratio) / 0.5;
+        Speed const expected = peak * falloff * k_flag_impulse_scale /
                                weapon::describe(weapon::ProjectileType::k_flag).mass;
         EXPECT_QUANTITY_NEAR(expected, Speed{rounds[0].velocity.z}, 1.0 * mm / s) << peak_kg_mm_s;
         EXPECT_QUANTITY_EQ(0 * mm / s, rounds[0].velocity.x);
@@ -1255,6 +1267,82 @@ TEST(ResolveProjectileCollisionsBehaviorTest, UnarmedMortarHitsAnAgentThenBounce
     EXPECT_GT(p.velocity.x, 0 * mm / s);
     EXPECT_LT(agents[0].body.velocity.x, 0 * mm / s);
     EXPECT_GT(p.position.x, before.body.position.x) << "pushed out on the side it came from";
+}
+
+// --- PLAN-unify-force-damage: bouncing contacts and zero-impulse penetrating hits ---------------
+
+namespace {
+
+std::int32_t hitpointsOf(PlayerState const& a) { return a.vitals.shield + a.vitals.armor; }
+
+// max(1, llround(bluntHitpoints(agent mass · |Δv|))): a bouncing contact's documented demand.
+std::int64_t bouncingDemand(PlayerState const& before, PlayerState const& after) {
+    Vec3<ExactSpeed> const dv = after.body.velocity - before.body.velocity;
+    double const x = static_cast<double>(dv.x.numerical_value_in(mm / s));
+    double const y = static_cast<double>(dv.y.numerical_value_in(mm / s));
+    double const z = static_cast<double>(dv.z.numerical_value_in(mm / s));
+    MomentumF64 const j{suit::describe(before.suit_type).mass * std::sqrt(x * x + y * y + z * z) *
+                        mm / s};
+    return std::max<std::int64_t>(1, std::llround(bluntHitpoints(j)));
+}
+
+}  // namespace
+
+TEST(ResolveProjectileCollisionsBehaviorTest,
+     UnarmedMortarContactDemandsTheBluntHitpointsOfThePush) {
+    PlayerState const before = standingAgent(2);
+    std::vector<PlayerState> agents = {before};
+    std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(WeaponType::k_mortar)};
+    ASSERT_FALSE(contactRule(rounds[0], at(0)).armed);
+    resolveProjectileCollisions(&agents, at(0), &rounds, nullptr, false);
+    ASSERT_NE(agents[0].body.velocity.x, 0 * mm / s)
+        << "setup: the shell must bounce off the agent";
+    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
+}
+
+TEST(ResolveProjectileCollisionsBehaviorTest, BallContactDemandsTheBluntHitpointsOfThePush) {
+    PlayerState const before = standingAgent(2);
+    std::vector<PlayerState> agents = {before};
+    std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(WeaponType::k_ball_launcher)};
+    resolveProjectileCollisions(&agents, at(0), &rounds, nullptr, false);
+    ASSERT_NE(agents[0].body.velocity.x, 0 * mm / s) << "setup: the ball must bounce off the agent";
+    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
+}
+
+// projectile.hpp: an unarmed shell returning to its shooter after the owner grace but before its
+// arm_delay hits the shooter with its bouncing-contact damage (self-damage always lands).
+TEST(ResolveProjectileCollisionsBehaviorTest,
+     UnarmedMortarReturningToItsShooterDealsBouncingDamage) {
+    WeaponType const w = WeaponType::k_mortar;
+    TickPoint const now = at(nanos(fuseOf(w).arm_delay) - k_tick);
+    PlayerState const before = standingAgent(7);  // the round's owner
+    std::vector<PlayerState> agents = {before};
+    std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
+    ASSERT_EQ(rounds[0].owner, before.agent_id);
+    ASSERT_FALSE(contactRule(rounds[0], now).armed);
+    resolveProjectileCollisions(&agents, now, &rounds, nullptr, false);
+    ASSERT_NE(agents[0].body.velocity.x, 0 * mm / s) << "setup: the shell must reach its shooter";
+    EXPECT_FALSE(rounds[0].should_despawn);
+    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
+}
+
+// weapon_description.hpp Firing::hit_impulse: an exploding row (other than the ex-tip impalers)
+// has hit_impulse 0, so its round despawning on an agent pushes nothing and deals the 1-hp floor.
+TEST(ResolveProjectileCollisionsBehaviorTest,
+     ExplodingRoundDespawningOnAnAgentDealsOneAndPushesNothing) {
+    for (WeaponType const w :
+         {WeaponType::k_disc_launcher_s, WeaponType::k_grenade_launcher_m, WeaponType::k_mortar}) {
+        TickPoint const now =
+            hasExtension<weapon::Fuse>(w) ? at(nanos(fuseOf(w).arm_delay)) : at(0);
+        PlayerState const before = standingAgent(2);
+        std::vector<PlayerState> agents = {before};
+        std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
+        ASSERT_TRUE(contactRule(rounds[0], now).armed) << static_cast<int>(w);
+        resolveProjectileCollisions(&agents, now, &rounds, nullptr, false);
+        EXPECT_TRUE(rounds[0].should_despawn) << static_cast<int>(w);
+        EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), 1) << static_cast<int>(w);
+        expectZeroVelocity(agents[0].body.velocity);
+    }
 }
 
 // Test contract (b): the same contact once armed (inside the bounce window) is a blast.

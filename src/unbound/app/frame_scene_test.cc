@@ -264,7 +264,6 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
 
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{300 * mm, 0 * mm, 0 * mm};
-    explosion.damage_percent = 50;
     input.explosions.push_back(explosion);
 
     FrameScene const scene = buildFrameScene(input);
@@ -275,7 +274,6 @@ TEST(BuildFrameSceneTest, ProjectilesAndExplosionsPassThroughUnblended) {
 
     ASSERT_EQ(scene.explosions.size(), 1u);
     EXPECT_QUANTITY_EQ(300 * mm, scene.explosions[0].position.x);
-    EXPECT_EQ(scene.explosions[0].damage_percent, 50);
 }
 
 // PLAN-flag: flags (the sim's own, rides every snapshot) and flag_stands (static map data) are

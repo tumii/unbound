@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cassert>
+#include <cmath>
 #include <cstdint>
 #include <vector>
 
@@ -15,8 +16,8 @@
 
 namespace unbound {
 
-/// \brief One blast: where, whose, when and how hard. Radius, push and payload are the source
-///   weapon's (`explosionRadius`, `explosionPushPercent`, `explosionPayload`), never stored here.
+/// \brief One blast: where, whose, when and how hard. Radius and payload are the source weapon's
+///   (`explosionRadius`, `explosionPayload`), never stored here.
 /// \detail Color is a render-time decision derived from `source_weapon`, the same way
 ///   drawProjectiles derives a projectile's color from its own weapon.
 struct Explosion {
@@ -27,10 +28,6 @@ struct Explosion {
     weapon::WeaponType source_weapon = weapon::WeaponType::k_none;
     TickPoint spawn_timestamp = tickFromNanos(0);  // for the *visual* fade only -- the force
                                                    // below is applied once, never re-applied
-    // Copied from the exploding ProjectileState's own damage_percent (weapon_table.hpp's
-    // weapon::WeaponDescription) at spawn -- applyExplosionForce scales its peak_damage argument by
-    // this before applying the falloff. 100 = unscaled.
-    std::uint8_t damage_percent = 100;
 };
 
 /// \brief The blast radius of `e`: its source weapon's `weapon::Explosion::radius`.
@@ -41,80 +38,73 @@ struct Explosion {
     return blast->radius;
 }
 
-/// \brief The push scale of `e` in percent: its source weapon's `weapon::Explosion::push` (100
-///   unscaled; an impulse payload's 200, a shock payload's 50).
-/// \pre as `explosionRadius`.
-[[nodiscard]] inline std::uint8_t explosionPushPercent(Explosion const& e) {
-    weapon::Explosion const* const blast = extension<weapon::Explosion>(e.source_weapon);
-    assert(blast != nullptr);
-    return static_cast<std::uint8_t>(blast->push.numerical_value_in(percent));
-}
-
 /// \brief The payload of `e`: `weapon::payload(e.source_weapon)`.
 /// \detail `k_none` for a `k_none` source weapon; no precondition, unlike `explosionRadius`.
 [[nodiscard]] inline weapon::PayloadType explosionPayload(Explosion const& e) {
     return weapon::payload(e.source_weapon);
 }
 
-/// \brief One-shot outward impulse: falls off LINEARLY from peak_impulse at distance 0 to exactly
-///   0 at `explosionRadius(explosion)`, then velocity_change = impulse_vector / mass.
+/// \brief Blast falloff f of `explosion` at `target_position` (mm): 1 for a distance d <= R/2,
+///   `(R − d)/(R/2)` for R/2 < d < R, 0 for d >= R, with R = `explosionRadius(explosion)`
+///   (0 everywhere when R <= 0).
+/// \pre as `explosionRadius`.
+/// \detail The one falloff every blast push and every blast damage uses (agents, free projectiles,
+///   flying and planted flags, deployables). Strictly decreasing on (R/2, R). Pure.
+[[nodiscard]] inline double explosionFalloff(Explosion const& explosion,
+                                             Vec3d const& target_position) {
+    double const radius_mm = explosionRadius(explosion).numerical_value_in(mm);
+    if (radius_mm <= 0.0) return 0.0;
+    double const dx =
+        target_position.x - static_cast<double>(explosion.position.x.numerical_value_in(mm));
+    double const dy =
+        target_position.y - static_cast<double>(explosion.position.y.numerical_value_in(mm));
+    double const dz =
+        target_position.z - static_cast<double>(explosion.position.z.numerical_value_in(mm));
+    double const distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+    if (distance >= radius_mm) return 0.0;
+    double const half_radius_mm = radius_mm * 0.5;
+    if (distance <= half_radius_mm) return 1.0;
+    return (radius_mm - distance) / (radius_mm - half_radius_mm);
+}
+
+/// \brief Applies one blast: an outward push and damage, both scaled by the same falloff f
+///   (`explosionFalloff`).
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
-/// \detail NOT a two-body contact resolution: no restitution, one-sided (only targets move; the
-///   explosion has no mass/velocity to conserve momentum against) -- does not reuse
-///   ResolveBodyCollision's formula. `peak_impulse`/`peak_damage` are parameters, not looked up
-///   internally from source_weapon, keeping this a pure, independently-testable physics
-///   function -- the caller passes in yieldPropertiesForWeapon()'s values. `peak_impulse` is
-///   first scaled by `explosionPushPercent(explosion) / 100` (the source weapon's
-///   `weapon::Explosion::push`; 100 = unscaled), THEN the falloff below is applied. `peak_damage`
-///   is separately scaled by `explosion.damage_percent / 100` before its own falloff
-///   (impulse/knockback is NOT scaled by it, nor is damage scaled by the push) -- see
-///   ProjectileState::damage_percent's own comment for why. Damage uses a *different* falloff
-///   shape than the impulse: full peak_damage out to half of `explosionRadius(explosion)`, then a
-///   linear taper to 0 at the full radius -- see
-///   explosionDamageAtDistance (explosion.cpp). Damage goes through applyDamage
-///   (physics_world.hpp), feeding the same shield-then-armor/regen-gate bookkeeping a direct hit
-///   does. `agents` is every dynamic capsule on the field -- impulse+damage is applied to each,
-///   using its own suit mass (dispatched at runtime from suit_type). For every agent, BOTH the
-///   impulse falloff (`explosionVelocityDelta`) and the damage falloff
-///   (`explosionDamageFalloffFraction`/`explosionDamageAtDistance`) measure distance from
-///   `explosion.position` to `PlayerState::body.position` directly -- the capsule's own base/feet
-///   point, NOT its volumetric center or nearest-surface point (unlike the deployable pass below,
-///   which uses the nearest point of the deployable's own solid). Only `k_free` projectiles
-///   without a running countdown (`armed_remaining_ns == 0`) are pushed: a stuck or attached
-///   round, and a loose sticky round that came off its agent with its countdown running, keep
-///   their velocity; each pushed one's mass is looked up via
-///   weapon::describe, and a pushed round whose body is `k_flag` instead receives
-///   `flagBlastVelocityDelta(explosion, scaled impulse, flagPoleBaseOf(position))`
-///   (physics/flag_hit_volume.hpp): falloff and direction measured at the nearest point of its hit
-///   volume, times `k_flag_impulse_scale`; every other round's push is unchanged. Only velocities
-///   (and each agent's shield/armor) change, never positions. Applied exactly once, on the tick the
-///   explosion is created -- not a sustained field; no chained detonations. `source_owner` is the
-///   stable agent id of whoever fired the spawning projectile; `damage_out` (optional) receives one
-///   DamageEvent per agent the splash actually hurts. `friendly_fire` is the session rule
-///   (WorldState::friendly_fire): with it off, a teammate takes the blast's IMPULSE but none of its
-///   damage (see damageLands) -- so a boost from a teammate's blast still works while the damage
-///   does not. Whenever an agent's own `applyDamage` call actually removes hitpoints (`removed >
-///   0`), `recordDamageDirection` (physics_world.hpp) is also called on it with the horizontal
-///   vector from the agent's own position toward `explosion.position` (the blast centre) -- so a
-///   zero-energy shock hit that overcharges but removes nothing leaves the bearing untouched (see
-///   `recordDamageDirection`'s own near-zero-offset rule for the "directly overhead/underfoot"
-///   case).
-/// \detail `explosionPayload(explosion) == k_shock`: per agent, damage is
-/// `shockHitpoints(agent.vitals.energy,
-///   fraction)` (physics/shock.hpp) instead of `peak_damage * fraction * damage_percent / 100`,
-///   where `fraction` is the same linear falloff fraction (1 within half the radius, tapering to 0
-///   at the radius) the ordinary damage path already computes;
-///   `agent.vitals.overcharge_remaining_ns` is raised to `k_overcharge_ns` (never lowered) for
-///   every agent the blast REACHES (`fraction > 0`) that `damageLands` -- even when the computed
-///   hitpoints round to 0 (an empty-energy target is still overcharged). Deployables are unaffected
-///   by `k_shock` (no energy pool to key off): their splash damage always uses the ordinary
-///   `peak_damage`/`damage_percent` falloff.
-/// \detail For every deployable, the damage point is the nearest point of its solid to the blast
-///   centre (`nearestStructureSurface` over the one-element span `{deployableSolid(d)}` with
-///   `max_distance = explosionRadius(explosion)`; no point within the radius = no damage); damage =
-///   `explosionDamageAtDistance(explosion, scaled_peak_damage, that point)` through
-///   `applyDeployableDamage`; NO impulse is applied. `damageLands` with the deployable's `team_id`
-///   decides, exactly as for agents. `deployables == nullptr` skips the pass.
+/// \detail NOT a two-body contact resolution: no restitution, one-sided (only targets move).
+///   `peak_impulse` and `explosive_damage` are parameters (the caller passes
+///   `yieldPropertiesForWeapon(source_weapon)`'s `explosion_peak_impulse` and
+///   `explosion_explosive_damage`), keeping this a pure, independently testable function.
+/// \detail Agents (`agents`, every dynamic capsule): f is measured from `explosion.position` to
+///   `PlayerState::body.position` (the feet point). Each agent's velocity changes by
+///   `f·peak_impulse / suit mass` (`suit::describe(suit_type).mass`) along the unit vector from the
+///   centre to the agent (`+z` when they coincide within 1e-6 mm), rounded to mm/s. The push always
+///   applies; damage only when `damageLands(source_owner, source_team, agent, friendly_fire)` (with
+///   friendly fire off a teammate is pushed, unhurt). Damage goes through `applyDamage` (shield
+///   first) at `explosion.spawn_timestamp`:
+///   - a non-shock payload demands `llround(f·(bluntHitpoints(peak_impulse) + explosive_damage))`;
+///   - a `k_shock` payload demands `llround(f·bluntHitpoints(peak_impulse) +
+///     shockHitpoints(agent.vitals.energy, f))` (physics/shock.hpp), and raises
+///     `agent.vitals.overcharge_remaining_ns` to `k_overcharge_ns` (never lowered) for every agent
+///     it reaches (f > 0) and damages per `damageLands`, even when the hitpoints round to 0.
+///   Whenever `applyDamage` removes hitpoints, `recordDamageDirection` gets the horizontal vector
+///   from the agent toward the centre, and `damage_out` (optional) receives a `k_explosion`
+///   DamageEvent credited to `source_owner` with `explosion.source_weapon`.
+/// \detail Free projectiles: only `k_free` rounds without a running countdown
+///   (`armed_remaining_ns == 0`) are pushed, by `f·peak_impulse / body mass` (the body's
+///   `weapon::describe` mass) along the same outward direction measured at the round's position. A
+///   round whose body is `k_flag` instead receives `flagBlastVelocityDelta(explosion, peak_impulse,
+///   flagPoleBaseOf(position))` (physics/flag_hit_volume.hpp: f and direction measured at the
+///   nearest point of its hit volume, times `k_flag_impulse_scale`). Only velocities (and each
+///   agent's shield/armor) change, never positions. Applied once, on the tick the explosion is
+///   created; no chained detonations here.
+/// \detail Deployables (`deployables`, `nullptr` skips the pass): the damage point is the nearest
+///   point of the deployable's solid to the centre (`nearestStructureSurface` over
+///   `{deployableSolid(d)}` with `max_distance = explosionRadius(explosion)`; none found = no
+///   damage). With f_nearest the falloff at that point, the deployable takes
+///   `llround(f_nearest·(bluntHitpoints(peak_impulse) + explosive_damage))` through
+///   `applyDeployableDamage` for every payload, shock included, and is never pushed.
+///   `damageLands(source_team, deployable.team_id, friendly_fire)` decides. A deployable already at
+///   `hitpoints <= 0` is skipped entirely (no damage, no DeployableDamageEvent).
 /// \detail `source_team` is the exploding projectile's own `ProjectileState::owner_team`, stamped
 ///   once at spawn -- NOT looked up from `source_owner` against `agents` here, since that live
 ///   lookup fell back to team 0 (FFA, always lands) once the firer had been pruned from `agents`,
@@ -130,12 +120,9 @@ struct Explosion {
 ///   it touches, teammate or not, regardless of `friendly_fire` -- unlike a fired grenade's own
 ///   splash, which still respects the session's friendly-fire rule via its non-zero
 ///   `ProjectileState::owner_team`.
-/// \detail A deployable already at `hitpoints <= 0` (e.g. zeroed by an earlier explosion in the
-///   same chain-reaction sweep) is skipped entirely by the deployable pass: no damage, no
-///   DeployableDamageEvent -- a dead mine neither absorbs further blast nor emits a second event.
-void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse, double peak_damage,
-                         std::uint64_t source_owner, std::uint8_t source_team,
-                         std::vector<PlayerState>* agents,
+void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
+                         double explosive_damage, std::uint64_t source_owner,
+                         std::uint8_t source_team, std::vector<PlayerState>* agents,
                          std::vector<ProjectileState>* projectiles,
                          std::vector<DamageEvent>* damage_out = nullptr, bool friendly_fire = false,
                          std::vector<DeployableState>* deployables = nullptr,

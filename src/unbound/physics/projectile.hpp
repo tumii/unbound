@@ -55,12 +55,9 @@ class ProjectileEntity : public PhysicsEntity<Derived> {
     static constexpr bool hasExplosion() { return false; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return 0.0 * mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return 0.0 * kg * mm / s; }
-    // Peak splash-damage hitpoints at the blast center, falling off with
-    // distance (see explosion.hpp) -- separate from, and in addition to,
-    // every kind's direct-hit damage (always its own mass(), applied on
-    // contact regardless of whether it explodes; see
-    // resolveProjectileCollisions). Defaults to 0 for non-exploding kinds.
-    static constexpr double explosionPeakDamage() { return 0.0; }
+    // Hitpoints at the blast centre on top of the push's own (weapon::Explosion::explosive_damage),
+    // with the same falloff (see explosion.hpp). Defaults to 0 for non-exploding kinds.
+    static constexpr double explosionExplosiveDamage() { return 0.0; }
 };
 
 /// \brief Standard CRTP+concept pairing (entity.hpp's PhysicsEntityType): anything that publicly
@@ -105,20 +102,14 @@ struct ProjectileState {
     // grenade's hard fuse); read by the tick loop to both erase this entry AND, if
     // yieldPropertiesForWeapon(weapon).has_explosion, spawn an Explosion at its last position.
     bool should_despawn = false;
-    // The firing weapon's own catalogue damage_percent (weapon_table.hpp's
-    // weapon::WeaponDescription), set once at spawn by spawnFiredProjectile -- scales this
-    // projectile's yield (both the direct-hit damage resolveProjectileCollisions deals and, for an
-    // exploding weapon, the splash damage applyExplosionForce deals) relative to its body's and
-    // blast's own numbers. 100 = unscaled; never mutated after spawn.
-    std::uint8_t damage_percent = 100;
     // The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
     // spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
     // identity: its body, impact behavior and payload are the weapon's (projectileBody,
     // projectileBehavior, projectilePayload), and resolveProjectileCollisions reads
-    // weapon::describe(weapon).firing.flat_hit_damage to add to a direct hit's kinetic-energy
-    // damage before damage_percent scales the sum. Never k_none on a live projectile; defaults to
-    // the ball launcher (a k_ball body). The vector this element lives in can hold a live mix of
-    // every weapon at once (fire a chaingun burst, then throw a grenade -- both coexist).
+    // weapon::describe(weapon).firing.hit_impulse for a direct hit's push and damage. Never k_none
+    // on a live projectile; defaults to the ball launcher (a k_ball body). The vector this element
+    // lives in can hold a live mix of every weapon at once (fire a chaingun burst, then throw a
+    // grenade -- both coexist).
     weapon::WeaponType weapon = weapon::WeaponType::k_ball_launcher;
     // The projectile's current motion regime -- k_free for every round but a sticky one that has
     // stuck to a surface (k_stuck) or to an agent (k_attached), or a mine that has settled
@@ -255,9 +246,7 @@ class ChaingunRound : public ProjectileEntity<ChaingunRound> {
     // reduce the effect (it scales the impulse up, not down).
     // PLAN-chaingun-mass-mortar-unique (developer 2026-09-19): dropped from 0.25kg to 0.15kg --
     // even lighter, so a stream nudges a colliding body (another projectile, a flying flag) 40%
-    // less; every weapon_table.hpp row firing this kind has its own flat_hit_damage raised by the
-    // exact kinetic hitpoints this loses at muzzle speed, so per-shot damage and dps are
-    // unchanged.
+    // less. A direct hit's damage and push come from the firing row's hit_impulse, not this mass.
     static constexpr KilogramF64 k_mass = 0.15 * kg;
     static constexpr MilliMeterF64 k_radius_mm = 60.0 * mm;
     static constexpr NanosecondI64 k_lifetime = 1'500'000'000 * ns;  // fallback backstop only --
@@ -281,7 +270,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
-    static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
+    static constexpr double explosionExplosiveDamage() { return k_explosion_explosive_damage; }
 
    private:
     static constexpr KilogramF64 k_mass = 6.0 * kg;
@@ -297,7 +286,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr MilliMeterF64 k_explosion_radius_mm =
         4500.0 * mm;  // "medium" splash, +50% (PLAN-weapons-balance, draft: 3000 * 1.5)
     static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;
-    static constexpr double k_explosion_peak_damage = 500.0;  // per the user's tuning pass
+    static constexpr double k_explosion_explosive_damage = 0.0;
 };
 
 /// \brief Slow, high-arcing, bouncy spheres.
@@ -315,7 +304,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
-    static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
+    static constexpr double explosionExplosiveDamage() { return k_explosion_explosive_damage; }
 
    private:
     static constexpr KilogramF64 k_mass = 1.2 * kg;
@@ -327,8 +316,8 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     // distance 0 on a Light suit, reaching twice as far outward. +50% (PLAN-weapons-balance,
     // draft: 4000 * 1.5).
     static constexpr MilliMeterF64 k_explosion_radius_mm = 6000.0 * mm;
-    static constexpr MomentumF64 k_explosion_peak_impulse = 800'000.0 * kg * mm / s;
-    static constexpr double k_explosion_peak_damage = 300.0;  // per the user's tuning pass
+    static constexpr MomentumF64 k_explosion_peak_impulse = 600'000.0 * kg * mm / s;
+    static constexpr double k_explosion_explosive_damage = 225.0;
 };
 
 /// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (the CSV's
@@ -348,7 +337,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
-    static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
+    static constexpr double explosionExplosiveDamage() { return k_explosion_explosive_damage; }
 
    private:
     static constexpr KilogramF64 k_mass =
@@ -363,8 +352,8 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     // projectile_properties.hpp's k_mortar row (this class is the one place these numbers are
     // authored -- see this header's own comment above weapon::ProjectileDescription).
     static constexpr MilliMeterF64 k_explosion_radius_mm = 12'000.0 * mm;
-    static constexpr MomentumF64 k_explosion_peak_impulse = 12'000'000.0 * kg * mm / s;
-    static constexpr double k_explosion_peak_damage = 1200.0;  // "huge", per the developer's tuning
+    static constexpr MomentumF64 k_explosion_peak_impulse = 9'600'000.0 * kg * mm / s;
+    static constexpr double k_explosion_explosive_damage = 0.0;
 };
 
 // weapon::ProjectileDescription/weapon::describe and
@@ -620,25 +609,29 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   radius/mass/restitution looked up via weapon::describe(projectileBody(p)). The
 ///   self-collision grace (k_owner_collision_grace) is scoped by `ProjectileState::owner`: a fresh
 ///   shot passes through *its firer* for the first few ticks but hits any OTHER agent immediately.
-///   `now` drives that grace and the proximity rule above. A direct hit's damage
-///   is `k_damage_per_joule * impact kinetic energy +
-///   weapon::describe(p.weapon).firing.flat_hit_damage` (0 for every exploding weapon's own row),
-///   then scaled by `p.damage_percent / 100` and floored at 1 -- EXCEPT a round whose
-///   `projectilePayload(p)` is `k_shock` (only the arm's shock throwables today), whose direct-hit
-///   damage is
-///   instead `shockHitpoints(agent.vitals.energy, 1.0)` (physics/shock.hpp, a direct/centre hit)
-///   and which, on landing (damageLands), also raises the target's `overcharge_remaining_ns` to
-///   `k_overcharge_ns` (never lowers it), even when the computed hitpoints round to 0. Agents are
-///   mutated in place: armor/shield damage (via applyDamage) on every body, but velocity knockback
-///   only for a `k_ball` body and for an unarmed round (`!contactRule(p, now).armed`, see the
-///   unarmed paragraph below): both bounce off via `resolveBodyCollision` and keep flying (see
-///   ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing)
-///   -- every other round despawns on contact (or, for a sticky weapon, see below) and imparts
-///   none, however light its own mass; a `k_ball` body is also exempt from the owner grace above.
+///   `now` drives that grace and the proximity rule above. Agents are mutated in place (velocity,
+///   and armor/shield damage via applyDamage). Two kinds of contact (PLAN-unify-force-damage):
+///   - A penetrating hit is a round that despawns or sticks on the agent: armed, not a `k_ball`
+///     body (and not a `k_landing` round, which never reaches an agent). It adds
+///     `projectileHitImpulse(round, round velocity − agent velocity) / agent mass` (the suit's
+///     mass) to the agent's velocity, whether or not `damageLands`. This happens before a sticky
+///     round attaches, so the attached round takes the pushed velocity. Its damage is
+///     `projectileImpactDamage(round, round velocity − agent velocity)`.
+///   - A bouncing contact (a `k_ball` body, or an unarmed round: `!contactRule(p, now).armed`, see
+///     the unarmed paragraph below) keeps `resolveBodyCollision` (the round bounces off and keeps
+///     flying, see ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing). Its damage is
+///     `max(1, llround(bluntHitpoints(agent mass · |agent velocity after − before|)))`.
+///   Either way, a round whose `projectilePayload(p)` is `k_shock` (only the arm's shock
+///   throwables today) instead deals `shockHitpoints(agent.vitals.energy, 1.0)` (physics/shock.hpp,
+///   a direct/centre hit; its row's `hit_impulse` is 0, so it pushes nothing), and on landing
+///   (damageLands) also raises the target's `overcharge_remaining_ns` to `k_overcharge_ns` (never
+///   lowers it), even when the computed hitpoints round to 0. Damage is applied only when
+///   `damageLands`; the push or bounce applies regardless. A `k_ball` body is also exempt from
+///   the owner grace above.
 ///   An unarmed round is NOT exempt: it passes through its owner for `k_owner_collision_grace`
 ///   only, so a shell that comes back to its shooter after that grace but before its
 ///   `weapon::Fuse::arm_delay` (0.1 s to 0.5 s for the mortar) hits the shooter, dealing its
-///   kinetic direct-hit damage (self-damage always lands) and bouncing off without a blast. A
+///   bouncing-contact damage (self-damage always lands) and bouncing off without a blast. A
 ///   landing hit's `flag_drop` (see `FlagDropKind`'s own doc) is `k_conc`/`k_in_place` when the
 ///   round's weapon is an arm throwable (`weapon::isArmThrowable(p.weapon)`) whose payload is
 ///   `k_impulse`/`k_shock` respectively, the target is not the round's own owner (no self-drop),
@@ -657,23 +650,24 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   round's OWN velocity negated -- where it flew in from, not where it struck the capsule, so a
 ///   ricochet still points back at the wall it bounced off, not at the agent's own capsule surface.
 /// \detail Sticky rounds (`contactRule(p, now).sticks`): a `k_free` one with
-///   `armed_remaining_ns == 0` that hits an agent deals the direct hit above (damage, shock
-///   overcharge, forced flag drop, `DamageEvent`, all under the same `damageLands` gate) and then,
+///   `armed_remaining_ns == 0` that hits an agent deals the penetrating hit above (push; damage,
+///   shock overcharge, forced flag drop, `DamageEvent`, all under the same `damageLands` gate) and
+///   then,
 ///   instead of despawning, attaches: `motion = k_attached`, `attached_agent = agent.agent_id`,
 ///   `position` the hit point (rounded to whole mm), `attach_offset = position -
-///   agent.body.position`, `velocity = agent.body.velocity`, `armed_remaining_ns` the weapon's
-///   `weapon::Fuse::fuse_after_impact`, and one `AttachEvent{now, owner, id, agent_id,
+///   agent.body.position`, `velocity = agent.body.velocity` (after the push), `armed_remaining_ns`
+///   the weapon's `weapon::Fuse::fuse_after_impact`, and one `AttachEvent{now, owner, id, agent_id,
 ///   attach_offset}` goes to `attach_out` (if non-null). A weapon whose `fuse_after_impact` is 0
 ///   (or that has no `Fuse`) instead despawns at the hit point, like an impact round, and records
 ///   no `AttachEvent`. A `k_free` sticky round with `armed_remaining_ns > 0` (one that came loose
 ///   from a dead agent) passes through agents: no hit, no attach. The attach does not depend on
 ///   `friendly_fire` (a teammate still carries the round, only its damage is gated).
 /// \detail Unarmed rounds (`!contactRule(p, now).armed`, before the weapon's
-///   `weapon::Fuse::arm_delay`): a round that touches an agent deals its direct-hit damage exactly
-///   as an armed one would (same `damageLands` gate, `DamageEvent`), then bounces off the capsule
-///   like a `k_ball` (`resolveBodyCollision` with its own restitution and the agent's mass, which
-///   also changes the agent's velocity; pushed out along the contact normal by the penetration)
-///   and keeps flying; it is not despawned, does not stick and makes no explosion.
+///   `weapon::Fuse::arm_delay`): a round that touches an agent bounces off the capsule like a
+///   `k_ball` (`resolveBodyCollision` with its own restitution and the agent's mass, which also
+///   changes the agent's velocity; pushed out along the contact normal by the penetration), deals
+///   the bouncing-contact damage above (same `damageLands` gate, `DamageEvent`) and keeps flying;
+///   it is not despawned, does not stick and makes no explosion.
 /// \detail A projectile whose OWN `stepProjectile` this tick already set `should_despawn` (a
 ///   ground/ceiling/wall/region/structure contact, or a fuse) still runs the direct-hit sweep
 ///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own
@@ -770,14 +764,21 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
 void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
                               std::vector<ProjectileState>* projectiles);
 
-/// \brief Hitpoints a direct hit by `projectile` deals at relative impact velocity
-///   `relative_velocity`: `max(1, llround((k_damage_per_joule * 0.5 * mass * |v|^2 +
-///   weapon::describe(projectile.weapon).firing.flat_hit_damage) * projectile.damage_percent /
-///   100))`, with `mass` from weapon::describe(projectileBody(projectile)).
-/// \pre None.
-/// \detail Exactly the expression resolveProjectileCollisions applied inline before this plan
-///   -- pinned by a test comparing both paths on the same inputs. A zero relative velocity still
-///   deals `max(1, flat_hit_damage * damage_percent / 100)`. Pure.
+/// \brief The momentum a direct hit by `projectile` delivers at relative velocity
+///   `relative_velocity` (round minus target): `relative_velocity · hit_impulse / launch_speed`
+///   of `weapon::describe(projectile.weapon)`.
+/// \detail The zero vector when the row's `hit_impulse` is 0 or `relative_velocity` is zero. Its
+///   direction is that of `relative_velocity`. Its magnitude is linear in `|relative_velocity|`
+///   and equals `hit_impulse` at `|relative_velocity| == launch_speed`, so a target running into a
+///   round takes more and one fleeing it takes less. Pure.
+[[nodiscard]] Vec3<MomentumF64> projectileHitImpulse(ProjectileState const& projectile,
+                                                     Vec3<Speed> const& relative_velocity);
+
+/// \brief Hitpoints a penetrating direct hit by `projectile` deals:
+///   `max(1, llround(penetratingHitpoints(|projectileHitImpulse(projectile,
+///   relative_velocity)|)))`.
+/// \detail At least 1 for any input (a row with `hit_impulse == 0` deals exactly 1). Non-decreasing
+///   in `|relative_velocity|`. Pure.
 [[nodiscard]] std::int32_t projectileImpactDamage(ProjectileState const& projectile,
                                                   Vec3<Speed> const& relative_velocity);
 
@@ -799,11 +800,10 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 ///   derived; pellet_index == 0 is the unrotated centre shot, what every weapon but the shotgun
 ///   ever passes. The launch speed along it is added to the author's own velocity, and the sum is
 ///   rounded to whole mm/s per axis (the launch direction bound in `spawnFromBasis`'s
-///   `\detail`). The returned
-///   state's `damage_percent` is `damagePercent(currentWeapon(state))`, `owner`/`owner_team` are
+///   `\detail`). The returned state's `owner`/`owner_team` are
 ///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id + pellet_index`, and `weapon`
 ///   is `currentWeapon(state)` -- the round's whole identity: its body, behavior and payload are
-///   that weapon's row, and `resolveProjectileCollisions` reads its `flat_hit_damage`.
+///   that weapon's row, and `resolveProjectileCollisions` reads its `hit_impulse`.
 /// \pre `state.suit_type` valid (see suit::describe); pellet_index <
 ///   weapon::describe(currentWeapon(state)).firing.pellets.
 ///   The returned state's `spawn_timestamp` is `spawn_tick`.
@@ -821,12 +821,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   launch speed of `weapon::describe(state.arm.weapon)` added to the author's velocity and
 ///   rounded to whole mm/s per axis (the bound in `spawnFromBasis`'s `\detail`) -- the
 ///   arm never touches the hand weapon's own firing properties. `owner`/`owner_team` are
-///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id`. The returned state's
-///   `damage_percent` is `damagePercent(state.arm.weapon)` -- the table's own, already halved for
-///   a `k_impulse` payload, so both the direct-hit damage (`resolveProjectileCollisions`) and,
-///   later, the splash damage see the halved value; a `k_shock` throwable's own damage rule
-///   (`resolveProjectileCollisions`/`applyExplosionForce`) reads `PlayerState::vitals.energy`
-///   instead of this field.
+///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id`, and `weapon` is
+///   `state.arm.weapon`, whose row decides the direct-hit and splash yield.
 /// \pre `weapon::projectile(state.arm.weapon) != weapon::ProjectileType::k_none` (the returned
 ///   projectile's helpers assert on a body-less weapon; `PlayerState::arm.weapon`'s legal set
 ///   guarantees it whenever `arm_item == k_grenade`); `state.suit_type` valid (see suit::describe).

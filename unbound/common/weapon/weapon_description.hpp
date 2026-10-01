@@ -27,9 +27,13 @@ struct WeaponDescription {
     struct Firing {
         bool automatic = false;  ///< keeps firing while the trigger is held
         U8 pellets = 1;          ///< projectiles per shot; 0 spawns none (melee, placed items)
-        PercentI32 damage =
-            100 * percent;  ///< scales direct-hit and splash damage; impulse rows are halved
-        double flat_hit_damage = 0.0;  ///< hitpoints added to a direct hit before damage
+        /// @brief Momentum a penetrating direct hit delivers when it strikes at `launch_speed`
+        ///        relative to its target; scales linearly with the relative speed (see physics'
+        ///        projectileHitImpulse). 0 for every exploding row except the explosive-tip
+        ///        impalers (checked in explosion.hpp) and for every row that fires nothing: a
+        ///        round of such a row that despawns on an agent is still a penetrating hit, but it
+        ///        pushes nothing and deals the 1-hitpoint floor of projectileImpactDamage.
+        MomentumF64 hit_impulse = 0.0 * kg * mm / s;
         DamageProfile profile = DamageProfile::k_none;
     };
 

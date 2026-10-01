@@ -16,6 +16,7 @@ cc_library(
         # (projectile_properties.hpp), so :types (data only) is the real dep;
         # this never pulls in the simulation kernel.
         "//src/unbound/physics:types",
+        "//unbound/game:damage",
     ],
 )
 
