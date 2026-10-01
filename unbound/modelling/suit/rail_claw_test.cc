@@ -53,7 +53,6 @@ TEST(RailClawTest, EqualitiesHoldForOtherRadiiAndSections) {
 
 TEST(RailClawTest, JawsComeInTheDocumentedOrderAndSides) {
     RailClawGeometry const c = railClaw(50 * mm, k_weapon_rail_half_section);
-    // right-front, right-rear, left-front, left-rear; right +, front +.
     EXPECT_GT(c.jaw_offset[0].right, 0 * mm);
     EXPECT_GT(c.jaw_offset[0].forward, 0 * mm);
     EXPECT_GT(c.jaw_offset[1].right, 0 * mm);

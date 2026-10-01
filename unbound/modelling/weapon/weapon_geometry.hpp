@@ -755,7 +755,8 @@ inline constexpr DegreeI32 k_shotgun_break_deg = 35 * deg;
 
 /// \brief The large weapons' rail cross-section: half width `right` 40 mm and half thickness `up`
 ///   10 mm (`forward` unused, 0). Engineering (developer 2026-10-01: "heavy weapons ... get a flat
-///   rail at the bottom"): about 60 % of the large envelope's half width, thin.
+///   rail at the bottom"): its full width (80 mm) is about 60 % of the large envelope's 130 mm half
+///   width; thin.
 inline constexpr FrameOffsetMm k_weapon_rail_half_section{
     .right = 40 * mm, .forward = 0 * mm, .up = 10 * mm};
 
