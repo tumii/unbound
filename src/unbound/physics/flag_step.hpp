@@ -140,14 +140,15 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   condition (`m == T` included), is untouched. No event is emitted.
 /// \pre `next->flags.size() < 2^30`.
 /// \detail The magnitude is the one `applyExplosionForce` gives a free `k_flag` body (same
-///   nearest-point distance, falloff, push percent, mass and `k_flag_impulse_scale`, no cap). The
+///   nearest-point distance, falloff f, mass and `k_flag_impulse_scale`, no cap). The
 ///   direction differs: a planted flag is pushed toward its centre of mass
 ///   (`k_flag_com_height_mm` above the base), a flying one at the nearest volume point. Therefore:
 ///   - A blast below the centre-of-mass height lifts the flag up and away from the blast.
 ///   - Two blasts in one tick add before the threshold is applied, so two pushes that each stay
 ///     at or below `T` can unearth together.
-///   - A single blast of a weapon whose peak push (`peak_impulse * push / 100 / m_flag *
-///     k_flag_impulse_scale`, `m_flag` the `k_flag` body mass) is `<= T` never unearths a flag,
+///   - A single blast of a weapon whose peak push (`peak_impulse / m_flag * k_flag_impulse_scale`,
+///     the push at falloff f = 1, i.e. within half the radius; `m_flag` the `k_flag` body mass;
+///     elsewhere it is `f` times that) is `<= T` never unearths a flag,
 ///     wherever it explodes, the pole base included.
 ///   - Every `disc_launcher_s`/`_m`/`_l` blast whose centre is within 1 m horizontally of the pole
 ///     axis and between the pole base and 0.5 m above it unearths the flag on its own, with launch
