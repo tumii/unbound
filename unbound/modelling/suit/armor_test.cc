@@ -58,7 +58,36 @@ TEST(ArmorLayoutTest, EverySuitsLayoutKeepsThePerSuitRelations) {
         EXPECT_GE(a.helmet_optics, 6);
         EXPECT_LE(a.helmet_optics, 8);
         EXPECT_GE(a.shin_chevrons, 1);
+        EXPECT_GE(a.helmet_crest_plates, 1);
+        EXPECT_TRUE(detail::armorLayoutValid(a));
     }
+}
+
+TEST(ArmorLayoutTest, ASpanIsValidExactlyStrictlyBetweenZeroAndAHundred) {
+    EXPECT_FALSE(detail::spanValid(0));
+    EXPECT_TRUE(detail::spanValid(1));
+    EXPECT_TRUE(detail::spanValid(99));
+    EXPECT_FALSE(detail::spanValid(100));
+    EXPECT_FALSE(detail::spanValid(255));
+}
+
+TEST(ArmorLayoutTest, ALayoutBreakingAPerSuitClauseIsNotValid) {
+    ArmorLayout const medium = armorLayout(suit::SuitType::k_medium);
+    ArmorLayout a = medium;
+    a.helmet_crest_plates = 0;
+    EXPECT_FALSE(detail::armorLayoutValid(a));
+    a = medium;
+    a.shin_chevrons = 0;
+    EXPECT_FALSE(detail::armorLayoutValid(a));
+    a = medium;
+    a.chest_scales = true;  // breast covered two ways
+    EXPECT_FALSE(detail::armorLayoutValid(a));
+    a = medium;
+    a.neck_chevron_span_percent = static_cast<U8>(a.chest_chevron_span_percent + 1);
+    EXPECT_FALSE(detail::armorLayoutValid(a));
+    a = medium;
+    a.helmet_optics = 7;
+    EXPECT_FALSE(detail::armorLayoutValid(a));
 }
 
 TEST(ArmorLayoutTest, TheLightWearsScaleMailAndNoTorsoOrShoulderChevrons) {
