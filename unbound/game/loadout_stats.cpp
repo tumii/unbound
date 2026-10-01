@@ -136,6 +136,7 @@ WeaponStats weaponStats(weapon::WeaponType t) {
     stats.profile = spec.firing.profile;
     stats.dps = nominalDps(t);
     stats.shot_damage = nominalShotDamage(t);
+    stats.knockback_ns = nominalShotImpulse(t).numerical_value_in(kg * m / s);
     stats.shots_per_second = spec.cooldown == 0 * ns
                                  ? 0.0
                                  : static_cast<double>(spec.firing.pellets) * 1e9 /
