@@ -126,9 +126,9 @@ void launchFlag(WorldState* next, PlayerState& agent, LaunchBasis const& basis,
 ///   with `base` its `position` (the pole base), the push is summed over every event of
 ///   `explosions` whose `weapon` has a `weapon::Explosion` with `radius > 0` and whose centre lies
 ///   strictly within that radius of `nearestFlagPoint(base, centre)` (physics/flag_hit_volume.hpp):
-///   each such event adds `plantedFlagBlastVelocityDelta(explosion, peak_impulse * push / 100,
+///   each such event adds `plantedFlagBlastVelocityDelta(explosion, peak_impulse,
 ///   base)`, `explosion` at the event's position with the event's weapon as source, `peak_impulse`
-///   and `push` that weapon's `weapon::Explosion`. With `m = |sum|`, `T =
+///   that weapon's `weapon::Explosion::peak_impulse`. With `m = |sum|`, `T =
 ///   k_flag_unearth_min_delta_mm_s` and `k = k_flag_unearth_excess_scale`: a sum with `m > T`
 ///   (strictly) and z component `>= k_flag_unearth_min_lift_mm_s` launches the flag through
 ///   `launchFlagProjectile` at its `position` with velocity `sum * ((m - T) * k / m)` (the sum's

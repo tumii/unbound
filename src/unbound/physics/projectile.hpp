@@ -60,7 +60,7 @@ class ProjectileEntity : public PhysicsEntity<Derived> {
     // every kind's direct-hit damage (always its own mass(), applied on
     // contact regardless of whether it explodes; see
     // resolveProjectileCollisions). Defaults to 0 for non-exploding kinds.
-    static constexpr double explosionPeakDamage() { return 0.0; }
+    static constexpr double explosionExplosiveDamage() { return 0.0; }
 };
 
 /// \brief Standard CRTP+concept pairing (entity.hpp's PhysicsEntityType): anything that publicly
@@ -281,7 +281,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
-    static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
+    static constexpr double explosionExplosiveDamage() { return k_explosion_explosive_damage; }
 
    private:
     static constexpr KilogramF64 k_mass = 6.0 * kg;
@@ -297,7 +297,7 @@ class DiscProjectile : public ProjectileEntity<DiscProjectile> {
     static constexpr MilliMeterF64 k_explosion_radius_mm =
         4500.0 * mm;  // "medium" splash, +50% (PLAN-weapons-balance, draft: 3000 * 1.5)
     static constexpr MomentumF64 k_explosion_peak_impulse = 4'000'000.0 * kg * mm / s;
-    static constexpr double k_explosion_peak_damage = 500.0;  // per the user's tuning pass
+    static constexpr double k_explosion_explosive_damage = 0.0;
 };
 
 /// \brief Slow, high-arcing, bouncy spheres.
@@ -315,7 +315,7 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
-    static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
+    static constexpr double explosionExplosiveDamage() { return k_explosion_explosive_damage; }
 
    private:
     static constexpr KilogramF64 k_mass = 1.2 * kg;
@@ -327,8 +327,8 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     // distance 0 on a Light suit, reaching twice as far outward. +50% (PLAN-weapons-balance,
     // draft: 4000 * 1.5).
     static constexpr MilliMeterF64 k_explosion_radius_mm = 6000.0 * mm;
-    static constexpr MomentumF64 k_explosion_peak_impulse = 800'000.0 * kg * mm / s;
-    static constexpr double k_explosion_peak_damage = 300.0;  // per the user's tuning pass
+    static constexpr MomentumF64 k_explosion_peak_impulse = 600'000.0 * kg * mm / s;
+    static constexpr double k_explosion_explosive_damage = 225.0;
 };
 
 /// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (the CSV's
@@ -348,7 +348,7 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     static constexpr bool hasExplosion() { return true; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return k_explosion_radius_mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return k_explosion_peak_impulse; }
-    static constexpr double explosionPeakDamage() { return k_explosion_peak_damage; }
+    static constexpr double explosionExplosiveDamage() { return k_explosion_explosive_damage; }
 
    private:
     static constexpr KilogramF64 k_mass =
@@ -363,8 +363,8 @@ class MortarShell : public ProjectileEntity<MortarShell> {
     // projectile_properties.hpp's k_mortar row (this class is the one place these numbers are
     // authored -- see this header's own comment above weapon::ProjectileDescription).
     static constexpr MilliMeterF64 k_explosion_radius_mm = 12'000.0 * mm;
-    static constexpr MomentumF64 k_explosion_peak_impulse = 12'000'000.0 * kg * mm / s;
-    static constexpr double k_explosion_peak_damage = 1200.0;  // "huge", per the developer's tuning
+    static constexpr MomentumF64 k_explosion_peak_impulse = 9'600'000.0 * kg * mm / s;
+    static constexpr double k_explosion_explosive_damage = 0.0;
 };
 
 // weapon::ProjectileDescription/weapon::describe and

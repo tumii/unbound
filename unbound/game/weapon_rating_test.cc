@@ -11,6 +11,7 @@
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/damage.hpp"
 
 // PLAN-weapons-rating-baseline Test contract: sizeFactorPercent/profileFactorPercent/targetDps ARE
 // the rating rule (pinning their eight values is the contract itself); nominalShotDamage/
@@ -108,23 +109,15 @@ TEST(WeaponRatingTest, AnImpulsePayloadHalvesTheTargetOfTheSameSizeAndProfile) {
     }
 }
 
-// An exploding kind's one-shot damage is the blast peak scaled by damage_percent, with the
-// direct-hit extras ignored (disc S/M share one weapon::ProjectileType, so one peak, scaled by each
-// row's own damage_percent -- never a hardcoded 500/625).
-TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheScaledBlastPeak) {
-    weapon::WeaponDescription const& disc_s =
-        weapon::describe(weapon::WeaponType::k_disc_launcher_s);
-    weapon::WeaponDescription const& disc_m =
-        weapon::describe(weapon::WeaponType::k_disc_launcher_m);
-    ASSERT_EQ(weapon::projectile(disc_s.type), weapon::projectile(disc_m.type));
-    ASSERT_TRUE(
-        yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(disc_s.type))).has_explosion);
-    double const peak = yieldPropertiesForWeapon(referenceWeapon(weapon::projectile(disc_s.type)))
-                            .explosion_peak_damage;
-    EXPECT_DOUBLE_EQ(nominalShotDamage(weapon::WeaponType::k_disc_launcher_s),
-                     peak * damagePercent(disc_s.type) / 100.0);
-    EXPECT_DOUBLE_EQ(nominalShotDamage(weapon::WeaponType::k_disc_launcher_m),
-                     peak * damagePercent(disc_m.type) / 100.0);
+// An exploding row's one-shot damage is its blast-centre hitpoints, with the direct-hit extras
+// ignored.
+TEST(WeaponRatingTest, NominalShotDamageOfAnExplodingKindIsTheBlastCentre) {
+    for (weapon::WeaponType t :
+         {weapon::WeaponType::k_disc_launcher_s, weapon::WeaponType::k_disc_launcher_m,
+          weapon::WeaponType::k_impaler_ex_s}) {
+        ASSERT_TRUE(yieldPropertiesForWeapon(t).has_explosion);
+        EXPECT_DOUBLE_EQ(nominalShotDamage(t), blastCentreHitpoints(t));
+    }
 }
 
 // A non-exploding (bullet) kind's one-shot damage is flat_hit_damage plus a modest kinetic term --

@@ -1,6 +1,9 @@
 #pragma once
 
+#include "unbound/common/extension.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 
 // The conversion from momentum to hitpoints, the game balance numbers shared by
 // the simulation kernel (projectile.cpp's projectileImpactDamage) and the weapon rating
@@ -43,6 +46,17 @@ inline constexpr double k_penetration_factor = 8.0;
 ///   `k_penetration_factor · bluntHitpoints(impulse)`, 0 for `impulse <= 0`. Pure, constexpr.
 [[nodiscard]] constexpr double penetratingHitpoints(MomentumF64 impulse) {
     return k_penetration_factor * bluntHitpoints(impulse);
+}
+
+/// \brief Unrounded hitpoints at the centre of `w`'s blast (falloff 1):
+///   `bluntHitpoints(explosion.peak_impulse) + explosion.explosive_damage` of `w`'s
+///   `weapon::Explosion`; 0 for a weapon without one.
+/// \detail For a shock-payload weapon this is the push part only; the energy-dependent shock term
+///   (`shockHitpoints`) comes on top in `applyExplosionForce` and is not included. Pure, constexpr.
+[[nodiscard]] constexpr double blastCentreHitpoints(weapon::WeaponType w) {
+    weapon::Explosion const* const explosion = extension<weapon::Explosion>(w);
+    if (explosion == nullptr) return 0.0;
+    return bluntHitpoints(explosion->peak_impulse) + explosion->explosive_damage;
 }
 
 }  // namespace game

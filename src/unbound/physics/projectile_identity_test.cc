@@ -91,7 +91,7 @@ TEST(ProjectileIdentityTest, EveryFlyingThrowableIsThrownAsTheArmWeapon) {
     }
 }
 
-// --- explosionRadius / explosionPushPercent / explosionPayload ---
+// --- explosionRadius / explosionPayload ---
 
 TEST(ExplosionIdentityTest, HelpersReadTheSourceWeaponsExplosionRow) {
     int exploding = 0;
@@ -102,8 +102,6 @@ TEST(ExplosionIdentityTest, HelpersReadTheSourceWeaponsExplosionRow) {
         Explosion e;
         e.source_weapon = d.type;
         EXPECT_QUANTITY_EQ(explosionRadius(e), row->radius);
-        EXPECT_EQ(static_cast<int>(explosionPushPercent(e)), row->push.numerical_value_in(percent))
-            << d.name;
         EXPECT_EQ(explosionPayload(e), weapon::payload(d.type)) << d.name;
     }
     EXPECT_GT(exploding, 0);
