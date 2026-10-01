@@ -837,10 +837,19 @@ constexpr int k_arc_search_steps = 40;
 /// \brief Samples per triangle edge when the nozzle's surface is scanned for the band's gap.
 constexpr int k_clearance_samples = 8;
 
-/// \brief The largest arc `<= max_arc` for which the band of `shape` (with that arc) keeps every
-///   plate at least `k_nozzle_band_margin_rad` in angle about the segment from every point of
-///   `nozzle`'s surface that lies as far from the segment as a plate can reach inward, the band
-///   centred on `shape.side`.
+/// \brief The clamps of a boot nozzle's extent along its shin (shares of the segment) where the
+///   shin loft places its two narrowed rings: they keep the six rings ordered and at least a
+///   tenth of the segment apart wherever the thruster sits.
+constexpr double k_nozzle_span_low_min = 0.1;
+constexpr double k_nozzle_span_low_max = 0.45;
+constexpr double k_nozzle_span_high_min = 0.55;
+constexpr double k_nozzle_span_high_max = 0.9;
+
+/// \brief A conservative arc `<= max_arc` (bisection on an upper bound of the plates' reach, so
+///   possibly smaller than the largest that would fit) for which the band of `shape` (with that
+///   arc) keeps every plate at least `k_nozzle_band_margin_rad` in angle about the segment from
+///   every point of `nozzle`'s surface that lies as far from the segment as a plate can reach
+///   inward, the band centred on `shape.side`.
 double bandArcClearOf(PlateBandShape shape, EntityMeshData const& nozzle, double max_arc) {
     P3 const start = toP3(shape.start);
     P3 const axis = unitOrZero(toP3(shape.end) - start);
@@ -915,8 +924,8 @@ EntityMeshData bootShinMesh(P3 const& a, P3 const& b, double radius, PlateBand b
         span_low = std::min(span_low, along);
         span_high = std::max(span_high, along);
     }
-    span_low = std::clamp(span_low, 0.1, 0.45);
-    span_high = std::clamp(span_high, 0.55, 0.9);
+    span_low = std::clamp(span_low, k_nozzle_span_low_min, k_nozzle_span_low_max);
+    span_high = std::clamp(span_high, k_nozzle_span_high_min, k_nozzle_span_high_max);
     P3 const back = toP3(nozzleOutlet(nozzle).center);
     auto const full_radius = [&](double along) {
         return std::min(under, radius * (1.0 - (1.0 - k_limb_taper) * along * along));

@@ -7,6 +7,8 @@
 #include <functional>
 #include <numbers>
 #include <optional>
+#include <span>
+#include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/body_motion.hpp"
@@ -195,11 +197,31 @@ struct NozzleDisc {
 ///   radius thick).
 constexpr double k_nozzle_disc_half_thickness_share = 0.05;
 
+/// \brief `suitNozzle(suit, i)` for every thruster `i` of `suit`, computed once per suit on first
+///   use (its millimetre search is not repeated per frame) and kept for the process's life.
+std::span<unbound::render3d::NozzleShape const> suitNozzlesOf(unbound::suit::SuitType suit) {
+    static std::array<std::vector<unbound::render3d::NozzleShape>,
+                      static_cast<std::size_t>(unbound::suit::SuitType::k_count)> const k_table = [] {
+        std::array<std::vector<unbound::render3d::NozzleShape>,
+                   static_cast<std::size_t>(unbound::suit::SuitType::k_count)>
+            nozzles{};
+        for (std::size_t s = 0; s < nozzles.size(); ++s) {
+            auto const type = static_cast<unbound::suit::SuitType>(s);
+            std::size_t const count = unbound::suitThrusters(type).size();
+            for (std::size_t i = 0; i < count; ++i) {
+                nozzles[s].push_back(unbound::render3d::suitNozzle(type, i));
+            }
+        }
+        return nozzles;
+    }();
+    return k_table[static_cast<std::size_t>(suit)];
+}
+
 /// \brief `nozzleOutlet(suitNozzle(suit, index))` placed with `frame`, the posed bone of the part
 ///   that carries the nozzle; the axis is the nozzle's.
 NozzleDisc nozzleDisc(unbound::suit::SuitType suit, std::size_t index,
                       unbound::BoneFrame const& frame) {
-    unbound::render3d::NozzleShape const nozzle = unbound::render3d::suitNozzle(suit, index);
+    unbound::render3d::NozzleShape const& nozzle = suitNozzlesOf(suit)[index];
     unbound::render3d::NozzleOutlet const outlet = unbound::render3d::nozzleOutlet(nozzle);
     auto const bone_local = [](std::array<float, 3> const& mesh_local) {
         return unbound::Vec3<double>{static_cast<double>(mesh_local[0]),
