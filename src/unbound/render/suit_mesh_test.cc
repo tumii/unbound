@@ -405,6 +405,8 @@ bool isFaceted(BodyPartKind k) {
     return k == BodyPartKind::k_visor || k == BodyPartKind::k_backpack;
 }
 
+bool startsWithLoft(BodyPartKind k) { return !isFaceted(k); }
+
 constexpr auto k_ring_points = static_cast<std::size_t>(k_loft_rings * k_loft_segments);
 constexpr double k_tol = 1e-2;  // mm: float rounding of positions of a few hundred mm
 constexpr std::size_t k_loft_triangles =
@@ -546,22 +548,18 @@ TEST_P(BuildSuitMeshesTest, TheVisorAndBackpackAreFacetedBoxesInTheirTones) {
     }
 }
 
-TEST_P(BuildSuitMeshesTest, EveryOtherPartIsAClosedUndersuitLoft) {
+std::size_t toneCount(EntityMeshData const& m, MeshTone tone) {
+    return static_cast<std::size_t>(std::count_if(
+        m.vertices.begin(), m.vertices.end(),
+        [tone](EntityVertex const& v) { return v.tone == static_cast<std::uint32_t>(tone); }));
+}
+
+TEST_P(BuildSuitMeshesTest, EveryLoftedPartStartsWithAClosedUndersuitLoft) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (isFaceted(body()[i].kind)) continue;
+        if (!startsWithLoft(body()[i].kind)) continue;
         SCOPED_TRACE(i);
-        PlateBand const band = bandOf(GetParam(), body()[i].kind);
-        if (band.rows > 0) {
-            ASSERT_GT(m_meshes[i].vertices.size(), k_ring_points + 2);
-            std::size_t const plate_vertices = m_meshes[i].vertices.size() - (k_ring_points + 2);
-            EXPECT_EQ(plate_vertices, 36u * band.rows * band.plates);
-            for (std::size_t v = k_ring_points + 2; v < m_meshes[i].vertices.size(); ++v) {
-                EXPECT_EQ(m_meshes[i].vertices[v].tone,
-                          static_cast<std::uint32_t>(MeshTone::k_primary));
-            }
-        }
-        EntityMeshData const m = band.rows > 0 ? loftPrefix(m_meshes[i]) : m_meshes[i];
-        expectLoftCounts(m, k_loft_rings, k_loft_segments);
+        ASSERT_GE(m_meshes[i].vertices.size(), k_ring_points + 2);
+        EntityMeshData const m = loftPrefix(m_meshes[i]);
         expectClosedByIndex(m);
         for (EntityVertex const& v : m.vertices) {
             EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_undersuit));
@@ -569,17 +567,40 @@ TEST_P(BuildSuitMeshesTest, EveryOtherPartIsAClosedUndersuitLoft) {
     }
 }
 
+TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsBandsPlates) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (!isLimbSegment(body()[i].kind)) continue;
+        SCOPED_TRACE(i);
+        PlateBand const band = bandOf(GetParam(), body()[i].kind);
+        EXPECT_EQ(toneCount(m_meshes[i], MeshTone::k_primary), 36u * band.rows * band.plates);
+    }
+}
+
 TEST_P(BuildSuitMeshesTest, JointSphereRingPointsLieOnTheSphere) {
+    bool const caps = armorLayout(GetParam()).shoulder_caps;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (!isJointSphere(part.kind)) continue;
         SCOPED_TRACE(i);
-        ASSERT_EQ(m_meshes[i].vertices.size(), k_ring_points + 2);
+        bool const capped = caps && part.kind == BodyPartKind::k_shoulder_joint;
+        if (!capped) {
+            ASSERT_EQ(m_meshes[i].vertices.size(), k_ring_points + 2);
+        }
         FrameOffsetMm const joint = jointOf(part);
+        double const first = dist(bodyFramePoint(m_meshes[i].vertices[0], joint), rfu(part.a));
         for (std::size_t j = 0; j < k_ring_points; ++j) {
-            EXPECT_NEAR(dist(bodyFramePoint(m_meshes[i].vertices[j], joint), rfu(part.a)),
-                        mmOf(part.radius), k_tol)
-                << j;
+            double const d = dist(bodyFramePoint(m_meshes[i].vertices[j], joint), rfu(part.a));
+            EXPECT_NEAR(d, capped ? first : mmOf(part.radius), k_tol) << j;
+        }
+        if (capped) {
+            EXPECT_LT(first, mmOf(part.radius));
+            std::size_t primaries = 0;
+            for (EntityVertex const& v : m_meshes[i].vertices) {
+                if (v.tone != static_cast<std::uint32_t>(MeshTone::k_primary)) continue;
+                ++primaries;
+                EXPECT_GE(bodyFramePoint(v, joint)[2], rfu(part.a)[2] - k_tol);
+            }
+            EXPECT_GT(primaries, 0u);
         }
     }
 }
@@ -633,13 +654,18 @@ TEST_P(BuildSuitMeshesTest, TheNeckIsAStraightCircularLoftOfItsRadiusFromAToB) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_neck) continue;
         EntityMeshData const& m = m_meshes[i];
-        ASSERT_EQ(m.vertices.size(), k_ring_points + 2);
+        ArmorLayout const layout = armorLayout(GetParam());
+        bool const ringed = layout.neck_rings > 0;
+        if (!ringed) {
+            ASSERT_EQ(m.vertices.size(), k_ring_points + 2);
+        }
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary) > 0, ringed);
+        double const radius = mmOf(part.radius) - (ringed ? mmOf(layout.plate_thickness) : 0.0);
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
         V3 const b = rfu(part.b);
         for (std::size_t j = 0; j < k_ring_points; ++j) {
-            EXPECT_NEAR(distanceToLine(bodyFramePoint(m.vertices[j], joint), a, b),
-                        mmOf(part.radius), k_tol)
+            EXPECT_NEAR(distanceToLine(bodyFramePoint(m.vertices[j], joint), a, b), radius, k_tol)
                 << j;
         }
         V3 const c0 = bodyFramePoint(m.vertices[k_ring_points], joint);
