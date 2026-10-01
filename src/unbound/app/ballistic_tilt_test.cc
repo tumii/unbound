@@ -21,6 +21,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -50,6 +51,8 @@ GameMap wideFlatFloor() {
     return map;
 }
 
+// A grounded `suit` with full energy and armour at `x_mm`, no numbered weapon, and its wrist laser
+// warm (held, or its large weapon drawn, longer than the warm-up).
 PlayerState agentAt(std::uint64_t id, suit::SuitType suit, double x_mm) {
     PlayerState p;
     p.agent_id = id;
@@ -59,6 +62,7 @@ PlayerState agentAt(std::uint64_t id, suit::SuitType suit, double x_mm) {
     p.body.position = Vec3Point<ExactLength>{std::llround(x_mm) * mm, 0 * mm, 0 * mm};
     p.body.prev_position = p.body.position;
     p.body.grounded = true;
+    p.look.laser_warmup_ns = k_laser_warmup_ns;
     for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                   InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
         p.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;

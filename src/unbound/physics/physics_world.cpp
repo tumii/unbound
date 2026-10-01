@@ -23,6 +23,7 @@
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -2278,6 +2279,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.look.laser_on = input.controls.laser_held;
     out.look.large_laser_off =
         nextLargeLaserOff(prev, out.slots.current, input.controls.laser_held);
+    out.look.laser_warmup_ns = prev.look.laser_warmup_ns;
+    out.look.laser_warmup_ns = nextLaserWarmup(out, now, tick_dt);
     PlayerDebugInfo debug;
     debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     debug.movement_accel = toVec3d(movement_accel);

@@ -119,7 +119,10 @@ struct SceneSetup {
 ///   `(dx, dy, dz)` the target point minus the acting agent's own `position` (mm, as doubles):
 ///   `view_yaw = yawToQuantum(atan2(dy, dx))`, `view_pitch = pitchToQuantum(atan2(dz, hypot(dx,
 ///   dy)))` -- `core/angle.hpp`'s own quantization, the same pair `aimDirFromViewAngles`/`aimBasis`
-///   decode on the other end.
+///   decode on the other end. With `script.laser`, the ego's entry (agent id 0) also holds
+///   `controls.laser_held` on every tick its current slot is not carried by the large carrier
+///   (`largeCarrierCurrent`), as the game's V key does (there the laser is always on and V would
+///   flip the dumb-fire latch instead), so its laser shows after the warm-up.
 /// \pre `world.agents` non-empty.
 [[nodiscard]] WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world,
                                             std::int64_t tick);

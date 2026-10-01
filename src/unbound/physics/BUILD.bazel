@@ -39,6 +39,7 @@ cc_library(
         "weapon.hpp",
         "weapon_pose.hpp",
         "world_state.hpp",
+        "wrist_laser.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [

@@ -3227,7 +3227,6 @@ int main(int argc, char** argv) {
             &marker_laser_key,
             levels[static_cast<std::size_t>(unbound::InputAction::k_marker_laser)],
             config.marker_laser_toggle, large_carrier_current);
-        bool const marker_laser_on = unbound::app::smallLaserPreviewOn(snapshot, laser_key_held);
         unbound::PlayerInputState input =
             key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
                            aim_world_position, view_angles);
@@ -4503,7 +4502,6 @@ int main(int argc, char** argv) {
             preview_frame.flags = &flags;
             preview_frame.held = input.controls;
             preview_frame.show_path = trajectory_preview_on;
-            preview_frame.laser_on = marker_laser_on;
             preview_frame.effect_color = player_effect_color;
             preview_frame.viewer_id = local_agent_id;
             preview_frame.viewer_team = local_view.server_team;

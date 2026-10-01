@@ -24,6 +24,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -1809,6 +1810,7 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
     putInSlot(a, InventorySlot::k_weapon_4, WeaponType::k_mortar);
     a.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     a.slots.previous = a.slots.current;
+    a.look.laser_warmup_ns = k_laser_warmup_ns;
     WorldState w;
     w.constraint = freeHeading();
     w.agents.push_back(a);

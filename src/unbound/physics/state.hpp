@@ -34,7 +34,7 @@ struct AgentLook {
     /// weapons toward the point its rounds converge on (`weaponAimOf`).
     std::optional<Vec3Point<ExactLength>> aim_target;
     /// This tick's `PlayerControls::laser_held`, replicated so every viewer draws this agent's
-    /// laser and its pointing arm.
+    /// laser and its pointing arm once it is warm (`laserShown`, physics/wrist_laser.hpp).
     bool laser_on = false;
     /// The large carrier's dumb-fire latch: while set, the large weapon's always-on laser is off
     ///   (`laserShown`) and its shots get no ballistic aim (`ballisticAimApplies`). step() flips
@@ -43,6 +43,11 @@ struct AgentLook {
     ///   (`nextLargeLaserOff` in physics_world.hpp); it survives slot switches and is false in a
     ///   freshly spawned state, so a respawn resets it.
     bool large_laser_off = false;
+    /// How long the wrist laser has been wanted without a break (`laserWanted` in
+    ///   physics/wrist_laser.hpp), capped at `k_laser_warmup_ns`; 0 while not wanted and in a
+    ///   freshly spawned state. Written by step() via `nextLaserWarmup`; `laserShown` and
+    ///   `ballisticAimApplies` require it at the cap.
+    NanosecondI64 laser_warmup_ns = 0 * ns;
 };
 
 /// \brief An agent's body in motion: where it is, how it moves, how it touches faces, the jet/

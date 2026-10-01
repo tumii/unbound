@@ -25,6 +25,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -286,6 +287,8 @@ TEST(BallisticLaunchDirectionTest, EqualInputsGiveEqualOutputs) {
 
 // --- agents ---
 
+// A grounded `suit` with full energy and armour at `feet`, no numbered weapon, and its wrist laser
+// warm (held, or its large weapon drawn, longer than the warm-up).
 PlayerState suitAt(std::uint64_t id, suit::SuitType suit, Vec3Point<ExactLength> feet) {
     PlayerState p;
     p.agent_id = id;
@@ -295,6 +298,7 @@ PlayerState suitAt(std::uint64_t id, suit::SuitType suit, Vec3Point<ExactLength>
     p.body.position = feet;
     p.body.prev_position = feet;
     p.body.grounded = true;
+    p.look.laser_warmup_ns = k_laser_warmup_ns;
     for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                   InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
         p.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;

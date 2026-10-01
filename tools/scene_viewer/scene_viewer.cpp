@@ -752,8 +752,6 @@ int main(int argc, char** argv) {
             preview_inputs.constraint = unbound::effectiveConstraint(world);
             preview_inputs.ego_has_body = scene_input.ego_has_body;
             preview_inputs.ego = scene_input.ego;
-            preview_inputs.laser_on =
-                unbound::app::smallLaserPreviewOn(scene_input.ego, script.laser);
             preview_inputs.viewer_id = scene_input.ego.agent_id;
             preview_inputs.viewer_team = scene_input.ego.team_id;
             preview_inputs.effect_color = scene_input.ego_effect_color;
