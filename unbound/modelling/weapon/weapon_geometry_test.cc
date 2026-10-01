@@ -937,10 +937,11 @@ TEST(WeaponBoxHalfExtentsTest, RailgunAndMeleeKeepTheirDocumentedBoxes) {
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_shock_lance), blade);
 }
 
-TEST(WeaponTriggerBoxTest, EngagedExactlyForGunsAndTheRailgun) {
+TEST(WeaponTriggerBoxTest, EngagedExactlyForNonLargeGunsAndTheRailgun) {
     for (weapon::WeaponType const type : allTypes()) {
+        Category const c = weapon::describe(type).category;
         bool const expected =
-            isGunCategory(weapon::describe(type).category) || type == weapon::WeaponType::k_railgun;
+            (isGunCategory(c) && c != Category::k_large) || type == weapon::WeaponType::k_railgun;
         EXPECT_EQ(weaponTriggerBox(type).has_value(), expected) << weapon::name(type);
     }
 }
@@ -994,6 +995,58 @@ TEST(WeaponTriggerBoxTest, EverySuitsHandSphereContainsIt) {
         // body.hpp: the hand is a sphere of arm_radius * 6 / 5.
         double const hand = asMm(row.body_proportions.arm_radius * 6 / 5);
         EXPECT_LT(half_diagonal, hand) << suit::name(row.type);
+    }
+}
+
+TEST(WeaponRailTest, EngagedExactlyForTheLargeCategory) {
+    int large = 0;
+    for (weapon::WeaponType const type : allTypes()) {
+        bool const expected = weapon::describe(type).category == Category::k_large;
+        EXPECT_EQ(weaponRail(type).has_value(), expected) << weapon::name(type);
+        if (expected) ++large;
+    }
+    EXPECT_GT(large, 0);
+}
+
+TEST(WeaponRailTest, ExactlyOneOfTriggerAndRailForGunsAndTheRailgunNeitherOtherwise) {
+    for (weapon::WeaponType const type : allTypes()) {
+        Category const c = weapon::describe(type).category;
+        bool const carries = c == Category::k_side_arm || c == Category::k_small ||
+                             c == Category::k_medium || c == Category::k_large ||
+                             type == weapon::WeaponType::k_railgun;
+        int const engaged =
+            (weaponTriggerBox(type).has_value() ? 1 : 0) + (weaponRail(type).has_value() ? 1 : 0);
+        EXPECT_EQ(engaged, carries ? 1 : 0) << weapon::name(type);
+    }
+}
+
+TEST(WeaponRailTest, RunsTheGripsLengthWithItsTopFaceOnTheGripsBottomFace) {
+    for (weapon::WeaponType const type : allTypes()) {
+        std::optional<WeaponPart> const rail = weaponRail(type);
+        if (!rail.has_value()) continue;
+        FrameOffsetMm const g = weaponGripHalfExtents(type);
+        EXPECT_EQ(rail->shape, WeaponPartShape::k_box) << weapon::name(type);
+        EXPECT_EQ(rail->half_extents.right, k_weapon_rail_half_section.right) << weapon::name(type);
+        EXPECT_EQ(rail->half_extents.up, k_weapon_rail_half_section.up) << weapon::name(type);
+        EXPECT_EQ(rail->half_extents.forward, g.forward) << weapon::name(type);
+        EXPECT_EQ(rail->offset.right, 0 * mm) << weapon::name(type);
+        EXPECT_EQ(rail->offset.forward, 0 * mm) << weapon::name(type);
+        EXPECT_EQ(rail->offset.up + rail->half_extents.up, -g.up) << weapon::name(type);
+        EXPECT_FALSE(rail->spins) << weapon::name(type);
+        EXPECT_FALSE(rail->folds) << weapon::name(type);
+        EXPECT_FALSE(rail->breaks) << weapon::name(type);
+        EXPECT_EQ(rail->roll, 0 * deg) << weapon::name(type);
+    }
+}
+
+TEST(WeaponRailTest, IsNotOneOfTheWeaponsParts) {
+    for (weapon::WeaponType const type : allTypes()) {
+        std::optional<WeaponPart> const rail = weaponRail(type);
+        if (!rail.has_value()) continue;
+        for (WeaponPart const& part : weaponParts(type)) {
+            EXPECT_FALSE(part.offset == rail->offset && part.half_extents == rail->half_extents)
+                << weapon::name(type);
+        }
     }
 }
 

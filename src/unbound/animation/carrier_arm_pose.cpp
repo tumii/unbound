@@ -22,10 +22,14 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/rail_claw.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 namespace unbound {
 namespace {
@@ -195,6 +199,16 @@ std::array<Vec3<Length>, 6> reachWithCandidates(std::array<Vec3<Length>, 6> cons
 
 }  // namespace
 
+Vec3<Length> railClawAnchor(WeaponBoxPose const& box, weapon::WeaponType type, Length g) {
+    FrameOffsetMm const grip = weaponGripHalfExtents(type);
+    RailClawGeometry const claw =
+        railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section);
+    Length const g_max = MilliMeterF64{grip.forward - claw.saddle_half.forward};
+    Length const below_gun =
+        MilliMeterF64{-(grip.up + (2 * k_weapon_rail_half_section.up)) + claw.hub_offset.up};
+    return box.center + box.forward * std::clamp(g, -g_max, g_max) + box.up * below_gun;
+}
+
 CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                 BodyMotion const& motion) {
     SkeletonPose const skeleton = torsoSkeletonPose(state, aim.frame, motion);
@@ -312,10 +326,21 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
             double const slide = current                                 ? progress
                                  : isLeavingSlot(state, *slot, progress) ? 1.0 - progress
                                                                          : 0.0;
-            Vec3<Length> const rail_front = armGripPoint(box, box.half_extents.z);
-            Vec3<Length> const trigger = triggerGripPoint(box, state.loadout.weapons[*slot]);
+            weapon::WeaponType const weapon = state.loadout.weapons[*slot];
+            bool const rides_rail = weapon::describe(weapon).category == Category::k_large;
+            MilliMeterI32 const rail_half_length = weaponGripHalfExtents(weapon).forward;
+            MilliMeterI32 const saddle_half_length =
+                railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section)
+                    .saddle_half.forward;
+            Vec3<Length> const rest_grip =
+                rides_rail ? railClawAnchor(box, weapon,
+                                            MilliMeterF64{rail_half_length - saddle_half_length})
+                           : armGripPoint(box, box.half_extents.z);
+            Vec3<Length> const drawn_grip =
+                rides_rail ? railClawAnchor(box, weapon, MilliMeterF64{-(rail_half_length * 2 / 3)})
+                           : triggerGripPoint(box, weapon);
             ChainPosture const posture = weaponArmPoseAt(
-                state, aim.frame, -1.0, rail_front + (trigger - rail_front) * slide, motion);
+                state, aim.frame, -1.0, rest_grip + (drawn_grip - rest_grip) * slide, motion);
             joints = {posture.joint[0], posture.joint[1], posture.joint[2],
                       Vec3<Length>{},   Vec3<Length>{},   Vec3<Length>{}};
         } else {

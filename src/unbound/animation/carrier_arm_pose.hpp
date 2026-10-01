@@ -10,6 +10,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
 // The robotic carrier arms that hold every carried weapon (PLAN-weapon-carrier-arms,
@@ -17,10 +18,11 @@
 // five-segment arms on the backpack's sides, which hold their guns stowed flat across the back
 // front and aft and swing each gun around the hips into the hands and back, and the heavy's large
 // arm, rooted on the pack's top front edge near the left corner (`derivedCarrierArms`) with the
-// utility arm's first two segment lengths, which holds the large weapon hanging at the front of
-// its rail and slides it to the trigger grip as it is drawn. Posed every frame on the drawn weapon
-// boxes of :weapon. Presentation only; no simulation code reads it. Pure, a function of state
-// (plus a caller-supplied aim and time) alone, so a joined client draws the same.
+// utility arm's first two segment lengths, which clamps a large weapon's rail in its claws at the
+// rail's front while it hangs and slides the gun back through them to the rail's rear third as
+// it is drawn (PLAN-large-weapon-rail). Posed every frame on the drawn weapon boxes of :weapon.
+// Presentation only; no simulation code reads it. Pure, a function of state (plus a
+// caller-supplied aim and time) alone, so a joined client draws the same.
 namespace unbound {
 
 /// \brief One posed carrier arm: `joint[0]` the root .. `joint[segment_count]` the effector,
@@ -45,6 +47,21 @@ struct CarrierArmPoses {
     std::array<CarrierArmPose, 5> arms{};
     std::size_t count = 0;
 };
+
+/// \brief The claw hub centre on a `k_large` weapon of `type` posed as `box`, at grip parameter
+///   `g` along the rail: `box.center + box.forward * clamp(g, -g_max, g_max) + box.up * (-(G.up +
+///   2 * q.up) + c.hub_offset.up)` with `G = weaponGripHalfExtents(type)`, `q =
+///   k_weapon_rail_half_section` (so `-(G.up + 2 * q.up)` is the rail's bottom face, `weaponRail`),
+///   `c = railClaw(k_utility_arm_segment_radius, q)` and `g_max = G.forward -
+///   c.saddle_half.forward` (the claws' saddle never leaves the rail); mm as `weaponFrameVec`
+///   converts them. So the anchor lies on the rail's bottom-face centre line pushed
+///   `-c.hub_offset.up` away from the gun along `-box.up`, and it moves rigidly with `box`. Reads
+///   only `box`'s centre and axes, never `box.half_extents`. Pure. Declared here rather than in
+///   gripper_pose.hpp (which includes this header and `railClawPose`) because `carrierArmPoses`
+///   targets it.
+/// \pre `weaponRail(type)` engaged (category `k_large`); `box`'s axes unit and orthogonal.
+[[nodiscard]] Vec3<Length> railClawAnchor(WeaponBoxPose const& box, weapon::WeaponType type,
+                                          Length g);
 
 /// \brief The carrier arms of `state` for `aim` at `now`, in the order small left, small right,
 ///   medium left, medium right, large; absent carriers (`segment_count == 0` in
@@ -135,21 +152,39 @@ struct CarrierArmPoses {
 ///
 ///   Large arm (the two-segment weapon arm on side -1, `segment_count` 2; draft "heavy slot
 ///   assumes a rail attached to the weapons bottom"): the joints of `weaponArmPoseAt(state,
-///   aim.frame, -1, G, motion)` with `G = A + (J - A) * τ`, `A = armGripPoint(B, +z)` the front
-///   of the rail (the bottom face), `J = triggerGripPoint(B, weapon)` and `τ = t` while `s` is
-///   current (1 once the switch is done), `1 - t` while it is the just-left previous slot (`t <
-///   1`), 0 otherwise. So at rest the effector holds the hanging gun at the front of its rail
-///   (`hangingWeaponPose`), and as the gun blends to the firing pose it slides along its rail past
-///   the effector until the effector is on the trigger. The trigger of the drawn, settled gun is
-///   within the arm's reach (effector on it within 1e-6 mm) at yaw 0 for pitches -45..+45 in
-///   15-degree steps (measured 2026-09-29 with the re-derived large mount,
-///   PLAN-weapon-stow-and-equip): the impalers L, disc and shuriken launchers L at >= 0 degrees,
-///   the grenade launcher L and chaingun L at >= -15, the mortar at >= -30 (below, short by up to
-///   161 mm at -45, the arm stretched straight toward the trigger); every large weapon reaches at
-///   level aim, and a smaller gun on the large carrier (shorter, so its trigger lies further
-///   forward of the mount) only at upward pitches. It never hands over. Without a large weapon:
-///   `armForward(weaponArmRoot(state, aim.frame, -1, motion), Q, armKeyframeDirections(
-///   k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)`.
+///   aim.frame, -1, G, motion)` with `G = A + (J - A) * τ` and `τ = t` while `s` is current (1
+///   once the switch is done), `1 - t` while it is the just-left previous slot (`t < 1`), 0
+///   otherwise. For a `weapon` of category `k_large` (`weapon::describe(weapon).category`; it
+///   rides a rail, `weaponRail`): `A = railClawAnchor(B, weapon, g - s)` (the claws' saddle on the
+///   rail's front end; `g = weaponGripHalfExtents(weapon).forward`, `s = railClaw(
+///   k_utility_arm_segment_radius, k_weapon_rail_half_section).saddle_half.forward`) and `J =
+///   railClawAnchor(B, weapon, -(g * 2 / 3))` (the rail's rear third, where a trigger box sits on
+///   the other guns), `g * 2 / 3` in integer mm truncated as `weaponTriggerBox`'s offset; so at
+///   rest the claws hold the hanging gun (`hangingWeaponPose`) at the front of its rail, and as
+///   the gun blends to the firing pose it slides back through them until they sit at the rail's
+///   rear third. For any other weapon on the large carrier (a smaller gun `carrierClass` puts
+///   there): `A = armGripPoint(B, +z)` the front of the box's bottom face and `J =
+///   triggerGripPoint(B, weapon)`, sliding to the trigger. For a `k_large` weapon with `g >= 3 *
+///   s` (every one of today's catalogue: `g` 300 mm, `s` 70 mm) neither grip parameter is clamped,
+///   so `G = railClawAnchor(B, weapon, (g - s) + (-(g * 2 / 3) - (g - s)) * τ)` (up to
+///   floating-point rounding): at every `τ` the target lies on the claw-anchor line (parallel to
+///   the rail's bottom-face centre line, `-c.hub_offset.up` below it, `railClawAnchor`) between
+///   `A` and `J`, and the claws' saddle stays on the rail. Reach (promises), on every suit with a
+///   large carrier, for every weapon of category `k_large`: at rest (its slot neither current nor
+///   the just-left previous slot) the effector is on `A` within 1e-6 mm at yaw 0, pitch 0
+///   (measured 2026-10-01 at every pitch -45..+45 in 15-degree steps: the hanging gun rides on
+///   the chest, so `A` stays within reach); and the drawn anchor `J` of the drawn, settled gun is
+///   reached (effector on it within 1e-6 mm) at yaw 0, pitch 0. Measured, not a
+///   promise (throwaway probe of 2026-10-01, PLAN-large-weapon-rail, heavy, yaw 0, pitches
+///   -45..+45 in 15-degree steps): the chaingun L and the mortar at >= -30 degrees (short by 39
+///   and 7 mm at -45), the grenade launcher L at >= -15 (33, 85 mm short at -30, -45), the
+///   impalers L at >= 0 (9, 62, 114 mm short at -15, -30, -45), the disc launcher L at >= 0 (29,
+///   83, 135) and the shuriken launcher L at >= 0 (32, 86, 138); below, the arm stretches straight
+///   toward `J`. A smaller gun on the large carrier (shorter, so its trigger lies further forward
+///   of the mount) reaches its trigger only at upward pitches (measured 2026-09-29). It never
+///   hands over. With the large carrier's slot empty: `armForward(weaponArmRoot(state,
+///   aim.frame, -1, motion), Q, armKeyframeDirections(k_weapon_idle, suit, -1),
+///   detail::weaponArmSegmentLengths(suit), 2)`.
 ///
 ///   Consecutive joints are exactly their segment length apart (relative 1e-9). Pure,
 ///   deterministic, stateless: two calls with the same arguments give identical bits.
@@ -162,10 +197,10 @@ struct CarrierArmPoses {
 ///   posed one: `joint[0]` of every arm, `joint[1]` of every pair member, and every joint of a
 ///   folded member, are `C` of their zero-motion points; the large arm's `joint[1]` and `joint[2]`
 ///   are `C` of theirs whenever its target is (no large weapon, or its slot neither current nor the
-///   just-left previous slot: the hanging gun rides on the chest), while a drawn large weapon's
-///   trigger is world-referenced; a holding pair member's effector is on its target within
-///   `k_arm_chain_target_tolerance_mm` whenever it was at zero motion and the target is still
-///   within `4L` of `joint[1]`.
+///   just-left previous slot: the hanging gun rides on the chest), while a drawn gun's drawn
+///   target (claw anchor or trigger) is world-referenced; a holding pair member's effector is on
+///   its target within `k_arm_chain_target_tolerance_mm` whenever it was at zero motion and the
+///   target is still within `4L` of `joint[1]`.
 [[nodiscard]] CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim,
                                               TickPoint now, BodyMotion const& motion = {});
 

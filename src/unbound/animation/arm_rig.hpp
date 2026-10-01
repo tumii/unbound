@@ -317,9 +317,10 @@ namespace detail {
 ///     up) = -Q.right`; gripped at the rear end of its bottom face: `armGripPoint(result, -z)`
 ///     equals `E` (1e-9 mm).
 ///   - side -1 (the large weapon): `forward = U`, muzzle up, `right = cross(forward, up) =
-///     Q.right`; gripped at the front of its rail (the bottom face, toward the pack):
+///     Q.right`; the front end of its bottom face (toward the pack) on the effector:
 ///     `armGripPoint(result, +z)` equals `E` (1e-9 mm). The gun body hangs behind the effector,
-///     below it.
+///     below it. (`carrierArmPoses` then grips it there, or a `k_large` weapon by its rail's
+///     claw anchor, `railClawAnchor`.)
 ///   Axes unit and orthogonal, `up == cross(right, forward)`. Depends on `aim_frame` through its
 ///   heading only. Pure.
 /// \pre as `weaponArmRoot`; `half_extents` all > 0.
@@ -403,8 +404,9 @@ namespace detail {
 ///   `restSkeletonPose(state, aim_frame)` -- the point of the bottom-face centre line nearest the
 ///   firing keyframe's hand of the upright body. A grip point on the held gun, so it takes no body
 ///   motion. Pure.
-/// \detail Used by the utility arm (side +1) for the arm-slot railgun; the heavy's large arm grips
-///   the trigger instead (`carrierArmPoses`). The grip is within the arm's `l1 + l2` of its root,
+/// \detail Used by the utility arm (side +1) for the arm-slot railgun; the heavy's large arm
+///   clamps a large weapon's rail (or grips a smaller gun's trigger) instead (`carrierArmPoses`).
+///   The grip is within the arm's `l1 + l2` of its root,
 ///   so `weaponArmPose` puts the effector on it (1e-6 mm), for the arm-slot railgun's held box at
 ///   yaw 0 and pitches -45..+45 in 15-degree steps, with the aim point on the view ray
 ///   `k_view_aim_distance_mm` (1 km) from the eye (measured 2026-09-29 with the 200/200 weapon arm,
