@@ -708,9 +708,11 @@ std::pair<Vec3<Length>, bool> expectedFoot(PlayerState const& state, Vec3<double
     SkeletonPose const planted = torsoSkeletonPose(state, aim, withoutStride(m));
     BoneFrame const& t = bone(planted, Bone::k_pelvis);
     CyclePoint const c = cycleAt(cycleOf(leg.foot, m.stride_phase));
-    Vec3<Length> const target =
-        bone(planted, leg.foot).origin + t.forward * (m.stride_forward * c.w) +
-        t.right * (m.stride_right * c.w) + t.up * (m.stride_lift * c.lift_share);
+    double const side = leg.foot == Bone::k_right_foot ? 1.0 : -1.0;
+    Vec3<Length> const target = bone(planted, leg.foot).origin +
+                                t.forward * (m.stride_forward * c.w) +
+                                t.right * (m.stride_right * c.w + abs(m.stride_right) * side) +
+                                t.up * (m.stride_lift * c.lift_share);
     Vec3<Length> const hip = bone(planted, leg.thigh).origin;
     auto const [a, b] = legSegments(state, leg);
     Length const d = magnitude(target - hip);
@@ -779,17 +781,23 @@ TEST(TorsoSkeletonPoseStrideTest, TheFootIsContinuousAcrossBothCycleBoundaries) 
 }
 
 // The left foot at phase `p` is where the right foot is at phase `p + 1/2`, each from its own
-// rest place.
+// rest place, apart from the side step's outward shift of `|stride_right|` each foot takes to its
+// own side.
 TEST(TorsoSkeletonPoseStrideTest, TheTwoFeetAreHalfACycleApart) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = standing(suit);
+        Vec3<double> const right =
+            bone(torsoSkeletonPose(state, k_aims[0], BodyMotion{}), Bone::k_pelvis).right;
+        Vec3<Length> const outward = right * abs(k_short_step.stride_right);
+        // With a drop every target of the short step is within reach, so the feet are on them.
+        BodyMotion const step = dropped(k_short_step, k_drop);
         for (int k = 0; k < 8; ++k) {
             double const phase = k / 16.0;
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " phase " << phase);
             expectVecNear(
-                footOffset(state, k_aims[0], withPhase(k_short_step, phase), Bone::k_left_foot),
-                footOffset(state, k_aims[0], withPhase(k_short_step, phase + 0.5),
-                           Bone::k_right_foot),
+                footOffset(state, k_aims[0], withPhase(step, phase), Bone::k_left_foot) + outward,
+                footOffset(state, k_aims[0], withPhase(step, phase + 0.5), Bone::k_right_foot) -
+                    outward,
                 1e-6 * mm);
         }
     }

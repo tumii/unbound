@@ -29,18 +29,27 @@
 //   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
 //   A and B hold as well with `body.structure_supported` or `body.wall_supported` set and any
-//   horizontal `body.attach_normal` (orchestrator decision D22), and so does D for them.
+//   horizontal `body.attach_normal` (orchestrator decision D22), and so does D for them; an
+//   attached rider neither leans onto the face nor strides (orchestrator decision D25), so its
+//   motion is that of the same state unattached and standing still.
 //   C. Airborne at any horizontal velocity, view pitches -45 to +45 degrees: every gun is clear.
 //   D. In A, B and C the right hand reaches the grip of every gun but the ball launcher (a
 //      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
 //      reach contract too).
-//   E. Walking (grounded, not skiing, horizontal speed above `k_walk_min_speed`) at any speed and
-//      travel direction, at every `stride_phase` of the motion, view pitches -45 to +45 degrees:
-//      every gun is clear and the right hand reaches the grip of every gun but the ball launcher
-//      (PLAN-stride-and-surface-lean).
-// E was verified by a throwaway probe (speeds just above the minimum and well past the leg-limited
-// one, travel forward, backward, sideways and diagonal, phases in 1/16 steps, pitches in 15-degree
-// steps) with this header's constants; no fallback was needed.
+//   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
+//      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and
+//      the right hand reaches the grip of every gun but the ball launcher
+//      (PLAN-stride-and-surface-lean). A walker is also standing, so A and D cover it at every
+//      view pitch from -89 to +89 degrees (orchestrator decision D25); `walkLookScale` takes the
+//      stride and `walkDrop` away at steep looks for that.
+// E and A/D for walkers were verified by a throwaway probe in PLAN-stride-and-surface-lean fix
+// round 2: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
+// leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
+// 1-degree steps from -89 to +89. Worst right-hand margin 2.1 mm (the light suit's side-arm
+// thumper at +71, where the walker's stride and drop are 0, as standing); within -45 to +45 it is
+// 30.0 mm. No gun enters the body except at -88 degrees, where the medium suit's chaingun M enters
+// it by 2.7 mm: the walker there has scale 0 and is the standing body, which has that clash
+// already (promise A is not met at -88 by standing either; an open defect, not of this plan).
 // The attached extension of A, B and D is why the body does not lean onto an attached face: a
 // whole-degree lean of the body toward the face (root pitch and roll along the face's outward
 // normal) was searched from 20 degrees down with a throwaway probe (8 face directions, pitches at
@@ -140,6 +149,47 @@ inline constexpr std::int64_t k_step_half_time_ns = 150'000'000;
 /// \brief The largest foot lift as a share of the suit's leg. Engineering, a first value.
 inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 
+/// \brief The steepest downward look, in radians, at which a walker takes its full stride and
+///   `walkDrop` (`walkLookScale`; 83 degrees). Found with `k_walk_zero_look_down` by search (fix
+///   round 2): the largest share of the full stride and drop that keeps promise A for every
+///   walker is 1 down to -84 degrees, 0.88 at -85, 0.5 at -86 and 0.12 at -87 (the stride's legs
+///   and the lowered body meet the heavy suit's chaingun M and the light's ball launcher); the
+///   taper from 83 to 87 stays under that.
+inline constexpr double k_walk_full_look_down = 83.0 * k_body_motion_degree;
+
+/// \brief The steepest upward look, in radians, at which a walker takes its full stride and
+///   `walkDrop` (`walkLookScale`; 50 degrees). Found with `k_walk_zero_look_up` by search (fix
+///   round 2): `walkDrop` lowers the right shoulder, and the largest share of it that keeps
+///   promise D (the light suit's right hand on the grip of its side-arm thumper) is 1 up to +52
+///   degrees, 0.76 at +55, 0.38 at +60, 0.14 at +65 and 0.04 at +70 to +72; the taper from 50
+///   to 62 stays under that.
+inline constexpr double k_walk_full_look_up = 50.0 * k_body_motion_degree;
+
+/// \brief The upward look, in radians, from which a walker's stride and drop are 0
+///   (`walkLookScale`; 62 degrees). See `k_walk_full_look_up`.
+inline constexpr double k_walk_zero_look_up = 62.0 * k_body_motion_degree;
+
+/// \brief The downward look, in radians, from which a walker's stride and drop are 0
+///   (`walkLookScale`; 87 degrees). See `k_walk_full_look_down`.
+inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
+
+/// \brief The share of its full stride and drop a walker takes at the view pitch `theta`
+///   (radians, positive up): 1 for `-k_walk_full_look_down <= theta <= k_walk_full_look_up`,
+///   falling linearly to 0 at `k_walk_zero_look_up` above and at `-k_walk_zero_look_down` below,
+///   0 beyond. Continuous, in [0, 1]. Pure.
+[[nodiscard]] inline double walkLookScale(double theta) {
+    if (theta > k_walk_full_look_up) {
+        return std::clamp(
+            (k_walk_zero_look_up - theta) / (k_walk_zero_look_up - k_walk_full_look_up), 0.0, 1.0);
+    }
+    if (theta < -k_walk_full_look_down) {
+        return std::clamp(
+            (theta + k_walk_zero_look_down) / (k_walk_zero_look_down - k_walk_full_look_down), 0.0,
+            1.0);
+    }
+    return 1.0;
+}
+
 /// \brief The knee-bend drop of a walking `suit` (PLAN-stride-and-surface-lean fix round 1).
 /// \pre `suit` valid.
 /// \detail A multiple of 10 mm: the smallest such value for which every stance target of the
@@ -149,7 +199,10 @@ inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 ///   in 1 mm steps over 16 travel directions and 100 stance positions: the smallest drops that do
 ///   it are light 53 mm, medium 58 mm, heavy 64 mm; rounded up to light 60 mm, medium 60 mm, heavy
 ///   70 mm. Without it a stance foot far from mid stance is out of reach and is pulled toward the
-///   hip (up to about 50 mm on every suit).
+///   hip (up to about 50 mm on every suit). Its effect on the promises (file comment): it lowers
+///   the body and so the right shoulder; B is not affected (a skier has `crouchDrop` instead); E
+///   holds with it at -45 to +45; for A and D at steeper looks `bodyMotionTarget` scales it, with
+///   the stride, by `walkLookScale`.
 [[nodiscard]] constexpr Length walkDrop(suit::SuitType suit) {
     switch (suit) {
         case suit::SuitType::k_light:
@@ -173,17 +226,23 @@ inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
 ///     when airborne, else 0 (also when attached: the body does not lean onto a face); `root_roll`
 ///     the same with `h.right`. Vertical velocity has no effect.
-///   - `drop = crouchDrop(state.suit_type)` when `body.skiing`, `walkDrop(state.suit_type)` when
-///     walking (below), else 0.
+///   - `drop = crouchDrop(state.suit_type)` when `body.skiing`, `walkDrop(state.suit_type) *
+///     walkLookScale(theta)` when walking (below), else 0.
 ///   - `head_pitch = clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
 ///     torso_pitch + root_pitch`, so the head bone's `forward` of `torsoSkeletonPose(state,
 ///     aim.frame, result)` has the world pitch `clamp(theta * k_head_look_share, ...)` whenever
 ///     `root_roll == 0`.
-///   - Walking (`body.grounded`, not `body.skiing`, horizontal speed `s = |(v.x, v.y)| >
-///     k_walk_min_speed`): with `leg = restLegLength(state.suit_type)`, `A = min(leg *
-///     k_step_half_leg_share, s * k_step_half_time_ns)` and `d` the unit horizontal velocity:
-///     `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * dot(d, h.right)`,
-///     `stride_lift = min(leg * k_step_lift_leg_share, A / 2)`. Otherwise all three are 0.
+///   - Walking (`body.grounded`, none of `body.skiing`, `body.structure_supported`,
+///     `body.wall_supported`, horizontal speed `s = |(v.x, v.y)| > k_walk_min_speed` and `k =
+///     walkLookScale(theta) > 0`; an attached rider never strides, orchestrator decision D25): with
+///     `leg = restLegLength(state.suit_type)`, `d` the unit horizontal velocity, `c = dot(d,
+///     h.right)` and `A = min(leg * k_step_half_leg_share, s * k_step_half_time_ns * 1e-9 s/ns) *
+///     k / sqrt(1 + 3 c^2)`: `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * c`,
+///     `stride_lift = min(leg * k_step_lift_leg_share * k, A / 2)`, `drop = walkDrop(suit) * k`.
+///     Otherwise the three stride fields are 0. The factor `1 / sqrt(1 + 3 c^2)` keeps the side
+///     step of `torsoSkeletonPose` (the leading foot out by up to `2 |stride_right|`) within the
+///     disc of radius `leg * k_step_half_leg_share` the straight stride reaches, so every foot
+///     target stays within that radius of its rest place.
 ///     Promise: with this result, and with any motion on the way to it from rest by
 ///     `approachBodyMotion` (drop and half step both at the same share of the target), every
 ///     stance target of `torsoSkeletonPose` is within the leg's reach, so a stance foot lies on its
@@ -216,17 +275,23 @@ inline constexpr double k_step_lift_leg_share = 1.0 / 8.0;
     motion.root_roll = lean(heading.right);
     motion.drop = state.body.skiing ? crouchDrop(state.suit_type) : Length{};
     double const speed = std::hypot(velocity.x, velocity.y);
-    if (state.body.grounded && !state.body.skiing &&
-        speed > k_walk_min_speed.numerical_value_in(mm / s)) {
+    double const look_scale = walkLookScale(theta);
+    if (state.body.grounded && !state.body.skiing && !state.body.structure_supported &&
+        !state.body.wall_supported && speed > k_walk_min_speed.numerical_value_in(mm / s) &&
+        look_scale > 0.0) {
         Length const leg = restLegLength(state.suit_type);
+        Vec3<double> const travel{velocity.x / speed, velocity.y / speed, 0.0};
+        double const across = dot(travel, heading.right);
+        double const side_step_share = 1.0 / std::sqrt(1.0 + 3.0 * across * across);
+        double const k_ns_per_s = 1e9;
         Length const half_step =
             std::min(leg * k_step_half_leg_share,
-                     Length{speed * static_cast<double>(k_step_half_time_ns) * 1e-9 * mm});
-        Vec3<double> const travel{velocity.x / speed, velocity.y / speed, 0.0};
+                     Length{speed * (static_cast<double>(k_step_half_time_ns) / k_ns_per_s) * mm}) *
+            side_step_share * look_scale;
         motion.stride_forward = half_step * dot(travel, heading.horizontal);
-        motion.stride_right = half_step * dot(travel, heading.right);
-        motion.stride_lift = std::min(leg * k_step_lift_leg_share, half_step / 2.0);
-        motion.drop = walkDrop(state.suit_type);
+        motion.stride_right = half_step * across;
+        motion.stride_lift = std::min(leg * k_step_lift_leg_share * look_scale, half_step / 2.0);
+        motion.drop = walkDrop(state.suit_type) * look_scale;
     }
     motion.head_pitch =
         std::clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
