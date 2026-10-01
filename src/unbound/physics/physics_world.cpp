@@ -67,9 +67,9 @@ Vec3Point<ExactLength> toExactLengthPoint(Vec3<Length> const& v) {
             roundToMm(v.z.numerical_value_in(mm)) * mm};
 }
 
-// Snap a ski normal or heading onto the fixed-point grid it is stored and wired on,
-// so a locally-simulated agent and one rebuilt from a snapshot agree (same
-// discipline as position/velocity rounding).
+/// \brief `n` with each component rounded to the k_attach_normal_scale grid the ski normal and
+///   heading are stored and wired on, so a locally-simulated agent and one rebuilt from a snapshot
+///   agree (the same discipline as position/velocity rounding).
 Vec3<double> toStoredNormal(Vec3<double> const& n) {
     auto q = [](double v) { return std::round(v * k_attach_normal_scale) / k_attach_normal_scale; };
     return {q(n.x), q(n.y), q(n.z)};
@@ -782,11 +782,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const overcharged = isOvercharged(prev);
 
     Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
-    bool const surface_bears_gravity =
-        !jetting && (effective_skiing ? ski0.distance <= k_ski_layer : walk_grounded);
+    double const ski_bearing =
+        std::clamp(((k_ski_layer + k_ski_layer_ramp - ski0.distance) / k_ski_layer_ramp)
+                       .numerical_value_in(mp_units::one),
+                   0.0, 1.0);
+    double const gravity_bearing =
+        jetting ? 0.0 : (effective_skiing ? ski_bearing : (walk_grounded ? 1.0 : 0.0));
     Vec3<Acceleration> const gravity_accel_for_mode =
-        surface_bears_gravity ? gravity_accel - normal0 * dot(gravity_accel, normal0)
-                              : gravity_accel;
+        gravity_accel - normal0 * (dot(gravity_accel, normal0) * gravity_bearing);
     Vec3<Acceleration> thrust_accel{};
     Vec3<Acceleration> movement_accel{};
     bool jump_rising_edge = false;
@@ -936,13 +939,13 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // carrier as one external correction, after every other velocity contribution this tick
     // (thrust/run/ski/jump/dash) and before position integration. Gravity's own contribution to
     // `new_v - prev_v` must never be shared (it accelerates both masses alike), so it is excluded
-    // from `dv_non_gravity` exactly when `accel` did not carry it in full: a surface bearing
-    // gravity's normal component (`surface_bears_gravity`) or a hover cancelling it outright.
+    // from `dv_non_gravity` by the share `accel` carried: none under a hover, `1 -
+    // gravity_bearing` otherwise.
     if (prev.arm.item == ArmItem::k_flag) {
         Vec3<Speed> const dv = new_v - prev_v;
         Vec3<Speed> const gravity_dv = gravity_accel * k_physics_tick;
-        bool const gravity_already_excluded = surface_bears_gravity || (jetting && jet_hovers);
-        Vec3<Speed> const dv_non_gravity = gravity_already_excluded ? dv : dv - gravity_dv;
+        double const gravity_carried = jetting && jet_hovers ? 0.0 : 1.0 - gravity_bearing;
+        Vec3<Speed> const dv_non_gravity = dv - gravity_dv * gravity_carried;
         NanosecondI64 const tick_dt = k_physics_tick_ns * ns;
         new_v = new_v + flagCarryVelocityCorrection(suit_row.mass, prev_v, dv_non_gravity, tick_dt);
     }
@@ -1229,16 +1232,17 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         new_jet_drain_millis -= flat_drained * 1000;
         new_energy -= flat_drained;
     } else {
-        if (!isOvercharged(prev)) {
-            new_energy += static_cast<std::int32_t>(suit_row.energy_regen_per_second * dt_seconds);
-        }
         double const lock_thrust_share =
             lock_thrust > 0.0 * (mm / (s * s))
                 ? (lock_assist_applied / (lock_thrust * k_physics_tick))
                       .numerical_value_in(mp_units::one)
                 : 0.0;
-        new_ski_lock_millis += static_cast<std::int32_t>(
+        auto const lock_tick_millis = static_cast<std::int32_t>(
             std::llround(k_energy_drain_per_second * dt_seconds * lock_thrust_share * 1000.0));
+        if (!isOvercharged(prev) && lock_tick_millis == 0) {
+            new_energy += static_cast<std::int32_t>(suit_row.energy_regen_per_second * dt_seconds);
+        }
+        new_ski_lock_millis += lock_tick_millis;
         std::int32_t const drained = new_ski_lock_millis / 1000;
         new_ski_lock_millis -= drained * 1000;
         new_energy -= drained;

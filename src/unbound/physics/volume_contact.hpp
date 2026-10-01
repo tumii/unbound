@@ -146,8 +146,8 @@ FaceSupport classifyFaceSupport(Vec3<Length> const& feet, Capsule const& volume,
 
 /// \brief Whether `map` has any analytic region boundary at all.
 /// \detail A region-free map has none, so its bodies provably never enter the boundary sweep, the
-///   push-out or the region half of the face-support classification -- which is what keeps plain
-///   terrain byte-identical.
+///   push-out or the ski field's region candidates -- which is what keeps plain terrain
+///   byte-identical.
 [[nodiscard]] bool mapHasRegionBoundaries(GameMap const& map);
 
 }  // namespace unbound

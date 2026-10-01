@@ -228,17 +228,15 @@ struct AgentStep {
 ///   PLAN-flag-carrier-load: while `prev.arm.item == ArmItem::k_flag`,
 ///   `flagCarryVelocityCorrection` (physics/flag.hpp) is added to the new velocity right after the
 ///   dash impulse, before position integration -- passed `prev`'s own velocity and this tick's own
-///   `dv_non_gravity`, which is the full `new_v - prev_v` EXCEPT gravity's own `k_gravity *
-///   k_physics_tick` is subtracted out whenever `accel` actually carried gravity at its full,
-///   uncancelled strength this tick: neither a surface bearing gravity's normal component (not
-///   jetting and, while `effective_skiing`, `s0.distance <= k_ski_layer`, otherwise the
-///   terrain/walk-support test of step 3 below) nor jetting with gravity cancelled outright by a
-///   hover. The one state that keeps full, unshared gravity in `dv` despite `grounded` reading
-///   true is jetting with a direction held (the first ticks of a jet-off the ground): the full
-///   `dv` there still gets `g * k_physics_tick` subtracted before it reaches the correction.
+///   `dv_non_gravity`, which is the full `new_v - prev_v` minus `(1 - b) * k_gravity *
+///   k_physics_tick` of gravity's own contribution, where `b` is the bearing share of step 6
+///   below (1 on a walking surface, the layer fade while skiing, 0 airborne or jetting) and `b`
+///   counts as 1 under a hover (gravity cancelled outright). So jetting with a direction held (the
+///   first ticks of a jet-off the ground) still gets the full `g * k_physics_tick` subtracted
+///   although `grounded` reads true.
 ///   PLAN-overcharge-state: every overcharge gate below reads `isOvercharged(prev)`, so a tick is
 ///   wholly overcharged or not -- an agent overcharged at the START of this tick regenerates no
-///   energy this tick (the not-jetting regen line is skipped, jet/ski-lock drain unaffected) and
+///   energy this tick (the regen line is skipped, jet/ski-lock drain unaffected) and
 ///   its arm is inert for the whole tick: `arm_held` is forced false (no fresh charge commits), any
 ///   charge already in progress is fed a charge of 0 into stepArm instead of `prev.arm.charge_ns`
 ///   (cancelled outright, not paused -- it never resumes once overcharge ends, a genuinely fresh
@@ -318,27 +316,34 @@ struct AgentStep {
 ///        stepSkiHeading(base, command, n)`, or `h = command` when `base` is zero; without one,
 ///        `h = base`. `view_forward` is the horizontal unit vector of `controls.view_yaw`.
 ///      A command "applies" only when `h` ends up nonzero.
-///   6. Accelerations: gravity, minus its `n` component when `effective_skiing &&
-///      s0.distance <= k_ski_layer && !jetting` (the layer bears it); plus `n *
+///   6. Accelerations: gravity, minus `b` times its `n` component, with the bearing share `b =
+///      clamp((k_ski_layer + k_ski_layer_ramp - s0.distance) / k_ski_layer_ramp, 0, 1)` while
+///      `effective_skiing && !jetting` (the layer bears all of it at or below `k_ski_layer`,
+///      fading linearly to none at `k_ski_layer + k_ski_layer_ramp`), `b = 0` while jetting; plus
+///      `n *
 ///      skiLayerAccel(s0.distance, dot(prev velocity, n))` while `effective_skiing`; plus
 ///      `skiOmnidirectionalAccel(suit, prev velocity, n)` while `effective_skiing` with no applied
 ///      command; plus air drag and the jet thrust above. Not jetting, grounded and not
-///      `effective_skiing` (walking, or ski + direction below the speed gate): gravity minus its
-///      normal component on the bearing surface, `groundModeAccel(suit, v, normal, walk direction,
-///      ski_held)` and `walkDriveAccel(...)`. Leg drive is never applied while `effective_skiing`.
+///      `effective_skiing` (walking, or ski + direction below the speed gate): `b = 1` (gravity
+///      minus its normal component on the bearing surface), `groundModeAccel(suit, v, normal, walk
+///      direction, ski_held)` and `walkDriveAccel(...)`. Leg drive is never applied while
+///      `effective_skiing`.
 ///   7. Integration: `new_v = prev velocity + accel * tick`.
 ///   8. Edge: with an applied command, `new_v = applySkiEdge(new_v, n, h, up, lock)`.
 ///   9. Lock assist: when `lock`, a command applied and not jetting, `new_v =
 ///      skiLockAssist(new_v, n, h, up, thrustAccel(suit), funded).velocity` with `funded =
-///      min(1, prev.vitals.energy / (k_energy_drain_per_second * tick))`.
+///      min(1, prev.vitals.energy / (k_energy_drain_per_second * tick))`. A tick whose assist
+///      uses thrust (a nonzero milli-energy cost in step 13) regenerates no energy, like a jetting
+///      tick, so an empty pool stays empty and the skier slides down.
 ///   10. Jump and dash as stated above (a jump while skiing pushes along `n`).
 ///   11. Contacts: the map edges, region boundaries, structures, the pinch and the interval clamps
 ///      as stated elsewhere here; a structure or region contact whose normal has `|n.z| <
 ///      k_structure_wall_max_normal_z` resolves with resolveWallImpact, any other with
 ///      resolveImpactVelocity. A body whose footprint already touches a region boundary at tick
 ///      start (the boundary sweep's `travel == 0`) moves its lateral displacement in equal pieces
-///      no longer than half its capsule radius, each followed by that boundary's push-out, so it
-///      slides along a curved boundary instead of ending the tick embedded in it.
+///      no longer than half its capsule radius, each followed by the push-outs of every region
+///      boundary the footprint then touches (positions only), so it slides along a curved boundary
+///      instead of ending the tick embedded in it.
 ///   12. End of tick, with `s1 = skiSurface(...)` at the end feet while `ski_held`:
 ///      `out.body.skiing = effective_skiing && s1.found`; `ski_normal` = `s1.normal` quantized
 ///      (k_attach_normal_scale) while `skiing`, else zero; `ski_locked = lock && no jump this
@@ -350,8 +355,10 @@ struct AgentStep {
 ///      k_ski_layer_ramp`.
 ///   13. Energy: on a tick that is not jetting, the lock assist's added speed `a` drains
 ///      `k_energy_drain_per_second * tick * a / (thrustAccel(suit) * tick)` through the milli
-///      accumulator `ski_lock_drain_millis` (whole units leave the pool, the remainder carries);
-///      regen is unchanged (every non-jetting tick that is not overcharged).
+///      accumulator `ski_lock_drain_millis` (the tick's cost in milli-energy is that amount times
+///      1000, rounded to the nearest integer; whole units leave the pool, the remainder carries).
+///      Regen (`energy_regen_per_second * tick`) applies only on a tick that is not jetting, not
+///      overcharged and whose lock cost in milli-energy is 0.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
 ///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
 ///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it
