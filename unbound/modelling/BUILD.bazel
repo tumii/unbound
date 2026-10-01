@@ -35,6 +35,7 @@ cc_library(
 cc_library(
     name = "suit",
     hdrs = [
+        "suit/armor.hpp",
         "suit/body.hpp",
         "suit/body_proportions.hpp",
         "suit/gripper.hpp",
