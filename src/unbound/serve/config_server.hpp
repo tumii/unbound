@@ -107,8 +107,8 @@ struct StartAction {
 //                                 "regen","mass_kg","thrusters","grenades","slots",
 //                                 "capacity":{"sidearm","small","medium","large"}}…],
 //                                 "weapons":[{"token","name","category","profile","dps",
-//                                 "shot_damage","knockback_ns","rate","speed_kph","splash_m","magazine",
-//                                 "reload_s","arm_only"}…],
+//                                 "shot_damage","knockback_ns","rate","speed_kph","splash_m",
+//                                 "magazine","reload_s","arm_only"}…],
 //                                 "melee_weapons":[{"token","name","shock","energy_cost",
 //                                 "shock_damage_percent","overcharge_s","armor_damage",
 //                                 "knockback_ns"}…],
@@ -134,15 +134,19 @@ struct StartAction {
 //                                 same lines as app/loadout_panel_model.hpp: "knockback <n> N·s"
 //                                 after "per hit", the melee "per hit <armor_damage> (armor)" and
 //                                 knockback lines for every melee entry, and the matching
-//                                 "grenade_blasts" line under the grenade descriptions. "weapons"
-//                                 never lists a
-//                                 melee-category token (`weaponStats`'s own \pre requires `pellets
-//                                 > 0`, which no melee-category row has) -- the melee slot's own
-//                                 choices (today "melee"/"shock_lance") live in "melee_weapons"
-//                                 instead (PLAN-night8-shock-lance). Each "melee_weapons" entry's
-//                                 "shock" is whether that row's `weapon::Melee::shock` is set (the
-//                                 shock lance, not the default blade); "energy_cost" is that row's
-//                                 own `weapon::Melee::energy_cost` (0 for the blade);
+//                                 "grenade_blasts" line under the grenade descriptions. The page
+//                                 rounds "dps", "shot_damage", "knockback_ns" and "speed_kph" with
+//                                 `Math.round` (half up), which for these non-negative values
+//                                 equals the native panel's `llround` on the per-hit and knockback
+//                                 lines. Strings carry UTF-8 raw (the "·" in "N·s" is not
+//                                 \u-escaped). "weapons" never lists a melee-category token
+//                                 (`weaponStats`'s own \pre requires `pellets > 0`, which no
+//                                 melee-category row has) -- the melee slot's own choices (today
+//                                 "melee"/"shock_lance") live in "melee_weapons" instead
+//                                 (PLAN-night8-shock-lance). Each "melee_weapons" entry's "shock"
+//                                 is whether that row's `weapon::Melee::shock` is set (the shock
+//                                 lance, not the default blade); "energy_cost" is that row's own
+//                                 `weapon::Melee::energy_cost` (0 for the blade);
 //                                 "shock_damage_percent" and "overcharge_s" are
 //                                 `physics/shock.hpp`'s
 //                                 `k_shock_damage_percent_of_energy`/`k_overcharge_ns` (in seconds)
