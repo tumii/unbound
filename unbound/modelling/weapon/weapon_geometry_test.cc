@@ -937,10 +937,11 @@ TEST(WeaponBoxHalfExtentsTest, RailgunAndMeleeKeepTheirDocumentedBoxes) {
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_shock_lance), blade);
 }
 
-TEST(WeaponTriggerBoxTest, EngagedExactlyForGunsAndTheRailgun) {
+TEST(WeaponTriggerBoxTest, EngagedExactlyForNonLargeGunsAndTheRailgun) {
     for (weapon::WeaponType const type : allTypes()) {
+        Category const c = weapon::describe(type).category;
         bool const expected =
-            isGunCategory(weapon::describe(type).category) || type == weapon::WeaponType::k_railgun;
+            (isGunCategory(c) && c != Category::k_large) || type == weapon::WeaponType::k_railgun;
         EXPECT_EQ(weaponTriggerBox(type).has_value(), expected) << weapon::name(type);
     }
 }
