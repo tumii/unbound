@@ -2680,6 +2680,38 @@ TEST(UnearthPlantedFlagsTest, APushOfExactlyTheThresholdDoesNotUnearth) {
     EXPECT_GT(checked, 0) << "setup: some weapon must reach T inside its radius";
 }
 
+// The exactly-T boundary, constructed rather than searched for by distance: n blasts of one weak
+// weapon at the pole base sum to n times its peak push, and some n makes that exactly T. That
+// push does not unearth (the threshold is strict); one more blast does.
+TEST(UnearthPlantedFlagsTest, BlastsSummingToExactlyTheThresholdDoNotUnearthOneMoreDoes) {
+    Vec3Point<ExactLength> const base = pointAt(0.0, 0.0, 0.0);
+    int exact_cases = 0;
+    for (weapon::WeaponType const w : weaponsTooWeakToUnearthAlone()) {
+        ExplosionEvent blast = blastAt(base, 5);
+        blast.weapon = w;
+        Vec3<Speed> const one = documentedPush(base, blast);
+        if (magnitude(one) <= 0.0 * (mm / s)) continue;
+        Vec3<Speed> sum = one;
+        std::vector<ExplosionEvent> blasts = {blast};
+        while (magnitude(sum) < k_flag_unearth_min_delta_mm_s) {
+            sum = sum + one;
+            blasts.push_back(blast);
+        }
+        if (magnitude(sum) != k_flag_unearth_min_delta_mm_s) continue;
+        ++exact_cases;
+        WorldState at_t = plantedFlagWorld(base, 0);
+        unearthPlantedFlags(&at_t, blasts);
+        EXPECT_EQ(at_t.flags[0].phase, FlagPhase::k_dropped)
+            << static_cast<int>(w) << " x" << blasts.size();
+        EXPECT_TRUE(at_t.projectiles.empty());
+        blasts.push_back(blast);
+        WorldState above_t = plantedFlagWorld(base, 0);
+        unearthPlantedFlags(&above_t, blasts);
+        EXPECT_EQ(above_t.flags[0].phase, FlagPhase::k_flying) << static_cast<int>(w);
+    }
+    EXPECT_GT(exact_cases, 0) << "setup: some weak weapon's push must divide T exactly";
+}
+
 TEST(UnearthPlantedFlagsTest, NoExplosionsIsANoOp) {
     WorldState world = plantedFlagWorld(pointAt(0.0, 0.0, 0.0), 3);
     FlagState const before = world.flags[0];
