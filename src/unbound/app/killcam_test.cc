@@ -258,34 +258,35 @@ KillCamInput classifyGated(KillCamInputEvent const& e, bool body_held, bool read
                                 /*skip_allowed=*/false);
 }
 
-TEST(ClassifyKillCamInputGateTest, BeforeTheGateKeysThatWouldSkipAreIgnored) {
+TEST(ClassifyKillCamInputGateTest, BeforeTheGateKeysThatWouldSkipAreGated) {
     for (bool const held : {false, true}) {
         for (int const key : {k_letter, k_escape, k_menu}) {
-            EXPECT_EQ(classifyGated(keyDown(key), held), KillCamInput::k_ignore)
+            EXPECT_EQ(classifyGated(keyDown(key), held), KillCamInput::k_gated)
                 << key << " held=" << held;
         }
-        EXPECT_EQ(classifyGated(keyDown(k_return, /*alt=*/false), held), KillCamInput::k_ignore);
+        EXPECT_EQ(classifyGated(keyDown(k_return, /*alt=*/false), held), KillCamInput::k_gated);
     }
 }
 
-TEST(ClassifyKillCamInputGateTest, BeforeTheGateClicksThatWouldSkipAreIgnored) {
+TEST(ClassifyKillCamInputGateTest, BeforeTheGateClicksThatWouldSkipAreGated) {
     for (bool const held : {false, true}) {
         for (KillCamMouseButton const b : {KillCamMouseButton::k_left, KillCamMouseButton::k_middle,
                                            KillCamMouseButton::k_other}) {
             EXPECT_EQ(classifyGated(mouse(KillCamInputKind::k_mouse_down, b), held),
-                      KillCamInput::k_ignore)
+                      KillCamInput::k_gated)
                 << static_cast<int>(b) << " held=" << held;
         }
     }
 }
 
-TEST(ClassifyKillCamInputGateTest, BeforeTheGateTheSpawnButtonIsIgnored) {
+TEST(ClassifyKillCamInputGateTest, BeforeTheGateTheSpawnButtonIsGated) {
     KillCamInputEvent const left =
         mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left);
     for (bool const held : {false, true}) {
         for (bool const ready : {false, true}) {
-            EXPECT_EQ(classifyGated(left, held, ready, false, /*over_button=*/true),
-                      KillCamInput::k_ignore)
+            KillCamInput const expected =
+                held || ready ? KillCamInput::k_gated : KillCamInput::k_ignore;
+            EXPECT_EQ(classifyGated(left, held, ready, false, /*over_button=*/true), expected)
                 << "held=" << held << " ready=" << ready;
         }
     }

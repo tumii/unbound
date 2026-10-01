@@ -295,7 +295,7 @@ TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLa
             skip_key, bindings, false, false, false, /*body_held=*/false, allowed);
         if (!allowed) {
             saw_before = true;
-            EXPECT_EQ(verdict, app::KillCamInput::k_ignore) << on_screen;
+            EXPECT_EQ(verdict, app::KillCamInput::k_gated) << on_screen;
         } else {
             EXPECT_EQ(verdict, app::KillCamInput::k_skip) << on_screen;
             skipped = true;
