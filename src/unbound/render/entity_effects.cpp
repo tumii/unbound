@@ -385,8 +385,8 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         if (!firing) continue;
 
         bool const dash_active = unbound::dashFlashActive(state, now);
-        double const flame_base_radius_mm = k_thruster_flame_base_radius_mm *
-                                            (dash_active ? k_thruster_dash_base_radius_scale : 1.0);
+        double const flame_base_radius_mm =
+            unbound::thrusterFlameRadiusMm(spec.radius, 0.0, k_thruster_flame_length_mm);
         SDL_FColor const flame_color =
             dash_active ? withAlpha(lerpToWhite(effect_color, k_thruster_dash_whiten),
                                     k_thruster_dash_flame_alpha)
@@ -396,10 +396,8 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                         : glowForAlpha(k_glow_thruster_flame, k_thruster_flame_alpha);
 
         unbound::Vec3<double> const flame_apex = outlet_center + e * k_thruster_flame_length_mm;
-        unbound::Vec3<double> const flame_base_axis_point =
-            outlet_center + e * (k_thruster_flame_base_offset_scale * thruster_radius_mm);
         entity_renderer.addTranslucentOrientedCone(toRenderVec3(flame_apex),
-                                                   toRenderVec3(flame_base_axis_point),
+                                                   toRenderVec3(outlet_center),
                                                    flame_base_radius_mm, flame_color, flame_glow);
 
         unbound::ClearanceHit const clearance = unbound::clearanceAlong(

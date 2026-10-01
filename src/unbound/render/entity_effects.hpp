@@ -113,11 +113,15 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   `thrusterPodOutlet` along the axis, a tenth of its radius thick (opaque, whitened and
 ///   glowing while firing; translucent at the idle alpha otherwise). `k_body`, `k_capsule`: the
 ///   body sphere (`body_color` darkened) and the outlet sphere (`effect_color`) as before, the
-///   outlet offset along the axis. A firing pod draws exactly one flame cone from its outlet along
-///   the axis (brighter and fatter while `dashFlashActive(state, now)`) and the backfire sphere
-///   from `world::clearanceAlong` along the axis -- the render-side counterpart of
-///   `physics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
-///   draw keeps the lighting current at the call.
+///   outlet offset along the axis. A firing pod draws exactly one flame cone along the axis: its
+///   base on the outlet's centre (`k_mesh`: the outlet disc's, inside the bell; otherwise the
+///   outlet sphere's) with radius `thrusterFlameRadiusMm(pod radius, 0,
+///   k_thruster_flame_length_mm)` (the outlet disc's radius, narrower than the ball), its apex
+///   `k_thruster_flame_length_mm` further along, so its radius shrinks linearly to 0 and is
+///   `thrusterFlameRadiusMm` at every point; during `dashFlashActive(state, now)` the same cone,
+///   opaque and whitened (no wider); and the backfire sphere from `world::clearanceAlong` along the
+///   axis -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast. Lighting:
+///   `setLighting` is never called; every draw keeps the lighting current at the call.
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
 ///   `debug` is `state`'s force breakdown of the current tick. `meshes` filled for the
