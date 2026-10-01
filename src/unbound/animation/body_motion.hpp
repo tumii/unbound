@@ -3,6 +3,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
+#include <tuple>
 
 #include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
@@ -32,13 +34,24 @@ namespace unbound {
 ///   (`torsoSkeletonPose`), so neither lifts off the part below it there. `head_pitch`: the head
 ///   about the head joint around the chest's `right` axis, positive looking up. `drop`: how far the
 ///   body above the legs is lowered along its own up axis, the feet staying planted and the knees
-///   bending forward; zero at rest.
+///   bending forward; zero at rest. The four stride fields step the feet (PLAN-stride-and-surface-
+///   lean); all zero at rest.
 struct BodyMotion {
     double root_pitch = 0.0;
     double root_roll = 0.0;
     double torso_pitch = 0.0;
     double head_pitch = 0.0;
     Length drop{};
+    /// The right foot's position in its step cycle, in [0, 1); the left foot is half a cycle
+    /// later. Stance is the first half of a cycle, swing the second.
+    double stride_phase = 0.0;
+    /// The foot's peak offset from its rest place along the body's forward axis (signed).
+    Length stride_forward{};
+    /// The foot's lateral swing along the body's right axis (signed): half the side step. Each
+    /// foot's lateral offset is kept on its own side of its rest place (`torsoSkeletonPose`).
+    Length stride_right{};
+    /// The foot's peak height above its rest place during the swing. Never negative.
+    Length stride_lift{};
     constexpr bool operator==(BodyMotion const&) const = default;
 };
 
@@ -165,10 +178,22 @@ inline constexpr double k_half_turn_axis_min_length = 1e-6;
 ///   (promise D), at 0.45 2.1 mm, with no gun in the body at 1-degree steps. A first value.
 inline constexpr double k_waist_abdomen_share = 0.45;
 
+/// \brief The rest distance from `suit`'s hip to its ankle (thigh joint to foot joint).
+/// \pre `suit` valid.
+[[nodiscard]] inline Length restLegLength(suit::SuitType suit) {
+    Skeleton const& skeleton = suitSkeleton(suit);
+    FrameOffsetMm const hip = skeleton.joint[toUnderlying(Bone::k_right_thigh)];
+    FrameOffsetMm const ankle = skeleton.joint[toUnderlying(Bone::k_right_foot)];
+    return magnitude(Vec3<Length>{MilliMeterF64{ankle.right - hip.right},
+                                  MilliMeterF64{ankle.forward - hip.forward},
+                                  MilliMeterF64{ankle.up - hip.up}});
+}
+
 /// \brief `state`'s skeleton facing the heading of `aim_dir` and moved by `motion`, the arms in
 ///   the ready pose carried by the chest.
 /// \pre `aim_dir` unit; `state.suit_type` valid; every field of `motion` finite; `0 <=
-///   motion.drop`, and `motion.drop` below the rest distance from hip to ankle.
+///   motion.drop`, and `motion.drop` below `restLegLength(state.suit_type)`; `0 <=
+///   motion.stride_phase < 1`; `motion.stride_lift >= 0`.
 /// \detail With `R = restSkeletonPose(state, aim_dir)`, `j = suitSkeleton(suit).joint`, `P0 =
 ///   state.body.position + (0, 0, shoulder_up)` (`suitGeometry(suit).body_proportions`). A pitch
 ///   by `p` about `right` maps `forward` to `forward cos p - up sin p` and `up` to `up cos p +
@@ -200,37 +225,55 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///   - `k_head`: origin likewise; axes the chest's pitched by `-head_pitch` about the chest's
 ///     `right` (so `forward` tilts toward `up` for a positive `head_pitch`).
 ///   - Drop: with `d = motion.drop`, every bone but thighs, shins and feet is moved by `-T.up *
-///     d` after the rules above. Per side: the thigh's origin (the hip) moves with the pelvis; the
-///     foot keeps `T`'s frame (origin and axes, the ankle planted); the shin's origin (the knee)
-///     is the joint of `solveTwoBone(hip, ankle, a, b, T.forward)` with `a`, `b` the rest
-///     distances hip to knee and knee to ankle. The thigh's axes are `T`'s turned by the shortest
-///     rotation taking its rest direction (hip to knee under `T`) onto the posed one; the shin's
-///     likewise (knee to ankle); when the two directions differ by less than 1e-12 the axes are
-///     exactly `T`'s (`detail::turnedFrame`).
-///   Consequences of a drop: `|knee - hip| == a` and `|ankle - knee| == b` (1e-6 mm); the knee is
-///   ahead of the line hip to ankle along `T.forward`; both feet are where they are without the
-///   drop; the head, chest and pelvis origins are `d` lower along `T.up`; with `d == 0` the leg
-///   bones are exactly the rest legs under `T` and every bone is what it is without the drop rule.
-///   Exactness (for `drop == 0`; a drop moves every origin above the legs and re-poses the legs as
-///   above): a bone whose frame the motion does not move is `R`'s bit for bit. With `root_pitch ==
-///   root_roll == 0` the pelvis and leg bones are exactly `R`'s, and with `torso_pitch` also 0 the
-///   abdomen and the chest origin are too; with `torso_pitch` also 0 the neck, arm and head
-///   origins and the chest, neck and arm axes are exactly `R`'s; `head_pitch == 0` gives the head
-///   exactly the chest's axes. So `BodyMotion{}` gives exactly `R`.
-///   Consequences: every frame is orthonormal and right-handed (within 1e-12); the distance
-///   between a bone's origin and its parent's equals the rest distance within 1e-9 mm, except
-///   the abdomen's from the pelvis and the chest's from the abdomen under a nonzero `torso_pitch`
-///   (the waist pivots above), and, with a drop, the knee's from the hip and the ankle's from the
-///   knee (within 1e-6 mm, as the drop paragraph states); for `drop == 0`, `P0` is fixed under the
-///   root transform (the point rigid with the pelvis that rests on `P0` stays on `P0`);
-///   `torso_pitch` moves only the abdomen, chest, neck, head and arm bones; `head_pitch` changes
-///   only the head's axes; a forward `root_pitch` moves the head
-///   origin forward and the feet origins back, a right `root_roll` moves the head right, a
-///   forward `torso_pitch` moves the neck forward. Translating `state.body.position` translates
-///   every origin and leaves every axis unchanged; turning the heading of `aim_dir` about world
-///   up rotates every origin about the vertical line through the feet and every axis by that
-///   angle (within floating-point rounding); only the heading of `aim_dir` matters, as
-///   `restSkeletonPose`. Pure.
+///     d` after the rules above.
+///   - Legs, when `drop != 0` or any of `stride_forward`, `stride_right`, `stride_lift` is nonzero
+///     (else they stay as above): per side with cycle position `u` (`stride_phase` for the right
+///     foot, `frac(stride_phase + 1/2)` for the left): `w = 1 - 4u` and `lift = 0` for `u < 1/2`;
+///     `w = 4u - 3` and `lift = stride_lift * sin(2 pi (u - 1/2))` for `u >= 1/2`. The ankle
+///     target is the foot's rest place under `T` plus `T.forward * stride_forward * w + T.right *
+///     (stride_right * w + side * |stride_right|) + T.up * lift`, with `side = +1` for the right
+///     foot and `-1` for the left (a side step: the foot on the travel side reaches out by up to
+///     `2 |stride_right|` and the trailing foot closes up to its rest place, never past it). The
+///     hip is the thigh's rest origin under `T`, lowered by `drop` along `T.up` with the pelvis.
+///     `solveTwoBone(hip, ankle target, a, b, T.forward)` gives the knee (its joint) and, with a
+///     stride, the foot's origin (its effector: the target when it is within `a + b` of the hip,
+///     else the point at `a + b` from the hip toward it; without a stride the foot keeps its rest
+///     origin under `T` exactly); `a`, `b` are the rest distances hip to knee and knee to ankle.
+///     The foot's axes are `T`'s; the thigh's axes are `T`'s turned by the shortest rotation taking
+///     its rest direction (hip to knee under `T`) onto the posed one, the shin's likewise (knee to
+///     ankle); when the two directions differ by less than 1e-12 the axes are exactly `T`'s
+///     (`detail::turnedFrame`).
+///   Consequences of the leg rule: `|knee - hip| == a`, `|foot - knee| == b` (1e-6 mm); the knee
+///   is ahead of the line hip to foot along `T.forward`; the foot is on its target whenever the
+///   target is within `a + b` of the hip; with all stride fields zero the feet are where they are
+///   without the drop and the legs are the drop-only legs; `w` and `lift` are continuous in `u`,
+///   including from just below 1 to 0; the two feet are half a cycle apart, so while one is in
+///   stance the other swings; a foot lifts only in its swing; during stance a foot within reach
+///   moves in the body's frame by `-(T.forward * stride_forward + T.right * stride_right) * 4` per
+///   unit of phase; the right foot's lateral offset from its rest place along `T.right` is always
+///   in `[0, 2 |stride_right|]` and the left foot's in `[-2 |stride_right|, 0]`, so the feet are
+///   never closer across than at rest and the legs never cross. With a drop the head, chest and
+///   pelvis origins are `d` lower along `T.up`; with `d == 0` and no stride the leg bones are
+///   exactly the rest legs under `T` and every bone is what it is without the drop rule. Exactness
+///   (for `drop == 0`; a drop moves every origin above the legs and re-poses the legs as above): a
+///   bone whose frame the motion does not move is `R`'s bit for bit. With `root_pitch == root_roll
+///   == 0` the pelvis and leg bones are exactly `R`'s, and with `torso_pitch` also 0 the abdomen
+///   and the chest origin are too; with `torso_pitch` also 0 the neck, arm and head origins and the
+///   chest, neck and arm axes are exactly `R`'s; `head_pitch == 0` gives the head exactly the
+///   chest's axes. So `BodyMotion{}` gives exactly `R`. Consequences: every frame is orthonormal
+///   and right-handed (within 1e-12); the distance between a bone's origin and its parent's equals
+///   the rest distance within 1e-9 mm, except the abdomen's from the pelvis and the chest's from
+///   the abdomen under a nonzero `torso_pitch` (the waist pivots above), and, with a drop or a
+///   stride, the knee's from the hip and the ankle's from the knee (within 1e-6 mm, as the leg
+///   paragraph states) and the foot's from the shin; for `drop == 0`, `P0` is fixed under the root
+///   transform (the point rigid with the pelvis that rests on `P0` stays on `P0`); `torso_pitch`
+///   moves only the abdomen, chest, neck, head and arm bones; `head_pitch` changes only the head's
+///   axes; a forward `root_pitch` moves the head origin forward and the feet origins back, a right
+///   `root_roll` moves the head right, a forward `torso_pitch` moves the neck forward. Translating
+///   `state.body.position` translates every origin and leaves every axis unchanged; turning the
+///   heading of `aim_dir` about world up rotates every origin about the vertical line through the
+///   feet and every axis by that angle (within floating-point rounding); only the heading of
+///   `aim_dir` matters, as `restSkeletonPose`. Pure.
 [[nodiscard]] inline SkeletonPose torsoSkeletonPose(PlayerState const& state,
                                                     Vec3<double> const& aim_dir,
                                                     BodyMotion const& motion) {
@@ -304,30 +347,50 @@ inline constexpr double k_waist_abdomen_share = 0.45;
     Vec3<Length> const head_origin = head.origin;
     head = detail::pitchedFrame(chest, -motion.head_pitch);
     head.origin = head_origin;
-    if (motion.drop == Length{}) return pose;
+    bool const strides = motion.stride_forward != Length{} || motion.stride_right != Length{} ||
+                         motion.stride_lift != Length{};
+    if (motion.drop == Length{} && !strides) return pose;
 
     Vec3<Length> const lowered = root.up * motion.drop;
-    for (Bone const bone :
-         {Bone::k_pelvis, Bone::k_abdomen, Bone::k_chest, Bone::k_neck, Bone::k_head,
-          Bone::k_left_upper_arm, Bone::k_left_forearm, Bone::k_left_hand, Bone::k_right_upper_arm,
-          Bone::k_right_forearm, Bone::k_right_hand}) {
-        Vec3<Length>& origin = pose.bones[toUnderlying(bone)].origin;
-        origin = origin - lowered;
+    if (motion.drop != Length{}) {
+        for (Bone const bone :
+             {Bone::k_pelvis, Bone::k_abdomen, Bone::k_chest, Bone::k_neck, Bone::k_head,
+              Bone::k_left_upper_arm, Bone::k_left_forearm, Bone::k_left_hand,
+              Bone::k_right_upper_arm, Bone::k_right_forearm, Bone::k_right_hand}) {
+            Vec3<Length>& origin = pose.bones[toUnderlying(bone)].origin;
+            origin = origin - lowered;
+        }
     }
-    for (auto const [thigh, shin, foot] :
-         {std::array{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot},
-          std::array{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}}) {
+    for (auto const [thigh, shin, foot, phase_shift, side] :
+         {std::tuple{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot, 0.5, -1.0},
+          std::tuple{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot, 0.0, 1.0}}) {
         BoneFrame const rest_thigh = pose.bones[toUnderlying(thigh)];
         BoneFrame const rest_shin = pose.bones[toUnderlying(shin)];
         Vec3<Length> const ankle = pose.bones[toUnderlying(foot)].origin;
+        Vec3<Length> target = ankle;
+        if (strides) {
+            double cycle = motion.stride_phase + phase_shift;
+            cycle -= std::floor(cycle);
+            double weight = 1.0 - 4.0 * cycle;
+            Length lift{};
+            if (cycle >= 0.5) {
+                weight = 4.0 * cycle - 3.0;
+                lift = motion.stride_lift * std::sin(2.0 * std::numbers::pi * (cycle - 0.5));
+            }
+            target = ankle + root.forward * (motion.stride_forward * weight) +
+                     root.right * (motion.stride_right * weight + abs(motion.stride_right) * side) +
+                     root.up * lift;
+        }
         Vec3<Length> const hip = rest_thigh.origin - lowered;
         TwoBonePosture const leg =
-            solveTwoBone(hip, ankle, magnitude(rest_shin.origin - rest_thigh.origin),
+            solveTwoBone(hip, target, magnitude(rest_shin.origin - rest_thigh.origin),
                          magnitude(ankle - rest_shin.origin), root.forward);
         pose.bones[toUnderlying(thigh)] = detail::turnedFrame(
             rest_thigh, hip, rest_shin.origin - rest_thigh.origin, leg.joint - hip);
+        Vec3<Length> const placed = strides ? leg.effector : ankle;
         pose.bones[toUnderlying(shin)] =
-            detail::turnedFrame(rest_shin, leg.joint, ankle - rest_shin.origin, ankle - leg.joint);
+            detail::turnedFrame(rest_shin, leg.joint, ankle - rest_shin.origin, placed - leg.joint);
+        pose.bones[toUnderlying(foot)].origin = placed;
     }
     return pose;
 }

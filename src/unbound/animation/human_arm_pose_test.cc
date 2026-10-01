@@ -2088,5 +2088,118 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
     }
 }
 
+// PLAN-stride-and-surface-lean smoke: per suit, through stepWorld on a flat floor, the agent walks
+// forward, stops, and walks backward, with a BodyMotionHold resolved every tick at the tick's
+// time. While walking the phase moves forward (wrapping from just below 1 to near 0) and stays in
+// [0, 1); standing it does not change, and at the end of the stop both posed feet are within 1 mm
+// of their places without a stride; every posed frame is orthonormal; the held gun's box is the
+// same with and without the motion.
+TEST(StrideSmokeTest, WalkStopAndWalkBackDriveThePhaseAndTheFeet) {
+    GameMap const map = flatFloor();
+    constexpr int k_walk_ticks = 180;
+    constexpr int k_stop_ticks = 240;
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        PlayerState agent;
+        agent.agent_id = k_shooter;
+        agent.suit_type = suit;
+        agent.vitals.energy = suit::describe(suit).energy;
+        agent.vitals.armor = suit::describe(suit).armor;
+        agent.body.grounded = true;
+        agent.body.position = Vec3Point<ExactLength>{-5000 * mm, 0 * mm, 0 * mm};
+        agent.body.prev_position = agent.body.position;
+        agent.loadout.weapons = defaultLoadout(suit).weapons;
+        agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        agent.slots.previous = agent.slots.current;
+        WorldState world;
+        world.agents.push_back(agent);
+
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(0.0);
+        BodyMotionHold hold;
+        double previous_phase = 0.0;
+        int walking_ticks = 0;
+        int wraps = 0;
+        int standing_ticks = 0;
+        bool feet_checked = false;
+        for (int t = 0; t < 2 * k_walk_ticks + k_stop_ticks; ++t) {
+            // The fixture's clamped (slice) mode moves along +x with the right key and along -x
+            // with the left; the view faces +x, so the second walk is backward.
+            bool const forward = t < k_walk_ticks;
+            bool const backward = t >= k_walk_ticks + k_stop_ticks;
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            in.controls.move_right = forward;
+            in.controls.move_left = backward;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(in));
+            world = stepWorld(world, wi, map, nullptr, nullptr);
+            PlayerState const& a = world.agents.front();
+            WeaponAim const aim = weaponAimOf(a);
+            BodyMotion const target = bodyMotionTarget(a, aim);
+            BodyMotion const m = resolveBodyMotion(hold, a, aim, toNanos(world.tick));
+            pruneBodyMotionHold(hold);
+            SCOPED_TRACE(::testing::Message() << "tick " << t);
+
+            EXPECT_GE(m.stride_phase, 0.0);
+            EXPECT_LT(m.stride_phase, 1.0);
+            bool const stepping =
+                target.stride_forward != 0.0 * mm || target.stride_right != 0.0 * mm;
+            if (stepping) {
+                ++walking_ticks;
+                if (m.stride_phase < previous_phase) {
+                    ++wraps;
+                    // A wrap comes from just below 1 back to near 0, never a step backward.
+                    EXPECT_GT(previous_phase - m.stride_phase, 0.5);
+                }
+            } else if (t > 0) {
+                ++standing_ticks;
+                EXPECT_EQ(m.stride_phase, previous_phase);
+            }
+            if (t == k_walk_ticks + k_stop_ticks - 1) {
+                ASSERT_FALSE(stepping);
+                BodyMotion still = m;
+                still.stride_phase = 0.0;
+                still.stride_forward = Length{};
+                still.stride_right = Length{};
+                still.stride_lift = Length{};
+                SkeletonPose const moved = posedSkeleton(a, aim, world.tick, m);
+                SkeletonPose const planted = posedSkeleton(a, aim, world.tick, still);
+                for (Bone const foot : {Bone::k_left_foot, Bone::k_right_foot}) {
+                    EXPECT_LT(magnitude(moved.bones[toUnderlying(foot)].origin -
+                                        planted.bones[toUnderlying(foot)].origin),
+                              1.0 * mm);
+                }
+                feet_checked = true;
+            }
+            previous_phase = m.stride_phase;
+
+            std::size_t const held = a.slots.current;
+            std::optional<WeaponBoxPose> const moved_box =
+                weaponBoxPoses(a, aim, world.tick, m)[held];
+            std::optional<WeaponBoxPose> const upright_box =
+                weaponBoxPoses(a, aim, world.tick)[held];
+            ASSERT_TRUE(moved_box.has_value() && upright_box.has_value());
+            expectVecNear(upright_box->center, moved_box->center, 1e-9 * mm);
+            EXPECT_EQ(upright_box->forward.x, moved_box->forward.x);
+            EXPECT_EQ(upright_box->forward.y, moved_box->forward.y);
+            EXPECT_EQ(upright_box->forward.z, moved_box->forward.z);
+
+            SkeletonPose const skeleton = posedSkeleton(a, aim, world.tick, m);
+            for (BoneFrame const& f : skeleton.bones) {
+                EXPECT_NEAR(dot(f.right, f.forward), 0.0, 1e-9);
+                EXPECT_NEAR(dot(f.forward, f.up), 0.0, 1e-9);
+                EXPECT_NEAR(dot(f.up, f.right), 0.0, 1e-9);
+                EXPECT_NEAR(magnitude(f.right), 1.0, 1e-9);
+                EXPECT_NEAR(magnitude(f.forward), 1.0, 1e-9);
+                EXPECT_NEAR(magnitude(f.up), 1.0, 1e-9);
+            }
+        }
+        EXPECT_GT(walking_ticks, 0);
+        EXPECT_GT(wraps, 1);
+        EXPECT_GT(standing_ticks, 0);
+        EXPECT_TRUE(feet_checked);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
