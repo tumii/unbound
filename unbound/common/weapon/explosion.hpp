@@ -190,6 +190,20 @@ static_assert(detail::everyExplosionPushesAndDamagesNonNegatively(),
 static_assert(detail::onlyExplosivePayloadsCarryExplosiveDamage(),
               "explosive_damage > 0 only on rows whose payload is k_explosive");
 
+namespace detail {
+consteval bool onlyTheExTipImpalersExplodeAndHitDirectly() {
+    for (auto const& e : k_explosion_extensions) {
+        bool const ex_tip = e.key == WeaponType::k_impaler_ex_s ||
+                            e.key == WeaponType::k_impaler_ex_m ||
+                            e.key == WeaponType::k_impaler_ex_l;
+        if (!ex_tip && describe(e.key).firing.hit_impulse > 0.0 * kg * mm / s) return false;
+    }
+    return true;
+}
+}  // namespace detail
+static_assert(detail::onlyTheExTipImpalersExplodeAndHitDirectly(),
+              "exploding rows other than the ex-tip impalers have hit_impulse == 0");
+
 }  // namespace weapon
 }  // namespace common
 }  // namespace unbound

@@ -718,8 +718,8 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     // bouncing ball hits it -- pushing the ball out fully is visually
     // indistinguishable from a mass-weighted split at this ratio, and avoids
     // nudging the agent off the slice/ground constraints step() maintains.
-    // Non-bouncing weapon kinds despawn on contact instead of bouncing (only
-    // their explosion, applied separately, imparts knockback). Each agent's
+    // Non-bouncing weapon kinds despawn or stick on contact and push the agent by their
+    // projectileHitImpulse instead of bouncing. Each agent's
     // own swept capsule (prev_position -> position, both set by step() this
     // tick) is checked, so a fast agent walking into a shot is caught too.
     //

@@ -196,8 +196,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
          .firing = {.profile = DamageProfile::k_explosive}},
-        // shuriken rebalance: the shuriken flies as the disc body (160 mm instead of 140 mm), so
-        // it hits slightly more easily.
         {//
          .type = WeaponType::k_shuriken_launcher_s,
          .name = "shuriken_launcher_s",
