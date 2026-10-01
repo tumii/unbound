@@ -1,6 +1,6 @@
 # Run log 2026-10-01: the playtest-findings series (4 plans)
 
-Next: D7, O3
+Next: D10, O3
 
 Started on the developer's word ("go orchestrate the just landed plans"). Four plans carry `Status: ready`, drafted from `docs/backlog/housekeeping.md` "playtest findings 10-01". Order from the plans' own parallelism lines:
 
@@ -16,6 +16,9 @@ Started on the developer's word ("go orchestrate the just landed plans"). Four p
 - D4 PLAN-respawn-flow gets no art critic: the scene viewer cannot show a kill-cam or a follow switch (the plan says so), and criterion 7's four in-game screenshots need an interactive game; they become a PLAYTEST step, named as unphotographed.
 - D5 PLAN-respawn-flow went to the tie-breaker after two rounds whose "death edge pending" guards kept misreading the held re-spawn body (F2 -> R1 -> R5, the same finding reworded). reviewer_high's brief accepted in full: the skip gate is purely time-based; `land_after_death` opens the spawn screen only when no body was published this frame or last; a new `KillCamInput::k_gated` verdict (deviation from the plan's "gated -> k_ignore") so the gate lives only in the classifier; K re-holds at the remembered spot also while the death's held re-spawn is in flight (also in play during the grace, a side effect the developer may veto).
 - D6 Weapon-warmup's merge turned main red (respawn-flow's new smoke test used the moved `intents.fire_held`); fixed forward through the same coder_high (`f3a2b9e`, merged `b467a48`), no revert.
+- D7 PLAN-large-weapon-rail: the art critic's −30° overhang of the claws past the rail's end (disc launcher L, ex-tip impaler L) is accepted under the plan's level-aim reach promise and filed, not fixed.
+- D8 PLAN-unify-force-damage started in parallel with the rail's fix round, ahead of the armor plan the developer listed before it (that plan does not exist yet; file sets disjoint). The developer's skiing note went into the coder's brief.
+- D9 PLAN-large-weapon-rail merged with reviewer_high's open risk R1 (claws vs stowed chaingun M) measured after the merge by a throwaway probe: ≥ 68 mm, no overlap.
 
 ## Open points (O)
 
@@ -68,4 +71,19 @@ MERGED `a77aeea` (+ fix-forward `b467a48`), 307 tests + smoke green, unused-deps
 - Plan file: deleted (fully landed).
 - Worktree and branch: removed.
 - Journals: none.
+
+### PLAN-large-weapon-rail
+
+Large weapons carry a flat rail instead of a trigger box, and the heavy's large arm ends in static claws the gun slides through on the draw. One fix round: the hanging clearance check had silently lost large weapons; making it see the rail hit the plan's stop condition (rail 1.56 mm from the medium stow), resolved by the developer (rail: no overlap only). reviewer_high mergeable, art critic mergeable after two batches (rail legibility and claw breadth are the developer's art calls).
+
+MERGED `2b12a6a`, 308 tests + smoke green, unused-deps clean.
+
+- STATUS: touched: new "Large weapons ride a rail" before "A movable rig".
+- ISSUES: touched: new "Large-weapon-rail leftovers"; closes nothing.
+- PLAYTEST: touched: §GS 1033-1037.
+- KEYS: unchanged: no binding.
+- MAP: touched: `suit/rail_claw.hpp` (added), `:carrier_arm` (`railClawAnchor`, modelling:weapon dep), `:gripper` (`railClawPose`, deps).
+- Plan file: deleted (fully landed).
+- Worktree and branch: removed.
+- Journals: `.handover/large-weapon-rail.md` and the M1 patch folded (MAP, ISSUES, this entry) and deleted with the worktree.
 
