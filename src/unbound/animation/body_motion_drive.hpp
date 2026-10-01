@@ -9,6 +9,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -31,7 +32,8 @@
 //   A and B hold as well with `body.structure_supported` or `body.wall_supported` set and any
 //   horizontal `body.attach_normal` (orchestrator decision D22), and so does D for them; an
 //   attached rider neither leans onto the face nor strides (orchestrator decision D25), so its
-//   motion is that of the same state unattached and standing still.
+//   motion is that of the same state unattached and standing still. A suit standing on a
+//   walkable structure top is not a rider and strides as on terrain (`walksOnFoot`, D31).
 //   C. Airborne at any horizontal velocity, view pitches -45 to +45 degrees: every gun is clear.
 //   D. In A, B and C the right hand reaches the grip of every gun but the ball launcher (a
 //      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
@@ -215,6 +217,46 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     return 70.0 * mm;
 }
 
+/// \brief Whether `state` is on foot and walking: the gate of `bodyMotionTarget`'s stride before
+///   the look taper.
+/// \detail True exactly when `body.grounded` is set, `body.skiing` and `body.wall_supported` are
+///   not, the horizontal speed `|(v.x, v.y)|` of `body.velocity` exceeds `k_walk_min_speed`, and
+///   `body.structure_supported` is unset or `body.attach_normal.z >= k_walk_support_cos`. The last
+///   clause is physics' walking-support rule (`faceSupportsBody`, physics/volume_contact.hpp): a
+///   suit on a walkable structure top (roof, platform, crate, deployable; outward normal within 60
+///   degrees of up) walks exactly as on terrain (orchestrator decision D31); a suit riding a
+///   structure face steeper than that, or any shaft wall, does not (D25). Pure.
+[[nodiscard]] inline bool walksOnFoot(PlayerState const& state) {
+    if (!state.body.grounded || state.body.skiing || state.body.wall_supported) return false;
+    if (state.body.structure_supported && state.body.attach_normal.z < k_walk_support_cos) {
+        return false;
+    }
+    double const speed =
+        std::hypot(static_cast<double>(state.body.velocity.x.numerical_value_in(mm / s)),
+                   static_cast<double>(state.body.velocity.y.numerical_value_in(mm / s)));
+    return speed > k_walk_min_speed.numerical_value_in(mm / s);
+}
+
+/// \brief The half step a walker of `state` aiming along `aim` takes before the look taper.
+/// \pre as `bodyMotionTarget`.
+/// \detail With `s` the horizontal speed of `body.velocity`, `d` its unit direction, `h =
+///   detail::headingBasis(aim.frame)`, `c = dot(d, h.right)` and `leg =
+///   restLegLength(state.suit_type)`: `min(leg * k_step_half_leg_share, s * k_step_half_time_ns *
+///   1e-9 s/ns) / sqrt(1 + 3 c^2)` when `walksOnFoot(state)`, else 0. Depends on `aim` only through
+///   its horizontal heading, not on the view pitch. Pure.
+[[nodiscard]] inline Length untaperedHalfStep(PlayerState const& state, WeaponAim const& aim) {
+    if (!walksOnFoot(state)) return Length{};
+    double const vx = static_cast<double>(state.body.velocity.x.numerical_value_in(mm / s));
+    double const vy = static_cast<double>(state.body.velocity.y.numerical_value_in(mm / s));
+    double const speed = std::hypot(vx, vy);
+    detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
+    double const across = dot(Vec3<double>{vx / speed, vy / speed, 0.0}, heading.right);
+    double const k_ns_per_s = 1e9;
+    return std::min(restLegLength(state.suit_type) * k_step_half_leg_share,
+                    Length{speed * (static_cast<double>(k_step_half_time_ns) / k_ns_per_s) * mm}) /
+           std::sqrt(1.0 + 3.0 * across * across);
+}
+
 /// \brief The body motion `state` calls for when it aims along `aim`, before smoothing.
 /// \pre `aim.frame` unit; `state.suit_type` valid.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
@@ -232,12 +274,12 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     torso_pitch + root_pitch`, so the head bone's `forward` of `torsoSkeletonPose(state,
 ///     aim.frame, result)` has the world pitch `clamp(theta * k_head_look_share, ...)` whenever
 ///     `root_roll == 0`.
-///   - Walking (`body.grounded`, none of `body.skiing`, `body.structure_supported`,
-///     `body.wall_supported`, horizontal speed `s = |(v.x, v.y)| > k_walk_min_speed` and `k =
-///     walkLookScale(theta) > 0`; an attached rider never strides, orchestrator decision D25): with
-///     `leg = restLegLength(state.suit_type)`, `d` the unit horizontal velocity, `c = dot(d,
-///     h.right)` and `A = min(leg * k_step_half_leg_share, s * k_step_half_time_ns * 1e-9 s/ns) *
-///     k / sqrt(1 + 3 c^2)`: `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * c`,
+///   - Walking (`walksOnFoot(state)` and `k = walkLookScale(theta) > 0`: on foot on terrain or on
+///     a walkable structure top, never riding a steep structure face or a shaft wall, orchestrator
+///     decisions D25 and D31): with `leg = restLegLength(state.suit_type)`, `s = |(v.x, v.y)|`, `d`
+///     the unit horizontal velocity, `c = dot(d, h.right)` and `A = untaperedHalfStep(state, aim) *
+///     k` (that is `min(leg * k_step_half_leg_share, s * k_step_half_time_ns * 1e-9 s/ns) * k /
+///     sqrt(1 + 3 c^2)`): `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * c`,
 ///     `stride_lift = min(leg * k_step_lift_leg_share * k, A / 2)`, `drop = walkDrop(suit) * k`.
 ///     Otherwise the three stride fields are 0. The factor `1 / sqrt(1 + 3 c^2)` keeps the side
 ///     step of `torsoSkeletonPose` (the leading foot out by up to `2 |stride_right|`) within the
@@ -247,12 +289,14 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     `approachBodyMotion` (drop and half step both at the same share of the target), every
 ///     stance target of `torsoSkeletonPose` is within the leg's reach, so a stance foot lies on its
 ///     target and moves back in the body's frame at `4 * (stride_forward, stride_right)` per unit
-///     of phase; with `resolveBodyMotion`'s phase rate `s / (4 * A)` that is the ground speed `s`,
-///     so at a steady walk a settled stance foot stays put in the world.
+///     of phase. `resolveBodyMotion` advances the phase at `s / (4 * untaperedHalfStep(state,
+///     aim))`, so at a steady walk with `k == 1` that is the ground speed `s` and a settled stance
+///     foot stays put in the world; inside the look taper (`0 < k < 1`) the steps are shorter at
+///     the same cadence, so the stance foot slides back by the share `1 - k` of the ground speed.
 ///   - `stride_phase` is always 0.
 ///   A level aim standing still on the ground without skis gives the zero motion. Depends on
-///   `state` only through `suit_type`, `body.velocity` and the four body flags (not on
-///   `body.attach_normal`). Pure.
+///   `state` only through `suit_type`, `body.velocity`, the four body flags and, only while
+///   `body.structure_supported` is set, `body.attach_normal.z`. Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
@@ -276,18 +320,11 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     motion.drop = state.body.skiing ? crouchDrop(state.suit_type) : Length{};
     double const speed = std::hypot(velocity.x, velocity.y);
     double const look_scale = walkLookScale(theta);
-    if (state.body.grounded && !state.body.skiing && !state.body.structure_supported &&
-        !state.body.wall_supported && speed > k_walk_min_speed.numerical_value_in(mm / s) &&
-        look_scale > 0.0) {
+    if (walksOnFoot(state) && look_scale > 0.0) {
         Length const leg = restLegLength(state.suit_type);
         Vec3<double> const travel{velocity.x / speed, velocity.y / speed, 0.0};
         double const across = dot(travel, heading.right);
-        double const side_step_share = 1.0 / std::sqrt(1.0 + 3.0 * across * across);
-        double const k_ns_per_s = 1e9;
-        Length const half_step =
-            std::min(leg * k_step_half_leg_share,
-                     Length{speed * (static_cast<double>(k_step_half_time_ns) / k_ns_per_s) * mm}) *
-            side_step_share * look_scale;
+        Length const half_step = untaperedHalfStep(state, aim) * look_scale;
         motion.stride_forward = half_step * dot(travel, heading.horizontal);
         motion.stride_right = half_step * across;
         motion.stride_lift = std::min(leg * k_step_lift_leg_share * look_scale, half_step / 2.0);
@@ -340,10 +377,14 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
 ///   entry.last_ns`, or `pose_ns - entry.last_ns > k_body_motion_snap_ns`, the entry's motion
 ///   becomes `target`; otherwise `approachBodyMotion(entry.motion, target, pose_ns -
 ///   entry.last_ns)`. Stride phase: on a snap it is 0 (the target's); otherwise, with `A_t =
-///   sqrt(target.stride_forward^2 + target.stride_right^2)`, `s` the horizontal speed of
-///   `state.body.velocity` and `elapsed = (pose_ns - entry.last_ns)` in seconds, it becomes
-///   `frac(stride_phase + s * elapsed / (4 * A_t))` when `A_t > 0` and is unchanged when `A_t ==
-///   0`; so one cycle covers `4 * A_t` of ground and the result is always in [0, 1). Then
+///   sqrt(target.stride_forward^2 + target.stride_right^2)` (the tapered half step), `A_u =
+///   untaperedHalfStep(state, aim)`, `s` the horizontal speed of `state.body.velocity` and
+///   `elapsed = (pose_ns - entry.last_ns)` in seconds, it becomes `frac(stride_phase + s * elapsed
+///   / (4 * A_u))` when `A_t > 0` and is unchanged when `A_t == 0`; the result is always in [0,
+///   1). The cadence `s / (4 * A_u)` cycles per second does not depend on the view pitch: the look
+///   taper shortens the steps but never quickens them, so the cadence is exactly that of the
+///   untapered stride at the same speed and travel direction, never more. At `walkLookScale(theta)
+///   == 1` (`A_t == A_u`) one cycle covers `4 * A_t` of ground. Then
 ///   `last_ns = pose_ns`, `seen = true`. A second call with the same `pose_ns` leaves the motion
 ///   unchanged. Entries of different agents are independent.
 [[nodiscard]] inline BodyMotion resolveBodyMotion(BodyMotionHold& hold, PlayerState const& state,
@@ -356,9 +397,10 @@ using BodyMotionHold = std::unordered_map<std::uint64_t, BodyMotionHoldEntry>;
     } else {
         std::int64_t const elapsed_ns = pose_ns - entry.last_ns;
         entry.motion = approachBodyMotion(entry.motion, target, elapsed_ns);
-        double const half_step = std::hypot(target.stride_forward.numerical_value_in(mm),
-                                            target.stride_right.numerical_value_in(mm));
-        if (half_step > 0.0) {
+        double const tapered_half_step = std::hypot(target.stride_forward.numerical_value_in(mm),
+                                                    target.stride_right.numerical_value_in(mm));
+        if (tapered_half_step > 0.0) {
+            double const half_step = untaperedHalfStep(state, aim).numerical_value_in(mm);
             double const speed =
                 std::hypot(static_cast<double>(state.body.velocity.x.numerical_value_in(mm / s)),
                            static_cast<double>(state.body.velocity.y.numerical_value_in(mm / s)));
