@@ -46,6 +46,7 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/game:damage",
         "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
@@ -427,8 +428,8 @@ cc_test(
     ],
 )
 
-# PLAN-physical-damage's Test contract for impact_damage.hpp. :sim for
-# resolveImpactVelocity (surfaceImpactEnergy is specified against it).
+# impact_damage.hpp's relations (PLAN-unify-force-damage). :sim for
+# resolveImpactVelocity and resolveBodyCollision, which the functions are specified against.
 cc_test(
     name = "impact_damage_test",
     srcs = ["impact_damage_test.cc"],
@@ -436,6 +437,7 @@ cc_test(
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
+        "//unbound/game:damage",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -451,6 +453,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
+        "//unbound/game:damage",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

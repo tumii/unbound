@@ -13,6 +13,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/impact_damage.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -27,6 +28,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/match_phase.hpp"
 
@@ -3416,7 +3418,13 @@ TEST(GameServerTest, FallDeathReadsEnvironmentAndCreditsNoKill) {
     constexpr std::uint64_t k_faller = 3;
     WorldState initial;
     initial.slice = Slice{};
-    initial.agents = {impactBody(k_faller, suit::SuitType::k_light, 0.0, 300.0, 0, -47'000)};
+    suit::SuitDescription const& light = suit::describe(suit::SuitType::k_light);
+    double const lethal_dv_mm_s =
+        k_impact_safe_speed.numerical_value_in(mm / s) +
+        1000.0 * static_cast<double>(light.armor) /
+            (light.mass.numerical_value_in(kg) * k_hitpoints_per_newton_second);
+    auto const fall_mm_s = static_cast<std::int64_t>(1.3 * lethal_dv_mm_s);
+    initial.agents = {impactBody(k_faller, suit::SuitType::k_light, 0.0, 300.0, 0, -fall_mm_s)};
     GameServer server(flatFloor(), initial, 64);
 
     std::vector<MatchEventData> const kills = tickCollectingKills(server, 5);
