@@ -51,18 +51,12 @@ BoundingSphere boundingSphere(StructurePrimitive const& s) {
 
 StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> solids,
                                           Vec3<Length> const& capsule_bottom,
-                                          Vec3<Length> const& capsule_top, Length radius,
-                                          bool ski_held, bool was_attached,
-                                          Vec3<Speed> const& velocity) {
+                                          Vec3<Length> const& capsule_top, Length radius) {
     StructureSupport support;
     if (solids.empty()) return support;
 
-    // Widen the capsule by the detach band so faces just off the surface still
-    // register: a returned contact's inflated penetration maps back to the true
-    // capsule-to-face gap (gap = detach - inflated_penetration).
-    Length const probe_radius = radius + k_support_detach_mm * mm;
-
-    double best_penetration_mm = -1.0;  // deepest support wins
+    Length const probe_radius = radius + k_ground_epsilon_mm * mm;
+    double best_penetration_mm = -1.0;
     for (StructurePrimitive const& s : solids) {
         Vec3<double> normal{};
         Length penetration{};
@@ -71,19 +65,14 @@ StructureSupport classifyStructureSupport(std::span<StructurePrimitive const> so
                                      &penetration, &point)) {
             continue;
         }
-
         double const inflated_pen_mm = penetration.numerical_value_in(mm);
-        double const gap_mm = k_support_detach_mm - inflated_pen_mm;
-        // The one gate every analytic face passes, structure or region boundary
-        // (volume_contact.hpp): band, walk cutoff, fresh-grab rule.
-        if (!faceSupportsBody(normal, gap_mm, ski_held, was_attached, velocity)) continue;
-
+        double const gap_mm = k_ground_epsilon_mm - inflated_pen_mm;
+        if (!faceSupportsBody(normal, gap_mm)) continue;
         if (inflated_pen_mm > best_penetration_mm) {
             best_penetration_mm = inflated_pen_mm;
             support.supported = true;
             support.normal = normal;
             support.height_mm = point.z.numerical_value_in(mm);
-            support.gap_mm = std::max(0.0, gap_mm);
         }
     }
     return support;
@@ -176,13 +165,6 @@ bool isWalkableFace(Vec3<double> const& outward_normal) {
 
 bool isFreshGrabbableFace(Vec3<double> const& outward_normal) {
     return outward_normal.z >= -k_ski_overhang_slack;
-}
-
-FreshGrabVerdict judgeFreshGrab(Vec3<Speed> const& velocity, Vec3<double> const& outward_normal) {
-    Speed const inward_speed = -dot(velocity, outward_normal);
-    if (inward_speed < k_zero_velocity_threshold) return FreshGrabVerdict::k_not_heading_in;
-    if (inward_speed > k_attach_grab_max_normal_speed) return FreshGrabVerdict::k_too_fast;
-    return FreshGrabVerdict::k_grab;
 }
 
 }  // namespace unbound

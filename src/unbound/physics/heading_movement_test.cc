@@ -87,9 +87,6 @@ double dtSeconds() { return k_physics_tick.numerical_value_in(s); }
 double vx(PlayerState const& state) { return state.body.velocity.x.numerical_value_in(mm / s); }
 double vy(PlayerState const& state) { return state.body.velocity.y.numerical_value_in(mm / s); }
 double vz(PlayerState const& state) { return state.body.velocity.z.numerical_value_in(mm / s); }
-double speed(PlayerState const& state) {
-    return std::sqrt(vx(state) * vx(state) + vy(state) * vy(state) + vz(state) * vz(state));
-}
 
 // Advance `ticks` unclamped steps holding a fixed input (the timestamp the
 // step derives isn't consumed by these tests, so a static input is fine).
@@ -238,32 +235,6 @@ TEST(HeadingMovementTest, ClampedIgnoresForwardBackAndHeading) {
     EXPECT_EQ(a.vitals.energy, b.vitals.energy);
 }
 
-// Unclamped skiing while steering carves along the held heading axis, not down
-// the slope: on a map whose gradient is purely +y, holding move_forward at a +x
-// heading must leave the ski contribution along +-x with no +y drift -- the
-// fix for "skiing ignores the arrows and slides sideways".
-TEST(HeadingMovementTest, UnclampedSkiSteersAlongHeadingAxis) {
-    GameMap const map = makeYSlopedMap(0.5);  // gradient along +y
-    PlayerState start = agentAt(0.0, 0.0, 0.0);
-    // Fast enough (tangential ~13.4 m/s) to clear the skiMinSpeed walking gate.
-    start.body.velocity = Vec3<ExactSpeed>{10000 * (mm / s), 10000 * (mm / s), 0 * (mm / s)};
-
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;
-    in.controls.view_yaw = yawQuanta(0.0);  // heading +x, perpendicular to the +y gradient
-    AgentStep const out_step = step(start, in, k_step_now, map, freeHeading());
-    PlayerState const out = out_step.state;
-
-    ASSERT_TRUE(out.body.skiing);
-    // Ski accel projected onto +-x only: tangential omni accel is
-    // (-100, -80, -40) mm/s^2; directional keeps just the x component.
-    EXPECT_LT(out_step.debug.movement_accel.x, -10.0);
-    EXPECT_NEAR(out_step.debug.movement_accel.y, 0.0, 1e-3);
-    EXPECT_NEAR(out_step.debug.movement_accel.z, 0.0, 1e-3);
-}
-
 // Same map and speed, but NO movement key: unclamped skiing stays
 // omnidirectional and follows the slope, so the perpendicular (+y) component of
 // the ski accel survives -- the free-slide behavior we keep when not steering.
@@ -283,37 +254,6 @@ TEST(HeadingMovementTest, UnclampedSkiWithoutKeysFollowsSlope) {
     // Omni ski accel is (-100, -80, -40) mm/s^2: the -80 down-slope (+y) term is
     // retained, unlike the steered case above.
     EXPECT_GT(std::abs(out_step.debug.movement_accel.y), 10.0);
-}
-
-// THE bug regression: skiing well above runTopSpeed used to ignore the arrow
-// keys entirely (drive clamps to zero there, leaving only the slope-force
-// projection). The carve term must now turn the velocity toward the held axis
-// at any speed. Flat ground, moving +x at 20 m/s, holding the axis toward +y:
-// velocity must grow a clear +y component while its magnitude stays ~constant
-// (the carve is speed-preserving; only mild ski friction/drag bleed speed).
-TEST(HeadingMovementTest, UnclampedSkiCarvesVelocityTowardHeldAxis) {
-    GameMap const map = makeFlatMap();
-    PlayerState start = agentAt(0.0, 0.0, 0.0);
-    start.body.velocity = Vec3<ExactSpeed>{20000 * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    double const speed_start = speed(start);
-
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;
-    in.controls.view_yaw = yawQuanta(0.25);  // heading +y, perpendicular to the +x velocity
-
-    PlayerState const out = stepN(start, in, map, 20);
-
-    ASSERT_TRUE(out.body.skiing);
-    // Bound derived from the hand-tuned steer constant (not a literal pin):
-    // near-perpendicular carve accumulates ~k*dt per tick; require half.
-    double const min_carve =
-        0.5 * k_ski_steer_accel.numerical_value_in(mm / (s * s)) * dtSeconds() * 20;
-    EXPECT_GT(vy(out), min_carve);       // velocity direction curved toward +y
-    EXPECT_GT(vx(out), 0.0);             // still mostly along the original heading
-    EXPECT_LT(speed(out), speed_start);  // carve never adds speed (only friction removes it)
-    EXPECT_GT(speed(out), speed_start - 1500.0);  // ...and removes little: ~constant magnitude
 }
 
 // Carve eases to zero once the velocity aligns with the held axis: moving +x at

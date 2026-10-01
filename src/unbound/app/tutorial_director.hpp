@@ -155,8 +155,8 @@ class TutorialDirector final : public TutorialDirectorInterface {
     /// \brief Set whenever `dashFlashActive(*ego, tick)` while k_p_dash is active, cleared on every
     ///   phase entry.
     bool m_dashed_this_phase = false;
-    /// \brief Set whenever `ego->structure_supported` while k_p_grind is active, cleared on every
-    ///   phase entry.
+    /// \brief Set whenever `ego->body.ski_locked` (a wall-run lock) while k_p_grind is active,
+    ///   cleared on every phase entry.
     bool m_wall_ridden_this_phase = false;
 
     ui::TutorialView m_view;

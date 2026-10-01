@@ -116,70 +116,32 @@ struct BoundaryPush {
 ///   landing and still resolves laterally. Pure -- a function of (map, cylinder) only.
 std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder const& cylinder);
 
-/// \brief Which kind of analytic face bore the body.
-/// \detail The two latches these drive (PlayerState::body.structure_supported / wall_supported)
-/// stay
-///   separate: each is its own hysteresis input.
-enum class SupportedFaceKind : std::uint8_t {
-    k_structure = 0,
-    k_region = 1,
-};
-
-/// \brief An analytic face classified as skiable SUPPORT this tick: the outward unit normal of the
-///   face ridden, its contact height (which breaks the competition against terrain ground), and
-///   the body-to-face gap (0 in contact or deeper; step()'s gap-tracking spring closes it).
+/// \brief A structure face classified as walking SUPPORT this tick: its outward unit normal and its
+///   contact height (which breaks the competition against terrain ground).
 /// \detail Only `supported` is meaningful when it is false.
 struct FaceSupport {
     bool supported = false;
-    SupportedFaceKind kind = SupportedFaceKind::k_structure;
     Vec3<double> normal{0.0, 0.0, 1.0};
     double height_mm = 0.0;
-    double gap_mm = 0.0;
 };
 
-/// \brief Last tick's attach latch per face kind -- separate inputs, never one bool.
-struct FaceAttachState {
-    bool structure = false;
-    bool region = false;
-};
-
-/// \brief Whether a face bears the body: walking support in true contact, or ski support inside the
-/// attach/detach band.
+/// \brief Whether a face bears the body as walking support: `outward_normal.z >=
+///   k_walk_support_cos && gap_mm <= k_ground_epsilon_mm`.
 /// \pre `outward_normal` is a unit vector; `gap_mm` is the capsule-to-face clearance (negative =
-/// penetrating).
-/// \detail Walking support: `outward_normal.z >= k_walk_support_cos && gap_mm <=
-/// k_ground_epsilon_mm`. Ski support:
-///   `ski_held`, `gap_mm` within `k_support_attach_mm` (fresh) / `k_support_detach_mm`
-///   (`was_attached`), and -- for a FRESH attach only -- the overhang gate `outward_normal.z >=
-///   -k_ski_overhang_slack` AND `judgeFreshGrab(velocity, outward_normal) == k_grab`. A
-///   continued ride (`was_attached`) has neither gate. `velocity` is ignored when `was_attached`.
-///   Pure.
-[[nodiscard]] bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm,
-                                    bool ski_held, bool was_attached, Vec3<Speed> const& velocity);
+///   penetrating). Pure.
+[[nodiscard]] bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm);
 
-/// \brief Whether any analytic face supports the upright capsule whose feet are at `feet` -- one
-///   classification over structure primitives and region boundaries, sharing faceSupportsBody's
-///   rules and constants.
-/// \detail A structure face wins whenever it qualifies (deepest contact among them); a region
-/// boundary is
-///   vertical and can only ever bear a body nothing else bears, which is what `allow_region` says
-///   -- the caller alone knows about terrain support. Among region boundaries the nearest wins.
-///   `velocity` is forwarded to classifyStructureSupport and faceSupportsBody for the fresh-grab
-///   rule: pass the body's velocity at the pose being classified (start-of-tick `prev_v` or
-///   end-of-tick `new_v`); ignored for any face where `was_attached` is already true. This form
-///   forwards to the `solids`-taking overload below with `map.structures`. Pure.
-FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
-                                bool ski_held, FaceAttachState const& was_attached,
-                                bool allow_region, Vec3<Speed> const& velocity);
+/// \brief Whether a structure face bears the upright capsule whose feet are at `feet` as walking
+///   support (`classifyStructureSupport` over `map.structures`).
+/// \detail Region boundaries are vertical and so never walking support. This form forwards to the
+///   `solids`-taking overload below with `map.structures`. Pure.
+FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet,
+                                Capsule const& volume);
 
-/// \brief Same as the six-argument classifyFaceSupport, but classifies structure support against
-///   `solids` (physics/deployable_step.hpp's worldSolids) instead of `map.structures` directly, so
-///   a deployable in `solids` past `map.structures.size()` can be stood/skied on exactly like a
-///   map structure. `map` is still consulted for region boundaries (`allow_region`), which have no
-///   deployable equivalent.
-FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
-                                bool ski_held, FaceAttachState const& was_attached,
-                                bool allow_region, Vec3<Speed> const& velocity,
+/// \brief Same as the three-argument classifyFaceSupport, but against `solids`
+///   (physics/deployable_step.hpp's worldSolids) instead of `map.structures`, so a deployable in
+///   `solids` past `map.structures.size()` can be stood on exactly like a map structure.
+FaceSupport classifyFaceSupport(Vec3<Length> const& feet, Capsule const& volume,
                                 std::span<StructurePrimitive const> solids);
 
 /// \brief Whether `map` has any analytic region boundary at all.

@@ -8,6 +8,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -874,9 +875,9 @@ GameMap makeShaftMap() {
 }
 
 // A wall-riding trajectory re-simulates identically: agents launched up a shaft
-// on free heading, holding ski against its walls, exercise the wall sweep, the
-// attach latch and the ride's own dynamics -- all of which must stay pure and
-// boundary-rounded like the rest of the layer query.
+// on free heading, holding ski against its walls, exercise the wall sweep and the
+// ski field on a steep face -- all of which must stay pure and boundary-rounded
+// like the rest of the layer query.
 TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
     GameMap const map = makeShaftMap();
     WorldState initial = makeInitialWorld();
@@ -902,10 +903,11 @@ TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
     for (int t = 0; t < ticks; ++t) {
         a = stepWorld(a, inputs[t], map);
         for (PlayerState const& agent : a.agents)
-            rode_a_wall = rode_a_wall || agent.body.wall_supported;
+            rode_a_wall = rode_a_wall ||
+                          (agent.body.skiing && isSkiLockFace(agent.body.ski_normal, skiUp(agent)));
         trajectory_a.push_back(signature(a));
     }
-    EXPECT_TRUE(rode_a_wall) << "the script never actually attached to a shaft wall";
+    EXPECT_TRUE(rode_a_wall) << "the script never actually skied a shaft wall";
 
     WorldState b = initial;
     for (int t = 0; t < ticks; ++t) {

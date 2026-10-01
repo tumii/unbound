@@ -177,7 +177,7 @@ void completeActivePhase(Harness& h) {
             return;
         }
         if (phase == Phase::k_p_dash) body.body.last_dash_at = h.server.state().tick;
-        if (phase == Phase::k_p_grind) body.body.structure_supported = true;
+        if (phase == Phase::k_p_grind) body.body.ski_locked = true;
         if (phase == Phase::k_p_speed) {
             auto const gate_mm_s = std::llround(tutorial::k_speed_gate_min_mm_s);
             body.body.velocity = Vec3<ExactSpeed>{gate_mm_s * mm / s, 0 * mm / s, 0 * mm / s};
