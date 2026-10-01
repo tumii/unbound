@@ -248,6 +248,19 @@ struct YawStep {
     std::int32_t yaw_rate = 0;
 };
 
+/// \brief Whether a new deployable of `kind` centred at `center` would overlap a live one.
+/// \pre `kind != k_box`.
+/// \detail With `h = deployableHalfExtents(kind)`: true iff some `d` in `deployables` with
+///   `d.hitpoints > 0` -- skipping a `k_protector_turret` owned by `*replaced_owner` when it is
+///   set (any other kind of that owner, and any other owner's protector, still counts) -- has a
+///   horizontal centre distance `< hypot(h.x, h.y) + hypot(d.half_extents.x, d.half_extents.y)`
+///   AND `|center.z - d.center.z| < h.z + d.half_extents.z` (bounding circles in plan, yaw-free;
+///   strict, so touching at either sum does not block). Every kind blocks and is blocked, any
+///   owner, any team; an empty list never blocks. Pure.
+[[nodiscard]] bool placementBlocked(DeployableKind kind, Vec3Point<ExactLength> center,
+                                    std::vector<DeployableState> const& deployables,
+                                    std::optional<std::uint64_t> replaced_owner);
+
 /// \brief One yaw step toward `target_yaw` under a turn-rate and turn-acceleration limit: the
 ///   tower rule of the protector and the marker.
 /// \pre `rate_max > 0` (rad/s); `accel_max > 0` (rad/s^2); `dt > 0`; `accel_max * dt_s <=

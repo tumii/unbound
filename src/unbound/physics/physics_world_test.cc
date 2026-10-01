@@ -10377,8 +10377,9 @@ TEST(StepWorldMarkerSmokeTest, ASecondMarkerLeavesTheFirstStanding) {
     world = placeWithFirstAgent(world, map, 60);
     ASSERT_EQ(world.deployables.size(), 1u);
     std::uint64_t const first_id = world.deployables[0].id;
-    // Walk the aim sideways for the second one so the two do not share a spot.
-    world.agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 3000 * mm, 0 * mm};
+    // Move the placer along the plane for the second one so the two do not share a spot (an
+    // overlapping placement is refused).
+    world.agents[0].body.position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
     world.agents[0].body.prev_position = world.agents[0].body.position;
     // Let the arm's own reload after the first launch run out.
     std::int64_t const cooldown_ticks =
