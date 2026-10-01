@@ -213,11 +213,37 @@ float skiDishHoldAlpha(std::int64_t elapsed_ns) {
                                      static_cast<double>(k_ski_dish_fade_ns));
 }
 
+namespace {
+
+std::optional<SkiDishPose> blendedPose(SkiDishHoldEntry& entry, PlayerState const& state,
+                                       GameMap const& map, TickPoint now) {
+    std::optional<SkiDishPose> const target_pose = skiDishPose(state, map);
+    if (!target_pose.has_value()) return std::nullopt;
+    SkiDishShape shape = shapeOf(*target_pose);
+    if (entry.shown.has_value() && toNanos(now) >= toNanos(entry.last_resolved)) {
+        SkiDishShape target = shape;
+        if (target.long_radius_mm == target.short_radius_mm)
+            target.long_axis = entry.shown->long_axis;
+        shape = approachSkiDishShape(*entry.shown, target, target_pose->up,
+                                     toNanos(now) - toNanos(entry.last_resolved));
+    }
+    std::optional<SkiDishPose> const pose = skiDishPose(state, map, shape);
+    if (!pose.has_value()) return std::nullopt;
+    entry.shown = shapeOf(*pose);
+    entry.last_resolved = now;
+    return pose;
+}
+
+}  // namespace
+
 std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
                                           GameMap const& map, TickPoint now) {
     if (state.body.skiing) {
-        hold[state.agent_id] = SkiDishHoldEntry{now, state.body.ski_axis, true};
-        std::optional<SkiDishPose> const pose = skiDishPose(state, map);
+        SkiDishHoldEntry& entry = hold[state.agent_id];
+        entry.last_skiing = now;
+        entry.ski_axis = state.body.ski_axis;
+        entry.seen = true;
+        std::optional<SkiDishPose> const pose = blendedPose(entry, state, map, now);
         if (!pose.has_value()) return std::nullopt;
         return SkiDishDraw{*pose, k_ski_dish_alpha};
     }
@@ -233,7 +259,7 @@ std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& 
     PlayerState held = state;
     held.body.skiing = true;
     held.body.ski_axis = it->second.ski_axis;
-    std::optional<SkiDishPose> const pose = skiDishPose(held, map);
+    std::optional<SkiDishPose> const pose = blendedPose(it->second, held, map, now);
     if (!pose.has_value()) return std::nullopt;
     return SkiDishDraw{*pose, k_ski_dish_alpha * fade};
 }
