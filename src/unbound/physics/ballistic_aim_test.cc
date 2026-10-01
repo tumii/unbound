@@ -775,6 +775,18 @@ TEST(BallisticAimAppliesTest, TheDumbFireLatchSwitchesItOff) {
     }
 }
 
+// PLAN-weapon-warmup: the lob needs a warm laser; one tick short of the warm-up is still dumb.
+TEST(BallisticAimAppliesTest, AnUnwarmedLaserSwitchesItOff) {
+    for (WeaponType const w : k_large_gravity) {
+        PlayerState p = heavyWith(w);
+        ASSERT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
+        p.look.laser_warmup_ns = k_laser_warmup_ns - k_physics_tick_ns * ns;
+        EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
+        p.look.laser_warmup_ns = 0 * ns;
+        EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
+    }
+}
+
 TEST(NextLargeLaserOffTest, APressOnTheLargeCarrierFlipsTheLatch) {
     for (bool const off : {false, true}) {
         PlayerState p = heavyWith(WeaponType::k_mortar);
