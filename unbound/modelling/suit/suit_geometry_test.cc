@@ -9,12 +9,15 @@
 #include <numbers>
 #include <span>
 #include <string_view>
+#include <vector>
 
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 namespace unbound {
@@ -913,6 +916,232 @@ TEST(FiringSteepStandoffTest, TheRowPredicateRejectsASteepEntryThatBreaksAClause
     SuitGeometry shoulder = good;
     shoulder.steep[toUnderlying(FiringMount::k_left_shoulder)].down = 1 * mm;
     EXPECT_FALSE(detail::steepHolds(shoulder));
+}
+
+// --- PLAN-thruster-pods: thrusterEntries, derivedThrusters' formulas, thrusterBone ---
+
+TEST(ThrusterEntriesTest, FollowsTheFormulaForEveryLayoutClass) {
+    for (U8 const mains : {U8{1}, U8{2}, U8{3}}) {
+        for (bool const raised : {false, true}) {
+            for (U8 const shoulders : {U8{1}, U8{2}}) {
+                for (U8 const boots : {U8{0}, U8{1}, U8{2}}) {
+                    ThrusterLayout const layout{.main_pairs_per_set = mains,
+                                                .raised_mains = raised,
+                                                .shoulder_pods_per_side = shoulders,
+                                                .boot_pods_per_side = boots,
+                                                .pod_radius = 30 * mm};
+                    int const expected = 2 * ((mains * (raised ? 2 : 1)) + shoulders + boots);
+                    EXPECT_EQ(int{thrusterEntries(layout)}, expected)
+                        << int{mains} << raised << int{shoulders} << int{boots};
+                }
+            }
+        }
+    }
+}
+
+// Every right twin's coordinates as derivedThrusters' \detail states them, every left twin its
+// mirror, and a zero tail.
+void expectThrusterFormulas(BodyProportions const& p, ThrusterLayout layout,
+                            std::string_view what) {
+    std::array<ThrusterGeometry, k_max_thrusters> const t = derivedThrusters(p, layout);
+    BodyLandmarks const land = bodyLandmarks(p);
+    MilliMeterI32 const r = layout.pod_radius;
+    MilliMeterI32 const w = p.backpack_half.right;
+    auto const right_pod = [&](FrameOffsetMm center, ThrusterRole role) {
+        return ThrusterGeometry{
+            .center = center, .radius = r, .side = ThrusterSide::k_right, .role = role};
+    };
+    std::vector<ThrusterGeometry> expected;
+    int const pairs = layout.main_pairs_per_set;
+    int const m = pairs * (layout.raised_mains ? 2 : 1);
+    MilliMeterI32 const d = layout.raised_mains ? 4 * r / 3 : 2 * r;
+    for (int k = 0; k < m; ++k) {
+        bool const raised = layout.raised_mains && k % 2 == 1;
+        int const j = layout.raised_mains ? k / 2 : k;
+        MilliMeterI32 const lower_up = land.backpack_bottom - ((pairs - 1 - j) * (r / 2));
+        expected.push_back(
+            right_pod({.right = r + (k * d),
+                       .forward = raised ? land.backpack_rear : land.backpack_forward,
+                       .up = raised ? lower_up + r : lower_up},
+                      ThrusterRole::k_main));
+    }
+    if (layout.shoulder_pods_per_side == 1) {
+        expected.push_back(right_pod(
+            {.right = w, .forward = land.backpack_forward, .up = land.backpack_top + (r / 2)},
+            ThrusterRole::k_shoulder));
+    } else {
+        expected.push_back(right_pod(
+            {.right = w - r, .forward = land.backpack_forward, .up = land.backpack_top + (r / 2)},
+            ThrusterRole::k_shoulder_top));
+        expected.push_back(right_pod(
+            {.right = w + (r / 2), .forward = land.backpack_forward, .up = land.backpack_top - r},
+            ThrusterRole::k_shoulder_flank));
+    }
+    if (layout.boot_pods_per_side >= 1) {
+        expected.push_back(right_pod({.right = p.hip_half_width,
+                                      .forward = -p.leg_radius,
+                                      .up = (p.knee_up + p.ankle_up) / 2},
+                                     ThrusterRole::k_boot_shin));
+    }
+    if (layout.boot_pods_per_side == 2) {
+        expected.push_back(right_pod(
+            {.right = p.hip_half_width + std::max(p.leg_radius, p.foot_half.right) + (r / 2),
+             .forward = 0 * mm,
+             .up = p.ankle_up + r},
+            ThrusterRole::k_boot_ankle));
+    }
+    ASSERT_EQ(2 * expected.size(), std::size_t{thrusterEntries(layout)}) << what;
+    for (std::size_t q = 0; q < expected.size(); ++q) {
+        ThrusterGeometry left = expected[q];
+        left.center = mirroredAcrossRight(left.center);
+        left.side = ThrusterSide::k_left;
+        EXPECT_EQ(t[2 * q], left) << what << " pair " << q;
+        EXPECT_EQ(t[(2 * q) + 1], expected[q]) << what << " pair " << q;
+    }
+    for (std::size_t i = 2 * expected.size(); i < k_max_thrusters; ++i) {
+        EXPECT_EQ(t[i], ThrusterGeometry{}) << what << " entry " << i;
+    }
+}
+
+// One synthetic layout per class the test contract names (radii arbitrary but valid).
+constexpr std::array<ThrusterLayout, 4> k_layout_classes = {{
+    {.main_pairs_per_set = 1,
+     .raised_mains = false,
+     .shoulder_pods_per_side = 1,
+     .boot_pods_per_side = 0,
+     .pod_radius = 30 * mm},
+    {.main_pairs_per_set = 2,
+     .raised_mains = false,
+     .shoulder_pods_per_side = 1,
+     .boot_pods_per_side = 1,
+     .pod_radius = 37 * mm},
+    {.main_pairs_per_set = 2,
+     .raised_mains = true,
+     .shoulder_pods_per_side = 2,
+     .boot_pods_per_side = 2,
+     .pod_radius = 41 * mm},
+    {.main_pairs_per_set = 3,
+     .raised_mains = false,
+     .shoulder_pods_per_side = 1,
+     .boot_pods_per_side = 0,
+     .pod_radius = 25 * mm},
+}};
+
+TEST(DerivedThrustersTest, EveryRowsEntriesFollowTheDocumentedFormulas) {
+    for (suit::SuitType const t : k_suits) {
+        expectThrusterFormulas(suitGeometry(t).body_proportions, layoutOf(t), suit::name(t));
+    }
+}
+
+TEST(DerivedThrustersTest, EveryLayoutClassFollowsTheDocumentedFormulasAndRelations) {
+    for (suit::SuitType const t : k_suits) {
+        for (ThrusterLayout const& layout : k_layout_classes) {
+            expectThrusterFormulas(suitGeometry(t).body_proportions, layout, suit::name(t));
+            expectThrusterRelations(suitGeometry(t).body_proportions, layout, suit::name(t));
+        }
+    }
+}
+
+TEST(DerivedThrustersTest, WithSeveralPairsEachOuterLowerMainSitsHigherThanTheInner) {
+    for (suit::SuitType const t : k_suits) {
+        for (ThrusterLayout const& layout : k_layout_classes) {
+            if (layout.main_pairs_per_set < 2) continue;
+            std::array<ThrusterGeometry, k_max_thrusters> const pods =
+                derivedThrusters(suitGeometry(t).body_proportions, layout);
+            // Right twins of the lower set, inner to outer.
+            std::size_t const step = layout.raised_mains ? 2 : 1;
+            for (std::size_t j = 1; j < layout.main_pairs_per_set; ++j) {
+                ThrusterGeometry const& outer = pods[(2 * j * step) + 1];
+                ThrusterGeometry const& inner = pods[(2 * (j - 1) * step) + 1];
+                EXPECT_GT(outer.center.up, inner.center.up) << suit::name(t) << " pair " << j;
+                EXPECT_GT(outer.center.right, inner.center.right) << suit::name(t) << " " << j;
+            }
+        }
+    }
+}
+
+TEST(ThrusterBoneTest, MainsAndShoulderRolesRideTheChestAndBootsTheirSidesShin) {
+    for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+        MilliMeterI32 const right = side == ThrusterSide::k_left ? -50 * mm : 50 * mm;
+        auto const pod = [&](ThrusterRole role) {
+            return ThrusterGeometry{.center = {.right = right, .forward = 0 * mm, .up = 300 * mm},
+                                    .radius = 30 * mm,
+                                    .side = side,
+                                    .role = role};
+        };
+        for (ThrusterRole const role :
+             {ThrusterRole::k_main, ThrusterRole::k_shoulder, ThrusterRole::k_shoulder_top,
+              ThrusterRole::k_shoulder_flank}) {
+            EXPECT_EQ(thrusterBone(pod(role)), Bone::k_chest) << static_cast<int>(role);
+        }
+        Bone const shin = side == ThrusterSide::k_left ? Bone::k_left_shin : Bone::k_right_shin;
+        EXPECT_EQ(thrusterBone(pod(ThrusterRole::k_boot_shin)), shin);
+        EXPECT_EQ(thrusterBone(pod(ThrusterRole::k_boot_ankle)), shin);
+    }
+}
+
+int roleCount(std::span<ThrusterGeometry const> pods, ThrusterRole role) {
+    return static_cast<int>(
+        std::ranges::count_if(pods, [&](ThrusterGeometry const& g) { return g.role == role; }));
+}
+
+// Criterion 1: the role multiset per suit (the size is pinned by
+// PodCountIsTwiceEachSuitsOwnThrusterCount as a relation).
+TEST(SuitThrustersTest, EachSuitCarriesItsDocumentedRoles) {
+    std::span<ThrusterGeometry const> const light = suitThrusters(suit::SuitType::k_light);
+    EXPECT_EQ(roleCount(light, ThrusterRole::k_main) * 2, static_cast<int>(light.size()));
+    EXPECT_EQ(roleCount(light, ThrusterRole::k_shoulder) * 2, static_cast<int>(light.size()));
+    std::span<ThrusterGeometry const> const medium = suitThrusters(suit::SuitType::k_medium);
+    EXPECT_EQ(roleCount(medium, ThrusterRole::k_main) * 2, static_cast<int>(medium.size()));
+    EXPECT_EQ(roleCount(medium, ThrusterRole::k_shoulder) * 4, static_cast<int>(medium.size()));
+    EXPECT_EQ(roleCount(medium, ThrusterRole::k_boot_shin) * 4, static_cast<int>(medium.size()));
+    std::span<ThrusterGeometry const> const heavy = suitThrusters(suit::SuitType::k_heavy);
+    EXPECT_EQ(roleCount(heavy, ThrusterRole::k_main) * 2, static_cast<int>(heavy.size()));
+    for (ThrusterRole const role : {ThrusterRole::k_shoulder_top, ThrusterRole::k_shoulder_flank,
+                                    ThrusterRole::k_boot_shin, ThrusterRole::k_boot_ankle}) {
+        EXPECT_EQ(roleCount(heavy, role) * 8, static_cast<int>(heavy.size()));
+    }
+}
+
+TEST(SuitThrustersTest, AnyTwoPodsAreAtLeastTheSumOfTheirRadiiApart) {
+    auto const sq = [](MilliMeterI32 v) {
+        auto const n = static_cast<long long>(v.numerical_value_in(mm));
+        return n * n;
+    };
+    for (suit::SuitType const t : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(t);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            for (std::size_t j = i + 1; j < pods.size(); ++j) {
+                long long const dist_sq = sq(pods[i].center.right - pods[j].center.right) +
+                                          sq(pods[i].center.forward - pods[j].center.forward) +
+                                          sq(pods[i].center.up - pods[j].center.up);
+                EXPECT_GE(dist_sq, sq(pods[i].radius + pods[j].radius))
+                    << suit::name(t) << " " << i << " " << j;
+            }
+        }
+    }
+}
+
+TEST(SuitThrustersTest, EveryRadiusIsTheRowsPositivePodRadius) {
+    for (suit::SuitType const t : k_suits) {
+        EXPECT_GT(layoutOf(t).pod_radius, 0 * mm) << suit::name(t);
+        for (ThrusterGeometry const& pod : suitThrusters(t)) {
+            EXPECT_EQ(pod.radius, layoutOf(t).pod_radius) << suit::name(t);
+        }
+    }
+}
+
+TEST(SuitThrustersTest, BootPodsLieStrictlyBetweenAnkleAndKneeHeights) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        for (ThrusterGeometry const& pod : suitThrusters(t)) {
+            if (pod.role != ThrusterRole::k_boot_shin && pod.role != ThrusterRole::k_boot_ankle) {
+                continue;
+            }
+            EXPECT_GT(pod.center.up, p.ankle_up) << suit::name(t);
+            EXPECT_LT(pod.center.up, p.knee_up) << suit::name(t);
+        }
+    }
 }
 
 }  // namespace
