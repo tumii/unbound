@@ -127,7 +127,10 @@ namespace unbound {
 ///   (PLAN-kill-cam): `PlayerState::vitals.hold_until_release` (`u8`, 0 or 1, any other value
 ///   rejected) lands right after `overcharge_remaining_ns`. Bumped to 56 (playtest fixup
 ///   large-laser dumb fire): `AgentLook` carries `large_laser_off` (a bool after `laser_on`).
-inline constexpr std::uint8_t k_snapshot_format_version = 56;
+///   Bumped to 57 (PLAN-marker-turret-fixes): every deployable carries `tracked_agent` (`u8`
+///   presence, 0 or 1, any other value rejected; then the `u64` agent id when present) after
+///   `marked_agent`.
+inline constexpr std::uint8_t k_snapshot_format_version = 57;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's

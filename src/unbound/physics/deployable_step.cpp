@@ -227,6 +227,7 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             d.shield = marker.shield;
             d.shield_max = marker.shield;
             d.marked_agent = std::nullopt;
+            d.tracked_agent = std::nullopt;
             break;
         }
         case DeployableKind::k_box:
