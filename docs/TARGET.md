@@ -8,7 +8,7 @@ Current end state we are building toward.
 `unbound` — a **jetpack shooter in the Starsiege: Tribes lineage**
 (fast skiing + jetting movement, projectile combat, suits).
 Two render paths share one unchanged simulation:
-- the original **2D slice view** (permanent — the movement/gunplay/netcode test bench, not a scaffold to delete) and a
+- the original **2D slice view** (permanent — the movement/gunplay/netcode test bench, but with low visual fidelity (capsule+utility arm, no advanced modelling or animation)) and a
 - **custom 3D renderer on SDL_GPU** (terrain, entities, chase/fly cameras; no external engine).
 
 Key Features:
