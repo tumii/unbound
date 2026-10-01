@@ -628,7 +628,6 @@ int main(int argc, char** argv) {
     SDL_Scancode spec_freelook_keys[2];
     SDL_Scancode spec_toggle_free_keys[2];
     SDL_Scancode spec_next_keys[2];
-    SDL_Scancode spawn_now_keys[2];
     SDL_Scancode loadout_pick_keys[9][2];
     unbound::KeymapSettings keymap_settings;
     auto const action_binding = [&](unbound::InputAction action) {
@@ -710,7 +709,6 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_replay_forward, replay_forward_keys);
         resolveBinding(config.bind_replay_start, replay_start_keys);
         resolveBinding(config.bind_replay_end, replay_end_keys);
-        resolveBinding(config.bind_spawn_now, spawn_now_keys);
         resolveBinding(config.bind_spec_next_team_1, spec_next_team_1_keys);
         resolveBinding(config.bind_spec_next_team_2, spec_next_team_2_keys);
         resolveBinding(config.bind_spec_prev_team_1, spec_prev_team_1_keys);
@@ -1897,7 +1895,7 @@ int main(int argc, char** argv) {
         bool killcam_on =
             view->killcam.active && dismissed_killcam_death_ns != view->killcam.death_time_ns;
         // Whether the local body waits for SPAWN NOW (its hold counting down, or run out): the
-        // button (or its countdown) shows, and bind_spawn_now answers to it.
+        // button (or its countdown) shows.
         bool const spawn_button_shown = held_for_release();
 
         // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
@@ -2229,7 +2227,6 @@ int main(int argc, char** argv) {
                     killcam_bindings.camera.push_back(static_cast<int>(key));
                 }
             }
-            add_keys(&killcam_bindings.spawn_now, spawn_now_keys);
             add_keys(&killcam_bindings.screenshot, screenshot_keys);
             add_keys(&play_release_bindings.playback, time_faster_keys);
             for (auto const* keys :
@@ -2241,7 +2238,6 @@ int main(int argc, char** argv) {
                                      &view_third_2_keys, &view_third_3_keys}) {
                 add_keys(&play_release_bindings.camera, *keys);
             }
-            add_keys(&play_release_bindings.spawn_now, spawn_now_keys);
             add_keys(&play_release_bindings.screenshot, screenshot_keys);
             killcam_bindings.screens.push_back(static_cast<int>(SDL_SCANCODE_ESCAPE));
             for (auto const* keys : {&open_menu_keys, &respawn_keys, &map_keys,
@@ -2417,21 +2413,20 @@ int main(int argc, char** argv) {
                 }
             }
             // SPAWN NOW outside a kill-cam (PLAN-kill-cam): on the spawn screen and in play while
-            // the body waits for it. bind_spawn_now releases once ready and is swallowed before
-            // (so Enter never re-confirms the remembered spot under a held body); a click on the
-            // ready button releases. Developer playtest 2026-09-30: in play (not on the spawn
-            // screen) every other key or click that is not a kill-cam control or a screen key
-            // (app::requestsSpawnRelease) also asks for the release, and one before the body is
-            // ready (bind_spawn_now included) is latched; those keys still act as they would.
+            // the body waits for it. On the spawn screen Enter (no Alt) releases once ready and is
+            // swallowed before (so it never re-confirms the remembered spot under a held body); a
+            // click on the ready button releases. Developer playtest 2026-09-30: in play every key
+            // or click that is not a kill-cam control or a screen key
+            // (app::requestsSpawnRelease) asks for the release, and one before the body is ready
+            // is latched; those keys still act as they would.
             if (!killcam_on && spawn_button_shown && !unbound::app::keyPickerOpen(key_picker) &&
                 !config_menu.open && !loadout_screen.open) {
                 bool const in_play = app_mode == unbound::AppMode::k_playing;
-                if (event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) == 0 &&
-                    matchesBinding(event.key.scancode, spawn_now_keys)) {
+                if (!in_play && event.type == SDL_EVENT_KEY_DOWN &&
+                    (event.key.mod & SDL_KMOD_ALT) == 0 &&
+                    event.key.scancode == SDL_SCANCODE_RETURN) {
                     if (!event.key.repeat && view->local.spawn_release_ready) {
                         release_spawn(std::nullopt);
-                    } else if (!event.key.repeat && in_play) {
-                        spawn_release_latched = true;
                     }
                     continue;
                 }
@@ -4601,9 +4596,8 @@ int main(int argc, char** argv) {
                     hue = ImGui::ColorConvertFloat4ToU32(
                         ImVec4{team_hue->r, team_hue->g, team_hue->b, 1.0f});
                 }
-                std::string const key_name = config.bind_spawn_now.primary.empty()
-                                                 ? std::string{}
-                                                 : "[" + config.bind_spawn_now.primary + "]";
+                std::string const key_name{unbound::app::spawnButtonKeyHint(
+                    app_mode == unbound::AppMode::k_birds_eye_select_spawn)};
                 drawSpawnButton(spawn_button_rect,
                                 unbound::app::spawnButtonText(local_view.spawn_hold_left, ready),
                                 ready, hue, key_name);
