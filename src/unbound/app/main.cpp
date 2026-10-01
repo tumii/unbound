@@ -1456,6 +1456,16 @@ int main(int argc, char** argv) {
     // KeyMapper's own internal edge state below, which this is independent of.
     unbound::render::FovControlState fov_state{static_cast<double>(config.fov_deg)};
     int fov_rest_seen = config.fov_deg;
+    double look_fov_deg = static_cast<double>(config.fov_deg);
+    auto const look_radians_per_pixel = [&config, &look_fov_deg] {
+        double const base =
+            unbound::app::mouseRadiansPerPixel(config.mouse_dpi, config.mouse_cm_per_360);
+        if (!config.mouse_fov_scaling) return base;
+        double const rest_deg = unbound::render::normalizeFovRange(
+                                    config.fov_min_deg, config.fov_deg, config.fov_max_deg)
+                                    .rest_deg;
+        return base * unbound::app::fovSensitivityScale(look_fov_deg, rest_deg);
+    };
     unbound::ActionLevels prev_action_levels{};
     // PLAN-trajectory-preview: C (own path tube) and V (marker laser), each held or toggled; the
     // overlays come from app/preview_overlays.hpp's PreviewOverlayCache (its own rebuild rules).
@@ -3091,8 +3101,7 @@ int main(int argc, char** argv) {
             SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
             // Read from `config` every frame, so a config-menu edit (slider or
             // input-domain load) retunes the look with no restart.
-            double const mouse_sensitivity =
-                unbound::app::mouseRadiansPerPixel(config.mouse_dpi, config.mouse_cm_per_360);
+            double const mouse_sensitivity = look_radians_per_pixel();
             look_heading_yaw -= rel_dx * mouse_sensitivity;  // drag right -> turn right
             look_view_pitch -= rel_dy * mouse_sensitivity;   // drag up -> look up
             look_view_pitch =
@@ -3118,8 +3127,7 @@ int main(int argc, char** argv) {
                     float rel_dx = 0.0f;
                     float rel_dy = 0.0f;
                     SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
-                    double const mouse_sensitivity = unbound::app::mouseRadiansPerPixel(
-                        config.mouse_dpi, config.mouse_cm_per_360);
+                    double const mouse_sensitivity = look_radians_per_pixel();
                     fly_input.look_yaw_rad = -rel_dx * mouse_sensitivity;
                     fly_input.look_pitch_rad = -rel_dy * mouse_sensitivity;
                 }
@@ -3182,6 +3190,7 @@ int main(int argc, char** argv) {
         }
         double const fov_target_deg = unbound::render::applyFovCommands(
             &fov_state, fov_range, config.fov_step_deg, fov_commands);
+        look_fov_deg = fov_target_deg;
 
         // Weapon-select actions default to keys (1-4) that overlap the join-funnel's
         // loadout-step keys (1-9) -- see funnelInputLive/matchesBinding above the
@@ -4075,8 +4084,7 @@ int main(int argc, char** argv) {
                     float rel_dx = 0.0f;
                     float rel_dy = 0.0f;
                     SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
-                    double const mouse_sensitivity = unbound::app::mouseRadiansPerPixel(
-                        config.mouse_dpi, config.mouse_cm_per_360);
+                    double const mouse_sensitivity = look_radians_per_pixel();
                     camera_input.look_yaw_rad = -rel_dx * mouse_sensitivity;
                     camera_input.look_pitch_rad = -rel_dy * mouse_sensitivity;
                 }
