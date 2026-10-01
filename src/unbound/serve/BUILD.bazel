@@ -44,6 +44,7 @@ cc_test(
     srcs = ["config_server_test.cc"],
     tags = ["requires-network"],
     deps = [
+        "//unbound/game:damage",
         "//unbound/game:loadout_stats",
         "//unbound/game:flag",
         "//unbound/game:loadout",
