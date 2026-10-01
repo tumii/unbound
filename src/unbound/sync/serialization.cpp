@@ -738,6 +738,7 @@ void putLook(Bytes& b, AgentLook const& look) {
     putOptionalPoint(b, look.aim_target);
     putBool(b, look.laser_on);
     putBool(b, look.large_laser_off);
+    putNanos(b, look.laser_warmup_ns);
 }
 AgentLook getLook(Reader& r) {
     AgentLook look;
@@ -746,6 +747,7 @@ AgentLook getLook(Reader& r) {
     look.aim_target = getOptionalPoint(r, "aim_target");
     look.laser_on = r.boolean();
     look.large_laser_off = r.boolean();
+    look.laser_warmup_ns = getNanos(r);
     return look;
 }
 

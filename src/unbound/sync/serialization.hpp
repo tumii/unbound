@@ -132,7 +132,8 @@ namespace unbound {
 ///   `marked_agent`. Bumped to 58 (PLAN-weapon-warmup): `PlayerControls` carries `fire_held` (a
 ///   bool after `laser_held`) and the intents encoding no longer does; `AgentSlots` carries
 ///   `spin_ns` (`i64` ns, like `cooldown_remaining`) then `spin_rising` (`u8`, 0 or 1, any other
-///   value rejected) after `magazine_reload_remaining`.
+///   value rejected) after `magazine_reload_remaining`; `AgentLook` carries `laser_warmup_ns`
+///   (`i64` ns, like `spin_ns`) after `large_laser_off`.
 inline constexpr std::uint8_t k_snapshot_format_version = 58;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;

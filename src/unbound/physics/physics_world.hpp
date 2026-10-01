@@ -280,6 +280,11 @@ struct AgentStep {
 ///   weapon are refused until the tick its spin reaches `S`; from rest with fire held the first
 ///   round leaves on the `S / k_physics_tick_ns`-th held tick. Late authored `k_fire` actions are
 ///   not spin-gated (as they are not cooldown-gated).
+///   Wrist laser (PLAN-weapon-warmup): after `look.laser_on` and `look.large_laser_off` are set,
+///   `out.look.laser_warmup_ns = nextLaserWarmup(out, now, k_physics_tick_ns)` with `out`'s
+///   warm-up still `prev.look.laser_warmup_ns` (physics/wrist_laser.hpp): it grows by the tick,
+///   capped at `k_laser_warmup_ns`, on every tick `laserWanted(out, now)` holds and is 0 on any
+///   other, so `laserShown` is first true on the 10th consecutive wanted tick.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
 ///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
 ///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it

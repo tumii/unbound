@@ -41,6 +41,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -217,6 +218,7 @@ PlayerState settled(suit::SuitType suit, InventorySlot current) {
     }
     state.slots.current = static_cast<std::uint8_t>(current);
     state.slots.previous = state.slots.current;
+    state.look.laser_warmup_ns = k_laser_warmup_ns;
     return state;
 }
 

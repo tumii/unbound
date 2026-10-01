@@ -326,8 +326,9 @@ struct SceneScript {
     ///   predicted from its scripted controls at the current tick (`sceneInputsForTick`), i.e.
     ///   "if these keys stay held from now". `nullopt` (the default) draws no path tube.
     std::optional<int> predict_agent;
-    /// `--laser` (PLAN-trajectory-preview): the ego's marker laser is on for the whole run (the
-    ///   beam, and the lasered agent's tube when it ends on one). Off by default.
+    /// `--laser` (PLAN-trajectory-preview): the ego holds its wrist laser for the whole run
+    ///   (`sceneInputsForTick`), so after the 100 ms warm-up the beam is drawn, the left arm
+    ///   points, and the lasered agent's tube shows when the beam ends on one. Off by default.
     bool laser = false;
     /// `--spectator-hud` (PLAN-spectator-hud): draws the default spectator layout
     ///   (`app::spectatorHudLinesFromConfig(GameConfig{})`) instead of any `--hud` layout, with

@@ -11,6 +11,7 @@
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
@@ -65,7 +66,7 @@ std::optional<TrajectoryTube> buildPathPart(PreviewOverlayInputs const& inputs,
 LaserPart buildLaserPart(PreviewOverlayInputs const& inputs,
                          std::span<StructurePrimitive const> solids) {
     LaserPart part;
-    if (!(inputs.laser_on || laserShown(inputs.ego)) || !inputs.ego_has_body) return part;
+    if (!laserShown(inputs.ego) || !inputs.ego_has_body) return part;
     WorldState const& world = *inputs.world;
     Vec3<double> const aim_dir = aimDirFromViewAngles(inputs.ego);
     MarkerLaserHit const hit =
@@ -251,7 +252,7 @@ WorldState previewWorld(PreviewFrame const& frame) {
 
 PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame) {
     bool const want_path = frame.show_path && frame.ego_has_body;
-    bool const want_laser = (frame.laser_on || laserShown(frame.ego)) && frame.ego_has_body;
+    bool const want_laser = laserShown(frame.ego) && frame.ego_has_body;
     bool const same_tick = m_valid && m_tick == frame.tick;
     bool const same_color = m_valid && sameRgb(m_effect_color, frame.effect_color);
     bool const path_stale = want_path && !(same_tick && same_color && m_path.has_value() &&
@@ -272,7 +273,6 @@ PreviewOverlays const& PreviewOverlayCache::update(PreviewFrame const& frame) {
         inputs.held = frame.held;
         inputs.path_subject = frame.ego;
         inputs.show_path = true;
-        inputs.laser_on = true;
         inputs.effect_color = frame.effect_color;
         inputs.viewer_id = frame.viewer_id;
         inputs.viewer_team = frame.viewer_team;
@@ -336,10 +336,6 @@ void PreviewOverlayCache::reset() {
     m_laser_built = false;
     m_marker_built = false;
     m_overlays = PreviewOverlays{};
-}
-
-bool smallLaserPreviewOn(PlayerState const& ego, bool laser_key_on) {
-    return laser_key_on && !largeCarrierCurrent(ego);
 }
 
 }  // namespace unbound::app
