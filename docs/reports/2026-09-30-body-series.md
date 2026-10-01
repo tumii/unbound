@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D43, O8
+Next: D44, O8
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -60,6 +60,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D40. ski-dish-and-disc-glow (orchestrator): round 2 changed two render multipliers and the scene; judged by the art critic, gates green; merged without a reviewer re-run, shuriken face-on and the omni-to-directional evidence filed.
 - D41. config-default-guard (orchestrator): fix round 1 (Start after an incomplete save; two contract sentences; help text) checked by the orchestrator in the diff; merged without a reviewer re-run; write-back short (PLAYTEST steps are the plan's six, in its git history).
 - D42. limb-hinge-roll fix round 1 (orchestrator, reviewer F1): the plan's per-pose hinge sign (`dot(n, n0) < 0` -> negate) flips a bent arm a half turn when the wrist crosses the shoulder's frontal plane; the sign is now fixed once per limb from the rest joints so the raw bend axis stays continuous while bent; the snap at the straight threshold (F2) is documented, not removed (straight roll is unpromised by the plan); the criterion-4 tests are rewritten against the geometric bend plane.
+- D43. limb-hinge-roll (orchestrator): no art critic; joint positions are unchanged and the reviewer expects only pixel-level differences (mesh facet roll, boot thrusters under strafing); PLAN-deep-plates' pictures will show the frames.
 
 ## Open points (O)
 
@@ -406,6 +407,21 @@ MERGED `0785930`, 303 tests + smoke green on main, dependency and unused-deps ch
 - PLAYTEST: touched: §GM steps 1001-1002
 - KEYS: unchanged: no binding
 - MAP: unchanged: no header added
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-limb-hinge-roll
+
+Arm and leg bones now roll with their elbow and knee hinge, the frame armour plates in deep-plates will ride on. One fix round: the plan's per-pose hinge sign flipped bent arms a half turn in real poses, so the sign is fixed from rest (D42); no art critic (D43).
+
+MERGED (see git log, merge of worktree-agent-adbdb73da125c2aad), 303 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Limb bones roll with their hinge"
+- ISSUES: touched: new "Limb-hinge-roll leftovers"
+- PLAYTEST: unchanged: nothing to see
+- KEYS: unchanged: no binding
+- MAP: unchanged: `limbFrames` is a detail of the existing `animation:skeleton_frame`
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written
