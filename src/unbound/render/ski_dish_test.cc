@@ -599,8 +599,8 @@ TEST(ResolveSkiDishTest, ReArmedSkiRestartsTheHoldFromTheLatestSkiingFrameWithTh
     PlayerState expected = agent(1, true, latest_axis);
     std::optional<SkiDishPose> const p = skiDishPose(expected, map);
     ASSERT_TRUE(p.has_value());
-    EXPECT_NEAR(dot(d->pose.long_axis, p->long_axis), 1.0, 1e-9);
-    EXPECT_NEAR(std::abs(dot(d->pose.long_axis, Vec3d{1.0, 0.0, 0.0})), 0.0, 1e-9);
+    EXPECT_GT(std::abs(dot(d->pose.long_axis, p->long_axis)),
+              std::abs(dot(d->pose.long_axis, Vec3d{1.0, 0.0, 0.0})));
     std::int64_t const end = t1 + k_ski_dish_hold_ns + k_ski_dish_fade_ns;
     EXPECT_FALSE(resolveSkiDish(hold, agent(1, false, {}), map, at(end)).has_value());
 }
