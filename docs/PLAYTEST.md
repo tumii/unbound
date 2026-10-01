@@ -966,3 +966,14 @@ Settings: host with bots, `render_mode = 3d`, `kill_cam = true`, `respawn_delay_
 1025. **Client, held body first.** Repeat 1020-1021 on a joined client; once, touch a camera key (Keypad −) during the kill-cam, then press W after 1 s. Correct: you leave into play on the held body. Wrong: the kill-cam cannot be left (the tie-breaker's case).
 1026. **K right after a death.** Die, and within the first fraction of a second (before the held body appears) press K after the gate (`respawn_delay_s = 1` makes the gate 0). Correct: the spawn screen with a fresh held re-spawn, no second death on the scoreboard. In play, K during the short grace after a death also opens the spawn screen now (tie-breaker side effect; say if that is wrong).
 
+## GR. Weapon warm-up (PLAN-weapon-warmup merged 2026-10-01 `a77aeea`; spin rule, fire gate, authored gate, laser warm-up, wire round trip and a joined-client spin parity test tested; photographed spin-up/coast/switch at 720p and 1080p, laser tap and hold, heavy mortar draw, `/tmp/unbound_sv/weapon-warmup/`; 2D and a joined client unphotographed)
+
+Settings: host with bots, `render_mode = 3d`, third person, `suit_model = mesh`; repeat 1027-1029 in 2D (`render_mode = 2d`).
+
+1027. **Spin-up per size.** Light with chaingun S, medium with M, heavy with L. Hold fire at a wall. Correct: barrels start turning at once and visibly accelerate; the first tracer leaves after about ¼, ½ and ¾ s; the weapon-row bar fills over that time. Wrong: an instant first shot, or barrels already at full speed. Over-corrected: L feels sluggish enough that you would never pick it (note it; the number is the CSV's).
+1028. **Feathering.** At full spin, release for about ¼ s and press again. Correct: fire resumes after about ¼ s, and the bar drops and refills by that much. Then release fully: barrels coast to a stop, the bar empties, then shows full (O2: is a full bar for a cold gun acceptable?).
+1029. **Switch.** At full spin switch to another slot and back. Correct: full spin-up again.
+1030. **Laser tap.** Medium with a small weapon. Tap V as fast as you can. Correct: no beam, no pointing arm. Hold V: the beam appears after a barely noticeable delay. Wrong: a one-frame flash on a tap. Note whether the arm snapping up reads as a pop.
+1031. **Heavy large weapon.** Switch to chaingun L or the mortar. Correct: the laser appears just after the gun is in position; a mortar shot fired during the draw flies dumb (no lob onto the mark), one fired after lobs onto the mark. V still toggles dumb fire.
+1032. **Joined client.** Two machines. The joiner holds fire with a chaingun and taps and holds V. Correct: the host sees the joiner's barrels spin up and the beam appear after the delay; no rubber-banding or refused first rounds of the joiner (reviewer_high: a late press-edge datagram can refuse the first in-time round; note how often).
+

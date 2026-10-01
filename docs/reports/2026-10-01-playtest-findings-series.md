@@ -1,6 +1,6 @@
 # Run log 2026-10-01: the playtest-findings series (4 plans)
 
-Next: D6, O2
+Next: D7, O3
 
 Started on the developer's word ("go orchestrate the just landed plans"). Four plans carry `Status: ready`, drafted from `docs/backlog/housekeeping.md` "playtest findings 10-01". Order from the plans' own parallelism lines:
 
@@ -15,10 +15,12 @@ Started on the developer's word ("go orchestrate the just landed plans"). Four p
 - D3 Merged with the developer's backlog edits uncommitted on main (`docs/backlog/housekeeping.md`, two new drafts): they are human-owned planning files the merges never touch, not playtest changes; the orchestrator leaves them uncommitted.
 - D4 PLAN-respawn-flow gets no art critic: the scene viewer cannot show a kill-cam or a follow switch (the plan says so), and criterion 7's four in-game screenshots need an interactive game; they become a PLAYTEST step, named as unphotographed.
 - D5 PLAN-respawn-flow went to the tie-breaker after two rounds whose "death edge pending" guards kept misreading the held re-spawn body (F2 -> R1 -> R5, the same finding reworded). reviewer_high's brief accepted in full: the skip gate is purely time-based; `land_after_death` opens the spawn screen only when no body was published this frame or last; a new `KillCamInput::k_gated` verdict (deviation from the plan's "gated -> k_ignore") so the gate lives only in the classifier; K re-holds at the remembered spot also while the death's held re-spawn is in flight (also in play during the grace, a side effect the developer may veto).
+- D6 Weapon-warmup's merge turned main red (respawn-flow's new smoke test used the moved `intents.fire_held`); fixed forward through the same coder_high (`f3a2b9e`, merged `b467a48`), no revert.
 
 ## Open points (O)
 
 - O1 TARGET.md, "2D slice view" bullet: add verbatim "presentation is a capsule world: suits are capsules (no body, mesh, hands or debris), the utility arm is drawn, weapons float at their poses without carrier or human arms" (PLAN-2d-capsule-world D2). Developer to paste, or tell the orchestrator to.
+- O2 Chaingun HUD bar: a full weapon-row bar means both "cold" and "full spin", and it jumps from ~20 % to full at the end of the coast (art critic, `/tmp/unbound_sv/weapon-warmup/spin_m_first_hud_1280x720/650.png`, `2290.png`, `2470.png`). The plan prescribed it; keep, or give a cold gun an empty bar? (ISSUES "Weapon-warmup leftovers" (b))
 
 ## Plans
 
@@ -48,6 +50,21 @@ MERGED `9336f41`, 305 tests + smoke green, unused-deps clean.
 - PLAYTEST: touched: §GQ 1020-1026; §FI 876, 878, 879 marked superseded.
 - KEYS: touched: the kill-cam paragraph (gate, skip into play, screen keys after the gate).
 - MAP: touched: `ui:follow_announcement` (one header added: `ui/follow_announcement.hpp`).
+- Plan file: deleted (fully landed).
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-weapon-warmup
+
+Chainguns spin up (250/500/750 ms) and down in the sim, gated server-side, with barrels and a HUD row bar following the spin; the wrist laser needs 100 ms of held V, and the large carrier's laser waits 100 ms after the draw; fire level on the wire, format 58. One fix round (an unused test dep and test nits); art critic no blockers after one extra batch proved the post-draw laser delay; the merge turned main red against respawn-flow's new smoke test, fixed forward (D6).
+
+MERGED `a77aeea` (+ fix-forward `b467a48`), 307 tests + smoke green, unused-deps clean.
+
+- STATUS: touched: new "Weapon warm-up" before "Laser ballistic aim".
+- ISSUES: touched: new "Weapon-warmup leftovers"; closes nothing.
+- PLAYTEST: touched: §GR 1027-1032.
+- KEYS: unchanged: no binding changed (V and fire keep their keys).
+- MAP: touched: `physics/wrist_laser.hpp` (added), `unbound/common/weapon/spinup.hpp` (added), `weaponSpinup`.
 - Plan file: deleted (fully landed).
 - Worktree and branch: removed.
 - Journals: none.
