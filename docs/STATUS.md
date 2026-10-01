@@ -3696,6 +3696,7 @@ free for spectators; RMB looks.
   `bind_weapon_next`/`prev` defaulted to the wheel here; PLAN-add-fov
   (`0f4f888`) unbound them a day later so the first-person wheel steps the
   FOV. No sim or wire change.
+- **Read-only default config** (PLAN-config-default-guard merged 2026-10-01 `e8e89a4`): `default` (`k_protected_config_name`) is never written by the game or the panel. In-game Save skips an unchanged default domain and asks for a new name for a changed one (`domainSaveVerdict`, `SaveAsPrompt`); the loadout screen and the browser do the same; F11 on default switches but does not save; `POST /configs/<domain>/default` answers 403, a merged `POST /config` that changes a default domain answers 409 and writes nothing; `GET /configs/active` lets the page load the active selection; `--config <name>` creates its missing domain files (`ensureNamedConfigFiles`); the HUD watch follows `active.cfg`. PLAYTEST §GN.
 - **Per-domain named configs** (`config/game_config.*`, `configs/` dir): the
   config is split across six domains — `graphics`, `input`, `player`, `server`,
   `hud`, `loadouts` (one per `ConfigSection`) — each a `<name>.<domain>.cfg`
