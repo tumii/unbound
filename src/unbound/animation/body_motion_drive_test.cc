@@ -610,6 +610,141 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
     }
 }
 
+// D25: a grounded rider attached to a face never strides; its motion is that of the same state
+// unattached and standing still.
+TEST(BodyMotionTargetStrideTest, AGroundedAttachedRiderNeverStrides) {
+    for (suit::SuitType const suit : k_suits) {
+        for (int flag = 0; flag < 2; ++flag) {
+            for (double const pitch_deg : {-60.0, 0.0, 30.0}) {
+                PlayerState rider = walking(suit, legLimitedMmS(suit), 400.0);
+                rider.body.structure_supported = flag == 0;
+                rider.body.wall_supported = flag == 1;
+                rider.body.attach_normal = Vec3<double>{0.0, 1.0, 0.0};
+                BodyMotion const m = bodyMotionTarget(rider, aimAt(pitch_deg));
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(suit) << " flag " << flag << " pitch " << pitch_deg);
+                expectNoStride(m);
+                expectSameMotion(bodyMotionTarget(grounded(suit), aimAt(pitch_deg)), m);
+            }
+        }
+    }
+}
+
+// --- walkLookScale ---
+
+TEST(WalkLookScaleTest, IsOneInsideTheFullRangeAndZeroBeyondTheZeroBounds) {
+    for (double const theta : {-k_walk_full_look_down, -0.5 * k_walk_full_look_down, 0.0,
+                               0.5 * k_walk_full_look_up, k_walk_full_look_up}) {
+        EXPECT_EQ(walkLookScale(theta), 1.0) << theta;
+    }
+    for (double const theta :
+         {k_walk_zero_look_up, k_walk_zero_look_up + 1e-6, std::numbers::pi / 2,
+          -k_walk_zero_look_down, -k_walk_zero_look_down - 1e-6, -std::numbers::pi / 2}) {
+        EXPECT_NEAR(walkLookScale(theta), 0.0, 1e-12) << theta;
+    }
+}
+
+TEST(WalkLookScaleTest, IsContinuousInTheUnitIntervalAndFallsTowardTheEnds) {
+    ASSERT_LT(k_walk_full_look_up, k_walk_zero_look_up);
+    ASSERT_LT(k_walk_full_look_down, k_walk_zero_look_down);
+    constexpr double k_step = 1e-4;
+    double const steepest = 1.0 / std::min(k_walk_zero_look_up - k_walk_full_look_up,
+                                           k_walk_zero_look_down - k_walk_full_look_down);
+    double previous = walkLookScale(-std::numbers::pi / 2);
+    for (double theta = -std::numbers::pi / 2 + k_step; theta <= std::numbers::pi / 2;
+         theta += k_step) {
+        double const scale = walkLookScale(theta);
+        EXPECT_GE(scale, 0.0) << theta;
+        EXPECT_LE(scale, 1.0) << theta;
+        EXPECT_LE(std::abs(scale - previous), steepest * k_step * (1.0 + 1e-6)) << theta;
+        // Rising toward the full range from below, falling from it above.
+        if (theta < 0.0) EXPECT_GE(scale, previous) << theta;
+        if (theta > 0.0) EXPECT_LE(scale, previous) << theta;
+        previous = scale;
+    }
+}
+
+// The stride and the walking drop are scaled by walkLookScale: at the view pitch where the scale
+// is zero a walker has neither; inside the full range it has walkDrop.
+TEST(BodyMotionTargetStrideTest, TheStrideAndTheWalkingDropFollowTheLookScale) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = walking(suit, legLimitedMmS(suit) * 3.0, 0.0);
+        BodyMotion const level = bodyMotionTarget(state, aimAt(0.0));
+        EXPECT_QUANTITY_NEAR(level.drop, walkDrop(suit), 1e-9 * mm) << suit::name(suit);
+        for (double const pitch_deg : {-86.0, -85.0, 55.0, 58.0}) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            double const k = walkLookScale(std::asin(aim.frame.z));
+            ASSERT_GT(k, 0.0);
+            ASSERT_LT(k, 1.0);
+            BodyMotion const m = bodyMotionTarget(state, aim);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+            EXPECT_QUANTITY_NEAR(m.drop, walkDrop(suit) * k, 1e-9 * mm);
+            EXPECT_QUANTITY_NEAR(m.stride_forward, level.stride_forward * k, 1e-9 * mm);
+        }
+        for (double const pitch_deg : {-89.0, 70.0, 89.0}) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            ASSERT_EQ(walkLookScale(std::asin(aim.frame.z)), 0.0);
+            BodyMotion const m = bodyMotionTarget(state, aim);
+            expectNoStride(m);
+            EXPECT_QUANTITY_EQ(m.drop, 0.0 * mm);
+        }
+    }
+}
+
+// --- walkDrop ---
+
+// Whether every stance position of `leg_foot` under `m` (stride and drop) puts the foot on its
+// target: the stance rate torsoSkeletonPose promises within reach holds against mid stance.
+bool stanceInReach(PlayerState const& state, BodyMotion m, Bone leg_foot) {
+    Vec3<double> const aim = aimAt(0.0).frame;
+    BoneFrame const t =
+        torsoSkeletonPose(state, aim, BodyMotion{}).bones[toUnderlying(Bone::k_pelvis)];
+    Vec3<Length> const per_phase = (t.forward * m.stride_forward + t.right * m.stride_right) * -4.0;
+    double const shift = leg_foot == Bone::k_right_foot ? 0.0 : 0.5;
+    auto const foot = [&](double u) {
+        m.stride_phase = u + shift >= 1.0 ? u + shift - 1.0 : u + shift;
+        return torsoSkeletonPose(state, aim, m).bones[toUnderlying(leg_foot)].origin;
+    };
+    Vec3<Length> const mid = foot(0.25);
+    for (int i = 0; i < 50; ++i) {
+        double const u = i / 100.0;
+        if (magnitude(foot(u) - mid - per_phase * (u - 0.25)) > 1e-6 * mm) return false;
+    }
+    return true;
+}
+
+TEST(WalkDropTest, IsAPositiveMultipleOfTenMm) {
+    for (suit::SuitType const suit : k_suits) {
+        Length const drop = walkDrop(suit);
+        EXPECT_GT(drop, 0.0 * mm) << suit::name(suit);
+        double const tens = drop.numerical_value_in(mm) / 10.0;
+        EXPECT_EQ(tens, std::round(tens)) << suit::name(suit);
+    }
+}
+
+// The longest stride bodyMotionTarget produces, in 16 travel directions: with walkDrop every
+// stance target of both feet is within reach; 10 mm less leaves one out of reach somewhere.
+TEST(WalkDropTest, IsTheSmallestTenMmStepThatKeepsEveryStanceTargetInReach) {
+    for (suit::SuitType const suit : k_suits) {
+        double const speed = legLimitedMmS(suit) * 3.0;
+        bool short_misses = false;
+        for (int k = 0; k < 16; ++k) {
+            double const a = k * std::numbers::pi / 8.0;
+            PlayerState const state = walking(suit, speed * std::cos(a), speed * std::sin(a));
+            BodyMotion m = bodyMotionTarget(state, aimAt(0.0));
+            EXPECT_QUANTITY_NEAR(m.drop, walkDrop(suit), 1e-9 * mm);
+            for (Bone const foot : {Bone::k_right_foot, Bone::k_left_foot}) {
+                EXPECT_TRUE(stanceInReach(state, m, foot))
+                    << suit::name(suit) << " direction " << k << " foot " << toUnderlying(foot);
+                BodyMotion shallower = m;
+                shallower.drop = walkDrop(suit) - 10.0 * mm;
+                if (!stanceInReach(state, shallower, foot)) short_misses = true;
+            }
+        }
+        EXPECT_TRUE(short_misses) << suit::name(suit) << ": 10 mm less keeps every stance in reach";
+    }
+}
+
 TEST(BodyMotionTargetStrideTest, ThePhaseIsAlwaysZero) {
     for (suit::SuitType const suit : k_suits) {
         for (PlayerState const& state :
