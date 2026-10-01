@@ -1,0 +1,470 @@
+#include "src/unbound/render/suit_mesh.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <initializer_list>
+#include <numbers>
+#include <utility>
+
+#include "unbound/common/enum.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+namespace unbound::render3d {
+
+namespace {
+
+struct P3 {
+    double x = 0.0;
+    double y = 0.0;
+    double z = 0.0;
+};
+
+P3 operator+(P3 const& a, P3 const& b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+P3 operator-(P3 const& a, P3 const& b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+P3 operator*(P3 const& a, double k) { return {a.x * k, a.y * k, a.z * k}; }
+double dotP(P3 const& a, P3 const& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+P3 crossP(P3 const& a, P3 const& b) {
+    return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+double lengthP(P3 const& a) { return std::sqrt(dotP(a, a)); }
+P3 unitOrZero(P3 const& a) {
+    double const len = lengthP(a);
+    return len > 0.0 ? a * (1.0 / len) : P3{};
+}
+
+P3 toP3(std::array<float, 3> const& v) {
+    return {static_cast<double>(v[0]), static_cast<double>(v[1]), static_cast<double>(v[2])};
+}
+
+std::array<float, 3> toFloat3(P3 const& v) {
+    return {static_cast<float>(v.x), static_cast<float>(v.y), static_cast<float>(v.z)};
+}
+
+/// \brief The angle a sphere loft's end rings keep from its poles (5 degrees): small enough that
+///   the flat end caps read as the sphere's poles.
+constexpr double k_pole_angle_rad = std::numbers::pi / 36.0;
+
+/// \brief The torso's shared ring (the chest's lowest, the abdomen's highest) as a share of the
+///   abdomen box's half width and half depth.
+constexpr double k_waist_top_share = 0.9;
+
+/// \brief One ring of a lofted profile: where it sits along the part (0 at the start, 1 at the
+///   end) and its two half axes as shares of the part's half sizes.
+struct ProfileRing {
+    double along;
+    double width;
+    double depth;
+};
+
+using Profile = std::array<ProfileRing, static_cast<std::size_t>(k_loft_rings)>;
+
+/// \brief The chest from its bottom face (along 0) to its top face (along 1), widest at the
+///   shoulders. Ring 0's shares are unused: it is the torso's shared ring.
+constexpr Profile k_chest_profile{{
+    {0.0, 0.0, 0.0},
+    {0.3, 0.9, 0.92},
+    {0.6, 0.97, 1.0},
+    {0.85, 1.0, 0.96},
+    {0.95, 0.92, 0.82},
+    {1.0, 0.72, 0.58},
+}};
+
+/// \brief The abdomen from its bottom face (the hips, along 0) to its top face (along 1): wider
+///   at the hips, narrowest at the waist. The last ring's shares are unused: it is the torso's
+///   shared ring.
+constexpr Profile k_abdomen_profile{{
+    {0.0, 0.8, 0.74},
+    {0.15, 0.97, 0.92},
+    {0.35, 0.94, 0.92},
+    {0.65, 0.84, 0.86},
+    {0.85, 0.86, 0.88},
+    {1.0, 0.0, 0.0},
+}};
+
+/// \brief The foot from its rear face (along 0) to its front face (along 1): `width` a share of
+///   the box's half width, `depth` the ring's full height as a share of the box's full height.
+constexpr Profile k_foot_profile{{
+    {0.0, 0.6, 0.75},
+    {0.1, 0.88, 0.95},
+    {0.35, 0.95, 1.0},
+    {0.65, 1.0, 0.7},
+    {0.88, 0.85, 0.5},
+    {1.0, 0.5, 0.3},
+}};
+
+/// \brief The head ovoid's half width and half depth as shares of the head radius at the
+///   equator; the visor box stands out of it in front.
+constexpr double k_head_width_share = 0.88;
+constexpr double k_head_depth_share = 0.9;
+/// \brief How much narrower the head ovoid gets toward the chin (its lower pole).
+constexpr double k_head_chin_narrowing = 0.18;
+
+LoftRing makeRing(P3 const& center, P3 const& axis_a, P3 const& axis_b) {
+    return LoftRing{toFloat3(center), toFloat3(axis_a), toFloat3(axis_b)};
+}
+
+/// \brief `offset - joint` in mesh axes `(right, up, forward)`, mm.
+P3 localPoint(FrameOffsetMm offset, FrameOffsetMm joint) {
+    return {static_cast<double>((offset.right - joint.right).numerical_value_in(mm)),
+            static_cast<double>((offset.up - joint.up).numerical_value_in(mm)),
+            static_cast<double>((offset.forward - joint.forward).numerical_value_in(mm))};
+}
+
+/// \brief A box's half sizes in mesh axes `(right, up, forward)`, mm.
+P3 halfSizes(FrameOffsetMm half_extents) {
+    return {static_cast<double>(half_extents.right.numerical_value_in(mm)),
+            static_cast<double>(half_extents.up.numerical_value_in(mm)),
+            static_cast<double>(half_extents.forward.numerical_value_in(mm))};
+}
+
+double radiusMm(BodyPart const& part) {
+    return static_cast<double>(part.radius.numerical_value_in(mm));
+}
+
+/// \brief The polar angle of ring `i` of a sphere loft, from the lower pole: the end rings
+///   `k_pole_angle_rad` from the poles, the others evenly between.
+double polarAngle(int i) {
+    return k_pole_angle_rad +
+           (std::numbers::pi - 2.0 * k_pole_angle_rad) * i / static_cast<double>(k_loft_rings - 1);
+}
+
+EntityMeshData sphereMesh(P3 const& center, double radius) {
+    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
+    for (int i = 0; i < k_loft_rings; ++i) {
+        double const polar = polarAngle(i);
+        double const ring_radius = radius * std::sin(polar);
+        rings[static_cast<std::size_t>(i)] =
+            makeRing(center + P3{0.0, -radius * std::cos(polar), 0.0}, P3{ring_radius, 0.0, 0.0},
+                     P3{0.0, 0.0, ring_radius});
+    }
+    return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+}
+
+EntityMeshData headMesh(P3 const& center, double radius) {
+    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
+    for (int i = 0; i < k_loft_rings; ++i) {
+        double const polar = polarAngle(i);
+        double const chin = 1.0 - k_head_chin_narrowing * std::max(0.0, std::cos(polar));
+        double const ring_radius = radius * std::sin(polar) * chin;
+        rings[static_cast<std::size_t>(i)] =
+            makeRing(center + P3{0.0, -radius * std::cos(polar), 0.0},
+                     P3{ring_radius * k_head_width_share, 0.0, 0.0},
+                     P3{0.0, 0.0, ring_radius * k_head_depth_share});
+    }
+    return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+}
+
+/// \brief Two unit vectors perpendicular to the unit `axis` and to each other.
+std::pair<P3, P3> perpendicularPair(P3 const& axis) {
+    P3 const reference = std::fabs(axis.x) < 0.9 ? P3{1.0, 0.0, 0.0} : P3{0.0, 1.0, 0.0};
+    P3 const first = unitOrZero(crossP(axis, reference));
+    return {first, crossP(axis, first)};
+}
+
+/// \brief A circular loft from `a` to `b`: ring `i` at `a + (b - a) * i / (k_loft_rings - 1)` of
+///   radius `radius_at(i / (k_loft_rings - 1))`.
+template <typename RadiusAt>
+EntityMeshData segmentMesh(P3 const& a, P3 const& b, RadiusAt radius_at) {
+    P3 const axis = unitOrZero(b - a);
+    auto const [first, second] = perpendicularPair(axis);
+    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
+    for (int i = 0; i < k_loft_rings; ++i) {
+        double const along = i / static_cast<double>(k_loft_rings - 1);
+        double const radius = radius_at(along);
+        rings[static_cast<std::size_t>(i)] =
+            makeRing(a + (b - a) * along, first * radius, second * radius);
+    }
+    return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+}
+
+/// \brief A limb segment: the full `radius` at `a`, `k_limb_taper` of it at `b`, fuller near `a`
+///   (the radius falls with the square of the way along).
+EntityMeshData limbMesh(P3 const& a, P3 const& b, double radius) {
+    return segmentMesh(a, b, [radius](double along) {
+        return radius * (1.0 - (1.0 - k_limb_taper) * along * along);
+    });
+}
+
+/// \brief The torso's shared ring: centred on the mirror plane at height `y`, its half axes
+///   `k_waist_top_share` of the abdomen box's half width and half depth.
+LoftRing sharedTorsoRing(double y, P3 const& abdomen_half) {
+    return makeRing(P3{0.0, y, 0.0}, P3{abdomen_half.x * k_waist_top_share, 0.0, 0.0},
+                    P3{0.0, 0.0, abdomen_half.z * k_waist_top_share});
+}
+
+/// \brief A vertical loft through a box (centre `center`, half sizes `half`) along `profile`,
+///   with ring `shared_index` replaced by `shared`.
+EntityMeshData torsoMesh(P3 const& center, P3 const& half, Profile const& profile,
+                         std::size_t shared_index, LoftRing const& shared) {
+    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
+    double const bottom = center.y - half.y;
+    for (std::size_t i = 0; i < rings.size(); ++i) {
+        ProfileRing const& ring = profile[i];
+        rings[i] = makeRing(P3{center.x, bottom + 2.0 * half.y * ring.along, center.z},
+                            P3{half.x * ring.width, 0.0, 0.0}, P3{0.0, 0.0, half.z * ring.depth});
+    }
+    rings[shared_index] = shared;
+    return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+}
+
+EntityMeshData footMesh(P3 const& center, P3 const& half) {
+    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
+    double const sole = center.y - half.y;
+    double const rear = center.z - half.z;
+    for (std::size_t i = 0; i < rings.size(); ++i) {
+        ProfileRing const& ring = k_foot_profile[i];
+        double const half_height = half.y * ring.depth;
+        rings[i] = makeRing(P3{center.x, sole + half_height, rear + 2.0 * half.z * ring.along},
+                            P3{half.x * ring.width, 0.0, 0.0}, P3{0.0, half_height, 0.0});
+    }
+    return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+}
+
+/// \brief A hexahedron of corners `corner[bits]` (bit 0: `+x` side, bit 1: `+y` side, bit 2: `+z`
+///   side), every face in `tone`.
+EntityMeshData hexahedronMesh(std::array<P3, 8> const& corner, MeshTone tone) {
+    constexpr std::array<std::array<std::size_t, 4>, 6> k_faces{{
+        {0, 4, 6, 2},
+        {1, 3, 7, 5},
+        {0, 1, 5, 4},
+        {2, 6, 7, 3},
+        {0, 2, 3, 1},
+        {4, 5, 7, 6},
+    }};
+    std::array<FacetedFace, 6> faces{};
+    for (std::size_t f = 0; f < k_faces.size(); ++f) {
+        for (std::size_t const c : k_faces[f]) faces[f].corners.push_back(toFloat3(corner[c]));
+        faces[f].tone = tone;
+    }
+    return buildFacetedSolid(faces);
+}
+
+/// \brief A box narrowed linearly from the half width `half.x` at its top face to
+///   `bottom_half_width` at its bottom face (`bottom_half_width == half.x`: a plain box).
+EntityMeshData taperedBoxMesh(P3 const& center, P3 const& half, double bottom_half_width,
+                              MeshTone tone) {
+    std::array<P3, 8> corner{};
+    for (std::size_t bits = 0; bits < corner.size(); ++bits) {
+        bool const top = (bits & 2U) != 0U;
+        double const half_width = top ? half.x : bottom_half_width;
+        corner[bits] = center + P3{(bits & 1U) != 0U ? half_width : -half_width,
+                                   top ? half.y : -half.y, (bits & 4U) != 0U ? half.z : -half.z};
+    }
+    return hexahedronMesh(corner, tone);
+}
+
+/// \brief `mesh` mirrored in `x`: `position.x` and `normal.x` negated, every triangle's second
+///   and third index swapped (the winding stays counter-clockwise seen from outside).
+EntityMeshData mirroredInX(EntityMeshData mesh) {
+    for (EntityVertex& vertex : mesh.vertices) {
+        vertex.position[0] = -vertex.position[0];
+        vertex.normal[0] = -vertex.normal[0];
+    }
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        std::swap(mesh.indices[i + 1], mesh.indices[i + 2]);
+    }
+    return mesh;
+}
+
+/// \brief The mesh of `part` (a centre or right-side part) in the frame of its bone, whose rest
+///   joint is `joint`. `abdomen_half` is the abdomen box's half sizes (the torso's shared ring).
+EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, P3 const& abdomen_half) {
+    P3 const a = localPoint(part.a, joint);
+    P3 const b = localPoint(part.b, joint);
+    P3 const half = halfSizes(part.half_extents);
+    switch (part.kind) {
+        case BodyPartKind::k_head:
+            return headMesh(a, radiusMm(part));
+        case BodyPartKind::k_visor:
+            return taperedBoxMesh(a, half, half.x, MeshTone::k_secondary);
+        case BodyPartKind::k_neck: {
+            double const radius = radiusMm(part);
+            return segmentMesh(a, b, [radius](double) { return radius; });
+        }
+        case BodyPartKind::k_chest:
+            return torsoMesh(a, half, k_chest_profile, 0,
+                             sharedTorsoRing(a.y - half.y, abdomen_half));
+        case BodyPartKind::k_abdomen:
+            return torsoMesh(a, half, k_abdomen_profile, k_abdomen_profile.size() - 1,
+                             sharedTorsoRing(a.y + half.y, abdomen_half));
+        case BodyPartKind::k_backpack:
+            return taperedBoxMesh(
+                a, half,
+                part.taper_bottom_half_right > 0 * mm
+                    ? static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm))
+                    : half.x,
+                MeshTone::k_primary);
+        case BodyPartKind::k_shoulder_joint:
+        case BodyPartKind::k_elbow_joint:
+        case BodyPartKind::k_wrist_joint:
+        case BodyPartKind::k_hip_joint:
+        case BodyPartKind::k_knee_joint:
+            return sphereMesh(a, radiusMm(part));
+        case BodyPartKind::k_upper_arm:
+        case BodyPartKind::k_forearm:
+        case BodyPartKind::k_thigh:
+        case BodyPartKind::k_shin:
+            return limbMesh(a, b, radiusMm(part));
+        case BodyPartKind::k_foot:
+            return footMesh(a, half);
+    }
+    return {};
+}
+
+}  // namespace
+
+EntityMeshData buildLoft(std::span<LoftRing const> rings, int segments, MeshTone tone) {
+    if (rings.size() < 2 || segments < 3) return {};
+    for (LoftRing const& ring : rings) {
+        if (lengthP(toP3(ring.axis_a)) == 0.0 || lengthP(toP3(ring.axis_b)) == 0.0) return {};
+    }
+    std::size_t const ring_count = rings.size();
+    auto const segment_count = static_cast<std::size_t>(segments);
+    std::vector<P3> positions;
+    positions.reserve(ring_count * segment_count + 2);
+    for (LoftRing const& ring : rings) {
+        P3 const center = toP3(ring.center);
+        P3 const axis_a = toP3(ring.axis_a);
+        P3 const axis_b = toP3(ring.axis_b);
+        for (std::size_t j = 0; j < segment_count; ++j) {
+            double const t = 2.0 * std::numbers::pi * static_cast<double>(j) /
+                             static_cast<double>(segment_count);
+            positions.push_back(center + axis_a * std::cos(t) + axis_b * std::sin(t));
+        }
+    }
+    positions.push_back(toP3(rings.front().center));
+    positions.push_back(toP3(rings.back().center));
+    auto const first_center = static_cast<std::uint32_t>(ring_count * segment_count);
+    std::uint32_t const last_center = first_center + 1;
+
+    bool const forward_winding = dotP(crossP(toP3(rings[0].axis_a), toP3(rings[0].axis_b)),
+                                      toP3(rings[1].center) - toP3(rings[0].center)) >= 0.0;
+    auto const point = [segment_count](std::size_t ring, std::size_t j) {
+        return static_cast<std::uint32_t>(ring * segment_count + j % segment_count);
+    };
+
+    std::vector<P3> normal_sums(positions.size());
+    std::vector<std::uint32_t> indices;
+    indices.reserve(6 * segment_count * ring_count);
+    auto const add_triangle = [&indices](std::uint32_t i0, std::uint32_t i1, std::uint32_t i2) {
+        indices.push_back(i0);
+        indices.push_back(i1);
+        indices.push_back(i2);
+    };
+    auto const add_face_normal = [&normal_sums](std::initializer_list<std::uint32_t> corners,
+                                                P3 const& normal) {
+        P3 const unit = unitOrZero(normal);
+        for (std::uint32_t const corner : corners) normal_sums[corner] = normal_sums[corner] + unit;
+    };
+
+    for (std::size_t r = 0; r + 1 < ring_count; ++r) {
+        for (std::size_t j = 0; j < segment_count; ++j) {
+            std::uint32_t const p00 = point(r, j);
+            std::uint32_t const p01 = point(r, j + 1);
+            std::uint32_t const p10 = point(r + 1, j);
+            std::uint32_t const p11 = point(r + 1, j + 1);
+            P3 const diagonal_normal =
+                crossP(positions[p11] - positions[p00], positions[p10] - positions[p01]);
+            if (forward_winding) {
+                add_triangle(p00, p01, p11);
+                add_triangle(p00, p11, p10);
+                add_face_normal({p00, p01, p10, p11}, diagonal_normal);
+            } else {
+                add_triangle(p00, p11, p01);
+                add_triangle(p00, p10, p11);
+                add_face_normal({p00, p01, p10, p11}, diagonal_normal * -1.0);
+            }
+        }
+    }
+    std::size_t const last_ring = ring_count - 1;
+    for (std::size_t j = 0; j < segment_count; ++j) {
+        std::uint32_t const first_j = point(0, j);
+        std::uint32_t const first_next = point(0, j + 1);
+        std::uint32_t const last_j = point(last_ring, j);
+        std::uint32_t const last_next = point(last_ring, j + 1);
+        std::array<std::uint32_t, 3> const start_cap =
+            forward_winding ? std::array<std::uint32_t, 3>{first_center, first_next, first_j}
+                            : std::array<std::uint32_t, 3>{first_center, first_j, first_next};
+        std::array<std::uint32_t, 3> const end_cap =
+            forward_winding ? std::array<std::uint32_t, 3>{last_center, last_j, last_next}
+                            : std::array<std::uint32_t, 3>{last_center, last_next, last_j};
+        for (std::array<std::uint32_t, 3> const& cap : {start_cap, end_cap}) {
+            add_triangle(cap[0], cap[1], cap[2]);
+            add_face_normal({cap[0], cap[1], cap[2]},
+                            crossP(positions[cap[1]] - positions[cap[0]],
+                                   positions[cap[2]] - positions[cap[0]]));
+        }
+    }
+
+    EntityMeshData mesh;
+    mesh.vertices.reserve(positions.size());
+    for (std::size_t i = 0; i < positions.size(); ++i) {
+        mesh.vertices.push_back(EntityVertex{.position = toFloat3(positions[i]),
+                                             .normal = toFloat3(unitOrZero(normal_sums[i])),
+                                             .tone = static_cast<std::uint32_t>(tone)});
+    }
+    mesh.indices = std::move(indices);
+    return mesh;
+}
+
+EntityMeshData buildFacetedSolid(std::span<FacetedFace const> faces) {
+    EntityMeshData mesh;
+    for (FacetedFace const& face : faces) {
+        std::size_t const corner_count = face.corners.size();
+        if (corner_count < 3) continue;
+        P3 newell{};
+        for (std::size_t i = 0; i < corner_count; ++i) {
+            P3 const current = toP3(face.corners[i]);
+            P3 const next = toP3(face.corners[(i + 1) % corner_count]);
+            newell = newell + P3{(current.y - next.y) * (current.z + next.z),
+                                 (current.z - next.z) * (current.x + next.x),
+                                 (current.x - next.x) * (current.y + next.y)};
+        }
+        std::array<float, 3> const normal = toFloat3(unitOrZero(newell));
+        auto const base = static_cast<std::uint32_t>(mesh.vertices.size());
+        for (std::array<float, 3> const& corner : face.corners) {
+            mesh.vertices.push_back(EntityVertex{.position = corner,
+                                                 .normal = normal,
+                                                 .tone = static_cast<std::uint32_t>(face.tone)});
+        }
+        for (std::size_t k = 1; k + 1 < corner_count; ++k) {
+            mesh.indices.push_back(base);
+            mesh.indices.push_back(base + static_cast<std::uint32_t>(k));
+            mesh.indices.push_back(base + static_cast<std::uint32_t>(k + 1));
+        }
+    }
+    return mesh;
+}
+
+std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
+    std::span<BodyPart const> const body = suitBody(suit);
+    Skeleton const& skeleton = suitSkeleton(suit);
+    P3 abdomen_half{};
+    for (BodyPart const& part : body) {
+        if (part.kind == BodyPartKind::k_abdomen) abdomen_half = halfSizes(part.half_extents);
+    }
+    std::array<EntityMeshData, k_body_part_max> meshes{};
+    for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
+        BodyPart const& part = body[i];
+        if (part.side == BodySide::k_left) continue;
+        Bone const bone = bodyPartBones(part.kind, part.side).bone;
+        meshes[i] = partMesh(part, skeleton.joint[toUnderlying(bone)], abdomen_half);
+    }
+    for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
+        BodyPart const& part = body[i];
+        if (part.side != BodySide::k_left) continue;
+        for (std::size_t twin = 0; twin < body.size(); ++twin) {
+            if (body[twin].kind == part.kind && body[twin].side == BodySide::k_right) {
+                meshes[i] = mirroredInX(meshes[twin]);
+                break;
+            }
+        }
+    }
+    return meshes;
+}
+
+}  // namespace unbound::render3d
