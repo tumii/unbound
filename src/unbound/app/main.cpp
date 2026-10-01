@@ -80,12 +80,11 @@
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
@@ -183,22 +182,6 @@ constexpr bool k_can_hot_swap = false;
         if (objective.kind == unbound::ObjectiveKind::k_flag_stand) stands.push_back(objective);
     }
     return stands;
-}
-
-// The attach-indicator arrow's own query (hud_overlays.cpp), reused here so the
-// key mapper's attach_with_direction check judges "facing a face" on the exact
-// same nearest-surface/band the sim's own fresh-attach rule uses.
-[[nodiscard]] std::optional<unbound::Vec3d> nearestFacingNormal(unbound::GameMap const& map,
-                                                                unbound::PlayerState const& state) {
-    unbound::Capsule const capsule = unbound::suitCapsule(state.suit_type);
-    unbound::Vec3<unbound::Length> const feet{state.body.position.x, state.body.position.y,
-                                              state.body.position.z};
-    unbound::Vec3<unbound::Length> const offset{0.0 * unbound::mm, 0.0 * unbound::mm,
-                                                capsule.heightMm() * 0.5};
-    unbound::NearestSurface const near_var = unbound::nearestStructureSurface(
-        map.structures, feet + offset, unbound::k_support_attach_mm * unbound::mm);
-    if (!near_var.found) return std::nullopt;
-    return unbound::Vec3d{near_var.normal.x, near_var.normal.y, near_var.normal.z};
 }
 
 // Roster lookup by agent id (names/colors for real players; nullptr => a bot).
@@ -3289,8 +3272,14 @@ int main(int argc, char** argv) {
                 levels[static_cast<std::size_t>(action)] = false;
             }
         }
+        std::optional<unbound::Vec3<double>> const ego_lock_face =
+            local_view.has_body ? unbound::skiLockFaceNear(
+                                      snapshot, map, unbound::worldSolids(map, *view->deployables))
+                                : std::nullopt;
         std::optional<unbound::Vec3d> const facing_normal =
-            local_view.has_body ? nearestFacingNormal(map, snapshot) : std::nullopt;
+            ego_lock_face.has_value() ? std::optional<unbound::Vec3d>(unbound::Vec3d{
+                                            ego_lock_face->x, ego_lock_face->y, ego_lock_face->z})
+                                      : std::nullopt;
         if (tutorial_active) {
             levels = unbound::app::applyTutorialGates(levels, tutorial_view.gates,
                                                       tutorial_view.completed);
@@ -4506,6 +4495,7 @@ int main(int argc, char** argv) {
         scene_input.mouse_x = mouse_x;
         scene_input.mouse_y = mouse_y;
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
+        scene.ego_attach_face = ego_in_world ? ego_lock_face : std::nullopt;
         scene.suit_model = unbound::render::suitModelFromToken(config.suit_model)
                                .value_or(unbound::render::SuitModel::k_body);
         scene.body_motion = config.body_motion != "off";

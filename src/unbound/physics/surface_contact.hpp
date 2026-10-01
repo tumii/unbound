@@ -75,18 +75,6 @@ struct NearestSurface {
 NearestSurface nearestStructureSurface(std::span<StructurePrimitive const> solids,
                                        Vec3<Length> const& query_point, Length max_distance);
 
-// Face-affordance predicates on an outward unit normal, so the GUI can label a
-// surface the way the sim classifies it without reading the sim's private
-// thresholds. Both are pure functions of the normal's tilt (its z component).
-
-/// \brief Whether the body stands/walks on this face rather than wall-riding it -- the normal is
-///   within the sim's walk-support cutoff of +z (a roof, bridge, or floor).
-/// \detail classifyStructureSupport's walking gate uses the same cutoff.
-bool isWalkableFace(Vec3<double> const& outward_normal);
-
-/// \brief Whether this face is not an overhang: `outward_normal.z >= -k_ski_overhang_slack`.
-bool isFreshGrabbableFace(Vec3<double> const& outward_normal);
-
 /// \brief Swept variant guarding against tunneling: sweeps the upright capsule from a start pose
 ///   to an end pose (both axis endpoints translate together, no rotation) in linear substeps and
 ///   returns the contacts at the FIRST substep that touches any solid, with `*hit_t` set to
