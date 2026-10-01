@@ -507,7 +507,8 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
     }
     ImGui::SameLine();
     ImGui::TextWrapped(
-        "writes every domain to its active file. input, player identity and "
+        "writes every domain to its active file; the read-only default is skipped when "
+        "unchanged, else asks for a new name. input, player identity and "
         "volume apply immediately; everything else takes effect next launch.");
     ImGui::Checkbox("advanced options", &menu->show_advanced);
     ImGui::Separator();

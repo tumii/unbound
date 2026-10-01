@@ -238,9 +238,12 @@ let schema = { fields: [] };  // key -> {section, kind, min, max, choices, defau
 let fieldsByKey = {};
 let values = {};   // key -> value (bindings kept as raw "a, b" text)
 let keyOrder = [];
-let configsByDomain = {};   // domain -> discovered names (from GET /configs)
-let activeSelection = {};   // domain -> the name currently loaded/saved-as
-let loadedText = {};        // domain -> serializeDomain(domain) as last loaded or saved
+// domain -> discovered names (from GET /configs)
+let configsByDomain = {};
+// domain -> the name currently loaded/saved-as
+let activeSelection = {};
+// domain -> serializeDomain(domain) as last loaded or saved
+let loadedText = {};
 
 function sdlName(e) {
   const c = e.code;
@@ -1885,7 +1888,7 @@ function activeSelectionText() {
 }
 // Save: domains changed on top of the read-only default are first saved under a prompted name
 // (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
-// the new names and never writes a default file.
+// the new names and never writes a default file. Resolves true only when everything was saved.
 async function save() {
   const protectedChanged = [];
   for (const domain in domainTab) {
@@ -1894,8 +1897,8 @@ async function save() {
   }
   if (protectedChanged.length > 0) {
     const name = promptReadOnlyName(protectedChanged);
-    if (name === null) return;
-    if (!(await saveDomainsUnder(protectedChanged, name))) return;
+    if (name === null) return false;
+    if (!(await saveDomainsUnder(protectedChanged, name))) return false;
   }
   await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
   const r = await fetch('/config', { method: 'POST', body: serialize() });
@@ -1905,6 +1908,7 @@ async function save() {
   }
   await loadConfigsList();
   for (const domain in domainTab) renderCfgBar(domain);
+  return r.ok;
 }
 async function queryServer() {
   const address = document.getElementById('play-address').value.trim();
@@ -2071,7 +2075,7 @@ async function pollOverview() {
 async function start(mode) {
   // The panel stays alive: every action launches an independent game/server
   // process, so one browser window can start a server and join it N times.
-  await save();
+  if (!(await save())) return;
   const r = await fetch('/start', { method: 'POST', body: mode });
   document.getElementById('status').textContent = await r.text();
 }

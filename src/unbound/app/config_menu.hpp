@@ -123,12 +123,17 @@ struct ConfigMenuState {
     std::optional<SaveAsPrompt> save_prompt;  ///< the open "Save as new config" modal, if any
 };
 
-/// \brief Commits `menu->save_prompt`: rejects (sets its `error`, writes nothing, returns false)
+/// \brief Commits `menu->save_prompt`: rejects (sets its `error` non-empty, writes nothing,
+///   returns false)
 ///   a name that fails isValidConfigName or is protected; otherwise writes each prompt domain of
 ///   `config` to `<name>.<domain>.cfg` under menu->config_dir, makes `name` those domains' active
 ///   selection, then writes every other domain whose domainSaveVerdict is k_write to its active
 ///   file (k_skip_unchanged ones, and k_needs_name ones not named by the prompt, are not
 ///   written), writes active.cfg, refreshes discovered_names, clears save_prompt and returns true.
+/// \detail The active names of the k_write domains and the whole active.cfg it writes come from
+///   `menu->active_selection` (the snapshot openConfigMenu took, plus this menu's own loads and
+///   saves), never re-read from the file: a change to active.cfg made elsewhere (the browser
+///   panel) while the menu is open is overwritten.
 /// \pre menu->save_prompt has a value.
 bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
                         GameConfig const& default_config);

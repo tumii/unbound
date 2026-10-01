@@ -61,6 +61,11 @@ struct StartAction {
 //                                 "<key>: <message>" line per HUD grammar error
 //                                 of the player layout (hud_element_N) and the
 //                                 spectator layout (spectator_element_N).
+//                                 The body is parsed onto the schema
+//                                 defaults, so a key missing from it counts
+//                                 as its schema value (a partial body over a
+//                                 protected domain whose default file differs
+//                                 from the schema answers 409).
 //                                 Domains whose active name is protected
 //                                 (isProtectedConfigName) are compared with
 //                                 default.<domain>.cfg (domainDiffers): any
