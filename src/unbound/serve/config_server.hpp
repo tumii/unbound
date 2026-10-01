@@ -48,6 +48,12 @@ struct StartAction {
 //                                 with id `crosshair-panel`. The crosshair kind shows only that
 //                                 panel; each HUD kind shows the HUD file bar (`cfg-hud`), its
 //                                 help text, preview, undo button and rows, and hides the panel.
+//                                 An `advanced options` checkbox with id `advanced-toggle`
+//                                 follows the tab buttons; rows of fields whose schema entry has
+//                                 "advanced":true carry the class `advanced` and show only while
+//                                 it is ticked (they stay in the DOM either way); the tick
+//                                 persists in the browser's localStorage key `unbound.advanced`
+//                                 ('1' on, '0' off, absent = off) and is never a config value.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the six active domain files as one blob)
 //   POST /config                 replace all six active domain files from one
