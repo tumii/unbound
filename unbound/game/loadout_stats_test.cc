@@ -730,9 +730,16 @@ std::string expectedBlastLine(weapon::ImpactBehavior c, weapon::PayloadType p) {
     if (e == nullptr) return "<no explosion>";
     char radius[32];
     std::snprintf(radius, sizeof radius, "%.1f", e->radius.numerical_value_in(m));
-    return "Blast " + std::to_string(std::llround(blastCentreHitpoints(w))) + " hp" +
+    return "Blast " + std::to_string(std::llround(blastCentreHitpoints(w))) +
+           "\xC2\xA0"
+           "hp" +
            (p == weapon::PayloadType::k_shock ? " + shock" : "") + ", knockback " +
-           roundedInt(inNs(e->peak_impulse)) + " N\xC2\xB7s, splash " + radius + " m";
+           roundedInt(inNs(e->peak_impulse)) +
+           "\xC2\xA0"
+           "N\xC2\xB7s, splash " +
+           radius +
+           "\xC2\xA0"
+           "m";
 }
 
 TEST(GrenadeBlastLineTest, EveryChassisPayloadPairFollowsTheDocumentedFormat) {
@@ -742,7 +749,10 @@ TEST(GrenadeBlastLineTest, EveryChassisPayloadPairFollowsTheDocumentedFormat) {
             EXPECT_TRUE(line.starts_with("Blast ")) << line;
             EXPECT_EQ(line.find(" + shock") != std::string::npos, p == weapon::PayloadType::k_shock)
                 << line;
-            EXPECT_TRUE(line.ends_with(" m")) << line;
+            EXPECT_TRUE(
+                line.ends_with("\xC2\xA0"
+                               "m"))
+                << line;
             EXPECT_EQ(line, expectedBlastLine(c, p));
         }
     }
@@ -763,8 +773,9 @@ TEST(GrenadeBlastLineTest, ImpulseLineShowsTwiceTheExplosiveKnockback) {
     weapon::ImpactBehavior const c = armThrowBehaviors()[0];
     weapon::WeaponType const ex = weapon::armThrowWeapon(c, weapon::PayloadType::k_explosive);
     std::string const im_line = grenadeBlastLine(c, weapon::PayloadType::k_impulse);
-    std::string const want =
-        "knockback " + roundedInt(2.0 * inNs(nominalShotImpulse(ex))) + " N\xC2\xB7s";
+    std::string const want = "knockback " + roundedInt(2.0 * inNs(nominalShotImpulse(ex))) +
+                             "\xC2\xA0"
+                             "N\xC2\xB7s";
     EXPECT_NE(im_line.find(want), std::string::npos) << im_line << " / " << want;
 }
 

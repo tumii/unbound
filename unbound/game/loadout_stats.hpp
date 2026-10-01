@@ -104,7 +104,10 @@ struct CapacityPipRow {
 ///   "Blast <hp> hp, knockback <n> N·s, splash <r> m" with `hp = llround(blastCentreHitpoints(w))`,
 ///   `n` = its `weapon::Explosion::peak_impulse` in N·s rounded to an integer, `r` = its radius
 ///   in m printed with one decimal ("%.1f"); for a `k_shock` payload "<hp> hp" reads
-///   "<hp> hp + shock". "N·s" is spelled with U+00B7. Pure.
+///   "<hp> hp + shock". "N·s" is spelled with U+00B7. Each number is joined to its unit by a
+///   non-breaking space (U+00A0, UTF-8 "\xC2\xA0") instead of the plain space shown above
+///   ("<hp>", "<n>" and "<r>" before "hp", "N·s" and "m"), so a word-wrapping renderer never
+///   splits a number from its unit; every other separator is a plain space. Pure.
 /// \pre `chassis` is one of `armThrowBehaviors()` and `payload` one of `armThrowPayloads()`
 ///   (game/loadout.hpp); every such pair has a throwable with a `weapon::Explosion`.
 [[nodiscard]] std::string grenadeBlastLine(weapon::ImpactBehavior chassis,
