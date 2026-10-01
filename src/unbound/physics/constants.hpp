@@ -44,12 +44,6 @@ inline constexpr double k_structure_wall_max_normal_z = 0.5;
 /// \detail A steeper face is a wall you slide off.
 inline constexpr double k_walk_support_cos = 0.5;  // ~60 deg off flat still walkable
 
-/// \brief Contact-distance hysteresis band, fresh-attach side: a fresh attach needs the capsule
-///   within this many mm of the face.
-/// \detail Once attached it stays until past the wider k_support_detach_mm, so a face doesn't
-///   flicker support<->obstacle at the edge.
-inline constexpr double k_support_attach_mm = 100.0;
-
 /// \brief How far past vertical a face may overhang and still bear the ski field: a face counts
 ///   while `dot(normal, up) >= -k_ski_overhang_slack` (the lower hemisphere of `up` plus ~2 deg).
 /// \detail An overhang or a ceiling beyond it never bears the field (ski_field.hpp).

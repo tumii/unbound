@@ -159,12 +159,4 @@ std::vector<SurfaceContact> sweptStructureContacts(std::span<StructurePrimitive 
     return {};
 }
 
-bool isWalkableFace(Vec3<double> const& outward_normal) {
-    return outward_normal.z >= k_walk_support_cos;
-}
-
-bool isFreshGrabbableFace(Vec3<double> const& outward_normal) {
-    return outward_normal.z >= -k_ski_overhang_slack;
-}
-
 }  // namespace unbound

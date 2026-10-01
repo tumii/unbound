@@ -9,9 +9,10 @@
 namespace unbound::app {
 
 /// \brief Builds the key mapper's EgoContext from the last published SessionView's local player
-///   and the attach indicator's nearest face.
-/// \detail `nearest_face_normal` is resolved by the caller (main.cpp, from the same map query the
-///   attach-indicator arrow already runs) and passed through unchanged as EgoContext's
+///   and the lock face the attach arrow points at.
+/// \detail `nearest_face_normal` is resolved by the caller (main.cpp: physics/ski_field.hpp's
+///   `skiLockFaceNear` over the world's solids, the same value the attach arrow draws) and
+///   passed through unchanged as EgoContext's
 ///   facing_face_normal; this function itself touches no map or structure data, only
 ///   `view.local`. When `view.local.has_body` is false every EgoContext field is left at its
 ///   default (false / all-melee inventory / slot 0 / `ArmItem::k_grenade` / k_light / empty),

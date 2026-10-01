@@ -292,6 +292,10 @@ struct FrameScene {
     // Ego.
     bool ego_has_body = false;
     PlayerState ego;
+    /// The outward normal of the lock face the ego's attach arrow points at
+    /// (physics/ski_field.hpp's `skiLockFaceNear` over the world's solids), empty when none or when
+    /// the ego has no body.
+    std::optional<Vec3<double>> ego_attach_face;
     /// The force breakdown of every simulated agent's step this tick, by agent id
     /// (`SessionView::agent_debug`): the debug overlays and the thruster flames look an agent up
     /// with `agentDebugOf`.

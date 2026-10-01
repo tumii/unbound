@@ -30,12 +30,14 @@ void drawSpawnMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w
                        unbound::render3d::Vec3 const& world_dir, double radius_mm, SDL_Color fill,
                        SDL_Color ring, char const* name);
 
-/// \brief Draws the arrowhead swung around the crosshair, pointing into the locked face
-///   (`body.ski_locked`, along `-body.ski_normal`) or, when not locked, at the nearest steep,
-///   non-overhanging structure face within `k_attach_indicator_range_mm`.
+/// \brief Draws the arrowhead swung around the crosshair pointing at the lock face whose outward
+///   normal is `face_normal` (the caller's `skiLockFaceNear`), in one style whatever the ski or
+///   lock state; draws nothing when `face_normal` is empty.
+/// \detail The arrow's world direction is `-face_normal` (into the face), projected onto the
+///   camera's right/up basis; its screen angle places the arrowhead around the viewport centre.
+///   Nothing is drawn either when that direction lies along the view axis (no screen bearing).
 void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewport_w,
-                           int viewport_h, unbound::PlayerState const& state,
-                           unbound::GameMap const& map);
+                           int viewport_h, std::optional<unbound::Vec3<double>> face_normal);
 
 /// \brief Draws the corner force widget + at-ego ground-normal line (the F3 debug overlay), at the
 ///   `debug_vectors` HUD element's resolved rect.
