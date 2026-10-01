@@ -32,6 +32,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -325,6 +326,7 @@ PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySl
     state.loadout.weapons = weapons;
     state.slots.current = static_cast<std::uint8_t>(current);
     state.slots.previous = state.slots.current;
+    state.look.laser_warmup_ns = k_laser_warmup_ns;
     if (current == InventorySlot::k_arm) state.arm.item = ArmItem::k_weapon;
     return state;
 }
@@ -912,7 +914,7 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
         PlayerInputState in;
         in.controls.view_yaw = yawToQuantum(35.0 * k_deg);
         in.controls.view_pitch = pitchToQuantum(10.0 * k_deg);
-        in.intents.fire_held = true;
+        in.controls.fire_held = true;
         in.intents.select_slot = gun;
 
         bool fired = false;

@@ -28,7 +28,7 @@ class LatchedInputBuffer {
     void publish(PlayerInputState const& sampled) {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_latest = sampled;
-        m_fire_held_latch |= sampled.intents.fire_held;
+        m_fire_held_latch |= sampled.controls.fire_held;
         m_fire_pressed_latch |= sampled.intents.fire_pressed;
         m_jump_pressed_latch |= sampled.intents.jump_pressed;
         m_ski_held_latch |= sampled.controls.ski_held;
@@ -51,7 +51,7 @@ class LatchedInputBuffer {
     PlayerInputState consume() {
         std::lock_guard<std::mutex> lock(m_mutex);
         PlayerInputState out = m_latest;
-        out.intents.fire_held |= m_fire_held_latch;
+        out.controls.fire_held |= m_fire_held_latch;
         out.intents.fire_pressed |= m_fire_pressed_latch;
         out.intents.jump_pressed |= m_jump_pressed_latch;
         out.controls.ski_held |= m_ski_held_latch;

@@ -34,7 +34,7 @@ struct AgentLook {
     /// weapons toward the point its rounds converge on (`weaponAimOf`).
     std::optional<Vec3Point<ExactLength>> aim_target;
     /// This tick's `PlayerControls::laser_held`, replicated so every viewer draws this agent's
-    /// laser and its pointing arm.
+    /// laser and its pointing arm once it is warm (`laserShown`, physics/wrist_laser.hpp).
     bool laser_on = false;
     /// The large carrier's dumb-fire latch: while set, the large weapon's always-on laser is off
     ///   (`laserShown`) and its shots get no ballistic aim (`ballisticAimApplies`). step() flips
@@ -43,6 +43,11 @@ struct AgentLook {
     ///   (`nextLargeLaserOff` in physics_world.hpp); it survives slot switches and is false in a
     ///   freshly spawned state, so a respawn resets it.
     bool large_laser_off = false;
+    /// How long the wrist laser has been wanted without a break (`laserWanted` in
+    ///   physics/wrist_laser.hpp), capped at `k_laser_warmup_ns`; 0 while not wanted and in a
+    ///   freshly spawned state. Written by step() via `nextLaserWarmup`; `laserShown` and
+    ///   `ballisticAimApplies` require it at the cap.
+    NanosecondI64 laser_warmup_ns = 0 * ns;
 };
 
 /// \brief An agent's body in motion: where it is, how it moves, how it touches faces, the jet/
@@ -199,6 +204,20 @@ struct AgentSlots {
     /// reloading (and meaningless while `magazineRounds(weapons[i]) == 0`, which stays 0
     /// forever).
     std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
+    /// The current slot's spin: how long its spin-up weapon has effectively been held, in
+    /// [0, weaponSpinup(weapons[current])]; always 0 when that spin-up is 0. step(): a tick on
+    /// which `current` changed starts from 0; otherwise from `prev`'s value. While
+    /// `controls.fire_held` is set and the body is not spawn-held (`spawn_hold_remaining_ns > 0`,
+    /// which includes a `hold_until_release` hold) it grows by the tick (capped at
+    /// the spin-up), otherwise it shrinks by the tick (floored at 0). A melee lock, overcharge or
+    /// an empty magazine do not stop it. The weapon fires only on a tick that ends with this
+    /// equal to its spin-up (`FireGateInputs::spun_up`).
+    NanosecondI64 spin_ns = 0 * ns;
+    /// Whether this tick's step grew or held the spin (fire level set, body not spawn-held,
+    /// spin-up weapon current): true while spinning up or at full spin, false while spinning
+    /// down or idle, and false whenever the current weapon has no spin-up. Presentation reads it
+    /// to turn the barrels the right way; the sim never branches on it.
+    bool spin_rising = false;
 };
 
 /// \brief The utility arm: its item, the loadout weapon behind it, the charge/cooldown the throw

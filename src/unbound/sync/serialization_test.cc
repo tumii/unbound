@@ -367,7 +367,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     ego.controls.ski_held = true;
     ego.controls.attach_held = true;
     ego.intents.dash_pressed = true;
-    ego.intents.fire_held = true;
+    ego.controls.fire_held = true;
     ego.intents.fire_pressed = true;
     ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     ego.controls.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
@@ -397,7 +397,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
         EXPECT_EQ(a.controls.ski_held, b.controls.ski_held);
         EXPECT_EQ(a.controls.attach_held, b.controls.attach_held);
         EXPECT_EQ(a.intents.dash_pressed, b.intents.dash_pressed);
-        EXPECT_EQ(a.intents.fire_held, b.intents.fire_held);
+        EXPECT_EQ(a.controls.fire_held, b.controls.fire_held);
         EXPECT_EQ(a.intents.fire_pressed, b.intents.fire_pressed);
         EXPECT_EQ(a.intents.select_slot, b.intents.select_slot);
         EXPECT_EQ(toMillimeters(a.controls.aim_target->x), toMillimeters(b.controls.aim_target->x));
@@ -425,7 +425,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     in.controls.attach_held = true;
     in.intents.dash_pressed = true;
     in.controls.aim_target = Vec3Point<ExactLength>{4321 * mm, -12 * mm, 999 * mm};
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.controls.view_yaw = 12345;
@@ -447,7 +447,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     EXPECT_EQ(toMillimeters(out.controls.aim_target->x), toMillimeters(in.controls.aim_target->x));
     EXPECT_EQ(toMillimeters(out.controls.aim_target->y), toMillimeters(in.controls.aim_target->y));
     EXPECT_EQ(toMillimeters(out.controls.aim_target->z), toMillimeters(in.controls.aim_target->z));
-    EXPECT_EQ(out.intents.fire_held, in.intents.fire_held);
+    EXPECT_EQ(out.controls.fire_held, in.controls.fire_held);
     EXPECT_EQ(out.intents.fire_pressed, in.intents.fire_pressed);
     EXPECT_EQ(out.intents.select_slot, in.intents.select_slot);
     EXPECT_EQ(out.controls.view_yaw, in.controls.view_yaw);
@@ -564,6 +564,66 @@ TEST(SerializationTest, HoldUntilReleaseByteOtherThanZeroOrOneIsRejected) {
         std::vector<std::byte> bad = bytes;
         bad[flag_byte] = std::byte{bad_value};
         EXPECT_THROW((void)deserializeWorldState(bad), std::runtime_error) << int{bad_value};
+    }
+}
+
+// PLAN-weapon-warmup (format 58): the spin and the laser warm-up ride the snapshot, per agent.
+TEST(SerializationTest, SpinAndLaserWarmupRoundTrip) {
+    for (bool const rising : {false, true}) {
+        WorldState original = makeVariedWorld();
+        ASSERT_GE(original.agents.size(), 2u);
+        original.agents.front().slots.spin_ns = 370'000'000 * ns;
+        original.agents.front().slots.spin_rising = rising;
+        original.agents.front().look.laser_warmup_ns = 30'000'000 * ns;
+        original.agents.back().slots.spin_ns = 10'000'000 * ns;
+        original.agents.back().slots.spin_rising = !rising;
+        original.agents.back().look.laser_warmup_ns = 100'000'000 * ns;
+        WorldState const restored =
+            deserializeWorldState(serializeWorldState(original, k_with_loadouts));
+        ASSERT_EQ(restored.agents.size(), original.agents.size());
+        for (std::size_t i : {std::size_t{0}, original.agents.size() - 1}) {
+            EXPECT_EQ(restored.agents[i].slots.spin_ns, original.agents[i].slots.spin_ns) << i;
+            EXPECT_EQ(restored.agents[i].slots.spin_rising, original.agents[i].slots.spin_rising)
+                << i;
+            EXPECT_EQ(restored.agents[i].look.laser_warmup_ns,
+                      original.agents[i].look.laser_warmup_ns)
+                << i;
+        }
+    }
+}
+
+// spin_rising is a u8 of 0 or 1; any other value rejects the snapshot (found by diffing).
+TEST(SerializationTest, SpinRisingByteOtherThanZeroOrOneIsRejected) {
+    WorldState off = makeVariedWorld();
+    off.agents.front().slots.spin_rising = false;
+    WorldState on = off;
+    on.agents.front().slots.spin_rising = true;
+    std::vector<std::byte> const bytes = serializeWorldState(off);
+    std::vector<std::byte> const probe = serializeWorldState(on);
+    ASSERT_EQ(bytes.size(), probe.size());
+    std::size_t flag_byte = bytes.size();
+    int differing = 0;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (bytes[i] != probe[i]) {
+            flag_byte = i;
+            ++differing;
+        }
+    }
+    ASSERT_EQ(differing, 1) << "test setup: the flag is one wire byte";
+    EXPECT_NO_THROW((void)deserializeWorldState(probe));
+    for (std::uint8_t const bad_value : {std::uint8_t{2}, std::uint8_t{255}}) {
+        std::vector<std::byte> bad = bytes;
+        bad[flag_byte] = std::byte{bad_value};
+        EXPECT_THROW((void)deserializeWorldState(bad), std::runtime_error) << int{bad_value};
+    }
+}
+
+// The fire level is a control now: it survives the input encoding in both states.
+TEST(SerializationTest, ControlsFireHeldRoundTripsBothValues) {
+    for (bool const held : {false, true}) {
+        PlayerInputState in;
+        in.controls.fire_held = held;
+        EXPECT_EQ(deserializePlayerInput(serializePlayerInput(in)).controls.fire_held, held);
     }
 }
 

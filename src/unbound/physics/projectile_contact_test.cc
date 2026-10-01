@@ -562,7 +562,7 @@ PlayerInputState fireAtTarget(PlayerState const& target, bool fire, Millimeters 
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     in.controls.aim_target =
         target.body.position + Vec3<ExactLength>{0 * mm, 0 * mm, aim_height * mm};
-    in.intents.fire_held = fire;
+    in.controls.fire_held = fire;
     in.intents.fire_pressed = fire;
     return in;
 }
@@ -1323,7 +1323,7 @@ TEST(MortarArmingSmokeTest, ShellFiredAtTheFloorNeverBlastsBeforeItsArmDelayAndB
         PlayerInputState in;
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         in.controls.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
-        in.intents.fire_held = t == 0;
+        in.controls.fire_held = t == 0;
         in.intents.fire_pressed = t == 0;
         WorldInput input;
         input.agent_inputs = {in};

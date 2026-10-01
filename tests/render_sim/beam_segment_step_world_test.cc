@@ -84,7 +84,7 @@ TEST(BeamSegmentTest, EndLiesWithinOneHookRadiusOfTheBoxFaceAtFortyMetresInAStep
         40'000 * mm, 0 * mm,
         exactLengthFromMm(
             static_cast<std::int64_t>(std::llround(eye_height.numerical_value_in(mm))))};
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
 
     WorldInput input;

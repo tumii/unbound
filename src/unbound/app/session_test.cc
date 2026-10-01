@@ -183,23 +183,23 @@ TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition)
     agents[2].slots.current = 4;
 
     PlayerInputState ego_input;
-    ego_input.intents.fire_held = true;
+    ego_input.controls.fire_held = true;
     ego_input.intents.select_slot = 3;
     ego_input.controls.view_yaw = 1234;
 
     WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/0, ego_input);
 
     ASSERT_EQ(result.agent_inputs.size(), 3u);
-    EXPECT_TRUE(std::get<PlayerIntents>(result.agent_inputs[1].decisions).fire_held);
+    EXPECT_TRUE(result.agent_inputs[1].controls.fire_held);
     EXPECT_EQ(std::get<PlayerIntents>(result.agent_inputs[1].decisions).select_slot, 3);
     EXPECT_EQ(result.agent_inputs[1].controls.view_yaw, 1234);
 
     // Every other agent gets a no-op input: no command and no slot selection, so it never
     // switches.
-    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[0].decisions).fire_held);
+    EXPECT_FALSE(result.agent_inputs[0].controls.fire_held);
     EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[0].decisions).select_slot.has_value());
     EXPECT_EQ(result.agent_inputs[0].controls.view_yaw, 0);
-    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[2].decisions).fire_held);
+    EXPECT_FALSE(result.agent_inputs[2].controls.fire_held);
     EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[2].decisions).select_slot.has_value());
     EXPECT_EQ(result.agent_inputs[2].controls.view_yaw, 0);
 }
@@ -221,15 +221,14 @@ TEST(HeldInputForEgoTest, NoMatchingAgentIdYieldsAllDefaultInputs) {
     agents[2].agent_id = 3;
 
     PlayerInputState ego_input;
-    ego_input.intents.fire_held = true;
+    ego_input.controls.fire_held = true;
     ego_input.intents.select_slot = 7;
 
     WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/99, ego_input);
 
     ASSERT_EQ(result.agent_inputs.size(), 3u);
     for (std::size_t i = 0; i < result.agent_inputs.size(); ++i) {
-        EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[i].decisions).fire_held)
-            << "index " << i;
+        EXPECT_FALSE(result.agent_inputs[i].controls.fire_held) << "index " << i;
         EXPECT_FALSE(
             std::get<PlayerIntents>(result.agent_inputs[i].decisions).select_slot.has_value())
             << "index " << i;
@@ -1611,7 +1610,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         PlayerInputState a_in;
         a_in.controls.tick = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         a_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        a_in.intents.fire_held = true;
+        a_in.controls.fire_held = true;
         a_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is automatic
                                            // and only reads fire_held, but setting the edge too is
                                            // harmless and keeps this input shape uniform with the
@@ -1698,7 +1697,7 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         shooter_in.controls.tick =
             tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         shooter_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        shooter_in.intents.fire_held = true;
+        shooter_in.controls.fire_held = true;
         shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
                                                  // automatic and only reads fire_held, but setting
                                                  // the edge too is harmless here.
@@ -1796,7 +1795,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
         shooter_in.controls.tick =
             tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         shooter_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        shooter_in.intents.fire_held = true;
+        shooter_in.controls.fire_held = true;
         shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
                                                  // automatic and only reads fire_held, but setting
                                                  // the edge too is harmless here.

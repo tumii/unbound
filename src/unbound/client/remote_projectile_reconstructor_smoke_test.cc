@@ -82,7 +82,7 @@ TEST(RemoteProjectileReconstructorSmoke,
         fire.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
         fire.controls.aim_target =
             shooter.body.position + Vec3<ExactLength>{50'000 * mm, 0 * mm, 0 * mm};
-        fire.intents.fire_held = true;
+        fire.controls.fire_held = true;
         fire.intents.fire_pressed = (t == 1);  // the mapper's own rising edge of fire_held
         server.setInput(shooter_id, fire);
         server.tick();

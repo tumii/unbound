@@ -23,6 +23,7 @@
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -1963,13 +1964,24 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     fire_gate.slot_cooldown = new_cooldowns[new_current_slot];
     fire_gate.railgun_has_ammo = railgun_has_ammo;
     fire_gate.magazine_can_fire = magazine_ticks[new_current_slot].can_fire;
+    NanosecondI64 const spinup = weaponSpinup(new_current_weapon);
+    NanosecondI64 new_spin = 0 * ns;
+    bool new_spin_rising = false;
+    if (spinup > 0 * ns) {
+        NanosecondI64 const spin_base =
+            slot_switch_triggered ? NanosecondI64{0 * ns} : prev.slots.spin_ns;
+        new_spin_rising = input.controls.fire_held && !held;
+        new_spin = new_spin_rising ? std::min<NanosecondI64>(spin_base + tick_dt, spinup)
+                                   : std::max<NanosecondI64>(spin_base - tick_dt, 0 * ns);
+    }
+    fire_gate.spun_up = new_spin >= spinup;
     AgentAction const* const in_time_fire = authored.takeInTime(ActionKind::k_fire);
     bool const fire_requested =
         authored.applying()
             ? authored.admit(in_time_fire, in_time_fire != nullptr && !held &&
                                                in_time_fire->slot == new_current_slot &&
                                                fireGate(fire_gate))
-            : (is_automatic_weapon ? input.intents.fire_held : fire_rising_edge) &&
+            : (is_automatic_weapon ? input.controls.fire_held : fire_rising_edge) &&
                   fireGate(fire_gate);
     if (fire_requested) {
         new_cooldowns[new_current_slot] =
@@ -2217,6 +2229,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.slots.cooldown_remaining = new_cooldowns;
     out.slots.magazine_rounds = new_magazine_rounds;
     out.slots.magazine_reload_remaining = new_magazine_reload_remaining;
+    out.slots.spin_ns = new_spin;
+    out.slots.spin_rising = new_spin_rising;
     out.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
     out.arm.cooldown_remaining =
         grapple_cut ? std::max<NanosecondI64>(
@@ -2265,6 +2279,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.look.laser_on = input.controls.laser_held;
     out.look.large_laser_off =
         nextLargeLaserOff(prev, out.slots.current, input.controls.laser_held);
+    out.look.laser_warmup_ns = prev.look.laser_warmup_ns;
+    out.look.laser_warmup_ns = nextLaserWarmup(out, now, tick_dt);
     PlayerDebugInfo debug;
     debug.gravity_accel = toVec3d(gravity_accel_for_mode);
     debug.movement_accel = toVec3d(movement_accel);

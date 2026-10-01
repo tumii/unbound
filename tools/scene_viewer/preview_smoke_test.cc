@@ -74,7 +74,6 @@ TEST(TrajectoryPreviewSmokeTest, LaseredJettingAgentStaysInsideItsPredictedTube)
     in.constraint = unbound::effectiveConstraint(world);
     in.ego_has_body = true;
     in.ego = ego;
-    in.laser_on = script.laser;
     unbound::app::PreviewOverlays const out = unbound::app::buildPreviewOverlays(in);
 
     ASSERT_TRUE(out.beam.has_value());

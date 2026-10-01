@@ -104,7 +104,7 @@ TEST(DebrisStepWorldTest, AnExplosiveKillBurstsTheVictimAwayFromTheBlastAndTheDe
             if (a.agent_id == k_shooter_id) {
                 in.intents.select_slot = a.slots.current;
                 in.controls.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
-                in.intents.fire_held = tick == 0;
+                in.controls.fire_held = tick == 0;
                 in.intents.fire_pressed = tick == 0;
             }
             input.agent_inputs.push_back(in);

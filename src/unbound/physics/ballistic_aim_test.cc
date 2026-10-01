@@ -25,8 +25,10 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -285,6 +287,8 @@ TEST(BallisticLaunchDirectionTest, EqualInputsGiveEqualOutputs) {
 
 // --- agents ---
 
+// A grounded `suit` with full energy and armour at `feet`, no numbered weapon, and its wrist laser
+// warm (held, or its large weapon drawn, longer than the warm-up).
 PlayerState suitAt(std::uint64_t id, suit::SuitType suit, Vec3Point<ExactLength> feet) {
     PlayerState p;
     p.agent_id = id;
@@ -294,6 +298,7 @@ PlayerState suitAt(std::uint64_t id, suit::SuitType suit, Vec3Point<ExactLength>
     p.body.position = feet;
     p.body.prev_position = feet;
     p.body.grounded = true;
+    p.look.laser_warmup_ns = k_laser_warmup_ns;
     for (InventorySlot const s : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                   InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
         p.loadout.weapons[static_cast<std::size_t>(s)] = WeaponType::k_none;
@@ -312,11 +317,14 @@ void select(PlayerState& p, InventorySlot slot) {
     p.slots.previous = p.slots.current;
 }
 
-// A heavy with `w` alone in position 4 (the large carrier for a large weapon), selected.
+// A heavy with `w` alone in position 4 (the large carrier for a large weapon), selected and
+// spun up (a chaingun held for its whole spin-up).
 PlayerState heavyWith(WeaponType w, InventorySlot slot = k_w4) {
     PlayerState p = suitAt(k_shooter, suit::SuitType::k_heavy, Vec3Point<ExactLength>{});
     putInSlot(p, slot, w);
     select(p, slot);
+    p.slots.spin_ns = weaponSpinup(w);
+    p.slots.spin_rising = p.slots.spin_ns > 0 * ns;
     return p;
 }
 
@@ -601,7 +609,7 @@ PlayerInputState fireAt(WorldState const& w, std::int16_t pitch, Vec3Point<Exact
     in.controls.tick = w.tick + k_physics_tick_ns * ns;
     in.controls.view_pitch = pitch;
     in.controls.aim_target = aim;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     return in;
 }
@@ -763,6 +771,18 @@ TEST(BallisticAimAppliesTest, TheDumbFireLatchSwitchesItOff) {
         PlayerState p = heavyWith(w);
         ASSERT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
         p.look.large_laser_off = true;
+        EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
+    }
+}
+
+// PLAN-weapon-warmup: the lob needs a warm laser; one tick short of the warm-up is still dumb.
+TEST(BallisticAimAppliesTest, AnUnwarmedLaserSwitchesItOff) {
+    for (WeaponType const w : k_large_gravity) {
+        PlayerState p = heavyWith(w);
+        ASSERT_TRUE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
+        p.look.laser_warmup_ns = k_laser_warmup_ns - k_physics_tick_ns * ns;
+        EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
+        p.look.laser_warmup_ns = 0 * ns;
         EXPECT_FALSE(ballisticAimApplies(p, slotOf(k_w4), freeHeading())) << weapon::name(w);
     }
 }
