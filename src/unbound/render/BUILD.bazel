@@ -1797,6 +1797,7 @@ cc_library(
         ":glow_tuning",
         ":melee_trail",
         ":ski_dish",
+        ":suit_mesh",
         ":suit_model",
         ":suit_render",
         ":visuals",

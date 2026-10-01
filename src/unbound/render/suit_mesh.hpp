@@ -271,22 +271,45 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     half height above its centre to 2/5 of it below; the chest then has two `k_emissive` slits
 ///     one plate thickness tall, one on each side of `x = 0`, on the shared ring's surface just
 ///     above its bottom face (under the lowest chevron);
+///   - `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint`, `k_knee_joint`: only `k_undersuit`
+///     vertices (the undersuit shows at the joints);
 ///   - a limb segment's (`k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`) mesh starts with an
-///     undersuit loft whose rings are circles about the segment `a`-`b`, centred on it and
-///     perpendicular to it: all points of one ring are equally far from the line through `a` and
-///     `b`, and the two cap centres lie on `a` and on `b`. With `r` the part's radius, ring `i` at
-///     `along = i / (k_loft_rings - 1)` has radius `r (1 - (1 - k_limb_taper) along^2)` (`r` at
-///     `a`, `k_limb_taper r` at `b`) when the segment's band (`armorLayout(suit)`'s `upper_arm`,
-///     `forearm`, `thigh`, `shin`) has `rows == 0`, and otherwise the smaller of that and the
-///     band's `radius cos(D / 2) - 2 * thickness`. When the band has `rows > 0` the loft is
-///     followed by `buildPlateBand` of the band's shape: `start` and `end` on the segment, `r / 2`
-///     (at most a third of the segment) in from `a` and from `b`; `radius = r`; `rows`, `plates`
-///     and `arc = arc_percent / 100` the band's; `overlap = limb_overlap_percent / 100`;
-///     `thickness = plate_thickness`; tone `k_primary`; `side` the limb's outer side made
-///     orthogonal to the segment (unit): for the arms `+x` (right, away from the body on a right
-///     part), for the legs `+z` (forward, the front). In the bone's frame `+x` is the elbow's and
-///     knee's hinge axis, which the posed bone keeps on the limb's side, so a band never turns
-///     around its limb;
+///     undersuit loft whose rings are circles perpendicular to the segment `a`-`b`, and whose two
+///     cap centres lie on `a` and on `b`; every ring point is within the part's radius `r` of the
+///     line through `a` and `b`. The segment's band is `armorLayout(suit)`'s `upper_arm`,
+///     `forearm`, `thigh` or `shin`. Except on a shin carrying a boot nozzle (below), every ring
+///     is centred on the segment (all its points equally far from the line, so the loft looks the
+///     same at any roll), ring `i` at `along = i / (k_loft_rings - 1)` with radius `r (1 - (1 -
+///     k_limb_taper) along^2)` (`r` at `a`, `k_limb_taper r` at `b`) when the band has `rows ==
+///     0`, and otherwise the smaller of that and the band's `radius cos(D / 2) - 2 * thickness`
+///     (`D = 2 pi arc / plates` of the band's shape below). When the band has `rows > 0` the loft
+///     is followed by `buildPlateBand` of the band's shape (exactly `rows * plates` plates, `36 *
+///     rows * plates` `k_primary` vertices): `start` and `end` on the segment, `r / 2` (at most a
+///     third of the segment) in from `a` and from `b`; `radius = r`; `rows`, `plates` the band's;
+///     `arc = arc_percent / 100` (narrowed on a boot-nozzle shin, below); `overlap =
+///     limb_overlap_percent / 100`; `thickness = plate_thickness`; tone `k_primary`; `side` the
+///     limb's outer side made orthogonal to the segment (unit): for the arms `+x` (right, away
+///     from the body on a right part), for the legs `+z` (forward, the front). In the bone's
+///     frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on the limb's
+///     side while the limb is bent (`detail::limbFrames`), so a band never turns around its limb.
+///     A band with `rows == 0` adds no `k_primary` vertex;
+///   - a shin carrying a boot nozzle (every shin of a suit whose `suitThrusters` has `k_down`
+///     entries): its band's arc is the largest share not above `arc_percent / 100` that keeps
+///     every plate clear (by an angle about the segment) of the nozzle's ring and floor, so no
+///     plate overlaps the nozzle (the band covers the shin's front, the nozzle sits at its rear);
+///     its loft's rings sit at `along` 0, half-way to the nozzle's extent along the segment, at
+///     the two ends of that extent, half-way from it to 1, and 1; the rings at the extent's ends
+///     are smaller circles moved toward the front, touching the full ring there at the front and
+///     staying in front of the nozzle's floor, so the recess is not covered; the other rings are
+///     as above. After the loft and the plates comes the nozzle (`13 * 8` more `k_primary` and `8`
+///     `k_secondary` vertices). A suit without boot thrusters has no `k_secondary` vertex on its
+///     shins;
+///   - thrusters: for every thruster `i` of `suitThrusters(suit)` the mesh of its part (see
+///     `suitNozzle`) contains `buildNozzle(suitNozzle(suit, i))` (the left shin's as the right
+///     shin's mirrored, which equals it for the mirror-symmetric thruster set): it has
+///     `k_secondary` vertices within the nozzle's floor radius of `nozzleOutlet(suitNozzle(suit,
+///     i)).center`, and every `k_secondary` vertex of the pack and of a shin belongs to such a
+///     floor. The pack's nozzles follow its ridge, lobes and slits, in `suitThrusters` order;
 ///   - `k_neck` starts with a straight circular loft from `a` to `b` of the part's radius, less
 ///     `armorLayout(suit).plate_thickness` when `neck_rings > 0`; it has `k_primary` vertices
 ///     exactly when `neck_rings > 0`: then `neck_rings` hard-edged frustums follow, stacked from

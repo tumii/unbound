@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <numbers>
+#include <optional>
 #include <utility>
 
 #include "unbound/common/enum.hpp"
@@ -704,6 +705,11 @@ EntityMeshData packMesh(suit::SuitType suit, BodyPart const& pack, P3 const& cen
     appendMesh(side, hexahedronMesh(slit, MeshTone::k_emissive));
     appendMesh(mesh, side);
     appendMesh(mesh, mirroredInX(side));
+    for (std::size_t i = 0; i < thrusters.size(); ++i) {
+        if (thrusters[i].side != ThrusterSide::k_down) {
+            appendMesh(mesh, buildNozzle(suitNozzle(suit, i)));
+        }
+    }
     return mesh;
 }
 
@@ -789,6 +795,133 @@ EntityMeshData armouredLimbMesh(P3 const& a, P3 const& b, double radius, PlateBa
     return mesh;
 }
 
+/// \brief How far (mm) the undersuit stays in front of a boot nozzle's back plane.
+constexpr double k_nozzle_undersuit_gap_mm = 1.0;
+/// \brief The angular margin (rad) a shin's band keeps from its nozzle.
+constexpr double k_nozzle_band_margin_rad = 0.02;
+/// \brief Bisection steps for the shin band's arc.
+constexpr int k_arc_search_steps = 40;
+/// \brief Samples per triangle edge when the nozzle's surface is scanned for the band's gap.
+constexpr int k_clearance_samples = 8;
+
+/// \brief The largest arc `<= max_arc` for which the band of `shape` (with that arc) keeps every
+///   plate at least `k_nozzle_band_margin_rad` in angle about the segment from every point of
+///   `nozzle`'s surface that lies as far from the segment as a plate can reach inward, the band
+///   centred on `shape.side`.
+double bandArcClearOf(PlateBandShape shape, EntityMeshData const& nozzle, double max_arc) {
+    P3 const start = toP3(shape.start);
+    P3 const axis = unitOrZero(toP3(shape.end) - start);
+    P3 const side = toP3(shape.side);
+    P3 const side_normal = crossP(axis, side);
+    double const thickness = shape.thickness;
+    double const radius = shape.radius;
+    double const shell =
+        (radius * std::cos(std::numbers::pi * max_arc / shape.plates)) - (2.0 * thickness);
+    double nearest_gap = std::numbers::pi;
+    auto const consider = [&](P3 const& point) {
+        P3 const offset = point - start;
+        P3 const radial = offset - (axis * dotP(offset, axis));
+        if (lengthP(radial) < shell) return;
+        double const angle = std::fabs(std::atan2(dotP(radial, side_normal), dotP(radial, side)));
+        nearest_gap = std::min(nearest_gap, angle);
+    };
+    for (std::size_t t = 0; t + 2 < nozzle.indices.size(); t += 3) {
+        P3 const p0 = toP3(nozzle.vertices[nozzle.indices[t]].position);
+        P3 const p1 = toP3(nozzle.vertices[nozzle.indices[t + 1]].position);
+        P3 const p2 = toP3(nozzle.vertices[nozzle.indices[t + 2]].position);
+        for (int i = 0; i <= k_clearance_samples; ++i) {
+            for (int j = 0; i + j <= k_clearance_samples; ++j) {
+                double const s = static_cast<double>(i) / k_clearance_samples;
+                double const r = static_cast<double>(j) / k_clearance_samples;
+                consider(p0 + ((p1 - p0) * s) + ((p2 - p0) * r));
+            }
+        }
+    }
+    auto const reach = [&](double arc) {
+        double const step = 2.0 * std::numbers::pi * arc / shape.plates;
+        double const inner_height = (radius * std::cos(step / 2.0)) - (2.0 * thickness);
+        return (std::numbers::pi * arc) +
+               std::atan2(radius * std::sin(step / 2.0), std::max(inner_height, 1e-6));
+    };
+    double const limit = nearest_gap - k_nozzle_band_margin_rad;
+    if (reach(max_arc) <= limit) return max_arc;
+    double low = 0.0;
+    double high = max_arc;
+    for (int i = 0; i < k_arc_search_steps; ++i) {
+        double const middle = (low + high) / 2.0;
+        (reach(middle) <= limit ? low : high) = middle;
+    }
+    return low;
+}
+
+/// \brief A right shin `a`-`b` of `radius` carrying `band` and the boot nozzle `nozzle`: the
+///   band's arc narrowed (`bandArcClearOf`) so no plate reaches the nozzle; the undersuit loft's
+///   rings at `0` and `1` along as `armouredLimbMesh`'s, two rings half-way to the nozzle's span
+///   along the segment likewise, and two rings at the span's ends smaller circles moved toward
+///   the band's side, touching the full ring there at the front and staying
+///   `k_nozzle_undersuit_gap_mm` in front of the nozzle's back plane; then the plates, then the
+///   nozzle.
+EntityMeshData bootShinMesh(P3 const& a, P3 const& b, double radius, PlateBand band,
+                            ArmorLayout const& layout, NozzleShape const& nozzle) {
+    EntityMeshData const housing = buildNozzle(nozzle);
+    bool const plated = band.rows > 0;
+    PlateBandShape shape =
+        limbBandShape(a, b, radius, band, band.arc_percent / 100.0, BodyPartKind::k_shin, layout);
+    if (plated) {
+        shape.arc = static_cast<float>(bandArcClearOf(shape, housing, band.arc_percent / 100.0));
+    }
+    double const under = plated ? underBandRadius(shape) : radius;
+    P3 const segment = b - a;
+    double const length_sq = dotP(segment, segment);
+    P3 const axis = unitOrZero(segment);
+    P3 const side = toP3(shape.side);
+    double span_low = 1.0;
+    double span_high = 0.0;
+    for (EntityVertex const& vertex : housing.vertices) {
+        double const along = dotP(toP3(vertex.position) - a, segment) / length_sq;
+        span_low = std::min(span_low, along);
+        span_high = std::max(span_high, along);
+    }
+    span_low = std::clamp(span_low, 0.1, 0.45);
+    span_high = std::clamp(span_high, 0.55, 0.9);
+    P3 const back = toP3(nozzleOutlet(nozzle).center);
+    auto const full_radius = [&](double along) {
+        return std::min(under, radius * (1.0 - (1.0 - k_limb_taper) * along * along));
+    };
+    std::array<double, static_cast<std::size_t>(k_loft_rings)> const positions{
+        0.0, span_low / 2.0, span_low, span_high, (span_high + 1.0) / 2.0, 1.0};
+    auto const [first, second] = perpendicularPair(axis);
+    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
+    for (std::size_t i = 0; i < rings.size(); ++i) {
+        double const along = positions[i];
+        double const full = full_radius(along);
+        P3 const on_axis = a + (segment * along);
+        double ring_radius = full;
+        double shift = 0.0;
+        if (i == 2 || i == 3) {
+            double const back_plane = dotP(side, back - on_axis) + k_nozzle_undersuit_gap_mm;
+            ring_radius = std::clamp((full - back_plane) / 2.0, full / 4.0, full);
+            shift = full - ring_radius;
+        }
+        rings[i] = makeRing(on_axis + (side * shift), first * ring_radius, second * ring_radius);
+    }
+    EntityMeshData mesh = buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+    if (plated) appendMesh(mesh, buildPlateBand(shape));
+    appendMesh(mesh, housing);
+    return mesh;
+}
+
+/// \brief The boot nozzle of the right shin of `suit`, if it has one.
+std::optional<NozzleShape> rightBootNozzle(suit::SuitType suit) {
+    std::span<ThrusterGeometry const> const thrusters = suitThrusters(suit);
+    for (std::size_t i = 0; i < thrusters.size(); ++i) {
+        if (thrusters[i].side == ThrusterSide::k_down && thrusters[i].center.right >= 0 * mm) {
+            return suitNozzle(suit, i);
+        }
+    }
+    return std::nullopt;
+}
+
 /// \brief The mesh of `part` (a centre or right-side part) in the frame of its bone, whose rest
 ///   joint is `joint`.
 EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext const& context) {
@@ -820,6 +953,12 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_thigh:
         case BodyPartKind::k_shin: {
             PlateBand const band = limbBand(context.layout, part.kind);
+            if (part.kind == BodyPartKind::k_shin) {
+                std::optional<NozzleShape> const nozzle = rightBootNozzle(context.suit);
+                if (nozzle.has_value()) {
+                    return bootShinMesh(a, b, radiusMm(part), band, context.layout, *nozzle);
+                }
+            }
             if (band.rows == 0) return limbMesh(a, b, radiusMm(part));
             return armouredLimbMesh(a, b, radiusMm(part), band, part.kind, context.layout);
         }
