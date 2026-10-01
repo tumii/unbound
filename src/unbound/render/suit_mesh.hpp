@@ -25,7 +25,7 @@ inline constexpr int k_loft_rings = 6;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
 /// \brief The most vertices one body part's mesh may have.
-inline constexpr std::size_t k_suit_mesh_vertex_max = 400;
+inline constexpr std::size_t k_suit_mesh_vertex_max = 1500;
 /// \brief How far (mm) a suit mesh vertex may lie outside its part's primitive solid: the float
 ///   rounding of integer-mm solids.
 inline constexpr float k_suit_mesh_envelope_tolerance_mm = 0.5f;
@@ -177,15 +177,25 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     (a trapezoid prism, its eight corners the box's with the bottom face narrowed), of tone
 ///     `k_secondary` and `k_primary`; every other part is a loft (`buildLoft` with
 ///     `k_loft_rings` rings of `k_loft_segments` points: closed, shared vertices) of tone
-///     `k_undersuit`;
+///     `k_undersuit`, except that a limb segment with a band appends its plates after its loft;
 ///   - the joint spheres (`k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint`,
 ///     `k_knee_joint`) are lofts whose ring points lie on the part's sphere;
-///   - a limb segment's (`k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`) rings are circles about
-///     the segment `a`-`b`, centred on it and perpendicular to it: all points of one ring are
-///     equally far from the line through `a` and `b`, and the two cap centres lie on `a` and on
-///     `b`, so the drawn limb looks the same at any roll about that segment. The ring at `a` has
-///     the part's radius, the ring at `b` `k_limb_taper` of it, and no ring is wider than the
-///     part's radius;
+///   - a limb segment's (`k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`) mesh starts with an
+///     undersuit loft whose rings are circles about the segment `a`-`b`, centred on it and
+///     perpendicular to it: all points of one ring are equally far from the line through `a` and
+///     `b`, and the two cap centres lie on `a` and on `b`. With `r` the part's radius, ring `i` at
+///     `along = i / (k_loft_rings - 1)` has radius `r (1 - (1 - k_limb_taper) along^2)` (`r` at
+///     `a`, `k_limb_taper r` at `b`) when the segment's band (`armorLayout(suit)`'s `upper_arm`,
+///     `forearm`, `thigh`, `shin`) has `rows == 0`, and otherwise the smaller of that and the
+///     band's `radius cos(D / 2) - 2 * thickness`. When the band has `rows > 0` the loft is
+///     followed by `buildPlateBand` of the band's shape: `start` and `end` on the segment, `r / 2`
+///     (at most a third of the segment) in from `a` and from `b`; `radius = r`; `rows`, `plates`
+///     and `arc = arc_percent / 100` the band's; `overlap = limb_overlap_percent / 100`;
+///     `thickness = plate_thickness`; tone `k_primary`; `side` the limb's outer side made
+///     orthogonal to the segment (unit): for the arms `+x` (right, away from the body on a right
+///     part), for the legs `+z` (forward, the front). In the bone's frame `+x` is the elbow's and
+///     knee's hinge axis, which the posed bone keeps on the limb's side, so a band never turns
+///     around its limb;
 ///   - `k_neck` is a straight circular loft of the part's radius from `a` to `b`;
 ///   - `k_foot` is a loft along local `forward` from the box's rear face to its front face whose
 ///     every ring's lowest point lies on the box's bottom face (the flat sole);

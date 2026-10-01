@@ -10,6 +10,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -262,64 +263,6 @@ EntityMeshData taperedBoxMesh(P3 const& center, P3 const& half, double bottom_ha
     return hexahedronMesh(corner, tone);
 }
 
-/// \brief `mesh` mirrored in `x`: `position.x` and `normal.x` negated, every triangle's second
-///   and third index swapped (the winding stays counter-clockwise seen from outside).
-EntityMeshData mirroredInX(EntityMeshData mesh) {
-    for (EntityVertex& vertex : mesh.vertices) {
-        vertex.position[0] = -vertex.position[0];
-        vertex.normal[0] = -vertex.normal[0];
-    }
-    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-        std::swap(mesh.indices[i + 1], mesh.indices[i + 2]);
-    }
-    return mesh;
-}
-
-/// \brief The mesh of `part` (a centre or right-side part) in the frame of its bone, whose rest
-///   joint is `joint`. `abdomen_half` is the abdomen box's half sizes (the torso's shared ring).
-EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, P3 const& abdomen_half) {
-    P3 const a = localPoint(part.a, joint);
-    P3 const b = localPoint(part.b, joint);
-    P3 const half = halfSizes(part.half_extents);
-    switch (part.kind) {
-        case BodyPartKind::k_head:
-            return headMesh(a, radiusMm(part));
-        case BodyPartKind::k_visor:
-            return taperedBoxMesh(a, half, half.x, MeshTone::k_secondary);
-        case BodyPartKind::k_neck: {
-            double const radius = radiusMm(part);
-            return segmentMesh(a, b, [radius](double) { return radius; });
-        }
-        case BodyPartKind::k_chest:
-            return torsoMesh(a, half, k_chest_profile, 0,
-                             sharedTorsoRing(a.y - half.y, abdomen_half));
-        case BodyPartKind::k_abdomen:
-            return torsoMesh(a, half, k_abdomen_profile, k_abdomen_profile.size() - 1,
-                             sharedTorsoRing(a.y + half.y, abdomen_half));
-        case BodyPartKind::k_backpack:
-            return taperedBoxMesh(
-                a, half,
-                part.taper_bottom_half_right > 0 * mm
-                    ? static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm))
-                    : half.x,
-                MeshTone::k_primary);
-        case BodyPartKind::k_shoulder_joint:
-        case BodyPartKind::k_elbow_joint:
-        case BodyPartKind::k_wrist_joint:
-        case BodyPartKind::k_hip_joint:
-        case BodyPartKind::k_knee_joint:
-            return sphereMesh(a, radiusMm(part));
-        case BodyPartKind::k_upper_arm:
-        case BodyPartKind::k_forearm:
-        case BodyPartKind::k_thigh:
-        case BodyPartKind::k_shin:
-            return limbMesh(a, b, radiusMm(part));
-        case BodyPartKind::k_foot:
-            return footMesh(a, half);
-    }
-    return {};
-}
-
 /// \brief The chevron's end as a share of the torso's half width, and the inscribed ellipse's
 ///   depth there as a share of the half depth (`sqrt(1 - (4/5)^2) = 3/5`).
 constexpr double k_chevron_end_share = 4.0 / 5.0;
@@ -361,6 +304,149 @@ EntityMeshData hexahedronTriangleMesh(std::array<P3, 8> const& corner, MeshTone 
         faces[(2 * f) + 1].tone = tone;
     }
     return buildFacetedSolid(faces);
+}
+
+/// \brief `mesh` mirrored in `x`: `position.x` and `normal.x` negated, every triangle's second
+///   and third index swapped (the winding stays counter-clockwise seen from outside).
+EntityMeshData mirroredInX(EntityMeshData mesh) {
+    for (EntityVertex& vertex : mesh.vertices) {
+        vertex.position[0] = -vertex.position[0];
+        vertex.normal[0] = -vertex.normal[0];
+    }
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        std::swap(mesh.indices[i + 1], mesh.indices[i + 2]);
+    }
+    return mesh;
+}
+
+/// \brief How far a limb's plate band stops short of each of its joints, as a share of the
+///   segment's radius: the undersuit and the joint sphere show between two bands.
+constexpr double k_band_end_inset_share = 0.5;
+
+/// \brief What every part's mesh reads beyond the part itself.
+struct PartContext {
+    P3 abdomen_half;
+    ArmorLayout layout;
+};
+
+/// \brief The band `layout` puts on a limb segment of `kind`.
+PlateBand limbBand(ArmorLayout const& layout, BodyPartKind kind) {
+    switch (kind) {
+        case BodyPartKind::k_upper_arm:
+            return layout.upper_arm;
+        case BodyPartKind::k_forearm:
+            return layout.forearm;
+        case BodyPartKind::k_thigh:
+            return layout.thigh;
+        case BodyPartKind::k_shin:
+            return layout.shin;
+        default:
+            return PlateBand{.rows = 0, .plates = 0, .arc_percent = 0};
+    }
+}
+
+/// \brief The direction a band on a right-side limb segment of `kind` is centred on, in the
+///   bone's rest frame before it is made orthogonal to the segment: the arms' outer side (`+x`,
+///   away from the body), the legs' front (`+z`).
+P3 limbBandSide(BodyPartKind kind) {
+    bool const arm = kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_forearm;
+    return arm ? P3{1.0, 0.0, 0.0} : P3{0.0, 0.0, 1.0};
+}
+
+/// \brief The plate band of `band` on the segment `a`-`b` of radius `radius`: it runs from
+///   `k_band_end_inset_share * radius` past `a` to as far before `b` (the joints between bands
+///   show undersuit), around `limbBandSide(kind)` made orthogonal to the segment, `arc` its share
+///   of the circumference.
+PlateBandShape limbBandShape(P3 const& a, P3 const& b, double radius, PlateBand band, double arc,
+                             BodyPartKind kind, ArmorLayout const& layout) {
+    P3 const segment = b - a;
+    double const length = lengthP(segment);
+    P3 const axis = unitOrZero(segment);
+    double const inset = std::min(radius * k_band_end_inset_share, length / 3.0);
+    P3 const raw_side = limbBandSide(kind);
+    P3 const side = unitOrZero(raw_side - (axis * dotP(raw_side, axis)));
+    return PlateBandShape{
+        .start = toFloat3(a + (axis * inset)),
+        .end = toFloat3(b - (axis * inset)),
+        .side = toFloat3(side),
+        .radius = static_cast<float>(radius),
+        .rows = band.rows,
+        .plates = band.plates,
+        .arc = static_cast<float>(arc),
+        .overlap = static_cast<float>(layout.limb_overlap_percent / 100.0),
+        .thickness = static_cast<float>(layout.plate_thickness.numerical_value_in(mm)),
+        .tone = MeshTone::k_primary,
+    };
+}
+
+/// \brief The undersuit radius under `shape`: `radius cos(D / 2) - 2 * thickness`.
+double underBandRadius(PlateBandShape const& shape) {
+    double const step = 2.0 * std::numbers::pi * static_cast<double>(shape.arc) / shape.plates;
+    return (static_cast<double>(shape.radius) * std::cos(step / 2.0)) -
+           (2.0 * static_cast<double>(shape.thickness));
+}
+
+/// \brief A limb segment `a`-`b` of `radius` carrying `band`: the pipeline's limb loft held to
+///   the radius under the band, then the band's plates.
+EntityMeshData armouredLimbMesh(P3 const& a, P3 const& b, double radius, PlateBand band,
+                                BodyPartKind kind, ArmorLayout const& layout) {
+    PlateBandShape const shape =
+        limbBandShape(a, b, radius, band, band.arc_percent / 100.0, kind, layout);
+    double const under = underBandRadius(shape);
+    EntityMeshData mesh = segmentMesh(a, b, [radius, under](double along) {
+        return std::min(under, radius * (1.0 - (1.0 - k_limb_taper) * along * along));
+    });
+    appendMesh(mesh, buildPlateBand(shape));
+    return mesh;
+}
+
+/// \brief The mesh of `part` (a centre or right-side part) in the frame of its bone, whose rest
+///   joint is `joint`.
+EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext const& context) {
+    P3 const a = localPoint(part.a, joint);
+    P3 const b = localPoint(part.b, joint);
+    P3 const half = halfSizes(part.half_extents);
+    P3 const& abdomen_half = context.abdomen_half;
+    switch (part.kind) {
+        case BodyPartKind::k_head:
+            return headMesh(a, radiusMm(part));
+        case BodyPartKind::k_visor:
+            return taperedBoxMesh(a, half, half.x, MeshTone::k_secondary);
+        case BodyPartKind::k_neck: {
+            double const radius = radiusMm(part);
+            return segmentMesh(a, b, [radius](double) { return radius; });
+        }
+        case BodyPartKind::k_chest:
+            return torsoMesh(a, half, k_chest_profile, 0,
+                             sharedTorsoRing(a.y - half.y, abdomen_half));
+        case BodyPartKind::k_abdomen:
+            return torsoMesh(a, half, k_abdomen_profile, k_abdomen_profile.size() - 1,
+                             sharedTorsoRing(a.y + half.y, abdomen_half));
+        case BodyPartKind::k_backpack:
+            return taperedBoxMesh(
+                a, half,
+                part.taper_bottom_half_right > 0 * mm
+                    ? static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm))
+                    : half.x,
+                MeshTone::k_primary);
+        case BodyPartKind::k_shoulder_joint:
+        case BodyPartKind::k_elbow_joint:
+        case BodyPartKind::k_wrist_joint:
+        case BodyPartKind::k_hip_joint:
+        case BodyPartKind::k_knee_joint:
+            return sphereMesh(a, radiusMm(part));
+        case BodyPartKind::k_upper_arm:
+        case BodyPartKind::k_forearm:
+        case BodyPartKind::k_thigh:
+        case BodyPartKind::k_shin: {
+            PlateBand const band = limbBand(context.layout, part.kind);
+            if (band.rows == 0) return limbMesh(a, b, radiusMm(part));
+            return armouredLimbMesh(a, b, radiusMm(part), band, part.kind, context.layout);
+        }
+        case BodyPartKind::k_foot:
+            return footMesh(a, half);
+    }
+    return {};
 }
 
 }  // namespace
@@ -599,12 +685,13 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_abdomen) abdomen_half = halfSizes(part.half_extents);
     }
+    PartContext const context{.abdomen_half = abdomen_half, .layout = armorLayout(suit)};
     std::array<EntityMeshData, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
         if (part.side == BodySide::k_left) continue;
         Bone const bone = bodyPartBones(part.kind, part.side).bone;
-        meshes[i] = partMesh(part, skeleton.joint[toUnderlying(bone)], abdomen_half);
+        meshes[i] = partMesh(part, skeleton.joint[toUnderlying(bone)], context);
     }
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
