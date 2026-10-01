@@ -2,9 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/match_event.hpp"
@@ -320,6 +322,48 @@ TEST(ClassifyKillCamInputGateTest, BeforeTheGateIgnoredInputsStayIgnored) {
         EXPECT_EQ(
             classifyGated(mouse(KillCamInputKind::k_motion, KillCamMouseButton::k_none), held),
             KillCamInput::k_ignore);
+    }
+}
+
+TEST(ClassifyKillCamInputGateTest, TheGateMapsExactlyTheSkippingVerdictsToGatedAndNothingElse) {
+    std::vector<KillCamInputEvent> events;
+    for (int const key : {k_speed_down, k_jump_back, k_spec_next, k_view_first, k_screenshot, k_f11,
+                          k_return, k_letter, k_escape, k_menu}) {
+        for (bool const alt : {false, true}) {
+            events.push_back(keyDown(key, alt));
+            KillCamInputEvent repeat = keyDown(key, alt);
+            repeat.repeat = true;
+            events.push_back(repeat);
+            KillCamInputEvent up = keyDown(key, alt);
+            up.kind = KillCamInputKind::k_key_up;
+            events.push_back(up);
+        }
+    }
+    for (KillCamMouseButton const b : {KillCamMouseButton::k_left, KillCamMouseButton::k_right,
+                                       KillCamMouseButton::k_middle, KillCamMouseButton::k_other}) {
+        events.push_back(mouse(KillCamInputKind::k_mouse_down, b));
+        events.push_back(mouse(KillCamInputKind::k_mouse_up, b));
+    }
+    events.push_back(mouse(KillCamInputKind::k_wheel, KillCamMouseButton::k_none));
+    events.push_back(mouse(KillCamInputKind::k_motion, KillCamMouseButton::k_none));
+
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        for (int flags = 0; flags < 16; ++flags) {
+            bool const ready = (flags & 1) != 0;
+            bool const over_hud = (flags & 2) != 0;
+            bool const over_button = (flags & 4) != 0;
+            bool const held = (flags & 8) != 0;
+            KillCamInput const open = classifyKillCamInput(events[i], bindings(), ready, over_hud,
+                                                           over_button, held, true);
+            KillCamInput const gated = classifyKillCamInput(events[i], bindings(), ready, over_hud,
+                                                            over_button, held, false);
+            EXPECT_NE(open, KillCamInput::k_gated) << "event " << i << " flags " << flags;
+            bool const skipping = open == KillCamInput::k_skip ||
+                                  open == KillCamInput::k_skip_and_release ||
+                                  open == KillCamInput::k_spawn_now;
+            EXPECT_EQ(gated, skipping ? KillCamInput::k_gated : open)
+                << "event " << i << " flags " << flags;
+        }
     }
 }
 
