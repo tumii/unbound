@@ -233,3 +233,14 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-weapon-warmup: weaponSpinup's table invariants (chainguns only, S < M < L, whole ticks).
+cc_test(
+    name = "spinup_test",
+    srcs = ["weapon/spinup_test.cc"],
+    deps = [
+        ":weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
