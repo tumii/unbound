@@ -45,7 +45,7 @@ inline constexpr EntityLighting k_flat_entity_lighting{0.65f, 0.65f, 0.35f, 1.0f
 /// \detail Relations: `ambient_ground < ambient_sky < k_flat_entity_lighting.ambient_sky`;
 ///   `ambient_sky + diffuse <= 1`; the primary and secondary highlights are positive and at most
 ///   0.5; the undersuit and emissive highlights are zero.
-inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.20f, 0.30f, 0, 0}};
+inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.35f, 0.30f, 0, 0}};
 
 /// \brief Mirrors `shaders/entity.frag`'s fragment uniform block byte-for-byte (std140: a
 ///   `vec4[4]` and five `vec4`): `palette` (four rgba colours, straight alpha, indexed by the

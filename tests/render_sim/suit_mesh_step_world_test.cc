@@ -24,8 +24,10 @@
 #include "unbound/modelling/suit/body.hpp"
 
 // PLAN-suit-mesh-pipeline smoke: every suit's generated meshes, placed by the posed parts' frames
-// of an agent stepped through stepWorld (running, jetting, looking up and down), stay inside the
-// posed primitives. Lives outside //src so no render target depends on the simulation kernel.
+// of an agent stepped through stepWorld (running, jetting, skiing, looking up and down), stay
+// inside the posed primitives, the shin's and the forearm's capsule extended past their near joint
+// by armorOvershoot (PLAN-plate-redesign-first-pass). Lives outside //src so no render target
+// depends on the simulation kernel.
 namespace unbound {
 namespace {
 
@@ -62,9 +64,14 @@ Vec3<double> worldPoint(BodyPartPose const& p, render3d::EntityVertex const& v) 
                 p.frame_forward.z * v.position[2]};
 }
 
-// How far `q` lies outside the posed part's primitive (<= 0 inside).
-double outside(BodyPartPose const& p, Vec3<double> const& q) {
-    Vec3<double> const a = mmOf(p.a);
+// How far `q` lies outside the posed part's primitive (<= 0 inside); a capsule's start is moved
+// `overshoot` back against its segment direction (render3d::armorOvershoot).
+double outside(BodyPartPose const& p, Vec3<double> const& q, double overshoot) {
+    Vec3<double> a = mmOf(p.a);
+    if (p.shape == BodyPartShape::k_capsule && overshoot > 0.0) {
+        Vec3<double> const ab = sub(mmOf(p.b), a);
+        a = sub(a, scaled(ab, overshoot / len(ab)));
+    }
     double const r = p.radius.numerical_value_in(mm);
     switch (p.shape) {
         case BodyPartShape::k_sphere:
@@ -73,6 +80,7 @@ double outside(BodyPartPose const& p, Vec3<double> const& q) {
         case BodyPartShape::k_cylinder: {
             Vec3<double> const ab = sub(mmOf(p.b), a);
             double const l = len(ab);
+            if (l <= 0.0) return len(sub(q, a)) - r;
             double const t = dot3(sub(q, a), ab) / l;
             double const tc = std::clamp(t, 0.0, l);
             double const radial = len(sub(sub(q, a), scaled(ab, tc / l)));
@@ -147,9 +155,10 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysInsideItsPosedPartWhileTheAgentM
                 EXPECT_NEAR(dot3(p.frame_right, p.frame_up), 0.0, 1e-9) << tick;
                 EXPECT_NEAR(dot3(p.frame_forward, p.frame_up), 0.0, 1e-9) << tick;
                 double const tolerance = isLimbSegment(p.kind) ? k_limb_envelope_mm : k_envelope_mm;
+                double const overshoot = render3d::armorOvershoot(suit, p.kind);
                 double worst = -1e9;
                 for (render3d::EntityVertex const& v : meshes[i].vertices) {
-                    worst = std::max(worst, outside(p, worldPoint(p, v)));
+                    worst = std::max(worst, outside(p, worldPoint(p, v), overshoot));
                 }
                 EXPECT_LE(worst, tolerance) << "tick " << tick << " part " << i;
                 ++checked;

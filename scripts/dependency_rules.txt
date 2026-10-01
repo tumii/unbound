@@ -25,6 +25,9 @@ app -> animation
 
 audio -> physics
 audio -> sync
+# PLAN-unify-force-damage AC12: audio -> //unbound/game:damage, the explosion
+# sound's loudness reads blastCentreHitpoints.
+audio -> game
 
 client -> game
 client -> net
