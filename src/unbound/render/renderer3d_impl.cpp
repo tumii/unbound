@@ -1451,8 +1451,8 @@ class Renderer3d final : public Renderer {
     ///   is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map). Every cone end and
     ///   streak sample is widened to at least `k_projectile_trail_min_px` on screen at its own
     ///   distance from `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle). A
-    ///   disc-like kind's tracer glows at `k_glow_disc_tracer`, every other at
-    ///   `k_glow_projectile_tracer`.
+    ///   disc-like kind's tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
+    ///   `k_disc_tracer_alpha_scale`; every other kind's at `k_glow_projectile_tracer`.
     void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
                     weapon::ProjectileType kind, double radius_mm, std::int64_t sim_now_ns,
                     SDL_FColor const& color, float fade, Vec3 const& camera_pos_mm,
@@ -1467,6 +1467,8 @@ class Renderer3d final : public Renderer {
             render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
             render::tracerTailRadiusScaleForProjectile(kind)};
         std::int64_t const window_ns = trailWindowNsForProjectile(kind);
+        float const alpha_scale =
+            isDiscLikeProjectile(kind) ? render::k_disc_tracer_alpha_scale : 1.0f;
         float const tracer_glow =
             render::glowForAlpha(isDiscLikeProjectile(kind) ? render::k_glow_disc_tracer
                                                             : render::k_glow_projectile_tracer,
@@ -1475,9 +1477,9 @@ class Renderer3d final : public Renderer {
             for (ui::TracerCone const& cone :
                  ui::buildTracerCones(path_head_first, params, window_ns, sim_now_ns)) {
                 SDL_FColor start_color = color;
-                start_color.a = cone.start_alpha * fade;
+                start_color.a = cone.start_alpha * fade * alpha_scale;
                 SDL_FColor end_color = color;
-                end_color.a = cone.end_alpha * fade;
+                end_color.a = cone.end_alpha * fade * alpha_scale;
                 m_entity->addTranslucentOrientedCone(
                     cone.start, cone.end, floored(cone.start, cone.start_radius_mm),
                     floored(cone.end, cone.end_radius_mm), start_color, end_color, tracer_glow);
@@ -1487,7 +1489,7 @@ class Renderer3d final : public Renderer {
         for (ui::TracerSample const& sample :
              ui::buildTracerStreak(path_head_first, params, window_ns, sim_now_ns)) {
             SDL_FColor streak_color = color;
-            streak_color.a = sample.alpha * fade;
+            streak_color.a = sample.alpha * fade * alpha_scale;
             m_entity->addTranslucentSphere(sample.center, floored(sample.center, sample.radius_mm),
                                            streak_color, tracer_glow);
         }
@@ -1497,7 +1499,8 @@ class Renderer3d final : public Renderer {
     ///   and every beam trail. A sphere head is drawn at `projectileTrailRadiusMm(kind, distance
     ///   to camera_pos_mm, viewport_px_per_radian)`; a disc or bolt head keeps its pose size, its
     ///   radius raised to `projectileTrailFloorRadiusMm` at that distance; a hover-mine head keeps
-    ///   the settled mine's size. A disc body glows at `k_glow_disc_body` and gets a translucent
+    ///   the settled mine's size. A disc body (its colour's RGB scaled by
+    ///   `k_disc_body_shade`) glows at `k_glow_disc_body` and gets a translucent
     ///   halo plate (`discHaloPose` of the floored disc, alpha `k_disc_halo_alpha` times the
     ///   round's fade, glow `k_glow_disc_halo`); every other head glows at
     ///   `k_glow_projectile_head`.
@@ -1565,7 +1568,11 @@ class Renderer3d final : public Renderer {
                 render::DiscPose disc = render::discPose(p);
                 disc.radius_mm = std::max(disc.radius_mm, head_floor_mm);
                 Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
-                add_cylinder(head, axis, disc.radius_mm, disc.half_thickness_mm, color,
+                SDL_FColor body_color = color;
+                body_color.r *= render::k_disc_body_shade;
+                body_color.g *= render::k_disc_body_shade;
+                body_color.b *= render::k_disc_body_shade;
+                add_cylinder(head, axis, disc.radius_mm, disc.half_thickness_mm, body_color,
                              render::glowForAlpha(render::k_glow_disc_body, 1.0f));
                 render::DiscPose const halo = render::discHaloPose(disc);
                 SDL_FColor halo_color = color;
