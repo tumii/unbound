@@ -333,14 +333,12 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     double const cos_yaw = std::cos(view_yaw_rad);
     double const sin_yaw = std::sin(view_yaw_rad);
     unbound::Vec3<double> const forward{cos_yaw, sin_yaw, 0.0};
-    unbound::Vec3<double> const right{sin_yaw, -cos_yaw, 0.0};
 
     unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
     bool const has_thrust = unbound::dot(thrust, thrust) >
                             k_thruster_min_thrust_mm_per_s2 * k_thruster_min_thrust_mm_per_s2;
-    unbound::Vec3<double> const t =
-        has_thrust ? unbound::normalized(thrust) : unbound::Vec3<double>{0.0, 0.0, 1.0};
-    unbound::Vec3<double> const e = t * -1.0;
+    unbound::Vec3<double> const wanted_world =
+        has_thrust ? unbound::normalized(thrust) * -1.0 : unbound::Vec3<double>{0.0, 0.0, -1.0};
 
     unbound::SkeletonPose const torso = unbound::torsoSkeletonPose(state, forward, motion);
 
@@ -358,15 +356,20 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         double const thruster_radius_mm =
             static_cast<double>(spec.radius.numerical_value_in(unbound::mm));
 
+        unbound::BoneFrame const& frame = torso.bones[unbound::toUnderlying(bone)];
+        unbound::Vec3<double> const wanted = unbound::normalized(unbound::Vec3<double>{
+            unbound::dot(frame.right, wanted_world), unbound::dot(frame.forward, wanted_world),
+            unbound::dot(frame.up, wanted_world)});
+        unbound::ThrusterAim const aim = unbound::thrusterAim(spec.role, spec.side, wanted);
         bool const mesh_model = model == SuitModel::k_mesh;
-        bool const fires = thrusterFires(spec.role, spec.side, t, right);
-        bool const firing = state.body.jetting && fires;
+        bool const firing = state.body.jetting && aim.fires;
+        unbound::Vec3<double> const e = unbound::boneDirection(
+            frame, firing ? aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side));
 
         unbound::Vec3<double> outlet_center =
             thruster_center + e * (k_thruster_outlet_offset_scale * thruster_radius_mm);
         if (mesh_model) {
-            NozzleDisc const disc =
-                nozzleDisc(state.suit_type, index, torso.bones[unbound::toUnderlying(bone)]);
+            NozzleDisc const disc = nozzleDisc(state.suit_type, index, frame);
             outlet_center = disc.center;
             addNozzleDisc(entity_renderer, disc, effect_color, firing);
         } else {
