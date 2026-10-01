@@ -112,22 +112,18 @@ TEST(SkiDishPoseTest, ASkiAxisParallelToUpIsTreatedAsOmni) {
     expectUnitAndPerpendicular(*p);
 }
 
-TEST(SkiDishPoseTest, UpIsTheAttachNormalWhenSupportedByAFace) {
+TEST(SkiDishPoseTest, UpIsTheSkiNormalWhenItIsSet) {
     GameMap const map = flatFloor();
-    for (bool const wall : {false, true}) {
-        PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{0.0, 0.0, 1.0}, 1500);
-        s.body.structure_supported = !wall;
-        s.body.wall_supported = wall;
-        s.body.ski_normal = Vec3<double>{2.0, 0.0, 0.0};  // not unit: up is its normalization
-        std::optional<SkiDishPose> const p = skiDishPose(s, map);
-        ASSERT_TRUE(p.has_value());
-        EXPECT_NEAR(p->up.x, 1.0, 1e-9);
-        EXPECT_NEAR(p->up.y, 0.0, 1e-9);
-        EXPECT_NEAR(p->up.z, 0.0, 1e-9);
-        // The ski axis (world up) now lies in the dish plane: directional, long along +z.
-        EXPECT_NEAR(p->long_axis.z, 1.0, 1e-9);
-        EXPECT_GT(p->long_radius_mm, p->short_radius_mm);
-    }
+    PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{0.0, 0.0, 1.0}, 1500);
+    s.body.ski_normal = Vec3<double>{2.0, 0.0, 0.0};  // not unit: up is its normalization
+    std::optional<SkiDishPose> const p = skiDishPose(s, map);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(p->up.x, 1.0, 1e-9);
+    EXPECT_NEAR(p->up.y, 0.0, 1e-9);
+    EXPECT_NEAR(p->up.z, 0.0, 1e-9);
+    // The ski axis (world up) now lies in the dish plane: directional, long along +z.
+    EXPECT_NEAR(p->long_axis.z, 1.0, 1e-9);
+    EXPECT_GT(p->long_radius_mm, p->short_radius_mm);
 }
 
 // tiltedSlabWithSolidGapWall's layer 0 is a plane sloped along x with its analytic normal baked.
@@ -360,18 +356,14 @@ TEST(SkiDishPoseTest, TheGroundToleranceIsInclusiveAboveAndBelow) {
     }
 }
 
-TEST(SkiDishPoseTest, AFaceSupportedDishIsNotLifted) {
+TEST(SkiDishPoseTest, ASkiNormalDishIsNotLifted) {
     GameMap const map = flatFloor();
-    for (bool const wall : {false, true}) {
-        // Feet sunk into the layer-0 floor: a ground-sampled dish would be lifted.
-        PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{}, -100);
-        s.body.structure_supported = !wall;
-        s.body.wall_supported = wall;
-        s.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
-        std::optional<SkiDishPose> const p = skiDishPose(s, map);
-        ASSERT_TRUE(p.has_value());
-        EXPECT_NEAR(p->bottom_mm.z, -100.0, k_tol) << (wall ? "wall" : "structure");
-    }
+    // Feet sunk into the layer-0 floor: a ground-sampled dish would be lifted.
+    PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{}, -100);
+    s.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
+    std::optional<SkiDishPose> const p = skiDishPose(s, map);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_NEAR(p->bottom_mm.z, -100.0, k_tol);
 }
 
 TEST(SkiDishPoseTest, TheLevelFallbackIsNotLifted) {

@@ -4506,7 +4506,6 @@ int main(int argc, char** argv) {
         scene_input.mouse_x = mouse_x;
         scene_input.mouse_y = mouse_y;
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
-        scene.ego_attach_refused = view->attach_refused;
         scene.suit_model = unbound::render::suitModelFromToken(config.suit_model)
                                .value_or(unbound::render::SuitModel::k_body);
         scene.body_motion = config.body_motion != "off";

@@ -66,10 +66,6 @@ struct AgentBody {
     /// contact with a walkable structure top (a roof, platform, crate or deployable stood on;
     /// volume_contact.hpp's `classifyFaceSupport`).
     bool structure_supported = false;
-    /// Shaft-wall attachment latch: the same thing for a map wall cell (a vertical face lining a
-    /// shaft, ridden by its baked horizontal normal), kept apart from `structure_supported` so
-    /// neither subsystem's hysteresis widens the other's band. At most one of the two is set.
-    bool wall_supported = false;
     /// The outward unit normal of the surface the ski field acted against at the end of this
     /// tick (physics/ski_field.hpp's `skiSurface`), zero when `skiing` is false. Quantized
     /// (k_attach_normal_scale) so it is authoritative fixed-point state.

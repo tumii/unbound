@@ -57,8 +57,6 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
                         /*timing_out=*/nullptr, &events, debug_out);
     PredictedTick predicted;
     predicted.controls = local_input.controls;
-    predicted.attach_refused =
-        std::ranges::find(events.attach_refused, m_local_agent_id) != events.attach_refused.end();
     for (AgentActionRecord const& record : events.actions) {
         if (record.agent_id != m_local_agent_id) continue;
         AgentAction action = record.action;

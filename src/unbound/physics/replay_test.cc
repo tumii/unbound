@@ -146,7 +146,7 @@ void appendAgent(std::vector<std::int64_t>& sig, PlayerState const& a) {
     sig.push_back(a.vitals.armor);
     sig.push_back(a.vitals.shield);
     sig.push_back(static_cast<std::int64_t>(a.suit_type));
-    sig.push_back(a.body.wall_supported ? 1 : 0);
+    sig.push_back(a.body.ski_locked ? 1 : 0);
     sig.push_back(toNanos(a.vitals.spawn_hold_remaining_ns));
 }
 

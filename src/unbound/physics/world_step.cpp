@@ -180,9 +180,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                   DamageSource::k_environment});
             }
         }
-        if (events_out != nullptr && output.attach_refused) {
-            events_out->attach_refused.push_back(stepped.agent_id);
-        }
         if (events_out != nullptr) {
             events_out->rejected_actions.insert(events_out->rejected_actions.end(),
                                                 output.rejected.begin(), output.rejected.end());

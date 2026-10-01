@@ -28,8 +28,8 @@ struct SkiDishPose {
 /// \brief The dish drawn under a skiing agent, or nullopt when `state.body.skiing` is false.
 /// \detail r = suit::describe(state.suit_type).radius in mm. `bottom_mm` is body.position,
 ///   lifted along world z out of the terrain (see the last bullet).
-///   - `up`: normalize(ski_normal) when structure_supported or wall_supported and ski_normal
-///     is non-zero. Otherwise the normalized sampleGround(map, x, y).normal at the feet, when that
+///   - `up`: normalize(ski_normal) when ski_normal is non-zero. Otherwise the normalized
+///   sampleGround(map, x, y).normal at the feet, when that
 ///     sample's height is within k_ski_dish_ground_tolerance_mm of the feet z (absolute distance,
 ///     above or below, inclusive) and the
 ///     normal is non-zero. Otherwise (0, 0, 1).

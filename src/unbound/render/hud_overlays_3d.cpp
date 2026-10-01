@@ -15,7 +15,6 @@
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/ui/attach_support.hpp"  // isFaceGripLoaded
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
@@ -341,29 +340,12 @@ HudElement const& defaultDebugVectorsElement() {
 }  // namespace
 
 void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewport_w,
-                           int viewport_h, unbound::PlayerState const& state, bool attach_refused,
+                           int viewport_h, unbound::PlayerState const& state,
                            unbound::GameMap const& map) {
-    // attach_refused is a single 100 Hz sim tick's one-shot flag but this draws
-    // once per render frame, so it's latched into a wall-clock timer here --
-    // same timestamp-and-compare shape as the hit-confirmation marker
-    // (k_hitmarker_duration_ns), sized for this render-local (non-networked)
-    // flag instead of a cross-thread event buffer.
-    static double last_refused_at_s = -1e9;
-    if (attach_refused) last_refused_at_s = ImGui::GetTime();
-    bool const refused_flash =
-        ImGui::GetTime() - last_refused_at_s < k_attach_refused_flash_duration_s;
-
     unbound::render3d::Vec3 dir{};  // world direction the arrow points (need not be unit)
     ImU32 color = 0;
 
-    bool const latched = state.body.structure_supported || state.body.wall_supported;
-    if (latched) {
-        if (!ui::isFaceGripLoaded(state)) {
-            // Riding, but the grip bears no load on this face (a walkable roof/bridge/floor, or
-            // any structure shallower than the sim's grip taper allows) -- the ordinary ski
-            // contact carries the body, so this reads as skiing, not attaching: no arrow.
-            return;
-        }
+    if (state.body.ski_locked) {
         // Into the face (-outward normal); rotates with the normal as the ride
         // curves, which is what swings the arrowhead around the crosshair.
         unbound::Vec3<double> const& n = state.body.ski_normal;
@@ -392,7 +374,7 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
         dir = {near.point.x.numerical_value_in(unbound::mm) - feet.x,
                near.point.y.numerical_value_in(unbound::mm) - feet.y,
                near.point.z.numerical_value_in(unbound::mm) - cz};
-        color = refused_flash ? k_attach_red : k_attach_gray_dark;
+        color = k_attach_gray_dark;
     }
 
     // Project the world direction onto the active camera's right/up basis; its

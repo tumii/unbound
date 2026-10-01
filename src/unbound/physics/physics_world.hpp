@@ -43,7 +43,7 @@ namespace unbound {
 ///   `grapple_launched`: the arm launched the grapple this tick (`stepWorld` casts the hook).
 ///   `melee_committed`: a new melee swing was committed this tick (`resolveMeleeHits` resolves its
 ///   arc). `impact_hitpoints` is the armor demand of this tick's surface impacts (0 when none).
-///   `attach_refused` is true when a ski grab was refused as too hard to hold. `actions` lists
+///   `actions` lists
 ///   every action performed this tick in step()'s evaluation order (dash, jump, slot switch, melee
 ///   swing, reload, fire, grapple cut, arm commit, arm release or grapple cast, arm throw), each
 ///   with `tick` = `now` and `seq` 0: `k_dash`/`k_jump` carry `thrust` = (move_x, move_f, thrust_z)
@@ -66,7 +66,6 @@ struct AgentStepOutput {
     bool grapple_launched = false;
     bool melee_committed = false;
     std::int32_t impact_hitpoints = 0;
-    bool attach_refused = false;
     std::vector<AgentAction> actions;
     std::vector<RejectedAction> rejected;
 };
@@ -208,7 +207,7 @@ struct AgentStep {
 ///   spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged, velocity
 ///   zeroed before integration (so an explosion impulse written between ticks never moves it),
 ///   jetting/skiing/ski_locked false, `ski_axis` zero,
-///   `grounded`/`structure_supported`/`wall_supported`/`ski_normal`/`ski_heading` held
+///   `grounded`/`structure_supported`/`ski_normal`/`ski_heading` held
 ///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
 ///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
 ///   floored at 0 -- or, while `prev.vitals.hold_until_release` is set, floored at one tick
@@ -348,7 +347,7 @@ struct AgentStep {
 ///      zero; `structure_supported` = a walkable structure top in contact at the end feet
 ///      (`classifyFaceSupport`); `grounded` = feet within k_ground_epsilon_mm of the end-of-tick
 ///      bearing ground, or `structure_supported`, or `skiing && s1.distance <= k_ski_layer +
-///      k_ski_layer_ramp`; `wall_supported` is false.
+///      k_ski_layer_ramp`.
 ///   13. Energy: on a tick that is not jetting, the lock assist's added speed `a` drains
 ///      `k_energy_drain_per_second * tick * a / (thrustAccel(suit) * tick)` through the milli
 ///      accumulator `ski_lock_drain_millis` (whole units leave the pool, the remainder carries);

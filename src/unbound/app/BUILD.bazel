@@ -64,7 +64,6 @@ cc_library(
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:latched_input_buffer",
         "//src/unbound/sync:serialization",
-        "//src/unbound/ui:attach_support",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:duel_spawn",
         "//src/unbound/ui:tutorial_view",

@@ -292,9 +292,6 @@ struct FrameScene {
     // Ego.
     bool ego_has_body = false;
     PlayerState ego;
-    /// The ego's ski-grab refusal cue this tick (`SessionView::attach_refused`); the 3D attach
-    /// indicator latches it into a short flash.
-    bool ego_attach_refused = false;
     /// The force breakdown of every simulated agent's step this tick, by agent id
     /// (`SessionView::agent_debug`): the debug overlays and the thruster flames look an agent up
     /// with `agentDebugOf`.
