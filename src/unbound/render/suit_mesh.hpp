@@ -155,6 +155,68 @@ struct ChevronShape {
 ///   72`, `triangles = 24`; all vertices have `tone`.
 [[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
 
+/// \brief A built-in thruster nozzle: a hard-edged ring of outer radius `radius` around `center`
+///   (mm, model space) whose opening faces along the unit `axis`, with a recessed floor.
+struct NozzleShape {
+    std::array<float, 3> center{};
+    std::array<float, 3> axis{};
+    float radius = 0.0f;
+    float depth = 0.0f;
+    int segments = 8;
+    MeshTone ring_tone = MeshTone::k_primary;
+    MeshTone floor_tone = MeshTone::k_secondary;
+};
+
+/// \brief The ring and its floor as one closed, hard-edged solid.
+/// \pre `radius > 0`, `depth > 0`, `segments >= 3`, `axis` unit. Returns an empty mesh when
+///   `radius` or `depth` is not positive or `segments < 3`; a non-unit `axis` gives an
+///   unspecified result.
+/// \detail With `(u, v)` two unit vectors orthogonal to `axis` and to each other, point `k` (`k =
+///   0 .. segments - 1`) of a circle of radius `s` about a centre `m` is `m + (u cos t + v sin t)
+///   s` at `t = 2 pi k / segments`. The rim is a flat annulus in the plane through `center`
+///   perpendicular to `axis`, between the circles of radius `radius * 3 / 4` and `radius` about
+///   `center`; the inner wall runs from the rim's inner circle `depth` against `axis` to the floor,
+///   the polygon of the circle of radius `radius * 3 / 4` about `center - axis * depth`; the outer
+///   wall runs from the rim's outer circle to the back face, the polygon of the circle of radius
+///   `radius` about `center - axis * depth`. Emitted as `buildFacetedSolid` of, in order, the
+///   `segments` rim quads, the `segments` inner-wall quads, the floor, the `segments` outer-wall
+///   quads and the back face: `vertices = 14 * segments`, `triangles = 8 * segments - 4`. Every
+///   vertex is within `radius` of the line through `center` along `axis` and between the rim's
+///   plane and the plane `depth` behind it (nothing reaches past the rim along `axis`). Floor
+///   vertices have `floor_tone`, all others `ring_tone`. Closed in the sense that every geometric
+///   edge has two faces, wound counter-clockwise seen from outside (the solid is the annular wall;
+///   the floor faces into the cup); the floor's normal is `axis`, the back face's `-axis`.
+[[nodiscard]] EntityMeshData buildNozzle(NozzleShape const& nozzle);
+
+/// \brief Where the glowing outlet of a nozzle built with `nozzle` sits: `center - axis * depth`
+///   (the floor's centre) and the floor's radius `radius * 3 / 4`.
+struct NozzleOutlet {
+    std::array<float, 3> center{};
+    float radius = 0.0f;
+};
+
+/// \brief The outlet of `nozzle`: `{center - axis * depth, radius * 3 / 4}`. Pure, no
+///   precondition beyond finite inputs.
+[[nodiscard]] NozzleOutlet nozzleOutlet(NozzleShape const& nozzle);
+
+/// \brief The nozzle of thruster `index` of `suitThrusters(suit)` in the local frame of the part
+///   whose mesh contains it (mesh axes `(right, up, forward)`, origin on the rest joint of the
+///   part's bone): `k_backpack` for a thruster of side `k_none`, `k_left` or `k_right`; the shin
+///   of its side (`k_left` when its centre's `right < 0`, else `k_right`) for `k_down`.
+///   `radius` the thruster's; `depth` half of it; `segments` 8; tones `k_primary` ring and
+///   `k_secondary` floor; `axis` out of the part's surface: down (`(0, -1, 0)`) for `k_none`; for
+///   `k_left` / `k_right` the outward unit normal of the pack's slanted side face on that side
+///   (`(+-2 h.up, -(h.right - b), 0)` normalised, `h` the pack's half extents, `b` its
+///   `taper_bottom_half_right`, or `h.right` when that is 0); back (`(0, 0, -1)`) for `k_down`;
+///   `center` the thruster's centre in that frame moved against `axis` by the smallest whole
+///   number `k >= 0` of millimetres for which every vertex of `buildNozzle` of the result lies
+///   inside or within `k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the
+///   pack's box narrowed by its taper; the shin's capsule).
+/// \pre `suit` valid; `index < suitThrusters(suit).size()`.
+/// \detail Reads only `suitThrusters`, `suitBody` and `suitSkeleton`: a thruster moved or a part
+///   resized in the modelling data moves the nozzle with it. The search stops at `k = 4096`.
+[[nodiscard]] NozzleShape suitNozzle(suit::SuitType suit, std::size_t index);
+
 /// \brief Appends `mesh` to `into`: its vertices after `into`'s, its indices offset by `into`'s
 ///   former vertex count. Appending to an empty mesh copies `mesh`.
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
@@ -172,12 +234,27 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     capsule; cylinder; box; the backpack's box narrowed at each height to its
 ///     `backpackHalfRightAt` half width, the linear taper from `half_extents.right` at the top
 ///     face to `taper_bottom_half_right` at the bottom face);
-///   - `k_visor` and `k_backpack` are faceted (`buildFacetedSolid`: each triangle's three vertex
-///     normals equal its face normal), the visor the part's box and the backpack the tapered box
-///     (a trapezoid prism, its eight corners the box's with the bottom face narrowed), of tone
-///     `k_secondary` and `k_primary`; every other part is a loft (`buildLoft` with
-///     `k_loft_rings` rings of `k_loft_segments` points: closed, shared vertices) of tone
-///     `k_undersuit`, except that a limb segment with a band appends its plates after its loft;
+///   - every `k_primary`, `k_secondary` and `k_emissive` triangle is hard-edged (its three vertex
+///     normals equal its face normal); every undersuit loft is smooth;
+///   - `k_head` is hard-edged with `k_primary` and `k_undersuit` vertices only: the helmet, a
+///     `buildFacetedLoft` dome of `armorLayout(suit).helmet_facets` sides through the head
+///     ovoid's rings (`k_primary`), then three grille slats on its lower front (`k_undersuit`
+///     boxes);
+///   - `k_visor` has only `k_secondary` vertices, in `armorLayout(suit).helmet_optics` separate
+///     closed hard-edged solids (hexagonal prisms through the visor box's depth, in two rows);
+///   - `k_backpack` is hard-edged with `k_primary` and `k_emissive` vertices (and the
+///     `k_secondary` floors of its nozzles, below): a spine ridge (a hexagonal prism along `up`,
+///     the pack's full depth, pointed toward the rear) and a lobe on each side whose outer face
+///     is set in from the slanted side face and whose bottom is raised from the bottom face by
+///     the deepest nozzle on that face, so every nozzle's housing stands on the lobes; one
+///     `k_emissive` slit on each lobe's rear face;
+///   - `k_foot` has `k_primary` vertices exactly when `armorLayout(suit).boots`: then it is only a
+///     closed `buildFacetedLoft` boot shell through the foot loft's rings (below), its lowest
+///     vertices on the box's bottom face; otherwise the foot loft below;
+///   - every other part (and every part not named above as replaced) starts with a loft
+///     (`buildLoft` with `k_loft_rings` rings of `k_loft_segments` points: closed, shared
+///     vertices, `k_loft_rings * k_loft_segments + 2` vertices) of tone `k_undersuit`; any armour
+///     follows it in the same mesh;
 ///   - the joint spheres (`k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint`,
 ///     `k_knee_joint`) are lofts whose ring points lie on the part's sphere, except a shoulder
 ///     joint when `armorLayout(suit).shoulder_caps`: its loft's ring points lie on a smaller
@@ -215,8 +292,8 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     exactly when `neck_rings > 0`: then `neck_rings` hard-edged frustums follow, stacked from
 ///     `a` to `b`, each of `helmet_facets` sides from the part's radius at its lower end to the
 ///     loft's radius at its upper end, each lapping over the one below;
-///   - `k_foot` is a loft along local `forward` from the box's rear face to its front face whose
-///     every ring's lowest point lies on the box's bottom face (the flat sole);
+///   - the foot loft (without boots) runs along local `forward` from the box's rear face to its
+///     front face, every ring's lowest point on the box's bottom face (the flat sole);
 ///   - a left part's mesh is its right twin's (the same kind on `k_right`) mirrored in `x`: the
 ///     same vertices in the same order with `position.x` and `normal.x` negated, and every
 ///     triangle's second and third index swapped.

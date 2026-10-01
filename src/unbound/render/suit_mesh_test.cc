@@ -405,7 +405,10 @@ bool isFaceted(BodyPartKind k) {
     return k == BodyPartKind::k_visor || k == BodyPartKind::k_backpack;
 }
 
-bool startsWithLoft(BodyPartKind k) { return !isFaceted(k); }
+bool startsWithLoft(BodyPartKind k, suit::SuitType suit) {
+    if (k == BodyPartKind::k_foot) return !armorLayout(suit).boots;
+    return !isFaceted(k) && k != BodyPartKind::k_head;
+}
 
 constexpr auto k_ring_points = static_cast<std::size_t>(k_loft_rings * k_loft_segments);
 constexpr double k_tol = 1e-2;  // mm: float rounding of positions of a few hundred mm
@@ -498,52 +501,14 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinItsPartsPrimitive) {
     }
 }
 
-TEST_P(BuildSuitMeshesTest, TheVisorAndBackpackAreFacetedBoxesInTheirTones) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPart const& part = body()[i];
-        if (!isFaceted(part.kind)) continue;
-        SCOPED_TRACE(i);
-        EntityMeshData const& m = m_meshes[i];
-        expectClosedByPosition(m);
-        MeshTone const tone =
-            part.kind == BodyPartKind::k_visor ? MeshTone::k_secondary : MeshTone::k_primary;
-        for (EntityVertex const& v : m.vertices)
-            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(tone));
-        for (std::size_t t = 0; t < triangleCount(m); ++t) {
-            V3 const p0 = pos(m, m.indices[3 * t]);
-            V3 const face = unit(cross(sub(pos(m, m.indices[3 * t + 1]), p0),
-                                       sub(pos(m, m.indices[3 * t + 2]), p0)));
-            for (int k = 0; k < 3; ++k) {
-                EXPECT_LT(dist(face, v3(m.vertices[m.indices[3 * t + k]].normal)), 1e-4);
-            }
-        }
-        // Its distinct corners are the eight of the box, the bottom face narrowed by the taper.
-        FrameOffsetMm const joint = jointOf(part);
-        V3 const a = rfu(part.a);
-        V3 const h = rfu(part.half_extents);
-        double const bottom_right =
-            mmOf(part.taper_bottom_half_right) > 0.0 ? mmOf(part.taper_bottom_half_right) : h[0];
-        std::vector<V3> corners;
-        for (double const su : {-1.0, 1.0}) {
-            double const hr = su < 0.0 ? bottom_right : h[0];
-            for (double const sr : {-1.0, 1.0}) {
-                for (double const sf : {-1.0, 1.0}) {
-                    corners.push_back(add(a, V3{sr * hr, sf * h[1], su * h[2]}));
-                }
-            }
-        }
-        for (EntityVertex const& v : m.vertices) {
-            V3 const p = bodyFramePoint(v, joint);
-            double nearest = 1e9;
-            for (V3 const& c : corners) nearest = std::min(nearest, dist(p, c));
-            EXPECT_LT(nearest, k_suit_mesh_envelope_tolerance_mm);
-        }
-        for (V3 const& c : corners) {
-            double nearest = 1e9;
-            for (EntityVertex const& v : m.vertices) {
-                nearest = std::min(nearest, dist(bodyFramePoint(v, joint), c));
-            }
-            EXPECT_LT(nearest, k_suit_mesh_envelope_tolerance_mm);
+void expectHardEdged(EntityMeshData const& m) {
+    for (std::size_t t = 0; t < triangleCount(m); ++t) {
+        V3 const p0 = pos(m, m.indices[3 * t]);
+        V3 const face = unit(
+            cross(sub(pos(m, m.indices[3 * t + 1]), p0), sub(pos(m, m.indices[3 * t + 2]), p0)));
+        for (int k = 0; k < 3; ++k) {
+            EXPECT_LT(dist(face, v3(m.vertices[m.indices[3 * t + k]].normal)), 1e-3)
+                << "triangle " << t;
         }
     }
 }
@@ -554,9 +519,61 @@ std::size_t toneCount(EntityMeshData const& m, MeshTone tone) {
         [tone](EntityVertex const& v) { return v.tone == static_cast<std::uint32_t>(tone); }));
 }
 
+// Connected components of the triangles, joined where they share a position (1e-3 mm).
+std::size_t componentCount(EntityMeshData const& m) {
+    using Key = std::tuple<long long, long long, long long>;
+    std::map<Key, std::size_t> ids;
+    std::vector<std::size_t> parent;
+    auto const find = [&parent](std::size_t x) {
+        while (parent[x] != x) x = parent[x] = parent[parent[x]];
+        return x;
+    };
+    auto const id = [&](std::uint32_t i) {
+        V3 const p = pos(m, i);
+        Key const k{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
+                    std::llround(p[2] * 1000.0)};
+        auto const [it, inserted] = ids.emplace(k, parent.size());
+        if (inserted) parent.push_back(parent.size());
+        return it->second;
+    };
+    for (std::size_t t = 0; t < triangleCount(m); ++t) {
+        std::size_t const a = find(id(m.indices[3 * t]));
+        parent[find(id(m.indices[3 * t + 1]))] = a;
+        parent[find(id(m.indices[3 * t + 2]))] = a;
+    }
+    std::size_t roots = 0;
+    for (std::size_t x = 0; x < parent.size(); ++x) roots += find(x) == x ? 1 : 0;
+    return roots;
+}
+
+TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackAreHardEdgedInTheirTones) {
+    ArmorLayout const layout = armorLayout(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = m_meshes[i];
+        if (part.kind == BodyPartKind::k_visor) {
+            expectHardEdged(m);
+            expectClosedByPosition(m);
+            EXPECT_EQ(toneCount(m, MeshTone::k_secondary), m.vertices.size());
+            EXPECT_EQ(componentCount(m), layout.helmet_optics);
+        } else if (part.kind == BodyPartKind::k_head) {
+            expectHardEdged(m);
+            EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
+            EXPECT_GT(toneCount(m, MeshTone::k_undersuit), 0u);
+            EXPECT_EQ(toneCount(m, MeshTone::k_primary) + toneCount(m, MeshTone::k_undersuit),
+                      m.vertices.size());
+        } else if (part.kind == BodyPartKind::k_backpack) {
+            expectHardEdged(m);
+            EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
+            EXPECT_GT(toneCount(m, MeshTone::k_emissive), 0u);
+        }
+    }
+}
+
 TEST_P(BuildSuitMeshesTest, EveryLoftedPartStartsWithAClosedUndersuitLoft) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (!startsWithLoft(body()[i].kind)) continue;
+        if (!startsWithLoft(body()[i].kind, GetParam())) continue;
         SCOPED_TRACE(i);
         ASSERT_GE(m_meshes[i].vertices.size(), k_ring_points + 2);
         EntityMeshData const m = loftPrefix(m_meshes[i]);
@@ -684,11 +701,22 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
         ++feet;
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_meshes[i];
-        ASSERT_EQ(m.vertices.size(), k_ring_points + 2);
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
         V3 const h = rfu(part.half_extents);
         double const sole = a[2] - h[2];
+        if (armorLayout(GetParam()).boots) {
+            EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
+            expectHardEdged(m);
+            expectClosedByPosition(m);
+            double lowest = 1e9;
+            for (EntityVertex const& v : m.vertices) {
+                lowest = std::min(lowest, bodyFramePoint(v, joint)[2]);
+            }
+            EXPECT_NEAR(lowest, sole, k_suit_mesh_envelope_tolerance_mm);
+            continue;
+        }
+        ASSERT_EQ(m.vertices.size(), k_ring_points + 2);
         V3 const rear_cap = bodyFramePoint(m.vertices[k_ring_points], joint);
         V3 const front_cap = bodyFramePoint(m.vertices[k_ring_points + 1], joint);
         EXPECT_NEAR(rear_cap[1], a[1] - h[1], k_suit_mesh_envelope_tolerance_mm);
