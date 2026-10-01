@@ -831,6 +831,7 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
 
 // -- Advanced fields (PLAN-advanced-options) ---------------------------------
 
+// The 25 keys FieldDescriptor::advanced's own doc lists ("exactly these 25 keys, no others").
 TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
     std::set<std::string_view> const expected = {
         "tutorial_completed",
