@@ -787,7 +787,8 @@ std::string serializeGameConfig(GameConfig const& config);
 ///   JSON.
 /// \detail Generated from the same descriptor table `parseGameConfig` and `serializeGameConfig`
 ///   use. Served at GET /schema so the browser UI can render itself instead of hardcoding field
-///   lists.
+///   lists. A field with `hidden` carries "hidden":true; a field with `advanced` carries
+///   "advanced":true (after "hidden" when both are set); others carry no such keys.
 std::string configSchemaJson();
 
 /// \brief Loads a whole `GameConfig` from `path`.
