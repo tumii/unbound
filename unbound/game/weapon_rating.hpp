@@ -1,6 +1,7 @@
 #pragma once
 
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -88,6 +89,25 @@ inline constexpr double k_rating_tolerance = 0.15;
     if (spec.firing.pellets == 0) return 0.0;
     if (yieldPropertiesForWeapon(spec.type).has_explosion) return blastCentreHitpoints(t);
     return penetratingHitpoints(spec.firing.hit_impulse);
+}
+
+/// \brief The momentum ONE projectile of `t` nominally delivers to its target: for an exploding
+///   row (`yieldPropertiesForWeapon(t).has_explosion`) its `weapon::Explosion::peak_impulse` (the
+///   blast centre; zero if the row carries no `weapon::Explosion`); otherwise
+///   `weapon::describe(t).firing.hit_impulse` (a hit at muzzle-speed relative velocity). Zero for a
+///   row with `pellets == 0` (`k_melee`, `k_none`).
+/// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
+/// toUnderlying(weapon::WeaponType::k_count)`).
+/// \detail Twin of `nominalShotDamage`, which equals `blastCentreHitpoints(t)` or
+///   `penetratingHitpoints(nominalShotImpulse(t))` on the same branch. Pure, constexpr.
+[[nodiscard]] constexpr MomentumF64 nominalShotImpulse(weapon::WeaponType t) {
+    weapon::WeaponDescription const& spec = weapon::describe(t);
+    if (spec.firing.pellets == 0) return 0.0 * kg * mm / s;
+    if (yieldPropertiesForWeapon(spec.type).has_explosion) {
+        weapon::Explosion const* const explosion = extension<weapon::Explosion>(t);
+        return explosion == nullptr ? 0.0 * kg * mm / s : explosion->peak_impulse;
+    }
+    return spec.firing.hit_impulse;
 }
 
 /// \brief `t`'s nominal damage per second: `pellets * nominalShotDamage(t) * 1e9 /

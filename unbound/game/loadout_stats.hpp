@@ -31,6 +31,7 @@ struct WeaponStats {
         weapon::DamageProfile::k_explosive;  ///< `weapon::describe(type).firing.profile`.
     double dps = 0.0;                        ///< `nominalDps(type)`.
     double shot_damage = 0.0;                ///< `nominalShotDamage(type)`.
+    double knockback_ns = 0.0;               ///< `nominalShotImpulse(type)` in N·s (kg·m/s).
     /// `weapon::describe(type).firing.pellets * 1e9 / fire_cooldown_ns`, 0 when `fire_cooldown ==
     /// 0`. The burst-interval rate, NOT `nominalDps`'s own magazine-cycle-averaged rate for a
     /// magazine weapon (physics/weapon_rating.hpp's `nominalDps` already covers that number
@@ -151,7 +152,8 @@ struct LoadoutStats {
 
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off
 /// `weapon::describe`,
-///   `physics/weapon_rating.hpp` and `physics/projectile_properties.hpp`. Pure.
+///   `physics/weapon_rating.hpp` and `physics/projectile_properties.hpp`; `knockback_ns` is
+///   `nominalShotImpulse(t)` in kg·m/s. Pure.
 /// \pre `t` is a valid `weapon::WeaponType` (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`) whose
 ///   `weapon::describe(t).firing.pellets > 0` (every row but `k_melee`/`k_none`).
