@@ -547,10 +547,11 @@ std::string fmt(double v, int decimals) {
 }
 
 std::vector<std::string> expectedWeaponLines(WeaponStats const& w) {
-    std::vector<std::string> lines{"dps " + fmt(w.dps, 0), "per hit " + fmt(w.shot_damage, 0),
-                                   "knockback " + fmt(w.knockback_ns, 0) + " N\xC2\xB7s",
-                                   "rate " + fmt(w.shots_per_second, 2) + "/s",
-                                   "speed " + fmt(w.muzzle_speed_kph, 0) + " km/h"};
+    std::vector<std::string> lines{
+        "dps " + fmt(w.dps, 0), "per hit " + std::to_string(std::llround(w.shot_damage)),
+        "knockback " + std::to_string(std::llround(w.knockback_ns)) + " N\xC2\xB7s",
+        "rate " + fmt(w.shots_per_second, 2) + "/s",
+        "speed " + fmt(w.muzzle_speed_kph, 0) + " km/h"};
     if (w.splash_radius_m != 0) lines.push_back("splash " + fmt(w.splash_radius_m, 1) + " m");
     if (w.magazine != 0) {
         lines.push_back("magazine " + std::to_string(w.magazine));

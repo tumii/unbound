@@ -66,8 +66,10 @@ NumericLine numericLine(StatKey key, std::string_view prefix, double value, int 
 std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
     std::vector<NumericLine> lines;
     lines.push_back(numericLine(StatKey::k_dps, "dps ", stats.dps, 0, "", true));
-    lines.push_back(numericLine(StatKey::k_per_hit, "per hit ", stats.shot_damage, 0, "", true));
-    lines.push_back(numericLine(StatKey::k_knockback, "knockback ", stats.knockback_ns, 0,
+    lines.push_back(numericLine(StatKey::k_per_hit, "per hit ",
+                                static_cast<double>(std::llround(stats.shot_damage)), 0, "", true));
+    lines.push_back(numericLine(StatKey::k_knockback, "knockback ",
+                                static_cast<double>(std::llround(stats.knockback_ns)), 0,
                                 " N\xC2\xB7s", true));
     lines.push_back(numericLine(StatKey::k_rate, "rate ", stats.shots_per_second, 2, "/s", true));
     lines.push_back(
