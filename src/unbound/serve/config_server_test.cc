@@ -36,6 +36,7 @@
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
@@ -859,8 +860,8 @@ TEST(ConfigServerTest, LoadoutTablesWeaponObjectsCarryEveryDocumentedKeyInOrder)
         ASSERT_NE(weapons_pos, std::string::npos) << *response;
         expectKeysAppearInOrderFrom(
             *response, weapons_pos,
-            {"token", "name", "category", "profile", "dps", "shot_damage", "rate", "speed_kph",
-             "splash_m", "magazine", "reload_s", "arm_only"});
+            {"token", "name", "category", "profile", "dps", "shot_damage", "knockback_ns", "rate",
+             "speed_kph", "splash_m", "magazine", "reload_s", "arm_only"});
     });
 }
 
@@ -898,6 +899,90 @@ TEST(ConfigServerTest, LoadoutTablesFlagCapableMatchesArmCanHandleFlagPerArmItem
                 std::string("\"flag_capable\":") + (armCanHandleFlag(item) ? "true" : "false");
             EXPECT_EQ(response->compare(flag_pos, expected.size(), expected), 0)
                 << armItemToken(item) << ": " << *response;
+        }
+    });
+}
+
+// PLAN-unify-force-damage: every "weapons" entry carries "knockback_ns" (checked per object: the
+// key count inside the array equals the token count).
+TEST(ConfigServerTest, LoadoutTablesEveryWeaponEntryCarriesKnockback) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_knockback");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const begin = response->find("\"weapons\":[");
+        ASSERT_NE(begin, std::string::npos) << *response;
+        std::size_t const end = response->find("\"melee_weapons\"", begin);
+        ASSERT_NE(end, std::string::npos) << *response;
+        std::string const array = response->substr(begin, end - begin);
+        auto count = [&](std::string const& needle) {
+            std::size_t n = 0;
+            for (std::size_t p = array.find(needle); p != std::string::npos;
+                 p = array.find(needle, p + 1)) {
+                ++n;
+            }
+            return n;
+        };
+        EXPECT_GT(count("\"token\":"), 0u);
+        EXPECT_EQ(count("\"knockback_ns\":"), count("\"token\":")) << array;
+    });
+}
+
+// PLAN-unify-force-damage: each "melee_weapons" entry carries "armor_damage" =
+// meleeHitArmorDamage and a "knockback_ns", after the documented shock keys.
+TEST(ConfigServerTest, LoadoutTablesMeleeEntriesCarryArmorDamageAndKnockback) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_melee_armor");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const melee_pos = response->find("\"melee_weapons\"");
+        ASSERT_NE(melee_pos, std::string::npos) << *response;
+        for (weapon::WeaponType const t :
+             {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+            std::string const token_key = "\"token\":\"" + std::string(weapon::name(t)) + "\"";
+            std::size_t const pos = response->find(token_key, melee_pos);
+            ASSERT_NE(pos, std::string::npos) << token_key << " " << *response;
+            std::size_t const next_token = response->find("\"token\":\"", pos + token_key.size());
+            expectKeysAppearInOrderFrom(
+                *response, pos,
+                {"token", "name", "shock", "energy_cost", "shock_damage_percent", "overcharge_s",
+                 "armor_damage", "knockback_ns"});
+            std::string const armor_key = "\"armor_damage\":";
+            std::size_t const armor_pos = response->find(armor_key, pos);
+            ASSERT_LT(armor_pos, next_token) << token_key;
+            EXPECT_EQ(std::stoi(response->substr(armor_pos + armor_key.size())),
+                      meleeHitArmorDamage(t))
+                << token_key;
+            EXPECT_LT(response->find("\"knockback_ns\":", pos), next_token) << token_key;
+        }
+    });
+}
+
+// "grenade_blasts" lists every armThrowBehaviors() x armThrowPayloads() pair, each "line" being
+// grenadeBlastLine for that pair verbatim.
+TEST(ConfigServerTest, LoadoutTablesGrenadeBlastsListEveryPairWithItsLine) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_blasts");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const begin = response->find("\"grenade_blasts\":[");
+        ASSERT_NE(begin, std::string::npos) << *response;
+        std::size_t const end = response->find(']', begin);
+        ASSERT_NE(end, std::string::npos);
+        std::string const array = response->substr(begin, end - begin);
+        std::size_t entries = 0;
+        for (std::size_t p = array.find("\"line\":"); p != std::string::npos;
+             p = array.find("\"line\":", p + 1)) {
+            ++entries;
+        }
+        EXPECT_EQ(entries, armThrowBehaviors().size() * armThrowPayloads().size()) << array;
+        for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
+            for (weapon::PayloadType const p : armThrowPayloads()) {
+                std::string const entry = "{\"chassis\":\"" + std::string(weapon::name(c)) +
+                                          "\",\"payload\":\"" + std::string(weapon::name(p)) +
+                                          "\",\"line\":\"" + grenadeBlastLine(c, p) + "\"}";
+                EXPECT_NE(array.find(entry), std::string::npos) << entry << "\n" << array;
+            }
         }
     });
 }
