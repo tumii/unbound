@@ -862,6 +862,8 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putU8(b, d.burst_remaining);
     putBool(b, d.marked_agent.has_value());
     if (d.marked_agent.has_value()) putU64(b, *d.marked_agent);
+    putBool(b, d.tracked_agent.has_value());
+    if (d.tracked_agent.has_value()) putU64(b, *d.tracked_agent);
 }
 DeployableState getDeployable(Reader& r) {
     DeployableState d;
@@ -939,6 +941,9 @@ DeployableState getDeployable(Reader& r) {
     std::uint8_t const marked_raw = r.u8();
     if (marked_raw > 1) throw std::runtime_error("deserialize: bad deployable marked_agent");
     if (marked_raw == 1) d.marked_agent = r.u64();
+    std::uint8_t const tracked_raw = r.u8();
+    if (tracked_raw > 1) throw std::runtime_error("deserialize: bad deployable tracked_agent");
+    if (tracked_raw == 1) d.tracked_agent = r.u64();
     return d;
 }
 

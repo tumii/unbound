@@ -1797,6 +1797,55 @@ TEST(SerializationTest, MarkedAgentPresenceByteRejectsAnythingOtherThanZeroOrOne
     EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
 }
 
+// PLAN-marker-turret-fixes (v57): `tracked_agent` rides every deployable after `marked_agent`,
+// independently of it.
+TEST(SerializationTest, TrackedAgentSetAndEmptyRoundTripIndependentlyOfMarkedAgent) {
+    WorldState world = makeVariedWorld();
+    DeployableState untracked = markerTurretFixture();
+    DeployableState tracked = markerTurretFixture();
+    tracked.id = untracked.id + 1;
+    tracked.tracked_agent = 0xfedc'ba98'7654'3210ULL;
+    DeployableState both = markerTurretFixture();
+    both.id = untracked.id + 2;
+    both.tracked_agent = 5;
+    both.marked_agent = 6;
+    world.deployables = {untracked, tracked, both};
+    world.next_deployable_id = both.id + 1;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.deployables.size(), 3u);
+    EXPECT_FALSE(restored.deployables[0].tracked_agent.has_value());
+    EXPECT_EQ(restored.deployables[1].tracked_agent,
+              std::optional<std::uint64_t>{0xfedc'ba98'7654'3210ULL});
+    EXPECT_FALSE(restored.deployables[1].marked_agent.has_value());
+    EXPECT_EQ(restored.deployables[2].tracked_agent, std::optional<std::uint64_t>{5u});
+    EXPECT_EQ(restored.deployables[2].marked_agent, std::optional<std::uint64_t>{6u});
+}
+
+// The tracked presence byte is the first byte where an untracked and a tracked encoding of the
+// same world differ (0 vs 1); a 2 there is rejected.
+TEST(SerializationTest, TrackedAgentPresenceByteRejectsAnythingOtherThanZeroOrOne) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = markerTurretFixture();
+    world.deployables = {d};
+    std::vector<std::byte> const untracked = serializeWorldState(world);
+    d.tracked_agent = 7;
+    world.deployables = {d};
+    std::vector<std::byte> const tracked = serializeWorldState(world);
+
+    std::size_t first_diff = 0;
+    while (first_diff < untracked.size() && untracked[first_diff] == tracked[first_diff]) {
+        ++first_diff;
+    }
+    ASSERT_LT(first_diff, untracked.size());
+    EXPECT_EQ(untracked[first_diff], std::byte{0});
+    EXPECT_EQ(tracked[first_diff], std::byte{1});
+
+    std::vector<std::byte> garbage = untracked;
+    garbage[first_diff] = std::byte{2};
+    EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
+}
+
 TEST(SerializationTest, MarkerTurretKindAndMarkerArmItemDecode) {
     WorldState world = makeVariedWorld();
     ASSERT_FALSE(world.agents.empty());

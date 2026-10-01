@@ -89,6 +89,10 @@ class GameHost {
     /// The host's own ego input for the next tick (routed to k_ego_agent_id).
     void setLocalInput(PlayerInputState input);
 
+    /// \brief Two-tier cadence: a joiner's first snapshot and every k_full_snapshot_period-th
+    ///   one after it is FULL (every section); the others are LEAN (agents and deployables).
+    static constexpr int k_full_snapshot_period = 4;
+
     /// \brief Server-authoritative (re)spawn or reservation of the host's own ego: places
     ///   `spawn`'s column through selectSpawn against every OTHER player's reservation, records the
     ///   result as the ego's reservation (with `direction`), and -- unless `reserve_only` -- resets
@@ -514,10 +518,6 @@ class GameHost {
     // Incremented by every changeMap; every k_game_events batch carries it, so a joiner drops a
     // batch produced before the latest map change it has seen.
     std::uint32_t m_map_generation = 0;
-    // Two-tier cadence: every k_full_snapshot_period-th snapshot on cadence is
-    // FULL (agents + projectiles + explosions); the others are LEAN (agents
-    // only). ~5 Hz full, ~20 Hz lean at default cadence.
-    static constexpr int k_full_snapshot_period = 4;
     std::vector<Joiner> m_joiners;
     // Agent ids released by a stale-uid takeover or a kick (releaseJoinerByPeer) since the last
     // tick() --

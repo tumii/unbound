@@ -271,12 +271,11 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
         << "preserved own round was fast-forwarded a second time by the replay";
 }
 
-// Two-tier snapshots, the same precedent as
-// LeanSnapshotPreservesOwnPredictedProjectiles but for deployables: a LEAN
-// (agents-only) snapshot must not erase the client's current deployables list
-// (there is nothing of its own to preserve, but the list should read exactly
-// as it did before the apply); a FULL snapshot replaces it with server truth.
-TEST(GameClientTest, LeanSnapshotKeepsDeployablesFullSnapshotReplacesThem) {
+// Two-tier snapshots: the host's lean snapshot carries agents and deployables
+// (k_agents_only | k_deployables), and both a lean and a full apply adopt the
+// snapshot's deployables as server truth (PLAN-marker-turret-fixes: a joiner
+// sees the host's placements without waiting for a full snapshot).
+TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
@@ -286,18 +285,20 @@ TEST(GameClientTest, LeanSnapshotKeepsDeployablesFullSnapshotReplacesThem) {
     d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
     d.hitpoints = 50;
     d.hitpoints_max = 50;
-    initial.deployables = {d};
 
     GameClient client(map, /*local_agent_id=*/0, initial, 512);
-    ASSERT_EQ(client.state().deployables.size(), 1u);
+    ASSERT_TRUE(client.state().deployables.empty());
 
+    WorldState with_deployable = client.state();
+    with_deployable.deployables = {d};
     SnapshotSections sections{};
     WorldState const lean = deserializeWorldState(
-        serializeWorldState(client.state(), SnapshotSections::k_agents_only), &sections);
-    ASSERT_EQ(sections, SnapshotSections::k_agents_only);
-    ASSERT_TRUE(lean.deployables.empty());  // the wire carried none
+        serializeWorldState(with_deployable,
+                            SnapshotSections::k_agents_only | SnapshotSections::k_deployables),
+        &sections);
+    ASSERT_EQ(sections, SnapshotSections::k_agents_only | SnapshotSections::k_deployables);
     client.applySnapshot(lean, /*full=*/false);
-    ASSERT_EQ(client.state().deployables.size(), 1u) << "lean apply erased the deployables list";
+    ASSERT_EQ(client.state().deployables.size(), 1u) << "lean apply did not adopt the deployable";
     EXPECT_EQ(client.state().deployables.front().id, 9u);
 
     // A full snapshot adopts server truth -- here an authoritative world with
@@ -306,6 +307,62 @@ TEST(GameClientTest, LeanSnapshotKeepsDeployablesFullSnapshotReplacesThem) {
     empty_authoritative.deployables.clear();
     client.applySnapshot(empty_authoritative, /*full=*/true);
     EXPECT_TRUE(client.state().deployables.empty()) << "full apply should adopt server truth";
+}
+
+// PLAN-marker-turret-fixes: a lean snapshot whose deployables differ from the client's (one
+// added, one removed, a turret's aim changed) replaces them, while the own predicted projectile
+// still survives the lean apply.
+TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredictedProjectiles) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
+    auto const deployable = [](std::uint64_t id, std::int64_t x_mm) {
+        DeployableState d;
+        d.id = id;
+        d.kind = DeployableKind::k_protector_turret;
+        d.center = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 300 * mm};
+        d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+        d.hitpoints = 50;
+        d.hitpoints_max = 50;
+        return d;
+    };
+    initial.deployables = {deployable(9, 1000), deployable(10, 3000)};
+    ProjectileState shot;
+    shot.id = 42;
+    shot.owner = 0;
+    shot.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    shot.spawn_timestamp = tickFromNanos(0);
+    shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
+    shot.prev_position = shot.position;
+    initial.projectiles.push_back(shot);
+
+    GameClient client(map, /*local_agent_id=*/0, initial, 512);
+    ASSERT_EQ(client.state().deployables.size(), 2u);
+
+    WorldState server = client.state();
+    DeployableState turned = deployable(9, 1000);
+    turned.aim_yaw = 12345;
+    server.deployables = {turned, deployable(11, -2000)};
+    WorldState const lean = deserializeWorldState(serializeWorldState(
+        server, SnapshotSections::k_agents_only | SnapshotSections::k_deployables));
+    client.applySnapshot(lean, /*full=*/false);
+
+    std::vector<DeployableState> const& after = client.state().deployables;
+    ASSERT_EQ(after.size(), 2u);
+    bool saw_turned = false;
+    bool saw_added = false;
+    for (DeployableState const& d : after) {
+        EXPECT_NE(d.id, 10u) << "the removed deployable survived the lean apply";
+        if (d.id == 9u) {
+            saw_turned = true;
+            EXPECT_EQ(d.aim_yaw, 12345) << "the server's turret aim was not adopted";
+        }
+        saw_added |= d.id == 11u;
+    }
+    EXPECT_TRUE(saw_turned);
+    EXPECT_TRUE(saw_added);
+    ASSERT_EQ(client.state().projectiles.size(), 1u) << "lean apply erased the own shot";
+    EXPECT_EQ(client.state().projectiles.front().id, 42u);
 }
 
 // PLAN-overcharge-state smoke test: the plan's own headline scenario, end to end through the
