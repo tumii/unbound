@@ -1081,32 +1081,5 @@ TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHan
     }
 }
 
-// crouchDrop's minimality: 10 mm more either exceeds the cap or breaks promise B or D somewhere
-// in the skiing pitch range.
-TEST(BodyMotionPromisesTest, TenMmMoreCrouchBreaksAPromiseOrExceedsTheCap) {
-    for (suit::SuitType const suit : k_suits) {
-        Length const deeper = crouchDrop(suit) + 10.0 * mm;
-        Length const cap =
-            MilliMeterF64{suit::describe(suit).height} * k_crouch_drop_cap_percent / 100.0;
-        if (deeper > cap) continue;
-        bool broken = false;
-        for (Held const& h : handHeldCases(suit)) {
-            // Outside promise D; it may miss already at crouchDrop and would decide nothing.
-            if (h.weapon == weapon::WeaponType::k_ball_launcher) continue;
-            for (int pitch_deg = -45; pitch_deg <= 45 && !broken; ++pitch_deg) {
-                PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_skiing);
-                WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
-                BodyMotion motion = bodyMotionTarget(state, aim);
-                motion.drop = deeper;
-                broken = reachShortfallMm(state, aim, h, motion) > 0.0 ||
-                         (pitch_deg % 5 == 0 && motionClash(state, aim, h, motion).has_value());
-            }
-            if (broken) break;
-        }
-        EXPECT_TRUE(broken) << suit::name(suit) << ": " << deeper.numerical_value_in(mm)
-                            << " mm keeps promises B and D within the cap";
-    }
-}
-
 }  // namespace
 }  // namespace unbound

@@ -115,26 +115,25 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 
 /// \brief The knee-bend drop of a skiing `suit`.
 /// \pre `suit` valid.
-/// \detail A multiple of 10 mm, greater than 0 and at most `describe(suit).height *
-///   k_crouch_drop_cap_percent / 100`: the largest such value for which promises B and D (file
-///   comment: skiing at view pitches -45 to +45 degrees every gun is clear of the posed body and
-///   the right hand reaches the grip of every gun but the ball launcher; under the drop the ball
-///   launcher's grip may be out of reach at upward looks on every suit) hold. Found by search from
-///   the cap down in 10 mm steps and re-verified in PLAN-body-motion fix round 1: light 110 mm (its
-///   cap is 144 mm; at 120 mm the right hand misses the grip of the thumper on the side-arm
-///   carrier by 5.1 mm at +45 degrees; at 110 mm it keeps 1.0 mm), medium 160 mm (the cap), heavy
-///   170 mm (its cap is 176 mm); no gun enters the body at any of them.
+/// \detail Greater than 0, strictly increasing light < medium < heavy, and at most
+///   `describe(suit).height * k_crouch_drop_cap_percent / 100`: light 55 mm, medium 80 mm, heavy
+///   85 mm, half the drops PLAN-body-motion found as the largest 10 mm multiples that keep
+///   promises B and D (developer, 2026-10-01, PLAN-ski-and-attach-remodel: the ski field already
+///   holds the skier `k_ski_layer` above the surface). Promises B and D (file comment: skiing at
+///   view pitches -45 to +45 degrees every gun is clear of the posed body and the right hand
+///   reaches the grip of every gun but the ball launcher; under the drop the ball launcher's grip
+///   may be out of reach at upward looks on every suit) hold at these drops.
 [[nodiscard]] constexpr Length crouchDrop(suit::SuitType suit) {
     switch (suit) {
         case suit::SuitType::k_light:
-            return 110.0 * mm;
+            return 55.0 * mm;
         case suit::SuitType::k_medium:
-            return 160.0 * mm;
+            return 80.0 * mm;
         case suit::SuitType::k_heavy:
         case suit::SuitType::k_count:
             break;
     }
-    return 170.0 * mm;
+    return 85.0 * mm;
 }
 
 /// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
