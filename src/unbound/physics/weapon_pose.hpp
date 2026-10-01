@@ -453,13 +453,14 @@ namespace detail {
 ///   loadout where `carrierClass` returns `c` for `w`'s slot -- at every view pitch in [-89, +89]
 ///   degrees with the target on the view ray at least 10 m from the eye (`aim = weaponAim(state,
 ///   eye + view * d, view)`): no point of any part of `weaponPartPoses(pose, w, spin, 0, 0)` at
-///   any `spin`, except its trigger box (the last part when `weaponTriggerBox(w)` is engaged; it
-///   sits in the fist), lies strictly inside any part of `bodyPartPoses(state, aim.frame)` other
-///   than the arm parts that hold the weapon (the kinds `k_upper_arm`, `k_elbow_joint`,
-///   `k_forearm` and the wrist-end part `k_wrist_joint`) -- spheres; capsules, with cylinders taken
-///   as capsules of the same radius; boxes as oriented boxes. For `c = k_large` (where the suit has
-///   it) and `c = k_arm` (the railgun) the same holds at view pitches in [0, +45] degrees, as
-///   before.
+///   any `spin`, except its trigger box when engaged (the last part when `weaponTriggerBox(w)` is
+///   engaged; it sits in the fist), lies strictly inside any part of `bodyPartPoses(state,
+///   aim.frame)` other than the arm parts that hold the weapon (the kinds `k_upper_arm`,
+///   `k_elbow_joint`, `k_forearm` and the wrist-end part `k_wrist_joint`) -- spheres; capsules,
+///   with cylinders taken as capsules of the same radius; boxes as oriented boxes. For `c =
+///   k_large` (where the suit has it) and `c = k_arm` (the railgun) the same holds at view pitches
+///   in [0, +45] degrees, as before; a `k_large` weapon's rail (`weaponRail`, the last part) is
+///   not excepted and clears the body like every other part.
 ///   Reach contract (PLAN-body-motion criterion 12, developer decisions D9 and D15, 2026-09-30):
 ///   for every suit, carrier class `c` and weapon `w` as in the clearance contract's hand-held
 ///   part, except the ball launcher (a development tool that never blocks; outside this

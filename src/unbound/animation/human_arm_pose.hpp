@@ -344,7 +344,9 @@ struct HandTarget {
 ///   part `weaponPartPoses(box, type, spin, fold, b)` appends, for every `spin`, `fold` and `b`;
 ///   moves with `box` under translation and rotation. Not the palm centre: a gripping hand's palm
 ///   sits beside and below it (`gripPalmPoint`), so the hand does not rise into the gun.
-/// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal.
+/// \pre `weaponTriggerBox(type)` engaged (side arm, small, medium and the railgun; never a
+///   `k_large` weapon, which rides a rail and which `humanArmPoses` never grips); `box`'s axes
+///   unit and orthogonal.
 [[nodiscard]] inline Vec3<Length> triggerGripPoint(WeaponBoxPose const& box,
                                                    weapon::WeaponType type) {
     Vec3<Length> const o = weaponFrameVec(weaponTriggerBox(type)->offset);
