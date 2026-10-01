@@ -8,6 +8,7 @@
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
 
 // Generated suit meshes (PLAN-suit-mesh-pipeline): the two mesh builders every suit layer is made
 // of -- a smooth loft through elliptical rings and a hard-edged solid from planar faces -- and
@@ -211,6 +212,31 @@ struct NozzleOutlet {
 ///   precondition beyond finite inputs.
 [[nodiscard]] NozzleOutlet nozzleOutlet(NozzleShape const& nozzle);
 
+/// \brief A thruster pod of ball radius `radius` (mm) in its own frame, `+z` the exhaust: a
+///   hard-edged ball (`buildFacetedLoft` of `k_loft_rings` rings on the sphere about the
+///   origin along `z`, ring `i` at `z = radius cos θ_i` of radius `radius sin θ_i`, `θ_i =
+///   π (i + 1) / (k_loft_rings + 1)`, 8 segments, `k_primary`), then `buildNozzle({(0, 0, 1.5
+///   radius), (0, 0, 1), 0.7 radius, 0.6 radius, 8, k_primary, k_secondary})`.
+/// \pre `radius > 0`; otherwise the mesh is empty.
+/// \detail Every vertex lies within `1.7 * radius` of the origin and at `z <= 1.5 * radius`;
+///   `k_secondary` vertices exactly on the bell's floor, all at `z = 0.9 * radius`, outside the
+///   ball; hard-edged; closed per solid; counter-clockwise seen from outside. Deterministic.
+[[nodiscard]] EntityMeshData buildThrusterPod(float radius);
+
+/// \brief The glowing outlet of `buildThrusterPod(radius)`: the bell's `nozzleOutlet`, centre
+///   `(0, 0, 0.9 radius)`, radius `0.525 radius`.
+[[nodiscard]] NozzleOutlet thrusterPodOutlet(float radius);
+
+/// \brief The socket collars of every pod of `suitThrusters(suit)` whose `thrusterBone` is
+///   `bone`, in suit order, in that bone's rest frame (mesh axes `(right, up, forward)`, origin
+///   on `suitSkeleton(suit).joint[bone]`): per pod, `buildNozzle` with `axis` its
+///   `thrusterIdleAxis` in mesh axes, `center` the pod's centre moved along `axis` by `s *
+///   radius` (`s = 0` for `k_main`, `-0.5` otherwise), `radius = 1.25 *` the pod's radius,
+///   `depth` the pod's radius, 8 segments, both tones `k_primary`. Empty when no pod rides
+///   `bone`.
+/// \pre `suit` valid.
+[[nodiscard]] EntityMeshData buildThrusterSockets(suit::SuitType suit, Bone bone);
+
 /// \brief The nozzle of thruster `index` of `suitThrusters(suit)` in the local frame of the part
 ///   whose mesh contains it (mesh axes `(right, up, forward)`, origin on the rest joint of the
 ///   part's bone): `k_backpack` for a thruster whose `thrusterBone` is `k_chest`; the shin of its
@@ -296,43 +322,32 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     undersuit loft whose rings are circles perpendicular to the segment `a`-`b`, and whose two
 ///     cap centres lie on `a` and on `b`; every ring point is within the part's radius `r` of the
 ///     line through `a` and `b`. The segment's band is `armorLayout(suit)`'s `upper_arm`,
-///     `forearm`, `thigh` or `shin`. Except on a shin carrying a boot nozzle (below), every ring
-///     is centred on the segment (all its points equally far from the line, so the loft looks the
-///     same at any roll), ring `i` at `along = i / (k_loft_rings - 1)` with radius `r (1 - (1 -
-///     k_limb_taper) along^2)` (`r` at `a`, `k_limb_taper r` at `b`) when the band has `rows ==
-///     0`, and otherwise the smaller of that and the band's `radius cos(D / 2) - 2 * thickness`
+///     `forearm`, `thigh` or `shin`. Every ring is centred on the segment (all its points equally
+///     far from the line, so the loft looks the same at any roll), ring `i` at `along = i /
+///     (k_loft_rings - 1)` with radius `r (1 - (1 - k_limb_taper) along^2)` (`r` at `a`,
+///     `k_limb_taper r` at `b`) when the band has `rows == 0`, and otherwise the smaller of that
+///     and the band's `radius cos(D / 2) - 2 * thickness`
 ///     (`D = 2 pi arc / plates` of the band's shape below). When the band has `rows > 0` the loft
 ///     is followed by `buildPlateBand` of the band's shape (exactly `rows * plates` plates, `36 *
 ///     rows * plates` `k_primary` vertices): `start` and `end` on the segment, `r / 2` (at most a
 ///     third of the segment) in from `a` and from `b`; `radius = r`; `rows`, `plates` the band's;
-///     `arc = arc_percent / 100` (narrowed on a boot-nozzle shin, below); `overlap =
+///     `arc = arc_percent / 100` (narrowed on a shin with a pod, below); `overlap =
 ///     limb_overlap_percent / 100`; `thickness = plate_thickness`; tone `k_primary`; `side` the
 ///     limb's outer side made orthogonal to the segment (unit): for the arms `+x` (right, away
 ///     from the body on a right part), for the legs `+z` (forward, the front). In the bone's
 ///     frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on the limb's
 ///     side while the limb is bent (`detail::limbFrames`), so a band never turns around its limb.
 ///     A band with `rows == 0` adds no `k_primary` vertex;
-///   - a shin carrying a boot nozzle (every shin of a suit whose `suitThrusters` has
-///     `k_boot_shin` entries; the nozzle is `suitNozzle` of the shin's `k_boot_shin` pod): its
-///     band's arc is narrowed to a conservative share, not above `arc_percent / 100`, for which an
-///     upper bound of every plate's angular reach about the segment stays at least 0.02 rad short
-///     of every sampled point of the nozzle that lies as far from the segment as a plate reaches
-///     inward; so no plate overlaps the nozzle (the band covers the shin's front, the nozzle its
-///     rear). The share is found by bisection and may be somewhat smaller than the largest that
-///     would fit. Its loft's rings sit at `along` 0, `s0 / 2`, `s0`, `s1`,
-///     `(s1 + 1) / 2` and 1, where `[s0, s1]` is the nozzle's extent along the segment (as shares
-///     of it) clamped to `s0` in [1/10, 9/20] and `s1` in [11/20, 9/10] so the six rings stay
-///     ordered and apart for any thruster placement on the shin; the rings at `s0` and `s1`
-///     are smaller circles moved toward the front, touching the full ring there at the front and
-///     staying in front of the nozzle's floor, so the recess is not covered (this holds when the
-///     nozzle's extent lies within the clamps; a nozzle reaching past them may be partly covered
-///     at its ends, which the current thrusters do not); the other rings are
-///     as above. After the loft and the plates comes the nozzle (`13 * 8` more `k_primary` and `8`
-///     `k_secondary` vertices). A suit without boot thrusters has no `k_secondary` vertex on its
-///     shins;
-///   - thrusters: for every `k_boot_shin` pod `i` of `suitThrusters(suit)` the mesh of its shin
-///     contains `buildNozzle(suitNozzle(suit, i))` (the left shin's as the right shin's mirrored,
-///     which equals it for the mirror-symmetric thruster set); the pack has no nozzle;
+///   - a shin with a pod (a shin bone some pod of `suitThrusters` has as `thrusterBone`; by the
+///     mirror rule both shins of a suit with boot pods) whose band has `rows > 0`: its band's arc
+///     is narrowed to a conservative share, not above `arc_percent / 100`, for which an upper
+///     bound of every plate's angular reach about the segment stays at least 0.02 rad short of
+///     every sampled point (on the triangles) of that shin's `buildThrusterSockets` mesh and of a
+///     sphere loft on each of that shin's pods' balls that lies as far from the segment as a plate
+///     reaches inward; so no plate overlaps a socket or a pod at rest. The share is found by
+///     bisection and may be somewhat smaller than the largest that would fit. The shin's loft is
+///     the limb loft above (centred rings) under the narrowed band. No shin has a `k_secondary`
+///     vertex, and no shin mesh contains a socket or a pod (they are separate meshes);
 ///   - `k_neck` starts with a straight circular loft from `a` to `b` of the part's radius `r`, or
 ///     with `A = armorLayout(suit)` and `A.neck_rings > 0` of `r cos(pi / A.helmet_facets) - 2 *
 ///     A.plate_thickness` (inside every ring's flat faces); it has `k_primary` vertices exactly
