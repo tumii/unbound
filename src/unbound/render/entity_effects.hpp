@@ -97,7 +97,7 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
                 unbound::TickPoint now, SDL_FColor effect_color);
 
 /// \brief Modelled thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFires`,
-/// animation/thruster_firing.hpp): bodies and glowing outlets (always,
+/// animation/thruster_firing.hpp): bodies and glowing outlets (always; for `k_mesh` see below,
 ///   `body_color` darkened / `effect_color` respectively), cone flames while `state.body.jetting`
 ///   for every thruster `thrusterFires` allows (brighter and fatter while `dashFlashActive(state,
 ///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the
@@ -107,12 +107,15 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   by `motion`): the back-row and shoulder thrusters on its chest bone, a boot thruster
 ///   (`ThrusterSide::k_down`) on its side's shin bone, each `restPointOn` of its body-frame
 ///   centre; the flame directions are world-referenced (the thrust).
-///   Lighting (PLAN-suit-shading): with `model == k_mesh` each thruster body (the housing sphere)
-///   is recorded with `EntityRenderer::setLighting(k_suit_lighting)`, lit like the suit it sits
-///   on, and the lighting is set back to `k_flat_entity_lighting` right after it, so the outlets,
-///   flames and backfire stay flat; with `k_body` or `k_capsule` `setLighting` is never called and
-///   every draw keeps the lighting current at the call. Either way the lighting after the call is
-///   flat for `k_mesh` and unchanged otherwise.
+///   `model == k_mesh` (PLAN-deep-plates): no body sphere (the housing is part of the suit's mesh,
+///   render/suit_mesh.hpp); the outlet is a disc of `nozzleOutlet(suitNozzle(suit, i))`'s radius
+///   and a thickness of a tenth of it, centred on that outlet's centre and facing along the
+///   nozzle's axis, both placed with the posed frame of the bone that carries the nozzle's part
+///   (the torso skeleton's chest bone for the pack, its side's shin bone for a boot), in
+///   `effect_color` with the glow the outlet sphere had (opaque, whitened and glowing while
+///   firing; translucent at the idle alpha otherwise); flames and backfire start from that centre.
+///   `k_body` and `k_capsule`: exactly the spheres, flames and backfire of before.
+///   Lighting: `setLighting` is never called; every draw keeps the lighting current at the call.
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
 ///   `debug` is `state`'s force breakdown of the current tick; its `thrust_accel` points the

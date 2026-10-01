@@ -405,6 +405,12 @@ bool isFaceted(BodyPartKind k) {
     return k == BodyPartKind::k_visor || k == BodyPartKind::k_backpack;
 }
 
+bool hasBootThrusters(suit::SuitType suit) {
+    return std::ranges::any_of(suitThrusters(suit), [](ThrusterGeometry const& t) {
+        return t.side == ThrusterSide::k_down;
+    });
+}
+
 bool startsWithLoft(BodyPartKind k, suit::SuitType suit) {
     if (k == BodyPartKind::k_foot) return !armorLayout(suit).boots;
     return !isFaceted(k) && k != BodyPartKind::k_head;
@@ -589,7 +595,10 @@ TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsBandsPlates) {
         if (!isLimbSegment(body()[i].kind)) continue;
         SCOPED_TRACE(i);
         PlateBand const band = bandOf(GetParam(), body()[i].kind);
-        EXPECT_EQ(toneCount(m_meshes[i], MeshTone::k_primary), 36u * band.rows * band.plates);
+        bool const boot = body()[i].kind == BodyPartKind::k_shin && hasBootThrusters(GetParam());
+        std::size_t const nozzle_ring = boot ? 13u * 8u : 0u;
+        EXPECT_EQ(toneCount(m_meshes[i], MeshTone::k_primary),
+                  36u * band.rows * band.plates + nozzle_ring);
     }
 }
 
@@ -641,16 +650,18 @@ TEST_P(BuildSuitMeshesTest, LimbSegmentRingsAreCirclesAboutTheSegmentTaperingFro
         EXPECT_LT(dist(forward ? last_cap : first_cap, b), k_tol);
         double radius_at_a = -1.0;
         double radius_at_b = -1.0;
+        bool const boot = part.kind == BodyPartKind::k_shin && hasBootThrusters(GetParam());
         for (std::size_t ring = 0; ring < static_cast<std::size_t>(k_loft_rings); ++ring) {
             std::vector<V3> const pts = ringPoints(m, joint, ring);
-            double const rr = distanceToLine(pts[0], a, b);
             V3 const c = mean(pts);
-            EXPECT_LT(distanceToLine(c, a, b), k_tol) << ring;
+            double const rr = dist(pts[0], c);
+            bool const centred = distanceToLine(c, a, b) < k_tol;
+            if (!boot) EXPECT_TRUE(centred) << ring;
             for (V3 const& p : pts) {
-                EXPECT_NEAR(distanceToLine(p, a, b), rr, k_tol) << ring;
+                EXPECT_NEAR(dist(p, c), rr, k_tol) << ring;
                 EXPECT_NEAR(dot(sub(p, c), unit(sub(b, a))), 0.0, k_tol) << ring;
+                EXPECT_LE(distanceToLine(p, a, b), r + k_tol) << ring;
             }
-            EXPECT_LE(rr, r + k_tol) << ring;
             if (dist(c, a) < k_tol) radius_at_a = rr;
             if (dist(c, b) < k_tol) radius_at_b = rr;
         }
