@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D27, O5
+Next: D28, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -44,6 +44,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D24. death-debris fix round 1 (orchestrator): the reviewer found pieces smaller than the 50 mm cast step resting inside the ground and pieces hitting a wall at scatter speed resting in mid-air; ruled: cast step at most the contact radius plus an end-point check; rest only after a hit while moving downward.
 - D25. stride-and-surface-lean fix round 2 (orchestrator; art critic blocker and reviewer must-fixes): a sideways step must never cross the legs (side-step, each foot on its own side); walking keeps promises A and D over the full -89..+89 with no carve-out (the walking drop or half step may taper with pitch); an attached rider (structure or wall supported) never strides, although physics reports it grounded.
 - D26. death-debris fix round 2 (orchestrator, correcting D24): "velocity z < 0 before the hit" is true for almost every falling piece, so slow sideways wall hits still rested in mid-air; a piece now rests only after a hit within 45 degrees of straight down (downward speed above horizontal speed) that leaves it slower than the rest speed.
+- D27. stride-and-surface-lean after round 2 (orchestrator): the walker meets promises A and D at every pitch from -89 to +89 except -88, where it poses exactly like the standing body, and main's standing body already clashes there (medium chaingun M, 2.67 mm). Accepted as outside D25; filed under "Body-motion leftovers" (i); the stride branch is not held for it.
 
 ## Open points (O)
 
@@ -247,6 +248,22 @@ MERGED `690ce09`, 296 tests + smoke green on main, dependency check clean.
 - plan file: deleted
 - worktree and branches: removed (incl. the stray original worktree branch)
 - journals: unchanged: none written
+
+### PLAN-suit-mesh-pipeline
+
+`suit_model = mesh` draws every body part, the first-person arms and the debris from generated undersuit meshes in a four-tone entity shader; `body` and `capsule` are byte-identical to before. High pair; reviewer_high's only must-fix was the first-person scene script (its light loadout was refused, so the scene drew nothing), fixed by coder_high; art critic mergeable. Mesh mode reads darker than the body colour (filed).
+
+MERGED `8220c8c`, 299 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: suit body model paragraph (`suit_model = mesh`)
+- ISSUES: touched: new "Suit-mesh-pipeline leftovers"; "Body-motion leftovers" (i) (the -88 clash, D27)
+- PLAYTEST: touched: §GF steps 973-978
+- KEYS: unchanged: no binding
+- MAP: touched: render (`:entity_vertex`, `:suit_mesh`, 96-byte uniforms, `SuitModel` mesh)
+- graphs: unchanged: regeneration produced no diff
+- plan file: deleted
+- worktree and branch: removed
+- journals: touched: `.handover/suit-mesh-pipeline.md` folded into the leftovers, deleted with the worktree
 
 ## Points of attention
 

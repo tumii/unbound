@@ -374,6 +374,11 @@ git history of that plan; PLAYTEST §EE)
 - `graphics` `suit_model = body|capsule` (default body, applies live; scene viewer
   `--suit-model`). Capsule mode draws the old capsule; attachments stay at body positions.
   Hit volume, shields, glows and status bars stay capsule-shaped. Own body hidden in first person.
+  `suit_model = mesh` (PLAN-suit-mesh-pipeline, `8220c8c`, 2026-10-01; not the default yet):
+  the 3D backend draws each of the 26 body parts as a generated undersuit mesh
+  (`render/suit_mesh.hpp` `buildSuitMeshes`) rigid on its bone, also the first-person arms and the
+  death debris; the entity shader takes a four-tone palette (`entity_vertex.hpp`, 96-byte
+  `EntityFragUniforms`); 2D draws `mesh` as `body`. PLAYTEST §GF.
 - Arm clearance invariant now: every segment point clears every body part except the backpack
   (tolerance 0 mm).
 
