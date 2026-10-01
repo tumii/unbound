@@ -449,15 +449,11 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
         }
         bool any_field = false;
         bool any_drawn = false;
-        bool any_hidden_by_tick = false;
         for (FieldDescriptor const& field : fieldDescriptors()) {
             if (field.section != section) continue;
             if (field.hidden) continue;
             any_field = true;
-            if (!fieldShownInMenu(field, menu->show_advanced)) {
-                any_hidden_by_tick = true;
-                continue;
-            }
+            if (!fieldShownInMenu(field, menu->show_advanced)) continue;
             any_drawn = true;
             ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
             ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
@@ -495,7 +491,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
         }
         if (!any_field) {
             ImGui::TextDisabled("(no fields yet)");
-        } else if (!any_drawn && any_hidden_by_tick) {
+        } else if (!any_drawn) {
             ImGui::TextDisabled("(advanced fields hidden)");
         }
     }

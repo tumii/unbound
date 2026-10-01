@@ -2197,10 +2197,17 @@ function applyAdvancedToggle(on) {
 }
 {
   const advancedToggle = document.getElementById('advanced-toggle');
-  advancedToggle.checked = localStorage.getItem('unbound.advanced') === '1';
+  try {
+    advancedToggle.checked = localStorage.getItem('unbound.advanced') === '1';
+  } catch (e) {
+    advancedToggle.checked = false;
+  }
   applyAdvancedToggle(advancedToggle.checked);
   advancedToggle.onchange = () => {
-    localStorage.setItem('unbound.advanced', advancedToggle.checked ? '1' : '0');
+    try {
+      localStorage.setItem('unbound.advanced', advancedToggle.checked ? '1' : '0');
+    } catch (e) {
+    }
     applyAdvancedToggle(advancedToggle.checked);
   };
 }
