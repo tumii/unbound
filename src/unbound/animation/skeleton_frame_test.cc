@@ -362,9 +362,8 @@ TEST(LimbFramesTest, ABentLimbsBonesShareOneHingePerpendicularToBothSegments) {
         expectDirNear(n, carried(n0, parent, limb.second), 1e-9);
         EXPECT_NEAR(dot(n, d_a), 0.0, 1e-9);
         EXPECT_NEAR(dot(n, d_b), 0.0, 1e-9);
-        // The segments' hinge, on the reference (rest hinge's) side.
-        Vec3<double> const bend = normalized(cross(d_a, d_b));
-        expectDirNear(dot(bend, n0) < 0.0 ? -bend : bend, n, 1e-9);
+        // The segments' own bend normal, its sign fixed by the rest joints (no per-pose flip).
+        expectDirNear(normalized(cross(d_a, d_b)), n, 1e-9);
     }
 }
 

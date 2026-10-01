@@ -57,18 +57,23 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 ///     ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 - J1)`, and the same from the rest joints
 ///     (`d_a0`, `d_b0`, `n0 = unit(cross(d_a0, d_b0))`, all expressed in the parent's axes: the
 ///     chest's for an arm, the root transform's for a leg): the hinge `n = unit(cross(d_a, d_b))`,
-///     negated when `dot(n, r) < 0` with `r` the world direction of `n0`; when `|cross(d_a, d_b)|
-///     < k_limb_straight_sine`, `n = r`. The first bone's axes are the parent's turned by the
-///     rotation that takes `d_a0` onto `d_a` and `n0` (made orthogonal to `d_a0`) onto `n` (made
-///     orthogonal to `d_a`); the second bone's likewise with `d_b0`, `d_b`. Here the rest joints
-///     are `R`'s upper arm, forearm and hand origins and the parent's axes `R`'s upper arm axes
-///     (the chest's); the exact rule, with its rest shortcut and its fallback for a straight limb
-///     whose hinge lies along a segment, is `detail::limbFrames`.
-///     Consequences: every limb frame is orthonormal and right-handed; a limb whose three joints
-///     are at rest relative to its parent has exactly the parent's axes; each bone maps its rest
-///     direction onto its posed direction; for a bent limb both bones map the rest hinge onto the
-///     same world hinge `n`, which is perpendicular to both segments; the frames are continuous
-///     in the joints except where the limb passes through straight with the hinge reversing.
+///     with `r` the world direction of `n0` (no per-pose sign flip: `n0` is built the same way);
+///     when `|cross(d_a, d_b)| < k_limb_straight_sine`, `n = r`. The first bone's axes are the
+///     parent's turned by the rotation that takes `d_a0` onto `d_a` and `n0` (made orthogonal to
+///     `d_a0`) onto `n` (made orthogonal to `d_a`); the second bone's likewise with `d_b0`, `d_b`.
+///     Here the rest joints are `R`'s upper arm, forearm and hand origins and the parent's axes
+///     `R`'s upper arm axes (the chest's); the exact rule, with its rest shortcut and its fallback
+///     for a straight limb whose hinge lies along a segment, is `detail::limbFrames`. Consequences:
+///     every limb frame is orthonormal and right-handed; a limb whose three joints are at rest
+///     relative to its parent has exactly the parent's axes; each bone maps its rest direction onto
+///     its posed direction; for a bent limb both bones map the rest hinge onto the same world hinge
+///     `n`, which is perpendicular to both segments; the frames are continuous in the joints while
+///     the limb stays bent, whatever its direction relative to the body; the roll may jump at the
+///     straight threshold (`n` switches between the bend's own normal and `r`, by up to about 45
+///     degrees for an arm reaching forward) and where the limb passes through straight with its
+///     bend reversing; while bent, a bone's rest outside (`right` of a right limb, `-right` of a
+///     left one) stays on the same side of the geometric bend plane `cross(d_a, d_b)` as at rest
+///     (`detail::limbFrames`).
 ///   - Hand axes. The hand's axes are that arm's `hand_forward`, `hand_up` and `right =
 ///     cross(hand_forward, hand_up)` (orthonormal within 1e-9 and right-handed, `humanArmPoses`);
 ///     they do not depend on the forearm's.

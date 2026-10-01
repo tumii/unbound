@@ -157,8 +157,8 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///     The foot's axes are `T`'s. Limb axes: for a limb with joints `J0`, `J1`, `J2` (hip, knee,
 ///     ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 - J1)`, and the same from the rest joints
 ///     (`d_a0`, `d_b0`, `n0 = unit(cross(d_a0, d_b0))`, all expressed in the root transform's
-///     axes): the hinge `n = unit(cross(d_a, d_b))`, negated when `dot(n, r) < 0` with `r` the
-///     world direction of `n0`; when `|cross(d_a, d_b)| < k_limb_straight_sine`, `n = r`. The
+///     axes): the hinge `n = unit(cross(d_a, d_b))`, with `r` the world direction of `n0` (no
+///     per-pose sign flip); when `|cross(d_a, d_b)| < k_limb_straight_sine`, `n = r`. The
 ///     thigh's axes are `T`'s turned by the rotation that takes `d_a0` onto `d_a` and `n0` (made
 ///     orthogonal to `d_a0`) onto `n` (made orthogonal to `d_a`); the shin's likewise with `d_b0`,
 ///     `d_b`. The rest joints are the thigh's, shin's and foot's rest origins under `T` (before the
@@ -166,8 +166,13 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///     `detail::limbFrames`. Consequences: every leg frame is orthonormal and right-handed; a leg
 ///     whose three joints are at rest relative to `T` has exactly `T`'s axes; each bone maps its
 ///     rest direction onto its posed direction; for a bent leg thigh and shin map the rest hinge
-///     onto the same world hinge `n`, perpendicular to both segments; the frames are continuous in
-///     the joints except where the leg passes through straight with the hinge reversing.
+///     onto the same world hinge `n`, perpendicular to both segments;
+///     the frames are continuous in the joints while the limb stays bent, whatever its direction
+///     relative to the body; the roll may jump at the straight threshold (`n` switches between
+///     the bend's own normal and `r`, by up to about 45 degrees for an arm reaching forward) and
+///     where the limb passes through straight with its bend reversing; while bent, a bone's rest
+///     outside (`right` of a right limb, `-right` of a left one) stays on the same side of the
+///     geometric bend plane `cross(d_a, d_b)` as at rest (`detail::limbFrames`).
 ///   Consequences of the leg rule: `|knee - hip| == a`, `|foot - knee| == b` (1e-6 mm); the knee
 ///   is ahead of the line hip to foot along `T.forward`; the foot is on its target whenever the
 ///   target is within `a + b` of the hip; with all stride fields zero the feet are where they are
