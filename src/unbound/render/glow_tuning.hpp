@@ -46,6 +46,12 @@ inline constexpr GlowLevel k_glow_thruster_dash_flame = GlowLevel::k_flash;
 inline constexpr GlowLevel k_glow_projectile_head = GlowLevel::k_bright;
 /// A projectile tracer's cones and streak spheres.
 inline constexpr GlowLevel k_glow_projectile_tracer = GlowLevel::k_bright;
+/// The body of a flying disc/shuriken: faint, so its bulk does not bloom into a ball.
+inline constexpr GlowLevel k_glow_disc_body = GlowLevel::k_faint;
+/// The plate around a flying disc: bright, so the bloom spreads in the disc's plane.
+inline constexpr GlowLevel k_glow_disc_halo = GlowLevel::k_bright;
+/// The streak behind a disc: faint, so a round trail does not dominate the flat plate.
+inline constexpr GlowLevel k_glow_disc_tracer = GlowLevel::k_faint;
 /// A hitscan beam trail.
 inline constexpr GlowLevel k_glow_beam_trail = GlowLevel::k_bright;
 /// A laser beam (wrist laser or marker turret). Flash, not bright: the beam is 2 px wide, so it

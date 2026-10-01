@@ -35,4 +35,11 @@ DiscPose discPose(unbound::ProjectileState const& p) {
     return DiscPose{center_mm, axis, radius_mm, half_thickness_mm};
 }
 
+DiscPose discHaloPose(DiscPose const& disc) {
+    DiscPose halo = disc;
+    halo.radius_mm = k_disc_halo_radius_scale * disc.radius_mm;
+    halo.half_thickness_mm = k_disc_halo_half_thickness_fraction * disc.half_thickness_mm;
+    return halo;
+}
+
 }  // namespace unbound::render
