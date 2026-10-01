@@ -1,6 +1,6 @@
 # Run log 2026-10-01: the playtest-findings series (4 plans)
 
-Next: D10, O3
+Next: D12, O3
 
 Started on the developer's word ("go orchestrate the just landed plans"). Four plans carry `Status: ready`, drafted from `docs/backlog/housekeeping.md` "playtest findings 10-01". Order from the plans' own parallelism lines:
 
@@ -19,6 +19,8 @@ Started on the developer's word ("go orchestrate the just landed plans"). Four p
 - D7 PLAN-large-weapon-rail: the art critic's −30° overhang of the claws past the rail's end (disc launcher L, ex-tip impaler L) is accepted under the plan's level-aim reach promise and filed, not fixed.
 - D8 PLAN-unify-force-damage started in parallel with the rail's fix round, ahead of the armor plan the developer listed before it (that plan does not exist yet; file sets disjoint). The developer's skiing note went into the coder's brief.
 - D9 PLAN-large-weapon-rail merged with reviewer_high's open risk R1 (claws vs stowed chaingun M) measured after the merge by a throwaway probe: ≥ 68 mm, no overlap.
+- D10 PLAN-unify-force-damage gets no art critic: it changes gameplay numbers the viewer cannot judge; its one render change (debris blast taper) goes to PLAYTEST.
+- D11 PLAN-thruster-pods: the art critic's blocker (light shoulder flames through the helmet) was fixed by drawing flames at the outlet's width; the width-aware clearance check that would have pinned it fails every suit by a few mm against geometry the plan fixed, so it was not adopted (axis-only, as the plan says) and is filed for the planner; reviewer_high's "flame width in two modules" (R1) went to ISSUES instead of a third round.
 
 ## Open points (O)
 
@@ -86,4 +88,19 @@ MERGED `2b12a6a`, 308 tests + smoke green, unused-deps clean.
 - Plan file: deleted (fully landed).
 - Worktree and branch: removed.
 - Journals: `.handover/large-weapon-rail.md` and the M1 patch folded (MAP, ISSUES, this entry) and deleted with the worktree.
+
+### PLAN-thruster-pods
+
+Thrusters became gimballed pods (shoulder pods on the pack top, a V of mains, boot pods) that aim their exhaust per role and idle at rest, with an axis clearance rule over every suit, pod and direction. Two fix rounds: build hygiene and an own `animation:thruster_firing` target, then flames narrowed to the outlet after the art critic saw the light's shoulder flames cut its helmet (D11). reviewer_high and art critic mergeable.
+
+MERGED `6d37528`, 308 tests + smoke green, unused-deps clean.
+
+- STATUS: touched: new "Gimballed thruster pods" before "Large weapons ride a rail"; deep-plates nozzle note.
+- ISSUES: touched: new "Thruster-pods leftovers"; closes "Deep-plates leftovers" (b), (c); narrows "Suit-body-model leftovers" (a).
+- PLAYTEST: touched: §GT 1038-1046.
+- KEYS: unchanged: no binding.
+- MAP: touched: `animation:thruster_firing` (new target, contents; no header added or moved, `thruster_firing.hpp` changed target).
+- Plan file: deleted (fully landed).
+- Worktree and branch: removed.
+- Journals: `.handover/thruster-pods.md` and the width-aware patch/diagnosis folded (ISSUES (b), this entry) and deleted with the worktree.
 
