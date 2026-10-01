@@ -158,12 +158,14 @@ round); elements sharing `group=` move together; drag a box to move it (rewrites
 `undo drag` reverts the last drag; the color pickers edit each `#RRGGBB[AA]` token in place.</p>
 <button class="small" id="hud-kind-player" onclick="setHudLayoutKind('player')">player HUD</button>
 <button class="small" id="hud-kind-spectator" onclick="setHudLayoutKind('spectator')">spectator HUD</button>
+<button class="small" id="hud-kind-crosshair" onclick="setHudLayoutKind('crosshair')">crosshairs</button>
 <button class="small" id="hud-undo" onclick="undoHudDrag()" disabled>undo drag (0)</button>
 <canvas id="hud-preview" width="960" height="540" style="background:#0a0a12;border:1px solid #334;max-width:100%;cursor:move;"></canvas>
+<div id="form-hud"></div>
 <div id="crosshair-panel">
 <div class="cfgbar" id="cfg-crosshair"></div>
 <p class="dim">The crosshair lives in its own file (configs/&lt;name&gt;.crosshair.cfg), referenced
-from the `type=crosshair file=&lt;name&gt;` line above. Each row's `group=` selects which equipped
+from the HUD layout's `type=crosshair file=&lt;name&gt;` line. Each row's `group=` selects which equipped
 weapon draws it: `default`, `kind:&lt;projectile&gt;`, `family:&lt;weapon family&gt;` or
 `weapon:&lt;weapon&gt;` -- the most specific group present wins (weapon &gt; family &gt; kind &gt;
 default).</p>
@@ -176,7 +178,6 @@ default).</p>
 <button class="small" onclick="addCrosshairLine()">add line</button></div>
 <div id="form-crosshair"></div>
 </div>
-<div id="form-hud"></div>
 </div>
 <div class="tab" id="tab-bindings">
 <div class="cfgbar" id="cfg-input"></div>
@@ -390,20 +391,30 @@ function hudContentRect(ctx, tokens) {
 const k_hud_crosshair_marker_px = 24;
 
 // PLAN-spectator-hud: which of the hud domain's two 64-line layouts the rows and the preview show
-// -- 'player' (hud_element_N) or 'spectator' (spectator_element_N).
+// -- 'player' (hud_element_N) or 'spectator' (spectator_element_N) -- or 'crosshair', the
+// crosshair editor alone (no HUD elements, no drag).
 let hudLayoutKind = 'player';
 
 function hudLayoutKindOf(key) {
   return key.startsWith('spectator_element_') ? 'spectator' : 'player';
 }
 
-// Shows only the current layout's rows, marks the active switch button, redraws the preview.
+// Shows only the current kind's editor: a HUD kind shows the preview, the undo button and that
+// layout's rows and hides the crosshair panel; 'crosshair' shows only the crosshair panel. Marks
+// the active switch button.
 function applyHudLayoutKind() {
+  const crosshair = hudLayoutKind === 'crosshair';
+  for (const id of ['hud-preview', 'hud-undo', 'form-hud']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = crosshair ? 'none' : '';
+  }
+  const panel = document.getElementById('crosshair-panel');
+  if (panel) panel.style.display = crosshair ? '' : 'none';
   document.querySelectorAll('#form-hud .row').forEach(row => {
     const key = row.id.startsWith('row_') ? row.id.slice(4) : '';
     row.style.display = hudLayoutKindOf(key) === hudLayoutKind ? '' : 'none';
   });
-  for (const kind of ['player', 'spectator']) {
+  for (const kind of ['player', 'spectator', 'crosshair']) {
     const button = document.getElementById('hud-kind-' + kind);
     if (button) button.disabled = kind === hudLayoutKind;
   }
@@ -418,6 +429,7 @@ function setHudLayoutKind(kind) {
 
 function hudElementsFromValues(ctx) {
   const elements = [];
+  if (hudLayoutKind === 'crosshair') return elements;
   for (const field of fieldsForDomain('hud')) {
     if (hudLayoutKindOf(field.key) !== hudLayoutKind) continue;
     const line = (values[field.key] || '').trim();
