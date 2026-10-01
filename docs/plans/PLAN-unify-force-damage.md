@@ -26,12 +26,18 @@ In:
 6. Melee: the blade and the shock lance carry a `hit_impulse`. The knockback is `hit_impulse / target mass` and the armor damage is `penetratingHitpoints(hit_impulse)` (the lance adds its shock term).
 7. Data: `Firing::flat_hit_damage`, `Firing::damage`, `damagePercent`, `Explosion::peak_damage` and `Explosion::push` are replaced by `Firing::hit_impulse` and `Explosion::explosive_damage`, and every row is retuned (table below). `ProjectileState`, `Explosion` (physics) and `DeployableState` lose `damage_percent`, the wire drops those bytes, and the snapshot format goes up by one.
 8. The rating (`nominalShotDamage`) and the explosion sound loudness read the new data.
+9. Loadout panels, both the native screen and the browser panel:
+   - every ranged weapon card, the railgun's included, gains a "knockback <N·s> N·s" line after "per hit";
+   - melee cards show the armor damage per hit and the knockback for the blade and for the lance (the lance keeps its shock lines);
+   - the arm grenade block gains a blast line with centre damage, knockback and splash for the chosen chassis and payload.
+   All numbers come from the same functions the sim uses (developer 2026-10-01).
 
 Out (follow-ups, do not add):
 - Shooter recoil (momentum conservation on the firer).
 - A smaller damage radius than the push radius (the weapons CSV's "knockback radius is a bit bigger than damage splash radius"; today both are the same radius, and this plan keeps that).
 - Jet-exhaust knockback (ISSUES "Jet blast knockback on others").
-- The shock lance's 100 armor damage shown in the loadout panel. The panel shows no melee damage today; adding it is a UI item.
+- The flag's blast dynamics. Flags switch to the shared falloff and their pushes change with the rows; the developer accepts degraded flag behaviour because the flag blast physics will be refactored after this plan (developer 2026-10-01). Flag tests that pin today's push thresholds or distances may be relaxed to the falloff relation or deleted; do not retune flag constants.
+- Knockback as a velocity change per target suit in the panels (the developer chose momentum), and a sustained push-per-second line.
 - Retuning beyond the table below; a per-suit impact knob.
 - Disc "medium direct hit dmg" (weapons CSV), which is not implemented today and stays that way.
 
@@ -52,6 +58,10 @@ Out (follow-ups, do not add):
 - Melee: `weapon::Melee{armor_damage, knockback (a Δv)}` in `unbound/common/weapon/melee.hpp`. The blade has 200 hp and 3 m/s; the lance has 0 hp and 1.5 m/s. Applied in `resolveMeleeHits` (`physics_world.cpp` ~500-540).
 - Data lives in `unbound/common/weapon/weapons.hpp` (rows), `explosion.hpp` (`k_explosion_extensions`), `weapon_description.hpp` (`Firing`), `weapon_table.hpp` (`damagePercent`) and `projectile_properties.hpp` (`ProjectileYieldProperties::explosion_peak_damage`). `damage_percent` is copied into `ProjectileState` (`physics/projectile.hpp`), `Explosion` (`physics/explosion.hpp`) and `DeployableState` (`physics/deployable.hpp`), and is serialised in `src/unbound/sync/serialization.cpp`. `k_snapshot_format_version` is 58 in `serialization.hpp`.
 - Other readers: `src/unbound/audio/sound.cpp:82` (`explosion_peak_damage` as blast loudness), `unbound/game/loadout_stats.cpp` (`nominalShotDamage`).
+- Loadout panels (PLAN-loadout-screen-v2, PLAN-loadout-weapon-cards):
+  - `unbound/game/loadout_stats.{hpp,cpp}` builds `WeaponStats` (`shot_damage = nominalShotDamage`; no knockback field), `meleeStatLines` (empty for the blade; name, energy cost and the shock "Hit:" line for the lance), and the `grenadeChassisDescription`/`grenadePayloadDescription` text (no numbers).
+  - `src/unbound/app/loadout_panel_model.{hpp,cpp}` turns these into native card lines: `weaponLines` with a `StatKey` per line, and deltas on preview cards.
+  - `src/unbound/serve/config_server.{hpp,cpp}` serves `GET /loadout_tables`: "weapons" entries come from `weaponStats`, "melee_weapons" entries carry `{token,name,shock,energy_cost,shock_damage_percent,overcharge_s}`, and "chassis"/"payloads" carry descriptions. The embedded JS (`config_server.cpp` ~1625-1655) mirrors the native lines ("dps", "per hit", "rate", "speed", "splash", "magazine").
 - ISSUES "Physical-damage leftovers" (a) asks for a crash-split verdict, which this plan makes moot. ISSUES "Chaingun-mass-mortar-unique leftovers" (g) notes that direct hits do not push; after this plan they do.
 
 ## Design
@@ -121,6 +131,25 @@ The ball launcher's 20 flat hp goes away. A ball now deals `bluntHitpoints` of i
 - Threads: none touched. Everything runs inside `stepWorld` (pure, double maths then rounded to mm and mm/s as today, no RNG, no clock).
 - Wire: the projectile, deployable and explosion records lose their `damage_percent` byte, and `k_snapshot_format_version` goes up by exactly one from whatever main holds when step 5 lands (58 today). There are no back-compat readers (GUIDELINES "On-disk formats are unversioned in dev"), and replay files recorded before the bump stop loading.
 - No config keys, no bindings, no map-format change.
+
+### Loadout panels
+
+One source per number: the panels call the same `unbound/game` functions the sim and the rating use, never a re-derived formula.
+- **Ranged cards** (native and browser): after "per hit <shot_damage>" comes "knockback <n> N·s", where n is `WeaponStats::knockback_ns` rounded to an integer.
+  - On a preview card the line gets a delta like the others: new `StatKey::k_knockback`, higher is better.
+  - The browser line is `'knockback ' + Math.round(weapon.knockback_ns) + ' N·s'`, and the "weapons" JSON entries gain `"knockback_ns"`.
+  - The railgun's arm card gets it through `weaponStats` with no extra code.
+  - The "N·s" text uses U+00B7 (middle dot), which the native panel already prints in the railgun arm line ("\xC2\xB7").
+- **Melee cards**: `meleeStatLines(t)` returns lines for every melee weapon, not only the shock lance:
+  1. the display name;
+  2. "per hit <meleeHitArmorDamage(t)> (armor)";
+  3. "knockback <round(hit_impulse in N·s)> N·s";
+  4. for a shock weapon, the existing "Energy cost <n>" and "Hit: <pct> % of target energy, overcharge <s> s" lines.
+  The native melee card shows these lines without the name, as today. Melee previews keep their no-delta rule. "melee_weapons" JSON entries gain `"armor_damage"` and `"knockback_ns"`, and the JS melee block prints the same lines for every melee weapon (today it prints nothing for the blade).
+- **Arm grenade block**: `grenade_lines` gains a third line, `grenadeBlastLine(chassis, payload)`, on the native screen.
+  - The line reads "Blast <hp> hp, knockback <n> N·s, splash <r> m", where hp = `llround(blastCentreHitpoints(w))`, n = round(peak_impulse in N·s), r = the radius in m with one decimal, and w = `weapon::armThrowWeapon(chassis, payload)`.
+  - A shock payload reads "Blast <hp> hp + shock, ...".
+  - `GET /loadout_tables` gains `"grenade_blasts":[{"chassis","payload","line"}…]`, one entry per (chassis, payload) pair of `armThrowBehaviors()` × `armThrowPayloads()` in enum order, with `line` the `grenadeBlastLine` text verbatim. The JS grenade block shows the entry matching the current chassis and payload under the two description lines.
 
 ### Public API sketch
 
@@ -263,11 +292,63 @@ inline constexpr Speed k_impact_safe_speed = 15.0 * m / s;
 `src/unbound/physics/physics_world.hpp`, Doxygen deltas:
 - `step()`: `impact_hitpoints = impactHitpoints(suit mass, suit mass · Σ surfaceImpactSpeed)` over every `resolveImpactVelocity`/`resolveWallImpact` contact of the tick, 0 while spawn-held as today.
 - `resolveAgentCollisions`: each body of a crashing pair demands `impactHitpoints(own suit mass, crashImpulse(..., k_impact_bounce_fraction))` (credit, gate and hurt direction as today).
-- `resolveMeleeHits`: the blade demands `llround(penetratingHitpoints(spec.hit_impulse))` armor hp, and the lance demands `shockHitpoints(energy, 1.0) + llround(penetratingHitpoints(spec.hit_impulse))`. Both use `applyArmorDamage`, and the knockback velocity change is `spec.hit_impulse / target suit mass` along the swing's forward `f` (the event's velocity field carries that change). Gating and dead-target rules are unchanged.
+- `resolveMeleeHits`: the blade demands `meleeHitArmorDamage(t)` armor hp, and the lance demands `shockHitpoints(energy, 1.0) + meleeHitArmorDamage(t)`. Both use `applyArmorDamage`, and the knockback velocity change is `spec.hit_impulse / target suit mass` along the swing's forward `f` (the event's velocity field carries that change). Gating and dead-target rules are unchanged.
 
 `unbound/game/weapon_rating.hpp`, `nominalShotDamage`: an exploding row returns `blastCentreHitpoints(t)`; otherwise `penetratingHitpoints(firing.hit_impulse)`, which is the hit at muzzle-speed relative velocity; 0 when `pellets == 0`. Nothing else in the rating changes.
 
 `src/unbound/audio/sound.cpp`: the blast loudness `load` becomes `blastCentreHitpoints(fired_by)`.
+
+`unbound/game/damage.hpp`, also:
+
+```cpp
+/// \brief Armor hitpoints one landing swing of melee weapon `t` demands, shock term excluded:
+///   `llround(penetratingHitpoints(meleeOf(t).hit_impulse))`.
+/// \detail `resolveMeleeHits` and the loadout panels both read this; a shock weapon adds
+///   `shockHitpoints(target energy, 1.0)` at hit time on top. Pure.
+[[nodiscard]] std::int32_t meleeHitArmorDamage(weapon::WeaponType t);
+```
+
+`unbound/game/weapon_rating.hpp`, beside `nominalShotDamage`:
+
+```cpp
+/// \brief The momentum ONE projectile of `t` nominally delivers to its target: an exploding row's
+///   `weapon::Explosion::peak_impulse` (its blast centre); otherwise `firing.hit_impulse` (a hit
+///   at muzzle-speed relative velocity). Zero for a row with `pellets == 0`.
+/// \pre `t` is a valid weapon::WeaponType.
+/// \detail Twin of `nominalShotDamage`, which equals `blastCentreHitpoints(t)` or
+///   `penetratingHitpoints(nominalShotImpulse(t))` on the same branch. Pure, constexpr.
+[[nodiscard]] constexpr MomentumF64 nominalShotImpulse(weapon::WeaponType t);
+```
+
+`unbound/game/loadout_stats.hpp`:
+- `WeaponStats` gains the member `double knockback_ns = 0.0; ///< nominalShotImpulse(type) in N·s (kg·m/s).`
+- The `weaponStats` Doxygen names it.
+- `meleeStatLines` Doxygen becomes: for every melee weapon `t`, `weapon::describe(t).display_name`, then "per hit <meleeHitArmorDamage(t)> (armor)", then "knockback <n> N·s" (n = `meleeOf(t).hit_impulse` in N·s rounded to an integer); a shock weapon (`meleeIsShock(t)`) then adds "Energy cost <energy_cost>" and "Hit: <percent> % of target energy, overcharge <seconds> s" exactly as today. Pure. The precondition is unchanged.
+- New:
+
+```cpp
+/// \brief The numeric line of the arm grenade `armThrowWeapon(chassis, payload)`:
+///   "Blast <hp> hp, knockback <n> N·s, splash <r> m" with `hp = llround(blastCentreHitpoints(w))`,
+///   `n` = its `weapon::Explosion::peak_impulse` in N·s rounded to an integer, `r` = its radius
+///   in m printed with one decimal ("%.1f"); for a `k_shock` payload "<hp> hp" reads
+///   "<hp> hp + shock". "N·s" is spelled with U+00B7. Pure.
+/// \pre `chassis` is one of `armThrowBehaviors()` and `payload` one of `armThrowPayloads()`
+///   (game/loadout.hpp); every such pair has a throwable with a `weapon::Explosion`.
+[[nodiscard]] std::string grenadeBlastLine(weapon::ImpactBehavior chassis,
+                                           weapon::PayloadType payload);
+```
+
+`src/unbound/app/loadout_panel_model.hpp`, `loadoutPanelModel` Doxygen:
+- A non-melee card's lines become "dps", "per hit", "knockback <knockback_ns> N·s" (integer), "rate", "speed", "splash", "magazine", "reload" in that order, with knockback counted among the higher-is-better lines for deltas.
+- The melee card's lines are `meleeStatLines(w)` without its first line, now present for the blade too.
+- `grenade_lines` is `{grenadeChassisDescription(chassis), grenadePayloadDescription(payload), grenadeBlastLine(chassis, payload)}`.
+- Add `k_knockback` to the internal `StatKey`.
+
+`src/unbound/serve/config_server.hpp`, the `GET /loadout_tables` comment:
+- "weapons" entries gain `"knockback_ns"` (`WeaponStats::knockback_ns`);
+- "melee_weapons" entries gain `"armor_damage"` (`meleeHitArmorDamage`) and `"knockback_ns"` (`meleeOf(t).hit_impulse` in N·s);
+- a new top-level `"grenade_blasts":[{"chassis","payload","line"}…]` lists every `armThrowBehaviors()` × `armThrowPayloads()` pair in enum order (chassis outer), with tokens as in "chassis"/"payloads" and `line` = `grenadeBlastLine` verbatim.
+- The embedded JS prints the same lines as the native model: the knockback line after "per hit"; melee "per hit <armor_damage> (armor)" and "knockback <round(knockback_ns)> N·s" for every melee entry (shock lines as today); the matching `grenade_blasts` line under the grenade descriptions.
 
 ## Acceptance criteria
 
@@ -281,8 +362,15 @@ inline constexpr Speed k_impact_safe_speed = 15.0 * m / s;
 8. Surface impact, for every suit: a tick whose normal speed change is ≤ `k_impact_safe_speed` demands 0. Above it, the three suits lose the same armor fraction at the same normal speed change (this follows from equal armor per kg in the suit table). Sliding along a surface demands 0.
 9. Crash: both bodies of a pair get the same `crashImpulse`. The lighter body never demands fewer hitpoints than the heavier, and a pair separating or at relative rest demands nothing.
 10. Melee, for every suit: the blade's armor loss is `llround(penetratingHitpoints(hit_impulse))` (shield untouched) and its knockback is `hit_impulse/mass`. The lance adds its shock term on top of its own push damage.
-11. The snapshot format is exactly one above its base value, and serialisation and replay round trips pass.
-12. `tools/run_tests.sh` and `python3 scripts/unused_deps.py --check` are green. The only new dependency edges are `physics:types → //unbound/game:damage`, `//unbound/game:damage → //unbound/common:{units,weapon}` and `audio → //unbound/game:damage`.
+11. Loadout panels, native and browser, for every weapon and every melee weapon:
+    - every ranged card (railgun arm card included) shows "knockback <n> N·s" right after "per hit", with n = `round(knockback_ns)`, and a preview card shows a signed delta on it;
+    - the blade and the lance cards show "per hit <meleeHitArmorDamage> (armor)" and their knockback line;
+    - the grenade block shows `grenadeBlastLine` for every chassis × payload;
+    - the browser and the native screen print the same text for the same loadout;
+    - no panel number is computed outside `loadout_stats`, `weapon_rating` or `damage.hpp`;
+    - at 1280×720 and 1920×1080 the new lines fit their card without clipping (art critic or developer screenshot).
+12. The snapshot format is exactly one above its base value, and serialisation and replay round trips pass.
+13. `tools/run_tests.sh` and `python3 scripts/unused_deps.py --check` are green. The only new dependency edges are `physics:types → //unbound/game:damage`, `//unbound/game:damage → //unbound/common:{units,weapon}` and `audio → //unbound/game:damage`.
 
 ## Test contract
 
@@ -342,6 +430,32 @@ The tester works from the headers. Tests must not pin κ, P, `k_impact_safe_spee
 - `resolveMeleeHits`: the blade on a light and on a heavy demands equal armor loss with the shield untouched, and the knockback magnitudes are in the inverse mass ratio. The lance's armor loss is greater than its shock term alone.
 - `step()` / `resolveAgentCollisions`: a drop onto flat ground for each suit at a normal speed below, and one well above, `k_impact_safe_speed`; the armor fraction lost above is equal across suits (±1 hp). A light ramming a resting heavy loses at least as many hitpoints as the heavy.
 - `nominalShotDamage`: an exploding row equals `blastCentreHitpoints`; a direct row equals `penetratingHitpoints(hit_impulse)`; melee gives 0.
+- `nominalShotImpulse`:
+  - for every row with `pellets > 0`, `nominalShotDamage` equals `blastCentreHitpoints` (exploding) or `penetratingHitpoints(nominalShotImpulse)` (otherwise);
+  - an impulse-payload arm row's value is twice the explosive row's of the same behaviour;
+  - `pellets == 0` gives 0.
+- `meleeHitArmorDamage`: equals `llround(penetratingHitpoints(meleeOf(t).hit_impulse))` for the blade and the lance, and is greater than 0 for both.
+- `weaponStats`: `knockback_ns` equals `nominalShotImpulse` in kg·m/s for every row with `pellets > 0`, including the railgun.
+- `meleeStatLines`:
+  - the blade gives exactly 3 lines (name, "per hit … (armor)", "knockback … N·s"), and the lance gives 5 (those 3, then "Energy cost", then "Hit:");
+  - numbers are read back from `meleeHitArmorDamage` and `meleeOf`.
+- `grenadeBlastLine`: for every chassis × payload pair:
+  - the line starts with "Blast ";
+  - it contains `llround(blastCentreHitpoints(armThrowWeapon(...)))`;
+  - it contains " + shock" exactly for the shock payload;
+  - it ends with the radius formatted "%.1f" and " m".
+  Equal payloads across chassis give equal lines (the rows share their Explosion).
+- `loadoutPanelModel`:
+  - a ranged card's third line is the knockback line;
+  - a preview from a weapon to one with larger `knockback_ns` gives a `+` delta with `k_better`;
+  - the blade's card has 2 lines;
+  - `grenade_lines` has 3 entries while the arm holds a grenade.
+- `GET /loadout_tables` (config_server test, as existing ones parse it):
+  - "weapons" entries carry "knockback_ns";
+  - "melee_weapons" entries carry "armor_damage" and "knockback_ns";
+  - "grenade_blasts" has `|armThrowBehaviors()| × |armThrowPayloads()|` entries whose "line" equals `grenadeBlastLine` for that pair.
+  The JS rendering has no harness; it is checked by playtest.
+- Flags: assert only the falloff relation of AC5 (f = 1 at R/2, 0 at R) for `flagBlastVelocityDelta`/`plantedFlagBlastVelocityDelta`. Existing flag tests that fail only because a blast now pushes a flag more or less may be relaxed to that relation or deleted (degradation accepted, see Out).
 - Smoke (through `stepWorld`, the entry the server and client use): a world with one light and one heavy bot at rest on flat ground and a firer.
   1. One chaingun round reaches each bot: the hitpoints removed are equal, and the heavy's speed change is the light's times light mass / heavy mass.
   2. A disc detonates at each bot's feet on the next ticks: both lose the same hitpoints (shield first), and the heavy's upward speed change is the light's times the mass ratio.
@@ -375,6 +489,13 @@ Settings: `./play`, local game, map `testbed`, `game_mode = roam`, HUD speed rea
 8. **Melee.** Blade the light, then the heavy.
    - Correct: same armor loss, shield untouched, the light is knocked about 2 m/s and the heavy barely moves.
    - Shock lance: overcharge plus some armor loss (new), small knock.
+9. **Loadout panels.** At 1280×720 and 1920×1080, open the loadout screen (native) and the browser loadouts tab (`./play --configure`). Compare chaingun L, shuriken L, disc S, grenade launcher L and mortar cards, hover a different weapon into a slot, and switch melee between blade and shock lance and the grenade between explosive, impulse and shock.
+   - Correct:
+     - each card shows "knockback … N·s" after "per hit", and the preview shows a coloured +/- delta on it;
+     - the blade card shows "per hit 200 (armor)" and a knockback line, and the lance adds its shock lines;
+     - the grenade block shows "Blast … hp, knockback … N·s, splash … m"; impulse shows half the explosive's hp and twice its knockback, and shock shows "+ shock";
+     - both panels read identically.
+   - Wrong: a missing or clipped line, the browser and native panels disagreeing, or a blast line that does not change with the payload.
 
 ## Sequencing
 
@@ -393,10 +514,16 @@ Each step builds and passes `tools/run_tests.sh` on its own. Steps 1–2 are dis
    - Adjust `explosion_test.cc` and the flag/blast-push tests to relations.
 4. **Direct hits and melee.**
    - `Firing::hit_impulse` replaces `flat_hit_damage` (rows per the table); add `projectileHitImpulse`; rewrite `projectileImpactDamage`; add the push and the bouncing-contact damage in `resolveProjectileCollisions`.
-   - `Melee::hit_impulse` replaces `armor_damage`/`knockback` in `resolveMeleeHits`; `nominalShotDamage` takes its direct branch; delete `k_damage_per_joule`.
+   - `Melee::hit_impulse` replaces `armor_damage`/`knockback`; add `meleeHitArmorDamage` to `damage.hpp` and use it in `resolveMeleeHits`; `nominalShotDamage` takes its direct branch; delete `k_damage_per_joule`.
    - Update `projectile_test.cc` (drop `ChaingunRoundTest.MatchesChosenConstants`-style literal pins) and the melee tests.
 5. **Remove `damage_percent`.** Delete `Firing::damage`, `damagePercent`, and the fields in `ProjectileState`, physics `Explosion` and `DeployableState` with all their writers (`action_gate`, `deployable_step`, `flag_step`, `world_step`). Drop the three bytes in `serialization.cpp`, bump `k_snapshot_format_version` by one, and update the codec tests.
-6. **Smoke test** from the test contract, in the physics test package. Run `python3 scripts/unused_deps.py --check`.
+6. **Loadout panels.** Make these changes in this order, so each one builds:
+   - add `nominalShotImpulse` and `WeaponStats::knockback_ns`;
+   - extend `meleeStatLines`, add `grenadeBlastLine`, and fill `grenade_lines` in the native model;
+   - add the knockback line and `StatKey::k_knockback` in `loadout_panel_model.cpp`;
+   - add the JSON keys and `grenade_blasts` in `config_server.cpp`, then the JS lines.
+   This can run right after step 4 (it needs `hit_impulse`, `meleeHitArmorDamage` and `blastCentreHitpoints`), in parallel with step 5 on a separate commit. The two touch disjoint files except `loadout_stats.cpp`, which step 5 does not touch.
+7. **Smoke test** from the test contract, in the physics test package. Run `python3 scripts/unused_deps.py --check`.
 
 ## Open questions
 
