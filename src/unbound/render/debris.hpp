@@ -1,5 +1,7 @@
 #pragma once
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <unordered_map>
@@ -14,6 +16,7 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 
 // Death debris (PLAN-death-debris): a suit that leaves the drawn set falls into its body parts,
 // which keep the body's velocity, are thrown by a nearby explosion, fall against the static map,
@@ -64,6 +67,12 @@ struct DebrisPiece {
     Vec3<double> frame_right{};
     Vec3<double> frame_forward{};
     Vec3<double> frame_up{};
+    /// The suit the piece came from and the part's index in `suitBody(suit_type)`
+    /// (`k_body_part_max` for a palm, which has no generated mesh): which mesh draws it.
+    suit::SuitType suit_type = suit::SuitType::k_light;
+    std::size_t part_index = 0;
+    /// The suit's mesh palette (`suitMeshPalette`, in `MeshTone` order).
+    std::array<RenderColor, 4> palette{};
 };
 
 /// \brief A suit as a renderer last drew it: what `spawnDebris` needs.
@@ -91,7 +100,9 @@ struct DebrisSuit {
 ///   `frame_forward`, `frame_up` the box's axes) in the `k_wrist_joint` tone. For each:
 ///   `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's radius (sphere,
 ///   capsule, cylinder) or its smallest half extent (box); the frame is the part's `frame_*`
-///   (`frame_origin` in mm).
+///   (`frame_origin` in mm); `suit_type = suit.state.suit_type`; `part_index` the piece's index
+///   (`0 .. k_body_part_max - 1`, the part's index in `suitBody`) and `k_body_part_max` for both
+///   palms; `palette = suitMeshPalette(body_color, effect_color)`.
 ///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
 ///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
 ///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with
