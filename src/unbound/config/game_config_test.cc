@@ -242,12 +242,12 @@ TEST(GameConfigTest, WindowModeRoundTripsThroughTheGraphicsDomainForEachValue) {
     }
 }
 
-// PLAN-suit-body-model: suit_model defaults to the primitive body, parses the capsule token and
-// rejects anything else like the other EnumFields.
-TEST(GameConfigTest, SuitModelDefaultsToBodyAndParsesCapsule) {
+// PLAN-suit-body-model, PLAN-deep-plates: suit_model defaults to the generated meshes, parses the
+// body and capsule tokens and rejects anything else like the other EnumFields.
+TEST(GameConfigTest, SuitModelDefaultsToMeshAndParsesBodyAndCapsule) {
     std::vector<std::string> warnings;
-    EXPECT_EQ(GameConfig{}.suit_model, "body");
-    EXPECT_EQ(parseGameConfig("", &warnings).suit_model, "body");
+    EXPECT_EQ(GameConfig{}.suit_model, "mesh");
+    EXPECT_EQ(parseGameConfig("", &warnings).suit_model, "mesh");
     EXPECT_EQ(parseGameConfig("suit_model = capsule\n", &warnings).suit_model, "capsule");
     EXPECT_EQ(parseGameConfig("suit_model = body\n", &warnings).suit_model, "body");
     EXPECT_EQ(parseGameConfig("suit_model = mesh\n", &warnings).suit_model, "mesh");
@@ -257,7 +257,7 @@ TEST(GameConfigTest, SuitModelDefaultsToBodyAndParsesCapsule) {
 TEST(GameConfigTest, SuitModelUnknownTokenWarnsAndKeepsTheDefault) {
     std::vector<std::string> warnings;
     GameConfig const config = parseGameConfig("suit_model = capsules\n", &warnings);
-    EXPECT_EQ(config.suit_model, "body");
+    EXPECT_EQ(config.suit_model, GameConfig{}.suit_model);
     ASSERT_EQ(warnings.size(), 1u);
     EXPECT_NE(warnings[0].find("suit_model"), std::string::npos);
 }
