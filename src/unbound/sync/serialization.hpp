@@ -133,8 +133,9 @@ namespace unbound {
 ///   bool after `laser_held`) and the intents encoding no longer does; `AgentSlots` carries
 ///   `spin_ns` (`i64` ns, like `cooldown_remaining`) then `spin_rising` (`u8`, 0 or 1, any other
 ///   value rejected) after `magazine_reload_remaining`; `AgentLook` carries `laser_warmup_ns`
-///   (`i64` ns, like `spin_ns`) after `large_laser_off`.
-inline constexpr std::uint8_t k_snapshot_format_version = 58;
+///   (`i64` ns, like `spin_ns`) after `large_laser_off`. Bumped to 59 (PLAN-unify-force-damage):
+///   the projectile, deployable and explosion records lose their `damage_percent` byte.
+inline constexpr std::uint8_t k_snapshot_format_version = 59;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's

@@ -27,10 +27,6 @@ struct Explosion {
     weapon::WeaponType source_weapon = weapon::WeaponType::k_none;
     TickPoint spawn_timestamp = tickFromNanos(0);  // for the *visual* fade only -- the force
                                                    // below is applied once, never re-applied
-    // Copied from the exploding ProjectileState's own damage_percent (weapon_table.hpp's
-    // weapon::WeaponDescription) at spawn -- applyExplosionForce scales its peak_damage argument by
-    // this before applying the falloff. 100 = unscaled.
-    std::uint8_t damage_percent = 100;
 };
 
 /// \brief The blast radius of `e`: its source weapon's `weapon::Explosion::radius`.

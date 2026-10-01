@@ -2056,7 +2056,6 @@ TEST(LaunchFlagProjectileTest, MakesTheFlagFlyingAndAppendsItsDocumentedProjecti
     expectVelocity(p.velocity, 1200, -300, 4500);
     EXPECT_EQ(p.owner, 9u);
     EXPECT_EQ(p.owner_team, 0);
-    EXPECT_EQ(p.damage_percent, 0);
     EXPECT_EQ(p.spawn_timestamp, world.tick);
     EXPECT_EQ(p.motion, ProjectileMotion::k_free);
     EXPECT_EQ(p.armed_remaining_ns, 0 * ns);

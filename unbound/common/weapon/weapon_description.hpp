@@ -27,8 +27,6 @@ struct WeaponDescription {
     struct Firing {
         bool automatic = false;  ///< keeps firing while the trigger is held
         U8 pellets = 1;          ///< projectiles per shot; 0 spawns none (melee, placed items)
-        PercentI32 damage =
-            100 * percent;  ///< scales direct-hit and splash damage; impulse rows are halved
         /// @brief Momentum a penetrating direct hit delivers when it strikes at `launch_speed`
         ///        relative to its target; scales linearly with the relative speed (see physics'
         ///        projectileHitImpulse). 0 for a row whose rounds deal no penetrating hit.

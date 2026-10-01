@@ -372,7 +372,6 @@ TEST(PlacedDeployableTest, MineFieldsMatchTheDocumentedContract) {
     EXPECT_EQ(d.hitpoints_max, k_mine_hitpoints);
     EXPECT_EQ(d.shield_max, 0);
     EXPECT_EQ(d.payload, weapon::PayloadType::k_impulse);
-    EXPECT_EQ(d.damage_percent, damagePercent(weapon::k_default_arm_throw) / 2);
     EXPECT_EQ(d.yaw, 1234);
     // PLAN-mine-behaviour: a placed mine starts unarmed with a fresh arm-delay countdown.
     EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);
@@ -402,7 +401,6 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     p.owner = 3;
     p.owner_team = 1;
     p.position = Vec3Point<ExactLength>{500 * mm, -200 * mm, 4000 * mm};
-    p.damage_percent = 55;
 
     DeployableState const d = mineFromProjectile(p, 11);
     EXPECT_EQ(d.id, 11u);
@@ -414,7 +412,6 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     EXPECT_EQ(toMillimeters(d.center.y), -200);
     EXPECT_EQ(toMillimeters(d.center.z), 4000);
     EXPECT_EQ(d.payload, weapon::PayloadType::k_impulse);
-    EXPECT_EQ(d.damage_percent, 55);
     // PLAN-mine-behaviour: a settled hover mine starts unarmed with a fresh arm-delay countdown,
     // same as a placed ground mine.
     EXPECT_EQ(d.mine_arm_remaining_ns, k_mine_arm_delay_ns);

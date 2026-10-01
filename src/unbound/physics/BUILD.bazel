@@ -410,6 +410,7 @@ cc_test(
     name = "weapon_test",
     srcs = ["weapon_test.cc"],
     deps = [
+        "//unbound/game:damage",
         "//unbound/game:loadout",
         ":sim",
         "//unbound/common:suit",

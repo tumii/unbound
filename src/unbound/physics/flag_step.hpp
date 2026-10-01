@@ -27,7 +27,7 @@ namespace unbound {
 ///   flagProjectileId(flag_index, launches)` (the incremented count), centre `pole_base + (0, 0,
 ///   r)` with `r` the `k_flag` body radius (`weapon::describe(ProjectileType::k_flag).radius`,
 ///   rounded to mm), `prev_position` the same point, `velocity`, `owner`, `owner_team = 0`,
-///   `damage_percent = 0`, `spawn_timestamp = next->tick`, `motion = k_free`, no countdown.
+///   `spawn_timestamp = next->tick`, `motion = k_free`, no countdown.
 ///   `return_remaining_ns` becomes `next->flag_return_ns` unless `keep_return_timer` (an
 ///   unearthing or a grapple pull keeps the running timer).
 /// \pre `flag_index < next->flags.size() < 2^30`; the flag is not `k_flying` (its current

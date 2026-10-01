@@ -11,6 +11,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/loadout.hpp"
 
 namespace unbound {
@@ -84,7 +85,7 @@ TEST(WeaponTableTest, WeaponFromConfigTokenRejectsAnUnknownTokenAsNone) {
 TEST(WeaponTableTest, NonePellersAndDamageAreZero) {
     weapon::WeaponDescription const& none = weapon::describe(weapon::WeaponType::k_none);
     EXPECT_EQ(none.firing.pellets, 0);
-    EXPECT_EQ(damagePercent(none.type), 0);
+    EXPECT_EQ(none.firing.hit_impulse, 0.0 * kg * mm / s);
 }
 
 TEST(WeaponTableTest, EveryRowButNoneAndTheTwoMeleeSlotWeaponsHasAtLeastOnePellet) {
@@ -120,16 +121,14 @@ TEST(WeaponTableTest, DiscLauncherSizesShareKindAndCooldownWithStrictlyIncreasin
     EXPECT_EQ(weapon::projectile(m.type), weapon::projectile(l.type));
     EXPECT_EQ(s.cooldown, m.cooldown);
     EXPECT_EQ(m.cooldown, l.cooldown);
-    EXPECT_LT(damagePercent(s.type), damagePercent(m.type));
-    EXPECT_LT(damagePercent(m.type), damagePercent(l.type));
+    EXPECT_LT(blastCentreHitpoints(s.type), blastCentreHitpoints(m.type));
+    EXPECT_LT(blastCentreHitpoints(m.type), blastCentreHitpoints(l.type));
 }
 
-// PLAN-shuriken-launcher: unlike the disc launcher (which scales damage_percent per size), the
-// shuriken family keeps damage_percent uniform and scales its size ladder through hit_impulse
-// instead (weapon::WeaponDescription's own doc comment on the shuriken rows) -- same kind and
-// cooldown across s/m/l.
-TEST(WeaponTableTest,
-     ShurikenLauncherSizesShareKindCooldownAndDamagePercentWithStrictlyIncreasingHitImpulse) {
+// PLAN-shuriken-launcher: the shuriken family scales its size ladder through hit_impulse
+// (weapon::WeaponDescription's own doc comment on the shuriken rows) -- same kind and cooldown
+// across s/m/l.
+TEST(WeaponTableTest, ShurikenLauncherSizesShareKindAndCooldownWithStrictlyIncreasingHitImpulse) {
     weapon::WeaponDescription const& s =
         weapon::describe(weapon::WeaponType::k_shuriken_launcher_s);
     weapon::WeaponDescription const& m =
@@ -140,8 +139,6 @@ TEST(WeaponTableTest,
     EXPECT_EQ(weapon::projectile(m.type), weapon::projectile(l.type));
     EXPECT_EQ(s.cooldown, m.cooldown);
     EXPECT_EQ(m.cooldown, l.cooldown);
-    EXPECT_EQ(damagePercent(s.type), damagePercent(m.type));
-    EXPECT_EQ(damagePercent(m.type), damagePercent(l.type));
     EXPECT_LT(s.firing.hit_impulse, m.firing.hit_impulse);
     EXPECT_LT(m.firing.hit_impulse, l.firing.hit_impulse);
 }
@@ -226,12 +223,10 @@ TEST(HasMagazineTest, TrueOnlyForTheSixImpalerRowsAndThePistol) {
     }
 }
 
-TEST(WeaponTableTest, ChainGunSizesShareDamageWithStrictlyDecreasingCooldown) {
+TEST(WeaponTableTest, ChainGunSizesHaveStrictlyDecreasingCooldown) {
     weapon::WeaponDescription const& s = weapon::describe(weapon::WeaponType::k_chaingun_s);
     weapon::WeaponDescription const& m = weapon::describe(weapon::WeaponType::k_chaingun_m);
     weapon::WeaponDescription const& l = weapon::describe(weapon::WeaponType::k_chaingun_l);
-    EXPECT_EQ(damagePercent(s.type), damagePercent(m.type));
-    EXPECT_EQ(damagePercent(m.type), damagePercent(l.type));
     EXPECT_GT(s.cooldown, m.cooldown);
     EXPECT_GT(m.cooldown, l.cooldown);
 }
