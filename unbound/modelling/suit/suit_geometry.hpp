@@ -54,10 +54,13 @@ enum class FiringMount : U8 {
 ///   1 of the idle utility arm (and of the heavy's large arm's `k_weapon_idle` keyframe) leans back
 ///   from vertical; segment 2 then points straight back and segment 3 (or the hanging weapon)
 ///   straight down (the `k_idle` and `k_weapon_idle` keyframes of animation/arm_rig.hpp). The
-///   keyframe places the large weapon hanging at rest (`hangingWeaponPose`); the resting large arm
-///   itself is solved onto that weapon's rail front with the `k_weapon_fire` elbow hint (pose's
-///   `carrierArmPoses`), so its effector is on the keyframe's effector while its elbow may sit off
-///   the keyframe.
+///   keyframe places the large weapon hanging at rest (`hangingWeaponPose`, the front end of its
+///   bottom face on the keyframe's effector); the resting large arm itself is solved with the
+///   `k_weapon_fire` elbow hint (pose's `carrierArmPoses`) onto the front of that weapon's
+///   bottom face for a smaller gun on the large carrier, so its effector is on the keyframe's
+///   effector, and onto the claw anchor at the rail's front (`railClawAnchor`) for a `k_large`
+///   weapon, so its effector lies off the keyframe's effector by the claws' offset; in both cases
+///   its elbow may sit off the keyframe.
 /// \detail `idle_tilt_back` is the smallest multiple of 5 degrees in [0, 45] (backlog
 ///   fix-arms-part-deux "45 deg should be enough", PLAN-weapon-stow-and-equip) for which, at level
 ///   aim and yaw 0, with the stows of every weapon `carrierClass` can put on the suit's small
@@ -66,9 +69,15 @@ enum class FiringMount : U8 {
 ///   with its drawn trigger box as a second solid), every stow solid grown by 10 mm: (a) no point
 ///   of the idle utility arm's three segment axes, grown by `segment_radius` + 10 mm, enters a stow
 ///   solid; (b) the hanging railgun (`hangingWeaponPose` on side +1,
-///   `weaponBoxHalfExtents(k_railgun)`) and, on a suit with a large carrier, every large weapon
-///   hanging on side -1 (`weaponFoldedHalfExtents`), each with its trigger box and each grown by
-///   10 mm, enter no stow solid, and none of them has a point strictly inside a `suitBody` part;
+///   `weaponBoxHalfExtents(k_railgun)`) with its trigger box and, on a suit with a large carrier,
+///   every large weapon hanging on side -1 (`weaponFoldedHalfExtents`) with its rail
+///   (`weaponRail`): every gun box and trigger box, grown by 10 mm, enters no stow solid, every
+///   rail (not grown) overlaps no stow solid (not grown), and none of them has a point strictly
+///   inside a `suitBody` part. The rail's own rule is a developer decision (2026-10-01, clause
+///   (b) stop of PLAN-large-weapon-rail): "the gun boxes keep the 10 mm + 10 mm margin; the rail
+///   only has to not overlap a stow solid". Measured 2026-10-01 on the heavy: the hanging rail of
+///   the chaingun, disc, shuriken and grenade launchers L and the mortar lies about 1.56 mm from
+///   the chaingun M's medium stow, so it would not clear the stow grown by 10 mm either;
 ///   (c) segments 1 and 2 of the idle arm keep `head_radius + segment_radius + 20 mm` from the head
 ///   centre.
 ///
@@ -161,7 +170,7 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 ///   the stowed guns), the
 ///   large arm on its top front edge near the left corner (re-derived 2026-09-29 for the 200/200
 ///   large arm, PLAN-suit-pack-and-arms; the pitch ranges over which the heavy's large arm now
-///   reaches each L weapon's trigger are documented on pose's `carrierArmPoses`).
+///   reaches each L weapon's drawn claw anchor are documented on pose's `carrierArmPoses`).
 ///   `segment_count` `k_carrier_pair_segment_count`, `k_carrier_pair_segment_count`,
 ///   `k_carrier_large_segment_count`; segment lengths `lengths[0]`, `lengths[1]` and, for the large
 ///   arm, `k_utility_arm_segment_lengths[0]` (it is the utility arm's first two segments;
