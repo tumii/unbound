@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D34, O5
+Next: D35, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -51,6 +51,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D31. stride-and-surface-lean after round 2 (orchestrator, correcting D25): D25's "an attached rider never strides" was written as `structure_supported`, which is also walking support on any roof or platform, so a suit never strode on a structure top (reviewer R2-1); and the look taper made the cadence unbounded (R2-2). The branch is merged (both rounds used, coder and reviewer agree, no impasse) and both are fixed forward on main by one small coder task before PLAN-limb-hinge-roll, which shares the file.
 - D32. config-panel-fixes fix round 1 (orchestrator, reviewer finding 1): criterion 3 says the crosshairs kind shows only its editor, so it also hides the HUD file bar and help text; the copied 'marker' placeholder goes; the other nits are filed.
 - D33. config-panel-fixes (orchestrator): the round's 8-line diff (two ids added to the hidden list, one placeholder emptied) was checked by the orchestrator against the two items instead of a reviewer re-run.
+- D34. fov-sensitivity-and-spawn-key (orchestrator): no art critic; the only visible changes are a settings checkbox and the spawn button's hint text, both in PLAYTEST 992-993.
 
 ## Open points (O)
 
@@ -315,6 +316,22 @@ MERGED `b607824`, 300 tests + smoke green on main, dependency and unused-deps ch
 - KEYS: unchanged: no binding
 - MAP: touched: `unbound/game` (`deployable_choice.hpp`)
 - graphs: unchanged: regeneration produced no diff
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-fov-sensitivity-and-spawn-key (from the developer's batch of seven)
+
+Mouse look scales with the FOV target (`mouse_fov_scaling`, default on), and the rebindable SPAWN NOW key is gone: any key releases, Enter on the spawn screen, with the button hint to match. No fix round; reviewer mergeable with nits; no art critic (D34).
+
+MERGED `1b5c282`, 300 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "FOV-scaled mouse look"
+- ISSUES: touched: new "Fov-sensitivity-and-spawn-key leftovers"; "Playtest 2026-09-30" SPAWN NOW hint closed
+- PLAYTEST: touched: §GJ steps 992-993
+- KEYS: touched: SPAWN NOW row removed; spawn-screen Enter row; kill-cam paragraph
+- MAP: unchanged: no header added or moved
+- graphs: unchanged: no new edge
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written

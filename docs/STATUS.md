@@ -3728,6 +3728,7 @@ free for spectators; RMB looks.
   binary with flags) and keeps serving, so one window can run a server and join
   it repeatedly.
   Since PLAN-config-panel-fixes (`b607824`, 2026-10-01): dragging a HUD preview element no longer scrolls the page (the rows box `#form-hud` scrolls on its own); the hud tab has three kinds, player HUD, spectator HUD and crosshairs, each showing only its own editor; the loadouts tab offers Utility / Weapon / Grapple and a Deployable chassis with per-suit labels like the in-game screen (`/loadout_tables` carries `deployable`, `deployable_label`, `default_deployable`). The JavaScript is unexecuted by any test: PLAYTEST §GI.
+- **FOV-scaled mouse look** (PLAN-fov-sensitivity-and-spawn-key merged 2026-10-01 `1b5c282`): input `mouse_fov_scaling` (default on, live) multiplies the look rate of the play mouselook, the F5 fly camera and the spectator camera by `fovSensitivityScale(target, rest)` = tan(target/2)/tan(rest/2) (`app/mouse_sensitivity.hpp`), so a zoomed view turns proportionally less; it follows the FOV target of the previous frame, not the glided FOV (accepted by the plan). The SPAWN NOW key is removed (KEYS.md). PLAYTEST §GJ.
 - **Field of view** (landed 2026-09-04, `0f4f888`; design in git history of
   `docs/plans/PLAN-add-fov.md`; PLAYTEST §AJ). `graphics` gains `fov_min_deg`
   45 / `fov_deg` 90 / `fov_max_deg` 110 (20–120, horizontal degrees),
