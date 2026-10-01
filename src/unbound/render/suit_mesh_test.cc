@@ -688,7 +688,10 @@ TEST_P(BuildSuitMeshesTest, TheNeckIsAStraightCircularLoftOfItsRadiusFromAToB) {
             ASSERT_EQ(m.vertices.size(), k_ring_points + 2);
         }
         EXPECT_EQ(toneCount(m, MeshTone::k_primary) > 0, ringed);
-        double const radius = mmOf(part.radius) - (ringed ? mmOf(layout.plate_thickness) : 0.0);
+        double const radius =
+            ringed ? mmOf(part.radius) * std::cos(std::numbers::pi / layout.helmet_facets) -
+                         2.0 * mmOf(layout.plate_thickness)
+                   : mmOf(part.radius);
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
         V3 const b = rfu(part.b);

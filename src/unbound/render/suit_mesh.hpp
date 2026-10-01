@@ -317,11 +317,14 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     `k_secondary` vertices within the nozzle's floor radius of `nozzleOutlet(suitNozzle(suit,
 ///     i)).center`, and every `k_secondary` vertex of the pack and of a shin belongs to such a
 ///     floor. The pack's nozzles follow its ridge, lobes and slits, in `suitThrusters` order;
-///   - `k_neck` starts with a straight circular loft from `a` to `b` of the part's radius, less
-///     `armorLayout(suit).plate_thickness` when `neck_rings > 0`; it has `k_primary` vertices
-///     exactly when `neck_rings > 0`: then `neck_rings` hard-edged frustums follow, stacked from
-///     `a` to `b`, each of `helmet_facets` sides from the part's radius at its lower end to the
-///     loft's radius at its upper end, each lapping over the one below;
+///   - `k_neck` starts with a straight circular loft from `a` to `b` of the part's radius `r`, or
+///     with `A = armorLayout(suit)` and `A.neck_rings > 0` of `r cos(pi / A.helmet_facets) - 2 *
+///     A.plate_thickness` (inside every ring's flat faces); it has `k_primary` vertices exactly
+///     when `A.neck_rings > 0`: then `A.neck_rings` hard-edged frustums follow, stacked from `a`
+///     to `b` with pitch `p = |b - a| / A.neck_rings`, ring `i` spanning `[i p, min(|b - a|, i p +
+///     p (1 + A.chevron_overlap_percent / 100))]` from `a` (the rings reuse the chevron overlap),
+///     each of `A.helmet_facets` sides with its corners `r` from the segment at its lower end and
+///     `r - A.plate_thickness` at its upper end, so each laps over the one below;
 ///   - the foot loft (without boots) runs along local `forward` from the box's rear face to its
 ///     front face, every ring's lowest point on the box's bottom face (the flat sole);
 ///   - a left part's mesh is its right twin's (the same kind on `k_right`) mirrored in `x`: the

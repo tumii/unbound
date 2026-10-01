@@ -480,17 +480,20 @@ EntityMeshData shoulderMesh(P3 const& center, double radius, ArmorLayout const& 
 }
 
 /// \brief The neck `a`-`b` of `radius`: with `layout.neck_rings > 0` an undersuit loft of `radius
-///   - plate_thickness`, then the rings: ring `i` of `n` spans `[i p, min(L, i p + p (1 +
-///   chevron_overlap))]` from `a` (`L` the neck's length, `p = L / n`), a `buildFacetedLoft`
-///   frustum of `helmet_facets` sides from `radius` at its lower end to `radius - plate_thickness`
-///   at its upper end, so each ring laps over the one below; otherwise the pipeline's neck.
+///   cos(pi / helmet_facets) - 2 * plate_thickness` (inside every ring's flat faces, the limb
+///   bands' allowance), then the rings: ring `i` of `n` spans `[i p, min(L, i p + p (1 +
+///   chevron_overlap))]` from `a` (`L` the neck's length, `p = L / n`; the rings reuse the
+///   layout's chevron overlap), a `buildFacetedLoft` frustum of `helmet_facets` sides from
+///   `radius` at its lower end to `radius - plate_thickness` at its upper end, so each ring laps
+///   over the one below; otherwise the pipeline's neck.
 EntityMeshData neckMesh(P3 const& a, P3 const& b, double radius, ArmorLayout const& layout) {
     if (layout.neck_rings == 0) {
         return segmentMesh(a, b, [radius](double) { return radius; });
     }
     double const thickness = static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
-    EntityMeshData mesh =
-        segmentMesh(a, b, [radius, thickness](double) { return radius - thickness; });
+    double const under =
+        (radius * std::cos(std::numbers::pi / layout.helmet_facets)) - (2.0 * thickness);
+    EntityMeshData mesh = segmentMesh(a, b, [under](double) { return under; });
     P3 const segment = b - a;
     double const length = lengthP(segment);
     P3 const axis = unitOrZero(segment);
