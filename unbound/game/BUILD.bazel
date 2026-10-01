@@ -92,11 +92,7 @@ cc_test(
 cc_library(
     name = "shock",
     hdrs = ["shock.hpp"],
-    deps = [
-        "//unbound/common:extension",
-        "//unbound/common:units",
-        "//unbound/common:weapon",
-    ],
+    deps = ["//unbound/common:units"],
 )
 
 cc_test(
@@ -118,7 +114,10 @@ cc_library(
 cc_library(
     name = "damage",
     hdrs = ["damage.hpp"],
-    deps = ["//unbound/common:units"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
 )
 
 cc_library(

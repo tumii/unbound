@@ -1,6 +1,5 @@
 #pragma once
 
-#include "unbound/common/extension.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
