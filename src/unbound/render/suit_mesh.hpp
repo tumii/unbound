@@ -168,8 +168,9 @@ struct ChevronShape {
 ///   72`, `triangles = 24`; all vertices have `tone`.
 [[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
 
-/// \brief A built-in thruster nozzle: a hard-edged ring of outer radius `radius` around `center`
-///   (mm, model space) whose opening faces along the unit `axis`, with a recessed floor.
+/// \brief A hard-edged nozzle-shaped ring of outer radius `radius` around `center` (mm, model
+///   space) whose opening faces along the unit `axis`, with a recessed floor: a thruster pod's bell
+///   (`buildThrusterPod`) and a pod's socket collar (`buildThrusterSockets`).
 struct NozzleShape {
     std::array<float, 3> center{};
     std::array<float, 3> axis{};

@@ -283,7 +283,6 @@ cc_library(
         "flag_grip.hpp",
         "flag_pose.hpp",
         "grapple_pose.hpp",
-        "thruster_firing.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -306,6 +305,22 @@ cc_library(
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
         "//unbound/game:flag",
+    ],
+)
+
+# Where each thruster pod points and whether it fires, and the rest-pose flame clearance
+# (thrusterAim, thrusterIdleAxis, exhaustClearsBody; PLAN-thruster-pods). Header-only, on core and
+# modelling only, so render:suit_mesh reads the idle axes without pulling in :pose.
+cc_library(
+    name = "thruster_firing",
+    hdrs = ["thruster_firing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
     ],
 )
 
@@ -760,8 +775,8 @@ cc_test(
     srcs = ["thruster_firing_test.cc"],
     deps = [
         ":body_motion",
-        ":pose",
         ":skeleton_frame",
+        ":thruster_firing",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
