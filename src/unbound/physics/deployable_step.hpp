@@ -287,7 +287,7 @@ struct YawStep {
 ///      farther than 0 and at most `Marker::range` from the emitter, and in line of sight: the
 ///      ray along `unit(centre - emitter)` ends on that agent (`agent_id` equals its id).
 ///   2. Target: the candidate with the smallest emitter-to-centre distance (ties: the lower
-///      `agent_id`).
+///      `agent_id`). `next.tracked_agent` = the target's `agent_id`, or empty without a target.
 ///   3. Turn: `turnYawLimited(turret.aim_yaw, turret.aim_yaw_rate, target bearing, Marker::
 ///      turn_rate_max_rad_per_s, Marker::turn_accel_max_rad_per_s2, dt)`, the target bearing
 ///      being `yawToQuantum(atan2(dy, dx))` of `centre - emitter`, or nullopt (the rate decays)

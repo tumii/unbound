@@ -145,11 +145,13 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs,
     for (DeployableState const& turret : world.deployables) {
         if (turret.kind != DeployableKind::k_marker_turret || turret.hitpoints <= 0) continue;
         RenderColor const color = markerBeamColor(turret);
-        Vec3<Length> const emitter = markerEmitterPoint(turret);
-        LaserRayHit const hit =
-            castLaserRay(world.agents, *inputs.map, std::nullopt, emitter,
-                         markerAimDirection(turret), range_mm, k_marker_laser_solid_step_mm);
-        part.beams.push_back(MarkerBeam{toRenderMm(emitter), toRenderMm(hit.end), color});
+        if (turret.tracked_agent.has_value()) {
+            Vec3<Length> const emitter = markerEmitterPoint(turret);
+            LaserRayHit const hit =
+                castLaserRay(world.agents, *inputs.map, std::nullopt, emitter,
+                             markerAimDirection(turret), range_mm, k_marker_laser_solid_step_mm);
+            part.beams.push_back(MarkerBeam{toRenderMm(emitter), toRenderMm(hit.end), color});
+        }
         if (!turret.marked_agent.has_value() ||
             !markerMarkVisibleTo(turret, inputs.viewer_team, inputs.viewer_id)) {
             continue;

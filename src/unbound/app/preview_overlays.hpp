@@ -108,7 +108,8 @@ struct PreviewOverlays {
 ///   radius grappleAimOrbRadiusMm(|anchor - origin| in mm), in k_grapple_line_color (alpha 1),
 ///   opaque; k_ground, at hit.anchor with the same radius rule, in k_grapple_aim_ground_color, not
 ///   opaque; k_miss, no orb. It is independent of show_path and laser_on. `turret_beams`: one per
-///   deployable with kind k_marker_turret and hitpoints > 0, in world->deployables order, from
+///   deployable with kind k_marker_turret, hitpoints > 0 and tracked_agent set (a marker
+///   with no target draws no beam), in world->deployables order, from
 ///   markerEmitterPoint(d) to castLaserRay(world->agents, *map, nullopt, markerEmitterPoint(d),
 ///   markerAimDirection(d), Marker::range, k_marker_laser_solid_step_mm).end (mm doubles), in
 ///   markerBeamColor(d); for every viewer, with or without a body. `agent_beams`: one per agent of
@@ -121,8 +122,9 @@ struct PreviewOverlays {
 ///   snapshot state's wrist point, the fallback; the drawn beam starts at the interpolated agent's
 ///   wrist at the drawn pose time
 ///   (`render::wristAnchoredBeam`).
-///   Marker tubes, appended to `tubes` after (1) and (2): for each such turret, in order, with
-///   marked_agent set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
+///   Marker tubes, appended to `tubes` after (1) and (2): for each deployable with kind
+///   k_marker_turret and hitpoints > 0 (tracked_agent not required), in order, with marked_agent
+///   set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
 ///   world->agents: that agent's predictTrajectory with inferHeldControls(agent, constraint)
 ///   (same start tick, constraint, solids, ticks and sampling as tube (2)), in markerBeamColor(d)'s
 ///   RGB at k_trajectory_tube_alpha, starting outside the agent's body: the leading centres closer
