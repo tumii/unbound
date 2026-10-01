@@ -45,7 +45,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0x8ec29a4db18edd3aULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0x554785cbfc5b0c4eULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -292,7 +292,7 @@ PlayerInputState scriptedInput(int t, std::size_t id) {
     in.intents.jump_pressed = (t + 5 * a) % 89 == 0;
     in.intents.dash_pressed = (t + 3 * a) % 173 == 0;
     in.intents.fire_pressed = (t + a) % 37 == 0;
-    in.intents.fire_held = (t + a) % 37 < 6;
+    in.controls.fire_held = (t + a) % 37 < 6;
     in.intents.throw_held = (t + 17 * a) % 211 < 60;
     if (k_setups[id].arm == ArmChoice::k_grapple) {
         in.intents.throw_held = t >= 400 && t < 408;

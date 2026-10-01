@@ -1148,7 +1148,7 @@ TEST(HeldWeaponPosesSmokeTest, AHeavysMediumOnTheLargeCarrierFiresFromTheLeftSho
     auto const position_4 = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     PlayerInputState in;
     in.controls.view_pitch = pitchToQuantum(30.0 * k_deg);
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.select_slot = position_4;
 
     bool fired = false;
@@ -1219,7 +1219,7 @@ TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHand
     world.agents.push_back(shooter);
 
     PlayerInputState in;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.select_slot = small;
 
     bool fired = false;
@@ -1372,7 +1372,7 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
     double lowest_during_reload = 1.0;
     for (int t = 0; t < 4000 && !reload_done; ++t) {
         in.controls.tick = world.tick + k_physics_tick_ns * ns;
-        in.intents.fire_held = opened;
+        in.controls.fire_held = opened;
         in.intents.fire_pressed = opened;
         WorldInput wi;
         wi.agent_inputs.push_back(AgentInput(in));

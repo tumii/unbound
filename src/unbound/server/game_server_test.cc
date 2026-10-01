@@ -46,7 +46,7 @@ PlayerInputState shooterInput(int t) {
     in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
     in.controls.move_right = (t / 10) % 2 == 0;
     in.controls.jet_held = (t % 3) != 0;
-    in.intents.fire_held = (t % 5) < 2;
+    in.controls.fire_held = (t % 5) < 2;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
@@ -105,7 +105,7 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
         PlayerInputState in;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        in.intents.fire_held = fire;
+        in.controls.fire_held = fire;
         in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
         return in;
     };
@@ -1513,7 +1513,7 @@ bool tickUntilKilled(GameServer& server, std::uint64_t shooter, std::uint64_t vi
                      int max_ticks) {
     PlayerInputState in;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     // z=1500, not the victim's mid-torso -- level with the shooter's own hand muzzle height
     // rather than steeply below it, so the muzzle-relative launch direction (see
     // spawnFiredProjectile's own doc comment) stays a shallow, near-level shot instead of
@@ -1693,7 +1693,7 @@ TEST(GameServerTest, MatchEventsAnnounceThePromotionRoundAndElimination) {
     ASSERT_EQ(server.state().phase, MatchPhase::k_live);
     PlayerInputState in;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     // z=1500, not the victim's mid-torso -- level with the shooter's own hand muzzle height
     // rather than steeply below it, so the muzzle-relative launch direction (see
     // spawnFiredProjectile's own doc comment) stays a shallow, near-level shot instead of
@@ -3077,7 +3077,7 @@ bool sliceWarsTickUntilKilled(GameServer& server, std::uint64_t shooter, std::ui
                               Vec3Point<ExactLength> aim_target, int max_ticks) {
     PlayerInputState in;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.controls.aim_target = aim_target;
     for (int t = 0; t < max_ticks; ++t) {
         in.controls.tick = server.state().tick;

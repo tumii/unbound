@@ -912,7 +912,7 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
         PlayerInputState in;
         in.controls.view_yaw = yawToQuantum(35.0 * k_deg);
         in.controls.view_pitch = pitchToQuantum(10.0 * k_deg);
-        in.intents.fire_held = true;
+        in.controls.fire_held = true;
         in.intents.select_slot = gun;
 
         bool fired = false;

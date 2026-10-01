@@ -424,6 +424,7 @@ void putControls(Bytes& b, PlayerControls const& controls) {
     putBool(b, controls.ski_held);
     putBool(b, controls.attach_held);
     putBool(b, controls.laser_held);
+    putBool(b, controls.fire_held);
     putU16(b, controls.view_yaw);
     putI16(b, controls.view_pitch);
     putOptionalPoint(b, controls.aim_target);
@@ -440,6 +441,7 @@ PlayerControls getControls(Reader& r) {
     controls.ski_held = r.boolean();
     controls.attach_held = r.boolean();
     controls.laser_held = r.boolean();
+    controls.fire_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = r.i16();
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -463,6 +465,7 @@ PlayerControls getCheckedControls(Reader& r) {
     controls.ski_held = r.boolean();
     controls.attach_held = r.boolean();
     controls.laser_held = r.boolean();
+    controls.fire_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = checkedViewPitch(r, "view_pitch");
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -472,7 +475,6 @@ PlayerControls getCheckedControls(Reader& r) {
 void putIntents(Bytes& b, PlayerIntents const& intents) {
     putBool(b, intents.jump_pressed);
     putBool(b, intents.dash_pressed);
-    putBool(b, intents.fire_held);
     putBool(b, intents.fire_pressed);
     putBool(b, intents.melee_pressed);
     putBool(b, intents.reload_pressed);
@@ -486,7 +488,6 @@ PlayerIntents getIntents(Reader& r) {
     PlayerIntents intents;
     intents.jump_pressed = r.boolean();
     intents.dash_pressed = r.boolean();
-    intents.fire_held = r.boolean();
     intents.fire_pressed = r.boolean();
     intents.melee_pressed = r.boolean();
     intents.reload_pressed = r.boolean();

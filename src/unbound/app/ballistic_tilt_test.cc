@@ -196,7 +196,7 @@ TEST(BallisticTiltsTest, TheNextTicksShotLaunchesTowardTheDrawnAimPoint) {
         in.controls.tick = w.tick + k_physics_tick_ns * ns;
         in.controls.view_pitch = heavy.look.view_pitch;
         in.controls.aim_target = Vec3Point<ExactLength>{30'000 * mm, 0 * mm, 0 * mm};
-        in.intents.fire_held = fire;
+        in.controls.fire_held = fire;
         in.intents.fire_pressed = fire;
         WorldInput wi;
         wi.agent_inputs.push_back(AgentInput(in));

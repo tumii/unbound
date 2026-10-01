@@ -263,7 +263,7 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
             if (phase_t == 5) in.intents.select_slot = *gun;
             if ((phase_t > 20 && phase_t <= 60) || (phase_t > 120 && phase_t <= 150) ||
                 forced_late) {
-                in.intents.fire_held = true;
+                in.controls.fire_held = true;
                 in.intents.fire_pressed = phase_t % 5 == 0 || forced_late;
             }
             if (phase_t == 170) {
@@ -290,7 +290,7 @@ TEST_P(ClientActionsSmokeTest, AJoinersActionsOverALossyLinkMatchTheHostBitForBi
             for (PlayerState const& a : host.state().agents) {
                 if (a.agent_id == id) {
                     host_in.intents.fire_pressed = true;
-                    host_in.intents.fire_held = true;
+                    host_in.controls.fire_held = true;
                     host_in.controls.aim_target = a.body.position;
                 }
             }
@@ -375,7 +375,7 @@ TEST(MapGenerationSmokeTest, EveryBatchAfterAMapChangeMatchesTheWelcomeAndNoOldO
             changed = true;
         }
         PlayerInputState in;
-        in.intents.fire_held = true;
+        in.controls.fire_held = true;
         in.intents.fire_pressed = t % 3 == 0;
         in.controls.aim_target = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 20000 * mm};
         host.setLocalInput(in);

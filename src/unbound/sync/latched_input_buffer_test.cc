@@ -15,14 +15,14 @@ PlayerInputState idle() { return PlayerInputState{}; }
 TEST(LatchedInputBufferTest, SubTickClickSurvivesUntilConsumed) {
     LatchedInputBuffer buffer;
     PlayerInputState click = idle();
-    click.intents.fire_held = true;
+    click.controls.fire_held = true;
     buffer.publish(click);
     buffer.publish(idle());  // released before the sim ever read it
 
     PlayerInputState const first = buffer.consume();
-    EXPECT_TRUE(first.intents.fire_held) << "the sub-tick click was lost";
+    EXPECT_TRUE(first.controls.fire_held) << "the sub-tick click was lost";
     PlayerInputState const second = buffer.consume();
-    EXPECT_FALSE(second.intents.fire_held) << "the latch failed to clear -> phantom auto-fire";
+    EXPECT_FALSE(second.controls.fire_held) << "the latch failed to clear -> phantom auto-fire";
 }
 
 TEST(LatchedInputBufferTest, AllButtonsLatch) {
@@ -47,12 +47,12 @@ TEST(LatchedInputBufferTest, AllButtonsLatch) {
 TEST(LatchedInputBufferTest, HeldButtonStaysHeldAcrossConsumes) {
     LatchedInputBuffer buffer;
     PlayerInputState held = idle();
-    held.intents.fire_held = true;
+    held.controls.fire_held = true;
     buffer.publish(held);
 
-    EXPECT_TRUE(buffer.consume().intents.fire_held);
+    EXPECT_TRUE(buffer.consume().controls.fire_held);
     // No new publish: the latest state is still "held", latch or no latch.
-    EXPECT_TRUE(buffer.consume().intents.fire_held);
+    EXPECT_TRUE(buffer.consume().controls.fire_held);
 }
 
 TEST(LatchedInputBufferTest, NonButtonFieldsAreLatestWins) {

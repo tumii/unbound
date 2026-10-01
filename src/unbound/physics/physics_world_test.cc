@@ -2360,7 +2360,7 @@ TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.select_slot = state.slots.current;
 
     int fire_count = 0;
@@ -2388,7 +2388,7 @@ TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed)
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerInputState input;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.select_slot = 0;
 
     int fire_count = 0;
@@ -2420,7 +2420,7 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
         magazineRounds(weapon::WeaponType::k_pistol);
 
     PlayerInputState pressed_input;
-    pressed_input.intents.fire_held = true;
+    pressed_input.controls.fire_held = true;
     pressed_input.intents.fire_pressed = true;
     pressed_input.intents.select_slot = state.slots.current;
     AgentStep const state_step = step(state, pressed_input, k_step_now, map);
@@ -2458,7 +2458,7 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;  // the rising edge, tick 0 only
 
     int fire_count = 0;
@@ -2491,7 +2491,7 @@ TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarl
 
     PlayerInputState pressed;
     pressed.intents.select_slot = state.slots.current;
-    pressed.intents.fire_held = true;
+    pressed.controls.fire_held = true;
     pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
     idle.intents.fire_pressed = false;
@@ -2540,7 +2540,7 @@ TEST(WeaponFireTest, ChainGunMFiresEveryFiveTicksMatchingItsOwnCooldown) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     std::vector<int> fire_ticks;
     for (int t = 1; t <= 21; ++t) {
@@ -2565,7 +2565,7 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     std::vector<int> fire_ticks;
     for (int t = 1; t <= 29; ++t) {
@@ -2595,7 +2595,7 @@ TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_mortar).cooldown;
@@ -2631,7 +2631,7 @@ TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_thumper).cooldown;
@@ -2915,7 +2915,7 @@ TEST(StepMagazineIntegrationTest,
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     std::vector<int> fire_ticks;
     std::int64_t const total_ticks =
@@ -2960,7 +2960,7 @@ TEST(StepMagazineIntegrationTest, ReloadStartingThisTickBlocksAFireOnTheSameTick
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     // Fire until the round that empties the magazine (magazine 2: the SECOND fire).
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_2);
@@ -3072,7 +3072,7 @@ TEST(StepMagazineIntegrationTest,
 
     PlayerInputState pressed;
     pressed.intents.select_slot = state.slots.current;
-    pressed.intents.fire_held = true;
+    pressed.controls.fire_held = true;
     pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
     idle.intents.fire_pressed = false;
@@ -3166,10 +3166,10 @@ void expectSwapBackCancelsThePassiveReloadAndFires(weapon::WeaponType weapon) {
 
     PlayerInputState pressed;
     pressed.intents.select_slot = static_cast<std::uint8_t>(slot);
-    pressed.intents.fire_held = true;
+    pressed.controls.fire_held = true;
     pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
-    idle.intents.fire_held = false;
+    idle.controls.fire_held = false;
     idle.intents.fire_pressed = false;
 
     AgentStep const state_step = step(state, pressed, k_step_now, map);
@@ -3236,7 +3236,7 @@ TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion)
 
     PlayerInputState stay;
     stay.intents.select_slot = state.slots.current;
-    stay.intents.fire_held = true;
+    stay.controls.fire_held = true;
     stay.intents.fire_pressed = true;
     NanosecondI64 const tick = k_physics_tick_ns * ns;
     while (state.slots.magazine_reload_remaining[slot] > tick) {
@@ -3268,7 +3268,7 @@ TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZero
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     for (int t = 0; t < 60; ++t) {
         state = step(state, input, k_step_now, map).state;
@@ -3406,7 +3406,7 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
 
     PlayerInputState in;
     in.intents.select_slot = agent.slots.current;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     // Far enough ahead that the capsule's own height offset from `position`
     // (unspecified here) is negligible next to the distance -- the aim
@@ -3464,7 +3464,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
 
     PlayerInputState in;
     in.intents.select_slot = agent.slots.current;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
@@ -3496,7 +3496,7 @@ TEST(StepWorldPelletsTest, FiredProjectileCarriesTheFirersTeam) {
 
     PlayerInputState in;
     in.intents.select_slot = agent.slots.current;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
@@ -6499,7 +6499,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     world.agents.push_back(agent);
 
     PlayerInputState in = armInput();
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.select_slot = agent.slots.current;
     in.intents.throw_held = true;
 
@@ -6523,7 +6523,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     // so `spawned_before_release` above stays comparable to a "+2" advance at that end -- the
     // point under test is the two fires landing on the SAME tick, not the chaingun's own
     // between-commit-and-release cadence.
-    in.intents.fire_held = false;
+    in.controls.fire_held = false;
     WorldInput release_input;
     release_input.agent_inputs.push_back(in);
     WorldStepEvents release_events;
@@ -6540,7 +6540,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     // (its ~6.67-tick period does not otherwise line up with the arm's own timing on every
     // run) -- the point under test is that the hand weapon's cooldown gate is untouched by
     // the arm, not the exact tick their cadences happen to coincide on.
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     world.agents.front()
         .slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
     WorldInput swing_end_input;
@@ -6691,7 +6691,7 @@ TEST(HeldInputTest, EveryFieldButSlotTimestampAimAndViewSurvivesEverythingElseCl
     in.controls.attach_held = true;
     in.intents.dash_pressed = true;
     in.controls.aim_target = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 89 * mm};
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     in.intents.melee_pressed = true;
     in.intents.throw_held = true;
@@ -6719,7 +6719,7 @@ TEST(HeldInputTest, EveryFieldButSlotTimestampAimAndViewSurvivesEverythingElseCl
     EXPECT_FALSE(held.controls.ski_held);
     EXPECT_FALSE(held.controls.attach_held);
     EXPECT_FALSE(held.intents.dash_pressed);
-    EXPECT_FALSE(held.intents.fire_held);
+    EXPECT_FALSE(held.controls.fire_held);
     EXPECT_FALSE(held.intents.fire_pressed);
     EXPECT_FALSE(held.intents.melee_pressed);
     EXPECT_FALSE(held.intents.throw_held);
@@ -6790,7 +6790,7 @@ TEST(StepHeldBodyTest, ThirtyMsHoldFreezesThreeTicksThenTickFourIsLive) {
     in.controls.jet_held = true;
     in.controls.thrust_z = 1;
     in.controls.move_right = true;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.select_slot = agent.slots.current;
     WorldInput input;
     input.agent_inputs.push_back(in);
@@ -6877,7 +6877,7 @@ TEST(StepHeldBodyTest, HoldUntilReleaseKeepsTheBodyHeldPastItsHoldAtOneTick) {
     in.controls.jet_held = true;
     in.controls.thrust_z = 1;
     in.controls.move_right = true;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.select_slot = agent.slots.current;
     WorldInput input;
     input.agent_inputs.push_back(in);
@@ -7826,7 +7826,7 @@ TEST(StepMeleeTest, MeleeSlotEquippedPlusFirePressedCommitsASwingInsteadOfFiring
     ASSERT_EQ(state.slots.current, 0);  // the melee slot, the default
 
     PlayerInputState input;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
@@ -7850,7 +7850,7 @@ TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
@@ -7880,7 +7880,7 @@ TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
     input.intents.melee_pressed = true;  // E, the direct-use shortcut -- commits the swing
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     AgentStep const state_step = step(state, input, k_step_now, map);
@@ -9430,7 +9430,7 @@ TEST(ArmWeaponSlotTest, FiringWithThreeShotsReadyConsumesOneAndSetsTheRailgunsOw
 
     PlayerInputState input = railgunAimInput();
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
@@ -9450,7 +9450,7 @@ TEST(ArmWeaponSlotTest, FiringWithAnEmptyPouchNeverFires) {
 
     PlayerInputState input = railgunAimInput();
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
@@ -9954,7 +9954,7 @@ TEST(StepArmOverchargeGateTest, ArmSlotFireIsRefusedWhileOverchargedWithoutTouch
 
     PlayerInputState input = railgunAimInput();
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
@@ -10002,7 +10002,7 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
 
     PlayerInputState input = railgunAimInput();
     input.intents.select_slot = agent.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     WorldInput input_msg;
     input_msg.agent_inputs = {input};
@@ -10051,7 +10051,7 @@ TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierD
     // capsule instead of actually entering its body.
     input.controls.aim_target = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 900 * mm};
     input.intents.select_slot = shooter.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     WorldInput input_msg;
     input_msg.agent_inputs = {input, PlayerInputState{}};
@@ -10193,7 +10193,7 @@ TEST(StepWorldTest, ThreeSuitsJettingAndFiringStayWithinTheirOwnEnergyPools) {
         world.agents.push_back(agent);
 
         PlayerInputState agent_input = jetStraightUpInput();
-        agent_input.intents.fire_held = true;
+        agent_input.controls.fire_held = true;
         agent_input.intents.select_slot = agent.slots.current;
         input.agent_inputs.push_back(agent_input);
     }

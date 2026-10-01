@@ -88,16 +88,16 @@ PlayerInputState StressClient::buildInput() {
     // fire-event ack (m_last_fire_ack_tick) rather than the locally predicted tick.
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     if (weapon::describe(m_weapon).firing.automatic) {
-        in.intents.fire_held = true;
+        in.controls.fire_held = true;
     } else {
         int const cooldown = fireCooldownTicks(m_weapon);
         int const ticks_since_fire = m_tick - m_last_fire_ack_tick;
         if (!m_fire_pending && ticks_since_fire >= cooldown + 2) {
-            in.intents.fire_held = true;
+            in.controls.fire_held = true;
             in.intents.fire_pressed = true;
             m_fire_pending = true;
         } else if (m_fire_pending) {
-            in.intents.fire_held = false;
+            in.controls.fire_held = false;
             m_fire_pending = false;
         }
     }

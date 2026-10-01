@@ -195,19 +195,19 @@ TEST(KeyMapperEdgesTest, FireHeldIsLevelWhileFirePressedIsTheRisingEdge) {
     ActionLevels const released{};
 
     PlayerInputState const first = mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0);
-    EXPECT_TRUE(first.intents.fire_held);
+    EXPECT_TRUE(first.controls.fire_held);
     EXPECT_TRUE(first.intents.fire_pressed);
 
     PlayerInputState const second = mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10);
-    EXPECT_TRUE(second.intents.fire_held);
+    EXPECT_TRUE(second.controls.fire_held);
     EXPECT_FALSE(second.intents.fire_pressed);
 
     PlayerInputState const off = mapAt(mapper, released, defaultEgo(), KeymapSettings{}, 20);
-    EXPECT_FALSE(off.intents.fire_held);
+    EXPECT_FALSE(off.controls.fire_held);
     EXPECT_FALSE(off.intents.fire_pressed);
 
     PlayerInputState const again = mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 30);
-    EXPECT_TRUE(again.intents.fire_held);
+    EXPECT_TRUE(again.controls.fire_held);
     EXPECT_TRUE(again.intents.fire_pressed);
 }
 
@@ -745,7 +745,7 @@ bool commandsEqual(PlayerInputState const& a, PlayerInputState const& b) {
            toMillimeters(a.controls.aim_target->x) == toMillimeters(b.controls.aim_target->x) &&
            toMillimeters(a.controls.aim_target->y) == toMillimeters(b.controls.aim_target->y) &&
            toMillimeters(a.controls.aim_target->z) == toMillimeters(b.controls.aim_target->z) &&
-           a.intents.fire_held == b.intents.fire_held &&
+           a.controls.fire_held == b.controls.fire_held &&
            a.intents.fire_pressed == b.intents.fire_pressed &&
            a.intents.select_slot == b.intents.select_slot &&
            a.controls.view_yaw == b.controls.view_yaw &&

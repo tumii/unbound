@@ -134,7 +134,7 @@ PlayerInputState busyInput(int t, PlayerState const& author, std::vector<std::ui
     in.intents.jump_pressed = jump_tick;
     if (jump_tick) in.controls.jet_held = false;
     in.intents.fire_pressed = t % 9 == 0;
-    in.intents.fire_held = t % 40 < 10;
+    in.controls.fire_held = t % 40 < 10;
     in.intents.melee_pressed = t % 77 == 30;
     in.intents.reload_pressed = t % 33 == 20;
     in.intents.throw_held = t % 120 < 70 || (t % 120 >= 90 && t % 120 < 95);
@@ -1000,7 +1000,7 @@ TEST(CheckAuthoredActionsTest, AnHonestLargeChaingunShotPassesFromEitherBarrel) 
         PlayerInputState fire = aimUp();
         fire.controls.aim_target = pointAt(20'000, 3000, 1500);
         fire.intents.fire_pressed = true;
-        fire.intents.fire_held = true;
+        fire.controls.fire_held = true;
         Judged const j = judgedFrom(w, fire, map);
         std::optional<AgentAction> const shot = onlyOfKind(j.actions, ActionKind::k_fire);
         ASSERT_TRUE(shot.has_value()) << spawned;
@@ -1035,7 +1035,7 @@ TEST(CheckAuthoredActionsTest, ASwitchThenAFireInTheSameTickJudgesTheFireOnTheSw
     on_new_slot.agents[0].slots.current = k_w2;
     PlayerInputState fire = aimUp();
     fire.intents.fire_pressed = true;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     Judged const on_new = judgedFrom(on_new_slot, fire, map);
     std::optional<AgentAction> const decided_shot = onlyOfKind(on_new.actions, ActionKind::k_fire);
     ASSERT_TRUE(decided_shot.has_value());
@@ -1086,7 +1086,7 @@ TEST(SpawnFromBasisTest, EveryPelletMatchesTheDecidePathsFireEvent) {
         putInSlot(w0.agents[0], InventorySlot::k_weapon_1, w);
         PlayerInputState fire = aimUp();
         fire.intents.fire_pressed = true;
-        fire.intents.fire_held = true;
+        fire.controls.fire_held = true;
         Decided const d = decide(w0, fire, map);
         std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
         ASSERT_TRUE(shot.has_value()) << weapon::name(w);
@@ -1181,7 +1181,7 @@ TwoShots twoChaingunShots(GameMap const& map) {
     out.w0.agents[0].slots.current = k_w2;
     PlayerInputState fire = aimUp();
     fire.intents.fire_pressed = true;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     Decided d = decide(out.w0, fire, map);
     out.first = onlyOfKind(d.actions, ActionKind::k_fire).value_or(AgentAction{});
     WorldState w = d.world;
@@ -1225,7 +1225,7 @@ TEST(LateApplyTest, ALateFireAndAnInTimeFireLandingOnOneTickBothSpawn) {
     WorldState const before = idle(shots.w0, map, shots.second_after + 1);
     PlayerInputState fire = aimUp();
     fire.intents.fire_pressed = true;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     Decided const own = decide(before, fire, map, 50);
     std::optional<AgentAction> in_time = onlyOfKind(own.actions, ActionKind::k_fire);
     ASSERT_TRUE(in_time.has_value());
@@ -1401,7 +1401,7 @@ std::optional<AgentAction> firstFire(WorldState* w, PlayerInputState const& in, 
 
 PlayerInputState holdFire() {
     PlayerInputState in = aimUp();
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     return in;
 }
@@ -1723,7 +1723,7 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
     // +x at a far point, so the aim direction is +x to well below a micrometre.
     PlayerInputState heavy_in;
     heavy_in.controls.aim_target = pointAt(100'000'000, 0, 2000);
-    heavy_in.intents.fire_held = true;
+    heavy_in.controls.fire_held = true;
     heavy_in.intents.fire_pressed = true;
     PlayerInputState light_in = heavy_in;
     light_in.controls.aim_target = pointAt(100'000'000, 0, 2000);
@@ -1793,7 +1793,7 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
     fire.controls.view_pitch = pitchToQuantum(-std::atan2(eye_z, 8000.0));
     fire.controls.aim_target = pointAt(2000, 0, 0);
     fire.intents.fire_pressed = true;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
 
     Decided const d = decide(w, fire, map);
     std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);

@@ -185,7 +185,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
     auto bot_fires = [](int t) {
         PlayerInputState in;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.intents.fire_held = true;
+        in.controls.fire_held = true;
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.controls.aim_target =
             Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
@@ -408,7 +408,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
         PlayerInputState in;
         bool const press = (t % 10) == 1;
         in.intents.fire_pressed = press;
-        in.intents.fire_held = press;
+        in.controls.fire_held = press;
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.controls.aim_target = turret.center;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
@@ -684,7 +684,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
         in.intents.select_slot = mortar_slot;
         in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
         bool const press = (t == press_tick);  // the first tick the switch gate admits -- one click
-        in.intents.fire_held = press;
+        in.controls.fire_held = press;
         in.intents.fire_pressed = press;
         PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));
