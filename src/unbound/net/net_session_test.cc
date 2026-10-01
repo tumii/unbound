@@ -319,7 +319,7 @@ TEST(NetSessionTest, AClientsHeldChaingunSpinsUpIdenticallyOnTheServerAndItsRoun
     int compared = 0;
     bool reached_full_spin = false;
     int const one_second = static_cast<int>(1'000'000'000 / k_tick_ns);
-    int const ramp = k_lead + k_latency;  // unprimed tags may arrive late: no fire until primed
+    int const ramp = k_lead + k_latency;
     for (int t = 1; t <= ramp + one_second; ++t) {
         link.advance();
         // Pace the client k_lead ticks ahead, as CorrectionsAreNoOpsWhenPredictionIsPerfect does.

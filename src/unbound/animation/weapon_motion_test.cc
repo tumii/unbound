@@ -725,6 +725,7 @@ TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
     PlayerState state;
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
     EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0)), 0.0);
 }

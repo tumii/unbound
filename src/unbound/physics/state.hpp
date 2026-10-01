@@ -207,7 +207,8 @@ struct AgentSlots {
     /// The current slot's spin: how long its spin-up weapon has effectively been held, in
     /// [0, weaponSpinup(weapons[current])]; always 0 when that spin-up is 0. step(): a tick on
     /// which `current` changed starts from 0; otherwise from `prev`'s value. While
-    /// `controls.fire_held` is set and the body is not spawn-held it grows by the tick (capped at
+    /// `controls.fire_held` is set and the body is not spawn-held (`spawn_hold_remaining_ns > 0`,
+    /// which includes a `hold_until_release` hold) it grows by the tick (capped at
     /// the spin-up), otherwise it shrinks by the tick (floored at 0). A melee lock, overcharge or
     /// an empty magazine do not stop it. The weapon fires only on a tick that ends with this
     /// equal to its spin-up (`FireGateInputs::spun_up`).
