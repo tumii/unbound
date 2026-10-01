@@ -1,6 +1,6 @@
 # PLAN-unify-force-damage: every hitpoint comes from momentum
 
-Status: ready
+Status: in-progress (steps 1–5 and 7 merged 2026-10-01 `1e63f1b`; remaining: step 6 loadout panels and step 4's `meleeHitArmorDamage`, coder running)
 High pair: no
 Backlog source: docs/backlog/unify-force-damage.md ("Can we unify a damage formula that fits collision and knockback ... The idea is to have one representation of damage from force and tune only the additional explosion damage for explosives.")
 Concept sources:
