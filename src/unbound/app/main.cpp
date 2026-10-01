@@ -1343,6 +1343,9 @@ int main(int argc, char** argv) {
     // was before, restored when the kill-cam goes.
     std::optional<std::int64_t> shown_killcam_death_ns;
     std::optional<unbound::ui::SpectatorCamera> camera_before_killcam;
+    // PLAN-respawn-flow: the wall time the shown kill-cam first appeared on screen; no input
+    // leaves it before app::killCamSkipDelay of the session's respawn delay has passed.
+    std::optional<std::int64_t> killcam_shown_at_ns;
     // SessionView::killcam.ends as last seen: a rise is a kill-cam that ended on its own.
     std::uint32_t seen_killcam_ends = 0;
     std::uint64_t next_spawn_release_request_id = 1;
@@ -1901,6 +1904,12 @@ int main(int argc, char** argv) {
         // Whether the local body waits for SPAWN NOW (its hold counting down, or run out): the
         // button (or its countdown) shows.
         bool const spawn_button_shown = held_for_release();
+        // PLAN-respawn-flow: whether the kill-cam has been on screen long enough to be left.
+        std::int64_t const killcam_skip_delay_ns = unbound::toNanos(
+            unbound::app::killCamSkipDelay(unbound::spawnHoldFromDelay(session_respawn_delay_s())));
+        bool const killcam_skip_allowed =
+            killcam_skip_delay_ns <= 0 || (killcam_shown_at_ns.has_value() &&
+                                           now_ns - *killcam_shown_at_ns >= killcam_skip_delay_ns);
 
         // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
         // dialogs -- the ego is always "playing" (PLAN-tutorial-map).
@@ -2394,7 +2403,8 @@ int main(int argc, char** argv) {
                     std::int64_t const killcam_death_ns = view->killcam.death_time_ns;
                     switch (unbound::app::classifyKillCamInput(
                         *input_event, killcam_bindings, view->local.spawn_release_ready,
-                        over_hud_action, over_spawn_button, spawn_button_shown)) {
+                        over_hud_action, over_spawn_button, spawn_button_shown,
+                        killcam_skip_allowed)) {
                         case unbound::app::KillCamInput::k_skip:
                             skip_killcam(killcam_death_ns);
                             killcam_on = false;
@@ -3428,6 +3438,7 @@ int main(int argc, char** argv) {
         seen_killcam_ends = view->killcam.ends;
         if (killcam_entering) {
             shown_killcam_death_ns = view->killcam.death_time_ns;
+            killcam_shown_at_ns = now_ns;
             spectator_camera.followInstant(view->killcam.killer_id,
                                            unbound::ui::FollowView::k_first);
             killcam_grace_until_ns.reset();
@@ -3439,6 +3450,7 @@ int main(int argc, char** argv) {
         if (killcam_leaving) {
             bool const left_by_shell = dismissed_killcam_death_ns == shown_killcam_death_ns;
             shown_killcam_death_ns.reset();
+            killcam_shown_at_ns.reset();
             if (camera_before_killcam.has_value()) spectator_camera = *camera_before_killcam;
             camera_before_killcam.reset();
             spectate = unbound::ui::SpectateState{};

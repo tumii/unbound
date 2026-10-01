@@ -106,7 +106,8 @@ KillCamInputEvent mouse(KillCamInputKind kind, KillCamMouseButton button) {
 
 KillCamInput classify(KillCamInputEvent const& e, bool ready = false, bool over_hud = false,
                       bool over_button = false) {
-    return classifyKillCamInput(e, bindings(), ready, over_hud, over_button, /*body_held=*/false);
+    return classifyKillCamInput(e, bindings(), ready, over_hud, over_button, /*body_held=*/false,
+                                /*skip_allowed=*/true);
 }
 
 TEST(ClassifyKillCamInputTest, EachPlaybackKeyInteracts) {
@@ -189,7 +190,8 @@ TEST(ClassifyKillCamInputTest, ALeftClickOnNothingAndOtherButtonsSkip) {
 // With a held body (body_held = true).
 KillCamInput classifyHeld(KillCamInputEvent const& e, bool ready = false, bool over_hud = false,
                           bool over_button = false) {
-    return classifyKillCamInput(e, bindings(), ready, over_hud, over_button, /*body_held=*/true);
+    return classifyKillCamInput(e, bindings(), ready, over_hud, over_button, /*body_held=*/true,
+                                /*skip_allowed=*/true);
 }
 
 TEST(ClassifyKillCamInputHeldTest, AnOrdinaryKeySkipsAndRequestsTheRelease) {
