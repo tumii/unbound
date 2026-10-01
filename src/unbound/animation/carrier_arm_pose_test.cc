@@ -1374,6 +1374,74 @@ TEST(CarrierLargeArmTest, TheLargeArmIsOnTheDrawnClawAnchorAtLevelAim) {
     EXPECT_GT(checked, 0);
 }
 
+// The rest reach promise: on every suit with a large carrier, with melee current at yaw 0, pitch 0,
+// the large arm's effector is on the rest claw anchor `railClawAnchor(B, w, g - s)` of the hanging
+// `k_large` weapon's box, within 1e-6 mm.
+TEST(CarrierLargeArmTest, TheLargeArmIsOnTheRestClawAnchorOfTheHangingGun) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (capacityOf(suit, Category::k_large) == 0) continue;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            if (weapon::category(w) != Category::k_large) continue;
+            auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
+            ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
+            PlayerState const state = stateWith(suit, weapons, InventorySlot::k_melee, 0.0, 0.0);
+            WeaponAim const aim = aimOf(state, 0.0, 0.0);
+            std::optional<WeaponBoxPose> const box =
+                weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(slot)];
+            ASSERT_TRUE(box.has_value());
+            Vec3<Length> const rest = largeEnds(*box, w).first;
+            CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+            bool seen = false;
+            for (std::size_t k = 0; k < poses.count; ++k) {
+                CarrierArmPose const& arm = poses.arms[k];
+                if (arm.carrier != Category::k_large) continue;
+                seen = true;
+                EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - rest)), 1e-6)
+                    << suit::name(suit) << " " << weapon::name(w);
+            }
+            EXPECT_TRUE(seen);
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// Mid-draw: every `k_large` weapon has `g >= 3 * s`, so the target slid between the rest and drawn
+// anchors is the claw anchor at the interpolated offset, i.e. on the claw-anchor line between them.
+TEST(CarrierLargeArmTest, TheMidDrawTargetLiesOnTheClawAnchorLine) {
+    MilliMeterI32 const s =
+        railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section).saddle_half.forward;
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        if (capacityOf(suit, Category::k_large) == 0) continue;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            if (weapon::category(w) != Category::k_large) continue;
+            MilliMeterI32 const g = weaponGripHalfExtents(w).forward;
+            ASSERT_GE(g, 3 * s) << weapon::name(w);
+            auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
+            PlayerState const state = stateWith(suit, weapons, InventorySlot::k_melee, 0.0, 0.0);
+            WeaponAim const aim = aimOf(state, 0.0, 0.0);
+            WeaponBoxPose const box =
+                *weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(slot)];
+            auto const [rest, drawn] = largeEnds(box, w);
+            double const from = static_cast<double>((g - s).numerical_value_in(mm));
+            double const to = static_cast<double>((-(g * 2 / 3)).numerical_value_in(mm));
+            for (double const tau : {0.25, 0.5, 0.75}) {
+                Vec3<Length> const target = rest + (drawn - rest) * tau;
+                Vec3<Length> const on_line =
+                    railClawAnchor(box, w, MilliMeterF64{(from + (to - from) * tau) * mm});
+                EXPECT_LE(lengthMm(magnitude(target - on_line)), 1e-6)
+                    << suit::name(suit) << " " << weapon::name(w) << " tau " << tau;
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // --- fix round 3: direct-switch holders, the outgoing gun's holder, the flat fold ---
 
 // Reviewer N2: in a direct small <-> medium switch the outgoing gun's aft member takes it back at
