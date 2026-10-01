@@ -229,9 +229,15 @@ std::string grenadeBlastLine(weapon::ImpactBehavior chassis, weapon::PayloadType
     char radius[32];
     std::snprintf(radius, sizeof radius, "%.1f", explosion.radius.numerical_value_in(m));
     std::string const shock = payload == weapon::PayloadType::k_shock ? " + shock" : "";
-    return "Blast " + std::to_string(std::llround(blastCentreHitpoints(w))) + " hp" + shock +
-           ", knockback " + roundedNewtonSeconds(explosion.peak_impulse) + " N\xC2\xB7s, splash " +
-           radius + " m";
+    return "Blast " + std::to_string(std::llround(blastCentreHitpoints(w))) +
+           "\xC2\xA0"
+           "hp" +
+           shock + ", knockback " + roundedNewtonSeconds(explosion.peak_impulse) +
+           "\xC2\xA0"
+           "N\xC2\xB7s, splash " +
+           radius +
+           "\xC2\xA0"
+           "m";
 }
 
 }  // namespace game
