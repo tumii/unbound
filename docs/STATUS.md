@@ -234,6 +234,7 @@ D7, D8, D10, D11; PLAYTEST §EM)
   unbound direct keys (KEYS). The wheel scales every port with one shared factor. Following
   spectators use the same cycle (`spectate_view` is the only view state). Scene viewer
   `--camera third --third-port N` (ignores `--distance`).
+- Since PLAN-ski-dish-and-disc-glow (`0785930`, 2026-10-01): the dish blends its shape and axis toward the target over ~50 ms (`approachSkiDishShape`, `SkiDishHoldEntry::shown`), tilt stays per frame; discs and shurikens draw a shaded body (`k_disc_body_shade`) with a translucent halo ring (`discHaloPose`, glow `k_glow_disc_halo`), and the disc trail is dimmed (`k_disc_tracer_alpha_scale`). PLAYTEST §GM.
 - Ski dish (`render:ski_dish`): a translucent spherical cap under a skiing agent, 4r round when
   skiing omnidirectionally, 6r × 2r along `AgentBody::ski_axis` when steering (an axis without
   sign, on the wire since snapshot v50), tilted to the ground, a structure face or a wall;

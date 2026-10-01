@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D40, O8
+Next: D41, O8
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -57,6 +57,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D37. advanced-options (orchestrator): the reviewer's one must-fix (a vacuous page test) and its confirmed contract gap (shorthand key list) were closed in a contract-only round (header and tests, no functional change; the coder also took two optional nits); merged without a reviewer re-run; no art critic, the viewer cannot show the ticked menu (PLAYTEST 999-1000).
 - D38. stride fix-forward (orchestrator): the coder's 1-degree probe of promises A and D ran past 20 minutes and was stopped; accepted without it because only the phase rate changed (the reviewer confirmed the amplitudes are equal up to float order and the promises quantify over every phase).
 - D39. stride fix-forward (orchestrator): the reviewer's one must-fix (the stance-foot direction in the Doxygen) was closed in a contract-only round with a world-motion test; merged without a reviewer re-run.
+- D40. ski-dish-and-disc-glow (orchestrator): round 2 changed two render multipliers and the scene; judged by the art critic, gates green; merged without a reviewer re-run, shuriken face-on and the omni-to-directional evidence filed.
 
 ## Open points (O)
 
@@ -389,6 +390,21 @@ MERGED `3ba1e3e`, 303 tests + smoke green on main, dependency and unused-deps ch
 - MAP: unchanged: `walksOnFoot` and `untaperedHalfStep` live in the existing `animation:body_motion_drive`
 - graphs: unchanged: no new edge
 - plan file: unchanged: none (ISSUES-driven)
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-ski-dish-and-disc-glow (from the developer's batch of seven)
+
+The ski dish blends its shape and axis over ~50 ms instead of snapping; discs glow as a shaded plate with a halo ring and a dimmed trail. Two fix rounds; merged without re-review of round 2 (D40); shuriken face-on and the uncaptured omni-to-directional blend filed.
+
+MERGED `0785930`, 303 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: ski dish bullet
+- ISSUES: touched: new "Ski-dish-and-disc-glow leftovers"
+- PLAYTEST: touched: §GM steps 1001-1002
+- KEYS: unchanged: no binding
+- MAP: unchanged: no header added
+- plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written
 
