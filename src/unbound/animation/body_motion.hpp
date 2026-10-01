@@ -81,91 +81,6 @@ namespace detail {
                      .up = frame.up * c + frame.right * s};
 }
 
-/// \brief The distance below which two unit directions count as the same (`|d1 - d0| <
-///   1e-12`).
-inline constexpr double k_same_direction_distance = 1e-12;
-
-/// \brief How far above -1 the dot product of two unit directions must stay for them not to count
-///   as opposite.
-inline constexpr double k_opposite_direction_margin = 1e-12;
-
-/// \brief The length (as a plain number: mm for a segment, 1 for a unit vector's part) below
-///   which a vector has no usable direction.
-inline constexpr double k_degenerate_direction_length = 1e-9;
-
-/// \brief The length below which the part of an axis orthogonal to a direction is too short to
-///   serve as a half-turn axis.
-inline constexpr double k_half_turn_axis_min_length = 1e-6;
-
-/// \brief `v` mirrored through the plane whose unit normal is `normal`: `v - 2 * normal *
-///   dot(normal, v)`.
-/// \pre `normal` unit.
-[[nodiscard]] inline Vec3<double> reflected(Vec3<double> const& v, Vec3<double> const& normal) {
-    return v - normal * (2.0 * dot(normal, v));
-}
-
-/// \brief `v` turned by the shortest rotation that takes the unit direction `from` onto the unit
-///   direction `to`.
-/// \pre `from` and `to` unit and not opposite (`|from + to| > 1e-6`).
-/// \detail Two mirrorings: through the plane normal to `from`, then through the plane normal to
-///   `unit(from + to)`. Their product is the rotation about `cross(from, to)` by the angle
-///   between them; it is orthogonal to rounding for every such pair, and the identity when `from
-///   == to`.
-[[nodiscard]] inline Vec3<double> shortestTurned(Vec3<double> const& v, Vec3<double> const& from,
-                                                 Vec3<double> const& to) {
-    return reflected(reflected(v, from), normalized(from + to));
-}
-
-/// \brief The unit axis of the half turn `posedSkeleton` documents for opposite directions: the
-///   part of `rest.right` orthogonal to `from`, normalized; when that part is shorter than 1e-6,
-///   the part of `rest.forward` orthogonal to `from`, normalized.
-/// \pre `from` unit; `rest` orthonormal.
-[[nodiscard]] inline Vec3<double> halfTurnAxis(BoneFrame const& rest, Vec3<double> const& from) {
-    Vec3<double> const across_right = rest.right - from * dot(from, rest.right);
-    if (dot(across_right, across_right) >=
-        k_half_turn_axis_min_length * k_half_turn_axis_min_length) {
-        return normalized(across_right);
-    }
-    return normalized(rest.forward - from * dot(from, rest.forward));
-}
-
-/// \brief `rest` with `origin` as its origin and its three axes turned by the rotation
-///   `posedSkeleton` documents for the rest segment `rest_segment` and the posed segment
-///   `posed_segment`.
-/// \pre `rest` orthonormal; `rest_segment` longer than 1e-9 mm.
-/// \detail A `posed_segment` shorter than 1e-9 mm keeps `rest`'s axes. Otherwise, with `d0 =
-///   unit(rest_segment)` and `d1 = unit(posed_segment)`: `|d1 - d0| < 1e-12` keeps `rest`'s axes
-///   exactly; `dot(d0, d1) < -1 + 1e-12` is a half turn about `halfTurnAxis(rest, d0)` (`v -> 2 *
-///   k * dot(k, v) - v`, which takes `d0` onto `-d0`) followed by `shortestTurned(., -d0, d1)`;
-///   every other pair is `shortestTurned(., d0, d1)`.
-[[nodiscard]] inline BoneFrame turnedFrame(BoneFrame const& rest, Vec3<Length> const& origin,
-                                           Vec3<Length> const& rest_segment,
-                                           Vec3<Length> const& posed_segment) {
-    BoneFrame frame = rest;
-    frame.origin = origin;
-    if (magnitude(posed_segment) < k_degenerate_direction_length * mm) return frame;
-    Vec3<double> const from = normalized(rest_segment);
-    Vec3<double> const to = normalized(posed_segment);
-    Vec3<double> const difference = to - from;
-    if (dot(difference, difference) < k_same_direction_distance * k_same_direction_distance) {
-        return frame;
-    }
-    if (dot(from, to) < -1.0 + k_opposite_direction_margin) {
-        Vec3<double> const axis = halfTurnAxis(rest, from);
-        auto const turned = [&](Vec3<double> const& v) {
-            return shortestTurned(axis * (2.0 * dot(axis, v)) - v, -from, to);
-        };
-        frame.right = turned(rest.right);
-        frame.forward = turned(rest.forward);
-        frame.up = turned(rest.up);
-        return frame;
-    }
-    frame.right = shortestTurned(rest.right, from, to);
-    frame.forward = shortestTurned(rest.forward, from, to);
-    frame.up = shortestTurned(rest.up, from, to);
-    return frame;
-}
-
 }  // namespace detail
 
 /// \brief The share of `BodyMotion::torso_pitch` the abdomen takes when the upper body bends at the
@@ -239,10 +154,20 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///     stride, the foot's origin (its effector: the target when it is within `a + b` of the hip,
 ///     else the point at `a + b` from the hip toward it; without a stride the foot keeps its rest
 ///     origin under `T` exactly); `a`, `b` are the rest distances hip to knee and knee to ankle.
-///     The foot's axes are `T`'s; the thigh's axes are `T`'s turned by the shortest rotation taking
-///     its rest direction (hip to knee under `T`) onto the posed one, the shin's likewise (knee to
-///     ankle); when the two directions differ by less than 1e-12 the axes are exactly `T`'s
-///     (`detail::turnedFrame`).
+///     The foot's axes are `T`'s. Limb axes: for a limb with joints `J0`, `J1`, `J2` (hip, knee,
+///     ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 - J1)`, and the same from the rest joints
+///     (`d_a0`, `d_b0`, `n0 = unit(cross(d_a0, d_b0))`, all expressed in the root transform's
+///     axes): the hinge `n = unit(cross(d_a, d_b))`, negated when `dot(n, r) < 0` with `r` the
+///     world direction of `n0`; when `|cross(d_a, d_b)| < k_limb_straight_sine`, `n = r`. The
+///     thigh's axes are `T`'s turned by the rotation that takes `d_a0` onto `d_a` and `n0` (made
+///     orthogonal to `d_a0`) onto `n` (made orthogonal to `d_a`); the shin's likewise with `d_b0`,
+///     `d_b`. The rest joints are the thigh's, shin's and foot's rest origins under `T` (before the
+///     drop), the posed ones the hip, the knee and the foot's origin; the exact rule is
+///     `detail::limbFrames`. Consequences: every leg frame is orthonormal and right-handed; a leg
+///     whose three joints are at rest relative to `T` has exactly `T`'s axes; each bone maps its
+///     rest direction onto its posed direction; for a bent leg thigh and shin map the rest hinge
+///     onto the same world hinge `n`, perpendicular to both segments; the frames are continuous in
+///     the joints except where the leg passes through straight with the hinge reversing.
 ///   Consequences of the leg rule: `|knee - hip| == a`, `|foot - knee| == b` (1e-6 mm); the knee
 ///   is ahead of the line hip to foot along `T.forward`; the foot is on its target whenever the
 ///   target is within `a + b` of the hip; with all stride fields zero the feet are where they are
@@ -385,11 +310,11 @@ inline constexpr double k_waist_abdomen_share = 0.45;
         TwoBonePosture const leg =
             solveTwoBone(hip, target, magnitude(rest_shin.origin - rest_thigh.origin),
                          magnitude(ankle - rest_shin.origin), root.forward);
-        pose.bones[toUnderlying(thigh)] = detail::turnedFrame(
-            rest_thigh, hip, rest_shin.origin - rest_thigh.origin, leg.joint - hip);
         Vec3<Length> const placed = strides ? leg.effector : ankle;
-        pose.bones[toUnderlying(shin)] =
-            detail::turnedFrame(rest_shin, leg.joint, ankle - rest_shin.origin, placed - leg.joint);
+        detail::LimbFrames const limb = detail::limbFrames(
+            rest_thigh, {rest_thigh.origin, rest_shin.origin, ankle}, {hip, leg.joint, placed});
+        pose.bones[toUnderlying(thigh)] = limb.first;
+        pose.bones[toUnderlying(shin)] = limb.second;
         pose.bones[toUnderlying(foot)].origin = placed;
     }
     return pose;
