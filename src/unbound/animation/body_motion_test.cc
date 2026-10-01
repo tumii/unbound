@@ -11,14 +11,22 @@
 #include <optional>
 #include <utility>
 
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/agent_input.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -891,9 +899,8 @@ TEST(TorsoSkeletonPoseStrideTest, AStrideWithADropAndALeanKeepsTheSegmentsAndFra
 }
 
 // PLAN-limb-hinge-roll: for a bent leg, the rest hinge carried by thigh and shin (from the rest
-// pelvis' axes) is one world hinge, perpendicular to both posed segments, on the reference side
-// (the rest hinge carried by the posed pelvis, the root transform). Returns whether the leg was
-// bent clearly enough to check.
+// pelvis' axes) is one world hinge, perpendicular to both posed segments and equal to the posed
+// joints' bend normal (D42). Returns whether the leg was bent clearly enough to check.
 bool expectSharedLegHinge(SkeletonPose const& rest, SkeletonPose const& posed,
                           LegBones const& leg) {
     BoneFrame const& rest_root = bone(rest, Bone::k_pelvis);
@@ -914,7 +921,20 @@ bool expectSharedLegHinge(SkeletonPose const& rest, SkeletonPose const& posed,
     expectDirNear(n, carried(bone(posed, leg.shin)), 1e-9);
     EXPECT_NEAR(dot(n, d_a), 0.0, 1e-9);
     EXPECT_NEAR(dot(n, d_b), 0.0, 1e-9);
-    EXPECT_GE(dot(n, carried(bone(posed, Bone::k_pelvis))), 0.0);
+    // D42: the hinge is the posed joints' own bend normal, and a rest axis on the positive side
+    // of the rest bend plane stays on the positive side of the posed one.
+    Vec3<double> const bend_normal = cross(d_a, d_b);
+    expectDirNear(normalized(bend_normal), n, 1e-9);
+    for (Bone const b : {leg.thigh, leg.shin}) {
+        BoneFrame const& f = bone(posed, b);
+        for (auto const& [rest_axis, posed_axis] :
+             {std::pair{rest_root.right, f.right}, std::pair{rest_root.forward, f.forward},
+              std::pair{rest_root.up, f.up}}) {
+            double const rest_side = dot(rest_axis, n0);
+            if (std::abs(rest_side) < 0.1) continue;
+            EXPECT_GT(dot(posed_axis, bend_normal) * rest_side, 0.0) << "bone " << toUnderlying(b);
+        }
+    }
     return true;
 }
 
@@ -947,6 +967,62 @@ TEST(TorsoSkeletonPoseStrideTest, BothBonesOfABentLegShareOneHingeUnderADropAStr
         }
     }
     EXPECT_GT(bent, 0);
+}
+
+// PLAN-limb-hinge-roll smoke: a suit walking on a flat floor, stepped by stepWorld, its motion
+// resolved as a renderer resolves it; at every tick every frame of torsoSkeletonPose is
+// orthonormal and a bent leg's thigh and shin share the knee hinge.
+TEST(LimbHingeSmokeTest, AWalkersLegsShareTheirKneeHingeAtEveryTickSteppedByStepWorld) {
+    constexpr std::uint64_t k_walker = 4;
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(::testing::Message() << suit::name(suit));
+        PlayerState walker = standing(suit, {0 * mm, 0 * mm, 0 * mm});
+        walker.agent_id = k_walker;
+        walker.vitals.energy = suit::describe(suit).energy;
+        walker.vitals.armor = suit::describe(suit).armor;
+        walker.body.grounded = true;
+        WorldState world;
+        world.agents.push_back(walker);
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(20.0 * k_deg);
+        in.controls.move_forward = true;
+        in.controls.move_right = true;
+        BodyMotionHold hold;
+        int walking_ticks = 0;
+        int bent_legs = 0;
+        for (int t = 0; t < 300; ++t) {
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(in));
+            WorldStepEvents events;
+            world = stepWorld(world, wi, map, nullptr, &events);
+            PlayerState const* author = nullptr;
+            for (PlayerState const& a : world.agents) {
+                if (a.agent_id == k_walker) author = &a;
+            }
+            ASSERT_NE(author, nullptr);
+            if (walksOnFoot(*author)) ++walking_ticks;
+            WeaponAim const aim = weaponAimOf(*author);
+            BodyMotion const m = resolveBodyMotion(hold, *author, aim, toNanos(world.tick));
+            SkeletonPose const rest = restSkeletonPose(*author, aim.frame);
+            SkeletonPose const posed = torsoSkeletonPose(*author, aim.frame, m);
+            for (BoneFrame const& f : posed.bones) {
+                SCOPED_TRACE(::testing::Message() << "tick " << t);
+                EXPECT_NEAR(magnitude(f.right), 1.0, 1e-9);
+                EXPECT_NEAR(magnitude(f.forward), 1.0, 1e-9);
+                EXPECT_NEAR(dot(f.right, f.forward), 0.0, 1e-9);
+                expectDirNear(f.up, cross(f.right, f.forward), 1e-9);
+            }
+            for (LegBones const& leg : k_legs) {
+                SCOPED_TRACE(::testing::Message()
+                             << "tick " << t << " foot " << toUnderlying(leg.foot));
+                if (expectSharedLegHinge(rest, posed, leg)) ++bent_legs;
+            }
+        }
+        EXPECT_GT(walking_ticks, 0);
+        EXPECT_GT(bent_legs, 0);
+    }
 }
 
 TEST(TorsoSkeletonPoseStrideTest, ALegWithoutDropOrStrideHasTheRootsAxesExactly) {

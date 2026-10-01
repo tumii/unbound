@@ -545,9 +545,12 @@ cc_test(
     srcs = ["body_motion_test.cc"],
     deps = [
         ":body_motion",
+        ":body_motion_drive",
         ":skeleton_frame",
         "//src/unbound/core",
+        "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:enum",
         "//unbound/common:suit",
