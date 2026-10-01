@@ -10,6 +10,7 @@
 #include "src/unbound/render/entity_frag.spv.h"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
+#include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/primitives.hpp"
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
@@ -167,14 +168,19 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     // buffer --- (same base-vertex-offset scheme as TerrainRenderer). One
     // canonical capsule per suit plus one unit sphere; see the header for
     // why capsules are per-suit meshes instead of a scaled unit capsule.
-    std::vector<TerrainVertex> vertices;
+    std::vector<EntityVertex> vertices;
     std::vector<std::uint32_t> indices;
     auto const append = [&vertices, &indices](MeshData const& mesh) {
         MeshRange range;
         range.first_index = static_cast<std::uint32_t>(indices.size());
         range.num_indices = static_cast<std::uint32_t>(mesh.indices.size());
         range.vertex_offset = static_cast<std::int32_t>(vertices.size());
-        vertices.insert(vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
+        for (TerrainVertex const& vertex : mesh.vertices) {
+            vertices.push_back(
+                EntityVertex{.position = vertex.position,
+                             .normal = vertex.normal,
+                             .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
+        }
         indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
         return range;
     };
@@ -205,7 +211,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
                                      k_capsule_segments, k_dish_rings));
 
     std::uint32_t const vertex_bytes =
-        static_cast<std::uint32_t>(vertices.size() * sizeof(TerrainVertex));
+        static_cast<std::uint32_t>(vertices.size() * sizeof(EntityVertex));
     std::uint32_t const index_bytes =
         static_cast<std::uint32_t>(indices.size() * sizeof(std::uint32_t));
     if (vertex_bytes == 0 || index_bytes == 0) fail("EntityRenderer: empty meshes");
@@ -270,19 +276,23 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
 
     SDL_GPUVertexBufferDescription vbuf_desc = {};
     vbuf_desc.slot = 0;
-    vbuf_desc.pitch = sizeof(TerrainVertex);
+    vbuf_desc.pitch = sizeof(EntityVertex);
     vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     vbuf_desc.instance_step_rate = 0;
 
-    SDL_GPUVertexAttribute attrs[2] = {};
+    SDL_GPUVertexAttribute attrs[3] = {};
     attrs[0].location = 0;  // in_position
     attrs[0].buffer_slot = 0;
     attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-    attrs[0].offset = offsetof(TerrainVertex, position);
+    attrs[0].offset = offsetof(EntityVertex, position);
     attrs[1].location = 1;  // in_normal
     attrs[1].buffer_slot = 0;
     attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-    attrs[1].offset = offsetof(TerrainVertex, normal);
+    attrs[1].offset = offsetof(EntityVertex, normal);
+    attrs[2].location = 2;  // in_tone
+    attrs[2].buffer_slot = 0;
+    attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UINT;
+    attrs[2].offset = offsetof(EntityVertex, tone);
 
     auto const make_pipeline = [&](bool translucent, SDL_GPUCullMode cull_mode) {
         SDL_GPUColorTargetDescription color_target = {};
@@ -309,7 +319,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
         pipe.vertex_input_state.vertex_buffer_descriptions = &vbuf_desc;
         pipe.vertex_input_state.num_vertex_buffers = 1;
         pipe.vertex_input_state.vertex_attributes = attrs;
-        pipe.vertex_input_state.num_vertex_attributes = 2;
+        pipe.vertex_input_state.num_vertex_attributes = 3;
         pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
         pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         // Back-face culling ON for the opaque/translucent pipelines (unlike
@@ -390,10 +400,13 @@ void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& me
         draw.mvp[i] = static_cast<float>(mvp.data[static_cast<std::size_t>(i)]);
         draw.normal_matrix[i] = static_cast<float>(normal_matrix.data[static_cast<std::size_t>(i)]);
     }
-    draw.color[0] = color.r;
-    draw.color[1] = color.g;
-    draw.color[2] = color.b;
-    draw.color[3] = color.a;
+    for (std::size_t tone = 0; tone < 4; ++tone) {
+        draw.palette[tone * 4 + 0] = color.r;
+        draw.palette[tone * 4 + 1] = color.g;
+        draw.palette[tone * 4 + 2] = color.b;
+        draw.palette[tone * 4 + 3] = color.a;
+        draw.tone_glow[tone] = 1.0f;
+    }
     draw.glow = glow > 0.0f ? glow : 0.0f;
     draw.radius_start_mm = static_cast<float>(radius_start_mm);
     draw.radius_end_mm = static_cast<float>(radius_end_mm);
@@ -643,11 +656,12 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             vert_uniforms.radius_range[2] = 0.0f;
             vert_uniforms.radius_range[3] = 0.0f;
             EntityFragUniforms frag_uniforms;
-            std::memcpy(frag_uniforms.color, draw.color, sizeof(frag_uniforms.color));
+            std::memcpy(frag_uniforms.palette, draw.palette, sizeof(frag_uniforms.palette));
             frag_uniforms.glow[0] = m_emissive ? draw.glow : 0.0f;
             frag_uniforms.glow[1] = m_emissive ? draw.rim[0] : 0.0f;
             frag_uniforms.glow[2] = m_emissive ? draw.rim[1] : 0.0f;
             frag_uniforms.glow[3] = m_emissive ? draw.rim[2] : 0.0f;
+            std::memcpy(frag_uniforms.tone_glow, draw.tone_glow, sizeof(frag_uniforms.tone_glow));
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.mesh.num_indices, 1, draw.mesh.first_index,

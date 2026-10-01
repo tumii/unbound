@@ -309,8 +309,9 @@ class EntityRenderer {
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
     /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
     ///   translucent pipeline + its depth-sorted draws. Pushes the per-draw vertex (set=1: mvp +
-    ///   normal_matrix) and fragment (set=3: color, glow and rim falloff; zero while begin()'s
-    ///   `emissive` is false) uniforms on `cmd`.
+    ///   normal_matrix + radius_range) and fragment (set=3: `EntityFragUniforms`: the palette, glow
+    ///   and rim falloff, zero while begin()'s `emissive` is false, and the per-tone emissive
+    ///   weights) uniforms on `cmd`.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass);
 
    private:
@@ -329,10 +330,15 @@ class EntityRenderer {
         MeshRange mesh;
         float mvp[16] = {};
         float normal_matrix[16] = {};
-        float color[4] = {};
+        // Four rgba colours, one per MeshTone (EntityFragUniforms::palette): four copies of the
+        // add* call's colour for every one-colour draw.
+        float palette[16] = {};
         // The add* call's trailing `glow`: the emissive peak before alpha, pushed as
         // EntityFragUniforms::glow[0].
         float glow = 0.0f;
+        // The emissive weight per tone (EntityFragUniforms::tone_glow): all 1 for every one-colour
+        // draw.
+        float tone_glow[4] = {};
         // The rim falloff pushed as EntityFragUniforms::glow[1..3]: the unit camera-to-centre
         // direction scaled by the rim exponent, or zero for a uniform glow.
         float rim[3] = {};
