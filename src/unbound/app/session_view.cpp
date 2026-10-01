@@ -105,8 +105,6 @@ void SessionViewBuilder::setTiming(PhysicsTickTiming timing) { m_view.timing = t
 
 void SessionViewBuilder::setHit(HitConfirmation hit) { m_view.hit = hit; }
 
-void SessionViewBuilder::setAttachRefused(bool refused) { m_view.attach_refused = refused; }
-
 void SessionViewBuilder::setAgentDebug(std::vector<AgentDebugSample> samples) {
     m_view.agent_debug = std::make_shared<std::vector<AgentDebugSample> const>(std::move(samples));
 }

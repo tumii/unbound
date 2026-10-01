@@ -94,9 +94,6 @@ struct SessionView {
     NetworkPing ping;
     PhysicsTickTiming timing;
     HitConfirmation hit;
-    /// The local agent's ski-grab refusal cue this tick (`WorldStepEvents::attach_refused` names
-    /// it): true on exactly the published ticks whose step refused a grab.
-    bool attach_refused = false;
     std::optional<ui::TutorialView> tutorial;
     ConnectProgress connect;  ///< the joining client's handshake progress (k_connecting box)
     /// The publishing thread's replay recording (PLAN-replay-recording): idle, no saves, on a
@@ -146,8 +143,6 @@ class SessionViewBuilder {
     void setTiming(PhysicsTickTiming timing);
     /// \brief Replaces `SessionView::hit`.
     void setHit(HitConfirmation hit);
-    /// \brief Replaces `SessionView::attach_refused`.
-    void setAttachRefused(bool refused);
     /// \brief Replaces `SessionView::agent_debug` with a fresh shared_ptr over `samples`.
     void setAgentDebug(std::vector<AgentDebugSample> samples);
     /// \brief Replaces `SessionView::tutorial`.

@@ -50,11 +50,12 @@ Vec3<Acceleration> walkDriveAccel(suit::SuitType suit, Vec3<Speed> const& veloci
 /// \detail Excludes gravity, air drag, and drive, which apply unconditionally elsewhere.
 ///   `walk_direction` is a world-space unit vector (the held movement direction) or the zero vector
 ///   for "no movement key held" -- used only to decide stiction eligibility here, not to add any
-///   drive of its own. `suppress_stiction`: skiing below the speed at which it "really" engages
-///   (see SkiDirectionalAccel) still routes through this function (full friction, to avoid a free
-///   uphill-propulsion exploit), but must never stiction-stand -- skiing never stops on its own,
-///   only flattens out once the slope does. The caller passes true whenever the ski key is held,
-///   even with no movement key (the omnidirectional case), regardless of current speed.
+///   drive of its own. `suppress_stiction`: ski + direction below `k_ski_min_speed` (where the ski
+///   field does not engage, see physics_world.hpp's step()) still routes through this function
+///   (full friction, to avoid a free uphill-propulsion exploit), but must never stiction-stand --
+///   skiing never stops on its own, only flattens out once the slope does. The caller passes true
+///   whenever the ski key is held, even with no movement key (the omnidirectional case), regardless
+///   of current speed.
 /// \pre `suit` valid (see suit::describe).
 Vec3<Acceleration> groundModeAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
                                    Vec3<double> const& ground_normal,
@@ -63,44 +64,14 @@ Vec3<Acceleration> groundModeAccel(suit::SuitType suit, Vec3<Speed> const& veloc
 
 // --- Ski mode: minimal friction, no stiction -- whatever tangential
 // motion exists (typically from gravity sliding the player down a
-// slope, via the ground-contact resolution, or from WalkDriveAccel
-// above if a direction is also held) is preserved almost fully rather
-// than fought. ---
+// slope) is preserved almost fully rather than fought. ---
 
-/// \brief Omnidirectional skiing: slides wherever the slope's tangent carries the player,
-///   unconstrained.
-/// \detail This is what full (non-2D-sliced) 3D gameplay will use.
+/// \brief Omnidirectional skiing: `-k_ski_friction_coeff` times the velocity's part tangent to
+///   `ground_normal`, so the body slides wherever the slope's tangent carries it.
+/// \detail step() adds it while the ski field acts with no command (no direction key, no lock).
 /// \pre `suit` valid (see suit::describe).
 Vec3<Acceleration> skiOmnidirectionalAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
                                            Vec3<double> const& ground_normal);
-
-/// \brief Directional skiing: like skiOmnidirectionalAccel, but constrained to act only along
-///   `ski_direction` (a world-space unit vector).
-/// \detail The 2D test view always uses this (passing the slice direction), even when the player
-///   isn't actively steering -- without it, the real 3D slope (generally not symmetric about an
-///   arbitrarily chosen slice) would push the player out of the 2D test frame. (The hard guarantee
-///   that the player stays exactly on the slice still comes from step()'s position/velocity
-///   projection -- this just keeps the ski friction force itself from fighting a component that's
-///   about to be projected away anyway.)
-/// \pre `suit` valid (see suit::describe).
-Vec3<Acceleration> skiDirectionalAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
-                                       Vec3<double> const& ground_normal,
-                                       Vec3<double> const& ski_direction);
-
-/// \brief Carve steering: a lateral acceleration that rotates the tangential velocity toward
-///   `steer_axis` (a world-space unit vector, the held heading axis) WITHOUT itself adding speed.
-/// \detail Perpendicular to the current tangential velocity, in the ground plane, pointing toward
-///   the axis; its magnitude is `k_ski_steer_accel` * sin(angle-to-axis) * scale, where scale
-///   grows with speed above k_ski_carve_speed_ref (and is 1 below it) so the turn rate omega =
-///   accel/speed does not collapse when fast. It eases out to zero as the velocity aligns with the
-///   axis AND at the exactly-opposed (180 deg) pose -- there's no preferred side to carve when
-///   head-on, so no force; every non-degenerate angle turns the shorter way on its own. This
-///   composes on top of skiDirectionalAccel (which only filters the slope force onto the axis); the
-///   caller rate-limits the per-tick rotation and scrubs speed with turn hardness (never gains
-///   speed) -- see physics_world.cpp.
-/// \pre `suit` valid (see suit::describe).
-Vec3<Acceleration> skiSteerAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
-                                 Vec3<double> const& ground_normal, Vec3<double> const& steer_axis);
 
 // --- Jump: an instantaneous impulse, added on top of whichever mode
 // produced the velocity it's added to. The perpendicular part is always

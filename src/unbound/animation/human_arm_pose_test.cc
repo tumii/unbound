@@ -2056,8 +2056,7 @@ TEST(BodyMotionSmokeTest, JetFlyLandAndSkiDriveTheHeldMotion) {
                 EXPECT_NEAR(magnitude(f.up), 1.0, 1e-9);
             }
 
-            bool const airborne =
-                !a.body.grounded && !a.body.structure_supported && !a.body.wall_supported;
+            bool const airborne = !a.body.grounded && !a.body.structure_supported;
             double const ahead =
                 dot(Vec3<double>{static_cast<double>(a.body.velocity.x.numerical_value_in(mm / s)),
                                  static_cast<double>(a.body.velocity.y.numerical_value_in(mm / s)),

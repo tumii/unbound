@@ -294,24 +294,6 @@ TEST(SurfaceImpactTest, TenSecondsOfEverydayMovementCostNoArmor) {
     }
 }
 
-TEST(SurfaceImpactTest, SkiGrabAtTheGrabSpeedCapCostsNoArmor) {
-    for (suit::SuitType suit : k_suits) {
-        double const v = k_attach_grab_max_normal_speed.numerical_value_in(m / s);
-        PlayerState const body = bodyAt(suit, k_wall_face_x_mm - 1500.0, 0, 0, velocityMs(v, 0, 0));
-        ImpactRun const run = runTicks(worldWith(body), floorWithWall(), 100, [](int t) {
-            PlayerInputState in;
-            in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-            in.controls.ski_held = true;
-            in.controls.attach_held = true;
-            return in;
-        });
-        PlayerState const* a = findAgent(run.world, k_id);
-        ASSERT_NE(a, nullptr);
-        EXPECT_EQ(a->vitals.armor, body.vitals.armor);
-        EXPECT_TRUE(run.damage.empty());
-    }
-}
-
 // --- Acceptance 5 ---
 
 WorldState freeWorldWith(PlayerState body) {

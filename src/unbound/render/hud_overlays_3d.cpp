@@ -8,14 +8,12 @@
 #include <string>
 #include <vector>
 
-#include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"  // k_shield_bar_color
 #include "src/unbound/render/hud_common.hpp"            // drawSpawnMarkerScreen
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
-#include "src/unbound/ui/attach_support.hpp"  // isFaceGripLoaded
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
@@ -341,67 +339,14 @@ HudElement const& defaultDebugVectorsElement() {
 }  // namespace
 
 void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewport_w,
-                           int viewport_h, unbound::PlayerState const& state, bool attach_refused,
-                           unbound::GameMap const& map) {
-    // attach_refused is a single 100 Hz sim tick's one-shot flag but this draws
-    // once per render frame, so it's latched into a wall-clock timer here --
-    // same timestamp-and-compare shape as the hit-confirmation marker
-    // (k_hitmarker_duration_ns), sized for this render-local (non-networked)
-    // flag instead of a cross-thread event buffer.
-    static double last_refused_at_s = -1e9;
-    if (attach_refused) last_refused_at_s = ImGui::GetTime();
-    bool const refused_flash =
-        ImGui::GetTime() - last_refused_at_s < k_attach_refused_flash_duration_s;
-
-    unbound::render3d::Vec3 dir{};  // world direction the arrow points (need not be unit)
-    ImU32 color = 0;
-
-    bool const latched = state.body.structure_supported || state.body.wall_supported;
-    if (latched) {
-        if (!ui::isFaceGripLoaded(state)) {
-            // Riding, but the grip bears no load on this face (a walkable roof/bridge/floor, or
-            // any structure shallower than the sim's grip taper allows) -- the ordinary ski
-            // contact carries the body, so this reads as skiing, not attaching: no arrow.
-            return;
-        }
-        // Into the face (-outward normal); rotates with the normal as the ride
-        // curves, which is what swings the arrowhead around the crosshair.
-        unbound::Vec3<double> const& n = state.body.attach_normal;
-        dir = {-n.x, -n.y, -n.z};
-        color = k_attach_white;  // safely attached; no speed hysteresis anymore
-    } else {
-        // Nearest surface a fresh ski grab could take: this is purely a
-        // wall-ride affordance, so it needs a STEEP face (below the sim's own
-        // walk/ski cutoff, k_walk_support_cos) -- a flat roof/bridge/floor is
-        // walkable, not ski-grabbable, and must show no arrow. Also angle-gated
-        // like the sim's fresh attach (not past vertical). No speed gate: the
-        // sim's structure attach no longer has one.
-        unbound::render3d::EntityRenderer::CapsuleDims const dims =
-            capsuleDimsForSuit(state.suit_type);
-        double const half_h = 0.5 * (static_cast<double>(dims.cylinder_height_mm) +
-                                     2.0 * static_cast<double>(dims.radius_mm));
-        unbound::render3d::Vec3 const feet = toRenderVec3(state.body.position);
-        double const cz = feet.z + half_h;  // capsule center (position is at the feet)
-        unbound::Vec3<unbound::Length> const center{feet.x * unbound::mm, feet.y * unbound::mm,
-                                                    cz * unbound::mm};
-        unbound::NearestSurface const near = unbound::nearestStructureSurface(
-            map.structures, center, k_attach_indicator_range_mm * unbound::mm);
-        if (!near.found) return;
-        if (!unbound::isFreshGrabbableFace(near.normal)) return;  // overhang: no fresh grab
-        if (unbound::isWalkableFace(near.normal)) return;         // flat/walkable: not a wall
-        dir = {near.point.x.numerical_value_in(unbound::mm) - feet.x,
-               near.point.y.numerical_value_in(unbound::mm) - feet.y,
-               near.point.z.numerical_value_in(unbound::mm) - cz};
-        color = refused_flash ? k_attach_red : k_attach_gray_dark;
-    }
-
-    // Project the world direction onto the active camera's right/up basis; its
-    // screen angle places the arrowhead around the crosshair center.
+                           int viewport_h, std::optional<unbound::Vec3<double>> face_normal) {
+    if (!face_normal.has_value()) return;
+    unbound::render3d::Vec3 const dir{-face_normal->x, -face_normal->y, -face_normal->z};
+    ImU32 const color = k_attach_white;
     unbound::render3d::CameraBasis const basis = unbound::render3d::cameraBasis(camera);
     double const right = unbound::render3d::dot(basis.right, dir);
     double const up = unbound::render3d::dot(basis.up, dir);
-    if (right * right + up * up < 1e-12)
-        return;  // direction along the view axis: no screen bearing
+    if (right * right + up * up < 1e-12) return;
     double const angle = std::atan2(up, right);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     drawAttachArrowhead(draw_list, static_cast<float>(viewport_w) * 0.5f,

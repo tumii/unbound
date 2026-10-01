@@ -213,9 +213,6 @@ struct WorldStepEvents {
     std::vector<DeployableDamageEvent> deployable_damage;
     std::vector<DeployableDestroyedEvent> deployable_destroyed;
     std::vector<FlagEvent> flags;
-    /// \brief The agent id of every agent whose step() refused a ski grab this tick (too hard to
-    ///   hold), in agent order; filled by stepWorld. The HUD's refusal cue reads the ego's entry.
-    std::vector<std::uint64_t> attach_refused;
     /// \brief Every action an agent performed this tick, per agent in agent order and per agent in
     ///   step()'s evaluation order (`AgentStepOutput::actions`); filled by stepWorld. A spawning
     ///   action carries the `LaunchBasis` and first projectile id it spawned from; a decided action

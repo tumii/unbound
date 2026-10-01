@@ -57,15 +57,15 @@ class TutorialDirector final : public TutorialDirectorInterface {
     /// \detail Completion rules: k_name on `app_state.name_answered`; every phase with a
     ///   target zone when the ego's position lies in that zone (world/spawn_zone.hpp's
     ///   mapZoneContains, footprint and z span), plus k_p_dash needing a dash this phase,
-    ///   k_p_grind a wall ride this phase and k_p_speed a speed >= tutorial::k_speed_gate_min_mm_s;
-    ///   k_jump on a grounded->airborne transition with vz >= 3000 mm/s; k_ski after
-    ///   tutorial::k_ski_ticks_to_advance skiing ticks; k_fire once the ego fired; k_blocks /
-    ///   k_disc / k_grenades once every block of blocker group 0 / 1 / 2 is destroyed; k_shielded /
-    ///   k_mixed on a DeployableDamageEvent on a block of group 1 / 2 while that phase is active,
-    ///   or as soon as every block of group 1 / 2 is destroyed (so a group cleared early never
-    ///   stalls the run; the next phase's entry effects -- grant and popup -- follow as on a hit);
-    ///   k_boss on the boss's death; the view phases on app_state.view; k_keys on
-    ///   app_state.keys_configured; k_p_exit completes the course (k_done, view().completed).
+    ///   k_p_grind a ski lock (`body.ski_locked`) this phase and k_p_speed a speed >=
+    ///   tutorial::k_speed_gate_min_mm_s; k_jump on a grounded->airborne transition with vz >= 3000
+    ///   mm/s; k_ski after tutorial::k_ski_ticks_to_advance skiing ticks; k_fire once the ego
+    ///   fired; k_blocks / k_disc / k_grenades once every block of blocker group 0 / 1 / 2 is
+    ///   destroyed; k_shielded / k_mixed on a DeployableDamageEvent on a block of group 1 / 2 while
+    ///   that phase is active, or as soon as every block of group 1 / 2 is destroyed (so a group
+    ///   cleared early never stalls the run; the next phase's entry effects -- grant and popup --
+    ///   follow as on a hit); k_boss on the boss's death; the view phases on app_state.view; k_keys
+    ///   on app_state.keys_configured; k_p_exit completes the course (k_done, view().completed).
     ///   Completing a phase whose target zone has a linked spawn zone
     ///   (CourseMap::respawn_after) moves the respawn anchor there. During k_gap, standing
     ///   grounded inside the "valley" zone for tutorial::k_valley_stuck_ticks consecutive ticks
@@ -155,8 +155,8 @@ class TutorialDirector final : public TutorialDirectorInterface {
     /// \brief Set whenever `dashFlashActive(*ego, tick)` while k_p_dash is active, cleared on every
     ///   phase entry.
     bool m_dashed_this_phase = false;
-    /// \brief Set whenever `ego->structure_supported` while k_p_grind is active, cleared on every
-    ///   phase entry.
+    /// \brief Set whenever `ego->body.ski_locked` (a wall-run lock) while k_p_grind is active,
+    ///   cleared on every phase entry.
     bool m_wall_ridden_this_phase = false;
 
     ui::TutorialView m_view;

@@ -34,7 +34,9 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
+#include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/flag.hpp"
+#include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/render/hud_common.hpp"
@@ -730,6 +732,11 @@ int main(int argc, char** argv) {
         scene_input.agent_frac = 1.0;
 
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
+        scene.ego_attach_face =
+            scene_input.ego_has_body
+                ? unbound::skiLockFaceNear(scene_input.ego, map,
+                                           unbound::worldSolids(map, world.deployables))
+                : std::nullopt;
         scene.suit_model = script.suit_model;
         scene.body_motion = script.body_motion;
         scene.death_debris = script.death_debris;

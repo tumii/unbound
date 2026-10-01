@@ -590,13 +590,14 @@ void putBody(Bytes& b, AgentBody const& body) {
     putVel(b, body.velocity);
     putBool(b, body.grounded);
     putBool(b, body.structure_supported);
-    putBool(b, body.wall_supported);
-    putNormal(b, body.attach_normal);
-    putI32(b, body.edge_hold_drain_millis);
+    putNormal(b, body.ski_normal);
+    putI32(b, body.ski_lock_drain_millis);
     putI32(b, body.jet_drain_millis);
     putBool(b, body.jetting);
     putBool(b, body.skiing);
     putNormal(b, body.ski_axis);
+    putNormal(b, body.ski_heading);
+    putBool(b, body.ski_locked);
     putOptTick(b, body.last_dash_at);
     putNanos(b, body.jump_cooldown_remaining);
 }
@@ -607,13 +608,14 @@ AgentBody getBody(Reader& r) {
     body.velocity = getVel(r);
     body.grounded = r.boolean();
     body.structure_supported = r.boolean();
-    body.wall_supported = r.boolean();
-    body.attach_normal = getNormal(r);
-    body.edge_hold_drain_millis = r.i32();
+    body.ski_normal = getNormal(r);
+    body.ski_lock_drain_millis = r.i32();
     body.jet_drain_millis = r.i32();
     body.jetting = r.boolean();
     body.skiing = r.boolean();
     body.ski_axis = getNormal(r);
+    body.ski_heading = getNormal(r);
+    body.ski_locked = r.boolean();
     body.last_dash_at = getOptTick(r);
     body.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     return body;

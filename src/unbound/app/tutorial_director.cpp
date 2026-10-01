@@ -401,7 +401,7 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
         if (m_phase == Phase::k_p_dash && dashFlashActive(*ego, state.tick)) {
             m_dashed_this_phase = true;
         }
-        if (m_phase == Phase::k_p_grind && ego->body.structure_supported) {
+        if (m_phase == Phase::k_p_grind && ego->body.ski_locked) {
             m_wall_ridden_this_phase = true;
         }
         if (m_phase == Phase::k_gap) {

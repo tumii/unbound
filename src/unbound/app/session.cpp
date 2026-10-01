@@ -51,7 +51,6 @@
 #include "src/unbound/server/spawn_select.hpp"
 #include "src/unbound/sync/byte_delta.hpp"
 #include "src/unbound/sync/serialization.hpp"
-#include "src/unbound/ui/attach_support.hpp"
 #include "src/unbound/ui/duel_spawn.hpp"
 #include "src/unbound/world/map_catalog.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -1787,9 +1786,6 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // the simulated-ping path's rendered world is only a prediction) --
         // hit confirmation reads its events directly, regardless of k_networked.
         publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
-        session_view.setAttachRefused(
-            std::ranges::find(server.events().attach_refused, k_ego_agent_id) !=
-            server.events().attach_refused.end());
         // Mines are this machine's own truth regardless of k_networked (see mine_sound_edges' own
         // declaration comment) -- one edge-detector pass over the server's own deployables, once
         // per tick.
@@ -2156,9 +2152,6 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
-        session_view.setAttachRefused(
-            std::ranges::find(host.events().attach_refused, k_ego_agent_id) !=
-            host.events().attach_refused.end());
         pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
                           SoundOrigin::k_local, host_now_ns, spool.liveSounds(sound_queue));
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
@@ -3071,7 +3064,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     session_view.observeRounds(observed);
                 }
                 session_view.setAgentDebug(std::move(predicted_debug));
-                if (predicted.attach_refused) session_view.setAttachRefused(true);
                 input_history.push_back(predicted.controls);
                 own_controls.push_back(predicted.controls);
                 own_actions.insert(own_actions.end(), predicted.actions.begin(),
@@ -3156,8 +3148,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
                              &session_view, std::move(live_loops), session_view_buffer, sound_queue,
                              loop_queue);
-        // The refusal cue is per predicted tick: cleared once published.
-        session_view.setAttachRefused(false);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
