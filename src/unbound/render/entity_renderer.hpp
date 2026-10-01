@@ -3,10 +3,13 @@
 #include <SDL3/SDL.h>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/entity_vertex.hpp"
 
 // Entity draw pass for the 3D render path.
 //
@@ -61,6 +64,12 @@
 // over the face that covers the body. begin()'s `emissive` switch turns every emissive term off
 // for the frame.
 //
+// PLAN-suit-mesh-pipeline: the constructor also takes extra meshes (render/entity_vertex.hpp
+// EntityMeshData, e.g. the suit meshes of render/suit_mesh.hpp), appended to the same buffers and
+// drawn rigidly by addRigidMesh / addTranslucentRigidMesh. Every vertex carries a tone that picks
+// its colour from a four-entry palette sent with the draw; every built-in mesh is tone 0 and every
+// other add* sends four copies of its one colour, so those draws look exactly as before.
+//
 // Render-layer code is untyped -- no mp-units cross into render3d
 // (GUIDELINES.md); this speaks only SDL, camera3d's plain-double math, and
 // plain numbers (world millimetres). Suit capsule dimensions therefore
@@ -85,12 +94,17 @@ class EntityRenderer {
 
     /// \brief Uploads the shared meshes to GPU buffers and creates the four graphics pipelines
     ///   matching `color_format` (the swapchain format) and `depth_format` (the GpuContext depth
-    ///   texture format). The shaders are the embedded entity.vert/.frag SPIR-V.
-    /// \pre `device` must outlive this renderer.
+    ///   texture format). The shaders are the embedded entity.vert/.frag SPIR-V. `extra_meshes`
+    ///   are appended to the shared buffers after the built-in meshes; extra mesh `i` is drawn by
+    ///   `addRigidMesh(i, ...)` / `addTranslucentRigidMesh(i, ...)`. An empty mesh is kept as an
+    ///   empty range (its draws are ignored).
+    /// \pre `device` must outlive this renderer. Every index of an extra mesh is below its own
+    ///   vertex count.
     /// \throws std::runtime_error on any GPU-object creation failure.
     EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                    SDL_GPUTextureFormat depth_format,
-                   std::array<CapsuleDims, k_suit_mesh_count> const& suit_capsules);
+                   std::array<CapsuleDims, k_suit_mesh_count> const& suit_capsules,
+                   std::span<EntityMeshData const> extra_meshes = {});
     ~EntityRenderer();
 
     EntityRenderer(EntityRenderer const&) = delete;
@@ -305,6 +319,29 @@ class EntityRenderer {
                                     double half_length_mm, SDL_FColor const& color,
                                     float glow = 0.0f);
 
+    /// \brief Submits extra mesh `mesh_index` (see the constructor) as an OPAQUE rigid draw: a
+    ///   mesh point `(x, y, z)` lands on `origin_mm + right * x + up * y + forward * z`; the normal
+    ///   matrix is that model matrix.
+    /// \pre `right`, `up`, `forward` unit and mutually orthogonal (either handedness: a
+    ///   left-handed basis, `dot(right, cross(up, forward)) < 0`, mirrors the mesh and is drawn
+    ///   with its triangle winding reversed, so the mirrored solid stays front-facing under the
+    ///   back-face cull -- every posed bone frame `(right, up, forward)` is such a basis).
+    /// \detail Each fragment takes `palette[tone]` of its vertex (alpha ignored, opaque
+    ///   pipeline); faces of tone `MeshTone::k_emissive` add the emissive term at `emissive_glow`
+    ///   (as every add*'s `glow`), the other tones none (`tone_glow = (0, 0, 0, 1)`).
+    ///   `mesh_index` out of range or an empty mesh draws nothing.
+    void addRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
+                      Vec3 const& up, Vec3 const& forward, std::array<SDL_FColor, 4> const& palette,
+                      float emissive_glow = 0.0f);
+
+    /// \brief `addRigidMesh`'s translucent twin: every palette alpha is multiplied by `alpha`; the
+    ///   draw goes to the depth-sorted translucent pass (sorted by `origin_mm`). `alpha <= 0`
+    ///   draws nothing; otherwise as `addRigidMesh`.
+    void addTranslucentRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
+                                 Vec3 const& up, Vec3 const& forward,
+                                 std::array<SDL_FColor, 4> const& palette, float alpha,
+                                 float emissive_glow = 0.0f);
+
     /// \brief Records the accumulated draws into `pass`.
     /// \pre `pass` is already begun by the caller with the matching color + depth targets.
     /// \detail Binds the shared buffers once, then the opaque pipeline + draws, then the
@@ -364,6 +401,13 @@ class EntityRenderer {
                  Mat4 const& normal_matrix, SDL_FColor const& color, float glow,
                  double radius_start_mm = 1.0, double radius_end_mm = 1.0);
 
+    /// \brief Appends a rigid draw of extra mesh `mesh_index` to `list` (see `addRigidMesh`):
+    ///   nothing for an index out of range or an empty mesh; the reversed-winding range for a
+    ///   left-handed basis; `palette` with every alpha times `alpha`, `tone_glow = (0, 0, 0, 1)`.
+    void addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index, Vec3 const& origin_mm,
+                      Vec3 const& right, Vec3 const& up, Vec3 const& forward,
+                      std::array<SDL_FColor, 4> const& palette, float alpha, float emissive_glow);
+
     /// \brief Sets `draw`'s rim falloff: the unit direction from the camera to `center_mm` times
     ///   `rim_exponent`. Leaves it zero (uniform glow) when `rim_exponent <= 0` or the camera sits
     ///   at `center_mm`.
@@ -389,6 +433,14 @@ class EntityRenderer {
                                        // addOrientedCylinder
     MeshRange m_cylinder_side_mesh{};  // m_cylinder_mesh's side quads only (no caps)
     MeshRange m_dish_mesh{};           // unit spherical cap, scaled by addTranslucentDish
+
+    // One extra mesh: its own index range, and the same triangles with their winding reversed
+    // (drawn for a left-handed basis).
+    struct RigidMeshRanges {
+        MeshRange outward;
+        MeshRange reversed;
+    };
+    std::vector<RigidMeshRanges> m_rigid_meshes;
 
     // Per-frame state (begin() resets).
     Mat4 m_view_proj = Mat4::identity();
