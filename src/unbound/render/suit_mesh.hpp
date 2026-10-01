@@ -80,6 +80,85 @@ struct FacetedFace {
 ///   are not shared between faces), and its enclosed volume is positive.
 [[nodiscard]] EntityMeshData buildFacetedSolid(std::span<FacetedFace const> faces);
 
+/// \brief As `buildLoft`, hard-edged: every triangle has its own three vertices, all with the
+///   triangle's flat unit normal (the unit cross product of its second and third corner less its
+///   first). `vertices = 3 * triangles`, `triangles` and their order and corner positions as
+///   `buildLoft`'s for the same input. Closed in the sense that every geometric edge has two
+///   faces; counter-clockwise seen from outside; every vertex has `tone`.
+/// \pre as `buildLoft`. Returns an empty mesh exactly when `buildLoft` does.
+[[nodiscard]] EntityMeshData buildFacetedLoft(std::span<LoftRing const> rings, int segments,
+                                              MeshTone tone);
+
+/// \brief A plate band on the segment from `start` to `end` (mm, model space) of envelope radius
+///   `radius`, centred around the unit direction `side` (orthogonal to the segment).
+struct PlateBandShape {
+    std::array<float, 3> start{};
+    std::array<float, 3> end{};
+    std::array<float, 3> side{};
+    float radius = 0.0f;
+    int rows = 0;
+    int plates = 0;
+    float arc = 1.0f;      ///< share of the circumference, (0, 1]
+    float overlap = 0.0f;  ///< share of a row's pitch it laps over the next, [0, 1)
+    float thickness = 0.0f;
+    MeshTone tone = MeshTone::k_primary;
+};
+
+/// \brief `rows * plates` closed, hard-edged hexagonal plates.
+/// \pre `rows >= 1`, `plates >= 3`, `0 < arc <= 1`, `0 <= overlap < 1`, `0 < thickness <
+///   radius`, `start != end`, `side` unit and orthogonal to the segment. Returns an empty mesh
+///   when a count, the radius or the thickness is not positive, `plates < 3`, or `start ==
+///   end`; a non-unit or non-orthogonal `side` gives an unspecified result.
+/// \detail With `L` the segment's length, `u` its unit direction from `start` to `end`, pitch `p
+///   = L / rows`, angular step `D = 2 pi arc / plates`: row `i` (`i = 0 .. rows - 1`, from
+///   `start`) spans `[i p, min(L, i p + p (1 + overlap))]` along the segment; plate `j` of a row
+///   is centred at the angle `(j - (plates - 1) / 2) D` from `side` about the segment (positive
+///   toward `cross(u, side)`), odd rows shifted by `+D / 2`. A plate is a hexagon (a point at each
+///   end along the segment, two shoulders a quarter of its length in from each end, half width
+///   `radius sin(D / 2)`) extruded inward (toward the segment, along its centre direction) by
+///   `thickness`. Its planar outer face is `radius cos(D / 2)` from the segment at its far end
+///   (toward `end`) and `thickness` closer at its near end (toward `start`), so each row's near
+///   edge lies under the row before. Every vertex is within `radius` of the segment (1e-3 mm) and
+///   between the planes through `start` and `end` perpendicular to it. `vertices = 36 * rows *
+///   plates`, `triangles = 20 * rows * plates`; plates are emitted row by row, plate by plate,
+///   each as `buildFacetedSolid` of its outer hexagon, its inner hexagon and its six side quads
+///   (36 vertices); each plate is closed and wound counter-clockwise seen from outside; all
+///   vertices have `tone`.
+[[nodiscard]] EntityMeshData buildPlateBand(PlateBandShape const& band);
+
+/// \brief One chevron on the front (`+z`, forward) of a torso box centred on the origin with half
+///   extents `half` (x right, y up, z forward): its point on the centre line at height `top_y -
+///   drop`, its two ends at `x = +-(half.x * 4 / 5)` and height `top_y`, `height` tall.
+struct ChevronShape {
+    std::array<float, 3> half{};
+    float top_y = 0.0f;
+    float drop = 0.0f;
+    float height = 0.0f;
+    float thickness = 0.0f;
+    MeshTone tone = MeshTone::k_primary;
+};
+
+/// \brief Two mirrored, closed, hard-edged wings.
+/// \pre every half extent, `height` and `thickness` positive; `drop >= 0`; `top_y <= half.y`;
+///   `top_y - drop - height >= -half.y`; `2 * thickness <= half.z * 8 / 5`. Returns an empty
+///   mesh when a half extent, `height` or `thickness` is not positive.
+/// \detail The right wing (`x >= 0`) is a hexahedron: its outer surface runs from the centre
+///   line, where it is on the box's front face (`z = half.z`) at its lower edge, to its end at `x
+///   = half.x * 4 / 5`, where its lower edge is at `z = half.z * 3 / 5` (the inscribed ellipse's
+///   depth there); at both places its upper edge (`height` above the lower) is `thickness`
+///   further in (smaller `z`) than its lower edge; at the centre line the lower edge is at
+///   `top_y - drop - height`, the upper at `top_y - drop`, at the end `top_y - height` and
+///   `top_y`. Its inner surface is the outer moved by `thickness` along `-z`. Each of its six
+///   quads is two triangles of their own three vertices with their flat normal (36 vertices, 12
+///   triangles). The right wing comes first; the left wing is the right wing mirrored in `x`
+///   (positions and normals, winding kept outward). Every vertex is inside the box. `vertices =
+///   72`, `triangles = 24`; all vertices have `tone`.
+[[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
+
+/// \brief Appends `mesh` to `into`: its vertices after `into`'s, its indices offset by `into`'s
+///   former vertex count. Appending to an empty mesh copies `mesh`.
+void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
+
 /// \brief One mesh per part of `suitBody(suit)`, in its order, each in the rest frame of the
 ///   part's bone (`bodyPartBones(kind, side).bone`): local `(x, y, z) = (right, up, forward)` of
 ///   the body frame, origin on `suitSkeleton(suit).joint[bone]`, millimetres.

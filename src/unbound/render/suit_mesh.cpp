@@ -224,20 +224,25 @@ EntityMeshData footMesh(P3 const& center, P3 const& half) {
     return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
 }
 
+/// \brief The six quads of a hexahedron of corners `corner[bits]` (bit 0: `+x` side, bit 1: `+y`
+///   side, bit 2: `+z` side), each counter-clockwise seen from outside.
+constexpr std::array<std::array<std::size_t, 4>, 6> k_hexahedron_faces{{
+    {0, 4, 6, 2},
+    {1, 3, 7, 5},
+    {0, 1, 5, 4},
+    {2, 6, 7, 3},
+    {0, 2, 3, 1},
+    {4, 5, 7, 6},
+}};
+
 /// \brief A hexahedron of corners `corner[bits]` (bit 0: `+x` side, bit 1: `+y` side, bit 2: `+z`
 ///   side), every face in `tone`.
 EntityMeshData hexahedronMesh(std::array<P3, 8> const& corner, MeshTone tone) {
-    constexpr std::array<std::array<std::size_t, 4>, 6> k_faces{{
-        {0, 4, 6, 2},
-        {1, 3, 7, 5},
-        {0, 1, 5, 4},
-        {2, 6, 7, 3},
-        {0, 2, 3, 1},
-        {4, 5, 7, 6},
-    }};
     std::array<FacetedFace, 6> faces{};
-    for (std::size_t f = 0; f < k_faces.size(); ++f) {
-        for (std::size_t const c : k_faces[f]) faces[f].corners.push_back(toFloat3(corner[c]));
+    for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
+        for (std::size_t const c : k_hexahedron_faces[f]) {
+            faces[f].corners.push_back(toFloat3(corner[c]));
+        }
         faces[f].tone = tone;
     }
     return buildFacetedSolid(faces);
@@ -313,6 +318,49 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, P3 const& abd
             return footMesh(a, half);
     }
     return {};
+}
+
+/// \brief The chevron's end as a share of the torso's half width, and the inscribed ellipse's
+///   depth there as a share of the half depth (`sqrt(1 - (4/5)^2) = 3/5`).
+constexpr double k_chevron_end_share = 4.0 / 5.0;
+constexpr double k_chevron_end_depth_share = 3.0 / 5.0;
+
+/// \brief A closed prism over the convex planar polygon `outer` and its copy moved by `inset`:
+///   the outer face, the inner face and one quad per edge, as `buildFacetedSolid`. `outward` is a
+///   direction the outer face is to face (the polygon is reversed when it runs the other way).
+template <std::size_t N>
+EntityMeshData prismMesh(std::array<P3, N> outer, P3 const& inset, P3 const& outward,
+                         MeshTone tone) {
+    P3 newell{};
+    for (std::size_t i = 0; i < N; ++i) newell = newell + crossP(outer[i], outer[(i + 1) % N]);
+    if (dotP(newell, outward) < 0.0) std::reverse(outer.begin(), outer.end());
+    std::array<FacetedFace, N + 2> faces{};
+    for (std::size_t i = 0; i < N; ++i) {
+        faces[0].corners.push_back(toFloat3(outer[i]));
+        faces[1].corners.push_back(toFloat3(outer[N - 1 - i] + inset));
+        P3 const& here = outer[i];
+        P3 const& next = outer[(i + 1) % N];
+        faces[i + 2].corners = {toFloat3(here), toFloat3(here + inset), toFloat3(next + inset),
+                                toFloat3(next)};
+    }
+    for (FacetedFace& face : faces) face.tone = tone;
+    return buildFacetedSolid(faces);
+}
+
+/// \brief As `hexahedronMesh`, each quad split into two triangles of their own vertices and flat
+///   normals (the quads need not be planar).
+EntityMeshData hexahedronTriangleMesh(std::array<P3, 8> const& corner, MeshTone tone) {
+    std::array<FacetedFace, 12> faces{};
+    for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
+        std::array<std::size_t, 4> const& q = k_hexahedron_faces[f];
+        faces[2 * f].corners = {toFloat3(corner[q[0]]), toFloat3(corner[q[1]]),
+                                toFloat3(corner[q[2]])};
+        faces[(2 * f) + 1].corners = {toFloat3(corner[q[0]]), toFloat3(corner[q[2]]),
+                                      toFloat3(corner[q[3]])};
+        faces[2 * f].tone = tone;
+        faces[(2 * f) + 1].tone = tone;
+    }
+    return buildFacetedSolid(faces);
 }
 
 }  // namespace
@@ -438,6 +486,110 @@ EntityMeshData buildFacetedSolid(std::span<FacetedFace const> faces) {
         }
     }
     return mesh;
+}
+
+EntityMeshData buildFacetedLoft(std::span<LoftRing const> rings, int segments, MeshTone tone) {
+    EntityMeshData const smooth = buildLoft(rings, segments, tone);
+    EntityMeshData mesh;
+    mesh.vertices.reserve(smooth.indices.size());
+    mesh.indices.reserve(smooth.indices.size());
+    for (std::size_t i = 0; i + 2 < smooth.indices.size(); i += 3) {
+        P3 const p0 = toP3(smooth.vertices[smooth.indices[i]].position);
+        P3 const p1 = toP3(smooth.vertices[smooth.indices[i + 1]].position);
+        P3 const p2 = toP3(smooth.vertices[smooth.indices[i + 2]].position);
+        std::array<float, 3> const normal = toFloat3(unitOrZero(crossP(p1 - p0, p2 - p0)));
+        for (P3 const& corner : {p0, p1, p2}) {
+            mesh.indices.push_back(static_cast<std::uint32_t>(mesh.vertices.size()));
+            mesh.vertices.push_back(EntityVertex{.position = toFloat3(corner),
+                                                 .normal = normal,
+                                                 .tone = static_cast<std::uint32_t>(tone)});
+        }
+    }
+    return mesh;
+}
+
+EntityMeshData buildPlateBand(PlateBandShape const& band) {
+    P3 const start = toP3(band.start);
+    P3 const segment = toP3(band.end) - start;
+    double const length = lengthP(segment);
+    if (band.rows < 1 || band.plates < 3 || band.radius <= 0.0f || band.thickness <= 0.0f ||
+        length <= 0.0) {
+        return {};
+    }
+    P3 const along_unit = segment * (1.0 / length);
+    P3 const side = toP3(band.side);
+    P3 const side_normal = crossP(along_unit, side);
+    double const radius = band.radius;
+    double const thickness = band.thickness;
+    double const pitch = length / band.rows;
+    double const step = 2.0 * std::numbers::pi * static_cast<double>(band.arc) / band.plates;
+    double const half_width = radius * std::sin(step / 2.0);
+    double const far_height = radius * std::cos(step / 2.0);
+    EntityMeshData mesh;
+    for (int row = 0; row < band.rows; ++row) {
+        double const near = row * pitch;
+        double const far = std::min(length, near + (pitch * (1.0 + band.overlap)));
+        double const plate_length = far - near;
+        double const shift = (row % 2 == 1) ? step / 2.0 : 0.0;
+        for (int plate = 0; plate < band.plates; ++plate) {
+            double const angle = ((plate - ((band.plates - 1) / 2.0)) * step) + shift;
+            P3 const out = (side * std::cos(angle)) + (side_normal * std::sin(angle));
+            P3 const lateral = crossP(along_unit, out);
+            auto const outer_point = [&](double at, double across) {
+                double const height =
+                    far_height - thickness + (thickness * (at - near) / plate_length);
+                return start + (along_unit * at) + (out * height) + (lateral * across);
+            };
+            double const quarter = plate_length / 4.0;
+            std::array<P3, 6> const outer{
+                outer_point(near, 0.0),
+                outer_point(near + quarter, half_width),
+                outer_point(far - quarter, half_width),
+                outer_point(far, 0.0),
+                outer_point(far - quarter, -half_width),
+                outer_point(near + quarter, -half_width),
+            };
+            appendMesh(mesh, prismMesh(outer, out * -thickness, out, band.tone));
+        }
+    }
+    return mesh;
+}
+
+EntityMeshData buildChevron(ChevronShape const& chevron) {
+    P3 const half = toP3(chevron.half);
+    if (half.x <= 0.0 || half.y <= 0.0 || half.z <= 0.0 || chevron.height <= 0.0f ||
+        chevron.thickness <= 0.0f) {
+        return {};
+    }
+    double const thickness = chevron.thickness;
+    double const end_x = half.x * k_chevron_end_share;
+    double const end_z = half.z * k_chevron_end_depth_share;
+    double const center_upper = static_cast<double>(chevron.top_y) - chevron.drop;
+    double const center_lower = center_upper - chevron.height;
+    double const end_upper = chevron.top_y;
+    double const end_lower = end_upper - chevron.height;
+    std::array<P3, 8> corner{};
+    for (std::size_t bits = 0; bits < corner.size(); ++bits) {
+        bool const at_end = (bits & 1U) != 0U;
+        bool const upper = (bits & 2U) != 0U;
+        bool const outer = (bits & 4U) != 0U;
+        double const x = at_end ? end_x : 0.0;
+        double const lower_y = at_end ? end_lower : center_lower;
+        double const upper_y = at_end ? end_upper : center_upper;
+        double const lower_z = at_end ? end_z : half.z;
+        double const z = lower_z - (upper ? thickness : 0.0) - (outer ? 0.0 : thickness);
+        corner[bits] = P3{x, upper ? upper_y : lower_y, z};
+    }
+    EntityMeshData mesh = hexahedronTriangleMesh(corner, chevron.tone);
+    appendMesh(mesh, mirroredInX(mesh));
+    return mesh;
+}
+
+void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {
+    auto const offset = static_cast<std::uint32_t>(into.vertices.size());
+    into.vertices.insert(into.vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
+    into.indices.reserve(into.indices.size() + mesh.indices.size());
+    for (std::uint32_t const index : mesh.indices) into.indices.push_back(index + offset);
 }
 
 std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
