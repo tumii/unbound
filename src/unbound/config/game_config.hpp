@@ -944,4 +944,31 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
 [[nodiscard]] GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& name,
                                                 std::vector<std::string>* warnings = nullptr);
 
+/// \brief The saved-config name the game and the panel never write: "default" (the shipped
+///   configs/default.*.cfg, tracked in the repository).
+/// \detail Only ensureConfigDir's first-run seeding and loadGameConfigFromDomains' first-launch
+///   player_uid mint still write default files.
+inline constexpr std::string_view k_protected_config_name = "default";
+
+/// \brief Whether `name` is exactly k_protected_config_name ("default"; case-sensitive, so
+///   "Default", "default2" and "" are not). Pure.
+[[nodiscard]] bool isProtectedConfigName(std::string_view name);
+
+/// \brief Whether `a` and `b` differ in `domain`'s fields: serializeGameConfigDomain(domain, a)
+///   != serializeGameConfigDomain(domain, b). Fields of other domains are ignored. Pure.
+/// \detail Comparing canonical serializations means formatting and comments of the file a config
+///   was parsed from never count as a difference.
+[[nodiscard]] bool domainDiffers(ConfigSection domain, GameConfig const& a, GameConfig const& b);
+
+/// \brief Makes every domain file of `name` exist in `dir`: each missing `<name>.<domain>.cfg` is
+///   written from default.<domain>.cfg's content (parsed onto the schema defaults, schema
+///   defaults alone when that file is missing; loadGameConfigNamedSet(dir, "default")),
+///   serialized with serializeGameConfigDomain; the player domain's player_uid is a fresh
+///   generatePlayerUid() instead of default's. Existing files are never touched. Returns the
+///   number of files written (0..6).
+/// \detail A protected name or one failing isValidConfigName writes nothing and returns 0. `dir`
+///   is created when missing. After it, discoverConfigNames(dir, d) contains `name` for every
+///   domain d. A file that cannot be opened for writing is not counted.
+int ensureNamedConfigFiles(std::string const& dir, std::string const& name);
+
 }  // namespace unbound
