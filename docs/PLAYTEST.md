@@ -977,3 +977,13 @@ Settings: host with bots, `render_mode = 3d`, third person, `suit_model = mesh`;
 1031. **Heavy large weapon.** Switch to chaingun L or the mortar. Correct: the laser appears just after the gun is in position; a mortar shot fired during the draw flies dumb (no lob onto the mark), one fired after lobs onto the mark. V still toggles dumb fire.
 1032. **Joined client.** Two machines. The joiner holds fire with a chaingun and taps and holds V. Correct: the host sees the joiner's barrels spin up and the beam appear after the delay; no rubber-banding or refused first rounds of the joiner (reviewer_high: a late press-edge datagram can refuse the first in-time round; note how often).
 
+## GS. Large weapons on a rail (PLAN-large-weapon-rail merged 2026-10-01 `2b12a6a`; rail, claw geometry and pose, rest/drawn anchors, clearance with the rail tested; photographed every large weapon at rest, mid-draw, drawn, left profile and −30°, `/tmp/unbound_sv/large-weapon-rail/`; no underside view possible in the viewer)
+
+Settings: 3D, third person, `suit_model = mesh`, heavy.
+
+1033. **Rail and claws.** With each large weapon, orbit (F5 fly) the suit at rest and drawn. Correct: a flat rail under the gun; the arm ends in a broad fixed clamp around it. Wrong: a pistol grip under a large weapon; the hand gripper on a large weapon; claws floating off the rail at level aim. Judge (art critic): the rail does not read as its own part (gun tone, 20 mm) and the claws read narrow — is that acceptable?
+1034. **Draw.** Switch to and from the large weapon slowly (`time_scale` 25 %). Correct: the gun slides back through the clamp as it comes forward; the clamp does not open or curl. Over-corrected: the clamp jitters or turns against the gun.
+1035. **Hands.** Drawn large weapon with the laser on: the left arm points, the right rests. V (dumb fire): both rest. Neither hand reaches for the gun.
+1036. **Medium on the large carrier.** Heavy with chaingun M in the large slot: the hand gripper and the trigger box as before.
+1037. **Aim down.** Drawn disc launcher L or ex-tip impaler L, aim 30° down: the claws stand a few cm behind the rail's end (accepted by the plan's reach clause). Does it bother you in play?
+
