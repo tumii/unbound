@@ -1128,7 +1128,7 @@ EntityMeshData buildPlateBand(PlateBandShape const& band) {
     double const thickness = band.thickness;
     double const pitch = length / band.rows;
     double const step = 2.0 * std::numbers::pi * static_cast<double>(band.arc) / band.plates;
-    double const half_width = radius * std::sin(step / 2.0);
+    double const half_width_slope = std::tan(step / 2.0);
     double const far_height = radius * std::cos(step / 2.0);
     EntityMeshData mesh;
     for (int row = 0; row < band.rows; ++row) {
@@ -1140,19 +1140,17 @@ EntityMeshData buildPlateBand(PlateBandShape const& band) {
             double const angle = ((plate - ((band.plates - 1) / 2.0)) * step) + shift;
             P3 const out = (side * std::cos(angle)) + (side_normal * std::sin(angle));
             P3 const lateral = crossP(along_unit, out);
-            auto const outer_point = [&](double at, double across) {
+            auto const outer_point = [&](double at, double side_sign) {
                 double const height =
                     far_height - thickness + (thickness * (at - near) / plate_length);
-                return start + (along_unit * at) + (out * height) + (lateral * across);
+                return start + (along_unit * at) + (out * height) +
+                       (lateral * (side_sign * height * half_width_slope));
             };
             double const quarter = plate_length / 4.0;
             std::array<P3, 6> const outer{
-                outer_point(near, 0.0),
-                outer_point(near + quarter, half_width),
-                outer_point(far - quarter, half_width),
-                outer_point(far, 0.0),
-                outer_point(far - quarter, -half_width),
-                outer_point(near + quarter, -half_width),
+                outer_point(near, 0.0),           outer_point(near + quarter, 1.0),
+                outer_point(far - quarter, 1.0),  outer_point(far, 0.0),
+                outer_point(far - quarter, -1.0), outer_point(near + quarter, -1.0),
             };
             appendMesh(mesh, prismMesh(outer, out * -thickness, out, band.tone));
         }
