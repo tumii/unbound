@@ -486,6 +486,59 @@ TEST(LoadoutPanelModelTest, PreviewIntoAnEmptySlotInsertsACardInSlotOrderWithout
     }
 }
 
+// PLAN-unify-force-damage: the knockback line is a "more is better" line.
+TEST(LoadoutPanelModelTest, PreviewWithMoreKnockbackIsBetterAndLessIsWorse) {
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
+    LoadoutScreenRow const row{"Heavy", loadout};
+    bool saw_more = false;
+    bool saw_less = false;
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_4}) {
+        weapon::WeaponType const occupant = loadout.weapons[static_cast<std::size_t>(slot)];
+        ASSERT_NE(occupant, weapon::WeaponType::k_none);
+        double const before = std::round(weaponStats(occupant).knockback_ns);
+        for (weapon::WeaponType const w : offeredWeapons(loadout, slot)) {
+            double const after = std::round(weaponStats(w).knockback_ns);
+            if (after == before) continue;
+            LoadoutPanelModel const model =
+                loadoutPanelModel(row, std::nullopt, SlotPreview{slot, w});
+            WeaponCardView const* card = cardFor(model, slot);
+            ASSERT_NE(card, nullptr);
+            StatLineView const* line = lineWithKey(*card, "knockback ");
+            ASSERT_NE(line, nullptr) << card->title;
+            ASSERT_TRUE(line->delta.has_value()) << line->text;
+            if (after > before) {
+                saw_more = true;
+                EXPECT_TRUE(line->delta->starts_with("+")) << *line->delta;
+                EXPECT_EQ(line->sense, DeltaSense::k_better) << line->text;
+            } else {
+                saw_less = true;
+                EXPECT_TRUE(line->delta->starts_with("-")) << *line->delta;
+                EXPECT_EQ(line->sense, DeltaSense::k_worse) << line->text;
+            }
+        }
+    }
+    EXPECT_TRUE(saw_more);
+    EXPECT_TRUE(saw_less);
+}
+
+TEST(LoadoutPanelModelTest, RangedCardsThirdLineIsTheKnockbackLine) {
+    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
+    for (WeaponCardView const& card : loadoutPanelModel(row, std::nullopt).weapon_cards) {
+        if (card.slot == InventorySlot::k_melee) continue;
+        ASSERT_GE(card.lines.size(), 3u) << card.title;
+        EXPECT_TRUE(card.lines[2].text.starts_with("knockback ")) << card.lines[2].text;
+        EXPECT_TRUE(card.lines[2].text.ends_with(" N\xC2\xB7s")) << card.lines[2].text;
+    }
+}
+
+TEST(LoadoutPanelModelTest, BladeCardHasTwoLines) {
+    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
+    LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
+    ASSERT_NE(card, nullptr);
+    EXPECT_EQ(card->lines.size(), 2u);
+}
+
 // Acceptance 3: every non-melee card line is weaponStats(w) printed at the documented precision.
 std::string fmt(double v, int decimals) {
     char buf[64];
