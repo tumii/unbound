@@ -162,7 +162,8 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 
 EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                                SDL_GPUTextureFormat depth_format,
-                               std::array<CapsuleDims, k_suit_mesh_count> const& suit_capsules)
+                               std::array<CapsuleDims, k_suit_mesh_count> const& suit_capsules,
+                               std::span<EntityMeshData const> extra_meshes)
     : m_device(device) {
     // --- Build + flatten the shared meshes into one vertex + one index
     // buffer --- (same base-vertex-offset scheme as TerrainRenderer). One
@@ -209,6 +210,23 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     m_dish_mesh =
         append(buildSphericalCapMesh(static_cast<float>(unbound::render::k_ski_dish_mesh_height),
                                      k_capsule_segments, k_dish_rings));
+    m_rigid_meshes.reserve(extra_meshes.size());
+    for (EntityMeshData const& mesh : extra_meshes) {
+        RigidMeshRanges ranges;
+        ranges.outward.first_index = static_cast<std::uint32_t>(indices.size());
+        ranges.outward.num_indices = static_cast<std::uint32_t>(mesh.indices.size());
+        ranges.outward.vertex_offset = static_cast<std::int32_t>(vertices.size());
+        vertices.insert(vertices.end(), mesh.vertices.begin(), mesh.vertices.end());
+        indices.insert(indices.end(), mesh.indices.begin(), mesh.indices.end());
+        ranges.reversed = ranges.outward;
+        ranges.reversed.first_index = static_cast<std::uint32_t>(indices.size());
+        for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            indices.push_back(mesh.indices[i]);
+            indices.push_back(mesh.indices[i + 2]);
+            indices.push_back(mesh.indices[i + 1]);
+        }
+        m_rigid_meshes.push_back(ranges);
+    }
 
     std::uint32_t const vertex_bytes =
         static_cast<std::uint32_t>(vertices.size() * sizeof(EntityVertex));
@@ -629,6 +647,44 @@ void EntityRenderer::addTranslucentOrientedTube(Vec3 const& center_mm, Vec3 cons
         orientedCylinderMatrices(center_mm, axis, radius_mm, half_length_mm);
     addDraw(&m_translucent, m_cylinder_side_mesh, matrices.model, matrices.normal_matrix, color,
             glow);
+}
+
+void EntityRenderer::addRigidDraw(std::vector<PendingDraw>* list, std::size_t mesh_index,
+                                  Vec3 const& origin_mm, Vec3 const& right, Vec3 const& up,
+                                  Vec3 const& forward, std::array<SDL_FColor, 4> const& palette,
+                                  float alpha, float emissive_glow) {
+    if (mesh_index >= m_rigid_meshes.size()) return;
+    RigidMeshRanges const& ranges = m_rigid_meshes[mesh_index];
+    if (ranges.outward.num_indices == 0) return;
+    bool const left_handed = dot(right, cross(up, forward)) < 0.0;
+    Mat4 const model = basisModel(right, up, forward, origin_mm);
+    addDraw(list, left_handed ? ranges.reversed : ranges.outward, model, model, palette[0],
+            emissive_glow);
+    PendingDraw& draw = list->back();
+    for (std::size_t tone = 0; tone < palette.size(); ++tone) {
+        draw.palette[tone * 4 + 0] = palette[tone].r;
+        draw.palette[tone * 4 + 1] = palette[tone].g;
+        draw.palette[tone * 4 + 2] = palette[tone].b;
+        draw.palette[tone * 4 + 3] = palette[tone].a * alpha;
+        draw.tone_glow[tone] = 0.0f;
+    }
+    draw.tone_glow[static_cast<std::size_t>(MeshTone::k_emissive)] = 1.0f;
+}
+
+void EntityRenderer::addRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm, Vec3 const& right,
+                                  Vec3 const& up, Vec3 const& forward,
+                                  std::array<SDL_FColor, 4> const& palette, float emissive_glow) {
+    addRigidDraw(&m_opaque, mesh_index, origin_mm, right, up, forward, palette, 1.0f,
+                 emissive_glow);
+}
+
+void EntityRenderer::addTranslucentRigidMesh(std::size_t mesh_index, Vec3 const& origin_mm,
+                                             Vec3 const& right, Vec3 const& up, Vec3 const& forward,
+                                             std::array<SDL_FColor, 4> const& palette, float alpha,
+                                             float emissive_glow) {
+    if (!(alpha > 0.0f)) return;
+    addRigidDraw(&m_translucent, mesh_index, origin_mm, right, up, forward, palette, alpha,
+                 emissive_glow);
 }
 
 void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) {
