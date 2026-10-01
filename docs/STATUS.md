@@ -214,6 +214,7 @@ D7, D8, D10, D11; PLAYTEST §EM)
   shared with the protector); `marked_agent` on the wire (snapshot v51). Every client draws the
   beams (`markerTeamColor`); the owner's team also sees the marked enemy's path tube, starting
   outside its body (none while it stands).
+- Fixes (PLAN-marker-turret-fixes merged 2026-10-01 `f5cc1a0`; design in `git show f5cc1a0^1:docs/plans/PLAN-marker-turret-fixes.md`; run log D29, D30): `turnYawLimited` lands exactly on the target and zeroes the rate when the target is within this step and brakes on the step-ahead error (protector and marker; no dither, no sweep past); `stepMarker` sets `tracked_agent` and a beam is drawn only while it tracks (snapshot format 57); a placement whose solid overlaps any live deployable (`placementBlocked`, any kind, owner or team, the replaced own protector excepted) places nothing and refunds the pouch slot; a lean snapshot's deployables are adopted by the client (they were overwritten by the predicted ones, so joiners learned of deployables only from full snapshots). Kernel identity hash `0x8ec29a4db18edd3a`. PLAYTEST §GH.
 - Turrets cost grenade slots per unit (`grenade_slots_per_unit`; marker 1/2/2, protector 0/0/1
   per light/medium/heavy); live placed items hold their pouch slot until destroyed, also across
   respawns. The marker arm grabs, returns and captures flags (`armCanHandleFlag`, developer).
