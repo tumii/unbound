@@ -92,17 +92,17 @@ double headWorldPitch(PlayerState const& state, WeaponAim const& aim, BodyMotion
 
 // --- crouchDrop ---
 
-TEST(CrouchDropTest, IsPositiveAMultipleOfTenMmAndAtMostTheCap) {
+TEST(CrouchDropTest, IsPositiveIncreasingWithTheSuitAndAtMostTheCap) {
     for (suit::SuitType const suit : k_suits) {
         Length const drop = crouchDrop(suit);
         SCOPED_TRACE(suit::name(suit));
         EXPECT_GT(drop, 0.0 * mm);
-        double const tens = drop.numerical_value_in(mm) / 10.0;
-        EXPECT_EQ(tens, std::round(tens));
         Length const cap =
             MilliMeterF64{suit::describe(suit).height} * k_crouch_drop_cap_percent / 100.0;
         EXPECT_LE(drop, cap);
     }
+    EXPECT_LT(crouchDrop(suit::SuitType::k_light), crouchDrop(suit::SuitType::k_medium));
+    EXPECT_LT(crouchDrop(suit::SuitType::k_medium), crouchDrop(suit::SuitType::k_heavy));
 }
 
 // --- bodyMotionTarget: the look ---
