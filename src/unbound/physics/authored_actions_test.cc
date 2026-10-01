@@ -1254,6 +1254,58 @@ TEST(LateApplyTest, ALateFireAndAnInTimeFireLandingOnOneTickBothSpawn) {
     EXPECT_NE(findRound(next, in_time->first_projectile_id), nullptr);
 }
 
+// PLAN-weapon-warmup: an in-time k_fire of a chaingun is admitted only on the tick the author's
+// server-side spin reaches the spin-up; the same action against an unspun chaingun is refused.
+TEST(SpinGateTest, AnInTimeChaingunFireNeedsTheServerSideSpinUp) {
+    GameMap const map = flatFloor();
+    WorldState w0 = loneAuthor();
+    w0.agents[0].slots.current = k_w2;
+    w0.agents[0].slots.previous = k_w2;
+    WeaponType const w = w0.agents[0].loadout.weapons[k_w2];
+    int const n = static_cast<int>(toNanos(weaponSpinup(w)) / k_physics_tick_ns);
+    ASSERT_GT(n, 1);
+    PlayerInputState hold = aimUp();
+    hold.controls.fire_held = true;
+    WorldState const held = idle(w0, map, n - 1, hold);
+    ASSERT_LT(author(held).slots.spin_ns, weaponSpinup(w));
+
+    PlayerInputState fire = hold;
+    fire.intents.fire_pressed = true;
+    Decided const d = decide(held, fire, map);
+    std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
+    ASSERT_TRUE(shot.has_value()) << "the decide path fires on the spun-up tick";
+
+    WorldStepEvents admitted;
+    WorldState const next = applyActions(held, {*shot}, map, &admitted, /*fire_held=*/true);
+    EXPECT_TRUE(admitted.rejected_actions.empty());
+    EXPECT_EQ(firesWithId(admitted, shot->first_projectile_id), 1U);
+    EXPECT_NE(findRound(next, shot->first_projectile_id), nullptr);
+
+    WorldState unspun = held;
+    unspun.agents[0].slots.spin_ns = 0 * ns;
+    unspun.agents[0].slots.spin_rising = false;
+    WorldStepEvents refused;
+    (void)applyActions(unspun, {*shot}, map, &refused, /*fire_held=*/true);
+    ASSERT_EQ(refused.rejected_actions.size(), 1U);
+    EXPECT_EQ(refused.rejected_actions[0].seq, shot->seq);
+    EXPECT_EQ(refused.rejected_actions[0].reason, ActionRejectReason::k_gate_closed);
+    EXPECT_EQ(firesWithId(refused, shot->first_projectile_id), 0U);
+}
+
+TEST(SpinGateTest, ALateChaingunFireIsNotRefusedForSpin) {
+    GameMap const map = flatFloor();
+    TwoShots const shots = twoChaingunShots(map);
+    WorldState before = idle(shots.w0, map, 3);
+    before.agents[0].slots.spin_ns = 0 * ns;
+    before.agents[0].slots.spin_rising = false;
+    ASSERT_LT(shots.first.tick, nextTick(before.tick)) << "test setup: the fire is late";
+    WorldStepEvents events;
+    WorldState const next = applyActions(before, {shots.first}, map, &events);
+    EXPECT_TRUE(events.rejected_actions.empty());
+    EXPECT_EQ(firesWithId(events, shots.first.first_projectile_id), 1U);
+    EXPECT_NE(findRound(next, shots.first.first_projectile_id), nullptr);
+}
+
 TEST(LateApplyTest, ALateFireAndAnInTimeSwitchOnOneTickBothApply) {
     GameMap const map = flatFloor();
     WorldState const w0 = loneAuthor();
