@@ -23,6 +23,7 @@
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_rating.hpp"
@@ -869,8 +870,8 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
     EXPECT_LT(ego.vitals.shield, k_shield_max_hitpoints);
 }
 
-// A non-bouncing weapon hitting the ego despawns instead of bouncing
-// (and doesn't impart velocity to the ego the way TestBall does above).
+// A non-bouncing weapon hitting the ego despawns instead of bouncing; its push is the penetrating
+// hit's projectileHitImpulse over the suit mass, not a bounce.
 TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing) {
     suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
@@ -893,10 +894,12 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     // k_owner_collision_grace); this test is about the despawn-on-contact
     // *mechanics*, so it runs well after that window (round spawned at t=0).
     TickPoint const now = tickFromNanos(200'000'000);  // 0.2s > owner grace
+    Vec3<MomentumF64> const hit = projectileHitImpulse(rounds[0], Vec3<Speed>{rounds[0].velocity});
+    Speed const expected_vx{hit.x / suit::describe(suit).mass};
     resolveEgoCollisions(ego, now, rounds);
 
     EXPECT_TRUE(rounds[0].should_despawn);
-    EXPECT_EQ(ego.body.velocity.x, 0 * mm / s);  // no knockback from the impact itself
+    EXPECT_QUANTITY_NEAR(expected_vx, Speed{ego.body.velocity.x}, 1.0 * mm / s);
     // Direct-hit damage applies to shield even though this kind never explodes.
     EXPECT_LT(ego.vitals.shield, k_shield_max_hitpoints);
     EXPECT_EQ(ego.vitals.last_damage, now);
@@ -1000,47 +1003,6 @@ TEST(ResolveProjectileCollisionsTest,
     EXPECT_QUANTITY_EQ(impact_velocity.x, damage[0].velocity.x);
     EXPECT_QUANTITY_EQ(impact_velocity.y, damage[0].velocity.y);
     EXPECT_QUANTITY_EQ(impact_velocity.z, damage[0].velocity.z);
-}
-
-// Direct-hit damage scales by ProjectileState::damage_percent (its own doc
-// comment: resolveProjectileCollisions multiplies the direct-hit damage by
-// percent/100) -- half the percent removes exactly half the hitpoints.
-TEST(ResolveProjectileCollisionsTest, DamagePercentScalesDirectHitDamageProportionally) {
-    suit::SuitType const suit = suit::SuitType::k_light;
-    ChaingunRound const round;
-    auto const hitpoints_lost_at = [&](std::uint8_t damage_percent) {
-        std::vector<ProjectileState> rounds(1);
-        rounds[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-        rounds[0].owner = 7;
-        rounds[0].damage_percent = damage_percent;
-        rounds[0].position = Vec3Point<ExactLength>{
-            static_cast<Millimeters>(
-                asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
-                mm,
-            0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
-        rounds[0].prev_position = rounds[0].position;
-        // Fast enough that the raw (100%) damage lands well clear of the
-        // "floors at a 1 hitpoint minimum" floor the other direct-hit tests
-        // exercise -- otherwise a 50%-vs-100% comparison could pass by
-        // coincidence (both floored to the same 1).
-        rounds[0].velocity = Vec3<ExactSpeed>{-8'000'000 * mm / s, 0 * mm / s, 0 * mm / s};
-
-        std::vector<PlayerState> agents(1, freshAgent());
-        agents[0].agent_id = 2;
-        agents[0].vitals.shield = 0;         // drained, so the hit reaches armor directly
-        agents[0].vitals.armor = 1'000'000;  // ample headroom -- no floor-at-0 clamp to interfere
-        agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        agents[0].body.prev_position = agents[0].body.position;
-
-        resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
-        return 1'000'000 - agents[0].vitals.armor;
-    };
-
-    std::int32_t const at_100 = hitpoints_lost_at(100);
-    std::int32_t const at_50 = hitpoints_lost_at(50);
-
-    ASSERT_GT(at_100, 100) << "test setup: base damage must be well clear of the floor";
-    EXPECT_EQ(at_50, at_100 / 2);
 }
 
 // --- Shock/kinetic payload direct hits + FlagDropKind (PLAN-shock-payload-flag-drop) ---
@@ -2022,47 +1984,25 @@ TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDama
     EXPECT_EQ(damage[0].amount, predicted);
 }
 
-TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsFlooredFlatDamage) {
+TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsTheFloorOfOne) {
     ProjectileState shot;
     shot.weapon = weapon::WeaponType::k_chaingun_s;
-    shot.damage_percent = 100;
-
-    std::int32_t const expected = std::max<std::int32_t>(
-        1, static_cast<std::int32_t>(std::llround(
-               weapon::describe(weapon::WeaponType::k_chaingun_s).firing.flat_hit_damage *
-               shot.damage_percent / 100.0)));
-    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{0 * (m / s), 0 * (m / s), 0 * (m / s)}),
-              expected);
-}
-
-TEST(ProjectileImpactDamageTest, DamagePercentScalesTheResultProportionally) {
-    auto const damage_at = [](std::uint8_t damage_percent) {
-        ProjectileState shot;
-        shot.weapon = weapon::WeaponType::k_chaingun_s;
-        shot.damage_percent = damage_percent;
-        // Fast enough to be well clear of the floor-at-1 minimum.
-        return projectileImpactDamage(shot,
-                                      Vec3<Speed>{8000.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
-    };
-    std::int32_t const at_100 = damage_at(100);
-    std::int32_t const at_50 = damage_at(50);
-    ASSERT_GT(at_100, 100) << "test setup: base damage must be well clear of the floor";
-    EXPECT_EQ(at_50, at_100 / 2);
+    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{0 * (m / s), 0 * (m / s), 0 * (m / s)}), 1);
 }
 
 TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
     ProjectileState shot;
-    shot.weapon = weapon::WeaponType::k_disc_launcher_s;  // exploding: no flat_hit_damage
+    shot.weapon = weapon::WeaponType::k_disc_launcher_s;  // exploding: no hit_impulse
     shot.damage_percent = 1;
     EXPECT_GE(
         projectileImpactDamage(shot, Vec3<Speed>{0.001 * (m / s), 0.0 * (m / s), 0.0 * (m / s)}),
         1);
 }
 
-// PLAN-chaingun-mass-mortar-unique: the kinetic term (k_damage_per_joule * 0.5 * mass * |v|^2)
-// strictly grows with impact speed, so a chaingun round dealt at half its own muzzle speed must
-// deal strictly less damage than at full muzzle speed -- never a hardcoded hitpoint value, just the
-// monotone relation projectileImpactDamage's own formula promises.
+// PLAN-unify-force-damage: the hit impulse grows linearly with impact speed, so a chaingun round
+// dealt at half its own muzzle speed must deal strictly less damage than at full muzzle speed --
+// never a hardcoded hitpoint value, just the monotone relation projectileImpactDamage's own formula
+// promises.
 TEST(ProjectileImpactDamageTest, ChaingunRoundDamageIsMonotoneInImpactSpeed) {
     ProjectileState shot;
     shot.weapon = weapon::WeaponType::k_chaingun_s;
@@ -3110,13 +3050,11 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-weapons-balance: direct-hit damage gains weapon::WeaponDescription::flat_hit_damage,
-// added to the kinetic-energy term BEFORE damage_percent scales the sum (see
-// ProjectileState::weapon's own doc comment). Bullet-firing rows (chaingun/
-// pistol) carry a nonzero flat_hit_damage; every exploding kind's is 0.
+// Direct-hit damage comes from weapon::WeaponDescription::Firing::hit_impulse (see
+// ProjectileState::weapon's own doc comment).
 // ---------------------------------------------------------------------------
 
-// PLAN-weapons-rating-baseline: these two no longer pin flat_hit_damage's retuned literal (not
+// PLAN-weapons-rating-baseline: these two no longer pin a retuned literal (not
 // the documented contract -- see the plan's Test contract) -- instead each asserts the relation
 // the design needs: resolveProjectileCollisions's direct-hit damage at the weapon's own muzzle
 // speed matches projectileImpactDamage's own formula on the same inputs.
@@ -3182,14 +3120,13 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
     EXPECT_EQ(damage, predicted);
 }
 
-// PLAN-shuriken-launcher acceptance criterion: a direct hit at the weapon's own muzzle speed deals
-// damage within 5 hitpoints of the row's own flat_hit_damage (the kinetic term at 138.9 m/s and
-// 4kg is only ~2.2 hp, comfortably inside that band) -- never the flat_hit_damage literal itself,
-// which PLAN-weapons-rating-baseline leaves free for the coder to retune.
-TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfItsFlatHitDamage) {
+// PLAN-shuriken-launcher acceptance criterion, restated for PLAN-unify-force-damage: a direct hit
+// on a resting agent at the weapon's own muzzle speed deals penetratingHitpoints of the row's
+// hit_impulse (±1 for the whole-mm/s launch speed), never the literal itself.
+TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsPenetratingHitpointsOfItsHitImpulse) {
     suit::SuitType const suit = suit::SuitType::k_light;
-    double const flat_hit_damage =
-        weapon::describe(weapon::WeaponType::k_shuriken_launcher_l).firing.flat_hit_damage;
+    double const expected_hitpoints = penetratingHitpoints(
+        weapon::describe(weapon::WeaponType::k_shuriken_launcher_l).firing.hit_impulse);
     MilliMeterF64 const shuriken_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
 
     std::vector<ProjectileState> rounds(1);
@@ -3214,8 +3151,8 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
 
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
     std::int32_t const damage = 1'000'000 - agents[0].vitals.armor;
-    EXPECT_GE(damage, flat_hit_damage - 5.0);
-    EXPECT_LE(damage, flat_hit_damage + 5.0);
+    EXPECT_GE(damage, expected_hitpoints - 1.0);
+    EXPECT_LE(damage, expected_hitpoints + 1.0);
 }
 
 // ---------------------------------------------------------------------------

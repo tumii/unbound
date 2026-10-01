@@ -189,6 +189,7 @@ cc_test(
     name = "physics_world_test",
     srcs = ["physics_world_test.cc"],
     deps = [
+        "//unbound/game:damage",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
@@ -265,6 +266,7 @@ cc_test(
     deps = [
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/game:damage",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",

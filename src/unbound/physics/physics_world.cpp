@@ -29,6 +29,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
@@ -508,14 +509,10 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
             // removed > 0 gate below, and keeps the death sweep's "last DamageEvent wins"
             // attribution pointed at whichever attacker actually finished the target off.
             if (target.vitals.armor <= 0) continue;
-            // PLAN-night8-shock-lance: a shock hit (`meleeIsShock`) replaces the flat
-            // `armor_damage` with an energy-proportional one (physics/shock.hpp's `shockHitpoints`,
-            // fraction 1.0 -- a direct hit) and overcharges the target for at least
-            // `k_overcharge_ns`, EVEN WHEN that damage is 0 (a zero-energy target still gets
-            // grounded) -- same rule the shock grenade payload follows. Never lowers an overcharge
-            // already longer than `k_overcharge_ns`.
+            auto const push_damage =
+                static_cast<std::int32_t>(std::llround(penetratingHitpoints(spec.hit_impulse)));
             std::int32_t const damage =
-                shock ? shockHitpoints(target.vitals.energy, 1.0) : spec.armor_damage;
+                shock ? shockHitpoints(target.vitals.energy, 1.0) + push_damage : push_damage;
             if (shock) {
                 target.vitals.overcharge_remaining_ns =
                     std::max(target.vitals.overcharge_remaining_ns, k_overcharge_ns);
@@ -525,14 +522,14 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
                 recordDamageDirection(target, Vec3<double>{-delta.x.numerical_value_in(mm),
                                                            -delta.y.numerical_value_in(mm), 0.0});
             }
+            Speed const knockback{spec.hit_impulse / suit::describe(target.suit_type).mass};
             Vec3<Speed> const target_velocity{target.body.velocity};
-            target.body.velocity =
-                toExactSpeedVec(target_velocity + swing_forward * spec.knockback);
+            target.body.velocity = toExactSpeedVec(target_velocity + swing_forward * knockback);
             if (damage_out != nullptr && removed > 0) {
                 damage_out->push_back(
                     DamageEvent{attacker_id, target.agent_id, removed, target.body.position,
-                                toExactSpeedVec(swing_forward * spec.knockback),
-                                DamageSource::k_melee, meleeWeapon(melee_weapon)});
+                                toExactSpeedVec(swing_forward * knockback), DamageSource::k_melee,
+                                meleeWeapon(melee_weapon)});
             }
         }
     }

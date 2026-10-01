@@ -79,23 +79,15 @@ inline constexpr double k_rating_tolerance = 0.15;
 /// \brief The hitpoints ONE projectile of `t` nominally deals. For an exploding row
 ///   (`yieldPropertiesForWeapon(t).has_explosion`), `blastCentreHitpoints(t)` (the direct-hit
 ///   extras a splash-driven row also carries are ignored -- the splash is the weapon's yield).
-///   Otherwise the direct hit at muzzle speed: `(k_damage_per_joule * 0.5 * mass * launch_speed^2 +
-///   flat_hit_damage) * damage_percent / 100`, with `mass` from
-///   `weapon::describe(weapon::projectile(t))` and `launch_speed` converted from
-///   `launchSpeedMmPerSecond(t)` to m/s. 0 for a row with `pellets == 0` (`k_melee`, `k_none`).
+///   Otherwise `penetratingHitpoints(weapon::describe(t).firing.hit_impulse)`, the direct hit at
+///   muzzle-speed relative velocity. 0 for a row with `pellets == 0` (`k_melee`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
 [[nodiscard]] constexpr double nominalShotDamage(weapon::WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0) return 0.0;
-    double const damage_scale = static_cast<double>(damagePercent(spec.type)) / 100.0;
-    ProjectileYieldProperties const yield = yieldPropertiesForWeapon(spec.type);
-    if (yield.has_explosion) return blastCentreHitpoints(t);
-    double const mass_kg =
-        weapon::describe(weapon::projectile(spec.type)).mass.numerical_value_in(kg);
-    double const speed_m_s = launchSpeedMmPerSecond(spec.type) / 1000.0;
-    double const kinetic_hp = k_damage_per_joule * 0.5 * mass_kg * speed_m_s * speed_m_s;
-    return (kinetic_hp + spec.firing.flat_hit_damage) * damage_scale;
+    if (yieldPropertiesForWeapon(spec.type).has_explosion) return blastCentreHitpoints(t);
+    return penetratingHitpoints(spec.firing.hit_impulse);
 }
 
 /// \brief `t`'s nominal damage per second: `pellets * nominalShotDamage(t) * 1e9 /

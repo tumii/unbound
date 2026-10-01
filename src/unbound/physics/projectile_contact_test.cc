@@ -295,8 +295,8 @@ TEST(ResolveProjectileCollisionsBehaviorTest, StickyRoundHitsThenAttachesToTheAg
     EXPECT_QUANTITY_EQ(p.position.x - agent.body.position.x, p.attach_offset.x);
     EXPECT_QUANTITY_EQ(p.position.y - agent.body.position.y, p.attach_offset.y);
     EXPECT_QUANTITY_EQ(p.position.z - agent.body.position.z, p.attach_offset.z);
-    EXPECT_QUANTITY_EQ(agent.body.velocity.x, p.velocity.x);
-    EXPECT_QUANTITY_EQ(agent.body.velocity.z, p.velocity.z);
+    EXPECT_QUANTITY_EQ(agents[0].body.velocity.x, p.velocity.x);
+    EXPECT_QUANTITY_EQ(agents[0].body.velocity.z, p.velocity.z);
     EXPECT_QUANTITY_EQ(fuseOf(w).fuse_after_impact, p.armed_remaining_ns);
 
     ASSERT_EQ(attaches.size(), 1u);
