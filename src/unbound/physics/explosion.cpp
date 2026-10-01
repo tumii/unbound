@@ -43,8 +43,9 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3d const& v) {
     return {roundToMm(v.x) * (mm / s), roundToMm(v.y) * (mm / s), roundToMm(v.z) * (mm / s)};
 }
 
-// Velocity change (impulse / mass) this explosion imparts to a target of `target_mass` at
-// `target_position`: explosionFalloff * peak_impulse / mass along the outward direction.
+/// \brief Velocity change (mm/s) `explosion` imparts to a body of `target_mass` at
+///   `target_position`: `explosionFalloff · peak_impulse / target_mass` along the unit vector from
+///   the centre to the target (`+z` within 1e-6 mm of the centre); zero where the falloff is 0.
 Vec3d explosionVelocityDelta(Explosion const& explosion, MomentumF64 peak_impulse,
                              Vec3d const& target_position, KilogramF64 target_mass) {
     double const falloff = explosionFalloff(explosion, target_position);
@@ -58,17 +59,6 @@ Vec3d explosionVelocityDelta(Explosion const& explosion, MomentumF64 peak_impuls
 }
 
 }  // namespace
-
-double explosionFalloff(Explosion const& explosion, Vec3d const& target_position) {
-    double const radius_mm = explosionRadius(explosion).numerical_value_in(mm);
-    if (radius_mm <= 0.0) return 0.0;
-    Vec3d const offset = target_position - toVec3d(explosion.position);
-    double const distance = std::sqrt(dot(offset, offset));
-    if (distance >= radius_mm) return 0.0;
-    double const half_radius_mm = radius_mm * 0.5;
-    if (distance <= half_radius_mm) return 1.0;
-    return (radius_mm - distance) / (radius_mm - half_radius_mm);
-}
 
 void applyExplosionForce(Explosion const& explosion, MomentumF64 peak_impulse,
                          double explosive_damage, std::uint64_t source_owner,

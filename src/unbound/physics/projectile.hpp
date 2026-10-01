@@ -55,11 +55,8 @@ class ProjectileEntity : public PhysicsEntity<Derived> {
     static constexpr bool hasExplosion() { return false; }
     static constexpr MilliMeterF64 explosionRadiusMm() { return 0.0 * mm; }
     static constexpr MomentumF64 explosionPeakImpulse() { return 0.0 * kg * mm / s; }
-    // Peak splash-damage hitpoints at the blast center, falling off with
-    // distance (see explosion.hpp) -- separate from, and in addition to,
-    // every kind's direct-hit damage (always its own mass(), applied on
-    // contact regardless of whether it explodes; see
-    // resolveProjectileCollisions). Defaults to 0 for non-exploding kinds.
+    // Hitpoints at the blast centre on top of the push's own (weapon::Explosion::explosive_damage),
+    // with the same falloff (see explosion.hpp). Defaults to 0 for non-exploding kinds.
     static constexpr double explosionExplosiveDamage() { return 0.0; }
 };
 

@@ -29,7 +29,10 @@ struct WeaponDescription {
         U8 pellets = 1;          ///< projectiles per shot; 0 spawns none (melee, placed items)
         /// @brief Momentum a penetrating direct hit delivers when it strikes at `launch_speed`
         ///        relative to its target; scales linearly with the relative speed (see physics'
-        ///        projectileHitImpulse). 0 for a row whose rounds deal no penetrating hit.
+        ///        projectileHitImpulse). 0 for every exploding row except the explosive-tip
+        ///        impalers (checked in explosion.hpp) and for every row that fires nothing: a
+        ///        round of such a row that despawns on an agent is still a penetrating hit, but it
+        ///        pushes nothing and deals the 1-hitpoint floor of projectileImpactDamage.
         MomentumF64 hit_impulse = 0.0 * kg * mm / s;
         DamageProfile profile = DamageProfile::k_none;
     };

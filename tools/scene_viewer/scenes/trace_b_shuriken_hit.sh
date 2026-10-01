@@ -5,8 +5,8 @@
 # tick 0, switches to the large slot, and fires once at 50ms -- at the shuriken's 138'888.89 mm/s
 # launch speed the shot covers 15m in ~108ms, arriving well inside the 1500ms window and the
 # round's own 5s lifetime. Expect exactly one `event damage 0 1 <n>` with `n >= 700` (the L row's
-# hit_impulse deals 750 at muzzle speed, weapon_rating.hpp's own derivation) and NO `event explosion` line at all
-# (the shuriken has no splash -- `yieldPropertiesForProjectile(k_shuriken).has_explosion` is
+# hit_impulse deals 750 at muzzle speed, weapon_rating.hpp's own derivation) and NO
+# `event explosion` line at all (the shuriken has no splash -- `yieldPropertiesForProjectile(k_shuriken).has_explosion` is
 # false). Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 #
 # `--trace -` and `--verify-determinism` cannot share one invocation (parseSceneArgs rejects it --
