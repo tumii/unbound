@@ -545,14 +545,12 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackAreHardEdgedInTheirTones) {
         if (part.kind == BodyPartKind::k_visor) {
             expectHardEdged(m);
             expectClosedByPosition(m);
-            EXPECT_EQ(toneCount(m, MeshTone::k_secondary), m.vertices.size());
+            EXPECT_EQ(toneCount(m, MeshTone::k_emissive), m.vertices.size());
             EXPECT_EQ(componentCount(m), layout.helmet_optics);
         } else if (part.kind == BodyPartKind::k_head) {
             expectHardEdged(m);
-            EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
-            EXPECT_GT(toneCount(m, MeshTone::k_undersuit), 0u);
-            EXPECT_EQ(toneCount(m, MeshTone::k_primary) + toneCount(m, MeshTone::k_undersuit),
-                      m.vertices.size());
+            EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
+            EXPECT_EQ(componentCount(m), 4u + layout.helmet_crest_plates);
         } else if (part.kind == BodyPartKind::k_backpack) {
             expectHardEdged(m);
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);

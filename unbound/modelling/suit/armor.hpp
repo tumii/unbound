@@ -9,8 +9,8 @@
 
 // The Deep armour each suit's body meshes carry (PLAN-deep-plates, PLAN-plate-redesign-first-pass),
 // as integer data: scale mail, the thigh band, chevrons on the torso, the shoulders and the
-// shins, the faceted helmet and its optics. Data leaf; the generators that read it are
-// render/suit_mesh.hpp.
+// shins, the faceted helmet with its plates, and its optics. Data leaf; the generators that read it
+// are render/suit_mesh.hpp.
 namespace unbound {
 inline namespace modelling {
 
@@ -45,6 +45,7 @@ struct ArmorLayout {
     U8 shin_chevrons;
     U8 helmet_facets;
     U8 helmet_optics;
+    U8 helmet_crest_plates;
     constexpr bool operator==(ArmorLayout const&) const = default;
 };
 
@@ -66,8 +67,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 0,
                     .shin_chevrons = 3,
-                    .helmet_facets = 8,
-                    .helmet_optics = 6},
+                    .helmet_facets = 12,
+                    .helmet_optics = 6,
+                    .helmet_crest_plates = 3},
         ArmorLayout{.plate_thickness = 9 * mm,
                     .scale_width = 50 * mm,
                     .scale_length = 80 * mm,
@@ -83,8 +85,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 4,
                     .shin_chevrons = 4,
-                    .helmet_facets = 8,
-                    .helmet_optics = 8},
+                    .helmet_facets = 12,
+                    .helmet_optics = 8,
+                    .helmet_crest_plates = 4},
         ArmorLayout{.plate_thickness = 10 * mm,
                     .scale_width = 50 * mm,
                     .scale_length = 80 * mm,
@@ -100,8 +103,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 4,
                     .shin_chevrons = 4,
-                    .helmet_facets = 8,
-                    .helmet_optics = 8},
+                    .helmet_facets = 12,
+                    .helmet_optics = 8,
+                    .helmet_crest_plates = 4},
     }};
 
 /// \brief The Deep armour layout of `suit`: `k_armor_layouts[suit]`.
@@ -112,7 +116,8 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   chest_chevron_span_percent`; `abdomen_bottom_span_percent <= abdomen_top_span_percent <=
 ///   chest_chevron_span_percent`; the breast is covered exactly one way (`chest_scales` exactly
 ///   when `chest_chevrons == 0`); `abdomen_chevrons > 0` only with `chest_chevrons > 0`; the
-///   `shin_chevrons >= 1`; `helmet_facets >= 6`; `helmet_optics` even and in [6, 8]. Across
+///   `shin_chevrons >= 1`; `helmet_facets >= 6`; `helmet_optics` even and in [6, 8];
+///   `helmet_crest_plates >= 1`. Across
 ///   suits: the light has `chest_scales`, no chevrons on chest, abdomen or shoulders and no thigh
 ///   band; the medium has more shin chevrons and more optics than the light; the heavy's layout
 ///   equals the medium's in every field but `plate_thickness`, which is not smaller.
@@ -148,7 +153,8 @@ namespace detail {
            layout.chest_scales == (layout.chest_chevrons == 0) &&
            (layout.abdomen_chevrons == 0 || layout.chest_chevrons > 0) &&
            layout.shin_chevrons >= 1 && layout.helmet_facets >= 6 &&
-           layout.helmet_optics % 2 == 0 && layout.helmet_optics >= 6 && layout.helmet_optics <= 8;
+           layout.helmet_optics % 2 == 0 && layout.helmet_optics >= 6 &&
+           layout.helmet_optics <= 8 && layout.helmet_crest_plates >= 1;
 }
 
 /// \brief `layout` with `plate_thickness` replaced by `thickness`.
