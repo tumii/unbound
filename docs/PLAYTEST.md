@@ -987,3 +987,17 @@ Settings: 3D, third person, `suit_model = mesh`, heavy.
 1036. **Medium on the large carrier.** Heavy with chaingun M in the large slot: the hand gripper and the trigger box as before.
 1037. **Aim down.** Drawn disc launcher L or ex-tip impaler L, aim 30° down: the claws stand a few cm behind the rail's end (accepted by the plan's reach clause). Does it bother you in play?
 
+## GT. Thruster pods (PLAN-thruster-pods merged 2026-10-01 `6d37528`; layout formulas, aim classes and worked cases, axis clearance over every suit/pod/direction, pod and socket meshes and a stepWorld jet smoke tested; photographed all suits in six jet cases at 720p/1080p plus zooms and first person, `/tmp/unbound_sv/thruster-pods/r3/`)
+
+Settings: `./play`, `suit_model = mesh` (default), `body_motion` default; third person (Z) on port 1; a local roam map; each suit in turn.
+
+1038. **Idle, standing.** Pods glow faintly at rest: mains down; light/medium shoulder pods sideways; heavy top pods up, flank pods sideways; shin pods down and slightly back; ankle pods down. Wrong: a pod inside the pack or floating off it; a collar with no pod. Over-corrected: pods so proud they read as bolted-on balls. Note: pods are flat-lit (lighter than the suit) — acceptable?
+1039. **Jet straight up** (right mouse, no direction). Mains, light/medium shoulder pods, heavy flank pods and boot pods fire down; heavy top pods dark. Wrong: a flame through the pack, legs or another pod; a top pod firing. Over-corrected: shin flames nearly horizontal.
+1040. **Jet + A, then jet + D.** Only the pods on the side away from travel fire; mains out and down. Wrong: both sides, or a flame crossing under the pack.
+1041. **Jet + S** (back and up). Shoulder pods (heavy: top pods) fire forward over the shoulders; mains down. Wrong: shoulder flames through the shoulder caps or helmet (fixed in round 2 for the light — confirm); mains firing forward. Side-on, does the chin-height flame read as a shot?
+1042. **Jet + W.** Every pod fires backward. Wrong: a lower main's flame through a raised main (heavy).
+1043. **Ski + jet down.** Mains and boots dark; shoulder pods (all heavy shoulder pods) fire up.
+1044. **Snap.** Change direction keys quickly while jetting: pods jump between aims (accepted; slew follow-up). Note how distracting.
+1045. **Weapon handling (record, do not fail).** Cycle every weapon slot and throw once per suit; note every pod overlapping a carrier arm, the utility or large arm, or a stowed weapon (arm/weapon-stop follow-up).
+1046. **At range.** Watch a jetting bot at 50, 100 and 150 m: can you still tell it is jetting? (Flames are now outlet-wide, ~36 mm.) Also the dash: the flash is no longer wider than the normal flame — enough?
+
