@@ -105,12 +105,6 @@ struct ProjectileState {
     // grenade's hard fuse); read by the tick loop to both erase this entry AND, if
     // yieldPropertiesForWeapon(weapon).has_explosion, spawn an Explosion at its last position.
     bool should_despawn = false;
-    // The firing weapon's own catalogue damage_percent (weapon_table.hpp's
-    // weapon::WeaponDescription), set once at spawn by spawnFiredProjectile -- scales this
-    // projectile's yield (both the direct-hit damage resolveProjectileCollisions deals and, for an
-    // exploding weapon, the splash damage applyExplosionForce deals) relative to its body's and
-    // blast's own numbers. 100 = unscaled; never mutated after spawn.
-    std::uint8_t damage_percent = 100;
     // The firing weapon's own catalogue row (weapon_table.hpp's weapon::WeaponType), set once at
     // spawn by spawnFiredProjectile/spawnThrownProjectile/the protector -- the projectile's
     // identity: its body, impact behavior and payload are the weapon's (projectileBody,
@@ -809,8 +803,7 @@ void carryAttachedProjectiles(std::vector<PlayerState> const& agents,
 ///   derived; pellet_index == 0 is the unrotated centre shot, what every weapon but the shotgun
 ///   ever passes. The launch speed along it is added to the author's own velocity, and the sum is
 ///   rounded to whole mm/s per axis (the launch direction bound in `spawnFromBasis`'s
-///   `\detail`). The returned
-///   state's `damage_percent` is `damagePercent(currentWeapon(state))`, `owner`/`owner_team` are
+///   `\detail`). The returned state's `owner`/`owner_team` are
 ///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id + pellet_index`, and `weapon`
 ///   is `currentWeapon(state)` -- the round's whole identity: its body, behavior and payload are
 ///   that weapon's row, and `resolveProjectileCollisions` reads its `hit_impulse`.
@@ -831,12 +824,8 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   launch speed of `weapon::describe(state.arm.weapon)` added to the author's velocity and
 ///   rounded to whole mm/s per axis (the bound in `spawnFromBasis`'s `\detail`) -- the
 ///   arm never touches the hand weapon's own firing properties. `owner`/`owner_team` are
-///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id`. The returned state's
-///   `damage_percent` is `damagePercent(state.arm.weapon)` -- the table's own, already halved for
-///   a `k_impulse` payload, so both the direct-hit damage (`resolveProjectileCollisions`) and,
-///   later, the splash damage see the halved value; a `k_shock` throwable's own damage rule
-///   (`resolveProjectileCollisions`/`applyExplosionForce`) reads `PlayerState::vitals.energy`
-///   instead of this field.
+///   `state.agent_id`/`state.team_id`, `id` is `first_projectile_id`, and `weapon` is
+///   `state.arm.weapon`, whose row decides the direct-hit and splash yield.
 /// \pre `weapon::projectile(state.arm.weapon) != weapon::ProjectileType::k_none` (the returned
 ///   projectile's helpers assert on a body-less weapon; `PlayerState::arm.weapon`'s legal set
 ///   guarantees it whenever `arm_item == k_grenade`); `state.suit_type` valid (see suit::describe).

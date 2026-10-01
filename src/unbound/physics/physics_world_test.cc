@@ -2625,10 +2625,9 @@ TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     }
 }
 
-// PLAN-night1-launcher-kinetic: the thumper's own cooldown was halved in the table (damage_percent
-// halved alongside it, DPS kept) -- refire must still be gated by weapon::describe(k_thumper).
-// fire_cooldown through the real fire path, never a hardcoded tick count, same idiom as the
-// mortar's own cadence test above.
+// PLAN-night1-launcher-kinetic: the thumper's own cooldown was halved in the table -- refire must
+// still be gated by weapon::describe(k_thumper). fire_cooldown through the real fire path, never a
+// hardcoded tick count, same idiom as the mortar's own cadence test above.
 TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
@@ -3398,7 +3397,7 @@ TEST(StepWorldProjectileExplosionTest,
 
 // --- Multi-pellet fire (shotgun): stepWorld's own fire loop (world_step.cpp)
 // spawns weapon::describe(...).firing.pellets projectiles per fire request, one FireEvent
-// each, with the spec's damage_percent copied onto every one of them -- this
+// each, with the spec's weapon copied onto every one of them -- this
 // is stepWorld's loop, not step()'s or spawnFiredProjectile's own contract
 // (see projectile_test.cc for that). ---
 
@@ -3443,7 +3442,7 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
     Vec3d const aim_dir{1.0, 0.0, 0.0};
     std::vector<Vec3d> dirs;
     for (ProjectileState const& p : world.projectiles) {
-        EXPECT_EQ(p.damage_percent, damagePercent(weapon::WeaponType::k_shotgun));
+        EXPECT_EQ(p.weapon, weapon::WeaponType::k_shotgun);
         Vec3d const v{static_cast<double>(p.velocity.x.numerical_value_in(mm / s)),
                       static_cast<double>(p.velocity.y.numerical_value_in(mm / s)),
                       static_cast<double>(p.velocity.z.numerical_value_in(mm / s))};
@@ -3482,8 +3481,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
 
     ASSERT_EQ(world.projectiles.size(), 1u);
     EXPECT_EQ(projectileBody(world.projectiles.front()), weapon::ProjectileType::k_disc);
-    EXPECT_EQ(world.projectiles.front().damage_percent,
-              damagePercent(weapon::WeaponType::k_disc_launcher_l));
+    EXPECT_EQ(world.projectiles.front().weapon, weapon::WeaponType::k_disc_launcher_l);
 }
 
 // Smoke test, through the same stepWorld() entry point the app uses: a fired projectile carries
@@ -9087,8 +9085,7 @@ struct StickyFuseResult {
     double velocity_after_mm_s = 0.0;
 };
 
-StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType payload,
-                                        std::uint8_t damage_percent) {
+StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType payload) {
     WorldState world;
     PlayerState owner = freshAgent();
     owner.agent_id = 1;
@@ -9105,7 +9102,6 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
     // A sticky chassis is thrown-only -- the arm throwable of this chassis and payload, whose own
     // table push the blast reads.
     grenade.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, payload);
-    grenade.damage_percent = damage_percent;
     grenade.owner = owner.agent_id;
     grenade.spawn_timestamp = world.tick;
     grenade.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};  // about to hit the ground
@@ -9131,9 +9127,8 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndPushesHarderThanExplos
     GameMap const map = makeFlatTestMap();
 
     StickyFuseResult const explosive =
-        runStickyGrenadeToFuse(map, weapon::PayloadType::k_explosive, 100);
-    StickyFuseResult const kinetic =
-        runStickyGrenadeToFuse(map, weapon::PayloadType::k_impulse, 50);
+        runStickyGrenadeToFuse(map, weapon::PayloadType::k_explosive);
+    StickyFuseResult const kinetic = runStickyGrenadeToFuse(map, weapon::PayloadType::k_impulse);
 
     ASSERT_GT(explosive.shield_lost, 0) << "test setup: the explosive fixture must have exploded";
     EXPECT_EQ(kinetic.shield_lost, explosive.shield_lost / 2);

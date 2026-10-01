@@ -151,7 +151,6 @@ void launchFlagProjectile(WorldState* next, std::size_t flag_index,
     projectile.position = pole_base + flagCentreOffset();
     projectile.prev_position = projectile.position;
     projectile.velocity = velocity;
-    projectile.damage_percent = 0;
     projectile.weapon = weapon::WeaponType::k_flag_throw;
     next->projectiles.push_back(projectile);
 }

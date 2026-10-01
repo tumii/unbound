@@ -552,7 +552,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.position = p.position;
         explosion.source_weapon = p.weapon;
         explosion.spawn_timestamp = next.tick;
-        explosion.damage_percent = p.damage_percent;
         local_explosions.push_back(
             ExplosionEvent{next.tick, p.owner, p.id, explosion.source_weapon, explosion.position});
         std::vector<DeployableDamageEvent>* deployable_damage_out =
@@ -568,7 +567,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // a mine at hitpoints <= 0 (from any source this tick: a direct structure-impact hit above,
     // its own stepMine detonation just above, or another mine's blast in this very loop), not
     // suppressed (the bounds pass above) and not yet detonated, explodes with the yield of the
-    // hover mine of its own stored payload (mineBlastWeapon) and its own damage_percent.
+    // hover mine of its own stored payload (mineBlastWeapon).
     // applyExplosionForce's deployable pass skips any deployable already at hitpoints <= 0, so a
     // chain reaction can zero but never re-damage a mine that has already gone off.
     std::vector<bool> mine_detonated(next.deployables.size(), false);
@@ -586,7 +585,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             explosion.position = mine.center;
             explosion.source_weapon = mineBlastWeapon(mine.payload);
             explosion.spawn_timestamp = next.tick;
-            explosion.damage_percent = mine.damage_percent;
             local_explosions.push_back(ExplosionEvent{next.tick, mine.owner,
                                                       deployableProjectileId(mine.id, 0),
                                                       explosion.source_weapon, explosion.position});

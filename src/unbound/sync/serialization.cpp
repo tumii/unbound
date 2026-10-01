@@ -793,7 +793,6 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putPoint(b, p.prev_position);
     putVel(b, p.velocity);
     putBool(b, p.should_despawn);
-    putU8(b, p.damage_percent);
     putU8(b, static_cast<std::uint8_t>(p.weapon));
     putU8(b, static_cast<std::uint8_t>(p.motion));
     putNanos(b, p.armed_remaining_ns);
@@ -813,7 +812,6 @@ ProjectileState getProjectile(Reader& r) {
     p.prev_position = getPoint(r);
     p.velocity = getVel(r);
     p.should_despawn = r.boolean();
-    p.damage_percent = r.u8();
     p.weapon = checkedProjectileWeapon(r);
     bool const flag_projectile_id =
         (p.id & k_flag_projectile_id_flag) != 0 && (p.id & k_deployable_projectile_id_flag) == 0;
@@ -856,7 +854,6 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putOptTick(b, d.last_damage);
     putU8(b, static_cast<std::uint8_t>(d.kind));
     putU8(b, static_cast<std::uint8_t>(d.payload));
-    putU8(b, d.damage_percent);
     putBool(b, d.mine_armed);
     putI32(b, d.mine_nearest_mm);
     putI64(b, toNanos(d.mine_arm_remaining_ns));
@@ -899,7 +896,6 @@ DeployableState getDeployable(Reader& r) {
     d.last_damage = getOptTick(r);
     d.kind = checkedDeployableKind(r);
     d.payload = checkedMinePayload(r);
-    d.damage_percent = r.u8();
     std::uint8_t const mine_armed_raw = r.u8();
     if (mine_armed_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_armed");
     d.mine_armed = mine_armed_raw != 0;
@@ -990,7 +986,6 @@ void putExplosion(Bytes& b, Explosion const& e) {
     putPoint(b, e.position);
     putU8(b, static_cast<std::uint8_t>(e.source_weapon));
     putTick(b, e.spawn_timestamp);
-    putU8(b, e.damage_percent);
 }
 /// \brief Reads an `Explosion::source_weapon`: `checkedWeapon`, and a weapon with a
 ///   `weapon::Explosion`, else throws `std::runtime_error`.
@@ -1008,7 +1003,6 @@ Explosion getExplosion(Reader& r) {
     e.position = getPoint(r);
     e.source_weapon = checkedExplosionWeapon(r);
     e.spawn_timestamp = getTick(r);
-    e.damage_percent = r.u8();
     return e;
 }
 

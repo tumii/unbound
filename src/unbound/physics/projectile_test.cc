@@ -1993,7 +1993,6 @@ TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsTheFloorOfOne) {
 TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
     ProjectileState shot;
     shot.weapon = weapon::WeaponType::k_disc_launcher_s;  // exploding: no hit_impulse
-    shot.damage_percent = 1;
     EXPECT_GE(
         projectileImpactDamage(shot, Vec3<Speed>{0.001 * (m / s), 0.0 * (m / s), 0.0 * (m / s)}),
         1);
@@ -2006,7 +2005,6 @@ TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
 TEST(ProjectileImpactDamageTest, ChaingunRoundDamageIsMonotoneInImpactSpeed) {
     ProjectileState shot;
     shot.weapon = weapon::WeaponType::k_chaingun_s;
-    shot.damage_percent = damagePercent(weapon::WeaponType::k_chaingun_s);
     double const muzzle_speed_m_s =
         launchSpeedMmPerSecond(weapon::WeaponType::k_chaingun_s) / 1000.0;
 
@@ -2036,12 +2034,11 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
 
         ProjectileState shot;
         shot.weapon = t;
-        shot.damage_percent = damagePercent(spec.type);
         double const muzzle_speed_m_s = launchSpeedMmPerSecond(spec.type) / 1000.0;
         std::int32_t const predicted = projectileImpactDamage(
             shot, Vec3<Speed>{muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
 
-        // nominalShotDamage(t) already includes damage_percent's own scale (see its own doc
+        // nominalShotDamage(t) is the hit at muzzle-speed relative velocity (see its own doc
         // comment), so the expected value is simply its rounded, floored-at-1 form.
         std::int32_t const expected = std::max<std::int32_t>(
             1, static_cast<std::int32_t>(std::llround(nominalShotDamage(t))));
@@ -2265,13 +2262,10 @@ TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
     EXPECT_QUANTITY_EQ(arm_idle.position.z, arm_charging.position.z);
 }
 
-// --- spawnFiredProjectile: damage_percent and the shotgun's pellet_index. ---
+// --- spawnFiredProjectile: the firing weapon and the shotgun's pellet_index. ---
 
-// Doc contract (projectile.hpp): "Sets the returned state's damage_percent
-// from damagePercent(currentWeapon(state))" -- read straight off
-// the firing weapon's own catalogue row, not left at the struct's 100
-// default.
-TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
+// Doc contract (projectile.hpp): the returned state's `weapon` is `currentWeapon(state)`.
+TEST(SpawnFiredProjectileTest, SetsWeaponFromTheFiringSlot) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -2283,30 +2277,7 @@ TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
 
     ProjectileState const fired = spawnFiredProjectile(state, input, k_spawn_tick);
 
-    EXPECT_EQ(fired.damage_percent, damagePercent(weapon::WeaponType::k_pistol));
-}
-
-// A weapon with a different damage_percent from the pistol's must produce a
-// different projectile damage_percent -- a same-value regression (e.g. the
-// struct default leaking through unchanged) would pass the test above by
-// coincidence if the pistol's own spec value ever happened to equal 100.
-TEST(SpawnFiredProjectileTest,
-     DifferentWeaponsProduceDifferentDamagePercentsMatchingTheirOwnSpecs) {
-    PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weapon::WeaponType::k_shotgun;
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-
-    PlayerInputState input;
-    input.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
-
-    ProjectileState const fired = spawnFiredProjectile(state, input, k_spawn_tick);
-
-    ASSERT_NE(damagePercent(weapon::WeaponType::k_shotgun),
-              damagePercent(weapon::WeaponType::k_pistol))
-        << "test setup: the two weapons must differ for this to be a meaningful check";
-    EXPECT_EQ(fired.damage_percent, damagePercent(weapon::WeaponType::k_shotgun));
+    EXPECT_EQ(fired.weapon, weapon::WeaponType::k_pistol);
 }
 
 // pellet_index > 0 rotates the aim by k_shotgun_pattern's (small) right/up
@@ -3063,7 +3034,6 @@ TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileI
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = weapon::WeaponType::k_chaingun_s;
-    rounds[0].damage_percent = damagePercent(weapon::WeaponType::k_chaingun_s);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(
@@ -3094,7 +3064,6 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
     ChaingunRound const round;  // the pistol fires the same physical round kind
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = weapon::WeaponType::k_pistol;
-    rounds[0].damage_percent = damagePercent(weapon::WeaponType::k_pistol);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(
@@ -3132,7 +3101,6 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsPenetratingHitpoint
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = weapon::WeaponType::k_shuriken_launcher_s;
     rounds[0].weapon = weapon::WeaponType::k_shuriken_launcher_l;
-    rounds[0].damage_percent = damagePercent(weapon::WeaponType::k_shuriken_launcher_l);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit::describe(suit).radius + shuriken_radius) - 10.0) * mm,
@@ -3247,11 +3215,9 @@ TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWe
 
     EXPECT_EQ(projectileBehavior(thrown), weapon::ImpactBehavior::k_hover);
     EXPECT_EQ(projectilePayload(thrown), weapon::PayloadType::k_impulse);
-    // A kinetic payload halves the arm's own catalogue damage_percent.
-    EXPECT_EQ(thrown.damage_percent, damagePercent(weapon::k_default_arm_throw) / 2);
 }
 
-TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnCatalogueValue) {
+TEST(SpawnThrownProjectileTest, ExplosivePayloadThrowsTheArmsExplosiveWeapon) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm.item = ArmItem::k_grenade;
@@ -3265,7 +3231,6 @@ TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnC
 
     EXPECT_EQ(projectileBehavior(thrown), weapon::ImpactBehavior::k_impact);
     EXPECT_EQ(projectilePayload(thrown), weapon::PayloadType::k_explosive);
-    EXPECT_EQ(thrown.damage_percent, damagePercent(weapon::k_default_arm_throw));
 }
 
 // ---------------------------------------------------------------------------

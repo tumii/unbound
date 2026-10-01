@@ -287,16 +287,15 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
     EXPECT_EQ(armor_lost_at(radius_mm), 0);
 }
 
-// The explosive_damage argument and damage_percent are NOT applied to a shock blast -- the
-// energy-proportional figure replaces them entirely, so varying either changes nothing.
-TEST(ApplyExplosionForceTest, ShockDamageIgnoresPeakDamageAndDamagePercent) {
+// The explosive_damage argument is NOT applied to a shock blast -- the energy-proportional figure
+// replaces it, so varying it changes nothing.
+TEST(ApplyExplosionForceTest, ShockDamageIgnoresExplosiveDamage) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
-    auto const armor_lost = [&](double explosive_damage, std::uint8_t damage_percent) {
+    auto const armor_lost = [&](double explosive_damage) {
         Explosion e = explosion;
-        e.damage_percent = damage_percent;
         PlayerState ego = freshAgent();
         ego.vitals.energy = 1000;
         ego.vitals.shield = 0;
@@ -306,10 +305,9 @@ TEST(ApplyExplosionForceTest, ShockDamageIgnoresPeakDamageAndDamagePercent) {
         return suit::describe(suit::SuitType::k_light).armor - ego.vitals.armor;
     };
 
-    std::int32_t const baseline = armor_lost(100.0, 100);
-    EXPECT_EQ(armor_lost(9999.0, 100), baseline);
-    EXPECT_EQ(armor_lost(100.0, 50), baseline);
-    EXPECT_EQ(armor_lost(100.0, 150), baseline);
+    std::int32_t const baseline = armor_lost(100.0);
+    EXPECT_EQ(armor_lost(9999.0), baseline);
+    EXPECT_EQ(armor_lost(0.0), baseline);
 }
 
 // A shock blast overcharges every agent it reaches, even one with no energy to lose -- 0 computed

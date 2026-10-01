@@ -80,7 +80,6 @@ ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const
                          static_cast<Millimeters>(std::llround(velocity_mm_s.y)) * (mm / s),
                          static_cast<Millimeters>(std::llround(velocity_mm_s.z)) * (mm / s)};
     fired.weapon = spec.type;
-    fired.damage_percent = damagePercent(spec.type);
     return fired;
 }
 
@@ -207,7 +206,6 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             d.shield_max = 0;
             d.payload = weapon::payload(placer.arm.weapon);
             // already halved for an impulse payload (unbound/common/weapon/weapons.hpp)
-            d.damage_percent = damagePercent(placer.arm.weapon);
             d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
             d.mine_armed = false;
             break;
@@ -250,7 +248,6 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
     d.shield = 0;
     d.shield_max = 0;
     d.payload = projectilePayload(projectile);
-    d.damage_percent = projectile.damage_percent;
     d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
     d.mine_armed = false;
     d.mine_hovers = contactRule(projectile, projectile.spawn_timestamp).hovers;

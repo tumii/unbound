@@ -32,7 +32,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_none,
          .cooldown = 0 * ns,
          .lifetime = 0 * ns,
-         .firing = {.pellets = 0, .damage = 0 * percent}},
+         .firing = {.pellets = 0}},
         {//
          .type = WeaponType::k_melee,
          .name = "melee",
@@ -70,9 +70,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 100'000'000 * ns,
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
-         .firing = {.damage = 60 * percent,
-                    .hit_impulse = 55.8 * kg * m / s,
-                    .profile = DamageProfile::k_sustained}},
+         .firing = {.hit_impulse = 55.8 * kg * m / s, .profile = DamageProfile::k_sustained}},
         {//
          .type = WeaponType::k_shotgun,
          .name = "shotgun",
@@ -86,7 +84,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 833'333 * mm / s,
          .lifetime = 1'500'000'000 * ns,
          .firing = {.pellets = 6,
-                    .damage = 50 * percent,
                     .hit_impulse = 42.0 * kg * m / s,
                     .profile = DamageProfile::k_alpha}},
         {//
@@ -101,7 +98,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 800'000'000 * ns,
          .launch_speed = 69'444 * mm / s,
          .lifetime = 6'000'000'000 * ns,
-         .firing = {.damage = 75 * percent, .profile = DamageProfile::k_explosive}},
+         .firing = {.profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_ball_launcher,
          .name = "ball_launcher",
@@ -172,7 +169,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 666'666'667 * ns,
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
-         .firing = {.damage = 100 * percent, .profile = DamageProfile::k_explosive}},
+         .firing = {.profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_disc_launcher_m,
          .name = "disc_launcher_m",
@@ -185,7 +182,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 666'666'667 * ns,
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
-         .firing = {.damage = 125 * percent, .profile = DamageProfile::k_explosive}},
+         .firing = {.profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_disc_launcher_l,
          .name = "disc_launcher_l",
@@ -198,7 +195,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 666'666'667 * ns,
          .launch_speed = 138'889 * mm / s,
          .lifetime = 5'000'000'000 * ns,
-         .firing = {.damage = 150 * percent, .profile = DamageProfile::k_explosive}},
+         .firing = {.profile = DamageProfile::k_explosive}},
         // shuriken rebalance: the shuriken flies as the disc body (160 mm instead of 140 mm), so
         // it hits slightly more easily.
         {//
@@ -298,7 +295,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true,
-                    .damage = 150 * percent,
                     .hit_impulse = 150.0 * kg * m / s,
                     .profile = DamageProfile::k_explosive}},
         {//
@@ -314,7 +310,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true,
-                    .damage = 140 * percent,
                     .hit_impulse = 140.0 * kg * m / s,
                     .profile = DamageProfile::k_explosive}},
         {//
@@ -330,7 +325,6 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .launch_speed = 104'167 * mm / s,
          .lifetime = 4'000'000'000 * ns,
          .firing = {.automatic = true,
-                    .damage = 150 * percent,
                     .hit_impulse = 150.0 * kg * m / s,
                     .profile = DamageProfile::k_explosive}},
         {//
@@ -345,7 +339,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 400'000'000 * ns,
          .launch_speed = 69'444 * mm / s,
          .lifetime = 3'000'000'000 * ns,
-         .firing = {.damage = 50 * percent, .profile = DamageProfile::k_explosive}},
+         .firing = {.profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_grenade_launcher_m,
          .name = "grenade_launcher_m",
@@ -358,7 +352,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 400'000'000 * ns,
          .launch_speed = 69'444 * mm / s,
          .lifetime = 3'000'000'000 * ns,
-         .firing = {.damage = 62 * percent, .profile = DamageProfile::k_explosive}},
+         .firing = {.profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_grenade_launcher_l,
          .name = "grenade_launcher_l",
@@ -371,7 +365,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 400'000'000 * ns,
          .launch_speed = 69'444 * mm / s,
          .lifetime = 3'000'000'000 * ns,
-         .firing = {.damage = 75 * percent, .profile = DamageProfile::k_explosive}},
+         .firing = {.profile = DamageProfile::k_explosive}},
         {//
          .type = WeaponType::k_mortar,
          .name = "mortar",
@@ -458,7 +452,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns,
-         .firing = {.damage = 50 * percent}},
+         .firing = {}},
         {//
          .type = WeaponType::k_grenade_impact_shock,
          .name = "grenade_impact_shock",
@@ -495,7 +489,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 3'000'000'000 * ns,
-         .firing = {.damage = 50 * percent}},
+         .firing = {}},
         {//
          .type = WeaponType::k_grenade_bouncy_shock,
          .name = "grenade_bouncy_shock",
@@ -532,7 +526,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
          .lifetime = 6'000'000'000 * ns,
-         .firing = {.damage = 50 * percent}},
+         .firing = {}},
         {//
          .type = WeaponType::k_grenade_sticky_shock,
          .name = "grenade_sticky_shock",
@@ -569,7 +563,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 300'000'000 * ns,
          .launch_speed = 41'667 * mm / s,
          .lifetime = k_infinite_lifetime,
-         .firing = {.damage = 50 * percent}},
+         .firing = {}},
         {//
          .type = WeaponType::k_mine_shock,
          .name = "mine_shock",
@@ -605,7 +599,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_impulse,
          .cooldown = 300'000'000 * ns,
          .lifetime = k_infinite_lifetime,
-         .firing = {.pellets = 0, .damage = 50 * percent}},
+         .firing = {.pellets = 0}},
         {//
          .type = WeaponType::k_ground_mine_shock,
          .name = "ground_mine_shock",
@@ -631,7 +625,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .payload = PayloadType::k_none,
          .cooldown = 300'000'000 * ns,
          .lifetime = k_infinite_lifetime,
-         .firing = {.pellets = 0, .damage = 0 * percent}},
+         .firing = {.pellets = 0}},
     });
 
 static_assert(k_weapons.size() == toUnderlying(WeaponType::k_count), "one entry per WeaponType");

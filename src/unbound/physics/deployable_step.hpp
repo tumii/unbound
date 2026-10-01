@@ -63,8 +63,7 @@ namespace unbound {
 ///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, PLAN-night5-
 ///   mines-neutral -- closes the friendly-fire loophole where a teammate could not clear a mine in
 ///   your own base). `yaw`/`aim_yaw` = `yaw` (the placer's view yaw); mine: hitpoints 1, no
-///   shield, payload = `weapon::payload(placer.arm.weapon)`, damage_percent =
-///   `damagePercent(placer.arm.weapon)` (the table's, already halved for k_impulse),
+///   shield, payload = `weapon::payload(placer.arm.weapon)`,
 ///   `mine_arm_remaining_ns = k_mine_arm_delay_ns`, `mine_armed = false` (PLAN-mine-behaviour: a
 ///   placed mine is inert for `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a
 ///   placed mine is always a ground mine, PLAN-night6-hover-mine-model); protector:
@@ -82,7 +81,7 @@ namespace unbound {
                                                std::uint64_t id);
 
 /// \brief The mine deployable a settling hover-mine projectile becomes: centre = its position
-///   (mid-air allowed), owner/payload/damage_percent copied, `team_id = 0` regardless of the
+///   (mid-air allowed), owner/payload copied, `team_id = 0` regardless of the
 ///   projectile's own `owner_team` (team-less, PLAN-night5-mines-neutral, same rule as
 ///   `placedDeployable`'s `k_mine` case), yaw 0, mine numbers as placedDeployable (no lifetime,
 ///   see its own doc; `mine_arm_remaining_ns`/`mine_armed` seeded the same inert-for-

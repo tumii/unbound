@@ -627,7 +627,6 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     // Set once at spawn (spawnFiredProjectile/spawnThrownProjectile) and otherwise immutable --
     // must survive every tick's rebuild the same way owner/weapon do, or a projectile's yield
     // scaling silently resets to 100 on its very first step.
-    out.damage_percent = prev.damage_percent;
     out.weapon = prev.weapon;
     out.motion = motion_out;
     out.armed_remaining_ns = armed_remaining_out;
@@ -1121,8 +1120,8 @@ namespace {
 ///   target, a fixed world x/y pair for a near-vertical target.
 ProjectileState projectileFromBasis(LaunchBasis const& basis, Vec3<double> const& target_direction,
                                     double launch_speed_mm_per_second,
-                                    ShotgunPelletMix const& pellet_mix, std::uint8_t damage_percent,
-                                    weapon::WeaponType weapon, TickPoint spawn_tick) {
+                                    ShotgunPelletMix const& pellet_mix, weapon::WeaponType weapon,
+                                    TickPoint spawn_tick) {
     Vec3<double> const world_up{0.0, 0.0, 1.0};
     bool const near_vertical = std::abs(target_direction.z) > 0.999;
     Vec3<double> const right =
@@ -1145,7 +1144,6 @@ ProjectileState projectileFromBasis(LaunchBasis const& basis, Vec3<double> const
     out.position = basis.origin;
     out.prev_position = out.position;
     out.velocity = toExactSpeedVec(launch_velocity);
-    out.damage_percent = damage_percent;
     out.weapon = weapon;
     return out;
 }
@@ -1189,9 +1187,8 @@ ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& act
         author, toLength(action.basis.aim_target),
         aimDirFromYawPitch(yawFromQuantum(action.basis.yaw), pitchFromQuantum(action.basis.pitch)));
     Vec3<double> const direction = roundDirection(toLength(action.basis.origin), aim);
-    ProjectileState out =
-        projectileFromBasis(action.basis, direction, launchSpeedMmPerSecond(weapon), mix,
-                            damagePercent(weapon), weapon, action.tick);
+    ProjectileState out = projectileFromBasis(
+        action.basis, direction, launchSpeedMmPerSecond(weapon), mix, weapon, action.tick);
     out.id = action.first_projectile_id + pellet_index;
     out.owner = author.agent_id;
     out.owner_team = author.team_id;
