@@ -400,11 +400,14 @@ void EntityRenderer::begin(Mat4 const& view_proj, Vec3 const& camera_pos_mm,
     m_emissive = emissive;
     m_camera_pos_mm = camera_pos_mm;
     m_camera_forward = normalized(camera_forward);
+    m_lighting = k_flat_entity_lighting;
     m_opaque.clear();
     m_translucent.clear();
     m_ghost_shell.clear();
     m_outline.clear();
 }
+
+void EntityRenderer::setLighting(EntityLighting const& lighting) { m_lighting = lighting; }
 
 void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& mesh,
                              Mat4 const& model, Mat4 const& normal_matrix, SDL_FColor const& color,
@@ -429,6 +432,15 @@ void EntityRenderer::addDraw(std::vector<PendingDraw>* list, MeshRange const& me
     draw.radius_start_mm = static_cast<float>(radius_start_mm);
     draw.radius_end_mm = static_cast<float>(radius_end_mm);
     draw.view_depth_mm = dot(m_camera_forward, center_mm - m_camera_pos_mm);
+    draw.lighting = m_lighting;
+    Vec3 const to_camera = m_camera_pos_mm - center_mm;
+    double const camera_distance_mm = std::sqrt(dot(to_camera, to_camera));
+    if (camera_distance_mm > 0.0) {
+        Vec3 const view = to_camera * (1.0 / camera_distance_mm);
+        draw.view[0] = static_cast<float>(view.x);
+        draw.view[1] = static_cast<float>(view.y);
+        draw.view[2] = static_cast<float>(view.z);
+    }
     list->push_back(draw);
 }
 
@@ -718,6 +730,11 @@ void EntityRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass) 
             frag_uniforms.glow[2] = m_emissive ? draw.rim[1] : 0.0f;
             frag_uniforms.glow[3] = m_emissive ? draw.rim[2] : 0.0f;
             std::memcpy(frag_uniforms.tone_glow, draw.tone_glow, sizeof(frag_uniforms.tone_glow));
+            setFragLighting(frag_uniforms, draw.lighting);
+            frag_uniforms.view[0] = draw.view[0];
+            frag_uniforms.view[1] = draw.view[1];
+            frag_uniforms.view[2] = draw.view[2];
+            frag_uniforms.view[3] = 0.0f;
             SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
             SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));
             SDL_DrawGPUIndexedPrimitives(pass, draw.mesh.num_indices, 1, draw.mesh.first_index,

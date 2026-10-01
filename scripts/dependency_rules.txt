@@ -186,6 +186,9 @@ render:entity_effects -> render:suit_render
 render:entity_effects -> render:visuals
 render:entity_effects -> world
 
+# PLAN-suit-shading: entityLitColor, the written definition of entity.frag's lighting.
+render:entity_lighting -> render:entity_shader_uniforms
+
 render:entity_renderer -> render:camera3d
 render:entity_renderer -> render:entity_frag
 render:entity_renderer -> render:entity_shader_uniforms
