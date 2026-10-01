@@ -19,8 +19,8 @@ Started on the developer's word ("go orchestrate the just landed plans"). Four p
 
 ## Open points (O)
 
-- O1 TARGET.md, "2D slice view" bullet: add verbatim "presentation is a capsule world: suits are capsules (no body, mesh, hands or debris), the utility arm is drawn, weapons float at their poses without carrier or human arms" (PLAN-2d-capsule-world D2). Developer to paste, or tell the orchestrator to.
-- O2 Chaingun HUD bar: a full weapon-row bar means both "cold" and "full spin", and it jumps from ~20 % to full at the end of the coast (art critic, `/tmp/unbound_sv/weapon-warmup/spin_m_first_hud_1280x720/650.png`, `2290.png`, `2470.png`). The plan prescribed it; keep, or give a cold gun an empty bar? (ISSUES "Weapon-warmup leftovers" (b))
+- O1 (CLOSED: the developer had already committed it in `ba6d709`, TARGET.md line 11 "low visual fidelity (capsule+utility arm, no advanced modelling or animation)") TARGET.md, "2D slice view" bullet: add verbatim "presentation is a capsule world: suits are capsules (no body, mesh, hands or debris), the utility arm is drawn, weapons float at their poses without carrier or human arms" (PLAN-2d-capsule-world D2). Developer to paste, or tell the orchestrator to.
+- O2 (CLOSED, developer: fine, same language as the grenade throw. Orchestrator's note from the 1080p crops: the spin fill is the same yellow as "loaded", not grey; a cold gun shows a full yellow bar that drops to a yellow sliver on fire) Chaingun HUD bar: a full weapon-row bar means both "cold" and "full spin", and it jumps from ~20 % to full at the end of the coast (art critic, `/tmp/unbound_sv/weapon-warmup/spin_m_first_hud_1280x720/650.png`, `2290.png`, `2470.png`). The plan prescribed it; keep, or give a cold gun an empty bar? (ISSUES "Weapon-warmup leftovers" (b))
 
 ## Plans
 
