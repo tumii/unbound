@@ -1,0 +1,583 @@
+#include "src/unbound/physics/ski_field.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <optional>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
+
+// physics/ski_field.hpp's pure functions, from their Doxygen (PLAN-ski-and-attach-remodel's test
+// contract). Seeds are read from constants.hpp, never restated.
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr double k_deg = std::numbers::pi / 180.0;
+Vec3<double> const k_up{0.0, 0.0, 1.0};
+
+Capsule lightCapsule() { return suitCapsule(suit::SuitType::k_light); }
+double lightRadiusMm() { return lightCapsule().radiusMm().numerical_value_in(mm); }
+
+Vec3<Length> feetMm(double x, double y, double z) { return Vec3<Length>{x * mm, y * mm, z * mm}; }
+
+double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
+    double const c = dot(a, b) / (magnitude(a) * magnitude(b));
+    return std::acos(std::clamp(c, -1.0, 1.0));
+}
+
+double maxHeadingStep() {
+    return (k_ski_heading_max_rate * k_physics_tick).numerical_value_in(mp_units::one);
+}
+
+// A tall box whose -x face stands at x = k_wall_face_x_mm, spanning y, z in [0, 6000] mm.
+constexpr double k_wall_face_x_mm = 5500.0;
+StructurePrimitive plumbWall() {
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = k_wall_face_x_mm + 1000.0;
+    wall.center_z_mm = 3000.0;
+    wall.half_x_mm = 1000.0;
+    wall.half_y_mm = 7000.0;
+    wall.half_z_mm = 3000.0;
+    return wall;
+}
+
+GameMap floorWithWall() {
+    GameMap map = flatFloor();
+    map.structures.push_back(plumbWall());
+    return map;
+}
+
+// A terrain plane rising along +x at `deg` degrees, its baked normal the plane's own.
+GameMap slopeAt(double deg) {
+    constexpr std::uint32_t k_n = 9;
+    constexpr double k_cell = 2000.0;
+    double const slope = std::tan(deg * k_deg);
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, slope, 0.0, [slope](double x, double) { return slope * x; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+// Feet this far beside the wall's face (capsule surface to face), high enough above the floor
+// that the floor is out of range.
+Vec3<Length> besideWall(double gap_mm, double z_mm = 2000.0) {
+    return feetMm(k_wall_face_x_mm - lightRadiusMm() - gap_mm, 0.0, z_mm);
+}
+
+PlayerState lightAt(Vec3<Length> const& feet) {
+    PlayerState p;
+    p.suit_type = suit::SuitType::k_light;
+    p.vitals.armor = suit::describe(p.suit_type).armor;
+    p.body.position =
+        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(feet.x.numerical_value_in(mm))),
+                               exactLengthFromMm(std::llround(feet.y.numerical_value_in(mm))),
+                               exactLengthFromMm(std::llround(feet.z.numerical_value_in(mm)))};
+    p.body.prev_position = p.body.position;
+    return p;
+}
+
+// --- skiUp ---
+
+TEST(SkiUpTest, IsWorldUpForAnyState) {
+    PlayerState plain;
+    PlayerState locked = lightAt(besideWall(50.0));
+    locked.body.ski_locked = true;
+    locked.body.skiing = true;
+    locked.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    locked.body.ski_heading = Vec3<double>{0.0, 1.0, 0.0};
+    for (PlayerState const& s : {plain, locked}) {
+        Vec3<double> const up = skiUp(s);
+        EXPECT_EQ(up.x, 0.0);
+        EXPECT_EQ(up.y, 0.0);
+        EXPECT_EQ(up.z, 1.0);
+    }
+}
+
+// --- skiSurface ---
+
+TEST(SkiSurfaceTest, FlatTerrainIsFoundWithinRangeAndNotBeyond) {
+    GameMap const map = flatFloor();
+    for (Length const z : {Length{0.0 * mm}, Length{k_ski_layer}, Length{k_ski_range - 1.0 * mm}}) {
+        SkiSurface const s = skiSurface(map, map.structures, Vec3<Length>{0.0 * mm, 0.0 * mm, z},
+                                        lightCapsule(), k_up);
+        ASSERT_TRUE(s.found) << z;
+        EXPECT_EQ(s.kind, SkiSurfaceKind::k_terrain);
+        EXPECT_NEAR(s.normal.z, 1.0, 1e-9);
+        EXPECT_QUANTITY_NEAR(z, s.distance, 0.01 * mm);
+    }
+    SkiSurface const beyond =
+        skiSurface(map, map.structures, Vec3<Length>{0.0 * mm, 0.0 * mm, k_ski_range + 1.0 * mm},
+                   lightCapsule(), k_up);
+    EXPECT_FALSE(beyond.found);
+    EXPECT_EQ(beyond.kind, SkiSurfaceKind::k_none);
+}
+
+TEST(SkiSurfaceTest, APlumbWallBesideTheCapsuleHasAHorizontalNormalAndItsGapAsDistance) {
+    GameMap const map = floorWithWall();
+    double previous_mm = -1.0;
+    for (double const gap : {50.0, 200.0, 400.0}) {
+        SkiSurface const s = skiSurface(map, map.structures, besideWall(gap), lightCapsule(), k_up);
+        ASSERT_TRUE(s.found) << gap;
+        EXPECT_EQ(s.kind, SkiSurfaceKind::k_structure);
+        EXPECT_NEAR(s.normal.x, -1.0, 1e-6);
+        EXPECT_NEAR(s.normal.z, 0.0, 1e-6);
+        EXPECT_QUANTITY_NEAR(gap * mm, s.distance, 1.0 * mm);
+        double const d = s.distance.numerical_value_in(mm);
+        EXPECT_GT(d, previous_mm);
+        previous_mm = d;
+    }
+    double const beyond_gap = (k_ski_range + 100.0 * mm).numerical_value_in(mm);
+    EXPECT_FALSE(
+        skiSurface(map, map.structures, besideWall(beyond_gap), lightCapsule(), k_up).found);
+}
+
+TEST(SkiSurfaceTest, InAFloorWallCornerTheNearerSurfaceWins) {
+    GameMap const map = floorWithWall();
+    SkiSurface const floor_nearer =
+        skiSurface(map, map.structures, besideWall(300.0, 100.0), lightCapsule(), k_up);
+    ASSERT_TRUE(floor_nearer.found);
+    EXPECT_EQ(floor_nearer.kind, SkiSurfaceKind::k_terrain);
+    EXPECT_NEAR(floor_nearer.normal.z, 1.0, 1e-9);
+
+    SkiSurface const wall_nearer =
+        skiSurface(map, map.structures, besideWall(50.0, 400.0), lightCapsule(), k_up);
+    ASSERT_TRUE(wall_nearer.found);
+    EXPECT_EQ(wall_nearer.kind, SkiSurfaceKind::k_structure);
+    EXPECT_NEAR(wall_nearer.normal.x, -1.0, 1e-6);
+}
+
+TEST(SkiSurfaceTest, AnOverhangOrCeilingNeverBearsTheField) {
+    // A slab whose underside is 100 mm above the light's head, floor out of range below.
+    GameMap ceiling = flatFloor();
+    double const head_mm = 2000.0 + lightCapsule().heightMm().numerical_value_in(mm);
+    StructurePrimitive slab;
+    slab.kind = StructureKind::k_box;
+    slab.center_z_mm = head_mm + 100.0 + 500.0;
+    slab.half_x_mm = 3000.0;
+    slab.half_y_mm = 3000.0;
+    slab.half_z_mm = 500.0;
+    ceiling.structures.push_back(slab);
+    EXPECT_FALSE(
+        skiSurface(ceiling, ceiling.structures, feetMm(0.0, 0.0, 2000.0), lightCapsule(), k_up)
+            .found);
+
+    // An inverted cone: its side overhangs ~20 deg past vertical (normal.z ~ -0.35).
+    GameMap cone = flatFloor();
+    StructurePrimitive frustum;
+    frustum.kind = StructureKind::k_frustum;
+    frustum.center_z_mm = 4000.0;
+    frustum.half_z_mm = 2000.0;
+    frustum.radius_mm = 500.0;
+    frustum.top_radius_mm = 2000.0;
+    cone.structures.push_back(frustum);
+    // Beside the side at mid height (side radius 1250 mm at z = 4000), 100 mm off it.
+    double const x = 1250.0 + 100.0 + lightRadiusMm();
+    double const feet_z = 4000.0 - 0.5 * lightCapsule().heightMm().numerical_value_in(mm);
+    EXPECT_FALSE(
+        skiSurface(cone, cone.structures, feetMm(x, 0.0, feet_z), lightCapsule(), k_up).found);
+}
+
+TEST(SkiSurfaceTest, ARegionShaftWallIsFoundAsARegion) {
+    // flatSlabWithShaft: a void shaft of radius 3000 mm through the slab z = [3000, 4000] mm.
+    GameMap const map = flatSlabWithShaft();
+    Vec3<Length> const feet = feetMm(3000.0 - lightRadiusMm() - 100.0, 0.0, 3500.0);
+    SkiSurface const s = skiSurface(map, map.structures, feet, lightCapsule(), k_up);
+    ASSERT_TRUE(s.found);
+    EXPECT_EQ(s.kind, SkiSurfaceKind::k_region);
+    EXPECT_LT(s.normal.x, -0.9);
+    EXPECT_NEAR(s.normal.z, 0.0, 1e-6);
+    EXPECT_LE(s.distance, k_ski_range);
+}
+
+// --- isSkiLockFace ---
+
+Vec3<double> faceAt(double steepness_deg) {
+    return Vec3<double>{std::sin(steepness_deg * k_deg), 0.0, std::cos(steepness_deg * k_deg)};
+}
+
+TEST(IsSkiLockFaceTest, PlumbAndSeventyDegreeFacesLock) {
+    EXPECT_TRUE(isSkiLockFace(Vec3<double>{1.0, 0.0, 0.0}, k_up));
+    EXPECT_TRUE(isSkiLockFace(Vec3<double>{0.0, -1.0, 0.0}, k_up));
+    EXPECT_TRUE(isSkiLockFace(faceAt(70.0), k_up));
+}
+
+TEST(IsSkiLockFaceTest, SixtyDegreesExactlyAndShallowerDoNotLock) {
+    EXPECT_FALSE(isSkiLockFace(faceAt(55.0), k_up));
+    // dot(normal, up) == k_ski_lock_max_up_cos exactly: the bound is strict.
+    double const c = k_ski_lock_max_up_cos;
+    EXPECT_FALSE(isSkiLockFace(Vec3<double>{std::sqrt(1.0 - c * c), 0.0, c}, k_up));
+    EXPECT_FALSE(isSkiLockFace(k_up, k_up));
+}
+
+TEST(IsSkiLockFaceTest, AnOverhangLocksOnlyWithinTheSlack) {
+    double const s = k_ski_overhang_slack;
+    EXPECT_TRUE(isSkiLockFace(Vec3<double>{std::sqrt(1.0 - s * s), 0.0, -s}, k_up));
+    double const beyond = 2.0 * s;
+    EXPECT_FALSE(isSkiLockFace(Vec3<double>{std::sqrt(1.0 - beyond * beyond), 0.0, -beyond}, k_up));
+    EXPECT_FALSE(isSkiLockFace(Vec3<double>{0.0, 0.0, -1.0}, k_up));
+}
+
+// --- skiLayerAccel ---
+
+Speed const k_rest = 0.0 * m / s;
+
+TEST(SkiLayerAccelTest, IsZeroAtTheLayerAtRest) {
+    EXPECT_QUANTITY_NEAR(0.0 * m / (s * s), skiLayerAccel(k_ski_layer, k_rest), 1e-9 * m / (s * s));
+}
+
+TEST(SkiLayerAccelTest, PushesAwayBelowAndPullsTowardAbove) {
+    EXPECT_GT(skiLayerAccel(k_ski_layer - 10.0 * mm, k_rest), 0.0 * m / (s * s));
+    EXPECT_LT(skiLayerAccel(k_ski_layer + 10.0 * mm, k_rest), 0.0 * m / (s * s));
+}
+
+TEST(SkiLayerAccelTest, SaturatesAtTheCapFarFromTheLayer) {
+    EXPECT_QUANTITY_NEAR(Acceleration{k_ski_layer_max_accel}, skiLayerAccel(0.0 * mm, k_rest),
+                         1e-9 * m / (s * s));
+    EXPECT_QUANTITY_NEAR(-Acceleration{k_ski_layer_max_accel},
+                         skiLayerAccel(k_ski_layer + 10.0 * k_ski_layer_ramp, k_rest),
+                         1e-9 * m / (s * s));
+    // Never beyond the cap, at any distance or speed.
+    for (double d_mm : {0.0, 50.0, 100.0, 150.0, 400.0}) {
+        for (double v : {-30.0, -1.0, 0.0, 1.0, 30.0}) {
+            Acceleration const a = skiLayerAccel(d_mm * mm, v * m / s);
+            EXPECT_LE(a, Acceleration{k_ski_layer_max_accel} + 1e-9 * m / (s * s));
+            EXPECT_GE(a, -Acceleration{k_ski_layer_max_accel} - 1e-9 * m / (s * s));
+        }
+    }
+}
+
+TEST(SkiLayerAccelTest, IsNonIncreasingInDistanceAndInNormalSpeed) {
+    for (double v : {-2.0, 0.0, 2.0}) {
+        Acceleration previous = skiLayerAccel(0.0 * mm, v * m / s);
+        for (double d_mm = 5.0; d_mm <= 500.0; d_mm += 5.0) {
+            Acceleration const a = skiLayerAccel(d_mm * mm, v * m / s);
+            EXPECT_LE(a, previous) << d_mm << " mm, " << v << " m/s";
+            previous = a;
+        }
+    }
+    for (double d_mm : {60.0, 100.0, 140.0}) {
+        Acceleration previous = skiLayerAccel(d_mm * mm, -5.0 * m / s);
+        for (double v = -4.9; v <= 5.0; v += 0.1) {
+            Acceleration const a = skiLayerAccel(d_mm * mm, v * m / s);
+            EXPECT_LE(a, previous) << d_mm << " mm, " << v << " m/s";
+            previous = a;
+        }
+    }
+}
+
+TEST(SkiLayerAccelTest, ApproachingPushesAwayHarderThanRestOrReceding) {
+    Acceleration const approaching = skiLayerAccel(k_ski_layer, -0.05 * m / s);
+    Acceleration const rest = skiLayerAccel(k_ski_layer, k_rest);
+    Acceleration const receding = skiLayerAccel(k_ski_layer, 0.05 * m / s);
+    EXPECT_GT(approaching, rest);
+    EXPECT_GT(rest, receding);
+    EXPECT_GT(approaching, 0.0 * m / (s * s));
+}
+
+// --- stepSkiHeading ---
+
+Vec3<double> yawDir(double deg) {
+    return Vec3<double>{std::cos(deg * k_deg), std::sin(deg * k_deg), 0.0};
+}
+
+TEST(StepSkiHeadingTest, EveryOutputIsUnitInThePlaneAndWithinTheRateLimit) {
+    Vec3<double> const tilted_normal = normalized(Vec3<double>{0.3, -0.2, 1.0});
+    for (Vec3<double> const& normal : {k_up, tilted_normal}) {
+        for (double const offset : {0.5, 45.0, 90.0, 179.0, -0.5, -45.0, -90.0, -179.0}) {
+            Vec3<double> const heading = yawDir(10.0);
+            Vec3<double> const command = yawDir(10.0 + offset);
+            Vec3<double> const out = stepSkiHeading(heading, command, normal);
+            Vec3<double> const projected_in = normalized(heading - normal * dot(heading, normal));
+            EXPECT_NEAR(magnitude(out), 1.0, 1e-9) << offset;
+            EXPECT_NEAR(dot(out, normal), 0.0, 1e-9) << offset;
+            EXPECT_LE(angleBetween(out, projected_in), maxHeadingStep() + 1e-9) << offset;
+        }
+    }
+}
+
+TEST(StepSkiHeadingTest, NeverOvershootsTheCommandAndTurnsTowardIt) {
+    for (double const offset : {0.01, 0.5, 45.0, -0.01, -45.0}) {
+        Vec3<double> const heading = yawDir(0.0);
+        Vec3<double> const command = yawDir(offset);
+        Vec3<double> const out = stepSkiHeading(heading, command, k_up);
+        double const before = std::abs(offset) * k_deg;
+        EXPECT_LE(angleBetween(out, command), before + 1e-12) << offset;
+        EXPECT_LE(angleBetween(out, heading), before + 1e-12) << offset;
+        // Same side of the heading as the command (no overshoot past it, no turn away).
+        EXPECT_GE(cross(heading, out).z * offset, 0.0) << offset;
+    }
+}
+
+TEST(StepSkiHeadingTest, ACommandEqualToTheHeadingLeavesItUnchanged) {
+    Vec3<double> const heading = yawDir(33.0);
+    Vec3<double> const out = stepSkiHeading(heading, heading, k_up);
+    EXPECT_NEAR(out.x, heading.x, 1e-12);
+    EXPECT_NEAR(out.y, heading.y, 1e-12);
+    EXPECT_NEAR(out.z, heading.z, 1e-12);
+}
+
+TEST(StepSkiHeadingTest, ACommandWithNoInPlaneComponentLeavesTheHeadingUnchanged) {
+    Vec3<double> const heading = yawDir(-20.0);
+    for (Vec3<double> const& command : {k_up, Vec3<double>{0.0, 0.0, -3.0}, Vec3<double>{}}) {
+        Vec3<double> const out = stepSkiHeading(heading, command, k_up);
+        EXPECT_NEAR(out.x, heading.x, 1e-12);
+        EXPECT_NEAR(out.y, heading.y, 1e-12);
+        EXPECT_NEAR(out.z, 0.0, 1e-12);
+    }
+}
+
+TEST(StepSkiHeadingTest, ExactlyOppositeTurnsPositiveAboutTheNormal) {
+    Vec3<double> const heading = yawDir(0.0);
+    Vec3<double> const out = stepSkiHeading(heading, -heading, k_up);
+    EXPECT_GT(cross(heading, out).z, 0.0);
+    Vec3<double> const down{0.0, 0.0, -1.0};
+    Vec3<double> const flipped = stepSkiHeading(heading, -heading, down);
+    EXPECT_GT(dot(cross(heading, flipped), down), 0.0);
+}
+
+// --- skiEdgeCap ---
+
+TEST(SkiEdgeCapTest, IsTheBaseAtRestAndTwiceItAtHalfTheReferenceSpeed) {
+    EXPECT_QUANTITY_NEAR(Acceleration{k_ski_edge_base}, skiEdgeCap(0.0 * m / s),
+                         1e-9 * m / (s * s));
+    EXPECT_QUANTITY_NEAR(2.0 * Acceleration{k_ski_edge_base},
+                         skiEdgeCap(Speed{k_ski_edge_speed_ref} / 2.0), 1e-9 * m / (s * s));
+}
+
+TEST(SkiEdgeCapTest, IsStrictlyIncreasingInSpeed) {
+    Acceleration previous = skiEdgeCap(0.0 * m / s);
+    for (double v = 0.5; v <= 60.0; v += 0.5) {
+        Acceleration const a = skiEdgeCap(v * m / s);
+        EXPECT_GT(a, previous) << v;
+        previous = a;
+    }
+}
+
+// --- applySkiEdge ---
+
+Vec3<Speed> ms(double x, double y, double z) {
+    return Vec3<Speed>{x * m / s, y * m / s, z * m / s};
+}
+
+Speed edgeStep(Vec3<Speed> const& v, Vec3<double> const& normal) {
+    Vec3<Speed> const tangential = v - normal * dot(v, normal);
+    return skiEdgeCap(magnitude(tangential)) * k_physics_tick;
+}
+
+TEST(ApplySkiEdgeTest, AlongHeadingAndNormalPartsAreUnchanged) {
+    Vec3<double> const heading{1.0, 0.0, 0.0};
+    for (bool const one_sided : {false, true}) {
+        Vec3<Speed> const v = ms(12.0, 3.0, -0.7);
+        Vec3<Speed> const out = applySkiEdge(v, k_up, heading, k_up, one_sided);
+        EXPECT_QUANTITY_NEAR(v.x, out.x, 1e-9 * m / s);
+        EXPECT_QUANTITY_NEAR(v.z, out.z, 1e-9 * m / s);
+    }
+}
+
+TEST(ApplySkiEdgeTest, ASmallLateralIsRemovedAndALargeOneShrinksByCapTimesTick) {
+    Vec3<double> const heading{1.0, 0.0, 0.0};
+    Vec3<Speed> const base = ms(10.0, 0.0, 0.2);
+    Speed const step_small = edgeStep(base, k_up);
+    Vec3<Speed> const small{base.x, 0.5 * step_small, base.z};
+    EXPECT_QUANTITY_NEAR(0.0 * m / s, applySkiEdge(small, k_up, heading, k_up, false).y,
+                         1e-9 * m / s);
+    Vec3<Speed> const small_left{base.x, -0.5 * step_small, base.z};
+    EXPECT_QUANTITY_NEAR(0.0 * m / s, applySkiEdge(small_left, k_up, heading, k_up, false).y,
+                         1e-9 * m / s);
+
+    Vec3<Speed> const large = ms(10.0, 5.0, 0.2);
+    Speed const step_large = edgeStep(large, k_up);
+    EXPECT_QUANTITY_NEAR(large.y - step_large, applySkiEdge(large, k_up, heading, k_up, false).y,
+                         1e-9 * m / s);
+    Vec3<Speed> const large_left = ms(10.0, -5.0, 0.2);
+    EXPECT_QUANTITY_NEAR(large_left.y + step_large,
+                         applySkiEdge(large_left, k_up, heading, k_up, false).y, 1e-9 * m / s);
+}
+
+TEST(ApplySkiEdgeTest, SpeedNeverIncreases) {
+    Vec3<double> const wall_normal{-1.0, 0.0, 0.0};
+    Vec3<double> const along_wall{0.0, 1.0, 0.0};
+    for (double vy : {-20.0, -1.0, 0.0, 0.3, 8.0}) {
+        for (double vz : {-6.0, -0.01, 0.0, 2.0}) {
+            Vec3<Speed> const v = ms(0.5, vy, vz);
+            for (bool const one_sided : {false, true}) {
+                Vec3<Speed> const out = applySkiEdge(v, wall_normal, along_wall, k_up, one_sided);
+                EXPECT_LE(magnitude(out), magnitude(v) + 1e-12 * m / s);
+            }
+            Vec3<Speed> const flat = ms(vy, vz, 0.0);
+            EXPECT_LE(magnitude(applySkiEdge(flat, k_up, Vec3<double>{1.0, 0.0, 0.0}, k_up, false)),
+                      magnitude(flat) + 1e-12 * m / s);
+        }
+    }
+}
+
+TEST(ApplySkiEdgeTest, OneSidedLeavesAnUpwardLateralAndReducesADownwardOne) {
+    Vec3<double> const wall_normal{-1.0, 0.0, 0.0};
+    Vec3<double> const along_wall{0.0, 1.0, 0.0};
+    Vec3<Speed> const up_face = ms(0.0, 6.0, 3.0);
+    Vec3<Speed> const kept = applySkiEdge(up_face, wall_normal, along_wall, k_up, true);
+    EXPECT_QUANTITY_EQ(up_face.z, kept.z);
+    EXPECT_QUANTITY_EQ(up_face.y, kept.y);
+
+    Vec3<Speed> const down_face = ms(0.0, 6.0, -3.0);
+    Vec3<Speed> const reduced = applySkiEdge(down_face, wall_normal, along_wall, k_up, true);
+    EXPECT_GT(reduced.z, down_face.z);
+    EXPECT_LE(reduced.z, 0.0 * m / s);
+    EXPECT_QUANTITY_NEAR(down_face.z + edgeStep(down_face, wall_normal), reduced.z, 1e-9 * m / s);
+
+    // Two-sided, the upward lateral is reduced too.
+    EXPECT_LT(applySkiEdge(up_face, wall_normal, along_wall, k_up, false).z, up_face.z);
+}
+
+// --- skiLockLine ---
+
+Vec3<double> const k_wall_n{-1.0, 0.0, 0.0};
+
+TEST(SkiLockLineTest, IsPerpendicularToTheNormalAndToUp) {
+    for (double yaw : {0.0, 60.0, 90.0, 135.0, 270.0}) {
+        for (bool const reverse : {false, true}) {
+            Vec3<double> const line =
+                skiLockLine(k_wall_n, k_up, yawDir(yaw), Vec3<double>{0.0, 1.0, 0.0}, reverse);
+            EXPECT_NEAR(magnitude(line), 1.0, 1e-9);
+            EXPECT_NEAR(dot(line, k_wall_n), 0.0, 1e-9);
+            EXPECT_NEAR(dot(line, k_up), 0.0, 1e-9);
+        }
+    }
+}
+
+TEST(SkiLockLineTest, AViewAlongTheWallSignsItAndReverseNegatesIt) {
+    for (double yaw : {60.0, -60.0, 120.0, -120.0}) {
+        Vec3<double> const view = yawDir(yaw);
+        Vec3<double> const heading{0.0, -std::copysign(1.0, view.y), 0.0};  // against the view
+        Vec3<double> const line = skiLockLine(k_wall_n, k_up, view, heading, false);
+        EXPECT_GT(dot(line, view), 0.0) << yaw;
+        Vec3<double> const back = skiLockLine(k_wall_n, k_up, view, heading, true);
+        EXPECT_NEAR(back.y, -line.y, 1e-9) << yaw;
+    }
+}
+
+TEST(SkiLockLineTest, LookingStraightAtOrAwayFromTheWallKeepsTheHeadingsSign) {
+    for (Vec3<double> const& view : {yawDir(0.0), yawDir(180.0)}) {
+        for (double const sign : {1.0, -1.0}) {
+            Vec3<double> const heading{0.0, sign, 0.0};
+            for (bool const reverse : {false, true}) {
+                Vec3<double> const line = skiLockLine(k_wall_n, k_up, view, heading, reverse);
+                EXPECT_GE(dot(line, heading), 0.0);
+                EXPECT_NEAR(line.y, sign, 1e-9);
+            }
+        }
+    }
+}
+
+// --- skiLockAssist ---
+
+TEST(SkiLockAssistTest, ReducesDownwardDriftByTheLesserOfDriftAndFundedThrust) {
+    Acceleration const thrust = thrustAccel(suit::SuitType::k_light);
+    Vec3<double> const heading{0.0, 1.0, 0.0};
+    Speed const per_tick = thrust * k_physics_tick;
+    for (double const funded : {1.0, 0.5, 0.1}) {
+        for (Speed const drift : {0.25 * per_tick, 3.0 * per_tick}) {
+            Vec3<Speed> const v{0.0 * m / s, 4.0 * m / s, -drift};
+            SkiLockAssist const a = skiLockAssist(v, k_wall_n, heading, k_up, thrust, funded);
+            Speed const expected = std::min(drift, per_tick * funded);
+            EXPECT_QUANTITY_NEAR(v.z + expected, a.velocity.z, 1e-9 * m / s);
+            EXPECT_QUANTITY_NEAR(v.x, a.velocity.x, 1e-9 * m / s);
+            EXPECT_QUANTITY_NEAR(v.y, a.velocity.y, 1e-9 * m / s);
+            EXPECT_QUANTITY_NEAR(expected, a.applied, 1e-9 * m / s);
+            EXPECT_QUANTITY_NEAR(magnitude(a.velocity - v), a.applied, 1e-9 * m / s);
+        }
+    }
+}
+
+TEST(SkiLockAssistTest, UpwardVelocityIsUnchanged) {
+    Acceleration const thrust = thrustAccel(suit::SuitType::k_heavy);
+    for (double const vz : {0.0, 0.5, 4.0}) {
+        Vec3<Speed> const v = ms(0.0, -3.0, vz);
+        SkiLockAssist const a =
+            skiLockAssist(v, k_wall_n, Vec3<double>{0.0, -1.0, 0.0}, k_up, thrust, 1.0);
+        EXPECT_QUANTITY_EQ(v.z, a.velocity.z);
+        EXPECT_QUANTITY_EQ(v.y, a.velocity.y);
+        EXPECT_QUANTITY_EQ(0.0 * m / s, a.applied);
+    }
+}
+
+TEST(SkiLockAssistTest, NoFundingOrNoThrustChangesNothing) {
+    Vec3<Speed> const v = ms(0.0, 4.0, -2.0);
+    Vec3<double> const heading{0.0, 1.0, 0.0};
+    for (SkiLockAssist const& a :
+         {skiLockAssist(v, k_wall_n, heading, k_up, thrustAccel(suit::SuitType::k_medium), 0.0),
+          skiLockAssist(v, k_wall_n, heading, k_up, 0.0 * m / (s * s), 1.0)}) {
+        EXPECT_QUANTITY_EQ(v.z, a.velocity.z);
+        EXPECT_QUANTITY_EQ(v.y, a.velocity.y);
+        EXPECT_QUANTITY_EQ(0.0 * m / s, a.applied);
+    }
+}
+
+// --- skiLockFaceNear ---
+
+TEST(SkiLockFaceNearTest, IsTheWallsNormalWithinRangeAndEmptyBeyond) {
+    GameMap const map = floorWithWall();
+    std::optional<Vec3<double>> const near =
+        skiLockFaceNear(lightAt(besideWall(100.0)), map, map.structures);
+    ASSERT_TRUE(near.has_value());
+    EXPECT_NEAR(near->x, -1.0, 1e-3);
+    EXPECT_NEAR(near->z, 0.0, 1e-3);
+    double const beyond_gap = (k_ski_range + 100.0 * mm).numerical_value_in(mm);
+    EXPECT_FALSE(skiLockFaceNear(lightAt(besideWall(beyond_gap)), map, map.structures).has_value());
+}
+
+TEST(SkiLockFaceNearTest, IsEmptyOnFlatGroundAndBesideAFiftyFiveDegreeFace) {
+    GameMap const flat = flatFloor();
+    EXPECT_FALSE(
+        skiLockFaceNear(lightAt(feetMm(0.0, 0.0, 50.0)), flat, flat.structures).has_value());
+    GameMap const slope = slopeAt(55.0);
+    EXPECT_FALSE(
+        skiLockFaceNear(lightAt(feetMm(0.0, 0.0, 100.0)), slope, slope.structures).has_value());
+    // Sanity: a field is there to be found on that slope; it just is not a lock face.
+    EXPECT_TRUE(
+        skiSurface(slope, slope.structures, feetMm(0.0, 0.0, 100.0), lightCapsule(), k_up).found);
+}
+
+TEST(SkiLockFaceNearTest, IsIndependentOfSkiAndLockState) {
+    GameMap const map = floorWithWall();
+    for (double const gap : {100.0, 900.0}) {
+        PlayerState const plain = lightAt(besideWall(gap));
+        PlayerState riding = plain;
+        riding.body.skiing = true;
+        riding.body.ski_locked = true;
+        riding.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
+        std::optional<Vec3<double>> const a = skiLockFaceNear(plain, map, map.structures);
+        std::optional<Vec3<double>> const b = skiLockFaceNear(riding, map, map.structures);
+        ASSERT_EQ(a.has_value(), b.has_value()) << gap;
+        if (a) {
+            EXPECT_EQ(a->x, b->x);
+            EXPECT_EQ(a->y, b->y);
+            EXPECT_EQ(a->z, b->z);
+        }
+    }
+}
+
+TEST(SkiLockFaceNearTest, AFloorNearerThanTheWallHidesIt) {
+    GameMap const map = floorWithWall();
+    EXPECT_FALSE(
+        skiLockFaceNear(lightAt(besideWall(300.0, 100.0)), map, map.structures).has_value());
+}
+
+}  // namespace
+}  // namespace unbound
