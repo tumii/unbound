@@ -285,6 +285,22 @@ MERGED `8931a30`, 299 tests + smoke green on main, dependency and unused-deps ch
 - worktree and branch: removed
 - journals: unchanged: none in the worktree
 
+### PLAN-marker-turret-fixes (from the developer's batch of seven)
+
+Turrets land exactly on their target, a marker draws its beam only while it tracks someone, overlapping placements are refused and refunded, and lean snapshots now carry deployables to joiners. One fix round (D29: the reproduction now fails without the fix; protector refusal tests; scenes reframed); D30 left the real kill-cam path to playtest; reviewer and art critic mergeable.
+
+MERGED `f5cc1a0`, 299 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Grapple aim help and the marker turret" (Fixes bullet)
+- ISSUES: touched: new "Marker-turret-fixes leftovers"; "Arm-aim-aids leftovers" (a) and the targetless beam of (d) closed
+- PLAYTEST: touched: §GH steps 984-988
+- KEYS: unchanged: no binding
+- MAP: unchanged: no header added or moved (`placementBlocked` in `physics/deployable_step.hpp`, `GameHost::k_full_snapshot_period` public)
+- graphs: unchanged: no new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
 ## Points of attention
 
 - Subagents follow the orchestrator's worktree: switching the session with EnterWorktree while a tester runs in another worktree takes that tester's write access away (the palette tester's first follow-up did nothing). With two plans in flight, run one tester or reviewer at a time, or stay out of `EnterWorktree` while another worktree's agent writes; the orchestrator's own git on main also fails while it stands in a worktree.
