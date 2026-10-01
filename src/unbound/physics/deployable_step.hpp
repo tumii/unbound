@@ -214,26 +214,24 @@ namespace detail {
 ///   hostileToDeployable` and a behavior other than `k_landing` (a flying flag is never a
 ///   target); ties by lowest index. WITH a live target: the yaw turn is a
 ///   deterministic trapezoidal profile (`turnYawLimited` toward `yawToQuantum` of the lead
-///   bearing): accelerates at up to `Protector::turn_accel_max_rad_per_s2` toward
-///   `+/- Protector::turn_rate_max_rad_per_s` while the shortest signed angular error to the lead
-///   solution exceeds the current braking distance
-///   (`rate^2 / (2*accel_max)`), else decelerates toward zero so the yaw settles on target instead
-///   of overshooting -- `aim_yaw_rate` carries the resulting rate forward tick to tick (quantized
-///   angle units/second, `core/angle.hpp`'s `angleUnitsPerSecondFromRadians`);
-///   `next.burst_remaining` is set to `Protector::burst_shots_after_target_lost` every such tick,
-///   whether or not it fires this tick. Reaching the cooldown with the yaw still outside
-///   `Protector::fire_cone_rad` withholds the shot WITHOUT spending the cooldown (it stays clamped
-///   at 0, so the very next tick the aim is within the cone fires immediately) -- this is what lets
-///   a fast-moving or reversing target cost the turret a shot it would otherwise have made. WITHOUT
-///   a live target: if `turret.burst_remaining > 0`, the aim (yaw, pitch AND `aim_yaw_rate`) is
-///   left exactly as it was (no target to turn toward) and, once the cooldown is spent, a round
-///   fires straight along that frozen aim, decrementing `next.burst_remaining` by one; if
-///   `turret.burst_remaining == 0`, the aim and `burst_remaining` are both left exactly as they
-///   were and no round fires. The round: kind = the `Protector::gun` row's projectile, weapon =
-///   `Protector::gun`, owner = turret.owner, owner_team = turret.team_id, id =
-///   deployableProjectileId(turret.id, rounds_fired), velocity = dir * muzzle speed (int mm/s),
-///   spawn_timestamp = now; `rounds_fired` increments and the cooldown restarts at
-///   `weapon::describe(Protector::gun).cooldown`. Pure.
+///   bearing): with `Protector::turn_rate_max_rad_per_s` and
+///   `Protector::turn_accel_max_rad_per_s2` (accelerate, cruise, brake on the step-ahead error,
+///   then land exactly on the bearing at rate 0 and hold it while the bearing stands still) --
+///   `aim_yaw_rate` carries the resulting rate forward tick to tick (quantized angle units/second,
+///   `core/angle.hpp`'s `angleUnitsPerSecondFromRadians`); `next.burst_remaining` is set to
+///   `Protector::burst_shots_after_target_lost` every such tick, whether or not it fires this tick.
+///   Reaching the cooldown with the yaw still outside `Protector::fire_cone_rad` withholds the shot
+///   WITHOUT spending the cooldown (it stays clamped at 0, so the very next tick the aim is within
+///   the cone fires immediately) -- this is what lets a fast-moving or reversing target cost the
+///   turret a shot it would otherwise have made. WITHOUT a live target: if `turret.burst_remaining
+///   > 0`, the aim (yaw, pitch AND `aim_yaw_rate`) is left exactly as it was (no target to turn
+///   toward) and, once the cooldown is spent, a round fires straight along that frozen aim,
+///   decrementing `next.burst_remaining` by one; if `turret.burst_remaining == 0`, the aim and
+///   `burst_remaining` are both left exactly as they were and no round fires. The round: kind = the
+///   `Protector::gun` row's projectile, weapon = `Protector::gun`, owner = turret.owner, owner_team
+///   = turret.team_id, id = deployableProjectileId(turret.id, rounds_fired), velocity = dir *
+///   muzzle speed (int mm/s), spawn_timestamp = now; `rounds_fired` increments and the cooldown
+///   restarts at `weapon::describe(Protector::gun).cooldown`. Pure.
 struct ProtectorTick {
     DeployableState next;
     std::optional<ProjectileState> round;
@@ -251,28 +249,29 @@ struct YawStep {
 };
 
 /// \brief One yaw step toward `target_yaw` under a turn-rate and turn-acceleration limit: the
-///   protector's tower rule, shared with the marker.
-/// \pre `rate_max > 0` (rad/s); `accel_max > 0` (rad/s^2); `dt > 0`.
+///   tower rule of the protector and the marker.
+/// \pre `rate_max > 0` (rad/s); `accel_max > 0` (rad/s^2); `dt > 0`; `accel_max * dt_s <=
+///   rate_max`.
 /// \detail Works in radians: `y = yawFromQuantum(yaw)`, `r =
-///   radiansFromAngleUnitsPerSecond(yaw_rate)`, `dt_s` = dt in seconds. With a target `t =
-///   yawFromQuantum(*target_yaw)`, a deterministic trapezoidal profile: `e` = the shortest signed
-///   angle from `y` to `t` in (-pi, pi] (the shorter way round); the desired rate is 0 when `r`
-///   already turns toward the target and `|e| <= r^2 / (2 accel_max)` (the braking distance),
-///   else `sign(e) * rate_max` (0 for `e == 0`). Without a target the desired rate is 0 (the rate
-///   decays). Either way the rate moves toward the desired rate by at most `accel_max * dt_s` and
-///   is clamped to `[-rate_max, rate_max]`; the new yaw is `y + new_rate * dt_s`. Returns
-///   `yawToQuantum(new yaw)` and `llround(angleUnitsPerSecondFromRadians(new_rate))`.
-///   Consequences for a fixed target: the rate magnitude never exceeds `rate_max` and changes by at
-///   most `accel_max * dt_s` per call, and the turn takes the shorter way round. The braking test
-///   is discrete, so the yaw is not guaranteed to stop exactly on the target: at braking onset it
-///   may pass the target by up to about `|r| * dt_s`. A call returns rate 0, with the yaw
-///   unmoved, whenever `r` turns toward the target, `|e|` is within the braking distance and
-///   `|r| <= accel_max * dt_s` -- whatever `e` is, so a returned rate of 0 does not mean the yaw is
-///   on the target (e.g. with the marker's limits, yaw one quantum short of the target and a rate
-///   of 2000 units/s returns `{yaw, 0}`); settling can pause up to about 13 quanta off. From rate 0
-///   with a non-zero error the next call accelerates toward the target again, so near the target
-///   the yaw creeps and cycles within about `accel_max * dt_s^2` (plus one yaw quantum) of it. The
-///   step stepProtector and stepMarker take each tick. Pure.
+///   radiansFromAngleUnitsPerSecond(yaw_rate)`, `dt_s` = dt in seconds, `e` = the shortest signed
+///   angle from `y` to `yawFromQuantum(*target_yaw)` in (-pi, pi] (the shorter way round).
+///   With a target, in this order:
+///   1. LAND: when `|r| <= accel_max * dt_s` and `|e| <= accel_max * dt_s^2` the result is
+///      exactly `{*target_yaw, 0}`.
+///   2. Otherwise, with the step-ahead error `e_next = e - r * dt_s`: the desired rate is 0 when
+///      `r` turns toward the target (same sign as `e`, non-zero) and `sign(e) * e_next <= r^2 /
+///      (2 * accel_max)` -- the step-ahead error is within the braking distance or already past
+///      the target -- else `sign(e) * rate_max` (0 for `e == 0`).
+///   Without a target the desired rate is 0 (the rate decays). Outside LAND the rate moves toward
+///   the desired rate by at most `accel_max * dt_s`, is clamped to `[-rate_max, rate_max]`, and
+///   the new yaw is `y + new_rate * dt_s`; the result is `yawToQuantum(new yaw)` and
+///   `llround(angleUnitsPerSecondFromRadians(new_rate))`.
+///   Promises for every call, LAND included: `|new rate| <= rate_max`; `|new rate - r| <=
+///   accel_max * dt_s` (+1 unit of rounding); the yaw moves by at most `rate_max * dt_s` (+1
+///   quantum); the turn takes the shorter way round. For a fixed target, from any yaw and any rate
+///   within `+/- rate_max`, repeated calls reach `{target, 0}` within `T = 2 * rate_max /
+///   accel_max + 2 * sqrt(2 * pi / accel_max) + 0.5` s of ticks and then return `{target, 0}`
+///   unchanged on every further call. The step stepProtector and stepMarker take each tick. Pure.
 [[nodiscard]] YawStep turnYawLimited(std::uint16_t yaw, std::int32_t yaw_rate,
                                      std::optional<std::uint16_t> target_yaw, double rate_max,
                                      double accel_max, NanosecondI64 dt);
