@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D44, O8
+Next: D44, O9
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -71,6 +71,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - O5. Suit shading: dark-grey suits (the light and heavy bots' default primary) lost contrast against the night sky (legs 32 against a sky of 20, main 50; `/tmp/unbound_sv/suit-shading/after/suit_shading_b_flying/mesh_1920x1080/side/300.png`). Keep the plan's `ambient_ground`, or raise it so a shaded dark suit stays above the sky at 9-15 m? Recommendation: keep it until the colour plan sets the team tones (gray vs blue), then judge again; PLAYTEST 994.
 - O6. Suit shading criterion 8 ("team colour recognisable at 50 m") cannot be met by shading: at 50 m a suit is ~20 px and only the nameplate tells the team, identical on main (`extra/after/far50_1080/100.png`). Soften the criterion or file it for the outline/enemy-colour work? Recommendation: file it with the colour plan (competitive mode's job).
 - O7. Suit shading criterion 4: the highlight is invisible on the body with the plan's values (`tone_specular` 0.20, shininess 24); it shows only on the first-person gun barrel (`extra/after_r1/orbit_*`). Accept "dull in the beginning" or raise the values in a follow-up? Recommendation: accept for now and judge in-game (PLAYTEST 995) before PLAN-deep-plates adds plates that would carry it.
+- O8. PLAN-deep-plates, the plan's first art-round decision: where the shoulder thrusters go. In round 1 they sit as lone portholes halfway down the pack's flat sides: invisible from front and back, half hidden by the carrier arm and stowed weapon, their flame runs down through the pack wall, and the heavy's two merge into one blob (`/tmp/unbound_sv/deep-plates/after/deep_plates_a_standing/heavy_1920x1080/side/100.png`, `deep_plates_e_thrusters/mesh_medium_1920x1080_jet/side/300.png`). The boot nozzles read well. Recommendation (art critic): move them up and out to the pack's top corners or the shoulder blades, facing back and down, in the boots' recessed-octagon language. This changes modelling thruster data (simulation-visible positions?) and needs your word.
 
 ## Plans
 
