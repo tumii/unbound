@@ -49,5 +49,46 @@ TEST(MouseSensitivityTest, DegenerateInputYieldsZeroNotInfinityOrNan) {
     EXPECT_EQ(mouseRadiansPerPixel(800, std::numeric_limits<double>::infinity()), 0.0);
 }
 
+TEST(FovSensitivityScaleTest, IsOneAtTheRestFov) {
+    for (double const fov : {20.0, 60.0, 90.0, 120.0}) {
+        EXPECT_DOUBLE_EQ(fovSensitivityScale(fov, fov), 1.0) << fov;
+    }
+}
+
+TEST(FovSensitivityScaleTest, ZoomedInIsSlowerAndZoomedOutFaster) {
+    EXPECT_LT(fovSensitivityScale(40.0, 90.0), 1.0);
+    EXPECT_GT(fovSensitivityScale(110.0, 90.0), 1.0);
+}
+
+TEST(FovSensitivityScaleTest, IsTheRatioOfHalfAngleTangents) {
+    double const half = std::numbers::pi / 360.0;
+    for (double const current : {20.0, 45.0, 90.0, 120.0}) {
+        for (double const rest : {20.0, 75.0, 120.0}) {
+            EXPECT_NEAR(fovSensitivityScale(current, rest),
+                        std::tan(current * half) / std::tan(rest * half), 1e-12)
+                << current << " / " << rest;
+        }
+    }
+}
+
+TEST(FovSensitivityScaleTest, IncreasesWithCurrentAndDecreasesWithRest) {
+    double previous = fovSensitivityScale(20.0, 90.0);
+    for (double fov = 25.0; fov <= 120.0; fov += 5.0) {
+        double const next = fovSensitivityScale(fov, 90.0);
+        EXPECT_GT(next, previous) << fov;
+        previous = next;
+    }
+    previous = fovSensitivityScale(60.0, 20.0);
+    for (double rest = 25.0; rest <= 120.0; rest += 5.0) {
+        double const next = fovSensitivityScale(60.0, rest);
+        EXPECT_LT(next, previous) << rest;
+        previous = next;
+    }
+}
+
+TEST(FovSensitivityScaleTest, SwappingTheArgumentsInvertsTheScale) {
+    EXPECT_NEAR(fovSensitivityScale(50.0, 100.0) * fovSensitivityScale(100.0, 50.0), 1.0, 1e-12);
+}
+
 }  // namespace
 }  // namespace unbound::app

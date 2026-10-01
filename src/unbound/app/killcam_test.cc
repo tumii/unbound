@@ -309,6 +309,11 @@ TEST(SpawnButtonTextTest, NoHoldAndNotReadyIsEmpty) {
     EXPECT_EQ(spawnButtonText(NanosecondI64{-5 * ns}, false), "");
 }
 
+TEST(SpawnButtonKeyHintTest, NamesEnterOnTheSpawnScreenAndAnyKeyElsewhere) {
+    EXPECT_EQ(spawnButtonKeyHint(true), "[Enter]");
+    EXPECT_EQ(spawnButtonKeyHint(false), "[any key]");
+}
+
 // --- the button's place -----------------------------------------------------------------------
 
 TEST(SpawnButtonRectTest, IsCentredHorizontallyAndInsideTheScreen) {
