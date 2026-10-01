@@ -10394,6 +10394,55 @@ TEST(StepWorldMarkerSmokeTest, ASecondMarkerLeavesTheFirstStanding) {
     EXPECT_TRUE(first_alive);
 }
 
+// PLAN-marker-turret-fixes: one agent places twice at the same aim; the second placement overlaps
+// the first, so it places nothing, leaves the first standing, and refunds its pouch slot (the
+// pouch reads no lower than before the second throw). The protector's same-spot second placement
+// replaces instead (its own protector does not block): see
+// StepWorldDeployablesTest.HeavyWithProtectorPlacesOneTurretAndCapReplacesOnASecondPlacement.
+void expectSecondPlacementAtTheSameSpotIsRefused(PlayerState placer, DeployableKind kind) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    placer.agent_id = 1;
+    placer.team_id = 1;
+    placer.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents = {placer};
+    ASSERT_GE(placer.arm.items_ready, 2) << "test needs two items in the pouch";
+
+    world = placeWithFirstAgent(world, map, 60);
+    ASSERT_EQ(world.deployables.size(), 1u) << "first placement";
+    ASSERT_EQ(world.deployables[0].kind, kind);
+    std::uint64_t const first_id = world.deployables[0].id;
+    std::int64_t const cooldown_ticks =
+        armFireCooldownNs(placer.arm.item).numerical_value_in(ns) / k_physics_tick_ns + 10;
+    for (std::int64_t i = 0; i < cooldown_ticks; ++i) world = stepWorld(world, idleInputs(1), map);
+    std::uint8_t const ready_before = world.agents[0].arm.items_ready;
+    ASSERT_GE(ready_before, 1);
+
+    WorldState const after = placeWithFirstAgent(world, map, 60);
+    ASSERT_EQ(after.deployables.size(), 1u) << "the overlapping placement was not refused";
+    EXPECT_EQ(after.deployables[0].id, first_id) << "the first deployable did not survive";
+    EXPECT_GT(after.deployables[0].hitpoints, 0);
+    EXPECT_GE(after.agents[0].arm.items_ready, ready_before) << "the refused slot was spent";
+}
+
+TEST(StepWorldPlacementBlockedTest, ASecondMarkerAtTheSameSpotIsRefusedAndRefunded) {
+    PlayerState placer = freshAgent();
+    placer.suit_type = suit::SuitType::k_medium;
+    placer.arm.item = ArmItem::k_marker_turret;
+    placer.arm.weapon = weapon::WeaponType::k_marker;
+    placer.arm.items_ready = armCapacity(suit::SuitType::k_medium, ArmItem::k_marker_turret);
+    expectSecondPlacementAtTheSameSpotIsRefused(placer, DeployableKind::k_marker_turret);
+}
+
+TEST(StepWorldPlacementBlockedTest, ASecondMineAtTheSameSpotIsRefusedAndRefunded) {
+    PlayerState placer = freshAgent();
+    placer.suit_type = suit::SuitType::k_light;
+    placer.arm.weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
+    placer.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
+    expectSecondPlacementAtTheSameSpotIsRefused(placer, DeployableKind::k_mine);
+}
+
 }  // namespace
 
 }  // namespace unbound
