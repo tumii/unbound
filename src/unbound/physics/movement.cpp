@@ -15,13 +15,6 @@ Vec3<Speed> tangentialVelocity(Vec3<Speed> const& velocity, Vec3<double> const& 
     return velocity - ground_normal * dot(velocity, ground_normal);
 }
 
-// Carve authority grows with speed above the reference so the turn rate
-// omega = accel / speed does not collapse when fast; unchanged at or below it.
-double carveSpeedScale(Speed speed) {
-    double const ratio = (speed / k_ski_carve_speed_ref).numerical_value_in(mp_units::one);
-    return ratio > 1.0 ? ratio * ratio : 1.0;
-}
-
 // Full leg-drive strength up to k_ski_min_speed, fading
 // linearly to zero by k_run_top_speed -- the same two
 // speeds that bound "skiing isn't worth it yet" already, reused here so
@@ -83,34 +76,6 @@ Vec3<Acceleration> skiOmnidirectionalAccel(suit::SuitType, Vec3<Speed> const& ve
                                            Vec3<double> const& ground_normal) {
     Vec3<Speed> const tangential = tangentialVelocity(velocity, ground_normal);
     return tangential * -k_ski_friction_coeff;
-}
-
-Vec3<Acceleration> skiDirectionalAccel(suit::SuitType suit, Vec3<Speed> const& velocity,
-                                       Vec3<double> const& ground_normal,
-                                       Vec3<double> const& ski_direction) {
-    Vec3<Acceleration> const omni = skiOmnidirectionalAccel(suit, velocity, ground_normal);
-    return ski_direction * dot(omni, ski_direction);
-}
-
-Vec3<Acceleration> skiSteerAccel(suit::SuitType, Vec3<Speed> const& velocity,
-                                 Vec3<double> const& ground_normal,
-                                 Vec3<double> const& steer_axis) {
-    Vec3<Speed> const tangential = tangentialVelocity(velocity, ground_normal);
-    Speed const tangential_speed = magnitude(tangential);
-    if (tangential_speed < k_zero_velocity_threshold) return Vec3<Acceleration>{};
-    Vec3<double> const vel_dir = normalized(tangential);
-
-    // Held axis dropped into the ground plane; degenerate (no carve) if it's
-    // parallel to the surface normal.
-    Vec3<double> const axis_on_slope = steer_axis - ground_normal * dot(steer_axis, ground_normal);
-    if (dot(axis_on_slope, axis_on_slope) < 1e-9) return Vec3<Acceleration>{};
-    Vec3<double> const axis_dir = normalized(axis_on_slope);
-
-    // Component of the axis perpendicular to the current velocity: points from
-    // the velocity toward the axis, with magnitude sin(angle). Zero both when
-    // aligned and when exactly opposed -- see skiSteerAccel's doc comment.
-    Vec3<double> const perpendicular = axis_dir - vel_dir * dot(axis_dir, vel_dir);
-    return perpendicular * (k_ski_steer_accel * carveSpeedScale(tangential_speed));
 }
 
 Vec3<Speed> jumpImpulse(suit::SuitType, Vec3<Speed> const& velocity,

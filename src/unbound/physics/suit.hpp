@@ -22,10 +22,6 @@ inline constexpr Acceleration k_run_accel = 64000.0 * mm / (s * s);
 inline constexpr PerSecondF64 k_ski_friction_coeff = 0.01 / s;
 /// \brief Minimum speed at which skiing engages, every suit.
 inline constexpr Speed k_ski_min_speed = 8000.0 * mm / s;
-/// \brief Ski-steer carve strength while skiing with a movement key held: a lateral accel that
-///   turns the ski line toward the held axis without adding speed (see skiSteerAccel).
-/// \detail ~Tenth of run accel -- a noticeable but unsnappy carve; hand-tune here.
-inline constexpr Acceleration k_ski_steer_accel = 6400.0 * mm / (s * s);
 /// \brief Jump impulse (vertical), every suit.
 inline constexpr Speed k_jump_impulse = 4500.0 * mm / s;
 /// \brief Jump directional boost added along the held movement axis, every suit.

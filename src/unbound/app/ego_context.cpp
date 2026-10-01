@@ -8,7 +8,7 @@ EgoContext egoContextFrom(SessionView const& view, std::optional<Vec3d> nearest_
     EgoContext ego;
     ego.has_body = true;
     ego.grounded = local.state.body.grounded;
-    ego.attached = local.state.body.structure_supported || local.state.body.wall_supported;
+    ego.attached = local.state.body.ski_locked;
     ego.jetting = local.state.body.jetting;
     ego.weapons = local.state.loadout.weapons;
     ego.current_slot = local.state.slots.current;

@@ -10,7 +10,6 @@
 
 #include "src/unbound/app/killcam.hpp"
 #include "src/unbound/net/game_events.hpp"
-#include "src/unbound/ui/attach_support.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/game_mode.hpp"
 #include "unbound/common/playback_speed.hpp"
@@ -279,7 +278,7 @@ std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
         Vec3d const vel = velocityMmPerS(a.body.velocity);
         next_velocity[a.agent_id] = vel;
         if (a.body.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
-        if (ui::isFaceGripLoaded(a)) {
+        if (a.body.ski_locked) {
             auto const prev = prev_velocity->find(a.agent_id);
             double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
             loops.push_back(LoopSource{a.agent_id, LoopKind::k_attach, pos, work});

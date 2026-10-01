@@ -42,26 +42,25 @@ TEST(EgoContextFromTest, NoBodyEverythingIsDefaultAndNormalIsIgnored) {
     EXPECT_FALSE(ego.facing_face_normal.has_value());
 }
 
-TEST(EgoContextFromTest, StructureSupportedAloneIsAttached) {
+TEST(EgoContextFromTest, SkiLockedIsAttached) {
     SessionView view;
     view.local.has_body = true;
-    view.local.state.body.structure_supported = true;
-    view.local.state.body.wall_supported = false;
+    view.local.state.body.ski_locked = true;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
     EXPECT_TRUE(ego.attached);
 }
 
-TEST(EgoContextFromTest, WallSupportedAloneIsAttached) {
+TEST(EgoContextFromTest, WalkingSupportAloneIsNotAttached) {
     SessionView view;
     view.local.has_body = true;
-    view.local.state.body.structure_supported = false;
-    view.local.state.body.wall_supported = true;
+    view.local.state.body.structure_supported = true;
+    view.local.state.body.ski_locked = false;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 
-    EXPECT_TRUE(ego.attached);
+    EXPECT_FALSE(ego.attached);
 }
 
 TEST(EgoContextFromTest, NeitherLatchIsNotAttached) {

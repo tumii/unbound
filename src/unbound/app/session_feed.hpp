@@ -65,7 +65,7 @@ void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
 [[nodiscard]] double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel);
 
 /// \brief This frame's continuous-loop set: one k_jet loop per jetting agent and one k_attach
-///   loop per agent whose face grip bears load (ui::isFaceGripLoaded), each at the agent's
+///   loop per agent whose ski field is locked onto a face (`body.ski_locked`), each at the agent's
 ///   position with rate 1.0; an attach loop carries carveWork against the agent's velocity in
 ///   `prev_velocity` (0 when absent). `prev_velocity` is replaced by this frame's velocities.
 /// \pre `prev_velocity` is non-null.
