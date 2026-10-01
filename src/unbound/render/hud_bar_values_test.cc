@@ -498,6 +498,59 @@ TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
     EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
 }
 
+// PLAN-weapon-warmup: the current chaingun's bar shows its spin while it has any.
+
+TEST(WeaponRowFillTest, CurrentChaingunHalfSpunReadsOneHalf) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_m;
+    state.slots.current = slot;
+    state.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
+    state.slots.spin_rising = true;
+    state.slots.cooldown_remaining[slot] =
+        weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown / 4;
+    EXPECT_NEAR(weaponRowFill(state, slot), 0.5f, 1e-6f);
+    state.slots.spin_rising = false;  // falling reads the same fraction
+    EXPECT_NEAR(weaponRowFill(state, slot), 0.5f, 1e-6f);
+}
+
+TEST(WeaponRowFillTest, CurrentChaingunAtRestFallsBackToTheCooldownRule) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
+    state.slots.current = slot;
+    state.slots.spin_ns = 0 * ns;
+    state.slots.cooldown_remaining[slot] =
+        weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown / 4;
+    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+}
+
+TEST(WeaponRowFillTest, ANonCurrentChaingunIgnoresTheSpin) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    std::uint8_t const other = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
+    state.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_s;
+    state.loadout.weapons[other] = weapon::WeaponType::k_chaingun_m;
+    state.slots.current = other;
+    state.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
+    state.slots.cooldown_remaining[slot] =
+        weapon::describe(weapon::WeaponType::k_chaingun_s).cooldown / 4;
+    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+}
+
+TEST(WeaponRowFillTest, ACurrentWeaponWithoutSpinupIgnoresAStraySpin) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.loadout.weapons[slot] = weapon::WeaponType::k_disc_launcher_s;
+    ASSERT_EQ(weaponSpinup(weapon::WeaponType::k_disc_launcher_s), 0 * ns);
+    ASSERT_FALSE(hasMagazine(weapon::WeaponType::k_disc_launcher_s));
+    state.slots.current = slot;
+    state.slots.spin_ns = 100'000'000 * ns;
+    state.slots.cooldown_remaining[slot] =
+        weapon::describe(weapon::WeaponType::k_disc_launcher_s).cooldown / 4;
+    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+}
+
 TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_3);
