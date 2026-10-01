@@ -336,12 +336,24 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     same radius (`u` the unit direction `a -> b`): the guards that reach past the near joint;
 ///   - every `k_primary`, `k_secondary` and `k_emissive` triangle is hard-edged (its three vertex
 ///     normals equal its face normal); every undersuit loft is smooth;
-///   - `k_head` is hard-edged with `k_primary` and `k_undersuit` vertices only: the helmet, a
-///     `buildFacetedLoft` dome of `armorLayout(suit).helmet_facets` sides through the head
-///     ovoid's rings (`k_primary`), then three grille slats on its lower front (`k_undersuit`
-///     boxes);
-///   - `k_visor` has only `k_secondary` vertices, in `armorLayout(suit).helmet_optics` separate
-///     closed hard-edged solids (hexagonal prisms through the visor box's depth, in two rows);
+///   - `k_head` (head sphere radius `h` about the part's centre, `t = A.plate_thickness`): only
+///     `k_primary` vertices (no grille), hard-edged, in `4 + A.helmet_crest_plates` closed solids
+///     (connected components, joined where they share a position): the dome, a
+///     `buildFacetedLoft` of `A.helmet_facets` sides through `k_helmet_rings` rings of the head
+///     ovoid scaled about the centre by `(h - 2 t) / h`; the brow chevron (`buildChevron`, point
+///     down on the centre line, its two wings meeting there) across the forehead just above the
+///     visor box; two mirrored cheek plates from the centre line under the visor out to below the
+///     optic line's outer end, down to the jaw and in to a downward point at the chin centre line
+///     (each 1 mm short of the mirror plane, so the two stay separate solids); and
+///     `A.helmet_crest_plates` elongated hexagonal plates along the sagittal centre line from
+///     above the brow over the crown toward the back, each lapping over the next toward the back.
+///     Every vertex lies within the head sphere; the dome's vertices at least `2 t` inside it;
+///   - `k_visor`: only `k_emissive` vertices, in `A.helmet_optics` closed hard-edged solids
+///     (hexagonal prisms through the visor box's depth), half on each side of `x = 0`: per side
+///     their centres evenly spaced on the straight line from `(+-half.x / 5, -half.y / 2)` to
+///     `(+-half.x * 4 / 5, +half.y / 2)` of the box (the right side's first), circumradius
+///     `min(2/5 * spacing, half.y / 2)`; on each side the solids' centroids lie on one straight
+///     line (1 mm) and their height rises strictly with `|x|`;
 ///   - `k_backpack` is hard-edged with `k_primary` and `k_emissive` vertices only (no nozzle): a
 ///     spine ridge (a hexagonal prism along `up`, the pack's full depth, pointed toward the rear)
 ///     and a lobe on each side whose outer face is the slanted side face and whose bottom is the

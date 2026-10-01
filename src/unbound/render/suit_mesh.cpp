@@ -148,18 +148,19 @@ EntityMeshData sphereMesh(P3 const& center, double radius) {
     return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
 }
 
-/// \brief The rings of the head ovoid inside the head sphere (centre `center`, `radius`).
-std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> headRings(P3 const& center,
-                                                                       double radius) {
-    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
-    for (int i = 0; i < k_loft_rings; ++i) {
-        double const polar = polarAngle(i);
+/// \brief The `count` rings of the head ovoid inside the head sphere (centre `center`, `radius`),
+///   from the chin up: ring `i` at the polar angle `k_pole_angle_rad + (pi - 2 k_pole_angle_rad) i
+///   / (count - 1)` from the lower pole.
+std::vector<LoftRing> headRings(P3 const& center, double radius, int count) {
+    std::vector<LoftRing> rings;
+    for (int i = 0; i < count; ++i) {
+        double const polar = k_pole_angle_rad + ((std::numbers::pi - 2.0 * k_pole_angle_rad) * i /
+                                                 static_cast<double>(count - 1));
         double const chin = 1.0 - k_head_chin_narrowing * std::max(0.0, std::cos(polar));
         double const ring_radius = radius * std::sin(polar) * chin;
-        rings[static_cast<std::size_t>(i)] =
-            makeRing(center + P3{0.0, -radius * std::cos(polar), 0.0},
-                     P3{ring_radius * k_head_width_share, 0.0, 0.0},
-                     P3{0.0, 0.0, ring_radius * k_head_depth_share});
+        rings.push_back(makeRing(center + P3{0.0, -radius * std::cos(polar), 0.0},
+                                 P3{ring_radius * k_head_width_share, 0.0, 0.0},
+                                 P3{0.0, 0.0, ring_radius * k_head_depth_share}));
     }
     return rings;
 }
@@ -310,19 +311,6 @@ constexpr std::array<std::array<std::size_t, 4>, 6> k_hexahedron_faces{{
     {0, 2, 3, 1},
     {4, 5, 7, 6},
 }};
-
-/// \brief A hexahedron of corners `corner[bits]` (bit 0: `+x` side, bit 1: `+y` side, bit 2: `+z`
-///   side), every face in `tone`.
-EntityMeshData hexahedronMesh(std::array<P3, 8> const& corner, MeshTone tone) {
-    std::array<FacetedFace, 6> faces{};
-    for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
-        for (std::size_t const c : k_hexahedron_faces[f]) {
-            faces[f].corners.push_back(toFloat3(corner[c]));
-        }
-        faces[f].tone = tone;
-    }
-    return buildFacetedSolid(faces);
-}
 
 /// \brief A closed prism over the convex planar polygon `outer` and its copy moved by `inset`:
 ///   the outer face, the inner face and one quad per edge, as `buildFacetedSolid`. `outward` is a
@@ -677,72 +665,166 @@ EntityMeshData neckMesh(P3 const& a, P3 const& b, double radius) {
     return segmentMesh(a, b, [radius](double) { return radius; });
 }
 
-/// \brief The grille slats on the helmet's lower front: their heights below the head's centre
-///   and their half height, as shares of the head radius, and their half width and depth.
-constexpr std::array<double, 3> k_slat_drop_shares{0.38, 0.5, 0.62};
-constexpr double k_slat_half_height_share = 0.03;
-constexpr double k_slat_half_width_share = 0.3;
-constexpr double k_slat_depth_share = 0.12;
+/// \brief The optic line's ends as shares of the visor's half width, and an optic's circumradius
+///   as a share of the spacing between neighbouring optics' centres.
+constexpr double k_optic_inner_share = 1.0 / 5.0;
+constexpr double k_optic_outer_share = 4.0 / 5.0;
+constexpr double k_optic_radius_share = 2.0 / 5.0;
 
-/// \brief The helmet in the head sphere (centre `center`, `radius`): a `buildFacetedLoft` dome of
-///   `layout.helmet_facets` sides through the head ovoid's rings (`k_primary`), and three
-///   undersuit grille slats on its lower front, each a box whose front corners lie on the sphere.
-EntityMeshData helmetMesh(P3 const& center, double radius, ArmorLayout const& layout) {
-    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> const rings =
-        headRings(center, radius);
-    EntityMeshData mesh = buildFacetedLoft(rings, layout.helmet_facets, MeshTone::k_primary);
-    double const half_width = radius * k_slat_half_width_share;
-    double const half_height = radius * k_slat_half_height_share;
-    for (double const drop_share : k_slat_drop_shares) {
-        double const low = -(radius * drop_share) - half_height;
-        double const high = -(radius * drop_share) + half_height;
-        double const widest = std::max(low * low, high * high);
-        double const front =
-            std::sqrt(std::max(0.0, (radius * radius) - (half_width * half_width) - widest));
-        double const back = front - (radius * k_slat_depth_share);
-        std::array<P3, 8> corner{};
-        for (std::size_t bits = 0; bits < corner.size(); ++bits) {
-            corner[bits] =
-                center + P3{((bits & 1U) != 0U) ? half_width : -half_width,
-                            ((bits & 2U) != 0U) ? high : low, ((bits & 4U) != 0U) ? front : back};
-        }
-        appendMesh(mesh, hexahedronMesh(corner, MeshTone::k_undersuit));
+/// \brief The brow chevron's virtual box (half width and half depth as shares of the head
+///   radius; its half height is the head radius), its span, its point's drop below its ends and
+///   its height (shares of the head radius), and the gap (share of the head radius) between the
+///   visor box's top and the point's lower edge.
+constexpr double k_brow_half_x_share = 0.8;
+constexpr double k_brow_half_z_share = 0.85;
+constexpr double k_brow_span = 0.8;
+constexpr double k_brow_drop_share = 0.15;
+constexpr double k_brow_height_share = 0.12;
+constexpr double k_brow_gap_share = 0.02;
+/// \brief A cheek plate's outline as `(x, y)` shares of the head radius from the head's centre:
+///   its top on the centre line just under the visor (the visor's bottom less the gap), its outer
+///   top on the side below the optic line's outer end, its jaw corner and its chin point. The
+///   plates' centre-line corners stay `k_cheek_centre_gap_mm` from the mirror plane.
+constexpr double k_cheek_top_gap_share = 0.05;
+constexpr std::array<double, 2> k_cheek_outer_top{0.66, -0.02};
+constexpr std::array<double, 2> k_cheek_jaw{0.55, -0.45};
+constexpr double k_cheek_chin_y_share = -0.78;
+constexpr double k_cheek_centre_gap_mm = 1.0;
+/// \brief The crest plates' run over the crown, as angles from straight up (positive toward the
+///   front), their width as a share of the head radius, and how far (in plate thicknesses) a
+///   plate's front end sits under its back end.
+constexpr double k_crest_front_angle_rad = 0.7;
+constexpr double k_crest_back_angle_rad = -1.2;
+constexpr double k_crest_width_share = 0.24;
+
+/// \brief The point at distance `distance` from the head centre in the direction of `(x, y)`
+///   (shares of the head radius) on the front of the head (`z >= 0`).
+P3 headFrontPoint(P3 const& center, double radius, std::array<double, 2> share, double distance) {
+    double const x = share[0];
+    double const y = share[1];
+    P3 const direction = unitOrZero(P3{x, y, std::sqrt(std::max(0.0, 1.0 - (x * x) - (y * y)))});
+    return center + (direction * distance);
+}
+
+/// \brief One cheek plate (right, `x >= 0`) of a head of `radius` about `center` whose visor box
+///   bottom is `visor_bottom` (relative height): a hexahedron of hard-edged triangles from the
+///   centre line under the visor out to below the optic line's outer end, down to the jaw corner
+///   and in to the chin point, its outer face `thickness / 2` inside the head sphere, its inner
+///   face `thickness` further in.
+EntityMeshData cheekPlate(P3 const& center, double radius, double visor_bottom, double thickness) {
+    double const gap = k_cheek_centre_gap_mm / radius;
+    std::array<std::array<double, 2>, 4> const outline{{
+        {gap, k_cheek_chin_y_share},
+        k_cheek_jaw,
+        {gap, (visor_bottom / radius) - k_cheek_top_gap_share},
+        k_cheek_outer_top,
+    }};
+    double const outer = radius - (thickness / 2.0);
+    std::array<P3, 8> corner{};
+    for (std::size_t bits = 0; bits < corner.size(); ++bits) {
+        std::array<double, 2> const& share = outline[bits & 3U];
+        double const distance = ((bits & 4U) != 0U) ? outer : outer - thickness;
+        corner[bits] = headFrontPoint(center, radius, share, distance);
+    }
+    return hexahedronTriangleMesh(corner, MeshTone::k_primary);
+}
+
+/// \brief `count` crest plates along the sagittal centre line of a head of `radius` about
+///   `center`, from `k_crest_front_angle_rad` over the crown to `k_crest_back_angle_rad`: each an
+///   elongated planar hexagon (points at its two ends, shoulders a quarter in) of width
+///   `k_crest_width_share * radius`, its front end `2 thickness` and its back end `thickness`
+///   inside the head sphere, extruded `thickness` inward, each lapping over the next toward the
+///   back by `overlap` of its pitch.
+EntityMeshData crestPlates(P3 const& center, double radius, int count, double overlap,
+                           double thickness) {
+    EntityMeshData mesh;
+    if (count <= 0) return mesh;
+    double const pitch = (k_crest_front_angle_rad - k_crest_back_angle_rad) / (count + overlap);
+    double const half_width = radius * k_crest_width_share / 2.0;
+    auto const on_meridian = [&](double angle, double distance) {
+        return center + (P3{0.0, std::cos(angle), std::sin(angle)} * distance);
+    };
+    for (int k = 0; k < count; ++k) {
+        double const front_angle = k_crest_front_angle_rad - (k * pitch);
+        double const back_angle = front_angle - (pitch * (1.0 + overlap));
+        P3 const front = on_meridian(front_angle, radius - (2.0 * thickness));
+        P3 const back = on_meridian(back_angle, radius - thickness);
+        P3 const along = back - front;
+        P3 const lateral{half_width, 0.0, 0.0};
+        std::array<P3, 6> const outline{
+            front, front + (along * 0.25) + lateral, front + (along * 0.75) + lateral,
+            back,  front + (along * 0.75) - lateral, front + (along * 0.25) - lateral,
+        };
+        P3 const middle = front + (along * 0.5);
+        P3 const outward = unitOrZero(crossP(along, lateral));
+        P3 const facing = dotP(outward, middle - center) >= 0.0 ? outward : outward * -1.0;
+        appendMesh(mesh, prismMesh(outline, facing * -thickness, facing, MeshTone::k_primary));
     }
     return mesh;
 }
 
-/// \brief An optic's circumradius as a share of the visor's quarter height, and the distance
-///   between neighbouring optics' centres in a row as a multiple of the radius.
-constexpr double k_optic_radius_share = 0.8;
-constexpr double k_optic_spacing = 2.4;
-
-/// \brief `layout.helmet_optics` hexagonal prisms of `k_secondary` in the visor box (centre
-///   `center`, half sizes `half`), through its full depth: the upper row the larger half, centred
-///   at `half.y / 2` above the centre, the lower row `half.y / 2` below it and staggered by half a
-///   spacing; each prism separate from the others.
-EntityMeshData opticsMesh(P3 const& center, P3 const& half, ArmorLayout const& layout) {
-    int const count = layout.helmet_optics;
-    int const upper = (count + 1) / 2;
-    int const lower = count - upper;
-    double const radius = std::min(half.y / 2.0 * k_optic_radius_share,
-                                   half.x / (k_optic_spacing * (upper + 0.5) / 2.0));
-    double const spacing = radius * k_optic_spacing;
-    EntityMeshData mesh;
-    auto const add_row = [&](int in_row, double y, double shift) {
-        for (int k = 0; k < in_row; ++k) {
-            double const x = ((k - ((in_row - 1) / 2.0)) * spacing) + shift;
-            std::array<P3, 6> hexagon{};
-            for (std::size_t c = 0; c < hexagon.size(); ++c) {
-                double const angle = std::numbers::pi / 3.0 * static_cast<double>(c);
-                hexagon[c] = center + P3{x + (radius * std::cos(angle)),
-                                         y + (radius * std::sin(angle)), half.z};
-            }
-            appendMesh(mesh, prismMesh(hexagon, P3{0.0, 0.0, -2.0 * half.z}, P3{0.0, 0.0, 1.0},
-                                       MeshTone::k_secondary));
-        }
+/// \brief The helmet in the head sphere (centre `center`, `radius`; the visor box's top and bottom
+///   at `visor_top` and `visor_bottom` relative to the centre): the dome (a `buildFacetedLoft` of
+///   `layout.helmet_facets` sides through `k_helmet_rings` rings of the head ovoid, scaled about
+///   the centre by `(radius - 2 t) / radius`), the brow chevron, the two cheek plates and the
+///   crest plates.
+EntityMeshData helmetMesh(P3 const& center, double radius, double visor_top, double visor_bottom,
+                          ArmorLayout const& layout) {
+    double const thickness = thicknessMm(layout);
+    double const dome_scale = (radius - (2.0 * thickness)) / radius;
+    std::vector<LoftRing> rings = headRings(P3{}, radius, k_helmet_rings);
+    for (LoftRing& ring : rings) {
+        ring = makeRing(center + (toP3(ring.center) * dome_scale), toP3(ring.axis_a) * dome_scale,
+                        toP3(ring.axis_b) * dome_scale);
+    }
+    EntityMeshData mesh = buildFacetedLoft(rings, layout.helmet_facets, MeshTone::k_primary);
+    double const drop = radius * k_brow_drop_share;
+    double const height = radius * k_brow_height_share;
+    ChevronShape const brow{
+        .half = toFloat3(P3{radius * k_brow_half_x_share, radius, radius * k_brow_half_z_share}),
+        .top_y = static_cast<float>(visor_top + (radius * k_brow_gap_share) + drop + height),
+        .drop = static_cast<float>(drop),
+        .height = static_cast<float>(height),
+        .thickness = static_cast<float>(thickness),
+        .span = static_cast<float>(k_brow_span),
+        .tone = MeshTone::k_primary,
+        .lip_tone = MeshTone::k_primary,
     };
-    add_row(upper, half.y / 2.0, 0.0);
-    add_row(lower, -half.y / 2.0, (upper == lower) ? spacing / 2.0 : 0.0);
+    appendMesh(mesh, translated(buildChevron(brow), center));
+    EntityMeshData const cheek = cheekPlate(center, radius, visor_bottom, thickness);
+    appendMesh(mesh, cheek);
+    appendMesh(mesh, mirroredInX(cheek));
+    appendMesh(mesh, crestPlates(center, radius, layout.helmet_crest_plates,
+                                 layout.chevron_overlap_percent / 100.0, thickness));
+    return mesh;
+}
+
+/// \brief The optics in the visor box (centre `center`, half sizes `half`): per side
+///   `layout.helmet_optics / 2` hexagonal prisms of `k_emissive` through the box's full depth,
+///   their centres evenly spaced on the straight line from `(+-half.x / 5, -half.y / 2)` to
+///   `(+-half.x * 4 / 5, +half.y / 2)` of the box (inner low, outer high), circumradius
+///   `min(2/5 * spacing, half.y / 2)`; the right side first; each prism separate from the others.
+EntityMeshData opticsMesh(P3 const& center, P3 const& half, ArmorLayout const& layout) {
+    int const per_side = layout.helmet_optics / 2;
+    P3 const inner{half.x * k_optic_inner_share, -half.y / 2.0, 0.0};
+    P3 const outer{half.x * k_optic_outer_share, half.y / 2.0, 0.0};
+    double const spacing = per_side > 1 ? lengthP(outer - inner) / (per_side - 1) : half.y;
+    double const radius = std::min(spacing * k_optic_radius_share, half.y / 2.0);
+    EntityMeshData right;
+    for (int k = 0; k < per_side; ++k) {
+        double const share = per_side > 1 ? static_cast<double>(k) / (per_side - 1) : 0.0;
+        P3 const middle = inner + ((outer - inner) * share);
+        std::array<P3, 6> hexagon{};
+        for (std::size_t c = 0; c < hexagon.size(); ++c) {
+            double const angle = std::numbers::pi / 3.0 * static_cast<double>(c);
+            hexagon[c] = center + P3{middle.x + (radius * std::cos(angle)),
+                                     middle.y + (radius * std::sin(angle)), half.z};
+        }
+        appendMesh(right, prismMesh(hexagon, P3{0.0, 0.0, -2.0 * half.z}, P3{0.0, 0.0, 1.0},
+                                    MeshTone::k_emissive));
+    }
+    EntityMeshData mesh = right;
+    appendMesh(mesh, mirroredInX(right));
     return mesh;
 }
 
@@ -848,6 +930,8 @@ struct PartContext {
     double shin_radius;
     double shin_overshoot;
     std::vector<KeepOutSphere> shin_keep_out;
+    double visor_top;
+    double visor_bottom;
 };
 
 /// \brief The shin guard's inner clearance `g = 2 R / sqrt(5) - 2 t - 1 mm` for a shin of radius
@@ -1107,7 +1191,7 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
     double const clearance = guardClearance(context.shin_radius, layout);
     switch (part.kind) {
         case BodyPartKind::k_head:
-            return helmetMesh(a, radiusMm(part), layout);
+            return helmetMesh(a, radiusMm(part), context.visor_top, context.visor_bottom, layout);
         case BodyPartKind::k_visor:
             return opticsMesh(a, half, layout);
         case BodyPartKind::k_neck:
@@ -1618,9 +1702,22 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         if (part.kind == BodyPartKind::k_abdomen) abdomen_half = halfSizes(part.half_extents);
     }
     double shin_radius = 0.0;
+    double visor_top = 0.0;
+    double visor_bottom = 0.0;
+    FrameOffsetMm const head_joint = skeleton.joint[toUnderlying(Bone::k_head)];
     for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_shin && part.side == BodySide::k_right) {
             shin_radius = radiusMm(part);
+        }
+        if (part.kind == BodyPartKind::k_visor) {
+            for (BodyPart const& head : body) {
+                if (head.kind != BodyPartKind::k_head) continue;
+                double const offset =
+                    localPoint(part.a, head_joint).y - localPoint(head.a, head_joint).y;
+                double const half_height = halfSizes(part.half_extents).y;
+                visor_top = offset + half_height;
+                visor_bottom = offset - half_height;
+            }
         }
     }
     PartContext const context{.suit = suit,
@@ -1629,7 +1726,9 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
                               .elbow_radius = armorOvershoot(suit, BodyPartKind::k_forearm),
                               .shin_radius = shin_radius,
                               .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
-                              .shin_keep_out = podKeepOuts(suit, Bone::k_right_shin)};
+                              .shin_keep_out = podKeepOuts(suit, Bone::k_right_shin),
+                              .visor_top = visor_top,
+                              .visor_bottom = visor_bottom};
     std::array<EntityMeshData, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
