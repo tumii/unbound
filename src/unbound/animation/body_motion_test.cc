@@ -890,6 +890,91 @@ TEST(TorsoSkeletonPoseStrideTest, AStrideWithADropAndALeanKeepsTheSegmentsAndFra
     }
 }
 
+// PLAN-limb-hinge-roll: for a bent leg, the rest hinge carried by thigh and shin (from the rest
+// pelvis' axes) is one world hinge, perpendicular to both posed segments and equal to the posed
+// joints' bend normal (D42). Returns whether the leg was bent clearly enough to check.
+bool expectSharedLegHinge(SkeletonPose const& rest, SkeletonPose const& posed,
+                          LegBones const& leg) {
+    BoneFrame const& rest_root = bone(rest, Bone::k_pelvis);
+    Vec3<double> const n0 =
+        normalized(cross(normalized(bone(rest, leg.shin).origin - bone(rest, leg.thigh).origin),
+                         normalized(bone(rest, leg.foot).origin - bone(rest, leg.shin).origin)));
+    Vec3<double> const d_a =
+        normalized(bone(posed, leg.shin).origin - bone(posed, leg.thigh).origin);
+    Vec3<double> const d_b =
+        normalized(bone(posed, leg.foot).origin - bone(posed, leg.shin).origin);
+    // `n0` read along the rest root's axes, rebuilt on `onto`'s.
+    auto const carried = [&](BoneFrame const& onto) {
+        return onto.right * dot(n0, rest_root.right) + onto.forward * dot(n0, rest_root.forward) +
+               onto.up * dot(n0, rest_root.up);
+    };
+    if (magnitude(cross(d_a, d_b)) < 2.0 * k_limb_straight_sine) return false;
+    Vec3<double> const n = carried(bone(posed, leg.thigh));
+    expectDirNear(n, carried(bone(posed, leg.shin)), 1e-9);
+    EXPECT_NEAR(dot(n, d_a), 0.0, 1e-9);
+    EXPECT_NEAR(dot(n, d_b), 0.0, 1e-9);
+    // D42: the hinge is the posed joints' own bend normal, and a rest axis on the positive side
+    // of the rest bend plane stays on the positive side of the posed one.
+    Vec3<double> const bend_normal = cross(d_a, d_b);
+    expectDirNear(normalized(bend_normal), n, 1e-9);
+    for (Bone const b : {leg.thigh, leg.shin}) {
+        BoneFrame const& f = bone(posed, b);
+        for (auto const& [rest_axis, posed_axis] :
+             {std::pair{rest_root.right, f.right}, std::pair{rest_root.forward, f.forward},
+              std::pair{rest_root.up, f.up}}) {
+            double const rest_side = dot(rest_axis, n0);
+            if (std::abs(rest_side) < 0.1) continue;
+            EXPECT_GT(dot(posed_axis, bend_normal) * rest_side, 0.0) << "bone " << toUnderlying(b);
+        }
+    }
+    return true;
+}
+
+TEST(TorsoSkeletonPoseStrideTest, BothBonesOfABentLegShareOneHingeUnderADropAStrideAndBoth) {
+    int bent = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (Vec3<double> const& aim : k_aims) {
+            SkeletonPose const rest = restSkeletonPose(state, aim);
+            for (BodyMotion const& base : k_drop_bases) {
+                std::vector<BodyMotion> motions = {dropped(base, k_drop)};
+                for (BodyMotion const& step : {k_short_step, farStep(suit)}) {
+                    for (double const phase : k_phases) {
+                        BodyMotion const striding = leaningLike(withPhase(step, phase), base);
+                        motions.push_back(striding);
+                        motions.push_back(dropped(striding, k_drop));
+                    }
+                }
+                for (BodyMotion const& m : motions) {
+                    SkeletonPose const posed = torsoSkeletonPose(state, aim, m);
+                    for (LegBones const& leg : k_legs) {
+                        SCOPED_TRACE(::testing::Message()
+                                     << suit::name(suit) << " phase " << m.stride_phase << " drop "
+                                     << m.drop.numerical_value_in(mm) << " foot "
+                                     << toUnderlying(leg.foot));
+                        if (expectSharedLegHinge(rest, posed, leg)) ++bent;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(bent, 0);
+}
+
+TEST(TorsoSkeletonPoseStrideTest, ALegWithoutDropOrStrideHasTheRootsAxesExactly) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        for (BodyMotion const& base : k_drop_bases) {
+            SkeletonPose const posed = torsoSkeletonPose(state, k_aims[1], withoutStride(base));
+            for (LegBones const& leg : k_legs) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit));
+                expectSameAxes(bone(posed, Bone::k_pelvis), bone(posed, leg.thigh));
+                expectSameAxes(bone(posed, Bone::k_pelvis), bone(posed, leg.shin));
+            }
+        }
+    }
+}
+
 // A stride moves only the leg bones: every other bone is what it is without the stride.
 TEST(TorsoSkeletonPoseStrideTest, AStrideMovesOnlyTheLegs) {
     for (suit::SuitType const suit : k_suits) {
