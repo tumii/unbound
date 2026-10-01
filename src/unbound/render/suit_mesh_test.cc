@@ -595,31 +595,26 @@ TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsBandsPlates) {
     }
 }
 
-TEST_P(BuildSuitMeshesTest, JointSphereRingPointsLieOnTheSphere) {
-    bool const caps = armorLayout(GetParam()).shoulder_caps;
+TEST_P(BuildSuitMeshesTest, JointSphereRingPointsLieOnTheDrawnSphere) {
+    std::size_t const pauldron = armorLayout(GetParam()).shoulder_chevrons;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (!isJointSphere(part.kind)) continue;
         SCOPED_TRACE(i);
-        bool const capped = caps && part.kind == BodyPartKind::k_shoulder_joint;
-        if (!capped) {
-            ASSERT_EQ(m_meshes[i].vertices.size(), k_ring_points + 2);
-        }
+        bool const armoured = pauldron > 0 && part.kind == BodyPartKind::k_shoulder_joint;
+        EntityMeshData const& m = m_meshes[i];
+        ASSERT_EQ(m.vertices.size(), k_ring_points + 2 + (armoured ? 72u * pauldron : 0u));
         FrameOffsetMm const joint = jointOf(part);
-        double const first = dist(bodyFramePoint(m_meshes[i].vertices[0], joint), rfu(part.a));
+        double const r = mmOf(part.radius);
+        double const first = dist(bodyFramePoint(m.vertices[0], joint), rfu(part.a));
+        EXPECT_LE(first, k_joint_draw_share * r + k_tol);
         for (std::size_t j = 0; j < k_ring_points; ++j) {
-            double const d = dist(bodyFramePoint(m_meshes[i].vertices[j], joint), rfu(part.a));
-            EXPECT_NEAR(d, capped ? first : mmOf(part.radius), k_tol) << j;
+            double const d = dist(bodyFramePoint(m.vertices[j], joint), rfu(part.a));
+            EXPECT_NEAR(d, first, k_tol) << j;
         }
-        if (capped) {
-            EXPECT_LT(first, mmOf(part.radius));
-            std::size_t primaries = 0;
-            for (EntityVertex const& v : m_meshes[i].vertices) {
-                if (v.tone != static_cast<std::uint32_t>(MeshTone::k_primary)) continue;
-                ++primaries;
-                EXPECT_GE(bodyFramePoint(v, joint)[2], rfu(part.a)[2] - k_tol);
-            }
-            EXPECT_GT(primaries, 0u);
+        EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), k_ring_points + 2);
+        for (std::size_t j = k_ring_points + 2; j < m.vertices.size(); ++j) {
+            EXPECT_LE(dist(bodyFramePoint(m.vertices[j], joint), rfu(part.a)), r + k_tol) << j;
         }
     }
 }
@@ -673,16 +668,9 @@ TEST_P(BuildSuitMeshesTest, TheNeckIsAStraightCircularLoftOfItsRadiusFromAToB) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_neck) continue;
         EntityMeshData const& m = m_meshes[i];
-        ArmorLayout const layout = armorLayout(GetParam());
-        bool const ringed = layout.neck_rings > 0;
-        if (!ringed) {
-            ASSERT_EQ(m.vertices.size(), k_ring_points + 2);
-        }
-        EXPECT_EQ(toneCount(m, MeshTone::k_primary) > 0, ringed);
-        double const radius =
-            ringed ? mmOf(part.radius) * std::cos(std::numbers::pi / layout.helmet_facets) -
-                         2.0 * mmOf(layout.plate_thickness)
-                   : mmOf(part.radius);
+        ASSERT_EQ(m.vertices.size(), k_ring_points + 2);
+        EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), m.vertices.size());
+        double const radius = mmOf(part.radius);
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
         V3 const b = rfu(part.b);
@@ -1356,7 +1344,7 @@ EntityMeshData toneTriangles(EntityMeshData const& m, MeshTone tone) {
     return out;
 }
 
-TEST_P(BuildSuitMeshesTest, TheTorsoCarriesItsChevronsAndTheChestItsTwoSlits) {
+TEST_P(BuildSuitMeshesTest, TheTorsoCarriesItsArmourWithGlowingLipsOnlyUnderChevronLaps) {
     ArmorLayout const layout = armorLayout(GetParam());
     int torso = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -1367,18 +1355,12 @@ TEST_P(BuildSuitMeshesTest, TheTorsoCarriesItsChevronsAndTheChestItsTwoSlits) {
         EntityMeshData const& m = m_meshes[i];
         bool const chest = part.kind == BodyPartKind::k_chest;
         std::size_t const chevrons = chest ? layout.chest_chevrons : layout.abdomen_chevrons;
-        EXPECT_EQ(toneCount(m, MeshTone::k_primary), 72u * chevrons);
-        if (chest) {
-            EntityMeshData const slits = toneTriangles(m, MeshTone::k_emissive);
-            ASSERT_FALSE(slits.indices.empty());
-            EXPECT_EQ(componentCount(slits), 2u);
-            double left = 0.0;
-            double right = 0.0;
-            for (std::uint32_t const k : slits.indices) {
-                (m.vertices[k].position[0] < 0.0f ? left : right) += 1.0;
-            }
-            EXPECT_GT(left, 0.0);
-            EXPECT_GT(right, 0.0);
+        std::size_t const lips = chevrons > 0 ? 12u * (chevrons - 1) : 0u;
+        EXPECT_EQ(toneCount(m, MeshTone::k_emissive), lips);
+        if (chest && layout.chest_scales) {
+            EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);
+        } else {
+            EXPECT_EQ(toneCount(m, MeshTone::k_primary) + lips, 72u * chevrons);
         }
     }
     EXPECT_EQ(torso, 2);
@@ -1392,29 +1374,6 @@ TEST_P(BuildSuitMeshesTest, ThePackHasOneSlitOnEachLobe) {
         return;
     }
     ADD_FAILURE() << "no backpack";
-}
-
-TEST_P(BuildSuitMeshesTest, ACappedShoulderJointsLoftLiesAPlateInsideItsCap) {
-    ArmorLayout const layout = armorLayout(GetParam());
-    if (!layout.shoulder_caps) GTEST_SKIP() << "no caps";
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPart const& part = body()[i];
-        if (part.kind != BodyPartKind::k_shoulder_joint) continue;
-        SCOPED_TRACE(i);
-        EntityMeshData const& m = m_meshes[i];
-        FrameOffsetMm const joint = jointOf(part);
-        double const r = mmOf(part.radius);
-        double const loft_r = dist(bodyFramePoint(m.vertices[0], joint), rfu(part.a));
-        EXPECT_LE(loft_r, r - mmOf(layout.plate_thickness) + k_tol);
-        std::size_t on_sphere = 0;
-        for (EntityVertex const& v : m.vertices) {
-            if (v.tone != static_cast<std::uint32_t>(MeshTone::k_primary)) continue;
-            double const d = dist(bodyFramePoint(v, joint), rfu(part.a));
-            EXPECT_LE(d, r + k_tol);
-            on_sphere += std::abs(d - r) < k_tol ? 1u : 0u;
-        }
-        EXPECT_GT(on_sphere, 0u);
-    }
 }
 
 // --- PLAN-thruster-pods: buildThrusterPod, thrusterPodOutlet, buildThrusterSockets ---
