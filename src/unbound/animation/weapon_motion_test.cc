@@ -2036,10 +2036,11 @@ std::vector<weapon::WeaponType> everyWeaponType() {
     return types;
 }
 
-TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTrigger) {
+TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTriggerOrRail) {
     for (weapon::WeaponType const type : everyWeaponType()) {
-        std::size_t const expected = std::max<std::size_t>(1, weaponParts(type).size()) +
-                                     (weaponTriggerBox(type).has_value() ? 1 : 0);
+        bool const underside = weaponTriggerBox(type).has_value() || weaponRail(type).has_value();
+        std::size_t const expected =
+            std::max<std::size_t>(1, weaponParts(type).size()) + (underside ? 1 : 0);
         for (double const fold : {0.0, 1.0}) {
             WeaponPartPoses const posed =
                 weaponPartPoses(tiltedEnvelope(type), type, 0.4, fold, 0.0);
@@ -2097,10 +2098,65 @@ TEST(WeaponPartPosesTriggerTest, TheTriggerDoesNotReadTheEnvelopesHalfExtents) {
     expectPoseNear(a.parts[a.count - 1].pose, b.parts[b.count - 1].pose);
 }
 
+// --- PLAN-large-weapon-rail: the rail in weaponPartPoses ---
+
+TEST(WeaponPartPosesRailTest, EveryLargeWeaponEndsInItsRailPosedThroughTheEnvelopesAxes) {
+    int checked = 0;
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        std::optional<WeaponPart> const rail = weaponRail(type);
+        if (!rail.has_value()) continue;
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        ++checked;
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponPartPoses const posed = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0);
+        ASSERT_GE(posed.count, 2u);
+        WeaponPartPose const& last = posed.parts[posed.count - 1];
+        EXPECT_EQ(last.shape, WeaponPartShape::k_box);
+        Vec3<Length> const o = weaponFrameVec(rail->offset);
+        WeaponBoxPose const expected{
+            envelope.center + envelope.right * o.x + envelope.up * o.y + envelope.forward * o.z,
+            envelope.forward, envelope.right, envelope.up, weaponFrameVec(rail->half_extents)};
+        expectPoseNear(expected, last.pose);
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(WeaponPartPosesRailTest, SpinFoldAndBreakNeverMoveTheRail) {
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        if (!weaponRail(type).has_value()) continue;
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponPartPoses const rest = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0);
+        for (double const spin : {0.9, 2.5}) {
+            for (double const fold : {0.0, 0.5, 1.0}) {
+                for (double const brk : {0.0, 0.6}) {
+                    WeaponPartPoses const moved = weaponPartPoses(envelope, type, spin, fold, brk);
+                    ASSERT_EQ(moved.count, rest.count);
+                    expectPoseNear(rest.parts[rest.count - 1].pose,
+                                   moved.parts[moved.count - 1].pose);
+                }
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesRailTest, TheRailDoesNotReadTheEnvelopesHalfExtents) {
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        if (!weaponRail(type).has_value()) continue;
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponBoxPose stretched = envelope;
+        stretched.half_extents = stretched.half_extents * 2.0;
+        WeaponPartPoses const a = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0);
+        WeaponPartPoses const b = weaponPartPoses(stretched, type, 0.0, 0.0, 0.0);
+        expectPoseNear(a.parts[a.count - 1].pose, b.parts[b.count - 1].pose);
+    }
+}
+
 TEST(TriggerGripPointTest, MovesWithTheBoxUnderTranslation) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_m,
-          weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_railgun}) {
+          weapon::WeaponType::k_impaler_m, weapon::WeaponType::k_railgun}) {
         WeaponBoxPose const box = tiltedEnvelope(type);
         WeaponBoxPose moved = box;
         Vec3<Length> const shift{-250.0 * mm, 75.0 * mm, 410.0 * mm};
@@ -2113,7 +2169,7 @@ TEST(TriggerGripPointTest, MovesWithTheBoxUnderTranslation) {
 // its components along the box's own axes are unchanged.
 TEST(TriggerGripPointTest, KeepsItsOffsetInTheBoxFrameUnderRotation) {
     for (weapon::WeaponType const type :
-         {weapon::WeaponType::k_shotgun, weapon::WeaponType::k_mortar,
+         {weapon::WeaponType::k_shotgun, weapon::WeaponType::k_grenade_launcher_m,
           weapon::WeaponType::k_impaler_ex_s}) {
         WeaponBoxPose const tilted = tiltedEnvelope(type);
         WeaponBoxPose const level =

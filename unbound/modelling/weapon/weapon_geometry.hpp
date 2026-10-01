@@ -20,8 +20,9 @@
 
 // The geometric facts of every weapon, in integer mm and whole degrees: the class envelopes and
 // bore floors, the box envelope, the solids it is built from, the chaingun barrel and crossbow
-// limb counts, the trigger box, the muzzles and the grapple launcher's envelope. Every offset here
-// is in the weapon frame (the box's own right/forward/up). Constexpr data and lookups only.
+// limb counts, the trigger box, the large weapons' rail, the muzzles and the grapple launcher's
+// envelope. Every offset here is in the weapon frame (the box's own right/forward/up). Constexpr
+// data and lookups only.
 namespace unbound {
 inline namespace modelling {
 
@@ -728,17 +729,18 @@ inline constexpr DegreeI32 k_shotgun_break_deg = 35 * deg;
 ///   it; for an impaler or ex-tip impaler it lies directly under the spine, inside the (taller)
 ///   limb envelope; for the ball launcher it hangs under the cone's rear radius, inside the
 ///   envelope, its top overlapping the cone's slant. Engaged
-///   for every weapon of category side arm, small, medium, large
-///   (`weapon::describe(type).category`) and for `k_railgun`; `nullopt` for every other type
-///   (`k_none`, melee, shock lance, every other arm item). `spins`, `folds` false and `roll` 0: it
-///   never spins or folds. Not part of `weaponParts`.
+///   for every weapon of category side arm, small and medium (`weapon::describe(type).category`)
+///   and for `k_railgun`; `nullopt` for category `k_large` (large weapons ride a rail,
+///   `weaponRail`) and every other type (`k_none`, melee, shock lance, every other arm item).
+///   `spins`, `folds` false and `roll` 0: it never spins or folds. Not part of `weaponParts`.
 [[nodiscard]] constexpr std::optional<WeaponPart> weaponTriggerBox(weapon::WeaponType type) {
     switch (weapon::describe(type).category) {
         case weapon::WeaponCategoryType::k_side_arm:
         case weapon::WeaponCategoryType::k_small:
         case weapon::WeaponCategoryType::k_medium:
-        case weapon::WeaponCategoryType::k_large:
             break;
+        case weapon::WeaponCategoryType::k_large:
+            return std::nullopt;
         default:
             if (type != weapon::WeaponType::k_railgun) return std::nullopt;
             break;
@@ -749,6 +751,35 @@ inline constexpr DegreeI32 k_shotgun_break_deg = 35 * deg;
                                  .forward = -(grip.forward * 2 / 3),
                                  .up = -(grip.up + k_weapon_trigger_half_extents.up)},
                       .half_extents = k_weapon_trigger_half_extents};
+}
+
+/// \brief The large weapons' rail cross-section: half width `right` 40 mm and half thickness `up`
+///   10 mm (`forward` unused, 0). Engineering (developer 2026-10-01: "heavy weapons ... get a flat
+///   rail at the bottom"): its full width (80 mm) is about 60 % of the large envelope's 130 mm half
+///   width; thin.
+inline constexpr FrameOffsetMm k_weapon_rail_half_section{
+    .right = 40 * mm, .forward = 0 * mm, .up = 10 * mm};
+
+/// \brief The rail under a large weapon as a `k_box` part in the weapon frame: engaged exactly
+///   for category `k_large` (`weapon::describe(type).category`), `nullopt` for every other type.
+///   With `g = weaponGripHalfExtents(type)` and `q = k_weapon_rail_half_section`: `half_extents =
+///   (q.right, g.forward, q.up)` (right, forward, up), `offset = (0, 0, -(g.up + q.up))`, so its
+///   top face lies on the grip box's bottom face and it runs the grip box's whole length. `spins`,
+///   `folds`, `breaks` false, `roll` 0. Not part of `weaponParts`. For every type at most one of
+///   `weaponTriggerBox` and `weaponRail` is engaged, and one is for every weapon of category side
+///   arm, small, medium, large and for `k_railgun`. Pure, constexpr.
+[[nodiscard]] constexpr std::optional<WeaponPart> weaponRail(weapon::WeaponType type) {
+    if (weapon::describe(type).category != weapon::WeaponCategoryType::k_large) {
+        return std::nullopt;
+    }
+    FrameOffsetMm const grip = weaponGripHalfExtents(type);
+    return WeaponPart{.shape = WeaponPartShape::k_box,
+                      .offset = {.right = 0 * mm,
+                                 .forward = 0 * mm,
+                                 .up = -(grip.up + k_weapon_rail_half_section.up)},
+                      .half_extents = {.right = k_weapon_rail_half_section.right,
+                                       .forward = grip.forward,
+                                       .up = k_weapon_rail_half_section.up}};
 }
 
 }  // namespace modelling

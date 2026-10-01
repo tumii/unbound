@@ -57,7 +57,7 @@ struct WeaponPartPose {
 };
 
 /// \brief A fixed-capacity list of posed parts (no allocation in the pose path): room for
-///   `k_weapon_part_max` parts plus the trigger box.
+///   `k_weapon_part_max` parts plus the trigger box or the rail.
 struct WeaponPartPoses {
     std::array<WeaponPartPose, k_weapon_part_max + 1> parts{};
     std::size_t count = 0;
@@ -98,39 +98,42 @@ struct WeaponPartPoses {
 ///   sin b)` with `rel = o - H`, `b = break_rad`, `up' = up cos b + forward sin b`, `forward' =
 ///   forward cos b - up sin b`, `right` unchanged. So the part moves rigidly: its distance to the
 ///   hinge line is the same for every `break_rad`, and `break_rad = 0` gives exactly the unbroken
-///   pose. Non-`breaks` parts and the trigger box never move with `break_rad`.
+///   pose. Non-`breaks` parts, the trigger box and the rail never move with `break_rad`.
 ///
 ///   When `weaponParts(type)` is empty the first part is exactly one `k_box` equal to `envelope`.
 ///
-///   Then, when `weaponTriggerBox(type)` is engaged, one more `k_box` part, the last: the trigger
-///   box posed like a non-spinning, non-folding part with roll 0, whatever `spin_rad` and `fold`
-///   (centre `envelope.center + right*o.x + up*o.y + forward*o.z` with `o =
-///   weaponFrameVec(weaponTriggerBox(type)->offset)`, the envelope's own `forward`/`right`/`up`,
-///   `half_extents = weaponFrameVec(k_weapon_trigger_half_extents)`); it does not read
-///   `envelope.half_extents`. `count` is `max(1, weaponParts(type).size()) + (trigger engaged ? 1 :
-///   0)`, at most `k_weapon_part_max + 1`.
+///   Then, when `weaponTriggerBox(type)` or `weaponRail(type)` is engaged (never both), one more
+///   `k_box` part, the last: that part posed like a non-spinning, non-folding part with roll 0,
+///   whatever `spin_rad`, `fold` and `break_rad` (centre `envelope.center + right*o.x + up*o.y +
+///   forward*o.z` with `o = weaponFrameVec(part.offset)`, the envelope's own
+///   `forward`/`right`/`up`, `half_extents = weaponFrameVec(part.half_extents)`); it does not read
+///   `envelope.half_extents`. So side-arm, small and medium guns and the railgun end in their
+///   trigger box and every `k_large` weapon in its rail. `count` is `max(1,
+///   weaponParts(type).size()) + (either engaged ? 1 : 0)`, at most `k_weapon_part_max + 1`.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
                                                      weapon::WeaponType type, double spin_rad,
                                                      double fold, double break_rad) {
     WeaponPartPoses result;
-    std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
-    auto const append_trigger = [&] {
-        if (!trigger.has_value()) return;
-        Vec3<Length> const o = weaponFrameVec(trigger->offset);
+    std::optional<WeaponPart> const trigger_box = weaponTriggerBox(type);
+    std::optional<WeaponPart> const underside =
+        trigger_box.has_value() ? trigger_box : weaponRail(type);
+    auto const append_underside = [&] {
+        if (!underside.has_value()) return;
+        Vec3<Length> const o = weaponFrameVec(underside->offset);
         Vec3<Length> const center =
             envelope.center + envelope.right * o.x + envelope.up * o.y + envelope.forward * o.z;
         result.parts[result.count] =
             WeaponPartPose{WeaponPartShape::k_box,
                            WeaponBoxPose{center, envelope.forward, envelope.right, envelope.up,
-                                         weaponFrameVec(trigger->half_extents)}};
+                                         weaponFrameVec(underside->half_extents)}};
         ++result.count;
     };
     std::span<WeaponPart const> const parts = weaponParts(type);
     if (parts.empty()) {
         result.parts[0] = WeaponPartPose{WeaponPartShape::k_box, envelope};
         result.count = 1;
-        append_trigger();
+        append_underside();
         return result;
     }
 
@@ -192,7 +195,7 @@ struct WeaponPartPoses {
             WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents}};
     }
     result.count = n;
-    append_trigger();
+    append_underside();
     return result;
 }
 
@@ -418,11 +421,13 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   aim, slot, SwingKey::k_stow, motion)`: the small gun across the lower pack pointing left, grip
 ///   back; the medium gun across the upper pack pointing right, grip toward the pack; they overlap
 ///   when together taller than the pack less `k_medium_stow_drop`, see `swingKeyframe`), `k_large`
-///   hanging muzzle up from the large arm, gripped at the front of its rail (`hangingWeaponPose(
-///   state, aim.frame, -1, half_extents, motion)`). Any other class (`k_arm`, `k_none`,
-///   `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`. `half_extents` are
-///   `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200 mm strapped melee
-///   weapon, every other weapon its `weaponBoxHalfExtents`), and every placement below reads them.
+///   hanging muzzle up from the large arm, the front end of its bottom face on the idle arm's
+///   effector (`hangingWeaponPose(state, aim.frame, -1, half_extents, motion)`; a `k_large`
+///   weapon is held there by the claws on its rail's front, `carrierArmPoses`). Any other class
+///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`.
+///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
+///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
+///   below reads them.
 /// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
 ///   rests in the utility arm, `armWeaponBoxPose`); `state.slots.current <
 ///   k_inventory_slot_count`; every field of `motion` finite.
