@@ -720,6 +720,17 @@ HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h, 
     return HudRect{anchor_x - pivot_frac.x * w, anchor_y - pivot_frac.y * h, w, h};
 }
 
+float followAnnouncementCentreY(HudLayout const& layout, float viewport_w, float viewport_h) {
+    float score_bottom = 0.0f;
+    for (HudElement const& e : layout.elements) {
+        if (!e.enabled || e.type != HudElementType::k_score) continue;
+        HudRect const rect = resolveHudRect(e, viewport_w, viewport_h, 0.0f, 0.0f);
+        score_bottom = rect.y + rect.h;
+        break;
+    }
+    return ((viewport_h * 0.5f) + score_bottom) * 0.5f;
+}
+
 bool isCrosshairSelector(std::string_view group) {
     if (group == "default") return true;
     if (group.starts_with("kind:")) {

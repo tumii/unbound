@@ -2149,10 +2149,33 @@ bool panelBackdropsAWeaponsElement(render::HudLayout const& layout,
     return false;
 }
 
-void drawHudLayout(HudState const& hud_state, int window_width, int window_height) {
+namespace {
+
+/// \brief Draws `hud_state.follow_announcement` (drawHudLayout's last step): the name centred
+///   horizontally, its vertical centre at `followAnnouncementCentreY` of the layout (`h / 4`
+///   without one), `k_follow_announce_font_scale` times the HUD font, white at its alpha over a
+///   1 px black halo. Nothing when unset or at alpha 0.
+void drawFollowAnnouncement(HudState const& hud_state, float viewport_w, float viewport_h) {
+    if (!hud_state.follow_announcement.has_value()) return;
+    FollowAnnouncementView const& announcement = *hud_state.follow_announcement;
+    if (announcement.alpha <= 0.0f || announcement.name.empty()) return;
+    float const centre_y =
+        hud_state.layout != nullptr
+            ? render::followAnnouncementCentreY(*hud_state.layout, viewport_w, viewport_h)
+            : viewport_h * 0.25f;
+    float const font_px = ImGui::GetFontSize() * k_follow_announce_font_scale;
+    ImVec2 const size = calcTextSizeAt(announcement.name.c_str(), font_px);
+    ImU32 const color = ImGui::ColorConvertFloat4ToU32(
+        ImVec4{1.0f, 1.0f, 1.0f, std::clamp(announcement.alpha, 0.0f, 1.0f)});
+    addTextWithHalo(ImGui::GetForegroundDrawList(),
+                    ImVec2((viewport_w - size.x) * 0.5f, centre_y - (size.y * 0.5f)), color,
+                    announcement.name.c_str(), font_px);
+}
+
+/// \brief Draws every enabled, gated element of `hud_state.layout` (drawHudLayout's element
+///   pass); nothing for a null layout.
+void drawHudLayoutElements(HudState const& hud_state, float viewport_w, float viewport_h) {
     if (hud_state.layout == nullptr) return;
-    float const viewport_w = static_cast<float>(window_width);
-    float const viewport_h = static_cast<float>(window_height);
     for (render::HudElement const& element : hud_state.layout->elements) {
         if (!element.enabled) continue;
         if (element.type == render::HudElementType::k_chat) continue;
@@ -2234,6 +2257,15 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 break;
         }
     }
+}
+
+}  // namespace
+
+void drawHudLayout(HudState const& hud_state, int window_width, int window_height) {
+    float const viewport_w = static_cast<float>(window_width);
+    float const viewport_h = static_cast<float>(window_height);
+    drawHudLayoutElements(hud_state, viewport_w, viewport_h);
+    drawFollowAnnouncement(hud_state, viewport_w, viewport_h);
 }
 
 }  // namespace unbound
