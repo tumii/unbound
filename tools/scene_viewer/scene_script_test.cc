@@ -759,14 +759,14 @@ TEST(InputForTickTest, FireIsAnEdgeOnItsTickOnly) {
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_fire, .at_ms = 100});
 
     EXPECT_FALSE(inputForTick(script, 9).intents.fire_pressed);
-    EXPECT_FALSE(inputForTick(script, 9).intents.fire_held);
+    EXPECT_FALSE(inputForTick(script, 9).controls.fire_held);
 
     PlayerInputState const at_tick = inputForTick(script, 10);
     EXPECT_TRUE(at_tick.intents.fire_pressed);
-    EXPECT_TRUE(at_tick.intents.fire_held);
+    EXPECT_TRUE(at_tick.controls.fire_held);
 
     EXPECT_FALSE(inputForTick(script, 11).intents.fire_pressed);
-    EXPECT_FALSE(inputForTick(script, 11).intents.fire_held);
+    EXPECT_FALSE(inputForTick(script, 11).controls.fire_held);
 }
 
 TEST(InputForTickTest, FireHoldHoldsForItsDurationWithOneEdge) {
@@ -774,13 +774,13 @@ TEST(InputForTickTest, FireHoldHoldsForItsDurationWithOneEdge) {
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_fire_hold, .at_ms = 100, .duration_ms = 300});
 
-    EXPECT_FALSE(inputForTick(script, 9).intents.fire_held);
+    EXPECT_FALSE(inputForTick(script, 9).controls.fire_held);
     for (std::int64_t tick = 10; tick <= 39; ++tick) {
         SCOPED_TRACE(tick);
-        EXPECT_TRUE(inputForTick(script, tick).intents.fire_held);
+        EXPECT_TRUE(inputForTick(script, tick).controls.fire_held);
         EXPECT_EQ(inputForTick(script, tick).intents.fire_pressed, tick == 10);
     }
-    EXPECT_FALSE(inputForTick(script, 40).intents.fire_held);
+    EXPECT_FALSE(inputForTick(script, 40).controls.fire_held);
 }
 
 TEST(InputForTickTest, JetHeldCoversItsDuration) {

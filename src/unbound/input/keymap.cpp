@@ -95,8 +95,8 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
         out.intents.dash_pressed = false;
     }
 
-    out.intents.fire_held = at(InputAction::k_fire);
-    out.intents.fire_pressed = risingEdge(out.intents.fire_held, m_prev_fire);
+    out.controls.fire_held = at(InputAction::k_fire);
+    out.intents.fire_pressed = risingEdge(out.controls.fire_held, m_prev_fire);
     out.intents.melee_pressed = risingEdge(at(InputAction::k_melee_attack), m_prev_melee);
     out.intents.reload_pressed = risingEdge(at(InputAction::k_reload), m_prev_reload);
     bool const arm_is_weapon =
@@ -166,7 +166,7 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     m_prev_levels = levels;
     m_prev_jump = jump;
     m_prev_jet = jet;
-    m_prev_fire = out.intents.fire_held;
+    m_prev_fire = out.controls.fire_held;
     m_prev_melee = at(InputAction::k_melee_attack);
     m_prev_reload = at(InputAction::k_reload);
     m_prev_engage = engage;

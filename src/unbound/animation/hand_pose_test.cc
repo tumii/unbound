@@ -978,8 +978,8 @@ TEST(HumanHandsSmokeTest, SwitchFireLaserAndReloadThroughStepWorld) {
             ASSERT_NE(before, nullptr);
             bool const settled_before = before->slots.current == toUnderlying(*pair_slot) &&
                                         slotSwitchProgress(*before, world.tick) >= 1.0;
-            in.intents.fire_held = settled_before && t < 200;
-            in.intents.fire_pressed = in.intents.fire_held;
+            in.controls.fire_held = settled_before && t < 200;
+            in.intents.fire_pressed = in.controls.fire_held;
             in.controls.laser_held = t >= 200 && t < 400;
             in.intents.reload_pressed = t == 420;
             WorldInput wi;

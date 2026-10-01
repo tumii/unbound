@@ -120,7 +120,7 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
         } else if (ego.controls.ski_held && !jump_now) {
             ego.controls.thrust_z = -1;
         }
-        ego.intents.fire_held = (t % 10) < 3;
+        ego.controls.fire_held = (t % 10) < 3;
         ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         ego.controls.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
 
@@ -256,7 +256,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
         PlayerInputState railgun_in;
         railgun_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
         railgun_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        railgun_in.intents.fire_held = (t % 40) < 2;
+        railgun_in.controls.fire_held = (t % 40) < 2;
         railgun_in.intents.fire_pressed = (t % 40) == 0;
         railgun_in.controls.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 5000 * mm};
         wi.agent_inputs.push_back(railgun_in);
@@ -1110,7 +1110,7 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
 
     PlayerInputState fire;
     fire.intents.select_slot = agent.slots.current;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     fire.intents.fire_pressed = true;
     fire.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
     WorldInput input_msg;

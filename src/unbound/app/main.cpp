@@ -3010,7 +3010,7 @@ int main(int argc, char** argv) {
                     }
                     // Firing itself (app_mode == k_playing) needs no
                     // handling here anymore -- step() (physics thread)
-                    // reads PlayerInputState::fire_held every tick and
+                    // reads PlayerControls::fire_held every tick and
                     // owns the entire cooldown-gated fire decision, so
                     // render-thread lag can never affect how firing
                     // feels. See the key_mapper.map() call below for

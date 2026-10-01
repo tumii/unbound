@@ -1969,7 +1969,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
             ? authored.admit(in_time_fire, in_time_fire != nullptr && !held &&
                                                in_time_fire->slot == new_current_slot &&
                                                fireGate(fire_gate))
-            : (is_automatic_weapon ? input.intents.fire_held : fire_rising_edge) &&
+            : (is_automatic_weapon ? input.controls.fire_held : fire_rising_edge) &&
                   fireGate(fire_gate);
     if (fire_requested) {
         new_cooldowns[new_current_slot] =

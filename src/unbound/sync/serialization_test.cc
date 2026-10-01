@@ -367,7 +367,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     ego.controls.ski_held = true;
     ego.controls.attach_held = true;
     ego.intents.dash_pressed = true;
-    ego.intents.fire_held = true;
+    ego.controls.fire_held = true;
     ego.intents.fire_pressed = true;
     ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     ego.controls.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
@@ -397,7 +397,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
         EXPECT_EQ(a.controls.ski_held, b.controls.ski_held);
         EXPECT_EQ(a.controls.attach_held, b.controls.attach_held);
         EXPECT_EQ(a.intents.dash_pressed, b.intents.dash_pressed);
-        EXPECT_EQ(a.intents.fire_held, b.intents.fire_held);
+        EXPECT_EQ(a.controls.fire_held, b.controls.fire_held);
         EXPECT_EQ(a.intents.fire_pressed, b.intents.fire_pressed);
         EXPECT_EQ(a.intents.select_slot, b.intents.select_slot);
         EXPECT_EQ(toMillimeters(a.controls.aim_target->x), toMillimeters(b.controls.aim_target->x));
@@ -425,7 +425,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     in.controls.attach_held = true;
     in.intents.dash_pressed = true;
     in.controls.aim_target = Vec3Point<ExactLength>{4321 * mm, -12 * mm, 999 * mm};
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.controls.view_yaw = 12345;
@@ -447,7 +447,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     EXPECT_EQ(toMillimeters(out.controls.aim_target->x), toMillimeters(in.controls.aim_target->x));
     EXPECT_EQ(toMillimeters(out.controls.aim_target->y), toMillimeters(in.controls.aim_target->y));
     EXPECT_EQ(toMillimeters(out.controls.aim_target->z), toMillimeters(in.controls.aim_target->z));
-    EXPECT_EQ(out.intents.fire_held, in.intents.fire_held);
+    EXPECT_EQ(out.controls.fire_held, in.controls.fire_held);
     EXPECT_EQ(out.intents.fire_pressed, in.intents.fire_pressed);
     EXPECT_EQ(out.intents.select_slot, in.intents.select_slot);
     EXPECT_EQ(out.controls.view_yaw, in.controls.view_yaw);

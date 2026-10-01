@@ -701,12 +701,12 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
             case SceneAction::Kind::k_fire:
                 if (tick == start_tick) {
                     input.intents.fire_pressed = true;
-                    input.intents.fire_held = true;
+                    input.controls.fire_held = true;
                 }
                 break;
             case SceneAction::Kind::k_fire_hold:
                 if (tick >= start_tick && tick < start_tick + duration_ticks)
-                    input.intents.fire_held = true;
+                    input.controls.fire_held = true;
                 if (tick == start_tick) input.intents.fire_pressed = true;
                 break;
             case SceneAction::Kind::k_switch:

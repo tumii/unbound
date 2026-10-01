@@ -601,7 +601,7 @@ PlayerInputState fireAt(WorldState const& w, std::int16_t pitch, Vec3Point<Exact
     in.controls.tick = w.tick + k_physics_tick_ns * ns;
     in.controls.view_pitch = pitch;
     in.controls.aim_target = aim;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     return in;
 }
