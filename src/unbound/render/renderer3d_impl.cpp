@@ -543,8 +543,8 @@ class Renderer3d final : public Renderer {
     ///   `s.agents` entry with the aim, team-tinted colour and effect colour it is drawn with;
     ///   each with `motionOf`) go to `updateDebrisField` with `s.explosions`, `s.pose_ns` and
     ///   `s.round_epoch`, then `addDebris` draws the pieces with `s.suit_model` and the suit mesh
-    ///   table. Otherwise the field is cleared, so switching back on spawns nothing for the suits
-    ///   standing then.
+    ///   table, suit-lit (`beginSuitLighting`) and flat again afterwards. Otherwise the field is
+    ///   cleared, so switching back on spawns nothing for the suits standing then.
     void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
                       SDL_FColor ego_effect_color) {
         if (!s.death_debris || s.suit_model == render::SuitModel::k_capsule) {
@@ -571,7 +571,9 @@ class Renderer3d final : public Renderer {
                 .effect_color = agent.effect_color});
         }
         render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns, s.round_epoch);
+        beginSuitLighting(s.suit_model);
         render::addDebris(*m_entity, m_debris.pieces, s.pose_ns, s.suit_model, m_suit_meshes);
+        endSuitLighting();
     }
 
     /// \brief The motion `agent_id`'s suit is drawn with this frame: `heldBodyMotion` of
@@ -1027,6 +1029,17 @@ class Renderer3d final : public Renderer {
         if (viewer != nullptr) draw_agent(*viewer);
     }
 
+    /// \brief Lights the entity draws recorded from now on as suit-owned (PLAN-suit-shading):
+    ///   `k_suit_lighting` when `model` is `k_mesh`; nothing changes for `k_body` and `k_capsule`,
+    ///   whose suits stay flat.
+    void beginSuitLighting(render::SuitModel model) {
+        if (model == render::SuitModel::k_mesh) m_entity->setLighting(render3d::k_suit_lighting);
+    }
+
+    /// \brief Lights the entity draws recorded from now on flat (`k_flat_entity_lighting`), as
+    ///   every draw that is not suit-owned.
+    void endSuitLighting() { m_entity->setLighting(render3d::k_flat_entity_lighting); }
+
     // The materialising shell: a translucent capsule at `feet` plus an enclosing ghost sphere
     // (render/suit_render.hpp), sized/centered from `suit` -- never a fixed guess (ISSUES.md
     // "Spawn sphere must ENCLOSE the capsule, not sit next to it"). `capsule_color`/`shell_color`
@@ -1211,8 +1224,10 @@ class Renderer3d final : public Renderer {
                 WeaponAim const remote_aim =
                     withBallisticTilt(s, agent.state, weaponAimOf(agent.state));
                 BodyMotion const motion = motionOf(agent.state.agent_id);
+                beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
                                     m_suit_meshes, color, effect, motion);
+                endSuitLighting();
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(agent.state, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
@@ -1235,17 +1250,21 @@ class Renderer3d final : public Renderer {
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
                                      remote_yaw, color, effect, motion);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
+                beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
                                        motion);
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
                                         motion);
                 render::addArm(*m_entity, agent.state, remote_aim, frame_tick, s.flags, color,
                                effect, motion);
+                endSuitLighting();
                 render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick, motion);
                 render::addHeldThrowable(*m_entity, agent.state, remote_aim, frame_tick,
                                          colorForProjectile, motion);
+                beginSuitLighting(s.suit_model);
                 render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color,
                                        motion);
+                endSuitLighting();
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
@@ -1262,8 +1281,10 @@ class Renderer3d final : public Renderer {
             WeaponAim const ego_aim = egoAim(s);
             BodyMotion const ego_motion = motionOf(s.ego.agent_id);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
+                beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
                                     m_suit_meshes, player_color, player_effect_color, ego_motion);
+                endSuitLighting();
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
@@ -1297,6 +1318,7 @@ class Renderer3d final : public Renderer {
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides.
             if (s.ego_has_body) {
+                beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
                                        ego_motion);
                 if (s.view_mode == ViewMode::k_first &&
@@ -1309,11 +1331,14 @@ class Renderer3d final : public Renderer {
                                         ego_motion);
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, s.flags, player_color,
                                player_effect_color, ego_motion);
+                endSuitLighting();
                 render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion);
                 render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile,
                                          ego_motion);
+                beginSuitLighting(s.suit_model);
                 render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color,
                                        ego_motion);
+                endSuitLighting();
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
