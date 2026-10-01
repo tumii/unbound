@@ -54,6 +54,13 @@ bool fieldAppliesLive(FieldDescriptor const& field) {
            field.key.starts_with("fov_");
 }
 
+bool fieldShownInMenu(FieldDescriptor const& field, bool show_advanced) {
+    if (field.hidden) return false;
+    if (show_advanced) return true;
+    return !field.advanced && field.section != ConfigSection::k_hud &&
+           field.section != ConfigSection::k_loadouts;
+}
+
 std::string loadoutHintText(GameConfig const& config) {
     std::string const key =
         config.bind_loadout_screen.primary.empty() ? "unbound" : config.bind_loadout_screen.primary;
@@ -405,6 +412,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
     ImGui::TextWrapped(
         "writes every domain to its active file. input, player identity and "
         "volume apply immediately; everything else takes effect next launch.");
+    ImGui::Checkbox("advanced options", &menu->show_advanced);
     ImGui::Separator();
 
     for (ConfigSection const section : allConfigSections()) {
@@ -440,10 +448,17 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
             ImGui::Separator();
         }
         bool any_field = false;
+        bool any_drawn = false;
+        bool any_hidden_by_tick = false;
         for (FieldDescriptor const& field : fieldDescriptors()) {
             if (field.section != section) continue;
             if (field.hidden) continue;
             any_field = true;
+            if (!fieldShownInMenu(field, menu->show_advanced)) {
+                any_hidden_by_tick = true;
+                continue;
+            }
+            any_drawn = true;
             ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
             ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
             // The header above already says "(restart to apply)" for a
@@ -478,7 +493,11 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                 field.spec);
             ImGui::PopID();
         }
-        if (!any_field) ImGui::TextDisabled("(no fields yet)");
+        if (!any_field) {
+            ImGui::TextDisabled("(no fields yet)");
+        } else if (!any_drawn && any_hidden_by_tick) {
+            ImGui::TextDisabled("(advanced fields hidden)");
+        }
     }
     drawDevelopmentSection(time_scale, time_scale_allowed);
     ImGui::End();
