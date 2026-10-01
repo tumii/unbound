@@ -26,7 +26,8 @@ namespace unbound {
 ///   x = right, y = up, z = forward). `radius` is zero for a box. A sphere's or box's `b` is the
 ///   feet (`bodyPoint` of the zero offset, see `bodyPartPoses`); `box` is default (zero) for every
 ///   shape but a box. `taper_bottom_half_right`: the part's own (`BodyPart`), as a length, for a
-///   box; zero otherwise.
+///   box; zero otherwise. `frame_*`: the posed frame of the part's bone (PLAN-suit-mesh-pipeline),
+///   in which the part's generated mesh is rigid.
 struct BodyPartPose {
     BodyPartKind kind = BodyPartKind::k_head;
     BodySide side = BodySide::k_center;
@@ -36,6 +37,12 @@ struct BodyPartPose {
     Length radius{};
     WeaponBoxPose box{};
     Length taper_bottom_half_right{};
+    /// The posed frame of the part's bone (`bodyPartBones(kind, side).bone`): its joint and its
+    /// unit, orthogonal axes. A part's mesh is rigid in this frame.
+    Vec3<Length> frame_origin{};
+    Vec3<double> frame_right{};
+    Vec3<double> frame_forward{};
+    Vec3<double> frame_up{};
 };
 
 /// \brief `count` valid entries of `parts`, in `suitBody` order.
@@ -68,6 +75,8 @@ namespace detail {
 ///   - box: `box.center = a`, `box.right = F.right`, `box.forward = F.forward`, `box.up = F.up`,
 ///     `box.half_extents = weaponFrameVec(part.half_extents)`, `taper_bottom_half_right` the
 ///     part's; every other shape leaves `box` default and `taper_bottom_half_right` zero.
+///   - every shape: `frame_origin = F.origin`, `frame_right = F.right`, `frame_forward =
+///     F.forward`, `frame_up = F.up`.
 ///   `count == k_body_part_max`. The frames of `pose` are used as given and not checked: a frame
 ///   that is not orthonormal gives points and box axes that follow its axes as they are (a
 ///   sheared or scaled body), never an error.
@@ -98,6 +107,10 @@ namespace detail {
                                        weaponFrameVec(part.half_extents)};
             placed.taper_bottom_half_right = MilliMeterF64{part.taper_bottom_half_right};
         }
+        placed.frame_origin = frame.origin;
+        placed.frame_right = frame.right;
+        placed.frame_forward = frame.forward;
+        placed.frame_up = frame.up;
         ++poses.count;
     }
     return poses;
