@@ -109,7 +109,8 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   `state.body.jetting && aim.fires`, else `thrusterIdleAxis`, both mapped with
 ///   `boneDirection`. `k_mesh`: each bone's sockets (`meshes.socket_mesh`) once on its posed
 ///   frame, and per pod the pod mesh (`meshes.pod_mesh`) at the centre with forward the axis,
-///   both `addRigidMesh` with `suitMeshPalette(body_color, effect_color)`; an outlet disc at
+///   both `addRigidMesh` with `suitMeshPalette(armor_color, body_color, effect_color)` and
+///   `glowForAlpha(k_glow_suit_seam, 1)`; an outlet disc at
 ///   `thrusterPodOutlet` along the axis, a tenth of its radius thick (opaque, whitened and
 ///   glowing while firing; translucent at the idle alpha otherwise). `k_body`, `k_capsule`: the
 ///   body sphere (`body_color` darkened) and the outlet sphere (`effect_color`) as before, the
@@ -129,8 +130,8 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
-                  SuitMeshTable const& meshes);
+                  SDL_FColor armor_color, SDL_FColor effect_color,
+                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
@@ -424,8 +425,10 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_mesh`
 ///   (PLAN-suit-mesh-pipeline): per part `i` of `posedBodyPartPoses`, one
 ///   `addRigidMesh(meshes.part_mesh[suit][i], frame_origin, frame_right, frame_up, frame_forward,
-///   suitMeshPalette(body_color, effect_color), glowForAlpha(k_glow_suit_seam, 1))` on the part's
-///   posed bone frame, then the hands and the wrist laser box exactly as `k_body` draws them.
+///   suitMeshPalette(armor_color, body_color, effect_color), glow)` on the part's posed bone
+///   frame, where the `k_visor` part is drawn with `glow = glowForAlpha(k_glow_suit_optics, 1)`,
+///   every other mesh part with `glowForAlpha(k_glow_suit_seam, 1)`; then the hands and the wrist
+///   laser box exactly as `k_body` draws them. `armor_color` is read only for `k_mesh`.
 ///   `meshes` is read only for `k_mesh`. `k_body`:
 ///   every `posedBodyPartPoses` part: a sphere as `addSphere(a, radius)`; a capsule as
 ///   `addOrientedCylinder` from `a` to `b` plus an `addSphere` at each end; a cylinder as
@@ -447,12 +450,14 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                  unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
-                 SDL_FColor body_color, SDL_FColor effect_color, unbound::BodyMotion const& motion);
+                 SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
+                 unbound::BodyMotion const& motion);
 
 /// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_wrist_joint`
 ///   parts of `posedBodyPartPoses(state, aim, now, motion)`, both sides, drawn as `addSuitBody`
 ///   draws them with `model` (`k_mesh`: each part's mesh from `meshes` on its bone frame in
-///   `suitMeshPalette`; any other model: the primitive shapes in `bodyPartTone`), then both hands'
+///   `suitMeshPalette(armor_color, body_color, effect_color)` and the glow `addSuitBody` gives the
+///   part; any other model: the primitive shapes in `bodyPartTone`), then both hands'
 ///   fourteen boxes (`humanHandPoses`, as `addSuitBody` draws them), then the wrist laser box on
 ///   the back of the left hand (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with
 ///   `motion`. The 3D backend does not call it for `k_capsule`.
@@ -462,7 +467,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                         unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
-                        SDL_FColor body_color, SDL_FColor effect_color,
+                        SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
                         unbound::BodyMotion const& motion);
 
 /// \brief Draws every piece of `pieces` (render/debris.hpp, PLAN-death-debris) at pose time

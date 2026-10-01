@@ -56,6 +56,7 @@ TEST(DeathDebrisSceneTest, ShotOnlyFramesGainTheVictimsPiecesAfterItLeavesAndHol
                                                         .aim = unbound::weaponAimOf(agent),
                                                         .motion = {},
                                                         .body_color = {},
+                                                        .armor_color = {},
                                                         .effect_color = {}});
         }
         unbound::render::updateDebrisField(field, suits, world.explosions, setup.map,

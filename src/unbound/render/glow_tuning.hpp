@@ -73,9 +73,10 @@ inline constexpr float k_glow_rim_exponent = 3.0f;
 inline constexpr GlowLevel k_glow_overcharge_rim = GlowLevel::k_faint;
 /// The ski dish under a skiing agent ("round glowing 'shild' below feet").
 inline constexpr GlowLevel k_glow_ski_dish = GlowLevel::k_faint;
-/// The emissive-tone faces of the generated suit meshes (PLAN-suit-mesh-pipeline): the visor's
-/// existing level, which is none (the visor has never glowed). No emissive face exists yet, so
-/// nothing glows until the plate plans raise it.
-inline constexpr GlowLevel k_glow_suit_seam = GlowLevel::k_none;
+/// The emissive-tone faces of the generated suit meshes (PLAN-plate-redesign-first-pass): the
+/// chevron lips and the pack slits glow faintly in the player's colour.
+inline constexpr GlowLevel k_glow_suit_seam = GlowLevel::k_faint;
+/// The suit's optics (the `k_visor` part's emissive): "Bright emissives are the eyes".
+inline constexpr GlowLevel k_glow_suit_optics = GlowLevel::k_bright;
 
 }  // namespace unbound::render
