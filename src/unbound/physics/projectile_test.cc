@@ -1296,6 +1296,47 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
     EXPECT_GT(shoot(0, 0, /*friendly_fire=*/false), 0);  // FFA: never suppressed
 }
 
+// AC6: with friendly fire off a penetrating hit on a teammate still pushes it by
+// projectileHitImpulse / mass, while its armor and shield stay unchanged.
+TEST(ResolveProjectileCollisionsTest, TeammateHitWithFriendlyFireOffIsPushedButUnhurt) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].weapon = weapon::WeaponType::k_chaingun_s;
+    rounds[0].owner = 7;
+    rounds[0].owner_team = 3;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+    ProjectileState const shot = rounds[0];
+
+    std::vector<PlayerState> agents(2, freshAgent());
+    agents[0].agent_id = 2;
+    agents[0].team_id = 3;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
+    agents[1].agent_id = 7;
+    agents[1].team_id = 3;
+    agents[1].body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+    agents[1].body.prev_position = agents[1].body.position;
+    PlayerState const before = agents[0];
+
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, nullptr,
+                                /*friendly_fire=*/false);
+
+    ASSERT_TRUE(rounds[0].should_despawn) << "setup: the round must connect";
+    Vec3<MomentumF64> const j = projectileHitImpulse(shot, Vec3<Speed>{shot.velocity});
+    ASSERT_GT(magnitude(j), MomentumF64{});
+    Speed const expected_vx = Speed{j.x / suit::describe(suit).mass};
+    EXPECT_QUANTITY_NEAR(expected_vx, Speed{agents[0].body.velocity.x}, 1.0 * mm / s);
+    EXPECT_EQ(agents[0].vitals.armor, before.vitals.armor);
+    EXPECT_EQ(agents[0].vitals.shield, before.vitals.shield);
+}
+
 // Regression: a projectile fired from the ego and overlapping the ego's
 // own capsule must NOT detonate/despawn on the owner within the first few
 // ticks (k_owner_collision_grace) -- the "disc fired downward while jetting
