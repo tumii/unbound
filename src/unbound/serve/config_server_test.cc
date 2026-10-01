@@ -7,6 +7,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -1530,6 +1531,125 @@ TEST(ReplayRoutesTest, ThePreviewedFileStaysOpenUntilItsModificationTimeChanges)
         EXPECT_NE(reopened, first);
         expectOverviewAgentsAt(reopened, shifted_copy, map_path, 0);
     });
+}
+
+// -- The default guard (PLAN-config-default-guard) ---------------------------------------------
+
+std::map<std::string, std::string> snapshotConfigFiles(std::string const& dir) {
+    std::map<std::string, std::string> files;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        files[entry.path().filename().string()] = text.str();
+    }
+    return files;
+}
+
+// A first-run config directory: the six default.<domain>.cfg files seeded by ensureConfigDir.
+std::string seededConfigDir(char const* name) {
+    std::string const dir = tempConfigDir(name);
+    (void)ensureConfigDir(dir, dir + "-no-legacy.cfg");
+    return dir;
+}
+
+TEST(ConfigServerDefaultGuardTest, GetConfigsActiveAnswersTheSelectionForAllSixDomains) {
+    std::string const config_dir = seededConfigDir("config_server_test_active_get");
+    ASSERT_TRUE(writeActiveSelectionForName(config_dir, "foo"));
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const active = httpRequest(port, "GET", "/configs/active");
+        ASSERT_TRUE(active.has_value());
+        EXPECT_NE(active->find("200 OK"), std::string::npos);
+        for (ConfigSection const domain : allConfigSections()) {
+            std::string const entry = "\"" + std::string(configSectionName(domain)) + "\":\"foo\"";
+            EXPECT_NE(active->find(entry), std::string::npos) << entry << "\n" << *active;
+        }
+    });
+}
+
+TEST(ConfigServerDefaultGuardTest, GetConfigsActiveReadsDefaultWithoutAnActiveFile) {
+    std::string const config_dir = seededConfigDir("config_server_test_active_get_missing");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const active = httpRequest(port, "GET", "/configs/active");
+        ASSERT_TRUE(active.has_value());
+        for (ConfigSection const domain : allConfigSections()) {
+            std::string const entry =
+                "\"" + std::string(configSectionName(domain)) + "\":\"default\"";
+            EXPECT_NE(active->find(entry), std::string::npos) << entry << "\n" << *active;
+        }
+    });
+}
+
+TEST(ConfigServerDefaultGuardTest, PostNamedDefaultIs403AndWritesNothing) {
+    std::string const config_dir = seededConfigDir("config_server_test_default_403");
+    auto const before = snapshotConfigFiles(config_dir);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/configs/hud/default",
+                                          "hud_element_4 = type=fps anchor=top-left offset=8,28\n");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("403"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find("default is read-only; save under another name"),
+                  std::string::npos)
+            << *rejected;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfigChangingADefaultDomainIs409AndWritesNothing) {
+    std::string const config_dir = seededConfigDir("config_server_test_config_409");
+    std::map<ConfigSection, std::string> selection = readActiveSelection(config_dir);
+    selection[ConfigSection::k_player] = "mine";
+    writeActiveSelection(config_dir, selection);
+    auto const before = snapshotConfigFiles(config_dir);
+
+    GameConfig edited = loadGameConfigNamedSet(config_dir, "default");
+    edited.hud_element_4 = "type=fps anchor=top-left offset=8,28";  // hud is on default
+    edited.player_name = "Mine Holder";                             // player is on "mine"
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find("default is read-only: hud changed; save under another name"),
+                  std::string::npos)
+            << *rejected;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfig409NamesEveryChangedDefaultDomainInOrder) {
+    std::string const config_dir = seededConfigDir("config_server_test_config_409_two");
+    GameConfig edited = loadGameConfigNamedSet(config_dir, "default");
+    edited.hud_element_4 = "type=fps anchor=top-left offset=8,28";
+    edited.window_width = edited.window_width + 64;
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find("graphics, hud changed"), std::string::npos) << *rejected;
+    });
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfigChangingOnlyNamedDomainsSavesAndSkipsDefaults) {
+    std::string const config_dir = seededConfigDir("config_server_test_config_skip_default");
+    std::map<ConfigSection, std::string> selection = readActiveSelection(config_dir);
+    selection[ConfigSection::k_player] = "mine";
+    writeActiveSelection(config_dir, selection);
+    auto const before = snapshotConfigFiles(config_dir);
+
+    GameConfig edited = loadGameConfigNamedSet(config_dir, "default");
+    edited.player_name = "Mine Holder";
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const saved = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos) << *saved;
+    });
+    auto const after = snapshotConfigFiles(config_dir);
+    for (ConfigSection const domain : allConfigSections()) {
+        std::string const file = domainFileName("default", domain);
+        ASSERT_TRUE(after.contains(file)) << file;
+        EXPECT_EQ(after.at(file), before.at(file)) << file;
+    }
+    EXPECT_EQ(loadGameConfigFromDomains(config_dir).player_name, "Mine Holder");
 }
 
 }  // namespace
