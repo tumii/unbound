@@ -232,11 +232,28 @@ MERGED `6b5e2a3`, 295 tests + smoke green on main, dependency check clean (416 e
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written
+### PLAN-mortar-arming (from the developer's batch of seven)
+
+The mortar arms at 0.5 s, bounces for 1 s with 0.75x restitution, and an unarmed shell bounces off agents with its direct hit. No functional fix round; one Doxygen round (a self-contradicting knockback sentence, owner grace stated); no art critic.
+
+MERGED `690ce09`, 296 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "Mortar arming"
+- ISSUES: touched: new "Mortar-arming leftovers"
+- PLAYTEST: touched: §GE steps 970-972
+- KEYS: unchanged: no binding
+- MAP: touched: common (`Fuse::arm_delay`, `:fuse_test`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branches: removed (incl. the stray original worktree branch)
+- journals: unchanged: none written
 
 ## Points of attention
 
 - Subagents follow the orchestrator's worktree: switching the session with EnterWorktree while a tester runs in another worktree takes that tester's write access away (the palette tester's first follow-up did nothing). With two plans in flight, run one tester or reviewer at a time, or stay out of `EnterWorktree` while another worktree's agent writes; the orchestrator's own git on main also fails while it stands in a worktree.
 - Three High-pair plans in a row stopped on their own fallback (steep-aim, human-proportions) or on an unlisted rule (human-hands): relation tests written by earlier plans (reach, inner reach, clearance) bind later plans' numbers. A planner pass that lists every relation test a plan's values must satisfy, and their current margins, would have predicted all three stops.
 - A coder that stops without a single commit loses its worktree when it ends (auto-cleanup of unchanged worktrees), gitignored `.handover` journals and probes included: the body-motion stop's worktree and probes were gone when the decisions came back, and a fresh coder had to start from the ISSUES entry. Stop reports must carry every number (this one did), and coder briefs now say to commit early; the ORCHESTRATION note "worktree kept for the decision" is only true once the branch has a commit.
+- Spawning a coder while the orchestrator stands in another worktree branches the new worktree from that worktree's HEAD, not from main (the mortar coder started on a death-debris commit and re-branched by itself). Spawn coders only from main.
+- For one Doxygen round three coders were live (stride, mesh pipeline, mortar), one over the limit of two; resuming a finished coder for a text round counts.
 - Testers cannot write `scripts/unused_deps_allow.txt`, and every new smoke through `stepWorld` needs a link-only `:sim` line there: three times this run a finished branch went back to the coder for one line. Either the tester's path guard allows that file, or coder briefs pre-authorise the coder to add it for the tester's targets (done from body-motion on).
 - Thin margins accumulate: after human-proportions three rules hold by 1-6 mm; later body plans should get the margin table in their brief.
