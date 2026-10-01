@@ -405,12 +405,6 @@ bool isFaceted(BodyPartKind k) {
     return k == BodyPartKind::k_visor || k == BodyPartKind::k_backpack;
 }
 
-bool hasBootThrusters(suit::SuitType suit) {
-    return std::ranges::any_of(suitThrusters(suit), [](ThrusterGeometry const& t) {
-        return t.role == ThrusterRole::k_boot_shin;
-    });
-}
-
 bool startsWithLoft(BodyPartKind k, suit::SuitType suit) {
     if (k == BodyPartKind::k_foot) return !armorLayout(suit).boots;
     return !isFaceted(k) && k != BodyPartKind::k_head;
@@ -595,10 +589,7 @@ TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsBandsPlates) {
         if (!isLimbSegment(body()[i].kind)) continue;
         SCOPED_TRACE(i);
         PlateBand const band = bandOf(GetParam(), body()[i].kind);
-        bool const boot = body()[i].kind == BodyPartKind::k_shin && hasBootThrusters(GetParam());
-        std::size_t const nozzle_ring = boot ? 13u * 8u : 0u;
-        EXPECT_EQ(toneCount(m_meshes[i], MeshTone::k_primary),
-                  36u * band.rows * band.plates + nozzle_ring);
+        EXPECT_EQ(toneCount(m_meshes[i], MeshTone::k_primary), 36u * band.rows * band.plates);
     }
 }
 
@@ -650,13 +641,11 @@ TEST_P(BuildSuitMeshesTest, LimbSegmentRingsAreCirclesAboutTheSegmentTaperingFro
         EXPECT_LT(dist(forward ? last_cap : first_cap, b), k_tol);
         double radius_at_a = -1.0;
         double radius_at_b = -1.0;
-        bool const boot = part.kind == BodyPartKind::k_shin && hasBootThrusters(GetParam());
         for (std::size_t ring = 0; ring < static_cast<std::size_t>(k_loft_rings); ++ring) {
             std::vector<V3> const pts = ringPoints(m, joint, ring);
             V3 const c = mean(pts);
             double const rr = dist(pts[0], c);
-            bool const centred = distanceToLine(c, a, b) < k_tol;
-            if (!boot) EXPECT_TRUE(centred) << ring;
+            EXPECT_LT(distanceToLine(c, a, b), k_tol) << ring;
             for (V3 const& p : pts) {
                 EXPECT_NEAR(dist(p, c), rr, k_tol) << ring;
                 EXPECT_NEAR(dot(sub(p, c), unit(sub(b, a))), 0.0, k_tol) << ring;
@@ -1294,50 +1283,6 @@ TEST(AppendMeshTest, AppendingToAnEmptyMeshCopies) {
     for (std::size_t i = 0; i < mesh.vertices.size(); ++i) {
         expectSameVertex(into.vertices[i], mesh.vertices[i]);
     }
-}
-
-// --- suitNozzle and the nozzles in the suit meshes ---
-
-// The index in suitBody(suit) of the part whose mesh carries thruster `t` (suitNozzle's rule).
-std::size_t nozzlePart(suit::SuitType suit, ThrusterGeometry const& t) {
-    std::span<BodyPart const> const body = suitBody(suit);
-    for (std::size_t i = 0; i < body.size(); ++i) {
-        if (thrusterBone(t) == Bone::k_chest) {
-            if (body[i].kind == BodyPartKind::k_backpack) return i;
-        } else if (body[i].kind == BodyPartKind::k_shin &&
-                   body[i].side ==
-                       (mmOf(t.center.right) < 0.0 ? BodySide::k_left : BodySide::k_right)) {
-            return i;
-        }
-    }
-    ADD_FAILURE() << "no part for a thruster";
-    return 0;
-}
-
-TEST_P(BuildSuitMeshesTest, ABootNozzleShinsPlatesStayClearOfTheNozzle) {
-    std::span<ThrusterGeometry const> const thrusters = suitThrusters(GetParam());
-    int checked = 0;
-    for (std::size_t i = 0; i < thrusters.size(); ++i) {
-        if (thrusters[i].role != ThrusterRole::k_boot_shin) continue;
-        std::size_t const p = nozzlePart(GetParam(), thrusters[i]);
-        SCOPED_TRACE(p);
-        NozzleShape const n = suitNozzle(GetParam(), i);
-        PlateBand const band = bandOf(GetParam(), BodyPartKind::k_shin);
-        std::size_t const plates = k_plate_vertices * band.rows * band.plates;
-        EntityMeshData const& m = m_meshes[p];
-        ASSERT_GE(m.vertices.size(), k_ring_points + 2 + plates);
-        V3 const c = v3(n.center);
-        V3 const axis = v3(n.axis);
-        for (std::size_t k = k_ring_points + 2; k < k_ring_points + 2 + plates; ++k) {
-            V3 const q = v3(m.vertices[k].position);
-            double const along = dot(sub(q, c), axis);
-            bool const in_cup = distanceToLine(q, c, add(c, axis)) < n.radius - 1e-2 &&
-                                along > -n.depth + 1e-2 && along < -1e-2;
-            EXPECT_FALSE(in_cup) << k;
-        }
-        ++checked;
-    }
-    if (checked == 0) GTEST_SKIP() << "no boot thrusters on this suit";
 }
 
 TEST_P(BuildSuitMeshesTest, APartialBandFacesTheLimbsOuterSideAndSitsInsideTheSegment) {

@@ -8,6 +8,8 @@
 #include <optional>
 #include <utility>
 
+#include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/core/vec3.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -849,29 +851,19 @@ EntityMeshData armouredLimbMesh(P3 const& a, P3 const& b, double radius, PlateBa
     return mesh;
 }
 
-/// \brief How far (mm) the undersuit stays in front of a boot nozzle's back plane.
-constexpr double k_nozzle_undersuit_gap_mm = 1.0;
-/// \brief The angular margin (rad) a shin's band keeps from its nozzle.
-constexpr double k_nozzle_band_margin_rad = 0.02;
+/// \brief The angular margin (rad) a shin's band keeps from its pods and sockets.
+constexpr double k_pod_band_margin_rad = 0.02;
 /// \brief Bisection steps for the shin band's arc.
 constexpr int k_arc_search_steps = 40;
-/// \brief Samples per triangle edge when the nozzle's surface is scanned for the band's gap.
+/// \brief Samples per triangle edge when an obstacle's surface is scanned for the band's gap.
 constexpr int k_clearance_samples = 8;
-
-/// \brief The clamps of a boot nozzle's extent along its shin (shares of the segment) where the
-///   shin loft places its two narrowed rings: they keep the six rings ordered and at least a
-///   tenth of the segment apart wherever the thruster sits.
-constexpr double k_nozzle_span_low_min = 0.1;
-constexpr double k_nozzle_span_low_max = 0.45;
-constexpr double k_nozzle_span_high_min = 0.55;
-constexpr double k_nozzle_span_high_max = 0.9;
 
 /// \brief A conservative arc `<= max_arc` (bisection on an upper bound of the plates' reach, so
 ///   possibly smaller than the largest that would fit) for which the band of `shape` (with that
-///   arc) keeps every plate at least `k_nozzle_band_margin_rad` in angle about the segment from
-///   every point of `nozzle`'s surface that lies as far from the segment as a plate can reach
-///   inward, the band centred on `shape.side`.
-double bandArcClearOf(PlateBandShape shape, EntityMeshData const& nozzle, double max_arc) {
+///   arc) keeps every plate at least `k_pod_band_margin_rad` in angle about the segment from
+///   every sampled point of `obstacle`'s triangles that lies as far from the segment as a plate
+///   can reach inward, the band centred on `shape.side`.
+double bandArcClearOf(PlateBandShape shape, EntityMeshData const& obstacle, double max_arc) {
     P3 const start = toP3(shape.start);
     P3 const axis = unitOrZero(toP3(shape.end) - start);
     P3 const side = toP3(shape.side);
@@ -888,10 +880,10 @@ double bandArcClearOf(PlateBandShape shape, EntityMeshData const& nozzle, double
         double const angle = std::fabs(std::atan2(dotP(radial, side_normal), dotP(radial, side)));
         nearest_gap = std::min(nearest_gap, angle);
     };
-    for (std::size_t t = 0; t + 2 < nozzle.indices.size(); t += 3) {
-        P3 const p0 = toP3(nozzle.vertices[nozzle.indices[t]].position);
-        P3 const p1 = toP3(nozzle.vertices[nozzle.indices[t + 1]].position);
-        P3 const p2 = toP3(nozzle.vertices[nozzle.indices[t + 2]].position);
+    for (std::size_t t = 0; t + 2 < obstacle.indices.size(); t += 3) {
+        P3 const p0 = toP3(obstacle.vertices[obstacle.indices[t]].position);
+        P3 const p1 = toP3(obstacle.vertices[obstacle.indices[t + 1]].position);
+        P3 const p2 = toP3(obstacle.vertices[obstacle.indices[t + 2]].position);
         for (int i = 0; i <= k_clearance_samples; ++i) {
             for (int j = 0; i + j <= k_clearance_samples; ++j) {
                 double const s = static_cast<double>(i) / k_clearance_samples;
@@ -906,7 +898,7 @@ double bandArcClearOf(PlateBandShape shape, EntityMeshData const& nozzle, double
         return (std::numbers::pi * arc) +
                std::atan2(radius * std::sin(step / 2.0), std::max(inner_height, 1e-6));
     };
-    double const limit = nearest_gap - k_nozzle_band_margin_rad;
+    double const limit = nearest_gap - k_pod_band_margin_rad;
     if (reach(max_arc) <= limit) return max_arc;
     double low = 0.0;
     double high = max_arc;
@@ -917,72 +909,33 @@ double bandArcClearOf(PlateBandShape shape, EntityMeshData const& nozzle, double
     return low;
 }
 
-/// \brief A right shin `a`-`b` of `radius` carrying `band` and the boot nozzle `nozzle`: the
-///   band's arc narrowed (`bandArcClearOf`) so no plate reaches the nozzle; the undersuit loft's
-///   rings at `0` and `1` along as `armouredLimbMesh`'s, two rings half-way to the nozzle's span
-///   along the segment likewise, and two rings at the span's ends smaller circles moved toward
-///   the band's side, touching the full ring there at the front and staying
-///   `k_nozzle_undersuit_gap_mm` in front of the nozzle's back plane; then the plates, then the
-///   nozzle.
-EntityMeshData bootShinMesh(P3 const& a, P3 const& b, double radius, PlateBand band,
-                            ArmorLayout const& layout, NozzleShape const& nozzle) {
-    EntityMeshData const housing = buildNozzle(nozzle);
-    bool const plated = band.rows > 0;
-    PlateBandShape shape =
-        limbBandShape(a, b, radius, band, band.arc_percent / 100.0, BodyPartKind::k_shin, layout);
-    if (plated) {
-        shape.arc = static_cast<float>(bandArcClearOf(shape, housing, band.arc_percent / 100.0));
+/// \brief What a right shin's band must keep clear of, in the right shin's rest frame (mesh
+///   axes): the shin's sockets (`buildThrusterSockets`) and a sphere loft on each pod's ball, or an
+///   empty mesh when no pod rides the right shin.
+EntityMeshData rightShinPodObstacles(suit::SuitType suit) {
+    FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(Bone::k_right_shin)];
+    EntityMeshData obstacles = buildThrusterSockets(suit, Bone::k_right_shin);
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        if (thrusterBone(pod) != Bone::k_right_shin) continue;
+        appendMesh(obstacles, sphereMesh(localPoint(pod.center, joint),
+                                         static_cast<double>(pod.radius.numerical_value_in(mm))));
     }
-    double const under = plated ? underBandRadius(shape) : radius;
-    P3 const segment = b - a;
-    double const length_sq = dotP(segment, segment);
-    P3 const axis = unitOrZero(segment);
-    P3 const side = toP3(shape.side);
-    double span_low = 1.0;
-    double span_high = 0.0;
-    for (EntityVertex const& vertex : housing.vertices) {
-        double const along = dotP(toP3(vertex.position) - a, segment) / length_sq;
-        span_low = std::min(span_low, along);
-        span_high = std::max(span_high, along);
-    }
-    span_low = std::clamp(span_low, k_nozzle_span_low_min, k_nozzle_span_low_max);
-    span_high = std::clamp(span_high, k_nozzle_span_high_min, k_nozzle_span_high_max);
-    P3 const back = toP3(nozzleOutlet(nozzle).center);
-    auto const full_radius = [&](double along) {
-        return std::min(under, radius * (1.0 - (1.0 - k_limb_taper) * along * along));
-    };
-    std::array<double, static_cast<std::size_t>(k_loft_rings)> const positions{
-        0.0, span_low / 2.0, span_low, span_high, (span_high + 1.0) / 2.0, 1.0};
-    auto const [first, second] = perpendicularPair(axis);
-    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
-    for (std::size_t i = 0; i < rings.size(); ++i) {
-        double const along = positions[i];
-        double const full = full_radius(along);
-        P3 const on_axis = a + (segment * along);
-        double ring_radius = full;
-        double shift = 0.0;
-        if (i == 2 || i == 3) {
-            double const back_plane = dotP(side, back - on_axis) + k_nozzle_undersuit_gap_mm;
-            ring_radius = std::clamp((full - back_plane) / 2.0, full / 4.0, full);
-            shift = full - ring_radius;
-        }
-        rings[i] = makeRing(on_axis + (side * shift), first * ring_radius, second * ring_radius);
-    }
-    EntityMeshData mesh = buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
-    if (plated) appendMesh(mesh, buildPlateBand(shape));
-    appendMesh(mesh, housing);
-    return mesh;
+    return obstacles;
 }
 
-/// \brief The boot nozzle of the right shin of `suit`, if it has one.
-std::optional<NozzleShape> rightBootNozzle(suit::SuitType suit) {
-    std::span<ThrusterGeometry const> const thrusters = suitThrusters(suit);
-    for (std::size_t i = 0; i < thrusters.size(); ++i) {
-        if (thrusters[i].role == ThrusterRole::k_boot_shin && thrusters[i].center.right >= 0 * mm) {
-            return suitNozzle(suit, i);
-        }
-    }
-    return std::nullopt;
+/// \brief A right shin `a`-`b` of `radius` carrying `band` and pods: as `armouredLimbMesh`, the
+///   band's arc narrowed (`bandArcClearOf`) so no plate reaches `obstacles`.
+EntityMeshData podShinMesh(P3 const& a, P3 const& b, double radius, PlateBand band,
+                           ArmorLayout const& layout, EntityMeshData const& obstacles) {
+    PlateBandShape shape =
+        limbBandShape(a, b, radius, band, band.arc_percent / 100.0, BodyPartKind::k_shin, layout);
+    shape.arc = static_cast<float>(bandArcClearOf(shape, obstacles, band.arc_percent / 100.0));
+    double const under = underBandRadius(shape);
+    EntityMeshData mesh = segmentMesh(a, b, [radius, under](double along) {
+        return std::min(under, radius * (1.0 - (1.0 - k_limb_taper) * along * along));
+    });
+    appendMesh(mesh, buildPlateBand(shape));
+    return mesh;
 }
 
 /// \brief The mesh of `part` (a centre or right-side part) in the frame of its bone, whose rest
@@ -1016,13 +969,13 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_thigh:
         case BodyPartKind::k_shin: {
             PlateBand const band = limbBand(context.layout, part.kind);
+            if (band.rows == 0) return limbMesh(a, b, radiusMm(part));
             if (part.kind == BodyPartKind::k_shin) {
-                std::optional<NozzleShape> const nozzle = rightBootNozzle(context.suit);
-                if (nozzle.has_value()) {
-                    return bootShinMesh(a, b, radiusMm(part), band, context.layout, *nozzle);
+                EntityMeshData const obstacles = rightShinPodObstacles(context.suit);
+                if (!obstacles.vertices.empty()) {
+                    return podShinMesh(a, b, radiusMm(part), band, context.layout, obstacles);
                 }
             }
-            if (band.rows == 0) return limbMesh(a, b, radiusMm(part));
             return armouredLimbMesh(a, b, radiusMm(part), band, part.kind, context.layout);
         }
         case BodyPartKind::k_foot:
@@ -1310,6 +1263,80 @@ NozzleOutlet nozzleOutlet(NozzleShape const& nozzle) {
     P3 const floor_center =
         toP3(nozzle.center) - (toP3(nozzle.axis) * static_cast<double>(nozzle.depth));
     return NozzleOutlet{.center = toFloat3(floor_center), .radius = nozzle.radius * 3.0f / 4.0f};
+}
+
+/// \brief Segments of every pod ball and bell and every socket collar.
+constexpr int k_pod_segments = 8;
+/// \brief The bell of a pod of ball radius `r`, as shares of `r`: its rim centre's height above
+///   the ball's centre, its outer radius and its depth.
+constexpr double k_pod_bell_center_share = 1.5;
+constexpr double k_pod_bell_radius_share = 0.7;
+constexpr double k_pod_bell_depth_share = 0.6;
+/// \brief A socket collar as shares of its pod's radius: its outer radius and its depth.
+constexpr double k_socket_radius_share = 1.25;
+constexpr double k_socket_depth_share = 1.0;
+/// \brief How far (shares of the pod's radius) a socket's rim sits along the pod's idle axis from
+///   the pod's centre: a main's at its equator ("sunken in deeper"), every other pod's half a
+///   radius back.
+constexpr double k_main_socket_rim_share = 0.0;
+constexpr double k_pod_socket_rim_share = -0.5;
+
+namespace {
+
+/// \brief The bell of `buildThrusterPod(radius)`.
+NozzleShape podBell(float radius) {
+    double const r = radius;
+    return NozzleShape{.center = {0.0f, 0.0f, static_cast<float>(r * k_pod_bell_center_share)},
+                       .axis = {0.0f, 0.0f, 1.0f},
+                       .radius = static_cast<float>(r * k_pod_bell_radius_share),
+                       .depth = static_cast<float>(r * k_pod_bell_depth_share),
+                       .segments = k_pod_segments,
+                       .ring_tone = MeshTone::k_primary,
+                       .floor_tone = MeshTone::k_secondary};
+}
+
+}  // namespace
+
+EntityMeshData buildThrusterPod(float radius) {
+    if (!(radius > 0.0f)) return {};
+    double const r = radius;
+    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
+    for (int i = 0; i < k_loft_rings; ++i) {
+        double const theta = std::numbers::pi * (i + 1) / static_cast<double>(k_loft_rings + 1);
+        double const ring_radius = r * std::sin(theta);
+        rings[static_cast<std::size_t>(i)] =
+            makeRing(P3{0.0, 0.0, r * std::cos(theta)}, P3{ring_radius, 0.0, 0.0},
+                     P3{0.0, ring_radius, 0.0});
+    }
+    EntityMeshData mesh = buildFacetedLoft(rings, k_pod_segments, MeshTone::k_primary);
+    appendMesh(mesh, buildNozzle(podBell(radius)));
+    return mesh;
+}
+
+NozzleOutlet thrusterPodOutlet(float radius) { return nozzleOutlet(podBell(radius)); }
+
+EntityMeshData buildThrusterSockets(suit::SuitType suit, Bone bone) {
+    FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(bone)];
+    EntityMeshData mesh;
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        if (thrusterBone(pod) != bone) continue;
+        unbound::Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
+        P3 const axis{idle.x, idle.z, idle.y};
+        double const radius = static_cast<double>(pod.radius.numerical_value_in(mm));
+        double const rim_share =
+            pod.role == ThrusterRole::k_main ? k_main_socket_rim_share : k_pod_socket_rim_share;
+        appendMesh(
+            mesh,
+            buildNozzle(NozzleShape{
+                .center = toFloat3(localPoint(pod.center, joint) + (axis * (rim_share * radius))),
+                .axis = toFloat3(axis),
+                .radius = static_cast<float>(radius * k_socket_radius_share),
+                .depth = static_cast<float>(radius * k_socket_depth_share),
+                .segments = k_pod_segments,
+                .ring_tone = MeshTone::k_primary,
+                .floor_tone = MeshTone::k_primary}));
+    }
+    return mesh;
 }
 
 NozzleShape suitNozzle(suit::SuitType suit, std::size_t index) {
