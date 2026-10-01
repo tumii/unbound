@@ -133,6 +133,7 @@ p.dim { color:#778; }
 .loadout-block { border-top:1px solid #334; margin-top:0.4em; padding-top:0.4em; }
 .loadout-block:first-child { border-top:0; margin-top:0; padding-top:0; }
 .loadout-right .warning { color:#ff4d4d; margin-top:0.4em; }
+#form-hud { max-height:45vh; overflow-y:auto; }
 </style></head>
 <body>
 <h1>unbound</h1>
@@ -652,8 +653,9 @@ function renderHudPreview() {
   renderCrosshairPreview();
 }
 
-// Highlights `key`'s row (or none, for null) and its preview box; `fromPreview` scrolls the row
-// into view (a click on the row itself is already visible).
+// Highlights `key`'s row (or none, for null) and its preview box; `fromPreview` brings the row
+// into view (a click on the row itself is already visible): a HUD row through revealHudRow, which
+// scrolls only the rows box, any other row (the crosshair editor's) through scrollIntoView.
 function selectHudElement(key, fromPreview) {
   hudSelectedKey = key;
   document.querySelectorAll('.row.selected').forEach(el => el.classList.remove('selected'));
@@ -661,10 +663,28 @@ function selectHudElement(key, fromPreview) {
     const row = document.getElementById('row_' + key);
     if (row) {
       row.classList.add('selected');
-      if (fromPreview) row.scrollIntoView({block: 'nearest'});
+      if (fromPreview) {
+        if (row.closest('#form-hud')) revealHudRow(key);
+        else row.scrollIntoView({block: 'nearest'});
+      }
     }
   }
   renderHudPreview();
+}
+
+// Scrolls the #form-hud box (and nothing else: never the window, so the preview canvas stays put)
+// just far enough that `key`'s row is inside it; a no-op when it already is or the row is absent.
+function revealHudRow(key) {
+  const form = document.getElementById('form-hud');
+  const row = document.getElementById('row_' + key);
+  if (!form || !row) return;
+  const formBox = form.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  if (rowBox.top < formBox.top) {
+    form.scrollTop += rowBox.top - formBox.top;
+  } else if (rowBox.bottom > formBox.bottom) {
+    form.scrollTop += rowBox.bottom - formBox.bottom;
+  }
 }
 
 // Canvas-px (as displayed, possibly CSS-scaled) -> the preview's reference viewport px.
@@ -710,7 +730,7 @@ function setupHudPreviewDrag() {
       selectHudElement(null, true);
       return;
     }
-    selectHudElement(hit.key, true);
+    selectHudElement(hit.key, false);
     const members = hit.group ? hudElements.filter(el => el.group === hit.group) : [hit];
     const startEntries = members.map(m => ({key: m.key, before: values[m.key] || ''}));
     const memberOffsets = {};
@@ -718,7 +738,8 @@ function setupHudPreviewDrag() {
       const parts = (m.tokens.offset || '0,0').split(',').map(Number);
       memberOffsets[m.key] = {x: parts[0] || 0, y: parts[1] || 0};
     }
-    hudDrag = {members, startX: pos.x, startY: pos.y, memberOffsets, startEntries, moved: false};
+    hudDrag = {key: hit.key, members, startX: pos.x, startY: pos.y, memberOffsets, startEntries,
+               moved: false};
   });
   canvas.addEventListener('mousemove', (event) => {
     if (!hudDrag) return;
@@ -742,6 +763,8 @@ function setupHudPreviewDrag() {
       hudUndoStack.push({entries: hudDrag.startEntries});
       if (hudUndoStack.length > k_hud_undo_max) hudUndoStack.shift();
       hudUpdateUndoButton();
+    } else {
+      revealHudRow(hudDrag.key);
     }
     hudDrag = null;
     renderHudPreview();
