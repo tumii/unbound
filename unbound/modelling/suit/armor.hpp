@@ -115,7 +115,7 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   band valid (`plateBandValid`); every span in (0, 100); `neck_chevron_span_percent <=
 ///   chest_chevron_span_percent`; `abdomen_bottom_span_percent <= abdomen_top_span_percent <=
 ///   chest_chevron_span_percent`; the breast is covered exactly one way (`chest_scales` exactly
-///   when `chest_chevrons == 0`); `abdomen_chevrons > 0` only with `chest_chevrons > 0`; the
+///   when `chest_chevrons == 0`); `abdomen_chevrons > 0` only with `chest_chevrons > 0`;
 ///   `shin_chevrons >= 1`; `helmet_facets >= 6`; `helmet_optics` even and in [6, 8];
 ///   `helmet_crest_plates >= 1`. Across
 ///   suits: the light has `chest_scales`, no chevrons on chest, abdomen or shoulders and no thigh

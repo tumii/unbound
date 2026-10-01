@@ -223,11 +223,17 @@ struct TubeShellShape {
 ///   profile, is dropped when the first interval's lower bound is below `max(0, -start_point) + 1
 ///   mm`, so the facet then starts at that interval's upper bound; a range shorter than 1 mm at
 ///   either boundary angle is dropped. Without keep-out `vertices = 24 * facets`, `triangles = 12 *
-///   facets`; each cut adds or removes whole slabs of 24 vertices. Every vertex is within `radius`
-///   (1e-3 mm) of the segment's line, its along-coordinate in `[min(0, -start_point), L]`, and at
+///   facets`; each cut adds or removes whole slabs of 24 vertices. With `D = 2 H / facets` the
+///   facet's angular step, every outer-face vertex lies on the circle of `radius` about the
+///   segment's line (1e-3 mm) and every inner-face vertex `sqrt(radius^2 - 2 radius thickness
+///   cos(D / 2) + thickness^2)` from it, so every vertex is within `radius` of the line exactly
+///   when `thickness <= 2 radius cos(D / 2)`; not otherwise (e.g. `facets = 2` with `arc = 1`,
+///   the struct's defaults, where the inner corners lie `sqrt(radius^2 + thickness^2)` out).
+///   Every vertex's along-coordinate is in `[min(0, -start_point), L]`, and every vertex lies at
 ///   least 0 mm outside every keep-out sphere. Each slab closed, counter-clockwise seen from
-///   outside; all vertices `tone`. The mesh is mirror-symmetric in the plane through the segment
-///   and `side`.
+///   outside; all vertices `tone`. Without keep-out, or with a keep-out set that is itself
+///   mirror-symmetric in the plane through the segment and `side`, the mesh is mirror-symmetric
+///   in that plane.
 [[nodiscard]] EntityMeshData buildTubeShell(TubeShellShape const& shell,
                                             std::span<KeepOutSphere const> keep_out);
 
@@ -344,7 +350,7 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     down on the centre line, its two wings meeting there) across the forehead just above the
 ///     visor box; two mirrored cheek plates from the centre line under the visor out to below the
 ///     optic line's outer end, down to the jaw and in to a downward point at the chin centre line
-///     (each 1 mm short of the mirror plane, so the two stay separate solids); and
+///     (each about 1 mm short of the mirror plane, so the two stay separate solids); and
 ///     `A.helmet_crest_plates` elongated hexagonal plates along the sagittal centre line from
 ///     above the brow over the crown toward the back, each lapping over the next toward the back.
 ///     Every vertex lies within the head sphere; the dome's vertices at least `2 t` inside it;
@@ -445,21 +451,26 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     `overlap = A.scale_overlap_percent / 100`, `thickness = t`) from `min(r / 2, L / 3)` past
 ///     `a` to `min(L / 3, max(r / 2, armorOvershoot(suit, k_shin) + t))` before `b` (clear of the
 ///     shin guard over the knee); every loft ring whose distance from `b` is at most
-///     `armorOvershoot(suit, k_shin)` has radius at most `g`;
+///     `armorOvershoot(suit, k_shin)`, and the first ring beyond that distance, has radius at most
+///     `g` (so the loft between them stays inside the guard's clearance; exactly: every ring whose
+///     distance from `b` is below `armorOvershoot(suit, k_shin) + L / (k_loft_rings - 1)`);
 ///   - `k_shin` (`R = r`, `n = A.shin_chevrons`): the loft; `72 n` chevron vertices pointing up on
 ///     the front (`+z` side), a stack running from `L / 6` above `a` (along `-u`) to `b` raised
 ///     from `b` by the smallest whole millimetre for which no chevron vertex lies inside a sphere
-///     of `podKeepOuts(suit, shin bone)`; with `S` the stack's length each chevron is `l = S / (1 +
-///     (n - 1) 2/3)` long, consecutive tops `2 l / 3` apart, the higher lapping over the lower,
-///     each a `buildChevron` of span 0.8, `height = l / 2`, `drop = -l / 2`, `thickness = t` in a
-///     virtual box of half extents `(R, S / 2, R)` whose `+y` is `-u` and `+z` the frame's `+z`
-///     made orthogonal to `u`; lips of all but the lowest `k_emissive` (`12 (n - 1)` vertices);
-///     then `buildTubeShell({a + R u, b, side, R - 2 t, 3/4, 8, t, -R, k_primary},
-///     podKeepOuts(suit, shin bone))`, `side` the rear (`-z`) made orthogonal to `u`. Every loft
-///     ring has radius at most `g` and at most `(R - 2 t) cos(3 pi / 32) - 2 t`, and as much less
-///     (at least 1 mm) as keeps every ring point 1 mm outside every `podKeepOuts` sphere. No shin
-///     vertex lies inside a `podKeepOuts` sphere. No `k_secondary` vertex; no shin mesh contains a
-///     socket or a pod (they are separate meshes);
+///     of `podKeepOuts(suit, shin bone)` (when no raise below `L` clears them, the shin has no
+///     chevrons); with `S` the stack's length and `l = S / (3/2 + (n - 1) 2/3)`, chevron `k` (0 at
+///     the top) has its point `k 2l/3` below the stack's top, is `l` tall (`height = l`) with its
+///     ends `l / 2` below its point (`drop = -l / 2`), so it spans `3l/2` along the shin and the
+///     higher laps over the lower by `l / 3` at every `x`, a glowing lip under each lap; each a
+///     `buildChevron` of span 0.8, `thickness = t` in a virtual box of half extents `(R, S / 2, R)`
+///     whose `+y` is `-u` and `+z` the frame's `+z` made orthogonal to `u`; lips of all but the
+///     lowest `k_emissive` (`12 (n - 1)` vertices); then `buildTubeShell({a + R u, b, side, R - 2
+///     t, 3/4, 8, t, -R, k_primary}, podKeepOuts(suit, shin bone))`, `side` the rear (`-z`) made
+///     orthogonal to `u`. Every loft ring has radius at most `g` and at most `(R - 2 t) cos(3 pi /
+///     32) - 2 t`, and less where needed so that every ring point lies 1 mm outside every
+///     `podKeepOuts` sphere, but never below 1 mm (a ring that cannot clear a sphere at 1 mm radius
+///     stays at 1 mm). No shin vertex lies inside a `podKeepOuts` sphere. No `k_secondary` vertex;
+///     no shin mesh contains a socket or a pod (they are separate meshes);
 ///   - a left part's mesh is its right twin's (the same kind on `k_right`) mirrored in `x`: the
 ///     same vertices in the same order with `position.x` and `normal.x` negated, and every
 ///     triangle's second and third index swapped.
