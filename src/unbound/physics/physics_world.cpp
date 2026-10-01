@@ -348,17 +348,16 @@ bool tickStartFeet(PlayerState const& agent, std::vector<PlayerState> const& tic
     return false;
 }
 
-/// \brief Applies the crash damage `target` takes from `other` for the specific energy
-///   `dissipated`: nothing unless `damageLands(other, target)`; otherwise
-///   `applyArmorDamage(target, impactHitpoints(suit::describe(target).armor, dissipated), now)`,
-///   and when that removed hitpoints, the hurt direction toward `other`'s capsule centre and a
-///   `k_collision` DamageEvent credited to `other`.
-void applyCrashDamage(PlayerState& target, PlayerState const& other,
-                      SquareMeterPerSecondSquaredF64 dissipated, TickPoint now,
-                      std::vector<DamageEvent>* damage_out, bool friendly_fire) {
+/// \brief Applies the crash damage `target` takes from `other` for the crash impulse `impulse`:
+///   nothing unless `damageLands(other, target)`; otherwise `applyArmorDamage(target,
+///   impactHitpoints(suit::describe(target).mass, impulse), now)`, and when that removed
+///   hitpoints, the hurt direction toward `other`'s capsule centre and a `k_collision` DamageEvent
+///   credited to `other`.
+void applyCrashDamage(PlayerState& target, PlayerState const& other, MomentumF64 impulse,
+                      TickPoint now, std::vector<DamageEvent>* damage_out, bool friendly_fire) {
     if (!damageLands(other.agent_id, other.team_id, target, friendly_fire)) return;
     std::int32_t const removed = applyArmorDamage(
-        target, impactHitpoints(suit::describe(target.suit_type).armor, dissipated), now);
+        target, impactHitpoints(suit::describe(target.suit_type).mass, impulse), now);
     if (removed <= 0) return;
     Length const half_target = suitCapsule(target.suit_type).heightMm() * 0.5;
     Length const half_other = suitCapsule(other.suit_type).heightMm() * 0.5;
@@ -446,15 +445,14 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 
             Vec3<Speed> velocity_a{a.body.velocity};
             Vec3<Speed> velocity_b{b.body.velocity};
-            CrashEnergies const crash =
-                crashEnergies(velocity_a, mass_a, velocity_b, mass_b, normal,
-                              k_impact_bounce_fraction, k_crash_energy_split);
+            MomentumF64 const crash = crashImpulse(velocity_a, mass_a, velocity_b, mass_b, normal,
+                                                   k_impact_bounce_fraction);
             resolveBodyCollision(&velocity_a, mass_a, &velocity_b, mass_b, normal,
                                  k_impact_bounce_fraction);
             a.body.velocity = toExactSpeedVec(velocity_a);
             b.body.velocity = toExactSpeedVec(velocity_b);
-            applyCrashDamage(a, b, crash.a, now, damage_out, friendly_fire);
-            applyCrashDamage(b, a, crash.b, now, damage_out, friendly_fire);
+            applyCrashDamage(a, b, crash, now, damage_out, friendly_fire);
+            applyCrashDamage(b, a, crash, now, damage_out, friendly_fire);
         }
     }
 }
@@ -1285,20 +1283,20 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     }
 
     Vec3<Length> new_pos = toLengthVec(prev.body.position) + new_v * k_physics_tick;
-    SquareMeterPerSecondSquaredF64 impact_energy{};
-    /// \brief resolveWallImpact on `new_v` against `n`, adding the energy it removed to
-    ///   `impact_energy`.
+    Speed impact_speed{};
+    /// \brief resolveWallImpact on `new_v` against `n`, adding the normal speed change it caused
+    ///   to `impact_speed`.
     auto const resolve_wall = [&](Vec3<double> const& n) {
         Vec3<Speed> const before = new_v;
         new_v = resolveWallImpact(new_v, n);
-        impact_energy += surfaceImpactEnergy(before, new_v);
+        impact_speed += surfaceImpactSpeed(before, new_v, n);
     };
-    /// \brief resolveImpactVelocity on `new_v` against `n`, adding the energy it removed to
-    ///   `impact_energy`.
+    /// \brief resolveImpactVelocity on `new_v` against `n`, adding the normal speed change it
+    ///   caused to `impact_speed`.
     auto const resolve_impact = [&](Vec3<double> const& n) {
         Vec3<Speed> const before = new_v;
         new_v = resolveImpactVelocity(new_v, n);
-        impact_energy += surfaceImpactEnergy(before, new_v);
+        impact_speed += surfaceImpactSpeed(before, new_v, n);
     };
 
     // Map edges are solid walls: clamp position and resolve the impact,
@@ -2351,7 +2349,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     output.throw_released = arm_releases_this_tick;
     output.grapple_launched = arm_launches_grapple;
     output.melee_committed = melee_commits;
-    output.impact_hitpoints = held ? 0 : impactHitpoints(suit_row.armor, impact_energy);
+    output.impact_hitpoints =
+        held ? 0 : impactHitpoints(suit_row.mass, MomentumF64{suit_row.mass * impact_speed});
     output.attach_refused = attach_refused;
     return AgentStep{std::move(out), output, debug};
 }

@@ -254,19 +254,21 @@ struct AgentStep {
 ///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
 ///   tick's own `out.vitals.overcharge_remaining_ns` to the larger of the decayed remaining time
 ///   and `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a longer overcharge already
-///   running. PLAN-physical-damage: every impact resolution this tick (the map-edge walls, a
+///   running. PLAN-unify-force-damage: every impact resolution this tick (the map-edge walls, a
 ///   structure, deployable or region-boundary face including a ski grab, the pinch clip, the
-///   ceiling and the ground) adds `surfaceImpactEnergy(before, after)` (physics/impact_damage.hpp)
-///   to a tick sum, and `AgentStepOutput::impact_hitpoints =
-///   impactHitpoints(suit::describe(prev.suit_type).armor, sum)` -- 0 on a tick with no impact and
-///   on every held (spawn-hold) tick. Nothing else (face rotation, grip brake, friction, drag,
-///   carve bleed) contributes. step() never touches armor itself: stepWorld applies the demand.
-///   Weapon switch gate (PLAN-modelling-firing-positions): any slot switch performed on this tick
-///   (local `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back
-///   within the tick that leaves the slot unchanged) raises the resulting slot's cooldown as
-///   documented on `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per
-///   tick, a switch stamped at tick T admits no local or in-time authored fire of that slot before
-///   the first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
+///   ceiling and the ground; every `resolveImpactVelocity`/`resolveWallImpact` contact) adds
+///   `surfaceImpactSpeed(before, after, n)` (physics/impact_damage.hpp, `n` that contact's normal)
+///   to a tick sum, and `AgentStepOutput::impact_hitpoints = impactHitpoints(M, M · sum)` with `M`
+///   the suit mass (`suit::describe(prev.suit_type).mass`) -- 0 on a tick with no impact, on a tick
+///   whose sum is at or below `k_impact_safe_speed`, and on every held (spawn-hold) tick. Nothing
+///   else (face rotation, grip brake, friction, drag, carve bleed) contributes. step() never
+///   touches armor itself: stepWorld applies the demand. Weapon switch gate
+///   (PLAN-modelling-firing-positions): any slot switch performed on this tick (local
+///   `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back within
+///   the tick that leaves the slot unchanged) raises the resulting slot's cooldown as documented on
+///   `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per tick, a
+///   switch stamped at tick T admits no local or in-time authored fire of that slot before the
+///   first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
 ///   side-arm carrier's slot, the suit's 150 ms otherwise), and does not block from that tick on. A
 ///   melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
@@ -569,20 +571,22 @@ void recordDamageDirection(PlayerState& state, Vec3<double> const& toward_origin
 ///   poses are handled as before, anything else is skipped -- so a pair that touched at tick start
 ///   and is separating is never snapped back. A contacted pair is then pushed apart along the
 ///   contact normal by inverse mass (the lighter body yields more). For a contacted pair,
-///   `crashEnergies(v_a, m_a, v_b, m_b, n, k_impact_bounce_fraction, k_crash_energy_split)` is
-///   taken from the pre-exchange velocities, then the velocities are exchanged by
+///   `J = crashImpulse(v_a, m_a, v_b, m_b, n, k_impact_bounce_fraction)` is taken from the
+///   pre-exchange velocities (the same J for both bodies), then the velocities are exchanged by
 ///   `resolveBodyCollision` (restitution `k_impact_bounce_fraction`) exactly as before (momentum
 ///   along the normal conserved). Each side X hit by the other side O then, only when
 ///   `damageLands(O.agent_id, O.team_id, X, friendly_fire)`, takes `applyArmorDamage(X,
-///   impactHitpoints(suit::describe(X.suit_type).armor, e_X), now)` (a before b); when that removed
+///   impactHitpoints(suit::describe(X.suit_type).mass, J), now)` (a before b); when that removed
 ///   > 0 hitpoints, X's hurt direction is recorded toward O's capsule centre
 ///   (`recordDamageDirection`) and `DamageEvent{O.agent_id, X.agent_id, removed, X.position,
 ///   X.velocity (after the exchange), DamageSource::k_collision}` is appended to `*damage_out`. The
 ///   physical exchange happens whether or not damage lands (friendly fire off between teammates:
 ///   they bounce, unhurt). Shield is never touched; a spawn-held agent takes nothing
-///   (`applyArmorDamage`'s rule). Closing speed at or below `k_impact_safe_speed` damages neither
-///   side under either split. Positions are nudged directly here; step()'s projectOntoSlice
-///   re-snaps any tiny off-slice drift on the following tick. Pure over its arguments.
+///   (`applyArmorDamage`'s rule). A body X demands nothing while `J <= m_X ·
+///   k_impact_safe_speed`, so the lighter body of a pair never demands fewer hitpoints than the
+///   heavier, and a pair separating or at relative rest demands nothing. Positions are nudged
+///   directly here; step()'s projectOntoSlice re-snaps any tiny off-slice drift on the following
+///   tick. Pure over its arguments.
 void resolveAgentCollisions(std::vector<PlayerState>* agents,
                             std::vector<PlayerState> const& tick_start, TickPoint now,
                             std::vector<DamageEvent>* damage_out, bool friendly_fire);
