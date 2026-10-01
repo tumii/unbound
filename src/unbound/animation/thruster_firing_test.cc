@@ -368,6 +368,46 @@ TEST(ThrusterAimTest, TheLeftResultIsTheMirroredRightResult) {
     }
 }
 
+// --- thrusterFlameRadiusMm ---
+
+TEST(ThrusterFlameRadiusTest, IsTheOutletShareOfThePodRadiusAtTheOutletAndNarrowerThanTheBall) {
+    for (int const r : {20, 35, 45}) {
+        double const outlet = k_thruster_flame_outlet_radius_share * r;
+        EXPECT_DOUBLE_EQ(thrusterFlameRadiusMm(r * mm, 0.0, 400.0), outlet);
+        EXPECT_LT(thrusterFlameRadiusMm(r * mm, 0.0, 400.0), static_cast<double>(r));
+        EXPECT_GT(thrusterFlameRadiusMm(r * mm, 0.0, 400.0), 0.0);
+    }
+}
+
+TEST(ThrusterFlameRadiusTest, NarrowsLinearlyToZeroAtTheApex) {
+    double const length = 400.0;
+    double const outlet = thrusterFlameRadiusMm(40 * mm, 0.0, length);
+    EXPECT_NEAR(thrusterFlameRadiusMm(40 * mm, length / 2.0, length), outlet / 2.0, 1e-12);
+    EXPECT_NEAR(thrusterFlameRadiusMm(40 * mm, length / 4.0, length), outlet * 0.75, 1e-12);
+    EXPECT_DOUBLE_EQ(thrusterFlameRadiusMm(40 * mm, length, length), 0.0);
+    double previous = outlet;
+    for (double along = 10.0; along <= length; along += 10.0) {
+        double const now = thrusterFlameRadiusMm(40 * mm, along, length);
+        EXPECT_LT(now, previous) << along;
+        previous = now;
+    }
+}
+
+TEST(ThrusterFlameRadiusTest, IsClampedBetweenZeroAndTheOutletRadius) {
+    double const outlet = thrusterFlameRadiusMm(40 * mm, 0.0, 400.0);
+    EXPECT_DOUBLE_EQ(thrusterFlameRadiusMm(40 * mm, -100.0, 400.0), outlet);
+    EXPECT_DOUBLE_EQ(thrusterFlameRadiusMm(40 * mm, 900.0, 400.0), 0.0);
+}
+
+TEST(ThrusterFlameRadiusTest, ANonPositiveLengthGivesTheOutletRadiusEverywhere) {
+    double const outlet = k_thruster_flame_outlet_radius_share * 40.0;
+    for (double const length : {0.0, -50.0}) {
+        for (double const along : {-10.0, 0.0, 10.0, 1000.0}) {
+            EXPECT_DOUBLE_EQ(thrusterFlameRadiusMm(40 * mm, along, length), outlet);
+        }
+    }
+}
+
 // --- exhaustClearsBody ---
 
 MilliMeterF64 const k_long = 3000.0 * mm;
