@@ -159,8 +159,7 @@ Vec3<double> documentedBlast(Explosion const& e, Vec3<double> const& c) {
     double const d = len(off);
     if (d >= r) return {0.0, 0.0, 0.0};
     Vec3<double> const dir = d < 1.0 ? Vec3<double>{0.0, 0.0, 1.0} : unit(off);
-    return scaled(dir,
-                  mmPerS(k_debris_blast_speed) * (1.0 - d / r) * explosionPushPercent(e) / 100.0);
+    return scaled(dir, mmPerS(k_debris_blast_speed) * (1.0 - d / r));
 }
 
 constexpr std::int64_t k_pose_ns = 7'000'000'000;

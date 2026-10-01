@@ -558,9 +558,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
-                            yield_props.explosion_peak_damage, p.owner, p.owner_team, &next.agents,
-                            &next.projectiles, damage_out, next.friendly_fire, &next.deployables,
-                            deployable_damage_out);
+                            yield_props.explosion_explosive_damage, p.owner, p.owner_team,
+                            &next.agents, &next.projectiles, damage_out, next.friendly_fire,
+                            &next.deployables, deployable_damage_out);
         next.explosions.push_back(explosion);
     }
 
@@ -595,7 +595,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
             applyExplosionForce(explosion, mine_yield.explosion_peak_impulse,
-                                mine_yield.explosion_peak_damage, mine.owner, mine.team_id,
+                                mine_yield.explosion_explosive_damage, mine.owner, mine.team_id,
                                 &next.agents, &next.projectiles, damage_out, next.friendly_fire,
                                 &next.deployables, deployable_damage_out);
             next.explosions.push_back(explosion);

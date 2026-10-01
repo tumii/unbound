@@ -262,9 +262,7 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
             double const radius = explosionRadius(e).numerical_value_in(mm);
             double const distance = lengthOf(center - origin);
             if (!(distance < radius)) continue;
-            double const push = static_cast<double>(explosionPushPercent(e)) / 100.0;
-            velocity =
-                velocity + unitOrUp(center - origin) * (blast * (1.0 - distance / radius) * push);
+            velocity = velocity + unitOrUp(center - origin) * (blast * (1.0 - distance / radius));
         }
         piece.velocity = velocity;
         Spin const spin = debrisSpin(suit.state.agent_id, index);

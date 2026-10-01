@@ -55,15 +55,15 @@ struct FlagHitVolume {
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
 /// \detail With `q = nearestFlagPoint(base, centre)`, `centre` the blast position and `d = |q -
 ///   centre|`: zero when `explosionRadius(explosion) <= 0` or `d >= explosionRadius(explosion)`.
-///   Otherwise the magnitude is `scaled_peak_impulse * (1 - d / radius) / m * k_flag_impulse_scale`
-///   with `m` the `k_flag` body mass (no cap; `scaled_peak_impulse` already carries the weapon's
-///   push percent), along `normalize(q - centre)` when `d >= 1 mm`. When `d < 1 mm` (the centre
-///   inside or on the volume) the direction is the horizontal from the centre to the pole axis
-///   (away from the blast across the pole), and `+z` when the centre is also within 1 mm of the
-///   axis horizontally. A blast below the base pushes up, one beside the pole pushes horizontally
-///   away, one beside the patch pushes away from the patch. Pure.
-[[nodiscard]] Vec3d flagBlastVelocityDelta(Explosion const& explosion,
-                                           MomentumF64 scaled_peak_impulse,
+///   Otherwise the magnitude is `peak_impulse * f / m * k_flag_impulse_scale` with `f` the blast
+///   falloff at distance d (1 for d <= radius/2, then linear to 0 at the radius, as
+///   `explosionFalloff`) and `m` the `k_flag` body mass (no cap), along `normalize(q - centre)`
+///   when `d >= 1 mm`. When `d < 1 mm` (the centre inside or on the volume) the direction is the
+///   horizontal from the centre to the pole axis (away from the blast across the pole), and `+z`
+///   when the centre is also within 1 mm of the axis horizontally. A blast below the base pushes
+///   up, one beside the pole pushes horizontally away, one beside the patch pushes away from the
+///   patch. Pure.
+[[nodiscard]] Vec3d flagBlastVelocityDelta(Explosion const& explosion, MomentumF64 peak_impulse,
                                            Vec3<Length> const& base);
 
 /// \brief The velocity change, in mm/s, a blast gives a PLANTED (`k_dropped`) flag standing at pole
@@ -73,8 +73,8 @@ struct FlagHitVolume {
 ///   `flagBlastVelocityDelta`, aimed at the flag's centre of mass.
 /// \pre `hasExtension<weapon::Explosion>(explosion.source_weapon)` (see `explosionRadius`).
 /// \detail Magnitude: equal, to floating-point rounding, to
-///   `magnitude(flagBlastVelocityDelta(explosion, scaled_peak_impulse, base))`. It is measured
-///   from `nearestFlagPoint(base, centre)` with the same linear falloff, `k_flag` body mass and
+///   `magnitude(flagBlastVelocityDelta(explosion, peak_impulse, base))`. It is measured
+///   from `nearestFlagPoint(base, centre)` with the same falloff f, `k_flag` body mass and
 ///   `k_flag_impulse_scale`, and it is zero (the zero vector) when `explosionRadius(explosion) <=
 ///   0` or the nearest point is at or beyond the radius. Direction: `normalize(com - centre)` with
 ///   `com = base + (0, 0, k_flag_com_height_mm)` and `centre` the blast position; `+z` when
@@ -83,7 +83,7 @@ struct FlagHitVolume {
 ///   negative one. The horizontal component, when non-zero, points from the blast toward the pole
 ///   axis (away from the blast). Translation invariant in (`base`, blast position) together. Pure.
 [[nodiscard]] Vec3d plantedFlagBlastVelocityDelta(Explosion const& explosion,
-                                                  MomentumF64 scaled_peak_impulse,
+                                                  MomentumF64 peak_impulse,
                                                   Vec3<Length> const& base);
 
 /// \brief The first contact of a sphere sweeping `sphere_start -> sphere_end` with a flag whose

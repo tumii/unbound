@@ -39,19 +39,19 @@ Vec3d toVec3d(Vec3<ExactSpeed> const& v) {
 // Single-ego convenience wrapping the multi-agent applyExplosionForce
 // (these tests only assert on the one ego).
 void applyExplosionForceToEgo(Explosion const& explosion, MomentumF64 peak_impulse,
-                              double peak_damage, PlayerState& ego,
+                              double explosive_damage, PlayerState& ego,
                               std::vector<ProjectileState>& projectiles) {
     std::vector<PlayerState> agents = {ego};
     // source_owner/source_team 0, no damage_out: these tests assert on the ego's own
     // velocity+health, not attribution (covered in game_server_test).
-    applyExplosionForce(explosion, peak_impulse, peak_damage, /*source_owner=*/0,
+    applyExplosionForce(explosion, peak_impulse, explosive_damage, /*source_owner=*/0,
                         /*source_team=*/0, &agents, &projectiles);
     ego = agents[0];
 }
 
 }  // namespace
 
-TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
+TEST(ApplyExplosionForceTest, PushIsFullToHalfTheRadiusThenTapersToZero) {
     constexpr MomentumF64 k_peak_impulse = 800'000.0 * kg * mm / s;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
@@ -69,6 +69,7 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
 
     double const at_center = delta_v_at(0.0);
     double const at_half = delta_v_at(radius_mm * 0.5);
+    double const at_three_quarters = delta_v_at(radius_mm * 0.75);
     double const at_full = delta_v_at(radius_mm);
     double const beyond = delta_v_at(radius_mm * 1.5);
 
@@ -76,7 +77,8 @@ TEST(ApplyExplosionForceTest, FalloffIsLinearWithDistance) {
         at_center,
         (k_peak_impulse / suit::describe(suit::SuitType::k_light).mass).numerical_value_in(mm / s),
         1.0);
-    EXPECT_NEAR(at_half, at_center * 0.5, 1.0);
+    EXPECT_NEAR(at_half, at_center, 1.0);
+    EXPECT_NEAR(at_three_quarters, at_center * 0.5, 1.0);
     EXPECT_NEAR(at_full, 0.0, 1e-6);
     EXPECT_NEAR(beyond, 0.0, 1e-6);
 }
@@ -144,7 +146,7 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
 // center), then a linear taper from there to exactly 0 at the full
 // radius.
 TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
-    constexpr double k_peak_damage = 300.0;
+    constexpr double k_explosive_damage = 300.0;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
@@ -156,7 +158,8 @@ TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
         ego.body.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
-        applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, k_peak_damage, ego, projectiles);
+        applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, k_explosive_damage, ego,
+                                 projectiles);
         return ego.vitals.armor;
     };
 
@@ -230,91 +233,32 @@ TEST(ApplyExplosionForceTest, SelfSplashAtTheFeetLeavesLastDamageYawUnchanged) {
     EXPECT_EQ(ego.vitals.last_damage_yaw, yawToQuantum(1.23));
 }
 
-// Explosion::damage_percent scales peak_damage (per its own doc comment)
-// before the falloff is applied, but must NOT touch the knockback impulse --
-// mirrors ProjectileState::damage_percent's direct-hit rule, applied here at
-// the splash site.
-TEST(ApplyExplosionForceTest, DamagePercentScalesPeakDamageButNeverTheKnockbackImpulse) {
-    constexpr double k_peak_damage = 200.0;
-    constexpr MomentumF64 k_peak_impulse = 500'000.0 * kg * mm / s;
-
-    auto const apply_at_centre = [&](std::uint8_t damage_percent) {
-        Explosion explosion;
-        explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
-        explosion.damage_percent = damage_percent;
-
-        PlayerState ego = freshAgent();
-        ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
-        std::vector<ProjectileState> projectiles;
-        applyExplosionForceToEgo(explosion, k_peak_impulse, k_peak_damage, ego, projectiles);
-        return ego;
-    };
-
-    PlayerState const at_50 = apply_at_centre(50);
-    PlayerState const at_100 = apply_at_centre(100);
-    PlayerState const at_150 = apply_at_centre(150);
-
-    std::int32_t const lost_50 = k_shield_max_hitpoints - at_50.vitals.shield;
-    std::int32_t const lost_100 = k_shield_max_hitpoints - at_100.vitals.shield;
-    std::int32_t const lost_150 = k_shield_max_hitpoints - at_150.vitals.shield;
-    EXPECT_EQ(lost_150, static_cast<std::int32_t>(lost_100 * 1.5))
-        << "150% damage_percent must deal exactly 1.5x the (unscaled) 100% case's damage";
-    EXPECT_EQ(lost_50, lost_100 / 2) << "50% damage_percent must deal exactly half";
-
-    // Knockback must be identical regardless of damage_percent -- checked
-    // across all three samples, per the contract's own 50-vs-150 pairing.
-    double const knockback_50 = length(toVec3d(at_50.body.velocity));
-    double const knockback_150 = length(toVec3d(at_150.body.velocity));
-    EXPECT_NEAR(knockback_50, knockback_150, 1.0)
-        << "damage_percent must not scale the blast's knockback impulse";
-}
-
-// The source weapon's weapon::Explosion::push scales peak_impulse BEFORE the falloff (see
-// explosionPushPercent): at distance 0 an unscaled (100) blast imparts exactly peak_impulse / mass,
-// and two grenades whose rows differ only in push knock back in the ratio of their pushes -- the
-// impulse payload's above, the shock payload's below the explosive one's -- while damage_percent
-// (independent of the push) stays untouched.
-TEST(ApplyExplosionForceTest, SourceWeaponPushScalesVelocityChangeAtDistanceZero) {
+// The push at the centre is peak_impulse / mass whatever the payload: the per-payload push lives
+// in each row's own peak_impulse, not in a scale applied here.
+TEST(ApplyExplosionForceTest, VelocityChangeAtTheCentreIsPeakImpulseOverMassForEveryPayload) {
     constexpr MomentumF64 k_peak_impulse = 800'000.0 * kg * mm / s;
-
-    auto const knockback_at_centre = [&](weapon::WeaponType w) {
+    for (weapon::WeaponType w : {weapon::WeaponType::k_grenade_bouncy_explosive,
+                                 weapon::WeaponType::k_grenade_bouncy_impulse,
+                                 weapon::WeaponType::k_grenade_bouncy_shock}) {
         Explosion explosion;
         explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         explosion.source_weapon = w;
-
         PlayerState ego = freshAgent();
-        ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // exact center
+        ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
         applyExplosionForceToEgo(explosion, k_peak_impulse, 0.0, ego, projectiles);
-        return length(toVec3d(ego.body.velocity));
-    };
-    auto const push_of = [](weapon::WeaponType w) {
-        Explosion explosion;
-        explosion.source_weapon = w;
-        return static_cast<double>(explosionPushPercent(explosion));
-    };
-    weapon::WeaponType const explosive = weapon::WeaponType::k_grenade_bouncy_explosive;
-    weapon::WeaponType const impulse = weapon::WeaponType::k_grenade_bouncy_impulse;
-    weapon::WeaponType const shock = weapon::WeaponType::k_grenade_bouncy_shock;
-    ASSERT_EQ(push_of(explosive), 100.0) << "test setup: the explosive grenade blasts unscaled";
-
-    double const at_explosive = knockback_at_centre(explosive);
-    EXPECT_NEAR(
-        at_explosive,
-        (k_peak_impulse / suit::describe(suit::SuitType::k_light).mass).numerical_value_in(mm / s),
-        1.0);
-    EXPECT_NEAR(knockback_at_centre(impulse), at_explosive * push_of(impulse) / 100.0, 1.0);
-    EXPECT_NEAR(knockback_at_centre(shock), at_explosive * push_of(shock) / 100.0, 1.0);
-    EXPECT_GT(knockback_at_centre(impulse), at_explosive);
-    EXPECT_LT(knockback_at_centre(shock), at_explosive);
+        EXPECT_NEAR(length(toVec3d(ego.body.velocity)),
+                    (k_peak_impulse / suit::describe(suit::SuitType::k_light).mass)
+                        .numerical_value_in(mm / s),
+                    1.0);
+    }
 }
 
 // --- Shock payload (PLAN-shock-payload-flag-drop): the damage rule switches to an
 // energy-proportional hit and the target's overcharge is raised, per explosion.hpp's own \detail
 // on applyExplosionForce. ---
 
-// The same linear falloff fraction the ordinary damage path uses (plateau to half the radius, then
+// The same falloff fraction the ordinary damage path uses (plateau to half the radius, then
 // a linear taper to 0 at the radius) feeds shockHitpoints instead of the peak_damage formula:
 // full-strength (fraction 1) within the plateau, exactly half that at 3/4 radius (fraction 0.5),
 // and 0 at/beyond the radius (fraction 0).
@@ -332,8 +276,8 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
         ego.body.position =
             Vec3Point<ExactLength>{static_cast<Millimeters>(distance_mm) * mm, 0 * mm, 0 * mm};
         std::vector<ProjectileState> projectiles;
-        // peak_damage is irrelevant to the shock rule (see the dedicated test below) -- passed as
-        // a plainly wrong value so a bug that fell back to the ordinary formula would stand out.
+        // explosive_damage is irrelevant to the shock rule (see the dedicated test below) -- passed
+        // as a plainly wrong value so a bug that fell back to the ordinary formula would stand out.
         applyExplosionForceToEgo(explosion, 0.0 * kg * mm / s, 999.0, ego, projectiles);
         return suit::describe(suit::SuitType::k_light).armor - ego.vitals.armor;
     };
@@ -345,14 +289,14 @@ TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand)
     EXPECT_EQ(armor_lost_at(radius_mm), 0);
 }
 
-// The payload's own damage_percent/peak_damage are NOT applied to a shock blast -- the
+// The explosive_damage argument and damage_percent are NOT applied to a shock blast -- the
 // energy-proportional figure replaces them entirely, so varying either changes nothing.
 TEST(ApplyExplosionForceTest, ShockDamageIgnoresPeakDamageAndDamagePercent) {
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_grenade_bouncy_shock;
 
-    auto const armor_lost = [&](double peak_damage, std::uint8_t damage_percent) {
+    auto const armor_lost = [&](double explosive_damage, std::uint8_t damage_percent) {
         Explosion e = explosion;
         e.damage_percent = damage_percent;
         PlayerState ego = freshAgent();
@@ -360,7 +304,7 @@ TEST(ApplyExplosionForceTest, ShockDamageIgnoresPeakDamageAndDamagePercent) {
         ego.vitals.shield = 0;
         ego.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};  // dead centre
         std::vector<ProjectileState> projectiles;
-        applyExplosionForceToEgo(e, 0.0 * kg * mm / s, peak_damage, ego, projectiles);
+        applyExplosionForceToEgo(e, 0.0 * kg * mm / s, explosive_damage, ego, projectiles);
         return suit::describe(suit::SuitType::k_light).armor - ego.vitals.armor;
     };
 
@@ -580,7 +524,7 @@ TEST(ApplyExplosionForceTest, SplashDamageEventCarriesTheTargetsOwnPositionAndZe
 
 // --- applyExplosionForce with deployables -----------------------------------
 // \detail: "the damage point is the nearest point of its solid to the blast
-// centre ... damage = explosionDamageAtDistance(explosion, scaled_peak_damage,
+// centre ... damage = llround(f_nearest * (bluntHitpoints(peak_impulse) + explosive_damage)),
 // that point) through applyDeployableDamage; NO impulse is applied ...
 // damageLands with the deployable's team_id decides ... deployables == nullptr
 // skips the pass."
@@ -604,7 +548,7 @@ DeployableState makeWideDeployable(double center_x_mm, double half_x_mm) {
 // its centre is at three quarters, takes the SAME full peak damage a target at a quarter radius
 // would -- the nearest-point rule, not the box's own centre distance.
 TEST(ApplyExplosionForceTest, DeployableDamageUsesNearestPointNotTheBoxCentre) {
-    constexpr double k_peak_damage = 300.0;
+    constexpr double k_explosive_damage = 300.0;
     Explosion explosion;
     explosion.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
     explosion.source_weapon = weapon::WeaponType::k_disc_launcher_s;
@@ -620,7 +564,7 @@ TEST(ApplyExplosionForceTest, DeployableDamageUsesNearestPointNotTheBoxCentre) {
     std::vector<PlayerState> agents;
     std::vector<ProjectileState> projectiles;
     std::vector<DeployableDamageEvent> deployable_damage;
-    applyExplosionForce(explosion, 0.0 * kg * mm / s, k_peak_damage, /*source_owner=*/0,
+    applyExplosionForce(explosion, 0.0 * kg * mm / s, k_explosive_damage, /*source_owner=*/0,
                         /*source_team=*/0, &agents, &projectiles, /*damage_out=*/nullptr,
                         /*friendly_fire=*/false, &deployables, &deployable_damage);
 
@@ -628,8 +572,8 @@ TEST(ApplyExplosionForceTest, DeployableDamageUsesNearestPointNotTheBoxCentre) {
     EXPECT_EQ(deployable_damage.front().deployable_id, 1u);
     // Full peak damage (not the tapered fraction the centre distance alone
     // would earn).
-    EXPECT_EQ(deployable_damage.front().amount, static_cast<std::int32_t>(k_peak_damage));
-    EXPECT_EQ(deployables[0].hitpoints, 100'000 - static_cast<std::int32_t>(k_peak_damage));
+    EXPECT_EQ(deployable_damage.front().amount, static_cast<std::int32_t>(k_explosive_damage));
+    EXPECT_EQ(deployables[0].hitpoints, 100'000 - static_cast<std::int32_t>(k_explosive_damage));
 }
 
 // deployables == nullptr skips the whole pass -- no crash, nothing to report.

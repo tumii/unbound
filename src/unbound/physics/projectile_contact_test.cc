@@ -1146,9 +1146,9 @@ TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
         Vec3Point<ExactLength> const pole_base = flagPoleBaseOf(flag.position);
         Vec3<Length> const base{Length{pole_base.x}, Length{pole_base.y}, Length{pole_base.z}};
         Length const d = magnitude(nearestFlagPoint(base, blast_at) - blast_at);
-        double const falloff = 1.0 - (d / radius).numerical_value_in(mp_units::one);
-        Speed const expected = peak * (explosionPushPercent(blast) / 100.0) * falloff *
-                               k_flag_impulse_scale /
+        double const ratio = (d / radius).numerical_value_in(mp_units::one);
+        double const falloff = ratio <= 0.5 ? 1.0 : (1.0 - ratio) / 0.5;
+        Speed const expected = peak * falloff * k_flag_impulse_scale /
                                weapon::describe(weapon::ProjectileType::k_flag).mass;
         EXPECT_QUANTITY_NEAR(expected, Speed{rounds[0].velocity.z}, 1.0 * mm / s) << peak_kg_mm_s;
         EXPECT_QUANTITY_EQ(0 * mm / s, rounds[0].velocity.x);
