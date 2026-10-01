@@ -61,10 +61,9 @@ struct GameConfig {
     // a config-menu edit changes the next frame.
     std::string body_motion = "on";
     // Whether a suit that leaves the world falls into loose body parts (PLAN-death-debris, 3D
-    // only): "on"
-    // (the parts fall, rest and fade within five seconds) or "off" (the body just vanishes; for
-    // weaker PCs). Any other value is rejected at parse time (the EnumField path). Applies live:
-    // a config-menu edit changes the next frame.
+    // only): "on" (the parts fall, rest and fade within five seconds) or "off" (the body just
+    // vanishes; for weaker PCs). Any other value is rejected at parse time (the EnumField path).
+    // Applies live: a config-menu edit changes the next frame.
     std::string death_debris = "on";
     // Glow strength of the 3D view in percent, 0 to 200; graphics section; applies live.
     // Out-of-range or non-integer values keep the default and warn. 0 is fully off: the bloom
