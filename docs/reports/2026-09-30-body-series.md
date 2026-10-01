@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D35, O5
+Next: D37, O8
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -52,6 +52,8 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D32. config-panel-fixes fix round 1 (orchestrator, reviewer finding 1): criterion 3 says the crosshairs kind shows only its editor, so it also hides the HUD file bar and help text; the copied 'marker' placeholder goes; the other nits are filed.
 - D33. config-panel-fixes (orchestrator): the round's 8-line diff (two ids added to the hidden list, one placeholder emptied) was checked by the orchestrator against the two items instead of a reviewer re-run.
 - D34. fov-sensitivity-and-spawn-key (orchestrator): no art critic; the only visible changes are a settings checkbox and the spawn button's hint text, both in PLAYTEST 992-993.
+- D35. suit-shading (orchestrator, reviewer_high's analysis): criterion 1 accepted as met although 8 of 86 body frames differ by one 8-bit level on one pixel; the cause is float evaluation order under the plan's own cap, not a change in meaning.
+- D36. suit-shading fix round 1 (orchestrator): the thruster-housing fix was checked by the orchestrator in the orbit pictures (housings now shade like the shin) and by a body-mode comparison (13 of 14 identical, the 14th the D35 pixel); no reviewer re-run for a one-function change.
 
 ## Open points (O)
 
@@ -59,6 +61,9 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - O2. (answered 2026-09-30, see D9) PLAN-steep-aim-standoff stopped at its fallback 3: the planned standoff clears the body but the right hand misses the grip by up to 73 mm (pistol, heavy) inside the tested +-45 degrees and up to 226 mm beyond (ISSUES "Steep-aim-standoff stopped"). Decision wanted: re-plan the standoff for the sidearm mount, or re-sequence the plan after PLAN-body-motion (shoulder follows the look) or PLAN-human-proportions (arm lengths), and whether the ball launcher is in the reach contract. Recommendation: re-measure after human-proportions lands, then let the planner revise; body-motion is blocked until then. Update: human-proportions landed (`511f321`); worst right-hand margin without a standoff 39.7 / 79.1 / 106.1 mm over -45..45 (ISSUES entry updated); the re-measure with the standoff is the planner's next step.
 - O3. (answered 2026-09-30: the developer chose the tested remedies; the same coder continues) PLAN-human-proportions stopped at its fallback 5 (ISSUES "Human-proportions stopped"): the table breaks the heavy flag pull-in (15 mm), the heavy large draw head gap (3 mm), the medium unequip hand-over (10.8 mm) and exposes a pre-existing rounding fragility in the clamped two-bone solve. Tested remedies: heavy chest depth 215 (abdomen 180, left-shoulder forward 305) for the first two, medium arm split 360/305 for the third, an animation fix for the fourth, criterion 9 widened for the kernel hash and that animation file. Recommendation: take those remedies and continue on the same branch. Every remaining plan waits on this.
 - O4. (answered 2026-09-30, see D15) PLAN-body-motion stopped at fallback 3 before any code (ISSUES "Body-motion stopped"): its torso rule (lean back looking up, upright looking down) makes the right hand's reach worse and cannot help downward; the left steadying hand fails on many heavy and medium guns at steep pitch; the held gun rolls up to ~90 degrees below -87 in physics. Decisions wanted: the torso rule (lean toward the look both ways, share searched), the steady check from the posed shoulder, a further lever for the heavy's steadying hand, the -89 gun roll (physics in or out of scope), side view with the target behind in or out of criterion 12. Every remaining plan of the series depends on this one.
+- O5. Suit shading: dark-grey suits (the light and heavy bots' default primary) lost contrast against the night sky (legs 32 against a sky of 20, main 50; `/tmp/unbound_sv/suit-shading/after/suit_shading_b_flying/mesh_1920x1080/side/300.png`). Keep the plan's `ambient_ground`, or raise it so a shaded dark suit stays above the sky at 9-15 m? Recommendation: keep it until the colour plan sets the team tones (gray vs blue), then judge again; PLAYTEST 994.
+- O6. Suit shading criterion 8 ("team colour recognisable at 50 m") cannot be met by shading: at 50 m a suit is ~20 px and only the nameplate tells the team, identical on main (`extra/after/far50_1080/100.png`). Soften the criterion or file it for the outline/enemy-colour work? Recommendation: file it with the colour plan (competitive mode's job).
+- O7. Suit shading criterion 4: the highlight is invisible on the body with the plan's values (`tone_specular` 0.20, shininess 24); it shows only on the first-person gun barrel (`extra/after_r1/orbit_*`). Accept "dull in the beginning" or raise the values in a follow-up? Recommendation: accept for now and judge in-game (PLAYTEST 995) before PLAN-deep-plates adds plates that would carry it.
 
 ## Plans
 
@@ -335,6 +340,22 @@ MERGED `1b5c282`, 300 tests + smoke green on main, dependency and unused-deps ch
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written
+
+### PLAN-suit-shading
+
+Mesh suits are lit (sky/ground ambient, diffuse, a soft per-tone highlight) and get a contact patch on the ground; everything else stays flat. High pair; one fix round (thruster housings suit-lit), checked by the orchestrator (D36); criterion 1 accepted up to one level of rounding (D35); three look questions for the developer (O5-O7).
+
+MERGED `b77a209`, 303 tests + smoke green on main, dependency, unused-deps and shader checks clean.
+
+- STATUS: touched: suit body model paragraph (suit shading)
+- ISSUES: touched: new "Suit-shading leftovers"
+- PLAYTEST: touched: §GK steps 994-998
+- KEYS: unchanged: no binding
+- MAP: touched: render (`:entity_lighting`, `:contact_shadow`, 144-byte uniforms, `setLighting`)
+- graphs: unchanged: regeneration produced no diff
+- plan file: deleted
+- worktree and branch: removed
+- journals: touched: `.handover/PLAN-suit-shading.md` (gitignored) folded into the leftovers (c), deleted with the worktree
 
 ## Points of attention
 

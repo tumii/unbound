@@ -381,6 +381,7 @@ git history of that plan; PLAYTEST §EE)
   (`render/suit_mesh.hpp` `buildSuitMeshes`) rigid on its bone, also the first-person arms and the
   death debris; the entity shader takes a four-tone palette (`entity_vertex.hpp`, 96-byte
   `EntityFragUniforms`); 2D draws `mesh` as `body`. PLAYTEST §GF.
+  Since PLAN-suit-shading (`b77a209`, 2026-10-01; design in `git show b77a209^1:docs/plans/PLAN-suit-shading.md`; run log D35, O5-O7) mesh suits are lit: sky/ground ambient, diffuse from the fixed light, a soft per-tone highlight on primary and secondary (undersuit matte, emissive unlit), for the body, hands, guns, arms, grippers, thruster housings and debris; everything else keeps the flat lighting (pixel-identical up to one 8-bit level of float rounding, D35). A translucent contact patch under each mesh suit within about 6 m of the ground (`render/contact_shadow.hpp`), none under the own body in first person. PLAYTEST §GK.
 - Arm clearance invariant now: every segment point clears every body part except the backpack
   (tolerance 0 mm).
 
