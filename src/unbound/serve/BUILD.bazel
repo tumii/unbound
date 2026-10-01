@@ -47,6 +47,7 @@ cc_test(
         "//unbound/game:flag",
         "//unbound/game:loadout",
         "//unbound/game:arm_item",
+        "//unbound/game:deployable_choice",
         "//unbound/common:weapon",
         "//unbound/common:color",
         "//unbound/common:projectile_palette",
