@@ -41,6 +41,24 @@ cc_test(
     ],
 )
 
+# PLAN-suit-shading smoke: the contact shadow under an agent stepped by stepWorld jetting above the
+# shadow range and landing.
+cc_test(
+    name = "contact_shadow_step_world_test",
+    srcs = ["contact_shadow_step_world_test.cc"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:contact_shadow",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-death-debris smoke: a DebrisField fed by a real stepWorld explosive kill.
 cc_test(
     name = "debris_step_world_test",

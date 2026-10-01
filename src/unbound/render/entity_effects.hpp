@@ -107,6 +107,12 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   by `motion`): the back-row and shoulder thrusters on its chest bone, a boot thruster
 ///   (`ThrusterSide::k_down`) on its side's shin bone, each `restPointOn` of its body-frame
 ///   centre; the flame directions are world-referenced (the thrust).
+///   Lighting (PLAN-suit-shading): with `model == k_mesh` each thruster body (the housing sphere)
+///   is recorded with `EntityRenderer::setLighting(k_suit_lighting)`, lit like the suit it sits
+///   on, and the lighting is set back to `k_flat_entity_lighting` right after it, so the outlets,
+///   flames and backfire stay flat; with `k_body` or `k_capsule` `setLighting` is never called and
+///   every draw keeps the lighting current at the call. Either way the lighting after the call is
+///   flat for `k_mesh` and unchanged otherwise.
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
 ///   `debug` is `state`'s force breakdown of the current tick; its `thrust_accel` points the
@@ -114,7 +120,7 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color, unbound::BodyMotion const& motion);
+                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model);
 
 /// \brief The melee swing trail: `render/melee_trail.hpp`'s `buildMeleeTrail`'s slabs as
 ///   translucent boxes at each slab's own alpha, in `effect_color` -- EXCEPT while the melee slot
