@@ -256,5 +256,70 @@ TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleas
                        NanosecondI64{0 * ns});
 }
 
+// PLAN-respawn-flow: the kill-cam a host started ignores a skip key until it has been on screen
+// for killCamSkipDelay, then skips; the death's held re-spawn lands in play. The respawn delay is
+// a stand-in for the server's (3 s, the default the plan names); the main.cpp wiring is untested.
+TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLandsInPlay) {
+    KillCamMatch match;
+    match.link.client().send(encodeHello());
+    while (match.wall_ns < 4 * k_s) match.iterate();
+    ASSERT_NE(match.me, k_unspawned_agent_id) << "the joiner never spawned";
+
+    std::int64_t const fire_deadline = match.wall_ns + (30 * k_s);
+    while (!match.my_death && match.wall_ns < fire_deadline) {
+        PlayerInputState fire;
+        fire.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+        fire.intents.fire_held = true;
+        if (PlayerState const* target = match.agent(match.me)) {
+            fire.controls.aim_target = target->body.position;
+        }
+        match.iterate(fire);
+    }
+    ASSERT_TRUE(match.my_death.has_value()) << "the joiner was never killed by another";
+    ASSERT_TRUE(match.spool.killcam.has_value());
+
+    NanosecondI64 const gate = app::killCamSkipDelay(NanosecondI64{3 * k_s * ns});
+    std::int64_t const gate_ns = toNanos(gate);
+    ASSERT_GT(gate_ns, 0) << "a 3 s respawn delay gates the kill-cam";
+    app::KillCamBindings bindings;
+    bindings.screens = {41};
+    app::KillCamInputEvent const skip_key{app::KillCamInputKind::k_key_down, 4, false, false,
+                                          app::KillCamMouseButton::k_none};
+    std::int64_t const shown_at = match.wall_ns;
+    bool saw_before = false;
+    bool skipped = false;
+    while (match.spool.clock.has_value() && !match.spool.killcam_ended) {
+        std::int64_t const on_screen = match.wall_ns - shown_at;
+        bool const allowed = on_screen >= gate_ns;
+        app::KillCamInput const verdict = app::classifyKillCamInput(
+            skip_key, bindings, false, false, false, /*body_held=*/false, allowed);
+        if (!allowed) {
+            saw_before = true;
+            EXPECT_EQ(verdict, app::KillCamInput::k_gated) << on_screen;
+        } else {
+            EXPECT_EQ(verdict, app::KillCamInput::k_skip) << on_screen;
+            skipped = true;
+            break;
+        }
+        match.iterate();
+    }
+    EXPECT_TRUE(saw_before) << "the kill-cam ran before the gate opened";
+    ASSERT_TRUE(skipped) << "the kill-cam ended before the gate opened";
+
+    // The death's held re-spawn at the remembered spot: published, so the shell lands in play.
+    SpawnRequestData respawn{defaultLoadout(suit::SuitType::k_light), -800, 0};
+    respawn.hold_until_release = true;
+    match.link.client().send(encodeSpawnRequest(respawn));
+    bool held = false;
+    std::int64_t const deadline = match.wall_ns + (3 * k_s);
+    while (!held && match.wall_ns < deadline) {
+        match.iterate();
+        PlayerState const* a = match.agent(match.me);
+        held = a != nullptr && a->vitals.hold_until_release;
+    }
+    ASSERT_TRUE(held) << "the held re-spawn was never published";
+    EXPECT_EQ(app::afterDeathView(held), app::AfterDeathView::k_held_play);
+}
+
 }  // namespace
 }  // namespace unbound

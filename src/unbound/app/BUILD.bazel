@@ -230,6 +230,7 @@ cc_test(
     srcs = ["killcam_test.cc"],
     deps = [
         ":killcam",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:match_event",
         "//unbound/common:units",
         "@googletest//:gtest",
@@ -1425,6 +1426,7 @@ cc_binary(
         "//src/unbound/sync",
         "//src/unbound/ui:event_log",
         "//src/unbound/ui:flag_announcement",
+        "//src/unbound/ui:follow_announcement",
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",

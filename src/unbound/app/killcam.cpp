@@ -49,17 +49,10 @@ KillCamInput classifyMouseDown(KillCamMouseButton button, bool spawn_ready, bool
     return skip;
 }
 
-}  // namespace
-
-bool startsKillCam(MatchEventData const& event, std::uint64_t local_agent) {
-    return event.kind == MatchEventKind::k_kill && event.subject_agent == local_agent &&
-           event.other_agent != event.subject_agent && event.detail != k_kill_detail_environment &&
-           event.detail != k_kill_detail_collision;
-}
-
-KillCamInput classifyKillCamInput(KillCamInputEvent const& event, KillCamBindings const& bindings,
-                                  bool spawn_ready, bool over_hud_action, bool over_spawn_button,
-                                  bool body_held) {
+/// \brief classifyKillCamInput's verdict before the `skip_allowed` gate.
+KillCamInput classifyUngated(KillCamInputEvent const& event, KillCamBindings const& bindings,
+                             bool spawn_ready, bool over_hud_action, bool over_spawn_button,
+                             bool body_held) {
     switch (event.kind) {
         case KillCamInputKind::k_key_down:
             if (event.repeat) return KillCamInput::k_ignore;
@@ -75,6 +68,35 @@ KillCamInput classifyKillCamInput(KillCamInputEvent const& event, KillCamBinding
             return KillCamInput::k_ignore;
     }
     return KillCamInput::k_ignore;
+}
+
+}  // namespace
+
+bool startsKillCam(MatchEventData const& event, std::uint64_t local_agent) {
+    return event.kind == MatchEventKind::k_kill && event.subject_agent == local_agent &&
+           event.other_agent != event.subject_agent && event.detail != k_kill_detail_environment &&
+           event.detail != k_kill_detail_collision;
+}
+
+KillCamInput classifyKillCamInput(KillCamInputEvent const& event, KillCamBindings const& bindings,
+                                  bool spawn_ready, bool over_hud_action, bool over_spawn_button,
+                                  bool body_held, bool skip_allowed) {
+    KillCamInput const verdict = classifyUngated(event, bindings, spawn_ready, over_hud_action,
+                                                 over_spawn_button, body_held);
+    if (skip_allowed || verdict == KillCamInput::k_interact || verdict == KillCamInput::k_ignore) {
+        return verdict;
+    }
+    return KillCamInput::k_gated;
+}
+
+NanosecondI64 killCamSkipDelay(NanosecondI64 respawn_delay) {
+    NanosecondI64 const after_margin = respawn_delay - k_killcam_skip_respawn_margin_ns;
+    if (toNanos(after_margin) <= 0) return 0 * ns;
+    return std::min(after_margin, k_killcam_skip_cap_ns);
+}
+
+AfterDeathView afterDeathView(bool held_respawn_published) {
+    return held_respawn_published ? AfterDeathView::k_held_play : AfterDeathView::k_spawn_screen;
 }
 
 std::string killCamLabel(std::string_view killer_name) {
