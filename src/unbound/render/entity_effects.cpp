@@ -7,6 +7,8 @@
 #include <functional>
 #include <numbers>
 #include <optional>
+#include <span>
+#include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/body_motion.hpp"
@@ -27,6 +29,7 @@
 #include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/ski_dish.hpp"
+#include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
@@ -182,6 +185,76 @@ void addTaperedBox(unbound::render3d::EntityRenderer& entity_renderer,
                                      right * -1.0, up, color);
 }
 
+/// \brief A built-in nozzle's glowing outlet disc in world space (mm): its centre, its unit
+///   facing axis and its radius.
+struct NozzleDisc {
+    unbound::Vec3<double> center;
+    unbound::Vec3<double> axis;
+    double radius_mm;
+};
+
+/// \brief The outlet disc's half thickness as a share of its radius (the disc is a tenth of its
+///   radius thick).
+constexpr double k_nozzle_disc_half_thickness_share = 0.05;
+
+/// \brief `suitNozzle(suit, i)` for every thruster `i` of `suit`, computed once per suit on first
+///   use (its millimetre search is not repeated per frame) and kept for the process's life.
+std::span<unbound::render3d::NozzleShape const> suitNozzlesOf(unbound::suit::SuitType suit) {
+    static std::array<std::vector<unbound::render3d::NozzleShape>,
+                      static_cast<std::size_t>(unbound::suit::SuitType::k_count)> const k_table = [] {
+        std::array<std::vector<unbound::render3d::NozzleShape>,
+                   static_cast<std::size_t>(unbound::suit::SuitType::k_count)>
+            nozzles{};
+        for (std::size_t s = 0; s < nozzles.size(); ++s) {
+            auto const type = static_cast<unbound::suit::SuitType>(s);
+            std::size_t const count = unbound::suitThrusters(type).size();
+            for (std::size_t i = 0; i < count; ++i) {
+                nozzles[s].push_back(unbound::render3d::suitNozzle(type, i));
+            }
+        }
+        return nozzles;
+    }();
+    return k_table[static_cast<std::size_t>(suit)];
+}
+
+/// \brief `nozzleOutlet(suitNozzle(suit, index))` placed with `frame`, the posed bone of the part
+///   that carries the nozzle; the axis is the nozzle's.
+NozzleDisc nozzleDisc(unbound::suit::SuitType suit, std::size_t index,
+                      unbound::BoneFrame const& frame) {
+    unbound::render3d::NozzleShape const& nozzle = suitNozzlesOf(suit)[index];
+    unbound::render3d::NozzleOutlet const outlet = unbound::render3d::nozzleOutlet(nozzle);
+    auto const bone_local = [](std::array<float, 3> const& mesh_local) {
+        return unbound::Vec3<double>{static_cast<double>(mesh_local[0]),
+                                     static_cast<double>(mesh_local[2]),
+                                     static_cast<double>(mesh_local[1])};
+    };
+    unbound::render3d::Vec3 const origin = toRenderVec3(frame.origin);
+    return NozzleDisc{
+        .center = unbound::Vec3<double>{origin.x, origin.y, origin.z} +
+                  unbound::boneDirection(frame, bone_local(outlet.center)),
+        .axis = unbound::boneDirection(frame, bone_local(nozzle.axis)),
+        .radius_mm = static_cast<double>(outlet.radius),
+    };
+}
+
+/// \brief `disc` as a short cylinder in `effect_color`: opaque, whitened and glowing like the
+///   firing outlet sphere while `firing`, translucent like the idle one otherwise.
+void addNozzleDisc(unbound::render3d::EntityRenderer& entity_renderer, NozzleDisc const& disc,
+                   SDL_FColor effect_color, bool firing) {
+    double const half_thickness_mm = disc.radius_mm * k_nozzle_disc_half_thickness_share;
+    if (firing) {
+        entity_renderer.addOrientedCylinder(
+            toRenderVec3(disc.center), toRenderVec3(disc.axis), disc.radius_mm, half_thickness_mm,
+            lerpToWhite(effect_color, k_thruster_outlet_firing_whiten),
+            glowForAlpha(k_glow_thruster_outlet_firing, 1.0f));
+        return;
+    }
+    entity_renderer.addTranslucentOrientedCylinder(
+        toRenderVec3(disc.center), toRenderVec3(disc.axis), disc.radius_mm, half_thickness_mm,
+        withAlpha(effect_color, k_thruster_outlet_idle_alpha),
+        glowForAlpha(k_glow_thruster_outlet_idle, k_thruster_outlet_idle_alpha));
+}
+
 /// \brief The emissive peak of a generated suit mesh draw: `k_glow_suit_seam` at full alpha.
 float suitMeshGlow() { return glowForAlpha(k_glow_suit_seam, 1.0f); }
 
@@ -272,7 +345,10 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
 
-    for (unbound::ThrusterGeometry const& spec : unbound::suitThrusters(state.suit_type)) {
+    std::span<unbound::ThrusterGeometry const> const thrusters =
+        unbound::suitThrusters(state.suit_type);
+    for (std::size_t index = 0; index < thrusters.size(); ++index) {
+        unbound::ThrusterGeometry const& spec = thrusters[index];
         bool const boot = spec.side == unbound::ThrusterSide::k_down;
         unbound::Bone const bone = !boot ? unbound::Bone::k_chest
                                    : spec.center.right < 0 * unbound::mm
@@ -285,27 +361,32 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         double const thruster_radius_mm =
             static_cast<double>(spec.radius.numerical_value_in(unbound::mm));
 
-        bool const suit_lit = model == SuitModel::k_mesh;
-        if (suit_lit) entity_renderer.setLighting(unbound::render3d::k_suit_lighting);
-        entity_renderer.addSphere(toRenderVec3(thruster_center), thruster_radius_mm,
-                                  darkened_body_color);
-        if (suit_lit) entity_renderer.setLighting(unbound::render3d::k_flat_entity_lighting);
-
-        unbound::Vec3<double> const outlet_center =
-            thruster_center + e * (k_thruster_outlet_offset_scale * thruster_radius_mm);
-        double const outlet_radius_mm = k_thruster_outlet_radius_scale * thruster_radius_mm;
+        bool const mesh_model = model == SuitModel::k_mesh;
         bool const fires = thrusterFires(spec.side, t, right);
         bool const firing = state.body.jetting && fires;
 
-        if (firing) {
-            entity_renderer.addSphere(toRenderVec3(outlet_center), outlet_radius_mm,
-                                      lerpToWhite(effect_color, k_thruster_outlet_firing_whiten),
-                                      glowForAlpha(k_glow_thruster_outlet_firing, 1.0f));
+        unbound::Vec3<double> outlet_center =
+            thruster_center + e * (k_thruster_outlet_offset_scale * thruster_radius_mm);
+        if (mesh_model) {
+            NozzleDisc const disc =
+                nozzleDisc(state.suit_type, index, torso.bones[unbound::toUnderlying(bone)]);
+            outlet_center = disc.center;
+            addNozzleDisc(entity_renderer, disc, effect_color, firing);
         } else {
-            entity_renderer.addTranslucentSphere(
-                toRenderVec3(outlet_center), outlet_radius_mm,
-                withAlpha(effect_color, k_thruster_outlet_idle_alpha),
-                glowForAlpha(k_glow_thruster_outlet_idle, k_thruster_outlet_idle_alpha));
+            entity_renderer.addSphere(toRenderVec3(thruster_center), thruster_radius_mm,
+                                      darkened_body_color);
+            double const outlet_radius_mm = k_thruster_outlet_radius_scale * thruster_radius_mm;
+            if (firing) {
+                entity_renderer.addSphere(
+                    toRenderVec3(outlet_center), outlet_radius_mm,
+                    lerpToWhite(effect_color, k_thruster_outlet_firing_whiten),
+                    glowForAlpha(k_glow_thruster_outlet_firing, 1.0f));
+            } else {
+                entity_renderer.addTranslucentSphere(
+                    toRenderVec3(outlet_center), outlet_radius_mm,
+                    withAlpha(effect_color, k_thruster_outlet_idle_alpha),
+                    glowForAlpha(k_glow_thruster_outlet_idle, k_thruster_outlet_idle_alpha));
+            }
         }
 
         if (!firing) continue;

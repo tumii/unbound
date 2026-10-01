@@ -35,6 +35,7 @@ cc_library(
 cc_library(
     name = "suit",
     hdrs = [
+        "suit/armor.hpp",
         "suit/body.hpp",
         "suit/body_proportions.hpp",
         "suit/gripper.hpp",
@@ -131,6 +132,18 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "armor_test",
+    srcs = ["suit/armor_test.cc"],
+    deps = [
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

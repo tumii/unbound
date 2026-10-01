@@ -181,9 +181,9 @@ struct SceneScript {
     double fov_deg = 90.0;
     /// `--suit-model body|capsule|mesh` (PLAN-suit-body-model, PLAN-suit-mesh-pipeline): how every
     ///   suit draws (`FrameScene::suit_model`), the `render::suitModelFromToken` words; any other
-    ///   value is a parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_body`, the game's
-    ///   default.
-    render::SuitModel suit_model = render::SuitModel::k_body;
+    ///   value is a parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_mesh`, the game's
+    ///   default (PLAN-deep-plates).
+    render::SuitModel suit_model = render::SuitModel::k_mesh;
     /// `--body-motion on|off` (PLAN-body-motion): `FrameScene::body_motion`; any other value is
     ///   the parse error `"unknown --body-motion '<v>'"`. Defaults to on, the game's default.
     bool body_motion = true;
