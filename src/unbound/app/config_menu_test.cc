@@ -442,5 +442,65 @@ TEST(SaveConfigDomainTest, NeverDisturbsADifferentDomainsFileForTheSameName) {
         << "saveConfigDomain(k_player, ...) must not touch the graphics domain's file";
 }
 
+// -- fieldShownInMenu and the advanced options tick (PLAN-advanced-options) --------------------
+
+FieldDescriptor const& descriptorFor(std::string_view key) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key == key) return field;
+    }
+    ADD_FAILURE() << "no descriptor " << key;
+    return fieldDescriptors().front();
+}
+
+TEST(ConfigMenuFieldShownTest, HiddenFieldIsNeverShown) {
+    FieldDescriptor const& uid = descriptorFor("player_uid");
+    EXPECT_FALSE(fieldShownInMenu(uid, false));
+    EXPECT_FALSE(fieldShownInMenu(uid, true));
+}
+
+TEST(ConfigMenuFieldShownTest, AdvancedFieldShowsOnlyWithTheTick) {
+    FieldDescriptor const& glow = descriptorFor("glow_percent");
+    EXPECT_FALSE(fieldShownInMenu(glow, false));
+    EXPECT_TRUE(fieldShownInMenu(glow, true));
+}
+
+TEST(ConfigMenuFieldShownTest, PlainGraphicsFieldAlwaysShows) {
+    FieldDescriptor const& mode = descriptorFor("window_mode");
+    EXPECT_TRUE(fieldShownInMenu(mode, false));
+    EXPECT_TRUE(fieldShownInMenu(mode, true));
+}
+
+TEST(ConfigMenuFieldShownTest, HudElementLineShowsOnlyWithTheTick) {
+    FieldDescriptor const& line = descriptorFor("hud_element_1");
+    EXPECT_FALSE(fieldShownInMenu(line, false));
+    EXPECT_TRUE(fieldShownInMenu(line, true));
+}
+
+TEST(ConfigMenuFieldShownTest, LoadoutLineShowsOnlyWithTheTick) {
+    FieldDescriptor const& line = descriptorFor("loadout_1_name");
+    EXPECT_FALSE(fieldShownInMenu(line, false));
+    EXPECT_TRUE(fieldShownInMenu(line, true));
+}
+
+TEST(ConfigMenuFieldShownTest, RuleHoldsForEveryDescriptor) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        bool const raw_line =
+            field.section == ConfigSection::k_hud || field.section == ConfigSection::k_loadouts;
+        EXPECT_EQ(fieldShownInMenu(field, true), !field.hidden) << field.key;
+        EXPECT_EQ(fieldShownInMenu(field, false), !field.hidden && !field.advanced && !raw_line)
+            << field.key;
+    }
+}
+
+TEST(ConfigMenuStateTest, AdvancedTickDefaultsOffAndSurvivesReopen) {
+    ConfigMenuState menu;
+    EXPECT_FALSE(menu.show_advanced);
+    menu.show_advanced = true;
+    std::string const dir = tempConfigMenuDir("config_menu_advanced_survives_reopen");
+    std::filesystem::create_directories(dir);
+    openConfigMenu(&menu, dir);
+    EXPECT_TRUE(menu.show_advanced);
+}
+
 }  // namespace
 }  // namespace unbound::app

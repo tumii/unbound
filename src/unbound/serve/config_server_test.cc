@@ -305,6 +305,19 @@ TEST(ConfigServerTest, PageCarriesTheProjectileColourTableFromThePalette) {
     });
 }
 
+// GET / carries the advanced options tick, the row class it reveals and its localStorage key
+// (config_server.hpp's GET / doc, PLAN-advanced-options).
+TEST(ConfigServerTest, PageCarriesTheAdvancedOptionsTick) {
+    std::string const config_dir = tempConfigDir("config_server_test_advanced_toggle");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find("advanced-toggle"), std::string::npos);
+        EXPECT_NE(page->find(".advanced"), std::string::npos);
+        EXPECT_NE(page->find("unbound.advanced"), std::string::npos);
+    });
+}
+
 TEST(ConfigServerTest, GetConfigsListsDiscoveredNamesPerDomain) {
     std::string const config_dir = tempConfigDir("config_server_test_configs_list");
     withPanel(config_dir, [&](std::uint16_t port) {
