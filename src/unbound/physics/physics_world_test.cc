@@ -7261,6 +7261,46 @@ TEST(ResolveMeleeHitsTest,
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.z);
 }
 
+// PLAN-unify-force-damage AC10: the blade costs a light and a heavy the same armor (shield
+// untouched) and knocks them back in the inverse ratio of their masses.
+TEST(ResolveMeleeHitsTest, BladeOnALightAndAHeavyCostsEqualArmorAndKnocksBackInInverseMassRatio) {
+    auto const swing_at = [](suit::SuitType suit) {
+        PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+        target.suit_type = suit;
+        target.vitals.armor = suit::describe(suit).armor;
+        target.vitals.shield = k_shield_max_hitpoints;
+        std::vector<PlayerState> agents = {meleeAttackerAt(1, 0.0, 0), target};
+        resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), nullptr,
+                         false);
+        return std::pair{target.vitals.armor - agents[1].vitals.armor, agents[1]};
+    };
+    auto const [light_loss, light] = swing_at(suit::SuitType::k_light);
+    auto const [heavy_loss, heavy] = swing_at(suit::SuitType::k_heavy);
+    ASSERT_GT(light_loss, 0);
+    EXPECT_EQ(light_loss, heavy_loss);
+    EXPECT_EQ(light.vitals.shield, k_shield_max_hitpoints);
+    EXPECT_EQ(heavy.vitals.shield, k_shield_max_hitpoints);
+    double const mass_ratio = (suit::describe(suit::SuitType::k_light).mass /
+                               suit::describe(suit::SuitType::k_heavy).mass)
+                                  .numerical_value_in(mp_units::one);
+    EXPECT_QUANTITY_NEAR(Speed{light.body.velocity.x} * mass_ratio, Speed{heavy.body.velocity.x},
+                         2.0 * mm / s);
+}
+
+// The lance adds its shock term on top of its own push damage, so it removes more armor than the
+// shock term alone.
+TEST(ResolveMeleeHitsTest, LanceArmorLossExceedsItsShockTermAlone) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_shock_lance;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    std::int32_t const energy = target.vitals.energy;
+    std::vector<PlayerState> agents = {attacker, target};
+    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), nullptr, false);
+    ASSERT_GT(agents[1].vitals.overcharge_remaining_ns, 0 * ns) << "setup: the lance must land";
+    EXPECT_GT(500 - agents[1].vitals.armor, shockHitpoints(energy, 1.0));
+}
+
 TEST(ResolveMeleeHitsTest, ShieldIsNeverTouchedOnlyArmorIs) {
     std::vector<PlayerState> agents = {
         meleeAttackerAt(1, 0.0, 0),
