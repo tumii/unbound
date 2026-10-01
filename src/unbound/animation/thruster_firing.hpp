@@ -30,6 +30,25 @@ inline constexpr DegreeI32 k_boot_shin_back_tilt = 20 * deg;
 /// \brief A pod fires only when its aimed exhaust and the wanted exhaust have at least this
 ///   cosine (engineering: about 75 degrees).
 inline constexpr double k_thruster_min_fire_cos = 0.25;
+/// \brief A drawn flame's radius at its pod's outlet as a share of the pod's ball radius: the
+///   radius of the pod's glowing outlet disc (render/suit_mesh.hpp `thrusterPodOutlet`, the bell
+///   of 0.7 radius times the nozzle floor's 3/4), so the flame leaves the bell no wider than its
+///   mouth and stays narrower than the ball (review round 2, PLAN-thruster-pods).
+inline constexpr double k_thruster_flame_outlet_radius_share = 0.525;
+
+/// \brief The radius (mm) of the flame of a pod of ball radius `pod_radius`, drawn as a cone of
+///   length `length` (mm) from its outlet, at `along` (mm) past the outlet: `0.525 * pod_radius *
+///   (1 - along / length)` (`k_thruster_flame_outlet_radius_share`), clamped to `[0, 0.525 *
+///   pod_radius]`; `0.525 * pod_radius` for every `along` when `length <= 0`. So the flame is
+///   widest at the outlet, exactly as wide as the outlet disc, and narrows linearly to its apex.
+///   Pure.
+[[nodiscard]] inline double thrusterFlameRadiusMm(MilliMeterI32 pod_radius, double along,
+                                                  double length) {
+    double const outlet = k_thruster_flame_outlet_radius_share *
+                          static_cast<double>(pod_radius.numerical_value_in(mm));
+    if (length <= 0.0) return outlet;
+    return outlet * std::clamp(1.0 - (along / length), 0.0, 1.0);
+}
 
 /// \brief Where a pod points and whether it fires. `exhaust` is unit, in the carrying bone's
 ///   axes `(x, y, z) = (right, forward, up)` (as `boneDirection`).
