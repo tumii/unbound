@@ -106,7 +106,8 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   A `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
 ///   local_team)` (`k_no_team_hue` when teamless) instead of `color`.
 ///   A null `hud_state.layout` draws no element. Last, whatever the layout, when
-///   `hud_state.follow_announcement` is set with `alpha > 0` (PLAN-respawn-flow): its `name`,
+///   `hud_state.follow_announcement` is set with `alpha > 0` and a non-empty `name`
+///   (PLAN-respawn-flow): its `name`,
 ///   centred horizontally on the viewport, its text's vertical centre at
 ///   `followAnnouncementCentreY(*layout, w, h)` (`h / 4` without a layout),
 ///   `k_follow_announce_font_scale` times the HUD font, white at that alpha with a 1 px black

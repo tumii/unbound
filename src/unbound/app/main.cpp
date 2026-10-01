@@ -1932,9 +1932,12 @@ int main(int argc, char** argv) {
         // PLAN-respawn-flow: whether the kill-cam has been on screen long enough to be left.
         std::int64_t const killcam_skip_delay_ns = unbound::toNanos(
             unbound::app::killCamSkipDelay(unbound::spawnHoldFromDelay(session_respawn_delay_s())));
+        // No skip either until this death's edge has run (ego_had_body_last_frame cleared), so
+        // land_after_death never reads the previous death's death_respawn_published.
         bool const killcam_skip_allowed =
-            killcam_skip_delay_ns <= 0 || (killcam_shown_at_ns.has_value() &&
-                                           now_ns - *killcam_shown_at_ns >= killcam_skip_delay_ns);
+            !ego_had_body_last_frame && (killcam_skip_delay_ns <= 0 ||
+                                         (killcam_shown_at_ns.has_value() &&
+                                          now_ns - *killcam_shown_at_ns >= killcam_skip_delay_ns));
 
         // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
         // dialogs -- the ego is always "playing" (PLAN-tutorial-map).
@@ -2471,6 +2474,25 @@ int main(int argc, char** argv) {
                         case unbound::app::KillCamInput::k_ignore:
                             break;
                     }
+                    // PLAN-respawn-flow: an input the gate held back (it would have left the
+                    // kill-cam), and any repeat of a screen key, is swallowed here so no in-play
+                    // handler below (Escape menu, K, M, N) acts under the running kill-cam.
+                    bool const gated =
+                        !killcam_skip_allowed &&
+                        unbound::app::classifyKillCamInput(
+                            *input_event, killcam_bindings, view->local.spawn_release_ready,
+                            over_hud_action, over_spawn_button, spawn_button_shown,
+                            /*skip_allowed=*/true) != unbound::app::KillCamInput::k_ignore &&
+                        unbound::app::classifyKillCamInput(
+                            *input_event, killcam_bindings, view->local.spawn_release_ready,
+                            over_hud_action, over_spawn_button, spawn_button_shown,
+                            /*skip_allowed=*/false) == unbound::app::KillCamInput::k_ignore;
+                    bool const screen_key_repeat =
+                        input_event->kind == unbound::app::KillCamInputKind::k_key_down &&
+                        input_event->repeat &&
+                        std::ranges::find(killcam_bindings.screens, input_event->scancode) !=
+                            killcam_bindings.screens.end();
+                    if (gated || screen_key_repeat) continue;
                 }
             }
             // SPAWN NOW outside a kill-cam (PLAN-kill-cam): on the spawn screen and in play while
