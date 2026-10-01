@@ -179,6 +179,13 @@ struct HudAnnouncement {
     float alpha = 1.0f;
 };
 
+/// \brief The followed player's name announcement as the HUD draws it (PLAN-respawn-flow): the
+///   roster name and its opacity this frame.
+struct FollowAnnouncementView {
+    std::string name;
+    float alpha = 0.0f;
+};
+
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
@@ -366,6 +373,9 @@ struct HudState {
     /// \brief The replay's playback state; nullptr or `!active` = `timeline`, `transport` and
     ///   `speed_dial` draw nothing and are never hit. Non-owning, like `layout`.
     PlaybackView const* playback = nullptr;
+    /// \brief The followed player's name announcement to draw this frame (drawHudLayout draws it
+    ///   last, on top of every element, whenever set with `alpha > 0`), or empty.
+    std::optional<FollowAnnouncementView> follow_announcement;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

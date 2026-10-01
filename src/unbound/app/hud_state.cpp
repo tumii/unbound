@@ -128,6 +128,7 @@ HudState buildHudState(HudStateInput const& input) {
     hud_state.spectator_layout = input.spectator_layout;
     hud_state.spectator_rows = input.spectator_rows;
     hud_state.playback = input.playback;
+    hud_state.follow_announcement = input.follow_announcement;
     return hud_state;
 }
 
@@ -171,6 +172,7 @@ HudStateInput hudStateInputFrom(SessionView const& view, ShellHudInputs const& s
     input.spectator_layout = shell.spectator_layout;
     input.spectator_rows = shell.spectator_rows;
     input.playback = view.replay_playback.active ? &view.replay_playback : nullptr;
+    input.follow_announcement = shell.follow_announcement;
     return input;
 }
 

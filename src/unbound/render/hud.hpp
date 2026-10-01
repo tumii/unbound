@@ -15,6 +15,10 @@
 
 namespace unbound {
 
+/// \brief The followed player's name announcement's text size, as a multiple of the HUD font
+///   (PLAN-respawn-flow: "large"; the KILLCAM label is 1.5x).
+inline constexpr float k_follow_announce_font_scale = 2.5f;
+
 /// \brief Fill fraction per arm pip (HUD `weapons` element's arm row), indices
 ///   `< armCapacity(state.suit_type, state.arm.item)` meaningful, the rest always 0. Pure.
 /// \detail Pip `i < state.arm.items_ready` -> 1.0 (ready); pip `i == state.arm.items_ready`, only
@@ -101,6 +105,12 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
 ///   A `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
 ///   local_team)` (`k_no_team_hue` when teamless) instead of `color`.
+///   A null `hud_state.layout` draws no element. Last, whatever the layout, when
+///   `hud_state.follow_announcement` is set with `alpha > 0` (PLAN-respawn-flow): its `name`,
+///   centred horizontally on the viewport, its text's vertical centre at
+///   `followAnnouncementCentreY(*layout, w, h)` (`h / 4` without a layout),
+///   `k_follow_announce_font_scale` times the HUD font, white at that alpha with a 1 px black
+///   halo, on top of every element; no element gate (gameplay or spectator) applies to it.
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height);
