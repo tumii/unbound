@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <span>
 #include <tuple>
 #include <utility>
@@ -638,8 +639,8 @@ TEST_P(BuildSuitMeshesTest, LimbSegmentRingsAreCirclesAboutTheSegmentTaperingFro
         bool const forward = dist(first_cap, a) < dist(first_cap, b);
         EXPECT_LT(dist(forward ? first_cap : last_cap, a), k_tol);
         EXPECT_LT(dist(forward ? last_cap : first_cap, b), k_tol);
-        double radius_at_a = -1.0;
-        double radius_at_b = -1.0;
+        std::optional<double> radius_at_a;
+        std::optional<double> radius_at_b;
         for (std::size_t ring = 0; ring < static_cast<std::size_t>(k_loft_rings); ++ring) {
             std::vector<V3> const pts = ringPoints(m, joint, ring);
             V3 const c = mean(pts);
@@ -653,10 +654,12 @@ TEST_P(BuildSuitMeshesTest, LimbSegmentRingsAreCirclesAboutTheSegmentTaperingFro
             if (dist(c, a) < k_tol) radius_at_a = rr;
             if (dist(c, b) < k_tol) radius_at_b = rr;
         }
-        EXPECT_GT(radius_at_a, 0.0);
-        EXPECT_LE(radius_at_a, r + k_tol);
-        EXPECT_GT(radius_at_b, 0.0);
-        EXPECT_LE(radius_at_b, r * k_limb_taper + k_tol);
+        ASSERT_TRUE(radius_at_a.has_value());
+        ASSERT_TRUE(radius_at_b.has_value());
+        EXPECT_GT(*radius_at_a, 0.0);
+        EXPECT_LE(*radius_at_a, r + k_tol);
+        EXPECT_GT(*radius_at_b, 0.0);
+        EXPECT_LE(*radius_at_b, r * k_limb_taper + k_tol);
     }
 }
 
@@ -1929,6 +1932,10 @@ TEST(ArmorOvershootTest, TheShinReachesASixthOfItsLengthTheForearmTheElbowsRadiu
 
 // --- buildSuitMeshes: the per-part armour clauses ---
 
+// The shin tube's arc and facet count as buildSuitMeshes' k_shin clause states them.
+constexpr double k_shin_tube_arc = 0.75;
+constexpr int k_shin_tube_facets = 8;
+
 double plateThickness(suit::SuitType suit) { return mmOf(armorLayout(suit).plate_thickness); }
 
 // The shin guard's inner clearance g of buildSuitMeshes' Doxygen.
@@ -1958,21 +1965,63 @@ TEST_P(BuildSuitMeshesTest, TheUpperArmsScaleMailHasItsDocumentedRowsAndPlates) 
     }
 }
 
-TEST_P(BuildSuitMeshesTest, TheForearmHullIsOneSixFacetShellWithItsTipBehindTheElbow) {
+// `v` (unit or not) made orthogonal to the unit `u`, normalised.
+V3 orthogonalTo(V3 const& v, V3 const& u) { return unit(sub(v, scale(u, dot(v, u)))); }
+
+// A body-frame point as a vector in the bone's mesh frame (origin on `joint`).
+V3 meshLocal(V3 const& body_point, FrameOffsetMm const& joint) {
+    return meshAxes(sub(body_point, rfu(joint)));
+}
+
+// The trailing `n` vertices of `m` as their own mesh (indices dropped).
+EntityMeshData tail(EntityMeshData const& m, std::size_t n) {
+    EntityMeshData out;
+    out.vertices.assign(m.vertices.end() - static_cast<std::ptrdiff_t>(n), m.vertices.end());
+    return out;
+}
+
+void expectSameVerticesNear(EntityMeshData const& expected, EntityMeshData const& actual) {
+    ASSERT_EQ(actual.vertices.size(), expected.vertices.size());
+    for (std::size_t i = 0; i < expected.vertices.size(); ++i) {
+        EXPECT_LT(dist(v3(actual.vertices[i].position), v3(expected.vertices[i].position)), k_tol)
+            << i;
+        EXPECT_LT(dist(v3(actual.vertices[i].normal), v3(expected.vertices[i].normal)), 1e-4) << i;
+        EXPECT_EQ(actual.vertices[i].tone, expected.vertices[i].tone) << i;
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheForearmHullIsItsDocumentedShellWithItsTipBehindTheElbow) {
+    double const t = plateThickness(GetParam());
     double const r_elbow = mmOf(rightPart(GetParam(), BodyPartKind::k_elbow_joint).radius);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
-        if (part.kind != BodyPartKind::k_forearm) continue;
+        if (part.kind != BodyPartKind::k_forearm || part.side != BodySide::k_right) continue;
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_meshes[i];
-        EXPECT_EQ(m.vertices.size(), k_ring_points + 2 + 144u);
-        EXPECT_EQ(toneCount(m, MeshTone::k_primary), 144u);
         FrameOffsetMm const joint = jointOf(part);
-        V3 const a = rfu(part.a);
-        V3 const u = unit(sub(rfu(part.b), a));
+        double const r = mmOf(part.radius);
+        double const length = dist(rfu(part.a), rfu(part.b));
+        V3 const a = meshLocal(rfu(part.a), joint);
+        V3 const b = meshLocal(rfu(part.b), joint);
+        V3 const u = unit(sub(b, a));
+        TubeShellShape const documented{
+            .start = f3(a),
+            .end = f3(sub(b, scale(u, std::min(r / 2.0, length / 3.0)))),
+            .side = f3(orthogonalTo(V3{1.0, -1.0, 0.0}, u)),
+            .radius = static_cast<float>(r),
+            .arc = 0.5f,
+            .facets = 6,
+            .thickness = static_cast<float>(t),
+            .start_point = static_cast<float>(r_elbow),
+            .tone = MeshTone::k_primary};
+        EntityMeshData const shell = buildTubeShell(documented, {});
+        ASSERT_FALSE(shell.vertices.empty());
+        EXPECT_EQ(m.vertices.size(), k_ring_points + 2 + shell.vertices.size());
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary), shell.vertices.size());
+        expectSameVerticesNear(shell, tail(m, shell.vertices.size()));
         double least = 1e9;
         for (EntityVertex const& v : m.vertices) {
-            least = std::min(least, dot(sub(bodyFramePoint(v, joint), a), u));
+            least = std::min(least, dot(sub(v3(v.position), a), u));
         }
         EXPECT_NEAR(least, -r_elbow, k_tol);
     }
@@ -2012,8 +2061,9 @@ TEST_P(BuildSuitMeshesTest, ShinRingsStayInsideTheGuardsAndOneMillimetreClearOfT
         if (part.kind != BodyPartKind::k_shin) continue;
         SCOPED_TRACE(i);
         double const big_r = mmOf(part.radius);
-        double const limit = std::min(
-            g, ((big_r - (2.0 * t)) * std::cos(3.0 * std::numbers::pi / 32.0)) - (2.0 * t));
+        // The shin tube's documented arc 3/4 over 8 facets: half its angular step D / 2.
+        double const half_step = std::numbers::pi * k_shin_tube_arc / k_shin_tube_facets;
+        double const limit = std::min(g, ((big_r - (2.0 * t)) * std::cos(half_step)) - (2.0 * t));
         std::vector<KeepOutSphere> const spheres =
             podKeepOuts(GetParam(), bodyPartBones(part.kind, part.side).bone);
         FrameOffsetMm const joint = jointOf(part);
@@ -2031,7 +2081,7 @@ TEST_P(BuildSuitMeshesTest, ShinRingsStayInsideTheGuardsAndOneMillimetreClearOfT
     }
 }
 
-TEST_P(BuildSuitMeshesTest, ThighRingsNearTheKneeAndTheKneeSphereClearTheShinGuard) {
+TEST_P(BuildSuitMeshesTest, ThighRingsUpToOneBeyondTheGuardsReachAndTheKneeSphereClearTheGuard) {
     double const g = shinClearance(GetParam());
     double const reach = armorOvershoot(GetParam(), BodyPartKind::k_shin);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -2040,15 +2090,22 @@ TEST_P(BuildSuitMeshesTest, ThighRingsNearTheKneeAndTheKneeSphereClearTheShinGua
         if (part.kind == BodyPartKind::k_thigh) {
             SCOPED_TRACE(i);
             V3 const b = rfu(part.b);
-            int near_knee = 0;
+            double const length = dist(rfu(part.a), b);
+            // Every ring closer to b than the guard's reach plus one ring spacing: the rings
+            // within the reach and the first one beyond it.
+            double const held = reach + (length / (k_loft_rings - 1));
+            int within_reach = 0;
+            int held_rings = 0;
             for (std::size_t ring = 0; ring < static_cast<std::size_t>(k_loft_rings); ++ring) {
                 std::vector<V3> const pts = ringPoints(m_meshes[i], joint, ring);
                 V3 const c = mean(pts);
-                if (dist(c, b) > reach + k_tol) continue;
-                ++near_knee;
+                if (dist(c, b) >= held - k_tol) continue;
+                ++held_rings;
+                within_reach += dist(c, b) <= reach + k_tol ? 1 : 0;
                 for (V3 const& p : pts) EXPECT_LE(dist(p, c), g + k_tol) << ring;
             }
-            EXPECT_GT(near_knee, 0);
+            EXPECT_GT(within_reach, 0);
+            if (reach < length) EXPECT_GT(held_rings, within_reach);
         } else if (part.kind == BodyPartKind::k_knee_joint) {
             SCOPED_TRACE(i);
             double const drawn = std::min(k_joint_draw_share * mmOf(part.radius), g);
@@ -2161,6 +2218,434 @@ TEST_P(BuildSuitMeshesTest, TheAbdomenCarriesTwoGlutealSpheresAfterItsLoft) {
         return;
     }
     ADD_FAILURE() << "no abdomen";
+}
+
+// --- PLAN-plate-redesign-first-pass round 1: tube radius bound and symmetry ---
+
+void expectMirroredInX(EntityMeshData const& m) {
+    for (std::size_t i = 0; i < m.vertices.size(); ++i) {
+        V3 const p = v3(m.vertices[i].position);
+        V3 const n = v3(m.vertices[i].normal);
+        bool found = false;
+        for (std::size_t j = 0; j < m.vertices.size() && !found; ++j) {
+            found = dist(v3(m.vertices[j].position), V3{-p[0], p[1], p[2]}) < 1e-3 &&
+                    dist(v3(m.vertices[j].normal), V3{-n[0], n[1], n[2]}) < 1e-4;
+        }
+        EXPECT_TRUE(found) << "vertex " << i << " has no mirror";
+    }
+}
+
+struct ShellBoundCase {
+    float arc;
+    int facets;
+    float thickness;
+};
+
+// Thin and thick shells on both sides of `thickness <= 2 radius cos(D / 2)`, including the
+// struct's defaults (facets 2, arc 1), where no positive thickness is within the bound.
+constexpr std::array<ShellBoundCase, 6> k_shell_bound_cases = {{{0.75f, 8, 5.0f},
+                                                                {1.0f, 4, 30.0f},
+                                                                {0.75f, 2, 5.0f},
+                                                                {0.75f, 2, 45.0f},
+                                                                {1.0f, 2, 5.0f},
+                                                                {1.0f, 2, 40.0f}}};
+
+TEST(BuildTubeShellTest, OuterVerticesLieOnTheRadiusInnerOnesAtTheDocumentedDistance) {
+    for (ShellBoundCase const& c : k_shell_bound_cases) {
+        SCOPED_TRACE(::testing::Message()
+                     << "arc " << c.arc << " facets " << c.facets << " t " << c.thickness);
+        TubeShellShape s = testShell(c.arc, c.facets, 20.0f);
+        s.thickness = c.thickness;
+        EntityMeshData const m = buildTubeShell(s, {});
+        ASSERT_FALSE(m.vertices.empty());
+        double const r = s.radius;
+        double const t = s.thickness;
+        double const half_step = std::numbers::pi * c.arc / c.facets;  // D / 2
+        double const inner = std::sqrt((r * r) - (2.0 * r * t * std::cos(half_step)) + (t * t));
+        std::size_t outer_count = 0;
+        std::size_t inner_count = 0;
+        double farthest = 0.0;
+        for (EntityVertex const& v : m.vertices) {
+            double const d = std::hypot(v.position[0], v.position[2]);
+            farthest = std::max(farthest, d);
+            bool const on_outer = std::abs(d - r) < 1e-3;
+            bool const on_inner = std::abs(d - inner) < 1e-3;
+            EXPECT_TRUE(on_outer || on_inner) << d;
+            outer_count += on_outer ? 1u : 0u;
+            inner_count += on_inner ? 1u : 0u;
+        }
+        EXPECT_GT(outer_count, 0u);
+        EXPECT_GT(inner_count, 0u);
+        bool const within_bound = t <= 2.0 * r * std::cos(half_step);
+        EXPECT_EQ(farthest <= r + 1e-3, within_bound) << farthest;
+    }
+}
+
+TEST(BuildTubeShellTest, TheDefaultTwoFacetsOverTheWholeTurnPutTheInnerCornersOutside) {
+    TubeShellShape s = testShell(1.0f, 2, 20.0f);
+    s.arc = TubeShellShape{}.arc;
+    s.facets = TubeShellShape{}.facets;
+    EntityMeshData const m = buildTubeShell(s, {});
+    ASSERT_FALSE(m.vertices.empty());
+    double const expected = std::hypot(static_cast<double>(s.radius), s.thickness);
+    double farthest = 0.0;
+    for (EntityVertex const& v : m.vertices) {
+        farthest = std::max(farthest, std::hypot(static_cast<double>(v.position[0]),
+                                                 static_cast<double>(v.position[2])));
+    }
+    EXPECT_NEAR(farthest, expected, 1e-3);
+    EXPECT_GT(farthest, s.radius);
+}
+
+TEST(BuildTubeShellTest, AMirrorSymmetricKeepOutSetKeepsTheMeshMirrorSymmetric) {
+    TubeShellShape const s = testShell(0.5f, 2, 20.0f);
+    // A mirrored pair cutting both facets, and one sphere on the mirror plane.
+    std::array<KeepOutSphere, 2> const pair = {
+        sphereAt(shellPoint(k_facet0_mid, 40.0, k_shell_length / 2.0), 10.0),
+        sphereAt(shellPoint(-k_facet0_mid, 40.0, k_shell_length / 2.0), 10.0)};
+    std::array<KeepOutSphere, 1> const on_plane = {
+        sphereAt(shellPoint(0.0, 45.0, k_shell_length / 3.0), 12.0)};
+    for (std::span<KeepOutSphere const> const keep_out :
+         {std::span<KeepOutSphere const>(pair), std::span<KeepOutSphere const>(on_plane)}) {
+        SCOPED_TRACE(keep_out.size());
+        EntityMeshData const m = buildTubeShell(s, keep_out);
+        ASSERT_GT(m.vertices.size(), buildTubeShell(s, {}).vertices.size());
+        expectWellFormedShell(s, keep_out);
+        expectMirroredInX(m);
+    }
+}
+
+// --- buildSuitMeshes round 1: the shin stack, the shin tube, the visor, the torso fronts ---
+
+// Points in a virtual chevron box's axes: x across, y up, z forward, from `origin`.
+struct BoxAxes {
+    V3 origin;
+    V3 x;
+    V3 y;
+    V3 z;
+    V3 of(V3 const& p) const {
+        V3 const d = sub(p, origin);
+        return {dot(d, x), dot(d, y), dot(d, z)};
+    }
+};
+
+// The upper edge (highest y) and the outer lower edge (the front-most vertex's y) of a chevron
+// folded onto x >= 0, at across-coordinate `x`.
+struct ChevronEdges {
+    double upper;
+    double outer_lower;
+};
+
+ChevronEdges edgesAt(std::vector<V3> const& wing, double x) {
+    double upper = -1e9;
+    double front = -1e9;
+    double outer_lower = 1e9;
+    for (V3 const& q : wing) {
+        if (std::abs(q[0] - x) > k_tol) continue;
+        upper = std::max(upper, q[1]);
+        if (q[2] > front + k_tol) {
+            front = q[2];
+            outer_lower = q[1];
+        } else if (std::abs(q[2] - front) <= k_tol) {
+            outer_lower = std::min(outer_lower, q[1]);
+        }
+    }
+    EXPECT_GT(upper, -1e9) << "no vertex at x " << x;
+    return {upper, outer_lower};
+}
+
+TEST_P(BuildSuitMeshesTest, TheShinChevronsLapByAThirdOfTheirHeightAtEveryXUnderGlowingLips) {
+    std::size_t const n = armorLayout(GetParam()).shin_chevrons;
+    double const overshoot = armorOvershoot(GetParam(), BodyPartKind::k_shin);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_shin) continue;
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = m_meshes[i];
+        std::size_t const loft = k_ring_points + 2;
+        ASSERT_GE(n, 1u);
+        ASSERT_GT(m.vertices.size(), loft + (72 * n));
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const a = meshLocal(rfu(part.a), joint);
+        V3 const b = meshLocal(rfu(part.b), joint);
+        double const length = dist(a, b);
+        V3 const u = unit(sub(b, a));
+        V3 const up = scale(u, -1.0);
+        V3 const fwd = orthogonalTo(V3{0.0, 0.0, 1.0}, u);
+        BoxAxes const box{a, cross(up, fwd), up, fwd};
+        std::vector<ChevronEdges> centre;
+        std::vector<ChevronEdges> ends;
+        for (std::size_t k = 0; k < n; ++k) {
+            SCOPED_TRACE(k);
+            std::size_t const first = loft + (72 * k);
+            std::vector<V3> wing;
+            std::size_t lips = 0;
+            for (std::size_t v = first; v < first + 72; ++v) {
+                V3 const q = box.of(v3(m.vertices[v].position));
+                EXPECT_GT(q[2], 0.0) << "chevron vertex behind the shin's axis";
+                // Both wings folded onto |x| (they are mirror images).
+                wing.push_back({std::abs(q[0]), q[1], q[2]});
+                lips += m.vertices[v].tone == static_cast<std::uint32_t>(MeshTone::k_emissive) ? 1u
+                                                                                               : 0u;
+            }
+            EXPECT_EQ(lips, k + 1 < n ? 12u : 0u);
+            double end_x = 0.0;
+            for (V3 const& q : wing) end_x = std::max(end_x, q[0]);
+            centre.push_back(edgesAt(wing, 0.0));
+            ends.push_back(edgesAt(wing, end_x));
+        }
+        double const l = centre[0].upper - centre[0].outer_lower;
+        ASSERT_GT(l, 0.0);
+        // The stack's top is a sixth of the shin above the knee.
+        EXPECT_NEAR(centre[0].upper, overshoot, k_tol);
+        for (std::size_t k = 0; k < n; ++k) {
+            SCOPED_TRACE(k);
+            // Each chevron is l tall, its point l / 2 above its ends, spanning 3l/2 along the shin.
+            EXPECT_NEAR(centre[k].upper - centre[k].outer_lower, l, k_tol);
+            EXPECT_NEAR(ends[k].upper - ends[k].outer_lower, l, k_tol);
+            EXPECT_NEAR(centre[k].upper - ends[k].upper, l / 2.0, k_tol);
+            EXPECT_NEAR(centre[k].upper - ends[k].outer_lower, 1.5 * l, k_tol);
+            if (k + 1 == n) continue;
+            // Pitch 2l/3; the higher laps over the lower by l / 3 at the point and at the ends
+            // (both edges are straight between them, so at every x).
+            EXPECT_NEAR(centre[k].upper - centre[k + 1].upper, 2.0 * l / 3.0, k_tol);
+            EXPECT_NEAR(centre[k + 1].upper - centre[k].outer_lower, l / 3.0, k_tol);
+            EXPECT_NEAR(ends[k + 1].upper - ends[k].outer_lower, l / 3.0, k_tol);
+        }
+        // l = S / (3/2 + (n - 1) 2/3), S from the stack's top to its bottom, which is b raised by
+        // a whole millimetre count (none when no pod rides the shin).
+        double const bottom = ends[n - 1].outer_lower;
+        double const stack = centre[0].upper - bottom;
+        EXPECT_NEAR(l, stack / (1.5 + ((static_cast<double>(n) - 1.0) * 2.0 / 3.0)), k_tol);
+        double const raise = bottom + length;
+        EXPECT_GE(raise, -k_tol);
+        EXPECT_NEAR(raise, std::round(raise), k_tol);
+        if (podKeepOuts(GetParam(), bodyPartBones(part.kind, part.side).bone).empty()) {
+            EXPECT_NEAR(raise, 0.0, k_tol);
+        }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheShinEndsWithItsDocumentedRearTubeAroundThePods) {
+    std::size_t const n = armorLayout(GetParam()).shin_chevrons;
+    double const t = plateThickness(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_shin || part.side != BodySide::k_right) continue;
+        SCOPED_TRACE(i);
+        EntityMeshData const& m = m_meshes[i];
+        FrameOffsetMm const joint = jointOf(part);
+        double const big_r = mmOf(part.radius);
+        V3 const a = meshLocal(rfu(part.a), joint);
+        V3 const b = meshLocal(rfu(part.b), joint);
+        V3 const u = unit(sub(b, a));
+        TubeShellShape const documented{.start = f3(add(a, scale(u, big_r))),
+                                        .end = f3(b),
+                                        .side = f3(orthogonalTo(V3{0.0, 0.0, -1.0}, u)),
+                                        .radius = static_cast<float>(big_r - (2.0 * t)),
+                                        .arc = static_cast<float>(k_shin_tube_arc),
+                                        .facets = k_shin_tube_facets,
+                                        .thickness = static_cast<float>(t),
+                                        .start_point = static_cast<float>(-big_r),
+                                        .tone = MeshTone::k_primary};
+        EntityMeshData const tube = buildTubeShell(
+            documented, podKeepOuts(GetParam(), bodyPartBones(part.kind, part.side).bone));
+        ASSERT_FALSE(tube.vertices.empty());
+        EXPECT_EQ(m.vertices.size(), k_ring_points + 2 + (72 * n) + tube.vertices.size());
+        expectSameVerticesNear(tube, tail(m, tube.vertices.size()));
+        return;
+    }
+    ADD_FAILURE() << "no right shin";
+}
+
+// The vertex groups of `m`'s connected components (joined where triangles share a position).
+std::vector<std::vector<std::size_t>> components(EntityMeshData const& m) {
+    std::vector<std::size_t> parent(m.vertices.size());
+    for (std::size_t v = 0; v < parent.size(); ++v) parent[v] = v;
+    auto const find = [&parent](std::size_t x) {
+        while (parent[x] != x) x = parent[x] = parent[parent[x]];
+        return x;
+    };
+    using Key = std::tuple<long long, long long, long long>;
+    std::map<Key, std::size_t> first_at;
+    for (std::size_t v = 0; v < m.vertices.size(); ++v) {
+        V3 const p = v3(m.vertices[v].position);
+        Key const k{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
+                    std::llround(p[2] * 1000.0)};
+        auto const [it, inserted] = first_at.emplace(k, v);
+        if (!inserted) parent[find(v)] = find(it->second);
+    }
+    for (std::size_t t = 0; t < triangleCount(m); ++t) {
+        std::size_t const r = find(m.indices[3 * t]);
+        parent[find(m.indices[3 * t + 1])] = r;
+        parent[find(m.indices[3 * t + 2])] = r;
+    }
+    std::map<std::size_t, std::vector<std::size_t>> groups;
+    for (std::size_t v = 0; v < m.vertices.size(); ++v) groups[find(v)].push_back(v);
+    std::vector<std::vector<std::size_t>> out;
+    for (auto& [root, members] : groups) out.push_back(std::move(members));
+    return out;
+}
+
+// The mean of a group's distinct positions.
+V3 centroid(EntityMeshData const& m, std::vector<std::size_t> const& group) {
+    std::vector<V3> distinct;
+    for (std::size_t const v : group) {
+        V3 const p = v3(m.vertices[v].position);
+        bool seen = false;
+        for (V3 const& q : distinct) seen = seen || dist(p, q) < 1e-3;
+        if (!seen) distinct.push_back(p);
+    }
+    return mean(distinct);
+}
+
+TEST_P(BuildSuitMeshesTest, TheVisorOpticsCentroidsLieOnOneRisingLinePerSide) {
+    std::size_t const optics = armorLayout(GetParam()).helmet_optics;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_visor) continue;
+        EntityMeshData const& m = m_meshes[i];
+        std::vector<V3> right;
+        std::vector<V3> left;
+        for (std::vector<std::size_t> const& g : components(m)) {
+            V3 const c = centroid(m, g);
+            (c[0] > 0.0 ? right : left).push_back(c);
+        }
+        ASSERT_EQ(right.size() + left.size(), optics);
+        EXPECT_EQ(right.size(), left.size());
+        for (std::vector<V3>* side : {&right, &left}) {
+            SCOPED_TRACE(side == &right ? "right" : "left");
+            std::sort(side->begin(), side->end(),
+                      [](V3 const& p, V3 const& q) { return std::abs(p[0]) < std::abs(q[0]); });
+            for (std::size_t k = 1; k < side->size(); ++k) {
+                EXPECT_GT((*side)[k][1], (*side)[k - 1][1]) << k;
+                EXPECT_GT(std::abs((*side)[k][0]), std::abs((*side)[k - 1][0])) << k;
+            }
+            if (side->size() < 3) continue;
+            V3 const p0 = side->front();
+            V3 const p1 = side->back();
+            for (V3 const& c : *side) EXPECT_LE(distanceToLine(c, p0, p1), 1.0);
+        }
+        return;
+    }
+    ADD_FAILURE() << "no visor";
+}
+
+// A torso part's chevron spans, chevron 0 first, as buildSuitMeshes' Doxygen states them.
+std::vector<double> torsoChevronSpans(ArmorLayout const& layout, BodyPartKind kind) {
+    std::vector<double> out;
+    if (kind == BodyPartKind::k_chest) {
+        for (std::size_t k = 0; k < layout.chest_chevrons; ++k) {
+            out.push_back(
+                (k == 0 ? layout.neck_chevron_span_percent : layout.chest_chevron_span_percent) /
+                100.0);
+        }
+        return out;
+    }
+    std::size_t const n = layout.abdomen_chevrons;
+    double const top = layout.abdomen_top_span_percent / 100.0;
+    double const bottom = layout.abdomen_bottom_span_percent / 100.0;
+    for (std::size_t k = 0; k < n; ++k) {
+        double const share = n > 1 ? static_cast<double>(k) / static_cast<double>(n - 1) : 0.0;
+        out.push_back(top + ((bottom - top) * share));
+    }
+    return out;
+}
+
+TEST_P(BuildSuitMeshesTest, EachTorsoChevronReachesItsDocumentedSpan) {
+    ArmorLayout const layout = armorLayout(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_chest && part.kind != BodyPartKind::k_abdomen) continue;
+        SCOPED_TRACE(i);
+        std::vector<double> const spans = torsoChevronSpans(layout, part.kind);
+        EntityMeshData const& m = m_meshes[i];
+        ASSERT_GE(m.vertices.size(), 72 * spans.size());
+        V3 const centre = meshLocal(rfu(part.a), jointOf(part));
+        double const half_x = rfu(part.half_extents)[0];
+        std::size_t const first = m.vertices.size() - (72 * spans.size());
+        for (std::size_t k = 0; k < spans.size(); ++k) {
+            double reach = 0.0;
+            for (std::size_t v = first + (72 * k); v < first + (72 * (k + 1)); ++v) {
+                reach = std::max(reach, std::abs(m.vertices[v].position[0] - centre[0]));
+            }
+            EXPECT_NEAR(reach, spans[k] * half_x, k_tol) << k;
+        }
+    }
+}
+
+// The loft rings of a torso part but the one it shares with the other torso part, as offsets
+// (right, up, forward) from the box's centre.
+std::vector<std::vector<V3>> unsharedTorsoRings(EntityMeshData const& m, BodyPart const& part,
+                                                FrameOffsetMm const& joint) {
+    V3 const centre = meshLocal(rfu(part.a), joint);
+    std::vector<std::vector<V3>> rings;
+    for (std::size_t r = 0; r < static_cast<std::size_t>(k_loft_rings); ++r) {
+        std::vector<V3> ring;
+        for (std::size_t j = 0; j < static_cast<std::size_t>(k_loft_segments); ++j) {
+            ring.push_back(sub(v3(m.vertices[(r * k_loft_segments) + j].position), centre));
+        }
+        rings.push_back(ring);
+    }
+    auto const lower = [](std::vector<V3> const& x, std::vector<V3> const& y) {
+        return mean(x)[1] < mean(y)[1];
+    };
+    bool const chest = part.kind == BodyPartKind::k_chest;
+    rings.erase(chest ? std::min_element(rings.begin(), rings.end(), lower)
+                      : std::max_element(rings.begin(), rings.end(), lower));
+    return rings;
+}
+
+TEST_P(BuildSuitMeshesTest, TorsoLoftFrontsStayTwoPlatesBehindEveryChevronsOuterChord) {
+    ArmorLayout const layout = armorLayout(GetParam());
+    double const t = plateThickness(GetParam());
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_chest && part.kind != BodyPartKind::k_abdomen) continue;
+        std::vector<double> const spans = torsoChevronSpans(layout, part.kind);
+        if (spans.empty()) continue;
+        ++checked;
+        SCOPED_TRACE(i);
+        V3 const h = rfu(part.half_extents);  // (right, forward, up)
+        for (std::vector<V3> const& ring : unsharedTorsoRings(m_meshes[i], part, jointOf(part))) {
+            for (V3 const& p : ring) {
+                if (p[2] <= 0.0) continue;
+                for (double const span : spans) {
+                    double const wing = span * h[0];
+                    if (std::abs(p[0]) > wing) continue;
+                    double const end_z = h[1] * std::sqrt(1.0 - (span * span));
+                    double const chord = h[1] - ((h[1] - end_z) * std::abs(p[0]) / wing);
+                    EXPECT_LE(p[2], chord - (2.0 * t) + k_tol) << "span " << span;
+                }
+            }
+        }
+    }
+    if (checked == 0) GTEST_SKIP() << "no torso chevrons";
+}
+
+TEST_P(BuildSuitMeshesTest, AScaledChestsUndersuitFrontStaysInsideTheShrunkenEllipse) {
+    ArmorLayout const layout = armorLayout(GetParam());
+    if (!layout.chest_scales) GTEST_SKIP() << "no scale mail";
+    double const t = plateThickness(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_chest) continue;
+        V3 const h = rfu(part.half_extents);  // (right, forward, up)
+        double const plates =
+            std::max(3.0, std::round(std::numbers::pi * h[0] / mmOf(layout.scale_width)));
+        double const f = std::cos(std::numbers::pi / (2.0 * plates)) - (3.0 * t / h[0]);
+        ASSERT_GT(f, 0.0);
+        for (std::vector<V3> const& ring : unsharedTorsoRings(m_meshes[i], part, jointOf(part))) {
+            for (V3 const& p : ring) {
+                if (p[2] <= 0.0) continue;
+                double const x = p[0] / ((f * h[0]) + k_suit_mesh_envelope_tolerance_mm);
+                double const z = p[2] / ((f * h[1]) + k_suit_mesh_envelope_tolerance_mm);
+                EXPECT_LE((x * x) + (z * z), 1.0);
+            }
+        }
+        return;
+    }
+    ADD_FAILURE() << "no chest";
 }
 
 }  // namespace
