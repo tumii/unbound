@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <numbers>
@@ -79,14 +80,18 @@ Vec3<double> rotated(Vec3<double> const& v, Vec3<double> const& axis, double ang
     return v * c + cross(axis, v) * s + axis * (dot(axis, v) * (1.0 - c));
 }
 
-void translatePiece(BodyPartPose& part, Vec3<double> const& delta_mm) {
+void translatePiece(DebrisPiece& piece, Vec3<double> const& delta_mm) {
+    BodyPartPose& part = piece.part;
     part.a = fromMm(toMm(part.a) + delta_mm);
     part.b = fromMm(toMm(part.b) + delta_mm);
     part.box.center = fromMm(toMm(part.box.center) + delta_mm);
+    part.frame_origin = fromMm(toMm(part.frame_origin) + delta_mm);
+    piece.frame_origin = piece.frame_origin + delta_mm;
 }
 
-void rotatePiece(BodyPartPose& part, Vec3<double> const& center_mm, Vec3<double> const& axis,
+void rotatePiece(DebrisPiece& piece, Vec3<double> const& center_mm, Vec3<double> const& axis,
                  double angle) {
+    BodyPartPose& part = piece.part;
     auto const turn = [&](Vec3<Length> const& p) {
         return fromMm(center_mm + rotated(toMm(p) - center_mm, axis, angle));
     };
@@ -98,6 +103,14 @@ void rotatePiece(BodyPartPose& part, Vec3<double> const& center_mm, Vec3<double>
         part.box.right = rotated(part.box.right, axis, angle);
         part.box.up = rotated(part.box.up, axis, angle);
     }
+    part.frame_origin = turn(part.frame_origin);
+    part.frame_right = rotated(part.frame_right, axis, angle);
+    part.frame_forward = rotated(part.frame_forward, axis, angle);
+    part.frame_up = rotated(part.frame_up, axis, angle);
+    piece.frame_origin = center_mm + rotated(piece.frame_origin - center_mm, axis, angle);
+    piece.frame_right = rotated(piece.frame_right, axis, angle);
+    piece.frame_forward = rotated(piece.frame_forward, axis, angle);
+    piece.frame_up = rotated(piece.frame_up, axis, angle);
 }
 
 /// \brief The collision cast's sample spacing for a piece of `contact_radius_mm`:
@@ -126,16 +139,15 @@ void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
         }
     }
     if (!hit.hit) {
-        translatePiece(piece.part, piece.velocity * dt);
+        translatePiece(piece, piece.velocity * dt);
         if (piece.spin_rate != 0.0) {
-            rotatePiece(piece.part, center + piece.velocity * dt, piece.spin_axis,
-                        piece.spin_rate * dt);
+            rotatePiece(piece, center + piece.velocity * dt, piece.spin_axis, piece.spin_rate * dt);
         }
         return;
     }
     Vec3<double> const u = piece.velocity / speed;
     bool const mostly_down = -piece.velocity.z > std::hypot(piece.velocity.x, piece.velocity.y);
-    translatePiece(piece.part, u * std::max(0.0, hit.distance_mm - piece.contact_radius_mm));
+    translatePiece(piece, u * std::max(0.0, hit.distance_mm - piece.contact_radius_mm));
     piece.velocity = piece.velocity * -k_debris_restitution;
     piece.spin_rate *= k_debris_restitution;
     if (mostly_down && lengthOf(piece.velocity) < k_debris_rest_speed.numerical_value_in(mm / s)) {
@@ -151,6 +163,10 @@ DebrisPiece makePiece(BodyPartPose const& part, SDL_FColor tone, std::int64_t po
     piece.color = RenderColor{tone.r, tone.g, tone.b, tone.a};
     piece.born_ns = pose_ns;
     piece.contact_radius_mm = contactRadiusMm(part);
+    piece.frame_origin = toMm(part.frame_origin);
+    piece.frame_right = part.frame_right;
+    piece.frame_forward = part.frame_forward;
+    piece.frame_up = part.frame_up;
     return piece;
 }
 
@@ -162,6 +178,10 @@ BodyPartPose palmPart(WeaponBoxPose const& palm, BodySide side) {
     part.a = palm.center;
     part.b = palm.center;
     part.box = palm;
+    part.frame_origin = palm.center;
+    part.frame_right = palm.right;
+    part.frame_forward = palm.forward;
+    part.frame_up = palm.up;
     return part;
 }
 
@@ -194,6 +214,7 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
     for (std::size_t i = 0; i < poses.count; ++i) {
         BodyPartPose const& part = poses.parts[i];
         pieces.push_back(makePiece(part, bodyPartTone(part.kind, body, effect), pose_ns));
+        pieces.back().part_index = i;
     }
     SDL_FColor const wrist_tone = bodyPartTone(BodyPartKind::k_wrist_joint, body, effect);
     std::size_t const palm = toUnderlying(HandPart::k_palm);
@@ -201,6 +222,18 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
         makePiece(palmPart(hands.left.parts[palm], BodySide::k_left), wrist_tone, pose_ns));
     pieces.push_back(
         makePiece(palmPart(hands.right.parts[palm], BodySide::k_right), wrist_tone, pose_ns));
+    pieces[pieces.size() - 2].part_index = poses.parts.size();
+    pieces.back().part_index = poses.parts.size();
+    std::array<SDL_FColor, 4> const mesh_palette = suitMeshPalette(body, effect);
+    std::array<RenderColor, 4> palette{};
+    for (std::size_t tone = 0; tone < palette.size(); ++tone) {
+        palette[tone] = RenderColor{mesh_palette[tone].r, mesh_palette[tone].g,
+                                    mesh_palette[tone].b, mesh_palette[tone].a};
+    }
+    for (DebrisPiece& piece : pieces) {
+        piece.suit_type = suit.state.suit_type;
+        piece.palette = palette;
+    }
 
     Vec3<double> const body_velocity{
         static_cast<double>(suit.state.body.velocity.x.numerical_value_in(mm / s)),

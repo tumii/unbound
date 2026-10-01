@@ -293,15 +293,15 @@ class Renderer2d final : public Renderer {
 
     /// \brief Advances `m_debris` to this frame and draws its pieces into the slice
     ///   (PLAN-death-debris).
-    /// \detail When `s.death_debris` and `s.suit_model == k_body`: the suits of this frame (the
-    ///   ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every `s.agents` entry with
-    ///   `weaponAimOf`, its team-tinted colour and its effect colour; each with `heldBodyMotion`)
-    ///   go to `updateDebrisField` with `s.explosions`, `s.pose_ns` and `s.round_epoch`, then
-    ///   `drawDebris` draws the pieces. Otherwise the field is cleared, so switching back on
-    ///   spawns nothing for the suits standing then.
+    /// \detail When `s.death_debris` and `s.suit_model` is `k_body` or `k_mesh` (drawn as `k_body`
+    ///   here): the suits of this frame (the ego when `s.ego_has_body`, with `ego_aim` and the ego
+    ///   colours; every `s.agents` entry with `weaponAimOf`, its team-tinted colour and its effect
+    ///   colour; each with `heldBodyMotion`) go to `updateDebrisField` with `s.explosions`,
+    ///   `s.pose_ns` and `s.round_epoch`, then `drawDebris` draws the pieces. Otherwise the field
+    ///   is cleared, so switching back on spawns nothing for the suits standing then.
     void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
                       SDL_FColor ego_effect_color) {
-        if (!s.death_debris || s.suit_model != render::SuitModel::k_body) {
+        if (!s.death_debris || s.suit_model == render::SuitModel::k_capsule) {
             render::clearDebrisField(m_debris);
             return;
         }

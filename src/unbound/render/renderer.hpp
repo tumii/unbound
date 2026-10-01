@@ -196,8 +196,8 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              SDL_FColor const& effect_color, BodyMotion const& motion);
 
 /// \brief Draws `state`'s suit on the slice: the primitive body when `suit_model == k_body` (the
-///   default), or the collision capsule when `k_capsule` (exactly the pre-PLAN-suit-body-model
-///   fill).
+///   default) or `k_mesh` (the slice has no mesh view: it draws exactly as `k_body`), or the
+///   collision capsule when `k_capsule` (exactly the pre-PLAN-suit-body-model fill).
 /// \pre `aim.frame` is a unit vector (it forwards to `weaponBoxPoses`, animation/weapon_motion.hpp,
 ///   which requires one).
 /// \detail `color` defaults to the ego's green; uncontrolled bot agents pass a distinct color so
