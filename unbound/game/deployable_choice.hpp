@@ -1,0 +1,52 @@
+#pragma once
+
+#include <array>
+#include <span>
+#include <string_view>
+
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/game/arm_item.hpp"
+
+// The deployable choice rules of the utility arm, shared by the in-game loadout screen and the
+// browser config panel's loadout cards.
+namespace unbound {
+inline namespace game {
+
+/// \brief The deployables the utility arm can carry instead of grenades, in combo order:
+///   `k_protector_turret`, `k_marker_turret`.
+[[nodiscard]] inline std::span<ArmItem const> deployableArmItems() {
+    static constexpr std::array<ArmItem, 2> k_deployables = {ArmItem::k_protector_turret,
+                                                             ArmItem::k_marker_turret};
+    return k_deployables;
+}
+
+/// \brief Whether `item` is one of `deployableArmItems()` (`k_protector_turret` or
+///   `k_marker_turret`). Pure.
+[[nodiscard]] constexpr bool isDeployableArmItem(ArmItem item) {
+    return item == ArmItem::k_protector_turret || item == ArmItem::k_marker_turret;
+}
+
+/// \brief The deployable a switch to the "Deployable" chassis selects: `k_marker_turret` (every
+///   suit carries at least one; `armCapacity(suit, k_marker_turret) >= 1` for every suit).
+[[nodiscard]] constexpr ArmItem defaultDeployable() { return ArmItem::k_marker_turret; }
+
+/// \brief Whether `suit` may select `item` as its deployable: `armCapacity(suit, item) >= 1`.
+/// \pre `isDeployableArmItem(item)`; `suit` valid.
+[[nodiscard]] constexpr bool deployableSelectable(suit::SuitType suit, ArmItem item) {
+    return armCapacity(suit, item) >= 1;
+}
+
+/// \brief The deployable choice's label for `item` on `suit`: "Protector" for
+///   `k_protector_turret`, "Marker" for `k_marker_turret`; the protector reads
+///   "Protector (heavy)" instead when `!deployableSelectable(suit, item)`.
+/// \pre `isDeployableArmItem(item)`; `suit` valid.
+[[nodiscard]] constexpr std::string_view deployableLabel(suit::SuitType suit, ArmItem item) {
+    if (item == ArmItem::k_protector_turret) {
+        return deployableSelectable(suit, item) ? "Protector" : "Protector (heavy)";
+    }
+    return "Marker";
+}
+
+}  // namespace game
+}  // namespace unbound
