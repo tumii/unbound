@@ -1044,6 +1044,23 @@ cc_test(
     ],
 )
 
+# Generated suit meshes (PLAN-suit-mesh-pipeline): the loft and faceted-solid builders and one mesh
+# per body part of a suit. Pure, no SDL.
+cc_library(
+    name = "suit_mesh",
+    srcs = ["suit_mesh.cpp"],
+    hdrs = ["suit_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # Pure primitive mesh generators: capsule and UV sphere, in the same
 # TerrainVertex layout as the terrain mesh. Standard-library only -- no SDL,
 # no mp-units, no I/O -- exercised entirely by gtest.
