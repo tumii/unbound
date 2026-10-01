@@ -509,8 +509,7 @@ void resolveMeleeHits(std::vector<PlayerState>* agents, std::span<AgentStepOutpu
             // removed > 0 gate below, and keeps the death sweep's "last DamageEvent wins"
             // attribution pointed at whichever attacker actually finished the target off.
             if (target.vitals.armor <= 0) continue;
-            auto const push_damage =
-                static_cast<std::int32_t>(std::llround(penetratingHitpoints(spec.hit_impulse)));
+            std::int32_t const push_damage = meleeHitArmorDamage(melee_weapon);
             std::int32_t const damage =
                 shock ? shockHitpoints(target.vitals.energy, 1.0) + push_damage : push_damage;
             if (shock) {
