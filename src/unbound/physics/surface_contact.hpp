@@ -70,7 +70,7 @@ struct NearestSurface {
 /// \brief Nearest structure surface to `query_point`, searched out to `max_distance`.
 /// \detail Unlike queryStructureContacts / classifyStructureSupport this needs no overlap or
 ///   contact, so it answers "where is the nearest wall/pipe I could aim at" unconditionally.
-///   Read-only UI preview only (the attach-indicator arrow); it never feeds authoritative state.
+///   Read by the explosion's distance to a deployable's solid (explosion.hpp).
 ///   Brute force over every solid (counts are tiny). Pure -- a function of (solids, point) only.
 NearestSurface nearestStructureSurface(std::span<StructurePrimitive const> solids,
                                        Vec3<Length> const& query_point, Length max_distance);

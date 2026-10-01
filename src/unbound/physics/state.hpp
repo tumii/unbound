@@ -50,8 +50,8 @@ struct AgentLook {
     NanosecondI64 laser_warmup_ns = 0 * ns;
 };
 
-/// \brief An agent's body in motion: where it is, how it moves, how it touches faces, the jet/
-///   edge-hold accumulators and the jump/dash bookkeeping step() carries across ticks.
+/// \brief An agent's body in motion: where it is, how it moves, how it touches faces and skis,
+///   the jet/ski-lock drain accumulators and the jump/dash bookkeeping step() carries across ticks.
 struct AgentBody {
     /// The feet, mm (typed authoritative affine point).
     Vec3Point<ExactLength> position;
@@ -145,7 +145,7 @@ struct AgentVitals {
     /// guarantee as `last_damage`.
     std::optional<TickPoint> last_shield_block;
     /// Time this agent stays overcharged, 0 = not overcharged -- decays by dt each tick in step(),
-    /// which skips ONLY the not-jetting regen line while this is positive (jet/edge-hold drain are
+    /// which skips ONLY the not-jetting regen line while this is positive (jet/ski-lock drain are
     /// unaffected) and, while positive at the START of a tick (see `isOvercharged`), makes the arm
     /// inert for that whole tick. Raised to `k_overcharge_ns` by: a landing shock hit, whether a
     /// direct hit (`resolveProjectileCollisions`) or a splash (`applyExplosionForce`) -- see
