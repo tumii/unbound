@@ -299,6 +299,7 @@ cc_test(
     name = "projectile_contact_test",
     srcs = ["projectile_contact_test.cc"],
     deps = [
+        "//unbound/game:damage",
         "//unbound/game:flag",
         ":sim",
         "//src/unbound/testing:map_fixtures",
