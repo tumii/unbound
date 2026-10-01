@@ -374,6 +374,20 @@ cc_test(
 )
 
 cc_test(
+    name = "force_damage_smoke_test",
+    srcs = ["force_damage_smoke_test.cc"],
+    deps = [
+        "//unbound/game:shield",
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "steep_aim_smoke_test",
     srcs = ["steep_aim_smoke_test.cc"],
     deps = [
