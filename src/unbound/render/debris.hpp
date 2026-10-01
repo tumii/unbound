@@ -81,6 +81,7 @@ struct DebrisSuit {
     WeaponAim aim;
     BodyMotion motion;
     RenderColor body_color;
+    RenderColor armor_color;
     RenderColor effect_color;
 };
 
@@ -102,7 +103,7 @@ struct DebrisSuit {
 ///   capsule, cylinder) or its smallest half extent (box); the frame is the part's `frame_*`
 ///   (`frame_origin` in mm); `suit_type = suit.state.suit_type`; `part_index` the piece's index
 ///   (`0 .. k_body_part_max - 1`, the part's index in `suitBody`) and `k_body_part_max` for both
-///   palms; `palette = suitMeshPalette(body_color, effect_color)`.
+///   palms; `palette = suitMeshPalette(armor_color, body_color, effect_color)`.
 ///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
 ///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
 ///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with

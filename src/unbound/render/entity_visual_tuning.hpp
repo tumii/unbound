@@ -5,6 +5,7 @@
 #include <imgui.h>
 
 #include <array>
+#include <cstdint>
 
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -128,22 +129,45 @@ constexpr double k_arm_darken_scale = 0.8;
     return body_color;
 }
 
-/// \brief The undersuit tone of the generated suit meshes (PLAN-suit-mesh-pipeline): the body
-///   colour's RGB scaled by this (dark, and still carrying the team hue until plates exist;
-///   engineering).
+/// \brief The undersuit tone of the generated suit meshes (PLAN-suit-mesh-pipeline): the armour
+///   colour's RGB scaled by this (dark, carrying the plates' hue; engineering).
 constexpr double k_undersuit_tone_scale = 0.5;
 
-/// \brief The four-tone palette every generated suit mesh draw takes (`MeshTone` order, the one
-///   place that maps a suit's two colours onto the mesh tones): primary `body_color`; secondary
-///   `effect_color`; undersuit `body_color` with its RGB scaled by `k_undersuit_tone_scale`
-///   (alpha kept); emissive `effect_color`. Pure.
-[[nodiscard]] constexpr std::array<SDL_FColor, 4> suitMeshPalette(SDL_FColor body_color,
+/// \brief Saturation kept by `dulledArmorColor` (engineering).
+constexpr double k_armor_saturation = 0.5;
+/// \brief Brightness kept by `dulledArmorColor` (engineering).
+constexpr double k_armor_value = 0.75;
+
+/// \brief `c` as dull metal: with `y = 0.2126 r + 0.7152 g + 0.0722 b`, each channel `(y + (c -
+///   y) * k_armor_saturation) * k_armor_value`; alpha kept. Pure. A gray stays gray (scaled by
+///   `k_armor_value`); black stays black; no channel exceeds `max(r, g, b)` of `c`.
+[[nodiscard]] constexpr SDL_FColor dulledArmorColor(SDL_FColor c) {
+    double const y = (0.2126 * c.r) + (0.7152 * c.g) + (0.0722 * c.b);
+    auto const dull = [y](float channel) {
+        return static_cast<float>((y + ((channel - y) * k_armor_saturation)) * k_armor_value);
+    };
+    return SDL_FColor{dull(c.r), dull(c.g), dull(c.b), c.a};
+}
+
+/// \brief The plate colour of a suit on `team_id`: `dulledArmorColor(teamColor(team_id))` for a
+///   team with a hue, else `dulledArmorColor(player_color)` (team 0 and teams without a hue).
+///   Pure. Two players of one team get the same colour whatever their own colours.
+[[nodiscard]] constexpr SDL_FColor suitArmorColor(std::uint8_t team_id, SDL_FColor player_color) {
+    return dulledArmorColor(teamColor(team_id).value_or(player_color));
+}
+
+/// \brief The four-tone palette of every generated suit mesh draw (`MeshTone` order, the one
+///   place that maps a suit's colours onto the mesh tones): primary `armor_color`; secondary
+///   `effect_color`; undersuit `armor_color` with RGB scaled by `k_undersuit_tone_scale` (alpha
+///   kept); emissive `identity_color`. Pure.
+[[nodiscard]] constexpr std::array<SDL_FColor, 4> suitMeshPalette(SDL_FColor armor_color,
+                                                                  SDL_FColor identity_color,
                                                                   SDL_FColor effect_color) {
-    return {body_color, effect_color,
-            SDL_FColor{static_cast<float>(body_color.r * k_undersuit_tone_scale),
-                       static_cast<float>(body_color.g * k_undersuit_tone_scale),
-                       static_cast<float>(body_color.b * k_undersuit_tone_scale), body_color.a},
-            effect_color};
+    return {armor_color, effect_color,
+            SDL_FColor{static_cast<float>(armor_color.r * k_undersuit_tone_scale),
+                       static_cast<float>(armor_color.g * k_undersuit_tone_scale),
+                       static_cast<float>(armor_color.b * k_undersuit_tone_scale), armor_color.a},
+            identity_color};
 }
 
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept

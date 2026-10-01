@@ -224,7 +224,9 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
         makePiece(palmPart(hands.right.parts[palm], BodySide::k_right), wrist_tone, pose_ns));
     pieces[pieces.size() - 2].part_index = poses.parts.size();
     pieces.back().part_index = poses.parts.size();
-    std::array<SDL_FColor, 4> const mesh_palette = suitMeshPalette(body, effect);
+    SDL_FColor const armor{suit.armor_color.r, suit.armor_color.g, suit.armor_color.b,
+                           suit.armor_color.a};
+    std::array<SDL_FColor, 4> const mesh_palette = suitMeshPalette(armor, body, effect);
     std::array<RenderColor, 4> palette{};
     for (std::size_t tone = 0; tone < palette.size(); ++tone) {
         palette[tone] = RenderColor{mesh_palette[tone].r, mesh_palette[tone].g,

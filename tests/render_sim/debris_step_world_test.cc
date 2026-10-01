@@ -54,6 +54,7 @@ render::DebrisSuit drawnSuit(PlayerState const& state) {
                               .aim = WeaponAim{.frame = frame, .target = target},
                               .motion = BodyMotion{},
                               .body_color = RenderColor{0.3f, 0.3f, 0.8f, 1.0f},
+                              .armor_color = RenderColor{0.25f, 0.25f, 0.3f, 1.0f},
                               .effect_color = RenderColor{1.0f, 0.5f, 0.0f, 1.0f}};
 }
 

@@ -467,7 +467,9 @@ cc_test(
     name = "entity_visual_tuning_test",
     srcs = ["entity_visual_tuning_test.cc"],
     deps = [
+        ":entity_vertex",
         ":overcharge_visual",
+        ":visuals",
         "//unbound/common:color",
         "//unbound/common:weapon",
         ":entity_visual_tuning",
