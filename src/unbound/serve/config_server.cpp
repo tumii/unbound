@@ -152,7 +152,7 @@ p.dim { color:#778; }
 <div class="tab" id="tab-settings"><div class="cfgbar" id="cfg-graphics"></div><div id="form-settings"></div></div>
 <div class="tab" id="tab-hud">
 <div class="cfgbar" id="cfg-hud"></div>
-<p class="dim">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
+<p class="dim" id="hud-help">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
 pivot, offset, size, colours, per-type options. Click a box to highlight its row (and the other way
 round); elements sharing `group=` move together; drag a box to move it (rewrites its `offset`);
 `undo drag` reverts the last drag; the color pickers edit each `#RRGGBB[AA]` token in place.</p>
@@ -399,12 +399,12 @@ function hudLayoutKindOf(key) {
   return key.startsWith('spectator_element_') ? 'spectator' : 'player';
 }
 
-// Shows only the current kind's editor: a HUD kind shows the preview, the undo button and that
-// layout's rows and hides the crosshair panel; 'crosshair' shows only the crosshair panel. Marks
+// Shows only the current kind's editor: a HUD kind shows the HUD file bar, the HUD help text, the
+// preview, the undo button and that layout's rows and hides the crosshair panel; 'crosshair' shows only the crosshair panel. Marks
 // the active switch button.
 function applyHudLayoutKind() {
   const crosshair = hudLayoutKind === 'crosshair';
-  for (const id of ['hud-preview', 'hud-undo', 'form-hud']) {
+  for (const id of ['cfg-hud', 'hud-help', 'hud-preview', 'hud-undo', 'form-hud']) {
     const el = document.getElementById(id);
     if (el) el.style.display = crosshair ? 'none' : '';
   }
@@ -1343,7 +1343,7 @@ function renderDomainForm(domain) {
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through physics/loadout_stats.hpp, so the two never show different numbers.
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
-                      payloads: [], default_deployable: 'marker', warning: '' };
+                      payloads: [], default_deployable: '', warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
 // column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
 let loadoutFocusSlot = {};
