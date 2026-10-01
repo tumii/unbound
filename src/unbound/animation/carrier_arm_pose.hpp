@@ -164,9 +164,17 @@ struct CarrierArmPoses {
 ///   the gun blends to the firing pose it slides back through them until they sit at the rail's
 ///   rear third. For any other weapon on the large carrier (a smaller gun `carrierClass` puts
 ///   there): `A = armGripPoint(B, +z)` the front of the box's bottom face and `J =
-///   triggerGripPoint(B, weapon)`, sliding to the trigger. Reach (promise): for every weapon of
-///   category `k_large` the drawn anchor `J` of the drawn, settled gun is reached (effector on it
-///   within 1e-6 mm) at yaw 0, pitch 0, on every suit with a large carrier. Measured, not a
+///   triggerGripPoint(B, weapon)`, sliding to the trigger. For a `k_large` weapon with `g >= 3 *
+///   s` (every one of today's catalogue: `g` 300 mm, `s` 70 mm) neither grip parameter is clamped,
+///   so `G = railClawAnchor(B, weapon, (g - s) + (-(g * 2 / 3) - (g - s)) * τ)` (up to
+///   floating-point rounding): at every `τ` the target lies on the claw-anchor line (parallel to
+///   the rail's bottom-face centre line, `-c.hub_offset.up` below it, `railClawAnchor`) between
+///   `A` and `J`, and the claws' saddle stays on the rail. Reach (promises), on every suit with a
+///   large carrier, for every weapon of category `k_large`: at rest (its slot neither current nor
+///   the just-left previous slot) the effector is on `A` within 1e-6 mm at yaw 0, pitch 0
+///   (measured 2026-10-01 at every pitch -45..+45 in 15-degree steps: the hanging gun rides on
+///   the chest, so `A` stays within reach); and the drawn anchor `J` of the drawn, settled gun is
+///   reached (effector on it within 1e-6 mm) at yaw 0, pitch 0. Measured, not a
 ///   promise (throwaway probe of 2026-10-01, PLAN-large-weapon-rail, heavy, yaw 0, pitches
 ///   -45..+45 in 15-degree steps): the chaingun L and the mortar at >= -30 degrees (short by 39
 ///   and 7 mm at -45), the grenade launcher L at >= -15 (33, 85 mm short at -30, -45), the

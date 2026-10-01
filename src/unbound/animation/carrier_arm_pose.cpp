@@ -327,20 +327,18 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                                  : isLeavingSlot(state, *slot, progress) ? 1.0 - progress
                                                                          : 0.0;
             weapon::WeaponType const weapon = state.loadout.weapons[*slot];
-            Vec3<Length> rest_grip = armGripPoint(box, box.half_extents.z);
-            Vec3<Length> drawn_grip{};
-            if (weapon::describe(weapon).category == Category::k_large) {
-                MilliMeterI32 const rail_half_length = weaponGripHalfExtents(weapon).forward;
-                MilliMeterI32 const saddle_half_length =
-                    railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section)
-                        .saddle_half.forward;
-                rest_grip = railClawAnchor(box, weapon,
-                                           MilliMeterF64{rail_half_length - saddle_half_length});
-                drawn_grip =
-                    railClawAnchor(box, weapon, MilliMeterF64{-(rail_half_length * 2 / 3)});
-            } else {
-                drawn_grip = triggerGripPoint(box, weapon);
-            }
+            bool const rides_rail = weapon::describe(weapon).category == Category::k_large;
+            MilliMeterI32 const rail_half_length = weaponGripHalfExtents(weapon).forward;
+            MilliMeterI32 const saddle_half_length =
+                railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section)
+                    .saddle_half.forward;
+            Vec3<Length> const rest_grip =
+                rides_rail ? railClawAnchor(box, weapon,
+                                            MilliMeterF64{rail_half_length - saddle_half_length})
+                           : armGripPoint(box, box.half_extents.z);
+            Vec3<Length> const drawn_grip =
+                rides_rail ? railClawAnchor(box, weapon, MilliMeterF64{-(rail_half_length * 2 / 3)})
+                           : triggerGripPoint(box, weapon);
             ChainPosture const posture = weaponArmPoseAt(
                 state, aim.frame, -1.0, rest_grip + (drawn_grip - rest_grip) * slide, motion);
             joints = {posture.joint[0], posture.joint[1], posture.joint[2],

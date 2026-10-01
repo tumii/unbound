@@ -583,7 +583,6 @@ TEST(RailClawAnchorTest, ClampsTheGripParameterSoTheSaddleStaysOnTheRail) {
         Vec3<Length> const rear = railClawAnchor(box, w, -g_max);
         EXPECT_LT(lengthMm(magnitude(railClawAnchor(box, w, g_max + 500.0 * mm) - front)), 1e-6);
         EXPECT_LT(lengthMm(magnitude(railClawAnchor(box, w, -g_max - 500.0 * mm) - rear)), 1e-6);
-        // Inside the range it still moves.
         EXPECT_GT(lengthMm(magnitude(railClawAnchor(box, w, g_max - 10.0 * mm) - front)), 1.0);
         EXPECT_GT(lengthMm(dot(front - rear, box.forward)), 0.0);
     }
@@ -631,7 +630,6 @@ TEST(RailClawPoseTest, ClampsTheRailWeaponPartPosesDraws) {
                 double const inner = std::abs(side) - lengthMm(jaw.half_extents.x);
                 EXPECT_NEAR(inner, rail_half_right, 1e-6) << "jaw " << k;
             }
-            // Two jaws on each side.
             EXPECT_GT(lengthMm(dot(p.parts[1].center - rail.center, box.right)), 0.0);
             EXPECT_LT(lengthMm(dot(p.parts[3].center - rail.center, box.right)), 0.0);
         }
@@ -690,7 +688,7 @@ TEST(CarrierGripperPosesTest, TheHeavysLargeArmEndsInTheClawsThroughoutTheDraw) 
         SCOPED_TRACE(std::string(weapon::name(w)));
         base.loadout.weapons[*slot] = w;
         ASSERT_EQ(largeCarrierSlot(base), slot);
-        std::vector<PlayerState> states{base};  // at rest
+        std::vector<PlayerState> states{base};
         for (double const t : {0.25, 0.5, 0.75, 1.0}) {
             PlayerState s = base;
             s.slots.current = static_cast<std::uint8_t>(*slot);
@@ -713,26 +711,28 @@ TEST(CarrierGripperPosesTest, TheHeavysLargeArmEndsInTheClawsThroughoutTheDraw) 
 // A smaller gun on the heavy's large carrier keeps the hand gripper.
 TEST(CarrierGripperPosesTest, AMediumGunOnTheLargeCarrierKeepsTheHand) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
-    PlayerState state = loadoutState(suit, InventorySlot::k_melee);
-    std::optional<std::size_t> const slot = largeCarrierSlot(state);
-    ASSERT_TRUE(slot.has_value());
-    int checked = 0;
-    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
-        auto const w = static_cast<weapon::WeaponType>(i);
-        if (weapon::describe(w).category != Category::k_medium) continue;
-        PlayerState s = state;
-        s.loadout.weapons[*slot] = w;
-        if (largeCarrierSlot(s) != slot) continue;
-        ++checked;
-        SCOPED_TRACE(std::string(weapon::name(w)));
-        WeaponAim const aim = aimOf(s, Vec3<double>{1.0, 0.0, 0.0});
-        auto const got = largeGripper(s, aim);
+    PlayerState s = loadoutState(suit, InventorySlot::k_melee);
+    s.loadout.weapons.fill(weapon::WeaponType::k_none);
+    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_melee;
+    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_chaingun_m;
+    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)] =
+        weapon::WeaponType::k_disc_launcher_m;
+    ASSERT_EQ(carrierClass(suit, s.loadout.weapons, InventorySlot::k_weapon_4), Category::k_large);
+    ASSERT_EQ(largeCarrierSlot(s), static_cast<std::size_t>(InventorySlot::k_weapon_4));
+    for (InventorySlot const current : {InventorySlot::k_melee, InventorySlot::k_weapon_4}) {
+        SCOPED_TRACE("current slot " + std::to_string(static_cast<int>(current)));
+        PlayerState state = s;
+        state.slots.current = static_cast<std::uint8_t>(current);
+        state.slots.previous = state.slots.current;
+        WeaponAim const aim = aimOf(state, Vec3<double>{1.0, 0.0, 0.0});
+        auto const got = largeGripper(state, aim);
         ASSERT_TRUE(got.has_value());
         GripperGeometry const hand = carrierGripper(suit, Category::k_large);
         EXPECT_EQ(got->first.count, std::size_t{hand.digit_count} * hand.segment_count);
-        expectDocumentedCarrierGrippers(s, aim);
+        expectDocumentedCarrierGrippers(state, aim);
     }
-    if (checked == 0) GTEST_SKIP() << "no medium gun lands on the large carrier";
 }
 
 // --- smoke ---

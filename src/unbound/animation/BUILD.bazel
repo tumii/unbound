@@ -310,7 +310,8 @@ cc_library(
 )
 
 # The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
-# carrierGripperPoses, PLAN-robot-grippers; railClawPose, PLAN-large-weapon-rail). Nothing in this package depends on it.
+# carrierGripperPoses, PLAN-robot-grippers; railClawPose, PLAN-large-weapon-rail). Nothing in this
+# package depends on it.
 cc_library(
     name = "gripper",
     hdrs = ["gripper_pose.hpp"],

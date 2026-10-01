@@ -317,9 +317,10 @@ namespace detail {
 ///     up) = -Q.right`; gripped at the rear end of its bottom face: `armGripPoint(result, -z)`
 ///     equals `E` (1e-9 mm).
 ///   - side -1 (the large weapon): `forward = U`, muzzle up, `right = cross(forward, up) =
-///     Q.right`; gripped at the front of its rail (the bottom face, toward the pack):
+///     Q.right`; the front end of its bottom face (toward the pack) on the effector:
 ///     `armGripPoint(result, +z)` equals `E` (1e-9 mm). The gun body hangs behind the effector,
-///     below it.
+///     below it. (`carrierArmPoses` then grips it there, or a `k_large` weapon by its rail's
+///     claw anchor, `railClawAnchor`.)
 ///   Axes unit and orthogonal, `up == cross(right, forward)`. Depends on `aim_frame` through its
 ///   heading only. Pure.
 /// \pre as `weaponArmRoot`; `half_extents` all > 0.

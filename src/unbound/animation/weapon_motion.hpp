@@ -421,11 +421,13 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   aim, slot, SwingKey::k_stow, motion)`: the small gun across the lower pack pointing left, grip
 ///   back; the medium gun across the upper pack pointing right, grip toward the pack; they overlap
 ///   when together taller than the pack less `k_medium_stow_drop`, see `swingKeyframe`), `k_large`
-///   hanging muzzle up from the large arm, gripped at the front of its rail (`hangingWeaponPose(
-///   state, aim.frame, -1, half_extents, motion)`). Any other class (`k_arm`, `k_none`,
-///   `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`. `half_extents` are
-///   `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200 mm strapped melee
-///   weapon, every other weapon its `weaponBoxHalfExtents`), and every placement below reads them.
+///   hanging muzzle up from the large arm, the front end of its bottom face on the idle arm's
+///   effector (`hangingWeaponPose(state, aim.frame, -1, half_extents, motion)`; a `k_large`
+///   weapon is held there by the claws on its rail's front, `carrierArmPoses`). Any other class
+///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`.
+///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
+///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
+///   below reads them.
 /// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
 ///   rests in the utility arm, `armWeaponBoxPose`); `state.slots.current <
 ///   k_inventory_slot_count`; every field of `motion` finite.
