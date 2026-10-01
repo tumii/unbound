@@ -138,6 +138,18 @@ cc_test(
 )
 
 cc_test(
+    name = "armor_test",
+    srcs = ["suit/armor_test.cc"],
+    deps = [
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "suit_geometry_test",
     srcs = ["suit/suit_geometry_test.cc"],
     deps = [
