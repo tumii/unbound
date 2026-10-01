@@ -114,16 +114,19 @@ struct PlateBandShape {
 ///   `start`) spans `[i p, min(L, i p + p (1 + overlap))]` along the segment; plate `j` of a row
 ///   is centred at the angle `(j - (plates - 1) / 2) D` from `side` about the segment (positive
 ///   toward `cross(u, side)`), odd rows shifted by `+D / 2`. A plate is a hexagon (a point at each
-///   end along the segment, two shoulders a quarter of its length in from each end, half width
-///   `radius sin(D / 2)`) extruded inward (toward the segment, along its centre direction) by
-///   `thickness`. Its planar outer face is `radius cos(D / 2)` from the segment at its far end
-///   (toward `end`) and `thickness` closer at its near end (toward `start`), so each row's near
-///   edge lies under the row before. Every vertex is within `radius` of the segment (1e-3 mm) and
-///   between the planes through `start` and `end` perpendicular to it. `vertices = 36 * rows *
-///   plates`, `triangles = 20 * rows * plates`; plates are emitted row by row, plate by plate,
-///   each as `buildFacetedSolid` of its outer hexagon, its inner hexagon and its six side quads
-///   (36 vertices); each plate is closed and wound counter-clockwise seen from outside; all
-///   vertices have `tone`.
+///   end along the segment, two shoulders a quarter of its length in from each end) extruded
+///   inward (toward the segment, along its centre direction) by `thickness`. Its planar outer
+///   face is `h_far = radius cos(D / 2)` from the segment at its far end (toward `end`) and
+///   `thickness` closer at its near end (toward `start`), so each row's near edge lies under the
+///   row before; where the face is `h` from the segment its shoulders are `h tan(D / 2)` to each
+///   side, so every shoulder lies exactly on the plane through the segment at `+-D / 2` from the
+///   plate's centre angle and neighbouring plates of a row share their shoulder edges (no
+///   overlap, no gap; `radius sin(D / 2)` at the far end). Every vertex is within `radius` of the
+///   segment (1e-3 mm) and between the planes through `start` and `end` perpendicular to it.
+///   `vertices = 36 * rows * plates`, `triangles = 20 * rows * plates`; plates are emitted row by
+///   row, plate by plate, each as `buildFacetedSolid` of its outer hexagon, its inner hexagon and
+///   its six side quads (36 vertices); each plate is closed and wound counter-clockwise seen from
+///   outside; all vertices have `tone`.
 [[nodiscard]] EntityMeshData buildPlateBand(PlateBandShape const& band);
 
 /// \brief One chevron on the front (`+z`, forward) of a torso box centred on the origin with half
