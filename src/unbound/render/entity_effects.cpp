@@ -255,7 +255,7 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color, unbound::BodyMotion const& motion) {
+                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model) {
     double const cos_yaw = std::cos(view_yaw_rad);
     double const sin_yaw = std::sin(view_yaw_rad);
     unbound::Vec3<double> const forward{cos_yaw, sin_yaw, 0.0};
@@ -285,8 +285,11 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         double const thruster_radius_mm =
             static_cast<double>(spec.radius.numerical_value_in(unbound::mm));
 
+        bool const suit_lit = model == SuitModel::k_mesh;
+        if (suit_lit) entity_renderer.setLighting(unbound::render3d::k_suit_lighting);
         entity_renderer.addSphere(toRenderVec3(thruster_center), thruster_radius_mm,
                                   darkened_body_color);
+        if (suit_lit) entity_renderer.setLighting(unbound::render3d::k_flat_entity_lighting);
 
         unbound::Vec3<double> const outlet_center =
             thruster_center + e * (k_thruster_outlet_offset_scale * thruster_radius_mm);

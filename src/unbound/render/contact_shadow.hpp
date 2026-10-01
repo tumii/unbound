@@ -48,7 +48,10 @@ struct ContactShadow {
 ///   k_contact_shadow_spread)`; `alpha = k_contact_shadow_alpha * (1 - q)`. So a standing suit
 ///   has the darkest and smallest patch under its feet, a flying suit a fainter and wider one on
 ///   the ground (or the structure) below it, and none above the range; the patch's radius grows
-///   and its alpha falls monotonically with `h`. Depends on `state` only through its position and
+///   and its alpha falls monotonically with `h`. The first march samples only every
+///   `k_contact_shadow_step_mm`, so a solid thinner than the step can fall between two samples and
+///   be marched past: a suit flying over a thin slab then gets its patch on whatever solid lies
+///   below the slab within the range, or none. Depends on `state` only through its position and
 ///   suit. Pure.
 [[nodiscard]] std::optional<ContactShadow> contactShadow(PlayerState const& state,
                                                          GameMap const& map);

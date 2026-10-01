@@ -70,7 +70,7 @@ TEST(EntityLitColorTest, FlatSetIsColourTimesAmbientPlusDiffuseLambertForEveryNo
 }
 
 TEST(EntityLitColorTest, SuitSetUpwardNormalIsLighterThanDownwardAtEqualLambert) {
-    Dir const light{1, 0, 0};  // both normals perpendicular: lambert 0
+    Dir const light{1, 0, 0};
     Rgb const color{0.5f, 0.5f, 0.5f};
     EXPECT_GT(sum(entityLitColor(k_suit_lighting, color, 2, k_up, light, k_zero)),
               sum(entityLitColor(k_suit_lighting, color, 2, k_down, light, k_zero)));
