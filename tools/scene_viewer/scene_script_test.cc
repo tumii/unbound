@@ -90,11 +90,12 @@ TEST(ParseSceneArgsTest, SwitchOutOfRangeNamesTheOffendingAction) {
     EXPECT_NE(std::get<std::string>(result).find("switch"), std::string::npos);
 }
 
-// PLAN-suit-body-model: --suit-model picks how suits are drawn; the game's default is the body.
-TEST(ParseSceneArgsTest, SuitModelDefaultsToTheBody) {
+// PLAN-suit-body-model, PLAN-deep-plates: --suit-model picks how suits are drawn; the default is
+// the game's, the generated meshes.
+TEST(ParseSceneArgsTest, SuitModelDefaultsToTheMesh) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).suit_model, unbound::render::SuitModel::k_body);
+    EXPECT_EQ(std::get<SceneScript>(result).suit_model, unbound::render::SuitModel::k_mesh);
 }
 
 TEST(ParseSceneArgsTest, SuitModelParsesBothTokens) {

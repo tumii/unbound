@@ -569,3 +569,5 @@ render:suit_mesh -> common
 render:suit_mesh -> modelling
 render:suit_mesh -> render:entity_vertex
 render:backend_3d -> render:suit_mesh
+# PLAN-deep-plates: addThrusters places the mesh model's outlet discs on the built-in nozzles.
+render:entity_effects -> render:suit_mesh
