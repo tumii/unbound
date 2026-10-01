@@ -26,7 +26,11 @@ inline constexpr int k_loft_rings = 6;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
 /// \brief The most vertices one body part's mesh may have.
-inline constexpr std::size_t k_suit_mesh_vertex_max = 1500;
+inline constexpr std::size_t k_suit_mesh_vertex_max = 4000;
+/// \brief A joint sphere's drawn radius as a share of its primitive radius.
+inline constexpr float k_joint_draw_share = 3.0f / 5.0f;
+/// \brief Rings of the helmet dome's faceted loft.
+inline constexpr int k_helmet_rings = 10;
 /// \brief How far (mm) a suit mesh vertex may lie outside its part's primitive solid: the float
 ///   rounding of integer-mm solids.
 inline constexpr float k_suit_mesh_envelope_tolerance_mm = 0.5f;
@@ -135,38 +139,111 @@ struct PlateBandShape {
 ///   outside; all vertices have `tone`.
 [[nodiscard]] EntityMeshData buildPlateBand(PlateBandShape const& band);
 
-/// \brief One chevron on the front (`+z`, forward) of a torso box centred on the origin with half
+/// \brief One chevron on the front (`+z`, forward) of a box centred on the origin with half
 ///   extents `half` (x right, y up, z forward): its point on the centre line at height `top_y -
-///   drop`, its two ends at `x = +-(half.x * 4 / 5)` and height `top_y`, `height` tall.
+///   drop`, its two ends at `x = +-(span * half.x)` and height `top_y`, `height` tall. `drop < 0`:
+///   the point is above the ends (a chevron pointing up).
 struct ChevronShape {
     std::array<float, 3> half{};
     float top_y = 0.0f;
     float drop = 0.0f;
     float height = 0.0f;
     float thickness = 0.0f;
+    float span = 0.8f;
     MeshTone tone = MeshTone::k_primary;
+    MeshTone lip_tone = MeshTone::k_primary;
 };
 
 /// \brief Two mirrored, closed, hard-edged wings.
-/// \pre every half extent, `height` and `thickness` positive; `drop >= 0`; `top_y <= half.y`;
-///   `top_y - drop - height >= -half.y`; `2 * thickness <= half.z * 8 / 5`. Returns an empty
-///   mesh when a half extent, `height` or `thickness` is not positive.
+/// \pre every half extent, `height` and `thickness` positive; `0 < span < 1`; `max(top_y, top_y -
+///   drop) <= half.y`; `min(top_y, top_y - drop) - height >= -half.y`; `2 * thickness <= half.z *
+///   (1 + e)` with `e = sqrt(1 - span^2)`. Returns an empty mesh when a half extent, `height` or
+///   `thickness` is not positive or `span` is outside the open interval (0, 1).
 /// \detail The right wing (`x >= 0`) is a hexahedron: its outer surface runs from the centre
 ///   line, where it is on the box's front face (`z = half.z`) at its lower edge, to its end at `x
-///   = half.x * 4 / 5`, where its lower edge is at `z = half.z * 3 / 5` (the inscribed ellipse's
-///   depth there); at both places its upper edge (`height` above the lower) is `thickness`
-///   further in (smaller `z`) than its lower edge; at the centre line the lower edge is at
-///   `top_y - drop - height`, the upper at `top_y - drop`, at the end `top_y - height` and
-///   `top_y`. Its inner surface is the outer moved by `thickness` along `-z`, except that the
-///   inner lower edge also sits `min(2 * thickness, height / 2, its outer height + half.y)` lower
-///   than the outer lower edge: the bottom face is a lip facing down and forward, seen from the
-///   front as a continuous step where the chevron laps the next (and never below the box's
-///   bottom). So the point is lower than the ends by `drop` on the outer surface. Each of its six
+///   = span * half.x`, where its lower edge is at `z = e * half.z` (the inscribed ellipse's depth
+///   there); at both places its upper edge (`height` above the lower) is `thickness` further in
+///   (smaller `z`) than its lower edge; at the centre line the lower edge is at `top_y - drop -
+///   height`, the upper at `top_y - drop`, at the end `top_y - height` and `top_y` (any sign of
+///   `drop`: the point's edges are `drop` lower than the ends', higher for `drop < 0`). Its inner
+///   surface is the outer moved by `thickness` along `-z`, except that the inner lower edge also
+///   sits `min(2 * thickness, height / 2, its outer height + half.y)` lower than the outer lower
+///   edge: the bottom face is a lip facing down and forward, seen from the front as a continuous
+///   step where the chevron laps the next (and never below the box's bottom). Each of its six
 ///   quads is two triangles of their own three vertices with their flat normal (36 vertices, 12
-///   triangles). The right wing comes first; the left wing is the right wing mirrored in `x`
+///   triangles); the bottom face's two triangles (6 vertices) have `lip_tone`, the other 30
+///   vertices `tone`. The right wing comes first; the left wing is the right wing mirrored in `x`
 ///   (positions and normals, winding kept outward). Every vertex is inside the box. `vertices =
-///   72`, `triangles = 24`; all vertices have `tone`.
+///   72`, `triangles = 24`. With `span == 0.8f` the end shares are exactly `4/5` and `3/5`, so with
+///   `lip_tone == tone` and `drop >= 0` the mesh is the one of before
+///   PLAN-plate-redesign-first-pass, vertex for vertex.
 [[nodiscard]] EntityMeshData buildChevron(ChevronShape const& chevron);
+
+/// \brief A sphere the armour keeps out of (mm, the frame of the mesh being built).
+struct KeepOutSphere {
+    std::array<float, 3> center{};
+    float radius = 0.0f;
+};
+
+/// \brief A faceted partial tube on the segment `start` -> `end` (mm), centred around the unit
+///   direction `side` (orthogonal to the segment), with a V-shaped start edge.
+struct TubeShellShape {
+    std::array<float, 3> start{};
+    std::array<float, 3> end{};
+    std::array<float, 3> side{};
+    float radius = 0.0f;
+    float arc = 1.0f;  ///< share of the circumference, (0, 1]
+    int facets = 2;    ///< even, >= 2
+    float thickness = 0.0f;
+    float start_point = 0.0f;  ///< > 0: a tip past `start`; < 0: a notch into the shell
+    MeshTone tone = MeshTone::k_primary;
+};
+
+/// \brief The shell's facets as separate closed, hard-edged slabs, each cut around `keep_out`.
+/// \pre `facets >= 2` and even; `0 < arc <= 1`; `0 < thickness < radius`; `start != end`; `side`
+///   unit and orthogonal to the segment; `start_point > -L` (`L = |end - start|`); every sphere
+///   radius positive. Returns an empty mesh when `facets < 2`, `facets` odd, `radius <= 0`,
+///   `thickness <= 0` or `start == end`. A non-unit or non-orthogonal `side` is unspecified.
+/// \detail With `u` the unit direction start -> end, angle `θ` about the segment measured from
+///   `side` (positive toward `cross(u, side)`), `H = π * arc`: facet `k` (`k = 0 .. facets - 1`,
+///   emitted in that order) spans `θ ∈ [-H + 2Hk/facets, -H + 2H(k+1)/facets]`; `θ = 0` is a facet
+///   boundary. The start profile is `p(θ) = -start_point * (1 - |θ| / H)` along `u` from `start`
+///   (so the centre line reaches `-start_point`, the shell's two outer edges `0`). A facet's outer
+///   face is the planar quad with corners on the circle of `radius` at its two boundary angles, at
+///   along-coordinates `p(θ)` and `L`; its inner face is the outer moved `thickness` toward the
+///   segment along the facet's inward normal (the unit direction of its mid angle, negated); four
+///   side quads close it (`buildFacetedSolid`, 24 vertices, 12 triangles). Keep-out: for every
+///   sphere whose distance from the facet's slab cross-section (the facet's outer and inner
+///   chords, extruded along the segment's line) is below its radius, the facet loses the
+///   along-interval `[c - ρ, c + ρ]` (`c` the sphere centre's along-coordinate, `ρ` its radius);
+///   intervals that end at or before the facet's least start-profile along-coordinate or begin at
+///   or after `L` are ignored. The remaining along-ranges become separate slabs, each starting at
+///   every boundary angle at the larger of `p(θ)` and the cut before it and ending at the cut
+///   after it or `L` (flat, perpendicular cut edges). The first range, which keeps the start
+///   profile, is dropped when the first interval's lower bound is below `max(0, -start_point) + 1
+///   mm`, so the facet then starts at that interval's upper bound; a range shorter than 1 mm at
+///   either boundary angle is dropped. Without keep-out `vertices = 24 * facets`, `triangles = 12 *
+///   facets`; each cut adds or removes whole slabs of 24 vertices. Every vertex is within `radius`
+///   (1e-3 mm) of the segment's line, its along-coordinate in `[min(0, -start_point), L]`, and at
+///   least 0 mm outside every keep-out sphere. Each slab closed, counter-clockwise seen from
+///   outside; all vertices `tone`. The mesh is mirror-symmetric in the plane through the segment
+///   and `side`.
+[[nodiscard]] EntityMeshData buildTubeShell(TubeShellShape const& shell,
+                                            std::span<KeepOutSphere const> keep_out);
+
+/// \brief The keep-out spheres of every pod of `suitThrusters(suit)` whose `thrusterBone` is
+///   `bone`, in suit order, in that bone's rest frame (origin `suitSkeleton(suit).joint[bone]`,
+///   axes `(right, up, forward)`): centre the pod's centre, radius twice the pod's radius. Empty
+///   when no pod rides `bone`.
+/// \pre `suit` valid.
+[[nodiscard]] std::vector<KeepOutSphere> podKeepOuts(suit::SuitType suit, Bone bone);
+
+/// \brief How far (mm) `kind`'s armour reaches past the part's near joint `a`, against its
+///   segment direction: `k_shin`: `L / 6` (the shin chevrons over the knee, `L` the shin's
+///   length `|b - a|`); `k_forearm`: the elbow joint part's primitive radius (the hull's elbow
+///   tip); 0 for every other kind. Read from the right-side parts of `suitBody(suit)`.
+/// \pre `suit` valid.
+[[nodiscard]] float armorOvershoot(suit::SuitType suit, BodyPartKind kind);
 
 /// \brief A hard-edged nozzle-shaped ring of outer radius `radius` around `center` (mm, model
 ///   space) whose opening faces along the unit `axis`, with a recessed floor: a thruster pod's bell
