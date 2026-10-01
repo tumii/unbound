@@ -25,4 +25,23 @@ struct DiscPose {
 ///   checked -- the caller only asks for `isDiscLikeProjectile` kinds: `k_disc`).
 [[nodiscard]] DiscPose discPose(unbound::ProjectileState const& p);
 
+/// The halo plate's radius, in drawn disc radii. Engineering.
+inline constexpr double k_disc_halo_radius_scale = 1.6;
+/// The halo plate's half thickness, as a fraction of the disc's half thickness. Engineering.
+inline constexpr double k_disc_halo_half_thickness_fraction = 0.25;
+/// The halo plate's alpha (before the round's own fade). Engineering.
+inline constexpr float k_disc_halo_alpha = 0.4f;
+/// The flying disc body's RGB scale against its round colour, so the centre reads darker than
+///   the bright halo rim even for a white shuriken (art critic, fix round 2). Engineering.
+inline constexpr float k_disc_body_shade = 0.55f;
+/// The alpha scale of a disc's tracer streak, so the trail stays subordinate to the plate (art
+///   critic, fix round 2). Engineering.
+inline constexpr float k_disc_tracer_alpha_scale = 0.3f;
+
+/// \brief The glowing plate drawn around a flying disc: `disc`'s centre and axis, radius
+///   k_disc_halo_radius_scale * disc.radius_mm, half thickness
+///   k_disc_halo_half_thickness_fraction * disc.half_thickness_mm. Pure; defined for every
+///   `disc` (zero or negative sizes scale the same way).
+[[nodiscard]] DiscPose discHaloPose(DiscPose const& disc);
+
 }  // namespace unbound::render
