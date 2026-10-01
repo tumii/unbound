@@ -965,6 +965,38 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The contact shadow under a mesh suit (PLAN-suit-shading): pure, render -> core,
+# physics:types, world, common:suit.
+cc_library(
+    name = "contact_shadow",
+    srcs = ["contact_shadow.cpp"],
+    hdrs = ["contact_shadow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//src/unbound/world:jet_clearance",
+        "//unbound/common:suit",
+    ],
+)
+
+# PLAN-suit-shading test contract: contactShadow over the map fixtures, relations only.
+cc_test(
+    name = "contact_shadow_test",
+    srcs = ["contact_shadow_test.cc"],
+    deps = [
+        ":contact_shadow",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The ski dish pose (PLAN-ego-view-polish): pure pose math under a skiing agent, shared by the 3D
 # and 2D backends. render -> physics:types, world, common:suit.
 cc_library(
@@ -1314,6 +1346,7 @@ cc_library(
         ":api",
         ":bounds_grid_renderer",
         ":camera3d",
+        ":contact_shadow",
         ":disc_pose",
         ":entity_effects",
         ":entity_renderer",
@@ -1519,6 +1552,27 @@ cc_test(
     deps = [
         ":entity_shader_uniforms",
         ":entity_vertex",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-suit-shading: entityLitColor, the C++ statement of entity.frag's lighting formula. Pure.
+cc_library(
+    name = "entity_lighting",
+    srcs = ["entity_lighting.cpp"],
+    hdrs = ["entity_lighting.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":entity_shader_uniforms"],
+)
+
+# PLAN-suit-shading test contract: entityLitColor and the two lighting sets, relations only.
+cc_test(
+    name = "entity_lighting_test",
+    srcs = ["entity_lighting_test.cc"],
+    deps = [
+        ":entity_lighting",
+        ":entity_shader_uniforms",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
