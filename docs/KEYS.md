@@ -32,7 +32,7 @@ Two mechanisms exist:
 | Jump (elemental; at most one trigger per 1.4 s since PLAN-night10, a press during the wait is dropped) | `bind_jump` | unbound |
 | Ski (elemental) | `bind_ski` | unbound |
 | Jet up / down (elemental) | `bind_up`, `bind_down` | unbound |
-| Attach (elemental) | `bind_attach` | unbound |
+| Attach (elemental; read only in `attach_mode = hold` / `toggle`; in the default `side` mode ski + the side key toward a ≥ 60° face locks, the away key or releasing ski unlocks — PLAN-ski-and-attach-remodel) | `bind_attach` | unbound |
 | View cycle: first person → each enabled third-person port (graphics `third_1..3_enabled`) → first person; a following spectator cycles the same | `bind_toggle_view` | Z |
 | Straight to first person / third-person port 1, 2, 3 (works on a disabled port; same tutorial gate as Z) | `bind_view_first`, `bind_view_third_1` … `bind_view_third_3` | unbound |
 | Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | X |

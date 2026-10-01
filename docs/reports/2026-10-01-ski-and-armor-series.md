@@ -31,3 +31,24 @@ MERGED `80ed862`, 310 tests + smoke green, unused-deps and dependency-graph clea
 - Worktree and branch: removed.
 - Journals: none.
 
+### PLAN-ski-and-attach-remodel
+
+One ski field replaces the attach/grip/edge-hold/carve stack: a 10 cm hover layer, a rate-limited heading with an edge, and a wall lock by ski + side key funded by thrust. reviewer_high found no defect; the failing ACs went to the developer (D4); two fix rounds applied the decisions (round 2 fixed the empty-pool regen flicker the tester caught). Art critic mergeable after a second batch (tilt, ellipse, clean rim); the attach arrow stays a playtest item.
+
+MERGED `1fb45e5`, 311 tests + smoke green, unused-deps and dependency-graph clean.
+
+- STATUS: touched: new "One ski field for floors, slopes and walls"; four movement paragraphs marked superseded.
+- ISSUES: touched: new "Ski-remodel leftovers"; five entries marked obsolete.
+- PLAYTEST: touched: §GW 1062-1071 (step 3 reworded per D5).
+- KEYS: touched: the Attach row (side mode default).
+- MAP: touched: `physics/ski_field.hpp` added; `physics/attach_grip.hpp`, `ui/attach_support.hpp` deleted.
+- Plan file: deleted (fully landed).
+- Worktree and branch: removed.
+- Journals: `.handover/ski-and-attach-remodel.md` folded (ISSUES, this entry) and deleted with the worktree.
+
+## Points of attention
+
+- **Plans:** both plans carried numbers that contradicted their own prose (plate: half-shin chevrons cannot lap by a third inside the span; ski: seeds that make AC7 and AC9 impossible). A planner check that each AC follows from the design's numbers would have caught both before coding.
+- **Art rounds:** the plate plan's rule "art rounds change only values and the Numbers constants" stopped every real visual fix; plans whose risk is the look should allow contract changes in the art round or plan a second pass up front.
+- **Tools:** testers and reviewers do not keep their own worktree when the session moves; with two plans in parallel one waited on the other repeatedly. Coders (isolation) resume fine. The scene viewer cannot centre on the head, has no team-0 ego, defaults the ego colour to white, and its `--spawn-xy` exists but finding a wall in range is trial and error.
+
