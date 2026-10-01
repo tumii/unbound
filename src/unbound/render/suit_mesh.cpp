@@ -198,15 +198,19 @@ LoftRing sharedTorsoRing(double y, P3 const& abdomen_half) {
 }
 
 /// \brief A vertical loft through a box (centre `center`, half sizes `half`) along `profile`,
-///   with ring `shared_index` replaced by `shared`.
+///   with ring `shared_index` replaced by `shared`; every other ring's front pulled back by
+///   `front_inset` (its centre moved back by half of it and its forward half axis shortened by
+///   half of it, so its back stays).
 EntityMeshData torsoMesh(P3 const& center, P3 const& half, Profile const& profile,
-                         std::size_t shared_index, LoftRing const& shared) {
+                         std::size_t shared_index, LoftRing const& shared, double front_inset) {
     std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
     double const bottom = center.y - half.y;
     for (std::size_t i = 0; i < rings.size(); ++i) {
         ProfileRing const& ring = profile[i];
-        rings[i] = makeRing(P3{center.x, bottom + 2.0 * half.y * ring.along, center.z},
-                            P3{half.x * ring.width, 0.0, 0.0}, P3{0.0, 0.0, half.z * ring.depth});
+        rings[i] = makeRing(
+            P3{center.x, bottom + 2.0 * half.y * ring.along, center.z - (front_inset / 2.0)},
+            P3{half.x * ring.width, 0.0, 0.0},
+            P3{0.0, 0.0, (half.z * ring.depth) - (front_inset / 2.0)});
     }
     rings[shared_index] = shared;
     return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
@@ -319,6 +323,167 @@ EntityMeshData mirroredInX(EntityMeshData mesh) {
     return mesh;
 }
 
+/// \brief `mesh` moved by `offset`.
+EntityMeshData translated(EntityMeshData mesh, P3 const& offset) {
+    for (EntityVertex& vertex : mesh.vertices) {
+        vertex.position = toFloat3(toP3(vertex.position) + offset);
+    }
+    return mesh;
+}
+
+/// \brief The share of the chest's half height above its centre where the chevron cascade
+///   starts (the sternum), below the shoulders' rounding.
+constexpr double k_chest_chevron_top_share = 0.7;
+/// \brief Where the abdomen's chevrons start and end, as shares of its half height above (and
+///   below, negative) its centre: the cascade continues from the chest and stops above the hips.
+constexpr double k_abdomen_chevron_top_share = 0.85;
+constexpr double k_abdomen_chevron_bottom_share = -0.4;
+/// \brief A chevron's point drops below its ends by this share of the ends' distance from the
+///   centre line.
+constexpr double k_chevron_drop_slope = 0.35;
+/// \brief The chest's emissive slits run from this share to that share of the torso's shared
+///   ring's half width out from the centre line.
+constexpr double k_slit_inner_share = 0.15;
+constexpr double k_slit_outer_share = 0.6;
+
+/// \brief `count` chevrons down the front of a torso box (centre `center`, half sizes `half`),
+///   the first one's ends at `top` and the last one's lower edge at its point at `bottom`
+///   (heights relative to `center`), each lapping over the next by the layout's chevron overlap.
+EntityMeshData chevronCascade(P3 const& center, P3 const& half, int count, double top,
+                              double bottom, ArmorLayout const& layout) {
+    EntityMeshData mesh;
+    if (count <= 0) return mesh;
+    double const overlap = layout.chevron_overlap_percent / 100.0;
+    double const drop = half.x * k_chevron_end_share * k_chevron_drop_slope;
+    double const pitch = (top - bottom - drop) / (count + overlap);
+    for (int k = 0; k < count; ++k) {
+        ChevronShape const shape{
+            .half = toFloat3(half),
+            .top_y = static_cast<float>(top - (k * pitch)),
+            .drop = static_cast<float>(drop),
+            .height = static_cast<float>(pitch * (1.0 + overlap)),
+            .thickness = static_cast<float>(layout.plate_thickness.numerical_value_in(mm)),
+            .tone = MeshTone::k_primary,
+        };
+        appendMesh(mesh, translated(buildChevron(shape), center));
+    }
+    return mesh;
+}
+
+/// \brief The two emissive slits under the chest's lowest chevron: thin strips on the torso's
+///   shared ring (`shared`, centred on the mirror plane) from `k_slit_inner_share` to
+///   `k_slit_outer_share` of its half width out on each side, between the heights `low` and
+///   `low + thickness`, from `thickness` inside to `thickness` outside its surface.
+EntityMeshData chestSlits(LoftRing const& shared, double low, double thickness) {
+    double const half_width = static_cast<double>(shared.axis_a[0]);
+    double const half_depth = static_cast<double>(shared.axis_b[2]);
+    double const center_z = static_cast<double>(shared.center[2]);
+    auto const surface_z = [&](double x) {
+        double const share = x / half_width;
+        return center_z + (half_depth * std::sqrt(std::max(0.0, 1.0 - (share * share))));
+    };
+    std::array<P3, 8> corner{};
+    for (std::size_t bits = 0; bits < corner.size(); ++bits) {
+        double const x =
+            half_width * (((bits & 1U) != 0U) ? k_slit_outer_share : k_slit_inner_share);
+        double const y = low + (((bits & 2U) != 0U) ? thickness : 0.0);
+        double const z = surface_z(x) + (((bits & 4U) != 0U) ? thickness : -thickness);
+        corner[bits] = P3{x, y, z};
+    }
+    EntityMeshData mesh = hexahedronMesh(corner, MeshTone::k_emissive);
+    appendMesh(mesh, mirroredInX(mesh));
+    return mesh;
+}
+
+/// \brief The chest or abdomen (`part.kind`) of a suit wearing `layout`: its undersuit loft (the
+///   front pulled back by twice the plate thickness where it carries chevrons) and its chevrons;
+///   the chest also its two slits.
+EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const& half,
+                               P3 const& abdomen_half, ArmorLayout const& layout) {
+    bool const chest = part.kind == BodyPartKind::k_chest;
+    int const count = chest ? layout.chest_chevrons : layout.abdomen_chevrons;
+    double const thickness = static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
+    double const inset = count > 0 ? 2.0 * thickness : 0.0;
+    LoftRing const shared =
+        sharedTorsoRing(chest ? center.y - half.y : center.y + half.y, abdomen_half);
+    EntityMeshData mesh = chest ? torsoMesh(center, half, k_chest_profile, 0, shared, inset)
+                                : torsoMesh(center, half, k_abdomen_profile,
+                                            k_abdomen_profile.size() - 1, shared, inset);
+    if (chest) {
+        appendMesh(mesh, chevronCascade(center, half, count, half.y * k_chest_chevron_top_share,
+                                        -half.y + (3.0 * thickness), layout));
+        appendMesh(mesh, chestSlits(shared, center.y - half.y + thickness, thickness));
+    } else {
+        appendMesh(mesh, chevronCascade(center, half, count, half.y * k_abdomen_chevron_top_share,
+                                        half.y * k_abdomen_chevron_bottom_share, layout));
+    }
+    return mesh;
+}
+
+/// \brief Rings and segments of a shoulder cap: a faceted half dome from the joint sphere's
+///   equator to `k_pole_angle_rad` short of its top.
+constexpr int k_cap_rings = 4;
+constexpr int k_cap_segments = 8;
+
+/// \brief The shoulder joint (centre `center`, radius `radius`): with `layout.shoulder_caps` an
+///   undersuit sphere inside the cap, of the cap's least face distance from `center` less the
+///   plate thickness, then the cap (a `buildFacetedLoft` half dome of `k_cap_rings` rings of
+///   `k_cap_segments` points on the joint sphere, from its equator up); otherwise the pipeline's
+///   sphere.
+EntityMeshData shoulderMesh(P3 const& center, double radius, ArmorLayout const& layout) {
+    if (!layout.shoulder_caps) return sphereMesh(center, radius);
+    std::array<LoftRing, static_cast<std::size_t>(k_cap_rings)> rings{};
+    for (int i = 0; i < k_cap_rings; ++i) {
+        double const polar = (std::numbers::pi / 2.0) +
+                             ((std::numbers::pi / 2.0 - k_pole_angle_rad) * i / (k_cap_rings - 1));
+        double const ring_radius = radius * std::sin(polar);
+        rings[static_cast<std::size_t>(i)] =
+            makeRing(center + P3{0.0, -radius * std::cos(polar), 0.0}, P3{ring_radius, 0.0, 0.0},
+                     P3{0.0, 0.0, ring_radius});
+    }
+    EntityMeshData const cap = buildFacetedLoft(rings, k_cap_segments, MeshTone::k_primary);
+    double inner = radius;
+    for (std::size_t v = 0; v + 2 < cap.vertices.size(); v += 3) {
+        double const distance =
+            dotP(toP3(cap.vertices[v].normal), toP3(cap.vertices[v].position) - center);
+        if (distance > 1e-6) inner = std::min(inner, distance);
+    }
+    double const thickness = static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
+    EntityMeshData mesh = sphereMesh(center, std::max(inner - thickness, radius / 2.0));
+    appendMesh(mesh, cap);
+    return mesh;
+}
+
+/// \brief The neck `a`-`b` of `radius`: with `layout.neck_rings > 0` an undersuit loft of `radius
+///   - plate_thickness`, then the rings: ring `i` of `n` spans `[i p, min(L, i p + p (1 +
+///   chevron_overlap))]` from `a` (`L` the neck's length, `p = L / n`), a `buildFacetedLoft`
+///   frustum of `helmet_facets` sides from `radius` at its lower end to `radius - plate_thickness`
+///   at its upper end, so each ring laps over the one below; otherwise the pipeline's neck.
+EntityMeshData neckMesh(P3 const& a, P3 const& b, double radius, ArmorLayout const& layout) {
+    if (layout.neck_rings == 0) {
+        return segmentMesh(a, b, [radius](double) { return radius; });
+    }
+    double const thickness = static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
+    EntityMeshData mesh =
+        segmentMesh(a, b, [radius, thickness](double) { return radius - thickness; });
+    P3 const segment = b - a;
+    double const length = lengthP(segment);
+    P3 const axis = unitOrZero(segment);
+    auto const [first, second] = perpendicularPair(axis);
+    double const pitch = length / layout.neck_rings;
+    double const overlap = layout.chevron_overlap_percent / 100.0;
+    for (int i = 0; i < layout.neck_rings; ++i) {
+        double const near = i * pitch;
+        double const far = std::min(length, near + (pitch * (1.0 + overlap)));
+        std::array<LoftRing, 2> const rings{
+            makeRing(a + (axis * near), first * radius, second * radius),
+            makeRing(a + (axis * far), first * (radius - thickness), second * (radius - thickness)),
+        };
+        appendMesh(mesh, buildFacetedLoft(rings, layout.helmet_facets, MeshTone::k_primary));
+    }
+    return mesh;
+}
+
 /// \brief How far a limb's plate band stops short of each of its joints, as a share of the
 ///   segment's radius: the undersuit and the joint sphere show between two bands.
 constexpr double k_band_end_inset_share = 0.5;
@@ -412,16 +577,11 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
             return headMesh(a, radiusMm(part));
         case BodyPartKind::k_visor:
             return taperedBoxMesh(a, half, half.x, MeshTone::k_secondary);
-        case BodyPartKind::k_neck: {
-            double const radius = radiusMm(part);
-            return segmentMesh(a, b, [radius](double) { return radius; });
-        }
+        case BodyPartKind::k_neck:
+            return neckMesh(a, b, radiusMm(part), context.layout);
         case BodyPartKind::k_chest:
-            return torsoMesh(a, half, k_chest_profile, 0,
-                             sharedTorsoRing(a.y - half.y, abdomen_half));
         case BodyPartKind::k_abdomen:
-            return torsoMesh(a, half, k_abdomen_profile, k_abdomen_profile.size() - 1,
-                             sharedTorsoRing(a.y + half.y, abdomen_half));
+            return torsoArmourMesh(part, a, half, abdomen_half, context.layout);
         case BodyPartKind::k_backpack:
             return taperedBoxMesh(
                 a, half,
@@ -430,6 +590,7 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
                     : half.x,
                 MeshTone::k_primary);
         case BodyPartKind::k_shoulder_joint:
+            return shoulderMesh(a, radiusMm(part), context.layout);
         case BodyPartKind::k_elbow_joint:
         case BodyPartKind::k_wrist_joint:
         case BodyPartKind::k_hip_joint:

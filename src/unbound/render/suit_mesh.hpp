@@ -179,7 +179,21 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     `k_loft_rings` rings of `k_loft_segments` points: closed, shared vertices) of tone
 ///     `k_undersuit`, except that a limb segment with a band appends its plates after its loft;
 ///   - the joint spheres (`k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint`,
-///     `k_knee_joint`) are lofts whose ring points lie on the part's sphere;
+///     `k_knee_joint`) are lofts whose ring points lie on the part's sphere, except a shoulder
+///     joint when `armorLayout(suit).shoulder_caps`: its loft's ring points lie on a smaller
+///     sphere about the same centre (inside the cap's faces, by at least the plate thickness), and
+///     the cap follows, a `buildFacetedLoft` half dome of `k_primary` whose every vertex lies on
+///     the part's sphere in its upper half (local `y` at or above the centre's);
+///   - `k_chest` and `k_abdomen` start with their undersuit loft; with `A = armorLayout(suit)`,
+///     when the part carries chevrons (`A.chest_chevrons`, `A.abdomen_chevrons`) every ring but
+///     the shared one has its front pulled back by `2 * A.plate_thickness` (its back unchanged),
+///     and the loft is followed by that many `buildChevron` chevrons (72 `k_primary` vertices
+///     each) cascading down the part's front, each lapping over the next by
+///     `A.chevron_overlap_percent` of its pitch; the chest's run from 7/10 of its half height above
+///     its centre to three plate thicknesses above its bottom face, the abdomen's from 17/20 of its
+///     half height above its centre to 2/5 of it below; the chest then has two `k_emissive` slits
+///     one plate thickness tall, one on each side of `x = 0`, on the shared ring's surface just
+///     above its bottom face (under the lowest chevron);
 ///   - a limb segment's (`k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`) mesh starts with an
 ///     undersuit loft whose rings are circles about the segment `a`-`b`, centred on it and
 ///     perpendicular to it: all points of one ring are equally far from the line through `a` and
@@ -196,7 +210,11 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     part), for the legs `+z` (forward, the front). In the bone's frame `+x` is the elbow's and
 ///     knee's hinge axis, which the posed bone keeps on the limb's side, so a band never turns
 ///     around its limb;
-///   - `k_neck` is a straight circular loft of the part's radius from `a` to `b`;
+///   - `k_neck` starts with a straight circular loft from `a` to `b` of the part's radius, less
+///     `armorLayout(suit).plate_thickness` when `neck_rings > 0`; it has `k_primary` vertices
+///     exactly when `neck_rings > 0`: then `neck_rings` hard-edged frustums follow, stacked from
+///     `a` to `b`, each of `helmet_facets` sides from the part's radius at its lower end to the
+///     loft's radius at its upper end, each lapping over the one below;
 ///   - `k_foot` is a loft along local `forward` from the box's rear face to its front face whose
 ///     every ring's lowest point lies on the box's bottom face (the flat sole);
 ///   - a left part's mesh is its right twin's (the same kind on `k_right`) mirrored in `x`: the
