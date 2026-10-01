@@ -1142,12 +1142,11 @@ TEST(BuildChevronTest, TheUpperEdgeIsFurtherInThanTheLower) {
     ChevronShape const c = testChevron(30.0f);
     EntityMeshData const m = buildChevron(c);
     ASSERT_EQ(m.vertices.size(), 2 * k_wing_vertices);
-    // At the centre line: the outermost z at the lowest and at the highest height.
-    double low_y = 1e9;
+    // At the centre line: the outermost z overall (the outer lower edge; the inner lower edge
+    // sits lower behind it as a lip) against the outermost z at the highest height.
     double high_y = -1e9;
     for (std::size_t i = 0; i < k_wing_vertices; ++i) {
         if (std::abs(m.vertices[i].position[0]) > 1e-3) continue;
-        low_y = std::min(low_y, static_cast<double>(m.vertices[i].position[1]));
         high_y = std::max(high_y, static_cast<double>(m.vertices[i].position[1]));
     }
     double low_z = -1e9;
@@ -1156,7 +1155,7 @@ TEST(BuildChevronTest, TheUpperEdgeIsFurtherInThanTheLower) {
         if (std::abs(m.vertices[i].position[0]) > 1e-3) continue;
         double const y = m.vertices[i].position[1];
         double const z = m.vertices[i].position[2];
-        if (std::abs(y - low_y) < 1e-3) low_z = std::max(low_z, z);
+        low_z = std::max(low_z, z);
         if (std::abs(y - high_y) < 1e-3) high_z = std::max(high_z, z);
     }
     EXPECT_LT(high_z, low_z);
