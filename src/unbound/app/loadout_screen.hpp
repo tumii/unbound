@@ -15,6 +15,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/loadout.hpp"
 
 // The in-game loadout screen (bind_loadout_screen, default N): edit and select one of the nine
@@ -91,19 +92,11 @@ enum class ArmCategory : std::uint8_t { k_utility, k_weapon, k_grapple };
 /// \brief The arm combo's label: "Utility", "Weapon", "Grapple".
 [[nodiscard]] std::string_view armCategoryLabel(ArmCategory category);
 
-/// \brief The deployables the utility arm can carry instead of grenades, in combo order:
-///   `k_protector_turret`, `k_marker_turret`.
-[[nodiscard]] std::span<ArmItem const> deployableArmItems();
-
-/// \brief Whether `item` is one of `deployableArmItems()` (`k_protector_turret` or
-///   `k_marker_turret`). Pure.
-[[nodiscard]] constexpr bool isDeployableArmItem(ArmItem item) {
-    return item == ArmItem::k_protector_turret || item == ArmItem::k_marker_turret;
-}
-
-/// \brief The deployable a switch to the "Deployable" chassis selects: `k_marker_turret` (every
-///   suit carries at least one; `armCapacity(suit, k_marker_turret) >= 1` for every suit).
-[[nodiscard]] constexpr ArmItem defaultDeployable() { return ArmItem::k_marker_turret; }
+using ::unbound::game::defaultDeployable;
+using ::unbound::game::deployableArmItems;
+using ::unbound::game::deployableLabel;
+using ::unbound::game::deployableSelectable;
+using ::unbound::game::isDeployableArmItem;
 
 /// \brief One entry of the utility arm's chassis combo: a throwable chassis, or, with `behavior`
 ///   empty, the "Deployable" entry.
@@ -126,18 +119,6 @@ struct UtilityChassisOption {
 ///   that is an arm throwable (`weapon::isArmThrowable`), else (an empty arm slot, a fired
 ///   weapon, the grapple, the flag) the behavior of `weapon::k_default_arm_throw`.
 [[nodiscard]] UtilityChassisOption utilityChassisOf(Loadout const& loadout);
-
-/// \brief Whether `suit` may select `item` in the deployable combo: `armCapacity(suit, item) >= 1`.
-/// \pre `isDeployableArmItem(item)`; `suit` valid.
-[[nodiscard]] constexpr bool deployableSelectable(suit::SuitType suit, ArmItem item) {
-    return armCapacity(suit, item) >= 1;
-}
-
-/// \brief The deployable combo's label for `item` on `suit`: "Protector" for
-///   `k_protector_turret`, "Marker" for `k_marker_turret`; the protector reads
-///   "Protector (heavy)" instead when `!deployableSelectable(suit, item)`.
-/// \pre `isDeployableArmItem(item)`; `suit` valid.
-[[nodiscard]] std::string deployableLabel(suit::SuitType suit, ArmItem item);
 
 /// \brief Applies a chassis combo pick to `loadout`'s arm and sanitizes it.
 /// \detail The Deployable entry: the arm item becomes `defaultDeployable()` unless

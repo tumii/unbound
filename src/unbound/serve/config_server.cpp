@@ -43,6 +43,7 @@
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
@@ -132,6 +133,7 @@ p.dim { color:#778; }
 .loadout-block { border-top:1px solid #334; margin-top:0.4em; padding-top:0.4em; }
 .loadout-block:first-child { border-top:0; margin-top:0; padding-top:0; }
 .loadout-right .warning { color:#ff4d4d; margin-top:0.4em; }
+#form-hud { max-height:45vh; overflow-y:auto; }
 </style></head>
 <body>
 <h1>unbound</h1>
@@ -150,18 +152,20 @@ p.dim { color:#778; }
 <div class="tab" id="tab-settings"><div class="cfgbar" id="cfg-graphics"></div><div id="form-settings"></div></div>
 <div class="tab" id="tab-hud">
 <div class="cfgbar" id="cfg-hud"></div>
-<p class="dim">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
+<p class="dim" id="hud-help">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
 pivot, offset, size, colours, per-type options. Click a box to highlight its row (and the other way
 round); elements sharing `group=` move together; drag a box to move it (rewrites its `offset`);
 `undo drag` reverts the last drag; the color pickers edit each `#RRGGBB[AA]` token in place.</p>
 <button class="small" id="hud-kind-player" onclick="setHudLayoutKind('player')">player HUD</button>
 <button class="small" id="hud-kind-spectator" onclick="setHudLayoutKind('spectator')">spectator HUD</button>
+<button class="small" id="hud-kind-crosshair" onclick="setHudLayoutKind('crosshair')">crosshairs</button>
 <button class="small" id="hud-undo" onclick="undoHudDrag()" disabled>undo drag (0)</button>
 <canvas id="hud-preview" width="960" height="540" style="background:#0a0a12;border:1px solid #334;max-width:100%;cursor:move;"></canvas>
+<div id="form-hud"></div>
 <div id="crosshair-panel">
 <div class="cfgbar" id="cfg-crosshair"></div>
 <p class="dim">The crosshair lives in its own file (configs/&lt;name&gt;.crosshair.cfg), referenced
-from the `type=crosshair file=&lt;name&gt;` line above. Each row's `group=` selects which equipped
+from the HUD layout's `type=crosshair file=&lt;name&gt;` line. Each row's `group=` selects which equipped
 weapon draws it: `default`, `kind:&lt;projectile&gt;`, `family:&lt;weapon family&gt;` or
 `weapon:&lt;weapon&gt;` -- the most specific group present wins (weapon &gt; family &gt; kind &gt;
 default).</p>
@@ -174,7 +178,6 @@ default).</p>
 <button class="small" onclick="addCrosshairLine()">add line</button></div>
 <div id="form-crosshair"></div>
 </div>
-<div id="form-hud"></div>
 </div>
 <div class="tab" id="tab-bindings">
 <div class="cfgbar" id="cfg-input"></div>
@@ -388,20 +391,30 @@ function hudContentRect(ctx, tokens) {
 const k_hud_crosshair_marker_px = 24;
 
 // PLAN-spectator-hud: which of the hud domain's two 64-line layouts the rows and the preview show
-// -- 'player' (hud_element_N) or 'spectator' (spectator_element_N).
+// -- 'player' (hud_element_N) or 'spectator' (spectator_element_N) -- or 'crosshair', the
+// crosshair editor alone (no HUD elements, no drag).
 let hudLayoutKind = 'player';
 
 function hudLayoutKindOf(key) {
   return key.startsWith('spectator_element_') ? 'spectator' : 'player';
 }
 
-// Shows only the current layout's rows, marks the active switch button, redraws the preview.
+// Shows only the current kind's editor: a HUD kind shows the HUD file bar, the HUD help text, the
+// preview, the undo button and that layout's rows and hides the crosshair panel; 'crosshair' shows only the crosshair panel. Marks
+// the active switch button.
 function applyHudLayoutKind() {
+  const crosshair = hudLayoutKind === 'crosshair';
+  for (const id of ['cfg-hud', 'hud-help', 'hud-preview', 'hud-undo', 'form-hud']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = crosshair ? 'none' : '';
+  }
+  const panel = document.getElementById('crosshair-panel');
+  if (panel) panel.style.display = crosshair ? '' : 'none';
   document.querySelectorAll('#form-hud .row').forEach(row => {
     const key = row.id.startsWith('row_') ? row.id.slice(4) : '';
     row.style.display = hudLayoutKindOf(key) === hudLayoutKind ? '' : 'none';
   });
-  for (const kind of ['player', 'spectator']) {
+  for (const kind of ['player', 'spectator', 'crosshair']) {
     const button = document.getElementById('hud-kind-' + kind);
     if (button) button.disabled = kind === hudLayoutKind;
   }
@@ -416,6 +429,7 @@ function setHudLayoutKind(kind) {
 
 function hudElementsFromValues(ctx) {
   const elements = [];
+  if (hudLayoutKind === 'crosshair') return elements;
   for (const field of fieldsForDomain('hud')) {
     if (hudLayoutKindOf(field.key) !== hudLayoutKind) continue;
     const line = (values[field.key] || '').trim();
@@ -651,8 +665,9 @@ function renderHudPreview() {
   renderCrosshairPreview();
 }
 
-// Highlights `key`'s row (or none, for null) and its preview box; `fromPreview` scrolls the row
-// into view (a click on the row itself is already visible).
+// Highlights `key`'s row (or none, for null) and its preview box; `fromPreview` brings the row
+// into view (a click on the row itself is already visible): a HUD row through revealHudRow, which
+// scrolls only the rows box, any other row (the crosshair editor's) through scrollIntoView.
 function selectHudElement(key, fromPreview) {
   hudSelectedKey = key;
   document.querySelectorAll('.row.selected').forEach(el => el.classList.remove('selected'));
@@ -660,10 +675,28 @@ function selectHudElement(key, fromPreview) {
     const row = document.getElementById('row_' + key);
     if (row) {
       row.classList.add('selected');
-      if (fromPreview) row.scrollIntoView({block: 'nearest'});
+      if (fromPreview) {
+        if (row.closest('#form-hud')) revealHudRow(key);
+        else row.scrollIntoView({block: 'nearest'});
+      }
     }
   }
   renderHudPreview();
+}
+
+// Scrolls the #form-hud box (and nothing else: never the window, so the preview canvas stays put)
+// just far enough that `key`'s row is inside it; a no-op when it already is or the row is absent.
+function revealHudRow(key) {
+  const form = document.getElementById('form-hud');
+  const row = document.getElementById('row_' + key);
+  if (!form || !row) return;
+  const formBox = form.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  if (rowBox.top < formBox.top) {
+    form.scrollTop += rowBox.top - formBox.top;
+  } else if (rowBox.bottom > formBox.bottom) {
+    form.scrollTop += rowBox.bottom - formBox.bottom;
+  }
 }
 
 // Canvas-px (as displayed, possibly CSS-scaled) -> the preview's reference viewport px.
@@ -709,7 +742,7 @@ function setupHudPreviewDrag() {
       selectHudElement(null, true);
       return;
     }
-    selectHudElement(hit.key, true);
+    selectHudElement(hit.key, false);
     const members = hit.group ? hudElements.filter(el => el.group === hit.group) : [hit];
     const startEntries = members.map(m => ({key: m.key, before: values[m.key] || ''}));
     const memberOffsets = {};
@@ -717,7 +750,8 @@ function setupHudPreviewDrag() {
       const parts = (m.tokens.offset || '0,0').split(',').map(Number);
       memberOffsets[m.key] = {x: parts[0] || 0, y: parts[1] || 0};
     }
-    hudDrag = {members, startX: pos.x, startY: pos.y, memberOffsets, startEntries, moved: false};
+    hudDrag = {key: hit.key, members, startX: pos.x, startY: pos.y, memberOffsets, startEntries,
+               moved: false};
   });
   canvas.addEventListener('mousemove', (event) => {
     if (!hudDrag) return;
@@ -741,6 +775,8 @@ function setupHudPreviewDrag() {
       hudUndoStack.push({entries: hudDrag.startEntries});
       if (hudUndoStack.length > k_hud_undo_max) hudUndoStack.shift();
       hudUpdateUndoButton();
+    } else {
+      revealHudRow(hudDrag.key);
     }
     hudDrag = null;
     renderHudPreview();
@@ -1307,7 +1343,7 @@ function renderDomainForm(domain) {
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through physics/loadout_stats.hpp, so the two never show different numbers.
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
-                      payloads: [], warning: '' };
+                      payloads: [], default_deployable: '', warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
 // column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
 let loadoutFocusSlot = {};
@@ -1333,14 +1369,6 @@ function loadoutMeleeInfo(token) {
 
 function loadoutArmItemInfo(token) {
   return loadoutTables.arm_items.find(a => a.token === token);
-}
-
-// "grenade" reads "Utility" (the in-game screen's own wording for the plain grenade arm);
-// every other arm item shows its own table name.
-function loadoutArmItemLabel(token) {
-  if (token === 'grenade') return 'Utility';
-  const info = loadoutArmItemInfo(token);
-  return info ? info.name : titleCaseToken(token);
 }
 
 // Mirrors physics/loadout.hpp's capacityHolds: for each class c from large down to sidearm, the
@@ -1499,6 +1527,40 @@ function loadoutSelectRow(parent, label, key, options, onChange) {
   parent.append(row);
 }
 
+// A select that does not map one-to-one onto a config key (the arm category, the chassis with its
+// Deployable entry): shows `current`, an option carrying `disabled: true` cannot be picked, and a
+// pick calls `onPick(value)`, which writes whatever keys it implies.
+function loadoutChoiceRow(parent, label, id, options, current, onPick) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const labelEl = document.createElement('label');
+  labelEl.textContent = label;
+  row.append(labelEl);
+  const select = document.createElement('select');
+  select.id = id;
+  for (const option of options) {
+    const optionEl = document.createElement('option');
+    optionEl.value = option.value;
+    optionEl.textContent = option.label;
+    if (option.disabled) optionEl.disabled = true;
+    if (option.value === current) optionEl.selected = true;
+    select.append(optionEl);
+  }
+  select.onchange = () => onPick(select.value);
+  row.append(select);
+  parent.append(row);
+}
+
+function loadoutIsDeployable(token) {
+  const info = loadoutArmItemInfo(token);
+  return !!(info && info.deployable);
+}
+
+function loadoutDeployableSelectable(suitToken, token) {
+  const info = loadoutArmItemInfo(token);
+  return !!(info && info.capacity[suitToken] >= 1);
+}
+
 function loadoutWeaponSelectOptions(tokens) {
   return tokens.map(token => ({ value: token, label: token === 'none' ? 'none'
                                                                        : titleCaseToken(token) }));
@@ -1616,7 +1678,14 @@ function renderLoadoutCard(i) {
   loadoutTextRow(left, 'name', nameKey);
   loadoutSelectRow(left, 'suit', suitKey,
                    loadoutTables.suits.map(s => ({ value: s.token, label: s.name })),
-                   renderLoadoutsTab);
+                   () => {
+                     const held = values[armItemKey] || 'grenade';
+                     if (loadoutIsDeployable(held) &&
+                         !loadoutDeployableSelectable(values[suitKey] || 'light', held)) {
+                       values[armItemKey] = loadoutTables.default_deployable;
+                     }
+                     renderLoadoutsTab();
+                   });
 
   // PLAN-night8-shock-lance: the melee slot's own combo, ahead of the numbered positions (it is
   // always present, on every suit) -- no 'none' option, the melee slot may never sit empty.
@@ -1634,22 +1703,56 @@ function renderLoadoutCard(i) {
     });
   }
 
-  loadoutSelectRow(
-      left, 'arm', armItemKey,
-      loadoutTables.arm_items.map(a => ({ value: a.token, label: loadoutArmItemLabel(a.token) })),
-      renderLoadoutsTab);
+  const deployableHeld = loadoutIsDeployable(armItemToken);
+  const armCategory = armItemToken === 'weapon' || armItemToken === 'grapple' ? armItemToken
+                                                                              : 'utility';
+  loadoutChoiceRow(left, 'arm', 'k_' + armItemKey,
+                   [{ value: 'utility', label: 'Utility' }, { value: 'weapon', label: 'Weapon' },
+                    { value: 'grapple', label: 'Grapple' }],
+                   armCategory, value => {
+                     if (value === 'utility') {
+                       if (armCategory !== 'utility') values[armItemKey] = 'grenade';
+                     } else {
+                       values[armItemKey] = value;
+                     }
+                     renderLoadoutsTab();
+                   });
 
-  if (armItemToken === 'weapon') {
+  if (armCategory === 'weapon') {
     loadoutSelectRow(left, 'arm weapon', armWeaponKey,
                      loadoutWeaponSelectOptions(loadoutArmWeaponOptions()), renderLoadoutsTab);
   }
-  if (armItemToken === 'grenade') {
-    loadoutSelectRow(left, 'chassis', chassisKey,
-                     loadoutTables.chassis.map(c => ({ value: c.token, label: titleCaseToken(c.token) })),
-                     renderLoadoutsTab);
-    loadoutSelectRow(left, 'payload', payloadKey,
-                     loadoutTables.payloads.map(p => ({ value: p.token, label: titleCaseToken(p.token) })),
-                     renderLoadoutsTab);
+  if (armCategory === 'utility') {
+    const chassisOptions =
+        loadoutTables.chassis.map(c => ({ value: c.token, label: titleCaseToken(c.token) }));
+    chassisOptions.push({ value: 'deployable', label: 'Deployable' });
+    const shownChassis = deployableHeld ? 'deployable'
+                                        : (values[chassisKey] || chassisOptions[0].value);
+    loadoutChoiceRow(left, 'chassis', 'k_' + chassisKey, chassisOptions, shownChassis, value => {
+      if (value === 'deployable') {
+        if (!deployableHeld) values[armItemKey] = loadoutTables.default_deployable;
+      } else {
+        values[armItemKey] = 'grenade';
+        values[chassisKey] = value;
+      }
+      renderLoadoutsTab();
+    });
+    if (deployableHeld) {
+      const deployableOptions = loadoutTables.arm_items.filter(a => a.deployable).map(a => ({
+        value: a.token,
+        label: a.deployable_label[suitToken],
+        disabled: !(a.capacity[suitToken] >= 1),
+      }));
+      loadoutChoiceRow(left, 'deployable', 'k_loadout_' + i + '_deployable', deployableOptions,
+                       armItemToken, value => {
+                         values[armItemKey] = value;
+                         renderLoadoutsTab();
+                       });
+    } else {
+      loadoutSelectRow(left, 'payload', payloadKey,
+                       loadoutTables.payloads.map(p => ({ value: p.token, label: titleCaseToken(p.token) })),
+                       renderLoadoutsTab);
+    }
   }
 
   renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, values[armWeaponKey] || 'none',
@@ -2348,7 +2451,20 @@ std::string loadoutTablesJson() {
         out << "{\"token\":" << jsonString(std::string(armItemToken(item)))
             << ",\"name\":" << jsonString(std::string(armItemName(item)))
             << ",\"flag_capable\":" << (armCanHandleFlag(item) ? "true" : "false")
-            << ",\"capacity\":{";
+            << ",\"deployable\":" << (isDeployableArmItem(item) ? "true" : "false");
+        if (isDeployableArmItem(item)) {
+            out << ",\"deployable_label\":{";
+            bool first_label = true;
+            for (suit::SuitType const suit :
+                 {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+                if (!first_label) out << ",";
+                first_label = false;
+                out << jsonString(std::string(suit::name(suit))) << ":"
+                    << jsonString(std::string(deployableLabel(suit, item)));
+            }
+            out << "}";
+        }
+        out << ",\"capacity\":{";
         bool first_capacity = true;
         for (suit::SuitType const suit :
              {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -2380,7 +2496,8 @@ std::string loadoutTablesJson() {
         out << "{\"token\":" << jsonString(std::string(weapon::name(payload)))
             << ",\"description\":" << jsonString(grenadePayloadDescription(payload)) << "}";
     }
-    out << "],\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
+    out << "],\"default_deployable\":" << jsonString(std::string(armItemToken(defaultDeployable())))
+        << ",\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
     return out.str();
 }
 

@@ -35,6 +35,7 @@
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
@@ -698,6 +699,20 @@ TEST(ConfigServerTest, PageCarriesTheCrosshairPanelMarkers) {
     });
 }
 
+// The page's Doxygen (PLAN-config-panel-fixes): the three HUD kind buttons and the crosshair
+// editor's own panel id.
+TEST(ConfigServerTest, PageCarriesTheHudKindButtonsAndTheCrosshairPanel) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_kind_ids");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        for (char const* marker : {R"(id="hud-kind-player")", R"(id="hud-kind-spectator")",
+                                   R"(id="hud-kind-crosshair")", R"(id="crosshair-panel")"}) {
+            EXPECT_NE(page->find(marker), std::string::npos) << "missing marker: " << marker;
+        }
+    });
+}
+
 // -- /loadout_tables (PLAN-loadout-screen-v2) --------------------------------------------------
 
 // The endpoint's own comment: every real weapon's config token except arm_throw/none (a melee-
@@ -908,6 +923,58 @@ std::string jsonString(std::string const& s) {
         out += c;
     }
     return out + "\"";
+}
+
+// The endpoint's Doxygen (PLAN-config-panel-fixes): every arm item carries "deployable" equal to
+// isDeployableArmItem, and only the deployables carry "deployable_label" per suit equal to
+// deployableLabel.
+TEST(ConfigServerTest, LoadoutTablesArmItemDeployableFieldsMatchDeployableChoice) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_deployable");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const arm_items_pos = response->find("\"arm_items\"");
+        ASSERT_NE(arm_items_pos, std::string::npos) << *response;
+        for (ArmItem const item :
+             {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret,
+              ArmItem::k_weapon, ArmItem::k_grapple}) {
+            std::string const token_key = "\"token\":\"" + std::string(armItemToken(item)) + "\"";
+            std::size_t const pos = response->find(token_key, arm_items_pos);
+            ASSERT_NE(pos, std::string::npos) << "missing arm item token: " << armItemToken(item);
+            std::size_t const next_token = response->find("\"token\":\"", pos + token_key.size());
+            std::string const object = response->substr(pos, next_token - pos);
+
+            std::string const expected =
+                std::string("\"deployable\":") + (isDeployableArmItem(item) ? "true" : "false");
+            EXPECT_NE(object.find(expected), std::string::npos)
+                << armItemToken(item) << ": " << object;
+            std::size_t const label_pos = object.find("\"deployable_label\":{");
+            if (!isDeployableArmItem(item)) {
+                EXPECT_EQ(label_pos, std::string::npos) << armItemToken(item) << ": " << object;
+                continue;
+            }
+            ASSERT_NE(label_pos, std::string::npos) << armItemToken(item) << ": " << object;
+            for (auto const& [key, suit] : {std::pair{"light", suit::SuitType::k_light},
+                                            std::pair{"medium", suit::SuitType::k_medium},
+                                            std::pair{"heavy", suit::SuitType::k_heavy}}) {
+                std::string const entry = "\"" + std::string(key) + "\":" +
+                                          jsonString(std::string(deployableLabel(suit, item)));
+                EXPECT_NE(object.find(entry, label_pos), std::string::npos)
+                    << armItemToken(item) << " " << key << ": " << object;
+            }
+        }
+    });
+}
+
+TEST(ConfigServerTest, LoadoutTablesDefaultDeployableIsTheTokenOfDefaultDeployable) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_default_dep");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::string const expected =
+            "\"default_deployable\":" + jsonString(std::string(armItemToken(defaultDeployable())));
+        EXPECT_NE(response->find(expected), std::string::npos) << *response;
+    });
 }
 
 // The array under `key`, from its "[" to the first "]" after it.
