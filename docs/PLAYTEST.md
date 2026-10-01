@@ -936,7 +936,7 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 1006. **Browser.** `./play --configure` after 1003: every bar shows `foo`; edit and Save change `foo` files. Select `default` in the hud bar, edit a line, Save: a prompt asks for a name. Edit a field on default and press a Start button, then Cancel the prompt: nothing launches and the status keeps "not saved"; an empty name does the same; `foo` saves and launches with the edit.
 1007. **HUD follows.** In game on `default` hud: save-as the hud domain to `myhud`, "Edit in browser", drag an element, Save in the browser: the running game's HUD updates within a second or two.
 
-## GO. The Deep's armour (PLAN-deep-plates merged 2026-10-01 `a8c4ae0`; layout relations, plate band, chevron, nozzle, faceted loft and the per-suit meshes tested; two art rounds, pictures `/tmp/unbound_sv/deep-plates/r2/` (merged state), `after/`, `r1/`; frame time unmeasured; the shoulder-thruster placement is open point O8)
+## GO. (Superseded for light and medium by §GV.) The Deep's armour (PLAN-deep-plates merged 2026-10-01 `a8c4ae0`; layout relations, plate band, chevron, nozzle, faceted loft and the per-suit meshes tested; two art rounds, pictures `/tmp/unbound_sv/deep-plates/r2/` (merged state), `after/`, `r1/`; frame time unmeasured; the shoulder-thruster placement is open point O8)
 
 1008. **Walk around.** `./play` with default settings (now `mesh`), third person (Z), each suit. Correct: the light a slim dark figure with a few plates; the medium plated all over with the chevron chest; the heavy the medium's kit on a bulkier body. Wrong: plates floating off the body, plates inside each other so they flicker, a band turning around an arm as it moves, the optics missing or facing backward, undersuit poking through a plate. Over-corrected: so many small plates that the suit reads as noise at 10 m (say which part).
 1009. **Against the artwork.** Compare with `docs/art/deep/deep_medium_suit_draft.png`: note the three largest silhouette differences (the next art round). Known: the pack reads as a flat box (its 70-130 mm depth leaves no room for the ridge), the shin's rear is bare, the chevrons stop short of the flank, the heavy's shoulder cap reads as a mushroom.
@@ -1035,3 +1035,15 @@ Settings: `./play`, local game, map `testbed`, `game_mode = roam`, HUD speed rea
      - both panels read identically.
    - Wrong: a missing or clipped line, the browser and native panels disagreeing, or a blast line that does not change with the payload.
    Also unphotographed: the browser panel and the native preview deltas on the knockback line. Taste (art critic): the "·" draws as a heavy bullet; knockback repeats "per hit" on most cards; the blast line sits as prose after the grenade description.
+
+## GV. Plate redesign (PLAN-plate-redesign-first-pass merged 2026-10-01 `80ed862`; layout relations, chevron, tube shell, keep-outs, overshoot, colours and per-part clauses tested; pictures `/tmp/unbound_sv/plate-redesign/r2/`, `r3/`; known open visual items in ISSUES "Plate-redesign leftovers")
+
+1056. `./play` with default settings in `roam` (team 0), third person (Z), each suit in turn. Walk around it, crouch, stride.
+   - Correct: light: scale mail on breast and upper arms, slim bare thighs and waist, small joints, a forearm hull with an elbow point, three shin chevrons over the knee, boots. Medium: chevrons from neck to groin, a four-chevron pauldron, four shin chevrons, shins full width from the side. Plates dull in your own colour; thin glowing lines under each chevron lap; eyes bright.
+   - Wrong: undersuit poking through a chevron or the tube, a knee sphere showing through the shin guard, a guard spinning around the leg, the pod intersecting a plate, the grille still there.
+   - Over-corrected: the scale mail reads as noise at 10 m, or the glow lines dominate the silhouette; say which part.
+1057. A `tdm` match (STATUS "Testing a team mode (tdm) by hand", `game_mode = tdm`), one player per team, plus a teammate if possible: plates in the team colours, every player's own colour in the glowing seams and eyes. Tell friend from foe at 30 m by plate colour alone.
+1058. Compare the helmet with `docs/art/deep/deep_medium_suit_draft.png`: name the three largest differences.
+1059. Jet and dash with the medium and the heavy and look at the shins from behind: flames leave the boot pods freely; nothing of the tube is burnt through or hidden in the flame.
+1060. Hold a small gun and bend the arm (hand-over): the elbow tip stays on the outside of the bend.
+1061. A full bot fight: note any frame-rate drop against before this plan.
