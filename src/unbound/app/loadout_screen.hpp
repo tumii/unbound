@@ -37,6 +37,8 @@ struct LoadoutScreen {
     /// The `focused_slot` the right column last scrolled into view; `drawLoadoutScreen` scrolls
     /// again whenever `focused_slot` differs from it.
     std::optional<InventorySlot> scrolled_to_slot;
+    std::optional<std::string> save_prompt;  ///< the name being typed in "Save loadouts as"
+    std::string save_error;                  ///< why the last OK was rejected, empty when none
 };
 
 /// \brief Called when a row is selected (the row's own Select button, or -- driven by main.cpp's
@@ -157,6 +159,15 @@ void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
 ///   `sanitizeLoadout(row)` (repairing any row still invalid, e.g. one seeded from a hand-edited
 ///   file) into `config` (`loadoutToConfig`) and the active loadouts config file under
 ///   `config_dir` (the same domain writer `app/config_menu.hpp`'s Save uses), clearing `dirty`.
+///   The shipped default config is never written: Save, while the active loadouts name is
+///   protected (isProtectedConfigName) and the sanitized rows differ from the default loadouts
+///   (domainDiffers against loadGameConfigNamedSet(config_dir, "default")), opens the "Save
+///   loadouts as" modal (`save_prompt`) instead of writing, `config` untouched; OK with a valid
+///   (isValidConfigName), unprotected name applies the rows to `config`, writes
+///   <name>.loadouts.cfg, makes it the active loadouts selection in active.cfg and clears `dirty`
+///   and the prompt; OK with any other name sets `save_error` and keeps the prompt open; Cancel
+///   closes it with nothing written and keeps `dirty`. Unchanged rows over the protected name
+///   apply to `config` and clear `dirty` without writing.
 ///   Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Each frame
 ///   starts with no hover; while a melee, numbered-position or arm-weapon combo's list is open,
 ///   the option under the mouse becomes the frame's `SlotPreview{slot, option}`, and hovering a
