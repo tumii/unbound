@@ -772,6 +772,22 @@ TEST(UntaperedHalfStepTest, IsTheLevelHalfStepAtEveryViewPitch) {
 
 // --- resolveBodyMotion: the cadence bound (D31) ---
 
+// View pitches strictly inside the up and down look tapers, in degrees.
+std::array<double, 4> taperPitchesDeg() {
+    double const up = k_walk_zero_look_up - k_walk_full_look_up;
+    double const down = k_walk_zero_look_down - k_walk_full_look_down;
+    return {(k_walk_full_look_up + up / 3.0) / k_deg,
+            (k_walk_full_look_up + up * 2.0 / 3.0) / k_deg,
+            -(k_walk_full_look_down + down / 3.0) / k_deg,
+            -(k_walk_full_look_down + down * 2.0 / 3.0) / k_deg};
+}
+
+// View pitches where the look scale is 0, in degrees.
+std::array<double, 3> zeroScalePitchesDeg() {
+    return {(k_walk_zero_look_up + (std::numbers::pi / 2.0 - k_walk_zero_look_up) / 2.0) / k_deg,
+            89.0, -89.0};
+}
+
 double phaseAfterOneFrame(PlayerState const& state, double pitch_deg) {
     BodyMotionHold hold;
     static_cast<void>(resolveBodyMotion(hold, state, aimAt(pitch_deg), k_t0));
@@ -785,7 +801,7 @@ TEST(BodyMotionHoldStrideTest, InsideTheLookTaperTheCadenceIsThatOfTheLevelLook)
         PlayerState const state = walking(suit::SuitType::k_medium, vx, vy);
         double const level = phaseAfterOneFrame(state, 0.0);
         ASSERT_GT(level, 0.0);
-        for (double const pitch_deg : {55.0, 58.0, -85.0, -86.0}) {
+        for (double const pitch_deg : taperPitchesDeg()) {
             double const k = walkLookScale(std::asin(aimAt(pitch_deg).frame.z));
             ASSERT_GT(k, 0.0);
             ASSERT_LT(k, 1.0);
@@ -801,11 +817,11 @@ TEST(BodyMotionHoldStrideTest, WhereTheTaperedHalfStepIsZeroThePhaseIsUnchanged)
     static_cast<void>(resolveBodyMotion(hold, state, aimAt(0.0), k_t0));
     double const walked = resolveBodyMotion(hold, state, aimAt(0.0), k_t0 + k_frame).stride_phase;
     ASSERT_GT(walked, 0.0);
-    for (double const pitch_deg : {70.0, 89.0, -89.0}) {
+    for (double const pitch_deg : zeroScalePitchesDeg()) {
         ASSERT_EQ(walkLookScale(std::asin(aimAt(pitch_deg).frame.z)), 0.0);
     }
     int t = 2;
-    for (double const pitch_deg : {70.0, 89.0, -89.0}) {
+    for (double const pitch_deg : zeroScalePitchesDeg()) {
         EXPECT_EQ(resolveBodyMotion(hold, state, aimAt(pitch_deg), k_t0 + t * k_frame).stride_phase,
                   walked)
             << pitch_deg;
@@ -828,6 +844,58 @@ TEST(BodyMotionHoldStrideTest, OnAStructureTopThePhaseAdvancesAsOnTerrain) {
         EXPECT_GT(on_top, 0.0);
         EXPECT_NEAR(on_top, phaseAfterOneFrame(terrain, 0.0), 1e-12);
         EXPECT_EQ(phaseAfterOneFrame(steep, 0.0), 0.0);
+    }
+}
+
+// Inside the look taper a settled stance foot moves in the world with the body, at (1 - k) times
+// the ground speed along the travel (bodyMotionTarget's walking promise, D31 contract round).
+TEST(BodyMotionHoldStrideTest, InsideTheLookTaperAStanceFootMovesForwardAtTheUntakenShare) {
+    constexpr std::int64_t k_tick_ns = 10'000'000;
+    for (suit::SuitType const suit : k_suits) {
+        double const speed = std::round(legLimitedMmS(suit) / 200.0) * 100.0;
+        ASSERT_GT(speed, minWalkMmS());
+        auto const step_mm = static_cast<std::int32_t>(std::lround(speed * k_tick_ns * 1e-9));
+        ASSERT_NEAR(static_cast<double>(step_mm), speed * k_tick_ns * 1e-9, 1e-9);
+        for (double const pitch_deg : taperPitchesDeg()) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            double const k = walkLookScale(std::asin(aim.frame.z));
+            ASSERT_GT(k, 0.0);
+            ASSERT_LT(k, 1.0);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+            PlayerState state = walking(suit, speed, 0.0);
+            BodyMotionHold hold;
+            double previous = 0.0;
+            bool in_stance = false;
+            int stances = 0;
+            int stance_ticks = 0;
+            Vec3<Length> first{};
+            Length worst{};
+            for (int t = 0; t < 1000 && stances < 2; ++t) {
+                state.body.position.x += step_mm * mm;
+                BodyMotion const m = resolveBodyMotion(hold, state, aim, k_t0 + t * k_tick_ns);
+                bool const settled = t * k_tick_ns > 3 * k_body_motion_snap_ns;
+                Vec3<Length> const foot = torsoSkeletonPose(state, aim.frame, m)
+                                              .bones[toUnderlying(Bone::k_right_foot)]
+                                              .origin;
+                if (settled && m.stride_phase < previous) {
+                    in_stance = true;
+                    first = foot;
+                    stance_ticks = 0;
+                } else if (in_stance && m.stride_phase >= 0.5) {
+                    in_stance = false;
+                    ++stances;
+                }
+                if (in_stance) {
+                    Length const body_moved = static_cast<double>(stance_ticks) * step_mm * mm;
+                    Vec3<Length> const expected{body_moved * (1.0 - k), 0.0 * mm, 0.0 * mm};
+                    worst = std::max(worst, magnitude(foot - first - expected));
+                    ++stance_ticks;
+                }
+                previous = m.stride_phase;
+            }
+            EXPECT_EQ(stances, 2);
+            EXPECT_LT(worst, 5.0 * mm);
+        }
     }
 }
 
