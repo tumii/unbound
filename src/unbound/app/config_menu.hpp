@@ -56,6 +56,13 @@ enum class ConfigWidgetKind {
 ///   uses this to annotate individual field rows.
 [[nodiscard]] bool fieldAppliesLive(FieldDescriptor const& field);
 
+/// \brief Whether drawConfigMenu draws `field`'s row: false for a hidden field; otherwise true
+///   when `show_advanced`; otherwise true iff `!field.advanced` and `field.section` is neither
+///   `k_hud` nor `k_loadouts` (the raw HUD and loadout lines have their own editors).
+/// \detail Pure. Only the row is gated: the hud and loadouts sections' domain bar, status lines
+///   and buttons are drawn regardless.
+[[nodiscard]] bool fieldShownInMenu(FieldDescriptor const& field, bool show_advanced);
+
 /// \brief Writes `config`'s fields for `domain` to `config_dir`'s `<name>.<domain>.cfg` file,
 ///   overwriting it (creating `config_dir` if needed).
 /// \detail Domain-scoped: only that one domain's fields are serialized (game_config.hpp's
@@ -84,6 +91,7 @@ struct ConfigMenuState {
     std::map<ConfigSection, std::vector<std::string>> discovered_names;
     std::map<ConfigSection, std::string> save_as_name;
     std::optional<std::pair<std::string, int>> capturing;
+    bool show_advanced = false;  ///< the "advanced options" tick; kept for the whole run
 };
 
 /// \brief Opens the menu: seeds active_selection/discovered_names from `config_dir`.
@@ -118,7 +126,12 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   `withTimeScalePercent`, the pause state kept), a `paused` checkbox (`k_toggle_pause`) and a
 ///   `reset (100 %)` button (`k_reset`), all disabled, with the line `local sessions only` shown,
 ///   when `!time_scale_allowed`. Writes the edited value into `*time_scale`; the caller publishes
-///   a change. `*time_scale` is untouched while the menu is closed.
+///   a change. `*time_scale` is untouched while the menu is closed. An "advanced options" checkbox
+///   after Save edits `menu->show_advanced` (UI state only: never written to a config file, never
+///   reset by `openConfigMenu`). Field rows follow `fieldShownInMenu`; the hud and loadouts
+///   sections' domain bar, status lines and buttons always show. A section that has non-hidden
+///   fields but whose rows are all hidden by the tick shows "(advanced fields hidden)"; a section
+///   with no non-hidden fields at all shows "(no fields yet)".
 /// \pre out_open_hud_browser != nullptr; out_open_loadout_screen != nullptr;
 ///   time_scale != nullptr.
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
