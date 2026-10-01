@@ -1181,7 +1181,9 @@ cc_test(
     srcs = ["hud_test.cc"],
     deps = [
         "//unbound/game:arm",
+        ":api",
         ":hud",
+        ":hud_layout",
         "//src/unbound/physics:types",
         "//unbound/common:suit",
         "@googletest//:gtest",
