@@ -137,6 +137,10 @@ struct DeployableState {
     /// The hostile agent the marker's beam rests on this tick, empty when the beam's first hit is
     /// no hostile agent -- k_marker_turret only; see `stepMarker`.
     std::optional<std::uint64_t> marked_agent;
+    /// The hostile agent the marker turns toward this tick (`stepMarker` step 2's target), empty
+    /// when no hostile agent is a candidate -- k_marker_turret only (empty for every other kind);
+    /// drives whether the marker's beam is drawn.
+    std::optional<std::uint64_t> tracked_agent;
 };
 
 /// \brief The marker turret's laser emitter: the centre of its emitter ball, `center + (0, 0,

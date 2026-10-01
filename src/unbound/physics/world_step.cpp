@@ -281,6 +281,21 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             }
             if (armPlaces(agent.arm.item, agent.arm.weapon)) {
                 DeployableKind const kind = armPlacedKind(agent.arm.item);
+                if (aim_target.has_value()) {
+                    thrown_action->basis =
+                        placementLaunchBasis(agent, *aim_target, agent.look.view_yaw, map, kind);
+                }
+                std::optional<std::uint64_t> const replaced_owner =
+                    kind == DeployableKind::k_protector_turret
+                        ? std::optional<std::uint64_t>{agent.agent_id}
+                        : std::nullopt;
+                if (placementBlocked(kind, thrown_action->basis.origin, next.deployables,
+                                     replaced_owner)) {
+                    agent.arm.items_ready =
+                        std::min<std::uint8_t>(static_cast<std::uint8_t>(agent.arm.items_ready + 1),
+                                               armCapacity(agent.suit_type, agent.arm.item));
+                    continue;
+                }
                 if (kind == DeployableKind::k_protector_turret) {
                     for (DeployableState& existing : next.deployables) {
                         if (existing.kind != DeployableKind::k_protector_turret ||
@@ -293,10 +308,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                 DeployableDestroyedEvent{agent.agent_id, existing.id});
                         }
                     }
-                }
-                if (aim_target.has_value()) {
-                    thrown_action->basis =
-                        placementLaunchBasis(agent, *aim_target, agent.look.view_yaw, map, kind);
                 }
                 next.deployables.push_back(placedDeployable(kind, agent, thrown_action->basis.yaw,
                                                             thrown_action->basis.origin,

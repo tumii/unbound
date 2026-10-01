@@ -10377,8 +10377,9 @@ TEST(StepWorldMarkerSmokeTest, ASecondMarkerLeavesTheFirstStanding) {
     world = placeWithFirstAgent(world, map, 60);
     ASSERT_EQ(world.deployables.size(), 1u);
     std::uint64_t const first_id = world.deployables[0].id;
-    // Walk the aim sideways for the second one so the two do not share a spot.
-    world.agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 3000 * mm, 0 * mm};
+    // Move the placer along the plane for the second one so the two do not share a spot (an
+    // overlapping placement is refused).
+    world.agents[0].body.position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
     world.agents[0].body.prev_position = world.agents[0].body.position;
     // Let the arm's own reload after the first launch run out.
     std::int64_t const cooldown_ticks =
@@ -10391,6 +10392,208 @@ TEST(StepWorldMarkerSmokeTest, ASecondMarkerLeavesTheFirstStanding) {
     bool first_alive = false;
     for (DeployableState const& d : after.deployables) first_alive |= d.id == first_id;
     EXPECT_TRUE(first_alive);
+}
+
+// PLAN-marker-turret-fixes: one agent places twice at the same aim; the second placement overlaps
+// the first, so it places nothing, leaves the first standing, and refunds its pouch slot (the
+// pouch reads no lower than before the second throw). The protector's same-spot second placement
+// replaces instead (its own protector does not block): see
+// StepWorldDeployablesTest.HeavyWithProtectorPlacesOneTurretAndCapReplacesOnASecondPlacement.
+void expectSecondPlacementAtTheSameSpotIsRefused(PlayerState placer, DeployableKind kind) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    placer.agent_id = 1;
+    placer.team_id = 1;
+    placer.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents = {placer};
+    ASSERT_GE(placer.arm.items_ready, 2) << "test needs two items in the pouch";
+
+    world = placeWithFirstAgent(world, map, 60);
+    ASSERT_EQ(world.deployables.size(), 1u) << "first placement";
+    ASSERT_EQ(world.deployables[0].kind, kind);
+    std::uint64_t const first_id = world.deployables[0].id;
+    std::int64_t const cooldown_ticks =
+        armFireCooldownNs(placer.arm.item).numerical_value_in(ns) / k_physics_tick_ns + 10;
+    for (std::int64_t i = 0; i < cooldown_ticks; ++i) world = stepWorld(world, idleInputs(1), map);
+    std::uint8_t const ready_before = world.agents[0].arm.items_ready;
+    ASSERT_GE(ready_before, 1);
+
+    WorldState const after = placeWithFirstAgent(world, map, 60);
+    ASSERT_EQ(after.deployables.size(), 1u) << "the overlapping placement was not refused";
+    EXPECT_EQ(after.deployables[0].id, first_id) << "the first deployable did not survive";
+    EXPECT_GT(after.deployables[0].hitpoints, 0);
+    EXPECT_GE(after.agents[0].arm.items_ready, ready_before) << "the refused slot was spent";
+}
+
+// One tick of the placer's throw schedule (placeWithFirstAgent's: held `held_ticks`, then
+// released through the swing), with that tick's world and events.
+struct PlacementTick {
+    WorldState world;
+    WorldStepEvents events;
+};
+
+std::vector<PlacementTick> recordPlacement(WorldState world, GameMap const& map, int held_ticks) {
+    Vec3Point<ExactLength> const p = world.agents[0].body.position;
+    PlayerInputState held;
+    held.intents.throw_held = true;
+    held.controls.aim_target = Vec3Point<ExactLength>{p.x + 5000 * mm, p.y, p.z + 900 * mm};
+    PlayerInputState released = held;
+    released.intents.throw_held = false;
+    std::vector<PlacementTick> out;
+    std::int64_t const total = held_ticks + deployableArmSwingTicksAfterCommit() + 1;
+    for (std::int64_t i = 0; i < total; ++i) {
+        WorldInput in;
+        in.agent_inputs.push_back(i < held_ticks ? held : released);
+        for (std::size_t a = 1; a < world.agents.size(); ++a) {
+            in.agent_inputs.push_back(PlayerInputState{});
+        }
+        WorldStepEvents events;
+        world = stepWorld(world, in, map, nullptr, &events);
+        out.push_back(PlacementTick{world, events});
+    }
+    return out;
+}
+
+PlayerState heavyProtectorPlacer() {
+    PlayerState placer = freshAgent();
+    placer.agent_id = 1;
+    placer.team_id = 1;
+    placer.suit_type = suit::SuitType::k_heavy;
+    placer.arm.item = ArmItem::k_protector_turret;
+    placer.arm.weapon = weapon::WeaponType::k_protector;
+    placer.arm.items_ready = armCapacity(suit::SuitType::k_heavy, ArmItem::k_protector_turret);
+    placer.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    return placer;
+}
+
+// A live, same-team (so it never fires at or triggers on the placer) deployable owned by agent 7
+// (not in the world), centred at `center`.
+DeployableState foreignDeployable(DeployableKind kind, std::uint64_t id,
+                                  Vec3Point<ExactLength> center) {
+    DeployableState d;
+    d.id = id;
+    d.kind = kind;
+    d.owner = 7;
+    d.team_id = 1;
+    d.half_extents = deployableHalfExtents(kind);
+    d.center = center;
+    d.hitpoints = 100;
+    d.hitpoints_max = 100;
+    return d;
+}
+
+// The free run (nothing in the way) gives the spot and the placement tick; the blocked run is the
+// same world plus `blockers`. On the placement tick the blocked run must have placed nothing,
+// destroyed nothing, kept the k_arm_throw action in events->actions, kept the arm cooldown and
+// refill_remaining_ns the free run's commit set, and refunded the pouch slot.
+struct BlockedPlacement {
+    PlacementTick free_tick;
+    PlacementTick blocked_tick;
+    std::vector<DeployableState> before;
+};
+
+BlockedPlacement runBlockedPlacement(WorldState const& world, GameMap const& map,
+                                     DeployableKind blocker_kind) {
+    std::vector<PlacementTick> const free_run = recordPlacement(world, map, 60);
+    std::size_t placed_at = free_run.size();
+    Vec3Point<ExactLength> spot{};
+    for (std::size_t i = 0; i < free_run.size() && placed_at == free_run.size(); ++i) {
+        for (DeployableState const& d : free_run[i].world.deployables) {
+            if (d.owner == world.agents[0].agent_id && d.hitpoints > 0 &&
+                std::ranges::none_of(world.deployables,
+                                     [&](DeployableState const& w) { return w.id == d.id; })) {
+                placed_at = i;
+                spot = d.center;
+            }
+        }
+    }
+    EXPECT_LT(placed_at, free_run.size()) << "test setup: the free run placed nothing";
+    if (placed_at == free_run.size()) return {};
+    WorldState blocked = world;
+    blocked.deployables.push_back(foreignDeployable(blocker_kind, 900, spot));
+    blocked.next_deployable_id = 1000;
+    std::vector<PlacementTick> const blocked_run = recordPlacement(blocked, map, 60);
+    return BlockedPlacement{free_run[placed_at], blocked_run[placed_at],
+                            blocked_run[placed_at - 1].world.deployables};
+}
+
+void expectRefusedWithActionTimersAndRefund(BlockedPlacement const& r, char const* label) {
+    PlayerState const& free_agent = r.free_tick.world.agents[0];
+    PlayerState const& blocked_agent = r.blocked_tick.world.agents[0];
+    std::vector<DeployableState> const& after = r.blocked_tick.world.deployables;
+    ASSERT_EQ(after.size(), r.before.size()) << label << ": the blocked placement placed something";
+    for (std::size_t i = 0; i < after.size(); ++i) {
+        EXPECT_EQ(after[i].id, r.before[i].id) << label;
+        EXPECT_GT(after[i].hitpoints, 0) << label << ": a deployable was destroyed";
+    }
+    EXPECT_TRUE(r.blocked_tick.events.deployable_destroyed.empty()) << label;
+    bool throw_recorded = false;
+    for (AgentActionRecord const& a : r.blocked_tick.events.actions) {
+        throw_recorded |=
+            a.agent_id == blocked_agent.agent_id && a.action.kind == ActionKind::k_arm_throw;
+    }
+    EXPECT_TRUE(throw_recorded) << label << ": the refused k_arm_throw left events->actions";
+    EXPECT_EQ(blocked_agent.arm.cooldown_remaining, free_agent.arm.cooldown_remaining) << label;
+    EXPECT_EQ(blocked_agent.arm.refill_remaining_ns, free_agent.arm.refill_remaining_ns) << label;
+    std::uint8_t const cap = armCapacity(free_agent.suit_type, free_agent.arm.item);
+    EXPECT_EQ(blocked_agent.arm.items_ready, std::min<int>(free_agent.arm.items_ready + 1, cap))
+        << label << ": the refused slot was not refunded";
+}
+
+// Criterion 5 and F2: a protector placement whose solid overlaps any live deployable of another
+// owner -- a protector, a marker, a mine -- places nothing and refunds.
+TEST(StepWorldPlacementBlockedTest, AProtectorOverlappingAnotherOwnersDeployableIsRefused) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    world.agents = {heavyProtectorPlacer()};
+    for (DeployableKind const kind : {DeployableKind::k_protector_turret,
+                                      DeployableKind::k_marker_turret, DeployableKind::k_mine}) {
+        BlockedPlacement const r = runBlockedPlacement(world, map, kind);
+        expectRefusedWithActionTimersAndRefund(
+            r, kind == DeployableKind::k_protector_turret ? "another owner's protector"
+               : kind == DeployableKind::k_marker_turret  ? "a marker"
+                                                          : "a mine");
+    }
+}
+
+// "destroys nothing (not even the placer's own protector)": the placer's live protector stands
+// elsewhere; the new placement is blocked by another owner's marker, so the own protector is
+// neither replaced nor destroyed.
+TEST(StepWorldPlacementBlockedTest, ARefusedProtectorPlacementKeepsThePlacersOwnProtector) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    world.agents = {heavyProtectorPlacer()};
+    DeployableState own = foreignDeployable(DeployableKind::k_protector_turret, 800,
+                                            Vec3Point<ExactLength>{-30'000 * mm, 0 * mm, 0 * mm});
+    own.center.z = own.half_extents.z;
+    own.owner = world.agents[0].agent_id;
+    world.deployables = {own};
+    world.next_deployable_id = 801;
+    BlockedPlacement const r = runBlockedPlacement(world, map, DeployableKind::k_marker_turret);
+    expectRefusedWithActionTimersAndRefund(r, "own protector elsewhere");
+    bool own_alive = false;
+    for (DeployableState const& d : r.blocked_tick.world.deployables) {
+        own_alive |= d.id == own.id && d.hitpoints > 0;
+    }
+    EXPECT_TRUE(own_alive) << "the refused placement destroyed the placer's own protector";
+}
+
+TEST(StepWorldPlacementBlockedTest, ASecondMarkerAtTheSameSpotIsRefusedAndRefunded) {
+    PlayerState placer = freshAgent();
+    placer.suit_type = suit::SuitType::k_medium;
+    placer.arm.item = ArmItem::k_marker_turret;
+    placer.arm.weapon = weapon::WeaponType::k_marker;
+    placer.arm.items_ready = armCapacity(suit::SuitType::k_medium, ArmItem::k_marker_turret);
+    expectSecondPlacementAtTheSameSpotIsRefused(placer, DeployableKind::k_marker_turret);
+}
+
+TEST(StepWorldPlacementBlockedTest, ASecondMineAtTheSameSpotIsRefusedAndRefunded) {
+    PlayerState placer = freshAgent();
+    placer.suit_type = suit::SuitType::k_light;
+    placer.arm.weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
+    placer.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
+    expectSecondPlacementAtTheSameSpotIsRefused(placer, DeployableKind::k_mine);
 }
 
 }  // namespace
