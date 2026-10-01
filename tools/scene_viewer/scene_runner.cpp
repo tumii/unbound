@@ -14,6 +14,7 @@
 #include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/volume_contact.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/testing/net_test_util.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -286,6 +287,9 @@ WorldInput sceneInputsForTick(SceneScript const& script, WorldState const& world
             agent_index >= 0 && static_cast<std::size_t>(agent_index) < script.agents.size()
                 ? inputForTick(script, agent_index, tick)
                 : PlayerInputState{};
+        if (script.laser && agent_index == 0 && !largeCarrierCurrent(agent)) {
+            input.controls.laser_held = true;
+        }
 
         std::optional<int> const aim_target_agent = aimAtTargetForTick(script, agent_index, tick);
         PlayerState const* target = nullptr;

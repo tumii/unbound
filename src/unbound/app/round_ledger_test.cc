@@ -234,7 +234,7 @@ TEST(RoundLedgerSmokeTest, PointBlankShotgunPelletsAllEndWithTheirFireEventMuzzl
 
     PlayerInputState fire;
     fire.intents.select_slot = shooter.slots.current;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     fire.intents.fire_pressed = true;
     fire.controls.aim_target = at(-1200, 0, 1000);
     WorldInput fire_input;

@@ -24,6 +24,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -704,6 +705,13 @@ TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRoll) {
 
 // --- chaingunSpinAngle ---
 
+// `slot` current and its chaingun held for its whole spin-up (PLAN-weapon-warmup): full spin.
+void atFullSpin(PlayerState& state, InventorySlot slot) {
+    state.slots.current = static_cast<std::uint8_t>(slot);
+    state.slots.spin_ns = weaponSpinup(state.loadout.weapons[static_cast<std::size_t>(slot)]);
+    state.slots.spin_rising = true;
+}
+
 TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
     PlayerState state;
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -717,6 +725,7 @@ TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
     PlayerState state;
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
     EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0)), 0.0);
 }
@@ -725,8 +734,7 @@ TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
     PlayerState state;
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
-    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        10'000'000 * ns;
+    atFullSpin(state, InventorySlot::k_weapon_2);
     double const angle =
         chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(37'000'000));
     EXPECT_GE(angle, 0.0);
@@ -742,7 +750,7 @@ TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrels
     for (auto const& [type, slot] : cases) {
         PlayerState state;
         state.loadout.weapons[static_cast<std::size_t>(slot)] = type;
-        state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] = 10'000'000 * ns;
+        atFullSpin(state, slot);
         TickPoint const before = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
 
         double const angle_before = chaingunSpinAngle(state, slot, before);
@@ -760,13 +768,103 @@ TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
     PlayerState state;
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
-    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        5'000'000 * ns;
+    atFullSpin(state, InventorySlot::k_weapon_3);
     std::int64_t const period_ns =
         chaingunBarrelCount(weapon::WeaponType::k_chaingun_m) *
         toNanos(weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown);
     EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_3, tickFromNanos(period_ns * 3)),
                 0.0, 1e-9);
+}
+
+// PLAN-weapon-warmup: the spin follows slots.spin_ns, not the cooldown.
+
+PlayerState chaingunInSlot2(weapon::WeaponType w) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    return state;
+}
+
+TEST(ChaingunSpinAngleTest, ANonCurrentChaingunSlotIsZeroEvenAtFullSpin) {
+    PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_s);
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_chaingun_m;
+    atFullSpin(state, InventorySlot::k_weapon_2);
+    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_3, tickFromNanos(37'000'000)),
+                     0.0);
+}
+
+TEST(ChaingunSpinAngleTest, TheCurrentChaingunAtRestIsZeroWhateverTheCooldown) {
+    PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_s);
+    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        10'000'000 * ns;
+    for (bool const rising : {false, true}) {
+        state.slots.spin_rising = rising;
+        EXPECT_DOUBLE_EQ(
+            chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(37'000'000)), 0.0);
+    }
+}
+
+double omegaOf(weapon::WeaponType w) {
+    double const period_ns = static_cast<double>(chaingunBarrelCount(w)) *
+                             static_cast<double>(toNanos(weapon::describe(w).cooldown));
+    return 2.0 * std::numbers::pi_v<double> / period_ns;
+}
+
+TEST(ChaingunSpinAngleTest, RisingFromRestTheAngleIsOmegaSSquaredOverTwoSpinup) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
+        PlayerState state = chaingunInSlot2(w);
+        state.slots.spin_rising = true;
+        double const spinup = static_cast<double>(toNanos(weaponSpinup(w)));
+        for (std::int64_t const ticks : {1, 2, 3}) {
+            state.slots.spin_ns = ticks * k_physics_tick_ns * ns;
+            double const s = static_cast<double>(ticks * k_physics_tick_ns);
+            double const expected =
+                std::fmod(omegaOf(w) * s * s / (2.0 * spinup), 2.0 * std::numbers::pi_v<double>);
+            EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(123)),
+                        expected, 1e-9)
+                << static_cast<int>(w) << " tick " << ticks;
+        }
+    }
+}
+
+TEST(ChaingunSpinAngleTest, RisingFromRestEachTickAdvancesAtLeastAsMuchAsTheLast) {
+    PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_l);
+    state.slots.spin_rising = true;
+    double previous_angle = 0.0;
+    double previous_advance = 0.0;
+    // Few enough ticks that the unwrapped angle stays below a full turn (s << S).
+    for (std::int64_t t = 1; t <= 4; ++t) {
+        state.slots.spin_ns = t * k_physics_tick_ns * ns;
+        double const angle = chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0));
+        ASSERT_GT(angle, previous_angle) << "test setup: still inside the first turn at tick " << t;
+        double const advance = angle - previous_angle;
+        EXPECT_GE(advance, previous_advance) << "tick " << t;
+        previous_angle = angle;
+        previous_advance = advance;
+    }
+}
+
+TEST(ChaingunSpinAngleTest, EveryBranchStaysWithinAFullTurn) {
+    double const two_pi = 2.0 * std::numbers::pi_v<double>;
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
+        PlayerState state = chaingunInSlot2(w);
+        std::int64_t const n = toNanos(weaponSpinup(w)) / k_physics_tick_ns;
+        for (bool const rising : {false, true}) {
+            state.slots.spin_rising = rising;
+            for (std::int64_t t = 0; t <= n; ++t) {
+                state.slots.spin_ns = t * k_physics_tick_ns * ns;
+                double const a =
+                    chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(t * 7'777));
+                EXPECT_GE(a, 0.0) << static_cast<int>(w) << rising << t;
+                EXPECT_LT(a, two_pi) << static_cast<int>(w) << rising << t;
+            }
+        }
+    }
 }
 
 // --- crossbowSpinAngle (PLAN-impaler) ---

@@ -137,7 +137,7 @@ TEST(BossInputTest, VolleyFiresTheVolleySlotsInOrderWithTheDocumentedWaitsThenRe
         }
         PlayerInputState const fired = drive_one_tick();
         EXPECT_TRUE(fired.intents.fire_pressed) << "shot " << shot_index;
-        EXPECT_TRUE(fired.intents.fire_held) << "shot " << shot_index;
+        EXPECT_TRUE(fired.controls.fire_held) << "shot " << shot_index;
         EXPECT_EQ(fired.intents.select_slot, expected_slot) << "shot " << shot_index;
     }
 
@@ -226,7 +226,7 @@ TEST(BossInputTest, VolleyWithTargetBehindAlternatesGrenadeThrowAndShotgunFire) 
         } else {
             EXPECT_FALSE(acted.intents.throw_held) << "action " << i;
             EXPECT_TRUE(acted.intents.fire_pressed) << "action " << i;
-            EXPECT_TRUE(acted.intents.fire_held) << "action " << i;
+            EXPECT_TRUE(acted.controls.fire_held) << "action " << i;
         }
     }
 

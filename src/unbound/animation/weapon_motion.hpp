@@ -275,25 +275,44 @@ struct WeaponPartPoses {
     return WeaponBoxPose{center, held.forward, held.right, held.up, half_extents};
 }
 
-/// \brief Barrel spin angle in radians for the weapon in `slot`: 0 unless the weapon is a chaingun
-///   AND `state.slots.cooldown_remaining[slot] > 0` (the slot is cycling); then
-///   `2*pi * ((toNanos(now) mod period) / period)` with `period =
-///   chaingunBarrelCount(w) * toNanos(weapon::describe(w).cooldown)` -- one barrel step per shot.
-///   Pure; in [0, 2*pi).
+/// \brief Barrel spin angle in radians for the weapon in `slot`, in [0, 2*pi).
+/// \detail 0 unless the weapon `w` is a chaingun (`chaingunBarrelCount(w) > 0`), `slot` is
+///   `state.slots.current` and `state.slots.spin_ns > 0`. Then, with `S = weaponSpinup(w)`,
+///   `s = spin_ns`, `period = chaingunBarrelCount(w) * toNanos(weapon::describe(w).cooldown)`
+///   (one barrel step per shot at full spin) and `omega = 2*pi / period`:
+///   - `s >= S` and `spin_rising`: `2*pi * ((toNanos(now) mod period) / period)` (full spin);
+///   - `spin_rising`, `s < S`: `omega * s^2 / (2 S)` reduced mod 2*pi (accelerating from rest);
+///   - not `spin_rising`: `-omega * s^2 / (2 S)` reduced mod 2*pi into [0, 2*pi) (decelerating
+///     to rest, still turning the same way).
+///   So the angle is 0 at `s = 0` on both branches (continuous with rest); while rising, the angle
+///   advanced per tick grows with `s`, while falling it shrinks. The phase may jump on the tick
+///   full spin is reached and on the tick the fire level drops (one frame). Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot,
                                               TickPoint now) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     int const barrels = chaingunBarrelCount(weapon);
     if (barrels <= 0) return 0.0;
-    if (state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
+    if (state.slots.current != static_cast<std::uint8_t>(slot)) return 0.0;
+    if (state.slots.spin_ns <= 0 * ns) return 0.0;
 
     std::int64_t const period_ns = barrels * toNanos(weapon::describe(weapon).cooldown);
     if (period_ns <= 0) return 0.0;
-    std::int64_t const t_ns = toNanos(now);
-    std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
-    double const fraction = static_cast<double>(wrapped) / static_cast<double>(period_ns);
-    return 2.0 * std::numbers::pi_v<double> * fraction;
+    double constexpr k_full_turn = 2.0 * std::numbers::pi_v<double>;
+    std::int64_t const spinup_ns = toNanos(weaponSpinup(weapon));
+    std::int64_t const spin_ns = toNanos(state.slots.spin_ns);
+    if (state.slots.spin_rising && spin_ns >= spinup_ns) {
+        std::int64_t const t_ns = toNanos(now);
+        std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
+        return k_full_turn * (static_cast<double>(wrapped) / static_cast<double>(period_ns));
+    }
+    double const omega = k_full_turn / static_cast<double>(period_ns);
+    double const s = static_cast<double>(spin_ns);
+    double const travelled = omega * s * s / (2.0 * static_cast<double>(spinup_ns));
+    double const signed_angle = state.slots.spin_rising ? travelled : -travelled;
+    double const reduced = std::fmod(signed_angle, k_full_turn);
+    double const angle = reduced < 0.0 ? reduced + k_full_turn : reduced;
+    return angle >= k_full_turn ? 0.0 : angle;
 }
 
 /// \brief Crossbow spin angle in radians for the weapon in `slot` (PLAN-impaler, Design "Spin"):

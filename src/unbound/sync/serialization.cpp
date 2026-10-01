@@ -424,6 +424,7 @@ void putControls(Bytes& b, PlayerControls const& controls) {
     putBool(b, controls.ski_held);
     putBool(b, controls.attach_held);
     putBool(b, controls.laser_held);
+    putBool(b, controls.fire_held);
     putU16(b, controls.view_yaw);
     putI16(b, controls.view_pitch);
     putOptionalPoint(b, controls.aim_target);
@@ -440,6 +441,7 @@ PlayerControls getControls(Reader& r) {
     controls.ski_held = r.boolean();
     controls.attach_held = r.boolean();
     controls.laser_held = r.boolean();
+    controls.fire_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = r.i16();
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -463,6 +465,7 @@ PlayerControls getCheckedControls(Reader& r) {
     controls.ski_held = r.boolean();
     controls.attach_held = r.boolean();
     controls.laser_held = r.boolean();
+    controls.fire_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = checkedViewPitch(r, "view_pitch");
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -472,7 +475,6 @@ PlayerControls getCheckedControls(Reader& r) {
 void putIntents(Bytes& b, PlayerIntents const& intents) {
     putBool(b, intents.jump_pressed);
     putBool(b, intents.dash_pressed);
-    putBool(b, intents.fire_held);
     putBool(b, intents.fire_pressed);
     putBool(b, intents.melee_pressed);
     putBool(b, intents.reload_pressed);
@@ -486,7 +488,6 @@ PlayerIntents getIntents(Reader& r) {
     PlayerIntents intents;
     intents.jump_pressed = r.boolean();
     intents.dash_pressed = r.boolean();
-    intents.fire_held = r.boolean();
     intents.fire_pressed = r.boolean();
     intents.melee_pressed = r.boolean();
     intents.reload_pressed = r.boolean();
@@ -654,6 +655,8 @@ void putSlots(Bytes& b, AgentSlots const& slots) {
     for (NanosecondI64 const& cooldown : slots.cooldown_remaining) putNanos(b, cooldown);
     for (std::uint8_t const& rounds : slots.magazine_rounds) putU8(b, rounds);
     for (NanosecondI64 const& reload : slots.magazine_reload_remaining) putNanos(b, reload);
+    putNanos(b, slots.spin_ns);
+    putBool(b, slots.spin_rising);
 }
 AgentSlots getSlots(Reader& r) {
     AgentSlots slots;
@@ -663,6 +666,10 @@ AgentSlots getSlots(Reader& r) {
     for (NanosecondI64& cooldown : slots.cooldown_remaining) cooldown = getNanos(r);
     for (std::uint8_t& rounds : slots.magazine_rounds) rounds = r.u8();
     for (NanosecondI64& reload : slots.magazine_reload_remaining) reload = getNanos(r);
+    slots.spin_ns = getNanos(r);
+    std::uint8_t const spin_rising_raw = r.u8();
+    if (spin_rising_raw > 1) throw std::runtime_error("deserialize: bad spin_rising");
+    slots.spin_rising = spin_rising_raw != 0;
     return slots;
 }
 
@@ -731,6 +738,7 @@ void putLook(Bytes& b, AgentLook const& look) {
     putOptionalPoint(b, look.aim_target);
     putBool(b, look.laser_on);
     putBool(b, look.large_laser_off);
+    putNanos(b, look.laser_warmup_ns);
 }
 AgentLook getLook(Reader& r) {
     AgentLook look;
@@ -739,6 +747,7 @@ AgentLook getLook(Reader& r) {
     look.aim_target = getOptionalPoint(r, "aim_target");
     look.laser_on = r.boolean();
     look.large_laser_off = r.boolean();
+    look.laser_warmup_ns = getNanos(r);
     return look;
 }
 
