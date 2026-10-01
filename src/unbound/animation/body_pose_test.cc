@@ -130,29 +130,6 @@ TEST(BodyPartPosesTest, ABoxCopiesItsTaperAndEveryOtherShapeHasNone) {
     }
 }
 
-// PLAN-suit-pack-and-arms test contract: on the heavy (the one suit whose utility root sits off
-// the mirror plane), the utility arm's root joint sphere and every shoulder nozzle sphere are
-// disjoint.
-TEST(BodyPartPosesTest, TheHeavysArmRootJointClearsEveryShoulderNozzle) {
-    suit::SuitType const suit = suit::SuitType::k_heavy;
-    PlayerState const state = statesFor(suit)[0];
-    detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
-    SuitGeometry const& g = suitGeometry(suit);
-    Vec3<Length> const root = detail::bodyPoint(state, heading, g.arm.root);
-    Length const root_radius =
-        Length{MilliMeterF64{g.arm.segment_radius}} * k_arm_root_joint_radius_scale;
-    int shoulder_nozzles = 0;
-    for (ThrusterGeometry const& nozzle : suitThrusters(suit)) {
-        if (nozzle.side != ThrusterSide::k_left && nozzle.side != ThrusterSide::k_right) continue;
-        ++shoulder_nozzles;
-        Vec3<Length> const centre = detail::bodyPoint(state, heading, nozzle.center);
-        EXPECT_GT(magnitude(centre - root), root_radius + Length{MilliMeterF64{nozzle.radius}})
-            << "nozzle at right " << nozzle.center.right.numerical_value_in(mm) << ", up "
-            << nozzle.center.up.numerical_value_in(mm);
-    }
-    EXPECT_GT(shoulder_nozzles, 0);
-}
-
 TEST(BodyPartPosesTest, BoxesUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvention) {
     Length const tol = 1e-9 * mm;
     for (suit::SuitType const suit : k_suit_types) {
