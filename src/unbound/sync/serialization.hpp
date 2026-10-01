@@ -135,10 +135,10 @@ namespace unbound {
 ///   value rejected) after `magazine_reload_remaining`; `AgentLook` carries `laser_warmup_ns`
 ///   (`i64` ns, like `spin_ns`) after `large_laser_off`. Bumped to 59 (PLAN-unify-force-damage):
 ///   the projectile, deployable and explosion records lose their `damage_percent` byte. Bumped
-///   to 60 (PLAN-ski-and-attach-remodel): `AgentBody` drops `wall_supported`, renames
-///   `attach_normal` to `ski_normal` and `edge_hold_drain_millis` to `ski_lock_drain_millis` (same
-///   places and codecs), and carries `ski_heading` (the `ski_normal` codec) then `ski_locked` (a
-///   bool) after `ski_axis`.
+///   to 60 (PLAN-ski-and-attach-remodel): `AgentBody` drops the shaft-wall attach latch (a bool
+///   after `structure_supported`), carries `ski_normal` and `ski_lock_drain_millis` where the
+///   attach normal and the edge-hold remainder were (same codecs), and carries `ski_heading`
+///   (the `ski_normal` codec) then `ski_locked` (a bool) after `ski_axis`.
 inline constexpr std::uint8_t k_snapshot_format_version = 60;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;

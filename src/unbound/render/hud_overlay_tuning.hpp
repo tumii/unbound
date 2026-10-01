@@ -117,8 +117,8 @@ constexpr ImU32 k_spawn_marker_label_bg = IM_COL32(0, 0, 0, 150);  // name legib
 constexpr ImU32 k_spawn_marker_label_fg = IM_COL32(255, 255, 255, 255);
 
 // Attach-indicator arrow: a single arrowhead swung around the crosshair,
-// pointing at the structure the player is attached to (or, when free, the
-// nearest one they could grab). Screen-space HUD only.
+// pointing at the lock face within the ski field's reach (drawAttachIndicator3d).
+// Screen-space HUD only.
 constexpr float k_attach_arrow_radius_px =
     46.0f;  // crosshair center -> arrowhead base (HUD-central)
 constexpr float k_attach_arrow_length_px = 12.0f;               // arrowhead base -> tip
