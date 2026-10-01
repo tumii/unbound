@@ -309,6 +309,62 @@ TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     EXPECT_TRUE(client.state().deployables.empty()) << "full apply should adopt server truth";
 }
 
+// PLAN-marker-turret-fixes: a lean snapshot whose deployables differ from the client's (one
+// added, one removed, a turret's aim changed) replaces them, while the own predicted projectile
+// still survives the lean apply.
+TEST(GameClientTest, LeanSnapshotReplacesDifferingDeployablesAndKeepsOwnPredictedProjectiles) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
+    auto const deployable = [](std::uint64_t id, std::int64_t x_mm) {
+        DeployableState d;
+        d.id = id;
+        d.kind = DeployableKind::k_protector_turret;
+        d.center = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 300 * mm};
+        d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+        d.hitpoints = 50;
+        d.hitpoints_max = 50;
+        return d;
+    };
+    initial.deployables = {deployable(9, 1000), deployable(10, 3000)};
+    ProjectileState shot;
+    shot.id = 42;
+    shot.owner = 0;
+    shot.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+    shot.spawn_timestamp = tickFromNanos(0);
+    shot.position = Vec3Point<ExactLength>{1000 * mm, 5000 * mm, 1000 * mm};
+    shot.prev_position = shot.position;
+    initial.projectiles.push_back(shot);
+
+    GameClient client(map, /*local_agent_id=*/0, initial, 512);
+    ASSERT_EQ(client.state().deployables.size(), 2u);
+
+    WorldState server = client.state();
+    DeployableState turned = deployable(9, 1000);
+    turned.aim_yaw = 12345;
+    server.deployables = {turned, deployable(11, -2000)};
+    WorldState const lean = deserializeWorldState(serializeWorldState(
+        server, SnapshotSections::k_agents_only | SnapshotSections::k_deployables));
+    client.applySnapshot(lean, /*full=*/false);
+
+    std::vector<DeployableState> const& after = client.state().deployables;
+    ASSERT_EQ(after.size(), 2u);
+    bool saw_turned = false;
+    bool saw_added = false;
+    for (DeployableState const& d : after) {
+        EXPECT_NE(d.id, 10u) << "the removed deployable survived the lean apply";
+        if (d.id == 9u) {
+            saw_turned = true;
+            EXPECT_EQ(d.aim_yaw, 12345) << "the server's turret aim was not adopted";
+        }
+        saw_added |= d.id == 11u;
+    }
+    EXPECT_TRUE(saw_turned);
+    EXPECT_TRUE(saw_added);
+    ASSERT_EQ(client.state().projectiles.size(), 1u) << "lean apply erased the own shot";
+    EXPECT_EQ(client.state().projectiles.front().id, 42u);
+}
+
 // PLAN-overcharge-state smoke test: the plan's own headline scenario, end to end through the
 // same GameServer/GameClient entry points the app uses -- a dash while carrying overcharges the
 // carrier, which drops the flag that same tick, and the client's own local prediction agrees with

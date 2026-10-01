@@ -686,6 +686,23 @@ TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterTo
     }
 }
 
+// PLAN-marker-turret-fixes: a live marker draws its beam only while it tracks a target.
+TEST(BuildPreviewOverlaysMarkerTest, AMarkerWithoutATrackedAgentDrawsNoBeamOneWithItDrawsOne) {
+    Scene scene;
+    DeployableState idle = markerTurret(1, 1, 7, -3000, 0);
+    idle.tracked_agent = std::nullopt;
+    scene.world.deployables = {idle};
+    EXPECT_TRUE(buildPreviewOverlays(scene.inputs()).turret_beams.empty());
+
+    DeployableState tracking = idle;
+    tracking.tracked_agent = 1;
+    scene.world.deployables = {idle, tracking};
+    PreviewOverlays const out = buildPreviewOverlays(scene.inputs());
+    ASSERT_EQ(out.turret_beams.size(), 1u);
+    Vec3<Length> const start = markerEmitterPoint(tracking);
+    EXPECT_NEAR(out.turret_beams[0].start_mm.x, start.x.numerical_value_in(mm), k_tol_mm);
+}
+
 // A marked agent launched straight up (airborne, +10 m/s): its predicted path leaves its own
 // body, so a marker tube exists once the leading centres inside the body are dropped.
 void launch(PlayerState& agent) {
@@ -760,6 +777,22 @@ TEST(BuildPreviewOverlaysMarkerTest, AStandingMarkedEnemyGetsNoTubeButItsTurretS
     PreviewOverlays const out = buildPreviewOverlays(in);
     EXPECT_TRUE(out.tubes.empty());
     EXPECT_EQ(out.turret_beams.size(), 1u);
+}
+
+// PLAN-marker-turret-fixes: the marker tube needs only marked_agent, so an untracked marker
+// still tubes its marked agent (and draws no beam).
+TEST(BuildPreviewOverlaysMarkerTest, AnUntrackedMarkerStillTubesItsMarkedAgent) {
+    Scene scene;
+    launch(scene.world.agents[1]);
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.tracked_agent = std::nullopt;
+    turret.marked_agent = 1;
+    scene.world.deployables = {turret};
+    PreviewOverlayInputs in = scene.inputs();
+    in.viewer_team = 1;
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    EXPECT_TRUE(out.turret_beams.empty());
+    EXPECT_EQ(out.tubes.size(), 1u);
 }
 
 TEST(BuildPreviewOverlaysMarkerTest, AnAgentMarkedByTwoTurretsGetsOneTube) {
