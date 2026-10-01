@@ -59,6 +59,13 @@ struct FieldDescriptor {
     // "hidden":true. Today only player_uid: identity stays reachable in the file, but not one
     // click away from being edited into a collision.
     bool hidden = false;
+    // True for a field both EDITORS show only while their "advanced options" tick is on
+    // (fine-tuning and bookkeeping; developer 2026-10-01): tutorial_completed, the spectator fly
+    // speeds, glow_percent, third_N_distance_m/height_m/side_m, fov_step_deg, fov_transition_ms,
+    // dash_double_tap_ms, dash_while_carrying, spawn_reservation_distance_m, ctf_overtime_min,
+    // bot_team, upnp and net_port. Parsing, serialization and the files are unaffected;
+    // configSchemaJson marks it "advanced":true.
+    bool advanced = false;
 };
 
 /// \brief One row per `GameConfig` field, in the order the config file groups them.
