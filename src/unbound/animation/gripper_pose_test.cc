@@ -35,7 +35,9 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/gripper.hpp"
+#include "unbound/modelling/suit/rail_claw.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 namespace unbound {
 namespace {
@@ -421,6 +423,20 @@ std::optional<WeaponBoxPose> carriedBox(PlayerState const& state, WeaponAim cons
     return std::nullopt;
 }
 
+// True when `carrier` is the large carrier and its slot holds a `k_large` weapon (the arm ends in
+// the rail claws, carrierGripperPoses' detail).
+bool clampsARail(PlayerState const& state, Category carrier) {
+    if (carrier != Category::k_large) return false;
+    for (auto s = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+         s <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++s) {
+        if (carrierClass(state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(s)) ==
+            carrier) {
+            return weapon::category(state.loadout.weapons[s]) == Category::k_large;
+        }
+    }
+    return false;
+}
+
 void expectDocumentedCarrierGrippers(PlayerState const& state, WeaponAim const& aim) {
     CarrierArmPoses const arms = carrierArmPoses(state, aim, k_now);
     CarrierGripperPoses const grippers = carrierGripperPoses(state, aim, k_now);
@@ -431,6 +447,22 @@ void expectDocumentedCarrierGrippers(PlayerState const& state, WeaponAim const& 
         GripperPose const& g = grippers.grippers[i];
         GripperGeometry const geometry = carrierGripper(state.suit_type, arm.carrier);
         bool const large = arm.carrier == Category::k_large;
+        std::size_t const n = arm.segment_count;
+        if (clampsARail(state, arm.carrier)) {
+            std::optional<WeaponBoxPose> const box = carriedBox(state, aim, arm.carrier);
+            ASSERT_TRUE(box.has_value());
+            GripperPose const claws =
+                railClawPose(railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section),
+                             arm.joint[n], *box);
+            EXPECT_EQ(g.count, 5u);
+            EXPECT_EQ(g.grip, GripperGrip::k_closed);
+            EXPECT_LT(lengthMm(magnitude(g.hub_center - arm.joint[n])), k_tol_mm);
+            for (std::size_t k = 0; k < claws.count; ++k) {
+                EXPECT_LT(lengthMm(magnitude(g.parts[k].center - claws.parts[k].center)), k_tol_mm);
+            }
+            expectEveryBoxOrthonormal(g);
+            continue;
+        }
         EXPECT_EQ(g.count, std::size_t{geometry.digit_count} * geometry.segment_count);
         GripperGrip const expected = arm.holding ? GripperGrip::k_closed
                                      : large     ? GripperGrip::k_cradle
@@ -441,7 +473,6 @@ void expectDocumentedCarrierGrippers(PlayerState const& state, WeaponAim const& 
             std::optional<WeaponBoxPose> const box = carriedBox(state, aim, arm.carrier);
             if (box.has_value()) axis = large ? box->forward : box->right;
         }
-        std::size_t const n = arm.segment_count;
         expectOnArmWithAxis(g, arm.joint[n - 1], arm.joint[n], geometry, axis);
     }
 }
@@ -530,7 +561,10 @@ void checkTick(WorldState const& world, SmokeCounts* counts) {
     ASSERT_EQ(grippers.count, arms.count);
     for (std::size_t i = 0; i < grippers.count; ++i) {
         GripperGeometry const g = carrierGripper(agent->suit_type, arms.arms[i].carrier);
-        EXPECT_EQ(grippers.grippers[i].count, std::size_t{g.digit_count} * g.segment_count);
+        std::size_t const expected_count = clampsARail(*agent, arms.arms[i].carrier)
+                                               ? 5u
+                                               : std::size_t{g.digit_count} * g.segment_count;
+        EXPECT_EQ(grippers.grippers[i].count, expected_count);
         expectEveryBoxOrthonormal(grippers.grippers[i]);
         if (arms.arms[i].carrier != Category::k_large) {
             ++counts->pair_ticks;
