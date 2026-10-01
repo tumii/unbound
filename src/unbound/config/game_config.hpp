@@ -53,7 +53,8 @@ struct GameConfig {
     // generated meshes per body part, 3D only; 2D draws "body"). The tokens are
     // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
-    std::string suit_model = "body";
+    // Defaults to "mesh" (PLAN-deep-plates).
+    std::string suit_model = "mesh";
     // Whether suit bodies move (PLAN-body-motion): "on" (the head follows the look, the body
     // leans in flight and crouches on skis) or "off" (the rigid body, only the arms move; for
     // weaker PCs). Any other value is rejected at parse time (the EnumField path). Applies live:
