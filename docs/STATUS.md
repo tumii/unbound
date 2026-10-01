@@ -379,7 +379,8 @@ git history of that plan; PLAYTEST §EE)
 - `graphics` `suit_model = body|capsule` (default body, applies live; scene viewer
   `--suit-model`). Capsule mode draws the old capsule; attachments stay at body positions.
   Hit volume, shields, glows and status bars stay capsule-shaped. Own body hidden in first person.
-  `suit_model = mesh` (PLAN-suit-mesh-pipeline, `8220c8c`, 2026-10-01; not the default yet):
+  Since PLAN-deep-plates (`a8c4ae0`, 2026-10-01; design in `git show a8c4ae0^2:docs/plans/PLAN-deep-plates.md`; open point O8) `mesh` is the default (config, `configs/default.graphics.cfg`, scene viewer) and carries the Deep armour: hexagonal plate bands on the limbs (`armorLayout`, `modelling/suit/armor.hpp`), a cascade of chevrons on chest and abdomen, shoulder caps, neck rings, a faceted helmet with optic cluster and grille, a spine-ridge pack with lobes, boots, and thrusters as recessed nozzles (outlet discs, no body sphere). Round 2 of the art critique: the shins' broad plates and the chevron lips read; the pack ridge, shin rear coverage, chevrons at the flank and the shoulder nozzles are open (ISSUES). PLAYTEST §GO.
+  `suit_model = mesh` (PLAN-suit-mesh-pipeline, `8220c8c`, 2026-10-01):
   the 3D backend draws each of the 26 body parts as a generated undersuit mesh
   (`render/suit_mesh.hpp` `buildSuitMeshes`) rigid on its bone, also the first-person arms and the
   death debris; the entity shader takes a four-tone palette (`entity_vertex.hpp`, 96-byte

@@ -427,6 +427,21 @@ MERGED `4a8ac19`, 303 tests + smoke green on main, dependency and unused-deps ch
 - worktree and branch: removed
 - journals: unchanged: none written
 
+### PLAN-deep-plates
+
+The mesh suits wear the Deep's armour (plate bands, chevron chest, caps, neck rings, faceted helmet, spine pack, boots, recessed nozzles) and `mesh` is now the default. Two fix rounds driven by the art critic and the reviewer (undersuit through chevrons and neck, plate slivers, a per-frame nozzle search, then broad shin plates, chevron lips, the ridge); the next art round's items and the shoulder-thruster decision (O8) are filed.
+
+MERGED `a8c4ae0`, 304 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: suit body model paragraph (mesh default, the armour)
+- ISSUES: touched: new "Deep-plates leftovers"
+- PLAYTEST: touched: §GO steps 1008-1015
+- KEYS: unchanged: no binding
+- MAP: touched: modelling (`suit/armor.hpp`), render `:suit_mesh` builders and the new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
 ## Points of attention
 
 - Subagents follow the orchestrator's worktree: switching the session with EnterWorktree while a tester runs in another worktree takes that tester's write access away (the palette tester's first follow-up did nothing). With two plans in flight, run one tester or reviewer at a time, or stay out of `EnterWorktree` while another worktree's agent writes; the orchestrator's own git on main also fails while it stands in a worktree.
