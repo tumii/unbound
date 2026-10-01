@@ -1174,8 +1174,8 @@ cc_library(
     ],
 )
 
-# grenadePipFills only -- pure, no ImGui/SDL involved, so it's exercised directly by gtest instead
-# of playtest like the rest of this package's ImGui drawers.
+# grenadePipFills and hudElementSceneGateOk -- pure, no ImGui/SDL involved, so they are exercised
+# directly by gtest instead of playtest like the rest of this package's ImGui drawers.
 cc_test(
     name = "hud_test",
     srcs = ["hud_test.cc"],
