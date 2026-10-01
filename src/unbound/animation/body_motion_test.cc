@@ -933,6 +933,43 @@ TEST(TorsoSkeletonPoseStrideTest, ZeroAmplitudesAtAnyPhaseAreTheLegsWithoutAStri
     }
 }
 
+// A sideways and a diagonal step, with and without a drop and beyond reach: the right foot's
+// lateral offset from its rest place along T.right is in [0, 2|stride_right|] and the left's in
+// [-2|stride_right|, 0] at every phase, so the legs never cross.
+TEST(TorsoSkeletonPoseStrideTest, EachFootStaysOnItsOwnSideOfItsRestPlace) {
+    constexpr Length k_tol = 1e-6 * mm;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = standing(suit);
+        Length const leg = restLegLength(suit);
+        std::array<BodyMotion, 4> const steps = {
+            BodyMotion{.stride_right = 60.0 * mm, .stride_lift = 30.0 * mm},
+            BodyMotion{.stride_right = -60.0 * mm, .stride_lift = 30.0 * mm},
+            BodyMotion{
+                .stride_forward = 50.0 * mm, .stride_right = -50.0 * mm, .stride_lift = 25.0 * mm},
+            BodyMotion{
+                .stride_forward = leg * 0.3, .stride_right = leg * 0.3, .stride_lift = leg * 0.1}};
+        for (BodyMotion const& step : steps) {
+            for (Length const d : {Length{}, k_drop}) {
+                Length const reach = abs(step.stride_right) * 2.0;
+                for (int k = 0; k < 32; ++k) {
+                    BodyMotion const m = dropped(withPhase(step, k / 32.0), d);
+                    Vec3<double> const right =
+                        bone(torsoSkeletonPose(state, k_aims[1], m), Bone::k_pelvis).right;
+                    Length const r =
+                        dot(footOffset(state, k_aims[1], m, Bone::k_right_foot), right);
+                    Length const l = dot(footOffset(state, k_aims[1], m, Bone::k_left_foot), right);
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " phase " << k / 32.0
+                                                      << " drop " << d.numerical_value_in(mm));
+                    EXPECT_GE(r, -k_tol);
+                    EXPECT_LE(r, reach + k_tol);
+                    EXPECT_LE(l, k_tol);
+                    EXPECT_GE(l, -reach - k_tol);
+                }
+            }
+        }
+    }
+}
+
 TEST(RestLegLengthTest, IsTheRestDistanceFromHipToAnkle) {
     for (suit::SuitType const suit : k_suits) {
         SkeletonPose const rest = restSkeletonPose(standing(suit), k_aims[0]);
