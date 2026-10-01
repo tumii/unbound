@@ -332,9 +332,12 @@ struct AgentStep {
 ///   8. Edge: with an applied command, `new_v = applySkiEdge(new_v, n, h, up, lock)`.
 ///   9. Lock assist: when `lock`, a command applied and not jetting, `new_v =
 ///      skiLockAssist(new_v, n, h, up, thrustAccel(suit), funded).velocity` with `funded =
-///      min(1, prev.vitals.energy / (k_energy_drain_per_second * tick))`. A tick whose assist
-///      uses thrust (a nonzero milli-energy cost in step 13) regenerates no energy, like a jetting
-///      tick, so an empty pool stays empty and the skier slides down.
+///      min(1, prev.vitals.energy / (k_energy_drain_per_second * tick))`. The assist is
+///      "wanted" on that tick when the same call with `funded = 1` would add speed whose cost
+///      (step 13's milli-energy rule) is nonzero -- whether or not the pool funds it. A tick on
+///      which the assist is wanted regenerates no energy, like a jetting tick, so an empty pool
+///      stays empty and the skier slides down; when the edge alone holds the body (cap at or above
+///      the drift) the assist is not wanted and regen runs.
 ///   10. Jump and dash as stated above (a jump while skiing pushes along `n`).
 ///   11. Contacts: the map edges, region boundaries, structures, the pinch and the interval clamps
 ///      as stated elsewhere here; a structure or region contact whose normal has `|n.z| <
@@ -358,7 +361,8 @@ struct AgentStep {
 ///      accumulator `ski_lock_drain_millis` (the tick's cost in milli-energy is that amount times
 ///      1000, rounded to the nearest integer; whole units leave the pool, the remainder carries).
 ///      Regen (`energy_regen_per_second * tick`) applies only on a tick that is not jetting, not
-///      overcharged and whose lock cost in milli-energy is 0.
+///      overcharged and on which the lock assist is not wanted (step 9): the unfunded speed the
+///      assist would add costs 0 milli-energy by that rule.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
 ///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
 ///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it
