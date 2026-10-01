@@ -64,6 +64,8 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
@@ -146,17 +148,29 @@ struct SuitMeshUpload {
     render::SuitMeshTable table;
 };
 
-/// \brief `buildSuitMeshes` of the light, medium and heavy suit, in that order, appended part by
-///   part: `table.part_mesh[s][i]` is the index in `meshes` of part `i` of suit `s`.
+/// \brief Per suit (light, medium, heavy, in that order) `buildSuitMeshes` appended part by part,
+///   then its `buildThrusterPod` (the radius of its first pod) and its `buildThrusterSockets` of
+///   `k_chest`, `k_left_shin` and `k_right_shin`: `table.part_mesh[s][i]`, `table.pod_mesh[s]`
+///   and `table.socket_mesh[s][j]` are their indices in `meshes`.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         std::array<render3d::EntityMeshData, k_body_part_max> parts =
             render3d::buildSuitMeshes(suit);
+        auto const s = static_cast<std::size_t>(suit);
         for (std::size_t i = 0; i < parts.size(); ++i) {
-            upload.table.part_mesh[static_cast<std::size_t>(suit)][i] = upload.meshes.size();
+            upload.table.part_mesh[s][i] = upload.meshes.size();
             upload.meshes.push_back(std::move(parts[i]));
+        }
+        upload.table.pod_mesh[s] = upload.meshes.size();
+        upload.meshes.push_back(render3d::buildThrusterPod(
+            static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm))));
+        std::array<Bone, 3> const socket_bones{Bone::k_chest, Bone::k_left_shin,
+                                               Bone::k_right_shin};
+        for (std::size_t j = 0; j < socket_bones.size(); ++j) {
+            upload.table.socket_mesh[s][j] = upload.meshes.size();
+            upload.meshes.push_back(render3d::buildThrusterSockets(suit, socket_bones[j]));
         }
     }
     return upload;
@@ -1266,7 +1280,8 @@ class Renderer3d final : public Renderer {
                 double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
-                                     remote_yaw, color, effect, motion, s.suit_model);
+                                     remote_yaw, color, effect, motion, s.suit_model,
+                                     m_suit_meshes);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
                 render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
@@ -1325,7 +1340,7 @@ class Renderer3d final : public Renderer {
                 render::addThrusters(*m_entity, *m_map, s.ego,
                                      agentDebugOf(s.agent_debug, s.ego.agent_id), frame_tick,
                                      ego_thruster_yaw, player_color, player_effect_color,
-                                     ego_motion, s.suit_model);
+                                     ego_motion, s.suit_model, m_suit_meshes);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,

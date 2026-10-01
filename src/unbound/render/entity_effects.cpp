@@ -185,8 +185,8 @@ void addTaperedBox(unbound::render3d::EntityRenderer& entity_renderer,
                                      right * -1.0, up, color);
 }
 
-/// \brief A built-in nozzle's glowing outlet disc in world space (mm): its centre, its unit
-///   facing axis and its radius.
+/// \brief A pod's glowing outlet disc in world space (mm): its centre, its unit facing axis and
+///   its radius.
 struct NozzleDisc {
     unbound::Vec3<double> center;
     unbound::Vec3<double> axis;
@@ -197,45 +197,12 @@ struct NozzleDisc {
 ///   radius thick).
 constexpr double k_nozzle_disc_half_thickness_share = 0.05;
 
-/// \brief `suitNozzle(suit, i)` for every thruster `i` of `suit`, computed once per suit on first
-///   use (its millimetre search is not repeated per frame) and kept for the process's life.
-std::span<unbound::render3d::NozzleShape const> suitNozzlesOf(unbound::suit::SuitType suit) {
-    static std::array<std::vector<unbound::render3d::NozzleShape>,
-                      static_cast<std::size_t>(unbound::suit::SuitType::k_count)> const k_table =
-        [] {
-            std::array<std::vector<unbound::render3d::NozzleShape>,
-                       static_cast<std::size_t>(unbound::suit::SuitType::k_count)>
-                nozzles{};
-            for (std::size_t s = 0; s < nozzles.size(); ++s) {
-                auto const type = static_cast<unbound::suit::SuitType>(s);
-                std::size_t const count = unbound::suitThrusters(type).size();
-                for (std::size_t i = 0; i < count; ++i) {
-                    nozzles[s].push_back(unbound::render3d::suitNozzle(type, i));
-                }
-            }
-            return nozzles;
-        }();
-    return k_table[static_cast<std::size_t>(suit)];
-}
-
-/// \brief `nozzleOutlet(suitNozzle(suit, index))` placed with `frame`, the posed bone of the part
-///   that carries the nozzle; the axis is the nozzle's.
-NozzleDisc nozzleDisc(unbound::suit::SuitType suit, std::size_t index,
-                      unbound::BoneFrame const& frame) {
-    unbound::render3d::NozzleShape const& nozzle = suitNozzlesOf(suit)[index];
-    unbound::render3d::NozzleOutlet const outlet = unbound::render3d::nozzleOutlet(nozzle);
-    auto const bone_local = [](std::array<float, 3> const& mesh_local) {
-        return unbound::Vec3<double>{static_cast<double>(mesh_local[0]),
-                                     static_cast<double>(mesh_local[2]),
-                                     static_cast<double>(mesh_local[1])};
-    };
-    unbound::render3d::Vec3 const origin = toRenderVec3(frame.origin);
-    return NozzleDisc{
-        .center = unbound::Vec3<double>{origin.x, origin.y, origin.z} +
-                  unbound::boneDirection(frame, bone_local(outlet.center)),
-        .axis = unbound::boneDirection(frame, bone_local(nozzle.axis)),
-        .radius_mm = static_cast<double>(outlet.radius),
-    };
+/// \brief Any unit vector orthogonal to the unit `axis`.
+unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
+    unbound::Vec3<double> const reference = std::fabs(axis.z) < 0.9
+                                                ? unbound::Vec3<double>{0.0, 0.0, 1.0}
+                                                : unbound::Vec3<double>{1.0, 0.0, 0.0};
+    return unbound::normalized(unbound::cross(reference, axis));
 }
 
 /// \brief `disc` as a short cylinder in `effect_color`: opaque, whitened and glowing like the
@@ -329,7 +296,8 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model) {
+                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
+                  SuitMeshTable const& meshes) {
     double const cos_yaw = std::cos(view_yaw_rad);
     double const sin_yaw = std::sin(view_yaw_rad);
     unbound::Vec3<double> const forward{cos_yaw, sin_yaw, 0.0};
@@ -343,11 +311,25 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     unbound::SkeletonPose const torso = unbound::torsoSkeletonPose(state, forward, motion);
 
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
+    bool const mesh_model = model == SuitModel::k_mesh;
+    auto const suit_index = static_cast<std::size_t>(state.suit_type);
+    std::array<SDL_FColor, 4> const palette = suitMeshPalette(body_color, effect_color);
+
+    if (mesh_model) {
+        std::array<unbound::Bone, 3> const socket_bones{
+            unbound::Bone::k_chest, unbound::Bone::k_left_shin, unbound::Bone::k_right_shin};
+        for (std::size_t j = 0; j < socket_bones.size(); ++j) {
+            unbound::BoneFrame const& frame = torso.bones[unbound::toUnderlying(socket_bones[j])];
+            entity_renderer.addRigidMesh(meshes.socket_mesh[suit_index][j],
+                                         toRenderVec3(frame.origin), toRenderDir(frame.right),
+                                         toRenderDir(frame.up), toRenderDir(frame.forward), palette,
+                                         suitMeshGlow());
+        }
+    }
 
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.suit_type);
-    for (std::size_t index = 0; index < thrusters.size(); ++index) {
-        unbound::ThrusterGeometry const& spec = thrusters[index];
+    for (unbound::ThrusterGeometry const& spec : thrusters) {
         unbound::Bone const bone = unbound::thrusterBone(spec);
         unbound::render3d::Vec3 const center_render =
             toRenderVec3(unbound::restPointOn(state.suit_type, torso, bone, spec.center));
@@ -361,7 +343,6 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
             unbound::dot(frame.right, wanted_world), unbound::dot(frame.forward, wanted_world),
             unbound::dot(frame.up, wanted_world)});
         unbound::ThrusterAim const aim = unbound::thrusterAim(spec.role, spec.side, wanted);
-        bool const mesh_model = model == SuitModel::k_mesh;
         bool const firing = state.body.jetting && aim.fires;
         unbound::Vec3<double> const e = unbound::boneDirection(
             frame, firing ? aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side));
@@ -369,7 +350,19 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         unbound::Vec3<double> outlet_center =
             thruster_center + e * (k_thruster_outlet_offset_scale * thruster_radius_mm);
         if (mesh_model) {
-            NozzleDisc const disc = nozzleDisc(state.suit_type, index, frame);
+            auto const radius = static_cast<float>(thruster_radius_mm);
+            unbound::Vec3<double> const pod_right = orthogonalTo(e);
+            unbound::Vec3<double> const pod_up = unbound::cross(e, pod_right);
+            entity_renderer.addRigidMesh(meshes.pod_mesh[suit_index], toRenderVec3(thruster_center),
+                                         toRenderDir(pod_right), toRenderDir(pod_up),
+                                         toRenderDir(e), palette, suitMeshGlow());
+            unbound::render3d::NozzleOutlet const outlet =
+                unbound::render3d::thrusterPodOutlet(radius);
+            NozzleDisc const disc{
+                .center = thruster_center + e * static_cast<double>(outlet.center[2]),
+                .axis = e,
+                .radius_mm = static_cast<double>(outlet.radius),
+            };
             outlet_center = disc.center;
             addNozzleDisc(entity_renderer, disc, effect_color, firing);
         } else {

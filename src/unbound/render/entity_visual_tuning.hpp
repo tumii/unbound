@@ -75,12 +75,10 @@ constexpr float k_thruster_outlet_idle_alpha = 0.35f;
 constexpr float k_thruster_outlet_firing_whiten = 0.4f;
 
 // Flame cones: apex distance and base radius are absolute mm (draft: "3m" cones); the base's
-// along-exhaust offset and (for a multi-flame thruster) ring radius are fractions of the
-// thruster body sphere's own radius.
+// along-exhaust offset is a fraction of the thruster pod's own radius.
 constexpr double k_thruster_flame_length_mm = 3000.0;
 constexpr double k_thruster_flame_base_radius_mm = 70.0;
 constexpr double k_thruster_flame_base_offset_scale = 0.9;
-constexpr double k_thruster_flame_ring_radius_scale = 0.45;
 constexpr float k_thruster_flame_alpha = 0.55f;
 
 // Dash flash (dashFlashActive, physics/jet_ground_effect.hpp): a firing flame turns fully opaque,

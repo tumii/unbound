@@ -237,24 +237,6 @@ struct NozzleOutlet {
 /// \pre `suit` valid.
 [[nodiscard]] EntityMeshData buildThrusterSockets(suit::SuitType suit, Bone bone);
 
-/// \brief The nozzle of thruster `index` of `suitThrusters(suit)` in the local frame of the part
-///   whose mesh contains it (mesh axes `(right, up, forward)`, origin on the rest joint of the
-///   part's bone): `k_backpack` for a thruster whose `thrusterBone` is `k_chest`; the shin of its
-///   side (`k_left` when its centre's `right < 0`, else `k_right`) for a boot role.
-///   `radius` the thruster's; `depth` half of it; `segments` 8; tones `k_primary` ring and
-///   `k_secondary` floor; `axis` out of the part's surface: down (`(0, -1, 0)`) for `k_main`; for
-///   a shoulder role the outward unit normal of the pack's slanted side face on its side
-///   (`(+-2 h.up, -(h.right - b), 0)` normalised, `h` the pack's half extents, `b` its
-///   `taper_bottom_half_right`, or `h.right` when that is 0); back (`(0, 0, -1)`) for a boot role;
-///   `center` the thruster's centre in that frame moved against `axis` by the smallest whole
-///   number `k >= 0` of millimetres for which every vertex of `buildNozzle` of the result lies
-///   inside or within `k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the
-///   pack's box narrowed by its taper; the shin's capsule).
-/// \pre `suit` valid; `index < suitThrusters(suit).size()`.
-/// \detail Reads only `suitThrusters`, `suitBody` and `suitSkeleton`: a thruster moved or a part
-///   resized in the modelling data moves the nozzle with it. The search stops at `k = 4096`.
-[[nodiscard]] NozzleShape suitNozzle(suit::SuitType suit, std::size_t index);
-
 /// \brief Appends `mesh` to `into`: its vertices after `into`'s, its indices offset by `into`'s
 ///   former vertex count. Appending to an empty mesh copies `mesh`.
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
