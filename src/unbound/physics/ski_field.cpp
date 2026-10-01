@@ -1,0 +1,177 @@
+#include "src/unbound/physics/ski_field.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <vector>
+
+#include "src/unbound/physics/collision.hpp"
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/physics/surface_contact.hpp"
+#include "src/unbound/physics/volume_contact.hpp"
+
+namespace unbound {
+
+namespace {
+
+/// \brief One ski field candidate surface with its tie-break keys.
+struct SkiCandidate {
+    SkiSurface surface;
+    std::size_t index = 0;
+};
+
+/// \brief Whether `a` beats `b` under skiSurface's order: less distance, then greater
+///   `dot(normal, up)`, then the lower kind, then the lower index.
+bool beats(SkiCandidate const& a, SkiCandidate const& b, Vec3<double> const& up) {
+    if (a.surface.distance != b.surface.distance) return a.surface.distance < b.surface.distance;
+    double const a_up = dot(a.surface.normal, up);
+    double const b_up = dot(b.surface.normal, up);
+    if (a_up != b_up) return a_up > b_up;
+    if (a.surface.kind != b.surface.kind) return a.surface.kind < b.surface.kind;
+    return a.index < b.index;
+}
+
+/// \brief `v` minus its component along unit `normal`.
+Vec3<double> inPlane(Vec3<double> const& v, Vec3<double> const& normal) {
+    return v - normal * dot(v, normal);
+}
+
+}  // namespace
+
+Vec3<double> skiUp(PlayerState const&) { return Vec3<double>{0.0, 0.0, 1.0}; }
+
+SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,
+                      Vec3<Length> const& feet, Capsule const& volume, Vec3<double> const& up) {
+    std::vector<SkiCandidate> candidates;
+    auto const consider = [&](SkiSurfaceKind kind, Vec3<double> const& normal, Length distance,
+                              std::size_t index) {
+        if (distance > k_ski_range) return;
+        if (dot(normal, up) < -k_ski_overhang_slack) return;
+        candidates.push_back(
+            SkiCandidate{SkiSurface{true, kind, normal, std::max(distance, Length{})}, index});
+    };
+
+    Length const radius = volume.radiusMm();
+    VolumeContact const terrain =
+        classifyVolumeContact(map, FootprintDisc{feet.x, feet.y, radius}, feet.z);
+    if (terrain.ground) {
+        Length const height_above = std::max(Length{}, Length{feet.z - terrain.ground->height_mm});
+        consider(SkiSurfaceKind::k_terrain, terrain.ground->normal,
+                 height_above * terrain.ground->normal.z, 0);
+    }
+
+    if (!solids.empty()) {
+        Vec3<Length> bottom{};
+        Vec3<Length> top{};
+        capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5},
+                             volume, bottom, top);
+        for (SurfaceContact const& contact :
+             queryStructureContacts(solids, bottom, top, radius + k_ski_range)) {
+            consider(SkiSurfaceKind::k_structure, contact.normal, k_ski_range - contact.penetration,
+                     contact.solid_index);
+        }
+    }
+
+    if (mapHasRegionBoundaries(map)) {
+        std::vector<BoundaryPush> const pushes =
+            boundaryPushOuts(map, bodyCylinder(feet, radius + k_ski_range, volume.heightMm()));
+        for (std::size_t i = 0; i < pushes.size(); ++i) {
+            consider(SkiSurfaceKind::k_region, pushes[i].normal,
+                     k_ski_range - pushes[i].penetration, i);
+        }
+    }
+
+    if (candidates.empty()) return SkiSurface{};
+    SkiCandidate const* best = &candidates.front();
+    for (SkiCandidate const& candidate : candidates) {
+        if (beats(candidate, *best, up)) best = &candidate;
+    }
+    return best->surface;
+}
+
+bool isSkiLockFace(Vec3<double> const& normal, Vec3<double> const& up) {
+    double const up_cos = dot(normal, up);
+    return up_cos >= -k_ski_overhang_slack && up_cos < k_ski_lock_max_up_cos;
+}
+
+Acceleration skiLayerAccel(Length distance, Speed normal_speed) {
+    auto const stiffness = k_ski_layer_max_accel / k_ski_layer_ramp;
+    Acceleration const raw =
+        stiffness * (k_ski_layer - distance) - k_ski_layer_damping * normal_speed;
+    return std::clamp<Acceleration>(raw, -k_ski_layer_max_accel, k_ski_layer_max_accel);
+}
+
+Vec3<double> stepSkiHeading(Vec3<double> const& heading, Vec3<double> const& command,
+                            Vec3<double> const& normal) {
+    Vec3<double> const current = normalized(inPlane(heading, normal));
+    Vec3<double> const target_raw = inPlane(command, normal);
+    if (dot(target_raw, target_raw) < 1e-18) return current;
+    Vec3<double> const target = normalized(target_raw);
+
+    double const sin_offset = dot(cross(current, target), normal);
+    double const cos_offset = dot(current, target);
+    double const offset = std::abs(sin_offset) < 1e-12 && cos_offset < 0.0
+                              ? std::numbers::pi
+                              : std::atan2(sin_offset, cos_offset);
+    double const max_step =
+        (k_ski_heading_max_rate * k_physics_tick).numerical_value_in(mp_units::one);
+    double const gained_step =
+        (k_ski_heading_gain * k_physics_tick).numerical_value_in(mp_units::one) * offset;
+    double const limited = std::clamp(gained_step, -max_step, max_step);
+    double const turn = std::abs(limited) > std::abs(offset) ? offset : limited;
+    return normalized(current * std::cos(turn) + cross(normal, current) * std::sin(turn));
+}
+
+Acceleration skiEdgeCap(Speed speed) {
+    return k_ski_edge_base *
+           (1.0 + 2.0 * (speed / k_ski_edge_speed_ref).numerical_value_in(mp_units::one));
+}
+
+Vec3<Speed> applySkiEdge(Vec3<Speed> const& velocity, Vec3<double> const& normal,
+                         Vec3<double> const& heading, Vec3<double> const& up, bool one_sided) {
+    Speed const normal_speed = dot(velocity, normal);
+    Vec3<Speed> const tangential = velocity - normal * normal_speed;
+    Speed const along = dot(tangential, heading);
+    Vec3<Speed> const lateral = tangential - heading * along;
+    if (one_sided && dot(lateral, up) >= 0.0 * mm / s) return velocity;
+    Speed const lateral_speed = magnitude(lateral);
+    Speed const removable = skiEdgeCap(magnitude(tangential)) * k_physics_tick;
+    if (lateral_speed <= removable) return velocity - lateral;
+    return velocity - normalized(lateral) * removable;
+}
+
+Vec3<double> skiLockLine(Vec3<double> const& normal, Vec3<double> const& up,
+                         Vec3<double> const& view_forward, Vec3<double> const& heading,
+                         bool reverse) {
+    Vec3<double> const line = normalized(cross(up, normal));
+    double const view_along = dot(inPlane(view_forward, normal), line);
+    if (std::abs(view_along) >= 0.25) {
+        bool const positive = (view_along > 0.0) != reverse;
+        return positive ? line : -line;
+    }
+    return dot(line, heading) >= 0.0 ? line : -line;
+}
+
+SkiLockAssist skiLockAssist(Vec3<Speed> const& velocity, Vec3<double> const& normal,
+                            Vec3<double> const& heading, Vec3<double> const& up,
+                            Acceleration thrust, double funded) {
+    Vec3<double> up_line = normalized(cross(normal, heading));
+    if (dot(up_line, up) < 0.0) up_line = -up_line;
+    Speed const drift = dot(velocity, up_line);
+    if (drift >= 0.0 * mm / s) return SkiLockAssist{velocity, 0.0 * mm / s};
+    Speed const added = std::min(-drift, thrust * k_physics_tick * funded);
+    if (added <= 0.0 * mm / s) return SkiLockAssist{velocity, 0.0 * mm / s};
+    return SkiLockAssist{velocity + up_line * added, added};
+}
+
+std::optional<Vec3<double>> skiLockFaceNear(PlayerState const& state, GameMap const& map,
+                                            std::span<StructurePrimitive const> solids) {
+    Vec3<double> const up = skiUp(state);
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    SkiSurface const surface = skiSurface(map, solids, feet, suitCapsule(state.suit_type), up);
+    if (!surface.found || !isSkiLockFace(surface.normal, up)) return std::nullopt;
+    return surface.normal;
+}
+
+}  // namespace unbound

@@ -167,7 +167,7 @@ bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm, bool sk
     // fast. A continued ride has no angle cap and ignores velocity entirely,
     // since step()'s adhesion budget decides whether it can still hold.
     bool const fresh_ok =
-        was_attached || (outward_normal.z >= -k_attach_overhang_slack &&
+        was_attached || (outward_normal.z >= -k_ski_overhang_slack &&
                          judgeFreshGrab(velocity, outward_normal) == FreshGrabVerdict::k_grab);
     return walk_support || (ski_held && in_band && fresh_ok);
 }
