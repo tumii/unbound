@@ -6,11 +6,14 @@
 # - walk_forward (side view): walking forward from 200 ms, sampled every 80 ms from 1200 to 1840
 #   ms, so the settled stride is seen at about every quarter of its cycle (the cadence depends on
 #   the suit's walking speed; pick the frames nearest phase 0, 1/4, 1/2 and 3/4).
-# - walk_sideways (front view): walking to the right, sampled likewise.
+# - walk_sideways (front view from 6 m, both feet and the ground in frame): walking to the right,
+#   sampled likewise; a side step: the right foot reaches out to the right, the left closes up to
+#   at most its rest place beside it.
 # Correct: the feet step along the travel direction, one foot down while the other swings and
-# lifts; the feet below the knees; the knees bent forward; no leg through the other; the upper body,
-# gun and hands as when standing. Wrong: both feet lifted or both down through the whole cycle;
-# a knee bent backward; the legs crossing. Extra arguments after the output directory go to the
+# lifts; the feet below the knees; the knees bent forward a little; no leg through the other; the
+# upper body, gun and hands as when standing but a few centimetres lower (the walking knee bend).
+# Wrong: both feet lifted or both down through the whole cycle; a knee bent backward; the legs
+# crossing (an X from the front). Extra arguments after the output directory go to the
 # scene viewer (`--body-motion off` shows the rigid legs). Run `bazel build //tools/scene_viewer`
 # first; this only runs the already-built binary.
 set -euo pipefail
@@ -45,7 +48,7 @@ for suit in light medium heavy; do
             --suit "$suit" \
             --weapons "$weapons" \
             --camera front \
-            --distance 3500 \
+            --distance 6000 \
             --size "$size" \
             --map drop \
             --spawn-xy 60000,0 \

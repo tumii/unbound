@@ -530,7 +530,8 @@ TEST(BodyMotionTargetStrideTest, TheHalfStepIsTheSmallerOfTheTimeAndTheLegTerms)
     }
 }
 
-// The two stride fields are the half step times the travel direction's components along the
+// The two stride fields are the half step (shortened by the side-step factor 1 / sqrt(1 + 3 c^2),
+// c the right component) times the travel direction's components along the
 // heading and its right (yaw 0: heading +x, right -y).
 TEST(BodyMotionTargetStrideTest, TheStrideFollowsTheTravelDirectionAgainstTheHeading) {
     struct Travel {
@@ -546,7 +547,7 @@ TEST(BodyMotionTargetStrideTest, TheStrideFollowsTheTravelDirectionAgainstTheHea
                                 Travel{0.0, -speed, 0.0, 1.0}, Travel{0.0, speed, 0.0, -1.0},
                                 Travel{3000.0, 3000.0, r, -r}}) {
             double const s_mm_s = std::hypot(t.vx, t.vy);
-            Length const a = halfStep(suit, s_mm_s);
+            Length const a = halfStep(suit, s_mm_s) / std::sqrt(1.0 + 3.0 * t.right * t.right);
             BodyMotion const m = bodyMotionTarget(walking(suit, t.vx, t.vy), aimAt(0.0));
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " v " << t.vx << "," << t.vy);
             EXPECT_QUANTITY_NEAR(m.stride_forward, a * t.ahead, 1e-6 * mm);
@@ -745,13 +746,8 @@ TEST(BodyMotionHoldStrideTest, TwoAgentsPhasesAreIndependent) {
 
 // Criterion 3: walking at a steady speed with settled amplitudes, a stance foot's world position
 // (the posed foot origin; the pose follows the body's position) stays within 5 mm over its
-// stance: the body's advance and the foot's backward motion cancel.
-// DISABLED (tester, PLAN-stride-and-surface-lean): fails on the committed implementation. The
-// rest leg is straight, so every stance target but mid stance lies beyond the leg's reach and
-// the foot is pulled toward the hip: it floats up to about 15 mm (time-limited speed) and 50 mm
-// (leg-limited speed) above its mid-stance place at either end of the stance and slides up to
-// 28 mm. torsoSkeletonPose promises the stance rate only "within reach", so the header does not
-// promise this criterion; re-enable once the leg rule or the amplitudes keep the stance in reach.
+// stance: the body's advance and the foot's backward motion cancel (walkDrop keeps every stance
+// target within the leg's reach; bodyMotionTarget's walking promise).
 TEST(BodyMotionHoldStrideTest, AtASteadyWalkAStanceFootStaysPutInTheWorld) {
     constexpr std::int64_t k_tick_ns = 10'000'000;
     for (suit::SuitType const suit : k_suits) {
