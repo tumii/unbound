@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D32, O5
+Next: D34, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -49,6 +49,8 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D29. marker-turret-fixes fix round 1 (orchestrator, reviewer F1): the joiner reproduction passed with and without the fix and the "until respawn" symptom was unexplained; ruled: trace the symptom through the four joiner states and make the reproduction fail without the fix (withheld full snapshots), name the root cause or the evidence for none.
 - D30. marker-turret-fixes (orchestrator, coder's open question): no joiner test through a real kill-cam (needs a killer firing through GameHost); the path was checked by reading and goes to PLAYTEST.
 - D31. stride-and-surface-lean after round 2 (orchestrator, correcting D25): D25's "an attached rider never strides" was written as `structure_supported`, which is also walking support on any roof or platform, so a suit never strode on a structure top (reviewer R2-1); and the look taper made the cadence unbounded (R2-2). The branch is merged (both rounds used, coder and reviewer agree, no impasse) and both are fixed forward on main by one small coder task before PLAN-limb-hinge-roll, which shares the file.
+- D32. config-panel-fixes fix round 1 (orchestrator, reviewer finding 1): criterion 3 says the crosshairs kind shows only its editor, so it also hides the HUD file bar and help text; the copied 'marker' placeholder goes; the other nits are filed.
+- D33. config-panel-fixes (orchestrator): the round's 8-line diff (two ids added to the hidden list, one placeholder emptied) was checked by the orchestrator against the two items instead of a reviewer re-run.
 
 ## Open points (O)
 
@@ -297,6 +299,22 @@ MERGED `f5cc1a0`, 299 tests + smoke green on main, dependency and unused-deps ch
 - KEYS: unchanged: no binding
 - MAP: unchanged: no header added or moved (`placementBlocked` in `physics/deployable_step.hpp`, `GameHost::k_full_snapshot_period` public)
 - graphs: unchanged: no new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-config-panel-fixes (from the developer's batch of seven)
+
+In the browser panel, dragging a HUD element no longer scrolls the page, crosshairs have their own kind tab, and the loadout cards offer deployables like the in-game screen. One small round (D32), checked by the orchestrator (D33); no art critic (browser only, playtest steps 989-991 are the JavaScript's only check).
+
+MERGED `b607824`, 300 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Browser panel" (config-panel paragraph)
+- ISSUES: touched: new "Config-panel-fixes leftovers"
+- PLAYTEST: touched: §GI steps 989-991
+- KEYS: unchanged: no binding
+- MAP: touched: `unbound/game` (`deployable_choice.hpp`)
+- graphs: unchanged: regeneration produced no diff
 - plan file: deleted
 - worktree and branch: removed
 - journals: unchanged: none written

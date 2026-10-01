@@ -95,7 +95,7 @@ modelling (//unbound/modelling) <- physics, animation, render:(entity_effects, e
   (`:shock`, the shock payload rules), `shield.hpp` (`:shield`, `k_shield_max_hitpoints`,
   `k_shield_regen_delay`), and since PLAN-extract-3 `damage.hpp` (`:damage`, `k_damage_per_joule`),
   `weapon_rating.hpp` (`:weapon_rating`), `loadout.hpp` (`:loadout`: `Loadout`, `capacityHolds`,
-  `weaponFitsLoadout`, validation; its `namespace detail` stays `unbound::detail`, outside the
+  `weaponFitsLoadout`, validation; `deployable_choice.hpp` (`:deployable_choice`, PLAN-config-panel-fixes `b607824`: `deployableArmItems`, `isDeployableArmItem`, `defaultDeployable`, `deployableSelectable`, `deployableLabel`, moved from `app/loadout_screen.hpp`, which re-exports them; read by `serve` for `/loadout_tables`); its `namespace detail` stays `unbound::detail`, outside the
   inline `game` namespace, so `detail::` stays unambiguous in core); physics applies these rules,
   it no longer owns them. Since PLAN-extract-4 also `flag.hpp` (`:flag`, the flag's definitions and
   rule constants), `deployable.hpp` (`:deployable`, `DeployableKind`, mine constants, deployable ids)
