@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D28, O5
+Next: D29, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -45,6 +45,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D25. stride-and-surface-lean fix round 2 (orchestrator; art critic blocker and reviewer must-fixes): a sideways step must never cross the legs (side-step, each foot on its own side); walking keeps promises A and D over the full -89..+89 with no carve-out (the walking drop or half step may taper with pitch); an attached rider (structure or wall supported) never strides, although physics reports it grounded.
 - D26. death-debris fix round 2 (orchestrator, correcting D24): "velocity z < 0 before the hit" is true for almost every falling piece, so slow sideways wall hits still rested in mid-air; a piece now rests only after a hit within 45 degrees of straight down (downward speed above horizontal speed) that leaves it slower than the rest speed.
 - D27. stride-and-surface-lean after round 2 (orchestrator): the walker meets promises A and D at every pitch from -89 to +89 except -88, where it poses exactly like the standing body, and main's standing body already clashes there (medium chaingun M, 2.67 mm). Accepted as outside D25; filed under "Body-motion leftovers" (i); the stride branch is not held for it.
+- D28. Order after the mesh merge (orchestrator): PLAN-limb-hinge-roll edits `body_motion.hpp`, which the stride branch also edits, so it waits for stride to land; PLAN-suit-shading (coder_high) and PLAN-config-panel-fixes (coder) start now, file sets disjoint. Marker critic should-fix 1 (third placement missing) settled by one top shot (`/tmp/unbound_sv/marker/r3_c_top/4000.png`: two turrets), a scene timing artefact.
 
 ## Open points (O)
 
