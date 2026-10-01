@@ -922,3 +922,8 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 
 999. **In game.** Esc. Correct: no glow %, no third-person distance/height/side, no FOV step/transition, no spectator speeds, no tutorial_completed, no raw hud/loadout lines; the hud section still has "Edit in browser", loadouts "Open loadout screen"; a section whose fields are all advanced says "(advanced fields hidden)". Tick "advanced options": all appear. Close and reopen the menu: still ticked. No config file changes from ticking.
 1000. **Browser.** `./play --configure`: the same fields hidden per tab. Tick: they show. Reload: still ticked. Untick, play tab with `tutorial_completed = 0`: the Play buttons are still locked. With browser storage disabled the page still loads (tick off).
+
+## GM. Ski dish blend and disc glow (PLAN-ski-dish-and-disc-glow merged 2026-10-01 `0785930`; shape blend, halo pose tested; photographed steer swing and release in `/tmp/unbound_sv/ski-dish/extra/top/`, discs and shurikens in `disc_r2/`; omni-to-directional growth never caught on camera)
+
+1001. **Dish.** Local, 3D third person. Ski, toggle omni/directional, steer hard. Correct: the dish morphs and swings over a blink, crisp but continuous. Wrong: it snaps. Over-corrected: it lags like a rubber band. Check especially omni to directional (unphotographed) and landing after a short hop (it may reappear at the target shape).
+1002. **Discs.** Fire disc S/M/L and shurikens past you and at a wall, `glow_percent` 100 then 200. Correct: a flat plate with a glowing rim, edge-on a bright line, the trail faint behind it. Wrong: a round glowing ball (the white shuriken face-on still reads so, filed). Also at 30-50 m on an open map: is the edge-on line still visible?
