@@ -435,10 +435,12 @@ double distanceToBox(WeaponBoxPose const& b, P3 p) {
     return std::sqrt(x * x + y * y + z * z);
 }
 
-// The drawn trigger box of `weapon` on its envelope pose `box` (the last part of
-// `weaponPartPoses`); nullopt when the weapon has none.
-std::optional<WeaponBoxPose> triggerBoxOn(WeaponBoxPose const& box, weapon::WeaponType weapon) {
-    if (!weaponTriggerBox(weapon).has_value()) return std::nullopt;
+// The drawn underside part of `weapon` on its envelope pose `box`: its trigger box or, for a
+// large weapon, its rail (the last part of `weaponPartPoses`); nullopt when it has neither.
+std::optional<WeaponBoxPose> undersideOn(WeaponBoxPose const& box, weapon::WeaponType weapon) {
+    if (!weaponTriggerBox(weapon).has_value() && !weaponRail(weapon).has_value()) {
+        return std::nullopt;
+    }
     WeaponPartPoses const parts = weaponPartPoses(box, weapon, 0.0, 1.0, 0.0);
     return parts.parts[parts.count - 1].pose;
 }
@@ -469,7 +471,7 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
                                      (carrier == Category::k_small ? "small" : "medium") + " stow";
             WeaponBoxPose const stow = idleWeaponPose(state, aim, k_now, h.slot);
             boxes.emplace_back(name, stow);
-            if (std::optional<WeaponBoxPose> const trigger = triggerBoxOn(stow, type)) {
+            if (std::optional<WeaponBoxPose> const trigger = undersideOn(stow, type)) {
                 boxes.emplace_back(name + " (trigger)", *trigger);
             }
         }
@@ -479,7 +481,7 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
 
 // The hanging solids of `suit`: the railgun on the utility arm, and on a suit with a large carrier
 // every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`), each with
-// its trigger box.
+// its underside part (the railgun's trigger box, a large weapon's rail).
 std::vector<std::pair<std::string, WeaponBoxPose>> hangingSolids(suit::SuitType suit) {
     PlayerState state;
     state.suit_type = suit;
@@ -488,8 +490,9 @@ std::vector<std::pair<std::string, WeaponBoxPose>> hangingSolids(suit::SuitType 
     auto const add = [&](std::string const& name, WeaponBoxPose const& box,
                          weapon::WeaponType type) {
         boxes.emplace_back(name, box);
-        if (std::optional<WeaponBoxPose> const trigger = triggerBoxOn(box, type)) {
-            boxes.emplace_back(name + " (trigger)", *trigger);
+        if (std::optional<WeaponBoxPose> const underside = undersideOn(box, type)) {
+            boxes.emplace_back(name + (weaponRail(type).has_value() ? " (rail)" : " (trigger)"),
+                               *underside);
         }
     };
     add("railgun",
@@ -507,6 +510,19 @@ std::vector<std::pair<std::string, WeaponBoxPose>> hangingSolids(suit::SuitType 
         }
     }
     return boxes;
+}
+
+// Clause (b)'s stow rule for one hanging solid named `name` (developer 2026-10-01): a gun box or
+// trigger box grown by 10 mm meets no stow solid grown by 10 mm; a large weapon's rail (named
+// "... (rail)") only does not overlap a stow solid, neither grown.
+bool hangingMeetsStow(std::string const& name, WeaponBoxPose const& hanging,
+                      WeaponBoxPose const& stow) {
+    std::string const rail_suffix = " (rail)";
+    bool const rail =
+        name.size() >= rail_suffix.size() &&
+        name.compare(name.size() - rail_suffix.size(), rail_suffix.size(), rail_suffix) == 0;
+    double const grow_mm = rail ? 0.0 : 10.0;
+    return boxesOverlap(grown(hanging, grow_mm), grown(stow, grow_mm));
 }
 
 // Clause (a): no point of the idle utility arm's three segment axes, grown by segment_radius +
@@ -534,14 +550,15 @@ TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrown
     }
 }
 
-// Clause (b), stows: the hanging solids grown by 10 mm meet no stow solid grown by 10 mm.
+// Clause (b), stows: the hanging gun and trigger solids grown by 10 mm meet no stow solid grown
+// by 10 mm; a hanging rail overlaps no stow solid.
 TEST(TiltBackClearanceTest, HangingSolidsGrownByTenMmMeetNoStowSolidGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<std::pair<std::string, WeaponBoxPose>> const stows = stowSolids(suit);
         ASSERT_FALSE(stows.empty());
         for (auto const& [hanging_name, hanging] : hangingSolids(suit)) {
             for (auto const& [stow_name, stow] : stows) {
-                EXPECT_FALSE(boxesOverlap(grown(hanging, 10.0), grown(stow, 10.0)))
+                EXPECT_FALSE(hangingMeetsStow(hanging_name, hanging, stow))
                     << suit::name(suit) << " hanging " << hanging_name << " vs " << stow_name;
             }
         }
@@ -687,7 +704,7 @@ std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
         WeaponBoxPose moved = hanging;
         moved.center = moved.center + Vec3<Length>{shift.x * mm, shift.y * mm, shift.z * mm};
         for (auto const& [stow_name, stow] : stows) {
-            if (boxesOverlap(grown(moved, 10.0), grown(stow, 10.0))) {
+            if (hangingMeetsStow(name, moved, stow)) {
                 return "(b) " + name + " vs " + stow_name;
             }
         }
