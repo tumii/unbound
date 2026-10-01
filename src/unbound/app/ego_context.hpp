@@ -17,7 +17,7 @@ namespace unbound::app {
 ///   `view.local`. When `view.local.has_body` is false every EgoContext field is left at its
 ///   default (false / all-melee inventory / slot 0 / `ArmItem::k_grenade` / k_light / empty),
 ///   matching "no ego to derive context from" -- `nearest_face_normal` is ignored in that case.
-///   Otherwise grounded/jetting/weapons/current_slot/arm_item/suit_type come straight from
+///   Otherwise grounded/jetting/skiing/weapons/current_slot/arm_item/suit_type come straight from
 ///   `view.local.state` (PLAN-arm-alternatives: `arm_item` is what lets `KeyMapper::map`'s
 ///   `arm_is_weapon` gate actually see a `k_weapon`/`k_grapple` arm), and attached is
 ///   `view.local.state.body.ski_locked`.
