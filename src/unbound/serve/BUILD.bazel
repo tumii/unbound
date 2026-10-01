@@ -16,6 +16,7 @@ cc_library(
         "//unbound/game:shock",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
+        "//unbound/game:deployable_choice",
         "//unbound/common:weapon",
         "//src/unbound/config",
         "//src/unbound/net",

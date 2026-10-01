@@ -42,6 +42,10 @@ struct StartAction {
 //                                 ascending order, rows joined by ", ", each channel a decimal
 //                                 0-255 equal to that kind's projectileHue(kind) byte
 //                                 (unbound/common/weapon/projectile_palette.hpp), then "];".
+//                                 The hud tab has three kind buttons with ids
+//                                 `hud-kind-player`, `hud-kind-spectator` and
+//                                 `hud-kind-crosshair`; the crosshair editor is the element
+//                                 with id `crosshair-panel`.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the six active domain files as one blob)
 //   POST /config                 replace all six active domain files from one
@@ -84,7 +88,8 @@ struct StartAction {
 //                                 "capacity":{"light","medium","heavy"}}…] ("capacity" is
 //                                 `armCapacity` of that suit and item),
 //                                 "chassis":[{"token","description"}…],
-//                                 "payloads":[{"token","description"}…], "warning":"…"} --
+//                                 "payloads":[{"token","description"}…],
+//                                 "default_deployable":"…", "warning":"…"} --
 //                                 the loadouts tab's own copy of the suit/weapon/melee/arm-item/
 //                                 grenade tables, built from physics/loadout_stats.hpp
 //                                 (PLAN-loadout-screen-v2). "chassis"/"payloads" are in enum
@@ -103,6 +108,11 @@ struct StartAction {
 //                                 when "shock" is true, 0 otherwise -- a hit's actual armor damage
 //                                 is computed at hit time from the TARGET's own current energy
 //                                 (`shockHitpoints`), so it is not a number this table can carry.
+//                                 Every "arm_items" entry also carries "deployable" (bool,
+//                                 `isDeployableArmItem`) and, only when true,
+//                                 "deployable_label":{"light","medium","heavy"} (`deployableLabel`
+//                                 per suit, unbound/game/deployable_choice.hpp);
+//                                 "default_deployable" is `armItemToken(defaultDeployable())`.
 //   POST /query                  body "ip[:port]" -> ask that server who it
 //                                 is (k_server_info)
 //   POST /overview                body "ip[:port]" -> that server's live overview
