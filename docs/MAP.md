@@ -93,7 +93,7 @@ modelling (//unbound/modelling) <- physics, animation, render:(entity_effects, e
   since PLAN-extract-2 `arm_item.hpp` (`:arm_item`, `ArmItem`), `arm.hpp` (`:arm`: `armItemName`
   .. `armCarriesMines`, `k_arm_spinup_ns`, `k_grenade_reload_ns`, `k_railgun_reload_ns`), `shock.hpp`
   (`:shock`, the shock payload rules), `shield.hpp` (`:shield`, `k_shield_max_hitpoints`,
-  `k_shield_regen_delay`), and since PLAN-extract-3 `damage.hpp` (`:damage`; since PLAN-unify-force-damage `1e63f1b`: κ `k_hitpoints_per_newton_second`, P `k_penetration_factor`, `bluntHitpoints`, `penetratingHitpoints`, `blastCentreHitpoints`; deps `common:{units,weapon}`; `audio` depends on it),
+  `k_shield_regen_delay`), and since PLAN-extract-3 `damage.hpp` (`:damage`; since PLAN-unify-force-damage `1e63f1b`: κ `k_hitpoints_per_newton_second`, P `k_penetration_factor`, `bluntHitpoints`, `penetratingHitpoints`, `blastCentreHitpoints`; deps `common:{units,weapon}`, `:melee_table` (`meleeHitArmorDamage`); `audio`, `game:loadout_stats` and `serve:config_server` depend on it),
   `weapon_rating.hpp` (`:weapon_rating`), `loadout.hpp` (`:loadout`: `Loadout`, `capacityHolds`,
   `weaponFitsLoadout`, validation; `deployable_choice.hpp` (`:deployable_choice`, PLAN-config-panel-fixes `b607824`: `deployableArmItems`, `isDeployableArmItem`, `defaultDeployable`, `deployableSelectable`, `deployableLabel`, moved from `app/loadout_screen.hpp`, which re-exports them; read by `serve` for `/loadout_tables`); its `namespace detail` stays `unbound::detail`, outside the
   inline `game` namespace, so `detail::` stays unambiguous in core); physics applies these rules,

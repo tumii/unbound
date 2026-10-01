@@ -1,6 +1,6 @@
 # Run log 2026-10-01: the playtest-findings series (4 plans)
 
-Next: D13, O3
+Next: D15, O3
 
 Started on the developer's word ("go orchestrate the just landed plans"). Four plans carry `Status: ready`, drafted from `docs/backlog/housekeeping.md` "playtest findings 10-01". Order from the plans' own parallelism lines:
 
@@ -22,6 +22,8 @@ Started on the developer's word ("go orchestrate the just landed plans"). Four p
 - D10 PLAN-unify-force-damage gets no art critic: it changes gameplay numbers the viewer cannot judge; its one render change (debris blast taper) goes to PLAYTEST.
 - D11 PLAN-thruster-pods: the art critic's blocker (light shoulder flames through the helmet) was fixed by drawing flames at the outlet's width; the width-aware clearance check that would have pinned it fails every suit by a few mm against geometry the plan fixed, so it was not adopted (axis-only, as the plan says) and is filed for the planner; reviewer_high's "flame width in two modules" (R1) went to ISSUES instead of a third round.
 - D12 The developer extended PLAN-unify-force-damage while its coder was running (scope item 9 loadout panels, step 4's `meleeHitArmorDamage`, flag blast degradation accepted). Steps 1–5 and 7 merged as reviewed; the extension was committed (`51e16f9`) and runs as a follow-up coder on the same plan, which stays in-progress.
+- D13 PLAN-unify-force-damage panels: native per-hit and knockback round with llround to match the browser's Math.round (reviewer finding: 810.5 printed 810 vs 811); the art critic's blast-line wrap was fixed with non-breaking spaces between value and unit.
+- D14 The armor plan the developer listed ("thrusters, then armor, then damage") never appeared during the run; damage ran without it (D8).
 
 ## Open points (O)
 
@@ -116,7 +118,30 @@ MERGED `1e63f1b`, 310 tests + smoke green, unused-deps clean.
 - PLAYTEST: touched: §GU 1047-1054 (panels step follows).
 - KEYS: unchanged: no binding.
 - MAP: touched: `game:damage`, `physics:impact_damage` (no header added, moved or deleted).
-- Plan file: kept, status in-progress (step 6 running).
+- Plan file: kept until step 6 landed, then deleted.
 - Worktree and branch: removed.
 - Journals: none.
+
+### PLAN-unify-force-damage (step 6 and step 4's `meleeHitArmorDamage`)
+
+The loadout panels, native and browser, show knockback on every ranged card, armor damage and knockback on both melee cards and a grenade blast line, all from the sim's functions. Two fix rounds (native/browser rounding, value-unit wrap); reviewer and art critic mergeable.
+
+MERGED `73a8ab2`, 310 tests + smoke green, unused-deps clean.
+
+- STATUS: touched: "Damage from momentum" (panels, design link).
+- ISSUES: touched: "Unify-force-damage leftovers" (i)-(n).
+- PLAYTEST: touched: §GU 1055 (panels).
+- KEYS: unchanged: no binding.
+- MAP: touched: `game:damage` dependents (no header added, moved or deleted).
+- Plan file: deleted (fully landed).
+- Worktree and branch: removed.
+- Journals: none.
+
+## Points of attention
+
+- **Plans:** two plans had test contracts or acceptance lines no header could back (respawn-flow's "gated → k_ignore" API, unify-force-damage's AC13 edge list); one plan's clearance criterion (thruster-pods, axis only) let a visible clip through that only the art critic caught. Plans whose criteria are geometric should name the drawn width, not only the axis.
+- **Plans edited mid-run:** the developer extended PLAN-unify-force-damage while its coder ran; committing plans to main before a coder starts (as done at the series start) made the extension visible as a diff. A plan should be committed before its coder is spawned, always (the damage plan was spawned before it was committed and needed a fast-forward).
+- **Parallel merges:** weapon-warmup and respawn-flow each passed alone, and main went red on their combination (a moved field used by the other's new test). A `git merge-tree` dry run does not catch semantic conflicts; running the suite on the merge before committing it, or merging the older branch's tip into the newer worktree first, would.
+- **Tools:** the session can stand in only one worktree; a tester spawned for another worktree cannot write there (one wasted spawn). The scene viewer cannot show 2D, a kill-cam, a follow switch, a camera target offset or a close orbit (dolly clamps at ~2 m), and `--menu loadout` ignores `--weapons`/`--grenade` (use a throwaway UNBOUND_CONFIG_DIR). Three plans' pictures were limited by this.
+- **Agents:** the tie-breaker resolved the one impasse (respawn-flow) in one pass; the art critic caught the only visible defect of the series (thruster flames through the light's helmet) after all tests passed.
 
