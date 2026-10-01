@@ -361,9 +361,13 @@ double distanceToSegment(V3 const& p, V3 const& a, V3 const& b) {
     return dist(p, add(a, scale(ab, t)));
 }
 
-// How far `p` (body frame) lies outside `part`'s primitive solid (<= 0 inside).
-double outside(BodyPart const& part, V3 const& p) {
-    V3 const a = rfu(part.a);
+// How far `p` (body frame) lies outside `part`'s primitive solid (<= 0 inside); a capsule's
+// start is moved `overshoot` back against its segment direction.
+double outside(BodyPart const& part, V3 const& p, double overshoot = 0.0) {
+    V3 a = rfu(part.a);
+    if (part.shape == BodyPartShape::k_capsule && overshoot > 0.0) {
+        a = sub(a, scale(unit(sub(rfu(part.b), a)), overshoot));
+    }
     double const r = mmOf(part.radius);
     switch (part.shape) {
         case BodyPartShape::k_sphere:
@@ -407,9 +411,8 @@ bool isFaceted(BodyPartKind k) {
     return k == BodyPartKind::k_visor || k == BodyPartKind::k_backpack;
 }
 
-bool startsWithLoft(BodyPartKind k, suit::SuitType suit) {
-    if (k == BodyPartKind::k_foot) return !armorLayout(suit).boots;
-    return !isFaceted(k) && k != BodyPartKind::k_head;
+bool startsWithLoft(BodyPartKind k) {
+    return !isFaceted(k) && k != BodyPartKind::k_head && k != BodyPartKind::k_foot;
 }
 
 constexpr auto k_ring_points = static_cast<std::size_t>(k_loft_rings * k_loft_segments);
@@ -417,23 +420,6 @@ constexpr double k_tol = 1e-2;  // mm: float rounding of positions of a few hund
 constexpr std::size_t k_loft_triangles =
     2 * static_cast<std::size_t>(k_loft_segments) * static_cast<std::size_t>(k_loft_rings - 1) +
     2 * static_cast<std::size_t>(k_loft_segments);
-
-// The band armorLayout puts on a limb segment kind (rows == 0 for any other kind).
-PlateBand bandOf(suit::SuitType suit, BodyPartKind kind) {
-    ArmorLayout const a = armorLayout(suit);
-    switch (kind) {
-        case BodyPartKind::k_upper_arm:
-            return a.upper_arm;
-        case BodyPartKind::k_forearm:
-            return a.forearm;
-        case BodyPartKind::k_thigh:
-            return a.thigh;
-        case BodyPartKind::k_shin:
-            return a.shin;
-        default:
-            return PlateBand{0, 0, 0};
-    }
-}
 
 // The leading loft of a mesh that starts with one (its vertices and triangles).
 EntityMeshData loftPrefix(EntityMeshData const& m) {
@@ -497,7 +483,9 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinItsPartsPrimitive) {
         BodyPart const& part = body()[i];
         FrameOffsetMm const joint = jointOf(part);
         for (EntityVertex const& v : m_meshes[i].vertices) {
-            EXPECT_LE(outside(part, bodyFramePoint(v, joint)), k_suit_mesh_envelope_tolerance_mm)
+            EXPECT_LE(
+                outside(part, bodyFramePoint(v, joint), armorOvershoot(GetParam(), part.kind)),
+                k_suit_mesh_envelope_tolerance_mm)
                 << "part " << i;
         }
     }
@@ -575,7 +563,7 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackAreHardEdgedInTheirTones) {
 
 TEST_P(BuildSuitMeshesTest, EveryLoftedPartStartsWithAClosedUndersuitLoft) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (!startsWithLoft(body()[i].kind, GetParam())) continue;
+        if (!startsWithLoft(body()[i].kind)) continue;
         SCOPED_TRACE(i);
         ASSERT_GE(m_meshes[i].vertices.size(), k_ring_points + 2);
         EntityMeshData const m = loftPrefix(m_meshes[i]);
@@ -586,12 +574,29 @@ TEST_P(BuildSuitMeshesTest, EveryLoftedPartStartsWithAClosedUndersuitLoft) {
     }
 }
 
-TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsBandsPlates) {
+TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsArmour) {
+    ArmorLayout const layout = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (!isLimbSegment(body()[i].kind)) continue;
+        BodyPart const& part = body()[i];
+        if (!isLimbSegment(part.kind)) continue;
         SCOPED_TRACE(i);
-        PlateBand const band = bandOf(GetParam(), body()[i].kind);
-        EXPECT_EQ(toneCount(m_meshes[i], MeshTone::k_primary), 36u * band.rows * band.plates);
+        EntityMeshData const& m = m_meshes[i];
+        std::size_t const armour = m.vertices.size() - (k_ring_points + 2);
+        switch (part.kind) {
+            case BodyPartKind::k_upper_arm:
+            case BodyPartKind::k_forearm:
+                EXPECT_GT(armour, 0u);
+                EXPECT_EQ(toneCount(m, MeshTone::k_primary), armour);
+                break;
+            case BodyPartKind::k_thigh:
+                EXPECT_EQ(toneCount(m, MeshTone::k_primary),
+                          36u * layout.thigh.rows * layout.thigh.plates);
+                break;
+            default:
+                EXPECT_EQ(toneCount(m, MeshTone::k_emissive), 12u * (layout.shin_chevrons - 1u));
+                EXPECT_GE(armour, 72u * layout.shin_chevrons);
+                break;
+        }
     }
 }
 
@@ -630,7 +635,6 @@ TEST_P(BuildSuitMeshesTest, LimbSegmentRingsAreCirclesAboutTheSegmentTaperingFro
         V3 const a = rfu(part.a);
         V3 const b = rfu(part.b);
         double const r = mmOf(part.radius);
-        bool const banded = bandOf(GetParam(), part.kind).rows > 0;
         V3 const first_cap = bodyFramePoint(m.vertices[k_ring_points], joint);
         V3 const last_cap = bodyFramePoint(m.vertices[k_ring_points + 1], joint);
         bool const forward = dist(first_cap, a) < dist(first_cap, b);
@@ -651,15 +655,10 @@ TEST_P(BuildSuitMeshesTest, LimbSegmentRingsAreCirclesAboutTheSegmentTaperingFro
             if (dist(c, a) < k_tol) radius_at_a = rr;
             if (dist(c, b) < k_tol) radius_at_b = rr;
         }
-        if (banded) {
-            EXPECT_GT(radius_at_a, 0.0);
-            EXPECT_LE(radius_at_a, r + k_tol);
-            EXPECT_GT(radius_at_b, 0.0);
-            EXPECT_LE(radius_at_b, r * k_limb_taper + k_tol);
-        } else {
-            EXPECT_NEAR(radius_at_a, r, k_tol);
-            EXPECT_NEAR(radius_at_b, r * k_limb_taper, k_tol);
-        }
+        EXPECT_GT(radius_at_a, 0.0);
+        EXPECT_LE(radius_at_a, r + k_tol);
+        EXPECT_GT(radius_at_b, 0.0);
+        EXPECT_LE(radius_at_b, r * k_limb_taper + k_tol);
     }
 }
 
@@ -698,34 +697,14 @@ TEST_P(BuildSuitMeshesTest, TheFootRunsRearToFrontWithEveryRingsLowestPointOnThe
         V3 const a = rfu(part.a);
         V3 const h = rfu(part.half_extents);
         double const sole = a[2] - h[2];
-        if (armorLayout(GetParam()).boots) {
-            EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
-            expectHardEdged(m);
-            expectClosedByPosition(m);
-            double lowest = 1e9;
-            for (EntityVertex const& v : m.vertices) {
-                lowest = std::min(lowest, bodyFramePoint(v, joint)[2]);
-            }
-            EXPECT_NEAR(lowest, sole, k_suit_mesh_envelope_tolerance_mm);
-            continue;
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
+        expectHardEdged(m);
+        expectClosedByPosition(m);
+        double lowest = 1e9;
+        for (EntityVertex const& v : m.vertices) {
+            lowest = std::min(lowest, bodyFramePoint(v, joint)[2]);
         }
-        ASSERT_EQ(m.vertices.size(), k_ring_points + 2);
-        V3 const rear_cap = bodyFramePoint(m.vertices[k_ring_points], joint);
-        V3 const front_cap = bodyFramePoint(m.vertices[k_ring_points + 1], joint);
-        EXPECT_NEAR(rear_cap[1], a[1] - h[1], k_suit_mesh_envelope_tolerance_mm);
-        EXPECT_NEAR(front_cap[1], a[1] + h[1], k_suit_mesh_envelope_tolerance_mm);
-        for (std::size_t ring = 0; ring < static_cast<std::size_t>(k_loft_rings); ++ring) {
-            // Ring point j sits at t = 2 pi j / segments: the half axes are the points at t = 0
-            // and t = pi / 2 less the centre, and the ellipse's lowest point is centre.up -
-            // |(axis_a.up, axis_b.up)|.
-            static_assert(k_loft_segments % 4 == 0);
-            std::vector<V3> const pts = ringPoints(m, joint, ring);
-            V3 const c = mean(pts);
-            V3 const axis_a = sub(pts[0], c);
-            V3 const axis_b = sub(pts[k_loft_segments / 4], c);
-            double const lowest = c[2] - std::hypot(axis_a[2], axis_b[2]);
-            EXPECT_NEAR(lowest, sole, k_suit_mesh_envelope_tolerance_mm) << ring;
-        }
+        EXPECT_NEAR(lowest, sole, k_suit_mesh_envelope_tolerance_mm);
     }
     EXPECT_EQ(feet, 2);
 }
@@ -1276,35 +1255,25 @@ TEST(AppendMeshTest, AppendingToAnEmptyMeshCopies) {
     }
 }
 
-TEST_P(BuildSuitMeshesTest, APartialBandFacesTheLimbsOuterSideAndSitsInsideTheSegment) {
+TEST_P(BuildSuitMeshesTest, TheUpperArmsScaleMailSitsInsideTheSegment) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
-        if (!isLimbSegment(part.kind) || part.side != BodySide::k_right) continue;
-        PlateBand const band = bandOf(GetParam(), part.kind);
-        if (band.rows == 0) continue;
+        if (part.kind != BodyPartKind::k_upper_arm || part.side != BodySide::k_right) continue;
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_meshes[i];
-        std::size_t const plates = k_plate_vertices * band.rows * band.plates;
-        ASSERT_GE(m.vertices.size(), k_ring_points + 2 + plates);
+        ASSERT_GT(m.vertices.size(), k_ring_points + 2);
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
         V3 const b = rfu(part.b);
         double const length = dist(a, b);
         double const inset = std::min(mmOf(part.radius) / 2.0, length / 3.0);
         V3 const u = unit(sub(b, a));
-        bool const arm =
-            part.kind == BodyPartKind::k_upper_arm || part.kind == BodyPartKind::k_forearm;
-        V3 const side_axis = arm ? V3{1, 0, 0} : V3{0, 1, 0};  // body frame (right, forward, up)
-        V3 const side = unit(sub(side_axis, scale(u, dot(side_axis, u))));
-        V3 offset_sum{0, 0, 0};
-        for (std::size_t k = k_ring_points + 2; k < k_ring_points + 2 + plates; ++k) {
+        for (std::size_t k = k_ring_points + 2; k < m.vertices.size(); ++k) {
             V3 const q = bodyFramePoint(m.vertices[k], joint);
             double const along = dot(sub(q, a), u);
             EXPECT_GE(along, inset - k_tol);
             EXPECT_LE(along, length - inset + k_tol);
-            offset_sum = add(offset_sum, sub(sub(q, a), scale(u, along)));
         }
-        if (band.arc_percent < 100) EXPECT_GT(dot(offset_sum, side), 0.0);
     }
 }
 
@@ -1570,43 +1539,24 @@ double angularGap(double x, double y) {
     return std::min(d, (2.0 * std::numbers::pi) - d);
 }
 
-// No shin plate vertex comes within 0.02 rad (about the segment) of a socket vertex of its shin,
-// nor lies inside one of its shin's pods.
-TEST_P(BuildSuitMeshesTest, AShinsPlatesStayClearOfItsSocketsAndPods) {
-    PlateBand const band = bandOf(GetParam(), BodyPartKind::k_shin);
+// No shin vertex lies inside one of its shin's pod keep-out spheres.
+TEST_P(BuildSuitMeshesTest, NoShinVertexLiesInsideAPodKeepOut) {
     int checked = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_shin) continue;
         Bone const bone = bodyPartBones(part.kind, part.side).bone;
-        EntityMeshData const sockets = buildThrusterSockets(GetParam(), bone);
-        if (sockets.vertices.empty() || band.rows == 0) continue;
+        std::vector<KeepOutSphere> const spheres = podKeepOuts(GetParam(), bone);
+        if (spheres.empty()) continue;
         ++checked;
         SCOPED_TRACE(i);
-        FrameOffsetMm const joint = jointOf(part);
-        V3 const a = rfu(part.a);
-        V3 const b = rfu(part.b);
-        std::vector<double> socket_angles;
-        for (EntityVertex const& v : sockets.vertices) {
-            socket_angles.push_back(angleAbout(bodyFramePoint(v, joint), a, b));
-        }
-        EntityMeshData const& m = m_meshes[i];
-        std::size_t const plates = k_plate_vertices * band.rows * band.plates;
-        ASSERT_GE(m.vertices.size(), k_ring_points + 2 + plates);
-        for (std::size_t k = k_ring_points + 2; k < k_ring_points + 2 + plates; ++k) {
-            V3 const q = bodyFramePoint(m.vertices[k], joint);
-            double const angle = angleAbout(q, a, b);
-            for (double const s : socket_angles) {
-                EXPECT_GE(angularGap(angle, s), 0.02) << "plate vertex " << k;
-            }
-            for (ThrusterGeometry const& pod : suitThrusters(GetParam())) {
-                if (thrusterBone(pod) != bone) continue;
-                EXPECT_GE(dist(q, rfu(pod.center)), mmOf(pod.radius) - k_tol)
-                    << "plate vertex " << k;
+        for (EntityVertex const& v : m_meshes[i].vertices) {
+            for (KeepOutSphere const& sphere : spheres) {
+                EXPECT_GE(dist(v3(v.position), v3(sphere.center)), sphere.radius - k_tol);
             }
         }
     }
-    if (checked == 0) GTEST_SKIP() << "no shin carries a pod and a band";
+    if (checked == 0) GTEST_SKIP() << "no shin carries a pod";
 }
 
 }  // namespace

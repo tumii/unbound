@@ -331,7 +331,9 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     or within `k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (sphere;
 ///     capsule; cylinder; box; the backpack's box narrowed at each height to its
 ///     `backpackHalfRightAt` half width, the linear taper from `half_extents.right` at the top
-///     face to `taper_bottom_half_right` at the bottom face);
+///     face to `taper_bottom_half_right` at the bottom face); for `k_shin` and `k_forearm` instead
+///     of the capsule `a`-`b` the capsule from `a - armorOvershoot(suit, kind) * u` to `b` of the
+///     same radius (`u` the unit direction `a -> b`): the guards that reach past the near joint;
 ///   - every `k_primary`, `k_secondary` and `k_emissive` triangle is hard-edged (its three vertex
 ///     normals equal its face normal); every undersuit loft is smooth;
 ///   - `k_head` is hard-edged with `k_primary` and `k_undersuit` vertices only: the helmet, a
@@ -346,16 +348,17 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     bottom face; each lobe's rear face slopes from part-way into the pack's depth at the ridge
 ///     back to the pack's rear face at its outer edge, so the ridge stands out of a valley; one
 ///     `k_emissive` slit on each lobe's rear face;
-///   - `k_foot` has `k_primary` vertices exactly when `armorLayout(suit).boots`: then it is only a
-///     closed `buildFacetedLoft` boot shell through the foot loft's rings (below), its lowest
-///     vertices on the box's bottom face; otherwise the foot loft below;
+///   - `k_foot` (every suit): only `k_primary` vertices, a closed `buildFacetedLoft` boot shell
+///     (8 points per ring) through rings running along local `forward` from the box's rear face to
+///     its front face, its lowest vertices on the box's bottom face (the flat sole);
 ///   - every other part (and every part not named above as replaced) starts with a loft
 ///     (`buildLoft` with `k_loft_rings` rings of `k_loft_segments` points: closed, shared
 ///     vertices, `k_loft_rings * k_loft_segments + 2` vertices) of tone `k_undersuit`; any armour
 ///     follows it in the same mesh;
 ///   - joint spheres (`k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint`,
 ///     `k_knee_joint`): only `k_undersuit` vertices, a sphere loft whose ring points lie on the
-///     sphere of radius `k_joint_draw_share * r` about the part's centre (`r` its radius), except
+///     sphere of radius `k_joint_draw_share * r` about the part's centre (`r` its radius; the knee:
+///     `min(k_joint_draw_share * r, g)`, `g` the shin guard clearance below), except
 ///     a `k_shoulder_joint` when `A.shoulder_chevrons > 0` (`A = armorLayout(suit)`, `t =
 ///     A.plate_thickness`): after that loft it has exactly `72 * A.shoulder_chevrons` chevron
 ///     vertices (the pauldron: a cascade of `buildChevron` chevrons of span 0.8, each point
@@ -402,38 +405,49 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     top value); lips of all but the last `k_emissive`;
 ///   - `k_neck`: only `k_undersuit` vertices, a straight circular loft from `a` to `b` of radius
 ///     `r`;
-///   - a limb segment's (`k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`) mesh starts with an
-///     undersuit loft whose rings are circles perpendicular to the segment `a`-`b`, and whose two
-///     cap centres lie on `a` and on `b`; every ring point is within the part's radius `r` of the
-///     line through `a` and `b`. The segment's band is `armorLayout(suit)`'s `upper_arm`,
-///     `forearm`, `thigh` or `shin`. Every ring is centred on the segment (all its points equally
+///   - a limb segment (`k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`; `a`, `b` its ends, `u` the
+///     unit direction `a -> b`, `L = |b - a|`, `r` its radius) starts with an undersuit loft whose
+///     rings are circles perpendicular to the segment, centred on it (all points of a ring equally
 ///     far from the line, so the loft looks the same at any roll), ring `i` at `along = i /
-///     (k_loft_rings - 1)` with radius `r (1 - (1 - k_limb_taper) along^2)` (`r` at `a`,
-///     `k_limb_taper r` at `b`) when the band has `rows == 0`, and otherwise the smaller of that
-///     and the band's `radius cos(D / 2) - 2 * thickness`
-///     (`D = 2 pi arc / plates` of the band's shape below). When the band has `rows > 0` the loft
-///     is followed by `buildPlateBand` of the band's shape (exactly `rows * plates` plates, `36 *
-///     rows * plates` `k_primary` vertices): `start` and `end` on the segment, `r / 2` (at most a
-///     third of the segment) in from `a` and from `b`; `radius = r`; `rows`, `plates` the band's;
-///     `arc = arc_percent / 100` (narrowed on a shin with a pod, below); `overlap =
-///     scale_overlap_percent / 100`; `thickness = plate_thickness`; tone `k_primary`; `side` the
-///     limb's outer side made orthogonal to the segment (unit): for the arms `+x` (right, away
-///     from the body on a right part), for the legs `+z` (forward, the front). In the bone's
-///     frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on the limb's
-///     side while the limb is bent (`detail::limbFrames`), so a band never turns around its limb.
-///     A band with `rows == 0` adds no `k_primary` vertex;
-///   - a shin with a pod (a shin bone some pod of `suitThrusters` has as `thrusterBone`; by the
-///     mirror rule both shins of a suit with boot pods) whose band has `rows > 0`: its band's arc
-///     is narrowed to a conservative share, not above `arc_percent / 100`, for which an upper
-///     bound of every plate's angular reach about the segment stays at least 0.02 rad short of
-///     every sampled point (on the triangles) of that shin's `buildThrusterSockets` mesh and of a
-///     sphere loft on each of that shin's pods' balls that lies as far from the segment as a plate
-///     reaches inward; so no plate overlaps a socket or a pod at rest. The share is found by
-///     bisection and may be somewhat smaller than the largest that would fit. The shin's loft is
-///     the limb loft above (centred rings) under the narrowed band. No shin has a `k_secondary`
-///     vertex, and no shin mesh contains a socket or a pod (they are separate meshes);
-///   - the foot loft (without boots) runs along local `forward` from the box's rear face to its
-///     front face, every ring's lowest point on the box's bottom face (the flat sole);
+///     (k_loft_rings - 1)`, and whose two cap centres lie on `a` and on `b`; ring `i`'s radius is
+///     the taper `r (1 - (1 - k_limb_taper) along^2)` held to at most the radius under the part's
+///     armour, `radius cos(D / 2) - 2 t` of its band, hull or tube (`D` the angular step: `2 pi arc
+///     / plates` for a band, `2 pi arc / facets` for a shell), and to the further limits below; the
+///     armour follows the loft. `side` vectors are made orthogonal to the segment (unit). In the
+///     bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on the
+///     limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
+///     limb. Let `g = 2 R / sqrt(5) - 2 t - 1` mm, `R` the shin's radius (the shin guard's inner
+///     clearance);
+///   - `k_upper_arm`: the loft and `buildPlateBand` scale mail, all `k_primary`: `start`, `end`
+///     `min(r / 2, L / 3)` in from `a` and `b`, `radius = r`, `side = +x`, `arc = 1`, `plates =
+///     max(3, round(2 pi r / A.scale_width))`, `rows = max(1, round(B (1 + A.scale_overlap_percent
+///     / 100) / A.scale_length))` with `B` the band's length, `overlap =
+///     A.scale_overlap_percent / 100`, `thickness = t` (the rows lap toward `b`); no `k_emissive`
+///     vertex;
+///   - `k_forearm`: the loft and `buildTubeShell({a, b - min(r / 2, L / 3) u, side, r, 1/2, 6,
+///     t, r_elbow, k_primary}, {})` with `side = unit(+x - y)` made orthogonal to `u` (between
+///     outward and the elbow's point side; `r_elbow` the elbow joint part's radius): exactly 144
+///     `k_primary` vertices; the tip vertex lies `r_elbow` behind `a` along `-u`;
+///   - `k_thigh`: the loft, then with `A.thigh.rows > 0` `buildPlateBand` of `A.thigh` (`36 *
+///     rows * plates` `k_primary` vertices; `side = +z`, `radius = r`, `arc = arc_percent / 100`,
+///     `overlap = A.scale_overlap_percent / 100`, `thickness = t`) from `min(r / 2, L / 3)` past
+///     `a` to `min(L / 3, max(r / 2, armorOvershoot(suit, k_shin) + t))` before `b` (clear of the
+///     shin guard over the knee); every loft ring whose distance from `b` is at most
+///     `armorOvershoot(suit, k_shin)` has radius at most `g`;
+///   - `k_shin` (`R = r`, `n = A.shin_chevrons`): the loft; `72 n` chevron vertices pointing up on
+///     the front (`+z` side), a stack running from `L / 6` above `a` (along `-u`) to `b` raised
+///     from `b` by the smallest whole millimetre for which no chevron vertex lies inside a sphere
+///     of `podKeepOuts(suit, shin bone)`; with `S` the stack's length each chevron is `l = S / (1 +
+///     (n - 1) 2/3)` long, consecutive tops `2 l / 3` apart, the higher lapping over the lower,
+///     each a `buildChevron` of span 0.8, `height = l / 2`, `drop = -l / 2`, `thickness = t` in a
+///     virtual box of half extents `(R, S / 2, R)` whose `+y` is `-u` and `+z` the frame's `+z`
+///     made orthogonal to `u`; lips of all but the lowest `k_emissive` (`12 (n - 1)` vertices);
+///     then `buildTubeShell({a + R u, b, side, R - 2 t, 3/4, 8, t, -R, k_primary},
+///     podKeepOuts(suit, shin bone))`, `side` the rear (`-z`) made orthogonal to `u`. Every loft
+///     ring has radius at most `g` and at most `(R - 2 t) cos(3 pi / 32) - 2 t`, and as much less
+///     (at least 1 mm) as keeps every ring point 1 mm outside every `podKeepOuts` sphere. No shin
+///     vertex lies inside a `podKeepOuts` sphere. No `k_secondary` vertex; no shin mesh contains a
+///     socket or a pod (they are separate meshes);
 ///   - a left part's mesh is its right twin's (the same kind on `k_right`) mirrored in `x`: the
 ///     same vertices in the same order with `position.x` and `normal.x` negated, and every
 ///     triangle's second and third index swapped.
