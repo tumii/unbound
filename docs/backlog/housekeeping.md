@@ -28,9 +28,17 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
 
 * animations (after remodel)
   * add reload animations for all weapons
-  * for looking far down and far up, adapt full pose rather than only arms (at certain angles (first guess: 60deg, 45 deg down), start tilting the upper body slightly back (for looking up) or forward (for looking down))
 
-* playtest findings 09-30:
-  * marker turrets can be placed inside each other (maybe more deployables are affected?)
-  * marker turrets fire their laser at out of range targets apparently (either the beam is not as long as the range, or they fire out of range, it looks like a defect)
+* playtest findings 10-01:
+  * redesign plates
+  * decide shoulder thrusters 
+  * redesign ski/attach
+  * add guard to default play script
+    -> if no active, assume no config, ask to go tutorial or skip
+    -> in any case, dialog name and colors first, dialog for default keys (simplified or advanced) or ===>
+  * add a input wizard (that then explains the simplifications/convenience factors for the keys) (same used in tutorial)
+  * initial config wizard also asks for resolution -> adapts default hud config accordingly
+  * make a clean cut regarding 2d/3d -> 2d is capsule world + utility arm, weapons may float etc.; 2d hud shall disable compass by default
+  * do some sound design (complaints about chaingun hurting ears etc.)
+  * 
   
