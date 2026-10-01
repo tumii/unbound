@@ -17,7 +17,9 @@
 // The data of a posed skeleton (one frame per bone of //unbound/modelling:suit `suitSkeleton`) and
 // its rest pose along the horizontal heading, plus the two maps every body-attached pose places
 // through: a bone-frame direction to world space and a rest body-frame point carried rigidly by a
-// bone. Presentation only; no simulation code reads it.
+// bone; and the limb algorithm (`detail::limbFrames`) that rolls an arm's or leg's two bones with
+// their elbow or knee hinge for `posedSkeleton` and `torsoSkeletonPose`. Presentation only; no
+// simulation code reads it.
 namespace unbound {
 
 /// \brief One posed bone in world space: `origin` is its joint; `right`, `forward`, `up` are unit,
@@ -114,7 +116,8 @@ struct LimbFrames {
 /// \detail With `d_a0 = unit(rest[1] - rest[0])`, `d_b0 = unit(rest[2] - rest[1])`, `n0 =
 ///   unit(cross(d_a0, d_b0))` (the rest hinge; `r = n0` is the reference side), `d_a =
 ///   unit(posed[1] - posed[0])`, `d_b = unit(posed[2] - posed[1])`:
-///   - Hinge `n = unit(cross(d_a, d_b))`, negated when `dot(n, r) < 0`; when `|cross(d_a, d_b)| <
+///   - Hinge `n = unit(cross(d_a, d_b))` (its sign is fixed by the rest joints: `n0` is built the
+///     same way, so no per-pose flip); when `|cross(d_a, d_b)| <
 ///     k_limb_straight_sine` (or either posed segment is shorter than 1e-9 mm), `n = r`.
 ///   - Each bone (first with `d_a0`, `d_a`; second with `d_b0`, `d_b`): when its posed segment is
 ///     shorter than 1e-9 mm, or `|d - d0| < 1e-12` and `|n - n0| < 1e-12`, its axes are exactly
@@ -123,8 +126,16 @@ struct LimbFrames {
 ///     `d`, which only a straight limb along `r` reaches).
 ///   Consequences: both frames orthonormal and right-handed within 1e-9; each bone maps `d0` onto
 ///   `d`; for a bent limb both bones map `n0` onto the same `n`, perpendicular to both segments;
-///   a limb at rest relative to `parent` gets `parent`'s axes exactly; the frames are continuous
-///   in the joints except where the limb passes through straight with its hinge reversing.
+///   a limb at rest relative to `parent` gets `parent`'s axes exactly. Continuity: the frames are
+///   continuous in the joints while the limb stays bent (`|cross(d_a, d_b)| >=
+///   k_limb_straight_sine`), whatever the limb's direction relative to the body; they may jump at
+///   the straight threshold, where `n` switches between the bend's own normal and `r` (the bend's
+///   normal near straight follows whatever plane the joints came from, not `r`, so the roll can
+///   snap by tens of degrees, up to about 45 for an arm reaching forward), and where the limb
+///   passes through straight with its bend reversing. While bent, a direction on a bone that is
+///   on the positive side of the rest bend plane (`dot(., n0) > 0`, for example the rest outside
+///   `parent.right` of a right limb whose `n0` points right) stays on the positive side of the
+///   posed bend plane (`dot(., cross(d_a, d_b)) > 0`): it never crosses to the bend's other side.
 [[nodiscard]] inline LimbFrames limbFrames(BoneFrame const& parent,
                                            std::array<Vec3<Length>, 3> const& rest,
                                            std::array<Vec3<Length>, 3> const& posed) {
@@ -142,7 +153,6 @@ struct LimbFrames {
         Vec3<double> const bend = cross(d_a, d_b);
         if (dot(bend, bend) >= k_limb_straight_sine * k_limb_straight_sine) {
             n = normalized(bend);
-            if (dot(n, n0) < 0.0) n = -n;
         }
     }
     auto const bone = [&](Vec3<Length> const& origin, bool usable, Vec3<double> const& d0,

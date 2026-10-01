@@ -467,13 +467,13 @@ TEST(PosedSkeletonTest, EachArmSegmentsAxesCarryItsRestDirectionOntoItsPosedDire
 }
 
 // PLAN-limb-hinge-roll: for a bent arm, the rest hinge carried by each arm bone's posed axes
-// (from the chest's rest axes) is one world hinge, perpendicular to both posed segments and on
-// the reference side (the rest hinge carried by the posed chest). Returns whether the arm was
-// bent clearly enough to check (a near-straight arm only has to be orthonormal).
+// (from the chest's rest axes) is one world hinge, perpendicular to both posed segments and equal
+// to the geometric bend normal `unit(cross(d_a, d_b))` (D42: no per-pose sign flip). Returns
+// whether the arm was bent clearly enough to check (a near-straight arm only has to be
+// orthonormal).
 bool expectSharedArmHinge(SkeletonPose const& rest, SkeletonPose const& posed,
                           ArmBones const& bones) {
     BoneFrame const& rest_chest = frameOf(rest, Bone::k_chest);
-    BoneFrame const& chest = frameOf(posed, Bone::k_chest);
     Vec3<double> const n0 = normalized(cross(
         normalized(frameOf(rest, bones.forearm).origin - frameOf(rest, bones.upper_arm).origin),
         normalized(frameOf(rest, bones.hand).origin - frameOf(rest, bones.forearm).origin)));
@@ -486,7 +486,7 @@ bool expectSharedArmHinge(SkeletonPose const& rest, SkeletonPose const& posed,
     expectDirNear(n, carried(n0, rest_chest, frameOf(posed, bones.forearm)), k_unit_tol);
     EXPECT_NEAR(dot(n, d_a), 0.0, k_unit_tol);
     EXPECT_NEAR(dot(n, d_b), 0.0, k_unit_tol);
-    EXPECT_GE(dot(n, carried(n0, rest_chest, chest)), 0.0);
+    expectDirNear(normalized(cross(d_a, d_b)), n, k_unit_tol);
     return true;
 }
 
