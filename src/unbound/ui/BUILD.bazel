@@ -445,3 +445,13 @@ cc_library(
     hdrs = ["follow_announcement.hpp"],
     visibility = ["//visibility:public"],
 )
+
+cc_test(
+    name = "follow_announcement_test",
+    srcs = ["follow_announcement_test.cc"],
+    deps = [
+        ":follow_announcement",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

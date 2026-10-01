@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
 
@@ -247,6 +248,117 @@ TEST(ClassifyKillCamInputHeldTest, KillCamControlsAndIgnoredInputsAreUnchanged) 
 TEST(ClassifyKillCamInputTest, WithoutAHeldBodyScreenKeysAndOtherKeysBothSkip) {
     EXPECT_EQ(classify(keyDown(k_menu)), KillCamInput::k_skip);
     EXPECT_EQ(classify(keyDown(k_letter)), KillCamInput::k_skip);
+}
+
+// --- the skip gate (PLAN-respawn-flow) -----------------------------------------------------------
+
+KillCamInput classifyGated(KillCamInputEvent const& e, bool body_held, bool ready = false,
+                           bool over_hud = false, bool over_button = false) {
+    return classifyKillCamInput(e, bindings(), ready, over_hud, over_button, body_held,
+                                /*skip_allowed=*/false);
+}
+
+TEST(ClassifyKillCamInputGateTest, BeforeTheGateKeysThatWouldSkipAreIgnored) {
+    for (bool const held : {false, true}) {
+        for (int const key : {k_letter, k_escape, k_menu}) {
+            EXPECT_EQ(classifyGated(keyDown(key), held), KillCamInput::k_ignore)
+                << key << " held=" << held;
+        }
+        EXPECT_EQ(classifyGated(keyDown(k_return, /*alt=*/false), held), KillCamInput::k_ignore);
+    }
+}
+
+TEST(ClassifyKillCamInputGateTest, BeforeTheGateClicksThatWouldSkipAreIgnored) {
+    for (bool const held : {false, true}) {
+        for (KillCamMouseButton const b : {KillCamMouseButton::k_left, KillCamMouseButton::k_middle,
+                                           KillCamMouseButton::k_other}) {
+            EXPECT_EQ(classifyGated(mouse(KillCamInputKind::k_mouse_down, b), held),
+                      KillCamInput::k_ignore)
+                << static_cast<int>(b) << " held=" << held;
+        }
+    }
+}
+
+TEST(ClassifyKillCamInputGateTest, BeforeTheGateTheSpawnButtonIsIgnored) {
+    KillCamInputEvent const left =
+        mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left);
+    for (bool const held : {false, true}) {
+        for (bool const ready : {false, true}) {
+            EXPECT_EQ(classifyGated(left, held, ready, false, /*over_button=*/true),
+                      KillCamInput::k_ignore)
+                << "held=" << held << " ready=" << ready;
+        }
+    }
+}
+
+TEST(ClassifyKillCamInputGateTest, BeforeTheGateKillCamControlsStillInteract) {
+    for (bool const held : {false, true}) {
+        for (int const key : {k_speed_down, k_jump_back, k_spec_next, k_view_first}) {
+            EXPECT_EQ(classifyGated(keyDown(key), held), KillCamInput::k_interact) << key;
+        }
+        EXPECT_EQ(classifyGated(mouse(KillCamInputKind::k_wheel, KillCamMouseButton::k_none), held),
+                  KillCamInput::k_interact);
+        EXPECT_EQ(
+            classifyGated(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_right), held),
+            KillCamInput::k_interact);
+        EXPECT_EQ(classifyGated(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left),
+                                held, false, /*over_hud=*/true),
+                  KillCamInput::k_interact);
+    }
+}
+
+TEST(ClassifyKillCamInputGateTest, BeforeTheGateIgnoredInputsStayIgnored) {
+    for (bool const held : {false, true}) {
+        for (int const key : {k_screenshot, k_f11}) {
+            EXPECT_EQ(classifyGated(keyDown(key), held), KillCamInput::k_ignore) << key;
+        }
+        EXPECT_EQ(classifyGated(keyDown(k_return, /*alt=*/true), held), KillCamInput::k_ignore);
+        KillCamInputEvent repeat = keyDown(k_letter);
+        repeat.repeat = true;
+        EXPECT_EQ(classifyGated(repeat, held), KillCamInput::k_ignore);
+        EXPECT_EQ(
+            classifyGated(mouse(KillCamInputKind::k_motion, KillCamMouseButton::k_none), held),
+            KillCamInput::k_ignore);
+    }
+}
+
+// --- killCamSkipDelay ---------------------------------------------------------------------------
+
+constexpr NanosecondI64 k_one_ms = NanosecondI64{1'000'000 * ns};
+
+TEST(KillCamSkipDelayTest, ALongRespawnDelayIsCapped) {
+    EXPECT_QUANTITY_EQ(killCamSkipDelay(k_killcam_skip_cap_ns + k_killcam_skip_respawn_margin_ns +
+                                        (5000 * k_one_ms)),
+                       k_killcam_skip_cap_ns);
+}
+
+TEST(KillCamSkipDelayTest, ExactlyCapPlusMarginIsTheCap) {
+    EXPECT_QUANTITY_EQ(killCamSkipDelay(k_killcam_skip_cap_ns + k_killcam_skip_respawn_margin_ns),
+                       k_killcam_skip_cap_ns);
+}
+
+TEST(KillCamSkipDelayTest, BetweenMarginAndCapItLeavesTheMarginBeforeTheRespawn) {
+    NanosecondI64 const d = k_killcam_skip_respawn_margin_ns + (k_killcam_skip_cap_ns / 2);
+    EXPECT_QUANTITY_EQ(killCamSkipDelay(d), d - k_killcam_skip_respawn_margin_ns);
+    NanosecondI64 const just_over = k_killcam_skip_respawn_margin_ns + k_one_ms;
+    EXPECT_QUANTITY_EQ(killCamSkipDelay(just_over), k_one_ms);
+}
+
+TEST(KillCamSkipDelayTest, AtOrBelowTheMarginThereIsNoGate) {
+    EXPECT_QUANTITY_EQ(killCamSkipDelay(k_killcam_skip_respawn_margin_ns), NanosecondI64{0 * ns});
+    EXPECT_QUANTITY_EQ(killCamSkipDelay(k_killcam_skip_respawn_margin_ns / 2),
+                       NanosecondI64{0 * ns});
+    EXPECT_QUANTITY_EQ(killCamSkipDelay(NanosecondI64{0 * ns}), NanosecondI64{0 * ns});
+}
+
+// --- afterDeathView -----------------------------------------------------------------------------
+
+TEST(AfterDeathViewTest, APublishedHeldRespawnLandsInPlay) {
+    EXPECT_EQ(afterDeathView(true), AfterDeathView::k_held_play);
+}
+
+TEST(AfterDeathViewTest, WithoutOneItOpensTheSpawnScreen) {
+    EXPECT_EQ(afterDeathView(false), AfterDeathView::k_spawn_screen);
 }
 
 // --- requestsSpawnRelease -----------------------------------------------------------------------
