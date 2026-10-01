@@ -59,13 +59,10 @@ inline constexpr double k_support_attach_mm = 100.0;
 /// \brief Contact-distance hysteresis band, detach side: see k_support_attach_mm.
 inline constexpr double k_support_detach_mm = 200.0;
 
-/// \brief Attachment angle gating for a FRESH ski attach (agent not already attached): only grips a
-///   face whose outward normal is within 90 deg of vertical plus this slack (normal.z >=
-///   -k_attach_overhang_slack) -- flat ground through a plumb wall grip, an overhang/ceiling does
-///   not.
-/// \detail An already-attached body has no angle gate at all -- whether it keeps riding is a
-///   question of dynamics, answered by the adhesion budget below.
-inline constexpr double k_attach_overhang_slack = 0.035;  // ~2 deg past vertical
+/// \brief How far past vertical a face may overhang and still bear the ski field: a face counts
+///   while `dot(normal, up) >= -k_ski_overhang_slack` (the lower hemisphere of `up` plus ~2 deg).
+/// \detail An overhang or a ceiling beyond it never bears the field (ski_field.hpp).
+inline constexpr double k_ski_overhang_slack = 0.035;
 
 /// \brief Adhesion budget: the largest normal acceleration the attachment can PULL the body toward
 ///   a face with.
@@ -91,6 +88,46 @@ inline constexpr PerSecondSquaredF64 k_attach_track_spring = 1000.0 / (s * s);
 ///   before it enters authoritative state / the wire (int16 per axis), so a locally-simulated agent
 ///   and one reconstructed from a snapshot agree.
 inline constexpr double k_attach_normal_scale = 10000.0;
+
+// The ski field (ski_field.hpp, PLAN-ski-and-attach-remodel): one mechanic for floors, slopes and
+// walls. Seeds, hand-tuned by playtest.
+
+/// \brief How far from the capsule a surface can be and still bear the ski field (backlog "let's
+///   start with 0.5 m").
+inline constexpr Length k_ski_range = 500.0 * mm;
+
+/// \brief The gap the ski field holds the capsule at above the surface it rides (backlog "10cm
+///   above the surface").
+inline constexpr Length k_ski_layer = 100.0 * mm;
+
+/// \brief The largest normal acceleration the ski layer's spring-damper exerts, either way (backlog
+///   "attraction of g/2").
+inline constexpr Acceleration k_ski_layer_max_accel = 4905.0 * mm / (s * s);
+
+/// \brief The linear zone of the layer spring: its stiffness is `k_ski_layer_max_accel /
+///   k_ski_layer_ramp` (~98 /s^2), so it saturates this far from the layer (engineering choice:
+///   a capped spring, so the layer does not chatter).
+inline constexpr Length k_ski_layer_ramp = 50.0 * mm;
+
+/// \brief The layer spring's damping rate (~2 sqrt(stiffness), critical; engineering choice).
+inline constexpr PerSecondF64 k_ski_layer_damping = 20.0 / s;
+
+/// \brief A face can take a lock (the wall-run) only while `dot(normal, up)` is below this: steeper
+///   than 60 deg (backlog "the wall is >60 deg steep").
+inline constexpr double k_ski_lock_max_up_cos = 0.5;
+
+/// \brief How fast the ski heading chases its command, per radian of offset (seed).
+inline constexpr PerSecondF64 k_ski_heading_gain = 3.0 / s;
+
+/// \brief The absolute limit on the ski heading's turn rate, rad/s (seed).
+inline constexpr PerSecondF64 k_ski_heading_max_rate = 2.0 / s;
+
+/// \brief The across-heading ski friction cap at rest: `skiEdgeCap(0)` (seed, g/2).
+inline constexpr Acceleration k_ski_edge_base = 4905.0 * mm / (s * s);
+
+/// \brief The speed at which the across-heading cap reaches three times `k_ski_edge_base`; it is
+///   twice the base at half of it (seed).
+inline constexpr Speed k_ski_edge_speed_ref = 20000.0 * mm / s;
 
 // Surface-relative wall-ride steering. While attached to a structure face, a
 // left/right key rotates the ride line this far off the view-forward tangent

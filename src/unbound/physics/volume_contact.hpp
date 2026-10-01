@@ -151,7 +151,7 @@ struct FaceAttachState {
 /// k_ground_epsilon_mm`. Ski support:
 ///   `ski_held`, `gap_mm` within `k_support_attach_mm` (fresh) / `k_support_detach_mm`
 ///   (`was_attached`), and -- for a FRESH attach only -- the overhang gate `outward_normal.z >=
-///   -k_attach_overhang_slack` AND `judgeFreshGrab(velocity, outward_normal) == k_grab`. A
+///   -k_ski_overhang_slack` AND `judgeFreshGrab(velocity, outward_normal) == k_grab`. A
 ///   continued ride (`was_attached`) has neither gate. `velocity` is ignored when `was_attached`.
 ///   Pure.
 [[nodiscard]] bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm,

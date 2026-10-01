@@ -1375,7 +1375,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // k_attach_grab_max_normal_speed (attach_refused fires, and the ordinary
     // obstacle bounce stands).
     auto const resolve_against_face = [&](Vec3<double> const& n) {
-        if (grab_wanted && n.z >= -k_attach_overhang_slack) {
+        if (grab_wanted && n.z >= -k_ski_overhang_slack) {
             switch (judgeFreshGrab(new_v, n)) {
                 case FreshGrabVerdict::k_grab:
                     resolve_impact(n);

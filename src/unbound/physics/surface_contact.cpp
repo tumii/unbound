@@ -175,7 +175,7 @@ bool isWalkableFace(Vec3<double> const& outward_normal) {
 }
 
 bool isFreshGrabbableFace(Vec3<double> const& outward_normal) {
-    return outward_normal.z >= -k_attach_overhang_slack;
+    return outward_normal.z >= -k_ski_overhang_slack;
 }
 
 FreshGrabVerdict judgeFreshGrab(Vec3<Speed> const& velocity, Vec3<double> const& outward_normal) {

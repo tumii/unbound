@@ -71,7 +71,7 @@ struct StructureSupport {
 ///      face; once attached (`was_attached`) it stays within the wider k_support_detach_mm band.
 ///    * fresh-grab gating: a fresh attach (`!was_attached`) needs the face normal within 90 deg of
 ///    vertical
-///      (normal.z >= -k_attach_overhang_slack) AND `judgeFreshGrab(velocity, face_normal) ==
+///      (normal.z >= -k_ski_overhang_slack) AND `judgeFreshGrab(velocity, face_normal) ==
 ///      k_grab` (heading in, not too fast) for the candidate face. An already-attached body has no
 ///      angle cap and ignores `velocity` entirely.
 ///   Both shells of a thick pipe are supportable (ride the trough or the outer/top shell of a full

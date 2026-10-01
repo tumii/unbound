@@ -1388,13 +1388,13 @@ TEST(NearestStructureSurfaceTest, OutOfRangeReportsNotFound) {
 
 TEST(NearestStructureSurfaceTest, RoofTopNormalPassesTheFreshAttachAngleGate) {
     // A point above a box's top face (z=1000): the outward normal is +z, so it
-    // clears the fresh-attach angle gate (normal.z >= -k_attach_overhang_slack);
+    // clears the fresh-attach angle gate (normal.z >= -k_ski_overhang_slack);
     // a ceiling underside (normal -z) would fail it.
     std::vector<StructurePrimitive> const structures = {box(0, 0, 0, 1000, 1000, 1000)};
     NearestSurface const near = nearestStructureSurface(structures, pos(0, 0, 1400), 40000.0 * mm);
     ASSERT_TRUE(near.found);
     EXPECT_NEAR(near.normal.z, 1.0, 1e-9);
-    EXPECT_GE(near.normal.z, -k_attach_overhang_slack);
+    EXPECT_GE(near.normal.z, -k_ski_overhang_slack);
     EXPECT_NEAR(asMm(near.distance), 400.0, 1e-6);
 }
 
