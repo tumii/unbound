@@ -1964,21 +1964,8 @@ void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& r
     drawCenteredInRect(draw_list, parts[1], percent.c_str(), label_px);
 }
 
-/// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud /
-///   ::world_hud / ::slice_view / ::bar_stat_visible, filled by each backend's drawFrame from its
-///   FrameScene) allow `element` to draw at all this frame.
-/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; crosshair needs
-///   crosshair_hud (aim_hud or a first-person follow); minimap needs
-///   `world_hud && !slice_view` (wider than gameplay_hud -- a free-flying spectator has no body
-///   yet watches the world -- but hidden while the frame is a clamped-slice view, where the
-///   overview would show a top-down projection of a side-scrolling slice); bar additionally needs
-///   `bar_stat_visible[element.stat]`; `score` requires `(gameplay_hud || (world_hud &&
-///   spectator_layout)) && hud_state.match != nullptr && hud_state.match->show`; `compass` requires
-///   `world_hud && has_player_state && compass_yaw_rad && flags != nullptr`; `announce` requires
-///   `gameplay_hud` and draws nothing with an empty `announcements` (drawAnnounceElement's own
-///   check); `eventlog` requires `gameplay_hud || world_hud` (a spectator watches the combat log
-///   too) and likewise draws nothing with an empty `event_log`; every other type
-///   (panel/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before asking.
+}  // namespace
+
 bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& element) {
     switch (element.type) {
         case render::HudElementType::k_fps:
@@ -2002,7 +1989,8 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
                    hud_state.match != nullptr && hud_state.match->show;
         case render::HudElementType::k_compass:
             return hud_state.world_hud && hud_state.has_player_state &&
-                   hud_state.compass_yaw_rad.has_value() && hud_state.flags != nullptr;
+                   hud_state.compass_yaw_rad.has_value() && hud_state.flags != nullptr &&
+                   !hud_state.slice_view;
         case render::HudElementType::k_player_list:
             return hud_state.world_hud && hud_state.spectator_rows != nullptr;
         case render::HudElementType::k_timeline:
@@ -2018,6 +2006,8 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
             return hud_state.gameplay_hud;
     }
 }
+
+namespace {
 
 /// \brief Whether a `panel` element whose own `group` is non-empty should draw this frame: true
 ///   when at least one OTHER (non-`panel`) enabled element sharing `group` passes
