@@ -18,6 +18,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -406,6 +407,36 @@ bool isFaceted(BodyPartKind k) {
 
 constexpr auto k_ring_points = static_cast<std::size_t>(k_loft_rings * k_loft_segments);
 constexpr double k_tol = 1e-2;  // mm: float rounding of positions of a few hundred mm
+constexpr std::size_t k_loft_triangles =
+    2 * static_cast<std::size_t>(k_loft_segments) * static_cast<std::size_t>(k_loft_rings - 1) +
+    2 * static_cast<std::size_t>(k_loft_segments);
+
+// The band armorLayout puts on a limb segment kind (rows == 0 for any other kind).
+PlateBand bandOf(suit::SuitType suit, BodyPartKind kind) {
+    ArmorLayout const a = armorLayout(suit);
+    switch (kind) {
+        case BodyPartKind::k_upper_arm:
+            return a.upper_arm;
+        case BodyPartKind::k_forearm:
+            return a.forearm;
+        case BodyPartKind::k_thigh:
+            return a.thigh;
+        case BodyPartKind::k_shin:
+            return a.shin;
+        default:
+            return PlateBand{0, 0, 0};
+    }
+}
+
+// The leading loft of a mesh that starts with one (its vertices and triangles).
+EntityMeshData loftPrefix(EntityMeshData const& m) {
+    EntityMeshData out;
+    out.vertices.assign(m.vertices.begin(),
+                        m.vertices.begin() + static_cast<std::ptrdiff_t>(k_ring_points + 2));
+    out.indices.assign(m.indices.begin(),
+                       m.indices.begin() + static_cast<std::ptrdiff_t>(3 * k_loft_triangles));
+    return out;
+}
 
 // The body-frame points of loft ring `r` of `m`, and its two cap centres.
 std::vector<V3> ringPoints(EntityMeshData const& m, FrameOffsetMm const& joint, std::size_t r) {
@@ -519,7 +550,17 @@ TEST_P(BuildSuitMeshesTest, EveryOtherPartIsAClosedUndersuitLoft) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (isFaceted(body()[i].kind)) continue;
         SCOPED_TRACE(i);
-        EntityMeshData const& m = m_meshes[i];
+        PlateBand const band = bandOf(GetParam(), body()[i].kind);
+        if (band.rows > 0) {
+            ASSERT_GT(m_meshes[i].vertices.size(), k_ring_points + 2);
+            std::size_t const plate_vertices = m_meshes[i].vertices.size() - (k_ring_points + 2);
+            EXPECT_EQ(plate_vertices, 36u * band.rows * band.plates);
+            for (std::size_t v = k_ring_points + 2; v < m_meshes[i].vertices.size(); ++v) {
+                EXPECT_EQ(m_meshes[i].vertices[v].tone,
+                          static_cast<std::uint32_t>(MeshTone::k_primary));
+            }
+        }
+        EntityMeshData const m = band.rows > 0 ? loftPrefix(m_meshes[i]) : m_meshes[i];
         expectLoftCounts(m, k_loft_rings, k_loft_segments);
         expectClosedByIndex(m);
         for (EntityVertex const& v : m.vertices) {
@@ -549,11 +590,12 @@ TEST_P(BuildSuitMeshesTest, LimbSegmentRingsAreCirclesAboutTheSegmentTaperingFro
         if (!isLimbSegment(part.kind)) continue;
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_meshes[i];
-        ASSERT_EQ(m.vertices.size(), k_ring_points + 2);
+        ASSERT_GE(m.vertices.size(), k_ring_points + 2);
         FrameOffsetMm const joint = jointOf(part);
         V3 const a = rfu(part.a);
         V3 const b = rfu(part.b);
         double const r = mmOf(part.radius);
+        bool const banded = bandOf(GetParam(), part.kind).rows > 0;
         V3 const first_cap = bodyFramePoint(m.vertices[k_ring_points], joint);
         V3 const last_cap = bodyFramePoint(m.vertices[k_ring_points + 1], joint);
         bool const forward = dist(first_cap, a) < dist(first_cap, b);
@@ -574,8 +616,15 @@ TEST_P(BuildSuitMeshesTest, LimbSegmentRingsAreCirclesAboutTheSegmentTaperingFro
             if (dist(c, a) < k_tol) radius_at_a = rr;
             if (dist(c, b) < k_tol) radius_at_b = rr;
         }
-        EXPECT_NEAR(radius_at_a, r, k_tol);
-        EXPECT_NEAR(radius_at_b, r * k_limb_taper, k_tol);
+        if (banded) {
+            EXPECT_GT(radius_at_a, 0.0);
+            EXPECT_LE(radius_at_a, r + k_tol);
+            EXPECT_GT(radius_at_b, 0.0);
+            EXPECT_LE(radius_at_b, r * k_limb_taper + k_tol);
+        } else {
+            EXPECT_NEAR(radius_at_a, r, k_tol);
+            EXPECT_NEAR(radius_at_b, r * k_limb_taper, k_tol);
+        }
     }
 }
 

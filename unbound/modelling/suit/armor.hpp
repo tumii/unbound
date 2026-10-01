@@ -102,6 +102,8 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
     return k_armor_layouts[static_cast<std::size_t>(suit)];
 }
 
+}  // namespace modelling
+
 namespace detail {
 
 /// \brief Whether `band` is no band (`rows == 0`) or a valid one: `plates >= 3`, `0 < arc_percent
@@ -128,6 +130,8 @@ namespace detail {
 }
 
 }  // namespace detail
+
+inline namespace modelling {
 
 static_assert(detail::armorLayoutValid(armorLayout(suit::SuitType::k_light)));
 static_assert(detail::armorLayoutValid(armorLayout(suit::SuitType::k_medium)));
