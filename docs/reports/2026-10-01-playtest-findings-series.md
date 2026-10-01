@@ -1,6 +1,6 @@
 # Run log 2026-10-01: the playtest-findings series (4 plans)
 
-Next: D4, O2
+Next: D6, O2
 
 Started on the developer's word ("go orchestrate the just landed plans"). Four plans carry `Status: ready`, drafted from `docs/backlog/housekeeping.md` "playtest findings 10-01". Order from the plans' own parallelism lines:
 
@@ -13,6 +13,8 @@ Started on the developer's word ("go orchestrate the just landed plans"). Four p
 - D1 PLAN-2d-capsule-world D2 asks the orchestrator to edit `docs/TARGET.md`; the orchestrator never writes TARGET.md, so the wording goes to the developer as O1.
 - D2 PLAN-2d-capsule-world gets no art critic: the scene viewer drives only the 3D backend and cannot set a slice frame, so nothing the plan changes can be photographed. The plan's four playtest steps carry it.
 - D3 Merged with the developer's backlog edits uncommitted on main (`docs/backlog/housekeeping.md`, two new drafts): they are human-owned planning files the merges never touch, not playtest changes; the orchestrator leaves them uncommitted.
+- D4 PLAN-respawn-flow gets no art critic: the scene viewer cannot show a kill-cam or a follow switch (the plan says so), and criterion 7's four in-game screenshots need an interactive game; they become a PLAYTEST step, named as unphotographed.
+- D5 PLAN-respawn-flow went to the tie-breaker after two rounds whose "death edge pending" guards kept misreading the held re-spawn body (F2 -> R1 -> R5, the same finding reworded). reviewer_high's brief accepted in full: the skip gate is purely time-based; `land_after_death` opens the spawn screen only when no body was published this frame or last; a new `KillCamInput::k_gated` verdict (deviation from the plan's "gated -> k_ignore") so the gate lives only in the classifier; K re-holds at the remembered spot also while the death's held re-spawn is in flight (also in play during the grace, a side effect the developer may veto).
 
 ## Open points (O)
 
@@ -31,6 +33,21 @@ MERGED `a9cc4e4`, 304 tests + smoke green, unused-deps clean.
 - PLAYTEST: touched: §GP 1016-1019.
 - KEYS: unchanged: no binding.
 - MAP: touched: `:suit_model`, `:debris`, `:hand`, `:body_motion_drive` lines (no header added, moved or deleted; diff shows M only).
+- Plan file: deleted (fully landed).
+- Worktree and branch: removed.
+- Journals: none.
+
+### PLAN-respawn-flow
+
+The kill-cam is locked for `min(1 s, respawn_delay - 1 s)`, then every exit lands in play on the held body (spawn screen only via K/M/N or when nothing was held), and a followed player's name is announced big and centred. Two fix rounds left the "death edge pending" guard wrong both ways (F2 -> R1 -> R5); the tie-breaker made the gate time-only, added `KillCamInput::k_gated`, and made `land_after_death` read body presence (D5). reviewer_high mergeable; no art critic (D4); main.cpp wiring is untested, so PLAYTEST §GQ is the real check.
+
+MERGED `9336f41`, 305 tests + smoke green, unused-deps clean.
+
+- STATUS: touched: new "Respawn flow" after "Kill-cam".
+- ISSUES: touched: new "Respawn-flow leftovers"; closes nothing.
+- PLAYTEST: touched: §GQ 1020-1026; §FI 876, 878, 879 marked superseded.
+- KEYS: touched: the kill-cam paragraph (gate, skip into play, screen keys after the gate).
+- MAP: touched: `ui:follow_announcement` (one header added: `ui/follow_announcement.hpp`).
 - Plan file: deleted (fully landed).
 - Worktree and branch: removed.
 - Journals: none.
