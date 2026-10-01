@@ -756,10 +756,19 @@ cc_test(
 # points and whether it fires, and the rest-pose flame clearance.
 cc_test(
     name = "thruster_firing_test",
+    size = "medium",
     srcs = ["thruster_firing_test.cc"],
     deps = [
+        ":body_motion",
         ":pose",
+        ":skeleton_frame",
         "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
