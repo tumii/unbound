@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <numbers>
+#include <string>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
@@ -211,15 +212,21 @@ TEST(SkiStepTest, EverySuitsThrustExceedsHalfGravity) {
 void expectHoversAtTheLayer(PlayerState start, GameMap const& map, PlayerInputState const& in,
                             MovementConstraint constraint, char const* where) {
     Stepper stepper{map, constraint};
+    double worst_mm = 0.0;
     stepper.run(start, 2 * k_one_second, in, [&](int t, PlayerState const& s) {
         if (t < k_one_second) return;
         SkiSurface const surface = surfaceOf(s, map);
         ASSERT_TRUE(surface.found) << where << " tick " << t;
-        EXPECT_QUANTITY_NEAR(Length{k_ski_layer}, surface.distance,
-                             5.0 * mm + 1e-6 * mm)  // the AC's band, inclusive
+        // The developer's 2026-10-01 band, replacing the plan's 5 mm.
+        EXPECT_QUANTITY_NEAR(Length{k_ski_layer}, surface.distance, 10.0 * mm)
             << where << " " << suit::name(start.suit_type) << " tick " << t;
         EXPECT_TRUE(s.body.skiing) << where << " tick " << t;
+        worst_mm = std::max(
+            worst_mm, std::abs((surface.distance - Length{k_ski_layer}).numerical_value_in(mm)));
     });
+    ::testing::Test::RecordProperty(
+        where + std::string("_") + std::string(suit::name(start.suit_type)) + "_worst_mm",
+        std::to_string(worst_mm));
 }
 
 TEST(SkiStepTest, AtRestOnFlatTerrainTheBodySettlesAtTheLayer) {
@@ -423,15 +430,17 @@ ModeResult runMode(suit::SuitType suit, bool forward, bool side) {
                       horizontalSpeedMms(start) - horizontalSpeedMms(end)};
 }
 
-// AC7 also orders forward+side below side; step()'s Doxygen does not promise that and today it
-// does not hold (reported as a contract gap), so only forward's rails are pinned here.
-TEST(SkiStepTest, ForwardTurnsLessThanEitherSideMode) {
+// AC7 as rewritten (2026-10-01): forward turns least, and both side modes do turn.
+TEST(SkiStepTest, ForwardTurnsLeastAndBothSideModesTurn) {
     for (suit::SuitType suit : k_suits) {
         ModeResult const f = runMode(suit, true, false);
         ModeResult const fs = runMode(suit, true, true);
         ModeResult const sd = runMode(suit, false, true);
         EXPECT_LT(f.turn, fs.turn) << suit::name(suit);
         EXPECT_LT(f.turn, sd.turn) << suit::name(suit);
+        // "Turns" means more than a stored heading's quantization can account for.
+        EXPECT_GT(fs.turn, k_quantum_angle) << suit::name(suit);
+        EXPECT_GT(sd.turn, k_quantum_angle) << suit::name(suit);
     }
 }
 
@@ -511,19 +520,38 @@ TEST(SkiStepTest, ALockedBodyAtRestOnAPlumbWallDoesNotSinkWhileItHasEnergy) {
     }
 }
 
-TEST(SkiStepTest, ALockedBodyAtRestSpendsEnergyARestingFlyerDoesNot) {
+// Step 9/13: a tick whose assist costs energy regenerates none, so holding at rest drains the
+// pool over time rather than merely lagging a regen-only body.
+TEST(SkiStepTest, ALockedBodyAtRestLosesEnergyOverTime) {
     GameMap const map = flatWithWall();
     for (suit::SuitType suit : k_suits) {
         PlayerState start = besideWall(suit, layerMm());
         start.vitals.energy = suit::describe(suit).energy / 2;
         Stepper a{map};
-        PlayerState const locked = a.run(start, k_one_second, skiAttach(k_yaw_py));
-        // The same body, falling free in the open: regen only.
-        PlayerState flyer = bodyAt(suit, -20'000.0, 0.0, 30'000.0);
-        flyer.vitals.energy = start.vitals.energy;
-        Stepper b{map};
-        PlayerState const free = b.run(flyer, k_one_second, PlayerInputState{});
-        EXPECT_LT(locked.vitals.energy, free.vitals.energy) << suit::name(suit);
+        PlayerState const half = a.run(start, k_one_second / 2, skiAttach(k_yaw_py));
+        ASSERT_TRUE(half.body.ski_locked) << suit::name(suit);
+        PlayerState const full = a.run(half, k_one_second / 2, skiAttach(k_yaw_py));
+        ASSERT_TRUE(full.body.ski_locked) << suit::name(suit);
+        EXPECT_LT(half.vitals.energy, start.vitals.energy) << suit::name(suit);
+        EXPECT_LT(full.vitals.energy, half.vitals.energy) << suit::name(suit);
+    }
+}
+
+// Step 9: with an empty pool the assist is unfunded, nothing regenerates, and the skier slides.
+TEST(SkiStepTest, ALockedBodyWithAnEmptyPoolStaysEmptyAndSlidesDown) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState s = stepper.run(besideWall(suit, layerMm()), 20, skiAttach(k_yaw_py));
+        ASSERT_TRUE(s.body.ski_locked) << suit::name(suit);
+        s.vitals.energy = 0;
+        double const z0 = zMm(s);
+        s = stepper.run(s, k_one_second / 2, skiAttach(k_yaw_py),
+                        [&](int t, PlayerState const& now) {
+                            ASSERT_EQ(now.vitals.energy, 0) << suit::name(suit) << " tick " << t;
+                        });
+        EXPECT_LT(velocityMms(s).z, 0.0) << suit::name(suit);
+        EXPECT_LT(zMm(s), z0) << suit::name(suit);
     }
 }
 
@@ -566,6 +594,73 @@ TEST(SkiStepTest, ATickThatStartsWithAnEmptyPoolSinksWhereAFundedOneHolds) {
         PlayerState const empty_next = b.once(empty, skiAttach(k_yaw_py)).state;
         EXPECT_GE(velocityMms(funded_next).z, -5.0) << suit::name(suit);
         EXPECT_LT(velocityMms(empty_next).z, velocityMms(funded_next).z - 10.0) << suit::name(suit);
+    }
+}
+
+// --- determinism of the 2026-10-01 rules (layer fade, costed lock with no regen) ---
+
+struct Trace {
+    std::vector<PlayerState> states;
+    bool fade_band = false;    // a tick started strictly inside (layer, layer + ramp)
+    bool costed_lock = false;  // a locked tick lost energy
+};
+
+Trace skiFadeAndLock(suit::SuitType suit) {
+    Trace trace;
+    double const layer = layerMm();
+    double const ramp = Length{k_ski_layer_ramp}.numerical_value_in(mm);
+    auto record = [&](GameMap const& map, PlayerState s, PlayerInputState const& in, int ticks) {
+        Stepper stepper{map};
+        for (int t = 0; t < ticks; ++t) {
+            SkiSurface const surface = surfaceOf(s, map);
+            double const d = surface.distance.numerical_value_in(mm);
+            trace.fade_band = trace.fade_band || (surface.found && d > layer && d < layer + ramp);
+            PlayerState const next = stepper.once(s, in).state;
+            trace.costed_lock =
+                trace.costed_lock || (next.body.ski_locked && next.vitals.energy < s.vitals.energy);
+            trace.states.push_back(next);
+            s = next;
+        }
+    };
+    constexpr double k_slope_deg = 30.0;
+    double const x0 = -30'000.0;
+    record(bigSlopeDownX(k_slope_deg),
+           bodyAt(suit, x0, 0.0, slopeHeightMm(k_slope_deg, x0) + layer + ramp / 2.0), ski(),
+           k_one_second);
+    PlayerState wall = besideWall(suit, layer + ramp / 2.0);
+    wall.vitals.energy = suit::describe(suit).energy / 2;
+    record(flatWithWall(), wall, skiAttach(k_yaw_py), k_one_second);
+    return trace;
+}
+
+TEST(SkiStepTest, SkiingThroughTheFadeBandAndACostedLockReSimulatesBitIdentically) {
+    for (suit::SuitType suit : k_suits) {
+        Trace const a = skiFadeAndLock(suit);
+        Trace const b = skiFadeAndLock(suit);
+        EXPECT_TRUE(a.fade_band) << suit::name(suit) << ": the scenario never entered the fade";
+        EXPECT_TRUE(a.costed_lock) << suit::name(suit) << ": the scenario never paid for a lock";
+        ASSERT_EQ(a.states.size(), b.states.size());
+        for (std::size_t i = 0; i < a.states.size(); ++i) {
+            PlayerState const& x = a.states[i];
+            PlayerState const& y = b.states[i];
+            ASSERT_EQ(x.body.position.x, y.body.position.x) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.position.y, y.body.position.y) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.position.z, y.body.position.z) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.velocity.x, y.body.velocity.x) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.velocity.y, y.body.velocity.y) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.velocity.z, y.body.velocity.z) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.vitals.energy, y.vitals.energy) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_lock_drain_millis, y.body.ski_lock_drain_millis)
+                << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.skiing, y.body.skiing) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_locked, y.body.ski_locked) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_heading.x, y.body.ski_heading.x)
+                << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_heading.y, y.body.ski_heading.y)
+                << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_heading.z, y.body.ski_heading.z)
+                << suit::name(suit) << " tick " << i;
+        }
     }
 }
 
