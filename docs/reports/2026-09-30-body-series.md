@@ -415,7 +415,7 @@ MERGED `0785930`, 303 tests + smoke green on main, dependency and unused-deps ch
 
 Arm and leg bones now roll with their elbow and knee hinge, the frame armour plates in deep-plates will ride on. One fix round: the plan's per-pose hinge sign flipped bent arms a half turn in real poses, so the sign is fixed from rest (D42); no art critic (D43).
 
-MERGED (see git log, merge of worktree-agent-adbdb73da125c2aad), 303 tests + smoke green on main, dependency and unused-deps checks clean.
+MERGED `4a8ac19`, 303 tests + smoke green on main, dependency and unused-deps checks clean.
 
 - STATUS: touched: "Limb bones roll with their hinge"
 - ISSUES: touched: new "Limb-hinge-roll leftovers"
