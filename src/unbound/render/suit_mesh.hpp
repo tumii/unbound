@@ -323,7 +323,7 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///   part's bone (`bodyPartBones(kind, side).bone`): local `(x, y, z) = (right, up, forward)` of
 ///   the body frame, origin on `suitSkeleton(suit).joint[bone]`, millimetres.
 /// \pre `suit` valid.
-/// \detail For every part:
+/// \detail With `A = armorLayout(suit)` and `t = A.plate_thickness` (mm), for every part:
 ///   - not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone a
 ///     `MeshTone` value, counter-clockwise seen from outside (positive enclosed volume; each
 ///     triangle's geometric normal agrees in sign with its vertices' normals);
