@@ -141,10 +141,8 @@ TEST(ApplyExplosionForceTest, PushesNearbyProjectilesTooNotJustTheEgo) {
     EXPECT_EQ(ego.body.velocity.x, 0 * mm / s);
 }
 
-// Damage uses a different falloff shape than knockback impulse: full
-// peak_damage out to *half* the blast radius (not just the exact
-// center), then a linear taper from there to exactly 0 at the full
-// radius.
+// Damage uses the blast falloff: full centre damage out to *half* the blast radius (not just the
+// exact centre), then a linear taper from there to exactly 0 at the full radius.
 TEST(ApplyExplosionForceTest, DamageFalloffIsPlateauThenLinearTaper) {
     constexpr double k_explosive_damage = 300.0;
     Explosion explosion;
@@ -259,7 +257,7 @@ TEST(ApplyExplosionForceTest, VelocityChangeAtTheCentreIsPeakImpulseOverMassForE
 // on applyExplosionForce. ---
 
 // The same falloff fraction the ordinary damage path uses (plateau to half the radius, then
-// a linear taper to 0 at the radius) feeds shockHitpoints instead of the peak_damage formula:
+// a linear taper to 0 at the radius) feeds shockHitpoints instead of the explosive_damage term:
 // full-strength (fraction 1) within the plateau, exactly half that at 3/4 radius (fraction 0.5),
 // and 0 at/beyond the radius (fraction 0).
 TEST(ApplyExplosionForceTest, ShockDamageMatchesShockHitpointsAtEachFalloffBand) {

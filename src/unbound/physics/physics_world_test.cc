@@ -28,6 +28,7 @@
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 
@@ -4290,8 +4291,8 @@ TEST(ResolveAgentCollisionsTest, NonOverlappingAgentsAreUntouched) {
     EXPECT_TRUE(damage.empty());
 }
 
-// --- resolveAgentCollisions: crash damage (PLAN-physical-damage). Relations only: no hitpoint
-// amount is pinned and every expectation holds under either k_crash_energy_split. ---
+// --- resolveAgentCollisions: crash damage (PLAN-physical-damage, PLAN-unify-force-damage).
+// Relations only: no hitpoint amount is pinned. ---
 
 namespace {
 
@@ -7189,6 +7190,16 @@ PlayerState meleeTargetAt(std::uint64_t id, Vec3Point<ExactLength> position) {
     return state;
 }
 
+// The armor a non-shock swing of `spec` demands: llround(penetratingHitpoints(hit_impulse)).
+std::int32_t meleePushDamage(weapon::Melee const& spec) {
+    return static_cast<std::int32_t>(std::llround(penetratingHitpoints(spec.hit_impulse)));
+}
+
+// The velocity change a swing of `spec` gives `target`: hit_impulse over its suit mass.
+Speed meleeKnockbackOn(weapon::Melee const& spec, PlayerState const& target) {
+    return Speed{spec.hit_impulse / suit::describe(target.suit_type).mass};
+}
+
 }  // namespace
 
 // PLAN-hurt-ring: a landed melee hit records the target's last_damage_yaw toward the attacker --
@@ -7220,12 +7231,13 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    EXPECT_EQ(agents[1].vitals.armor, std::max(0, 500 - static_cast<int>(spec.armor_damage)));
-    EXPECT_QUANTITY_NEAR(spec.knockback, agents[1].body.velocity.x, 1.0 * mm / s);
+    EXPECT_EQ(agents[1].vitals.armor, std::max(0, 500 - meleePushDamage(spec)));
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]), agents[1].body.velocity.x,
+                         1.0 * mm / s);
     ASSERT_EQ(dmg.size(), 1u);
     EXPECT_EQ(dmg[0].source_owner, 1u);
     EXPECT_EQ(dmg[0].target_agent, 2u);
-    EXPECT_EQ(dmg[0].amount, spec.armor_damage);
+    EXPECT_EQ(dmg[0].amount, meleePushDamage(spec));
 }
 
 // events.hpp's DamageEvent::position/velocity: for a melee hit, position is the attacker's own
@@ -7246,7 +7258,7 @@ TEST(ResolveMeleeHitsTest,
         << "offset toward the target, which sits in +x of the attacker";
     EXPECT_QUANTITY_EQ(attacker.body.position.y, dmg[0].position.y);
     EXPECT_QUANTITY_EQ(attacker.body.position.z, dmg[0].position.z);
-    EXPECT_QUANTITY_NEAR(spec.knockback, dmg[0].velocity.x, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]), dmg[0].velocity.x, 1.0 * mm / s);
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.y);
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.z);
 }
@@ -7406,9 +7418,9 @@ TEST(ResolveMeleeHitsTest, AnAttackerNeverDamagesItself) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-night8-shock-lance: resolveMeleeHits' shock branch (spec.shock) -- the lance replaces
-// armor_damage with shockHitpoints(target.vitals.energy, 1.0), overcharges the target even at zero
-// damage, never touches the target's own energy pool or shield, never forces a flag drop, and
+// PLAN-night8-shock-lance: resolveMeleeHits' shock branch (spec.shock) -- the lance adds
+// shockHitpoints(target.vitals.energy, 1.0) to its own push damage, overcharges the target even at
+// zero damage, never touches the target's own energy pool or shield, never forces a flag drop, and
 // knocks back at the lance row's own (documented-lower) knockback. Every target below is the
 // default Light suit (armor 500, energy 1000, same as meleeTargetAt/meleeAttackerAt elsewhere in
 // this file).
@@ -7429,8 +7441,11 @@ TEST(ResolveMeleeHitsTest,
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    std::int32_t const expected_damage = shockHitpoints(starting_energy, 1.0);
-    ASSERT_GT(expected_damage, 0) << "test setup: a full light's energy must yield a positive hit";
+    std::int32_t const expected_damage =
+        shockHitpoints(starting_energy, 1.0) +
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+    ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
+        << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].vitals.armor, 500 - expected_damage);
     EXPECT_EQ(agents[1].vitals.energy, starting_energy)
         << "the shock lance never reduces the TARGET's own energy pool -- the overcharge is the "
@@ -7442,7 +7457,7 @@ TEST(ResolveMeleeHitsTest,
         << "neither melee weapon ever forces a carried flag out of a target's arm";
 }
 
-TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsNoDamageButStillOvercharges) {
+TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsOnlyItsPushDamageAndStillOvercharges) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
@@ -7453,10 +7468,12 @@ TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsNoDamageButStillOverch
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    EXPECT_EQ(agents[1].vitals.armor, 500) << "shockHitpoints(0, 1.0) is 0 -- no armor removed";
+    std::int32_t const push_damage = meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+    EXPECT_EQ(agents[1].vitals.armor, 500 - push_damage)
+        << "shockHitpoints(0, 1.0) is 0 -- only the lance's own push damage is removed";
     EXPECT_EQ(agents[1].vitals.overcharge_remaining_ns, k_overcharge_ns)
         << "a zero-energy target is still grounded (overcharged) by a landed swing";
-    EXPECT_TRUE(dmg.empty()) << "no DamageEvent is appended when removed == 0";
+    EXPECT_EQ(dmg.size(), push_damage > 0 ? 1u : 0u);
 }
 
 // meleeOf's own \detail: a shock hit "raises t.vitals.overcharge_remaining_ns to at least
@@ -7551,7 +7568,8 @@ TEST(ResolveMeleeHitsTest, ShockHitAppliesTheLanceRowsOwnKnockback) {
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
     ASSERT_FALSE(dmg.empty()) << "test setup: the swing must actually land";
-    EXPECT_QUANTITY_NEAR(lance.knockback, agents[1].body.velocity.x, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(lance, agents[1]), agents[1].body.velocity.x,
+                         1.0 * mm / s);
 }
 
 // ---------------------------------------------------------------------------
@@ -7781,9 +7799,12 @@ TEST(ResolveMeleeHitsTest, KnockbackFollowsTheLatched3DSwingDirection) {
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
     ASSERT_LT(agents[1].vitals.armor, 500) << "test setup: the swing must actually land";
-    EXPECT_QUANTITY_NEAR(spec.knockback * f.x, agents[1].body.velocity.x, 1.0 * mm / s);
-    EXPECT_QUANTITY_NEAR(spec.knockback * f.y, agents[1].body.velocity.y, 1.0 * mm / s);
-    EXPECT_QUANTITY_NEAR(spec.knockback * f.z, agents[1].body.velocity.z, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]) * f.x, agents[1].body.velocity.x,
+                         1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]) * f.y, agents[1].body.velocity.y,
+                         1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]) * f.z, agents[1].body.velocity.z,
+                         1.0 * mm / s);
     EXPECT_GT(agents[1].body.velocity.z, 0.0 * mm / s)
         << "an upward-pitched swing must knock upward too";
 }
@@ -8166,8 +8187,11 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    std::int32_t const expected_damage = shockHitpoints(starting_energy, 1.0);
-    ASSERT_GT(expected_damage, 0) << "test setup: a full light's energy must yield a positive hit";
+    std::int32_t const expected_damage =
+        shockHitpoints(starting_energy, 1.0) +
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+    ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
+        << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].vitals.armor, 500 - expected_damage);
     EXPECT_EQ(agents[1].vitals.overcharge_remaining_ns, k_overcharge_ns);
 }
@@ -8454,7 +8478,7 @@ TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     target.agent_id = 2;
     target.body.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
     target.vitals.armor =
-        meleeOf(weapon::WeaponType::k_melee).armor_damage;  // exactly lethal for this one hit
+        meleePushDamage(meleeOf(weapon::WeaponType::k_melee));  // exactly lethal for this one hit
     world.agents = {attacker, target};
 
     PlayerInputState attacker_input;
@@ -9053,7 +9077,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 // SAME stepWorld() entry point runPhysicsThread drives every tick -- a
 // {sticky, kinetic} grenade left to fuse near a Medium must deal HALF the
 // damage and MORE knockback than the identical {sticky, explosive}
-// fixture (Explosion::damage_percent and explosionPushPercent's own doc comments).
+// fixture (each arm throwable's own weapon::Explosion row).
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -9182,7 +9206,7 @@ TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) 
 
 // ---------------------------------------------------------------------------
 // PLAN-weapon-common-cleanup Test contract: the blast push comes from the source weapon's table
-// row (explosionPushPercent, "the source weapon's weapon::Explosion::push"), and an
+// row ("the source weapon's weapon::Explosion::peak_impulse"), and an
 // ExplosionEvent carries the source weapon's payload. Relations only, never the percent values.
 // ---------------------------------------------------------------------------
 
@@ -10048,7 +10072,7 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
 
 // Acceptance criteria: "a direct hit on a light removes ~= 250 hp (shield first)" -- decision 1's
 // own finisher-tier figure, checked as a documented band [240, 265] rather than the exact number
-// (which is itself derived from the kinetic term plus flat_hit_damage, both retunable).
+// (which is itself derived from the row's hit_impulse, retunable).
 TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierDamage) {
     GameMap const map = makeFlatTestMap();
     WorldState world;

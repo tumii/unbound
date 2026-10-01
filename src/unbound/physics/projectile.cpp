@@ -670,15 +670,23 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
     return now - projectile_state.spawn_timestamp >= lifetime;
 }
 
+Vec3<MomentumF64> projectileHitImpulse(ProjectileState const& projectile,
+                                       Vec3<Speed> const& relative_velocity) {
+    weapon::WeaponDescription const& spec = weapon::describe(projectile.weapon);
+    double const launch_mm_s = static_cast<double>(spec.launch_speed.numerical_value_in(mm / s));
+    if (spec.firing.hit_impulse <= MomentumF64{} || launch_mm_s <= 0.0) return {};
+    double const kg_per_unit_speed =
+        spec.firing.hit_impulse.numerical_value_in(kg * mm / s) / launch_mm_s;
+    return Vec3<MomentumF64>{MomentumF64{kg_per_unit_speed * kg * relative_velocity.x},
+                             MomentumF64{kg_per_unit_speed * kg * relative_velocity.y},
+                             MomentumF64{kg_per_unit_speed * kg * relative_velocity.z}};
+}
+
 std::int32_t projectileImpactDamage(ProjectileState const& projectile,
                                     Vec3<Speed> const& relative_velocity) {
-    weapon::ProjectileDescription const properties = weapon::describe(projectileBody(projectile));
-    auto const impact_energy = 0.5 * properties.mass * dot(relative_velocity, relative_velocity);
-    double const impact_joules = impact_energy.numerical_value_in(kg * m * m / (s * s));
-    double const flat_hit_damage = weapon::describe(projectile.weapon).firing.flat_hit_damage;
-    double const damage_scale = projectile.damage_percent / 100.0;
-    return static_cast<std::int32_t>(std::max<std::int64_t>(
-        1, std::llround((k_damage_per_joule * impact_joules + flat_hit_damage) * damage_scale)));
+    MomentumF64 const impulse = magnitude(projectileHitImpulse(projectile, relative_velocity));
+    return static_cast<std::int32_t>(
+        std::max<std::int64_t>(1, std::llround(penetratingHitpoints(impulse))));
 }
 
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
@@ -840,23 +848,31 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         // against the end position alone would leave it clipped through (or
         // back outside) the wrong side.
         positions[i] = prev_positions[i] + (positions[i] - prev_positions[i]) * best_hit_t;
-        // Direct-hit damage scales with the impact's kinetic energy
-        // (½·m·v_rel², using the projectile's velocity relative to the agent), PLUS the firing
-        // weapon's own flat_hit_damage (weapon_table.hpp's weapon::WeaponDescription, 0 for every
-        // exploding kind) added before damage_percent scales the sum -- separate from (and, for the
-        // exploding kinds, on top of) the larger splash damage applyExplosionForce deals once
-        // should_despawn triggers an explosion. Floored at 1 so any real contact registers. See
-        // projectileImpactDamage/k_damage_per_joule for the calibration. Scaled by the firing
-        // weapon's own damage_percent (ProjectileState::damage_percent, set at spawn) -- 100 is
-        // unscaled. A round whose weapon's payload is k_shock replaces this figure entirely with
-        // an energy-proportional hit (physics/shock.hpp's shockHitpoints at fraction 1.0 -- a
-        // direct/centre hit) and overcharges the target instead.
         Vec3<Speed> const impact_velocity = flight_velocity - agent_velocities[best_agent];
         weapon::PayloadType const grenade_payload = projectilePayload((*projectiles)[i]);
         bool const is_shock_grenade = grenade_payload == weapon::PayloadType::k_shock;
-        std::int32_t const direct_hit_damage =
-            is_shock_grenade ? shockHitpoints(agent.vitals.energy, 1.0)
-                             : projectileImpactDamage((*projectiles)[i], impact_velocity);
+        bool const bounces = kind == weapon::ProjectileType::k_ball || !rule.armed;
+        std::int32_t direct_hit_damage = 0;
+        if (bounces) {
+            Vec3<Speed> const agent_before = agent_velocities[best_agent];
+            resolveBodyCollision(&velocities[i], properties[i].mass, &agent_velocities[best_agent],
+                                 agent_masses[best_agent], best_normal, properties[i].restitution);
+            positions[i] = positions[i] + best_normal * best_penetration;
+            MomentumF64 const bounce_impulse{
+                agent_masses[best_agent] * magnitude(agent_velocities[best_agent] - agent_before)};
+            direct_hit_damage = static_cast<std::int32_t>(
+                std::max<std::int64_t>(1, std::llround(bluntHitpoints(bounce_impulse))));
+        } else {
+            Vec3<MomentumF64> const hit_impulse =
+                projectileHitImpulse((*projectiles)[i], impact_velocity);
+            agent_velocities[best_agent] =
+                agent_velocities[best_agent] +
+                Vec3<Speed>{Speed{hit_impulse.x / agent_masses[best_agent]},
+                            Speed{hit_impulse.y / agent_masses[best_agent]},
+                            Speed{hit_impulse.z / agent_masses[best_agent]}};
+            direct_hit_damage = projectileImpactDamage((*projectiles)[i], impact_velocity);
+        }
+        if (is_shock_grenade) direct_hit_damage = shockHitpoints(agent.vitals.energy, 1.0);
         std::uint64_t const owner = (*projectiles)[i].owner;
         if (damageLands(owner, teamOfAgent(*agents, owner), agent, friendly_fire)) {
             if (is_shock_grenade) {
@@ -901,12 +917,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                                 (*projectiles)[i].weapon, flag_drop});
             }
         }
-        if (kind == weapon::ProjectileType::k_ball || !rule.armed) {
-            resolveBodyCollision(&velocities[i], properties[i].mass, &agent_velocities[best_agent],
-                                 agent_masses[best_agent], best_normal, properties[i].restitution);
-            positions[i] = positions[i] + best_normal * best_penetration;
-            continue;
-        }
+        if (bounces) continue;
         weapon::Fuse const* const fuse = extension<weapon::Fuse>(projectile.weapon);
         NanosecondI64 const attach_fuse =
             fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};

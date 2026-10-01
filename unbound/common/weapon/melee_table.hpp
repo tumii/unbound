@@ -28,8 +28,9 @@ inline namespace common {
 }
 
 /// \brief Whether a hit of `t` (see `meleeWeapon`) is a shock hit: its damage is
-///   `shockHitpoints(target.vitals.energy, 1.0)` (physics/shock.hpp) instead of `armor_damage`, and
-///   it raises the target's `overcharge_remaining_ns` to at least `k_overcharge_ns`.
+///   `shockHitpoints(target.vitals.energy, 1.0)` (physics/shock.hpp) on top of the push damage
+///   `penetratingHitpoints(hit_impulse)`, and it raises the target's `overcharge_remaining_ns` to
+///   at least `k_overcharge_ns`.
 [[nodiscard]] constexpr bool meleeIsShock(weapon::WeaponType t) {
     return weapon::payload(meleeWeapon(t)) == weapon::PayloadType::k_shock;
 }

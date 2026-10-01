@@ -12,20 +12,20 @@ namespace {
 TEST(MeleeTest, BladeIsNotShockDealsArmorDamageAndCostsNoEnergy) {
     weapon::Melee const& blade = meleeOf(weapon::WeaponType::k_melee);
     EXPECT_FALSE(meleeIsShock(weapon::WeaponType::k_melee));
-    EXPECT_GT(blade.armor_damage, 0);
+    EXPECT_GT(blade.hit_impulse, 0.0 * kg * mm / s);
     EXPECT_EQ(blade.energy_cost, 0);
 }
 
-TEST(MeleeTest, ShockLanceIsShockDealsNoDirectArmorDamageAndCostsEnergy) {
+TEST(MeleeTest, ShockLanceIsShockPushesAndCostsEnergy) {
     weapon::Melee const& lance = meleeOf(weapon::WeaponType::k_shock_lance);
     EXPECT_TRUE(meleeIsShock(weapon::WeaponType::k_shock_lance));
-    EXPECT_EQ(lance.armor_damage, 0);
+    EXPECT_GT(lance.hit_impulse, 0.0 * kg * mm / s);
     EXPECT_GT(lance.energy_cost, 0);
 }
 
 TEST(MeleeTest, ShockLancePushesLessThanTheBlade) {
-    EXPECT_LT(meleeOf(weapon::WeaponType::k_shock_lance).knockback,
-              meleeOf(weapon::WeaponType::k_melee).knockback);
+    EXPECT_LT(meleeOf(weapon::WeaponType::k_shock_lance).hit_impulse,
+              meleeOf(weapon::WeaponType::k_melee).hit_impulse);
 }
 
 TEST(MeleeTest, EverySwingTakesTimeAndHasACooldown) {

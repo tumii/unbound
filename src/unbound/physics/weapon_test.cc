@@ -125,11 +125,11 @@ TEST(WeaponTableTest, DiscLauncherSizesShareKindAndCooldownWithStrictlyIncreasin
 }
 
 // PLAN-shuriken-launcher: unlike the disc launcher (which scales damage_percent per size), the
-// shuriken family keeps damage_percent uniform and scales its size ladder through flat_hit_damage
+// shuriken family keeps damage_percent uniform and scales its size ladder through hit_impulse
 // instead (weapon::WeaponDescription's own doc comment on the shuriken rows) -- same kind and
 // cooldown across s/m/l.
 TEST(WeaponTableTest,
-     ShurikenLauncherSizesShareKindCooldownAndDamagePercentWithStrictlyIncreasingFlatHitDamage) {
+     ShurikenLauncherSizesShareKindCooldownAndDamagePercentWithStrictlyIncreasingHitImpulse) {
     weapon::WeaponDescription const& s =
         weapon::describe(weapon::WeaponType::k_shuriken_launcher_s);
     weapon::WeaponDescription const& m =
@@ -142,8 +142,8 @@ TEST(WeaponTableTest,
     EXPECT_EQ(m.cooldown, l.cooldown);
     EXPECT_EQ(damagePercent(s.type), damagePercent(m.type));
     EXPECT_EQ(damagePercent(m.type), damagePercent(l.type));
-    EXPECT_LT(s.firing.flat_hit_damage, m.firing.flat_hit_damage);
-    EXPECT_LT(m.firing.flat_hit_damage, l.firing.flat_hit_damage);
+    EXPECT_LT(s.firing.hit_impulse, m.firing.hit_impulse);
+    EXPECT_LT(m.firing.hit_impulse, l.firing.hit_impulse);
 }
 
 // The rating rule (physics/weapon_rating.hpp) reads this classification for every shuriken row.
