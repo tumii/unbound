@@ -43,6 +43,7 @@
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
@@ -2348,7 +2349,20 @@ std::string loadoutTablesJson() {
         out << "{\"token\":" << jsonString(std::string(armItemToken(item)))
             << ",\"name\":" << jsonString(std::string(armItemName(item)))
             << ",\"flag_capable\":" << (armCanHandleFlag(item) ? "true" : "false")
-            << ",\"capacity\":{";
+            << ",\"deployable\":" << (isDeployableArmItem(item) ? "true" : "false");
+        if (isDeployableArmItem(item)) {
+            out << ",\"deployable_label\":{";
+            bool first_label = true;
+            for (suit::SuitType const suit :
+                 {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+                if (!first_label) out << ",";
+                first_label = false;
+                out << jsonString(std::string(suit::name(suit))) << ":"
+                    << jsonString(std::string(deployableLabel(suit, item)));
+            }
+            out << "}";
+        }
+        out << ",\"capacity\":{";
         bool first_capacity = true;
         for (suit::SuitType const suit :
              {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -2380,7 +2394,8 @@ std::string loadoutTablesJson() {
         out << "{\"token\":" << jsonString(std::string(weapon::name(payload)))
             << ",\"description\":" << jsonString(grenadePayloadDescription(payload)) << "}";
     }
-    out << "],\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
+    out << "],\"default_deployable\":" << jsonString(std::string(armItemToken(defaultDeployable())))
+        << ",\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
     return out.str();
 }
 
