@@ -2381,5 +2381,153 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     EXPECT_LT(respawned.state.arm.items_ready, capacity) << "dying must not refill the pouch";
 }
 
+// PLAN-marker-turret-fixes reproduction: the host's own ego places a marker while a REAL
+// runClientThread joiner (over loopback UDP) is alive, spawn-held after a death, bodiless on the
+// spawn screen, or spectating; the marker must reach the joiner's PUBLISHED SessionView::
+// deployables (what it renders) within 2 x k_full_snapshot_period snapshots of the placement.
+enum class JoinerState { k_alive, k_spawn_held, k_no_body, k_spectating };
+
+void expectJoinerSeesHostMarker(JoinerState joiner_state) {
+    std::optional<UdpChannel> host_link;
+    try {
+        host_link.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
+    PlayerState const joiner_spawn = makeSpawnState(map, -20'000.0, 0.0, loadout, 0 * ns);
+    WorldState initial_world;
+    PlayerState ego = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    ego.agent_id = k_ego_agent_id;
+    ego.arm.item = ArmItem::k_marker_turret;
+    ego.arm.weapon = weapon::WeaponType::k_marker;
+    ego.arm.items_ready = armCapacity(ego.suit_type, ArmItem::k_marker_turret);
+    initial_world.agents = {ego};
+    constexpr int k_snapshot_period_ticks = 5;
+    constexpr int k_full_snapshot_period = 4;
+    GameHost host(
+        map, initial_world, &*host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, k_snapshot_period_ticks);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+    RespawnRequest const spawn{/*request_id=*/1,
+                               joiner_spawn,
+                               Loadout{joiner_spawn.suit_type, joiner_spawn.loadout.weapons},
+                               Slice{},
+                               Vec3d{1.0, 0.0, 0.0},
+                               /*reserve_only=*/false};
+    if (joiner_state == JoinerState::k_alive || joiner_state == JoinerState::k_spawn_held) {
+        respawn_buffer.publish(spawn);
+    }
+    if (joiner_state == JoinerState::k_spectating) {
+        team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/0, /*spectate=*/true});
+    }
+
+    auto const pump_until = [&](auto done, int max_ticks) {
+        for (int i = 0; i < max_ticks; ++i) {
+            if (done()) return true;
+            host.poll();
+            host.tick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return static_cast<bool>(done());
+    };
+    auto const has_body = [&] { return session_view_buffer.read().local.has_body; };
+    auto const sees_marker = [&] {
+        SessionView const view = session_view_buffer.read();
+        return view.deployables != nullptr &&
+               std::ranges::any_of(*view.deployables, [](DeployableState const& d) {
+                   return d.kind == DeployableKind::k_marker_turret && d.hitpoints > 0;
+               });
+    };
+
+    std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                        &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+                        &loop_queue, &map, std::string("test"), std::string("127.0.0.1"),
+                        host_link->localPort(), identity,
+                        /*replay_buffer=*/nullptr, replay::Settings{},
+                        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+                        /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+
+    if (joiner_state == JoinerState::k_no_body || joiner_state == JoinerState::k_spectating) {
+        (void)pump_until([] { return false; }, 150);
+        ASSERT_FALSE(has_body());
+    } else {
+        ASSERT_TRUE(pump_until(has_body, 1000)) << "the joiner never spawned";
+    }
+    if (joiner_state == JoinerState::k_spawn_held) {
+        suicide_buffer.publish(SuicideRequest{/*request_id=*/1});
+        ASSERT_TRUE(pump_until([&] { return !has_body(); }, 1000)) << "the joiner never died";
+        RespawnRequest held = spawn;
+        held.request_id = 2;
+        held.hold_until_release = true;
+        respawn_buffer.publish(held);
+        ASSERT_TRUE(pump_until(
+            [&] {
+                LocalPlayerView const local = session_view_buffer.read().local;
+                return local.has_body && local.state.vitals.hold_until_release;
+            },
+            2000))
+            << "the joiner never respawned held";
+    }
+    ASSERT_FALSE(sees_marker()) << "test setup: a marker before the placement";
+
+    PlayerInputState held_throw;
+    held_throw.intents.throw_held = true;
+    held_throw.controls.aim_target = Vec3Point<ExactLength>{
+        ego.body.position.x + 5000 * mm, ego.body.position.y, ego.body.position.z + 900 * mm};
+    PlayerInputState released = held_throw;
+    released.intents.throw_held = false;
+    bool placed = false;
+    for (int i = 0; i < 400 && !placed; ++i) {
+        host.setLocalInput(i < 60 ? held_throw : released);
+        host.poll();
+        host.tick();
+        placed = std::ranges::any_of(host.state().deployables, [](DeployableState const& d) {
+            return d.kind == DeployableKind::k_marker_turret;
+        });
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    ASSERT_TRUE(placed) << "test setup: the host's ego placed no marker";
+    host.setLocalInput(released);
+
+    bool seen = pump_until(sees_marker, 2 * k_full_snapshot_period * k_snapshot_period_ticks);
+    for (int i = 0; i < 100 && !seen; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        seen = sees_marker();
+    }
+    EXPECT_TRUE(seen) << "the joiner's published view never showed the host's marker";
+}
+
+TEST(JoinerSeesHostDeployablesTest, AliveJoiner) {
+    expectJoinerSeesHostMarker(JoinerState::k_alive);
+}
+
+TEST(JoinerSeesHostDeployablesTest, SpawnHeldJoinerAfterDeath) {
+    expectJoinerSeesHostMarker(JoinerState::k_spawn_held);
+}
+
+TEST(JoinerSeesHostDeployablesTest, BodilessJoinerOnTheSpawnScreen) {
+    expectJoinerSeesHostMarker(JoinerState::k_no_body);
+}
+
+TEST(JoinerSeesHostDeployablesTest, SpectatingJoiner) {
+    expectJoinerSeesHostMarker(JoinerState::k_spectating);
+}
+
 }  // namespace
 }  // namespace unbound

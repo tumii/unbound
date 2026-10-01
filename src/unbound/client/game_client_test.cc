@@ -271,12 +271,11 @@ TEST(GameClientTest, LeanSnapshotDoesNotDoubleAdvanceOwnPredictedProjectiles) {
         << "preserved own round was fast-forwarded a second time by the replay";
 }
 
-// Two-tier snapshots, the same precedent as
-// LeanSnapshotPreservesOwnPredictedProjectiles but for deployables: a LEAN
-// (agents-only) snapshot must not erase the client's current deployables list
-// (there is nothing of its own to preserve, but the list should read exactly
-// as it did before the apply); a FULL snapshot replaces it with server truth.
-TEST(GameClientTest, LeanSnapshotKeepsDeployablesFullSnapshotReplacesThem) {
+// Two-tier snapshots: the host's lean snapshot carries agents and deployables
+// (k_agents_only | k_deployables), and both a lean and a full apply adopt the
+// snapshot's deployables as server truth (PLAN-marker-turret-fixes: a joiner
+// sees the host's placements without waiting for a full snapshot).
+TEST(GameClientTest, LeanAndFullSnapshotsBothAdoptTheServersDeployables) {
     GameMap const map = makeFlatMap();
     WorldState initial;
     initial.agents.push_back(makeAgent(0.0, 5000.0));  // ego, id 0
@@ -286,18 +285,20 @@ TEST(GameClientTest, LeanSnapshotKeepsDeployablesFullSnapshotReplacesThem) {
     d.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
     d.hitpoints = 50;
     d.hitpoints_max = 50;
-    initial.deployables = {d};
 
     GameClient client(map, /*local_agent_id=*/0, initial, 512);
-    ASSERT_EQ(client.state().deployables.size(), 1u);
+    ASSERT_TRUE(client.state().deployables.empty());
 
+    WorldState with_deployable = client.state();
+    with_deployable.deployables = {d};
     SnapshotSections sections{};
     WorldState const lean = deserializeWorldState(
-        serializeWorldState(client.state(), SnapshotSections::k_agents_only), &sections);
-    ASSERT_EQ(sections, SnapshotSections::k_agents_only);
-    ASSERT_TRUE(lean.deployables.empty());  // the wire carried none
+        serializeWorldState(with_deployable,
+                            SnapshotSections::k_agents_only | SnapshotSections::k_deployables),
+        &sections);
+    ASSERT_EQ(sections, SnapshotSections::k_agents_only | SnapshotSections::k_deployables);
     client.applySnapshot(lean, /*full=*/false);
-    ASSERT_EQ(client.state().deployables.size(), 1u) << "lean apply erased the deployables list";
+    ASSERT_EQ(client.state().deployables.size(), 1u) << "lean apply did not adopt the deployable";
     EXPECT_EQ(client.state().deployables.front().id, 9u);
 
     // A full snapshot adopts server truth -- here an authoritative world with
