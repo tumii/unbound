@@ -18,8 +18,8 @@ inline constexpr std::int64_t k_killcam_lead_ns = 2'000'000'000;
 /// \brief How long after the death the kill-cam runs on (the death needs a moment on screen).
 inline constexpr std::int64_t k_killcam_tail_ns = 500'000'000;
 /// \brief How long the shell waits after the local body disappeared for an active kill-cam before
-///   it opens the spawn screen instead (the kill event rides the reliable stream and may trail
-///   the snapshot by a few ticks).
+///   it lands the death as `afterDeathView` says instead (the kill event rides the reliable stream
+///   and may trail the snapshot by a few ticks).
 inline constexpr std::int64_t k_killcam_start_grace_ns = 300'000'000;
 /// \brief The cap on the kill-cam's no-cancel time (developer playtest 2026-10-01).
 inline constexpr NanosecondI64 k_killcam_skip_cap_ns = 1'000'000'000 * ns;
@@ -61,6 +61,8 @@ enum class KillCamInput : std::uint8_t {
                          ///< (released at once when ready, else latched until it is)
     k_spawn_now,         ///< releases the held spawn (SPAWN NOW)
     k_ignore,            ///< changes nothing about the kill-cam
+    k_gated,             ///< a press k_skip, k_skip_and_release or k_spawn_now would be, held back
+                         ///< by skip_allowed == false: changes nothing, and the shell swallows it
 };
 
 /// \brief The kind of a shell input event, as `classifyKillCamInput` sees it.
@@ -131,8 +133,8 @@ struct KillCamBindings {
 ///   PLAN-kill-cam's "SPAWN NOW only once ready").
 ///   `skip_allowed` says whether the kill-cam has been on screen for `killCamSkipDelay`. When it
 ///   is false, a verdict the rules above would make `k_skip`, `k_skip_and_release` or
-///   `k_spawn_now` is `k_ignore` instead (screen keys included); `k_interact` and `k_ignore` are
-///   unchanged. When it is true, the result is exactly the rules above. Pure.
+///   `k_spawn_now` is `k_gated` instead (screen keys included); `k_interact` and `k_ignore` are
+///   unchanged. When it is true, the result is exactly the rules above (never `k_gated`). Pure.
 [[nodiscard]] KillCamInput classifyKillCamInput(KillCamInputEvent const& event,
                                                 KillCamBindings const& bindings, bool spawn_ready,
                                                 bool over_hud_action, bool over_spawn_button,

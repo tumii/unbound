@@ -2385,11 +2385,20 @@ int main(int argc, char** argv) {
                                         matchesBinding(event.key.scancode, chat_team_keys));
             if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
                 !loadout_screen.open && chat_key_down) {
-                // PLAN-respawn-flow: during a kill-cam, chat is a screen key -- ignored before
-                // the gate, and after it the kill-cam is left (land_after_death) before chat
-                // opens.
+                // During a kill-cam, chat is a screen key: only a press the classifier lets skip
+                // leaves the kill-cam (land_after_death) and then opens chat; a gated press or a
+                // repeat is swallowed.
                 if (killcam_on) {
-                    if (event.key.repeat || !killcam_skip_allowed) continue;
+                    std::optional<unbound::app::KillCamInputEvent> const chat_event =
+                        killcam_input_event(event);
+                    if (!chat_event.has_value() ||
+                        unbound::app::classifyKillCamInput(
+                            *chat_event, killcam_bindings, view->local.spawn_release_ready,
+                            /*over_hud_action=*/false, /*over_spawn_button=*/false,
+                            spawn_button_shown,
+                            killcam_skip_allowed) != unbound::app::KillCamInput::k_skip) {
+                        continue;
+                    }
                     skip_killcam(view->killcam.death_time_ns);
                     killcam_on = false;
                 }
@@ -2412,10 +2421,10 @@ int main(int argc, char** argv) {
             }
             // PLAN-kill-cam: while a kill-cam runs (and no menu owns input), every key and mouse
             // event is classified first. A skip leaves for where the death lands
-            // (land_after_death; PLAN-respawn-flow) and SPAWN NOW releases the held body -- both
-            // consume the event, except a screen key, which then does its own job below; an
-            // interaction tells the thread and then acts as it would for a spectator; anything
-            // else passes through untouched.
+            // (land_after_death) and SPAWN NOW releases the held body -- both consume the event,
+            // except a screen key, which then does its own job below; an interaction tells the
+            // thread and then acts as it would for a spectator; a press the skip gate held back
+            // and a screen-key repeat are swallowed; anything else passes through untouched.
             if (killcam_on && !config_menu.open && !loadout_screen.open && !chat_key_down) {
                 std::optional<unbound::app::KillCamInputEvent> const input_event =
                     killcam_input_event(event);
@@ -2440,19 +2449,15 @@ int main(int argc, char** argv) {
                 }
                 if (input_event.has_value()) {
                     std::int64_t const killcam_death_ns = view->killcam.death_time_ns;
-                    unbound::app::KillCamInput const ungated = unbound::app::classifyKillCamInput(
+                    switch (unbound::app::classifyKillCamInput(
                         *input_event, killcam_bindings, view->local.spawn_release_ready,
                         over_hud_action, over_spawn_button, spawn_button_shown,
-                        /*skip_allowed=*/true);
-                    bool const gated = !killcam_skip_allowed &&
-                                       ungated != unbound::app::KillCamInput::k_interact &&
-                                       ungated != unbound::app::KillCamInput::k_ignore;
-                    switch (gated ? unbound::app::KillCamInput::k_ignore : ungated) {
+                        killcam_skip_allowed)) {
                         case unbound::app::KillCamInput::k_skip:
                             skip_killcam(killcam_death_ns);
                             killcam_on = false;
-                            // PLAN-respawn-flow: a screen key that left the kill-cam then does
-                            // its own job below, as in play.
+                            // A screen key that left the kill-cam then does its own job below,
+                            // as in play.
                             if (input_event->kind == unbound::app::KillCamInputKind::k_key_down &&
                                 std::ranges::find(killcam_bindings.screens,
                                                   input_event->scancode) !=
@@ -2478,16 +2483,17 @@ int main(int argc, char** argv) {
                             break;
                         case unbound::app::KillCamInput::k_ignore:
                             break;
+                        case unbound::app::KillCamInput::k_gated:
+                            continue;
                     }
-                    // PLAN-respawn-flow: an input the gate held back (it would have left the
-                    // kill-cam), and any repeat of a screen key, is swallowed here so no in-play
-                    // handler below (Escape menu, K, M, N) acts under the running kill-cam.
+                    // Any repeat of a screen key is swallowed here so no in-play handler below
+                    // (Escape menu, K, M, N) acts under the running kill-cam.
                     bool const screen_key_repeat =
                         input_event->kind == unbound::app::KillCamInputKind::k_key_down &&
                         input_event->repeat &&
                         std::ranges::find(killcam_bindings.screens, input_event->scancode) !=
                             killcam_bindings.screens.end();
-                    if (gated || screen_key_repeat) continue;
+                    if (screen_key_repeat) continue;
                 }
             }
             // SPAWN NOW outside a kill-cam (PLAN-kill-cam): on the spawn screen and in play while

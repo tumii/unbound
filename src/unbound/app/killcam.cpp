@@ -83,8 +83,10 @@ KillCamInput classifyKillCamInput(KillCamInputEvent const& event, KillCamBinding
                                   bool body_held, bool skip_allowed) {
     KillCamInput const verdict = classifyUngated(event, bindings, spawn_ready, over_hud_action,
                                                  over_spawn_button, body_held);
-    if (skip_allowed || verdict == KillCamInput::k_interact) return verdict;
-    return KillCamInput::k_ignore;
+    if (skip_allowed || verdict == KillCamInput::k_interact || verdict == KillCamInput::k_ignore) {
+        return verdict;
+    }
+    return KillCamInput::k_gated;
 }
 
 NanosecondI64 killCamSkipDelay(NanosecondI64 respawn_delay) {
