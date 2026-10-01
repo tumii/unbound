@@ -17,6 +17,8 @@
 #include <vector>
 
 #include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -982,6 +984,81 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
         EXPECT_TRUE(switching_seen);
         EXPECT_GT(bent_arm_ticks, 0);
         EXPECT_TRUE(fired);
+    }
+}
+
+// PLAN-limb-hinge-roll smoke for the legs: a suit walking on a flat floor, stepped by stepWorld,
+// its motion resolved as a renderer resolves it (resolveBodyMotion); at every tick every frame of
+// torsoSkeletonPose is orthonormal and, for a bent leg, thigh and shin carry the rest knee hinge
+// (read along the rest pelvis' axes) onto the posed joints' own bend normal.
+TEST(LimbHingeSmokeTest, AWalkersLegsShareTheirKneeHingeAtEveryTickSteppedByStepWorld) {
+    constexpr std::uint64_t k_walker = 4;
+    struct Leg {
+        Bone thigh;
+        Bone shin;
+        Bone foot;
+    };
+    constexpr std::array<Leg, 2> k_legs = {
+        Leg{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot},
+        Leg{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}};
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(::testing::Message() << suit::name(suit));
+        PlayerState walker = standing(suit, k_origin_feet);
+        walker.agent_id = k_walker;
+        walker.vitals.energy = suit::describe(suit).energy;
+        walker.vitals.armor = suit::describe(suit).armor;
+        walker.body.grounded = true;
+        WorldState world;
+        world.agents.push_back(walker);
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(20.0 * k_deg);
+        in.controls.move_forward = true;
+        in.controls.move_right = true;
+        BodyMotionHold hold;
+        int walking_ticks = 0;
+        int bent_legs = 0;
+        for (int t = 0; t < 300; ++t) {
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(in));
+            WorldStepEvents events;
+            world = stepWorld(world, wi, map, nullptr, &events);
+            PlayerState const* author = nullptr;
+            for (PlayerState const& a : world.agents) {
+                if (a.agent_id == k_walker) author = &a;
+            }
+            ASSERT_NE(author, nullptr);
+            if (walksOnFoot(*author)) ++walking_ticks;
+            WeaponAim const aim = weaponAimOf(*author);
+            BodyMotion const m = resolveBodyMotion(hold, *author, aim, toNanos(world.tick));
+            SkeletonPose const rest = restSkeletonPose(*author, aim.frame);
+            SkeletonPose const posed = torsoSkeletonPose(*author, aim.frame, m);
+            for (std::size_t i = 0; i < k_bone_count; ++i) {
+                SCOPED_TRACE(::testing::Message() << "tick " << t << " bone " << i);
+                expectOrthonormal(posed.bones[i]);
+            }
+            BoneFrame const& rest_root = frameOf(rest, Bone::k_pelvis);
+            for (Leg const& leg : k_legs) {
+                SCOPED_TRACE(::testing::Message()
+                             << "tick " << t << " foot " << static_cast<int>(leg.foot));
+                Vec3<double> const n0 = normalized(cross(
+                    normalized(frameOf(rest, leg.shin).origin - frameOf(rest, leg.thigh).origin),
+                    normalized(frameOf(rest, leg.foot).origin - frameOf(rest, leg.shin).origin)));
+                Vec3<double> const d_a =
+                    normalized(frameOf(posed, leg.shin).origin - frameOf(posed, leg.thigh).origin);
+                Vec3<double> const d_b =
+                    normalized(frameOf(posed, leg.foot).origin - frameOf(posed, leg.shin).origin);
+                Vec3<double> const bend_normal = cross(d_a, d_b);
+                if (magnitude(bend_normal) < 2.0 * k_limb_straight_sine) continue;
+                ++bent_legs;
+                Vec3<double> const n = carried(n0, rest_root, frameOf(posed, leg.thigh));
+                expectDirNear(n, carried(n0, rest_root, frameOf(posed, leg.shin)), k_unit_tol);
+                expectDirNear(normalized(bend_normal), n, k_unit_tol);
+            }
+        }
+        EXPECT_GT(walking_ticks, 0);
+        EXPECT_GT(bent_legs, 0);
     }
 }
 
