@@ -3745,6 +3745,7 @@ free for spectators; RMB looks.
   exactly). An unbound wheel notch in first person steps the FOV; elsewhere
   it keeps its old meaning; `bind_weapon_next`/`prev` therefore default to
   unbound now. No sim or wire change.
+- **Advanced options tick** (PLAN-advanced-options merged 2026-10-01 `43c729a`): both editors have an "advanced options" tick, off by default; off hides the 25 fields named in `FieldDescriptor::advanced` (`config/game_config_fields.hpp`: glow %, third-person camera offsets, FOV step/transition, spectator fly speeds, `tutorial_completed`, ...) and in game also the raw hud/loadout lines. The schema marks them `"advanced":true`; the in-game tick lives in `ConfigMenuState::show_advanced` (`fieldShownInMenu`), the browser's in localStorage `unbound.advanced`; neither is written to a config file. PLAYTEST §GL.
 - **In-game config menu** (`app/config_menu.*`, `bind_open_menu`, default
   Escape): a **schema-driven ImGui** modal — the native counterpart of the
   browser panel, walking the same `fieldDescriptors()` table in-process (int/

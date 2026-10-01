@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D37, O8
+Next: D38, O8
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -54,6 +54,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D34. fov-sensitivity-and-spawn-key (orchestrator): no art critic; the only visible changes are a settings checkbox and the spawn button's hint text, both in PLAYTEST 992-993.
 - D35. suit-shading (orchestrator, reviewer_high's analysis): criterion 1 accepted as met although 8 of 86 body frames differ by one 8-bit level on one pixel; the cause is float evaluation order under the plan's own cap, not a change in meaning.
 - D36. suit-shading fix round 1 (orchestrator): the thruster-housing fix was checked by the orchestrator in the orbit pictures (housings now shade like the shin) and by a body-mode comparison (13 of 14 identical, the 14th the D35 pixel); no reviewer re-run for a one-function change.
+- D37. advanced-options (orchestrator): the reviewer's one must-fix (a vacuous page test) and its confirmed contract gap (shorthand key list) were closed in a contract-only round (header and tests, no functional change; the coder also took two optional nits); merged without a reviewer re-run; no art critic, the viewer cannot show the ticked menu (PLAYTEST 999-1000).
 
 ## Open points (O)
 
@@ -356,6 +357,22 @@ MERGED `b77a209`, 303 tests + smoke green on main, dependency, unused-deps and s
 - plan file: deleted
 - worktree and branch: removed
 - journals: touched: `.handover/PLAN-suit-shading.md` (gitignored) folded into the leftovers (c), deleted with the worktree
+
+### PLAN-advanced-options (from the developer's batch of seven)
+
+An "advanced options" tick in the in-game settings and the browser page hides 25 detail fields (and in game the raw hud/loadout lines) until ticked; the tick is remembered, never written to a config. One contract-only round (header names the keys; page test made real), merged without re-review and without art critic (D37).
+
+MERGED `43c729a`, 303 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Advanced options tick"
+- ISSUES: touched: new "Advanced-options leftovers"
+- PLAYTEST: touched: §GL steps 999-1000
+- KEYS: unchanged: no binding
+- MAP: unchanged: no header added or moved
+- graphs: unchanged: no new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
 
 ## Points of attention
 
