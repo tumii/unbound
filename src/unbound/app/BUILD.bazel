@@ -1480,3 +1480,21 @@ cc_binary(
         "//src/unbound/world:game_mode",
     ],
 )
+
+# PLAN-ski-and-attach-remodel's smoke test: ramp, side-key lock through KeyMapper (k_side) with
+# egoContextFrom + skiLockFaceNear, a 2 s hold and a jump, all through stepWorld.
+cc_test(
+    name = "ski_lock_smoke_test",
+    srcs = ["ski_lock_smoke_test.cc"],
+    deps = [
+        ":ego_context",
+        ":session",
+        "//src/unbound/core",
+        "//src/unbound/input:keymap",
+        "//src/unbound/physics:sim",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
