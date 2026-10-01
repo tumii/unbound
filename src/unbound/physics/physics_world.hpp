@@ -271,6 +271,15 @@ struct AgentStep {
 ///   melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
 ///   admitted without the cooldown check, as before, so they are not switch-gated either.
+///   Spin-up (PLAN-weapon-warmup): with `S = weaponSpinup(w)` of the weapon `w` in the slot
+///   current after this tick's switch, `out.slots.spin_ns`/`spin_rising` follow the rule on
+///   `AgentSlots::spin_ns` (0/false when `S == 0`; from 0 on a tick whose `current` changed,
+///   else from `prev.slots.spin_ns`; `+tick` capped at `S` while `input.controls.fire_held` and
+///   the body is not spawn-held, `-tick` floored at 0 otherwise). The fire gate's `spun_up` is
+///   `out.slots.spin_ns >= S`, so a local fire and an in-time authored `k_fire` of a spin-up
+///   weapon are refused until the tick its spin reaches `S`; from rest with fire held the first
+///   round leaves on the `S / k_physics_tick_ns`-th held tick. Late authored `k_fire` actions are
+///   not spin-gated (as they are not cooldown-gated).
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
 ///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
 ///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it

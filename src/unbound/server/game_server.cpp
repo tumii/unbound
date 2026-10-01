@@ -622,6 +622,8 @@ bool GameServer::setAgentWeapons(
             agent.slots.magazine_rounds[i] = magazineRounds(weapons[i]);
         }
         agent.slots.magazine_reload_remaining.fill(0 * ns);
+        agent.slots.spin_ns = 0 * ns;
+        agent.slots.spin_rising = false;
         recordLoadoutChange(agent_id, agent.loadout);
         return true;
     }

@@ -26,6 +26,7 @@
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
@@ -2364,15 +2365,17 @@ TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
     input.intents.select_slot = state.slots.current;
 
     int fire_count = 0;
-    for (int i = 0; i < 30; ++i) {
+    std::int64_t const spinup_ticks =
+        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_s)) / k_physics_tick_ns;
+    for (std::int64_t i = 0; i < spinup_ticks + 30; ++i) {
         AgentStep const state_step = step(state, input, k_step_now, map);
         state = state_step.state;
         if (state_step.output.fire_requested) ++fire_count;
     }
 
     // Chaingun S's cooldown (66'666'667ns) recovers in ~7 ticks at full
-    // (active-slot) decay rate, so 30 ticks of continuous holding
-    // should fire it more than once -- proof it actually auto-repeats
+    // (active-slot) decay rate, so 30 ticks of continuous holding after its
+    // spin-up should fire it more than once -- proof it actually auto-repeats
     // rather than firing only on the first tick.
     EXPECT_GT(fire_count, 1);
 }
@@ -2543,7 +2546,9 @@ TEST(WeaponFireTest, ChainGunMFiresEveryFiveTicksMatchingItsOwnCooldown) {
     input.controls.fire_held = true;
 
     std::vector<int> fire_ticks;
-    for (int t = 1; t <= 21; ++t) {
+    int const spinup_ticks = static_cast<int>(
+        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_m)) / k_physics_tick_ns);
+    for (int t = 1; t <= spinup_ticks + 21; ++t) {
         AgentStep const state_step = step(state, input, k_step_now, map);
         state = state_step.state;
         if (state_step.output.fire_requested) fire_ticks.push_back(t);
@@ -2568,7 +2573,9 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
     input.controls.fire_held = true;
 
     std::vector<int> fire_ticks;
-    for (int t = 1; t <= 29; ++t) {
+    int const spinup_ticks = static_cast<int>(
+        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_s)) / k_physics_tick_ns);
+    for (int t = 1; t <= spinup_ticks + 29; ++t) {
         AgentStep const state_step = step(state, input, k_step_now, map);
         state = state_step.state;
         if (state_step.output.fire_requested) fire_ticks.push_back(t);
@@ -6543,6 +6550,8 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     in.controls.fire_held = true;
     world.agents.front()
         .slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
+    world.agents.front().slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_s);
+    world.agents.front().slots.spin_rising = true;
     WorldInput swing_end_input;
     swing_end_input.agent_inputs.push_back(in);
     WorldStepEvents swing_end_events;
@@ -6810,7 +6819,16 @@ TEST(StepHeldBodyTest, ThirtyMsHoldFreezesThreeTicksThenTickFourIsLive) {
 
     world = stepWorld(world, input, map);
     EXPECT_GT(world.agents.front().body.position.z, 0 * mm) << "tick 4 must jet normally";
-    EXPECT_EQ(world.agents.front().projectiles_spawned, 1u) << "tick 4 must fire normally";
+    EXPECT_EQ(world.agents.front().slots.spin_ns, k_physics_tick_ns * ns)
+        << "tick 4 must start the chaingun's spin-up";
+    std::int64_t const spinup_ticks =
+        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_s)) / k_physics_tick_ns;
+    for (std::int64_t t = 1; t < spinup_ticks; ++t) {
+        EXPECT_EQ(world.agents.front().projectiles_spawned, 0u) << "live tick " << t;
+        world = stepWorld(world, input, map);
+    }
+    EXPECT_EQ(world.agents.front().projectiles_spawned, 1u)
+        << "the first fully spun-up live tick must fire normally";
 }
 
 // hold = 10ms (exactly one tick) with select_slot naming a non-empty slot: the slot switch

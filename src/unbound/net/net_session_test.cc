@@ -245,6 +245,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
 
     auto joiner_fires = [&](int t) {
         PlayerInputState in = egoInput(t);  // has fire_held + chaingun
+        in.controls.fire_held = true;
         in.controls.tick =
             tickFromNanos(toNanos(server.state().tick) + t * k_tick_ns);  // high, wall-ish
         return in;

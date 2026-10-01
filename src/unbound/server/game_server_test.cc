@@ -24,6 +24,7 @@
 #include "src/unbound/world/game_mode.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/bot_name.hpp"
 #include "unbound/game/flag.hpp"
@@ -46,7 +47,7 @@ PlayerInputState shooterInput(int t) {
     in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
     in.controls.move_right = (t / 10) % 2 == 0;
     in.controls.jet_held = (t % 3) != 0;
-    in.controls.fire_held = (t % 5) < 2;
+    in.controls.fire_held = (t % 50) < 40;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;
@@ -109,20 +110,25 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
         in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
         return in;
     };
-    // The whole burst is queued up-front (the client leads the server), with a lone fire click
-    // tagged for the first tick the switch at tick 1 lets the new slot fire (the switch gate,
-    // `slot_switch_duration` after the switch): each tick's controls, and the actions a client
-    // deciding from these intents performs (the switch at tick 1, the shot at `fire_tick`), each
-    // list tagged by its tick.
-    int const fire_tick =
-        1 +
-        static_cast<int>(
-            toNanos(suit::describe(server.state().agents.front().suit_type).slot_switch_duration) /
-            k_tick_ns);
+    // The whole burst is queued up-front (the client leads the server), with fire held from the
+    // switch at tick 1 through the first tick the new slot may fire (the switch gate,
+    // `slot_switch_duration` after the switch, and the chaingun's spin-up counted from the switch
+    // tick, PLAN-weapon-warmup): each tick's controls, and the actions a client deciding from
+    // these intents performs (the switch at tick 1, the shot at `fire_tick`), each list tagged by
+    // its tick.
+    PlayerState const& shooter_state = server.state().agents.front();
+    int const switch_ready_tick =
+        1 + static_cast<int>(toNanos(suit::describe(shooter_state.suit_type).slot_switch_duration) /
+                             k_tick_ns);
+    int const spun_up_tick = static_cast<int>(
+        toNanos(weaponSpinup(
+            shooter_state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)])) /
+        k_tick_ns);
+    int const fire_tick = std::max(switch_ready_tick, spun_up_tick);
     WorldState predicted = server.state();
     std::uint64_t seq = 1;
     for (int t = 1; t <= fire_tick + 1; ++t) {
-        PlayerInputState const in = tagged(t, t == fire_tick);
+        PlayerInputState const in = tagged(t, t <= fire_tick);
         WorldInput world_input;
         world_input.agent_inputs.push_back(in);
         WorldStepEvents events;
@@ -140,7 +146,7 @@ TEST(GameServerTest, TickTaggedInputAppliesExactlyAtItsTaggedTick) {
         server.tick();  // -> tick t (the weapon switch is requested at tick 1)
         EXPECT_TRUE(server.state().projectiles.empty()) << t;
     }
-    server.tick();  // -> fire_tick: the tagged fire edge lands here and only here
+    server.tick();  // -> fire_tick: the tagged fire lands here and only here
     EXPECT_EQ(server.state().projectiles.size(), 1u);
     EXPECT_EQ(server.lateControlsDropped(), 0);
 

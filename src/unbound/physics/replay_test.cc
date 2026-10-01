@@ -120,7 +120,7 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
         } else if (ego.controls.ski_held && !jump_now) {
             ego.controls.thrust_z = -1;
         }
-        ego.controls.fire_held = (t % 10) < 3;
+        ego.controls.fire_held = (t % 60) < 45;
         ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         ego.controls.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
 

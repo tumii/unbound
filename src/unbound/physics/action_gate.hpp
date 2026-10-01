@@ -56,11 +56,13 @@ struct FireGateInputs {
     NanosecondI64 slot_cooldown = 0 * ns;      ///< the slot's cooldown after this tick's decay
     bool railgun_has_ammo = true;              ///< not the railgun, or its pouch is not empty
     bool magazine_can_fire = true;             ///< `stepMagazine`'s `can_fire` for the slot
+    bool spun_up = true;  ///< the slot's weapon has no spin-up, or its spin reached it this tick
 };
 
 /// \brief The fire gate (the request itself -- the held level for an automatic weapon, the press
 ///   edge otherwise, or an authored `k_fire` -- is the caller's): no melee lock, not an
-///   overcharge-blocked arm slot, cooldown at or below 0, railgun ammo, magazine can fire.
+///   overcharge-blocked arm slot, cooldown at or below 0, railgun ammo, magazine can fire, and
+///   spun up (`spun_up`).
 [[nodiscard]] bool fireGate(FireGateInputs const& inputs);
 
 /// \brief The grapple-cut gate: the arm holds the grapple and its cord is attached.
