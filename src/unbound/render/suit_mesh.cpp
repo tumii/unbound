@@ -200,16 +200,49 @@ LoftRing sharedTorsoRing(double y, P3 const& abdomen_half) {
                     P3{0.0, 0.0, abdomen_half.z * k_waist_top_share});
 }
 
+/// \brief The chevron's end as a share of the torso's half width, and the inscribed ellipse's
+///   depth there as a share of the half depth (`sqrt(1 - (4/5)^2) = 3/5`).
+constexpr double k_chevron_end_share = 4.0 / 5.0;
+constexpr double k_chevron_end_depth_share = 3.0 / 5.0;
+/// \brief Samples across a chevron wing when the undersuit is fitted under it.
+constexpr int k_chevron_fit_samples = 32;
+
+/// \brief How far a torso ring of half width `width` and half depth `depth` (centred in the box
+///   of half sizes `half`) has its front pulled back (its centre moved back by half of it, its
+///   forward half axis shortened by half of it) so that, at every `x` the chevron wings cover
+///   (`|x| <= half.x * 4 / 5`), its front lies at least `2 * thickness` behind the wings' outer
+///   chord (`half.z` on the centre line to `half.z * 3 / 5` at the wing's end): the smallest such
+///   amount, at least `2 * thickness`, at most `1.5 * depth`.
+double chevronClearInset(double width, double depth, P3 const& half, double thickness) {
+    double inset = 2.0 * thickness;
+    double const reach = std::min(width, half.x * k_chevron_end_share);
+    for (int i = 0; i <= k_chevron_fit_samples; ++i) {
+        double const x = reach * i / k_chevron_fit_samples;
+        double const share = width > 0.0 ? x / width : 1.0;
+        double const s = std::sqrt(std::max(0.0, 1.0 - (share * share)));
+        double const chord =
+            half.z *
+            (1.0 - ((1.0 - k_chevron_end_depth_share) * x / (half.x * k_chevron_end_share)));
+        inset = std::max(inset, 2.0 * ((depth * s) - chord + (2.0 * thickness)) / (1.0 + s));
+    }
+    return std::min(inset, 1.5 * depth);
+}
+
 /// \brief A vertical loft through a box (centre `center`, half sizes `half`) along `profile`,
-///   with ring `shared_index` replaced by `shared`; every other ring's front pulled back by
-///   `front_inset` (its centre moved back by half of it and its forward half axis shortened by
-///   half of it, so its back stays).
+///   with ring `shared_index` replaced by `shared`; when `chevron_thickness > 0` every other
+///   ring's front pulled back by `chevronClearInset` (its back stays), so chevrons of that
+///   thickness cover it.
 EntityMeshData torsoMesh(P3 const& center, P3 const& half, Profile const& profile,
-                         std::size_t shared_index, LoftRing const& shared, double front_inset) {
+                         std::size_t shared_index, LoftRing const& shared,
+                         double chevron_thickness) {
     std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
     double const bottom = center.y - half.y;
     for (std::size_t i = 0; i < rings.size(); ++i) {
         ProfileRing const& ring = profile[i];
+        double const front_inset = chevron_thickness > 0.0
+                                       ? chevronClearInset(half.x * ring.width, half.z * ring.depth,
+                                                           half, chevron_thickness)
+                                       : 0.0;
         rings[i] = makeRing(
             P3{center.x, bottom + 2.0 * half.y * ring.along, center.z - (front_inset / 2.0)},
             P3{half.x * ring.width, 0.0, 0.0},
@@ -261,11 +294,6 @@ EntityMeshData hexahedronMesh(std::array<P3, 8> const& corner, MeshTone tone) {
     }
     return buildFacetedSolid(faces);
 }
-
-/// \brief The chevron's end as a share of the torso's half width, and the inscribed ellipse's
-///   depth there as a share of the half depth (`sqrt(1 - (4/5)^2) = 3/5`).
-constexpr double k_chevron_end_share = 4.0 / 5.0;
-constexpr double k_chevron_end_depth_share = 3.0 / 5.0;
 
 /// \brief A closed prism over the convex planar polygon `outer` and its copy moved by `inset`:
 ///   the outer face, the inner face and one quad per edge, as `buildFacetedSolid`. `outward` is a
@@ -331,7 +359,9 @@ EntityMeshData translated(EntityMeshData mesh, P3 const& offset) {
 constexpr double k_chest_chevron_top_share = 0.7;
 /// \brief Where the abdomen's chevrons start and end, as shares of its half height above (and
 ///   below, negative) its centre: the cascade continues from the chest and stops above the hips.
-constexpr double k_abdomen_chevron_top_share = 0.85;
+///   The top stays below the abdomen loft's ring next to the shared waist ring (at 7/10 of the
+///   half height), whose front is pulled back; the shared ring's is not.
+constexpr double k_abdomen_chevron_top_share = 0.65;
 constexpr double k_abdomen_chevron_bottom_share = -0.4;
 /// \brief A chevron's point drops below its ends by this share of the ends' distance from the
 ///   centre line.
@@ -398,7 +428,7 @@ EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const&
     bool const chest = part.kind == BodyPartKind::k_chest;
     int const count = chest ? layout.chest_chevrons : layout.abdomen_chevrons;
     double const thickness = static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
-    double const inset = count > 0 ? 2.0 * thickness : 0.0;
+    double const inset = count > 0 ? thickness : 0.0;
     LoftRing const shared =
         sharedTorsoRing(chest ? center.y - half.y : center.y + half.y, abdomen_half);
     EntityMeshData mesh = chest ? torsoMesh(center, half, k_chest_profile, 0, shared, inset)

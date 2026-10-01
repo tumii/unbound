@@ -266,12 +266,16 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     the part's sphere in its upper half (local `y` at or above the centre's);
 ///   - `k_chest` and `k_abdomen` start with their undersuit loft; with `A = armorLayout(suit)`,
 ///     when the part carries chevrons (`A.chest_chevrons`, `A.abdomen_chevrons`) every ring but
-///     the shared one has its front pulled back by `2 * A.plate_thickness` (its back unchanged),
-///     and the loft is followed by that many `buildChevron` chevrons (72 `k_primary` vertices
-///     each) cascading down the part's front, each lapping over the next by
+///     the shared one has its front pulled back (its back unchanged) by at least `2 *
+///     A.plate_thickness` and as much more as keeps its front, at every `x` the wings span, at
+///     least `2 * A.plate_thickness` behind the wings' outer chord (from `half.z` on the centre
+///     line to `half.z * 3 / 5` at `x = +-half.x * 4 / 5`), so no undersuit shows through a
+///     chevron; the loft is followed by that many `buildChevron` chevrons (72 `k_primary`
+///     vertices each) cascading down the part's front, each lapping over the next by
 ///     `A.chevron_overlap_percent` of its pitch; the chest's run from 7/10 of its half height above
-///     its centre to three plate thicknesses above its bottom face, the abdomen's from 17/20 of its
-///     half height above its centre to 2/5 of it below; the chest then has two `k_emissive` slits
+///     its centre to three plate thicknesses above its bottom face, the abdomen's from 13/20 of its
+///     half height above its centre (below the abdomen ring next to the shared ring) to 2/5 of it
+///     below; the chest then has two `k_emissive` slits
 ///     one plate thickness tall, one on each side of `x = 0`, on the shared ring's surface just
 ///     above its bottom face (under the lowest chevron);
 ///   - `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint`, `k_knee_joint`: only `k_undersuit`
