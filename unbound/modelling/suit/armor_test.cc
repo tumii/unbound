@@ -4,6 +4,7 @@
 
 #include <cstddef>
 
+#include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 
@@ -37,26 +38,41 @@ TEST(ArmorLayoutTest, EverySuitsLayoutKeepsThePerSuitRelations) {
         SCOPED_TRACE(static_cast<int>(s));
         ArmorLayout const a = armorLayout(s);
         EXPECT_GT(a.plate_thickness, 0 * mm);
+        EXPECT_GT(a.scale_width, 0 * mm);
+        EXPECT_LE(a.scale_width, a.scale_length);
         expectBandValid(a.upper_arm);
         expectBandValid(a.forearm);
         expectBandValid(a.thigh);
         expectBandValid(a.shin);
-        EXPECT_LT(a.limb_overlap_percent, 100);
+        EXPECT_LT(a.scale_overlap_percent, 100);
         EXPECT_LT(a.chevron_overlap_percent, 100);
+        for (U8 const span : {a.neck_chevron_span_percent, a.chest_chevron_span_percent,
+                              a.abdomen_top_span_percent, a.abdomen_bottom_span_percent}) {
+            EXPECT_GT(span, 0);
+            EXPECT_LT(span, 100);
+        }
+        EXPECT_LE(a.neck_chevron_span_percent, a.chest_chevron_span_percent);
+        EXPECT_LE(a.abdomen_bottom_span_percent, a.abdomen_top_span_percent);
+        EXPECT_LE(a.abdomen_top_span_percent, a.chest_chevron_span_percent);
+        EXPECT_EQ(a.chest_scales, a.chest_chevrons == 0);
+        if (a.abdomen_chevrons > 0) EXPECT_GT(a.chest_chevrons, 0);
         EXPECT_GE(a.helmet_facets, 6);
+        EXPECT_EQ(a.helmet_optics % 2, 0);
         EXPECT_GE(a.helmet_optics, 6);
         EXPECT_LE(a.helmet_optics, 8);
         EXPECT_GT(a.forearm.rows, 0);
         EXPECT_GT(a.shin.rows, 0);
-        EXPECT_GT(a.chest_chevrons, 0);
     }
 }
 
-TEST(ArmorLayoutTest, TheLightHasNoUpperArmBandNoThighBandAndNoAbdomenChevrons) {
+TEST(ArmorLayoutTest, TheLightWearsScaleMailAndNoTorsoOrShoulderChevrons) {
     ArmorLayout const light = armorLayout(suit::SuitType::k_light);
+    EXPECT_TRUE(light.chest_scales);
+    EXPECT_EQ(light.chest_chevrons, 0);
+    EXPECT_EQ(light.abdomen_chevrons, 0);
+    EXPECT_EQ(light.shoulder_chevrons, 0);
     EXPECT_EQ(light.upper_arm.rows, 0);
     EXPECT_EQ(light.thigh.rows, 0);
-    EXPECT_EQ(light.abdomen_chevrons, 0);
 }
 
 TEST(ArmorLayoutTest, TheHeavyEqualsTheMediumButForANotThinnerPlate) {

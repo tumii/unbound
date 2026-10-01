@@ -353,31 +353,55 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     (`buildLoft` with `k_loft_rings` rings of `k_loft_segments` points: closed, shared
 ///     vertices, `k_loft_rings * k_loft_segments + 2` vertices) of tone `k_undersuit`; any armour
 ///     follows it in the same mesh;
-///   - the joint spheres (`k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint`,
-///     `k_knee_joint`) are lofts whose ring points lie on the part's sphere, except a shoulder
-///     joint when `armorLayout(suit).shoulder_caps`: its loft's ring points lie on a smaller
-///     sphere about the same centre (inside the cap's faces, by at least the plate thickness), and
-///     the cap follows, a `buildFacetedLoft` half dome of `k_primary` (rings from the sphere's
-///     equator up to near its top, closed by flat end fans): every cap vertex lies in the upper
-///     half (local `y` at or above the centre's) and within the part's radius of its centre, and
-///     the dome's ring corners lie on the part's sphere (the two fan centres lie inside it, one
-///     on the centre itself);
-///   - `k_chest` and `k_abdomen` start with their undersuit loft; with `A = armorLayout(suit)`,
-///     when the part carries chevrons (`A.chest_chevrons`, `A.abdomen_chevrons`) every ring but
-///     the shared one has its front pulled back (its back unchanged) by at least `2 *
-///     A.plate_thickness` and as much more as keeps its front, at every `x` the wings span, at
-///     least `2 * A.plate_thickness` behind the wings' outer chord (from `half.z` on the centre
-///     line to `half.z * 3 / 5` at `x = +-half.x * 4 / 5`), so no undersuit shows through a
-///     chevron; the loft is followed by that many `buildChevron` chevrons (72 `k_primary`
-///     vertices each) cascading down the part's front, each lapping over the next by
-///     `A.chevron_overlap_percent` of its pitch; the chest's run from 7/10 of its half height above
-///     its centre to three plate thicknesses above its bottom face, the abdomen's from 13/20 of its
-///     half height above its centre (below the abdomen ring next to the shared ring) to 2/5 of it
-///     below; the chest then has two `k_emissive` slits
-///     one plate thickness tall, one on each side of `x = 0`, on the shared ring's surface just
-///     above its bottom face (under the lowest chevron);
-///   - `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint`, `k_knee_joint`: only `k_undersuit`
-///     vertices (the undersuit shows at the joints);
+///   - joint spheres (`k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint`,
+///     `k_knee_joint`): only `k_undersuit` vertices, a sphere loft whose ring points lie on the
+///     sphere of radius `k_joint_draw_share * r` about the part's centre (`r` its radius), except
+///     a `k_shoulder_joint` when `A.shoulder_chevrons > 0` (`A = armorLayout(suit)`, `t =
+///     A.plate_thickness`): after that loft it has exactly `72 * A.shoulder_chevrons` chevron
+///     vertices (the pauldron: a cascade of `buildChevron` chevrons of span 0.8, each point
+///     `height / 2` below its ends, lapping by `A.chevron_overlap_percent`, in a virtual box of
+///     half extents `(3/4, 3/5, 4/5) * r` centred on the joint from `2 t` below its top face to its
+///     bottom face, the box's `+z` turned to `unit(+x + y)`, its `+y` to `unit(y - x)`), all within
+///     the part's radius of its centre, every one of them at or above the centre's height minus `r
+///     / 5` and at most `r / 5` inward of the centre (`x >= -r / 5` on a right part); exactly the
+///     lip vertices of all but the lowest chevron are `k_emissive`, `12 * (A.shoulder_chevrons -
+///     1)` of them, the rest `k_primary`;
+///   - `k_chest`: no `k_emissive` vertex unless it is a chevron lip. It starts with its undersuit
+///     loft. With `A.chest_scales`: then `buildPlateBand` scale mail, `36 * rows * plates`
+///     `k_primary` vertices with `plates = max(3, round(pi * half.x / A.scale_width))` and `rows =
+///     max(1, round(H * (1 + A.scale_overlap_percent / 100) / A.scale_length))`, `H` the band's
+///     height (`half.y * 2 - 4 t`): the band on the vertical segment through the box's centre from
+///     `t` below its top face down to `3 t` above its bottom face (the rows lap downward), `radius
+///     = half.x`, `side = +z`, `arc = 1/2`, `overlap = A.scale_overlap_percent / 100`, `thickness =
+///     t`, then every vertex's `z` (from the box's centre; normals by the inverse, renormalised)
+///     scaled by `half.z / half.x`; every scale vertex with `z > 0` lies within the chest's
+///     inscribed ellipse (`(x / half.x)^2 + (z / half.z)^2 <= 1`, 0.5 mm, from the box's centre).
+///     Every loft ring but the shared one has its front pulled back (centre moved back and forward
+///     half axis shortened by half the amount each, its back unchanged) by the least amount
+///     (sampled, bisection) for which no point of it with `z > 0` lies outside the ellipse of
+///     factor `f = cos(pi / (2 plates)) - 3 t / half.x` (half axes `f half.x`, `f half.z`), so no
+///     undersuit vertex with `z > 0` lies outside it (shared ring excepted). With
+///     `A.chest_chevrons > 0`: then `72 * A.chest_chevrons` chevron vertices, a cascade down the
+///     front (each lapping over the next by `A.chevron_overlap_percent` of its pitch, each point
+///     `0.35 * span * half.x` below its ends) from `t` below the top face (the first chevron's
+///     ends) to `3 t` above the bottom face (the last one's lower edge at its point); chevron 0 has
+///     span `A.neck_chevron_span_percent / 100`, the others `A.chest_chevron_span_percent / 100`;
+///     exactly the lips of all but the last are `k_emissive` (`12 * (A.chest_chevrons - 1)`
+///     vertices); every loft ring but the shared one has its front pulled back by at least `2 t`
+///     and as much more as keeps its front, at every `x` a chevron's wings span, at least `2 t`
+///     behind that chevron's outer chord (from `half.z` on the centre line to `half.z * sqrt(1 -
+///     span^2)` at `x = +-span * half.x`), for every chevron of the part;
+///   - `k_abdomen`: its undersuit loft (fronts pulled back as the chest's chevron rule when
+///     `A.abdomen_chevrons > 0`, unchanged otherwise), two `k_undersuit` gluteal sphere lofts
+///     (`k_loft_rings` rings of `k_loft_segments` points, ring points on the sphere) of radius `rho
+///     = min(half.x, half.y, half.z) / 2` centred at `(+-half.x / 2, -half.y + rho, -half.z +
+///     rho)` from the box centre (the `+x` one first), then `72 * A.abdomen_chevrons` chevron
+///     vertices: a cascade as the chest's from 13/20 of the half height above the centre to `t`
+///     above the bottom face, chevron `k` of `n` of span linear from `A.abdomen_top_span_percent /
+///     100` (`k = 0`) to `A.abdomen_bottom_span_percent / 100` (`k = n - 1`; one chevron takes the
+///     top value); lips of all but the last `k_emissive`;
+///   - `k_neck`: only `k_undersuit` vertices, a straight circular loft from `a` to `b` of radius
+///     `r`;
 ///   - a limb segment's (`k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`) mesh starts with an
 ///     undersuit loft whose rings are circles perpendicular to the segment `a`-`b`, and whose two
 ///     cap centres lie on `a` and on `b`; every ring point is within the part's radius `r` of the
@@ -392,7 +416,7 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     rows * plates` `k_primary` vertices): `start` and `end` on the segment, `r / 2` (at most a
 ///     third of the segment) in from `a` and from `b`; `radius = r`; `rows`, `plates` the band's;
 ///     `arc = arc_percent / 100` (narrowed on a shin with a pod, below); `overlap =
-///     limb_overlap_percent / 100`; `thickness = plate_thickness`; tone `k_primary`; `side` the
+///     scale_overlap_percent / 100`; `thickness = plate_thickness`; tone `k_primary`; `side` the
 ///     limb's outer side made orthogonal to the segment (unit): for the arms `+x` (right, away
 ///     from the body on a right part), for the legs `+z` (forward, the front). In the bone's
 ///     frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on the limb's
@@ -408,14 +432,6 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     bisection and may be somewhat smaller than the largest that would fit. The shin's loft is
 ///     the limb loft above (centred rings) under the narrowed band. No shin has a `k_secondary`
 ///     vertex, and no shin mesh contains a socket or a pod (they are separate meshes);
-///   - `k_neck` starts with a straight circular loft from `a` to `b` of the part's radius `r`, or
-///     with `A = armorLayout(suit)` and `A.neck_rings > 0` of `r cos(pi / A.helmet_facets) - 2 *
-///     A.plate_thickness` (inside every ring's flat faces); it has `k_primary` vertices exactly
-///     when `A.neck_rings > 0`: then `A.neck_rings` hard-edged frustums follow, stacked from `a`
-///     to `b` with pitch `p = |b - a| / A.neck_rings`, ring `i` spanning `[i p, min(|b - a|, i p +
-///     p (1 + A.chevron_overlap_percent / 100))]` from `a` (the rings reuse the chevron overlap),
-///     each of `A.helmet_facets` sides with its corners `r` from the segment at its lower end and
-///     `r - A.plate_thickness` at its upper end, so each laps over the one below;
 ///   - the foot loft (without boots) runs along local `forward` from the box's rear face to its
 ///     front face, every ring's lowest point on the box's bottom face (the flat sole);
 ///   - a left part's mesh is its right twin's (the same kind on `k_right`) mirrored in `x`: the
