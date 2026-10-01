@@ -65,6 +65,7 @@ All five items CLOSED by the playtest fixups merged `33a6adf` (heavy utility-arm
 
 ## Physics / movement feel
 
+- **Ski-remodel leftovers** (PLAN-ski-and-attach-remodel, merged 2026-10-01 `1fb45e5`; High pair; two fix rounds after developer decisions (run log D4: lock heading and nearest-surface rule kept; bearing fade with a ±10 mm band; no regen while the lock assist is wanted); reviewer_high mergeable; art critic mergeable, pictures `/tmp/unbound_sv/ski-remodel/r1/`, `r2/`). (a) For the developer: the rate-limited lock heading slides the skier down the wall not only on entry while falling (1.9 m measured) but on every lock-line flip (S pressed/released, the view crossing the along-wall gate), ~1.6 s through vertical. (b) A skier locked at 0 energy cannot jet out (no regen, a jet press needs ~200 units): jump, release, or slide. (c) The floor hides the wall: ground-level wall-runs need the skier within ~10 cm of the wall (accepted). (d) The kernel identity scenario never reaches the fade band or a costed lock; a bit-identical re-simulation test covers them instead, no hash pins the new rules. (e) The header states neither the ±10 mm hover band nor a bound on a falling lock's sink; flat and structure-top hover settle exactly 5 mm below the layer (1 mm grid dead band). (f) `skiLockFaceNear` flashes a ramp lip edge for one tick (HUD arrow). (g) Visual: seen edge-on the dish rim covers the soles ("ankle-deep" read); the downhill rim on a trough wall is unverified (translucent dish could hide a shallow cut — the terrain lift no longer runs while skiing); the heavy dish is ~3 m (4 m elliptical), saturated fixed cyan (pre-existing size/colour); the third-person camera collapses into the suit against rising terrain (pre-existing); the default third-person HUD view cuts the suit at the hips. (h) Jumping off a lock while still holding the toward-wall key leaves at only ~1.5 m/s (directional jump boost into the wall); hover may chatter around 8 m/s when a direction is held near `k_ski_min_speed`. (i) Nits: raw pointer loop in `skiSurface`; `EgoContext::skiing` unread; keymap_test's 50°/70° should derive from `k_side_attach_min_cos`; `core/vec3.hpp` `cross` untested; the smoke's entry-drop bound only says "above the floor" and its jump `dvy < -1000` is a literal. (j) "Skiing down ramps feels slow" needs a re-check under the new model.
 - **Night10 leftovers** (2026-09-21; merged `e846042` after the developer's
   decision for a jump rate limit). (a) The 1400 ms interval exceeds the
   ~930 ms hang time by necessity, so a jump press within ~470 ms of landing
@@ -127,14 +128,14 @@ All five items CLOSED by the playtest fixups merged `33a6adf` (heavy utility-arm
   bleed tangential speed each tick even with the grip at zero load); also check
   whether the 60° `k_walk_support_cos` boundary (`normal.z = 0.5`, `>=` makes it
   walkable) puts the big ramps on the walking path instead of the ski path.
-- **Attach retune follow-ups**: revisit `k_attach_grip_taper`,
+- (OBSOLETE 2026-10-01, PLAN-ski-and-attach-remodel `1fb45e5` replaced the model) **Attach retune follow-ups**: revisit `k_attach_grip_taper`,
   `k_attach_grip_cost_factor`, `k_attach_grip_drag_coeff` after the input
   mapper and the two items above; unconfirmed playtest steps for the grip are
   in PLAYTEST.md §P. Round 2 of the plan (taper, funding, position correction)
   was verified by the contract tests and the developer's playtest only — no
   reviewer pass on that diff.
 
-- **Wall-ride steering — deferred edges.** The surface-relative attach ride
+- (OBSOLETE 2026-10-01, PLAN-ski-and-attach-remodel `1fb45e5` replaced the model) **Wall-ride steering — deferred edges.** The surface-relative attach ride
   (physics_world.cpp `step()`, gated on an attached steep structure face,
   unclamped only) is horizontal/vertical-face tuned. Open follow-ups: (a)
   `move_forward`/`move_back` now engage the ride line exactly like left/right
@@ -146,7 +147,7 @@ All five items CLOSED by the playtest fixups merged `33a6adf` (heavy utility-arm
   45° line rotation (`k_wall_steer_cos`/`k_wall_steer_sin`) is a loose seed
   pending playtest.
 
-- **Directional ski filter differs between terrain and an attached ride
+- (OBSOLETE 2026-10-01, PLAN-ski-and-attach-remodel `1fb45e5` replaced the model) **Directional ski filter differs between terrain and an attached ride
   (deliberate).** Terrain skiing (`skiDirectionalAccel`, movement.cpp) filters
   only ski friction onto the held axis; an attached wall/pipe ride's edge
   (`filterOffLineAccel`, physics_world.cpp, Phase 3 of the former omni-ski
@@ -155,7 +156,7 @@ All five items CLOSED by the playtest fixups merged `33a6adf` (heavy utility-arm
   long-proven feel, a separate call from the attached-ride rework. Revisit at
   playtest if the inconsistency itself reads as a problem.
 
-- **Adhesion budget is a one-tick measurement.** `requiredAttachPull`
+- (OBSOLETE 2026-10-01, PLAN-ski-and-attach-remodel `1fb45e5` replaced the model) **Adhesion budget is a one-tick measurement.** `requiredAttachPull`
   (physics_world.cpp) reads the face rotation between the tick's start and end
   normals, so a curve tight enough to turn substantially *within* one 10 ms tick
   is under-measured — the sweep's substep count, not one end-of-tick delta,
@@ -1321,7 +1322,7 @@ step-by-step version of this list, written for someone to work through at the
 keyboard, is [PLAYTEST.md](PLAYTEST.md)** — keep the two in sync when adding
 here.
 
-- **Omni-ski energy phases**: the energy-fed edge hold (grind self-terminates
+- (OBSOLETE 2026-10-01, PLAN-ski-and-attach-remodel `1fb45e5` replaced the model) **Omni-ski energy phases**: the energy-fed edge hold (grind self-terminates
   at 0 energy; a heavy downward attach sinks then levels), the speed-scaled
   rate-capped carve (a fast wall-dive levels within a sane distance; ground
   carving still costs speed to turn hard), the jet-gated active hold

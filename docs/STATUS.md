@@ -1940,6 +1940,8 @@ history of `docs/plans/PLAN-keymapping.md`)
   an invalid spawn request. The browser panel has a loadouts tab (labels Title
   Case, values tokens). `setEnumFieldChoices` mutates the descriptor table
   once at startup (asserted).
+**One ski field for floors, slopes and walls** (PLAN-ski-and-attach-remodel merged 2026-10-01 `1fb45e5`; High pair; design in `git show 1fb45e5^2:docs/plans/PLAN-ski-and-attach-remodel.md`; run log `docs/reports/2026-10-01-ski-and-armor-series.md` D4, D5): while ski is held and a surface is in range (`physics/ski_field.hpp`: `skiSurface`, nearest single surface — a nearer floor hides a wall), the skier hovers in a 10 cm layer (`skiLayerAccel`, spring capped at g/2; gravity's normal component fades over the layer ramp), steers by a rate-limited `ski_heading` (`stepSkiHeading`), and an edge removes lateral speed up to `skiEdgeCap` (forward = rails, forward+side = arc, side = braking slide; omni follows the fall line). Ski + direction below 8 m/s still runs on the legs. Wall lock: on a ≥ 60° face, ski held plus the side key toward the face (`AttachMode::k_side`, the new default; the away key releases) locks `ski_locked`; the lock heading follows the wall's horizontal line at the heading rate (entering while falling or flipping S/view slides down meanwhile — accepted), and a thrust-funded assist (`skiLockAssist`) holds the body; any tick the assist is wanted gets no regen (like jetting), so an empty pool stays empty and the skier slides; a jump leaves along the face normal. The old attach/grip/edge-hold/carve/fresh-grab machinery and `wall_supported` are gone; the HUD arrow shows iff a lock face is near (`skiLockFaceNear`, `FrameScene::ego_attach_face`); the refused flash is gone; crouch drop halved (55/80/85 mm); the dish tilts with `ski_normal` and is round when omni. Region-boundary sweep fix: a body touching a boundary at tick start moves laterally in pieces of at most half a radius with push-outs (step 11). Structure roofs now vector jets like terrain. Snapshot format 60. Surface impacts above 15 m/s normal speed still cost armor (unchanged). Pictures `/tmp/unbound_sv/ski-remodel/r1/`, `r2/` (attach arrow unphotographed). Unconfirmed by a human: PLAYTEST §GW. The paragraphs below on structure-face attach, staying on the face, the edge hold and the carve describe the model this replaced.
+
 - **Movement constraint** (`physics/movement_constraint.hpp`): the session is
   either **clamped** to a vertical plane (the slice — default, the classic
   behavior) or **unclamped** (free heading: accel follows the input's
@@ -1949,7 +1951,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   side = yaw±90° — as if on a virtual slice along that axis); with no keys
   held it free-slides omnidirectionally. Discs uniquely ignore gravity
   (per-kind `affectedByGravity`).
-- **Structure-face attach (wall/pipe wall-ride)** — unclamped only, explicit
+- (SUPERSEDED 2026-10-01 by the ski field, `1fb45e5`) **Structure-face attach (wall/pipe wall-ride)** — unclamped only, explicit
   **press-to-attach / release-to-detach**. The grab is decided **at the contact
   itself**, inside the structure sweep in `step()` — at ski speed the body covers
   far more than the attach band per tick, so a start-of-tick band test misses
@@ -1995,7 +1997,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   terrain skiing keeps the friction-only filter instead
   (see ISSUES.md "Directional ski filter differs..."). `structure_supported`
   + `attach_normal` are the authoritative attach latch the HUD arrow reads.
-- **Staying on the face** is three cooperating pieces, all attached-ride only.
+- (SUPERSEDED 2026-10-01 by the ski field, `1fb45e5`) **Staying on the face** is three cooperating pieces, all attached-ride only.
   The swept push-out is the hard constraint; `k_attach_track_spring` pulls the
   body up a real capsule-to-face gap so a face curving away doesn't drift out of
   the detach band; and `rotateVelocityOntoFace` re-tangents the velocity onto the
@@ -2007,7 +2009,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   for free. Exceed it and the ride lets go ballistically. That one shape-agnostic
   rule covers convex seams and past-vertical pipe rides alike, so
   `classifyStructureSupport` answers pure geometry and `step()` owns the dynamics.
-- **The edge hold is a finite, energy-fed force, not a filter.** The attached
+- (SUPERSEDED 2026-10-01 by the ski field, `1fb45e5`) **The edge hold is a finite, energy-fed force, not a filter.** The attached
   ride's off-line cancellation exerts at most `k_edge_hold_max_accel` (demand
   past the cap passes through, so a hard downward-loaded attach sinks first
   and levels as the carve rotates velocity onto the line) and drains suit
@@ -2019,7 +2021,7 @@ history of `docs/plans/PLAN-keymapping.md`)
   (`cost_factor` ≳ 0.5 light / 0.75 heavy, else regen outpaces the drain — a
   real signal on retune, not a stale pin). Edge-balancing atop rails/pipe
   copings is a deliberate feature that falls out of the attach spring.
-- **Speed-scaled, rate-capped carve** (`carveSpeedScale`,
+- (SUPERSEDED 2026-10-01 by the ski field, `1fb45e5`) **Speed-scaled, rate-capped carve** (`carveSpeedScale`,
   `k_ski_carve_max_omega`): `skiSteerAccel`'s authority grows with speed so
   turn rate `omega = a/v` does not collapse at ski speed, capped per tick so
   no free direction snaps. **Jet-gated active hold**: attached + ski + jet

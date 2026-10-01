@@ -1047,3 +1047,31 @@ Settings: `./play`, local game, map `testbed`, `game_mode = roam`, HUD speed rea
 1059. Jet and dash with the medium and the heavy and look at the shins from behind: flames leave the boot pods freely; nothing of the tube is burnt through or hidden in the flame.
 1060. Hold a small gun and bend the arm (hand-over): the elbow tip stays on the outside of the bend.
 1061. A full bot fight: note any frame-rate drop against before this plan.
+
+## GW. Ski field and wall lock (PLAN-ski-and-attach-remodel merged 2026-10-01 `1fb45e5`; ski field functions, step rules incl. hover band, heading, edge, lock, energy, jump, keymap side mode, a bit-identical re-simulation and a lock smoke tested; photographed hover, crouch, round/elliptical/tilted dish; the attach arrow and wall lock never photographed)
+
+Settings: `./play`, local, `game_mode = roam`, map `maps/rolling_hills_1600x1600.fpsmap` (NW speed park: ramp, half-pipe, six yaw-stepped walls, pipe run), `render_mode = 3d`, free heading, HUD speed readout, 1280×720 and 1920×1080. Do every step as light and as heavy.
+
+1062. **Hover and crouch.** Ski on flat ground and on the big ramp.
+   - Correct: the skier rides visibly a hand's width above the ground, crouched less than before, the dish under the feet, with no shimmer.
+   - Wrong: jitter, sinking into the ground, or a float higher than ~15 cm.
+1063. **Downhill and crests.** Omni ski over rolling hills.
+   - Correct: you follow the fall line and stay on the ground over small crests instead of popping off; big jumps still fly.
+   - Over-corrected: you can never leave the ground at speed.
+1064. **Three modes.** At ~20 m/s on flat ground:
+   - forward: on rails, a slight bump does not deflect you;
+   - forward+side: an arc, little speed lost;
+   - side: a braking slide (turns less than forward+side by design, loses the most speed).
+   - Wrong: forward turns as much as the side modes.
+1065. **Heading rate.** Flick the view 180° while holding forward. Correct: the dish and your path swing round over about 1.5 s, not instantly.
+1066. **Half-pipe.** Omni or forward ski through the half-pipe and the pipe run.
+   - Correct: you go up and around on momentum, never stick horizontally, and take no damage on the curve.
+   - Wrong: locking or sticking without pressing the side key.
+1067. **Wall-run.** Approach each of the six walls, ski held, and press the side key toward the wall.
+   - Correct: you lock and run horizontally. Slow, the energy bar drains; fast (above ~10 m/s), it barely drains. Pressing the away key drops you off.
+   - With the pool empty: you slide down the wall.
+   - The arrow shows when near, and also while locked.
+1068. **Wall to wall.** Lock on one wall, jump. Correct: you leave perpendicular to the wall toward the opposite one. Judge whether the 1.4 s jump cooldown is too long for rhythm (a known limit, outside this plan).
+1069. **More than half pipe.** Locked, carry speed up the pipe's curve. Correct: you are not held back from going over the top.
+1070. **Mapper modes.** Set `attach_mode = hold`, then `toggle`, and confirm both still work with the attach and ski bindings as before.
+1071. **Lock edge cases.** Locked on a wall at rest, press and release S, and swing the view along the wall: does the slide during the heading turn bother you (decision kept 2026-10-01)? Drain the pool while locked: you slide and cannot jet out (no regen while the lock holds). Ski beside a wall at ground level: the arrow appears only within ~10 cm (the floor hides the wall).
