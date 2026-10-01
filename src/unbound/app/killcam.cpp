@@ -21,10 +21,6 @@ KillCamInput classifyKeyDown(KillCamInputEvent const& event, KillCamBindings con
     bool const window_mode_key = contains(bindings.window_mode, key) ||
                                  (event.alt && contains(bindings.window_mode_with_alt, key));
     if (window_mode_key || contains(bindings.screenshot, key)) return KillCamInput::k_ignore;
-    if (contains(bindings.spawn_now, key)) {
-        if (spawn_ready) return KillCamInput::k_spawn_now;
-        return body_held ? KillCamInput::k_skip_and_release : KillCamInput::k_ignore;
-    }
     if (contains(bindings.playback, key) || contains(bindings.camera, key)) {
         return KillCamInput::k_interact;
     }
@@ -93,6 +89,10 @@ std::string spawnButtonText(NanosecondI64 hold_left, bool ready) {
     return "spawning in " + std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " s";
 }
 
+std::string_view spawnButtonKeyHint(bool on_spawn_screen) {
+    return on_spawn_screen ? "[Enter]" : "[any key]";
+}
+
 ScreenRect spawnButtonRect(int screen_width, int screen_height) {
     float const scale = static_cast<float>(screen_height) / k_reference_screen_height_px;
     float const width = std::max(k_spawn_button_min_width_px, k_spawn_button_width_px * scale);
@@ -113,7 +113,6 @@ bool requestsSpawnRelease(KillCamInputEvent const& event, KillCamBindings const&
         case KillCamInputKind::k_key_down: {
             if (event.repeat) return false;
             int const key = event.scancode;
-            if (contains(bindings.spawn_now, key)) return true;
             bool const window_mode_key =
                 contains(bindings.window_mode, key) ||
                 (event.alt && contains(bindings.window_mode_with_alt, key));

@@ -388,6 +388,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"mouse_dpi", ConfigSection::k_input, IntField{&GameConfig::mouse_dpi, 100, 32000}},
         {"mouse_cm_per_360", ConfigSection::k_input,
          DoubleField{&GameConfig::mouse_cm_per_360, 1.0, 200.0}},
+        {"mouse_fov_scaling", ConfigSection::k_input, BoolField{&GameConfig::mouse_fov_scaling}},
 
         {"bind_move_left", ConfigSection::k_input, BindingField{&GameConfig::bind_move_left}},
         {"bind_move_right", ConfigSection::k_input, BindingField{&GameConfig::bind_move_right}},
@@ -473,7 +474,6 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          BindingField{&GameConfig::bind_replay_forward}},
         {"bind_replay_start", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_start}},
         {"bind_replay_end", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_end}},
-        {"bind_spawn_now", ConfigSection::k_input, BindingField{&GameConfig::bind_spawn_now}},
         {"bind_spec_next_team_1", ConfigSection::k_input,
          BindingField{&GameConfig::bind_spec_next_team_1}},
         {"bind_spec_next_team_2", ConfigSection::k_input,

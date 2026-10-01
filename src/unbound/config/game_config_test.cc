@@ -143,18 +143,6 @@ TEST(GameConfigTest, KillCamDefaultsOnAndParsesOff) {
     EXPECT_FALSE(parseGameConfig(serializeGameConfig(off), &warnings).kill_cam);
 }
 
-TEST(GameConfigTest, BindSpawnNowParsesAndRoundTrips) {
-    std::vector<std::string> warnings;
-    GameConfig const config = parseGameConfig("bind_spawn_now = Space, Keypad Enter\n", &warnings);
-    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
-    EXPECT_EQ(config.bind_spawn_now.primary, "Space");
-    EXPECT_EQ(config.bind_spawn_now.secondary, "Keypad Enter");
-    GameConfig const round = parseGameConfig(serializeGameConfig(config), &warnings);
-    EXPECT_EQ(round.bind_spawn_now.primary, "Space");
-    EXPECT_EQ(round.bind_spawn_now.secondary, "Keypad Enter");
-    EXPECT_FALSE(GameConfig{}.bind_spawn_now.primary.empty()) << "bound by default";
-}
-
 TEST(GameConfigTest, ServerClampParsesDefaultsAndRoundTrips) {
     std::vector<std::string> warnings;
     // Default is unclamped ("none").
@@ -741,6 +729,46 @@ TEST(GameConfigTest, StaleBindWeapon1KeyWarnsAsUnknown) {
     EXPECT_NE(warnings[0].find("bind_weapon_1"), std::string::npos);
     EXPECT_EQ(config.bind_weapon_slot_1.primary, defaults.bind_weapon_slot_1.primary);
     EXPECT_EQ(config.bind_weapon_slot_1.secondary, defaults.bind_weapon_slot_1.secondary);
+}
+
+// PLAN-fov-sensitivity-and-spawn-key: bind_spawn_now is gone; a leftover line in an old
+// file is just another unknown key (soft warning, nothing else changes).
+TEST(GameConfigTest, LeftoverBindSpawnNowWarnsAsUnknown) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("bind_spawn_now = Return\n", &warnings);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("bind_spawn_now"), std::string::npos);
+    EXPECT_EQ(serializeGameConfig(config), serializeGameConfig(GameConfig{}));
+    EXPECT_EQ(serializeGameConfig(config).find("bind_spawn_now"), std::string::npos);
+    DomainParseResult const domain =
+        parseGameConfigDomain(ConfigSection::k_input, "bind_spawn_now = Return\n");
+    EXPECT_TRUE(domain.ok());
+    EXPECT_TRUE(domain.errors.empty());
+    EXPECT_EQ(domain.warnings.size(), 1u);
+}
+
+TEST(GameConfigTest, MouseFovScalingDefaultsOnParsesOffAndRoundTrips) {
+    EXPECT_TRUE(GameConfig{}.mouse_fov_scaling);
+    std::vector<std::string> warnings;
+    EXPECT_TRUE(parseGameConfig("", &warnings).mouse_fov_scaling);
+    GameConfig const off = parseGameConfig("mouse_fov_scaling = false\n", &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+    EXPECT_FALSE(off.mouse_fov_scaling);
+    EXPECT_FALSE(parseGameConfig(serializeGameConfig(off), &warnings).mouse_fov_scaling);
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, MouseFovScalingLivesInTheInputDomain) {
+    GameConfig off;
+    off.mouse_fov_scaling = false;
+    DomainParseResult const input = parseGameConfigDomain(
+        ConfigSection::k_input, serializeGameConfigDomain(ConfigSection::k_input, off));
+    EXPECT_TRUE(input.ok());
+    EXPECT_TRUE(input.warnings.empty());
+    EXPECT_FALSE(input.config.mouse_fov_scaling);
+    DomainParseResult const graphics =
+        parseGameConfigDomain(ConfigSection::k_graphics, "mouse_fov_scaling = false\n");
+    EXPECT_FALSE(graphics.errors.empty());
 }
 
 TEST(GameConfigTest, PlayerUidParsesAsOpaqueTextAndConvertsToItsWireValue) {
