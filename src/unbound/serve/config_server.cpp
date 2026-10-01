@@ -238,8 +238,12 @@ let schema = { fields: [] };  // key -> {section, kind, min, max, choices, defau
 let fieldsByKey = {};
 let values = {};   // key -> value (bindings kept as raw "a, b" text)
 let keyOrder = [];
-let configsByDomain = {};   // domain -> discovered names (from GET /configs)
-let activeSelection = {};   // domain -> the name currently loaded/saved-as
+// domain -> discovered names (from GET /configs)
+let configsByDomain = {};
+// domain -> the name currently loaded/saved-as
+let activeSelection = {};
+// domain -> serializeDomain(domain) as last loaded or saved
+let loadedText = {};
 
 function sdlName(e) {
   const c = e.code;
@@ -1252,7 +1256,12 @@ async function load() {
   renderHudPreview();
   setupHudPreviewDrag();
 
-  for (const domain in domainTab) activeSelection[domain] = activeSelection[domain] || 'default';
+  const activeResponse = await fetch('/configs/active');
+  const active = activeResponse.ok ? await activeResponse.json() : {};
+  for (const domain in domainTab) {
+    activeSelection[domain] = active[domain] || 'default';
+    loadedText[domain] = serializeDomain(domain);
+  }
   await loadConfigsList();
   for (const domain in domainTab) renderCfgBar(domain);
 
@@ -1283,7 +1292,10 @@ function renderCfgBar(domain) {
   label.textContent = domain + ' config';
   bar.append(label);
   const select = document.createElement('select');
-  for (const name of (configsByDomain[domain] || ['default'])) {
+  const names = (configsByDomain[domain] || ['default']).slice();
+  if (activeSelection[domain] && !names.includes(activeSelection[domain]))
+    names.push(activeSelection[domain]);
+  for (const name of names) {
     const option = document.createElement('option');
     option.value = name;
     option.textContent = name;
@@ -1814,6 +1826,7 @@ async function loadDomainConfig(domain, name) {
     if (!keyOrder.includes(key)) keyOrder.push(key);
   }
   activeSelection[domain] = name;
+  loadedText[domain] = serializeDomain(domain);
   renderDomainForm(domain);
   renderCfgBar(domain);
 }
@@ -1824,19 +1837,40 @@ function serializeDomain(domain) {
   return fieldsForDomain(domain).map(f => f.key + ' = ' + (values[f.key] || '')).join('\n') + '\n';
 }
 
-async function saveDomainConfigAs(domain, name) {
+// The default config is read-only: asks for a new name for `domains`' changes. Returns the
+// trimmed name, or null (status "not saved") on cancel or an empty answer.
+function promptReadOnlyName(domains) {
+  const answer = prompt('The default config is read-only. Save your changes to ' +
+                        domains.join(', ') + ' as:');
+  const name = answer === null ? '' : answer.trim();
   if (!name) {
-    document.getElementById('status').textContent = 'enter a name first';
-    return;
+    document.getElementById('status').textContent = 'not saved';
+    return null;
   }
-  const r = await fetch('/configs/' + domain + '/' + name,
-                        { method: 'POST', body: serializeDomain(domain) });
-  document.getElementById('status').textContent = await r.text();
-  if (r.ok) {
+  return name;
+}
+// POSTs each of `domains` under `name` and makes it their active selection. False (the response
+// text shown as the status) on the first non-2xx answer.
+async function saveDomainsUnder(domains, name) {
+  for (const domain of domains) {
+    const r = await fetch('/configs/' + domain + '/' + name,
+                          { method: 'POST', body: serializeDomain(domain) });
+    document.getElementById('status').textContent = await r.text();
+    if (!r.ok) return false;
     activeSelection[domain] = name;
-    await loadConfigsList();
-    renderCfgBar(domain);
+    loadedText[domain] = serializeDomain(domain);
   }
+  return true;
+}
+async function saveDomainConfigAs(domain, name) {
+  if (!name || name === 'default') {
+    name = promptReadOnlyName([domain]);
+    if (name === null) return;
+  }
+  if (!(await saveDomainsUnder([domain], name))) return;
+  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
+  await loadConfigsList();
+  renderCfgBar(domain);
 }
 
 function serialize() {
@@ -1852,10 +1886,29 @@ function activeSelectionText() {
   for (const domain in domainTab) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
+// Save: domains changed on top of the read-only default are first saved under a prompted name
+// (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
+// the new names and never writes a default file. Resolves true only when everything was saved.
 async function save() {
+  const protectedChanged = [];
+  for (const domain in domainTab) {
+    if (activeSelection[domain] === 'default' && serializeDomain(domain) !== loadedText[domain])
+      protectedChanged.push(domain);
+  }
+  if (protectedChanged.length > 0) {
+    const name = promptReadOnlyName(protectedChanged);
+    if (name === null) return false;
+    if (!(await saveDomainsUnder(protectedChanged, name))) return false;
+  }
+  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
   const r = await fetch('/config', { method: 'POST', body: serialize() });
   document.getElementById('status').textContent = await r.text();
-  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
+  if (r.ok) {
+    for (const domain in domainTab) loadedText[domain] = serializeDomain(domain);
+  }
+  await loadConfigsList();
+  for (const domain in domainTab) renderCfgBar(domain);
+  return r.ok;
 }
 async function queryServer() {
   const address = document.getElementById('play-address').value.trim();
@@ -2022,7 +2075,7 @@ async function pollOverview() {
 async function start(mode) {
   // The panel stays alive: every action launches an independent game/server
   // process, so one browser window can start a server and join it N times.
-  await save();
+  if (!(await save())) return;
   const r = await fetch('/start', { method: 'POST', body: mode });
   document.getElementById('status').textContent = await r.text();
 }
@@ -2326,6 +2379,22 @@ std::string configsJson(std::string const& config_dir) {
             out << jsonString(names[i]);
         }
         out << "]";
+    }
+    out << "}";
+    return out.str();
+}
+
+// GET /configs/active: {domain: active name} for all six domains, from readActiveSelection.
+std::string activeSelectionJson(std::string const& config_dir) {
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
+    std::ostringstream out;
+    out << "{";
+    bool first = true;
+    for (ConfigSection const domain : allConfigSections()) {
+        if (!first) out << ",";
+        first = false;
+        out << jsonString(std::string(configSectionName(domain))) << ":"
+            << jsonString(selection.at(domain));
     }
     out << "}";
     return out.str();
@@ -3132,6 +3201,8 @@ void ConfigServer::servePanel(std::string const& config_dir,
             respond(fd, "200 OK", "application/json", crosshairSelectorsJson());
         } else if (request.method == "GET" && request.target == "/loadout_tables") {
             respond(fd, "200 OK", "application/json", loadoutTablesJson());
+        } else if (request.method == "GET" && request.target == "/configs/active") {
+            respond(fd, "200 OK", "application/json", activeSelectionJson(config_dir));
         } else if (request.method == "POST" && request.target == "/configs/active") {
             writeActiveSelection(config_dir, parseActiveSelectionText(request.body));
             respond(fd, "200 OK", "text/plain", "saved active selection\n");
@@ -3143,12 +3214,29 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::vector<std::string> warnings;
             GameConfig const parsed = parseGameConfig(request.body, &warnings);
             std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
+            GameConfig const default_config =
+                loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
+            std::string changed_protected;
+            for (ConfigSection const domain : allConfigSections()) {
+                if (!isProtectedConfigName(selection.at(domain))) continue;
+                if (!domainDiffers(domain, parsed, default_config)) continue;
+                if (!changed_protected.empty()) changed_protected += ", ";
+                changed_protected += configSectionName(domain);
+            }
+            if (!changed_protected.empty()) {
+                respond(fd, "409 Conflict", "text/plain",
+                        "default is read-only: " + changed_protected +
+                            " changed; save under another name\n");
+                platform::closeSocket(fd);
+                continue;
+            }
             std::error_code ec;
             std::filesystem::create_directories(config_dir, ec);
             std::string report;
             bool write_failed = false;
             for (ConfigSection const domain : allConfigSections()) {
                 std::string const name = selection.at(domain);
+                if (isProtectedConfigName(name)) continue;
                 std::string const path = config_dir + "/" + domainFileName(name, domain);
                 std::ofstream file(path, std::ios::trunc);
                 if (!file) {
@@ -3171,6 +3259,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::optional<ConfigSection> const domain = configSectionFromName(domain_name);
             if (!isValidConfigName(config_name) || !domain.has_value()) {
                 respond(fd, "404 Not Found", "text/plain", "unknown config\n");
+            } else if (request.method == "POST" && isProtectedConfigName(config_name)) {
+                respond(fd, "403 Forbidden", "text/plain",
+                        "default is read-only; save under another name\n");
             } else if (request.method == "GET") {
                 std::string const path = config_dir + "/" + domainFileName(config_name, *domain);
                 std::ifstream file(path);

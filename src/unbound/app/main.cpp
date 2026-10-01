@@ -489,6 +489,9 @@ int main(int argc, char** argv) {
         std::string const& name = *early_net.config_name;
         if (unbound::writeActiveSelectionForName(config_dir, name)) {
             std::printf("[config] --config %s -> active.cfg (all domains)\n", name.c_str());
+            int const created = unbound::ensureNamedConfigFiles(config_dir, name);
+            std::printf("[config] --config %s: created %d missing domain files\n", name.c_str(),
+                        created);
         } else {
             std::printf("[config] --config '%s' is not a valid config name -- ignoring\n",
                         name.c_str());
@@ -558,18 +561,19 @@ int main(int argc, char** argv) {
         std::error_code ec;
         crosshair_file_last_write = std::filesystem::last_write_time(crosshair_path, ec);
     }
-    // The on-disk file the live poll below watches: the hud domain's file active AT LAUNCH. A
+    // The on-disk file the live poll below watches: the hud domain's active file, re-resolved
+    // from active.cfg at every poll. A
     // config-menu domain LOAD (drawDomainBar) instead applies live straight into `config`'s
     // hud_element_* fields (like every other domain), which the per-frame recompute below already
     // picks up -- this path is only for an external edit (the browser panel) landing on disk.
-    std::string const hud_active_name = [&] {
+    auto const active_hud_file_path = [&config_dir] {
         std::map<unbound::ConfigSection, std::string> const active =
             unbound::readActiveSelection(config_dir);
         auto const it = active.find(unbound::ConfigSection::k_hud);
-        return it != active.end() ? it->second : std::string("default");
-    }();
-    std::string const hud_file_path =
-        config_dir + "/" + unbound::domainFileName(hud_active_name, unbound::ConfigSection::k_hud);
+        std::string const name = it != active.end() ? it->second : std::string("default");
+        return config_dir + "/" + unbound::domainFileName(name, unbound::ConfigSection::k_hud);
+    };
+    std::string hud_file_path = active_hud_file_path();
     std::filesystem::file_time_type hud_file_last_write{};
     {
         std::error_code ec;
@@ -2017,8 +2021,12 @@ int main(int argc, char** argv) {
             auto const graphics_it = active_graphics.find(unbound::ConfigSection::k_graphics);
             std::string const graphics_name =
                 graphics_it != active_graphics.end() ? graphics_it->second : "default";
-            unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
-                                           graphics_name, config);
+            if (unbound::isProtectedConfigName(graphics_name)) {
+                std::printf("[window] mode not saved: the default config is read-only\n");
+            } else {
+                unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
+                                               graphics_name, config);
+            }
             std::printf("[window] mode = %s (%dx%d)\n", config.window_mode.c_str(), window_width,
                         window_height);
         }
@@ -3716,15 +3724,20 @@ int main(int argc, char** argv) {
                 std::printf("[hud] failed to launch the browser editor\n");
             }
         }
-        // The hud domain's live re-read: about once a second, poll the file that was active at
-        // launch (see hud_file_path above) and fold an external (browser-panel) edit into
-        // `config`. Every frame (cheap: 64 short-string compares), recompute the lines off
-        // `config` and reparse the layout if they changed -- this also covers the in-game HUD
+        // The hud domain's live re-read: about once a second, re-resolve the active hud file from
+        // active.cfg (a save-as may have switched it), poll it and fold an external (browser-panel)
+        // edit into `config`. Every frame (cheap: 64 short-string compares), recompute the lines
+        // off `config` and reparse the layout if they changed -- this also covers the in-game HUD
         // tab's own edits (StringField typing, the colour picker) applying live, no separate
         // signal needed.
         if (frame_start - last_hud_poll_time >= std::chrono::seconds(1)) {
             last_hud_poll_time = frame_start;
             std::error_code ec;
+            std::string const current_hud_file_path = active_hud_file_path();
+            if (current_hud_file_path != hud_file_path) {
+                hud_file_path = current_hud_file_path;
+                hud_file_last_write = {};
+            }
             std::filesystem::file_time_type const write_time =
                 std::filesystem::last_write_time(hud_file_path, ec);
             if (!ec && write_time != hud_file_last_write) {

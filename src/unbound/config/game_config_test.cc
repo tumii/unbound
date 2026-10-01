@@ -2261,5 +2261,122 @@ TEST(GameConfigTest, DirectViewBindingsDefaultUnboundAndRoundTripThroughTheInput
     EXPECT_EQ(result.config.bind_view_third_3.primary, "F8");
 }
 
+// -- PLAN-config-default-guard -----------------------------------------------------------------
+
+TEST(ProtectedConfigNameTest, OnlyTheExactWordDefaultIsProtected) {
+    EXPECT_TRUE(isProtectedConfigName(k_protected_config_name));
+    EXPECT_TRUE(isProtectedConfigName("default"));
+    EXPECT_FALSE(isProtectedConfigName("Default"));
+    EXPECT_FALSE(isProtectedConfigName("default2"));
+    EXPECT_FALSE(isProtectedConfigName(""));
+    EXPECT_FALSE(isProtectedConfigName("myset"));
+}
+
+TEST(DomainDiffersTest, EqualConfigsDifferInNoDomain) {
+    GameConfig const a;
+    GameConfig const b;
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_FALSE(domainDiffers(domain, a, b)) << configSectionName(domain);
+    }
+}
+
+TEST(DomainDiffersTest, AChangedFieldDiffersOnlyInItsOwnDomain) {
+    GameConfig const a;
+    GameConfig b;
+    b.window_width = a.window_width + 64;
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_EQ(domainDiffers(domain, a, b), domain == ConfigSection::k_graphics)
+            << configSectionName(domain);
+    }
+}
+
+TEST(DomainDiffersTest, CommentsAndSpacingOfTheSourceTextNeverCount) {
+    GameConfig base;
+    base.window_width = 1600;
+    std::string const plain = serializeGameConfigDomain(ConfigSection::k_graphics, base);
+    std::string const noisy = "# a hand-written comment\n\n" + plain + "\n# trailing comment\n";
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_graphics, noisy);
+    ASSERT_TRUE(parsed.ok());
+    EXPECT_EQ(parsed.config.window_width, 1600);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, parsed.config, base));
+}
+
+TEST(EnsureNamedConfigFilesTest, WritesAllSixWhenNoneExistAndDiscoveryListsTheName) {
+    std::string const dir = freshNamedSetDir("ensure_named_all_six");
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", domain)))
+            << configSectionName(domain);
+        std::vector<std::string> const names = discoverConfigNames(dir, domain);
+        EXPECT_NE(std::find(names.begin(), names.end(), "foo"), names.end())
+            << configSectionName(domain);
+    }
+}
+
+TEST(EnsureNamedConfigFilesTest, CreatesAMissingDirectory) {
+    std::string const dir = tempPath("ensure_named_missing_dir");
+    removeAllIfExists(dir);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", ConfigSection::k_hud)));
+}
+
+TEST(EnsureNamedConfigFilesTest, CopiesDefaultsContentForEveryDomainButTheUid) {
+    std::string const dir = freshNamedSetDir("ensure_named_copies_default");
+    GameConfig custom;
+    custom.window_width = 1600;
+    custom.player_name = "Default Holder";
+    writeNamedSet(dir, "default", custom);
+    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    GameConfig const foo = loadGameConfigNamedSet(dir, "foo");
+    GameConfig const def = loadGameConfigNamedSet(dir, "default");
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_player) continue;
+        EXPECT_FALSE(domainDiffers(domain, foo, def)) << configSectionName(domain);
+    }
+    EXPECT_EQ(foo.window_width, 1600);
+    EXPECT_EQ(foo.player_name, "Default Holder");
+}
+
+TEST(EnsureNamedConfigFilesTest, LeavesAnExistingFileUntouchedAndWritesTheOtherFive) {
+    std::string const dir = freshNamedSetDir("ensure_named_one_exists");
+    std::string const hud_path = dir + "/" + domainFileName("foo", ConfigSection::k_hud);
+    std::string const custom_text = "# hand-made\nhud_element_4 = type=fps anchor=top-left\n";
+    writeText(hud_path, custom_text);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 5);
+    EXPECT_EQ(snapshotDir(dir)[domainFileName("foo", ConfigSection::k_hud)], custom_text);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", domain)))
+            << configSectionName(domain);
+    }
+}
+
+TEST(EnsureNamedConfigFilesTest, ASecondCallWritesNothing) {
+    std::string const dir = freshNamedSetDir("ensure_named_twice");
+    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    auto const before = snapshotDir(dir);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 0);
+    EXPECT_EQ(snapshotDir(dir), before);
+}
+
+TEST(EnsureNamedConfigFilesTest, ProtectedOrInvalidNameWritesNothing) {
+    std::string const dir = freshNamedSetDir("ensure_named_rejects");
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "default"), 0);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "Bad Name!"), 0);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, ""), 0);
+    EXPECT_TRUE(snapshotDir(dir).empty());
+}
+
+TEST(EnsureNamedConfigFilesTest, PlayerFileGetsItsOwnFreshUid) {
+    std::string const dir = freshNamedSetDir("ensure_named_fresh_uid");
+    GameConfig custom;
+    custom.player_uid = generatePlayerUid();
+    ASSERT_FALSE(custom.player_uid.empty());
+    writeNamedSet(dir, "default", custom);
+    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    GameConfig const foo = loadGameConfigNamedSet(dir, "foo");
+    EXPECT_FALSE(foo.player_uid.empty());
+    EXPECT_NE(foo.player_uid, custom.player_uid);
+}
+
 }  // namespace
 }  // namespace unbound
