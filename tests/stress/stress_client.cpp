@@ -83,9 +83,10 @@ PlayerInputState StressClient::buildInput() {
             break;
     }
 
-    // Always the suit's small-slot weapon (see weaponForSuit): hold fire if it's automatic
-    // (medium/heavy's chaingun), otherwise fire once per cooldown, gated on the server's own
-    // fire-event ack (m_last_fire_ack_tick) rather than the locally predicted tick.
+    // The small-slot weapon the spawn actually holds (weaponForSuit until the first Welcome):
+    // hold fire if it's automatic (a chaingun, which must spin up), otherwise fire once per
+    // cooldown, gated on the server's own fire-event ack (m_last_fire_ack_tick) rather than the
+    // locally predicted tick.
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     if (weapon::describe(m_weapon).firing.automatic) {
         in.controls.fire_held = true;
@@ -264,6 +265,12 @@ void StressClient::processDatagrams() {
                         }
                         m_last_welcome_tick_ns = toNanos(world.tick);
                         m_agent_id = id;
+                        for (PlayerState const& a : world.agents) {
+                            if (a.agent_id == id) {
+                                m_weapon = a.loadout.weapons[static_cast<std::size_t>(
+                                    InventorySlot::k_weapon_2)];
+                            }
+                        }
                         m_server_tick_ns = toNanos(world.tick);
                         if (m_client) m_next_action_seq = m_client->nextActionSeq();
                         m_client.emplace(*m_config.map, id, world, k_input_log_capacity,

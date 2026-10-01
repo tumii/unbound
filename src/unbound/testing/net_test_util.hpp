@@ -63,7 +63,8 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
 /// \brief A firing, moving, jetting input pattern, deterministic per tick
 /// index `t`: `timestamp = t * k_test_tick_ns`; `move_right` true while
 /// `(t / 12) % 2 == 0` (toggles every 12 ticks); `jet_held` true except when
-/// `t % 3 == 0`; `fire_held` true while `(t % 6) < 2`; `select_slot =
+/// `t % 3 == 0`; `fire_held` true while `(t % 50) < 40` (long enough to spin
+/// the chaingun up and fire it, PLAN-weapon-warmup); `select_slot =
 /// InventorySlot::k_weapon_2` every tick; `aim_target = (6000, 0, 1500)` mm.
 /// \detail The timestamp is overwritten with the tick-tag by
 /// `GameClient::predict`; it only matters for tests that queue inputs
@@ -73,7 +74,7 @@ constexpr std::int64_t k_test_tick_ns = 10'000'000;  // 100 Hz, matches the sim
     in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_test_tick_ns);
     in.controls.move_right = (t / 12) % 2 == 0;
     in.controls.jet_held = (t % 3) != 0;
-    in.controls.fire_held = (t % 6) < 2;
+    in.controls.fire_held = (t % 50) < 40;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 1500 * mm};
     return in;

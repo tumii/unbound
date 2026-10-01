@@ -199,6 +199,19 @@ struct AgentSlots {
     /// reloading (and meaningless while `magazineRounds(weapons[i]) == 0`, which stays 0
     /// forever).
     std::array<NanosecondI64, k_inventory_slot_count> magazine_reload_remaining{};
+    /// The current slot's spin: how long its spin-up weapon has effectively been held, in
+    /// [0, weaponSpinup(weapons[current])]; always 0 when that spin-up is 0. step(): a tick on
+    /// which `current` changed starts from 0; otherwise from `prev`'s value. While
+    /// `controls.fire_held` is set and the body is not spawn-held it grows by the tick (capped at
+    /// the spin-up), otherwise it shrinks by the tick (floored at 0). A melee lock, overcharge or
+    /// an empty magazine do not stop it. The weapon fires only on a tick that ends with this
+    /// equal to its spin-up (`FireGateInputs::spun_up`).
+    NanosecondI64 spin_ns = 0 * ns;
+    /// Whether this tick's step grew or held the spin (fire level set, body not spawn-held,
+    /// spin-up weapon current): true while spinning up or at full spin, false while spinning
+    /// down or idle, and false whenever the current weapon has no spin-up. Presentation reads it
+    /// to turn the barrels the right way; the sim never branches on it.
+    bool spin_rising = false;
 };
 
 /// \brief The utility arm: its item, the loadout weapon behind it, the charge/cooldown the throw

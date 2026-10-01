@@ -655,6 +655,8 @@ void putSlots(Bytes& b, AgentSlots const& slots) {
     for (NanosecondI64 const& cooldown : slots.cooldown_remaining) putNanos(b, cooldown);
     for (std::uint8_t const& rounds : slots.magazine_rounds) putU8(b, rounds);
     for (NanosecondI64 const& reload : slots.magazine_reload_remaining) putNanos(b, reload);
+    putNanos(b, slots.spin_ns);
+    putBool(b, slots.spin_rising);
 }
 AgentSlots getSlots(Reader& r) {
     AgentSlots slots;
@@ -664,6 +666,10 @@ AgentSlots getSlots(Reader& r) {
     for (NanosecondI64& cooldown : slots.cooldown_remaining) cooldown = getNanos(r);
     for (std::uint8_t& rounds : slots.magazine_rounds) rounds = r.u8();
     for (NanosecondI64& reload : slots.magazine_reload_remaining) reload = getNanos(r);
+    slots.spin_ns = getNanos(r);
+    std::uint8_t const spin_rising_raw = r.u8();
+    if (spin_rising_raw > 1) throw std::runtime_error("deserialize: bad spin_rising");
+    slots.spin_rising = spin_rising_raw != 0;
     return slots;
 }
 

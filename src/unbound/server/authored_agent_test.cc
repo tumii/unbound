@@ -212,14 +212,14 @@ TEST(AuthoredActionsTest, AnActionAtTheLateWindowIsRejectedTooLate) {
     EXPECT_FALSE(hasRound(rig.server.state(), shot.first_projectile_id));
 }
 
-// A hand weapon whose fire cooldown spans more than two ticks and ends well inside the late
-// window, read from the table.
+// A hand weapon without spin-up whose fire cooldown spans more than two ticks and ends well
+// inside the late window, read from the table.
 std::optional<WeaponType> shortCooldownWeapon() {
     for (auto i = 1U; i < toUnderlying(WeaponType::k_count); ++i) {
         auto const w = static_cast<WeaponType>(i);
         if (weapon::describe(w).firing.pellets == 0 ||
             weapon::projectile(w) == weapon::ProjectileType::k_none || weapon::isArmItemWeapon(w) ||
-            magazineRounds(w) > 0) {
+            magazineRounds(w) > 0 || weaponSpinup(w) > 0 * ns) {
             continue;
         }
         std::int64_t const ticks =

@@ -27,6 +27,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -312,11 +313,14 @@ void select(PlayerState& p, InventorySlot slot) {
     p.slots.previous = p.slots.current;
 }
 
-// A heavy with `w` alone in position 4 (the large carrier for a large weapon), selected.
+// A heavy with `w` alone in position 4 (the large carrier for a large weapon), selected and
+// spun up (a chaingun held for its whole spin-up).
 PlayerState heavyWith(WeaponType w, InventorySlot slot = k_w4) {
     PlayerState p = suitAt(k_shooter, suit::SuitType::k_heavy, Vec3Point<ExactLength>{});
     putInSlot(p, slot, w);
     select(p, slot);
+    p.slots.spin_ns = weaponSpinup(w);
+    p.slots.spin_rising = p.slots.spin_ns > 0 * ns;
     return p;
 }
 

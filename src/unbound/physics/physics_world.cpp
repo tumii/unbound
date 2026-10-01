@@ -1963,6 +1963,17 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     fire_gate.slot_cooldown = new_cooldowns[new_current_slot];
     fire_gate.railgun_has_ammo = railgun_has_ammo;
     fire_gate.magazine_can_fire = magazine_ticks[new_current_slot].can_fire;
+    NanosecondI64 const spinup = weaponSpinup(new_current_weapon);
+    NanosecondI64 new_spin = 0 * ns;
+    bool new_spin_rising = false;
+    if (spinup > 0 * ns) {
+        NanosecondI64 const spin_base =
+            slot_switch_triggered ? NanosecondI64{0 * ns} : prev.slots.spin_ns;
+        new_spin_rising = input.controls.fire_held && !held;
+        new_spin = new_spin_rising ? std::min<NanosecondI64>(spin_base + tick_dt, spinup)
+                                   : std::max<NanosecondI64>(spin_base - tick_dt, 0 * ns);
+    }
+    fire_gate.spun_up = new_spin >= spinup;
     AgentAction const* const in_time_fire = authored.takeInTime(ActionKind::k_fire);
     bool const fire_requested =
         authored.applying()
@@ -2217,6 +2228,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.slots.cooldown_remaining = new_cooldowns;
     out.slots.magazine_rounds = new_magazine_rounds;
     out.slots.magazine_reload_remaining = new_magazine_reload_remaining;
+    out.slots.spin_ns = new_spin;
+    out.slots.spin_rising = new_spin_rising;
     out.arm.charge_ns = grapple_cut ? fromNanos(0) : arm_tick.charge;
     out.arm.cooldown_remaining =
         grapple_cut ? std::max<NanosecondI64>(

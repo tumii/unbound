@@ -130,7 +130,9 @@ namespace unbound {
 ///   Bumped to 57 (PLAN-marker-turret-fixes): every deployable carries `tracked_agent` (`u8`
 ///   presence, 0 or 1, any other value rejected; then the `u64` agent id when present) after
 ///   `marked_agent`. Bumped to 58 (PLAN-weapon-warmup): `PlayerControls` carries `fire_held` (a
-///   bool after `laser_held`) and the intents encoding no longer does.
+///   bool after `laser_held`) and the intents encoding no longer does; `AgentSlots` carries
+///   `spin_ns` (`i64` ns, like `cooldown_remaining`) then `spin_rising` (`u8`, 0 or 1, any other
+///   value rejected) after `magazine_reload_remaining`.
 inline constexpr std::uint8_t k_snapshot_format_version = 58;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;

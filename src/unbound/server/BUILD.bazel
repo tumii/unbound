@@ -251,6 +251,7 @@ cc_test(
         "//src/unbound/world:game_mode",
         "//src/unbound/world:match_event",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/game:bot_name",
         "//unbound/game:match_phase",
         "@googletest//:gtest",
