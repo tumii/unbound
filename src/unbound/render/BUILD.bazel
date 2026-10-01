@@ -1102,6 +1102,7 @@ cc_test(
     deps = [
         ":entity_vertex",
         ":suit_mesh",
+        "//src/unbound/animation:pose",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/modelling:frame_offset",
