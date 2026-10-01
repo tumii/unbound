@@ -341,6 +341,7 @@ std::string fieldSchemaJson(FieldDescriptor const& field, GameConfig const& defa
         },
         field.spec);
     if (field.hidden) out << ",\"hidden\":true";
+    if (field.advanced) out << ",\"advanced\":true";
     out << "}";
     return out.str();
 }
