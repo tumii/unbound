@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D29, O5
+Next: D32, O5
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -46,6 +46,9 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D26. death-debris fix round 2 (orchestrator, correcting D24): "velocity z < 0 before the hit" is true for almost every falling piece, so slow sideways wall hits still rested in mid-air; a piece now rests only after a hit within 45 degrees of straight down (downward speed above horizontal speed) that leaves it slower than the rest speed.
 - D27. stride-and-surface-lean after round 2 (orchestrator): the walker meets promises A and D at every pitch from -89 to +89 except -88, where it poses exactly like the standing body, and main's standing body already clashes there (medium chaingun M, 2.67 mm). Accepted as outside D25; filed under "Body-motion leftovers" (i); the stride branch is not held for it.
 - D28. Order after the mesh merge (orchestrator): PLAN-limb-hinge-roll edits `body_motion.hpp`, which the stride branch also edits, so it waits for stride to land; PLAN-suit-shading (coder_high) and PLAN-config-panel-fixes (coder) start now, file sets disjoint. Marker critic should-fix 1 (third placement missing) settled by one top shot (`/tmp/unbound_sv/marker/r3_c_top/4000.png`: two turrets), a scene timing artefact.
+- D29. marker-turret-fixes fix round 1 (orchestrator, reviewer F1): the joiner reproduction passed with and without the fix and the "until respawn" symptom was unexplained; ruled: trace the symptom through the four joiner states and make the reproduction fail without the fix (withheld full snapshots), name the root cause or the evidence for none.
+- D30. marker-turret-fixes (orchestrator, coder's open question): no joiner test through a real kill-cam (needs a killer firing through GameHost); the path was checked by reading and goes to PLAYTEST.
+- D31. stride-and-surface-lean after round 2 (orchestrator, correcting D25): D25's "an attached rider never strides" was written as `structure_supported`, which is also walking support on any roof or platform, so a suit never strode on a structure top (reviewer R2-1); and the look taper made the cadence unbounded (R2-2). The branch is merged (both rounds used, coder and reviewer agree, no impasse) and both are fixed forward on main by one small coder task before PLAN-limb-hinge-roll, which shares the file.
 
 ## Open points (O)
 
@@ -265,6 +268,22 @@ MERGED `8220c8c`, 299 tests + smoke green on main, dependency and unused-deps ch
 - plan file: deleted
 - worktree and branch: removed
 - journals: touched: `.handover/suit-mesh-pipeline.md` folded into the leftovers, deleted with the worktree
+
+### PLAN-stride-and-surface-lean
+
+A grounded suit strides with its travel direction with stance feet that do not slide, side-steps without crossing its legs, lowers its body by `walkDrop` while walking and leans onto ridden faces; stride and drop taper away at steep looks so the gun promises hold. Two fix rounds (D25 for round 2), the -88 clash ruled pre-existing (D27), the reviewer's R2-1/R2-2 fixed forward (D31); art critic mergeable after a feet-in-frame shot.
+
+MERGED `8931a30`, 299 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Feet step, bodies lean onto faces"
+- ISSUES: touched: new "Stride-and-surface-lean leftovers" (fix-forward (a)/(b) marked)
+- PLAYTEST: touched: §GG steps 979-983
+- KEYS: unchanged: no binding
+- MAP: touched: animation `:body_motion_drive` (`walkDrop`, `walkLookScale`, stride)
+- graphs: unchanged: no new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none in the worktree
 
 ## Points of attention
 
