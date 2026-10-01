@@ -567,6 +567,66 @@ TEST(SerializationTest, HoldUntilReleaseByteOtherThanZeroOrOneIsRejected) {
     }
 }
 
+// PLAN-weapon-warmup (format 58): the spin and the laser warm-up ride the snapshot, per agent.
+TEST(SerializationTest, SpinAndLaserWarmupRoundTrip) {
+    for (bool const rising : {false, true}) {
+        WorldState original = makeVariedWorld();
+        ASSERT_GE(original.agents.size(), 2u);
+        original.agents.front().slots.spin_ns = 370'000'000 * ns;
+        original.agents.front().slots.spin_rising = rising;
+        original.agents.front().look.laser_warmup_ns = 30'000'000 * ns;
+        original.agents.back().slots.spin_ns = 10'000'000 * ns;
+        original.agents.back().slots.spin_rising = !rising;
+        original.agents.back().look.laser_warmup_ns = 100'000'000 * ns;
+        WorldState const restored =
+            deserializeWorldState(serializeWorldState(original, k_with_loadouts));
+        ASSERT_EQ(restored.agents.size(), original.agents.size());
+        for (std::size_t i : {std::size_t{0}, original.agents.size() - 1}) {
+            EXPECT_EQ(restored.agents[i].slots.spin_ns, original.agents[i].slots.spin_ns) << i;
+            EXPECT_EQ(restored.agents[i].slots.spin_rising, original.agents[i].slots.spin_rising)
+                << i;
+            EXPECT_EQ(restored.agents[i].look.laser_warmup_ns,
+                      original.agents[i].look.laser_warmup_ns)
+                << i;
+        }
+    }
+}
+
+// spin_rising is a u8 of 0 or 1; any other value rejects the snapshot (found by diffing).
+TEST(SerializationTest, SpinRisingByteOtherThanZeroOrOneIsRejected) {
+    WorldState off = makeVariedWorld();
+    off.agents.front().slots.spin_rising = false;
+    WorldState on = off;
+    on.agents.front().slots.spin_rising = true;
+    std::vector<std::byte> const bytes = serializeWorldState(off);
+    std::vector<std::byte> const probe = serializeWorldState(on);
+    ASSERT_EQ(bytes.size(), probe.size());
+    std::size_t flag_byte = bytes.size();
+    int differing = 0;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (bytes[i] != probe[i]) {
+            flag_byte = i;
+            ++differing;
+        }
+    }
+    ASSERT_EQ(differing, 1) << "test setup: the flag is one wire byte";
+    EXPECT_NO_THROW((void)deserializeWorldState(probe));
+    for (std::uint8_t const bad_value : {std::uint8_t{2}, std::uint8_t{255}}) {
+        std::vector<std::byte> bad = bytes;
+        bad[flag_byte] = std::byte{bad_value};
+        EXPECT_THROW((void)deserializeWorldState(bad), std::runtime_error) << int{bad_value};
+    }
+}
+
+// The fire level is a control now: it survives the input encoding in both states.
+TEST(SerializationTest, ControlsFireHeldRoundTripsBothValues) {
+    for (bool const held : {false, true}) {
+        PlayerInputState in;
+        in.controls.fire_held = held;
+        EXPECT_EQ(deserializePlayerInput(serializePlayerInput(in)).controls.fire_held, held);
+    }
+}
+
 // The delta snapshot is a byte delta of the encoded world against the acked base: a laser
 // switching on or off between base and target decodes to the target's value.
 TEST(SerializationTest, LaserOnRoundTripsInADeltaSnapshot) {
