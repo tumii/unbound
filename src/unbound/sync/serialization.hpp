@@ -109,7 +109,7 @@ namespace unbound {
 ///   none, 1 = present; any other value is rejected with std::runtime_error by every decoder),
 ///   followed, when present, by the point in the `putPoint` layout; `PlayerIntents` no longer
 ///   carries an aim point. Bumped to 50 (PLAN-ego-view-polish): each snapshot agent's body carries
-///   `ski_axis` (three `i16` axes scaled by k_attach_normal_scale, the `attach_normal` codec)
+///   `ski_axis` (three `i16` axes scaled by k_attach_normal_scale, the `ski_normal` codec)
 ///   right after `skiing`. Bumped to 51 (PLAN-arm-aim-aids): `ArmItem` grows `k_marker_turret`
 ///   after `k_protector_turret`, `weapon::WeaponType` grows `k_marker` after `k_protector`,
 ///   `weapon::PayloadType` grows `k_deployable_marker` and `DeployableKind` grows
@@ -134,8 +134,12 @@ namespace unbound {
 ///   `spin_ns` (`i64` ns, like `cooldown_remaining`) then `spin_rising` (`u8`, 0 or 1, any other
 ///   value rejected) after `magazine_reload_remaining`; `AgentLook` carries `laser_warmup_ns`
 ///   (`i64` ns, like `spin_ns`) after `large_laser_off`. Bumped to 59 (PLAN-unify-force-damage):
-///   the projectile, deployable and explosion records lose their `damage_percent` byte.
-inline constexpr std::uint8_t k_snapshot_format_version = 59;
+///   the projectile, deployable and explosion records lose their `damage_percent` byte. Bumped
+///   to 60 (PLAN-ski-and-attach-remodel): `AgentBody` drops `wall_supported`, renames
+///   `attach_normal` to `ski_normal` and `edge_hold_drain_millis` to `ski_lock_drain_millis` (same
+///   places and codecs), and carries `ski_heading` (the `ski_normal` codec) then `ski_locked` (a
+///   bool) after `ski_axis`.
+inline constexpr std::uint8_t k_snapshot_format_version = 60;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's

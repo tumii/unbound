@@ -230,7 +230,7 @@ Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const&
 }
 
 // physics/attach_grip.hpp's attachGripLoaded hand-reduces
-// gripNormalLoad(requiredAttachPull(velocity, n, n)) > 0 (n == attach_normal) to
+// gripNormalLoad(requiredAttachPull(velocity, n, n)) > 0 (n == ski_normal) to
 // `required_pull > -k_attach_grip_taper`, so it can stay physics:types-only -- a change to either
 // function's formula below must be re-derived there too.
 Acceleration gripNormalLoad(Acceleration required_pull) {
@@ -1633,11 +1633,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     }
 
     std::int32_t new_energy = prev.vitals.energy;
-    std::int32_t new_edge_hold_millis = prev.body.edge_hold_drain_millis;
+    std::int32_t new_edge_hold_millis = prev.body.ski_lock_drain_millis;
     std::int32_t new_jet_drain_millis = prev.body.jet_drain_millis;
     new_energy -= suit_row.dash_energy_cost * static_cast<std::int32_t>(dashes.size());
     if (jetting) {
-        // Milli-energy remainder, same reasoning as edge_hold_drain_millis: a naive
+        // Milli-energy remainder, same reasoning as ski_lock_drain_millis: a naive
         // static_cast<int32_t>(energyDrainPerSecond() * dt_seconds) truncates toward zero every
         // tick, so whenever that product is not exactly whole the pool can stall short of exactly
         // 0 -- and the initiate/continue split above needs a real, reachable zero to end a burn on.
@@ -2204,8 +2204,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.body.grounded = on_ground_out || structure_supported_out || wall_supported_out;
     out.body.structure_supported = structure_supported_out;
     out.body.wall_supported = wall_supported_out;
-    out.body.attach_normal = attach_normal_out;
-    out.body.edge_hold_drain_millis = new_edge_hold_millis;
+    out.body.ski_normal = attach_normal_out;
+    out.body.ski_lock_drain_millis = new_edge_hold_millis;
     out.body.jet_drain_millis = new_jet_drain_millis;
     out.body.jetting = jetting;
     out.body.skiing = effective_skiing;
@@ -2298,7 +2298,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.body.grounded = prev.body.grounded;
         out.body.structure_supported = prev.body.structure_supported;
         out.body.wall_supported = prev.body.wall_supported;
-        out.body.attach_normal = prev.body.attach_normal;
+        out.body.ski_normal = prev.body.ski_normal;
         out.body.jetting = false;
         out.body.skiing = false;
         out.body.ski_axis = Vec3<double>{};

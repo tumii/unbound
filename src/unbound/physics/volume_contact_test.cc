@@ -421,8 +421,8 @@ TEST(VolumeContactBoundary, SkiKeyAttachesToAShaftWallAndReleasingDropsIt) {
     EXPECT_TRUE(state.body.wall_supported);
     EXPECT_TRUE(state.body.grounded);
     EXPECT_FALSE(state.body.structure_supported);
-    EXPECT_NEAR(state.body.attach_normal.x, -1.0, 1e-2);
-    EXPECT_NEAR(state.body.attach_normal.z, 0.0, 1e-3);
+    EXPECT_NEAR(state.body.ski_normal.x, -1.0, 1e-2);
+    EXPECT_NEAR(state.body.ski_normal.z, 0.0, 1e-3);
 
     state = stepAgent(state, PlayerInputState{}, map);
     EXPECT_FALSE(state.body.wall_supported);

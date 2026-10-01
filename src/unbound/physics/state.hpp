@@ -75,13 +75,13 @@ struct AgentBody {
     /// ride is in, so a continued ride is judged by whether the attachment can hold it
     /// (physics_world.hpp's requiredAttachPull) rather than by any angle cap. Quantized
     /// (k_attach_normal_scale) so it is authoritative fixed-point state.
-    Vec3<double> attach_normal{};
+    Vec3<double> ski_normal{};
     /// Fixed-point remainder of the energy-fed edge-hold drain, in thousandths of an energy unit
     /// ([0,1000)); carrying the sub-unit remainder is what stops the fractional per-tick hold
     /// cost truncating to a free hold.
-    std::int32_t edge_hold_drain_millis = 0;
+    std::int32_t ski_lock_drain_millis = 0;
     /// Fixed-point remainder of the flat per-tick jet drain, same scale as
-    /// `edge_hold_drain_millis` but its own accumulator (the flat jet drain and a `jet_hold`
+    /// `ski_lock_drain_millis` but its own accumulator (the flat jet drain and a `jet_hold`
     /// leveling cost can both land on the same tick), so the pool reaches exactly 0 -- the zero
     /// the initiate/continue split in physics_world.hpp's `step()` relies on.
     std::int32_t jet_drain_millis = 0;
@@ -95,13 +95,21 @@ struct AgentBody {
     /// feet for it. Set deterministically from values step() already computes; never an input.
     bool skiing = false;
     /// Presentation: the unit axis directional skiing steers along this tick, quantized like
-    /// attach_normal (k_attach_normal_scale); the zero vector while not skiing or while skiing
+    /// ski_normal (k_attach_normal_scale); the zero vector while not skiing or while skiing
     /// omnidirectionally. Set by step() from values it already computes: the slice direction
     /// while skiing clamped to a slice, the steer axis while skiing with a movement key held
     /// (the held walk direction, or the attached face's line); zero wherever `skiing` is false.
     /// Never an input and never read by the sim. It is an axis, not a direction: its sign carries
     /// no meaning (the slice and attached-face cases may point either way along the line).
     Vec3<double> ski_axis{};
+    /// The ski heading: the unit direction the skis point along within the ridden surface's
+    ///   plane, or zero before the first ski of a life. Authoritative, quantized like
+    ///   `ski_normal` (k_attach_normal_scale); step() turns it toward its command at a limited
+    ///   rate (physics_world.hpp's step()).
+    Vec3<double> ski_heading{};
+    /// Whether this tick's step() ended with the ski field locked onto a face steeper than 60 deg
+    ///   (the wall-run; physics_world.hpp's step()).
+    bool ski_locked = false;
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
     /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held). `step()`'s jump gate additionally

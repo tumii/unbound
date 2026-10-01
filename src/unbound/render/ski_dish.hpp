@@ -28,7 +28,7 @@ struct SkiDishPose {
 /// \brief The dish drawn under a skiing agent, or nullopt when `state.body.skiing` is false.
 /// \detail r = suit::describe(state.suit_type).radius in mm. `bottom_mm` is body.position,
 ///   lifted along world z out of the terrain (see the last bullet).
-///   - `up`: normalize(attach_normal) when structure_supported or wall_supported and attach_normal
+///   - `up`: normalize(ski_normal) when structure_supported or wall_supported and ski_normal
 ///     is non-zero. Otherwise the normalized sampleGround(map, x, y).normal at the feet, when that
 ///     sample's height is within k_ski_dish_ground_tolerance_mm of the feet z (absolute distance,
 ///     above or below, inclusive) and the
@@ -41,7 +41,7 @@ struct SkiDishPose {
 ///     perpendicular to `up` and normalized (world +y projected the same way if that is
 ///     degenerate).
 ///   - height_mm = k_ski_dish_height_mm.
-///   - Terrain lift: when `up` came from the ground sample (not from attach_normal, and not the
+///   - Terrain lift: when `up` came from the ground sample (not from ski_normal, and not the
 ///     (0, 0, 1) fallback), the dish surface is checked at 17 sample points: its lowest point
 ///     (bottom_mm) and, for each ring fraction f in {0.5, 1.0}, the 8 points at angles
 ///     a = k · 45° (k = 0..7) measured from long_axis toward up × long_axis:

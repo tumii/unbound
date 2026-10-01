@@ -15,10 +15,10 @@ namespace unbound {
 ///   grip actually bears load right now.
 /// \detail False when neither `structure_supported` nor `wall_supported` is set. Otherwise mirrors
 ///   physics_world.cpp's own grip-funding test -- `gripNormalLoad(requiredAttachPull(velocity,
-///   attach_normal, attach_normal)) > 0` -- specialized to a steady ride: passing the same normal
+///   ski_normal, ski_normal)) > 0` -- specialized to a steady ride: passing the same normal
 ///   as both ends of `requiredAttachPull` makes its curvature term vanish identically (the
-///   tangential part of any velocity is, by construction, already orthogonal to `attach_normal`),
-///   leaving just gravity's outward component `required_pull = -k_gravity * attach_normal.z`,
+///   tangential part of any velocity is, by construction, already orthogonal to `ski_normal`),
+///   leaving just gravity's outward component `required_pull = -k_gravity * ski_normal.z`,
 ///   independent of `state.body.velocity`. `gripNormalLoad(required_pull) > 0` then reduces to
 ///   `required_pull > -k_attach_grip_taper` (`k_attach_grip_preload > 0` makes the tension side,
 ///   `required_pull >= 0`, always true; the compression side's linear taper to zero crosses zero at
@@ -28,7 +28,7 @@ namespace unbound {
 ///   is set. Read-only query over already-computed state, no sim behaviour change. Pure.
 [[nodiscard]] inline bool attachGripLoaded(PlayerState const& state) {
     if (!state.body.structure_supported && !state.body.wall_supported) return false;
-    Acceleration const required_pull = -k_gravity * state.body.attach_normal.z;
+    Acceleration const required_pull = -k_gravity * state.body.ski_normal.z;
     return required_pull > -k_attach_grip_taper;
 }
 

@@ -949,7 +949,7 @@ void expectClearAndReached(PlayerState const& state, WeaponAim const& aim, Held 
 }
 
 // D22: A, B and D hold with `structure_supported` or `wall_supported` set and any horizontal
-// `attach_normal`, on the same 5-degree grid plus the ends as the promises without it.
+// `ski_normal`, on the same 5-degree grid plus the ends as the promises without it.
 void expectAttachedPromises(Stance stance, int pitch_limit_deg) {
     std::array<Vec3<double>, 4> const normals = {
         Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
@@ -965,7 +965,7 @@ void expectAttachedPromises(Stance stance, int pitch_limit_deg) {
                             PlayerState state = posed(suit, h, yaw_deg, pitch_deg, stance);
                             state.body.structure_supported = flag == 0;
                             state.body.wall_supported = flag == 1;
-                            state.body.attach_normal = normals[n];
+                            state.body.ski_normal = normals[n];
                             WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
                             std::ostringstream where;
                             where << suit::name(suit) << " " << weapon::name(h.weapon)
