@@ -116,7 +116,6 @@ TEST(KeyPickerTableTest, TheTwentyFiveKeysPlusBindOpenMenuEqualEveryDefaultBound
     walkthrough_keys.insert("bind_spec_freelook");
     walkthrough_keys.insert("bind_spec_toggle_free");
     walkthrough_keys.insert("bind_spec_next");
-    walkthrough_keys.insert("bind_spawn_now");
     walkthrough_keys.insert("bind_loadout_1");
     walkthrough_keys.insert("bind_loadout_2");
     walkthrough_keys.insert("bind_loadout_3");

@@ -423,9 +423,6 @@ struct GameConfig {
     Binding bind_replay_forward{"Right", ""};
     Binding bind_replay_start{"Home", ""};
     Binding bind_replay_end{"End", ""};
-    // PLAN-kill-cam: SPAWN NOW -- releases a re-spawn held until release once its hold has run
-    // (in the kill-cam, on the spawn screen and in play while held).
-    Binding bind_spawn_now{"Return", ""};
     // PLAN-spectator-cameras: spectator and replay camera keys (read only while spectating or in a
     // replay). Shift with one of the first five flies to the target instead of cutting.
     Binding bind_spec_next_team_1{"Keypad 1", ""};

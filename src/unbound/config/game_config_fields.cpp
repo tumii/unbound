@@ -474,7 +474,6 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          BindingField{&GameConfig::bind_replay_forward}},
         {"bind_replay_start", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_start}},
         {"bind_replay_end", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_end}},
-        {"bind_spawn_now", ConfigSection::k_input, BindingField{&GameConfig::bind_spawn_now}},
         {"bind_spec_next_team_1", ConfigSection::k_input,
          BindingField{&GameConfig::bind_spec_next_team_1}},
         {"bind_spec_next_team_2", ConfigSection::k_input,
