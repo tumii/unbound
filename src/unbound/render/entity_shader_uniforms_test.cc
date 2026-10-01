@@ -15,6 +15,10 @@ static_assert(sizeof(EntityFragUniforms) == 144);
 static_assert(offsetof(EntityFragUniforms, palette) == 0);
 static_assert(offsetof(EntityFragUniforms, glow) == 64);
 static_assert(offsetof(EntityFragUniforms, tone_glow) == 80);
+// std140: five vec4 after the vec4[4] palette (PLAN-suit-shading).
+static_assert(offsetof(EntityFragUniforms, light) == 96);
+static_assert(offsetof(EntityFragUniforms, tone_specular) == 112);
+static_assert(offsetof(EntityFragUniforms, view) == 128);
 static_assert(sizeof(EntityVertex) == 28);
 static_assert(offsetof(EntityVertex, position) == 0);
 static_assert(offsetof(EntityVertex, normal) == 12);
@@ -44,6 +48,49 @@ TEST(UniformColorFragUniformsTest, GlowIsCopiedAndEveryToneGlowIsOne) {
         EXPECT_EQ(u.glow[i], k_glow[i]) << i;
         EXPECT_EQ(u.tone_glow[i], 1.0f) << i;
     }
+}
+
+static_assert(k_constant.light[0] == k_flat_entity_lighting.ambient_ground);
+static_assert(k_constant.view[0] == 0.0f && k_constant.view[1] == 0.0f &&
+              k_constant.view[2] == 0.0f);
+
+TEST(UniformColorFragUniformsTest, LightingIsTheFlatSetAndViewIsZero) {
+    EntityFragUniforms const u = uniformColorFragUniforms(k_color, k_glow);
+    EXPECT_EQ(u.light[0], k_flat_entity_lighting.ambient_ground);
+    EXPECT_EQ(u.light[1], k_flat_entity_lighting.ambient_sky);
+    EXPECT_EQ(u.light[2], k_flat_entity_lighting.diffuse);
+    EXPECT_EQ(u.light[3], k_flat_entity_lighting.shininess);
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_EQ(u.tone_specular[i], k_flat_entity_lighting.tone_specular[i]) << i;
+    }
+    for (int i = 0; i < 3; ++i) EXPECT_EQ(u.view[i], 0.0f) << i;
+}
+
+constexpr EntityFragUniforms suitLitConstant() {
+    EntityFragUniforms u = uniformColorFragUniforms(k_color, k_glow);
+    setFragLighting(u, k_suit_lighting);
+    return u;
+}
+static_assert(suitLitConstant().light[3] == k_suit_lighting.shininess);
+
+TEST(SetFragLightingTest, WritesLightAndToneSpecularAndLeavesTheRest) {
+    EntityFragUniforms const before = uniformColorFragUniforms(k_color, k_glow);
+    EntityFragUniforms u = before;
+    u.view[0] = 0.6f;
+    u.view[2] = -0.8f;
+    setFragLighting(u, k_suit_lighting);
+    EXPECT_EQ(u.light[0], k_suit_lighting.ambient_ground);
+    EXPECT_EQ(u.light[1], k_suit_lighting.ambient_sky);
+    EXPECT_EQ(u.light[2], k_suit_lighting.diffuse);
+    EXPECT_EQ(u.light[3], k_suit_lighting.shininess);
+    for (int i = 0; i < 4; ++i) {
+        EXPECT_EQ(u.tone_specular[i], k_suit_lighting.tone_specular[i]) << i;
+        EXPECT_EQ(u.glow[i], before.glow[i]) << i;
+        EXPECT_EQ(u.tone_glow[i], before.tone_glow[i]) << i;
+    }
+    for (int i = 0; i < 16; ++i) EXPECT_EQ(u.palette[i], before.palette[i]) << i;
+    EXPECT_EQ(u.view[0], 0.6f);
+    EXPECT_EQ(u.view[2], -0.8f);
 }
 
 }  // namespace
