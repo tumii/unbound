@@ -74,20 +74,15 @@ constexpr float k_thruster_outlet_idle_alpha = 0.35f;
 // Lerp-toward-white fraction for a firing outlet's opaque colour.
 constexpr float k_thruster_outlet_firing_whiten = 0.4f;
 
-// Flame cones: apex distance and base radius are absolute mm (draft: "3m" cones); the base's
-// along-exhaust offset and (for a multi-flame thruster) ring radius are fractions of the
-// thruster body sphere's own radius.
+// Flame cones: the apex distance from the outlet in mm (draft: "3m" cones); the base radius is
+// the pod's outlet radius (animation/thruster_firing.hpp `thrusterFlameRadiusMm`).
 constexpr double k_thruster_flame_length_mm = 3000.0;
-constexpr double k_thruster_flame_base_radius_mm = 70.0;
-constexpr double k_thruster_flame_base_offset_scale = 0.9;
-constexpr double k_thruster_flame_ring_radius_scale = 0.45;
 constexpr float k_thruster_flame_alpha = 0.55f;
 
 // Dash flash (dashFlashActive, physics/jet_ground_effect.hpp): a firing flame turns fully opaque,
-// lerps toward white by this fraction, and its base radius scales up.
+// lerps toward white by this fraction; its width stays the outlet's.
 constexpr float k_thruster_dash_flame_alpha = 1.0f;
 constexpr float k_thruster_dash_whiten = 0.6f;
-constexpr double k_thruster_dash_base_radius_scale = 1.5;
 
 // Backfire sphere: max radius at zero clearance distance (draft: "3m radius on zero distance, 0
 // radius on 3m distance"), and the minimum radius still worth drawing.

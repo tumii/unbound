@@ -14,6 +14,8 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
@@ -405,12 +407,6 @@ bool isFaceted(BodyPartKind k) {
     return k == BodyPartKind::k_visor || k == BodyPartKind::k_backpack;
 }
 
-bool hasBootThrusters(suit::SuitType suit) {
-    return std::ranges::any_of(suitThrusters(suit), [](ThrusterGeometry const& t) {
-        return t.side == ThrusterSide::k_down;
-    });
-}
-
 bool startsWithLoft(BodyPartKind k, suit::SuitType suit) {
     if (k == BodyPartKind::k_foot) return !armorLayout(suit).boots;
     return !isFaceted(k) && k != BodyPartKind::k_head;
@@ -595,10 +591,7 @@ TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsBandsPlates) {
         if (!isLimbSegment(body()[i].kind)) continue;
         SCOPED_TRACE(i);
         PlateBand const band = bandOf(GetParam(), body()[i].kind);
-        bool const boot = body()[i].kind == BodyPartKind::k_shin && hasBootThrusters(GetParam());
-        std::size_t const nozzle_ring = boot ? 13u * 8u : 0u;
-        EXPECT_EQ(toneCount(m_meshes[i], MeshTone::k_primary),
-                  36u * band.rows * band.plates + nozzle_ring);
+        EXPECT_EQ(toneCount(m_meshes[i], MeshTone::k_primary), 36u * band.rows * band.plates);
     }
 }
 
@@ -650,13 +643,11 @@ TEST_P(BuildSuitMeshesTest, LimbSegmentRingsAreCirclesAboutTheSegmentTaperingFro
         EXPECT_LT(dist(forward ? last_cap : first_cap, b), k_tol);
         double radius_at_a = -1.0;
         double radius_at_b = -1.0;
-        bool const boot = part.kind == BodyPartKind::k_shin && hasBootThrusters(GetParam());
         for (std::size_t ring = 0; ring < static_cast<std::size_t>(k_loft_rings); ++ring) {
             std::vector<V3> const pts = ringPoints(m, joint, ring);
             V3 const c = mean(pts);
             double const rr = dist(pts[0], c);
-            bool const centred = distanceToLine(c, a, b) < k_tol;
-            if (!boot) EXPECT_TRUE(centred) << ring;
+            EXPECT_LT(distanceToLine(c, a, b), k_tol) << ring;
             for (V3 const& p : pts) {
                 EXPECT_NEAR(dist(p, c), rr, k_tol) << ring;
                 EXPECT_NEAR(dot(sub(p, c), unit(sub(b, a))), 0.0, k_tol) << ring;
@@ -1296,145 +1287,6 @@ TEST(AppendMeshTest, AppendingToAnEmptyMeshCopies) {
     }
 }
 
-// --- suitNozzle and the nozzles in the suit meshes ---
-
-// The index in suitBody(suit) of the part whose mesh carries thruster `t` (suitNozzle's rule).
-std::size_t nozzlePart(suit::SuitType suit, ThrusterGeometry const& t) {
-    std::span<BodyPart const> const body = suitBody(suit);
-    for (std::size_t i = 0; i < body.size(); ++i) {
-        if (t.side != ThrusterSide::k_down) {
-            if (body[i].kind == BodyPartKind::k_backpack) return i;
-        } else if (body[i].kind == BodyPartKind::k_shin &&
-                   body[i].side ==
-                       (mmOf(t.center.right) < 0.0 ? BodySide::k_left : BodySide::k_right)) {
-            return i;
-        }
-    }
-    ADD_FAILURE() << "no part for a thruster";
-    return 0;
-}
-
-FrameOffsetMm jointOfPart(suit::SuitType suit, BodyPart const& part) {
-    return suitSkeleton(suit)
-        .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
-}
-
-// Mesh-local (right, up, forward) of a body-frame offset less the part's joint.
-V3 localOf(FrameOffsetMm const& p, FrameOffsetMm const& joint) {
-    V3 const d = sub(rfu(p), rfu(joint));
-    return {d[0], d[2], d[1]};
-}
-
-V3 partCentreLocal(BodyPart const& part, FrameOffsetMm const& joint) {
-    V3 const a = localOf(part.a, joint);
-    if (part.shape == BodyPartShape::k_box || part.shape == BodyPartShape::k_sphere) return a;
-    return scale(add(a, localOf(part.b, joint)), 0.5);
-}
-
-double worstOutside(BodyPart const& part, FrameOffsetMm const& joint, NozzleShape const& n) {
-    double worst = -1e9;
-    for (EntityVertex const& v : buildNozzle(n).vertices) {
-        worst = std::max(worst, outside(part, bodyFramePoint(v, joint)));
-    }
-    return worst;
-}
-
-constexpr suit::SuitType k_all_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
-                                          suit::SuitType::k_heavy};
-
-TEST(SuitNozzleTest, EveryThrustersNozzleSitsOnItsAxisAtOrBehindItAndFitsItsPartMinimally) {
-    for (suit::SuitType const suit : k_all_suits) {
-        std::span<ThrusterGeometry const> const thrusters = suitThrusters(suit);
-        ASSERT_FALSE(thrusters.empty());
-        for (std::size_t i = 0; i < thrusters.size(); ++i) {
-            SCOPED_TRACE(static_cast<int>(suit) * 100 + static_cast<int>(i));
-            ThrusterGeometry const& t = thrusters[i];
-            BodyPart const& part = suitBody(suit)[nozzlePart(suit, t)];
-            FrameOffsetMm const joint = jointOfPart(suit, part);
-            NozzleShape const n = suitNozzle(suit, i);
-            V3 const axis = v3(n.axis);
-            V3 const tc = localOf(t.center, joint);
-            V3 const c = v3(n.center);
-            EXPECT_NEAR(n.radius, mmOf(t.radius), 1e-4);
-            EXPECT_NEAR(n.depth, n.radius / 2.0, 1e-4);
-            EXPECT_EQ(n.segments, 8);
-            EXPECT_NEAR(len(axis), 1.0, 1e-5);
-            EXPECT_GT(dot(axis, sub(tc, partCentreLocal(part, joint))), 0.0);
-            EXPECT_LT(distanceToLine(c, tc, add(tc, axis)), 1e-2);
-            double const behind = -dot(sub(c, tc), axis);
-            EXPECT_GE(behind, -1e-2);
-            EXPECT_LE(worstOutside(part, joint, n), k_suit_mesh_envelope_tolerance_mm + 1e-4);
-            if (behind > 0.5) {
-                NozzleShape forward = n;
-                for (int k = 0; k < 3; ++k) forward.center[k] += n.axis[k];
-                EXPECT_GT(worstOutside(part, joint, forward), k_suit_mesh_envelope_tolerance_mm);
-            }
-        }
-    }
-}
-
-// Criterion 5b: every thruster's floor is in its part's mesh at its outlet, and every k_secondary
-// vertex of the pack and the shins belongs to such a floor.
-TEST_P(BuildSuitMeshesTest, EveryThrustersFloorIsInItsPartsMeshAtItsOutletAndNoOtherSecondary) {
-    std::span<ThrusterGeometry const> const thrusters = suitThrusters(GetParam());
-    std::map<std::size_t, std::vector<NozzleOutlet>> outlets;
-    for (std::size_t i = 0; i < thrusters.size(); ++i) {
-        SCOPED_TRACE(i);
-        std::size_t const part = nozzlePart(GetParam(), thrusters[i]);
-        NozzleOutlet const o = nozzleOutlet(suitNozzle(GetParam(), i));
-        outlets[part].push_back(o);
-        std::size_t near = 0;
-        for (EntityVertex const& v : m_meshes[part].vertices) {
-            if (v.tone == static_cast<std::uint32_t>(MeshTone::k_secondary) &&
-                dist(v3(v.position), v3(o.center)) <= o.radius + 1e-2) {
-                ++near;
-            }
-        }
-        EXPECT_GT(near, 0u);
-    }
-    for (std::size_t p = 0; p < k_body_part_max; ++p) {
-        BodyPartKind const kind = body()[p].kind;
-        if (kind != BodyPartKind::k_backpack && kind != BodyPartKind::k_shin) continue;
-        SCOPED_TRACE(p);
-        for (EntityVertex const& v : m_meshes[p].vertices) {
-            if (v.tone != static_cast<std::uint32_t>(MeshTone::k_secondary)) continue;
-            bool const on_a_floor = std::ranges::any_of(outlets[p], [&](NozzleOutlet const& o) {
-                return dist(v3(v.position), v3(o.center)) <= o.radius + 1e-2;
-            });
-            EXPECT_TRUE(on_a_floor);
-        }
-        if (kind == BodyPartKind::k_shin) {
-            EXPECT_EQ(toneCount(m_meshes[p], MeshTone::k_secondary), 8u * outlets[p].size());
-        }
-    }
-}
-
-TEST_P(BuildSuitMeshesTest, ABootNozzleShinsPlatesStayClearOfTheNozzle) {
-    std::span<ThrusterGeometry const> const thrusters = suitThrusters(GetParam());
-    int checked = 0;
-    for (std::size_t i = 0; i < thrusters.size(); ++i) {
-        if (thrusters[i].side != ThrusterSide::k_down) continue;
-        std::size_t const p = nozzlePart(GetParam(), thrusters[i]);
-        SCOPED_TRACE(p);
-        NozzleShape const n = suitNozzle(GetParam(), i);
-        PlateBand const band = bandOf(GetParam(), BodyPartKind::k_shin);
-        std::size_t const plates = k_plate_vertices * band.rows * band.plates;
-        EntityMeshData const& m = m_meshes[p];
-        ASSERT_GE(m.vertices.size(), k_ring_points + 2 + plates);
-        V3 const c = v3(n.center);
-        V3 const axis = v3(n.axis);
-        for (std::size_t k = k_ring_points + 2; k < k_ring_points + 2 + plates; ++k) {
-            V3 const q = v3(m.vertices[k].position);
-            double const along = dot(sub(q, c), axis);
-            bool const in_cup = distanceToLine(q, c, add(c, axis)) < n.radius - 1e-2 &&
-                                along > -n.depth + 1e-2 && along < -1e-2;
-            EXPECT_FALSE(in_cup) << k;
-        }
-        ++checked;
-    }
-    if (checked == 0) GTEST_SKIP() << "no boot thrusters on this suit";
-}
-
 TEST_P(BuildSuitMeshesTest, APartialBandFacesTheLimbsOuterSideAndSitsInsideTheSegment) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
@@ -1562,6 +1414,239 @@ TEST_P(BuildSuitMeshesTest, ACappedShoulderJointsLoftLiesAPlateInsideItsCap) {
         }
         EXPECT_GT(on_sphere, 0u);
     }
+}
+
+// --- PLAN-thruster-pods: buildThrusterPod, thrusterPodOutlet, buildThrusterSockets ---
+
+constexpr std::array<float, 3> k_pod_radii = {12.5f, 35.0f, 45.0f};
+
+TEST(BuildThrusterPodTest, EveryVertexLiesWithinItsDocumentedBounds) {
+    for (float const r : k_pod_radii) {
+        SCOPED_TRACE(r);
+        EntityMeshData const m = buildThrusterPod(r);
+        ASSERT_FALSE(m.vertices.empty());
+        expectIndicesValid(m);
+        expectUnitNormals(m);
+        for (EntityVertex const& v : m.vertices) {
+            EXPECT_LE(len(v3(v.position)), 1.7 * r + 1e-3);
+            EXPECT_LE(v.position[2], 1.5 * r + 1e-3);
+        }
+    }
+}
+
+TEST(BuildThrusterPodTest, SecondaryVerticesLieOnlyOnTheBellFloorOutsideTheBall) {
+    for (float const r : k_pod_radii) {
+        SCOPED_TRACE(r);
+        EntityMeshData const m = buildThrusterPod(r);
+        NozzleOutlet const outlet = thrusterPodOutlet(r);
+        std::size_t secondary = 0;
+        for (EntityVertex const& v : m.vertices) {
+            if (v.tone != static_cast<std::uint32_t>(MeshTone::k_secondary)) continue;
+            ++secondary;
+            EXPECT_NEAR(v.position[2], 0.9 * r, 1e-3);
+            EXPECT_GT(len(v3(v.position)), r);
+            EXPECT_LE(dist(v3(v.position), v3(outlet.center)), outlet.radius + 1e-3);
+        }
+        EXPECT_GT(secondary, 0u);
+    }
+}
+
+TEST(BuildThrusterPodTest, IsHardEdgedClosedAndOutward) {
+    for (float const r : k_pod_radii) {
+        SCOPED_TRACE(r);
+        EntityMeshData const m = buildThrusterPod(r);
+        expectHardEdged(m);
+        expectClosedByPosition(m);
+        expectOutward(m);
+    }
+}
+
+TEST(BuildThrusterPodTest, ANonPositiveRadiusGivesAnEmptyMesh) {
+    expectEmpty(buildThrusterPod(0.0f));
+    expectEmpty(buildThrusterPod(-10.0f));
+}
+
+TEST(BuildThrusterPodTest, IsDeterministic) {
+    EntityMeshData const a = buildThrusterPod(40.0f);
+    EntityMeshData const b = buildThrusterPod(40.0f);
+    ASSERT_EQ(a.vertices.size(), b.vertices.size());
+    EXPECT_EQ(a.indices, b.indices);
+    for (std::size_t i = 0; i < a.vertices.size(); ++i)
+        expectSameVertex(a.vertices[i], b.vertices[i]);
+}
+
+TEST(ThrusterPodOutletTest, IsTheBellsNozzleOutlet) {
+    for (float const r : k_pod_radii) {
+        SCOPED_TRACE(r);
+        NozzleOutlet const bell = nozzleOutlet(NozzleShape{.center = {0.0f, 0.0f, 1.5f * r},
+                                                           .axis = {0.0f, 0.0f, 1.0f},
+                                                           .radius = 0.7f * r,
+                                                           .depth = 0.6f * r,
+                                                           .segments = 8,
+                                                           .ring_tone = MeshTone::k_primary,
+                                                           .floor_tone = MeshTone::k_secondary});
+        NozzleOutlet const outlet = thrusterPodOutlet(r);
+        EXPECT_LT(dist(v3(outlet.center), v3(bell.center)), 1e-4);
+        EXPECT_NEAR(outlet.radius, bell.radius, 1e-4);
+        EXPECT_LT(dist(v3(outlet.center), V3{0.0, 0.0, 0.9 * r}), 1e-4);
+        EXPECT_NEAR(outlet.radius, 0.525 * r, 1e-4);
+    }
+}
+
+// The flame's outlet radius is the pod outlet disc's radius (k_thruster_flame_outlet_radius_share).
+TEST(ThrusterPodOutletTest, TheFlameLeavesTheOutletExactlyAsWideAsTheDisc) {
+    for (float const r : k_pod_radii) {
+        if (r != std::floor(r)) continue;
+        SCOPED_TRACE(r);
+        EXPECT_NEAR(k_thruster_flame_outlet_radius_share * r, thrusterPodOutlet(r).radius, 1e-4);
+        EXPECT_NEAR(thrusterFlameRadiusMm(static_cast<int>(r) * mm, 0.0, 300.0),
+                    thrusterPodOutlet(r).radius, 1e-4);
+    }
+}
+
+constexpr std::array<suit::SuitType, 3> k_pod_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+// Body-frame (right, forward, up) as mesh axes (right, up, forward).
+V3 meshAxes(V3 const& rfu_vec) { return {rfu_vec[0], rfu_vec[2], rfu_vec[1]}; }
+
+std::array<float, 3> f3(V3 const& a) {
+    return {static_cast<float>(a[0]), static_cast<float>(a[1]), static_cast<float>(a[2])};
+}
+
+// The sockets of `bone` as buildThrusterSockets' Doxygen assembles them.
+EntityMeshData documentedSockets(suit::SuitType suit, Bone bone) {
+    EntityMeshData out = emptyMesh();
+    V3 const joint = rfu(suitSkeleton(suit).joint[static_cast<std::size_t>(bone)]);
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        if (thrusterBone(pod) != bone) continue;
+        Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
+        V3 const axis = meshAxes({idle.x, idle.y, idle.z});
+        double const r = mmOf(pod.radius);
+        double const s = pod.role == ThrusterRole::k_main ? 0.0 : -0.5;
+        V3 const centre = add(meshAxes(sub(rfu(pod.center), joint)), scale(axis, s * r));
+        appendMesh(out, buildNozzle(NozzleShape{.center = f3(centre),
+                                                .axis = f3(axis),
+                                                .radius = static_cast<float>(1.25 * r),
+                                                .depth = static_cast<float>(r),
+                                                .segments = 8,
+                                                .ring_tone = MeshTone::k_primary,
+                                                .floor_tone = MeshTone::k_primary}));
+    }
+    return out;
+}
+
+void expectSameMeshNear(EntityMeshData const& expected, EntityMeshData const& actual) {
+    ASSERT_EQ(actual.vertices.size(), expected.vertices.size());
+    EXPECT_EQ(actual.indices, expected.indices);
+    for (std::size_t i = 0; i < expected.vertices.size(); ++i) {
+        EXPECT_LT(dist(v3(actual.vertices[i].position), v3(expected.vertices[i].position)), k_tol)
+            << i;
+        EXPECT_LT(dist(v3(actual.vertices[i].normal), v3(expected.vertices[i].normal)), 1e-4) << i;
+        EXPECT_EQ(actual.vertices[i].tone, expected.vertices[i].tone) << i;
+    }
+}
+
+TEST(BuildThrusterSocketsTest, NoBoneWithoutAPodHasASocket) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        expectEmpty(buildThrusterSockets(suit, Bone::k_head));
+    }
+    expectEmpty(buildThrusterSockets(suit::SuitType::k_light, Bone::k_left_shin));
+    expectEmpty(buildThrusterSockets(suit::SuitType::k_light, Bone::k_right_shin));
+}
+
+TEST(BuildThrusterSocketsTest, TheChestCarriesOnePrimaryCollarPerPackPodAtItsDocumentedPlace) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        EntityMeshData const m = buildThrusterSockets(suit, Bone::k_chest);
+        std::size_t pack_pods = 0;
+        for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+            pack_pods += thrusterBone(pod) == Bone::k_chest ? 1u : 0u;
+        }
+        ASSERT_GT(pack_pods, 0u);
+        EXPECT_EQ(m.vertices.size(), pack_pods * 14u * 8u);
+        EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
+        expectSameMeshNear(documentedSockets(suit, Bone::k_chest), m);
+    }
+}
+
+TEST(BuildThrusterSocketsTest, EachShinWithBootPodsCarriesItsCollarsAtTheirDocumentedPlaces) {
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        for (Bone const shin : {Bone::k_left_shin, Bone::k_right_shin}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << static_cast<int>(shin));
+            EntityMeshData const m = buildThrusterSockets(suit, shin);
+            ASSERT_FALSE(m.vertices.empty());
+            EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
+            expectSameMeshNear(documentedSockets(suit, shin), m);
+        }
+    }
+}
+
+// --- buildSuitMeshes with pods: no nozzles in the pack or the shins; shin plates clear ---
+
+TEST_P(BuildSuitMeshesTest, NeitherThePackNorAShinHasASecondaryVertex) {
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPartKind const kind = body()[i].kind;
+        if (kind != BodyPartKind::k_backpack && kind != BodyPartKind::k_shin) continue;
+        ++checked;
+        EXPECT_EQ(toneCount(m_meshes[i], MeshTone::k_secondary), 0u) << i;
+    }
+    EXPECT_EQ(checked, 3);
+}
+
+// The angle of `p` about the segment a-b, measured in the plane orthogonal to it.
+double angleAbout(V3 const& p, V3 const& a, V3 const& b) {
+    V3 const u = unit(sub(b, a));
+    V3 const ref0 = std::abs(u[0]) < 0.9 ? V3{1, 0, 0} : V3{0, 1, 0};
+    V3 const e1 = unit(sub(ref0, scale(u, dot(ref0, u))));
+    V3 const e2 = cross(u, e1);
+    V3 const off = sub(p, a);
+    return std::atan2(dot(off, e2), dot(off, e1));
+}
+
+double angularGap(double x, double y) {
+    double const d = std::fmod(std::abs(x - y), 2.0 * std::numbers::pi);
+    return std::min(d, (2.0 * std::numbers::pi) - d);
+}
+
+// No shin plate vertex comes within 0.02 rad (about the segment) of a socket vertex of its shin,
+// nor lies inside one of its shin's pods.
+TEST_P(BuildSuitMeshesTest, AShinsPlatesStayClearOfItsSocketsAndPods) {
+    PlateBand const band = bandOf(GetParam(), BodyPartKind::k_shin);
+    int checked = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_shin) continue;
+        Bone const bone = bodyPartBones(part.kind, part.side).bone;
+        EntityMeshData const sockets = buildThrusterSockets(GetParam(), bone);
+        if (sockets.vertices.empty() || band.rows == 0) continue;
+        ++checked;
+        SCOPED_TRACE(i);
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const a = rfu(part.a);
+        V3 const b = rfu(part.b);
+        std::vector<double> socket_angles;
+        for (EntityVertex const& v : sockets.vertices) {
+            socket_angles.push_back(angleAbout(bodyFramePoint(v, joint), a, b));
+        }
+        EntityMeshData const& m = m_meshes[i];
+        std::size_t const plates = k_plate_vertices * band.rows * band.plates;
+        ASSERT_GE(m.vertices.size(), k_ring_points + 2 + plates);
+        for (std::size_t k = k_ring_points + 2; k < k_ring_points + 2 + plates; ++k) {
+            V3 const q = bodyFramePoint(m.vertices[k], joint);
+            double const angle = angleAbout(q, a, b);
+            for (double const s : socket_angles) {
+                EXPECT_GE(angularGap(angle, s), 0.02) << "plate vertex " << k;
+            }
+            for (ThrusterGeometry const& pod : suitThrusters(GetParam())) {
+                if (thrusterBone(pod) != bone) continue;
+                EXPECT_GE(dist(q, rfu(pod.center)), mmOf(pod.radius) - k_tol)
+                    << "plate vertex " << k;
+            }
+        }
+    }
+    if (checked == 0) GTEST_SKIP() << "no shin carries a pod and a band";
 }
 
 }  // namespace
