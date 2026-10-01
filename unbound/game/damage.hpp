@@ -1,7 +1,11 @@
 #pragma once
 
+#include <cmath>
+#include <cstdint>
+
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
 // The conversion from momentum to hitpoints, the game balance numbers shared by
@@ -45,6 +49,15 @@ inline constexpr double k_penetration_factor = 8.0;
     weapon::Explosion const* const explosion = extension<weapon::Explosion>(w);
     if (explosion == nullptr) return 0.0;
     return bluntHitpoints(explosion->peak_impulse) + explosion->explosive_damage;
+}
+
+/// \brief Armor hitpoints one landing swing of melee weapon `t` demands, shock term excluded:
+///   `llround(penetratingHitpoints(meleeOf(t).hit_impulse))`.
+/// \detail A `t` without a `weapon::Melee` extension reads the blade, as `meleeOf` does.
+///   `resolveMeleeHits` and the loadout panels both read this; a shock weapon adds
+///   `shockHitpoints(target energy, 1.0)` at hit time on top. Pure.
+[[nodiscard]] inline std::int32_t meleeHitArmorDamage(weapon::WeaponType t) {
+    return static_cast<std::int32_t>(std::llround(penetratingHitpoints(meleeOf(t).hit_impulse)));
 }
 
 }  // namespace game

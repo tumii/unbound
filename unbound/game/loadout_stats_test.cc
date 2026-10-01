@@ -1,9 +1,12 @@
 #include "unbound/game/loadout_stats.hpp"
 
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdio>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,11 +14,14 @@
 #include "gtest/gtest.h"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
@@ -379,23 +385,27 @@ TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
 // turrets.
 // -- meleeStatLines (PLAN-night8-shock-lance) ----------------------------------------------------
 
-TEST(MeleeStatLinesTest, EmptyForTheDefaultBlade) {
-    EXPECT_TRUE(meleeStatLines(weapon::WeaponType::k_melee).empty());
+TEST(MeleeStatLinesTest, BladeGivesNamePerHitAndKnockbackOnly) {
+    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_melee);
+    ASSERT_EQ(lines.size(), 3u);
+    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_melee).display_name);
+    EXPECT_TRUE(lines[1].starts_with("per hit ")) << lines[1];
+    EXPECT_TRUE(lines[2].starts_with("knockback ")) << lines[2];
 }
 
-// meleeStatLines' own \detail, verbatim: the weapon's display name, then "Energy cost <cost>", then
-// "Hit: <percent> % of target energy, overcharge <seconds> s" -- every number read off
-// meleeOf/shock.hpp's own constants, never a literal here.
+// meleeStatLines' own \brief: the weapon's display name, the per-hit and knockback lines, then
+// "Energy cost <cost>", then "Hit: <percent> % of target energy, overcharge <seconds> s" -- every
+// number read off meleeOf/shock.hpp's own constants, never a literal here.
 TEST(MeleeStatLinesTest, ShockLanceNamesEnergyCostAndHitLines) {
     std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_shock_lance);
-    ASSERT_EQ(lines.size(), 3u);
+    ASSERT_EQ(lines.size(), 5u);
     EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_shock_lance).display_name);
-    EXPECT_EQ(lines[1], "Energy cost " +
+    EXPECT_EQ(lines[3], "Energy cost " +
                             std::to_string(meleeOf(weapon::WeaponType::k_shock_lance).energy_cost));
     std::string const hit_prefix = "Hit: " + std::to_string(k_shock_damage_percent_of_energy) +
                                    " % of target energy, overcharge ";
-    EXPECT_TRUE(lines[2].starts_with(hit_prefix)) << lines[2];
-    EXPECT_TRUE(lines[2].ends_with(" s")) << lines[2];
+    EXPECT_TRUE(lines[4].starts_with(hit_prefix)) << lines[4];
+    EXPECT_TRUE(lines[4].ends_with(" s")) << lines[4];
 }
 
 TEST(LoadoutStatsTest, ArmCanHandleFlagMatchesArmCanHandleFlagForEveryArmItem) {
@@ -662,14 +672,111 @@ TEST(GrenadeDescriptionTest, ShockLineCarriesTheShockConstants) {
     EXPECT_TRUE(containsNumberToken(line, std::to_string(k_shock_damage_percent_of_energy) + " %"))
         << line;
     std::vector<std::string> const melee = meleeStatLines(weapon::WeaponType::k_shock_lance);
-    ASSERT_EQ(melee.size(), 3u);
+    ASSERT_EQ(melee.size(), 5u);
     std::string const marker = "overcharge ";
-    std::size_t const start = melee[2].find(marker);
-    ASSERT_NE(start, std::string::npos) << melee[2];
+    std::size_t const start = melee[4].find(marker);
+    ASSERT_NE(start, std::string::npos) << melee[4];
     std::size_t const from = start + marker.size();
-    ASSERT_GT(melee[2].size(), from + 2);
-    std::string const seconds = melee[2].substr(from, melee[2].size() - 2 - from);
+    ASSERT_GT(melee[4].size(), from + 2);
+    std::string const seconds = melee[4].substr(from, melee[4].size() - 2 - from);
     EXPECT_TRUE(containsNumberToken(line, seconds + " s")) << line << " / '" << seconds << "'";
+}
+
+// -- knockback, melee lines, grenade blast line (PLAN-unify-force-damage) -------------------------
+
+std::string roundedInt(double v) {
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%.0f", v);
+    return buf;
+}
+
+// String formatting needs the number; the unit is named here once.
+double inNs(MomentumF64 p) { return p.numerical_value_in(kg * m / s); }
+
+TEST(WeaponStatsKnockbackTest, KnockbackIsNominalShotImpulseForEveryFiringRow) {
+    bool saw_railgun = false;
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        weapon::WeaponType const t = static_cast<weapon::WeaponType>(i);
+        if (weapon::describe(t).firing.pellets == 0) continue;
+        saw_railgun |= t == weapon::WeaponType::k_railgun;
+        EXPECT_DOUBLE_EQ(weaponStats(t).knockback_ns, inNs(nominalShotImpulse(t))) << i;
+    }
+    EXPECT_TRUE(saw_railgun);
+}
+
+TEST(MeleeStatLinesTest, PerHitAndKnockbackLinesReadTheSimFunctions) {
+    for (weapon::WeaponType const t :
+         {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+        std::vector<std::string> const lines = meleeStatLines(t);
+        ASSERT_GE(lines.size(), 3u);
+        EXPECT_EQ(lines[1], "per hit " + std::to_string(meleeHitArmorDamage(t)) + " (armor)");
+        EXPECT_EQ(lines[2],
+                  "knockback " + roundedInt(inNs(meleeOf(t).hit_impulse)) + " N\xC2\xB7s");
+    }
+}
+
+TEST(MeleeStatLinesTest, LanceAddsEnergyCostThenHitAfterTheBladeShape) {
+    std::vector<std::string> const lance = meleeStatLines(weapon::WeaponType::k_shock_lance);
+    ASSERT_EQ(lance.size(), 5u);
+    EXPECT_TRUE(lance[1].starts_with("per hit ")) << lance[1];
+    EXPECT_TRUE(lance[2].starts_with("knockback ")) << lance[2];
+    EXPECT_TRUE(lance[3].starts_with("Energy cost ")) << lance[3];
+    EXPECT_TRUE(lance[4].starts_with("Hit: ")) << lance[4];
+}
+
+std::string expectedBlastLine(weapon::ImpactBehavior c, weapon::PayloadType p) {
+    weapon::WeaponType const w = weapon::armThrowWeapon(c, p);
+    weapon::Explosion const* const e = extension<weapon::Explosion>(w);
+    if (e == nullptr) return "<no explosion>";
+    char radius[32];
+    std::snprintf(radius, sizeof radius, "%.1f", e->radius.numerical_value_in(m));
+    return "Blast " + std::to_string(std::llround(blastCentreHitpoints(w))) +
+           "\xC2\xA0"
+           "hp" +
+           (p == weapon::PayloadType::k_shock ? " + shock" : "") + ", knockback " +
+           roundedInt(inNs(e->peak_impulse)) +
+           "\xC2\xA0"
+           "N\xC2\xB7s, splash " +
+           radius +
+           "\xC2\xA0"
+           "m";
+}
+
+TEST(GrenadeBlastLineTest, EveryChassisPayloadPairFollowsTheDocumentedFormat) {
+    for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
+        for (weapon::PayloadType const p : armThrowPayloads()) {
+            std::string const line = grenadeBlastLine(c, p);
+            EXPECT_TRUE(line.starts_with("Blast ")) << line;
+            EXPECT_EQ(line.find(" + shock") != std::string::npos, p == weapon::PayloadType::k_shock)
+                << line;
+            EXPECT_TRUE(
+                line.ends_with("\xC2\xA0"
+                               "m"))
+                << line;
+            EXPECT_EQ(line, expectedBlastLine(c, p));
+        }
+    }
+}
+
+TEST(GrenadeBlastLineTest, EqualPayloadsAcrossChassisGiveEqualLines) {
+    std::span<weapon::ImpactBehavior const> const chassis = armThrowBehaviors();
+    ASSERT_FALSE(chassis.empty());
+    for (weapon::PayloadType const p : armThrowPayloads()) {
+        for (weapon::ImpactBehavior const c : chassis) {
+            EXPECT_EQ(grenadeBlastLine(c, p), grenadeBlastLine(chassis[0], p));
+        }
+    }
+}
+
+// Plan test contract: the impulse grenade's line shows twice the explosive grenade's knockback.
+TEST(GrenadeBlastLineTest, ImpulseLineShowsTwiceTheExplosiveKnockback) {
+    weapon::ImpactBehavior const c = armThrowBehaviors()[0];
+    weapon::WeaponType const ex = weapon::armThrowWeapon(c, weapon::PayloadType::k_explosive);
+    std::string const im_line = grenadeBlastLine(c, weapon::PayloadType::k_impulse);
+    std::string const want = "knockback " + roundedInt(2.0 * inNs(nominalShotImpulse(ex))) +
+                             "\xC2\xA0"
+                             "N\xC2\xB7s";
+    EXPECT_NE(im_line.find(want), std::string::npos) << im_line << " / " << want;
 }
 
 }  // namespace
