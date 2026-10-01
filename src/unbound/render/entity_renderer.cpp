@@ -307,7 +307,7 @@ EntityRenderer::EntityRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color
     attrs[1].buffer_slot = 0;
     attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
     attrs[1].offset = offsetof(EntityVertex, normal);
-    attrs[2].location = 2;  // in_tone
+    attrs[2].location = 2;
     attrs[2].buffer_slot = 0;
     attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UINT;
     attrs[2].offset = offsetof(EntityVertex, tone);

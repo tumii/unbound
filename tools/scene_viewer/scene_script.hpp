@@ -180,9 +180,9 @@ struct SceneScript {
     ///   shows the zoomed view and the HUD minimap's narrower FOV wedge. Must be in (0, 180).
     double fov_deg = 90.0;
     /// `--suit-model body|capsule|mesh` (PLAN-suit-body-model, PLAN-suit-mesh-pipeline): how every
-    ///   suit draws
-    ///   (`FrameScene::suit_model`), the `render::suitModelFromToken` words; any other value is a
-    ///   parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_body`, the game's default.
+    ///   suit draws (`FrameScene::suit_model`), the `render::suitModelFromToken` words; any other
+    ///   value is a parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_body`, the game's
+    ///   default.
     render::SuitModel suit_model = render::SuitModel::k_body;
     /// `--body-motion on|off` (PLAN-body-motion): `FrameScene::body_motion`; any other value is
     ///   the parse error `"unknown --body-motion '<v>'"`. Defaults to on, the game's default.
