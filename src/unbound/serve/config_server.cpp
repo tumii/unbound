@@ -43,6 +43,7 @@
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
@@ -1365,7 +1366,7 @@ function renderDomainForm(domain) {
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through physics/loadout_stats.hpp, so the two never show different numbers.
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
-                      payloads: [], default_deployable: '', warning: '' };
+                      payloads: [], grenade_blasts: [], default_deployable: '', warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
 // column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
 let loadoutFocusSlot = {};
@@ -1480,13 +1481,17 @@ function loadoutCapacityPipRows(suit, tokens) {
                             pips: row.pips, filled: row.filled }));
 }
 
-// The grenade chassis/payload description lines -- mirrors app/loadout_panel_model.hpp's
-// `LoadoutPanelModel::grenade_lines`: both descriptions while the arm is the grenade arm, else none.
+// The grenade chassis/payload description lines and the matching blast line -- mirrors
+// app/loadout_panel_model.hpp's `LoadoutPanelModel::grenade_lines` while the arm is the grenade
+// arm, else none.
 function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
   if (armItemToken !== 'grenade') return [];
   const chassis = loadoutTables.chassis.find(c => c.token === chassisToken);
   const payload = loadoutTables.payloads.find(p => p.token === payloadToken);
-  return [chassis ? chassis.description : '', payload ? payload.description : ''];
+  const blast = loadoutTables.grenade_blasts.find(
+      b => b.chassis === chassisToken && b.payload === payloadToken);
+  return [chassis ? chassis.description : '', payload ? payload.description : '',
+          blast ? blast.line : ''];
 }
 
 // The arm's own line -- mirrors physics/loadout_stats.hpp's `LoadoutStats::arm_line` rule
@@ -1622,13 +1627,18 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
              '\u25CB'.repeat(row.pips - row.filled));
 
   // PLAN-night8-shock-lance: focusSlot === 'melee' shows the melee slot's own stat lines --
-  // mirrors physics/loadout_stats.hpp's meleeStatLines (name, "Energy cost <n>", "Hit: <pct> %
-  // of target energy, overcharge <s> s") -- empty for the default blade (shock === false).
+  // mirrors game/loadout_stats.hpp's meleeStatLines (name, "per hit <n> (armor)", "knockback <n>
+  // N·s", then for a shock weapon "Energy cost <n>", "Hit: <pct> % of target energy, overcharge
+  // <s> s").
   const weaponLines = [];
   if (focusSlot === 'melee') {
     const melee = loadoutMeleeInfo(meleeToken);
-    if (melee && melee.shock) {
+    if (melee) {
       weaponLines.push(melee.name);
+      weaponLines.push('per hit ' + melee.armor_damage + ' (armor)');
+      weaponLines.push('knockback ' + Math.round(melee.knockback_ns) + ' N·s');
+    }
+    if (melee && melee.shock) {
       weaponLines.push('Energy cost ' + melee.energy_cost);
       weaponLines.push('Hit: ' + melee.shock_damage_percent + ' % of target energy, overcharge ' +
                        melee.overcharge_s + ' s');
@@ -1640,6 +1650,7 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
       weaponLines.push(weapon.name);
       weaponLines.push('dps ' + Math.round(weapon.dps));
       weaponLines.push('per hit ' + Math.round(weapon.shot_damage));
+      weaponLines.push('knockback ' + Math.round(weapon.knockback_ns) + ' N·s');
       // Two decimals, not one -- a slow-firing weapon's own rate (e.g. the mortar's 0.4762/s)
       // would otherwise round coarsely enough that rate * per-hit visibly disagrees with dps.
       weaponLines.push('rate ' + weapon.rate.toFixed(2) + '/s');
@@ -2511,8 +2522,8 @@ std::string loadoutTablesJson() {
             << ",\"category\":" << jsonString(std::string(slotCategoryToken(w.category)))
             << ",\"profile\":" << jsonString(std::string(damageProfileToken(w.profile)))
             << ",\"dps\":" << w.dps << ",\"shot_damage\":" << w.shot_damage
-            << ",\"rate\":" << w.shots_per_second << ",\"speed_kph\":" << w.muzzle_speed_kph
-            << ",\"splash_m\":" << w.splash_radius_m
+            << ",\"knockback_ns\":" << w.knockback_ns << ",\"rate\":" << w.shots_per_second
+            << ",\"speed_kph\":" << w.muzzle_speed_kph << ",\"splash_m\":" << w.splash_radius_m
             << ",\"magazine\":" << static_cast<int>(w.magazine)
             << ",\"reload_s\":" << w.magazine_reload_s
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
@@ -2538,7 +2549,9 @@ std::string loadoutTablesJson() {
             << ",\"shock\":" << (meleeIsShock(row.type) ? "true" : "false")
             << ",\"energy_cost\":" << spec.energy_cost << ",\"shock_damage_percent\":"
             << (meleeIsShock(row.type) ? k_shock_damage_percent_of_energy : 0)
-            << ",\"overcharge_s\":" << (meleeIsShock(row.type) ? overcharge_s : 0.0) << "}";
+            << ",\"overcharge_s\":" << (meleeIsShock(row.type) ? overcharge_s : 0.0)
+            << ",\"armor_damage\":" << meleeHitArmorDamage(row.type)
+            << ",\"knockback_ns\":" << spec.hit_impulse.numerical_value_in(kg * m / s) << "}";
     }
     out << "],\"arm_items\":[";
     bool first_arm_item = true;
@@ -2593,6 +2606,17 @@ std::string loadoutTablesJson() {
         first_payload = false;
         out << "{\"token\":" << jsonString(std::string(weapon::name(payload)))
             << ",\"description\":" << jsonString(grenadePayloadDescription(payload)) << "}";
+    }
+    out << "],\"grenade_blasts\":[";
+    bool first_blast = true;
+    for (weapon::ImpactBehavior const chassis : armThrowBehaviors()) {
+        for (weapon::PayloadType const payload : armThrowPayloads()) {
+            if (!first_blast) out << ",";
+            first_blast = false;
+            out << "{\"chassis\":" << jsonString(std::string(weapon::name(chassis)))
+                << ",\"payload\":" << jsonString(std::string(weapon::name(payload)))
+                << ",\"line\":" << jsonString(grenadeBlastLine(chassis, payload)) << "}";
+        }
     }
     out << "],\"default_deployable\":" << jsonString(std::string(armItemToken(defaultDeployable())))
         << ",\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
