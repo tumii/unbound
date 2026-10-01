@@ -27,6 +27,27 @@ ProjectileState makeDisc(Vec3<ExactSpeed> velocity,
     return p;
 }
 
+// discHaloPose (render/disc_pose.hpp): the disc's frame, sizes scaled by the named constants.
+TEST(DiscHaloPoseTest, SharesTheDiscCentreAndAxisAndScalesItsSize) {
+    DiscPose const disc{Vec3<double>{10.0, -20.0, 30.0}, Vec3<double>{0.0, 0.6, 0.8}, 120.0, 9.0};
+    DiscPose const halo = discHaloPose(disc);
+    EXPECT_DOUBLE_EQ(halo.center_mm.x, disc.center_mm.x);
+    EXPECT_DOUBLE_EQ(halo.center_mm.y, disc.center_mm.y);
+    EXPECT_DOUBLE_EQ(halo.center_mm.z, disc.center_mm.z);
+    EXPECT_DOUBLE_EQ(halo.axis.x, disc.axis.x);
+    EXPECT_DOUBLE_EQ(halo.axis.y, disc.axis.y);
+    EXPECT_DOUBLE_EQ(halo.axis.z, disc.axis.z);
+    EXPECT_DOUBLE_EQ(halo.radius_mm, k_disc_halo_radius_scale * disc.radius_mm);
+    EXPECT_DOUBLE_EQ(halo.half_thickness_mm,
+                     k_disc_halo_half_thickness_fraction * disc.half_thickness_mm);
+}
+
+TEST(DiscHaloPoseTest, ZeroSizesScaleToZero) {
+    DiscPose const halo = discHaloPose(DiscPose{});
+    EXPECT_DOUBLE_EQ(halo.radius_mm, 0.0);
+    EXPECT_DOUBLE_EQ(halo.half_thickness_mm, 0.0);
+}
+
 TEST(DiscPoseTest, PurelyHorizontalVelocityGivesWorldUpAxis) {
     ProjectileState const p =
         makeDisc(Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), 0 * (mm / s)});
