@@ -204,8 +204,10 @@ struct WorldStepTiming {
 ///   the placer for a protector, else empty; physics/deployable_step.hpp) against this tick's
 ///   deployables places nothing, destroys nothing (not even the placer's own protector), and
 ///   refunds one arm pouch slot: the placer's `arm.items_ready` becomes `min(items_ready + 1,
-///   armCapacity(suit, arm.item))`; an unblocked protector placement first destroys the placer's
-///   live protector, then appends the new one; a `k_grapple_cast` takes
+///   armCapacity(suit, arm.item))`; the `k_arm_throw` action still lands in
+///   `events_out->actions` (the server re-decides it), and the arm cooldown and
+///   `refill_remaining_ns` stay as the charge commit set them; an unblocked protector placement
+///   first destroys the placer's live protector, then appends the new one; a `k_grapple_cast` takes
 ///   `grappleLaunchBasis` and casts from `basis.origin` along `basisViewAimDirection`. After a
 ///   spawn `projectiles_spawned = low32(first_projectile_id) + rounds spawned`.
 ///   A deciding agent's `k_fire` is launched toward `ballisticAimTarget(...)` of its aim point

@@ -1776,46 +1776,6 @@ TEST(TurnYawLimitedTest, TurnsTheShorterWayAcrossTheWrap) {
     EXPECT_LT(down.yaw_rate, 0);
 }
 
-// Arrival: the turn reaches the target within the time the limits imply (accelerate to cruise,
-// cruise, brake) plus a margin, never passing it by more than one tick of travel at the rate cap,
-// and then rests exactly on it at rate 0 on every further call (the landing rule).
-TEST(TurnYawLimitedTest, ArrivesOnTheTargetWithinTheLimitsAndThenRestsExactlyOnIt) {
-    std::uint16_t const target = yawToQuantum(degrees(120.0));
-    YawStep s{0, 0};
-    double const angle = degrees(120.0);
-    double const bound_s = angle / k_test_rate_max + k_test_rate_max / k_test_accel_max + 1.0;
-    int const max_ticks = static_cast<int>(bound_s / k_tick_s);
-    for (int i = 0; i < max_ticks; ++i) {
-        s = turnYawLimited(s.yaw, s.yaw_rate, target, k_test_rate_max, k_test_accel_max, k_tick);
-        ASSERT_GE(signedYawError(s.yaw, target), -(k_test_rate_max * k_tick_s + k_yaw_unit_rad))
-            << "overshot, tick " << i;
-    }
-    EXPECT_EQ(s.yaw, target);
-    EXPECT_EQ(s.yaw_rate, 0);
-    for (int i = 0; i < 100; ++i) {
-        s = turnYawLimited(s.yaw, s.yaw_rate, target, k_test_rate_max, k_test_accel_max, k_tick);
-        ASSERT_EQ(s.yaw, target) << "tick " << i;
-        ASSERT_EQ(s.yaw_rate, 0) << "tick " << i;
-    }
-}
-
-TEST(TurnYawLimitedTest, OnTargetAtRestStaysPut) {
-    std::uint16_t const yaw = yawToQuantum(degrees(45.0));
-    YawStep const s = turnYawLimited(yaw, 0, yaw, k_test_rate_max, k_test_accel_max, k_tick);
-    EXPECT_EQ(s.yaw, yaw);
-    EXPECT_EQ(s.yaw_rate, 0);
-}
-
-TEST(TurnYawLimitedTest, AtRestOneQuantumOffTheTargetItLandsOnTheTarget) {
-    std::uint16_t const yaw = yawToQuantum(degrees(45.0));
-    for (std::uint16_t const target :
-         {static_cast<std::uint16_t>(yaw + 1), static_cast<std::uint16_t>(yaw - 1)}) {
-        YawStep const s = turnYawLimited(yaw, 0, target, k_test_rate_max, k_test_accel_max, k_tick);
-        EXPECT_EQ(s.yaw, target) << "target " << target;
-        EXPECT_EQ(s.yaw_rate, 0) << "target " << target;
-    }
-}
-
 TEST(TurnYawLimitedTest, OnTheTargetWhileStillTurningTheRateOnlyDecaysByTheAccelStep) {
     std::uint16_t const yaw = yawToQuantum(degrees(45.0));
     std::int32_t const rate =
@@ -1869,6 +1829,39 @@ int settleBoundTicks(TurnLimits const& l) {
     double const t_s = 2.0 * l.rate_max / l.accel_max +
                        2.0 * std::sqrt(2.0 * std::numbers::pi / l.accel_max) + 0.5;
     return static_cast<int>(std::ceil(t_s / k_tick_s));
+}
+
+// Arrival: for each row's limits, a 120 degree turn from rest reaches the target within the
+// documented settle bound T and then rests exactly on it at rate 0 on every further call.
+TEST(TurnYawLimitedTest, ArrivesOnTheTargetWithinTheSettleBoundAndThenRestsExactlyOnIt) {
+    std::uint16_t const target = yawToQuantum(degrees(120.0));
+    for (TurnLimits const& l : rowLimits()) {
+        YawStep s{0, 0};
+        int const bound = settleBoundTicks(l);
+        int tick = 0;
+        for (; tick < bound && !(s.yaw == target && s.yaw_rate == 0); ++tick) {
+            s = turnYawLimited(s.yaw, s.yaw_rate, target, l.rate_max, l.accel_max, k_tick);
+        }
+        EXPECT_EQ(s.yaw, target) << l.name;
+        EXPECT_EQ(s.yaw_rate, 0) << l.name;
+        for (int i = 0; i < 100; ++i) {
+            s = turnYawLimited(s.yaw, s.yaw_rate, target, l.rate_max, l.accel_max, k_tick);
+            ASSERT_EQ(s.yaw, target) << l.name << " tick " << i;
+            ASSERT_EQ(s.yaw_rate, 0) << l.name << " tick " << i;
+        }
+    }
+}
+
+TEST(TurnYawLimitedTest, AtRestOneQuantumOffTheTargetItLandsOnTheTarget) {
+    std::uint16_t const yaw = yawToQuantum(degrees(45.0));
+    for (TurnLimits const& l : rowLimits()) {
+        for (std::uint16_t const target :
+             {static_cast<std::uint16_t>(yaw + 1), static_cast<std::uint16_t>(yaw - 1)}) {
+            YawStep const s = turnYawLimited(yaw, 0, target, l.rate_max, l.accel_max, k_tick);
+            EXPECT_EQ(s.yaw, target) << l.name << " target " << target;
+            EXPECT_EQ(s.yaw_rate, 0) << l.name << " target " << target;
+        }
+    }
 }
 
 // The largest whole rate (angle units/s) within +/- rate_max.

@@ -264,9 +264,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // k_placed) instead of a throw: a protector placement (never a marker's) first destroys the
     // placer's own previous protector, if any (cap replacement, "placing a new one destroys the
     // owner's previous one") -- its own DeployableDestroyedEvent is pushed here, before any later
-    // pass this tick, since it is skipped by every one of them once hitpoints <= 0. A placement
-    // whose basis origin is placementBlocked places nothing, destroys nothing and refunds the
-    // pouch slot its charge commit spent.
+    // pass this tick, since it is skipped by every one of them once hitpoints <= 0.
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
         for (AgentAction& arm_throw : outputs[i].actions) {
