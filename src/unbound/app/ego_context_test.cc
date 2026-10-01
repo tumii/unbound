@@ -67,7 +67,6 @@ TEST(EgoContextFromTest, NeitherLatchIsNotAttached) {
     SessionView view;
     view.local.has_body = true;
     view.local.state.body.structure_supported = false;
-    view.local.state.body.wall_supported = false;
 
     EgoContext const ego = egoContextFrom(view, std::nullopt);
 

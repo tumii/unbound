@@ -1765,7 +1765,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.body.grounded = on_ground_out || structure_supported_out ||
                         (skiing_out && ski1.distance <= k_ski_layer + k_ski_layer_ramp);
     out.body.structure_supported = structure_supported_out;
-    out.body.wall_supported = false;
     out.body.ski_normal = skiing_out ? toStoredNormal(ski1.normal) : Vec3<double>{};
     out.body.ski_lock_drain_millis = new_ski_lock_millis;
     out.body.jet_drain_millis = new_jet_drain_millis;
@@ -1858,7 +1857,6 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.body.velocity = toExactSpeedVec(Vec3<Speed>{});
         out.body.grounded = prev.body.grounded;
         out.body.structure_supported = prev.body.structure_supported;
-        out.body.wall_supported = prev.body.wall_supported;
         out.body.ski_normal = prev.body.ski_normal;
         out.body.ski_heading = prev.body.ski_heading;
         out.body.ski_locked = false;

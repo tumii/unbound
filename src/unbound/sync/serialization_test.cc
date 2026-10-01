@@ -81,7 +81,7 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(p.body.grounded ? 1 : 0);
     sig.push_back(p.team_id);
     sig.push_back(p.body.structure_supported ? 1 : 0);
-    sig.push_back(p.body.wall_supported ? 1 : 0);
+    sig.push_back(p.body.ski_locked ? 1 : 0);
     sig.push_back(std::llround(p.body.ski_normal.x * k_attach_normal_scale));
     sig.push_back(std::llround(p.body.ski_normal.y * k_attach_normal_scale));
     sig.push_back(std::llround(p.body.ski_normal.z * k_attach_normal_scale));
@@ -160,9 +160,10 @@ PlayerState makeAgentBeta() {
     p.body.prev_position = p.body.position;
     p.suit_type = suit::SuitType::k_light;
     p.team_id = k_spectator_team;  // the sentinel must survive alongside a numbered team
-    // The other attachment latch, so a round trip has to carry both apart.
-    p.body.wall_supported = true;
+    // A ski lock on a wall, so a round trip has to carry the lock and the heading.
+    p.body.ski_locked = true;
     p.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    p.body.ski_heading = Vec3<double>{0.0, 1.0, 0.0};
     p.vitals.last_damage = std::nullopt;  // absent branch
     return p;
 }
@@ -209,21 +210,21 @@ TEST(SerializationTest, WorldStateRoundTrips) {
     EXPECT_EQ(signature(restored), signature(original));
 }
 
-// Both attachment latches are authoritative movement state their support
-// hysteresis reads next tick, so a client rebuilding an agent from a snapshot
-// must get them back exactly -- and must not confuse one for the other.
-TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
+// The walking-support latch and the ski field's lock, normal and heading are authoritative
+// movement state the next tick reads, so a client rebuilding an agent from a snapshot must get
+// them back exactly.
+TEST(SerializationTest, SupportAndSkiStateSurviveASnapshot) {
     WorldState const original = makeVariedWorld();
     WorldState const restored = deserializeWorldState(serializeWorldState(original));
     ASSERT_EQ(restored.agents.size(), original.agents.size());
     for (std::size_t i = 0; i < restored.agents.size(); ++i) {
         EXPECT_EQ(restored.agents[i].body.structure_supported,
                   original.agents[i].body.structure_supported);
-        EXPECT_EQ(restored.agents[i].body.wall_supported, original.agents[i].body.wall_supported);
+        EXPECT_EQ(restored.agents[i].body.ski_locked, original.agents[i].body.ski_locked);
         EXPECT_EQ(restored.agents[i].body.ski_normal.x, original.agents[i].body.ski_normal.x);
+        EXPECT_EQ(restored.agents[i].body.ski_heading.y, original.agents[i].body.ski_heading.y);
     }
-    EXPECT_NE(restored.agents.front().body.wall_supported,
-              restored.agents.back().body.wall_supported);
+    EXPECT_NE(restored.agents.front().body.ski_locked, restored.agents.back().body.ski_locked);
 }
 
 // PLAN-ego-view-polish: body.ski_axis rides the wire (the ski_normal codec), so a client

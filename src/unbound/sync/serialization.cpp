@@ -590,7 +590,6 @@ void putBody(Bytes& b, AgentBody const& body) {
     putVel(b, body.velocity);
     putBool(b, body.grounded);
     putBool(b, body.structure_supported);
-    putBool(b, body.wall_supported);
     putNormal(b, body.ski_normal);
     putI32(b, body.ski_lock_drain_millis);
     putI32(b, body.jet_drain_millis);
@@ -609,7 +608,6 @@ AgentBody getBody(Reader& r) {
     body.velocity = getVel(r);
     body.grounded = r.boolean();
     body.structure_supported = r.boolean();
-    body.wall_supported = r.boolean();
     body.ski_normal = getNormal(r);
     body.ski_lock_drain_millis = r.i32();
     body.jet_drain_millis = r.i32();

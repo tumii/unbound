@@ -113,11 +113,6 @@ inline constexpr Speed k_ski_edge_speed_ref = 20000.0 * mm / s;
 ///   not proportional to the suit's own numbers. Loose seed, hand-tuned by playtest.
 inline constexpr double k_jet_initiate_ms = 200.0;
 
-/// \brief The compression at which the grip's hold tapers to zero: at rest that is a face at
-///   acos(0.17) ~= 80 deg off flat; below it the ride is a plain ski slide, never a grip.
-/// \detail Loose seed, hand-tuned by playtest.
-inline constexpr Acceleration k_attach_grip_taper = 1700.0 * mm / (s * s);
-
 /// \brief Stiction speed threshold: below this speed, with no run/ski input, an *extra*
 ///   deceleration is added on top of normal ground friction -- 0 extra at this speed, growing
 ///   linearly as speed drops, maxing out at v=0 (see k_stiction_max_decel).

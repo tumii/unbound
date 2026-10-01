@@ -20,12 +20,10 @@
 namespace unbound {
 
 /// \brief What one predicted tick produced, for the caller to send: the local agent's controls
-///   stamped with the produced tick, its performed actions with their seqs assigned, and its ski
-///   grab refusal cue of this tick.
+///   stamped with the produced tick and its performed actions with their seqs assigned.
 struct PredictedTick {
     PlayerControls controls;
     std::vector<AgentAction> actions;
-    bool attach_refused = false;
 };
 
 /// \brief Client-side simulation: runs the same deterministic stepWorld kernel locally to predict
@@ -59,9 +57,8 @@ class GameClient {
     ///   them at) -- required for reconciliation replay to converge. The local agent's performed
     ///   actions (`WorldStepEvents::actions` of this step) get consecutive seqs starting at
     ///   nextActionSeq(), which advances by their number. Logs the stamped controls and the
-    ///   actions and returns them with the local agent's `attach_refused` cue of this tick (false
-    ///   when it has no body). `debug_out`, if non-null, receives the predicted tick's per-agent
-    ///   debug samples (see stepWorld's `debug_out`).
+    ///   actions and returns them. `debug_out`, if non-null, receives the predicted tick's
+    ///   per-agent debug samples (see stepWorld's `debug_out`).
     [[nodiscard]] PredictedTick predict(PlayerInputState local_input,
                                         std::vector<AgentDebugSample>* debug_out = nullptr);
 

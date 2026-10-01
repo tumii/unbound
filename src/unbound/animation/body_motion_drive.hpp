@@ -29,12 +29,12 @@
 // `upper_arm_length + forearm_length` of the posed right shoulder):
 //   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
-//   A and B hold as well with `body.structure_supported` or `body.wall_supported` set and any
-//   horizontal `body.ski_normal` (orchestrator decision D22), and so does D for them; an
-//   attached rider neither leans onto the face nor strides (orchestrator decision D25), so its
-//   motion is that of the same state unattached and standing still. A suit standing on a
-//   walkable structure top is not a rider and strides as on terrain (`walksOnFoot`, D31); A, D and
-//   E cover such a walker exactly as on terrain (its motion is the terrain walker's). C. Airborne
+//   A and B hold as well with `body.structure_supported` or `body.ski_locked` set and any
+//   horizontal `body.ski_normal` (orchestrator decision D22), and so does D for them; a suit
+//   riding a face is skiing (the ski field), so it neither leans (it is grounded within the
+//   layer) nor strides, and B covers it (orchestrator decision D25). A suit standing on a walkable
+//   structure top strides as on terrain (`walksOnFoot`, D31); A, D and E cover such a walker
+//   exactly as on terrain (its motion is the terrain walker's). C. Airborne
 //   at any horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and
 //   C the right hand reaches the grip of every gun but the ball launcher (a
 //      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
@@ -220,18 +220,13 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 
 /// \brief Whether `state` is on foot and walking: the gate of `bodyMotionTarget`'s stride before
 ///   the look taper.
-/// \detail True exactly when `body.grounded` is set, `body.skiing` and `body.wall_supported` are
-///   not, the horizontal speed `|(v.x, v.y)|` of `body.velocity` exceeds `k_walk_min_speed`, and
-///   `body.structure_supported` is unset or `body.ski_normal.z >= k_walk_support_cos`. The last
-///   clause is physics' walking-support rule (`faceSupportsBody`, physics/volume_contact.hpp): a
-///   suit on a walkable structure top (roof, platform, crate, deployable; outward normal within 60
-///   degrees of up) walks exactly as on terrain (orchestrator decision D31); a suit riding a
-///   structure face steeper than that, or any shaft wall, does not (D25). Pure.
+/// \detail True exactly when `body.grounded` is set, `body.skiing` is not, and the horizontal
+///   speed `|(v.x, v.y)|` of `body.velocity` exceeds `k_walk_min_speed`. A suit on a walkable
+///   structure top (`body.structure_supported`: roof, platform, crate, deployable) walks exactly
+///   as on terrain (orchestrator decision D31); a suit riding a steeper face is skiing and does
+///   not (D25). `body.ski_normal` plays no part. Pure.
 [[nodiscard]] inline bool walksOnFoot(PlayerState const& state) {
-    if (!state.body.grounded || state.body.skiing || state.body.wall_supported) return false;
-    if (state.body.structure_supported && state.body.ski_normal.z < k_walk_support_cos) {
-        return false;
-    }
+    if (!state.body.grounded || state.body.skiing) return false;
     double const speed =
         std::hypot(static_cast<double>(state.body.velocity.x.numerical_value_in(mm / s)),
                    static_cast<double>(state.body.velocity.y.numerical_value_in(mm / s)));
@@ -262,7 +257,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 /// \pre `aim.frame` unit; `state.suit_type` valid.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
 ///   detail::headingBasis(aim.frame)`, `v = state.body.velocity` (mm/s) and "airborne" meaning none
-///   of `body.grounded`, `body.structure_supported`, `body.wall_supported` is set:
+///   of `body.grounded`, `body.structure_supported` is set:
 ///   - `torso_pitch = |theta| * k_torso_look_down_share` for `theta < 0` and `theta *
 ///     k_torso_look_up_share` for `theta >= 0` (never negative: the torso bends forward toward the
 ///     look, zero at a level look, strictly growing with `|theta|` on each side).
@@ -307,8 +302,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
         static_cast<double>(state.body.velocity.x.numerical_value_in(mm / s)),
         static_cast<double>(state.body.velocity.y.numerical_value_in(mm / s)),
         static_cast<double>(state.body.velocity.z.numerical_value_in(mm / s))};
-    bool const airborne =
-        !state.body.grounded && !state.body.structure_supported && !state.body.wall_supported;
+    bool const airborne = !state.body.grounded && !state.body.structure_supported;
     auto const lean = [&](Vec3<double> const& axis) {
         if (!airborne) return 0.0;
         return k_air_lean_max *

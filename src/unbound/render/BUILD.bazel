@@ -1836,7 +1836,6 @@ cc_library(
         ":suit_render",
         ":visuals",
         "//src/unbound/physics:types",
-        "//src/unbound/ui:attach_support",
         "//src/unbound/world",
         "//unbound/common:suit",
         "@imgui",
