@@ -503,13 +503,44 @@ TEST(PosedSkeletonTest, BothBonesOfABentArmShareOneHingePerpendicularToBothSegme
     EXPECT_GT(bent, 0);
 }
 
-// Acceptance criterion 4: a marker on the outside of the upper arm at rest (the right arm's
-// `right`, the left arm's `-right`) stays on the same side of the elbow's bend plane.
+// Melee swings of every suit with the swing turned across the whole range relative to the aim:
+// the arm poses whose bend plane turns past the rest hinge's side.
+std::vector<PosedCase> meleeSweepCases() {
+    std::vector<PosedCase> cases;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        weapon::WeaponType const blade = weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        for (double const yaw_deg : {-150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0}) {
+            for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
+                for (int const part : {1, 2, 3}) {
+                    PlayerState s = holding(suit, weapons, InventorySlot::k_weapon_1);
+                    s.melee.swing_yaw = yawToQuantum(yaw_deg * k_deg);
+                    s.melee.swing_pitch = pitchToQuantum(pitch_deg * k_deg);
+                    s.melee.cooldown_remaining =
+                        meleeCooldown(blade) - (meleeOf(blade).swing * part / 4);
+                    cases.push_back({std::string{suit::name(suit)} + " melee yaw " +
+                                         std::to_string(yaw_deg) + " pitch " +
+                                         std::to_string(pitch_deg) + " part " +
+                                         std::to_string(part),
+                                     s});
+                }
+            }
+        }
+    }
+    return cases;
+}
+
+// Acceptance criterion 4 (D42 wording): a direction on an arm bone with `dot(., n0) > 0` at rest
+// (the outside of the upper arm: the right arm's `right`, the left arm's `-right`, whichever way
+// `n0` points) keeps `dot(., cross(d_a, d_b)) > 0` with `d_a`, `d_b` measured on the posed
+// joints, while the arm is bent. Covers every posed case and the melee sweep, including poses
+// whose bend normal points away from the reference side.
 TEST(PosedSkeletonTest, TheOutsideOfTheUpperArmStaysOutsideTheElbowsBendPlane) {
-    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
+    int bent = 0;
+    int against_reference = 0;
+    auto const check = [&](PlayerState const& state, WeaponAim const& aim) {
         SkeletonPose const rest = restSkeletonPose(state, aim.frame);
         SkeletonPose const posed = posedSkeleton(state, aim, k_now);
-        BoneFrame const& rest_chest = frameOf(rest, Bone::k_chest);
         for (auto const& [bones, outside] :
              {std::pair{k_left_arm, -1.0}, std::pair{k_right_arm, 1.0}}) {
             SCOPED_TRACE(::testing::Message() << "arm " << static_cast<int>(bones.upper_arm));
@@ -518,13 +549,34 @@ TEST(PosedSkeletonTest, TheOutsideOfTheUpperArmStaysOutsideTheElbowsBendPlane) {
                 cross(normalized(frameOf(rest, bones.forearm).origin - upper_rest.origin),
                       normalized(frameOf(rest, bones.hand).origin -
                                  frameOf(rest, bones.forearm).origin)));
+            Vec3<double> const d_a = normalized(frameOf(posed, bones.forearm).origin -
+                                                frameOf(posed, bones.upper_arm).origin);
+            Vec3<double> const d_b = normalized(frameOf(posed, bones.hand).origin -
+                                                frameOf(posed, bones.forearm).origin);
+            Vec3<double> const bend_normal = cross(d_a, d_b);
+            if (magnitude(bend_normal) < 2.0 * k_limb_straight_sine) continue;
+            ++bent;
+            Vec3<double> const r =
+                carried(n0, frameOf(rest, Bone::k_chest), frameOf(posed, Bone::k_chest));
+            if (dot(bend_normal, r) < 0.0) ++against_reference;
             double const rest_side = dot(upper_rest.right * outside, n0);
-            ASSERT_NE(rest_side, 0.0);
-            BoneFrame const& upper = frameOf(posed, bones.upper_arm);
-            Vec3<double> const n = carried(n0, rest_chest, upper);
-            EXPECT_GT(dot(upper.right * outside, n) * rest_side, 0.0);
+            ASSERT_GT(std::abs(rest_side), 0.1);
+            for (Bone const b : {bones.upper_arm, bones.forearm}) {
+                EXPECT_GT(dot(frameOf(posed, b).right * outside, bend_normal) * rest_side, 0.0)
+                    << "bone " << static_cast<int>(b);
+            }
         }
-    });
+    };
+    forEveryPosedCase(check);
+    for (PosedCase const& pc : meleeSweepCases()) {
+        for (Vec3<double> const& view : posedAims()) {
+            SCOPED_TRACE(::testing::Message()
+                         << pc.name << " aim " << view.x << "," << view.y << "," << view.z);
+            check(pc.state, aimAlong(pc.state, view));
+        }
+    }
+    EXPECT_GT(bent, 0);
+    EXPECT_GT(against_reference, 0);
 }
 
 // PLAN-human-hands: the hand bone takes the arm's hand axes, `right = cross(hand_forward,
@@ -863,6 +915,7 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
 
         bool fired = false;
         bool switching_seen = false;
+        int bent_arm_ticks = 0;
         for (int t = 0; t < 400 && !fired; ++t) {
             in.controls.tick = world.tick + k_physics_tick_ns * ns;
             in.intents.fire_pressed = t > 0;
@@ -893,7 +946,7 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
             for (ArmBones const& bones : {k_left_arm, k_right_arm}) {
                 SCOPED_TRACE(::testing::Message()
                              << "tick " << t << " arm " << static_cast<int>(bones.upper_arm));
-                expectSharedArmHinge(rest, skeleton, bones);
+                if (expectSharedArmHinge(rest, skeleton, bones)) ++bent_arm_ticks;
             }
             HumanArmPoses const arms = humanArmPoses(*author, aim, world.tick);
             BodyPartPoses const body = posedBodyPartPoses(*author, aim, world.tick);
@@ -927,6 +980,7 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
             }
         }
         EXPECT_TRUE(switching_seen);
+        EXPECT_GT(bent_arm_ticks, 0);
         EXPECT_TRUE(fired);
     }
 }
