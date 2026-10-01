@@ -60,6 +60,46 @@ struct SkiDishPose {
 ///   Pure.
 [[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map);
 
+/// \brief The blendable part of a dish: its long axis (unit, in the dish plane) and radii.
+struct SkiDishShape {
+    Vec3d long_axis;
+    double long_radius_mm = 0.0;
+    double short_radius_mm = 0.0;
+};
+
+/// \brief `shown` moved toward `target` over `elapsed_ns` of presentation time, in the plane
+///   perpendicular to `up`.
+/// \pre `up` is a unit vector; both radii of both shapes are positive.
+/// \detail share = -expm1(-elapsed_ns / k_ski_dish_shape_time_constant_ns). Radii: shown +
+///   (target - shown) * share. Axis: both axes projected into the plane perpendicular to `up`
+///   and normalized; the target axis is negated when its dot with the shown axis is negative; the
+///   result is the shown axis rotated about `up` toward it by share times the angle between them
+///   (unit, perpendicular to `up`), so axes more than 90 degrees apart turn the short way through
+///   the sign flip. By case:
+///   - elapsed_ns <= 0: `shown` with its axis projected.
+///   - elapsed_ns >= k_ski_dish_shape_snap_ns: `target` with its axis projected.
+///   - `shown`'s axis parallel to `up` (projection shorter than 1e-6): `target` with its axis
+///     projected (or as given, if that projection is degenerate too).
+///   - `target`'s axis parallel to `up` (and `shown`'s not): the axis stays `shown`'s projected
+///     axis; the radii still blend.
+///   Every radius stays between its shown and target value; the angle to the (sign-aligned)
+///   target axis never grows; two steps of a and b equal one step of a + b (1e-9 relative) below
+///   the snap gap. Pure.
+[[nodiscard]] SkiDishShape approachSkiDishShape(SkiDishShape const& shown,
+                                                SkiDishShape const& target, Vec3d const& up,
+                                                std::int64_t elapsed_ns);
+
+/// \brief As skiDishPose(state, map), with the long axis and radii taken from `shape` instead of
+///   the ski axis: long_axis = shape.long_axis projected into the plane perpendicular to the
+///   computed `up` and normalized (when that projection is shorter than 1e-6, the two-argument
+///   form's axis rule for the state's ski axis); long and short radius = shape's; `up`, bottom
+///   and height as the two-argument form, and the terrain lift (with its guarantee) is computed
+///   for these radii and axis. nullopt when `state.body.skiing` is false.
+///   skiDishPose(state, map) equals this with the shape it computes itself. Pure.
+/// \pre shape radii positive.
+[[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map,
+                                                     SkiDishShape const& shape);
+
 /// \brief The dish's cut through a 2D slice: half-width along the slice, height, and axis.
 struct SkiDishProfile {
     double half_width_mm = 0.0;
@@ -89,7 +129,9 @@ struct SkiDishProfile {
 struct SkiDishHoldEntry {
     TickPoint last_skiing{};
     Vec3<double> ski_axis{};
-    bool seen = false;  ///< resolved since the last pruneSkiDishHold
+    bool seen = false;                  ///< resolved since the last pruneSkiDishHold
+    std::optional<SkiDishShape> shown;  ///< the shape drawn last, empty before the first draw
+    TickPoint last_resolved{};          ///< the `now` of that draw
 };
 
 /// \brief The presentation-only dish memory of every drawn agent, keyed by agent_id. Lives in
@@ -117,6 +159,13 @@ struct SkiDishDraw {
 ///     position, as skiDishPose of a copy of `state` with body.skiing = true and body.ski_axis =
 ///     the entry's recorded axis (so it follows the body and the ground, shaped as when last
 ///     skiing), at alpha k_ski_dish_alpha · a.
+///   The drawn shape blends: with the entry's `shown` set and now >= last_resolved, the pose is
+///   skiDishPose(..., approachSkiDishShape(shown, target, target.up, now - last_resolved)), where
+///   `target` is the shape the case above computes -- except that an omni target (equal radii)
+///   takes `shown`'s long axis. Otherwise (a fresh entry, or now < last_resolved, a clock reset)
+///   the target shape is drawn as is. Then the entry's shown = the drawn shape and last_resolved
+///   = now. A skiing frame keeps the entry's `shown` and `last_resolved` (it overwrites only
+///   last_skiing, ski_axis and seen). Hold/fade alpha, appearance and erasure are unchanged.
 ///   So a released ski key shows a dish for at most k_ski_dish_hold_ns + k_ski_dish_fade_ns more.
 [[nodiscard]] std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
                                                         GameMap const& map, TickPoint now);
