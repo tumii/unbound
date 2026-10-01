@@ -2307,6 +2307,27 @@ TEST(SetAgentWeaponsTest, RestampsMagazineFieldsFromTheNewWeapons) {
     }
 }
 
+// PLAN-weapon-warmup: a granted loadout starts at rest, even onto the same chaingun slot.
+TEST(SetAgentWeaponsTest, ResetsTheSpinToRest) {
+    GameServer server(makeFlatMap(), Slice{}, 16);
+    PlayerState initial = makeAgent(0.0, 0.0);
+    initial.loadout.weapons = k_valid_light_loadout;
+    initial.slots.current = 2;  // the chaingun
+    initial.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_s);
+    initial.slots.spin_rising = true;
+    std::uint64_t const id = server.addAgent(initial);
+
+    EXPECT_TRUE(server.setAgentWeapons(id, k_valid_light_loadout, /*current_slot=*/2));
+
+    PlayerState const* agent = nullptr;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == id) agent = &a;
+    }
+    ASSERT_NE(agent, nullptr);
+    EXPECT_EQ(agent->slots.spin_ns, 0 * ns);
+    EXPECT_FALSE(agent->slots.spin_rising);
+}
+
 TEST(SetAgentWeaponsTest, CurrentSlotNamingAnEmptySlotIsRejectedAndChangesNothing) {
     GameServer server(makeFlatMap(), Slice{}, 16);
     PlayerState const initial = makeAgent(0.0, 0.0);
