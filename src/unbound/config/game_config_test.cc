@@ -829,6 +829,111 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
     EXPECT_EQ(result.config.player_uid, "0123456789abcdef");
 }
 
+// -- Advanced fields (PLAN-advanced-options) ---------------------------------
+
+TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
+    std::set<std::string_view> const expected = {
+        "tutorial_completed",
+        "spectator_fly_speed_mps",
+        "spectator_fly_boost",
+        "spectator_flyto_max_speed_mps",
+        "spectator_flyto_accel_mps2",
+        "spectator_flyto_turn_dps",
+        "glow_percent",
+        "third_1_distance_m",
+        "third_1_height_m",
+        "third_1_side_m",
+        "third_2_distance_m",
+        "third_2_height_m",
+        "third_2_side_m",
+        "third_3_distance_m",
+        "third_3_height_m",
+        "third_3_side_m",
+        "fov_step_deg",
+        "fov_transition_ms",
+        "dash_double_tap_ms",
+        "dash_while_carrying",
+        "spawn_reservation_distance_m",
+        "ctf_overtime_min",
+        "bot_team",
+        "upnp",
+        "net_port",
+    };
+    std::set<std::string_view> advanced;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.advanced) advanced.insert(field.key);
+    }
+    EXPECT_EQ(advanced, expected);
+}
+
+TEST(GameConfigTest, PlayerUidStaysHiddenAndIsNotAdvanced) {
+    bool found = false;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "player_uid") continue;
+        found = true;
+        EXPECT_TRUE(field.hidden);
+        EXPECT_FALSE(field.advanced);
+    }
+    EXPECT_TRUE(found);
+}
+
+// The schema object text for `key`: from its "key" entry up to the next field's.
+std::string schemaObjectFor(std::string const& schema, std::string const& key) {
+    std::size_t const pos = schema.find("\"key\":\"" + key + "\"");
+    if (pos == std::string::npos) return {};
+    std::size_t const next = schema.find("\"key\":\"", pos + 1);
+    return schema.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonMarksAnAdvancedFieldAdvanced) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "glow_percent");
+    ASSERT_FALSE(object.empty());
+    EXPECT_NE(object.find("\"advanced\":true"), std::string::npos) << object;
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonLeavesAPlainFieldWithoutAdvanced) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "mouse_dpi");
+    ASSERT_FALSE(object.empty());
+    EXPECT_EQ(object.find("\"advanced\""), std::string::npos) << object;
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonCarriesOneAdvancedMarkPerAdvancedField) {
+    std::size_t advanced_fields = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.advanced) ++advanced_fields;
+    }
+    std::string const schema = configSchemaJson();
+    std::size_t marks = 0;
+    for (std::size_t pos = schema.find("\"advanced\":true"); pos != std::string::npos;
+         pos = schema.find("\"advanced\":true", pos + 1)) {
+        ++marks;
+    }
+    EXPECT_EQ(marks, advanced_fields);
+}
+
+TEST(GameConfigTest, AdvancedFieldsStillRoundTripThroughTheirDomainFiles) {
+    DomainParseResult const graphics =
+        parseGameConfigDomain(ConfigSection::k_graphics, "glow_percent = 0\n");
+    EXPECT_TRUE(graphics.ok());
+    EXPECT_TRUE(graphics.warnings.empty());
+    EXPECT_EQ(graphics.config.glow_percent, 0);
+    std::string const graphics_text =
+        serializeGameConfigDomain(ConfigSection::k_graphics, graphics.config);
+    EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_graphics, graphics_text).config.glow_percent,
+              0)
+        << graphics_text;
+
+    DomainParseResult const server =
+        parseGameConfigDomain(ConfigSection::k_server, "net_port = 7778\n");
+    EXPECT_TRUE(server.ok());
+    EXPECT_TRUE(server.warnings.empty());
+    EXPECT_EQ(server.config.net_port, 7778);
+    std::string const server_text =
+        serializeGameConfigDomain(ConfigSection::k_server, server.config);
+    EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_server, server_text).config.net_port, 7778)
+        << server_text;
+}
+
 // -- generatePlayerUid (now exported, PLAN-tutorial-key-setup) ----------------
 
 TEST(GameConfigTest, GeneratePlayerUidIsSixteenLowercaseHexDigitsAndVariesBetweenCalls) {
