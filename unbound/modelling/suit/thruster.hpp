@@ -9,8 +9,10 @@
 namespace unbound {
 inline namespace modelling {
 
-/// \brief The side of the suit's mirror plane a thruster sits on: `k_left` has `center.right < 0`,
-///   `k_right` has `center.right > 0`.
+/// \brief The side of the suit's mirror plane a thruster sits on: in a suit's table
+/// (`suitThrusters`)
+///   `k_left` has `center.right < 0` and `k_right` has `center.right > 0`. The zero entries past a
+///   table's used count (`ThrusterGeometry{}`) carry `k_left` with `center.right == 0`.
 enum class ThrusterSide : U8 { k_left, k_right };
 
 /// \brief What a thruster is, which sets where it sits (`derivedThrusters`) and where it may

@@ -568,6 +568,8 @@ render:backend_3d -> render:debris
 render:suit_mesh -> common
 render:suit_mesh -> modelling
 render:suit_mesh -> render:entity_vertex
+# PLAN-thruster-pods: the socket collars point along thrusterIdleAxis (animation:thruster_firing).
+render:suit_mesh -> animation
 render:backend_3d -> render:suit_mesh
-# PLAN-deep-plates: addThrusters places the mesh model's outlet discs on the built-in nozzles.
+# PLAN-deep-plates, PLAN-thruster-pods: addThrusters places the pod outlets (thrusterPodOutlet).
 render:entity_effects -> render:suit_mesh

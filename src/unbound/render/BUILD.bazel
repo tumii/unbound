@@ -1085,7 +1085,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_vertex",
-        "//src/unbound/animation:pose",
+        "//src/unbound/animation:thruster_firing",
         "//src/unbound/core",
         "//unbound/common:enum",
         "//unbound/common:suit",
@@ -1102,7 +1102,8 @@ cc_test(
     deps = [
         ":entity_vertex",
         ":suit_mesh",
-        "//src/unbound/animation:pose",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/core",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/modelling:frame_offset",
@@ -1809,6 +1810,7 @@ cc_library(
         "//src/unbound/animation:hand",
         "//src/unbound/animation:human_arm",
         "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_parts",
         "//src/unbound/physics:types",
