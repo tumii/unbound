@@ -917,3 +917,8 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 996. **Fight unchanged.** Projectiles, explosions, trails, shields, the ski dish and spawn zones look exactly as before.
 997. **Contact patch.** Stand, jump, fly: the dark patch sits under the feet, fades and widens as you rise, is gone above about 6 m and marks where you will land. Note: it has a hard edge (a translucent disc, taste) and the heavy's is wide. On a steep slope it cuts into the hill on the uphill side and sits downhill of the feet (known limit); note how bad it looks.
 998. **Other models.** Switch to `body` and `capsule`: everything as before, no patch. First person in mesh: arms and gun lit like the third-person suit, no patch under you.
+
+## GL. Advanced options tick (PLAN-advanced-options merged 2026-10-01 `43c729a`; the 25-key set, the schema mark, `fieldShownInMenu` and the page text tested; ImGui and the browser JavaScript unexecuted; the viewer cannot set the tick, so nothing is photographed)
+
+999. **In game.** Esc. Correct: no glow %, no third-person distance/height/side, no FOV step/transition, no spectator speeds, no tutorial_completed, no raw hud/loadout lines; the hud section still has "Edit in browser", loadouts "Open loadout screen"; a section whose fields are all advanced says "(advanced fields hidden)". Tick "advanced options": all appear. Close and reopen the menu: still ticked. No config file changes from ticking.
+1000. **Browser.** `./play --configure`: the same fields hidden per tab. Tick: they show. Reload: still ticked. Untick, play tab with `tutorial_completed = 0`: the Play buttons are still locked. With browser storage disabled the page still loads (tick off).
