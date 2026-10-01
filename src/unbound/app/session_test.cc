@@ -19,9 +19,11 @@
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/events.hpp"
@@ -2383,17 +2385,53 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
 
 // PLAN-marker-turret-fixes reproduction: the host's own ego places a marker while a REAL
 // runClientThread joiner (over loopback UDP) is alive, spawn-held after a death, bodiless on the
-// spawn screen, or spectating; the marker must reach the joiner's PUBLISHED SessionView::
-// deployables (what it renders) within 2 x k_full_snapshot_period snapshots of the placement.
+// spawn screen, or spectating. From the placement on, the host's link withholds every FULL
+// snapshot (raw or delta) from the joiner, so only lean snapshots can carry the marker; its id
+// must reach the joiner's PUBLISHED SessionView::deployables (what it renders) within
+// 2 x GameHost::k_full_snapshot_period snapshots. Before the fix a lean apply restored the
+// joiner's predicted deployables, so the marker never showed until a full snapshot (or a
+// respawn's Welcome) arrived.
 enum class JoinerState { k_alive, k_spawn_held, k_no_body, k_spectating };
 
+/// \brief A server Channel that forwards everything except, while `withhold_full` is set, every
+///   full snapshot (a k_snapshot carrying every section, and every k_delta_snapshot, which only
+///   ever carries a full one).
+class FullSnapshotWithholdingChannel final : public Channel {
+   public:
+    explicit FullSnapshotWithholdingChannel(Channel& inner) : m_inner(inner) {}
+    bool withhold_full = false;
+
+    void sendTo(PeerId peer, std::vector<std::byte> payload) override {
+        if (withhold_full && isFullSnapshot(payload)) return;
+        m_inner.sendTo(peer, std::move(payload));
+    }
+    void broadcast(std::vector<std::byte> payload) override {
+        if (withhold_full && isFullSnapshot(payload)) return;
+        m_inner.broadcast(std::move(payload));
+    }
+    std::vector<Datagram> receive() override { return m_inner.receive(); }
+    void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
+
+   private:
+    static bool isFullSnapshot(std::vector<std::byte> const& payload) {
+        MessageType const type = messageType(payload);
+        if (type == MessageType::k_delta_snapshot) return true;
+        if (type != MessageType::k_snapshot) return false;
+        SnapshotSections sections{};
+        (void)decodeSnapshot(payload, &sections);
+        return hasSection(sections, SnapshotSections::k_projectiles);
+    }
+    Channel& m_inner;
+};
+
 void expectJoinerSeesHostMarker(JoinerState joiner_state) {
-    std::optional<UdpChannel> host_link;
+    std::optional<UdpChannel> udp;
     try {
-        host_link.emplace(0);
+        udp.emplace(0);
     } catch (std::exception const& e) {
         GTEST_SKIP() << "no loopback UDP here: " << e.what();
     }
+    FullSnapshotWithholdingChannel host_link(*udp);
 
     GameMap const map = makeFlatMap();
     Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
@@ -2406,9 +2444,8 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     ego.arm.items_ready = armCapacity(ego.suit_type, ArmItem::k_marker_turret);
     initial_world.agents = {ego};
     constexpr int k_snapshot_period_ticks = 5;
-    constexpr int k_full_snapshot_period = 4;
     GameHost host(
-        map, initial_world, &*host_link,
+        map, initial_world, &host_link,
         [&map](Loadout const& l, double x, double y) {
             return makeSpawnState(map, x, y, l, 0 * ns);
         },
@@ -2447,18 +2484,17 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
         return static_cast<bool>(done());
     };
     auto const has_body = [&] { return session_view_buffer.read().local.has_body; };
-    auto const sees_marker = [&] {
+    auto const sees = [&](std::uint64_t id) {
         SessionView const view = session_view_buffer.read();
         return view.deployables != nullptr &&
-               std::ranges::any_of(*view.deployables, [](DeployableState const& d) {
-                   return d.kind == DeployableKind::k_marker_turret && d.hitpoints > 0;
-               });
+               std::ranges::any_of(*view.deployables,
+                                   [id](DeployableState const& d) { return d.id == id; });
     };
 
     std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                         &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
                         &loop_queue, &map, std::string("test"), std::string("127.0.0.1"),
-                        host_link->localPort(), identity,
+                        udp->localPort(), identity,
                         /*replay_buffer=*/nullptr, replay::Settings{},
                         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
                         /*killcam_requests=*/nullptr, /*kill_cam=*/false);
@@ -2484,33 +2520,30 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
             2000))
             << "the joiner never respawned held";
     }
-    ASSERT_FALSE(sees_marker()) << "test setup: a marker before the placement";
 
+    host_link.withhold_full = true;
     PlayerInputState held_throw;
     held_throw.intents.throw_held = true;
     held_throw.controls.aim_target = Vec3Point<ExactLength>{
         ego.body.position.x + 5000 * mm, ego.body.position.y, ego.body.position.z + 900 * mm};
     PlayerInputState released = held_throw;
     released.intents.throw_held = false;
-    bool placed = false;
-    for (int i = 0; i < 400 && !placed; ++i) {
+    std::optional<std::uint64_t> marker_id;
+    for (int i = 0; i < 400 && !marker_id.has_value(); ++i) {
         host.setLocalInput(i < 60 ? held_throw : released);
         host.poll();
         host.tick();
-        placed = std::ranges::any_of(host.state().deployables, [](DeployableState const& d) {
-            return d.kind == DeployableKind::k_marker_turret;
-        });
+        for (DeployableState const& d : host.state().deployables) {
+            if (d.kind == DeployableKind::k_marker_turret) marker_id = d.id;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
-    ASSERT_TRUE(placed) << "test setup: the host's ego placed no marker";
+    ASSERT_TRUE(marker_id.has_value()) << "test setup: the host's ego placed no marker";
     host.setLocalInput(released);
 
-    bool seen = pump_until(sees_marker, 2 * k_full_snapshot_period * k_snapshot_period_ticks);
-    for (int i = 0; i < 100 && !seen; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-        seen = sees_marker();
-    }
-    EXPECT_TRUE(seen) << "the joiner's published view never showed the host's marker";
+    EXPECT_TRUE(pump_until([&] { return sees(*marker_id); },
+                           2 * GameHost::k_full_snapshot_period * k_snapshot_period_ticks))
+        << "the joiner's published view never showed the host's marker from lean snapshots";
 }
 
 TEST(JoinerSeesHostDeployablesTest, AliveJoiner) {

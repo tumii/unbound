@@ -127,8 +127,6 @@ void GameClient::applyMatchOverride() {
 
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                std::uint64_t actions_received) {
-    // For a lean snapshot, preserve own predicted projectiles/explosions so they are not erased
-    // by the update; its deployables are adopted like a full snapshot's.
     std::vector<ProjectileState> saved_projectiles;
     std::vector<Explosion> saved_explosions;
     if (!full) {
