@@ -24,18 +24,17 @@ namespace detail {
 ///   origins `arm.shoulder`, `arm.elbow`, `arm.wrist` and the axes documented on `posedSkeleton`,
 ///   with `rest` the rest pose; the hand takes `arm`'s hand axes.
 /// \pre `upper_arm`, `forearm`, `hand` are one side's arm bones; `rest`'s elbow differs from its
-///   shoulder and wrist.
+///   shoulder and wrist and the rest arm is bent (`detail::limbFrames`).
 inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose const& arm,
                     Bone upper_arm, Bone forearm, Bone hand) {
     BoneFrame const& rest_upper_arm = rest.bones[toUnderlying(upper_arm)];
     BoneFrame const& rest_forearm = rest.bones[toUnderlying(forearm)];
     BoneFrame const& rest_hand = rest.bones[toUnderlying(hand)];
-    pose.bones[toUnderlying(upper_arm)] =
-        turnedFrame(rest_upper_arm, arm.shoulder, rest_forearm.origin - rest_upper_arm.origin,
-                    arm.elbow - arm.shoulder);
-    BoneFrame const posed_forearm = turnedFrame(
-        rest_forearm, arm.elbow, rest_hand.origin - rest_forearm.origin, arm.wrist - arm.elbow);
-    pose.bones[toUnderlying(forearm)] = posed_forearm;
+    LimbFrames const limb =
+        limbFrames(rest_upper_arm, {rest_upper_arm.origin, rest_forearm.origin, rest_hand.origin},
+                   {arm.shoulder, arm.elbow, arm.wrist});
+    pose.bones[toUnderlying(upper_arm)] = limb.first;
+    pose.bones[toUnderlying(forearm)] = limb.second;
     pose.bones[toUnderlying(hand)] = BoneFrame{.origin = arm.wrist,
                                                .right = cross(arm.hand_forward, arm.hand_up),
                                                .forward = arm.hand_forward,
@@ -54,16 +53,27 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 ///     (origin and axes, exactly).
 ///   - Per side, with `arm` that side's `HumanArmPose`: the upper arm's `origin` is
 ///     `arm.shoulder`, the forearm's `arm.elbow`, the hand's `arm.wrist`, each exactly.
-///   - Arm axes. For the upper arm, `d0 = unit(R.forearm.origin - R.upper_arm.origin)` (its rest
-///     direction) and `d1 = unit(arm.elbow - arm.shoulder)`; for the forearm, `d0 =
-///     unit(R.hand.origin - R.forearm.origin)` and `d1 = unit(arm.wrist - arm.elbow)`. The bone's
-///     axes are `R`'s axes turned by the shortest rotation that takes `d0` onto `d1` (about
-///     `cross(d0, d1)`, by the angle between them). When `|d1 - d0| < 1e-12` the axes are exactly
-///     `R`'s. When `dot(d0, d1) < -1 + 1e-12` (opposite) the rotation is a half turn about `k`,
-///     followed by the shortest rotation that takes `-d0` onto `d1` (at most about 1.5e-6 rad),
-///     where `k` is `R`'s `right` with its `d0` component removed, normalized (`unit(right - d0 *
-///     dot(d0, right))`), or, when that part is shorter than 1e-6, `R`'s `forward` treated the
-///     same way. `k` is orthogonal to `d0`, so the half turn takes `d0` onto `-d0`.
+///   - Limb axes. For a limb with joints `J0`, `J1`, `J2` (shoulder, elbow, wrist; hip, knee,
+///     ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 - J1)`, and the same from the rest joints
+///     (`d_a0`, `d_b0`, `n0 = unit(cross(d_a0, d_b0))`, all expressed in the parent's axes: the
+///     chest's for an arm, the root transform's for a leg): the hinge `n = unit(cross(d_a, d_b))`,
+///     with `r` the world direction of `n0` (no per-pose sign flip: `n0` is built the same way);
+///     when `|cross(d_a, d_b)| < k_limb_straight_sine`, `n = r`. The first bone's axes are the
+///     parent's turned by the rotation that takes `d_a0` onto `d_a` and `n0` (made orthogonal to
+///     `d_a0`) onto `n` (made orthogonal to `d_a`); the second bone's likewise with `d_b0`, `d_b`.
+///     Here the rest joints are `R`'s upper arm, forearm and hand origins and the parent's axes
+///     `R`'s upper arm axes (the chest's); the exact rule, with its rest shortcut and its fallback
+///     for a straight limb whose hinge lies along a segment, is `detail::limbFrames`. Consequences:
+///     every limb frame is orthonormal and right-handed; a limb whose three joints are at rest
+///     relative to its parent has exactly the parent's axes; each bone maps its rest direction onto
+///     its posed direction; for a bent limb both bones map the rest hinge onto the same world hinge
+///     `n`, which is perpendicular to both segments; the frames are continuous in the joints while
+///     the limb stays bent, whatever its direction relative to the body; the roll may jump at the
+///     straight threshold (`n` switches between the bend's own normal and `r`, by up to about 45
+///     degrees for an arm reaching forward) and where the limb passes through straight with its
+///     bend reversing; while bent, a bone's rest outside (`right` of a right limb, `-right` of a
+///     left one) stays on the same side of the geometric bend plane `cross(d_a, d_b)` as at rest
+///     (`detail::limbFrames`).
 ///   - Hand axes. The hand's axes are that arm's `hand_forward`, `hand_up` and `right =
 ///     cross(hand_forward, hand_up)` (orthonormal within 1e-9 and right-handed, `humanArmPoses`);
 ///     they do not depend on the forearm's.
@@ -74,27 +84,26 @@ inline void poseArm(SkeletonPose& pose, SkeletonPose const& rest, HumanArmPose c
 ///     bound. Should a posed upper arm or forearm be shorter than 1e-9 mm, its bone keeps `R`'s
 ///     axes (origins still exactly `arm`'s), so the result is always finite.
 ///   Consequences: every frame is orthonormal and right-handed within 1e-9 for every posed
-///   direction, the opposite one included; an arm whose hold is `k_ready` has its upper arm and
+///   direction; an arm whose hold is `k_ready` has its upper arm and
 ///   forearm equal to `R`'s (origins within 1e-9 mm, axes exactly) and its hand at `R`'s hand
 ///   origin (within 1e-9 mm) with the ready hand's axes (`hand_forward` the unit rest forearm
 ///   direction, `hand_up` world up since the rest forearm is level); for every arm whose segments
-///   are longer than 1e-9 mm, the upper arm's rotation applied to its rest direction `d0` is its
-///   posed direction `d1` within 1e-9, and likewise for the forearm, in every branch. The roll of
-///   an arm bone about its own segment is whatever the rotation above gives; no other roll is
-///   promised. Translation: translating `state.body.position` and `aim.target` by the same vector
-///   translates every origin by it and leaves every axis unchanged (within floating-point
-///   rounding). Heading: turning `aim.frame`, `aim.target` (about the vertical line through the
-///   feet), `state.look.view_yaw` and `state.melee.swing_yaw` by the same angle about world up
-///   rotates every origin about the vertical line through the feet and every axis by that angle
-///   (within floating-point rounding). The exception inherited from `humanArmPoses`: while a melee
-///   swing is in flight the left hand follows the latched `state.melee.swing_yaw`, not `aim.frame`,
-///   so turning the aim alone leaves the left hand's world point where the latched yaw puts it and
-///   the left arm's bones do not turn with the heading. `motion`: the body's motion; body-attached
-///   points and directions follow `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis
-///   for the hip keys), world-referenced ones do not. With the zero motion the result is what the
-///   function returned before this parameter existed; every reach and clearance statement above is
-///   for the zero motion. Every non-arm bone is `torsoSkeletonPose(state, aim.frame, motion)`'s;
-///   the arm rules above are unchanged. Pure.
+///   are longer than 1e-9 mm, the upper arm's rotation applied to its rest direction `d_a0` is its
+///   posed direction `d_a` within 1e-9, and likewise for the forearm. Translation: translating
+///   `state.body.position` and `aim.target` by the same vector translates every origin by it and
+///   leaves every axis unchanged (within floating-point rounding). Heading: turning `aim.frame`,
+///   `aim.target` (about the vertical line through the feet), `state.look.view_yaw` and
+///   `state.melee.swing_yaw` by the same angle about world up rotates every origin about the
+///   vertical line through the feet and every axis by that angle (within floating-point rounding).
+///   The exception inherited from `humanArmPoses`: while a melee swing is in flight the left hand
+///   follows the latched `state.melee.swing_yaw`, not `aim.frame`, so turning the aim alone leaves
+///   the left hand's world point where the latched yaw puts it and the left arm's bones do not turn
+///   with the heading. `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. Every non-arm bone is `torsoSkeletonPose(state, aim.frame, motion)`'s; the arm rules
+///   above are unchanged. Pure.
 [[nodiscard]] inline SkeletonPose posedSkeleton(PlayerState const& state, WeaponAim const& aim,
                                                 TickPoint now, BodyMotion const& motion = {}) {
     SkeletonPose const rest = torsoSkeletonPose(state, aim.frame, motion);
