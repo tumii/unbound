@@ -50,11 +50,13 @@ PlayerInputState mapAt(KeyMapper& mapper, ActionLevels const& levels, EgoContext
 // PlayerInputState::thrust_z) decides whether it is ever acted on.
 TEST(KeyMapperCompositesTest, SkiDownAloneSkisAttachesAndThrustsDownward) {
     KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     PlayerInputState const out =
-        mapAt(mapper, with({InputAction::k_ski_down}), defaultEgo(), KeymapSettings{}, 0);
+        mapAt(mapper, with({InputAction::k_ski_down}), defaultEgo(), settings, 0);
 
     EXPECT_TRUE(out.controls.ski_held);
-    EXPECT_TRUE(out.controls.attach_held);  // attach_with_ski is on by default
+    EXPECT_TRUE(out.controls.attach_held);  // attach_with_ski is on by default in hold mode
     EXPECT_EQ(out.controls.thrust_z, -1);
     EXPECT_FALSE(out.controls.jet_held);
 }
@@ -360,14 +362,17 @@ TEST(KeyMapperDashWhileCarryingTest,
 
 TEST(KeyMapperAttachEngageTest, AttachKeyAloneEngages) {
     KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     PlayerInputState const out =
-        mapAt(mapper, with({InputAction::k_attach}), defaultEgo(), KeymapSettings{}, 0);
+        mapAt(mapper, with({InputAction::k_attach}), defaultEgo(), settings, 0);
     EXPECT_TRUE(out.controls.attach_held);
 }
 
 TEST(KeyMapperAttachEngageTest, SkiWithAttachWithSkiDisabledSkisWithoutAttaching) {
     KeyMapper mapper;
     KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     settings.attach_with_ski = false;
 
     PlayerInputState const out =
@@ -380,6 +385,7 @@ TEST(KeyMapperAttachEngageTest, SkiWithAttachWithSkiDisabledSkisWithoutAttaching
 TEST(KeyMapperAttachEngageTest, MovingIntoTheFacingNormalEngagesWhenEnabled) {
     KeyMapper mapper;
     KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     settings.attach_with_direction = true;
     EgoContext ego = defaultEgo();
     ego.facing_face_normal = Vec3d{-1.0, 0.0, 0.0};
@@ -393,6 +399,7 @@ TEST(KeyMapperAttachEngageTest, MovingIntoTheFacingNormalEngagesWhenEnabled) {
 TEST(KeyMapperAttachEngageTest, MovingAwayFromTheFacingNormalDoesNotEngage) {
     KeyMapper mapper;
     KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     settings.attach_with_direction = true;
     EgoContext ego = defaultEgo();
     ego.facing_face_normal = Vec3d{-1.0, 0.0, 0.0};
@@ -406,6 +413,7 @@ TEST(KeyMapperAttachEngageTest, MovingAwayFromTheFacingNormalDoesNotEngage) {
 TEST(KeyMapperAttachEngageTest, NoFacingNormalNeverEngagesByDirection) {
     KeyMapper mapper;
     KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     settings.attach_with_direction = true;
     EgoContext ego = defaultEgo();
     ego.facing_face_normal = std::nullopt;
