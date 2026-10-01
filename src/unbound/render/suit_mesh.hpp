@@ -262,8 +262,11 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     `k_knee_joint`) are lofts whose ring points lie on the part's sphere, except a shoulder
 ///     joint when `armorLayout(suit).shoulder_caps`: its loft's ring points lie on a smaller
 ///     sphere about the same centre (inside the cap's faces, by at least the plate thickness), and
-///     the cap follows, a `buildFacetedLoft` half dome of `k_primary` whose every vertex lies on
-///     the part's sphere in its upper half (local `y` at or above the centre's);
+///     the cap follows, a `buildFacetedLoft` half dome of `k_primary` (rings from the sphere's
+///     equator up to near its top, closed by flat end fans): every cap vertex lies in the upper
+///     half (local `y` at or above the centre's) and within the part's radius of its centre, and
+///     the dome's ring corners lie on the part's sphere (the two fan centres lie inside it, one
+///     on the centre itself);
 ///   - `k_chest` and `k_abdomen` start with their undersuit loft; with `A = armorLayout(suit)`,
 ///     when the part carries chevrons (`A.chest_chevrons`, `A.abdomen_chevrons`) every ring but
 ///     the shared one has its front pulled back (its back unchanged) by at least `2 *
@@ -301,11 +304,15 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     side while the limb is bent (`detail::limbFrames`), so a band never turns around its limb.
 ///     A band with `rows == 0` adds no `k_primary` vertex;
 ///   - a shin carrying a boot nozzle (every shin of a suit whose `suitThrusters` has `k_down`
-///     entries): its band's arc is the largest share not above `arc_percent / 100` that keeps
-///     every plate clear (by an angle about the segment) of the nozzle's ring and floor, so no
-///     plate overlaps the nozzle (the band covers the shin's front, the nozzle sits at its rear);
-///     its loft's rings sit at `along` 0, half-way to the nozzle's extent along the segment, at
-///     the two ends of that extent, half-way from it to 1, and 1; the rings at the extent's ends
+///     entries): its band's arc is narrowed to a conservative share, not above `arc_percent /
+///     100`, for which an upper bound of every plate's angular reach about the segment stays at
+///     least 0.02 rad short of every sampled point of the nozzle that lies as far from the segment
+///     as a plate reaches inward; so no plate overlaps the nozzle (the band covers the shin's
+///     front, the nozzle its rear). The share is found by bisection and may be somewhat smaller
+///     than the largest that would fit. Its loft's rings sit at `along` 0, `s0 / 2`, `s0`, `s1`,
+///     `(s1 + 1) / 2` and 1, where `[s0, s1]` is the nozzle's extent along the segment (as shares
+///     of it) clamped to `s0` in [1/10, 9/20] and `s1` in [11/20, 9/10] so the six rings stay
+///     ordered and apart for any thruster placement on the shin; the rings at `s0` and `s1`
 ///     are smaller circles moved toward the front, touching the full ring there at the front and
 ///     staying in front of the nozzle's floor, so the recess is not covered; the other rings are
 ///     as above. After the loft and the plates comes the nozzle (`13 * 8` more `k_primary` and `8`
