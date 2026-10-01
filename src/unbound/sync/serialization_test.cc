@@ -230,6 +230,31 @@ TEST(SerializationTest, SupportAndSkiStateSurviveASnapshot) {
 // PLAN-ego-view-polish: body.ski_axis rides the wire (the ski_normal codec), so a client
 // draws a remote agent's ski ellipse along its steer axis. On-grid values round-trip exactly,
 // the zero axis stays zero.
+// PLAN-ski-and-attach-remodel: the ski heading, the lock and the lock-drain remainder are
+// authoritative state step() reads next tick; on-grid headings round-trip exactly, zero stays zero.
+TEST(SerializationTest, SkiHeadingLockAndDrainSurviveASnapshot) {
+    for (Vec3<double> const heading : {Vec3<double>{0.6, -0.8, 0.0}, Vec3<double>{0.0, 0.0, 0.0},
+                                       Vec3<double>{-0.28, 0.0, 0.96}}) {
+        for (bool const locked : {false, true}) {
+            WorldState original = makeVariedWorld();
+            original.agents.front().body.ski_heading = heading;
+            original.agents.front().body.ski_locked = locked;
+            original.agents.front().body.ski_lock_drain_millis = locked ? 999 : 1;
+            WorldState const restored = deserializeWorldState(serializeWorldState(original));
+            ASSERT_EQ(restored.agents.size(), original.agents.size());
+            for (std::size_t i = 0; i < restored.agents.size(); ++i) {
+                AgentBody const& want = original.agents[i].body;
+                AgentBody const& got = restored.agents[i].body;
+                EXPECT_DOUBLE_EQ(got.ski_heading.x, want.ski_heading.x) << i;
+                EXPECT_DOUBLE_EQ(got.ski_heading.y, want.ski_heading.y) << i;
+                EXPECT_DOUBLE_EQ(got.ski_heading.z, want.ski_heading.z) << i;
+                EXPECT_EQ(got.ski_locked, want.ski_locked) << i;
+                EXPECT_EQ(got.ski_lock_drain_millis, want.ski_lock_drain_millis) << i;
+            }
+        }
+    }
+}
+
 TEST(SerializationTest, SkiAxisSurvivesASnapshot) {
     for (Vec3<double> const axis : {Vec3<double>{0.6, -0.8, 0.0}, Vec3<double>{0.0, 0.0, 0.0},
                                     Vec3<double>{-0.28, 0.0, 0.96}}) {
