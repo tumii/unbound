@@ -313,8 +313,14 @@ TEST(ConfigServerTest, PageCarriesTheAdvancedOptionsTick) {
         auto const page = httpRequest(port, "GET", "/");
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find("advanced-toggle"), std::string::npos);
-        EXPECT_NE(page->find(".advanced"), std::string::npos);
         EXPECT_NE(page->find("unbound.advanced"), std::string::npos);
+        // A `.advanced` class selector that is not the localStorage key's own suffix.
+        bool class_selector = false;
+        for (std::size_t pos = page->find(".advanced"); pos != std::string::npos;
+             pos = page->find(".advanced", pos + 1)) {
+            if (pos < 7 || page->compare(pos - 7, 7, "unbound") != 0) class_selector = true;
+        }
+        EXPECT_TRUE(class_selector) << "no `.advanced` class selector besides unbound.advanced";
     });
 }
 
