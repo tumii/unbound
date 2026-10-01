@@ -451,6 +451,28 @@ ProtectorTick stepProtector(DeployableState const& turret,
     return {next, round};
 }
 
+bool placementBlocked(DeployableKind kind, Vec3Point<ExactLength> center,
+                      std::vector<DeployableState> const& deployables,
+                      std::optional<std::uint64_t> replaced_owner) {
+    Vec3<ExactLength> const h = deployableHalfExtents(kind);
+    double const own_radius_mm = std::hypot(toMillimetersF64(h.x), toMillimetersF64(h.y));
+    return std::ranges::any_of(deployables, [&](DeployableState const& d) {
+        if (d.hitpoints <= 0) return false;
+        if (replaced_owner.has_value() && d.kind == DeployableKind::k_protector_turret &&
+            d.owner == *replaced_owner) {
+            return false;
+        }
+        double const dx_mm = toMillimetersF64(center.x - d.center.x);
+        double const dy_mm = toMillimetersF64(center.y - d.center.y);
+        double const reach_mm = own_radius_mm + std::hypot(toMillimetersF64(d.half_extents.x),
+                                                           toMillimetersF64(d.half_extents.y));
+        bool const overlaps_in_plan = std::hypot(dx_mm, dy_mm) < reach_mm;
+        bool const overlaps_in_height = std::abs(toMillimeters(center.z - d.center.z)) <
+                                        toMillimeters(h.z) + toMillimeters(d.half_extents.z);
+        return overlaps_in_plan && overlaps_in_height;
+    });
+}
+
 YawStep turnYawLimited(std::uint16_t yaw, std::int32_t yaw_rate,
                        std::optional<std::uint16_t> target_yaw, double rate_max, double accel_max,
                        NanosecondI64 dt) {
