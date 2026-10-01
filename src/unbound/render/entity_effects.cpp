@@ -226,13 +226,20 @@ void addNozzleDisc(unbound::render3d::EntityRenderer& entity_renderer, NozzleDis
 /// \brief The emissive peak of a generated suit mesh draw: `k_glow_suit_seam` at full alpha.
 float suitMeshGlow() { return glowForAlpha(k_glow_suit_seam, 1.0f); }
 
+/// \brief The emissive peak of a generated suit mesh part of `kind`: `k_glow_suit_optics` at full
+///   alpha for the visor (the optics), `suitMeshGlow()` for every other part.
+float suitPartGlow(unbound::BodyPartKind kind) {
+    return kind == unbound::BodyPartKind::k_visor ? glowForAlpha(k_glow_suit_optics, 1.0f)
+                                                  : suitMeshGlow();
+}
+
 /// \brief Extra mesh `mesh_index` on the posed bone frame of `part` (see `addSuitBody`'s
-///   `k_mesh`).
+///   `k_mesh`), glowing at `suitPartGlow(part.kind)`.
 void addBodyPartMesh(unbound::render3d::EntityRenderer& entity_renderer, std::size_t mesh_index,
                      unbound::BodyPartPose const& part, std::array<SDL_FColor, 4> const& palette) {
     entity_renderer.addRigidMesh(mesh_index, toRenderVec3(part.frame_origin),
                                  toRenderDir(part.frame_right), toRenderDir(part.frame_up),
-                                 toRenderDir(part.frame_forward), palette, suitMeshGlow());
+                                 toRenderDir(part.frame_forward), palette, suitPartGlow(part.kind));
 }
 
 /// \brief The mesh indices of `suit_type`'s parts in `meshes`.
@@ -296,8 +303,8 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
-                  SuitMeshTable const& meshes) {
+                  SDL_FColor armor_color, SDL_FColor effect_color,
+                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes) {
     double const cos_yaw = std::cos(view_yaw_rad);
     double const sin_yaw = std::sin(view_yaw_rad);
     unbound::Vec3<double> const forward{cos_yaw, sin_yaw, 0.0};
@@ -313,7 +320,8 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
     bool const mesh_model = model == SuitModel::k_mesh;
     auto const suit_index = static_cast<std::size_t>(state.suit_type);
-    std::array<SDL_FColor, 4> const palette = suitMeshPalette(body_color, effect_color);
+    std::array<SDL_FColor, 4> const palette =
+        suitMeshPalette(armor_color, body_color, effect_color);
 
     if (mesh_model) {
         std::array<unbound::Bone, 3> const socket_bones{
@@ -877,7 +885,7 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                  unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
-                 SDL_FColor body_color, SDL_FColor effect_color,
+                 SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
                  unbound::BodyMotion const& motion) {
     if (model == SuitModel::k_capsule) {
         entity_renderer.addCapsule(suitMeshIndex(state.suit_type),
@@ -886,7 +894,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
     }
     unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now, motion);
     if (model == SuitModel::k_mesh) {
-        std::array<SDL_FColor, 4> const palette = suitMeshPalette(body_color, effect_color);
+        std::array<SDL_FColor, 4> const palette =
+            suitMeshPalette(armor_color, body_color, effect_color);
         std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
             partMeshesOf(meshes, state.suit_type);
         for (std::size_t i = 0; i < poses.count; ++i) {
@@ -906,10 +915,11 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                         unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
-                        SDL_FColor body_color, SDL_FColor effect_color,
+                        SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
                         unbound::BodyMotion const& motion) {
     unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now, motion);
-    std::array<SDL_FColor, 4> const palette = suitMeshPalette(body_color, effect_color);
+    std::array<SDL_FColor, 4> const palette =
+        suitMeshPalette(armor_color, body_color, effect_color);
     std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
         partMeshesOf(meshes, state.suit_type);
     for (std::size_t i = 0; i < poses.count; ++i) {

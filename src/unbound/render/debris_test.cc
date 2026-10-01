@@ -117,6 +117,7 @@ DebrisSuit suitAt(std::uint64_t agent_id, std::int64_t x_mm, std::int64_t y_mm,
                       .aim = aim,
                       .motion = BodyMotion{},
                       .body_color = RenderColor{0.2f, 0.4f, 0.6f, 1.0f},
+                      .armor_color = RenderColor{0.3f, 0.3f, 0.35f, 1.0f},
                       .effect_color = RenderColor{0.9f, 0.1f, 0.1f, 1.0f}};
 }
 
@@ -597,7 +598,9 @@ TEST_P(SpawnDebrisTest, EveryPieceCarriesItsSuitAndTheSuitsMeshPalette) {
                           suit.body_color.a};
     SDL_FColor const effect{suit.effect_color.r, suit.effect_color.g, suit.effect_color.b,
                             suit.effect_color.a};
-    std::array<SDL_FColor, 4> const palette = suitMeshPalette(body, effect);
+    SDL_FColor const armor{suit.armor_color.r, suit.armor_color.g, suit.armor_color.b,
+                           suit.armor_color.a};
+    std::array<SDL_FColor, 4> const palette = suitMeshPalette(armor, body, effect);
     for (std::size_t i = 0; i < pieces.size(); ++i) {
         SCOPED_TRACE(i);
         EXPECT_EQ(pieces[i].suit_type, GetParam());

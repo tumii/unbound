@@ -348,6 +348,8 @@ class Renderer3d final : public Renderer {
         // agent is on one (render/visuals.hpp owns the palette and the blend).
         SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.team_id);
         SDL_FColor const player_effect_color = toFColor(s.ego_effect_color);
+        SDL_FColor const player_armor_color =
+            render::suitArmorColor(s.ego.team_id, toFColor(s.ego_body_color));
 
         // --- Cameras this frame ---
         // A spectator following an agent anchors the mouselook cameras on that
@@ -527,7 +529,8 @@ class Renderer3d final : public Renderer {
         ImGui::Render();
 
         // --- World submission + GPU pass ---
-        drawWorld(s, cam, playing, map_select, ego_pos, player_color, player_effect_color);
+        drawWorld(s, cam, playing, map_select, ego_pos, player_color, player_armor_color,
+                  player_effect_color);
         pruneBodyMotionHold(m_body_motion_hold);
     }
 
@@ -561,7 +564,7 @@ class Renderer3d final : public Renderer {
     ///   table, suit-lit (`beginSuitLighting`) and flat again afterwards. Otherwise the field is
     ///   cleared, so switching back on spawns nothing for the suits standing then.
     void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
-                      SDL_FColor ego_effect_color) {
+                      SDL_FColor ego_armor_color, SDL_FColor ego_effect_color) {
         if (!s.death_debris || s.suit_model == render::SuitModel::k_capsule) {
             render::clearDebrisField(m_debris);
             return;
@@ -574,6 +577,7 @@ class Renderer3d final : public Renderer {
                                                .aim = ego_aim,
                                                .motion = motionOf(s.ego.agent_id),
                                                .body_color = to_render(ego_color),
+                                               .armor_color = to_render(ego_armor_color),
                                                .effect_color = to_render(ego_effect_color)});
         }
         for (RenderAgent const& agent : s.agents) {
@@ -583,6 +587,8 @@ class Renderer3d final : public Renderer {
                 .motion = motionOf(agent.state.agent_id),
                 .body_color =
                     to_render(teamTinted(toFColor(agent.body_color), agent.state.team_id)),
+                .armor_color = to_render(
+                    render::suitArmorColor(agent.state.team_id, toFColor(agent.body_color))),
                 .effect_color = agent.effect_color});
         }
         render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns, s.round_epoch);
@@ -1091,7 +1097,8 @@ class Renderer3d final : public Renderer {
     }
 
     void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool map_select,
-                   Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_effect_color) {
+                   Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_armor_color,
+                   SDL_FColor player_effect_color) {
         // The pose time (FrameScene::pose_ns): the clock every sim-timed agent cue below reads.
         unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.pose_ns);
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
@@ -1252,12 +1259,14 @@ class Renderer3d final : public Renderer {
                 SDL_FColor const color =
                     teamTinted(toFColor(agent.body_color), agent.state.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
+                SDL_FColor const armor =
+                    render::suitArmorColor(agent.state.team_id, toFColor(agent.body_color));
                 WeaponAim const remote_aim =
                     withBallisticTilt(s, agent.state, weaponAimOf(agent.state));
                 BodyMotion const motion = motionOf(agent.state.agent_id);
                 beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
-                                    m_suit_meshes, color, effect, motion);
+                                    m_suit_meshes, color, armor, effect, motion);
                 endSuitLighting();
                 addContactShadow(agent.state, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
@@ -1280,7 +1289,7 @@ class Renderer3d final : public Renderer {
                 double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
-                                     remote_yaw, color, effect, motion, s.suit_model,
+                                     remote_yaw, color, armor, effect, motion, s.suit_model,
                                      m_suit_meshes);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
@@ -1316,7 +1325,8 @@ class Renderer3d final : public Renderer {
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
-                                    m_suit_meshes, player_color, player_effect_color, ego_motion);
+                                    m_suit_meshes, player_color, player_armor_color,
+                                    player_effect_color, ego_motion);
                 endSuitLighting();
                 addContactShadow(s.ego, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
@@ -1339,8 +1349,8 @@ class Renderer3d final : public Renderer {
                                                     : s.look_heading_yaw;
                 render::addThrusters(*m_entity, *m_map, s.ego,
                                      agentDebugOf(s.agent_debug, s.ego.agent_id), frame_tick,
-                                     ego_thruster_yaw, player_color, player_effect_color,
-                                     ego_motion, s.suit_model, m_suit_meshes);
+                                     ego_thruster_yaw, player_color, player_armor_color,
+                                     player_effect_color, ego_motion, s.suit_model, m_suit_meshes);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
@@ -1348,7 +1358,7 @@ class Renderer3d final : public Renderer {
                 }
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
-            updateDebris(s, ego_aim, player_color, player_effect_color);
+            updateDebris(s, ego_aim, player_color, player_armor_color, player_effect_color);
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides.
@@ -1359,8 +1369,8 @@ class Renderer3d final : public Renderer {
                 if (s.view_mode == ViewMode::k_first &&
                     s.suit_model != render::SuitModel::k_capsule) {
                     render::addFirstPersonArms(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
-                                               m_suit_meshes, player_color, player_effect_color,
-                                               ego_motion);
+                                               m_suit_meshes, player_color, player_armor_color,
+                                               player_effect_color, ego_motion);
                 }
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
                                         ego_motion);
