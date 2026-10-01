@@ -708,10 +708,10 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 
 ## FI. Kill-cam (PLAN-kill-cam R7, merged 2026-09-30 `c394be9`; the hold-until-release sim rule and serialization, the spawn request/release wire, GameServer/GameHost release, app:killcam rules, kill-cam rows of nextSpoolState and a host-fed kill-cam smoke tested; nothing photographed)
 
-876. **Basic.** `./play --host`, `bots = 4`, get killed by a bot. Correct: the 2 s before your death from the bot's eyes, you visible; "KILLCAM · bot_…" label. Left alone it switches to the spawn screen 0.5 s after the death; "spawning in …" counts down (only one countdown), then SPAWN NOW.
+876. (Superseded in part by §GQ: the kill-cam now ends into play, not the spawn screen.) **Basic.** `./play --host`, `bots = 4`, get killed by a bot. Correct: the 2 s before your death from the bot's eyes, you visible; "KILLCAM · bot_…" label. Left alone it switches to the spawn screen 0.5 s after the death; "spawning in …" counts down (only one countdown), then SPAWN NOW.
 877. **Interact.** Die again; Keypad − during the kill-cam: slow motion, reverse, Left rewinds; it stays up. SPAWN NOW appears after 3 s (inside the kill-cam); click it: you are in play at your last spawn at once.
-878. **Skip and re-pick.** Die again; press a letter: straight to the spawn screen; pick another spot or another loadout (1-9): you are held there, the countdown restarts from 3 s; Enter (SPAWN NOW) once ready. K on the spawn screen while held: a fresh 3 s, no death on the scoreboard.
-879. **No kill-cam.** Jump off the map or into your own mine: no kill-cam, spawn screen with the countdown.
+878. (Superseded in part by §GQ: a letter now skips into play; re-pick via M/N/K.) **Skip and re-pick.** Die again; press a letter: straight to the spawn screen; pick another spot or another loadout (1-9): you are held there, the countdown restarts from 3 s; Enter (SPAWN NOW) once ready. K on the spawn screen while held: a fresh 3 s, no death on the scoreboard.
+879. (Superseded by §GQ step 3.) **No kill-cam.** Jump off the map or into your own mine: no kill-cam, spawn screen with the countdown.
 880. **Client.** Second instance joined: the same, with the killer's aim as your client saw it. Is the smoothing noticeable? (Decides an exact server-side killer track follow-up.)
 881. **Duel.** Round-based: get eliminated: the kill-cam, then the usual queue/spectator view; no SPAWN NOW and no stuck "Spawning...". Slice wars: at a round end you get a held body during intermission — acceptable?
 882. **Tutorial and off.** Tutorial deaths still respawn after 1 s, no kill-cam. `kill_cam = false`: no kill-cam, spawn screen with countdown and SPAWN NOW. `respawn_delay_s = 0`: you spawn live at once, no SPAWN NOW.
@@ -953,3 +953,16 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 1017. **Death.** Die in 2D with `death_debris = on`. Correct: the capsule disappears, no pieces. Then switch to 3D (X) and die: pieces as before. Wrong: pieces in 2D, or none in 3D.
 1018. **Compass.** In 2D: no compass bar at the bottom. In 3D first and third person: the compass as before. In the 3D backend's side view (if the session allows it): no compass. Wrong: a compass in any slice frame, or missing in 3D first/third person.
 1019. **Weapons float.** In 2D, switch weapons and reload. Correct: weapon boxes move through their poses with no arms holding them; nothing looks broken beyond "floating". Wrong: boxes jumping, stuck at the origin, or drawn twice.
+
+## GQ. Respawn flow (PLAN-respawn-flow merged 2026-10-01 `9336f41`; tie-breaker used; killCamSkipDelay, k_gated, afterDeathView, the follow announcement and its centre, and a host-fed gate smoke tested; main.cpp wiring untested; nothing photographed)
+
+Settings: host with bots, `render_mode = 3d`, `kill_cam = true`, `respawn_delay_s = 3` unless stated.
+
+1020. **Gate.** Get killed by a bot and immediately mash W and Escape. Correct: nothing for about 1 s, then W leaves into play on your old spot (countdown) and Escape opens the menu. Wrong: an instant skip. Over-corrected: still stuck after 1.5 s. With `respawn_delay_s = 1.5` the lock is about ½ s; with 1 none.
+1021. **Default respawn.** Die and do nothing. Correct: after the kill-cam you are in play on your old spot and loadout with "spawning in …", then SPAWN NOW; any key releases. Wrong: the map screen. Press M on that held body: the map screen opens (pick a new spot, confirm). Press N: the loadout screen.
+1022. **No kill-cam.** Jump off the map, and separately die to your own mine; then set `kill_cam = false` and die to a bot. Correct: straight into play on the held body with the countdown, no map flash.
+1023. **First join.** Fresh join: the spawn screen as before. Duel elimination still goes to the queue/spectator view.
+1024. **Name.** F8 to watch, F7 through the players, click one on the player list, use the number keys; start a replay; get killed (kill-cam). Correct: each switch shows the player's name big and white between the crosshair and the score bar for about 2 s, fading out. Wrong: the name over the score bar or over the KILLCAM label. Over-corrected: so large it covers the target in first person (say at which resolution). Check at 1280x720 and 1920x1080 and take a screenshot (PrintScreen) of the kill-cam and of F8 watching at each: criterion 7's four pictures, never taken.
+1025. **Client, held body first.** Repeat 1020-1021 on a joined client; once, touch a camera key (Keypad −) during the kill-cam, then press W after 1 s. Correct: you leave into play on the held body. Wrong: the kill-cam cannot be left (the tie-breaker's case).
+1026. **K right after a death.** Die, and within the first fraction of a second (before the held body appears) press K after the gate (`respawn_delay_s = 1` makes the gate 0). Correct: the spawn screen with a fresh held re-spawn, no second death on the scoreboard. In play, K during the short grace after a death also opens the spawn screen now (tie-breaker side effect; say if that is wrong).
+
