@@ -230,6 +230,7 @@ cc_library(
     deps = [
         ":arm",
         ":arm_item",
+        ":damage",
         ":flag",
         ":loadout",
         ":shield",

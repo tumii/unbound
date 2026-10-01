@@ -379,23 +379,27 @@ TEST(LoadoutStatsTest, WeaponStatsForABulletWeaponHasNoSplashAndNoMagazine) {
 // turrets.
 // -- meleeStatLines (PLAN-night8-shock-lance) ----------------------------------------------------
 
-TEST(MeleeStatLinesTest, EmptyForTheDefaultBlade) {
-    EXPECT_TRUE(meleeStatLines(weapon::WeaponType::k_melee).empty());
+TEST(MeleeStatLinesTest, BladeGivesNamePerHitAndKnockbackOnly) {
+    std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_melee);
+    ASSERT_EQ(lines.size(), 3u);
+    EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_melee).display_name);
+    EXPECT_TRUE(lines[1].starts_with("per hit ")) << lines[1];
+    EXPECT_TRUE(lines[2].starts_with("knockback ")) << lines[2];
 }
 
-// meleeStatLines' own \detail, verbatim: the weapon's display name, then "Energy cost <cost>", then
-// "Hit: <percent> % of target energy, overcharge <seconds> s" -- every number read off
-// meleeOf/shock.hpp's own constants, never a literal here.
+// meleeStatLines' own \brief: the weapon's display name, the per-hit and knockback lines, then
+// "Energy cost <cost>", then "Hit: <percent> % of target energy, overcharge <seconds> s" -- every
+// number read off meleeOf/shock.hpp's own constants, never a literal here.
 TEST(MeleeStatLinesTest, ShockLanceNamesEnergyCostAndHitLines) {
     std::vector<std::string> const lines = meleeStatLines(weapon::WeaponType::k_shock_lance);
-    ASSERT_EQ(lines.size(), 3u);
+    ASSERT_EQ(lines.size(), 5u);
     EXPECT_EQ(lines[0], weapon::describe(weapon::WeaponType::k_shock_lance).display_name);
-    EXPECT_EQ(lines[1], "Energy cost " +
+    EXPECT_EQ(lines[3], "Energy cost " +
                             std::to_string(meleeOf(weapon::WeaponType::k_shock_lance).energy_cost));
     std::string const hit_prefix = "Hit: " + std::to_string(k_shock_damage_percent_of_energy) +
                                    " % of target energy, overcharge ";
-    EXPECT_TRUE(lines[2].starts_with(hit_prefix)) << lines[2];
-    EXPECT_TRUE(lines[2].ends_with(" s")) << lines[2];
+    EXPECT_TRUE(lines[4].starts_with(hit_prefix)) << lines[4];
+    EXPECT_TRUE(lines[4].ends_with(" s")) << lines[4];
 }
 
 TEST(LoadoutStatsTest, ArmCanHandleFlagMatchesArmCanHandleFlagForEveryArmItem) {
@@ -662,13 +666,13 @@ TEST(GrenadeDescriptionTest, ShockLineCarriesTheShockConstants) {
     EXPECT_TRUE(containsNumberToken(line, std::to_string(k_shock_damage_percent_of_energy) + " %"))
         << line;
     std::vector<std::string> const melee = meleeStatLines(weapon::WeaponType::k_shock_lance);
-    ASSERT_EQ(melee.size(), 3u);
+    ASSERT_EQ(melee.size(), 5u);
     std::string const marker = "overcharge ";
-    std::size_t const start = melee[2].find(marker);
-    ASSERT_NE(start, std::string::npos) << melee[2];
+    std::size_t const start = melee[4].find(marker);
+    ASSERT_NE(start, std::string::npos) << melee[4];
     std::size_t const from = start + marker.size();
-    ASSERT_GT(melee[2].size(), from + 2);
-    std::string const seconds = melee[2].substr(from, melee[2].size() - 2 - from);
+    ASSERT_GT(melee[4].size(), from + 2);
+    std::string const seconds = melee[4].substr(from, melee[4].size() - 2 - from);
     EXPECT_TRUE(containsNumberToken(line, seconds + " s")) << line << " / '" << seconds << "'";
 }
 
