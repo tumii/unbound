@@ -2036,10 +2036,11 @@ std::vector<weapon::WeaponType> everyWeaponType() {
     return types;
 }
 
-TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTrigger) {
+TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTriggerOrRail) {
     for (weapon::WeaponType const type : everyWeaponType()) {
-        std::size_t const expected = std::max<std::size_t>(1, weaponParts(type).size()) +
-                                     (weaponTriggerBox(type).has_value() ? 1 : 0);
+        bool const underside = weaponTriggerBox(type).has_value() || weaponRail(type).has_value();
+        std::size_t const expected =
+            std::max<std::size_t>(1, weaponParts(type).size()) + (underside ? 1 : 0);
         for (double const fold : {0.0, 1.0}) {
             WeaponPartPoses const posed =
                 weaponPartPoses(tiltedEnvelope(type), type, 0.4, fold, 0.0);
@@ -2100,7 +2101,7 @@ TEST(WeaponPartPosesTriggerTest, TheTriggerDoesNotReadTheEnvelopesHalfExtents) {
 TEST(TriggerGripPointTest, MovesWithTheBoxUnderTranslation) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_m,
-          weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_railgun}) {
+          weapon::WeaponType::k_impaler_m, weapon::WeaponType::k_railgun}) {
         WeaponBoxPose const box = tiltedEnvelope(type);
         WeaponBoxPose moved = box;
         Vec3<Length> const shift{-250.0 * mm, 75.0 * mm, 410.0 * mm};
@@ -2113,7 +2114,7 @@ TEST(TriggerGripPointTest, MovesWithTheBoxUnderTranslation) {
 // its components along the box's own axes are unchanged.
 TEST(TriggerGripPointTest, KeepsItsOffsetInTheBoxFrameUnderRotation) {
     for (weapon::WeaponType const type :
-         {weapon::WeaponType::k_shotgun, weapon::WeaponType::k_mortar,
+         {weapon::WeaponType::k_shotgun, weapon::WeaponType::k_grenade_launcher_m,
           weapon::WeaponType::k_impaler_ex_s}) {
         WeaponBoxPose const tilted = tiltedEnvelope(type);
         WeaponBoxPose const level =

@@ -40,6 +40,7 @@ cc_library(
         "suit/body_proportions.hpp",
         "suit/gripper.hpp",
         "suit/hand.hpp",
+        "suit/rail_claw.hpp",
         "suit/skeleton.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
