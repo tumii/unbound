@@ -466,6 +466,67 @@ TEST(PosedSkeletonTest, EachArmSegmentsAxesCarryItsRestDirectionOntoItsPosedDire
     });
 }
 
+// PLAN-limb-hinge-roll: for a bent arm, the rest hinge carried by each arm bone's posed axes
+// (from the chest's rest axes) is one world hinge, perpendicular to both posed segments and on
+// the reference side (the rest hinge carried by the posed chest). Returns whether the arm was
+// bent clearly enough to check (a near-straight arm only has to be orthonormal).
+bool expectSharedArmHinge(SkeletonPose const& rest, SkeletonPose const& posed,
+                          ArmBones const& bones) {
+    BoneFrame const& rest_chest = frameOf(rest, Bone::k_chest);
+    BoneFrame const& chest = frameOf(posed, Bone::k_chest);
+    Vec3<double> const n0 = normalized(cross(
+        normalized(frameOf(rest, bones.forearm).origin - frameOf(rest, bones.upper_arm).origin),
+        normalized(frameOf(rest, bones.hand).origin - frameOf(rest, bones.forearm).origin)));
+    Vec3<double> const d_a =
+        normalized(frameOf(posed, bones.forearm).origin - frameOf(posed, bones.upper_arm).origin);
+    Vec3<double> const d_b =
+        normalized(frameOf(posed, bones.hand).origin - frameOf(posed, bones.forearm).origin);
+    if (magnitude(cross(d_a, d_b)) < 2.0 * k_limb_straight_sine) return false;
+    Vec3<double> const n = carried(n0, rest_chest, frameOf(posed, bones.upper_arm));
+    expectDirNear(n, carried(n0, rest_chest, frameOf(posed, bones.forearm)), k_unit_tol);
+    EXPECT_NEAR(dot(n, d_a), 0.0, k_unit_tol);
+    EXPECT_NEAR(dot(n, d_b), 0.0, k_unit_tol);
+    EXPECT_GE(dot(n, carried(n0, rest_chest, chest)), 0.0);
+    return true;
+}
+
+TEST(PosedSkeletonTest, BothBonesOfABentArmShareOneHingePerpendicularToBothSegments) {
+    int bent = 0;
+    forEveryPosedCase([&](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        for (ArmBones const& bones : {k_left_arm, k_right_arm}) {
+            SCOPED_TRACE(::testing::Message() << "arm " << static_cast<int>(bones.upper_arm));
+            if (expectSharedArmHinge(rest, posed, bones)) ++bent;
+        }
+    });
+    EXPECT_GT(bent, 0);
+}
+
+// Acceptance criterion 4: a marker on the outside of the upper arm at rest (the right arm's
+// `right`, the left arm's `-right`) stays on the same side of the elbow's bend plane.
+TEST(PosedSkeletonTest, TheOutsideOfTheUpperArmStaysOutsideTheElbowsBendPlane) {
+    forEveryPosedCase([](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        BoneFrame const& rest_chest = frameOf(rest, Bone::k_chest);
+        for (auto const& [bones, outside] :
+             {std::pair{k_left_arm, -1.0}, std::pair{k_right_arm, 1.0}}) {
+            SCOPED_TRACE(::testing::Message() << "arm " << static_cast<int>(bones.upper_arm));
+            BoneFrame const& upper_rest = frameOf(rest, bones.upper_arm);
+            Vec3<double> const n0 = normalized(
+                cross(normalized(frameOf(rest, bones.forearm).origin - upper_rest.origin),
+                      normalized(frameOf(rest, bones.hand).origin -
+                                 frameOf(rest, bones.forearm).origin)));
+            double const rest_side = dot(upper_rest.right * outside, n0);
+            ASSERT_NE(rest_side, 0.0);
+            BoneFrame const& upper = frameOf(posed, bones.upper_arm);
+            Vec3<double> const n = carried(n0, rest_chest, upper);
+            EXPECT_GT(dot(upper.right * outside, n) * rest_side, 0.0);
+        }
+    });
+}
+
 // PLAN-human-hands: the hand bone takes the arm's hand axes, `right = cross(hand_forward,
 // hand_up)`.
 TEST(PosedSkeletonTest, TheHandsAxesAreTheArmsHandAxes) {
@@ -827,6 +888,12 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
             for (std::size_t i = 0; i < k_bone_count; ++i) {
                 SCOPED_TRACE(::testing::Message() << "tick " << t << " bone " << i);
                 expectOrthonormal(skeleton.bones[i]);
+            }
+            SkeletonPose const rest = restSkeletonPose(*author, aim.frame);
+            for (ArmBones const& bones : {k_left_arm, k_right_arm}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "tick " << t << " arm " << static_cast<int>(bones.upper_arm));
+                expectSharedArmHinge(rest, skeleton, bones);
             }
             HumanArmPoses const arms = humanArmPoses(*author, aim, world.tick);
             BodyPartPoses const body = posedBodyPartPoses(*author, aim, world.tick);
