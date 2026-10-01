@@ -60,12 +60,31 @@ struct StartAction {
 //                                 blob; responds with parse warnings, then one
 //                                 "<key>: <message>" line per HUD grammar error
 //                                 of the player layout (hud_element_N) and the
-//                                 spectator layout (spectator_element_N)
+//                                 spectator layout (spectator_element_N).
+//                                 The body is parsed onto the schema
+//                                 defaults, so a key missing from it counts
+//                                 as its schema value (a partial body over a
+//                                 protected domain whose default file differs
+//                                 from the schema answers 409).
+//                                 Domains whose active name is protected
+//                                 (isProtectedConfigName) are compared with
+//                                 default.<domain>.cfg (domainDiffers): any
+//                                 difference answers 409 with body
+//                                 "default is read-only: <domains> changed;
+//                                 save under another name\n" (domains joined
+//                                 by ", " in allConfigSections() order) and
+//                                 writes nothing at all; unchanged protected
+//                                 domains are skipped, not rewritten
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
 //   GET  /configs/<domain>/<name>   that saved config's raw text; 404 if the
 //                                 name/domain is invalid or the file is absent
+//   GET  /configs/active          JSON {domain: active name} with all six
+//                                 keys, from readActiveSelection (a missing
+//                                 entry reads "default")
+//   POST /configs/<domain>/default  403, body "default is read-only; save
+//                                 under another name\n"; nothing written
 //   POST /configs/<domain>/<name>   validate name/domain/body, write the
 //                                 file; 400 on a cross-domain key, else parse
 //                                 warnings (same response shape as /config; a
