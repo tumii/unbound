@@ -867,3 +867,9 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 967. **No false bursts.** `/restart` and a map change with suits standing: nobody falls apart.
 968. **Time, setting, replay.** Slow time during a death: the pieces fall in slow motion, stopped time freezes them. `death_debris` off: no pieces; on again: standing suits stay whole. Watch a death in the kill cam and in a replay: the debris appears there too; seeking the replay clears it.
 969. **Distance and view.** A kill at 60-150 m on a real map: the pile is visible for its 3 s. Your own death in first person: note how the pieces around the camera look.
+
+## GE. Mortar arming (PLAN-mortar-arming merged 2026-10-01 `690ce09`; fuse table, contact rule, unarmed bounce off agents, floor window and a stepWorld smoke tested)
+
+970. **At your feet and at a wall.** Local, `testbed`, heavy with mortar. Fire straight down at your feet: no blast on you; the shell hops away and goes off after bouncing for about a second (it may hit you once on the rebound - that deals its direct-hit damage, accepted). Wrong: it explodes at once. Fire at a wall 3 m away: it bounces back and explodes on the next contact after 1 s.
+971. **At a bot.** Fire at a bot standing 3 m away: the bot is hit and nudged, the shell bounces off and explodes a moment later where it lands.
+972. **Long lob.** Onto flat ground: it hops noticeably lower than before and goes off within about a second of landing. Over-corrected: it barely leaves the ground and rolls.

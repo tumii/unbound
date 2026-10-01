@@ -72,7 +72,7 @@ modelling (//unbound/modelling) <- physics, animation, render:(entity_effects, e
 - **`unbound/common`** (`//unbound/common`, one Bazel package; a leaf, depends on nothing in
   `src/`): pure types and definitions shared by every layer. `fundamental_types.hpp`,
   `units.hpp` (mp-units quantities, incl. `NewtonF64`), `enum.hpp`, `extension.hpp` (per-row optional
-  extensions), `color.hpp`; `weapon/projectile_palette.hpp` (`:projectile_palette`, since PLAN-move-projectile-palette-narrow-overcharge `687613d`: the projectile colour per payload, kind and weapon as `Color`; `render/visuals.hpp`, the HUD feed and the browser table read it); `weapon/` (`:weapon`): `weapon_type.hpp`,
+  extensions), `color.hpp`; `weapon/fuse.hpp` has `Fuse::arm_delay` since PLAN-mortar-arming (`690ce09`, test `:fuse_test`); `weapon/projectile_palette.hpp` (`:projectile_palette`, since PLAN-move-projectile-palette-narrow-overcharge `687613d`: the projectile colour per payload, kind and weapon as `Color`; `render/visuals.hpp`, the HUD feed and the browser table read it); `weapon/` (`:weapon`): `weapon_type.hpp`,
   `projectile_type.hpp`, `payload_type.hpp`, `impact_behavior.hpp`, the category and
   description headers, the tables `weapons.hpp` (`weapon::describe`, arm predicates
   `isArmThrowable`/`isArmItemWeapon`/`isArmOnly`, `armThrowWeapon`, `k_default_arm_throw`,
