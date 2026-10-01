@@ -45,7 +45,9 @@ struct StartAction {
 //                                 The hud tab has three kind buttons with ids
 //                                 `hud-kind-player`, `hud-kind-spectator` and
 //                                 `hud-kind-crosshair`; the crosshair editor is the element
-//                                 with id `crosshair-panel`.
+//                                 with id `crosshair-panel`. The crosshair kind shows only that
+//                                 panel; each HUD kind shows the HUD file bar (`cfg-hud`), its
+//                                 help text, preview, undo button and rows, and hides the panel.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the six active domain files as one blob)
 //   POST /config                 replace all six active domain files from one
