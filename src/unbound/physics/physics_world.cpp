@@ -870,11 +870,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     if (ski_steered) new_v = applySkiEdge(new_v, normal0, ski_heading, up, lock);
 
     Speed lock_assist_applied = 0.0 * mm / s;
+    Speed lock_assist_wanted = 0.0 * mm / s;
     Acceleration const lock_thrust = thrustAccel(prev.suit_type);
     if (lock && ski_steered && !jetting) {
         double const full_tick_cost = k_energy_drain_per_second * dt_seconds;
         double const funded =
             std::min(1.0, static_cast<double>(prev.vitals.energy) / full_tick_cost);
+        lock_assist_wanted =
+            skiLockAssist(new_v, normal0, ski_heading, up, lock_thrust, 1.0).applied;
         SkiLockAssist const assist =
             skiLockAssist(new_v, normal0, ski_heading, up, lock_thrust, funded);
         new_v = assist.velocity;
@@ -1232,14 +1235,17 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         new_jet_drain_millis -= flat_drained * 1000;
         new_energy -= flat_drained;
     } else {
-        double const lock_thrust_share =
-            lock_thrust > 0.0 * (mm / (s * s))
-                ? (lock_assist_applied / (lock_thrust * k_physics_tick))
-                      .numerical_value_in(mp_units::one)
-                : 0.0;
-        auto const lock_tick_millis = static_cast<std::int32_t>(
-            std::llround(k_energy_drain_per_second * dt_seconds * lock_thrust_share * 1000.0));
-        if (!isOvercharged(prev) && lock_tick_millis == 0) {
+        auto const lock_millis_for = [&](Speed added) {
+            double const share =
+                lock_thrust > 0.0 * (mm / (s * s))
+                    ? (added / (lock_thrust * k_physics_tick)).numerical_value_in(mp_units::one)
+                    : 0.0;
+            return static_cast<std::int32_t>(
+                std::llround(k_energy_drain_per_second * dt_seconds * share * 1000.0));
+        };
+        std::int32_t const lock_tick_millis = lock_millis_for(lock_assist_applied);
+        bool const lock_assist_engaged = lock_millis_for(lock_assist_wanted) > 0;
+        if (!isOvercharged(prev) && !lock_assist_engaged) {
             new_energy += static_cast<std::int32_t>(suit_row.energy_regen_per_second * dt_seconds);
         }
         new_ski_lock_millis += lock_tick_millis;
