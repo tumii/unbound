@@ -1017,6 +1017,53 @@ TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheG
     }
 }
 
+// Promises A and D for walkers (D25): a walker is also standing, so at every view pitch from -89
+// to +89 every gun is clear and the right hand reaches the grip, the target's stride and drop
+// scaled by walkLookScale. Pitches: the 5-degree grid plus the ends of promise A and every whole
+// degree of both tapers. -88 is left out on purpose: there the walker's scale is 0 and it is the
+// standing body, which already puts the medium suit's chaingun M into the body by about 2.7 mm
+// (orchestrator decision D27, a filed defect of promise A, not of the stride).
+TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    std::vector<int> pitches = pitchesDeg(89);
+    for (int p = 51; p <= 63; ++p) pitches.push_back(p);
+    for (int p = -87; p <= -82; ++p) pitches.push_back(p);
+    std::sort(pitches.begin(), pitches.end());
+    pitches.erase(std::unique(pitches.begin(), pitches.end()), pitches.end());
+    std::erase(pitches, -88);
+    std::array<std::pair<double, double>, 2> const directions = {std::pair{1.0, 0.0},
+                                                                 std::pair{0.0, 1.0}};
+    for (suit::SuitType const suit : k_suits) {
+        double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+        double const leg_limited_mm_s = restLegLength(suit).numerical_value_in(mm) *
+                                        k_step_half_leg_share /
+                                        (static_cast<double>(k_step_half_time_ns) * 1e-9);
+        std::array<double, 2> const speeds = {
+            (k_walk_min_speed.numerical_value_in(mm / s) + 2.0) / full,
+            3.0 * leg_limited_mm_s / full};
+        for (Held const& h : handHeldCases(suit)) {
+            for (double const speed : speeds) {
+                for (auto const [ahead, right] : directions) {
+                    for (int const pitch_deg : pitches) {
+                        PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_standing,
+                                                        ahead * speed, right * speed);
+                        WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+                        BodyMotion motion = bodyMotionTarget(state, aim);
+                        for (int k = 0; k < 4; ++k) {
+                            motion.stride_phase = k / 4.0;
+                            std::ostringstream where;
+                            where << suit::name(suit) << " " << weapon::name(h.weapon)
+                                  << " carrier " << static_cast<int>(h.carrier) << " speed "
+                                  << speed * full << " dir " << ahead << "," << right << " pitch "
+                                  << pitch_deg << " phase " << motion.stride_phase;
+                            expectClearAndReached(state, aim, h, motion, where.str());
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // crouchDrop's minimality: 10 mm more either exceeds the cap or breaks promise B or D somewhere
 // in the skiing pitch range.
 TEST(BodyMotionPromisesTest, TenMmMoreCrouchBreaksAPromiseOrExceedsTheCap) {
