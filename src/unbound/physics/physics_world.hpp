@@ -43,7 +43,7 @@ namespace unbound {
 ///   `grapple_launched`: the arm launched the grapple this tick (`stepWorld` casts the hook).
 ///   `melee_committed`: a new melee swing was committed this tick (`resolveMeleeHits` resolves its
 ///   arc). `impact_hitpoints` is the armor demand of this tick's surface impacts (0 when none).
-///   `attach_refused` is true when a ski grab was refused as too hard to hold. `actions` lists
+///   `actions` lists
 ///   every action performed this tick in step()'s evaluation order (dash, jump, slot switch, melee
 ///   swing, reload, fire, grapple cut, arm commit, arm release or grapple cast, arm throw), each
 ///   with `tick` = `now` and `seq` 0: `k_dash`/`k_jump` carry `thrust` = (move_x, move_f, thrust_z)
@@ -66,7 +66,6 @@ struct AgentStepOutput {
     bool grapple_launched = false;
     bool melee_committed = false;
     std::int32_t impact_hitpoints = 0;
-    bool attach_refused = false;
     std::vector<AgentAction> actions;
     std::vector<RejectedAction> rejected;
 };
@@ -149,11 +148,11 @@ struct AgentStep {
 ///   through the origin, along x. UNCLAMPED (free heading) instead drives movement from the input's
 ///   quantized view_yaw and skips the slice projection -- see step()'s body. Jetting is a hard
 ///   on/off gate, not a proportional one: every jetting branch gets full thrust or none. A directed
-///   jet accelerates by the unit jet direction times `thrustAccel(prev.suit_type)`
-///   (physics/suit.hpp) -- in free flight additionally times the ground-effect gain
-///   (physics/jet_ground_effect.hpp), attached to a face without it; a hover or a jet hold instead
-///   cancels gravity exactly. Every jetting tick drains `k_energy_drain_per_second` per second (a
-///   milli-energy remainder carries sub-unit drain across ticks). The gate itself is an
+///   jet (a walk direction or a `thrust_z` held) accelerates by the unit vector of (walk
+///   direction, `thrust_z`) times `thrustAccel(prev.suit_type)` (physics/suit.hpp) times the
+///   ground-effect gain (physics/jet_ground_effect.hpp); a hover (no walk direction, `thrust_z`
+///   0) instead cancels gravity exactly. Every jetting tick drains `k_energy_drain_per_second` per
+///   second (a milli-energy remainder carries sub-unit drain across ticks). The gate itself is an
 ///   INITIATE/CONTINUE split, not a bare `energy > 0`: a burn already running
 ///   (`prev.body.jetting`, state.hpp) only needs `energy > 0` to continue, down to exactly 0; a
 ///   fresh press (`!prev.body.jetting`) instead needs at least `k_energy_drain_per_second *
@@ -162,11 +161,14 @@ struct AgentStep {
 ///   jet at an empty pool would re-fire at full thrust the instant one regen tick nudged the pool
 ///   back above 0, delivering full thrust at a partial duty cycle indefinitely instead of the
 ///   intended one tank's worth of burn (PLAN-tutorial-map fix rounds 1-2; the ISSUES.md entry this
-///   replaces describes the original bug in full). Jump (not jetting, `!jetting && grounded`)
+///   replaces describes the original bug in full). Jump (not jetting, `!jetting && grounded`,
+///   `grounded` as in the ski field's step 3 below)
 ///   commits on `input.jump_pressed` AND `prev.body.jump_cooldown_remaining` (decayed by this
 ///   tick's `dt` first) at or below 0 -- a press while the cooldown is still running is silently
 ///   ignored, not queued, the same shape as the melee gate below. A commit adds
-///   `jumpImpulse(prev.suit_type, new_v, normal0, walk_direction)` (movement.hpp) to this tick's
+///   `jumpImpulse(prev.suit_type, new_v, normal0, walk_direction)` (movement.hpp; `normal0` the
+///   ski surface's `s0.normal` while `effective_skiing`, else the bearing ground's or walkable
+///   structure top's normal, +z without one) to this tick's
 ///   velocity and resets the cooldown to `k_jump_min_interval` (physics/suit.hpp); every other tick
 ///   it only decays toward 0 (including airborne or held). PLAN-night10-ski-jump-exploit fix round
 ///   2 (developer decision 2026-09-21): closes a second, independent source of the
@@ -204,7 +206,8 @@ struct AgentStep {
 ///   and stall the shield at whatever value it started at. A body with `prev.
 ///   spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged, velocity
 ///   zeroed before integration (so an explosion impulse written between ticks never moves it),
-///   jetting/skiing false, `grounded`/`structure_supported`/`wall_supported`/`attach_normal` held
+///   jetting/skiing/ski_locked false, `ski_axis` zero,
+///   `grounded`/`structure_supported`/`ski_normal`/`ski_heading` held
 ///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
 ///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
 ///   floored at 0 -- or, while `prev.vitals.hold_until_release` is set, floored at one tick
@@ -225,17 +228,15 @@ struct AgentStep {
 ///   PLAN-flag-carrier-load: while `prev.arm.item == ArmItem::k_flag`,
 ///   `flagCarryVelocityCorrection` (physics/flag.hpp) is added to the new velocity right after the
 ///   dash impulse, before position integration -- passed `prev`'s own velocity and this tick's own
-///   `dv_non_gravity`, which is the full `new_v - prev_v` EXCEPT gravity's own `k_gravity *
-///   k_physics_tick` is subtracted out whenever `accel` actually carried gravity at its full,
-///   uncancelled strength this tick: neither resting on the ground (`grounded && !jetting`, where
-///   the ground/attach reaction already cancels gravity's normal component) nor jetting with
-///   gravity cancelled outright by a hover, a face attachment, or `jet_hold`. The one state that
-///   keeps full, unshared gravity in `dv` despite `grounded` reading true is jetting with a
-///   direction held and no face support (the first ticks of a jet-off the ground): the full `dv`
-///   there still gets `g * k_physics_tick` subtracted before it reaches the correction.
+///   `dv_non_gravity`, which is the full `new_v - prev_v` minus `(1 - b) * k_gravity *
+///   k_physics_tick` of gravity's own contribution, where `b` is the bearing share of step 6
+///   below (1 on a walking surface, the layer fade while skiing, 0 airborne or jetting) and `b`
+///   counts as 1 under a hover (gravity cancelled outright). So jetting with a direction held (the
+///   first ticks of a jet-off the ground) still gets the full `g * k_physics_tick` subtracted
+///   although `grounded` reads true.
 ///   PLAN-overcharge-state: every overcharge gate below reads `isOvercharged(prev)`, so a tick is
 ///   wholly overcharged or not -- an agent overcharged at the START of this tick regenerates no
-///   energy this tick (the not-jetting regen line is skipped, jet/edge-hold drain unaffected) and
+///   energy this tick (the regen line is skipped, jet/ski-lock drain unaffected) and
 ///   its arm is inert for the whole tick: `arm_held` is forced false (no fresh charge commits), any
 ///   charge already in progress is fed a charge of 0 into stepArm instead of `prev.arm.charge_ns`
 ///   (cancelled outright, not paused -- it never resumes once overcharge ends, a genuinely fresh
@@ -255,14 +256,14 @@ struct AgentStep {
 ///   tick's own `out.vitals.overcharge_remaining_ns` to the larger of the decayed remaining time
 ///   and `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a longer overcharge already
 ///   running. PLAN-unify-force-damage: every impact resolution this tick (the map-edge walls, a
-///   structure, deployable or region-boundary face including a ski grab, the pinch clip, the
+///   structure, deployable or region-boundary face, the pinch clip, the
 ///   ceiling and the ground; every `resolveImpactVelocity`/`resolveWallImpact` contact) adds
 ///   `surfaceImpactSpeed(before, after, n)` (physics/impact_damage.hpp, `n` that contact's normal)
 ///   to a tick sum, and `AgentStepOutput::impact_hitpoints = impactHitpoints(M, M · sum)` with `M`
 ///   the suit mass (`suit::describe(prev.suit_type).mass`) -- 0 on a tick with no impact, on a tick
 ///   whose sum is at or below `k_impact_safe_speed`, and on every held (spawn-hold) tick. Nothing
-///   else (face rotation, grip brake, friction, drag, carve bleed) contributes. step() never
-///   touches armor itself: stepWorld applies the demand. Weapon switch gate
+///   else (the ski field's layer spring, edge or lock assist, friction, drag) contributes. step()
+///   never touches armor itself: stepWorld applies the demand. Weapon switch gate
 ///   (PLAN-modelling-firing-positions): any slot switch performed on this tick (local
 ///   `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back within
 ///   the tick that leaves the slot unchanged) raises the resulting slot's cooldown as documented on
@@ -287,6 +288,81 @@ struct AgentStep {
 ///   warm-up still `prev.look.laser_warmup_ns` (physics/wrist_laser.hpp): it grows by the tick,
 ///   capped at `k_laser_warmup_ns`, on every tick `laserWanted(out, now)` holds and is 0 on any
 ///   other, so `laserShown` is first true on the 10th consecutive wanted tick.
+///   Ski field and movement (PLAN-ski-and-attach-remodel, physics/ski_field.hpp), with `up =
+///   skiUp(prev)`, `n = s0.normal`, `D` = "a direction key held" (this tick's walk direction from
+///   move_x/move_f through the heading/slice rule is nonzero) and `tick` = k_physics_tick:
+///   1. Surface: while `controls.ski_held`, `s0 = skiSurface(map, solids, prev feet,
+///      suitCapsule(prev.suit_type), up)`; without ski held there is no surface.
+///   2. Engaged: `effective_skiing = s0.found && !(D && |v_t| < k_ski_min_speed && !lock_wanted)`
+///      with `v_t` = prev velocity minus its `n` component and `lock_wanted = !clamped &&
+///      controls.attach_held && s0.found && isSkiLockFace(n, up)`. Below the speed gate, ski plus
+///      a direction runs on the legs (the ground mode below).
+///   3. Grounded (tick start): the terrain/walk-support test (feet within k_ground_epsilon_mm of
+///      the bearing ground, or a walkable structure top in contact, `classifyFaceSupport`) or
+///      `effective_skiing && s0.distance <= k_ski_layer + k_ski_layer_ramp`. The jump gate and
+///      the dash's ground-plane projection read it; while `effective_skiing` their normal is `n`.
+///   4. Lock: `lock = lock_wanted && effective_skiing`. Clamped sessions never lock.
+///   5. Heading `h` (only while `effective_skiing`; otherwise `h = prev.body.ski_heading`):
+///      - Clamped: `h` = `slice.direction` signed by the held left/right key, else by the sign of
+///        `v_t` along it while `|v_t| > k_zero_velocity_threshold`, else by the sign of
+///        `prev.body.ski_heading` along it (+ when that is 0), projected onto the plane
+///        perpendicular to `n` and normalized; no rate limit. A command applies while `D`.
+///      - Unclamped: the command is `skiLockLine(n, up, view_forward, base, controls.move_back)`
+///        when `lock`, else the walk direction projected onto the plane perpendicular to `n` and
+///        normalized when that projection is nonzero, else none. `base` is the direction of `v_t`
+///        when `|v_t| > k_zero_velocity_threshold` and either `!prev.body.skiing` (the first
+///        engaged tick) or there is no command; otherwise `prev.body.ski_heading` projected onto
+///        the plane and normalized (zero when that projection is zero). With a command, `h =
+///        stepSkiHeading(base, command, n)`, or `h = command` when `base` is zero; without one,
+///        `h = base`. `view_forward` is the horizontal unit vector of `controls.view_yaw`.
+///      A command "applies" only when `h` ends up nonzero.
+///   6. Accelerations: gravity, minus `b` times its `n` component, with the bearing share `b =
+///      clamp((k_ski_layer + k_ski_layer_ramp - s0.distance) / k_ski_layer_ramp, 0, 1)` while
+///      `effective_skiing && !jetting` (the layer bears all of it at or below `k_ski_layer`,
+///      fading linearly to none at `k_ski_layer + k_ski_layer_ramp`), `b = 0` while jetting; plus
+///      `n *
+///      skiLayerAccel(s0.distance, dot(prev velocity, n))` while `effective_skiing`; plus
+///      `skiOmnidirectionalAccel(suit, prev velocity, n)` while `effective_skiing` with no applied
+///      command; plus air drag and the jet thrust above. Not jetting, grounded and not
+///      `effective_skiing` (walking, or ski + direction below the speed gate): `b = 1` (gravity
+///      minus its normal component on the bearing surface), `groundModeAccel(suit, v, normal, walk
+///      direction, ski_held)` and `walkDriveAccel(...)`. Leg drive is never applied while
+///      `effective_skiing`.
+///   7. Integration: `new_v = prev velocity + accel * tick`.
+///   8. Edge: with an applied command, `new_v = applySkiEdge(new_v, n, h, up, lock)`.
+///   9. Lock assist: when `lock`, a command applied and not jetting, `new_v =
+///      skiLockAssist(new_v, n, h, up, thrustAccel(suit), funded).velocity` with `funded =
+///      min(1, prev.vitals.energy / (k_energy_drain_per_second * tick))`. The assist is
+///      "wanted" on that tick when the same call with `funded = 1` would add speed whose cost
+///      (step 13's milli-energy rule) is nonzero -- whether or not the pool funds it. A tick on
+///      which the assist is wanted regenerates no energy, like a jetting tick, so an empty pool
+///      stays empty and the skier slides down; when the edge alone holds the body (cap at or above
+///      the drift) the assist is not wanted and regen runs.
+///   10. Jump and dash as stated above (a jump while skiing pushes along `n`).
+///   11. Contacts: the map edges, region boundaries, structures, the pinch and the interval clamps
+///      as stated elsewhere here; a structure or region contact whose normal has `|n.z| <
+///      k_structure_wall_max_normal_z` resolves with resolveWallImpact, any other with
+///      resolveImpactVelocity. A body whose footprint already touches a region boundary at tick
+///      start (the boundary sweep's `travel == 0`) moves its lateral displacement in equal pieces
+///      no longer than half its capsule radius, each followed by the push-outs of every region
+///      boundary the footprint then touches (positions only), so it slides along a curved boundary
+///      instead of ending the tick embedded in it.
+///   12. End of tick, with `s1 = skiSurface(...)` at the end feet while `ski_held`:
+///      `out.body.skiing = effective_skiing && s1.found`; `ski_normal` = `s1.normal` quantized
+///      (k_attach_normal_scale) while `skiing`, else zero; `ski_locked = lock && no jump this
+///      tick && s1.found && isSkiLockFace(s1.normal, up) && controls.attach_held`; `ski_heading`
+///      = `h` quantized; `ski_axis` = `h` quantized while `skiing` and a command applied, else
+///      zero; `structure_supported` = a walkable structure top in contact at the end feet
+///      (`classifyFaceSupport`); `grounded` = feet within k_ground_epsilon_mm of the end-of-tick
+///      bearing ground, or `structure_supported`, or `skiing && s1.distance <= k_ski_layer +
+///      k_ski_layer_ramp`.
+///   13. Energy: on a tick that is not jetting, the lock assist's added speed `a` drains
+///      `k_energy_drain_per_second * tick * a / (thrustAccel(suit) * tick)` through the milli
+///      accumulator `ski_lock_drain_millis` (the tick's cost in milli-energy is that amount times
+///      1000, rounded to the nearest integer; whole units leave the pool, the remainder carries).
+///      Regen (`energy_regen_per_second * tick`) applies only on a tick that is not jetting, not
+///      overcharged and on which the lock assist is not wanted (step 9): the unfunded speed the
+///      assist would add costs 0 milli-energy by that rule.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
 ///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
 ///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it
@@ -369,97 +445,6 @@ Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> cons
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal);
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
                               double bounce_fraction);
-
-/// \brief Re-expresses an attached body's velocity in the frame of a face whose outward normal
-///   has rotated from `from_normal` to `to_normal` under it (pipe curvature, a seam between
-///   faces).
-/// \detail The tangential part is ROTATED onto the new tangent plane with its magnitude intact and
-///   the normal component rides across untouched -- total speed is preserved exactly and neither
-///   channel leaks into the other, so the turn is a carve against the surface, not an impact.
-///   Deliberately NOT resolveImpactVelocity: that model dissipates, which is right for a fresh grab
-///   and wrong for every steady-ride tick. This is what turns a body on a face curving AWAY from
-///   it, where no contact fires at all; a face curving INTO the body does contact, and the push-out
-///   stays the hard constraint there. Identity when the normals agree.
-Vec3<Speed> rotateVelocityOntoFace(Vec3<Speed> const& velocity, Vec3<double> const& from_normal,
-                                   Vec3<double> const& to_normal);
-
-/// \brief The surface-relative ride line for an attached wall/pipe ride: the view heading (or, on
-///   a considerably rolled/steep face, the horizontal default -- see this function's own doc
-///   comment in physics_world.cpp) dropped onto the face's tangent plane, then rotated
-///   `k_wall_steer` toward up-the-face (dir_x < 0, left) or down-the-face (dir_x > 0, right);
-///   `dir_x == 0` returns the unrotated baseline.
-/// \detail Exposed for direct testing of the baseline/rotation geometry independent of step()'s
-///   dir_x gating.
-Vec3<double> wallRideLine(std::uint16_t view_yaw, Vec3<double> const& outward_normal,
-                          Vec3<Speed> const& tangential_velocity, double dir_x);
-
-/// \brief The normal acceleration the attachment must PULL with to keep a body riding a face whose
-///   normal rotates from `from_normal` to `to_normal` over one tick: the tension implied by that
-///   rotation, plus gravity's outward component (which only exists past vertical).
-/// \detail Negative means the face is curving *into* the body and the surface's own reaction
-///   carries it -- no adhesion needed at all. Compared against k_attach_adhesion_max, this is the
-///   whole continuation rule: shape-agnostic, so a convex box seam and a past-vertical pipe ride
-///   are the same question. Reduces to the pure centripetal condition (v^2/r >= -n.z * g) when
-///   that budget is zero.
-Acceleration requiredAttachPull(Vec3<Speed> const& velocity, Vec3<double> const& from_normal,
-                                Vec3<double> const& to_normal);
-
-/// \brief The normal load the attachment's clamp bears on a gripping ride, from the pull the face
-/// demands.
-/// \detail Tension side (`required_pull >= 0`, a face curving away or hanging past vertical):
-/// `k_attach_grip_preload +
-///   required_pull` -- zero pull (a plumb flat wall) bears exactly the preload, more tension adds
-///   to it. Compression side (`required_pull < 0`, the face presses the body): the preload tapers
-///   linearly to zero as compression grows, `k_attach_grip_preload * max(0, 1 + required_pull /
-///   k_attach_grip_taper)` -- a sub-vertical face at rest, or a pipe trough under centripetal
-///   compression at or past `k_attach_grip_taper`, bears nothing at all, so the ordinary ski
-///   contact carries the body instead. Continuous and monotonic in `required_pull`. Pure.
-[[nodiscard]] Acceleration gripNormalLoad(Acceleration required_pull);
-
-/// \brief One tick of the grip contact's brake on an attached ride with no movement key held.
-/// \pre `outward_normal` is a unit vector; `normal_load >= 0` (the caller's already-funded
-/// `effective_load`, not the
-///   full clamp demand); `exerted_out` non-null.
-/// \detail Let `v_t` be the part of `velocity` tangent to `outward_normal`. If `|v_t| <
-/// k_zero_velocity_threshold`
-///   the velocity is returned unchanged and `*exerted_out = 0`. Otherwise, with engagement
-///   `e = min(1, normal_load / k_attach_grip_preload)`, the brake magnitude is
-///   `b = k_attach_grip_mu * normal_load + e * k_attach_grip_drag_coeff * |v_t|^2`, and the tick
-///   removes `min(b * k_physics_tick, |v_t|)` of speed along `-v_t` -- never more than the
-///   tangential speed, so the body parks rather than reversing, and a body already at rest against
-///   gravity's per-tick contribution stays at rest (static Coulomb). The normal component of
-///   `velocity` is untouched. `*exerted_out` is the speed removed divided by `k_physics_tick` (the
-///   acceleration actually exerted, for energy accounting). `normal_load == 0` removes nothing.
-///   Monotonic: more load or more tangential speed never removes less. This function only steps
-///   velocity -- because it runs after this tick's position was already integrated with the
-///   pre-brake velocity, the caller owns subtracting the equivalent position delta (the pre- minus
-///   post-brake velocity, times `k_physics_tick`) from `new_pos` in the same block, or a parked
-///   body creeps `g * k_physics_tick^2` per tick with velocity reading zero. Pure.
-[[nodiscard]] Vec3<Speed> applyGripBrake(Vec3<Speed> const& velocity,
-                                         Vec3<double> const& outward_normal,
-                                         Acceleration normal_load, Acceleration* exerted_out);
-
-/// \brief The anisotropic ski edge: decomposes `accel` into a component along `normal` (passed
-///   through untouched -- this is not a tangential force), an on-line component along `line_dir`
-///   (kept in full), and the remaining off-line tangential component, scaled by
-///   `off_line_fraction`.
-/// \detail This is the whole carve-filter mechanic -- no explicit gravity cancel anywhere: on a
-///   line perpendicular to gravity's tangential pull, that pull IS the off-line remainder, so a
-///   small fraction is what's left of it.
-/// \pre `line_dir` is a unit vector lying in the tangent plane of `normal` (a ride line).
-Vec3<Acceleration> filterOffLineAccel(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
-                                      Vec3<double> const& line_dir, double off_line_fraction);
-
-/// \brief The ski edge as a finite counter-force: decomposes `accel` like filterOffLineAccel, but
-///   instead of scaling the off-line remainder by a fixed fraction it exerts min(demand,
-///   max_hold_accel) against it, where demand = |off_line| * (1 - off_line_fraction).
-/// \detail Any demand beyond the grip cap passes through unfiltered (a load past grip genuinely
-///   sinks). The exerted magnitude is written to `*exerted_out` for the caller's energy accounting.
-///   With an unbounded cap this reduces exactly to filterOffLineAccel; with max_hold_accel == 0
-///   (the zero-energy gate) it returns `accel` untouched.
-Vec3<Acceleration> edgeHoldFilter(Vec3<Acceleration> const& accel, Vec3<double> const& normal,
-                                  Vec3<double> const& line_dir, double off_line_fraction,
-                                  Acceleration max_hold_accel, Acceleration* exerted_out);
 
 /// \brief Projects `*pos` and the horizontal part of `*vel` onto `slice`'s line, in place.
 /// \detail Real 3D slope/normal effects (and the wall/ground impact resolution, whose

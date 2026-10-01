@@ -16,9 +16,9 @@ namespace unbound {
 ///   mode (see MovementConstraint); in clamped (slice) mode the heading is the slice direction
 ///   and movement is the left/right pair. `jet_held`: jets on this tick (the sim still requires
 ///   energy). `thrust_z` is the vertical thrust component in {-1, 0, +1}: the thrust vector the
-///   sim resolves is (move_x, move_f, thrust_z) in the ego frame. `ski_held` engages skis
-///   (friction minimisation and the leg-drive gate); `attach_held` wants attachment to a
-///   skiable face (a fresh grab and a continued ride both read it). `view_yaw`: uint16 turns
+///   sim resolves is (move_x, move_f, thrust_z) in the ego frame. `ski_held` engages the ski
+///   field (physics/ski_field.hpp); `attach_held` wants the ski field to lock onto a face steeper
+///   than 60 degrees (the wall-run, physics_world.hpp's step()). `view_yaw`: uint16 turns
 ///   (1/65536 of a circle, core/angle.hpp convention; every bit pattern valid, wraps).
 ///   `view_pitch`: int16 turns, same unit, CLAMPED to [-16384, +16384] (+/- a quarter turn).
 ///   `laser_held`: the laser key's state this tick. `step()` copies it into `AgentLook::laser_on`

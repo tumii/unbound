@@ -81,7 +81,6 @@
 //src/unbound/server:game_server_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld at src/unbound/server/game_server_test.cc:128
 //src/unbound/server:game_server_test -> //src/unbound/world:match_event  # used without include: MatchEventData at src/unbound/server/game_server_test.cc:335
 //src/unbound/sync:state_history_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
-//src/unbound/ui:attach_support_test -> //src/unbound/physics:types  # used without include: PlayerState at src/unbound/ui/attach_support_test.cc:9
 //src/unbound/ui:join_flow_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/ui/join_flow_test.cc:278
 //src/unbound/ui:join_prompt_test -> //src/unbound/world:world  # used without include: SpawnPickRefusal at src/unbound/ui/join_prompt_test.cc:126
 //src/unbound/world:drop_map_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in src/unbound/world/drop_map_test.cc

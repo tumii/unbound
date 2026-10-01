@@ -12,7 +12,6 @@ cc_library(
     hdrs = [
         "agent_action.hpp",
         "agent_input.hpp",
-        "attach_grip.hpp",
         "collision.hpp",
         "constants.hpp",
         "deployable.hpp",
@@ -84,6 +83,7 @@ cc_library(
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
+        "ski_field.cpp",
         "surface_contact.cpp",
         "volume_contact.cpp",
         "world_step.cpp",
@@ -97,6 +97,7 @@ cc_library(
         "grapple.hpp",
         "grapple_step.hpp",
         "laser_ray.hpp",
+        "ski_field.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -159,16 +160,6 @@ cc_test(
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/common:weapon",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
-    name = "attach_grip_test",
-    srcs = ["attach_grip_test.cc"],
-    deps = [
-        ":types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -242,6 +233,34 @@ cc_test(
     srcs = ["collision_test.cc"],
     deps = [
         ":sim",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-ski-and-attach-remodel: ski_field.hpp's pure functions.
+cc_test(
+    name = "ski_field_test",
+    srcs = ["ski_field_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-ski-and-attach-remodel: step()'s ski field and lock (acceptance 2-12), every suit.
+cc_test(
+    name = "ski_step_test",
+    srcs = ["ski_step_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "@googletest//:gtest",

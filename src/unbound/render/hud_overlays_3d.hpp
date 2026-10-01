@@ -3,11 +3,13 @@
 
 #include <SDL3/SDL.h>
 
+#include <optional>
+
+#include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/player_debug.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/hud_layout.hpp"
-#include "src/unbound/world/map_data.hpp"
 
 // The 3D path's ImGui-foreground-draw-list HUD overlays: the perspective-anchored
 // nameplate/health bar, the attach-indicator arrow, the corner debug force widget + at-ego ground
@@ -30,13 +32,14 @@ void drawSpawnMarker3d(unbound::render3d::Camera3D const& camera, int viewport_w
                        unbound::render3d::Vec3 const& world_dir, double radius_mm, SDL_Color fill,
                        SDL_Color ring, char const* name);
 
-/// \brief Draws the arrowhead swung around the crosshair, pointing at the attached (or nearest
-///   grabbable) face -- a structure surface or a shaft wall alike.
-/// \detail `attach_refused` is the ego's refusal cue of the current tick; a true value flashes
-///   the refused colour for `k_attach_refused_flash_duration_s` of wall-clock time.
+/// \brief Draws the arrowhead swung around the crosshair pointing at the lock face whose outward
+///   normal is `face_normal` (the caller's `skiLockFaceNear`), in one style whatever the ski or
+///   lock state; draws nothing when `face_normal` is empty.
+/// \detail The arrow's world direction is `-face_normal` (into the face), projected onto the
+///   camera's right/up basis; its screen angle places the arrowhead around the viewport centre.
+///   Nothing is drawn either when that direction lies along the view axis (no screen bearing).
 void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewport_w,
-                           int viewport_h, unbound::PlayerState const& state, bool attach_refused,
-                           unbound::GameMap const& map);
+                           int viewport_h, std::optional<unbound::Vec3<double>> face_normal);
 
 /// \brief Draws the corner force widget + at-ego ground-normal line (the F3 debug overlay), at the
 ///   `debug_vectors` HUD element's resolved rect.

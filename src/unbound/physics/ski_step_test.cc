@@ -1,0 +1,754 @@
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <numbers>
+#include <string>
+#include <vector>
+
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/movement.hpp"
+#include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/physics_world.hpp"
+#include "src/unbound/physics/ski_field.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/suit.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/suit/suits.hpp"
+
+// step()'s "Ski field and movement" contract (physics_world.hpp, PLAN-ski-and-attach-remodel's
+// acceptance criteria 2-12), public state only, every suit. Seeds come from constants.hpp and
+// suit numbers from suit::describe/thrustAccel; no seed value is restated.
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+constexpr double k_deg = std::numbers::pi / 180.0;
+constexpr std::uint16_t k_yaw_px = 0;      // view along +x
+constexpr std::uint16_t k_yaw_py = 16384;  // view along +y
+constexpr std::uint16_t k_yaw_nx = 32768;  // view along -x
+constexpr int k_one_second = 100;
+
+// --- maps ---
+
+// A big flat floor (80 m square) so a run at 20 m/s for a second never meets the edge.
+GameMap bigFlat() {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+// A big plane descending along +x at `deg` degrees.
+GameMap bigSlopeDownX(double deg) {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 2000.0;
+    double const slope = -std::tan(deg * k_deg);
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, slope, 0.0, [slope](double x, double) { return slope * x; }));
+    buildRegionIndex(&map);
+    return map;
+}
+double slopeHeightMm(double deg, double x_mm) { return -std::tan(deg * k_deg) * x_mm; }
+
+// bigFlat plus a tall box whose -x face stands at x = k_wall_face_x_mm along the whole y extent.
+constexpr double k_wall_face_x_mm = 10'000.0;
+constexpr double k_wall_feet_z_mm = 4000.0;  // floor far out of ski range
+GameMap flatWithWall() {
+    GameMap map = bigFlat();
+    StructurePrimitive wall;
+    wall.kind = StructureKind::k_box;
+    wall.center_x_mm = k_wall_face_x_mm + 1000.0;
+    wall.center_z_mm = 10'000.0;
+    wall.half_x_mm = 1000.0;
+    wall.half_y_mm = 40'000.0;
+    wall.half_z_mm = 10'000.0;
+    map.structures.push_back(wall);
+    return map;
+}
+
+// bigFlat plus a 1 m high, 40 m square box to ride on top of.
+constexpr double k_top_mm = 1000.0;
+GameMap flatWithTop() {
+    GameMap map = bigFlat();
+    StructurePrimitive top;
+    top.kind = StructureKind::k_box;
+    top.center_z_mm = k_top_mm / 2.0;
+    top.half_x_mm = 20'000.0;
+    top.half_y_mm = 20'000.0;
+    top.half_z_mm = k_top_mm / 2.0;
+    map.structures.push_back(top);
+    return map;
+}
+
+// --- bodies and stepping ---
+
+double radiusMm(suit::SuitType suit) { return suitCapsule(suit).radiusMm().numerical_value_in(mm); }
+double layerMm() { return Length{k_ski_layer}.numerical_value_in(mm); }
+
+PlayerState bodyAt(suit::SuitType suit, double x, double y, double z, double vx = 0.0,
+                   double vy = 0.0, double vz = 0.0) {
+    PlayerState p;
+    p.agent_id = 3;
+    p.suit_type = suit;
+    p.vitals.armor = suit::describe(suit).armor;
+    p.vitals.energy = suit::describe(suit).energy;
+    p.body.position = Vec3Point<ExactLength>{exactLengthFromMm(std::llround(x)),
+                                             exactLengthFromMm(std::llround(y)),
+                                             exactLengthFromMm(std::llround(z))};
+    p.body.prev_position = p.body.position;
+    auto mms = [](double v) { return std::llround(v * 1000.0) * mm / s; };
+    p.body.velocity = Vec3<ExactSpeed>{mms(vx), mms(vy), mms(vz)};
+    return p;
+}
+
+// Already skiing along `heading` (as a previous tick would have left it), feet at the layer.
+PlayerState skierOnFlat(suit::SuitType suit, double vx, double vy, Vec3<double> heading) {
+    PlayerState p = bodyAt(suit, -20'000.0, 0.0, layerMm(), vx, vy, 0.0);
+    p.body.skiing = true;
+    p.body.grounded = true;
+    p.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
+    p.body.ski_heading = heading;
+    return p;
+}
+
+// Beside the wall, the capsule `gap_mm` off its face, high above the floor.
+PlayerState besideWall(suit::SuitType suit, double gap_mm, double vy = 0.0, double vz = 0.0) {
+    return bodyAt(suit, k_wall_face_x_mm - radiusMm(suit) - gap_mm, 0.0, k_wall_feet_z_mm, 0.0, vy,
+                  vz);
+}
+
+Vec3<Length> feetOf(PlayerState const& p) {
+    return Vec3<Length>{Length{p.body.position.x}, Length{p.body.position.y},
+                        Length{p.body.position.z}};
+}
+Vec3<Speed> velocityOf(PlayerState const& p) {
+    return Vec3<Speed>{Speed{p.body.velocity.x}, Speed{p.body.velocity.y},
+                       Speed{p.body.velocity.z}};
+}
+Vec3<double> velocityMms(PlayerState const& p) {
+    return Vec3<double>{static_cast<double>(p.body.velocity.x.numerical_value_in(mm / s)),
+                        static_cast<double>(p.body.velocity.y.numerical_value_in(mm / s)),
+                        static_cast<double>(p.body.velocity.z.numerical_value_in(mm / s))};
+}
+double horizontalSpeedMms(PlayerState const& p) {
+    Vec3<double> const v = velocityMms(p);
+    return std::hypot(v.x, v.y);
+}
+double zMm(PlayerState const& p) {
+    return static_cast<double>(p.body.position.z.numerical_value_in(mm));
+}
+
+SkiSurface surfaceOf(PlayerState const& p, GameMap const& map) {
+    return skiSurface(map, map.structures, feetOf(p), suitCapsule(p.suit_type), skiUp(p));
+}
+
+PlayerInputState ski(std::uint16_t yaw = k_yaw_px) {
+    PlayerInputState in;
+    in.controls.ski_held = true;
+    in.controls.view_yaw = yaw;
+    return in;
+}
+PlayerInputState skiAttach(std::uint16_t yaw) {
+    PlayerInputState in = ski(yaw);
+    in.controls.attach_held = true;
+    return in;
+}
+
+struct Stepper {
+    GameMap const& map;
+    MovementConstraint constraint = freeHeading();
+    int tick = 0;
+    AgentStep once(PlayerState const& s, PlayerInputState in) {
+        ++tick;
+        TickPoint const now = tickFromNanos(static_cast<std::int64_t>(tick) * k_physics_tick_ns);
+        in.controls.tick = now;
+        return step(s, in, now, map, constraint, map.structures);
+    }
+    PlayerState run(PlayerState s, int ticks, PlayerInputState const& in,
+                    std::function<void(int, PlayerState const&)> const& each = {}) {
+        for (int t = 0; t < ticks; ++t) {
+            s = once(s, in).state;
+            if (each) each(t, s);
+        }
+        return s;
+    }
+};
+
+double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
+    double const c = dot(a, b) / (magnitude(a) * magnitude(b));
+    return std::acos(std::clamp(c, -1.0, 1.0));
+}
+Vec3<double> horizontal(Vec3<double> const& v) { return Vec3<double>{v.x, v.y, 0.0}; }
+
+// The tolerance on a stored, quantized unit vector (k_attach_normal_scale per axis).
+double const k_quantum_angle = 3.0 / k_attach_normal_scale;
+
+// --- the suit numbers the lock depends on ---
+
+TEST(SkiStepTest, EverySuitsThrustExceedsHalfGravity) {
+    for (suit::SuitType suit : k_suits) {
+        EXPECT_GT(thrustAccel(suit), k_gravity / 2.0) << suit::name(suit);
+    }
+}
+
+// --- AC2: hover ---
+
+void expectHoversAtTheLayer(PlayerState start, GameMap const& map, PlayerInputState const& in,
+                            MovementConstraint constraint, char const* where) {
+    Stepper stepper{map, constraint};
+    double worst_mm = 0.0;
+    stepper.run(start, 2 * k_one_second, in, [&](int t, PlayerState const& s) {
+        if (t < k_one_second) return;
+        SkiSurface const surface = surfaceOf(s, map);
+        ASSERT_TRUE(surface.found) << where << " tick " << t;
+        // The developer's 2026-10-01 band, replacing the plan's 5 mm.
+        EXPECT_QUANTITY_NEAR(Length{k_ski_layer}, surface.distance, 10.0 * mm)
+            << where << " " << suit::name(start.suit_type) << " tick " << t;
+        EXPECT_TRUE(s.body.skiing) << where << " tick " << t;
+        worst_mm = std::max(
+            worst_mm, std::abs((surface.distance - Length{k_ski_layer}).numerical_value_in(mm)));
+    });
+    ::testing::Test::RecordProperty(
+        where + std::string("_") + std::string(suit::name(start.suit_type)) + "_worst_mm",
+        std::to_string(worst_mm));
+}
+
+TEST(SkiStepTest, AtRestOnFlatTerrainTheBodySettlesAtTheLayer) {
+    GameMap const map = bigFlat();
+    for (suit::SuitType suit : k_suits) {
+        expectHoversAtTheLayer(bodyAt(suit, 0.0, 0.0, 0.0), map, ski(), freeHeading(), "flat");
+    }
+}
+
+TEST(SkiStepTest, SlidingDownAThirtyDegreeSlopeTheBodyHoldsTheLayer) {
+    constexpr double k_slope_deg = 30.0;
+    GameMap const map = bigSlopeDownX(k_slope_deg);
+    for (suit::SuitType suit : k_suits) {
+        double const x0 = -30'000.0;
+        expectHoversAtTheLayer(bodyAt(suit, x0, 0.0, slopeHeightMm(k_slope_deg, x0)), map, ski(),
+                               freeHeading(), "slope");
+    }
+}
+
+TEST(SkiStepTest, AtRestOnAFlatStructureTopTheBodySettlesAtTheLayer) {
+    GameMap const map = flatWithTop();
+    for (suit::SuitType suit : k_suits) {
+        expectHoversAtTheLayer(bodyAt(suit, 0.0, 0.0, k_top_mm), map, ski(), freeHeading(),
+                               "structure top");
+    }
+}
+
+TEST(SkiStepTest, LockedOnAPlumbWallTheBodyHoldsTheLayer) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        expectHoversAtTheLayer(besideWall(suit, layerMm()), map, skiAttach(k_yaw_py), freeHeading(),
+                               "wall");
+    }
+}
+
+TEST(SkiStepTest, AClampedSessionHoversAlongTheSliceAndNeverLocks) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        expectHoversAtTheLayer(bodyAt(suit, 0.0, 0.0, 0.0), map, skiAttach(k_yaw_px),
+                               MovementConstraint{}, "clamped flat");
+        Stepper stepper{map, MovementConstraint{}};
+        stepper.run(besideWall(suit, layerMm()), k_one_second, skiAttach(k_yaw_px),
+                    [&](int t, PlayerState const& s) {
+                        ASSERT_FALSE(s.body.ski_locked) << suit::name(suit) << " tick " << t;
+                    });
+    }
+}
+
+// --- AC3: range ---
+
+TEST(SkiStepTest, JustBeyondRangeSkiHeldChangesNothing) {
+    GameMap const map = bigFlat();
+    for (suit::SuitType suit : k_suits) {
+        double const z = Length{k_ski_range}.numerical_value_in(mm) + 20.0;
+        PlayerState const start = bodyAt(suit, 0.0, 0.0, z, 3.0, 1.0, -0.2);
+        Stepper a{map};
+        Stepper b{map};
+        PlayerState const skied = a.once(start, ski()).state;
+        PlayerState const released = b.once(start, PlayerInputState{}).state;
+        EXPECT_EQ(skied.body.position.x, released.body.position.x);
+        EXPECT_EQ(skied.body.position.y, released.body.position.y);
+        EXPECT_EQ(skied.body.position.z, released.body.position.z);
+        EXPECT_EQ(skied.body.velocity.x, released.body.velocity.x);
+        EXPECT_EQ(skied.body.velocity.y, released.body.velocity.y);
+        EXPECT_EQ(skied.body.velocity.z, released.body.velocity.z);
+        EXPECT_FALSE(skied.body.skiing);
+    }
+}
+
+TEST(SkiStepTest, ACeilingAboveTheHeadNeverBearsTheField) {
+    for (suit::SuitType suit : k_suits) {
+        GameMap map = bigFlat();
+        double const feet_z = 4000.0;
+        double const head = feet_z + suitCapsule(suit).heightMm().numerical_value_in(mm);
+        StructurePrimitive slab;
+        slab.kind = StructureKind::k_box;
+        slab.center_z_mm = head + 100.0 + 500.0;
+        slab.half_x_mm = 10'000.0;
+        slab.half_y_mm = 10'000.0;
+        slab.half_z_mm = 500.0;
+        map.structures.push_back(slab);
+        PlayerState const start = bodyAt(suit, 0.0, 0.0, feet_z);
+        Stepper a{map};
+        Stepper b{map};
+        PlayerState const skied = a.once(start, ski()).state;
+        PlayerState const released = b.once(start, PlayerInputState{}).state;
+        EXPECT_FALSE(skied.body.skiing);
+        EXPECT_EQ(skied.body.velocity.z, released.body.velocity.z);
+    }
+}
+
+// --- AC4: heading ---
+
+TEST(SkiStepTest, AHundredEightyDegreeViewJumpTurnsTheHeadingAtMostTheRateLimitPerTick) {
+    GameMap const map = bigFlat();
+    double const max_step =
+        (k_ski_heading_max_rate * k_physics_tick).numerical_value_in(mp_units::one);
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState s = skierOnFlat(suit, 15.0, 0.0, Vec3<double>{1.0, 0.0, 0.0});
+        PlayerInputState forward = ski(k_yaw_px);
+        forward.controls.move_forward = true;
+        s = stepper.run(s, 10, forward);
+        Vec3<double> const before_jump = s.body.ski_heading;
+        PlayerInputState back = ski(k_yaw_nx);
+        back.controls.move_forward = true;
+        for (int t = 0; t < 50; ++t) {
+            Vec3<double> const prev = s.body.ski_heading;
+            s = stepper.once(s, back).state;
+            ASSERT_TRUE(s.body.skiing) << suit::name(suit) << " tick " << t;
+            EXPECT_LE(angleBetween(prev, s.body.ski_heading), max_step + k_quantum_angle)
+                << suit::name(suit) << " tick " << t;
+        }
+        // It did turn toward the new view, not stay put.
+        EXPECT_GT(angleBetween(before_jump, s.body.ski_heading), 0.5) << suit::name(suit);
+    }
+}
+
+TEST(SkiStepTest, WithoutACommandTheHeadingFollowsTheVelocity) {
+    GameMap const map = bigFlat();
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState const s =
+            stepper.once(skierOnFlat(suit, 6.0, 8.0, Vec3<double>{1.0, 0.0, 0.0}), ski()).state;
+        Vec3<double> const v = horizontal(velocityMms(s));
+        EXPECT_LT(angleBetween(s.body.ski_heading, v), k_quantum_angle + 1e-3) << suit::name(suit);
+    }
+}
+
+// --- AC5: omni ---
+
+TEST(SkiStepTest, OmniOnAUniformSlopeTheVelocityTurnsTowardTheFallLine) {
+    constexpr double k_slope_deg = 20.0;
+    GameMap const map = bigSlopeDownX(k_slope_deg);
+    Vec3<double> const fall_line{1.0, 0.0, 0.0};
+    for (suit::SuitType suit : k_suits) {
+        double const x0 = -20'000.0;
+        PlayerState s =
+            bodyAt(suit, x0, -10'000.0, slopeHeightMm(k_slope_deg, x0) + layerMm(), 0.0, 8.0, 0.0);
+        Stepper stepper{map};
+        double previous = angleBetween(horizontal(velocityMms(s)), fall_line);
+        for (int sample = 0; sample < 4; ++sample) {
+            s = stepper.run(s, 25, ski());
+            double const now = angleBetween(horizontal(velocityMms(s)), fall_line);
+            EXPECT_LT(now, previous) << suit::name(suit) << " sample " << sample;
+            previous = now;
+        }
+        EXPECT_TRUE(s.body.skiing);
+    }
+}
+
+// --- AC6: rails ---
+
+TEST(SkiStepTest, ForwardAlongTheVelocityLosesOnlyWhatAirDragTakes) {
+    GameMap const map = bigFlat();
+    for (suit::SuitType suit : k_suits) {
+        PlayerInputState forward = ski(k_yaw_px);
+        forward.controls.move_forward = true;
+        Stepper a{map};
+        PlayerState const skied =
+            a.once(skierOnFlat(suit, 20.0, 0.0, Vec3<double>{1.0, 0.0, 0.0}), forward).state;
+        Stepper b{map};
+        PlayerState const flying =
+            b.once(bodyAt(suit, -20'000.0, 0.0, 5000.0, 20.0, 0.0, 0.0), PlayerInputState{}).state;
+        EXPECT_NEAR(horizontalSpeedMms(skied), horizontalSpeedMms(flying), 2.0) << suit::name(suit);
+        EXPECT_LT(horizontalSpeedMms(skied), 20'000.0) << suit::name(suit);
+    }
+}
+
+TEST(SkiStepTest, ForwardRemovesASidewaysVelocityUpToTheEdgeCapInOneTick) {
+    GameMap const map = bigFlat();
+    for (suit::SuitType suit : k_suits) {
+        PlayerInputState forward = ski(k_yaw_px);
+        forward.controls.move_forward = true;
+        Speed const cap_step = skiEdgeCap(20.0 * m / s) * k_physics_tick;
+        double const lateral = 0.9 * cap_step.numerical_value_in(m / s);
+        Stepper stepper{map};
+        PlayerState const s =
+            stepper.once(skierOnFlat(suit, 20.0, lateral, Vec3<double>{1.0, 0.0, 0.0}), forward)
+                .state;
+        EXPECT_LE(std::abs(velocityMms(s).y), 1.0) << suit::name(suit);
+    }
+}
+
+// --- AC7: three modes ---
+
+struct ModeResult {
+    double turn = 0.0;
+    double speed_lost_mms = 0.0;
+};
+
+ModeResult runMode(suit::SuitType suit, bool forward, bool side) {
+    GameMap const map = bigFlat();
+    PlayerInputState in = ski(k_yaw_px);
+    in.controls.move_forward = forward;
+    in.controls.move_right = side;
+    PlayerState const start = skierOnFlat(suit, 20.0, 0.0, Vec3<double>{1.0, 0.0, 0.0});
+    Stepper stepper{map};
+    PlayerState const end = stepper.run(start, k_one_second, in);
+    return ModeResult{angleBetween(horizontal(velocityMms(start)), horizontal(velocityMms(end))),
+                      horizontalSpeedMms(start) - horizontalSpeedMms(end)};
+}
+
+// AC7 as rewritten (2026-10-01): forward turns least, and both side modes do turn.
+TEST(SkiStepTest, ForwardTurnsLeastAndBothSideModesTurn) {
+    for (suit::SuitType suit : k_suits) {
+        ModeResult const f = runMode(suit, true, false);
+        ModeResult const fs = runMode(suit, true, true);
+        ModeResult const sd = runMode(suit, false, true);
+        EXPECT_LT(f.turn, fs.turn) << suit::name(suit);
+        EXPECT_LT(f.turn, sd.turn) << suit::name(suit);
+        // "Turns" means more than a stored heading's quantization can account for.
+        EXPECT_GT(fs.turn, k_quantum_angle) << suit::name(suit);
+        EXPECT_GT(sd.turn, k_quantum_angle) << suit::name(suit);
+    }
+}
+
+TEST(SkiStepTest, ForwardLosesLessSpeedThanForwardSideWhichLosesLessThanSide) {
+    for (suit::SuitType suit : k_suits) {
+        ModeResult const f = runMode(suit, true, false);
+        ModeResult const fs = runMode(suit, true, true);
+        ModeResult const sd = runMode(suit, false, true);
+        EXPECT_LT(f.speed_lost_mms, fs.speed_lost_mms) << suit::name(suit);
+        EXPECT_LT(fs.speed_lost_mms, sd.speed_lost_mms) << suit::name(suit);
+    }
+}
+
+// --- AC8: lock gating ---
+
+TEST(SkiStepTest, SkiAndAttachBesideAPlumbWallLock) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState const s = stepper.once(besideWall(suit, layerMm()), skiAttach(k_yaw_py)).state;
+        EXPECT_TRUE(s.body.ski_locked) << suit::name(suit);
+        EXPECT_TRUE(s.body.skiing);
+        EXPECT_LT(s.body.ski_normal.x, -0.99);
+    }
+}
+
+TEST(SkiStepTest, NoLockWithoutAttachOrWithoutSki) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerInputState attach_only;
+        attach_only.controls.attach_held = true;
+        attach_only.controls.view_yaw = k_yaw_py;
+        for (PlayerInputState const& in : {ski(k_yaw_py), attach_only}) {
+            Stepper stepper{map};
+            stepper.run(besideWall(suit, layerMm()), 20, in, [&](int t, PlayerState const& s) {
+                ASSERT_FALSE(s.body.ski_locked) << suit::name(suit) << " tick " << t;
+            });
+        }
+    }
+}
+
+TEST(SkiStepTest, AFiftyFiveDegreeFaceNeverLocks) {
+    constexpr double k_slope_deg = 55.0;
+    GameMap const map = bigSlopeDownX(k_slope_deg);
+    for (suit::SuitType suit : k_suits) {
+        double const x0 = -10'000.0;
+        Stepper stepper{map};
+        bool skied = false;
+        stepper.run(bodyAt(suit, x0, 0.0, slopeHeightMm(k_slope_deg, x0) + layerMm()), 50,
+                    skiAttach(k_yaw_py), [&](int t, PlayerState const& s) {
+                        skied = skied || s.body.skiing;
+                        ASSERT_FALSE(s.body.ski_locked) << suit::name(suit) << " tick " << t;
+                    });
+        EXPECT_TRUE(skied) << suit::name(suit);
+    }
+}
+
+// --- AC9: lock holds ---
+
+TEST(SkiStepTest, ALockedBodyAtRestOnAPlumbWallDoesNotSinkWhileItHasEnergy) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState start = besideWall(suit, layerMm());
+        start.vitals.energy = suit::describe(suit).energy / 2;
+        double const z0 = zMm(start);
+        double lowest_vz = 0.0;
+        Stepper stepper{map};
+        PlayerState const end = stepper.run(
+            start, 2 * k_one_second, skiAttach(k_yaw_py), [&](int t, PlayerState const& s) {
+                ASSERT_TRUE(s.body.ski_locked) << suit::name(suit) << " tick " << t;
+                ASSERT_GT(s.vitals.energy, 0);
+                lowest_vz = std::min(lowest_vz, velocityMms(s).z);
+            });
+        EXPECT_GE(lowest_vz, -5.0) << suit::name(suit);
+        EXPECT_GE(zMm(end), z0 - Length{k_ski_layer_ramp}.numerical_value_in(mm))
+            << suit::name(suit);
+    }
+}
+
+// Step 9/13: a tick whose assist costs energy regenerates none, so holding at rest drains the
+// pool over time rather than merely lagging a regen-only body.
+TEST(SkiStepTest, ALockedBodyAtRestLosesEnergyOverTime) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState start = besideWall(suit, layerMm());
+        start.vitals.energy = suit::describe(suit).energy / 2;
+        Stepper a{map};
+        PlayerState const half = a.run(start, k_one_second / 2, skiAttach(k_yaw_py));
+        ASSERT_TRUE(half.body.ski_locked) << suit::name(suit);
+        PlayerState const full = a.run(half, k_one_second / 2, skiAttach(k_yaw_py));
+        ASSERT_TRUE(full.body.ski_locked) << suit::name(suit);
+        EXPECT_LT(half.vitals.energy, start.vitals.energy) << suit::name(suit);
+        EXPECT_LT(full.vitals.energy, half.vitals.energy) << suit::name(suit);
+    }
+}
+
+// Step 9: with an empty pool the assist is unfunded, nothing regenerates, and the skier slides.
+TEST(SkiStepTest, ALockedBodyWithAnEmptyPoolStaysEmptyAndSlidesDown) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState s = stepper.run(besideWall(suit, layerMm()), 20, skiAttach(k_yaw_py));
+        ASSERT_TRUE(s.body.ski_locked) << suit::name(suit);
+        s.vitals.energy = 0;
+        double const z0 = zMm(s);
+        s = stepper.run(s, k_one_second / 2, skiAttach(k_yaw_py),
+                        [&](int t, PlayerState const& now) {
+                            ASSERT_EQ(now.vitals.energy, 0) << suit::name(suit) << " tick " << t;
+                        });
+        EXPECT_LT(velocityMms(s).z, 0.0) << suit::name(suit);
+        EXPECT_LT(zMm(s), z0) << suit::name(suit);
+    }
+}
+
+TEST(SkiStepTest, AtAnEdgeCapOfAtLeastGravityTheLockCostsNothing) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        constexpr double k_along_ms = 15.0;
+        ASSERT_GE(skiEdgeCap(12.0 * m / s), Acceleration{k_gravity});
+        PlayerState start = besideWall(suit, layerMm(), k_along_ms);
+        start.vitals.energy = suit::describe(suit).energy / 2;
+        Stepper a{map};
+        PlayerState const locked =
+            a.run(start, 30, skiAttach(k_yaw_py), [&](int t, PlayerState const& s) {
+                ASSERT_TRUE(s.body.ski_locked) << suit::name(suit) << " tick " << t;
+                ASSERT_GE(horizontalSpeedMms(s), 12'000.0);
+            });
+        PlayerState flyer = bodyAt(suit, -20'000.0, 0.0, 30'000.0);
+        flyer.vitals.energy = start.vitals.energy;
+        Stepper b{map};
+        PlayerState const free = b.run(flyer, 30, PlayerInputState{});
+        EXPECT_EQ(locked.vitals.energy, free.vitals.energy) << suit::name(suit);
+        EXPECT_EQ(locked.body.ski_lock_drain_millis, 0) << suit::name(suit);
+    }
+}
+
+// funded = min(1, energy / (k_energy_drain_per_second * tick)) reads the tick-start pool, so a
+// tick that starts empty gets no assist and the edge alone cannot hold a resting body.
+TEST(SkiStepTest, ATickThatStartsWithAnEmptyPoolSinksWhereAFundedOneHolds) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper a{map};
+        PlayerState const locked = a.run(besideWall(suit, layerMm()), 20, skiAttach(k_yaw_py));
+        ASSERT_TRUE(locked.body.ski_locked);
+        ASSERT_GE(velocityMms(locked).z, -5.0);
+        PlayerState empty = locked;
+        empty.vitals.energy = 0;
+        PlayerState const funded_next = a.once(locked, skiAttach(k_yaw_py)).state;
+        Stepper b{map};
+        b.tick = a.tick - 1;
+        PlayerState const empty_next = b.once(empty, skiAttach(k_yaw_py)).state;
+        EXPECT_GE(velocityMms(funded_next).z, -5.0) << suit::name(suit);
+        EXPECT_LT(velocityMms(empty_next).z, velocityMms(funded_next).z - 10.0) << suit::name(suit);
+    }
+}
+
+// --- determinism of the 2026-10-01 rules (layer fade, costed lock with no regen) ---
+
+struct Trace {
+    std::vector<PlayerState> states;
+    bool fade_band = false;    // a tick started strictly inside (layer, layer + ramp)
+    bool costed_lock = false;  // a locked tick lost energy
+};
+
+Trace skiFadeAndLock(suit::SuitType suit) {
+    Trace trace;
+    double const layer = layerMm();
+    double const ramp = Length{k_ski_layer_ramp}.numerical_value_in(mm);
+    auto record = [&](GameMap const& map, PlayerState s, PlayerInputState const& in, int ticks) {
+        Stepper stepper{map};
+        for (int t = 0; t < ticks; ++t) {
+            SkiSurface const surface = surfaceOf(s, map);
+            double const d = surface.distance.numerical_value_in(mm);
+            trace.fade_band = trace.fade_band || (surface.found && d > layer && d < layer + ramp);
+            PlayerState const next = stepper.once(s, in).state;
+            trace.costed_lock =
+                trace.costed_lock || (next.body.ski_locked && next.vitals.energy < s.vitals.energy);
+            trace.states.push_back(next);
+            s = next;
+        }
+    };
+    constexpr double k_slope_deg = 30.0;
+    double const x0 = -30'000.0;
+    record(bigSlopeDownX(k_slope_deg),
+           bodyAt(suit, x0, 0.0, slopeHeightMm(k_slope_deg, x0) + layer + ramp / 2.0), ski(),
+           k_one_second);
+    PlayerState wall = besideWall(suit, layer + ramp / 2.0);
+    wall.vitals.energy = suit::describe(suit).energy / 2;
+    record(flatWithWall(), wall, skiAttach(k_yaw_py), k_one_second);
+    return trace;
+}
+
+TEST(SkiStepTest, SkiingThroughTheFadeBandAndACostedLockReSimulatesBitIdentically) {
+    for (suit::SuitType suit : k_suits) {
+        Trace const a = skiFadeAndLock(suit);
+        Trace const b = skiFadeAndLock(suit);
+        EXPECT_TRUE(a.fade_band) << suit::name(suit) << ": the scenario never entered the fade";
+        EXPECT_TRUE(a.costed_lock) << suit::name(suit) << ": the scenario never paid for a lock";
+        ASSERT_EQ(a.states.size(), b.states.size());
+        for (std::size_t i = 0; i < a.states.size(); ++i) {
+            PlayerState const& x = a.states[i];
+            PlayerState const& y = b.states[i];
+            ASSERT_EQ(x.body.position.x, y.body.position.x) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.position.y, y.body.position.y) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.position.z, y.body.position.z) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.velocity.x, y.body.velocity.x) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.velocity.y, y.body.velocity.y) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.velocity.z, y.body.velocity.z) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.vitals.energy, y.vitals.energy) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_lock_drain_millis, y.body.ski_lock_drain_millis)
+                << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.skiing, y.body.skiing) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_locked, y.body.ski_locked) << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_heading.x, y.body.ski_heading.x)
+                << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_heading.y, y.body.ski_heading.y)
+                << suit::name(suit) << " tick " << i;
+            ASSERT_EQ(x.body.ski_heading.z, y.body.ski_heading.z)
+                << suit::name(suit) << " tick " << i;
+        }
+    }
+}
+
+// --- AC10: upward kept ---
+
+TEST(SkiStepTest, LockedMovingUpTheFaceKeepsItsUpwardSpeedButForGravity) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState locked =
+            stepper.once(besideWall(suit, layerMm(), 5.0), skiAttach(k_yaw_py)).state;
+        ASSERT_TRUE(locked.body.ski_locked);
+        locked.body.velocity.z = 3000 * mm / s;
+        double const gravity_step =
+            (Acceleration{k_gravity} * k_physics_tick).numerical_value_in(mm / s);
+        PlayerState const next = stepper.once(locked, skiAttach(k_yaw_py)).state;
+        EXPECT_TRUE(next.body.ski_locked);
+        EXPECT_GE(velocityMms(next).z, 3000.0 - gravity_step - 2.0) << suit::name(suit);
+    }
+}
+
+// --- AC11: jump ---
+
+TEST(SkiStepTest, AJumpWhileSkiingPushesAlongTheSkiNormal) {
+    GameMap const map = bigFlat();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState const start = skierOnFlat(suit, 10.0, 0.0, Vec3<double>{1.0, 0.0, 0.0});
+        PlayerInputState jump = ski();
+        jump.intents.jump_pressed = true;
+        Stepper a{map};
+        Stepper b{map};
+        PlayerState const jumped = a.once(start, jump).state;
+        PlayerState const stayed = b.once(start, ski()).state;
+        Vec3<Speed> const impulse =
+            jumpImpulse(suit, velocityOf(start), Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{});
+        EXPECT_NEAR(velocityMms(jumped).z - velocityMms(stayed).z,
+                    impulse.z.numerical_value_in(mm / s), 2.0)
+            << suit::name(suit);
+    }
+}
+
+TEST(SkiStepTest, AJumpFromALockLeavesAwayFromTheWallAndEndsTheLock) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState const locked =
+            stepper.run(besideWall(suit, layerMm(), 5.0), 10, skiAttach(k_yaw_py));
+        ASSERT_TRUE(locked.body.ski_locked);
+        Vec3<double> const n = locked.body.ski_normal;
+        PlayerInputState jump = skiAttach(k_yaw_py);
+        jump.intents.jump_pressed = true;
+        PlayerState const jumped = stepper.once(locked, jump).state;
+        EXPECT_FALSE(jumped.body.ski_locked) << suit::name(suit);
+        Vec3<Speed> const impulse = jumpImpulse(suit, velocityOf(locked), n, Vec3<double>{});
+        double const away = dot(velocityMms(jumped) - velocityMms(locked), n);
+        EXPECT_GT(away, 0.5 * dot(impulse, n).numerical_value_in(mm / s)) << suit::name(suit);
+        // And it does leave: a few ticks later the wall is farther than the layer.
+        PlayerState const later = stepper.run(jumped, 10, ski(k_yaw_py));
+        EXPECT_LT(later.body.position.x, locked.body.position.x) << suit::name(suit);
+    }
+}
+
+// --- AC12: no leg drive while skiing ---
+
+TEST(SkiStepTest, SkiAndADirectionBelowTheSpeedGateStillRuns) {
+    GameMap const map = bigFlat();
+    for (suit::SuitType suit : k_suits) {
+        PlayerInputState in = ski(k_yaw_px);
+        in.controls.move_forward = true;
+        Stepper stepper{map};
+        PlayerState const s = stepper.run(bodyAt(suit, 0.0, 0.0, 0.0), 30, in);
+        EXPECT_GT(velocityMms(s).x, 1000.0) << suit::name(suit);
+    }
+}
+
+TEST(SkiStepTest, SkiingAboveTheSpeedGateTheLegsDoNotDrive) {
+    GameMap const map = bigFlat();
+    double const above_gate = Speed{k_ski_min_speed}.numerical_value_in(m / s) + 1.0;
+    ASSERT_LT(above_gate * 1000.0, Speed{k_run_top_speed}.numerical_value_in(mm / s));
+    for (suit::SuitType suit : k_suits) {
+        PlayerInputState forward = ski(k_yaw_px);
+        forward.controls.move_forward = true;
+        Stepper a{map};
+        PlayerState const skied =
+            a.run(skierOnFlat(suit, above_gate, 0.0, Vec3<double>{1.0, 0.0, 0.0}), 20, forward);
+        EXPECT_LE(horizontalSpeedMms(skied), above_gate * 1000.0) << suit::name(suit);
+    }
+}
+
+}  // namespace
+}  // namespace unbound

@@ -92,17 +92,17 @@ double headWorldPitch(PlayerState const& state, WeaponAim const& aim, BodyMotion
 
 // --- crouchDrop ---
 
-TEST(CrouchDropTest, IsPositiveAMultipleOfTenMmAndAtMostTheCap) {
+TEST(CrouchDropTest, IsPositiveIncreasingWithTheSuitAndAtMostTheCap) {
     for (suit::SuitType const suit : k_suits) {
         Length const drop = crouchDrop(suit);
         SCOPED_TRACE(suit::name(suit));
         EXPECT_GT(drop, 0.0 * mm);
-        double const tens = drop.numerical_value_in(mm) / 10.0;
-        EXPECT_EQ(tens, std::round(tens));
         Length const cap =
             MilliMeterF64{suit::describe(suit).height} * k_crouch_drop_cap_percent / 100.0;
         EXPECT_LE(drop, cap);
     }
+    EXPECT_LT(crouchDrop(suit::SuitType::k_light), crouchDrop(suit::SuitType::k_medium));
+    EXPECT_LT(crouchDrop(suit::SuitType::k_medium), crouchDrop(suit::SuitType::k_heavy));
 }
 
 // --- bodyMotionTarget: the look ---
@@ -185,11 +185,10 @@ TEST(BodyMotionTargetTest, EachSupportFlagAloneSuppressesTheLean) {
         BodyMotion const free = bodyMotionTarget(flying, aimAt(0.0));
         EXPECT_GT(free.root_pitch, 0.0) << suit::name(suit);
         EXPECT_GT(free.root_roll, 0.0) << suit::name(suit);
-        for (int flag = 0; flag < 3; ++flag) {
+        for (int flag = 0; flag < 2; ++flag) {
             PlayerState state = flying;
             state.body.grounded = flag == 0;
             state.body.structure_supported = flag == 1;
-            state.body.wall_supported = flag == 2;
             BodyMotion const held = bodyMotionTarget(state, aimAt(0.0));
             EXPECT_EQ(held.root_pitch, 0.0) << suit::name(suit) << " flag " << flag;
             EXPECT_EQ(held.root_roll, 0.0) << suit::name(suit) << " flag " << flag;
@@ -571,30 +570,28 @@ TEST(BodyMotionTargetStrideTest, AirborneSkiingOrAttachedSuppressTheStride) {
         skiing.body.skiing = true;
         PlayerState on_structure = flying;
         on_structure.body.structure_supported = true;
-        PlayerState on_wall = flying;
-        on_wall.body.wall_supported = true;
-        for (PlayerState const& state : {flying, skiing, on_structure, on_wall}) {
+        for (PlayerState const& state : {flying, skiing, on_structure}) {
             SCOPED_TRACE(suit::name(suit));
             expectNoStride(bodyMotionTarget(state, aimAt(10.0)));
         }
     }
 }
 
-// D22: attached to a face (structure or wall supported, any horizontal normal, or a level face)
-// the body does not lean onto it, and the normal changes nothing in the target.
+// D22: on a structure top, or skiing a face within the layer (grounded), any horizontal normal or
+// a level face: the body does not lean onto it, and the normal changes nothing in the target.
 TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNothing) {
     double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
     for (suit::SuitType const suit : k_suits) {
         for (int flag = 0; flag < 2; ++flag) {
             PlayerState base = airborne(suit, full / 2.0, -full / 3.0, 500.0);
             base.body.structure_supported = flag == 0;
-            base.body.wall_supported = flag == 1;
+            base.body.grounded = flag == 1;
+            base.body.skiing = flag == 1;
             for (double const pitch_deg : {-60.0, 0.0, 40.0}) {
                 BodyMotion const reference = bodyMotionTarget(base, aimAt(pitch_deg));
                 for (int k = 0; k <= 8; ++k) {
                     PlayerState state = base;
-                    state.body.attach_normal = k == 8
-                                                   ? Vec3<double>{0.0, 0.0, 1.0}
+                    state.body.ski_normal = k == 8 ? Vec3<double>{0.0, 0.0, 1.0}
                                                    : Vec3<double>{std::cos(k * 45.0 * k_deg),
                                                                   std::sin(k * 45.0 * k_deg), 0.0};
                     BodyMotion const m = bodyMotionTarget(state, aimAt(pitch_deg));
@@ -610,35 +607,14 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
     }
 }
 
-// D25: a grounded rider attached to a wall, or to a structure face steeper than the walking
-// support rule (here a vertical one), never strides; its motion is that of the same state
-// unattached and standing still.
-TEST(BodyMotionTargetStrideTest, AGroundedAttachedRiderNeverStrides) {
-    for (suit::SuitType const suit : k_suits) {
-        for (int flag = 0; flag < 2; ++flag) {
-            for (double const pitch_deg : {-60.0, 0.0, 30.0}) {
-                PlayerState rider = walking(suit, legLimitedMmS(suit), 400.0);
-                rider.body.structure_supported = flag == 0;
-                rider.body.wall_supported = flag == 1;
-                rider.body.attach_normal = Vec3<double>{0.0, 1.0, 0.0};
-                BodyMotion const m = bodyMotionTarget(rider, aimAt(pitch_deg));
-                SCOPED_TRACE(::testing::Message()
-                             << suit::name(suit) << " flag " << flag << " pitch " << pitch_deg);
-                expectNoStride(m);
-                expectSameMotion(bodyMotionTarget(grounded(suit), aimAt(pitch_deg)), m);
-            }
-        }
-    }
-}
-
 // --- walksOnFoot, untaperedHalfStep, the structure top (D31) ---
 
-// A grounded walker riding a structure face with outward normal `normal_z` (horizontal part along
-// +y).
+// A grounded walker on a structure top whose `ski_normal` has z component `normal_z` (horizontal
+// part along +y); walking support ignores the ski normal.
 PlayerState onStructure(suit::SuitType suit, double normal_z) {
     PlayerState state = walking(suit, legLimitedMmS(suit), 400.0);
     state.body.structure_supported = true;
-    state.body.attach_normal =
+    state.body.ski_normal =
         Vec3<double>{0.0, std::sqrt(std::max(0.0, 1.0 - normal_z * normal_z)), normal_z};
     return state;
 }
@@ -655,12 +631,8 @@ TEST(WalksOnFootTest, AGroundedSuitOffItsSkisAboveTheMinimumSpeedWalks) {
         flying.body.grounded = false;
         PlayerState skiing = fast;
         skiing.body.skiing = true;
-        PlayerState on_wall = fast;
-        on_wall.body.wall_supported = true;
-        on_wall.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
         EXPECT_FALSE(walksOnFoot(flying));
         EXPECT_FALSE(walksOnFoot(skiing));
-        EXPECT_FALSE(walksOnFoot(on_wall));
     }
 }
 
@@ -672,32 +644,12 @@ TEST(WalksOnFootTest, VerticalVelocityAloneDoesNotWalk) {
     }
 }
 
-// The walking-support rule: a structure face at or above the support cosine is walkable, a
-// steeper one is ridden.
-TEST(WalksOnFootTest, OnAStructureFaceTheSupportCosineDecides) {
-    ASSERT_GT(k_walk_support_cos, 0.0);
-    ASSERT_LT(k_walk_support_cos, 1.0);
-    for (suit::SuitType const suit : k_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        EXPECT_TRUE(walksOnFoot(onStructure(suit, 1.0)));
-        EXPECT_TRUE(walksOnFoot(onStructure(suit, k_walk_support_cos)));
-        EXPECT_TRUE(walksOnFoot(onStructure(suit, k_walk_support_cos + 1e-6)));
-        EXPECT_FALSE(walksOnFoot(onStructure(suit, k_walk_support_cos - 1e-6)));
-        EXPECT_FALSE(walksOnFoot(onStructure(suit, 0.0)));
-        EXPECT_FALSE(walksOnFoot(onStructure(suit, -0.5)));
-        // A wall is never walked, whatever its normal.
-        PlayerState wall = onStructure(suit, 1.0);
-        wall.body.wall_supported = true;
-        EXPECT_FALSE(walksOnFoot(wall));
-    }
-}
-
 // The attach normal matters only while structure_supported is set.
 TEST(WalksOnFootTest, TheNormalIsIgnoredOffAStructure) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = walking(suit, 3000.0, 0.0);
         for (double const z : {-1.0, 0.0, 1.0}) {
-            state.body.attach_normal = Vec3<double>{0.0, std::sqrt(1.0 - z * z), z};
+            state.body.ski_normal = Vec3<double>{0.0, std::sqrt(1.0 - z * z), z};
             EXPECT_TRUE(walksOnFoot(state)) << suit::name(suit) << " z " << z;
         }
     }
@@ -724,18 +676,6 @@ TEST(BodyMotionTargetStrideTest, OnAWalkableStructureTopTheSuitStridesAsOnTerrai
     }
 }
 
-// D25 still holds for a face steeper than the support rule: no stride, the standing motion.
-TEST(BodyMotionTargetStrideTest, OnASteepStructureFaceTheRiderDoesNotStride) {
-    for (suit::SuitType const suit : k_suits) {
-        for (double const z : {k_walk_support_cos - 1e-6, 0.3, 0.0, -0.4}) {
-            BodyMotion const m = bodyMotionTarget(onStructure(suit, z), aimAt(0.0));
-            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " z " << z);
-            expectNoStride(m);
-            expectSameMotion(bodyMotionTarget(grounded(suit), aimAt(0.0)), m);
-        }
-    }
-}
-
 TEST(UntaperedHalfStepTest, IsZeroExactlyWhenTheSuitDoesNotWalk) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
@@ -743,7 +683,6 @@ TEST(UntaperedHalfStepTest, IsZeroExactlyWhenTheSuitDoesNotWalk) {
         EXPECT_GT(untaperedHalfStep(onStructure(suit, 1.0), aimAt(0.0)), 0.0 * mm);
         EXPECT_QUANTITY_EQ(untaperedHalfStep(walking(suit, minWalkMmS(), 0.0), aimAt(0.0)),
                            0.0 * mm);
-        EXPECT_QUANTITY_EQ(untaperedHalfStep(onStructure(suit, 0.0), aimAt(0.0)), 0.0 * mm);
         PlayerState skiing = walking(suit, 3000.0, 0.0);
         skiing.body.skiing = true;
         EXPECT_QUANTITY_EQ(untaperedHalfStep(skiing, aimAt(0.0)), 0.0 * mm);
@@ -829,7 +768,7 @@ TEST(BodyMotionHoldStrideTest, WhereTheTaperedHalfStepIsZeroThePhaseIsUnchanged)
     }
 }
 
-// A rider on a steep structure face does not advance the phase; on a walkable top it does, at the
+// A rider skiing a steep face does not advance the phase; on a walkable top it does, at the
 // terrain walker's cadence.
 TEST(BodyMotionHoldStrideTest, OnAStructureTopThePhaseAdvancesAsOnTerrain) {
     for (suit::SuitType const suit : k_suits) {
@@ -837,8 +776,10 @@ TEST(BodyMotionHoldStrideTest, OnAStructureTopThePhaseAdvancesAsOnTerrain) {
         top.agent_id = 4;
         PlayerState terrain = walking(suit, legLimitedMmS(suit), 400.0);
         terrain.agent_id = 4;
-        PlayerState steep = onStructure(suit, 0.0);
+        PlayerState steep = walking(suit, legLimitedMmS(suit), 400.0);
         steep.agent_id = 4;
+        steep.body.skiing = true;
+        steep.body.ski_normal = Vec3<double>{0.0, 1.0, 0.0};
         SCOPED_TRACE(suit::name(suit));
         double const on_top = phaseAfterOneFrame(top, 0.0);
         EXPECT_GT(on_top, 0.0);

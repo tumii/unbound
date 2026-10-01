@@ -167,9 +167,7 @@ TEST(VolumeContactTerrain, RegionFreeMapsHaveNoBoundaryGeometryAnywhere) {
                 EXPECT_TRUE(boundaryPushOuts(map, cylinder).empty());
                 EXPECT_FALSE(sweepBoundaries(map, cylinder, 40'000.0 * mm, 40'000.0 * mm).hit);
                 EXPECT_FALSE(classifyFaceSupport(map, Vec3<Length>{x * mm, y * mm, z * mm},
-                                                 suitCapsule(suit::SuitType::k_light),
-                                                 /*ski_held=*/true, FaceAttachState{true, true},
-                                                 /*allow_region=*/true, Vec3<Speed>{})
+                                                 suitCapsule(suit::SuitType::k_light))
                                  .supported);
             }
         }
@@ -404,31 +402,6 @@ TEST(VolumeContactBoundary, RoundStopsAgainstAShaftWall) {
     EXPECT_LE(furthest_mm, k_slab_shaft_radius_mm - radius_mm + 1.0);
 }
 
-// The payoff: holding ski against a shaft wall makes it the stand/ski surface.
-// Releasing ski drops it -- a vertical face is never standable.
-TEST(VolumeContactBoundary, SkiKeyAttachesToAShaftWallAndReleasingDropsIt) {
-    GameMap const map = flatSlabWithShaft();
-    PlayerState state =
-        makeAgent(k_slab_shaft_radius_mm - lightRadiusMm(), 0.0, k_slab_ceiling_mm + 500.0);
-    // A small heading-in nudge (+x, toward the wall) satisfies the fresh-grab
-    // rule -- a body already touching a face at rest never latches on its own.
-    setVelocity(state, 1000.0, 0.0, 0.0);
-    PlayerInputState ski;
-    ski.controls.ski_held = true;
-    ski.controls.attach_held = true;
-
-    state = stepAgent(state, ski, map);
-    EXPECT_TRUE(state.body.wall_supported);
-    EXPECT_TRUE(state.body.grounded);
-    EXPECT_FALSE(state.body.structure_supported);
-    EXPECT_NEAR(state.body.attach_normal.x, -1.0, 1e-2);
-    EXPECT_NEAR(state.body.attach_normal.z, 0.0, 1e-3);
-
-    state = stepAgent(state, PlayerInputState{}, map);
-    EXPECT_FALSE(state.body.wall_supported);
-    EXPECT_FALSE(state.body.grounded);
-}
-
 // A floor underfoot outranks a boundary beside it: standing on the shaft's own
 // floor with ski held rides the floor, not the wall.
 TEST(VolumeContactBoundary, GroundUnderfootOutranksABoundaryBesideIt) {
@@ -438,30 +411,9 @@ TEST(VolumeContactBoundary, GroundUnderfootOutranksABoundaryBesideIt) {
     ski.controls.ski_held = true;
     ski.controls.attach_held = true;
     state = stepAgent(state, ski, map);
-    EXPECT_FALSE(state.body.wall_supported);
+    EXPECT_FALSE(state.body.ski_locked);
+    EXPECT_GT(state.body.ski_normal.z, 0.5);
     EXPECT_TRUE(state.body.grounded);
-}
-
-// Attach and detach distances are a band, not a knife-edge: a gap between them
-// holds a ride that is already on but never starts a fresh one. Region walls
-// now share the structure constants, so this is pinned against them directly.
-TEST(VolumeContactBoundary, AttachAndDetachDistancesAreAHysteresisBand) {
-    GameMap const map = flatSlabWithShaft();
-    auto const at_gap = [&](double gap_mm, bool was_attached) {
-        Vec3<Length> const feet{(k_slab_shaft_radius_mm - lightRadiusMm() - gap_mm) * mm, 0.0 * mm,
-                                (k_slab_ceiling_mm + 500.0) * mm};
-        Vec3<Speed> const heading_in{1000.0 * (mm / s), 0.0 * (mm / s), 0.0 * (mm / s)};
-        return classifyFaceSupport(map, feet, suitCapsule(suit::SuitType::k_light),
-                                   /*ski_held=*/true, FaceAttachState{false, was_attached},
-                                   /*allow_region=*/true, heading_in);
-    };
-    ASSERT_LT(k_support_attach_mm, k_support_detach_mm);
-    double const inside_the_band = 0.5 * (k_support_attach_mm + k_support_detach_mm);
-
-    EXPECT_TRUE(at_gap(0.5 * k_support_attach_mm, false).supported);
-    EXPECT_FALSE(at_gap(inside_the_band, false).supported);
-    EXPECT_TRUE(at_gap(inside_the_band, true).supported);
-    EXPECT_FALSE(at_gap(2.0 * k_support_detach_mm, true).supported);
 }
 
 // Walking never stands on a boundary, however close: a region boundary is
@@ -470,12 +422,8 @@ TEST(VolumeContactBoundary, WalkingNeverStandsOnABoundary) {
     GameMap const map = flatSlabWithShaft();
     Vec3<Length> const touching{(k_slab_shaft_radius_mm - lightRadiusMm()) * mm, 0.0 * mm,
                                 (k_slab_ceiling_mm + 500.0) * mm};
-    for (bool const was_attached : {false, true}) {
-        EXPECT_FALSE(classifyFaceSupport(map, touching, suitCapsule(suit::SuitType::k_light),
-                                         /*ski_held=*/false, FaceAttachState{false, was_attached},
-                                         /*allow_region=*/true, Vec3<Speed>{})
-                         .supported);
-    }
+    EXPECT_FALSE(
+        classifyFaceSupport(map, touching, suitCapsule(suit::SuitType::k_light)).supported);
 }
 
 // A body resting exactly on a region's own top must not read as being inside
@@ -552,7 +500,7 @@ TEST(VolumeContactProperty, AConvergingCavernEnclosesAndNeverLiftsAtAnySpeed) {
             furthest_mm = std::max(furthest_mm, xMm(state));
             ASSERT_LE(xMm(state), pinch_x_mm + 1.0)
                 << "walked into the wedge at " << speed << " mm/s, tick " << t;
-            ASSERT_LE(zMm(state), 1.0)
+            ASSERT_LE(zMm(state), (k_ski_layer + k_ski_layer_ramp).numerical_value_in(mm))
                 << "lifted onto the rock at " << speed << " mm/s, tick " << t;
         }
         // And it really did travel far enough to be stopped BY the pinch rather
@@ -931,8 +879,9 @@ TEST(VolumeContactProperty, SkiingTheSurfaceAboveACavernNeverTouchesTheVoid) {
         double const surface_mm = layerSurfaceAt(map, 2, xMm(state) * mm, yMm(state) * mm)
                                       .height_mm.numerical_value_in(mm);
         ASSERT_GE(zMm(state), surface_mm - 2.0) << "sank through the top surface at tick " << t;
-        ASSERT_FALSE(state.body.wall_supported) << "grabbed the cavern below at tick " << t;
-        ASSERT_TRUE(state.body.grounded) << "left the top surface at tick " << t;
+        ASSERT_FALSE(state.body.ski_locked) << "locked onto the cavern below at tick " << t;
+        ASSERT_LE(zMm(state) - surface_mm, (k_ski_layer + k_ski_layer_ramp).numerical_value_in(mm))
+            << "left the top surface at tick " << t;
     }
 }
 
@@ -986,7 +935,6 @@ StructurePrimitive solidBox(double cx, double cy, double cz, double hx, double h
 }  // namespace
 
 TEST(VolumeContactSolidsOverload, AgentStandsOnADeployableLikeBoxNotPresentInMapStructures) {
-    GameMap const map = flatSlabWithShaft();  // deliberately no map.structures entries
     constexpr double k_box_top_mm = 1000.0;
     std::vector<StructurePrimitive> const solids = {
         solidBox(0.0, 0.0, 500.0, 1000.0, 1000.0, 500.0)};  // top at z=1000
@@ -998,10 +946,8 @@ TEST(VolumeContactSolidsOverload, AgentStandsOnADeployableLikeBoxNotPresentInMap
     // in terms of).
     Vec3<Length> const feet{0.0 * mm, 0.0 * mm, (k_box_top_mm - 1.0) * mm};
     FaceSupport const rest =
-        classifyFaceSupport(map, feet, suitCapsule(suit::SuitType::k_light), /*ski_held=*/false,
-                            FaceAttachState{}, /*allow_region=*/false, Vec3<Speed>{}, solids);
+        classifyFaceSupport(feet, suitCapsule(suit::SuitType::k_light), solids);
     EXPECT_TRUE(rest.supported);
-    EXPECT_EQ(rest.kind, SupportedFaceKind::k_structure);
     EXPECT_NEAR(rest.normal.z, 1.0, 1e-6);
     EXPECT_NEAR(rest.height_mm, 1000.0, 1e-6);
 
@@ -1009,8 +955,7 @@ TEST(VolumeContactSolidsOverload, AgentStandsOnADeployableLikeBoxNotPresentInMap
     // either) finds nothing to stand on: the support came from `solids`, not
     // from terrain or from map.structures.
     FaceSupport const without_solid = classifyFaceSupport(
-        map, feet, suitCapsule(suit::SuitType::k_light), /*ski_held=*/false, FaceAttachState{},
-        /*allow_region=*/false, Vec3<Speed>{}, std::vector<StructurePrimitive>{});
+        feet, suitCapsule(suit::SuitType::k_light), std::vector<StructurePrimitive>{});
     EXPECT_FALSE(without_solid.supported);
 }
 

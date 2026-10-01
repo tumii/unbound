@@ -56,7 +56,7 @@ inline constexpr double k_infer_sector_half_width = 0.38268343236508978;
 
 /// \brief The controls an agent is assumed to hold when its input is unknown (a remote agent).
 /// \detail Always: jet_held = body.jetting, ski_held = body.skiing, attach_held =
-///   body.structure_supported || body.wall_supported, view_yaw / view_pitch = look, thrust_z 0,
+///   body.ski_locked, view_yaw / view_pitch = look, thrust_z 0,
 ///   aim_target empty, laser_held false, tick 0, and every other field default.
 ///   Movement keys are all false unless the agent runs: `body.grounded`, not `body.skiing`, and
 ///   horizontal speed `|v.xy| >= k_infer_run_min_speed_mm_s` (`v = body.velocity` in mm/s; the

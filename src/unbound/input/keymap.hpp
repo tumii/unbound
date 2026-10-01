@@ -69,10 +69,16 @@ enum class InputAction : std::uint8_t {
 ///   test).
 using ActionLevels = std::array<bool, static_cast<std::size_t>(InputAction::k_count)>;
 
+/// \brief The least cosine between a side key's world direction and the direction into (or out
+///   of) the lock face for that key to latch (or release) the `k_side` attach (60 degrees).
+inline constexpr double k_side_attach_min_cos = 0.5;
+
 /// \brief How an engaged attach signal turns into `attach_held`.
 enum class AttachMode : std::uint8_t {
-    k_hold,
-    k_toggle,
+    k_hold,    ///< the engage level itself
+    k_toggle,  ///< toggles on the engage level's rising edge; clears when the ego stops being
+               ///< attached
+    k_side,    ///< the side key toward the lock face latches; see KeyMapper::map
 };
 
 /// \brief Player preferences the mapper applies; filled by the app from GameConfig's input domain.
@@ -80,7 +86,7 @@ struct KeymapSettings {
     bool jet_down_enabled = true;
     bool attach_with_ski = true;
     bool attach_with_direction = false;
-    AttachMode attach_mode = AttachMode::k_hold;
+    AttachMode attach_mode = AttachMode::k_side;
     NanosecondI64 dash_double_tap_window = 300'000'000 * ns;
     /// Whether a dash is issued while the ego carries the flag (a dash overcharges the carrier and
     /// so drops it, PLAN-overcharge-state) -- false (the default) suppresses `dash_pressed`
@@ -93,8 +99,11 @@ struct KeymapSettings {
 struct EgoContext {
     bool has_body = false;
     bool grounded = false;
+    /// The ego's ski field is locked onto a face (PlayerState::body.ski_locked).
     bool attached = false;
     bool jetting = false;
+    /// The ego's ski field acted this tick (PlayerState::body.skiing).
+    bool skiing = false;
     /// The ego's own inventory (PlayerState::loadout.weapons) -- k_none marks an empty slot.
     std::array<weapon::WeaponType, k_inventory_slot_count> weapons = k_all_melee_weapons;
     /// The ego's own equipped slot (PlayerState::slots.current).
@@ -103,6 +112,8 @@ struct EgoContext {
     /// `ArmItem::k_weapon`, F/k_weapon_slot_arm select the arm slot instead of throwing.
     ArmItem arm_item = ArmItem::k_grenade;
     suit::SuitType suit_type = suit::SuitType::k_light;
+    /// The outward normal of the lock face within the ski field's reach (physics/ski_field.hpp's
+    /// `skiLockFaceNear`), empty when there is none.
     std::optional<Vec3d> facing_face_normal;
 };
 
@@ -117,7 +128,8 @@ struct MouseLookAngles {
 ///   between lives.
 /// \detail Stateful only in what edge detection needs (previous elemental jump/jet/fire/melee/
 ///   reload levels, previous raw levels for the weapon-select actions, the last jet rising-edge
-///   time, the attach toggle latch and whether the ego was attached last frame, and the previous
+///   time, the attach toggle latch, the side-key attach latch and whether the ego was attached
+///   last frame, and the previous
 ///   ego slot so a change can be remembered for `k_weapon_last`). Elemental expansion:
 ///   `up_jump_jet` resolves to a jump when `ego.has_body && (ego.grounded || ego.attached)`,
 ///   otherwise to a jet-up; `down` and `ski_down` thrust down only when `jet_down_enabled`;
@@ -129,12 +141,22 @@ struct MouseLookAngles {
 ///   dash overcharges its carrier, which drops the flag): the double-tap is simply consumed, not
 ///   deferred -- `m_last_jet_rise` still advances to `now` exactly as it would otherwise, so the
 ///   ordinary double-tap window rule (a later press outside the window behaves as a fresh first
-///   tap) is unaffected once the flag is no longer held. Attach engages by `k_attach`, by
-///   `k_ski`/`k_ski_down` when `attach_with_ski`, or by a
-///   movement direction (rotated by `view`'s yaw) into `ego.facing_face_normal` when
+///   tap) is unaffected once the flag is no longer held. In `k_hold` and `k_toggle`, attach
+///   engages by `k_attach`, by `k_ski`/`k_ski_down` when `attach_with_ski`, or by a movement
+///   direction (rotated by `view`'s yaw) into `ego.facing_face_normal` when
 ///   `attach_with_direction`; `attach_mode` selects between reporting that engage level directly
 ///   (`k_hold`) or toggling on its rising edge and clearing itself the frame the ego stops being
-///   attached (`k_toggle`). `melee_pressed` is the rising edge of `k_melee_attack`, independent of
+///   attached (`k_toggle`). In `k_side` (the default), `attach_held` is a latch and neither
+///   `k_attach`, `attach_with_ski` nor `attach_with_direction` is read. With `n_h` the normalized
+///   horizontal part of `ego.facing_face_normal` and a side key's world direction its view-yaw
+///   rotated unit vector (`k_move_right`: `(sin yaw, -cos yaw, 0)`, `k_move_left` its negation),
+///   the latch is set on the frame `k_move_left` or `k_move_right` rises while the ski engage
+///   level (`k_ski` or `k_ski_down`) is held, `ego.facing_face_normal` is set (with a nonzero
+///   horizontal part) and `dot(dir, -n_h) >= 0.5` (the key toward the face). It clears on the
+///   frame a side key rises with `dot(dir, n_h) >= 0.5` under the same normal (the key away from
+///   the face), on any frame the ski engage level is not held, on the frame `ego.attached` is false
+///   after being true on the previous `map()`, and on `reset()`. Clearing wins over setting on the
+///   same frame. `melee_pressed` is the rising edge of `k_melee_attack`, independent of
 ///   `fire_pressed`/`select_slot` -- the direct-use melee shortcut (physics_world.hpp's step()
 ///   also treats a `fire_pressed` edge as a melee request when the melee slot is equipped, so this
 ///   is the ADDITIONAL always-ready key, not the only way to swing). `reload_pressed` is the rising
@@ -173,6 +195,12 @@ class KeyMapper {
     void reset();
 
    private:
+    /// \brief The `k_side` attach latch after this frame (KeyMapper::map's `k_side` rule), from
+    ///   this frame's `levels` against the previous frame's, with `ski` the ski engage level and
+    ///   `cos_yaw`/`sin_yaw` the view yaw's.
+    bool sideLatch(ActionLevels const& levels, EgoContext const& ego, bool ski, double cos_yaw,
+                   double sin_yaw);
+
     ActionLevels m_prev_levels{};
     bool m_prev_jump = false;
     bool m_prev_jet = false;
@@ -182,6 +210,7 @@ class KeyMapper {
     bool m_prev_engage = false;
     bool m_prev_attached = false;
     bool m_attach_toggled = false;
+    bool m_side_latched = false;
     bool m_seen_ego_slot = false;
     std::uint8_t m_prev_ego_slot = 0;
     std::uint8_t m_last_slot = 0;
