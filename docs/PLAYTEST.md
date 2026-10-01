@@ -1027,3 +1027,11 @@ Settings: `./play`, local game, map `testbed`, `game_mode = roam`, HUD speed rea
 1054. **Melee.** Blade the light, then the heavy.
    - Correct: same armor loss, shield untouched, the light is knocked about 2 m/s and the heavy barely moves.
    - Shock lance: overcharge plus some armor loss (new), small knock.
+1055. **Loadout panels.** At 1280×720 and 1920×1080, open the loadout screen (native) and the browser loadouts tab (`./play --configure`). Compare chaingun L, shuriken L, disc S, grenade launcher L and mortar cards, hover a different weapon into a slot, and switch melee between blade and shock lance and the grenade between explosive, impulse and shock.
+   - Correct:
+     - each card shows "knockback … N·s" after "per hit", and the preview shows a coloured +/- delta on it;
+     - the blade card shows "per hit 200 (armor)" and a knockback line, and the lance adds its shock lines;
+     - the grenade block shows "Blast … hp, knockback … N·s, splash … m"; impulse shows half the explosive's hp and twice its knockback, and shock shows "+ shock";
+     - both panels read identically.
+   - Wrong: a missing or clipped line, the browser and native panels disagreeing, or a blast line that does not change with the payload.
+   Also unphotographed: the browser panel and the native preview deltas on the knockback line. Taste (art critic): the "·" draws as a heavy bullet; knockback repeats "per hit" on most cards; the blast line sits as prose after the grenade description.
