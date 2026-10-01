@@ -914,6 +914,9 @@ constexpr int k_tube_facets = 8;
 ///   below it (overlap one third).
 constexpr double k_shin_chevron_span = 0.8;
 constexpr double k_shin_chevron_pitch_share = 2.0 / 3.0;
+/// \brief A shin chevron's full extent along the shin in chevron lengths: `l` tall, its ends
+///   `l / 2` below its point.
+constexpr double k_shin_chevron_extent_share = 3.0 / 2.0;
 /// \brief The margin (mm) the shin guard's inner clearance keeps, and the one a shin loft ring
 ///   keeps from a pod keep-out sphere.
 constexpr double k_guard_clearance_margin_mm = 1.0;
@@ -923,7 +926,6 @@ constexpr double k_min_ring_radius_mm = 1.0;
 
 /// \brief What every part's mesh reads beyond the part itself.
 struct PartContext {
-    suit::SuitType suit;
     P3 abdomen_half;
     ArmorLayout layout;
     double elbow_radius;
@@ -1038,9 +1040,10 @@ EntityMeshData forearmMesh(P3 const& a, P3 const& b, double radius, double elbow
 }
 
 /// \brief The thigh `a`-`b` of `radius`: the limb loft (held under its band, if any, and every
-///   ring within `knee_reach` of `b` held to `clearance`), then `layout.thigh`'s band (if any)
-///   around the front from `min(k_band_end_inset_share * radius, L / 3)` past `a` to `min(L / 3,
-///   max(k_band_end_inset_share * radius, knee_reach + thickness))` before `b`.
+///   ring within `knee_reach` of `b`, and the first ring beyond, held to `clearance`), then
+///   `layout.thigh`'s band (if any) around the front from `min(k_band_end_inset_share * radius, L /
+///   3)` past `a` to `min(L / 3, max(k_band_end_inset_share * radius, knee_reach + thickness))`
+///   before `b`.
 EntityMeshData thighMesh(P3 const& a, P3 const& b, double radius, double knee_reach,
                          double clearance, ArmorLayout const& layout) {
     double const length = lengthP(b - a);
@@ -1067,7 +1070,8 @@ EntityMeshData thighMesh(P3 const& a, P3 const& b, double radius, double knee_re
     }
     EntityMeshData mesh = segmentMesh(a, b, [&](double along) {
         double const ring = std::min(under, taperedRadius(radius, along));
-        bool const near_knee = (1.0 - along) * length <= knee_reach + 1e-9;
+        double const spacing = length / (k_loft_rings - 1);
+        bool const near_knee = (1.0 - along) * length < knee_reach + spacing - 1e-9;
         return near_knee ? std::min(ring, clearance) : ring;
     });
     if (band.rows > 0) appendMesh(mesh, buildPlateBand(shape));
@@ -1108,15 +1112,18 @@ bool touchesKeepOut(EntityMeshData const& mesh, std::span<KeepOutSphere const> k
 /// \brief The shin's `count` up-pointing chevrons on the front of the shin `a`-`b` (unit
 ///   direction `axis`, radius `radius`, `front` the shin frame's `+z` made orthogonal to the
 ///   segment), stacked from `top` (along the segment from `a`, negative above the knee) to
-///   `bottom`: chevron `k` (0 at the top) spans `[top + k * 2l/3, top + k * 2l/3 + l]` with `l = S
-///   / (1 + (count - 1) * 2/3)`, `S = bottom - top`, built in a virtual box of half extents
-///   `(radius, S / 2, radius)` whose `+y` is `-axis` and `+z` is `front`.
+///   `bottom`: chevron `k` (0 at the top) has its point at `top + k * 2l/3`, is `l` tall and has
+///   its ends `l / 2` below its point, so it spans `[top + k * 2l/3, top + k * 2l/3 + 3l/2]` and
+///   laps the next by `l / 3` at every `x`; `l = S / (3/2 + (count - 1) * 2/3)`, `S = bottom -
+///   top`; built in a virtual box of half extents `(radius, S / 2, radius)` whose `+y` is `-axis`
+///   and `+z` is `front`.
 EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double radius, int count,
                             double top, double bottom, ArmorLayout const& layout) {
     EntityMeshData mesh;
     if (count <= 0) return mesh;
     double const stack = bottom - top;
-    double const length = stack / (1.0 + ((count - 1) * k_shin_chevron_pitch_share));
+    double const length =
+        stack / (k_shin_chevron_extent_share + ((count - 1) * k_shin_chevron_pitch_share));
     P3 const box_y = axis * -1.0;
     P3 const box_x = crossP(box_y, front);
     P3 const center = a + (axis * ((top + bottom) / 2.0));
@@ -1126,7 +1133,7 @@ EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double
             .half = toFloat3(P3{radius, stack / 2.0, radius}),
             .top_y = static_cast<float>(chevron_top - (length / 2.0)),
             .drop = static_cast<float>(-length / 2.0),
-            .height = static_cast<float>(length / 2.0),
+            .height = static_cast<float>(length),
             .thickness = static_cast<float>(thicknessMm(layout)),
             .span = static_cast<float>(k_shin_chevron_span),
             .tone = MeshTone::k_primary,
@@ -1161,8 +1168,12 @@ EntityMeshData shinMesh(P3 const& a, P3 const& b, double radius, double overshoo
     int const count = layout.shin_chevrons;
     EntityMeshData chevrons;
     for (int raise = 0; static_cast<double>(raise) < length; ++raise) {
-        chevrons = shinChevrons(a, axis, front, radius, count, -overshoot, length - raise, layout);
-        if (!touchesKeepOut(chevrons, keep_out)) break;
+        EntityMeshData candidate =
+            shinChevrons(a, axis, front, radius, count, -overshoot, length - raise, layout);
+        if (!touchesKeepOut(candidate, keep_out)) {
+            chevrons = std::move(candidate);
+            break;
+        }
     }
     appendMesh(mesh, chevrons);
     TubeShellShape const tube{
@@ -1720,8 +1731,7 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             }
         }
     }
-    PartContext const context{.suit = suit,
-                              .abdomen_half = abdomen_half,
+    PartContext const context{.abdomen_half = abdomen_half,
                               .layout = armorLayout(suit),
                               .elbow_radius = armorOvershoot(suit, BodyPartKind::k_forearm),
                               .shin_radius = shin_radius,
