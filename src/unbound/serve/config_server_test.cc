@@ -183,12 +183,13 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
         "player_name = Config Panel Enjoyer\n"
         "window_width = enormous\n"
         "xh_0 = type=line group=default anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1\n";
+    ASSERT_TRUE(writeActiveSelectionForName(config_dir, "tester"));
     auto const saved = httpRequest(port, "POST", "/config", edited);
     ASSERT_TRUE(saved.has_value());
     EXPECT_NE(saved->find("saved"), std::string::npos);
     EXPECT_NE(saved->find("window_width"), std::string::npos);  // the typo warning
 
-    // POST /config splits the edit across the six active (here: "default")
+    // POST /config splits the edit across the six active (here: "tester")
     // domain files; the merged view round-trips through the normal loader.
     GameConfig const loaded = loadGameConfigFromDomains(config_dir);
     EXPECT_EQ(loaded.player_name, "Config Panel Enjoyer");
