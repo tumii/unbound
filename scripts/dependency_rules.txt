@@ -190,6 +190,7 @@ render:entity_renderer -> render:camera3d
 render:entity_renderer -> render:entity_frag
 render:entity_renderer -> render:entity_shader_uniforms
 render:entity_renderer -> render:entity_vert
+render:entity_renderer -> render:entity_vertex
 render:entity_renderer -> render:primitives
 render:entity_renderer -> render:terrain_mesh
 
@@ -291,6 +292,7 @@ render:spawn_zone_mesh -> world
 render:spawn_zone_renderer -> render:entity_frag
 render:spawn_zone_renderer -> render:entity_shader_uniforms
 render:spawn_zone_renderer -> render:entity_vert
+render:spawn_zone_renderer -> render:entity_vertex
 render:spawn_zone_renderer -> render:spawn_zone_mesh
 render:spawn_zone_renderer -> render:terrain_mesh
 render:spawn_zone_renderer -> render:visuals
@@ -550,3 +552,9 @@ render:debris -> render:api
 render:entity_effects -> render:debris
 render:backend_2d -> render:debris
 render:backend_3d -> render:debris
+# PLAN-suit-mesh-pipeline: the generated suit meshes (loft and faceted builders over the modelling
+# body), built once by the 3D backend and uploaded through the entity vertex.
+render:suit_mesh -> common
+render:suit_mesh -> modelling
+render:suit_mesh -> render:entity_vertex
+render:backend_3d -> render:suit_mesh

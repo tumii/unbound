@@ -49,7 +49,8 @@ struct GameConfig {
     // reason.
     std::string view_mode = "side";
     // How suits are drawn: "body" (the primitive body: head, torso, backpack, two-segment arms
-    // and legs) or "capsule" (the low-fidelity option: the collision capsule). The tokens are
+    // and legs), "capsule" (the low-fidelity option: the collision capsule) or "mesh" (the
+    // generated meshes per body part, 3D only; 2D draws "body"). The tokens are
     // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
     std::string suit_model = "body";

@@ -262,6 +262,7 @@ TEST(GameConfigTest, SuitModelDefaultsToBodyAndParsesCapsule) {
     EXPECT_EQ(parseGameConfig("", &warnings).suit_model, "body");
     EXPECT_EQ(parseGameConfig("suit_model = capsule\n", &warnings).suit_model, "capsule");
     EXPECT_EQ(parseGameConfig("suit_model = body\n", &warnings).suit_model, "body");
+    EXPECT_EQ(parseGameConfig("suit_model = mesh\n", &warnings).suit_model, "mesh");
     EXPECT_TRUE(warnings.empty());
 }
 
@@ -274,7 +275,7 @@ TEST(GameConfigTest, SuitModelUnknownTokenWarnsAndKeepsTheDefault) {
 }
 
 TEST(GameConfigTest, SuitModelRoundTripsThroughTheGraphicsDomain) {
-    for (std::string const token : {"body", "capsule"}) {
+    for (std::string const token : {"body", "capsule", "mesh"}) {
         GameConfig custom;
         custom.suit_model = token;
         DomainParseResult const result =
