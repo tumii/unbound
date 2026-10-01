@@ -965,6 +965,22 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The contact shadow under a mesh suit (PLAN-suit-shading): pure, render -> core,
+# physics:types, world, common:suit.
+cc_library(
+    name = "contact_shadow",
+    srcs = ["contact_shadow.cpp"],
+    hdrs = ["contact_shadow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//src/unbound/world:jet_clearance",
+        "//unbound/common:suit",
+    ],
+)
+
 # The ski dish pose (PLAN-ego-view-polish): pure pose math under a skiing agent, shared by the 3D
 # and 2D backends. render -> physics:types, world, common:suit.
 cc_library(
@@ -1314,6 +1330,7 @@ cc_library(
         ":api",
         ":bounds_grid_renderer",
         ":camera3d",
+        ":contact_shadow",
         ":disc_pose",
         ":entity_effects",
         ":entity_renderer",

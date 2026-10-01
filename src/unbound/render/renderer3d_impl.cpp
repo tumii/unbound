@@ -27,6 +27,7 @@
 #include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/contact_shadow.hpp"
 #include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/disc_pose.hpp"
 #include "src/unbound/render/entity_effects.hpp"
@@ -1040,6 +1041,22 @@ class Renderer3d final : public Renderer {
     ///   every draw that is not suit-owned.
     void endSuitLighting() { m_entity->setLighting(render3d::k_flat_entity_lighting); }
 
+    /// \brief Draws `state`'s contact shadow (render/contact_shadow.hpp, PLAN-suit-shading) when
+    ///   `model` is `k_mesh`: a black translucent cylinder of the shadow's radius and alpha, 2 mm
+    ///   thick about a vertical axis through its centre, with the lighting current at the call
+    ///   (the caller keeps it flat) and no glow. Nothing for `k_body` and `k_capsule`, or when
+    ///   `contactShadow` is `nullopt`.
+    void addContactShadow(PlayerState const& state, render::SuitModel model) {
+        if (model != render::SuitModel::k_mesh) return;
+        std::optional<render::ContactShadow> const shadow = render::contactShadow(state, *m_map);
+        if (!shadow.has_value()) return;
+        constexpr double k_half_thickness_mm = 1.0;
+        m_entity->addTranslucentOrientedCylinder(
+            Vec3{shadow->center_mm.x, shadow->center_mm.y, shadow->center_mm.z},
+            Vec3{0.0, 0.0, 1.0}, shadow->radius_mm, k_half_thickness_mm,
+            SDL_FColor{0.0f, 0.0f, 0.0f, shadow->alpha});
+    }
+
     // The materialising shell: a translucent capsule at `feet` plus an enclosing ghost sphere
     // (render/suit_render.hpp), sized/centered from `suit` -- never a fixed guess (ISSUES.md
     // "Spawn sphere must ENCLOSE the capsule, not sit next to it"). `capsule_color`/`shell_color`
@@ -1228,6 +1245,7 @@ class Renderer3d final : public Renderer {
                 render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
                                     m_suit_meshes, color, effect, motion);
                 endSuitLighting();
+                addContactShadow(agent.state, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(agent.state, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
@@ -1285,6 +1303,7 @@ class Renderer3d final : public Renderer {
                 render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
                                     m_suit_meshes, player_color, player_effect_color, ego_motion);
                 endSuitLighting();
+                addContactShadow(s.ego, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,

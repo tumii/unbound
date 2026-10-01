@@ -510,6 +510,14 @@ render:ski_dish -> physics
 render:ski_dish -> render:ski_dish_tuning
 render:ski_dish -> world
 
+# PLAN-suit-shading: the contact shadow under a mesh suit (render -> core, physics:types, world,
+# common:suit), drawn by the 3D backend.
+render:backend_3d -> render:contact_shadow
+render:contact_shadow -> common
+render:contact_shadow -> core
+render:contact_shadow -> physics
+render:contact_shadow -> world
+
 # PLAN-replay-recording: //src/unbound/replay, the replay file format, recorder and recording
 # session. replay reads common, physics:types, sync and net; server names replay::Fidelity
 # (replay:format) in GameHost and RecordCommand. replay never reaches server, client, app or render.
