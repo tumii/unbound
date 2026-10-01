@@ -230,6 +230,7 @@ cc_test(
     srcs = ["killcam_test.cc"],
     deps = [
         ":killcam",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:match_event",
         "//unbound/common:units",
         "@googletest//:gtest",
