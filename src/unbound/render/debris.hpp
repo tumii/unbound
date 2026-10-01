@@ -48,7 +48,9 @@ inline constexpr std::int64_t k_debris_snap_ns = 1'000'000'000;
 inline constexpr std::size_t k_debris_max_pieces = 448;
 
 /// \brief One loose body part: its shape in world space as drawn now, its motion, the sphere it
-///   collides as, its colour, the pose time it was spawned at, and whether it has come to rest.
+///   collides as, its colour, the pose time it was spawned at, whether it has come to rest, and
+///   the frame its generated mesh is drawn in (PLAN-suit-mesh-pipeline: the part's bone frame,
+///   carried rigidly with the part).
 struct DebrisPiece {
     BodyPartPose part{};
     Vec3<double> velocity{};  ///< mm/s
@@ -58,6 +60,10 @@ struct DebrisPiece {
     RenderColor color{};
     std::int64_t born_ns = 0;
     bool resting = false;
+    Vec3<double> frame_origin{};  ///< mm
+    Vec3<double> frame_right{};
+    Vec3<double> frame_forward{};
+    Vec3<double> frame_up{};
 };
 
 /// \brief A suit as a renderer last drew it: what `spawnDebris` needs.
@@ -81,9 +87,11 @@ struct DebrisSuit {
 ///   tickFromNanos(pose_ns), suit.motion)` in order, coloured `bodyPartTone(kind, body_color,
 ///   effect_color)`, then the left and the right palm box of `humanHandPoses(suit.state, suit.aim,
 ///   tickFromNanos(pose_ns), suit.motion)` as box parts (`kind = k_wrist_joint`, `side` the hand's,
-///   `a = b = box.center`, zero `radius` and taper) in the `k_wrist_joint` tone. For each:
+///   `a = b = box.center`, zero `radius` and taper, `frame_origin = box.center` and `frame_right`,
+///   `frame_forward`, `frame_up` the box's axes) in the `k_wrist_joint` tone. For each:
 ///   `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's radius (sphere,
-///   capsule, cylinder) or its smallest half extent (box).
+///   capsule, cylinder) or its smallest half extent (box); the frame is the part's `frame_*`
+///   (`frame_origin` in mm).
 ///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
 ///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
 ///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with
@@ -123,7 +131,10 @@ struct DebrisSuit {
 ///   (level or slanted sideways into a wall, upward into a ceiling, or fast) it keeps its reversed,
 ///   damped velocity and falls on. A resting piece is never changed. A piece moves rigidly: its
 ///   radius, half extents, segment length and the orthonormality of a box's axes are preserved
-///   (within rounding). Pieces do not affect each other. Pure in its arguments.
+///   (within rounding). The frame's origin moves and its axes turn with the part (the piece's
+///   `frame_*` and its `part.frame_*` alike, by the same translation and rotation as the part's
+///   points), so the part's centre expressed in the frame stays constant and the axes stay
+///   orthonormal (within rounding). Pieces do not affect each other. Pure in its arguments.
 void stepDebris(std::vector<DebrisPiece>& pieces, GameMap const& map, std::int64_t elapsed_ns);
 
 /// \brief A piece's opacity `age_ns` after it was spawned: 1 for `age_ns <= k_debris_hold_ns`
