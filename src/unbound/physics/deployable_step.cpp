@@ -457,17 +457,23 @@ YawStep turnYawLimited(std::uint16_t yaw, std::int32_t yaw_rate,
     double const current_yaw_rad = yawFromQuantum(yaw);
     double const current_rate = radiansFromAngleUnitsPerSecond(yaw_rate);
     double const dt_s = static_cast<double>(toNanos(dt)) / 1e9;
+    double const max_rate_delta = accel_max * dt_s;
     double desired_rate = 0.0;
     if (target_yaw.has_value()) {
         double const error = wrappedAngleDelta(current_yaw_rad, yawFromQuantum(*target_yaw));
+        bool const lands =
+            std::abs(current_rate) <= max_rate_delta && std::abs(error) <= max_rate_delta * dt_s;
+        if (lands) return YawStep{*target_yaw, 0};
         double const target_rate = error > 0.0 ? rate_max : (error < 0.0 ? -rate_max : 0.0);
         bool const moving_toward_target =
             (current_rate > 0.0 && error > 0.0) || (current_rate < 0.0 && error < 0.0);
         double const braking_distance = (current_rate * current_rate) / (2.0 * accel_max);
-        desired_rate =
-            (moving_toward_target && std::abs(error) <= braking_distance) ? 0.0 : target_rate;
+        double const error_next_toward_target =
+            (error - current_rate * dt_s) * (error > 0.0 ? 1.0 : -1.0);
+        desired_rate = (moving_toward_target && error_next_toward_target <= braking_distance)
+                           ? 0.0
+                           : target_rate;
     }
-    double const max_rate_delta = accel_max * dt_s;
     double const rate_delta =
         std::clamp(desired_rate - current_rate, -max_rate_delta, max_rate_delta);
     double const new_rate = std::clamp(current_rate + rate_delta, -rate_max, rate_max);

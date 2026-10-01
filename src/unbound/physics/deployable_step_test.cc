@@ -1776,10 +1776,9 @@ TEST(TurnYawLimitedTest, TurnsTheShorterWayAcrossTheWrap) {
 }
 
 // Arrival: the turn reaches the target within the time the limits imply (accelerate to cruise,
-// cruise, brake) plus a margin, passes it by no more than one tick of travel at the rate cap (the
-// documented overshoot at braking onset), and then stays in the documented settle cycle of about
-// accel_max * dt^2 plus one yaw quantum around it.
-TEST(TurnYawLimitedTest, ArrivesOnTheTargetWithinTheLimitsAndSettlesInTheDocumentedCycle) {
+// cruise, brake) plus a margin, never passing it by more than one tick of travel at the rate cap,
+// and then rests exactly on it at rate 0 on every further call (the landing rule).
+TEST(TurnYawLimitedTest, ArrivesOnTheTargetWithinTheLimitsAndThenRestsExactlyOnIt) {
     std::uint16_t const target = yawToQuantum(degrees(120.0));
     YawStep s{0, 0};
     double const angle = degrees(120.0);
@@ -1790,10 +1789,12 @@ TEST(TurnYawLimitedTest, ArrivesOnTheTargetWithinTheLimitsAndSettlesInTheDocumen
         ASSERT_GE(signedYawError(s.yaw, target), -(k_test_rate_max * k_tick_s + k_yaw_unit_rad))
             << "overshot, tick " << i;
     }
-    double const settle_band = k_test_accel_max * k_tick_s * k_tick_s + 2.0 * k_yaw_unit_rad;
+    EXPECT_EQ(s.yaw, target);
+    EXPECT_EQ(s.yaw_rate, 0);
     for (int i = 0; i < 100; ++i) {
         s = turnYawLimited(s.yaw, s.yaw_rate, target, k_test_rate_max, k_test_accel_max, k_tick);
-        ASSERT_LE(std::abs(signedYawError(s.yaw, target)), settle_band) << "tick " << i;
+        ASSERT_EQ(s.yaw, target) << "tick " << i;
+        ASSERT_EQ(s.yaw_rate, 0) << "tick " << i;
     }
 }
 
@@ -1804,14 +1805,13 @@ TEST(TurnYawLimitedTest, OnTargetAtRestStaysPut) {
     EXPECT_EQ(s.yaw_rate, 0);
 }
 
-TEST(TurnYawLimitedTest, AtRestOneQuantumOffTheTargetItDoesNotRest) {
+TEST(TurnYawLimitedTest, AtRestOneQuantumOffTheTargetItLandsOnTheTarget) {
     std::uint16_t const yaw = yawToQuantum(degrees(45.0));
     for (std::uint16_t const target :
          {static_cast<std::uint16_t>(yaw + 1), static_cast<std::uint16_t>(yaw - 1)}) {
         YawStep const s = turnYawLimited(yaw, 0, target, k_test_rate_max, k_test_accel_max, k_tick);
-        EXPECT_NE(s.yaw_rate, 0) << "target " << target;
-        double const e = signedYawError(yaw, target);
-        EXPECT_GT(static_cast<double>(s.yaw_rate) * e, 0.0) << "turns toward the target";
+        EXPECT_EQ(s.yaw, target) << "target " << target;
+        EXPECT_EQ(s.yaw_rate, 0) << "target " << target;
     }
 }
 
