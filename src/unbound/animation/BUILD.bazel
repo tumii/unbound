@@ -752,14 +752,15 @@ cc_test(
     ],
 )
 
-# thrusterFires (moved from physics/thruster_layout.hpp by PLAN-modelling-firing-positions): which
-# thruster fires for a thrust direction.
+# thrusterAim, thrusterIdleAxis, exhaustClearsBody (PLAN-thruster-pods): where each thruster pod
+# points and whether it fires, and the rest-pose flame clearance.
 cc_test(
     name = "thruster_firing_test",
     srcs = ["thruster_firing_test.cc"],
     deps = [
         ":pose",
         "//src/unbound/core",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
