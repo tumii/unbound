@@ -35,6 +35,7 @@ std::string_view categoryLabel(weapon::WeaponCategoryType category) {
 enum class StatKey : std::uint8_t {
     k_dps,
     k_per_hit,
+    k_knockback,
     k_rate,
     k_speed,
     k_splash,
@@ -66,6 +67,8 @@ std::vector<NumericLine> weaponLines(WeaponStats const& stats) {
     std::vector<NumericLine> lines;
     lines.push_back(numericLine(StatKey::k_dps, "dps ", stats.dps, 0, "", true));
     lines.push_back(numericLine(StatKey::k_per_hit, "per hit ", stats.shot_damage, 0, "", true));
+    lines.push_back(numericLine(StatKey::k_knockback, "knockback ", stats.knockback_ns, 0,
+                                " N\xC2\xB7s", true));
     lines.push_back(numericLine(StatKey::k_rate, "rate ", stats.shots_per_second, 2, "/s", true));
     lines.push_back(
         numericLine(StatKey::k_speed, "speed ", stats.muzzle_speed_kph, 0, " km/h", true));
@@ -221,8 +224,10 @@ LoadoutPanelModel loadoutPanelModel(LoadoutScreenRow const& row,
     model.arm_lines = {stats.arm_line};
     if (armItem(row.loadout) == ArmItem::k_grenade) {
         weapon::WeaponType const throwable = armWeapon(row.loadout);
-        model.grenade_lines = {grenadeChassisDescription(weapon::behavior(throwable)),
-                               grenadePayloadDescription(weapon::payload(throwable))};
+        model.grenade_lines = {
+            grenadeChassisDescription(weapon::behavior(throwable)),
+            grenadePayloadDescription(weapon::payload(throwable)),
+            grenadeBlastLine(weapon::behavior(throwable), weapon::payload(throwable))};
     }
     if (!stats.arm_can_handle_flag) model.warning = std::string(k_arm_flag_warning);
 
