@@ -240,6 +240,7 @@ let values = {};   // key -> value (bindings kept as raw "a, b" text)
 let keyOrder = [];
 let configsByDomain = {};   // domain -> discovered names (from GET /configs)
 let activeSelection = {};   // domain -> the name currently loaded/saved-as
+let loadedText = {};        // domain -> serializeDomain(domain) as last loaded or saved
 
 function sdlName(e) {
   const c = e.code;
@@ -1252,7 +1253,12 @@ async function load() {
   renderHudPreview();
   setupHudPreviewDrag();
 
-  for (const domain in domainTab) activeSelection[domain] = activeSelection[domain] || 'default';
+  const activeResponse = await fetch('/configs/active');
+  const active = activeResponse.ok ? await activeResponse.json() : {};
+  for (const domain in domainTab) {
+    activeSelection[domain] = active[domain] || 'default';
+    loadedText[domain] = serializeDomain(domain);
+  }
   await loadConfigsList();
   for (const domain in domainTab) renderCfgBar(domain);
 
@@ -1283,7 +1289,10 @@ function renderCfgBar(domain) {
   label.textContent = domain + ' config';
   bar.append(label);
   const select = document.createElement('select');
-  for (const name of (configsByDomain[domain] || ['default'])) {
+  const names = (configsByDomain[domain] || ['default']).slice();
+  if (activeSelection[domain] && !names.includes(activeSelection[domain]))
+    names.push(activeSelection[domain]);
+  for (const name of names) {
     const option = document.createElement('option');
     option.value = name;
     option.textContent = name;
@@ -1814,6 +1823,7 @@ async function loadDomainConfig(domain, name) {
     if (!keyOrder.includes(key)) keyOrder.push(key);
   }
   activeSelection[domain] = name;
+  loadedText[domain] = serializeDomain(domain);
   renderDomainForm(domain);
   renderCfgBar(domain);
 }
@@ -1824,19 +1834,40 @@ function serializeDomain(domain) {
   return fieldsForDomain(domain).map(f => f.key + ' = ' + (values[f.key] || '')).join('\n') + '\n';
 }
 
-async function saveDomainConfigAs(domain, name) {
+// The default config is read-only: asks for a new name for `domains`' changes. Returns the
+// trimmed name, or null (status "not saved") on cancel or an empty answer.
+function promptReadOnlyName(domains) {
+  const answer = prompt('The default config is read-only. Save your changes to ' +
+                        domains.join(', ') + ' as:');
+  const name = answer === null ? '' : answer.trim();
   if (!name) {
-    document.getElementById('status').textContent = 'enter a name first';
-    return;
+    document.getElementById('status').textContent = 'not saved';
+    return null;
   }
-  const r = await fetch('/configs/' + domain + '/' + name,
-                        { method: 'POST', body: serializeDomain(domain) });
-  document.getElementById('status').textContent = await r.text();
-  if (r.ok) {
+  return name;
+}
+// POSTs each of `domains` under `name` and makes it their active selection. False (the response
+// text shown as the status) on the first non-2xx answer.
+async function saveDomainsUnder(domains, name) {
+  for (const domain of domains) {
+    const r = await fetch('/configs/' + domain + '/' + name,
+                          { method: 'POST', body: serializeDomain(domain) });
+    document.getElementById('status').textContent = await r.text();
+    if (!r.ok) return false;
     activeSelection[domain] = name;
-    await loadConfigsList();
-    renderCfgBar(domain);
+    loadedText[domain] = serializeDomain(domain);
   }
+  return true;
+}
+async function saveDomainConfigAs(domain, name) {
+  if (!name || name === 'default') {
+    name = promptReadOnlyName([domain]);
+    if (name === null) return;
+  }
+  if (!(await saveDomainsUnder([domain], name))) return;
+  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
+  await loadConfigsList();
+  renderCfgBar(domain);
 }
 
 function serialize() {
@@ -1852,10 +1883,28 @@ function activeSelectionText() {
   for (const domain in domainTab) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
+// Save: domains changed on top of the read-only default are first saved under a prompted name
+// (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
+// the new names and never writes a default file.
 async function save() {
+  const protectedChanged = [];
+  for (const domain in domainTab) {
+    if (activeSelection[domain] === 'default' && serializeDomain(domain) !== loadedText[domain])
+      protectedChanged.push(domain);
+  }
+  if (protectedChanged.length > 0) {
+    const name = promptReadOnlyName(protectedChanged);
+    if (name === null) return;
+    if (!(await saveDomainsUnder(protectedChanged, name))) return;
+  }
+  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
   const r = await fetch('/config', { method: 'POST', body: serialize() });
   document.getElementById('status').textContent = await r.text();
-  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
+  if (r.ok) {
+    for (const domain in domainTab) loadedText[domain] = serializeDomain(domain);
+  }
+  await loadConfigsList();
+  for (const domain in domainTab) renderCfgBar(domain);
 }
 async function queryServer() {
   const address = document.getElementById('play-address').value.trim();
