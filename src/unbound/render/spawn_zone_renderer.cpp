@@ -9,6 +9,7 @@
 #include "src/unbound/render/entity_frag.spv.h"
 #include "src/unbound/render/entity_shader_uniforms.hpp"
 #include "src/unbound/render/entity_vert.spv.h"
+#include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
 #include "src/unbound/render/terrain_mesh.hpp"
 #include "src/unbound/render/visuals.hpp"
@@ -17,6 +18,8 @@
 namespace unbound::render3d {
 
 namespace {
+
+constexpr float k_no_zone_glow[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
 constexpr float k_identity[16] = {1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f,
                                   0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
@@ -44,7 +47,7 @@ SDL_GPUShader* createShader(SDL_GPUDevice* device, SDL_GPUShaderStage stage,
 SpawnZoneRenderer::SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat color_format,
                                      SDL_GPUTextureFormat depth_format, GameMap const& map)
     : m_device(device) {
-    std::vector<TerrainVertex> vertices;
+    std::vector<EntityVertex> vertices;
     std::vector<std::uint32_t> indices;
     for (SpawnZoneFill const& fill : buildSpawnZoneFills(map)) {
         if (fill.indices.empty()) continue;
@@ -55,13 +58,18 @@ SpawnZoneRenderer::SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
         draw.team_id = fill.team_id;
         draw.spawn_zone_index = fill.zone_index;
         m_zones.push_back(draw);
-        vertices.insert(vertices.end(), fill.vertices.begin(), fill.vertices.end());
+        for (TerrainVertex const& vertex : fill.vertices) {
+            vertices.push_back(
+                EntityVertex{.position = vertex.position,
+                             .normal = vertex.normal,
+                             .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
+        }
         indices.insert(indices.end(), fill.indices.begin(), fill.indices.end());
     }
     if (m_zones.empty()) return;  // no zones authored: nothing to own, render() is a no-op
 
     std::uint32_t const vertex_bytes =
-        static_cast<std::uint32_t>(vertices.size() * sizeof(TerrainVertex));
+        static_cast<std::uint32_t>(vertices.size() * sizeof(EntityVertex));
     std::uint32_t const index_bytes =
         static_cast<std::uint32_t>(indices.size() * sizeof(std::uint32_t));
 
@@ -122,19 +130,23 @@ SpawnZoneRenderer::SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
 
     SDL_GPUVertexBufferDescription vbuf_desc = {};
     vbuf_desc.slot = 0;
-    vbuf_desc.pitch = sizeof(TerrainVertex);
+    vbuf_desc.pitch = sizeof(EntityVertex);
     vbuf_desc.input_rate = SDL_GPU_VERTEXINPUTRATE_VERTEX;
     vbuf_desc.instance_step_rate = 0;
 
-    SDL_GPUVertexAttribute attrs[2] = {};
+    SDL_GPUVertexAttribute attrs[3] = {};
     attrs[0].location = 0;
     attrs[0].buffer_slot = 0;
     attrs[0].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-    attrs[0].offset = offsetof(TerrainVertex, position);
+    attrs[0].offset = offsetof(EntityVertex, position);
     attrs[1].location = 1;
     attrs[1].buffer_slot = 0;
     attrs[1].format = SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3;
-    attrs[1].offset = offsetof(TerrainVertex, normal);
+    attrs[1].offset = offsetof(EntityVertex, normal);
+    attrs[2].location = 2;
+    attrs[2].buffer_slot = 0;
+    attrs[2].format = SDL_GPU_VERTEXELEMENTFORMAT_UINT;
+    attrs[2].offset = offsetof(EntityVertex, tone);
 
     SDL_GPUColorTargetDescription color_target = {};
     color_target.format = color_format;
@@ -145,7 +157,7 @@ SpawnZoneRenderer::SpawnZoneRenderer(SDL_GPUDevice* device, SDL_GPUTextureFormat
     pipe.vertex_input_state.vertex_buffer_descriptions = &vbuf_desc;
     pipe.vertex_input_state.num_vertex_buffers = 1;
     pipe.vertex_input_state.vertex_attributes = attrs;
-    pipe.vertex_input_state.num_vertex_attributes = 2;
+    pipe.vertex_input_state.num_vertex_attributes = 3;
     pipe.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
     pipe.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
     // Cull NONE: the overlay is a flat sheet with no volume, and the map camera
@@ -209,15 +221,9 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
             teamOfFill(zone.team_id, effective_teams, zone.spawn_zone_index);
         bool const serves_viewer = zoneTeamServes(dim_team, viewer_team);
         SDL_FColor const color = spawnZoneColor(dim_team, serves_viewer);
-        EntityFragUniforms frag_uniforms;
-        frag_uniforms.color[0] = color.r;
-        frag_uniforms.color[1] = color.g;
-        frag_uniforms.color[2] = color.b;
-        frag_uniforms.color[3] = color.a;
-        frag_uniforms.glow[0] = 0.0f;
-        frag_uniforms.glow[1] = 0.0f;
-        frag_uniforms.glow[2] = 0.0f;
-        frag_uniforms.glow[3] = 0.0f;
+        float const zone_color[4] = {color.r, color.g, color.b, color.a};
+        EntityFragUniforms const frag_uniforms =
+            uniformColorFragUniforms(zone_color, k_no_zone_glow);
 
         SDL_PushGPUVertexUniformData(cmd, 0, &vert_uniforms, sizeof(vert_uniforms));
         SDL_PushGPUFragmentUniformData(cmd, 0, &frag_uniforms, sizeof(frag_uniforms));

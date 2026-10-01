@@ -33,9 +33,14 @@
 // `in_position.xy` per-ring here instead. `{1, 1}` is a no-op regardless of
 // `in_position.z`'s sign or range, so every other mesh (whose own radius is
 // already baked into `mvp`'s basis columns) is unaffected.
+//
+// PLAN-suit-mesh-pipeline: every vertex carries a tone (render/entity_vertex.hpp MeshTone, 0 for
+// every primitive and spawn-zone vertex), passed on unchanged and unblended to the fragment stage,
+// which picks its palette entry with it.
 
 layout(location = 0) in vec3 in_position;  // model-space millimetres
 layout(location = 1) in vec3 in_normal;    // unit vector, model space
+layout(location = 2) in uint in_tone;      // MeshTone, palette index
 
 layout(set = 1, binding = 0) uniform VertParams {
     mat4 mvp;             // view_proj * model
@@ -44,9 +49,11 @@ layout(set = 1, binding = 0) uniform VertParams {
 } u;
 
 layout(location = 0) out vec3 v_normal;  // world space, normalized in the fragment stage
+layout(location = 1) flat out uint v_tone;
 
 void main() {
     v_normal = mat3(u.normal_matrix) * in_normal;
+    v_tone = in_tone;
     float radial_scale = in_position.z < 0.0 ? u.radius_range.x : u.radius_range.y;
     vec3 scaled_position = vec3(in_position.xy * radial_scale, in_position.z);
     gl_Position = u.mvp * vec4(scaled_position, 1.0);

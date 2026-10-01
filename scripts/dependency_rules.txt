@@ -190,6 +190,7 @@ render:entity_renderer -> render:camera3d
 render:entity_renderer -> render:entity_frag
 render:entity_renderer -> render:entity_shader_uniforms
 render:entity_renderer -> render:entity_vert
+render:entity_renderer -> render:entity_vertex
 render:entity_renderer -> render:primitives
 render:entity_renderer -> render:terrain_mesh
 
@@ -291,6 +292,7 @@ render:spawn_zone_mesh -> world
 render:spawn_zone_renderer -> render:entity_frag
 render:spawn_zone_renderer -> render:entity_shader_uniforms
 render:spawn_zone_renderer -> render:entity_vert
+render:spawn_zone_renderer -> render:entity_vertex
 render:spawn_zone_renderer -> render:spawn_zone_mesh
 render:spawn_zone_renderer -> render:terrain_mesh
 render:spawn_zone_renderer -> render:visuals
