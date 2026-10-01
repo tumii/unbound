@@ -116,12 +116,17 @@ struct PlateBandShape {
 ///   toward `cross(u, side)`), odd rows shifted by `+D / 2`. A plate is a hexagon (a point at each
 ///   end along the segment, two shoulders a quarter of its length in from each end) extruded
 ///   inward (toward the segment, along its centre direction) by `thickness`. Its planar outer
-///   face is `h_far = radius cos(D / 2)` from the segment at its far end (toward `end`) and
-///   `thickness` closer at its near end (toward `start`), so each row's near edge lies under the
-///   row before; where the face is `h` from the segment its shoulders are `h tan(D / 2)` to each
-///   side, so every shoulder lies exactly on the plane through the segment at `+-D / 2` from the
-///   plate's centre angle and neighbouring plates of a row share their shoulder edges (no
-///   overlap, no gap; `radius sin(D / 2)` at the far end). Every vertex is within `radius` of the
+///   face is `h_far = radius cos(D / 2)` from the segment at its far end (toward `end`) and `d`
+///   closer at its near end (toward `start`), so each row's near edge lies under the row before.
+///   `d` is `thickness`, raised where needed (to at most `1.9 * thickness`) so that every
+///   shoulder of a row lies at least 1 mm under the previous row's outer face along the ray
+///   through that shoulder (the rows' flat faces are turned half a step against each other, so a
+///   broad plate's shoulder would otherwise rise through the row above). Where the face is `h`
+///   from the segment its shoulders are `h tan(D / 2)` to each side, so every outer shoulder lies
+///   exactly on the plane through the segment at `+-D / 2` from the plate's centre angle and
+///   neighbouring plates of a row share their outer shoulder edges (no overlap, no gap on the
+///   outer faces; `radius sin(D / 2)` at the far end). The inner faces and side quads of
+///   neighbours do overlap, under the outer faces. Every vertex is within `radius` of the
 ///   segment (1e-3 mm) and between the planes through `start` and `end` perpendicular to it.
 ///   `vertices = 36 * rows * plates`, `triangles = 20 * rows * plates`; plates are emitted row by
 ///   row, plate by plate, each as `buildFacetedSolid` of its outer hexagon, its inner hexagon and
@@ -151,7 +156,11 @@ struct ChevronShape {
 ///   depth there); at both places its upper edge (`height` above the lower) is `thickness`
 ///   further in (smaller `z`) than its lower edge; at the centre line the lower edge is at
 ///   `top_y - drop - height`, the upper at `top_y - drop`, at the end `top_y - height` and
-///   `top_y`. Its inner surface is the outer moved by `thickness` along `-z`. Each of its six
+///   `top_y`. Its inner surface is the outer moved by `thickness` along `-z`, except that the
+///   inner lower edge also sits `min(2 * thickness, height / 2, its outer height + half.y)` lower
+///   than the outer lower edge: the bottom face is a lip facing down and forward, seen from the
+///   front as a continuous step where the chevron laps the next (and never below the box's
+///   bottom). So the point is lower than the ends by `drop` on the outer surface. Each of its six
 ///   quads is two triangles of their own three vertices with their flat normal (36 vertices, 12
 ///   triangles). The right wing comes first; the left wing is the right wing mirrored in `x`
 ///   (positions and normals, winding kept outward). Every vertex is inside the box. `vertices =
@@ -249,8 +258,11 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     `k_secondary` floors of its nozzles, below): a spine ridge (a hexagonal prism along `up`,
 ///     the pack's full depth, pointed toward the rear) and a lobe on each side whose outer face
 ///     is set in from the slanted side face and whose bottom is raised from the bottom face by
-///     the deepest nozzle on that face, so every nozzle's housing stands on the lobes; one
-///     `k_emissive` slit on each lobe's rear face;
+///     the deepest nozzle on that face, so the nozzle housings stand on the lobes and the ridge
+///     (a back-row housing near the ridge may reach behind a lobe's sloped rear); each lobe's
+///     rear face slopes from part-way into the pack's depth at the ridge back to the pack's rear
+///     face at its outer edge, so the ridge stands out of a valley; one `k_emissive` slit on each
+///     lobe's rear face;
 ///   - `k_foot` has `k_primary` vertices exactly when `armorLayout(suit).boots`: then it is only a
 ///     closed `buildFacetedLoft` boot shell through the foot loft's rings (below), its lowest
 ///     vertices on the box's bottom face; otherwise the foot loft below;
@@ -314,7 +326,9 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     of it) clamped to `s0` in [1/10, 9/20] and `s1` in [11/20, 9/10] so the six rings stay
 ///     ordered and apart for any thruster placement on the shin; the rings at `s0` and `s1`
 ///     are smaller circles moved toward the front, touching the full ring there at the front and
-///     staying in front of the nozzle's floor, so the recess is not covered; the other rings are
+///     staying in front of the nozzle's floor, so the recess is not covered (this holds when the
+///     nozzle's extent lies within the clamps; a nozzle reaching past them may be partly covered
+///     at its ends, which the current thrusters do not); the other rings are
 ///     as above. After the loft and the plates comes the nozzle (`13 * 8` more `k_primary` and `8`
 ///     `k_secondary` vertices). A suit without boot thrusters has no `k_secondary` vertex on its
 ///     shins;

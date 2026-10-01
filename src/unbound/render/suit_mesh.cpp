@@ -204,6 +204,10 @@ LoftRing sharedTorsoRing(double y, P3 const& abdomen_half) {
 ///   depth there as a share of the half depth (`sqrt(1 - (4/5)^2) = 3/5`).
 constexpr double k_chevron_end_share = 4.0 / 5.0;
 constexpr double k_chevron_end_depth_share = 3.0 / 5.0;
+/// \brief How far below its outer lower edge a chevron wing's inner lower edge sits, in plate
+///   thicknesses: the bottom face becomes a bevelled lip facing down and forward, seen from the
+///   front as a continuous step where one chevron laps the next.
+constexpr double k_chevron_lip_share = 2.0;
 /// \brief Samples across a chevron wing when the undersuit is fitted under it.
 constexpr int k_chevron_fit_samples = 32;
 
@@ -331,6 +335,42 @@ EntityMeshData hexahedronTriangleMesh(std::array<P3, 8> const& corner, MeshTone 
         faces[(2 * f) + 1].tone = tone;
     }
     return buildFacetedSolid(faces);
+}
+
+/// \brief How far (mm) a plate row's shoulders stay below the row before where they lap under it.
+constexpr double k_lap_clearance_mm = 1.0;
+/// \brief The most a plate's outer face may drop toward its near end, in plate thicknesses.
+constexpr double k_lap_drop_max_share = 1.9;
+
+/// \brief How far a band's plate faces drop from their far end to their near end: `thickness`,
+///   or more where needed so that every shoulder of a staggered row lies at least
+///   `k_lap_clearance_mm` under the row before it along the ray through that shoulder (the
+///   flat faces of the two rows are turned by half a step against each other), at most
+///   `k_lap_drop_max_share * thickness`. `far_height` is the faces' far-end distance from the
+///   segment and `half_step_cos` the cosine of half the angular step.
+double lapDrop(double length, int rows, double overlap, double far_height, double half_step_cos,
+               double thickness) {
+    double needed = thickness;
+    double const pitch = length / rows;
+    double const goal = (far_height * ((1.0 / half_step_cos) - 1.0)) + k_lap_clearance_mm;
+    auto const row_length = [&](int row) {
+        return std::min(length, (row * pitch) + (pitch * (1.0 + overlap))) - (row * pitch);
+    };
+    for (int row = 0; row + 1 < rows; ++row) {
+        double const above_near = row * pitch;
+        double const above_length = row_length(row);
+        double const below_near = (row + 1) * pitch;
+        double const below_length = row_length(row + 1);
+        for (double const share : {0.25, 0.75}) {
+            double const at = below_near + (below_length * share);
+            if (at > above_near + above_length) continue;
+            double const below_rise = (at - below_near) / below_length;
+            double const above_rise = (at - above_near) / above_length;
+            double const gain = ((1.0 - below_rise) / half_step_cos) - (1.0 - above_rise);
+            if (gain > 0.0) needed = std::max(needed, goal / gain);
+        }
+    }
+    return std::min(needed, k_lap_drop_max_share * thickness);
 }
 
 /// \brief `mesh` mirrored in `x`: `position.x` and `normal.x` negated, every triangle's second
@@ -654,24 +694,27 @@ P3 packSideNormal(BodyPart const& pack, double sign) {
     return unitOrZero(P3{sign * 2.0 * half.y, -(half.x - bottom_half_width), 0.0});
 }
 
-/// \brief The share of the backpack's bottom half width the spine ridge's half width takes, and
-///   the share of the pack's half depth the ridge's rear facets and the lobes' rear face keep
-///   from the pack's centre plane (negative: behind it).
-constexpr double k_ridge_half_width_share = 0.3;
-constexpr double k_ridge_rear_flat_share = 0.35;
-constexpr double k_ridge_shoulder_depth_share = -0.3;
-constexpr double k_lobe_rear_depth_share = -0.4;
+/// \brief The share of the backpack's bottom half width the spine ridge's half width takes, the
+///   share of the ridge's half width its rear flat keeps, and the shares of the pack's half depth
+///   at which the ridge's side facets turn toward its rear and the lobes' rear face meets the
+///   ridge (negative: behind the pack's centre plane). The lobes' rear face slopes from there
+///   back to the pack's rear face at their outer edge, so the ridge stands out of a valley.
+constexpr double k_ridge_half_width_share = 0.22;
+constexpr double k_ridge_rear_flat_share = 0.3;
+constexpr double k_ridge_shoulder_depth_share = -0.2;
+constexpr double k_lobe_inner_rear_depth_share = -0.45;
 /// \brief How far below the pack's top face the lobes stop, as a share of its full height.
-constexpr double k_lobe_top_drop_share = 0.075;
+constexpr double k_lobe_top_drop_share = 0.1;
 /// \brief The pack slits' extent across a lobe's rear face, as shares of the lobe's width.
 constexpr double k_pack_slit_inner_share = 0.2;
-constexpr double k_pack_slit_outer_share = 0.8;
+constexpr double k_pack_slit_outer_share = 0.6;
 
 /// \brief The backpack (centre `center`, half sizes `half`) of `suit`: the spine ridge (a
 ///   hexagonal prism along `y`, full depth, pointed toward the rear), a lobe on each side (a
 ///   hexahedron from inside the ridge out to the slanted side face, its outer face set in by the
-///   deepest shoulder nozzle and its bottom raised by the deepest back-row nozzle, so every nozzle
-///   housing stands on a lobe), and one emissive slit on each lobe's rear face.
+///   deepest shoulder nozzle and its bottom raised by the deepest back-row nozzle, its rear face
+///   sloping from part-way in at the ridge to the pack's rear face at its outer edge), and one
+///   emissive slit on each lobe's rear face.
 EntityMeshData packMesh(suit::SuitType suit, BodyPart const& pack, P3 const& center, P3 const& half,
                         ArmorLayout const& layout) {
     double const thickness = static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
@@ -713,7 +756,7 @@ EntityMeshData packMesh(suit::SuitType suit, BodyPart const& pack, P3 const& cen
     EntityMeshData mesh =
         prismMesh(ridge_section, P3{0.0, high - low, 0.0}, P3{0.0, -1.0, 0.0}, MeshTone::k_primary);
     double const lobe_top = high - (2.0 * half.y * k_lobe_top_drop_share);
-    double const lobe_rear = center.z + (half.z * k_lobe_rear_depth_share);
+    double const lobe_inner_rear = center.z + (half.z * k_lobe_inner_rear_depth_share);
     double const horizontal_inset = side_inset * std::sqrt(1.0 + (slope * slope));
     auto const lobe_outer_x = [&](double y) {
         return center.x + bottom_half_width + (slope * (y - bottom_y)) - horizontal_inset;
@@ -721,21 +764,24 @@ EntityMeshData packMesh(suit::SuitType suit, BodyPart const& pack, P3 const& cen
     double const lobe_inner_x = center.x + (ridge / 2.0);
     std::array<P3, 8> lobe{};
     for (std::size_t bits = 0; bits < lobe.size(); ++bits) {
+        bool const outer = (bits & 1U) != 0U;
         double const y = ((bits & 2U) != 0U) ? lobe_top : low;
-        lobe[bits] = P3{((bits & 1U) != 0U) ? lobe_outer_x(y) : lobe_inner_x, y,
-                        ((bits & 4U) != 0U) ? front : lobe_rear};
+        double const back = outer ? rear : lobe_inner_rear;
+        lobe[bits] =
+            P3{outer ? lobe_outer_x(y) : lobe_inner_x, y, ((bits & 4U) != 0U) ? front : back};
     }
-    EntityMeshData side = hexahedronMesh(lobe, MeshTone::k_primary);
-    double const narrowest = lobe_outer_x(low) - lobe_inner_x;
+    EntityMeshData side = hexahedronTriangleMesh(lobe, MeshTone::k_primary);
+    double const slit_width = lobe_outer_x(center.y) - lobe_inner_x;
     std::array<P3, 8> slit{};
     for (std::size_t bits = 0; bits < slit.size(); ++bits) {
         double const share =
             ((bits & 1U) != 0U) ? k_pack_slit_outer_share : k_pack_slit_inner_share;
-        slit[bits] = P3{lobe_inner_x + (narrowest * share),
+        double const face_z = lobe_inner_rear + ((rear - lobe_inner_rear) * share);
+        slit[bits] = P3{lobe_inner_x + (slit_width * share),
                         center.y + (((bits & 2U) != 0U) ? thickness : 0.0),
-                        lobe_rear + (((bits & 4U) != 0U) ? thickness : -thickness)};
+                        face_z + (((bits & 4U) != 0U) ? thickness : -thickness)};
     }
-    appendMesh(side, hexahedronMesh(slit, MeshTone::k_emissive));
+    appendMesh(side, hexahedronTriangleMesh(slit, MeshTone::k_emissive));
     appendMesh(mesh, side);
     appendMesh(mesh, mirroredInX(side));
     for (std::size_t i = 0; i < thrusters.size(); ++i) {
@@ -1172,6 +1218,8 @@ EntityMeshData buildPlateBand(PlateBandShape const& band) {
     double const step = 2.0 * std::numbers::pi * static_cast<double>(band.arc) / band.plates;
     double const half_width_slope = std::tan(step / 2.0);
     double const far_height = radius * std::cos(step / 2.0);
+    double const drop =
+        lapDrop(length, band.rows, band.overlap, far_height, std::cos(step / 2.0), thickness);
     EntityMeshData mesh;
     for (int row = 0; row < band.rows; ++row) {
         double const near = row * pitch;
@@ -1183,8 +1231,7 @@ EntityMeshData buildPlateBand(PlateBandShape const& band) {
             P3 const out = (side * std::cos(angle)) + (side_normal * std::sin(angle));
             P3 const lateral = crossP(along_unit, out);
             auto const outer_point = [&](double at, double side_sign) {
-                double const height =
-                    far_height - thickness + (thickness * (at - near) / plate_length);
+                double const height = far_height - drop + (drop * (at - near) / plate_length);
                 return start + (along_unit * at) + (out * height) +
                        (lateral * (side_sign * height * half_width_slope));
             };
@@ -1213,6 +1260,8 @@ EntityMeshData buildChevron(ChevronShape const& chevron) {
     double const center_lower = center_upper - chevron.height;
     double const end_upper = chevron.top_y;
     double const end_lower = end_upper - chevron.height;
+    double const bevel =
+        std::min(k_chevron_lip_share * thickness, static_cast<double>(chevron.height) / 2.0);
     std::array<P3, 8> corner{};
     for (std::size_t bits = 0; bits < corner.size(); ++bits) {
         bool const at_end = (bits & 1U) != 0U;
@@ -1223,7 +1272,8 @@ EntityMeshData buildChevron(ChevronShape const& chevron) {
         double const upper_y = at_end ? end_upper : center_upper;
         double const lower_z = at_end ? end_z : half.z;
         double const z = lower_z - (upper ? thickness : 0.0) - (outer ? 0.0 : thickness);
-        corner[bits] = P3{x, upper ? upper_y : lower_y, z};
+        double const lip = (!upper && !outer) ? -std::min(bevel, lower_y + half.y) : 0.0;
+        corner[bits] = P3{x, (upper ? upper_y : lower_y) + lip, z};
     }
     EntityMeshData mesh = hexahedronTriangleMesh(corner, chevron.tone);
     appendMesh(mesh, mirroredInX(mesh));
