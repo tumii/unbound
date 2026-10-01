@@ -621,6 +621,7 @@ DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t 
     d.center = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, d.half_extents.z};
     d.hitpoints = 100;
     d.hitpoints_max = 100;
+    d.tracked_agent = 99;
     return d;
 }
 

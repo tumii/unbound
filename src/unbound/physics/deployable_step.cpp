@@ -515,7 +515,9 @@ DeployableState stepMarker(DeployableState const& turret, std::vector<PlayerStat
 
     DeployableState next = turret;
     std::optional<std::uint16_t> target_yaw;
+    next.tracked_agent = std::nullopt;
     if (best.has_value()) {
+        next.tracked_agent = agents[*best].agent_id;
         target_yaw = yawToQuantum(std::atan2(best_offset_mm.y, best_offset_mm.x));
         next.aim_pitch =
             pitchToQuantum(std::asin(std::clamp(best_offset_mm.z / best_distance_mm, -1.0, 1.0)));
