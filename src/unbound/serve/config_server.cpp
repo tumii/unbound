@@ -1308,7 +1308,7 @@ function renderDomainForm(domain) {
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through physics/loadout_stats.hpp, so the two never show different numbers.
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
-                      payloads: [], warning: '' };
+                      payloads: [], default_deployable: 'marker', warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
 // column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
 let loadoutFocusSlot = {};
@@ -1334,14 +1334,6 @@ function loadoutMeleeInfo(token) {
 
 function loadoutArmItemInfo(token) {
   return loadoutTables.arm_items.find(a => a.token === token);
-}
-
-// "grenade" reads "Utility" (the in-game screen's own wording for the plain grenade arm);
-// every other arm item shows its own table name.
-function loadoutArmItemLabel(token) {
-  if (token === 'grenade') return 'Utility';
-  const info = loadoutArmItemInfo(token);
-  return info ? info.name : titleCaseToken(token);
 }
 
 // Mirrors physics/loadout.hpp's capacityHolds: for each class c from large down to sidearm, the
@@ -1500,6 +1492,40 @@ function loadoutSelectRow(parent, label, key, options, onChange) {
   parent.append(row);
 }
 
+// A select that does not map one-to-one onto a config key (the arm category, the chassis with its
+// Deployable entry): shows `current`, an option carrying `disabled: true` cannot be picked, and a
+// pick calls `onPick(value)`, which writes whatever keys it implies.
+function loadoutChoiceRow(parent, label, id, options, current, onPick) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const labelEl = document.createElement('label');
+  labelEl.textContent = label;
+  row.append(labelEl);
+  const select = document.createElement('select');
+  select.id = id;
+  for (const option of options) {
+    const optionEl = document.createElement('option');
+    optionEl.value = option.value;
+    optionEl.textContent = option.label;
+    if (option.disabled) optionEl.disabled = true;
+    if (option.value === current) optionEl.selected = true;
+    select.append(optionEl);
+  }
+  select.onchange = () => onPick(select.value);
+  row.append(select);
+  parent.append(row);
+}
+
+function loadoutIsDeployable(token) {
+  const info = loadoutArmItemInfo(token);
+  return !!(info && info.deployable);
+}
+
+function loadoutDeployableSelectable(suitToken, token) {
+  const info = loadoutArmItemInfo(token);
+  return !!(info && info.capacity[suitToken] >= 1);
+}
+
 function loadoutWeaponSelectOptions(tokens) {
   return tokens.map(token => ({ value: token, label: token === 'none' ? 'none'
                                                                        : titleCaseToken(token) }));
@@ -1617,7 +1643,14 @@ function renderLoadoutCard(i) {
   loadoutTextRow(left, 'name', nameKey);
   loadoutSelectRow(left, 'suit', suitKey,
                    loadoutTables.suits.map(s => ({ value: s.token, label: s.name })),
-                   renderLoadoutsTab);
+                   () => {
+                     const held = values[armItemKey] || 'grenade';
+                     if (loadoutIsDeployable(held) &&
+                         !loadoutDeployableSelectable(values[suitKey] || 'light', held)) {
+                       values[armItemKey] = loadoutTables.default_deployable;
+                     }
+                     renderLoadoutsTab();
+                   });
 
   // PLAN-night8-shock-lance: the melee slot's own combo, ahead of the numbered positions (it is
   // always present, on every suit) -- no 'none' option, the melee slot may never sit empty.
@@ -1635,22 +1668,56 @@ function renderLoadoutCard(i) {
     });
   }
 
-  loadoutSelectRow(
-      left, 'arm', armItemKey,
-      loadoutTables.arm_items.map(a => ({ value: a.token, label: loadoutArmItemLabel(a.token) })),
-      renderLoadoutsTab);
+  const deployableHeld = loadoutIsDeployable(armItemToken);
+  const armCategory = armItemToken === 'weapon' || armItemToken === 'grapple' ? armItemToken
+                                                                              : 'utility';
+  loadoutChoiceRow(left, 'arm', 'k_' + armItemKey,
+                   [{ value: 'utility', label: 'Utility' }, { value: 'weapon', label: 'Weapon' },
+                    { value: 'grapple', label: 'Grapple' }],
+                   armCategory, value => {
+                     if (value === 'utility') {
+                       if (armCategory !== 'utility') values[armItemKey] = 'grenade';
+                     } else {
+                       values[armItemKey] = value;
+                     }
+                     renderLoadoutsTab();
+                   });
 
-  if (armItemToken === 'weapon') {
+  if (armCategory === 'weapon') {
     loadoutSelectRow(left, 'arm weapon', armWeaponKey,
                      loadoutWeaponSelectOptions(loadoutArmWeaponOptions()), renderLoadoutsTab);
   }
-  if (armItemToken === 'grenade') {
-    loadoutSelectRow(left, 'chassis', chassisKey,
-                     loadoutTables.chassis.map(c => ({ value: c.token, label: titleCaseToken(c.token) })),
-                     renderLoadoutsTab);
-    loadoutSelectRow(left, 'payload', payloadKey,
-                     loadoutTables.payloads.map(p => ({ value: p.token, label: titleCaseToken(p.token) })),
-                     renderLoadoutsTab);
+  if (armCategory === 'utility') {
+    const chassisOptions =
+        loadoutTables.chassis.map(c => ({ value: c.token, label: titleCaseToken(c.token) }));
+    chassisOptions.push({ value: 'deployable', label: 'Deployable' });
+    const shownChassis = deployableHeld ? 'deployable'
+                                        : (values[chassisKey] || chassisOptions[0].value);
+    loadoutChoiceRow(left, 'chassis', 'k_' + chassisKey, chassisOptions, shownChassis, value => {
+      if (value === 'deployable') {
+        if (!deployableHeld) values[armItemKey] = loadoutTables.default_deployable;
+      } else {
+        values[armItemKey] = 'grenade';
+        values[chassisKey] = value;
+      }
+      renderLoadoutsTab();
+    });
+    if (deployableHeld) {
+      const deployableOptions = loadoutTables.arm_items.filter(a => a.deployable).map(a => ({
+        value: a.token,
+        label: a.deployable_label[suitToken],
+        disabled: !(a.capacity[suitToken] >= 1),
+      }));
+      loadoutChoiceRow(left, 'deployable', 'k_loadout_' + i + '_deployable', deployableOptions,
+                       armItemToken, value => {
+                         values[armItemKey] = value;
+                         renderLoadoutsTab();
+                       });
+    } else {
+      loadoutSelectRow(left, 'payload', payloadKey,
+                       loadoutTables.payloads.map(p => ({ value: p.token, label: titleCaseToken(p.token) })),
+                       renderLoadoutsTab);
+    }
   }
 
   renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, values[armWeaponKey] || 'none',
