@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D38, O8
+Next: D40, O8
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -55,6 +55,8 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D35. suit-shading (orchestrator, reviewer_high's analysis): criterion 1 accepted as met although 8 of 86 body frames differ by one 8-bit level on one pixel; the cause is float evaluation order under the plan's own cap, not a change in meaning.
 - D36. suit-shading fix round 1 (orchestrator): the thruster-housing fix was checked by the orchestrator in the orbit pictures (housings now shade like the shin) and by a body-mode comparison (13 of 14 identical, the 14th the D35 pixel); no reviewer re-run for a one-function change.
 - D37. advanced-options (orchestrator): the reviewer's one must-fix (a vacuous page test) and its confirmed contract gap (shorthand key list) were closed in a contract-only round (header and tests, no functional change; the coder also took two optional nits); merged without a reviewer re-run; no art critic, the viewer cannot show the ticked menu (PLAYTEST 999-1000).
+- D38. stride fix-forward (orchestrator): the coder's 1-degree probe of promises A and D ran past 20 minutes and was stopped; accepted without it because only the phase rate changed (the reviewer confirmed the amplitudes are equal up to float order and the promises quantify over every phase).
+- D39. stride fix-forward (orchestrator): the reviewer's one must-fix (the stance-foot direction in the Doxygen) was closed in a contract-only round with a world-motion test; merged without a reviewer re-run.
 
 ## Open points (O)
 
@@ -371,6 +373,22 @@ MERGED `43c729a`, 303 tests + smoke green on main, dependency and unused-deps ch
 - MAP: unchanged: no header added or moved
 - graphs: unchanged: no new edge
 - plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### Stride fix-forward (D31, no plan file)
+
+A suit on a walkable structure top now strides as on terrain, and the stride's cadence never exceeds the untapered stride's, so a fast look-up no longer makes the legs flutter. Reviewer confirmed it takes effect in play (physics sets `grounded` with `structure_supported`); one contract-only round fixed a wrong direction in the Doxygen (D39); the A/D probe was not re-run (D38).
+
+MERGED `3ba1e3e`, 303 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Feet step, bodies lean onto faces"
+- ISSUES: touched: "Stride-and-surface-lean leftovers" (a) and (b) closed
+- PLAYTEST: touched: §GG steps 982-983 updated
+- KEYS: unchanged: no binding
+- MAP: unchanged: `walksOnFoot` and `untaperedHalfStep` live in the existing `animation:body_motion_drive`
+- graphs: unchanged: no new edge
+- plan file: unchanged: none (ISSUES-driven)
 - worktree and branch: removed
 - journals: unchanged: none written
 
