@@ -673,7 +673,7 @@ BodyPart const& bodyPartOf(suit::SuitType suit, BodyPartKind kind, BodySide side
 
 /// \brief The part whose mesh holds thruster `thruster`'s nozzle (`suitNozzle`).
 BodyPart const& nozzlePart(suit::SuitType suit, ThrusterGeometry const& thruster) {
-    if (thruster.side != ThrusterSide::k_down) {
+    if (thrusterBone(thruster) == Bone::k_chest) {
         return bodyPartOf(suit, BodyPartKind::k_backpack, BodySide::k_center);
     }
     return bodyPartOf(suit, BodyPartKind::k_shin,
@@ -709,38 +709,19 @@ constexpr double k_lobe_top_drop_share = 0.1;
 constexpr double k_pack_slit_inner_share = 0.2;
 constexpr double k_pack_slit_outer_share = 0.6;
 
-/// \brief The backpack (centre `center`, half sizes `half`) of `suit`: the spine ridge (a
-///   hexagonal prism along `y`, full depth, pointed toward the rear), a lobe on each side (a
-///   hexahedron from inside the ridge out to the slanted side face, its outer face set in by the
-///   deepest shoulder nozzle and its bottom raised by the deepest back-row nozzle, its rear face
-///   sloping from part-way in at the ridge to the pack's rear face at its outer edge), and one
-///   emissive slit on each lobe's rear face.
-EntityMeshData packMesh(suit::SuitType suit, BodyPart const& pack, P3 const& center, P3 const& half,
+/// \brief The backpack (centre `center`, half sizes `half`): the spine ridge (a hexagonal prism
+///   along `y`, full depth, pointed toward the rear), a lobe on each side (a hexahedron from
+///   inside the ridge out to the slanted side face, from the bottom face to just below the top
+///   face, its rear face sloping from part-way in at the ridge to the pack's rear face at its
+///   outer edge), and one emissive slit on each lobe's rear face.
+EntityMeshData packMesh(BodyPart const& pack, P3 const& center, P3 const& half,
                         ArmorLayout const& layout) {
     double const thickness = static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
     double const taper = static_cast<double>(pack.taper_bottom_half_right.numerical_value_in(mm));
     double const bottom_half_width = taper > 0.0 ? taper : half.x;
     double const bottom_y = center.y - half.y;
     double const slope = (half.x - bottom_half_width) / (2.0 * half.y);
-    P3 const right_normal = packSideNormal(pack, 1.0);
-    P3 const right_face_point = center + P3{bottom_half_width, -half.y, 0.0};
-    double bottom_inset = 0.0;
-    double side_inset = 0.0;
-    std::span<ThrusterGeometry const> const thrusters = suitThrusters(suit);
-    for (std::size_t i = 0; i < thrusters.size(); ++i) {
-        if (thrusters[i].side == ThrusterSide::k_down) continue;
-        NozzleShape const nozzle = suitNozzle(suit, i);
-        P3 const back = toP3(nozzle.center) - (toP3(nozzle.axis) * nozzle.depth);
-        if (thrusters[i].side == ThrusterSide::k_none) {
-            bottom_inset = std::max(bottom_inset, back.y - bottom_y);
-        } else {
-            P3 const mirrored = thrusters[i].side == ThrusterSide::k_left
-                                    ? P3{(2.0 * center.x) - back.x, back.y, back.z}
-                                    : back;
-            side_inset = std::max(side_inset, dotP(right_normal, right_face_point - mirrored));
-        }
-    }
-    double const low = bottom_y + bottom_inset;
+    double const low = bottom_y;
     double const high = center.y + half.y;
     double const front = center.z + half.z;
     double const rear = center.z - half.z;
@@ -757,9 +738,8 @@ EntityMeshData packMesh(suit::SuitType suit, BodyPart const& pack, P3 const& cen
         prismMesh(ridge_section, P3{0.0, high - low, 0.0}, P3{0.0, -1.0, 0.0}, MeshTone::k_primary);
     double const lobe_top = high - (2.0 * half.y * k_lobe_top_drop_share);
     double const lobe_inner_rear = center.z + (half.z * k_lobe_inner_rear_depth_share);
-    double const horizontal_inset = side_inset * std::sqrt(1.0 + (slope * slope));
     auto const lobe_outer_x = [&](double y) {
-        return center.x + bottom_half_width + (slope * (y - bottom_y)) - horizontal_inset;
+        return center.x + bottom_half_width + (slope * (y - bottom_y));
     };
     double const lobe_inner_x = center.x + (ridge / 2.0);
     std::array<P3, 8> lobe{};
@@ -784,11 +764,6 @@ EntityMeshData packMesh(suit::SuitType suit, BodyPart const& pack, P3 const& cen
     appendMesh(side, hexahedronTriangleMesh(slit, MeshTone::k_emissive));
     appendMesh(mesh, side);
     appendMesh(mesh, mirroredInX(side));
-    for (std::size_t i = 0; i < thrusters.size(); ++i) {
-        if (thrusters[i].side != ThrusterSide::k_down) {
-            appendMesh(mesh, buildNozzle(suitNozzle(suit, i)));
-        }
-    }
     return mesh;
 }
 
@@ -1003,7 +978,7 @@ EntityMeshData bootShinMesh(P3 const& a, P3 const& b, double radius, PlateBand b
 std::optional<NozzleShape> rightBootNozzle(suit::SuitType suit) {
     std::span<ThrusterGeometry const> const thrusters = suitThrusters(suit);
     for (std::size_t i = 0; i < thrusters.size(); ++i) {
-        if (thrusters[i].side == ThrusterSide::k_down && thrusters[i].center.right >= 0 * mm) {
+        if (thrusters[i].role == ThrusterRole::k_boot_shin && thrusters[i].center.right >= 0 * mm) {
             return suitNozzle(suit, i);
         }
     }
@@ -1028,7 +1003,7 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext c
         case BodyPartKind::k_abdomen:
             return torsoArmourMesh(part, a, half, abdomen_half, context.layout);
         case BodyPartKind::k_backpack:
-            return packMesh(context.suit, part, a, half, context.layout);
+            return packMesh(part, a, half, context.layout);
         case BodyPartKind::k_shoulder_joint:
             return shoulderMesh(a, radiusMm(part), context.layout);
         case BodyPartKind::k_elbow_joint:
@@ -1342,9 +1317,10 @@ NozzleShape suitNozzle(suit::SuitType suit, std::size_t index) {
     BodyPart const& part = nozzlePart(suit, thruster);
     FrameOffsetMm const joint = partJoint(suit, part);
     P3 axis{0.0, 0.0, -1.0};
-    if (thruster.side == ThrusterSide::k_none) axis = P3{0.0, -1.0, 0.0};
-    if (thruster.side == ThrusterSide::k_left) axis = packSideNormal(part, -1.0);
-    if (thruster.side == ThrusterSide::k_right) axis = packSideNormal(part, 1.0);
+    if (thruster.role == ThrusterRole::k_main) axis = P3{0.0, -1.0, 0.0};
+    if (thrusterBone(thruster) == Bone::k_chest && thruster.role != ThrusterRole::k_main) {
+        axis = packSideNormal(part, thruster.side == ThrusterSide::k_left ? -1.0 : 1.0);
+    }
     auto const radius = static_cast<float>(thruster.radius.numerical_value_in(mm));
     P3 const start = localPoint(thruster.center, joint);
     NozzleShape nozzle{.center = toFloat3(start),

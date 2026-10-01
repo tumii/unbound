@@ -99,23 +99,23 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 /// \brief Modelled thrusters (`suitThrusters`, //unbound/modelling:suit; `thrusterFires`,
 /// animation/thruster_firing.hpp): bodies and glowing outlets (always; for `k_mesh` see below,
 ///   `body_color` darkened / `effect_color` respectively), cone flames while `state.body.jetting`
-///   for every thruster `thrusterFires` allows (brighter and fatter while `dashFlashActive(state,
-///   now)`), and a backfire sphere per firing thruster from `world::clearanceAlong` along the
-///   exhaust -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast, so what
-///   is drawn is what the sim used for the ground-effect gain. Each thruster body rides on the
-///   torso skeleton (`torsoSkeletonPose(state, heading of view_yaw_rad, motion)`, the body moved
-///   by `motion`): the back-row and shoulder thrusters on its chest bone, a boot thruster
-///   (`ThrusterSide::k_down`) on its side's shin bone, each `restPointOn` of its body-frame
-///   centre; the flame directions are world-referenced (the thrust).
-///   `model == k_mesh` (PLAN-deep-plates): no body sphere (the housing is part of the suit's mesh,
-///   render/suit_mesh.hpp); the outlet is a disc of `nozzleOutlet(suitNozzle(suit, i))`'s radius
-///   and a thickness of a tenth of it, centred on that outlet's centre and facing along the
-///   nozzle's axis, both placed with the posed frame of the bone that carries the nozzle's part
-///   (the torso skeleton's chest bone for the pack, its side's shin bone for a boot), in
-///   `effect_color` with the glow the outlet sphere had (opaque, whitened and glowing while
-///   firing; translucent at the idle alpha otherwise); flames and backfire start from that centre.
-///   `k_body` and `k_capsule`: exactly the spheres, flames and backfire of before.
-///   Lighting: `setLighting` is never called; every draw keeps the lighting current at the call.
+///   for every thruster `thrusterFires(role, side, ...)` allows (brighter and fatter while
+///   `dashFlashActive(state, now)`), and a backfire sphere per firing thruster from
+///   `world::clearanceAlong` along the exhaust -- the render-side counterpart of
+///   `physics/jet_ground_effect.hpp`'s own cast, so what is drawn is what the sim used for the
+///   ground-effect gain. Each thruster body rides on the torso skeleton (`torsoSkeletonPose(state,
+///   heading of view_yaw_rad, motion)`, the body moved by `motion`): each on its `thrusterBone`,
+///   `restPointOn` of its body-frame centre; the flame directions are world-referenced (the
+///   thrust); every firing thruster draws one flame cone. `model == k_mesh` (PLAN-deep-plates): no
+///   body sphere (the housing is part of the suit's mesh, render/suit_mesh.hpp); the outlet is a
+///   disc of `nozzleOutlet(suitNozzle(suit, i))`'s radius and a thickness of a tenth of it, centred
+///   on that outlet's centre and facing along the nozzle's axis, both placed with the posed frame
+///   of the bone that carries the nozzle's part (the torso skeleton's chest bone for the pack, its
+///   side's shin bone for a boot), in `effect_color` with the glow the outlet sphere had (opaque,
+///   whitened and glowing while firing; translucent at the idle alpha otherwise); flames and
+///   backfire start from that centre. `k_body` and `k_capsule`: exactly the spheres, flames and
+///   backfire of before. Lighting: `setLighting` is never called; every draw keeps the lighting
+///   current at the call.
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
 ///   `debug` is `state`'s force breakdown of the current tick; its `thrust_accel` points the

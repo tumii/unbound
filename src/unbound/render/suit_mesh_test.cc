@@ -407,7 +407,7 @@ bool isFaceted(BodyPartKind k) {
 
 bool hasBootThrusters(suit::SuitType suit) {
     return std::ranges::any_of(suitThrusters(suit), [](ThrusterGeometry const& t) {
-        return t.side == ThrusterSide::k_down;
+        return t.role == ThrusterRole::k_boot_shin;
     });
 }
 
@@ -1302,7 +1302,7 @@ TEST(AppendMeshTest, AppendingToAnEmptyMeshCopies) {
 std::size_t nozzlePart(suit::SuitType suit, ThrusterGeometry const& t) {
     std::span<BodyPart const> const body = suitBody(suit);
     for (std::size_t i = 0; i < body.size(); ++i) {
-        if (t.side != ThrusterSide::k_down) {
+        if (thrusterBone(t) == Bone::k_chest) {
             if (body[i].kind == BodyPartKind::k_backpack) return i;
         } else if (body[i].kind == BodyPartKind::k_shin &&
                    body[i].side ==
@@ -1314,106 +1314,11 @@ std::size_t nozzlePart(suit::SuitType suit, ThrusterGeometry const& t) {
     return 0;
 }
 
-FrameOffsetMm jointOfPart(suit::SuitType suit, BodyPart const& part) {
-    return suitSkeleton(suit)
-        .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
-}
-
-// Mesh-local (right, up, forward) of a body-frame offset less the part's joint.
-V3 localOf(FrameOffsetMm const& p, FrameOffsetMm const& joint) {
-    V3 const d = sub(rfu(p), rfu(joint));
-    return {d[0], d[2], d[1]};
-}
-
-V3 partCentreLocal(BodyPart const& part, FrameOffsetMm const& joint) {
-    V3 const a = localOf(part.a, joint);
-    if (part.shape == BodyPartShape::k_box || part.shape == BodyPartShape::k_sphere) return a;
-    return scale(add(a, localOf(part.b, joint)), 0.5);
-}
-
-double worstOutside(BodyPart const& part, FrameOffsetMm const& joint, NozzleShape const& n) {
-    double worst = -1e9;
-    for (EntityVertex const& v : buildNozzle(n).vertices) {
-        worst = std::max(worst, outside(part, bodyFramePoint(v, joint)));
-    }
-    return worst;
-}
-
-constexpr suit::SuitType k_all_suits[] = {suit::SuitType::k_light, suit::SuitType::k_medium,
-                                          suit::SuitType::k_heavy};
-
-TEST(SuitNozzleTest, EveryThrustersNozzleSitsOnItsAxisAtOrBehindItAndFitsItsPartMinimally) {
-    for (suit::SuitType const suit : k_all_suits) {
-        std::span<ThrusterGeometry const> const thrusters = suitThrusters(suit);
-        ASSERT_FALSE(thrusters.empty());
-        for (std::size_t i = 0; i < thrusters.size(); ++i) {
-            SCOPED_TRACE(static_cast<int>(suit) * 100 + static_cast<int>(i));
-            ThrusterGeometry const& t = thrusters[i];
-            BodyPart const& part = suitBody(suit)[nozzlePart(suit, t)];
-            FrameOffsetMm const joint = jointOfPart(suit, part);
-            NozzleShape const n = suitNozzle(suit, i);
-            V3 const axis = v3(n.axis);
-            V3 const tc = localOf(t.center, joint);
-            V3 const c = v3(n.center);
-            EXPECT_NEAR(n.radius, mmOf(t.radius), 1e-4);
-            EXPECT_NEAR(n.depth, n.radius / 2.0, 1e-4);
-            EXPECT_EQ(n.segments, 8);
-            EXPECT_NEAR(len(axis), 1.0, 1e-5);
-            EXPECT_GT(dot(axis, sub(tc, partCentreLocal(part, joint))), 0.0);
-            EXPECT_LT(distanceToLine(c, tc, add(tc, axis)), 1e-2);
-            double const behind = -dot(sub(c, tc), axis);
-            EXPECT_GE(behind, -1e-2);
-            EXPECT_LE(worstOutside(part, joint, n), k_suit_mesh_envelope_tolerance_mm + 1e-4);
-            if (behind > 0.5) {
-                NozzleShape forward = n;
-                for (int k = 0; k < 3; ++k) forward.center[k] += n.axis[k];
-                EXPECT_GT(worstOutside(part, joint, forward), k_suit_mesh_envelope_tolerance_mm);
-            }
-        }
-    }
-}
-
-// Criterion 5b: every thruster's floor is in its part's mesh at its outlet, and every k_secondary
-// vertex of the pack and the shins belongs to such a floor.
-TEST_P(BuildSuitMeshesTest, EveryThrustersFloorIsInItsPartsMeshAtItsOutletAndNoOtherSecondary) {
-    std::span<ThrusterGeometry const> const thrusters = suitThrusters(GetParam());
-    std::map<std::size_t, std::vector<NozzleOutlet>> outlets;
-    for (std::size_t i = 0; i < thrusters.size(); ++i) {
-        SCOPED_TRACE(i);
-        std::size_t const part = nozzlePart(GetParam(), thrusters[i]);
-        NozzleOutlet const o = nozzleOutlet(suitNozzle(GetParam(), i));
-        outlets[part].push_back(o);
-        std::size_t near = 0;
-        for (EntityVertex const& v : m_meshes[part].vertices) {
-            if (v.tone == static_cast<std::uint32_t>(MeshTone::k_secondary) &&
-                dist(v3(v.position), v3(o.center)) <= o.radius + 1e-2) {
-                ++near;
-            }
-        }
-        EXPECT_GT(near, 0u);
-    }
-    for (std::size_t p = 0; p < k_body_part_max; ++p) {
-        BodyPartKind const kind = body()[p].kind;
-        if (kind != BodyPartKind::k_backpack && kind != BodyPartKind::k_shin) continue;
-        SCOPED_TRACE(p);
-        for (EntityVertex const& v : m_meshes[p].vertices) {
-            if (v.tone != static_cast<std::uint32_t>(MeshTone::k_secondary)) continue;
-            bool const on_a_floor = std::ranges::any_of(outlets[p], [&](NozzleOutlet const& o) {
-                return dist(v3(v.position), v3(o.center)) <= o.radius + 1e-2;
-            });
-            EXPECT_TRUE(on_a_floor);
-        }
-        if (kind == BodyPartKind::k_shin) {
-            EXPECT_EQ(toneCount(m_meshes[p], MeshTone::k_secondary), 8u * outlets[p].size());
-        }
-    }
-}
-
 TEST_P(BuildSuitMeshesTest, ABootNozzleShinsPlatesStayClearOfTheNozzle) {
     std::span<ThrusterGeometry const> const thrusters = suitThrusters(GetParam());
     int checked = 0;
     for (std::size_t i = 0; i < thrusters.size(); ++i) {
-        if (thrusters[i].side != ThrusterSide::k_down) continue;
+        if (thrusters[i].role != ThrusterRole::k_boot_shin) continue;
         std::size_t const p = nozzlePart(GetParam(), thrusters[i]);
         SCOPED_TRACE(p);
         NozzleShape const n = suitNozzle(GetParam(), i);

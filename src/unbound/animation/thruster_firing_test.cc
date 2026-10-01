@@ -9,35 +9,48 @@ namespace {
 
 TEST(ThrusterFiresTest, NoneAlwaysFiresRegardlessOfThrustDirection) {
     Vec3<double> const right{1.0, 0.0, 0.0};
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_none, Vec3<double>{-1.0, 0.0, 0.0}, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_none, Vec3<double>{1.0, 0.0, 0.0}, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_none, Vec3<double>{0.0, 0.0, 1.0}, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_none, Vec3<double>{0.0, 0.0, -1.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_main, ThrusterSide::k_left,
+                              Vec3<double>{-1.0, 0.0, 0.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_main, ThrusterSide::k_left,
+                              Vec3<double>{1.0, 0.0, 0.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_main, ThrusterSide::k_left,
+                              Vec3<double>{0.0, 0.0, 1.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_main, ThrusterSide::k_left,
+                              Vec3<double>{0.0, 0.0, -1.0}, right));
 }
 
 // dot(-right, t) > 0 turns k_left off: thrusting toward -right (the left-mounted thruster's own
 // travel side) turns it off; thrusting toward +right or straight up leaves it on.
 TEST(ThrusterFiresTest, LeftIsOffWhenThrustingTowardMinusRightOnlyOtherwise) {
     Vec3<double> const right{1.0, 0.0, 0.0};
-    EXPECT_FALSE(thrusterFires(ThrusterSide::k_left, Vec3<double>{-1.0, 0.0, 0.0}, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_left, Vec3<double>{1.0, 0.0, 0.0}, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_left, Vec3<double>{0.0, 0.0, 1.0}, right));
+    EXPECT_FALSE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_left,
+                               Vec3<double>{-1.0, 0.0, 0.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_left,
+                              Vec3<double>{1.0, 0.0, 0.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_left,
+                              Vec3<double>{0.0, 0.0, 1.0}, right));
 }
 
 // The mirror image of k_left: off exactly when dot(right, t) > 0.
 TEST(ThrusterFiresTest, RightIsOffWhenThrustingTowardPlusRightOnlyOtherwise) {
     Vec3<double> const right{1.0, 0.0, 0.0};
-    EXPECT_FALSE(thrusterFires(ThrusterSide::k_right, Vec3<double>{1.0, 0.0, 0.0}, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_right, Vec3<double>{-1.0, 0.0, 0.0}, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_right, Vec3<double>{0.0, 0.0, 1.0}, right));
+    EXPECT_FALSE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_right,
+                               Vec3<double>{1.0, 0.0, 0.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_right,
+                              Vec3<double>{-1.0, 0.0, 0.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_right,
+                              Vec3<double>{0.0, 0.0, 1.0}, right));
 }
 
 // k_down is off exactly when t.z < 0 -- t.z == 0 (purely horizontal thrust) still fires.
 TEST(ThrusterFiresTest, DownIsOffOnlyWhenThrustingStrictlyDownward) {
     Vec3<double> const right{1.0, 0.0, 0.0};
-    EXPECT_FALSE(thrusterFires(ThrusterSide::k_down, Vec3<double>{0.0, 0.0, -1.0}, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_down, Vec3<double>{1.0, 0.0, 0.0}, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_down, Vec3<double>{0.0, 0.0, 1.0}, right));
+    EXPECT_FALSE(thrusterFires(ThrusterRole::k_boot_shin, ThrusterSide::k_left,
+                               Vec3<double>{0.0, 0.0, -1.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_boot_shin, ThrusterSide::k_left,
+                              Vec3<double>{1.0, 0.0, 0.0}, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_boot_shin, ThrusterSide::k_left,
+                              Vec3<double>{0.0, 0.0, 1.0}, right));
 }
 
 // Either side of each boundary with a non-axis `right`: a hair toward the mounted side turns the
@@ -49,22 +62,23 @@ TEST(ThrusterFiresTest, EachSideSwitchesExactlyAtItsStrictBoundary) {
     Vec3<double> const toward_right = normalized(along + right * eps);
     Vec3<double> const toward_left = normalized(along - right * eps);
 
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_left, along, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_left, toward_right, right));
-    EXPECT_FALSE(thrusterFires(ThrusterSide::k_left, toward_left, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_left, along, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_left, toward_right, right));
+    EXPECT_FALSE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_left, toward_left, right));
 
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_right, along, right));
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_right, toward_left, right));
-    EXPECT_FALSE(thrusterFires(ThrusterSide::k_right, toward_right, right));
-
-    EXPECT_TRUE(thrusterFires(ThrusterSide::k_down, along, right));
-    EXPECT_TRUE(
-        thrusterFires(ThrusterSide::k_down, normalized(Vec3<double>{1.0, 0.0, eps}), right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_right, along, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_right, toward_left, right));
     EXPECT_FALSE(
-        thrusterFires(ThrusterSide::k_down, normalized(Vec3<double>{1.0, 0.0, -eps}), right));
+        thrusterFires(ThrusterRole::k_shoulder, ThrusterSide::k_right, toward_right, right));
+
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_boot_shin, ThrusterSide::k_left, along, right));
+    EXPECT_TRUE(thrusterFires(ThrusterRole::k_boot_shin, ThrusterSide::k_left,
+                              normalized(Vec3<double>{1.0, 0.0, eps}), right));
+    EXPECT_FALSE(thrusterFires(ThrusterRole::k_boot_shin, ThrusterSide::k_left,
+                               normalized(Vec3<double>{1.0, 0.0, -eps}), right));
 
     for (Vec3<double> const& t : {along, toward_left, toward_right, Vec3<double>{0.0, 0.0, -1.0}}) {
-        EXPECT_TRUE(thrusterFires(ThrusterSide::k_none, t, right));
+        EXPECT_TRUE(thrusterFires(ThrusterRole::k_main, ThrusterSide::k_left, t, right));
     }
 }
 

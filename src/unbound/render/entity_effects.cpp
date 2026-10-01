@@ -201,19 +201,20 @@ constexpr double k_nozzle_disc_half_thickness_share = 0.05;
 ///   use (its millimetre search is not repeated per frame) and kept for the process's life.
 std::span<unbound::render3d::NozzleShape const> suitNozzlesOf(unbound::suit::SuitType suit) {
     static std::array<std::vector<unbound::render3d::NozzleShape>,
-                      static_cast<std::size_t>(unbound::suit::SuitType::k_count)> const k_table = [] {
-        std::array<std::vector<unbound::render3d::NozzleShape>,
-                   static_cast<std::size_t>(unbound::suit::SuitType::k_count)>
-            nozzles{};
-        for (std::size_t s = 0; s < nozzles.size(); ++s) {
-            auto const type = static_cast<unbound::suit::SuitType>(s);
-            std::size_t const count = unbound::suitThrusters(type).size();
-            for (std::size_t i = 0; i < count; ++i) {
-                nozzles[s].push_back(unbound::render3d::suitNozzle(type, i));
+                      static_cast<std::size_t>(unbound::suit::SuitType::k_count)> const k_table =
+        [] {
+            std::array<std::vector<unbound::render3d::NozzleShape>,
+                       static_cast<std::size_t>(unbound::suit::SuitType::k_count)>
+                nozzles{};
+            for (std::size_t s = 0; s < nozzles.size(); ++s) {
+                auto const type = static_cast<unbound::suit::SuitType>(s);
+                std::size_t const count = unbound::suitThrusters(type).size();
+                for (std::size_t i = 0; i < count; ++i) {
+                    nozzles[s].push_back(unbound::render3d::suitNozzle(type, i));
+                }
             }
-        }
-        return nozzles;
-    }();
+            return nozzles;
+        }();
     return k_table[static_cast<std::size_t>(suit)];
 }
 
@@ -349,11 +350,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         unbound::suitThrusters(state.suit_type);
     for (std::size_t index = 0; index < thrusters.size(); ++index) {
         unbound::ThrusterGeometry const& spec = thrusters[index];
-        bool const boot = spec.side == unbound::ThrusterSide::k_down;
-        unbound::Bone const bone = !boot ? unbound::Bone::k_chest
-                                   : spec.center.right < 0 * unbound::mm
-                                       ? unbound::Bone::k_left_shin
-                                       : unbound::Bone::k_right_shin;
+        unbound::Bone const bone = unbound::thrusterBone(spec);
         unbound::render3d::Vec3 const center_render =
             toRenderVec3(unbound::restPointOn(state.suit_type, torso, bone, spec.center));
         unbound::Vec3<double> const thruster_center{center_render.x, center_render.y,
@@ -362,7 +359,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
             static_cast<double>(spec.radius.numerical_value_in(unbound::mm));
 
         bool const mesh_model = model == SuitModel::k_mesh;
-        bool const fires = thrusterFires(spec.side, t, right);
+        bool const fires = thrusterFires(spec.role, spec.side, t, right);
         bool const firing = state.body.jetting && fires;
 
         unbound::Vec3<double> outlet_center =
@@ -405,29 +402,9 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         unbound::Vec3<double> const flame_apex = outlet_center + e * k_thruster_flame_length_mm;
         unbound::Vec3<double> const flame_base_axis_point =
             outlet_center + e * (k_thruster_flame_base_offset_scale * thruster_radius_mm);
-
-        unbound::Vec3<double> ring_u{};
-        unbound::Vec3<double> ring_v{};
-        if (spec.flames > 1) {
-            unbound::Vec3<double> u_raw = right - e * unbound::dot(right, e);
-            if (unbound::dot(u_raw, u_raw) < 1e-9) u_raw = forward - e * unbound::dot(forward, e);
-            ring_u = unbound::normalized(u_raw);
-            ring_v = unbound::cross(e, ring_u);
-        }
-
-        for (int i = 0; i < spec.flames; ++i) {
-            unbound::Vec3<double> base_center = flame_base_axis_point;
-            if (spec.flames > 1) {
-                double const theta =
-                    static_cast<double>(i) * (2.0 * std::numbers::pi) / spec.flames;
-                base_center =
-                    base_center + (ring_u * std::cos(theta) + ring_v * std::sin(theta)) *
-                                      (k_thruster_flame_ring_radius_scale * thruster_radius_mm);
-            }
-            entity_renderer.addTranslucentOrientedCone(
-                toRenderVec3(flame_apex), toRenderVec3(base_center), flame_base_radius_mm,
-                flame_color, flame_glow);
-        }
+        entity_renderer.addTranslucentOrientedCone(toRenderVec3(flame_apex),
+                                                   toRenderVec3(flame_base_axis_point),
+                                                   flame_base_radius_mm, flame_color, flame_glow);
 
         unbound::ClearanceHit const clearance = unbound::clearanceAlong(
             map, outlet_center, e, unbound::k_jet_ground_effect_range_mm,

@@ -213,13 +213,13 @@ struct NozzleOutlet {
 
 /// \brief The nozzle of thruster `index` of `suitThrusters(suit)` in the local frame of the part
 ///   whose mesh contains it (mesh axes `(right, up, forward)`, origin on the rest joint of the
-///   part's bone): `k_backpack` for a thruster of side `k_none`, `k_left` or `k_right`; the shin
-///   of its side (`k_left` when its centre's `right < 0`, else `k_right`) for `k_down`.
+///   part's bone): `k_backpack` for a thruster whose `thrusterBone` is `k_chest`; the shin of its
+///   side (`k_left` when its centre's `right < 0`, else `k_right`) for a boot role.
 ///   `radius` the thruster's; `depth` half of it; `segments` 8; tones `k_primary` ring and
-///   `k_secondary` floor; `axis` out of the part's surface: down (`(0, -1, 0)`) for `k_none`; for
-///   `k_left` / `k_right` the outward unit normal of the pack's slanted side face on that side
+///   `k_secondary` floor; `axis` out of the part's surface: down (`(0, -1, 0)`) for `k_main`; for
+///   a shoulder role the outward unit normal of the pack's slanted side face on its side
 ///   (`(+-2 h.up, -(h.right - b), 0)` normalised, `h` the pack's half extents, `b` its
-///   `taper_bottom_half_right`, or `h.right` when that is 0); back (`(0, 0, -1)`) for `k_down`;
+///   `taper_bottom_half_right`, or `h.right` when that is 0); back (`(0, 0, -1)`) for a boot role;
 ///   `center` the thruster's centre in that frame moved against `axis` by the smallest whole
 ///   number `k >= 0` of millimetres for which every vertex of `buildNozzle` of the result lies
 ///   inside or within `k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the
@@ -254,15 +254,12 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     boxes);
 ///   - `k_visor` has only `k_secondary` vertices, in `armorLayout(suit).helmet_optics` separate
 ///     closed hard-edged solids (hexagonal prisms through the visor box's depth, in two rows);
-///   - `k_backpack` is hard-edged with `k_primary` and `k_emissive` vertices (and the
-///     `k_secondary` floors of its nozzles, below): a spine ridge (a hexagonal prism along `up`,
-///     the pack's full depth, pointed toward the rear) and a lobe on each side whose outer face
-///     is set in from the slanted side face and whose bottom is raised from the bottom face by
-///     the deepest nozzle on that face, so the nozzle housings stand on the lobes and the ridge
-///     (a back-row housing near the ridge may reach behind a lobe's sloped rear); each lobe's
-///     rear face slopes from part-way into the pack's depth at the ridge back to the pack's rear
-///     face at its outer edge, so the ridge stands out of a valley; one `k_emissive` slit on each
-///     lobe's rear face;
+///   - `k_backpack` is hard-edged with `k_primary` and `k_emissive` vertices only (no nozzle): a
+///     spine ridge (a hexagonal prism along `up`, the pack's full depth, pointed toward the rear)
+///     and a lobe on each side whose outer face is the slanted side face and whose bottom is the
+///     bottom face; each lobe's rear face slopes from part-way into the pack's depth at the ridge
+///     back to the pack's rear face at its outer edge, so the ridge stands out of a valley; one
+///     `k_emissive` slit on each lobe's rear face;
 ///   - `k_foot` has `k_primary` vertices exactly when `armorLayout(suit).boots`: then it is only a
 ///     closed `buildFacetedLoft` boot shell through the foot loft's rings (below), its lowest
 ///     vertices on the box's bottom face; otherwise the foot loft below;
@@ -315,13 +312,14 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on the limb's
 ///     side while the limb is bent (`detail::limbFrames`), so a band never turns around its limb.
 ///     A band with `rows == 0` adds no `k_primary` vertex;
-///   - a shin carrying a boot nozzle (every shin of a suit whose `suitThrusters` has `k_down`
-///     entries): its band's arc is narrowed to a conservative share, not above `arc_percent /
-///     100`, for which an upper bound of every plate's angular reach about the segment stays at
-///     least 0.02 rad short of every sampled point of the nozzle that lies as far from the segment
-///     as a plate reaches inward; so no plate overlaps the nozzle (the band covers the shin's
-///     front, the nozzle its rear). The share is found by bisection and may be somewhat smaller
-///     than the largest that would fit. Its loft's rings sit at `along` 0, `s0 / 2`, `s0`, `s1`,
+///   - a shin carrying a boot nozzle (every shin of a suit whose `suitThrusters` has
+///     `k_boot_shin` entries; the nozzle is `suitNozzle` of the shin's `k_boot_shin` pod): its
+///     band's arc is narrowed to a conservative share, not above `arc_percent / 100`, for which an
+///     upper bound of every plate's angular reach about the segment stays at least 0.02 rad short
+///     of every sampled point of the nozzle that lies as far from the segment as a plate reaches
+///     inward; so no plate overlaps the nozzle (the band covers the shin's front, the nozzle its
+///     rear). The share is found by bisection and may be somewhat smaller than the largest that
+///     would fit. Its loft's rings sit at `along` 0, `s0 / 2`, `s0`, `s1`,
 ///     `(s1 + 1) / 2` and 1, where `[s0, s1]` is the nozzle's extent along the segment (as shares
 ///     of it) clamped to `s0` in [1/10, 9/20] and `s1` in [11/20, 9/10] so the six rings stay
 ///     ordered and apart for any thruster placement on the shin; the rings at `s0` and `s1`
@@ -332,12 +330,9 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     as above. After the loft and the plates comes the nozzle (`13 * 8` more `k_primary` and `8`
 ///     `k_secondary` vertices). A suit without boot thrusters has no `k_secondary` vertex on its
 ///     shins;
-///   - thrusters: for every thruster `i` of `suitThrusters(suit)` the mesh of its part (see
-///     `suitNozzle`) contains `buildNozzle(suitNozzle(suit, i))` (the left shin's as the right
-///     shin's mirrored, which equals it for the mirror-symmetric thruster set): it has
-///     `k_secondary` vertices within the nozzle's floor radius of `nozzleOutlet(suitNozzle(suit,
-///     i)).center`, and every `k_secondary` vertex of the pack and of a shin belongs to such a
-///     floor. The pack's nozzles follow its ridge, lobes and slits, in `suitThrusters` order;
+///   - thrusters: for every `k_boot_shin` pod `i` of `suitThrusters(suit)` the mesh of its shin
+///     contains `buildNozzle(suitNozzle(suit, i))` (the left shin's as the right shin's mirrored,
+///     which equals it for the mirror-symmetric thruster set); the pack has no nozzle;
 ///   - `k_neck` starts with a straight circular loft from `a` to `b` of the part's radius `r`, or
 ///     with `A = armorLayout(suit)` and `A.neck_rings > 0` of `r cos(pi / A.helmet_facets) - 2 *
 ///     A.plate_thickness` (inside every ring's flat faces); it has `k_primary` vertices exactly
