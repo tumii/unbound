@@ -127,15 +127,13 @@ void GameClient::applyMatchOverride() {
 
 void GameClient::applySnapshot(WorldState const& authoritative, bool full,
                                std::uint64_t actions_received) {
-    // For a lean snapshot, preserve own predicted projectiles/explosions and the last-known
-    // deployables so they are not erased by the agents-only update.
+    // For a lean snapshot, preserve own predicted projectiles/explosions so they are not erased
+    // by the update; its deployables are adopted like a full snapshot's.
     std::vector<ProjectileState> saved_projectiles;
     std::vector<Explosion> saved_explosions;
-    std::vector<DeployableState> saved_deployables;
     if (!full) {
         saved_projectiles = std::move(m_world.projectiles);
         saved_explosions = std::move(m_world.explosions);
-        saved_deployables = std::move(m_world.deployables);
     }
     m_world = authoritative;
     if (full) {
@@ -199,7 +197,6 @@ void GameClient::applySnapshot(WorldState const& authoritative, bool full,
     if (!full) {
         m_world.projectiles = std::move(saved_projectiles);
         m_world.explosions = std::move(saved_explosions);
-        m_world.deployables = std::move(saved_deployables);
     }
 }
 
