@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "src/unbound/physics/projectile.hpp"
+#include "unbound/game/damage.hpp"
 
 namespace unbound {
 
@@ -79,7 +80,7 @@ ToneSpec explosionTone(weapon::WeaponType fired_by) {
     constexpr double k_boom_base_freq = 150.0;
     constexpr double k_boom_base_dur = 220.0;
     constexpr double k_boom_base_amp = 0.30;
-    double const load = yieldPropertiesForWeapon(fired_by).explosion_peak_damage;
+    double const load = blastCentreHitpoints(fired_by);
     double const scale = std::clamp(load / k_reference_load, 0.25, 2.5);
     ToneSpec tone;
     tone.freq_hz = k_boom_base_freq / std::sqrt(scale);

@@ -114,6 +114,22 @@ cc_library(
 cc_library(
     name = "damage",
     hdrs = ["damage.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_test(
+    name = "damage_test",
+    srcs = ["damage_test.cc"],
+    deps = [
+        ":damage",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_library(
@@ -133,6 +149,7 @@ cc_test(
     name = "weapon_rating_test",
     srcs = ["weapon_rating_test.cc"],
     deps = [
+        ":damage",
         ":weapon_rating",
         "//unbound/common:units",
         "//unbound/common:weapon",

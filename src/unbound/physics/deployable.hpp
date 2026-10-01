@@ -81,9 +81,6 @@ struct DeployableState {
     /// placed ground mine too; that row is also the `ExplosionEvent::weapon`. A payload outside
     /// that set reads the explosive hover mine's row.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
-    /// The mine's blast damage_percent -- k_mine only, `damagePercent(an arm throwable)`,
-    /// halved for a `k_impulse` payload (see `placedDeployable`/`mineFromProjectile`).
-    std::uint8_t damage_percent = 100;
     /// Whether the mine is currently armed (its `mine_arm_remaining_ns` timer has reached 0) --
     /// k_mine only; see `stepMine`.
     bool mine_armed = false;

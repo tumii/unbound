@@ -122,8 +122,8 @@ TEST(SceneTraceSmokeTest, TwoAgentSceneProducesPositiveDamageAndStaysDeterminist
 // own args): agent 0 (heavy, team 1, shuriken launcher L in the large slot) aims at agent 1
 // (light, team 2, standing still 15m out on +x) from tick 0, switches to the large slot, and
 // fires once at 50ms. Expect exactly the direct-hit damage line (>= 700 hp, the L row's own
-// flat_hit_damage of 748) and NO explosion line at all (the shuriken has no splash --
-// yieldPropertiesForWeapon(referenceWeapon(the shuriken)).has_explosion is false), and a
+// hit_impulse of 750 N·s at muzzle speed) and NO explosion line at all (the shuriken has no splash
+// -- yieldPropertiesForWeapon(referenceWeapon(the shuriken)).has_explosion is false), and a
 // deterministic replay.
 TEST(SceneTraceSmokeTest, ShurikenDirectHitDealsAtLeast700DamageWithNoExplosion) {
     SceneScript script;

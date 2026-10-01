@@ -112,14 +112,12 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(p.velocity.x.numerical_value_in(mm / s));
         sig.push_back(static_cast<std::int64_t>(p.weapon));
         sig.push_back(p.should_despawn ? 1 : 0);
-        sig.push_back(p.damage_percent);
     }
     sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
     for (Explosion const& e : w.explosions) {
         sig.push_back(toMillimeters(e.position.x));
         sig.push_back(static_cast<std::int64_t>(e.source_weapon));
         sig.push_back(toNanos(e.spawn_timestamp));
-        sig.push_back(e.damage_percent);
     }
     return sig;
 }
@@ -184,7 +182,6 @@ WorldState makeVariedWorld() {
     grenade.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), -5000 * (mm / s)};
     grenade.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
     grenade.should_despawn = true;
-    grenade.damage_percent = 150;
 
     ProjectileState round;
     round.id = (7ULL << 32) | 42;
@@ -201,7 +198,6 @@ WorldState makeVariedWorld() {
     boom.position = Vec3Point<ExactLength>{2000 * mm, 10 * mm, 3000 * mm};
     boom.source_weapon = weapon::k_default_arm_throw;
     boom.spawn_timestamp = tickFromNanos(1'230'000'000);
-    boom.damage_percent = 150;
     w.explosions = {boom};
     return w;
 }
@@ -1574,7 +1570,6 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     DeployableState mine = makeDeployableAlpha();
     mine.kind = DeployableKind::k_mine;
     mine.payload = weapon::PayloadType::k_impulse;
-    mine.damage_percent = 77;
     mine.mine_armed = true;
     mine.mine_nearest_mm = 1234;
     mine.mine_arm_remaining_ns = 0 * ns;
@@ -1600,7 +1595,6 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     DeployableState const& r_mine = restored.deployables[0];
     EXPECT_EQ(r_mine.kind, DeployableKind::k_mine);
     EXPECT_EQ(r_mine.payload, weapon::PayloadType::k_impulse);
-    EXPECT_EQ(r_mine.damage_percent, 77);
     EXPECT_TRUE(r_mine.mine_armed);
     EXPECT_EQ(r_mine.mine_nearest_mm, 1234);
     EXPECT_EQ(r_mine.mine_arm_remaining_ns, 0 * ns);
@@ -2204,7 +2198,6 @@ ProjectileState flagProjectileOf(FlagState const& flag, std::size_t index) {
     p.weapon = weapon::WeaponType::k_flag_throw;
     p.owner = 7;
     p.owner_team = 0;
-    p.damage_percent = 0;
     p.position = flag.position;
     p.position.z += 40 * mm;
     p.prev_position = p.position;

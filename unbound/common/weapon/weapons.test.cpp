@@ -75,7 +75,8 @@ TEST(WeaponExtensions, RuntimeLookup) {
     ASSERT_NE(extension<Fuse>(w), nullptr);
     EXPECT_EQ(extension<Fuse>(w)->bounce_window, 1'000'000'000 * ns);
     ASSERT_NE(extension<Explosion>(w), nullptr);
-    EXPECT_EQ(extension<Explosion>(w)->push, 200 * percent);
+    EXPECT_GT(extension<Explosion>(w)->peak_impulse, 0.0 * kg * mm / s);
+    EXPECT_EQ(extension<Explosion>(w)->explosive_damage, 0.0);
     EXPECT_FALSE(hasExtension<Melee>(w));
     EXPECT_FALSE(hasExtension<Magazine>(w));
 }

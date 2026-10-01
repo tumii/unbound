@@ -124,7 +124,7 @@ struct FireGateInputs {
 ///   along `roundDirection(toLength(basis.origin), weaponAim(author, toLength(basis.aim_target),
 ///   aimDirFromYawPitch(basis yaw, basis pitch)))` (yaw/pitch decoded from their quanta), rotated
 ///   by the pellet pattern (`k_shotgun_pattern[pellet_index]`); `weapon` that weapon;
-///   `damage_percent` its table value; `spawn_timestamp` = `action.tick`; `id` =
+///   `spawn_timestamp` = `action.tick`; `id` =
 ///   `action.first_projectile_id + pellet_index`; `owner`/`owner_team` the author's id and team.
 /// \detail Degenerate aim -- the aim point within `k_degenerate_aim_from_spawn_mm` of the origin,
 ///   or not ahead of it along the aim frame -- launches along the aim frame (`roundDirection`).

@@ -23,12 +23,6 @@ inline namespace common {
     return static_cast<double>(weapon::describe(t).launch_speed.numerical_value_in(mm / s));
 }
 
-/// \brief `t`'s damage scale in percent (`weapon::WeaponDescription::Firing::damage`), as the
-///   byte a projectile/deployable state carries.
-[[nodiscard]] constexpr std::uint8_t damagePercent(weapon::WeaponType t) {
-    return static_cast<std::uint8_t>(weapon::describe(t).firing.damage.numerical_value_in(percent));
-}
-
 /// \brief Rounds a fresh magazine of `t` holds, 0 for a weapon without magazine.
 [[nodiscard]] constexpr std::uint8_t magazineRounds(weapon::WeaponType t) {
     weapon::Magazine const* const magazine = extension<weapon::Magazine>(t);
