@@ -540,6 +540,112 @@ TEST_P(SpawnDebrisTest, TwoCallsWithEqualArgumentsGiveIdenticalPieces) {
     expectSamePieces(spawnDebris(suit, blasts, k_pose_ns), spawnDebris(suit, blasts, k_pose_ns));
 }
 
+// --- the mesh frame (PLAN-suit-mesh-pipeline) ---
+
+// `p`'s debris centre in its own frame (right, forward, up components), mm.
+Vec3<double> centreInFrame(DebrisPiece const& p) {
+    Vec3<double> const off = sub(center(p), p.frame_origin);
+    return {dot3(off, p.frame_right), dot3(off, p.frame_forward), dot3(off, p.frame_up)};
+}
+
+void expectOrthonormal(Vec3<double> const& r, Vec3<double> const& f, Vec3<double> const& u) {
+    EXPECT_NEAR(len(r), 1.0, 1e-9);
+    EXPECT_NEAR(len(f), 1.0, 1e-9);
+    EXPECT_NEAR(len(u), 1.0, 1e-9);
+    EXPECT_NEAR(dot3(r, f), 0.0, 1e-9);
+    EXPECT_NEAR(dot3(r, u), 0.0, 1e-9);
+    EXPECT_NEAR(dot3(f, u), 0.0, 1e-9);
+}
+
+TEST_P(SpawnDebrisTest, EachPartPieceStartsInItsPartsFrameAndEachPalmInItsBox) {
+    DebrisSuit const suit = suitOf(7, 1000, -500);
+    std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
+    ASSERT_EQ(pieces.size(), k_pieces_per_suit);
+    BodyPartPoses const posed =
+        posedBodyPartPoses(suit.state, suit.aim, tickFromNanos(k_pose_ns), suit.motion);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        SCOPED_TRACE(i);
+        BodyPartPose const& e = posed.parts[i];
+        DebrisPiece const& p = pieces[i];
+        expectVecNear(mmOf(e.frame_origin), p.frame_origin, 1e-6);
+        expectVecNear(e.frame_right, p.frame_right, 1e-12);
+        expectVecNear(e.frame_forward, p.frame_forward, 1e-12);
+        expectVecNear(e.frame_up, p.frame_up, 1e-12);
+        expectLengthVecNear(e.frame_origin, p.part.frame_origin);
+        EXPECT_EQ(p.part_index, i);
+    }
+    for (std::size_t h = 0; h < 2; ++h) {
+        SCOPED_TRACE(h);
+        DebrisPiece const& p = pieces[k_body_part_max + h];
+        expectVecNear(mmOf(p.part.box.center), p.frame_origin, 1e-6);
+        expectVecNear(p.part.box.right, p.frame_right, 1e-12);
+        expectVecNear(p.part.box.forward, p.frame_forward, 1e-12);
+        expectVecNear(p.part.box.up, p.frame_up, 1e-12);
+        EXPECT_EQ(p.part_index, k_body_part_max);
+    }
+}
+
+TEST_P(SpawnDebrisTest, EveryPieceCarriesItsSuitAndTheSuitsMeshPalette) {
+    DebrisSuit const suit = suitOf(7, 0, 0);
+    std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
+    SDL_FColor const body{suit.body_color.r, suit.body_color.g, suit.body_color.b,
+                          suit.body_color.a};
+    SDL_FColor const effect{suit.effect_color.r, suit.effect_color.g, suit.effect_color.b,
+                            suit.effect_color.a};
+    std::array<SDL_FColor, 4> const palette = suitMeshPalette(body, effect);
+    for (std::size_t i = 0; i < pieces.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_EQ(pieces[i].suit_type, GetParam());
+        for (std::size_t t = 0; t < 4; ++t) {
+            EXPECT_FLOAT_EQ(pieces[i].palette[t].r, palette[t].r);
+            EXPECT_FLOAT_EQ(pieces[i].palette[t].g, palette[t].g);
+            EXPECT_FLOAT_EQ(pieces[i].palette[t].b, palette[t].b);
+            EXPECT_FLOAT_EQ(pieces[i].palette[t].a, palette[t].a);
+        }
+    }
+}
+
+// Thrown by a blast, tumbling and bouncing on the floor: every piece's frame moves with it.
+TEST_P(SpawnDebrisTest, AFrameStaysRigidWithItsPieceThroughFlightAndBounces) {
+    GameMap const map = flatFloor();
+    DebrisSuit const suit = suitOf(7, 0, 0, {2000, -1000, 3000});
+    std::vector<Explosion> const blasts{blastAt({300.0, 200.0, 400.0}, k_pose_ns)};
+    std::vector<DebrisPiece> pieces = spawnDebris(suit, blasts, k_pose_ns);
+    ASSERT_EQ(pieces.size(), k_pieces_per_suit);
+    std::vector<Vec3<double>> local;
+    for (DebrisPiece const& p : pieces) local.push_back(centreInFrame(p));
+    for (int frame = 0; frame < 150; ++frame) {
+        stepDebris(pieces, map, k_frame_ns);
+        for (std::size_t i = 0; i < pieces.size(); ++i) {
+            SCOPED_TRACE(i);
+            DebrisPiece const& p = pieces[i];
+            expectOrthonormal(p.frame_right, p.frame_forward, p.frame_up);
+            expectVecNear(local[i], centreInFrame(p), 1e-6);
+            expectVecNear(p.frame_origin, mmOf(p.part.frame_origin), 1e-6);
+            expectVecNear(p.frame_right, p.part.frame_right, 1e-9);
+            expectVecNear(p.frame_forward, p.part.frame_forward, 1e-9);
+            expectVecNear(p.frame_up, p.part.frame_up, 1e-9);
+        }
+        if (::testing::Test::HasFailure()) return;
+    }
+}
+
+TEST_P(SpawnDebrisTest, ATumblingPiecesFrameTurns) {
+    GameMap const map = flatFloor();
+    DebrisSuit const suit = suitOf(7, 0, 50'000);
+    std::vector<DebrisPiece> pieces = spawnDebris(suit, {}, k_pose_ns);
+    std::vector<DebrisPiece> const before = pieces;
+    stepDebris(pieces, map, k_frame_ns);
+    int turned = 0;
+    for (std::size_t i = 0; i < pieces.size(); ++i) {
+        if (pieces[i].spin_rate > 0.0 &&
+            dot3(before[i].frame_up, pieces[i].frame_up) < 1.0 - 1e-9) {
+            ++turned;
+        }
+    }
+    EXPECT_GT(turned, 0);
+}
+
 // --- stepDebris ---
 
 // Asserts `after` is `before` moved rigidly: radius, half extents, segment length, orthonormal
