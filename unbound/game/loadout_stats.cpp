@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <string>
@@ -14,6 +15,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
@@ -44,6 +46,10 @@ std::string formatSecondsTrimmed(double seconds) {
 }
 
 double overchargeSeconds() { return static_cast<double>(toNanos(k_overcharge_ns)) * 1e-9; }
+
+std::string roundedNewtonSeconds(MomentumF64 impulse) {
+    return std::to_string(std::llround(impulse.numerical_value_in(kg * m / s)));
+}
 
 std::size_t classRank(weapon::WeaponCategoryType category) { return capacityPipCount(category); }
 
@@ -136,6 +142,7 @@ WeaponStats weaponStats(weapon::WeaponType t) {
     stats.profile = spec.firing.profile;
     stats.dps = nominalDps(t);
     stats.shot_damage = nominalShotDamage(t);
+    stats.knockback_ns = nominalShotImpulse(t).numerical_value_in(kg * m / s);
     stats.shots_per_second = spec.cooldown == 0 * ns
                                  ? 0.0
                                  : static_cast<double>(spec.firing.pellets) * 1e9 /
@@ -203,14 +210,34 @@ LoadoutStats loadoutStats(Loadout const& loadout) {
 
 std::vector<std::string> meleeStatLines(weapon::WeaponType t) {
     weapon::Melee const& spec = meleeOf(t);
-    if (!meleeIsShock(t)) return {};
-    double const overcharge_s = overchargeSeconds();
-    return {
+    std::vector<std::string> lines{
         std::string(weapon::describe(t).display_name),
-        "Energy cost " + std::to_string(spec.energy_cost),
-        "Hit: " + std::to_string(k_shock_damage_percent_of_energy) +
-            " % of target energy, overcharge " + formatSecondsTrimmed(overcharge_s) + " s",
+        "per hit " + std::to_string(meleeHitArmorDamage(t)) + " (armor)",
+        "knockback " + roundedNewtonSeconds(spec.hit_impulse) + " N\xC2\xB7s",
     };
+    if (!meleeIsShock(t)) return lines;
+    lines.push_back("Energy cost " + std::to_string(spec.energy_cost));
+    lines.push_back("Hit: " + std::to_string(k_shock_damage_percent_of_energy) +
+                    " % of target energy, overcharge " + formatSecondsTrimmed(overchargeSeconds()) +
+                    " s");
+    return lines;
+}
+
+std::string grenadeBlastLine(weapon::ImpactBehavior chassis, weapon::PayloadType payload) {
+    weapon::WeaponType const w = weapon::armThrowWeapon(chassis, payload);
+    weapon::Explosion const& explosion = *extension<weapon::Explosion>(w);
+    char radius[32];
+    std::snprintf(radius, sizeof radius, "%.1f", explosion.radius.numerical_value_in(m));
+    std::string const shock = payload == weapon::PayloadType::k_shock ? " + shock" : "";
+    return "Blast " + std::to_string(std::llround(blastCentreHitpoints(w))) +
+           "\xC2\xA0"
+           "hp" +
+           shock + ", knockback " + roundedNewtonSeconds(explosion.peak_impulse) +
+           "\xC2\xA0"
+           "N\xC2\xB7s, splash " +
+           radius +
+           "\xC2\xA0"
+           "m";
 }
 
 }  // namespace game

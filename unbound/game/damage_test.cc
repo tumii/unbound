@@ -3,10 +3,12 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 // PLAN-unify-force-damage test contract for the momentum-to-hitpoints conversion: relations only,
@@ -128,6 +130,25 @@ TEST(WeaponTableTest, EveryRowWithAHitImpulseLaunchesRounds) {
             EXPECT_GT(w.launch_speed, 0 * mm / s) << static_cast<int>(w.type);
         }
     }
+}
+
+// -- meleeHitArmorDamage (PLAN-unify-force-damage step 4) -----------------------------------------
+
+TEST(MeleeHitArmorDamageTest, EqualsRoundedPenetratingHitpointsOfTheMeleeImpulse) {
+    for (WeaponType const t : {WeaponType::k_melee, WeaponType::k_shock_lance}) {
+        EXPECT_EQ(meleeHitArmorDamage(t),
+                  std::llround(penetratingHitpoints(meleeOf(t).hit_impulse)))
+            << static_cast<int>(t);
+    }
+}
+
+TEST(MeleeHitArmorDamageTest, IsPositiveForTheBladeAndTheLance) {
+    EXPECT_GT(meleeHitArmorDamage(WeaponType::k_melee), 0);
+    EXPECT_GT(meleeHitArmorDamage(WeaponType::k_shock_lance), 0);
+}
+
+TEST(MeleeHitArmorDamageTest, NonMeleeTypeReadsTheBlade) {
+    EXPECT_EQ(meleeHitArmorDamage(WeaponType::k_pistol), meleeHitArmorDamage(WeaponType::k_melee));
 }
 
 }  // namespace

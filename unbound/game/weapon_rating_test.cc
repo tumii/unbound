@@ -8,9 +8,11 @@
 #include <utility>
 
 #include "unbound/common/units.hpp"
+#include "unbound/common/weapon/explosion.hpp"
 #include "unbound/common/weapon/projectile_properties.hpp"
 #include "unbound/common/weapon/slot.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/damage.hpp"
 
 // PLAN-weapons-rating-baseline Test contract: sizeFactorPercent/profileFactorPercent/targetDps ARE
@@ -250,6 +252,57 @@ TEST(WeaponRatingTest, GrenadeLauncherNominalDpsIsAboutHalfTheDiscLauncherOfTheS
         double const ratio = nominalDps(grenade) / nominalDps(disc);
         EXPECT_NEAR(ratio, 0.5, 0.5 * k_rating_tolerance) << static_cast<int>(grenade);
     }
+}
+
+// -- nominalShotImpulse (PLAN-unify-force-damage) -------------------------------------------------
+
+TEST(NominalShotImpulseTest, NominalShotDamageIsTheBlastOrPenetratingDamageOfTheImpulse) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        weapon::WeaponType const t = static_cast<weapon::WeaponType>(i);
+        if (weapon::describe(t).firing.pellets == 0) continue;
+        if (yieldPropertiesForWeapon(t).has_explosion) {
+            EXPECT_DOUBLE_EQ(nominalShotDamage(t), blastCentreHitpoints(t)) << i;
+        } else {
+            EXPECT_DOUBLE_EQ(nominalShotDamage(t), penetratingHitpoints(nominalShotImpulse(t)))
+                << i;
+        }
+    }
+}
+
+TEST(NominalShotImpulseTest, ExplodingRowIsItsPeakImpulseAndDirectRowItsHitImpulse) {
+    for (std::size_t i = 0; i < toUnderlying(weapon::WeaponType::k_count); ++i) {
+        weapon::WeaponType const t = static_cast<weapon::WeaponType>(i);
+        if (weapon::describe(t).firing.pellets == 0) continue;
+        if (yieldPropertiesForWeapon(t).has_explosion) {
+            weapon::Explosion const* const e = extension<weapon::Explosion>(t);
+            if (e == nullptr) continue;
+            EXPECT_TRUE(nominalShotImpulse(t) == e->peak_impulse) << i;
+        } else {
+            EXPECT_TRUE(nominalShotImpulse(t) == weapon::describe(t).firing.hit_impulse) << i;
+        }
+    }
+}
+
+TEST(NominalShotImpulseTest, ZeroForRowsWithoutPellets) {
+    EXPECT_TRUE(nominalShotImpulse(weapon::WeaponType::k_melee) == 0.0 * kg * m / s);
+    EXPECT_TRUE(nominalShotImpulse(weapon::WeaponType::k_none) == 0.0 * kg * m / s);
+}
+
+// Plan test contract: an impulse-payload arm throwable pushes twice as hard as the explosive one of
+// the same chassis.
+TEST(NominalShotImpulseTest, ImpulseArmRowIsTwiceTheExplosiveRowOfTheSameChassis) {
+    int pairs = 0;
+    for (weapon::ImpactBehavior const b :
+         {weapon::ImpactBehavior::k_impact, weapon::ImpactBehavior::k_bouncy,
+          weapon::ImpactBehavior::k_sticky}) {
+        weapon::WeaponType const ex = weapon::armThrowWeapon(b, weapon::PayloadType::k_explosive);
+        weapon::WeaponType const im = weapon::armThrowWeapon(b, weapon::PayloadType::k_impulse);
+        if (ex == weapon::WeaponType::k_none || im == weapon::WeaponType::k_none) continue;
+        ++pairs;
+        EXPECT_TRUE(nominalShotImpulse(ex) > 0.0 * kg * m / s);
+        EXPECT_TRUE(nominalShotImpulse(im) == 2.0 * nominalShotImpulse(ex)) << static_cast<int>(b);
+    }
+    EXPECT_GT(pairs, 0);
 }
 
 }  // namespace

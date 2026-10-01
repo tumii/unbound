@@ -31,6 +31,7 @@ struct WeaponStats {
         weapon::DamageProfile::k_explosive;  ///< `weapon::describe(type).firing.profile`.
     double dps = 0.0;                        ///< `nominalDps(type)`.
     double shot_damage = 0.0;                ///< `nominalShotDamage(type)`.
+    double knockback_ns = 0.0;               ///< `nominalShotImpulse(type)` in N·s (kg·m/s).
     /// `weapon::describe(type).firing.pellets * 1e9 / fire_cooldown_ns`, 0 when `fire_cooldown ==
     /// 0`. The burst-interval rate, NOT `nominalDps`'s own magazine-cycle-averaged rate for a
     /// magazine weapon (physics/weapon_rating.hpp's `nominalDps` already covers that number
@@ -99,6 +100,19 @@ struct CapacityPipRow {
 /// \pre `payload` is one of `armThrowPayloads()` (physics/loadout.hpp).
 [[nodiscard]] std::string grenadePayloadDescription(weapon::PayloadType payload);
 
+/// \brief The numeric line of the arm grenade `w = weapon::armThrowWeapon(chassis, payload)`:
+///   "Blast <hp> hp, knockback <n> N·s, splash <r> m" with `hp = llround(blastCentreHitpoints(w))`,
+///   `n` = its `weapon::Explosion::peak_impulse` in N·s rounded to an integer, `r` = its radius
+///   in m printed with one decimal ("%.1f"); for a `k_shock` payload "<hp> hp" reads
+///   "<hp> hp + shock". "N·s" is spelled with U+00B7. Each number is joined to its unit by a
+///   non-breaking space (U+00A0, UTF-8 "\xC2\xA0") instead of the plain space shown above
+///   ("<hp>", "<n>" and "<r>" before "hp", "N·s" and "m"), so a word-wrapping renderer never
+///   splits a number from its unit; every other separator is a plain space. Pure.
+/// \pre `chassis` is one of `armThrowBehaviors()` and `payload` one of `armThrowPayloads()`
+///   (game/loadout.hpp); every such pair has a throwable with a `weapon::Explosion`.
+[[nodiscard]] std::string grenadeBlastLine(weapon::ImpactBehavior chassis,
+                                           weapon::PayloadType payload);
+
 /// \brief One loadout's full readout: the suit's own numbers, the capacity pip rows,
 ///   every slot's weapon readout and the arm's own line/warning.
 struct LoadoutStats {
@@ -151,7 +165,8 @@ struct LoadoutStats {
 
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off
 /// `weapon::describe`,
-///   `physics/weapon_rating.hpp` and `physics/projectile_properties.hpp`. Pure.
+///   `physics/weapon_rating.hpp` and `physics/projectile_properties.hpp`; `knockback_ns` is
+///   `nominalShotImpulse(t)` in kg·m/s. Pure.
 /// \pre `t` is a valid `weapon::WeaponType` (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`) whose
 ///   `weapon::describe(t).firing.pellets > 0` (every row but `k_melee`/`k_none`).
@@ -161,13 +176,14 @@ struct LoadoutStats {
 inline constexpr std::string_view k_arm_flag_warning =
     "You cannot carry or return the flag without the utility arm.";
 
-/// \brief The melee slot's own descriptive lines for weapon `t`, PLAN-night8-shock-lance: empty
-///   for a non-shock melee weapon (today, the default blade -- its own numbers show nowhere else
-///   in this panel either), else the weapon's display name (`weapon::describe(t).display_name`)
-///   followed by "Energy cost <meleeOf(t).energy_cost>" and "Hit: <percent> % of target energy,
-///   overcharge <seconds> s" with `<percent>` = `k_shock_damage_percent_of_energy` and `<seconds>`
-///   = `k_overcharge_ns` in seconds (both `physics/shock.hpp`) -- every number read off those
-///   constants and `meleeOf(t)`, never a literal.
+/// \brief The melee slot's own descriptive lines for weapon `t`, for every melee weapon: the
+///   display name (`weapon::describe(t).display_name`), then "per hit <meleeHitArmorDamage(t)>
+///   (armor)", then "knockback <n> N·s" with `n` = `meleeOf(t).hit_impulse` in N·s rounded to
+///   an integer ("N·s" spelled with U+00B7). A shock weapon (`meleeIsShock(t)`) then adds
+///   "Energy cost <meleeOf(t).energy_cost>" and "Hit: <percent> % of target energy, overcharge
+///   <seconds> s" with `<percent>` = `k_shock_damage_percent_of_energy` and `<seconds>` =
+///   `k_overcharge_ns` in seconds (both `physics/shock.hpp`). So the blade gives 3 lines and the
+///   shock lance 5; every number is read off those functions and constants, never a literal. Pure.
 /// \pre `t`'s own catalogue slot category is `weapon::WeaponCategoryType::k_melee`.
 [[nodiscard]] std::vector<std::string> meleeStatLines(weapon::WeaponType t);
 
