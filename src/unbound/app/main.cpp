@@ -110,6 +110,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
+#include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -1350,6 +1351,10 @@ int main(int argc, char** argv) {
     // remembered spot and loadout (app::afterDeathView); outlives the held body's arrival, which
     // clears automatic_respawn_in_flight long before the kill-cam ends.
     bool death_respawn_published = false;
+    // PLAN-respawn-flow: the running followed-player name announcement and last frame's follow
+    // target (nullopt = not following an agent), stepped by ui::nextFollowAnnouncement.
+    std::optional<unbound::ui::FollowAnnouncement> follow_announcement;
+    std::optional<std::uint64_t> last_follow_target;
     // SessionView::killcam.ends as last seen: a rise is a kill-cam that ended on its own.
     std::uint32_t seen_killcam_ends = 0;
     std::uint64_t next_spawn_release_request_id = 1;
@@ -4177,6 +4182,17 @@ int main(int argc, char** argv) {
             spectator_wheel_notches = 0.0;
         }
 
+        // PLAN-respawn-flow: every change of the spectator camera's follow target to an agent
+        // (F7, a click pick, the number keys, a kill-cam's or a replay's start) restarts the name
+        // announcement; leaving the follow ends it.
+        {
+            std::optional<std::uint64_t> const follow_target =
+                spectating && spectate.following ? spectate.target_id : std::nullopt;
+            follow_announcement = unbound::ui::nextFollowAnnouncement(
+                follow_announcement, last_follow_target, follow_target, now_ns);
+            last_follow_target = follow_target;
+        }
+
         // The agent a spectator follows, if any: the follow camera's anchor and
         // the source of every per-player HUD panel this frame.
         unbound::PlayerState const* const followed =
@@ -4392,6 +4408,14 @@ int main(int argc, char** argv) {
         shell_hud_inputs.fov_deg = static_cast<double>(config.fov_deg);
         shell_hud_inputs.announcements = announcements;
         shell_hud_inputs.event_log = event_log;
+        if (follow_announcement.has_value()) {
+            float const alpha =
+                unbound::ui::followAnnouncementAlpha(now_ns - follow_announcement->started_ns);
+            if (alpha > 0.0f) {
+                shell_hud_inputs.follow_announcement =
+                    unbound::FollowAnnouncementView{name_for(follow_announcement->agent_id), alpha};
+            }
+        }
         unbound::HudState const hud_state =
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, shell_hud_inputs));
 

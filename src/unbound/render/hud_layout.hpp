@@ -264,6 +264,17 @@ struct HudRect {
 [[nodiscard]] HudRect resolveHudRect(HudElement const& e, float viewport_w, float viewport_h,
                                      float content_w, float content_h);
 
+/// \brief The vertical centre (px from the top) of the followed-player name announcement
+///   (PLAN-respawn-flow) on a `viewport_w` x `viewport_h` viewport: midway between the crosshair
+///   (the viewport centre, `viewport_h / 2`) and `b`, the bottom edge (`y + h`) of the first
+///   enabled `k_score` element of `layout` resolved with
+///   `resolveHudRect(e, viewport_w, viewport_h, 0, 0)`. Disabled score elements are skipped;
+///   `b = 0` (the top edge) when `layout` has no enabled score element, so the result is then
+///   `viewport_h / 4`. Result `(viewport_h / 2 + b) / 2`. Pure.
+/// \pre `viewport_w > 0 && viewport_h > 0`.
+[[nodiscard]] float followAnnouncementCentreY(HudLayout const& layout, float viewport_w,
+                                              float viewport_h);
+
 /// \brief Whether `group` is a crosshair selector: exactly `default`, or `kind:<t>` with `t` a
 ///   weapon::name, `family:<t>` with `t` the `weapon::describe(w).family` of some
 ///   weapon::WeaponType `w` other than k_none, or `weapon:<t>` with `t` a weapon::name other than

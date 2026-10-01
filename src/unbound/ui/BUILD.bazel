@@ -437,3 +437,11 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-respawn-flow: the followed player name announcement (trigger and fade); pure,
+# header-only.
+cc_library(
+    name = "follow_announcement",
+    hdrs = ["follow_announcement.hpp"],
+    visibility = ["//visibility:public"],
+)
