@@ -1,6 +1,6 @@
 # Run log 2026-10-01: the playtest-findings series (4 plans)
 
-Next: D12, O3
+Next: D13, O3
 
 Started on the developer's word ("go orchestrate the just landed plans"). Four plans carry `Status: ready`, drafted from `docs/backlog/housekeeping.md` "playtest findings 10-01". Order from the plans' own parallelism lines:
 
@@ -21,6 +21,7 @@ Started on the developer's word ("go orchestrate the just landed plans"). Four p
 - D9 PLAN-large-weapon-rail merged with reviewer_high's open risk R1 (claws vs stowed chaingun M) measured after the merge by a throwaway probe: ≥ 68 mm, no overlap.
 - D10 PLAN-unify-force-damage gets no art critic: it changes gameplay numbers the viewer cannot judge; its one render change (debris blast taper) goes to PLAYTEST.
 - D11 PLAN-thruster-pods: the art critic's blocker (light shoulder flames through the helmet) was fixed by drawing flames at the outlet's width; the width-aware clearance check that would have pinned it fails every suit by a few mm against geometry the plan fixed, so it was not adopted (axis-only, as the plan says) and is filed for the planner; reviewer_high's "flame width in two modules" (R1) went to ISSUES instead of a third round.
+- D12 The developer extended PLAN-unify-force-damage while its coder was running (scope item 9 loadout panels, step 4's `meleeHitArmorDamage`, flag blast degradation accepted). Steps 1–5 and 7 merged as reviewed; the extension was committed (`51e16f9`) and runs as a follow-up coder on the same plan, which stays in-progress.
 
 ## Open points (O)
 
@@ -103,4 +104,19 @@ MERGED `6d37528`, 308 tests + smoke green, unused-deps clean.
 - Plan file: deleted (fully landed).
 - Worktree and branch: removed.
 - Journals: `.handover/thruster-pods.md` and the width-aware patch/diagnosis folded (ISSUES (b), this entry) and deleted with the worktree.
+
+### PLAN-unify-force-damage (steps 1–5, 7)
+
+Every hitpoint now comes from momentum: blunt contacts at κ per N·s, penetrating hits at κ·P, one blast falloff for push and damage plus explosive damage for explosive payloads, direct hits and melee push; damage_percent gone, format 59. Two fix rounds (contract text, missing plan tests, debris falloff by the orchestrator's call); reviewer mergeable; no art critic (D10). The developer's panel extension follows (D12).
+
+MERGED `1e63f1b`, 310 tests + smoke green, unused-deps clean.
+
+- STATUS: touched: new "Damage from momentum" before "Weapon warm-up".
+- ISSUES: touched: new "Unify-force-damage leftovers"; "Physical-damage leftovers" (a) moot, "Chaingun-mass-mortar-unique leftovers" (g) resolved.
+- PLAYTEST: touched: §GU 1047-1054 (panels step follows).
+- KEYS: unchanged: no binding.
+- MAP: touched: `game:damage`, `physics:impact_damage` (no header added, moved or deleted).
+- Plan file: kept, status in-progress (step 6 running).
+- Worktree and branch: removed.
+- Journals: none.
 

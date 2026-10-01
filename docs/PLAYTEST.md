@@ -1001,3 +1001,29 @@ Settings: `./play`, `suit_model = mesh` (default), `body_motion` default; third 
 1045. **Weapon handling (record, do not fail).** Cycle every weapon slot and throw once per suit; note every pod overlapping a carrier arm, the utility or large arm, or a stowed weapon (arm/weapon-stop follow-up).
 1046. **At range.** Watch a jetting bot at 50, 100 and 150 m: can you still tell it is jetting? (Flames are now outlet-wide, ~36 mm.) Also the dash: the flash is no longer wider than the normal flame — enough?
 
+## GU. Damage from momentum (PLAN-unify-force-damage merged 2026-10-01 `1e63f1b`, steps 1–5 and 7; κ/P helpers, blast falloff and damage, direct-hit impulse and push, melee, surface impact and crash relations, and a stepWorld force-damage smoke tested; nothing photographed; the loadout-panel step follows as its own section)
+
+Settings: `./play`, local game, map `testbed`, `game_mode = roam`, HUD speed readout on, 1280×720 and 1920×1080. Add bots with `/bot spawn 0 1 l` and `/bot spawn 0 1 h`.
+
+1047. **Chaingun shove.** Hold chaingun L on the light bot from 20 m.
+   - Correct: it drifts away noticeably (several m/s after a second of fire) but can still jet back toward you; the heavy barely moves.
+   - Wrong: no visible push, or the light is pinned or flung beyond 15 m/s.
+   - Over-corrected: you cannot track the light because it leaves your crosshair after a short burst.
+1048. **Shuriken and impaler hits.** Hit each bot once with shuriken L, then with an impaler burst.
+   - Correct: the light visibly jolts (a few m/s per hit), the heavy flinches.
+   - Wrong: no jolt, or the heavy reacts like the light.
+1049. **Disc jump.** As the light, disc-jump at your feet with disc S, M and L, then the same as the heavy.
+   - Correct: launch height for disc S equals before this plan (push unchanged), and M and L launch the same height but cost more armor.
+   - Wrong: a different launch height across sizes.
+   - Then fire a disc 2 m beside you (inside half the radius). Correct: full push, unlike the weaker push before.
+1050. **Grenade launcher and conc grenade.** Fire grenade launcher S, M and L next to the heavy bot, and throw an impulse grenade at a light carrying nothing.
+   - Correct: GL S pushes less than before, GL L slightly more, and the conc still clearly displaces a light.
+   - Wrong: the conc no longer moves a light off its line.
+1051. **Mortar jump** (heavy). Correct: still lifts you, with a fifth less launch speed than before (about a third less height). Wrong: no lift.
+1052. **Falls and walls.** For each suit, ski into a wall head-on at 30, 45 and 55 m/s, then land from a high jet onto flat ground and onto a slope you match.
+   - Correct: 30 m/s hurts about 40 % of the armor, 45 m/s about 80 %, and 55 m/s and above kills; at the same speed every suit loses the same share. A matched slope landing is free, and a landing about 30° off the slope at 50 m/s hurts noticeably more than before (by design: the normal impulse counts linearly).
+   - Over-corrected: ordinary skiing transitions cost armor.
+1053. **Crash.** Ram the heavy bot with the light at 40 m/s. Correct: the light loses clearly more armor than the heavy. Wrong: equal loss, or the heavy loses more.
+1054. **Melee.** Blade the light, then the heavy.
+   - Correct: same armor loss, shield untouched, the light is knocked about 2 m/s and the heavy barely moves.
+   - Shock lance: overcharge plus some armor loss (new), small knock.
