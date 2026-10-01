@@ -262,6 +262,10 @@ struct GameConfig {
     // per frame, so both apply live.
     int mouse_dpi = 800;
     double mouse_cm_per_360 = 30.0;
+    // Scale mouse look by fovSensitivityScale(current FOV, fov_deg)
+    // (app/mouse_sensitivity.hpp): zoomed in turns slower, zoomed out faster.
+    // Applies live.
+    bool mouse_fov_scaling = true;
     // Up to two names per action ("bind_x = Name, Name" in the file; names may
     // contain spaces, hence the comma separator). A name is either an SDL
     // scancode name, one of the mouse BUTTONS "Mouse Left" / "Mouse Middle" /
@@ -419,9 +423,6 @@ struct GameConfig {
     Binding bind_replay_forward{"Right", ""};
     Binding bind_replay_start{"Home", ""};
     Binding bind_replay_end{"End", ""};
-    // PLAN-kill-cam: SPAWN NOW -- releases a re-spawn held until release once its hold has run
-    // (in the kill-cam, on the spawn screen and in play while held).
-    Binding bind_spawn_now{"Return", ""};
     // PLAN-spectator-cameras: spectator and replay camera keys (read only while spectating or in a
     // replay). Shift with one of the first five flies to the target instead of cutting.
     Binding bind_spec_next_team_1{"Keypad 1", ""};

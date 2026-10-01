@@ -70,8 +70,6 @@ struct KillCamBindings {
     /// (`bind_toggle_view`, `bind_view_first`, `bind_view_third_1..3`) and, while the spectator
     /// camera flies free, the free-fly keys.
     std::vector<int> camera;
-    /// `bind_spawn_now`.
-    std::vector<int> spawn_now;
     /// `bind_screenshot`.
     std::vector<int> screenshot;
     /// Keys that change the window mode on their own (F11).
@@ -92,11 +90,10 @@ struct KillCamBindings {
 ///     before the death never skips);
 ///   - a key down that changes the window mode (in `window_mode`, or in `window_mode_with_alt`
 ///     with `alt`) or is in `screenshot` -> k_ignore;
-///   - a key down in `spawn_now` -> k_spawn_now when `spawn_ready`; otherwise
-///     k_skip_and_release when `body_held`, else k_ignore;
 ///   - a key down in `playback` or `camera` -> k_interact;
 ///   - a key down in `screens` (Escape included) -> k_skip;
-///   - any other key down -> k_skip_and_release when `body_held`, else k_skip;
+///   - any other key down (Return without Alt included) -> k_skip_and_release when
+///     `body_held`, else k_skip;
 ///   - the wheel -> k_interact (it zooms the follow camera);
 ///   - a right button press -> k_interact (the look button);
 ///   - a left press over the SPAWN NOW button (`over_spawn_button`) -> k_spawn_now when
@@ -118,12 +115,11 @@ struct KillCamBindings {
 ///   "spawn hold shall release on any key ... just hold on no key input (other than killcam
 ///   control)").
 /// \detail True for: a key down that is not a repeat and is in none of `window_mode` (nor
-///   `window_mode_with_alt` with `alt`), `screenshot`, `playback`, `camera` and `screens` (a key
-///   in `spawn_now` is always true when not a repeat); a left button press not over a spectator
-///   HUD action (`over_hud_action`); a middle or other button press. False for key up, mouse up,
-///   motion, the wheel, a right button press (the look button) and a `k_none` button, and for
-///   every excluded key. The caller releases at once when the body is ready and otherwise
-///   latches the request until it is. Pure.
+///   `window_mode_with_alt` with `alt`), `screenshot`, `playback`, `camera` and `screens`; a left
+///   button press not over a spectator HUD action (`over_hud_action`); a middle or other button
+///   press. False for key up, mouse up, motion, the wheel, a right button press (the look button)
+///   and a `k_none` button, and for every excluded key. The caller releases at once when the body
+///   is ready and otherwise latches the request until it is. Pure.
 [[nodiscard]] bool requestsSpawnRelease(KillCamInputEvent const& event,
                                         KillCamBindings const& bindings, bool over_hud_action);
 
@@ -136,6 +132,11 @@ struct KillCamBindings {
 ///   up: 2.43 s -> "spawning in 2.4 s", 2.45 s -> "spawning in 2.5 s"); "" for a hold of 0 or less
 ///   that is not ready. Pure.
 [[nodiscard]] std::string spawnButtonText(NanosecondI64 hold_left, bool ready);
+
+/// \brief The key hint beside the SPAWN NOW button: "[Enter]" on the spawn screen
+///   (`on_spawn_screen`; its own confirm key releases a held body there), "[any key]" everywhere
+///   else (in play and in the kill-cam). Pure.
+[[nodiscard]] std::string_view spawnButtonKeyHint(bool on_spawn_screen);
 
 /// \brief The SPAWN NOW button's width and height at a 1080-pixel-high screen ("prominently").
 inline constexpr float k_spawn_button_width_px = 320.0f;

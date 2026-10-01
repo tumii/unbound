@@ -77,7 +77,6 @@ constexpr int k_speed_down = 101;
 constexpr int k_jump_back = 102;
 constexpr int k_spec_next = 201;
 constexpr int k_view_first = 202;
-constexpr int k_spawn_key = 301;
 constexpr int k_screenshot = 401;
 constexpr int k_f11 = 501;
 constexpr int k_return = 601;
@@ -89,7 +88,6 @@ KillCamBindings bindings() {
     KillCamBindings b;
     b.playback = {k_speed_down, k_jump_back};
     b.camera = {k_spec_next, k_view_first};
-    b.spawn_now = {k_spawn_key};
     b.screenshot = {k_screenshot};
     b.window_mode = {k_f11};
     b.window_mode_with_alt = {k_return};
@@ -134,11 +132,6 @@ TEST(ClassifyKillCamInputTest, ALeftClickOnAHudActionInteracts) {
     EXPECT_EQ(classify(mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left),
                        /*ready=*/false, /*over_hud=*/true),
               KillCamInput::k_interact);
-}
-
-TEST(ClassifyKillCamInputTest, TheSpawnNowKeyReleasesOnlyWhenReady) {
-    EXPECT_EQ(classify(keyDown(k_spawn_key), /*ready=*/true), KillCamInput::k_spawn_now);
-    EXPECT_EQ(classify(keyDown(k_spawn_key), /*ready=*/false), KillCamInput::k_ignore);
 }
 
 TEST(ClassifyKillCamInputTest, AClickOnTheSpawnButtonReleasesOnlyWhenReady) {
@@ -209,14 +202,11 @@ TEST(ClassifyKillCamInputHeldTest, ScreenKeysOnlySkip) {
     EXPECT_EQ(classifyHeld(keyDown(k_menu)), KillCamInput::k_skip);
 }
 
-TEST(ClassifyKillCamInputHeldTest, TheSpawnNowKeyAndButtonRequestTheReleaseBeforeReady) {
+TEST(ClassifyKillCamInputHeldTest, TheSpawnButtonRequestsTheReleaseBeforeReady) {
     KillCamInputEvent const left =
         mouse(KillCamInputKind::k_mouse_down, KillCamMouseButton::k_left);
-    EXPECT_EQ(classifyHeld(keyDown(k_spawn_key), /*ready=*/false),
-              KillCamInput::k_skip_and_release);
     EXPECT_EQ(classifyHeld(left, /*ready=*/false, false, /*over_button=*/true),
               KillCamInput::k_skip_and_release);
-    EXPECT_EQ(classifyHeld(keyDown(k_spawn_key), /*ready=*/true), KillCamInput::k_spawn_now);
     EXPECT_EQ(classifyHeld(left, /*ready=*/true, false, /*over_button=*/true),
               KillCamInput::k_spawn_now);
 }
@@ -268,10 +258,6 @@ TEST(RequestsSpawnReleaseTest, AnOrdinaryKeyDownRequests) {
     EXPECT_TRUE(requests(keyDown(k_return, /*alt=*/false)));
 }
 
-TEST(RequestsSpawnReleaseTest, TheSpawnNowKeyAlwaysRequests) {
-    EXPECT_TRUE(requests(keyDown(k_spawn_key)));
-}
-
 TEST(RequestsSpawnReleaseTest, ExcludedKeysDoNotRequest) {
     for (int const key : {k_f11, k_screenshot, k_speed_down, k_jump_back, k_spec_next, k_view_first,
                           k_escape, k_menu}) {
@@ -284,9 +270,6 @@ TEST(RequestsSpawnReleaseTest, RepeatsUpsMotionAndTheWheelDoNotRequest) {
     KillCamInputEvent repeat = keyDown(k_letter);
     repeat.repeat = true;
     EXPECT_FALSE(requests(repeat));
-    KillCamInputEvent spawn_repeat = keyDown(k_spawn_key);
-    spawn_repeat.repeat = true;
-    EXPECT_FALSE(requests(spawn_repeat));
     KillCamInputEvent up = keyDown(k_letter);
     up.kind = KillCamInputKind::k_key_up;
     EXPECT_FALSE(requests(up));
@@ -324,6 +307,11 @@ TEST(SpawnButtonTextTest, ReadyReadsSpawnNowWhateverTheHold) {
 TEST(SpawnButtonTextTest, NoHoldAndNotReadyIsEmpty) {
     EXPECT_EQ(spawnButtonText(NanosecondI64{0 * ns}, false), "");
     EXPECT_EQ(spawnButtonText(NanosecondI64{-5 * ns}, false), "");
+}
+
+TEST(SpawnButtonKeyHintTest, NamesEnterOnTheSpawnScreenAndAnyKeyElsewhere) {
+    EXPECT_EQ(spawnButtonKeyHint(true), "[Enter]");
+    EXPECT_EQ(spawnButtonKeyHint(false), "[any key]");
 }
 
 // --- the button's place -----------------------------------------------------------------------

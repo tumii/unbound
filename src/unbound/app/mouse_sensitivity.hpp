@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cassert>
 #include <cmath>
 #include <numbers>
 
@@ -22,6 +23,20 @@ inline constexpr double k_cm_per_inch = 2.54;
     double const counts_per_turn = cm_per_360 * static_cast<double>(dpi) / k_cm_per_inch;
     if (!std::isfinite(counts_per_turn) || counts_per_turn < 1.0) return 0.0;
     return 2.0 * std::numbers::pi / counts_per_turn;
+}
+
+/// \brief The factor a mouse-look turn is scaled by when the view shows `current_deg` of
+///   horizontal FOV instead of the rest FOV `rest_deg`: tan(current_deg / 2) / tan(rest_deg / 2).
+/// \pre 0 < current_deg < 180 and 0 < rest_deg < 180 (callers pass config-bounded FOVs in
+///   [20, 120]); violated -> asserted in debug builds, meaningless value in release.
+/// \detail 1 when the two are equal; below 1 for a narrower (zoomed-in) current FOV, above 1 for
+///   a wider one; strictly increasing in current_deg and strictly decreasing in rest_deg. So a
+///   hand movement moves the view across the same fraction of the screen at every FOV. Pure.
+[[nodiscard]] inline double fovSensitivityScale(double current_deg, double rest_deg) {
+    assert(current_deg > 0.0 && current_deg < 180.0);
+    assert(rest_deg > 0.0 && rest_deg < 180.0);
+    double const half_turn_per_deg = std::numbers::pi / 360.0;
+    return std::tan(current_deg * half_turn_per_deg) / std::tan(rest_deg * half_turn_per_deg);
 }
 
 }  // namespace unbound::app
