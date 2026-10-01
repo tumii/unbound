@@ -946,3 +946,10 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 1013. **Debris.** Kill a bot: the pieces are the armoured parts.
 1014. **Thrusters.** Jet, dash and ski with each suit; look at the back and the shins: glow and flames come out of recessed nozzles, no ball. The shoulder nozzles open sideways and their flame runs down through the pack wall; the heavy's two overlap. Decide where they go (O8).
 1015. **The pack as a whole.** Does the pack, with its ridge, nozzles, stowed guns and arms, read as one piece of equipment that belongs to the suit? Name what looks bolted on.
+
+## GP. 2D capsule world (PLAN-2d-capsule-world merged 2026-10-01 `a9cc4e4`; the compass/minimap slice gate tested; nothing photographed, the scene viewer is 3D only)
+
+1016. **Capsules.** `render_mode = 2d`, host with bots, `suit_model = mesh`, then `body`, then `capsule`. Correct: every suit is a capsule in all three, with weapon boxes and the utility arm drawn; throwing a grenade and grappling still show the arm. Wrong: a stick body or hands in 2D. Over-corrected: weapon boxes or the utility arm gone too.
+1017. **Death.** Die in 2D with `death_debris = on`. Correct: the capsule disappears, no pieces. Then switch to 3D (X) and die: pieces as before. Wrong: pieces in 2D, or none in 3D.
+1018. **Compass.** In 2D: no compass bar at the bottom. In 3D first and third person: the compass as before. In the 3D backend's side view (if the session allows it): no compass. Wrong: a compass in any slice frame, or missing in 3D first/third person.
+1019. **Weapons float.** In 2D, switch weapons and reload. Correct: weapon boxes move through their poses with no arms holding them; nothing looks broken beyond "floating". Wrong: boxes jumping, stuck at the origin, or drawn twice.
