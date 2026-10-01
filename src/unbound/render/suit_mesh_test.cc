@@ -1057,7 +1057,8 @@ ChevronShape testChevron(float drop) {
                         .drop = drop,
                         .height = 20.0f,
                         .thickness = 6.0f,
-                        .tone = MeshTone::k_emissive};
+                        .tone = MeshTone::k_emissive,
+                        .lip_tone = MeshTone::k_emissive};
 }
 
 constexpr std::size_t k_wing_vertices = 36;

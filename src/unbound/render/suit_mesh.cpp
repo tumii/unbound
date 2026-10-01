@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -336,6 +337,39 @@ EntityMeshData hexahedronTriangleMesh(std::array<P3, 8> const& corner, MeshTone 
         faces[(2 * f) + 1].tone = tone;
     }
     return buildFacetedSolid(faces);
+}
+
+/// \brief The bottom (`-y`) quad of `hexahedronTriangleMesh`: its two triangles' six vertices,
+///   the third quad of `k_hexahedron_faces`.
+constexpr std::size_t k_hexahedron_bottom_first_vertex = 12;
+constexpr std::size_t k_hexahedron_bottom_vertices = 6;
+
+/// \brief The shortest piece (mm) a tube shell facet keeps, and the margin past the start profile
+///   a keep-out interval must begin at for the profile piece to stay.
+constexpr double k_tube_min_piece_mm = 1.0;
+/// \brief A pod keep-out sphere's radius as a multiple of the pod's radius.
+constexpr double k_pod_keep_out_share = 2.0;
+/// \brief The shin chevrons reach `L / k_shin_overshoot_divisor` above the knee.
+constexpr double k_shin_overshoot_divisor = 6.0;
+
+/// \brief The distance from `point` (orthogonal to the segment, relative to it) to the convex
+///   quad `section` (in the same plane): 0 inside, else the least distance to an edge.
+double sectionDistance(std::array<P3, 4> const& section, P3 const& point) {
+    P3 const normal = crossP(section[1] - section[0], section[3] - section[0]);
+    bool inside = true;
+    double nearest = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < section.size(); ++i) {
+        P3 const& here = section[i];
+        P3 const& next = section[(i + 1) % section.size()];
+        P3 const edge = next - here;
+        if (dotP(crossP(edge, point - here), normal) < 0.0) inside = false;
+        double const edge_length_sq = dotP(edge, edge);
+        double const t = edge_length_sq > 0.0
+                             ? std::clamp(dotP(point - here, edge) / edge_length_sq, 0.0, 1.0)
+                             : 0.0;
+        nearest = std::min(nearest, lengthP(point - (here + (edge * t))));
+    }
+    return inside ? 0.0 : nearest;
 }
 
 /// \brief How far (mm) a plate row's shoulders stay below the row before where they lap under it.
@@ -1104,12 +1138,15 @@ EntityMeshData buildPlateBand(PlateBandShape const& band) {
 EntityMeshData buildChevron(ChevronShape const& chevron) {
     P3 const half = toP3(chevron.half);
     if (half.x <= 0.0 || half.y <= 0.0 || half.z <= 0.0 || chevron.height <= 0.0f ||
-        chevron.thickness <= 0.0f) {
+        chevron.thickness <= 0.0f || !(chevron.span > 0.0f) || !(chevron.span < 1.0f)) {
         return {};
     }
+    bool const default_span = chevron.span == 0.8f;
+    double const span = static_cast<double>(chevron.span);
     double const thickness = chevron.thickness;
-    double const end_x = half.x * k_chevron_end_share;
-    double const end_z = half.z * k_chevron_end_depth_share;
+    double const end_x = half.x * (default_span ? k_chevron_end_share : span);
+    double const end_z =
+        half.z * (default_span ? k_chevron_end_depth_share : std::sqrt(1.0 - (span * span)));
     double const center_upper = static_cast<double>(chevron.top_y) - chevron.drop;
     double const center_lower = center_upper - chevron.height;
     double const end_upper = chevron.top_y;
@@ -1130,8 +1167,113 @@ EntityMeshData buildChevron(ChevronShape const& chevron) {
         corner[bits] = P3{x, (upper ? upper_y : lower_y) + lip, z};
     }
     EntityMeshData mesh = hexahedronTriangleMesh(corner, chevron.tone);
+    for (std::size_t v = k_hexahedron_bottom_first_vertex;
+         v < k_hexahedron_bottom_first_vertex + k_hexahedron_bottom_vertices; ++v) {
+        mesh.vertices[v].tone = static_cast<std::uint32_t>(chevron.lip_tone);
+    }
     appendMesh(mesh, mirroredInX(mesh));
     return mesh;
+}
+
+EntityMeshData buildTubeShell(TubeShellShape const& shell,
+                              std::span<KeepOutSphere const> keep_out) {
+    P3 const start = toP3(shell.start);
+    P3 const segment = toP3(shell.end) - start;
+    double const length = lengthP(segment);
+    if (shell.facets < 2 || shell.facets % 2 != 0 || !(shell.radius > 0.0f) ||
+        !(shell.thickness > 0.0f) || !(length > 0.0)) {
+        return {};
+    }
+    P3 const axis = segment * (1.0 / length);
+    P3 const side = toP3(shell.side);
+    P3 const side_normal = crossP(axis, side);
+    double const radius = shell.radius;
+    double const thickness = shell.thickness;
+    double const half_arc = std::numbers::pi * static_cast<double>(shell.arc);
+    double const start_point = shell.start_point;
+    double const profile_end = std::max(0.0, -start_point) + k_tube_min_piece_mm;
+    auto const profile = [&](double theta) {
+        return -start_point * (1.0 - (std::fabs(theta) / half_arc));
+    };
+    auto const radial = [&](double theta) {
+        return (side * std::cos(theta)) + (side_normal * std::sin(theta));
+    };
+    EntityMeshData mesh;
+    for (int k = 0; k < shell.facets; ++k) {
+        double const theta0 = -half_arc + (2.0 * half_arc * k / shell.facets);
+        double const theta1 = -half_arc + (2.0 * half_arc * (k + 1) / shell.facets);
+        P3 const out = radial((theta0 + theta1) / 2.0);
+        P3 const corner0 = radial(theta0) * radius;
+        P3 const corner1 = radial(theta1) * radius;
+        P3 const inset = out * -thickness;
+        std::array<P3, 4> const section{corner0, corner1, corner1 + inset, corner0 + inset};
+        double const p0 = profile(theta0);
+        double const p1 = profile(theta1);
+        std::vector<std::pair<double, double>> removed;
+        for (KeepOutSphere const& sphere : keep_out) {
+            P3 const offset = toP3(sphere.center) - start;
+            double const along = dotP(offset, axis);
+            double const reach = sphere.radius;
+            P3 const across = offset - (axis * along);
+            if (!(sectionDistance(section, across) < reach)) continue;
+            double const low = along - reach;
+            double const high = along + reach;
+            if (high <= std::min(p0, p1) || low >= length) continue;
+            removed.emplace_back(low, high);
+        }
+        std::sort(removed.begin(), removed.end());
+        auto const emit = [&](double cut_before, double cut_after) {
+            double const s0 = std::max(p0, cut_before);
+            double const s1 = std::max(p1, cut_before);
+            double const e = std::min(length, cut_after);
+            if (e - s0 < k_tube_min_piece_mm || e - s1 < k_tube_min_piece_mm) return;
+            std::array<P3, 4> const outer{
+                start + (axis * s0) + corner0, start + (axis * s1) + corner1,
+                start + (axis * e) + corner1, start + (axis * e) + corner0};
+            appendMesh(mesh, prismMesh(outer, inset, out, shell.tone));
+        };
+        bool keeps_profile = true;
+        double cursor = -std::numeric_limits<double>::infinity();
+        for (auto const& [low, high] : removed) {
+            if (keeps_profile) {
+                if (low >= profile_end) emit(cursor, low);
+                keeps_profile = false;
+                cursor = high;
+                continue;
+            }
+            if (low > cursor) emit(cursor, low);
+            cursor = std::max(cursor, high);
+        }
+        emit(cursor, length);
+    }
+    return mesh;
+}
+
+std::vector<KeepOutSphere> podKeepOuts(suit::SuitType suit, Bone bone) {
+    FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(bone)];
+    std::vector<KeepOutSphere> spheres;
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        if (thrusterBone(pod) != bone) continue;
+        spheres.push_back(KeepOutSphere{
+            .center = toFloat3(localPoint(pod.center, joint)),
+            .radius = static_cast<float>(k_pod_keep_out_share *
+                                         static_cast<double>(pod.radius.numerical_value_in(mm)))});
+    }
+    return spheres;
+}
+
+float armorOvershoot(suit::SuitType suit, BodyPartKind kind) {
+    for (BodyPart const& part : suitBody(suit)) {
+        if (part.side != BodySide::k_right) continue;
+        if (kind == BodyPartKind::k_shin && part.kind == BodyPartKind::k_shin) {
+            return static_cast<float>(lengthP(localPoint(part.b, part.a)) /
+                                      k_shin_overshoot_divisor);
+        }
+        if (kind == BodyPartKind::k_forearm && part.kind == BodyPartKind::k_elbow_joint) {
+            return static_cast<float>(radiusMm(part));
+        }
+    }
+    return 0.0f;
 }
 
 EntityMeshData buildNozzle(NozzleShape const& nozzle) {
