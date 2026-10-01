@@ -108,11 +108,18 @@ TEST(ParseSceneArgsTest, SuitModelParsesBothTokens) {
     EXPECT_EQ(std::get<SceneScript>(body).suit_model, unbound::render::SuitModel::k_body);
 }
 
+TEST(ParseSceneArgsTest, SuitModelParsesMesh) {
+    std::variant<SceneScript, std::string> const mesh =
+        parseSceneArgs({"--out", "/tmp/s", "--suit-model", "mesh"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(mesh));
+    EXPECT_EQ(std::get<SceneScript>(mesh).suit_model, unbound::render::SuitModel::k_mesh);
+}
+
 TEST(ParseSceneArgsTest, UnknownSuitModelIsAnError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--suit-model", "x"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
-    EXPECT_NE(std::get<std::string>(result).find("--suit-model"), std::string::npos);
+    EXPECT_EQ(std::get<std::string>(result), "unknown --suit-model 'x'");
 }
 
 // PLAN-body-motion: --body-motion on|off; the game's default is on.

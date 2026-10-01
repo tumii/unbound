@@ -1061,6 +1061,22 @@ cc_library(
     ],
 )
 
+# PLAN-suit-mesh-pipeline test contract: the builders and every suit's meshes, relations only.
+cc_test(
+    name = "suit_mesh_test",
+    srcs = ["suit_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":suit_mesh",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Pure primitive mesh generators: capsule and UV sphere, in the same
 # TerrainVertex layout as the terrain mesh. Standard-library only -- no SDL,
 # no mp-units, no I/O -- exercised entirely by gtest.
@@ -1494,6 +1510,18 @@ cc_library(
     name = "entity_shader_uniforms",
     hdrs = ["entity_shader_uniforms.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# PLAN-suit-mesh-pipeline: the fragment block's layout and the one-colour helper.
+cc_test(
+    name = "entity_shader_uniforms_test",
+    srcs = ["entity_shader_uniforms_test.cc"],
+    deps = [
+        ":entity_shader_uniforms",
+        ":entity_vertex",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 # The entity-shader vertex (position, normal, tone) and the standalone mesh built from it
