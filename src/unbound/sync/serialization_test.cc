@@ -82,10 +82,10 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(p.team_id);
     sig.push_back(p.body.structure_supported ? 1 : 0);
     sig.push_back(p.body.wall_supported ? 1 : 0);
-    sig.push_back(std::llround(p.body.attach_normal.x * k_attach_normal_scale));
-    sig.push_back(std::llround(p.body.attach_normal.y * k_attach_normal_scale));
-    sig.push_back(std::llround(p.body.attach_normal.z * k_attach_normal_scale));
-    sig.push_back(p.body.edge_hold_drain_millis);
+    sig.push_back(std::llround(p.body.ski_normal.x * k_attach_normal_scale));
+    sig.push_back(std::llround(p.body.ski_normal.y * k_attach_normal_scale));
+    sig.push_back(std::llround(p.body.ski_normal.z * k_attach_normal_scale));
+    sig.push_back(p.body.ski_lock_drain_millis);
     sig.push_back(p.body.jetting ? 1 : 0);
     appendOptTick(sig, p.body.last_dash_at);
     sig.push_back(p.body.skiing ? 1 : 0);
@@ -137,8 +137,8 @@ PlayerState makeAgentAlpha() {
     p.team_id = 2;
     p.body.grounded = true;
     p.body.structure_supported = true;
-    p.body.attach_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
-    p.body.edge_hold_drain_millis = 734;
+    p.body.ski_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
+    p.body.ski_lock_drain_millis = 734;
     p.body.jetting = false;
     p.body.last_dash_at = tickFromNanos(1'200'000'000);
     p.body.skiing = true;
@@ -162,7 +162,7 @@ PlayerState makeAgentBeta() {
     p.team_id = k_spectator_team;  // the sentinel must survive alongside a numbered team
     // The other attachment latch, so a round trip has to carry both apart.
     p.body.wall_supported = true;
-    p.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    p.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
     p.vitals.last_damage = std::nullopt;  // absent branch
     return p;
 }
@@ -220,13 +220,13 @@ TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
         EXPECT_EQ(restored.agents[i].body.structure_supported,
                   original.agents[i].body.structure_supported);
         EXPECT_EQ(restored.agents[i].body.wall_supported, original.agents[i].body.wall_supported);
-        EXPECT_EQ(restored.agents[i].body.attach_normal.x, original.agents[i].body.attach_normal.x);
+        EXPECT_EQ(restored.agents[i].body.ski_normal.x, original.agents[i].body.ski_normal.x);
     }
     EXPECT_NE(restored.agents.front().body.wall_supported,
               restored.agents.back().body.wall_supported);
 }
 
-// PLAN-ego-view-polish: body.ski_axis rides the wire (the attach_normal codec), so a client
+// PLAN-ego-view-polish: body.ski_axis rides the wire (the ski_normal codec), so a client
 // draws a remote agent's ski ellipse along its steer axis. On-grid values round-trip exactly,
 // the zero axis stays zero.
 TEST(SerializationTest, SkiAxisSurvivesASnapshot) {

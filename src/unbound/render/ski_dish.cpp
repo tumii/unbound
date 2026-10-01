@@ -31,8 +31,7 @@ struct DishUp {
 };
 
 DishUp dishUp(PlayerState const& state, GameMap const& map, Vec3d const& feet_mm) {
-    Vec3d const attach{state.body.attach_normal.x, state.body.attach_normal.y,
-                       state.body.attach_normal.z};
+    Vec3d const attach{state.body.ski_normal.x, state.body.ski_normal.y, state.body.ski_normal.z};
     if ((state.body.structure_supported || state.body.wall_supported) &&
         length(attach) > k_degenerate_length) {
         return {normalized(attach), false};

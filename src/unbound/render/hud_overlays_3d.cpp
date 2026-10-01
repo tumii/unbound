@@ -366,7 +366,7 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
         }
         // Into the face (-outward normal); rotates with the normal as the ride
         // curves, which is what swings the arrowhead around the crosshair.
-        unbound::Vec3<double> const& n = state.body.attach_normal;
+        unbound::Vec3<double> const& n = state.body.ski_normal;
         dir = {-n.x, -n.y, -n.z};
         color = k_attach_white;  // safely attached; no speed hysteresis anymore
     } else {

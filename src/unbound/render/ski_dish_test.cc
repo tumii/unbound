@@ -118,7 +118,7 @@ TEST(SkiDishPoseTest, UpIsTheAttachNormalWhenSupportedByAFace) {
         PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{0.0, 0.0, 1.0}, 1500);
         s.body.structure_supported = !wall;
         s.body.wall_supported = wall;
-        s.body.attach_normal = Vec3<double>{2.0, 0.0, 0.0};  // not unit: up is its normalization
+        s.body.ski_normal = Vec3<double>{2.0, 0.0, 0.0};  // not unit: up is its normalization
         std::optional<SkiDishPose> const p = skiDishPose(s, map);
         ASSERT_TRUE(p.has_value());
         EXPECT_NEAR(p->up.x, 1.0, 1e-9);
@@ -367,7 +367,7 @@ TEST(SkiDishPoseTest, AFaceSupportedDishIsNotLifted) {
         PlayerState s = skier(suit::SuitType::k_medium, Vec3<double>{}, -100);
         s.body.structure_supported = !wall;
         s.body.wall_supported = wall;
-        s.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+        s.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
         std::optional<SkiDishPose> const p = skiDishPose(s, map);
         ASSERT_TRUE(p.has_value());
         EXPECT_NEAR(p->bottom_mm.z, -100.0, k_tol) << (wall ? "wall" : "structure");

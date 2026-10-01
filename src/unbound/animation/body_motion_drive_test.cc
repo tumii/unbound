@@ -593,8 +593,7 @@ TEST(BodyMotionTargetStrideTest, AttachedTheBodyDoesNotLeanAndTheNormalChangesNo
                 BodyMotion const reference = bodyMotionTarget(base, aimAt(pitch_deg));
                 for (int k = 0; k <= 8; ++k) {
                     PlayerState state = base;
-                    state.body.attach_normal = k == 8
-                                                   ? Vec3<double>{0.0, 0.0, 1.0}
+                    state.body.ski_normal = k == 8 ? Vec3<double>{0.0, 0.0, 1.0}
                                                    : Vec3<double>{std::cos(k * 45.0 * k_deg),
                                                                   std::sin(k * 45.0 * k_deg), 0.0};
                     BodyMotion const m = bodyMotionTarget(state, aimAt(pitch_deg));
@@ -620,7 +619,7 @@ TEST(BodyMotionTargetStrideTest, AGroundedAttachedRiderNeverStrides) {
                 PlayerState rider = walking(suit, legLimitedMmS(suit), 400.0);
                 rider.body.structure_supported = flag == 0;
                 rider.body.wall_supported = flag == 1;
-                rider.body.attach_normal = Vec3<double>{0.0, 1.0, 0.0};
+                rider.body.ski_normal = Vec3<double>{0.0, 1.0, 0.0};
                 BodyMotion const m = bodyMotionTarget(rider, aimAt(pitch_deg));
                 SCOPED_TRACE(::testing::Message()
                              << suit::name(suit) << " flag " << flag << " pitch " << pitch_deg);
@@ -638,7 +637,7 @@ TEST(BodyMotionTargetStrideTest, AGroundedAttachedRiderNeverStrides) {
 PlayerState onStructure(suit::SuitType suit, double normal_z) {
     PlayerState state = walking(suit, legLimitedMmS(suit), 400.0);
     state.body.structure_supported = true;
-    state.body.attach_normal =
+    state.body.ski_normal =
         Vec3<double>{0.0, std::sqrt(std::max(0.0, 1.0 - normal_z * normal_z)), normal_z};
     return state;
 }
@@ -657,7 +656,7 @@ TEST(WalksOnFootTest, AGroundedSuitOffItsSkisAboveTheMinimumSpeedWalks) {
         skiing.body.skiing = true;
         PlayerState on_wall = fast;
         on_wall.body.wall_supported = true;
-        on_wall.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+        on_wall.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
         EXPECT_FALSE(walksOnFoot(flying));
         EXPECT_FALSE(walksOnFoot(skiing));
         EXPECT_FALSE(walksOnFoot(on_wall));
@@ -697,7 +696,7 @@ TEST(WalksOnFootTest, TheNormalIsIgnoredOffAStructure) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = walking(suit, 3000.0, 0.0);
         for (double const z : {-1.0, 0.0, 1.0}) {
-            state.body.attach_normal = Vec3<double>{0.0, std::sqrt(1.0 - z * z), z};
+            state.body.ski_normal = Vec3<double>{0.0, std::sqrt(1.0 - z * z), z};
             EXPECT_TRUE(walksOnFoot(state)) << suit::name(suit) << " z " << z;
         }
     }

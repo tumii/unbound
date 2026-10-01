@@ -204,7 +204,7 @@ struct AgentStep {
 ///   and stall the shield at whatever value it started at. A body with `prev.
 ///   spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged, velocity
 ///   zeroed before integration (so an explosion impulse written between ticks never moves it),
-///   jetting/skiing false, `grounded`/`structure_supported`/`wall_supported`/`attach_normal` held
+///   jetting/skiing false, `grounded`/`structure_supported`/`wall_supported`/`ski_normal` held
 ///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
 ///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
 ///   floored at 0 -- or, while `prev.vitals.hold_until_release` is set, floored at one tick

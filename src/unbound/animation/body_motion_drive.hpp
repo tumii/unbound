@@ -30,7 +30,7 @@
 //   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
 //   A and B hold as well with `body.structure_supported` or `body.wall_supported` set and any
-//   horizontal `body.attach_normal` (orchestrator decision D22), and so does D for them; an
+//   horizontal `body.ski_normal` (orchestrator decision D22), and so does D for them; an
 //   attached rider neither leans onto the face nor strides (orchestrator decision D25), so its
 //   motion is that of the same state unattached and standing still. A suit standing on a
 //   walkable structure top is not a rider and strides as on terrain (`walksOnFoot`, D31); A, D and
@@ -222,14 +222,14 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   the look taper.
 /// \detail True exactly when `body.grounded` is set, `body.skiing` and `body.wall_supported` are
 ///   not, the horizontal speed `|(v.x, v.y)|` of `body.velocity` exceeds `k_walk_min_speed`, and
-///   `body.structure_supported` is unset or `body.attach_normal.z >= k_walk_support_cos`. The last
+///   `body.structure_supported` is unset or `body.ski_normal.z >= k_walk_support_cos`. The last
 ///   clause is physics' walking-support rule (`faceSupportsBody`, physics/volume_contact.hpp): a
 ///   suit on a walkable structure top (roof, platform, crate, deployable; outward normal within 60
 ///   degrees of up) walks exactly as on terrain (orchestrator decision D31); a suit riding a
 ///   structure face steeper than that, or any shaft wall, does not (D25). Pure.
 [[nodiscard]] inline bool walksOnFoot(PlayerState const& state) {
     if (!state.body.grounded || state.body.skiing || state.body.wall_supported) return false;
-    if (state.body.structure_supported && state.body.attach_normal.z < k_walk_support_cos) {
+    if (state.body.structure_supported && state.body.ski_normal.z < k_walk_support_cos) {
         return false;
     }
     double const speed =
@@ -299,7 +299,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   - `stride_phase` is always 0.
 ///   A level aim standing still on the ground without skis gives the zero motion. Depends on
 ///   `state` only through `suit_type`, `body.velocity`, the four body flags and, only while
-///   `body.structure_supported` is set, `body.attach_normal.z`. Pure.
+///   `body.structure_supported` is set, `body.ski_normal.z`. Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);

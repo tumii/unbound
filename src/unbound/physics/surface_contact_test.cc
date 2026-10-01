@@ -502,7 +502,7 @@ PlayerState wallRiderAt(double vy_mm_s) {
     a.body.velocity =
         Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy_mm_s) * (mm / s), 0 * (mm / s)};
     a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    a.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
     return a;
 }
 }  // namespace
@@ -713,7 +713,7 @@ PlayerState wallRider(double vy_mm_s) {
     a.body.velocity =
         Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy_mm_s) * (mm / s), 0 * (mm / s)};
     a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    a.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
     return a;
 }
 
@@ -890,7 +890,7 @@ TEST(StepStructureSupportTest, RidingUpAConcavePipeConservesEnergy) {
     PlayerState a = lightAgentAt(0.0, v0);  // in the trough, running +x up the curve
     a.body.position.z = 2000 * mm;
     a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+    a.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
 
     PlayerInputState in;
     in.controls.ski_held = true;
@@ -943,7 +943,7 @@ TEST(StepStructureSupportTest, PressedSwingCostsNothingExtraWhenGripFunded) {
     a.vitals.energy =
         suit::describe(suit::SuitType::k_light).energy;  // funded, unlike the free-swing pin above
     a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+    a.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
 
     PlayerInputState in;
     in.controls.ski_held = true;
@@ -959,11 +959,11 @@ TEST(StepStructureSupportTest, PressedSwingCostsNothingExtraWhenGripFunded) {
     double worst_residual = 0.0;
     int compressed_ticks = 0;
     for (int t = 0; t < 250; ++t) {
-        Vec3<double> const n_prev = a.body.attach_normal;
+        Vec3<double> const n_prev = a.body.ski_normal;
         a = step(a, in, k_step_now, map, freeHeading()).state;
         ASSERT_TRUE(a.body.structure_supported) << "left the pipe at tick " << t;
         Vec3<Speed> const v_now{a.body.velocity};
-        if (requiredAttachPull(v_now, n_prev, a.body.attach_normal) > -k_attach_grip_preload) break;
+        if (requiredAttachPull(v_now, n_prev, a.body.ski_normal) > -k_attach_grip_preload) break;
         ++compressed_ticks;
 
         double const speed = magnitude(v_now).numerical_value_in(mm / s);
@@ -1023,7 +1023,7 @@ PlayerState crestRiderAfter(double vx_mm_s, int ticks, bool* held) {
     PlayerState a = lightAgentAt(0.0, vx_mm_s);
     a.body.position.z = 6000 * mm;  // standing on the crest
     a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{0.0, 0.0, 1.0};
+    a.body.ski_normal = Vec3<double>{0.0, 0.0, 1.0};
     PlayerInputState in;
     in.controls.ski_held = true;
     in.controls.attach_held = true;
@@ -1066,7 +1066,7 @@ TEST(StepStructureSupportTest, RideVelocityStaysTangentToACurvingAwayFace) {
     // ~15 deg of face rotation was travelled; without the per-tick carve the
     // velocity lags the surface by several times this much (and with neither the
     // carve nor the tracking spring it is leaving at ~20% of its speed).
-    EXPECT_LT(std::abs(dot(v, a.body.attach_normal).numerical_value_in(mm / s)), 0.02 * speed);
+    EXPECT_LT(std::abs(dot(v, a.body.ski_normal).numerical_value_in(mm / s)), 0.02 * speed);
 }
 
 // A ride continues while the attachment can supply the normal pull the face
@@ -1084,7 +1084,7 @@ TEST(StepStructureSupportTest, FlatOverhangRideHeldWithinAdhesionBudget) {
     PlayerState a = lightAgentAt(0.0, 10000.0);  // 10 m/s along the ceiling
     a.body.position.z = 5190 * mm;               // capsule top ~10mm under the face
     a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{0.0, 0.0, -1.0};
+    a.body.ski_normal = Vec3<double>{0.0, 0.0, -1.0};
 
     PlayerInputState in;
     in.controls.ski_held = true;

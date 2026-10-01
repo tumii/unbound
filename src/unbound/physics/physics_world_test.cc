@@ -4712,7 +4712,7 @@ PlayerState attachedWallRider(double vy) {
     // ever held in these tests, so energy never engages the jets.
     rider.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     rider.body.structure_supported = true;
-    rider.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    rider.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
     return rider;
 }
 
@@ -4989,11 +4989,11 @@ TEST(WallRideSteeringTest, GripBrakeParkIsDeterministic) {
     EXPECT_EQ(first.body.velocity.z.numerical_value_in(mm / s),
               second.body.velocity.z.numerical_value_in(mm / s));
     EXPECT_EQ(first.vitals.energy, second.vitals.energy);
-    EXPECT_EQ(first.body.edge_hold_drain_millis, second.body.edge_hold_drain_millis);
+    EXPECT_EQ(first.body.ski_lock_drain_millis, second.body.ski_lock_drain_millis);
     EXPECT_EQ(first.body.structure_supported, second.body.structure_supported);
-    EXPECT_EQ(first.body.attach_normal.x, second.body.attach_normal.x);
-    EXPECT_EQ(first.body.attach_normal.y, second.body.attach_normal.y);
-    EXPECT_EQ(first.body.attach_normal.z, second.body.attach_normal.z);
+    EXPECT_EQ(first.body.ski_normal.x, second.body.ski_normal.x);
+    EXPECT_EQ(first.body.ski_normal.y, second.body.ski_normal.y);
+    EXPECT_EQ(first.body.ski_normal.z, second.body.ski_normal.z);
 }
 
 // The spec's central example, now reachable: forward/back alone (no left/
@@ -5179,7 +5179,7 @@ TEST(CarveGuardrailTest, FastWallDiveFlattensWithinBoundedTicks) {
         Vec3<ExactSpeed>{0 * (mm / s), 8000 * (mm / s), -28000 * (mm / s)};  // ~29 m/s dive
     a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
     a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    a.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
     PlayerInputState in;
     in.controls.ski_held = true;
     in.controls.attach_held = true;
@@ -5302,7 +5302,7 @@ TEST(EdgeHoldEnergyTest, HeavyDownwardLoadedAttachSinksThenLevelsOverManyTicks) 
     a.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 1500 * (mm / s), -2200 * (mm / s)};
     a.vitals.energy = suit::describe(suit::SuitType::k_heavy).energy;
     a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    a.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
     PlayerInputState in;
     in.controls.ski_held = true;
     in.controls.attach_held = true;
@@ -5343,7 +5343,7 @@ TEST(EdgeHoldEnergyTest, TerrainRideNeitherDrainsNorTouchesTheAccumulator) {
     for (int t = 0; t < 50; ++t) {
         a = step(a, in, k_step_now, map).state;
     }
-    EXPECT_EQ(a.body.edge_hold_drain_millis, 0);
+    EXPECT_EQ(a.body.ski_lock_drain_millis, 0);
     EXPECT_GT(a.vitals.energy, 100);  // pure regen, no hold drain
 }
 
