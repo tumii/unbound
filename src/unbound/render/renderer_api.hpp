@@ -223,14 +223,16 @@ struct FrameScene {
     ViewMode view_mode = ViewMode::k_side;
     /// How every suit body draws this frame (`graphics` config `suit_model`, applied live).
     /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in every
-    /// mode; the 2D backend draws `k_mesh` as `k_body`.
+    /// mode. 3D only: the 2D backend ignores it and always draws the capsule.
     render::SuitModel suit_model = render::SuitModel::k_body;
     /// Whether suit bodies move this frame (`graphics` config `body_motion`, applied live). When
     /// false every suit is posed with the zero `BodyMotion`: the head, torso and legs hold their
-    /// rest pose and only the arms move.
+    /// rest pose and only the arms move. 3D only: the 2D backend poses every suit with the zero
+    /// motion.
     bool body_motion = true;
     /// Whether a vanished suit falls into loose body parts this frame (`graphics` config
     /// `death_debris`, applied live, PLAN-death-debris). When false no debris is spawned or drawn.
+    /// 3D only: the 2D backend draws no debris.
     bool death_debris = true;
     /// Glow strength in percent for this frame (`graphics` config `glow_percent`, applied live);
     /// the 2D backend ignores it. 0 is fully off: the 3D backend skips the bloom passes and draws

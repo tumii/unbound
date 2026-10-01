@@ -13,11 +13,8 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
-#include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
-#include "src/unbound/animation/hand_pose.hpp"
-#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -1040,8 +1037,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
                     std::vector<MapObjective> const& flag_stands,
                     std::vector<FlagState> const& flags, Slice const& slice, bool ego_has_body,
                     PlayerState const& ego, WeaponAim const& ego_aim,
-                    std::vector<RenderAgent> const& agents, TickPoint now,
-                    BodyMotionHold const& body_motion_hold) {
+                    std::vector<RenderAgent> const& agents, TickPoint now) {
     for (MapObjective const& stand : flag_stands) {
         StructurePrimitive disc;
         disc.center_x_mm = stand.x_mm;
@@ -1068,8 +1064,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
             if (holder == nullptr) continue;
             Vec3<double> const aim_frame =
                 holder == &ego ? ego_aim.frame : weaponAimOf(*holder).frame;
-            pose = heldFlagPose(*holder, flag, aim_frame, now,
-                                heldBodyMotion(body_motion_hold, holder->agent_id));
+            pose = heldFlagPose(*holder, flag, aim_frame, now, BodyMotion{});
         } else {
             pose = flagPoseAt(
                 unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1417,111 +1412,11 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
     }
 }
 
-namespace {
-
-/// \brief One posed body part projected into the slice: a sphere as a filled circle, a capsule
-///   as a swept capsule, a cylinder as a segment rectangle, a box as its (forward, up) face
-///   (drawWeaponBoxRect).
-void drawBodyPart(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                  BodyPartPose const& part, SDL_FColor const& color) {
-    double const a_s =
-        sliceCoordinate(slice, part.a.x.numerical_value_in(mm), part.a.y.numerical_value_in(mm));
-    double const a_z = part.a.z.numerical_value_in(mm);
-    double const b_s =
-        sliceCoordinate(slice, part.b.x.numerical_value_in(mm), part.b.y.numerical_value_in(mm));
-    double const b_z = part.b.z.numerical_value_in(mm);
-    double const radius_mm = part.radius.numerical_value_in(mm);
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            drawScreenFilledCircle(renderer, worldToScreen(camera, a_s, a_z),
-                                   static_cast<float>(radius_mm * camera.pixels_per_mm), color);
-            return;
-        case BodyPartShape::k_capsule:
-            drawSweptCapsule(renderer, camera, a_s, a_z, b_s, b_z, radius_mm, color);
-            return;
-        case BodyPartShape::k_cylinder:
-            drawSegmentRect(renderer, camera, a_s, a_z, b_s, b_z, radius_mm, color);
-            return;
-        case BodyPartShape::k_box:
-            drawWeaponBoxRect(renderer, camera, slice, part.box, color);
-            return;
-    }
-}
-
-/// \brief The posed suit body (animation/body_pose.hpp's posedBodyPartPoses with `motion`)
-///   projected into the slice.
-/// \detail The viewer looks along -cross(slice.direction, world_up) = -(direction.y,
-///   -direction.x, 0); the far side is the one whose shoulder joint lies less toward the viewer
-///   (ties: the right side is far). Far-side parts draw first, darkened by k_body_far_side_darken
-///   on top of their tone, then the centre parts, then the near side. Each side's hand boxes
-///   (`humanHandPoses`, drawWeaponBoxRect) draw right after that side's parts in the
-///   `k_wrist_joint` tone (darkened likewise on the far side), and the wrist laser box
-///   (`wristLaserBox`) right after the left hand, in `effect_color` (darkened likewise when the
-///   left side is far).
-void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                  PlayerState const& state, WeaponAim const& aim, TickPoint now,
-                  SDL_FColor const& color, SDL_FColor const& effect_color,
-                  BodyMotion const& motion) {
-    BodyPartPoses const poses = posedBodyPartPoses(state, aim, now, motion);
-    HumanHandPoses const hands = humanHandPoses(state, aim, now, motion);
-    Vec3d const toward_viewer{slice.direction.y, -slice.direction.x, 0.0};
-    double left_shoulder_toward = 0.0;
-    double right_shoulder_toward = 0.0;
-    for (std::size_t i = 0; i < poses.count; ++i) {
-        BodyPartPose const& part = poses.parts[i];
-        if (part.kind != BodyPartKind::k_shoulder_joint) continue;
-        double const toward =
-            dot(Vec3d{part.a.x.numerical_value_in(mm), part.a.y.numerical_value_in(mm),
-                      part.a.z.numerical_value_in(mm)},
-                toward_viewer);
-        (part.side == BodySide::k_left ? left_shoulder_toward : right_shoulder_toward) = toward;
-    }
-    BodySide const far_side =
-        left_shoulder_toward < right_shoulder_toward ? BodySide::k_left : BodySide::k_right;
-    BodySide const near_side = far_side == BodySide::k_left ? BodySide::k_right : BodySide::k_left;
-    for (BodySide const side : {far_side, BodySide::k_center, near_side}) {
-        for (std::size_t i = 0; i < poses.count; ++i) {
-            BodyPartPose const& part = poses.parts[i];
-            if (part.side != side) continue;
-            SDL_FColor tone = render::bodyPartTone(part.kind, color, effect_color);
-            if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
-            drawBodyPart(renderer, camera, slice, part, tone);
-        }
-        if (side != BodySide::k_center) {
-            SDL_FColor tone =
-                render::bodyPartTone(BodyPartKind::k_wrist_joint, color, effect_color);
-            if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
-            HandPose const& hand = side == BodySide::k_left ? hands.left : hands.right;
-            for (WeaponBoxPose const& box : hand.parts) {
-                drawWeaponBoxRect(renderer, camera, slice, box, tone);
-            }
-        }
-        if (side == BodySide::k_left) {
-            SDL_FColor tone = effect_color;
-            if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
-            drawWeaponBoxRect(renderer, camera, slice, wristLaserBox(state, aim, now, motion),
-                              tone);
-        }
-    }
-}
-
-}  // namespace
-
-void drawDebris(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                std::span<render::DebrisPiece const> pieces, std::int64_t pose_ns) {
-    for (render::DebrisPiece const& piece : pieces) {
-        float const alpha = render::debrisAlpha(pose_ns - piece.born_ns);
-        if (alpha <= 0.0f) continue;
-        SDL_FColor const color{piece.color.r, piece.color.g, piece.color.b, piece.color.a * alpha};
-        drawBodyPart(renderer, camera, slice, piece.part, color);
-    }
-}
-
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,
-                BodyMotion const& motion, SDL_FColor const& color, char const* name,
-                SDL_FColor const& effect_color, render::SuitModel suit_model) {
+                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color) {
+    BodyMotion const motion{};
     Capsule const capsule = suitCapsule(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -1575,15 +1470,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                     overcharge_border_color);
     }
 
-    switch (suit_model) {
-        case render::SuitModel::k_capsule:
-            drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
-            break;
-        case render::SuitModel::k_body:
-        case render::SuitModel::k_mesh:
-            drawSuitBody(renderer, camera, slice, state, aim, now, color, effect_color, motion);
-            break;
-    }
+    drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
     if (std::optional<render::SkiDishDraw> const dish =
             render::resolveSkiDish(ski_dish_hold, state, map, now)) {
         drawSkiDishProfile(renderer, camera, s, base_z,
