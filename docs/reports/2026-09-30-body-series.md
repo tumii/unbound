@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D41, O8
+Next: D42, O8
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -58,6 +58,7 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D38. stride fix-forward (orchestrator): the coder's 1-degree probe of promises A and D ran past 20 minutes and was stopped; accepted without it because only the phase rate changed (the reviewer confirmed the amplitudes are equal up to float order and the promises quantify over every phase).
 - D39. stride fix-forward (orchestrator): the reviewer's one must-fix (the stance-foot direction in the Doxygen) was closed in a contract-only round with a world-motion test; merged without a reviewer re-run.
 - D40. ski-dish-and-disc-glow (orchestrator): round 2 changed two render multipliers and the scene; judged by the art critic, gates green; merged without a reviewer re-run, shuriken face-on and the omni-to-directional evidence filed.
+- D41. config-default-guard (orchestrator): fix round 1 (Start after an incomplete save; two contract sentences; help text) checked by the orchestrator in the diff; merged without a reviewer re-run; write-back short (PLAYTEST steps are the plan's six, in its git history).
 
 ## Open points (O)
 
