@@ -373,9 +373,9 @@ TEST(SaveConfigDomainTest, WrittenFileRoundTripsThroughParseGameConfigDomain) {
     std::string const dir = tempConfigMenuDir("config_menu_save_domain_round_trip");
     GameConfig config;
     config.tutorial_completed = 1;
-    saveConfigDomain(dir, ConfigSection::k_player, "default", config);
+    saveConfigDomain(dir, ConfigSection::k_player, "myset", config);
 
-    std::string const path = dir + "/" + domainFileName("default", ConfigSection::k_player);
+    std::string const path = dir + "/" + domainFileName("myset", ConfigSection::k_player);
     DomainParseResult const result = parseGameConfigDomain(ConfigSection::k_player, readFile(path));
     EXPECT_TRUE(result.ok());
     EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
