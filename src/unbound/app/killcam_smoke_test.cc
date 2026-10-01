@@ -269,7 +269,7 @@ TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLa
     while (!match.my_death && match.wall_ns < fire_deadline) {
         PlayerInputState fire;
         fire.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        fire.intents.fire_held = true;
+        fire.controls.fire_held = true;
         if (PlayerState const* target = match.agent(match.me)) {
             fire.controls.aim_target = target->body.position;
         }
