@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string_view>
 
+#include "src/unbound/render/hud_layout.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/world/layer_style.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -76,8 +77,8 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   per `hud_state.match->flags`, team 1's flag status on the left and team 2's on the right --
 ///   carrier name + "has the &lt;colour&gt; flag" while carried, "dropped" + "back in N s" while
 ///   free, nothing while home. `compass` requires `hud_state.world_hud &&
-///   hud_state.has_player_state
-///   && hud_state.compass_yaw_rad && hud_state.flags != nullptr` and draws render/
+///   hud_state.has_player_state && hud_state.compass_yaw_rad && hud_state.flags != nullptr &&
+///   !hud_state.slice_view` (hidden in every clamped-slice frame) and draws render/
 ///   compass_layout.hpp's `compassMarks` (heading ticks plus one target per flag, team-hued).
 ///   `announce` requires `hud_state.gameplay_hud` and draws `hud_state.announcements` (newest
 ///   first) stacked downward from the element's own anchor, each line's colour by
@@ -103,6 +104,22 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 /// \pre window_width > 0 && window_height > 0 (resolveHudRect's own precondition; forwarded here
 ///   unchanged for every element that draws).
 void drawHudLayout(HudState const& hud_state, int window_width, int window_height);
+
+/// \brief Whether `element` passes this frame's scene gates (beyond its own `enabled`), as
+///   `drawHudLayout` applies them (HudState's gameplay_hud / aim_hud / crosshair_hud / world_hud /
+///   slice_view / bar_stat_visible, filled by each backend's drawFrame from its FrameScene). Pure.
+/// \detail fps/ping: always true. text/line/circle/keymap: `aim_hud`. crosshair: `crosshair_hud`.
+///   minimap: `world_hud && !slice_view` (hidden while the frame is a clamped-slice view).
+///   bar: `gameplay_hud && bar_stat_visible[element.stat]`. score: `(gameplay_hud || (world_hud &&
+///   spectator_layout)) && match != nullptr && match->show`. compass: `world_hud &&
+///   has_player_state && compass_yaw_rad && flags != nullptr && !slice_view` (hidden in every
+///   clamped-slice frame, 2D backend and 3D side view alike). player_list: `world_hud &&
+///   spectator_rows != nullptr`. timeline/transport/speed_dial: `world_hud && playback != nullptr
+///   && playback->active`. eventlog: `gameplay_hud || world_hud`. Every other type (panel,
+///   weapons, debug_vectors, announce, chat): `gameplay_hud`. Only minimap and compass read
+///   `slice_view`.
+[[nodiscard]] bool hudElementSceneGateOk(HudState const& hud_state,
+                                         render::HudElement const& element);
 
 /// \brief Draws one agent's overview symbol: a dark disc (`render::k_overview_agent_fill_luma`),
 ///   the white suit glyph (`render::overviewSuitGlyph` -- a filled dot for light, one vertical

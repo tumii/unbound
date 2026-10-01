@@ -50,20 +50,20 @@ struct GameConfig {
     std::string view_mode = "side";
     // How suits are drawn: "body" (the primitive body: head, torso, backpack, two-segment arms
     // and legs), "capsule" (the low-fidelity option: the collision capsule) or "mesh" (the
-    // generated meshes per body part, 3D only; 2D draws "body"). The tokens are
+    // generated meshes per body part). 3D only: the 2D view always draws capsules. The tokens are
     // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
     // Defaults to "mesh" (PLAN-deep-plates).
     std::string suit_model = "mesh";
-    // Whether suit bodies move (PLAN-body-motion): "on" (the head follows the look, the body
-    // leans in flight and crouches on skis) or "off" (the rigid body, only the arms move; for
+    // Whether suit bodies move (PLAN-body-motion, 3D only): "on" (the head follows the look, the
+    // body leans in flight and crouches on skis) or "off" (the rigid body, only the arms move; for
     // weaker PCs). Any other value is rejected at parse time (the EnumField path). Applies live:
     // a config-menu edit changes the next frame.
     std::string body_motion = "on";
-    // Whether a suit that leaves the world falls into loose body parts (PLAN-death-debris): "on"
-    // (the parts fall, rest and fade within five seconds) or "off" (the body just vanishes; for
-    // weaker PCs). Any other value is rejected at parse time (the EnumField path). Applies live:
-    // a config-menu edit changes the next frame.
+    // Whether a suit that leaves the world falls into loose body parts (PLAN-death-debris, 3D
+    // only): "on" (the parts fall, rest and fade within five seconds) or "off" (the body just
+    // vanishes; for weaker PCs). Any other value is rejected at parse time (the EnumField path).
+    // Applies live: a config-menu edit changes the next frame.
     std::string death_debris = "on";
     // Glow strength of the 3D view in percent, 0 to 200; graphics section; applies live.
     // Out-of-range or non-integer values keep the default and warn. 0 is fully off: the bloom

@@ -1174,14 +1174,16 @@ cc_library(
     ],
 )
 
-# grenadePipFills only -- pure, no ImGui/SDL involved, so it's exercised directly by gtest instead
-# of playtest like the rest of this package's ImGui drawers.
+# grenadePipFills and hudElementSceneGateOk -- pure, no ImGui/SDL involved, so they are exercised
+# directly by gtest instead of playtest like the rest of this package's ImGui drawers.
 cc_test(
     name = "hud_test",
     srcs = ["hud_test.cc"],
     deps = [
         "//unbound/game:arm",
+        ":api",
         ":hud",
+        ":hud_layout",
         "//src/unbound/physics:types",
         "//unbound/common:suit",
         "@googletest//:gtest",
@@ -1206,13 +1208,11 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/animation:body_motion",
-        "//src/unbound/animation:body_motion_drive",
         "//unbound/game:shield",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
         ":api",
         ":bounds_grid_tuning",
-        ":debris",
         ":entity_visual_tuning",
         ":hover_mine_pose",
         ":hud",
@@ -1225,7 +1225,6 @@ cc_library(
         ":shield_flash",
         ":shield_regen",
         ":spawn_zone_mesh",
-        ":suit_model",
         ":suit_render",
         ":view_tuning",
         ":visuals",
@@ -1233,10 +1232,7 @@ cc_library(
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
         "//src/unbound/animation:pose",
-        "//src/unbound/animation:body",
         "//src/unbound/animation:gripper",
-        "//src/unbound/animation:hand",
-        "//src/unbound/animation:human_arm",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_parts",
         "//src/unbound/physics:types",
