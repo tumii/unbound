@@ -1351,6 +1351,10 @@ int main(int argc, char** argv) {
     // remembered spot and loadout (app::afterDeathView); outlives the held body's arrival, which
     // clears automatic_respawn_in_flight long before the kill-cam ends.
     bool death_respawn_published = false;
+    // PLAN-respawn-flow: set when a kill-cam starts while the dead body was still published last
+    // frame (its death edge has not run yet); cleared by the first frame without a body (where
+    // the death edge runs) and when the kill-cam goes. No input leaves the kill-cam while set.
+    bool killcam_awaits_death_edge = false;
     // PLAN-respawn-flow: the running followed-player name announcement and last frame's follow
     // target (nullopt = not following an agent), stepped by ui::nextFollowAnnouncement.
     std::optional<unbound::ui::FollowAnnouncement> follow_announcement;
@@ -1932,12 +1936,17 @@ int main(int argc, char** argv) {
         // PLAN-respawn-flow: whether the kill-cam has been on screen long enough to be left.
         std::int64_t const killcam_skip_delay_ns = unbound::toNanos(
             unbound::app::killCamSkipDelay(unbound::spawnHoldFromDelay(session_respawn_delay_s())));
-        // No skip either until this death's edge has run (ego_had_body_last_frame cleared), so
-        // land_after_death never reads the previous death's death_respawn_published.
+        // No skip either until this kill-cam's death edge has run, so land_after_death never
+        // reads the previous death's death_respawn_published: pending from the kill-cam's start
+        // while the body it killed was still published, until a frame without that body.
+        bool const killcam_death_edge_pending =
+            killcam_awaits_death_edge ||
+            (killcam_on && !shown_killcam_death_ns.has_value() && ego_had_body_last_frame);
         bool const killcam_skip_allowed =
-            !ego_had_body_last_frame && (killcam_skip_delay_ns <= 0 ||
-                                         (killcam_shown_at_ns.has_value() &&
-                                          now_ns - *killcam_shown_at_ns >= killcam_skip_delay_ns));
+            !killcam_death_edge_pending &&
+            (killcam_skip_delay_ns <= 0 ||
+             (killcam_shown_at_ns.has_value() &&
+              now_ns - *killcam_shown_at_ns >= killcam_skip_delay_ns));
 
         // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
         // dialogs -- the ego is always "playing" (PLAN-tutorial-map).
@@ -2439,10 +2448,14 @@ int main(int argc, char** argv) {
                 }
                 if (input_event.has_value()) {
                     std::int64_t const killcam_death_ns = view->killcam.death_time_ns;
-                    switch (unbound::app::classifyKillCamInput(
+                    unbound::app::KillCamInput const ungated = unbound::app::classifyKillCamInput(
                         *input_event, killcam_bindings, view->local.spawn_release_ready,
                         over_hud_action, over_spawn_button, spawn_button_shown,
-                        killcam_skip_allowed)) {
+                        /*skip_allowed=*/true);
+                    bool const gated = !killcam_skip_allowed &&
+                                       ungated != unbound::app::KillCamInput::k_interact &&
+                                       ungated != unbound::app::KillCamInput::k_ignore;
+                    switch (gated ? unbound::app::KillCamInput::k_ignore : ungated) {
                         case unbound::app::KillCamInput::k_skip:
                             skip_killcam(killcam_death_ns);
                             killcam_on = false;
@@ -2477,16 +2490,6 @@ int main(int argc, char** argv) {
                     // PLAN-respawn-flow: an input the gate held back (it would have left the
                     // kill-cam), and any repeat of a screen key, is swallowed here so no in-play
                     // handler below (Escape menu, K, M, N) acts under the running kill-cam.
-                    bool const gated =
-                        !killcam_skip_allowed &&
-                        unbound::app::classifyKillCamInput(
-                            *input_event, killcam_bindings, view->local.spawn_release_ready,
-                            over_hud_action, over_spawn_button, spawn_button_shown,
-                            /*skip_allowed=*/true) != unbound::app::KillCamInput::k_ignore &&
-                        unbound::app::classifyKillCamInput(
-                            *input_event, killcam_bindings, view->local.spawn_release_ready,
-                            over_hud_action, over_spawn_button, spawn_button_shown,
-                            /*skip_allowed=*/false) == unbound::app::KillCamInput::k_ignore;
                     bool const screen_key_repeat =
                         input_event->kind == unbound::app::KillCamInputKind::k_key_down &&
                         input_event->repeat &&
@@ -3504,6 +3507,7 @@ int main(int argc, char** argv) {
         if (killcam_entering) {
             shown_killcam_death_ns = view->killcam.death_time_ns;
             killcam_shown_at_ns = now_ns;
+            killcam_awaits_death_edge = ego_had_body_last_frame;
             spectator_camera.followInstant(view->killcam.killer_id,
                                            unbound::ui::FollowView::k_first);
             killcam_grace_until_ns.reset();
@@ -3516,6 +3520,7 @@ int main(int argc, char** argv) {
             bool const left_by_shell = dismissed_killcam_death_ns == shown_killcam_death_ns;
             shown_killcam_death_ns.reset();
             killcam_shown_at_ns.reset();
+            killcam_awaits_death_edge = false;
             if (camera_before_killcam.has_value()) spectator_camera = *camera_before_killcam;
             camera_before_killcam.reset();
             spectate = unbound::ui::SpectateState{};
@@ -3641,6 +3646,7 @@ int main(int argc, char** argv) {
         bool const death_edge = ego_had_body_last_frame && !local_view.has_body &&
                                 !tutorial_active && !join_funnel.watching && !k_suicide_respawned;
         ego_had_body_last_frame = local_view.has_body;
+        if (!local_view.has_body) killcam_awaits_death_edge = false;
         if (death_edge) {
             map_edit_mode = false;
             bool const held_respawn =
