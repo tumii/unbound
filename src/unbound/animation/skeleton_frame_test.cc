@@ -9,7 +9,9 @@
 #include <cstddef>
 #include <numbers>
 #include <optional>
+#include <tuple>
 #include <utility>
+#include <vector>
 
 #include "src/unbound/animation/body_frame.hpp"
 #include "src/unbound/core/angle.hpp"
@@ -371,14 +373,39 @@ TEST(LimbFramesTest, AMarkerOffTheRestBendPlaneStaysOnItsSideOfThePosedBendPlane
     BoneFrame const parent = tiltedFrame({});
     Joints const rest = restLimb(parent);
     Vec3<double> const n0 = restHinge(rest);
-    double const rest_side = dot(parent.right, n0);
-    ASSERT_GT(std::abs(rest_side), 0.1);
-    for (auto const& [d_a, d_b] : bentPoses(parent)) {
+    // Every bent pose of a first segment, the second swept a full turn about it at two bends:
+    // the posed bend plane's normal `cross(d_a, d_b)` takes every side of `n0`.
+    auto const fixed = bentPoses(parent);
+    std::vector<std::pair<Vec3<double>, Vec3<double>>> poses(fixed.begin(), fixed.end());
+    for (Vec3<double> const& d_a : {normalized(parent.forward * 0.2 - parent.up),
+                                    normalized(parent.right + parent.up * 0.5)}) {
+        Vec3<double> const u = normalized(cross(n0, d_a));
+        Vec3<double> const v = cross(d_a, u);
+        for (double const bend : {20.0 * k_deg, 110.0 * k_deg}) {
+            for (int i = 0; i < 24; ++i) {
+                double const t = 15.0 * k_deg * i;
+                poses.emplace_back(d_a, d_a * std::cos(bend) +
+                                            (u * std::cos(t) + v * std::sin(t)) * std::sin(bend));
+            }
+        }
+    }
+    int checked = 0;
+    for (auto const& [d_a, d_b] : poses) {
         detail::LimbFrames const limb =
             detail::limbFrames(parent, rest, posedLimb(parent.origin, d_a, d_b));
-        Vec3<double> const n = carried(n0, parent, limb.first);
-        EXPECT_GT(dot(limb.first.right, n) * rest_side, 0.0);
+        Vec3<double> const bend_normal = cross(d_a, d_b);  // geometric, from the posed joints
+        for (auto const& [rest_axis, first_axis, second_axis] :
+             {std::tuple{parent.right, limb.first.right, limb.second.right},
+              std::tuple{parent.forward, limb.first.forward, limb.second.forward},
+              std::tuple{parent.up, limb.first.up, limb.second.up}}) {
+            double const rest_side = dot(rest_axis, n0);
+            if (std::abs(rest_side) < 0.1) continue;
+            ++checked;
+            EXPECT_GT(dot(first_axis, bend_normal) * rest_side, 0.0);
+            EXPECT_GT(dot(second_axis, bend_normal) * rest_side, 0.0);
+        }
     }
+    EXPECT_GT(checked, 0);
 }
 
 TEST(LimbFramesTest, AlmostStraightOnEitherSideOfTheThresholdGivesFiniteOrthonormalFrames) {
@@ -445,27 +472,29 @@ TEST(LimbFramesTest, AZeroLengthSegmentKeepsTheParentsAxes) {
     expectParentAxes(parent, no_first.first);
 }
 
-TEST(LimbFramesTest, SweepingTheEndAlongAnArcTurnsTheFramesWithoutAFlip) {
+TEST(LimbFramesTest, SweepingTheEndAFullTurnWhileBentTurnsTheFramesWithoutAFlip) {
     BoneFrame const parent = tiltedFrame({});
     Joints const rest = restLimb(parent);
     Vec3<double> const n0 = restHinge(rest);
     Vec3<double> const d_a = normalized(parent.forward * 0.2 - parent.up);
-    // The second segment sweeps 160 degrees about the first, staying bent by 70 degrees and on
-    // the rest hinge's side (the segments' hinge is r's direction at t == 0 and within 80
-    // degrees of it throughout).
+    // The second segment sweeps a full turn about the first, staying bent by 70 degrees; the
+    // bend normal is along r at t == 0 and crosses `dot(cross(d_a, d_b), r) == 0` at +-90
+    // degrees, where the frames must stay continuous.
     Vec3<double> const u = normalized(cross(n0, d_a));
     Vec3<double> const v = cross(d_a, u);
-    constexpr int k_steps = 320;
+    constexpr int k_steps = 720;
     double const bend = 70.0 * k_deg;
-    double const step = 160.0 * k_deg / k_steps;
+    double const step = 360.0 * k_deg / k_steps;
     std::optional<detail::LimbFrames> previous;
+    bool crossed = false;
     for (int i = 0; i <= k_steps; ++i) {
-        double const t = -80.0 * k_deg + step * i;
+        double const t = -180.0 * k_deg + step * i;
         Vec3<double> const d_b =
             d_a * std::cos(bend) + (u * std::cos(t) + v * std::sin(t)) * std::sin(bend);
         detail::LimbFrames const limb =
             detail::limbFrames(parent, rest, posedLimb(parent.origin, d_a, d_b));
         expectFiniteOrthonormal(limb);
+        if (dot(cross(d_a, d_b), n0) < 0.0) crossed = true;
         if (previous) {
             SCOPED_TRACE(::testing::Message() << "step " << i);
             // The hinge turns by the sweep's step about d_a; a flip would jump by order 1.
@@ -481,6 +510,7 @@ TEST(LimbFramesTest, SweepingTheEndAlongAnArcTurnsTheFramesWithoutAFlip) {
         }
         previous = limb;
     }
+    EXPECT_TRUE(crossed);
 }
 
 // limbFrames' precondition on the limbs the poses feed it: every suit's rest arms and legs are
