@@ -107,21 +107,35 @@ struct StartAction {
 //                                 "regen","mass_kg","thrusters","grenades","slots",
 //                                 "capacity":{"sidearm","small","medium","large"}}…],
 //                                 "weapons":[{"token","name","category","profile","dps",
-//                                 "shot_damage","rate","speed_kph","splash_m","magazine",
+//                                 "shot_damage","knockback_ns","rate","speed_kph","splash_m","magazine",
 //                                 "reload_s","arm_only"}…],
 //                                 "melee_weapons":[{"token","name","shock","energy_cost",
-//                                 "shock_damage_percent","overcharge_s"}…],
+//                                 "shock_damage_percent","overcharge_s","armor_damage",
+//                                 "knockback_ns"}…],
 //                                 "arm_items":[{"token","name","flag_capable",
 //                                 "capacity":{"light","medium","heavy"}}…] ("capacity" is
 //                                 `armCapacity` of that suit and item),
 //                                 "chassis":[{"token","description"}…],
 //                                 "payloads":[{"token","description"}…],
+//                                 "grenade_blasts":[{"chassis","payload","line"}…],
 //                                 "default_deployable":"…", "warning":"…"} --
 //                                 the loadouts tab's own copy of the suit/weapon/melee/arm-item/
 //                                 grenade tables, built from physics/loadout_stats.hpp
 //                                 (PLAN-loadout-screen-v2). "chassis"/"payloads" are in enum
 //                                 order; each "description" is `grenadeChassisDescription` /
-//                                 `grenadePayloadDescription` verbatim. "weapons" never lists a
+//                                 `grenadePayloadDescription` verbatim. "grenade_blasts" lists
+//                                 every `armThrowBehaviors()` x `armThrowPayloads()` pair in enum
+//                                 order (chassis outer), tokens as in "chassis"/"payloads", with
+//                                 "line" = `grenadeBlastLine(chassis, payload)` verbatim. A
+//                                 "weapons" entry's "knockback_ns" is `WeaponStats::knockback_ns`;
+//                                 a "melee_weapons" entry's "armor_damage" is
+//                                 `meleeHitArmorDamage` and its "knockback_ns" is
+//                                 `meleeOf(t).hit_impulse` in N·s. The embedded page prints the
+//                                 same lines as app/loadout_panel_model.hpp: "knockback <n> N·s"
+//                                 after "per hit", the melee "per hit <armor_damage> (armor)" and
+//                                 knockback lines for every melee entry, and the matching
+//                                 "grenade_blasts" line under the grenade descriptions. "weapons"
+//                                 never lists a
 //                                 melee-category token (`weaponStats`'s own \pre requires `pellets
 //                                 > 0`, which no melee-category row has) -- the melee slot's own
 //                                 choices (today "melee"/"shock_lance") live in "melee_weapons"
