@@ -343,14 +343,10 @@ void drawAttachIndicator3d(unbound::render3d::Camera3D const& camera, int viewpo
     if (!face_normal.has_value()) return;
     unbound::render3d::Vec3 const dir{-face_normal->x, -face_normal->y, -face_normal->z};
     ImU32 const color = k_attach_white;
-
-    // Project the world direction onto the active camera's right/up basis; its
-    // screen angle places the arrowhead around the crosshair center.
     unbound::render3d::CameraBasis const basis = unbound::render3d::cameraBasis(camera);
     double const right = unbound::render3d::dot(basis.right, dir);
     double const up = unbound::render3d::dot(basis.up, dir);
-    if (right * right + up * up < 1e-12)
-        return;  // direction along the view axis: no screen bearing
+    if (right * right + up * up < 1e-12) return;
     double const angle = std::atan2(up, right);
     ImDrawList* draw_list = ImGui::GetForegroundDrawList();
     drawAttachArrowhead(draw_list, static_cast<float>(viewport_w) * 0.5f,

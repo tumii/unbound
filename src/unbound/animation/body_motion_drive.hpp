@@ -292,8 +292,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     direction `d` (forward along the travel, never against it).
 ///   - `stride_phase` is always 0.
 ///   A level aim standing still on the ground without skis gives the zero motion. Depends on
-///   `state` only through `suit_type`, `body.velocity`, the four body flags and, only while
-///   `body.structure_supported` is set, `body.ski_normal.z`. Pure.
+///   `state` only through `suit_type`, `body.velocity` and the three body flags `grounded`,
+///   `structure_supported` and `skiing`. Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);

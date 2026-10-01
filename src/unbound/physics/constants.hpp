@@ -68,7 +68,7 @@ inline constexpr Length k_ski_layer = 100.0 * mm;
 
 /// \brief The largest normal acceleration the ski layer's spring-damper exerts, either way (backlog
 ///   "attraction of g/2").
-inline constexpr Acceleration k_ski_layer_max_accel = 4905.0 * mm / (s * s);
+inline constexpr Acceleration k_ski_layer_max_accel = k_gravity / 2.0;
 
 /// \brief The linear zone of the layer spring: its stiffness is `k_ski_layer_max_accel /
 ///   k_ski_layer_ramp` (~98 /s^2), so it saturates this far from the layer (engineering choice:
@@ -89,7 +89,7 @@ inline constexpr PerSecondF64 k_ski_heading_gain = 3.0 / s;
 inline constexpr PerSecondF64 k_ski_heading_max_rate = 2.0 / s;
 
 /// \brief The across-heading ski friction cap at rest: `skiEdgeCap(0)` (seed, g/2).
-inline constexpr Acceleration k_ski_edge_base = 4905.0 * mm / (s * s);
+inline constexpr Acceleration k_ski_edge_base = k_gravity / 2.0;
 
 /// \brief The speed at which the across-heading cap reaches three times `k_ski_edge_base`; it is
 ///   twice the base at half of it (seed).
