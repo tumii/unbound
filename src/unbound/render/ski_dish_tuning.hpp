@@ -35,7 +35,7 @@ inline constexpr std::int64_t k_ski_dish_fade_ns = 50'000'000;
 /// Time constant of the dish's shape blend (radii and long axis), ns: 50 ms, snappy but not
 /// instant (developer 2026-10-01). Engineering.
 inline constexpr std::int64_t k_ski_dish_shape_time_constant_ns = 50'000'000;
-/// A presentation-time gap longer than this snaps the dish shape to its target, ns.
+/// A presentation-time gap of at least this snaps the dish shape to its target, ns.
 inline constexpr std::int64_t k_ski_dish_shape_snap_ns = 1'000'000'000;
 
 }  // namespace unbound::render

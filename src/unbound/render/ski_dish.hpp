@@ -146,26 +146,28 @@ struct SkiDishDraw {
 
 /// \brief The dish to draw under `state` at `now`, with visual hysteresis over `hold`.
 /// \detail By case, for `state.agent_id`'s entry:
-///   - `state.body.skiing` true: the entry is created or overwritten with (now,
-///     state.body.ski_axis) and marked seen; returns
-///     skiDishPose(state, map) at alpha k_ski_dish_alpha -- a dish appears on the first skiing
-///     frame.
+///   - `state.body.skiing` true: the entry is created if absent; its last_skiing = now, ski_axis
+///     = state.body.ski_axis, and it is marked seen (`shown` and `last_resolved` are kept). The
+///     target is skiDishPose(state, map); the drawn pose is the blended one below, at alpha
+///     k_ski_dish_alpha -- a dish appears, at its target shape, on the first skiing frame.
 ///   - Not skiing, no entry: the entry stays absent; nullopt.
 ///   - Not skiing, entry with now earlier than its last_skiing (a clock reset): the entry is
 ///     erased; nullopt.
 ///   - Not skiing, otherwise: a = skiDishHoldAlpha(now - last_skiing). When a is 0 the entry is
 ///     erased; nullopt. Otherwise the entry is marked seen (time and
-///     axis unchanged) and the pose is recomputed at the agent's current
+///     axis unchanged) and the target is recomputed at the agent's current
 ///     position, as skiDishPose of a copy of `state` with body.skiing = true and body.ski_axis =
 ///     the entry's recorded axis (so it follows the body and the ground, shaped as when last
-///     skiing), at alpha k_ski_dish_alpha · a.
+///     skiing); the drawn pose is the blended one below, at alpha k_ski_dish_alpha · a.
 ///   The drawn shape blends: with the entry's `shown` set and now >= last_resolved, the pose is
 ///   skiDishPose(..., approachSkiDishShape(shown, target, target.up, now - last_resolved)), where
 ///   `target` is the shape the case above computes -- except that an omni target (equal radii)
 ///   takes `shown`'s long axis. Otherwise (a fresh entry, or now < last_resolved, a clock reset)
 ///   the target shape is drawn as is. Then the entry's shown = the drawn shape and last_resolved
 ///   = now. A skiing frame keeps the entry's `shown` and `last_resolved` (it overwrites only
-///   last_skiing, ski_axis and seen). Hold/fade alpha, appearance and erasure are unchanged.
+///   last_skiing, ski_axis and seen). Over a continuous run of frames toward a fixed target, the
+///   remaining radius difference after T ns is the start difference times
+///   exp(-T / k_ski_dish_shape_time_constant_ns) (about e^-20 at k_ski_dish_shape_snap_ns).
 ///   So a released ski key shows a dish for at most k_ski_dish_hold_ns + k_ski_dish_fade_ns more.
 [[nodiscard]] std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
                                                         GameMap const& map, TickPoint now);
