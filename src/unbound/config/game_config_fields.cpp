@@ -265,6 +265,45 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
     return fields;
 }
 
+// The keys both editors show only behind their "advanced options" tick (developer 2026-10-01):
+// fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
+// FieldDescriptor::advanced's comment (game_config_fields.hpp).
+constexpr std::array<std::string_view, 25> k_advanced_keys = {
+    "tutorial_completed",
+    "spectator_fly_speed_mps",
+    "spectator_fly_boost",
+    "spectator_flyto_max_speed_mps",
+    "spectator_flyto_accel_mps2",
+    "spectator_flyto_turn_dps",
+    "glow_percent",
+    "third_1_distance_m",
+    "third_1_height_m",
+    "third_1_side_m",
+    "third_2_distance_m",
+    "third_2_height_m",
+    "third_2_side_m",
+    "third_3_distance_m",
+    "third_3_height_m",
+    "third_3_side_m",
+    "fov_step_deg",
+    "fov_transition_ms",
+    "dash_double_tap_ms",
+    "dash_while_carrying",
+    "spawn_reservation_distance_m",
+    "ctf_overtime_min",
+    "bot_team",
+    "upnp",
+    "net_port",
+};
+
+/// \brief Whether `key` is one of the advanced keys listed above.
+bool isAdvancedKey(std::string_view key) {
+    for (std::string_view const advanced_key : k_advanced_keys) {
+        if (advanced_key == key) return true;
+    }
+    return false;
+}
+
 // The one mutable static: `fieldDescriptors()` and `setEnumFieldChoices` share this storage, the
 // former exposing it as `const&` (every field FIXED once built) and the latter alone reaching in
 // to replace one `EnumField`'s runtime-filled `choices` (see game_config_fields.hpp).
@@ -522,6 +561,11 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         return true;
     }();
     (void)k_hud_fields_appended;
+    static bool const k_advanced_marked = [] {
+        for (FieldDescriptor& field : k_table) field.advanced = isAdvancedKey(field.key);
+        return true;
+    }();
+    (void)k_advanced_marked;
     return k_table;
 }
 

@@ -104,6 +104,8 @@ nav button.active { background:#2a5c3a; color:#dfe; }
 .tab.active { display:block; }
 .row { display:flex; align-items:center; margin:0.3em 0; }
 .row.selected { outline: 1px solid #ffd866; }
+.row.advanced { display:none; }
+body.show-advanced .row.advanced { display:flex; }
 label { flex:0 0 11em; color:#9ab; }
 input, select { background:#20202e; color:#dde; border:1px solid #445;
         padding:0.3em 0.5em; font-family:monospace; }
@@ -147,6 +149,7 @@ p.dim { color:#778; }
 <button data-tab="serve">serve</button>
 <button data-tab="replays">replays</button>
 </nav>
+<label><input type="checkbox" id="advanced-toggle"> advanced options</label>
 
 <div class="tab" id="tab-player"><div class="cfgbar" id="cfg-player"></div><div id="form-player"></div></div>
 <div class="tab" id="tab-settings"><div class="cfgbar" id="cfg-graphics"></div><div id="form-settings"></div></div>
@@ -255,9 +258,14 @@ function sdlName(e) {
 }
 const mouseNames = ['Mouse Left', 'Mouse Middle', 'Mouse Right', 'Mouse X1', 'Mouse X2'];
 
+function markAdvanced(row, field) {
+  if (field && field.advanced) row.classList.add('advanced');
+}
+
 function makeRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
+  markAdvanced(row, field);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -1121,6 +1129,7 @@ function titleCaseToken(token) {
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
+  markAdvanced(row, field);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -1142,6 +1151,7 @@ function makeSelectRow(parent, field, key, value) {
 function makeBindRow(parent, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
+  markAdvanced(row, fieldsByKey[key]);
   const label = document.createElement('label');
   label.textContent = key.startsWith('bind_') ? key.slice('bind_'.length) : key;
   row.append(label);
@@ -2180,6 +2190,25 @@ for (const button of document.querySelectorAll('nav button')) {
     button.classList.add('active');
     document.getElementById('tab-' + button.dataset.tab).classList.add('active');
     if (button.dataset.tab === 'replays') loadReplays();
+  };
+}
+function applyAdvancedToggle(on) {
+  document.body.classList.toggle('show-advanced', on);
+}
+{
+  const advancedToggle = document.getElementById('advanced-toggle');
+  try {
+    advancedToggle.checked = localStorage.getItem('unbound.advanced') === '1';
+  } catch (e) {
+    advancedToggle.checked = false;
+  }
+  applyAdvancedToggle(advancedToggle.checked);
+  advancedToggle.onchange = () => {
+    try {
+      localStorage.setItem('unbound.advanced', advancedToggle.checked ? '1' : '0');
+    } catch (e) {
+    }
+    applyAdvancedToggle(advancedToggle.checked);
   };
 }
 document.querySelector('nav button').click();
