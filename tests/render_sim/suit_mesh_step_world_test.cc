@@ -21,13 +21,15 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
 // PLAN-suit-mesh-pipeline smoke: every suit's generated meshes, placed by the posed parts' frames
 // of an agent stepped through stepWorld (running, jetting, skiing, looking up and down), stay
-// inside the posed primitives, the shin's and the forearm's capsule extended past their near joint
-// by armorOvershoot (PLAN-plate-redesign-first-pass). Lives outside //src so no render target
-// depends on the simulation kernel.
+// within the armour's reach (armorReach) of the posed primitives, the shin's and the forearm's
+// capsule extended past their near joint by armorOvershoot (PLAN-plate-redesign-first-pass,
+// PLAN-plate-redesign-second-pass). Lives outside //src so no render target depends on the
+// simulation kernel.
 namespace unbound {
 namespace {
 
@@ -105,7 +107,7 @@ double outside(BodyPartPose const& p, Vec3<double> const& q, double overshoot) {
     return 0.0;
 }
 
-TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysInsideItsPosedPartWhileTheAgentMoves) {
+TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWhileMoving) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -154,7 +156,9 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysInsideItsPosedPartWhileTheAgentM
                 EXPECT_NEAR(dot3(p.frame_right, p.frame_forward), 0.0, 1e-9) << tick;
                 EXPECT_NEAR(dot3(p.frame_right, p.frame_up), 0.0, 1e-9) << tick;
                 EXPECT_NEAR(dot3(p.frame_forward, p.frame_up), 0.0, 1e-9) << tick;
-                double const tolerance = isLimbSegment(p.kind) ? k_limb_envelope_mm : k_envelope_mm;
+                double const reach = armorReach(armorLayout(suit), p.kind).numerical_value_in(mm);
+                double const tolerance =
+                    reach + (isLimbSegment(p.kind) ? k_limb_envelope_mm : k_envelope_mm);
                 double const overshoot = render3d::armorOvershoot(suit, p.kind);
                 double worst = -1e9;
                 for (render3d::EntityVertex const& v : meshes[i].vertices) {

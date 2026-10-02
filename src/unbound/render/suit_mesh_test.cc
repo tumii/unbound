@@ -24,6 +24,7 @@
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
 
 // PLAN-suit-mesh-pipeline test contract: buildLoft, buildFacetedSolid and buildSuitMeshes against
 // suit_mesh.hpp's documented relations (closed, outward, unit normals, the envelope of each part's
@@ -479,14 +480,16 @@ TEST_P(BuildSuitMeshesTest, EveryPartIsANonEmptyOutwardMeshWithinTheVertexMaximu
     }
 }
 
-TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinItsPartsPrimitive) {
+TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimitive) {
+    ArmorLayout const layout = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         FrameOffsetMm const joint = jointOf(part);
+        double const reach = mmOf(armorReach(layout, part.kind));
         for (EntityVertex const& v : m_meshes[i].vertices) {
             EXPECT_LE(
                 outside(part, bodyFramePoint(v, joint), armorOvershoot(GetParam(), part.kind)),
-                k_suit_mesh_envelope_tolerance_mm)
+                reach + k_suit_mesh_envelope_tolerance_mm)
                 << "part " << i;
         }
     }
@@ -617,9 +620,6 @@ TEST_P(BuildSuitMeshesTest, JointSphereRingPointsLieOnTheDrawnSphere) {
             EXPECT_NEAR(d, first, k_tol) << j;
         }
         EXPECT_EQ(toneCount(m, MeshTone::k_undersuit), k_ring_points + 2);
-        for (std::size_t j = k_ring_points + 2; j < m.vertices.size(); ++j) {
-            EXPECT_LE(dist(bodyFramePoint(m.vertices[j], joint), rfu(part.a)), r + k_tol) << j;
-        }
     }
 }
 
@@ -1025,6 +1025,7 @@ ChevronShape testChevron(float drop) {
                         .drop = drop,
                         .height = 20.0f,
                         .thickness = 6.0f,
+                        .lift = 12.0f,
                         .tone = MeshTone::k_emissive,
                         .lip_tone = MeshTone::k_emissive};
 }
@@ -1048,7 +1049,8 @@ void expectWellFormedChevron(ChevronShape const& c) {
         expectHardEdged(wing);
     }
     for (EntityVertex const& v : m.vertices) {
-        for (int k = 0; k < 3; ++k) EXPECT_LE(std::abs(v.position[k]), c.half[k] + 1e-3) << k;
+        for (int k = 0; k < 2; ++k) EXPECT_LE(std::abs(v.position[k]), c.half[k] + 1e-3) << k;
+        EXPECT_LE(v.position[2], c.half[2] + c.lift + c.thickness + 1e-3);
     }
     // The right wing first; the left the right mirrored in x.
     for (std::size_t i = 0; i < k_wing_vertices; ++i) {
@@ -1064,7 +1066,7 @@ void expectWellFormedChevron(ChevronShape const& c) {
     }
 }
 
-TEST(BuildChevronTest, TwoMirroredClosedOutwardWingsInsideTheBox) {
+TEST(BuildChevronTest, TwoMirroredClosedOutwardWingsWithinTheirBounds) {
     expectWellFormedChevron(testChevron(30.0f));
 }
 
@@ -1098,29 +1100,6 @@ TEST(BuildChevronTest, ThePointIsLowerThanTheEndsByTheDrop) {
     }
 }
 
-TEST(BuildChevronTest, TheUpperEdgeIsFurtherInThanTheLower) {
-    ChevronShape const c = testChevron(30.0f);
-    EntityMeshData const m = buildChevron(c);
-    ASSERT_EQ(m.vertices.size(), 2 * k_wing_vertices);
-    // At the centre line: the outermost z overall (the outer lower edge; the inner lower edge
-    // sits lower behind it as a lip) against the outermost z at the highest height.
-    double high_y = -1e9;
-    for (std::size_t i = 0; i < k_wing_vertices; ++i) {
-        if (std::abs(m.vertices[i].position[0]) > 1e-3) continue;
-        high_y = std::max(high_y, static_cast<double>(m.vertices[i].position[1]));
-    }
-    double low_z = -1e9;
-    double high_z = -1e9;
-    for (std::size_t i = 0; i < k_wing_vertices; ++i) {
-        if (std::abs(m.vertices[i].position[0]) > 1e-3) continue;
-        double const y = m.vertices[i].position[1];
-        double const z = m.vertices[i].position[2];
-        low_z = std::max(low_z, z);
-        if (std::abs(y - high_y) < 1e-3) high_z = std::max(high_z, z);
-    }
-    EXPECT_LT(high_z, low_z);
-}
-
 TEST(BuildChevronTest, ANonPositiveHalfExtentHeightOrThicknessIsEmpty) {
     for (int k = 0; k < 3; ++k) {
         ChevronShape c = testChevron(30.0f);
@@ -1135,86 +1114,6 @@ TEST(BuildChevronTest, ANonPositiveHalfExtentHeightOrThicknessIsEmpty) {
     expectEmpty(buildChevron(c));
 }
 
-// --- buildNozzle, nozzleOutlet ---
-
-NozzleShape testNozzle(V3 const& axis) {
-    return NozzleShape{.center = {10.0f, -20.0f, 30.0f},
-                       .axis = {static_cast<float>(axis[0]), static_cast<float>(axis[1]),
-                                static_cast<float>(axis[2])},
-                       .radius = 24.0f,
-                       .depth = 12.0f,
-                       .segments = 8,
-                       .ring_tone = MeshTone::k_primary,
-                       .floor_tone = MeshTone::k_emissive};
-}
-
-std::vector<V3> const k_nozzle_axes = {{1, 0, 0},
-                                       {-1, 0, 0},
-                                       {0, 1, 0},
-                                       {0, -1, 0},
-                                       {0, 0, 1},
-                                       {0, 0, -1},
-                                       {1.0 / 3, 2.0 / 3, -2.0 / 3}};
-
-TEST(BuildNozzleTest, AlongEveryAxisClosedOutwardAndWithinItsCylinder) {
-    for (V3 const& axis : k_nozzle_axes) {
-        SCOPED_TRACE(axis[0] + 10 * axis[1] + 100 * axis[2]);
-        NozzleShape const n = testNozzle(axis);
-        EntityMeshData const m = buildNozzle(n);
-        ASSERT_FALSE(m.vertices.empty());
-        expectIndicesValid(m);
-        expectUnitNormals(m);
-        expectClosedByPosition(m);
-        expectOutward(m);
-        expectHardEdged(m);
-        V3 const c = v3(n.center);
-        V3 const far = add(c, axis);
-        for (EntityVertex const& v : m.vertices) {
-            V3 const p = v3(v.position);
-            EXPECT_LE(distanceToLine(p, c, far), n.radius + 1e-3);
-            double const along = dot(sub(p, c), axis);
-            EXPECT_LE(along, 1e-3);
-            EXPECT_GE(along, -n.depth - 1e-3);
-            EXPECT_TRUE(v.tone == static_cast<std::uint32_t>(n.ring_tone) ||
-                        v.tone == static_cast<std::uint32_t>(n.floor_tone));
-        }
-    }
-}
-
-TEST(BuildNozzleTest, TheFloorFacesAlongTheAxisAndIsTheOutlet) {
-    for (V3 const& axis : k_nozzle_axes) {
-        SCOPED_TRACE(axis[0] + 10 * axis[1] + 100 * axis[2]);
-        NozzleShape const n = testNozzle(axis);
-        EntityMeshData const m = buildNozzle(n);
-        NozzleOutlet const outlet = nozzleOutlet(n);
-        EXPECT_LT(dist(v3(outlet.center), sub(v3(n.center), scale(axis, n.depth))), 1e-4);
-        EXPECT_NEAR(outlet.radius, n.radius * 3.0 / 4.0, 1e-5);
-        std::vector<V3> floor;
-        for (EntityVertex const& v : m.vertices) {
-            if (v.tone != static_cast<std::uint32_t>(n.floor_tone)) continue;
-            floor.push_back(v3(v.position));
-            EXPECT_LT(dist(v3(v.normal), axis), 1e-4);
-            EXPECT_NEAR(dist(v3(v.position), v3(outlet.center)), outlet.radius, 1e-3);
-        }
-        ASSERT_GE(floor.size(), 3u);
-        EXPECT_LT(dist(mean(floor), v3(outlet.center)), 1e-3);
-    }
-}
-
-TEST(BuildNozzleTest, ANonPositiveRadiusOrDepthOrTooFewSegmentsIsEmpty) {
-    NozzleShape n = testNozzle({0, 0, 1});
-    n.radius = 0.0f;
-    expectEmpty(buildNozzle(n));
-    n = testNozzle({0, 0, 1});
-    n.depth = -1.0f;
-    expectEmpty(buildNozzle(n));
-    n = testNozzle({0, 0, 1});
-    n.segments = 2;
-    expectEmpty(buildNozzle(n));
-    n.segments = 3;
-    EXPECT_FALSE(buildNozzle(n).vertices.empty());
-}
-
 // --- appendMesh ---
 
 void expectSameVertex(EntityVertex const& a, EntityVertex const& b) {
@@ -1224,7 +1123,7 @@ void expectSameVertex(EntityVertex const& a, EntityVertex const& b) {
 }
 
 TEST(AppendMeshTest, CountsAddAndTheAppendedIndicesAreOffset) {
-    EntityMeshData const first = buildNozzle(testNozzle({0, 1, 0}));
+    EntityMeshData const first = buildThrusterPod(40.0f);
     EntityMeshData const second = buildChevron(testChevron(20.0f));
     EntityMeshData into = first;
     appendMesh(into, second);
@@ -1358,13 +1257,13 @@ TEST(BuildThrusterPodTest, EveryVertexLiesWithinItsDocumentedBounds) {
         expectIndicesValid(m);
         expectUnitNormals(m);
         for (EntityVertex const& v : m.vertices) {
-            EXPECT_LE(len(v3(v.position)), 1.7 * r + 1e-3);
-            EXPECT_LE(v.position[2], 1.5 * r + 1e-3);
+            EXPECT_LE(len(v3(v.position)), r + 1e-3);
+            EXPECT_LE(v.position[2], 0.8 * r + 1e-3);
         }
     }
 }
 
-TEST(BuildThrusterPodTest, SecondaryVerticesLieOnlyOnTheBellFloorOutsideTheBall) {
+TEST(BuildThrusterPodTest, SecondaryVerticesLieOnlyOnTheCutOutFloor) {
     for (float const r : k_pod_radii) {
         SCOPED_TRACE(r);
         EntityMeshData const m = buildThrusterPod(r);
@@ -1373,19 +1272,18 @@ TEST(BuildThrusterPodTest, SecondaryVerticesLieOnlyOnTheBellFloorOutsideTheBall)
         for (EntityVertex const& v : m.vertices) {
             if (v.tone != static_cast<std::uint32_t>(MeshTone::k_secondary)) continue;
             ++secondary;
-            EXPECT_NEAR(v.position[2], 0.9 * r, 1e-3);
-            EXPECT_GT(len(v3(v.position)), r);
+            EXPECT_NEAR(v.position[2], k_pod_outlet_depth_share * r, 1e-3);
+            EXPECT_NEAR(v.normal[2], 1.0f, 1e-3);
             EXPECT_LE(dist(v3(v.position), v3(outlet.center)), outlet.radius + 1e-3);
         }
         EXPECT_GT(secondary, 0u);
     }
 }
 
-TEST(BuildThrusterPodTest, IsHardEdgedClosedAndOutward) {
+TEST(BuildThrusterPodTest, IsClosedAndOutward) {
     for (float const r : k_pod_radii) {
         SCOPED_TRACE(r);
         EntityMeshData const m = buildThrusterPod(r);
-        expectHardEdged(m);
         expectClosedByPosition(m);
         expectOutward(m);
     }
@@ -1405,66 +1303,27 @@ TEST(BuildThrusterPodTest, IsDeterministic) {
         expectSameVertex(a.vertices[i], b.vertices[i]);
 }
 
-TEST(ThrusterPodOutletTest, IsTheBellsNozzleOutlet) {
+TEST(ThrusterPodOutletTest, IsTheCutOutFloor) {
     for (float const r : k_pod_radii) {
         SCOPED_TRACE(r);
-        NozzleOutlet const bell = nozzleOutlet(NozzleShape{.center = {0.0f, 0.0f, 1.5f * r},
-                                                           .axis = {0.0f, 0.0f, 1.0f},
-                                                           .radius = 0.7f * r,
-                                                           .depth = 0.6f * r,
-                                                           .segments = 8,
-                                                           .ring_tone = MeshTone::k_primary,
-                                                           .floor_tone = MeshTone::k_secondary});
         NozzleOutlet const outlet = thrusterPodOutlet(r);
-        EXPECT_LT(dist(v3(outlet.center), v3(bell.center)), 1e-4);
-        EXPECT_NEAR(outlet.radius, bell.radius, 1e-4);
-        EXPECT_LT(dist(v3(outlet.center), V3{0.0, 0.0, 0.9 * r}), 1e-4);
-        EXPECT_NEAR(outlet.radius, 0.525 * r, 1e-4);
+        EXPECT_LT(dist(v3(outlet.center), V3{0.0, 0.0, k_pod_outlet_depth_share * r}), 1e-4);
+        EXPECT_NEAR(outlet.radius, k_pod_outlet_radius_share * r, 1e-4);
+    }
+}
+
+// The flame's outlet radius is the pod outlet disc's radius.
+TEST(ThrusterPodOutletTest, TheFlameLeavesTheOutletExactlyAsWideAsTheDisc) {
+    for (float const r : k_pod_radii) {
+        if (r != std::floor(r)) continue;
+        SCOPED_TRACE(r);
+        EXPECT_NEAR(thrusterFlameRadiusMm(static_cast<int>(r) * mm, 0.0, 300.0),
+                    thrusterPodOutlet(r).radius, 1e-4);
     }
 }
 
 constexpr std::array<suit::SuitType, 3> k_pod_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
-
-// Body-frame (right, forward, up) as mesh axes (right, up, forward).
-V3 meshAxes(V3 const& rfu_vec) { return {rfu_vec[0], rfu_vec[2], rfu_vec[1]}; }
-
-std::array<float, 3> f3(V3 const& a) {
-    return {static_cast<float>(a[0]), static_cast<float>(a[1]), static_cast<float>(a[2])};
-}
-
-// The sockets of `bone` as buildThrusterSockets' Doxygen assembles them.
-EntityMeshData documentedSockets(suit::SuitType suit, Bone bone) {
-    EntityMeshData out = emptyMesh();
-    V3 const joint = rfu(suitSkeleton(suit).joint[static_cast<std::size_t>(bone)]);
-    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
-        if (thrusterBone(pod) != bone) continue;
-        Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
-        V3 const axis = meshAxes({idle.x, idle.y, idle.z});
-        double const r = mmOf(pod.radius);
-        double const s = pod.role == ThrusterRole::k_main ? 0.0 : -0.5;
-        V3 const centre = add(meshAxes(sub(rfu(pod.center), joint)), scale(axis, s * r));
-        appendMesh(out, buildNozzle(NozzleShape{.center = f3(centre),
-                                                .axis = f3(axis),
-                                                .radius = static_cast<float>(1.25 * r),
-                                                .depth = static_cast<float>(r),
-                                                .segments = 8,
-                                                .ring_tone = MeshTone::k_primary,
-                                                .floor_tone = MeshTone::k_primary}));
-    }
-    return out;
-}
-
-void expectSameMeshNear(EntityMeshData const& expected, EntityMeshData const& actual) {
-    ASSERT_EQ(actual.vertices.size(), expected.vertices.size());
-    EXPECT_EQ(actual.indices, expected.indices);
-    for (std::size_t i = 0; i < expected.vertices.size(); ++i) {
-        EXPECT_LT(dist(v3(actual.vertices[i].position), v3(expected.vertices[i].position)), k_tol)
-            << i;
-        EXPECT_LT(dist(v3(actual.vertices[i].normal), v3(expected.vertices[i].normal)), 1e-4) << i;
-        EXPECT_EQ(actual.vertices[i].tone, expected.vertices[i].tone) << i;
-    }
-}
 
 TEST(BuildThrusterSocketsTest, NoBoneWithoutAPodHasASocket) {
     for (suit::SuitType const suit : k_pod_suits) {
@@ -1474,29 +1333,54 @@ TEST(BuildThrusterSocketsTest, NoBoneWithoutAPodHasASocket) {
     expectEmpty(buildThrusterSockets(suit::SuitType::k_light, Bone::k_right_shin));
 }
 
-TEST(BuildThrusterSocketsTest, TheChestCarriesOnePrimaryCollarPerPackPodAtItsDocumentedPlace) {
-    for (suit::SuitType const suit : k_pod_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        EntityMeshData const m = buildThrusterSockets(suit, Bone::k_chest);
-        std::size_t pack_pods = 0;
+// Body-frame (right, forward, up) as mesh axes (right, up, forward).
+V3 meshAxes(V3 const& rfu_vec) { return {rfu_vec[0], rfu_vec[2], rfu_vec[1]}; }
+
+std::array<float, 3> f3(V3 const& a) {
+    return {static_cast<float>(a[0]), static_cast<float>(a[1]), static_cast<float>(a[2])};
+}
+
+// Every socket vertex of `bone` is primary and lies in the cup shell of one of the bone's pods.
+void expectCupsOf(suit::SuitType suit, Bone bone) {
+    EntityMeshData const m = buildThrusterSockets(suit, bone);
+    ASSERT_FALSE(m.vertices.empty());
+    EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
+    expectClosedByPosition(m);
+    expectOutward(m);
+    V3 const joint = rfu(suitSkeleton(suit).joint[static_cast<std::size_t>(bone)]);
+    double const cap = static_cast<double>(k_pod_cup_half_angle.numerical_value_in(deg)) *
+                       std::numbers::pi / 180.0;
+    for (EntityVertex const& v : m.vertices) {
+        bool in_a_cup = false;
         for (ThrusterGeometry const& pod : suitThrusters(suit)) {
-            pack_pods += thrusterBone(pod) == Bone::k_chest ? 1u : 0u;
+            if (thrusterBone(pod) != bone) continue;
+            Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
+            V3 const away = meshAxes({-idle.x, -idle.y, -idle.z});
+            V3 const centre = meshAxes(sub(rfu(pod.center), joint));
+            double const r = mmOf(pod.radius);
+            V3 const off = sub(v3(v.position), centre);
+            double const d = len(off);
+            in_a_cup =
+                in_a_cup || (d >= (k_pod_cup_inner_share * r) - 1e-3 &&
+                             d <= (k_pod_cup_outer_share * r) + 1e-3 &&
+                             std::acos(std::clamp(dot(off, away) / d, -1.0, 1.0)) <= cap + 1e-6);
         }
-        ASSERT_GT(pack_pods, 0u);
-        EXPECT_EQ(m.vertices.size(), pack_pods * 14u * 8u);
-        EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
-        expectSameMeshNear(documentedSockets(suit, Bone::k_chest), m);
+        EXPECT_TRUE(in_a_cup);
     }
 }
 
-TEST(BuildThrusterSocketsTest, EachShinWithBootPodsCarriesItsCollarsAtTheirDocumentedPlaces) {
+TEST(BuildThrusterSocketsTest, TheChestCarriesAPrimaryCupPerPackPod) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        expectCupsOf(suit, Bone::k_chest);
+    }
+}
+
+TEST(BuildThrusterSocketsTest, EachShinWithBootPodsCarriesItsCups) {
     for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (Bone const shin : {Bone::k_left_shin, Bone::k_right_shin}) {
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << static_cast<int>(shin));
-            EntityMeshData const m = buildThrusterSockets(suit, shin);
-            ASSERT_FALSE(m.vertices.empty());
-            EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
-            expectSameMeshNear(documentedSockets(suit, shin), m);
+            expectCupsOf(suit, shin);
         }
     }
 }
@@ -1547,7 +1431,7 @@ ChevronShape spanChevron(float drop, float span) {
 constexpr std::array<float, 3> k_spans = {0.8f, 0.5f, 0.95f};
 constexpr std::array<float, 3> k_drops = {30.0f, 0.0f, -30.0f};
 
-TEST(BuildChevronTest, EverySpanAndDropSignGivesTwoMirroredClosedOutwardWingsInsideTheBox) {
+TEST(BuildChevronTest, EverySpanAndDropSignGivesTwoMirroredClosedOutwardWingsWithinBounds) {
     for (float const span : k_spans) {
         for (float const drop : k_drops) {
             SCOPED_TRACE(::testing::Message() << "span " << span << " drop " << drop);
@@ -1564,7 +1448,7 @@ bool rightWingHas(EntityMeshData const& m, V3 const& p) {
     return false;
 }
 
-TEST(BuildChevronTest, TheOuterLowerEdgeRunsFromTheFrontFaceToTheEllipseAtTheSpan) {
+TEST(BuildChevronTest, TheInnerLowerEdgeRunsFromTheFrontFaceToTheEllipseAtTheSpan) {
     for (float const span : k_spans) {
         for (float const drop : k_drops) {
             SCOPED_TRACE(::testing::Message() << "span " << span << " drop " << drop);
@@ -1597,7 +1481,7 @@ TEST(BuildChevronTest, ANegativeDropRaisesThePointAboveTheEnds) {
     }
 }
 
-TEST(BuildChevronTest, ADistinctLipToneMarksExactlyTheTwoDownAndForwardFacingLips) {
+TEST(BuildChevronTest, ADistinctLipToneMarksExactlyTheTwoUpwardFacingTopFaces) {
     for (float const span : k_spans) {
         for (float const drop : k_drops) {
             SCOPED_TRACE(::testing::Message() << "span " << span << " drop " << drop);
@@ -1612,8 +1496,7 @@ TEST(BuildChevronTest, ADistinctLipToneMarksExactlyTheTwoDownAndForwardFacingLip
                 EntityVertex const& v = m.vertices[i];
                 if (v.tone != static_cast<std::uint32_t>(MeshTone::k_emissive)) continue;
                 right += i < k_wing_vertices ? 1u : 0u;
-                EXPECT_LT(v.normal[1], 0.0f) << i;
-                EXPECT_GT(v.normal[2], 0.0f) << i;
+                EXPECT_GT(v.normal[1], 0.0f) << i;
             }
             EXPECT_EQ(right, 6u);
             // Lip triangles are whole: every triangle is all lip or no lip.
@@ -2125,7 +2008,7 @@ TEST_P(BuildSuitMeshesTest, AJointSpheresRingsLieOnItsDrawnShareOfTheRadius) {
     }
 }
 
-TEST_P(BuildSuitMeshesTest, ThePauldronSitsHighAndOutboardWithGlowingLipsUnderItsLaps) {
+TEST_P(BuildSuitMeshesTest, ThePauldronSitsHighAndOutboardWithGlowingLipsOnItsLowerChevrons) {
     std::size_t const n = armorLayout(GetParam()).shoulder_chevrons;
     if (n == 0) GTEST_SKIP() << "no pauldron";
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -2140,7 +2023,6 @@ TEST_P(BuildSuitMeshesTest, ThePauldronSitsHighAndOutboardWithGlowingLipsUnderIt
         V3 const c = rfu(part.a);
         for (std::size_t k = k_ring_points + 2; k < m.vertices.size(); ++k) {
             V3 const p = bodyFramePoint(m.vertices[k], joint);
-            EXPECT_LE(dist(p, c), r + k_tol) << k;
             EXPECT_GE(p[2], c[2] - (r / 5.0) - k_tol) << k;
             EXPECT_GE(p[0], c[0] - (r / 5.0) - k_tol) << k;
         }
@@ -2318,8 +2200,8 @@ struct BoxAxes {
     }
 };
 
-// The upper edge (highest y) and the outer lower edge (the front-most vertex's y) of a chevron
-// folded onto x >= 0, at across-coordinate `x`.
+// The upper edge (highest y) and the lower edge (lowest y) of a chevron folded onto x >= 0, at
+// across-coordinate `x`.
 struct ChevronEdges {
     double upper;
     double outer_lower;
@@ -2327,23 +2209,17 @@ struct ChevronEdges {
 
 ChevronEdges edgesAt(std::vector<V3> const& wing, double x) {
     double upper = -1e9;
-    double front = -1e9;
-    double outer_lower = 1e9;
+    double lower = 1e9;
     for (V3 const& q : wing) {
         if (std::abs(q[0] - x) > k_tol) continue;
         upper = std::max(upper, q[1]);
-        if (q[2] > front + k_tol) {
-            front = q[2];
-            outer_lower = q[1];
-        } else if (std::abs(q[2] - front) <= k_tol) {
-            outer_lower = std::min(outer_lower, q[1]);
-        }
+        lower = std::min(lower, q[1]);
     }
     EXPECT_GT(upper, -1e9) << "no vertex at x " << x;
-    return {upper, outer_lower};
+    return {upper, lower};
 }
 
-TEST_P(BuildSuitMeshesTest, TheShinChevronsLapByAThirdOfTheirHeightAtEveryXUnderGlowingLips) {
+TEST_P(BuildSuitMeshesTest, TheShinChevronsLapByAThirdOfTheirHeightAtEveryXWithGlowingLips) {
     std::size_t const n = armorLayout(GetParam()).shin_chevrons;
     double const overshoot = armorOvershoot(GetParam(), BodyPartKind::k_shin);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -2377,7 +2253,7 @@ TEST_P(BuildSuitMeshesTest, TheShinChevronsLapByAThirdOfTheirHeightAtEveryXUnder
                 lips += m.vertices[v].tone == static_cast<std::uint32_t>(MeshTone::k_emissive) ? 1u
                                                                                                : 0u;
             }
-            EXPECT_EQ(lips, k + 1 < n ? 12u : 0u);
+            EXPECT_EQ(lips, k > 0 ? 12u : 0u);
             double end_x = 0.0;
             for (V3 const& q : wing) end_x = std::max(end_x, q[0]);
             centre.push_back(edgesAt(wing, 0.0));

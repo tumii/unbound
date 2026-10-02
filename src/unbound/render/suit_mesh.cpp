@@ -199,10 +199,10 @@ LoftRing sharedTorsoRing(double y, P3 const& abdomen_half) {
 ///   ellipse's depth there as a share of the half depth (`sqrt(1 - (4/5)^2) = 3/5`).
 constexpr double k_chevron_end_share = 4.0 / 5.0;
 constexpr double k_chevron_end_depth_share = 3.0 / 5.0;
-/// \brief How far below its outer lower edge a chevron wing's inner lower edge sits, in plate
-///   thicknesses: the bottom face becomes a bevelled lip facing down and forward, seen from the
-///   front as a continuous step where one chevron laps the next.
-constexpr double k_chevron_lip_share = 2.0;
+/// \brief How far a lapped piece's upper (trailing) edge stands out past its lower (leading)
+///   edge, in layer thicknesses: the lower piece's inner face then clears the upper piece's outer
+///   face wherever they lap by at most half a piece (`armorReach`).
+constexpr double k_lap_lift_share = 2.0;
 /// \brief Samples across a chevron wing when the undersuit is fitted under it.
 constexpr int k_chevron_fit_samples = 32;
 
@@ -350,10 +350,13 @@ EntityMeshData hexahedronTriangleMesh(std::array<P3, 8> const& corner, MeshTone 
     return buildFacetedSolid(faces);
 }
 
-/// \brief The bottom (`-y`) quad of `hexahedronTriangleMesh`: its two triangles' six vertices,
-///   the third quad of `k_hexahedron_faces`.
-constexpr std::size_t k_hexahedron_bottom_first_vertex = 12;
-constexpr std::size_t k_hexahedron_bottom_vertices = 6;
+/// \brief The top (`+y`) quad of `hexahedronTriangleMesh`: its two triangles' six vertices,
+///   the fourth quad of `k_hexahedron_faces`.
+constexpr std::size_t k_hexahedron_top_first_vertex = 18;
+constexpr std::size_t k_hexahedron_top_vertices = 6;
+
+/// \brief The bottom (`-y`) quad's index in `k_hexahedron_faces`.
+constexpr std::size_t k_hexahedron_bottom_face = 2;
 
 /// \brief The shortest piece (mm) a tube shell facet keeps, and the margin past the start profile
 ///   a keep-out interval must begin at for the profile piece to stay.
@@ -461,9 +464,10 @@ constexpr double k_pauldron_span = 0.8;
 
 /// \brief A cascade of chevrons down the front of a box: `count` chevrons, the first one's ends
 ///   at `top` and the last one's lower edge at its point at `bottom` (heights relative to the
-///   box's centre), each lapping over the next by `overlap` of its pitch. Chevron `k`'s point
-///   drops `half.x * span_k * drop_slope + height * drop_height_share` below its ends; every lip
-///   but the last chevron's is `k_emissive`.
+///   box's centre), each lapping the next by `overlap` of its pitch, each with a lift of
+///   `k_lap_lift_share` thicknesses so the lower one lies outside. Chevron `k`'s point drops
+///   `half.x * span_k * drop_slope + height * drop_height_share` below its ends; every lip but the
+///   first chevron's is `k_emissive`.
 struct CascadeShape {
     P3 half;
     double top = 0.0;
@@ -496,9 +500,10 @@ EntityMeshData chevronCascade(CascadeShape const& cascade, SpanOf span_of) {
                                        (height * cascade.drop_height_share)),
             .height = static_cast<float>(height),
             .thickness = static_cast<float>(cascade.thickness),
+            .lift = static_cast<float>(k_lap_lift_share * cascade.thickness),
             .span = static_cast<float>(span),
             .tone = MeshTone::k_primary,
-            .lip_tone = (k + 1 < count) ? MeshTone::k_emissive : MeshTone::k_primary,
+            .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
         };
         appendMesh(mesh, buildChevron(shape));
     }
@@ -781,11 +786,13 @@ EntityMeshData helmetMesh(P3 const& center, double radius, double visor_top, dou
     double const drop = radius * k_brow_drop_share;
     double const height = radius * k_brow_height_share;
     ChevronShape const brow{
-        .half = toFloat3(P3{radius * k_brow_half_x_share, radius, radius * k_brow_half_z_share}),
+        .half = toFloat3(
+            P3{radius * k_brow_half_x_share, radius, (radius * k_brow_half_z_share) - thickness}),
         .top_y = static_cast<float>(visor_top + (radius * k_brow_gap_share) + drop + height),
         .drop = static_cast<float>(drop),
         .height = static_cast<float>(height),
         .thickness = static_cast<float>(thickness),
+        .lift = 0.0f,
         .span = static_cast<float>(k_brow_span),
         .tone = MeshTone::k_primary,
         .lip_tone = MeshTone::k_primary,
@@ -1135,9 +1142,10 @@ EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double
             .drop = static_cast<float>(-length / 2.0),
             .height = static_cast<float>(length),
             .thickness = static_cast<float>(thicknessMm(layout)),
+            .lift = static_cast<float>(k_lap_lift_share * thicknessMm(layout)),
             .span = static_cast<float>(k_shin_chevron_span),
             .tone = MeshTone::k_primary,
-            .lip_tone = (k + 1 < count) ? MeshTone::k_emissive : MeshTone::k_primary,
+            .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
         };
         appendMesh(mesh, intoFrame(buildChevron(shape), center, box_x, box_y, front));
     }
@@ -1429,12 +1437,12 @@ EntityMeshData buildPlateBand(PlateBandShape const& band) {
 EntityMeshData buildChevron(ChevronShape const& chevron) {
     P3 const half = toP3(chevron.half);
     if (half.x <= 0.0 || half.y <= 0.0 || half.z <= 0.0 || chevron.height <= 0.0f ||
-        chevron.thickness <= 0.0f || !(chevron.span > 0.0f) || !(chevron.span < 1.0f)) {
+        chevron.thickness <= 0.0f || !(chevron.lift >= 0.0f) || !(chevron.span > 0.0f) ||
+        !(chevron.span < 1.0f)) {
         return {};
     }
     bool const default_span = chevron.span == 0.8f;
     double const span = static_cast<double>(chevron.span);
-    double const thickness = chevron.thickness;
     double const end_x = half.x * (default_span ? k_chevron_end_share : span);
     double const end_z =
         half.z * (default_span ? k_chevron_end_depth_share : std::sqrt(1.0 - (span * span)));
@@ -1442,27 +1450,143 @@ EntityMeshData buildChevron(ChevronShape const& chevron) {
     double const center_lower = center_upper - chevron.height;
     double const end_upper = chevron.top_y;
     double const end_lower = end_upper - chevron.height;
-    double const bevel =
-        std::min(k_chevron_lip_share * thickness, static_cast<double>(chevron.height) / 2.0);
     std::array<P3, 8> corner{};
     for (std::size_t bits = 0; bits < corner.size(); ++bits) {
         bool const at_end = (bits & 1U) != 0U;
         bool const upper = (bits & 2U) != 0U;
         bool const outer = (bits & 4U) != 0U;
-        double const x = at_end ? end_x : 0.0;
         double const lower_y = at_end ? end_lower : center_lower;
         double const upper_y = at_end ? end_upper : center_upper;
-        double const lower_z = at_end ? end_z : half.z;
-        double const z = lower_z - (upper ? thickness : 0.0) - (outer ? 0.0 : thickness);
-        double const lip = (!upper && !outer) ? -std::min(bevel, lower_y + half.y) : 0.0;
-        corner[bits] = P3{x, (upper ? upper_y : lower_y) + lip, z};
+        double const z = (at_end ? end_z : half.z) + (upper ? chevron.lift : 0.0f) +
+                         (outer ? chevron.thickness : 0.0f);
+        corner[bits] = P3{at_end ? end_x : 0.0, upper ? upper_y : lower_y, z};
     }
     EntityMeshData mesh = hexahedronTriangleMesh(corner, chevron.tone);
-    for (std::size_t v = k_hexahedron_bottom_first_vertex;
-         v < k_hexahedron_bottom_first_vertex + k_hexahedron_bottom_vertices; ++v) {
+    for (std::size_t v = k_hexahedron_top_first_vertex;
+         v < k_hexahedron_top_first_vertex + k_hexahedron_top_vertices; ++v) {
         mesh.vertices[v].tone = static_cast<std::uint32_t>(chevron.lip_tone);
     }
     appendMesh(mesh, mirroredInX(mesh));
+    return mesh;
+}
+
+EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron) {
+    if (!(chevron.width > 0.0f) || !(chevron.length > 0.0f) || !(chevron.thickness > 0.0f) ||
+        !(chevron.lift >= 0.0f)) {
+        return {};
+    }
+    P3 const tip = toP3(chevron.tip);
+    P3 const toward = toP3(chevron.toward);
+    P3 const normal = toP3(chevron.normal);
+    P3 const across = crossP(normal, toward);
+    double const length = chevron.length;
+    double const half_length = length / 2.0;
+    double const half_width = static_cast<double>(chevron.width) / 2.0;
+    auto const point = [&](double a, double y, bool outer) {
+        double const n = (static_cast<double>(chevron.lift) * (-y / length)) +
+                         (outer ? chevron.thickness : 0.0f);
+        return tip + (across * a) + (toward * y) + (normal * n);
+    };
+    EntityMeshData mesh;
+    for (double const side : {1.0, -1.0}) {
+        std::array<P3, 8> corner{};
+        for (std::size_t bits = 0; bits < corner.size(); ++bits) {
+            bool const at_end = (bits & 1U) != 0U;
+            bool const leading = (bits & 2U) != 0U;
+            bool const outer = (bits & 4U) != 0U;
+            double const a = at_end ? side * half_width : 0.0;
+            double const y = (at_end ? -half_length : 0.0) - (leading ? 0.0 : half_length);
+            corner[bits] = point(a, y, outer);
+        }
+        P3 centroid{};
+        for (P3 const& c : corner) centroid = centroid + (c * (1.0 / 8.0));
+        std::array<FacetedFace, 6> faces{};
+        for (std::size_t f = 0; f < k_hexahedron_faces.size(); ++f) {
+            std::array<std::size_t, 4> q = k_hexahedron_faces[f];
+            P3 const face_normal = crossP(corner[q[1]] - corner[q[0]], corner[q[2]] - corner[q[0]]);
+            P3 const face_center =
+                (corner[q[0]] + corner[q[1]] + corner[q[2]] + corner[q[3]]) * 0.25;
+            if (dotP(face_normal, face_center - centroid) < 0.0) std::reverse(q.begin(), q.end());
+            for (std::size_t const index : q) faces[f].corners.push_back(toFloat3(corner[index]));
+            bool const trailing = f == k_hexahedron_bottom_face;
+            faces[f].tone = trailing ? chevron.lip_tone : chevron.tone;
+        }
+        appendMesh(mesh, buildFacetedSolid(faces));
+    }
+    return mesh;
+}
+
+EntityMeshData buildScaleMail(ScaleMailShape const& shape,
+                              std::span<KeepOutSphere const> keep_out) {
+    std::vector<LoftRing> const& rings = shape.rings;
+    if (rings.size() < 2 || !(shape.width > 0.0f) || !(shape.length > 0.0f) ||
+        !(shape.thickness > 0.0f) || !(shape.overlap >= 0.0f) || !(shape.overlap <= 0.5f)) {
+        return {};
+    }
+    std::vector<double> arc{0.0};
+    for (std::size_t k = 0; k < rings.size(); ++k) {
+        if (lengthP(toP3(rings[k].axis_a)) == 0.0 || lengthP(toP3(rings[k].axis_b)) == 0.0) {
+            return {};
+        }
+        if (k == 0) continue;
+        double const step = lengthP(toP3(rings[k].center) - toP3(rings[k - 1].center));
+        if (!(step > 0.0)) return {};
+        arc.push_back(arc.back() + step);
+    }
+    double const total = arc.back();
+    double const length = shape.length;
+    double const pitch = length * (1.0 - static_cast<double>(shape.overlap));
+    int const rows =
+        total >= length ? static_cast<int>(std::floor((total - length) / pitch)) + 1 : 0;
+    auto const segment_of = [&](double at) {
+        std::size_t k = 0;
+        while (k + 2 < rings.size() && arc[k + 1] <= at) ++k;
+        return k;
+    };
+    auto const ring_at = [&](double at) {
+        std::size_t const k = segment_of(at);
+        double const t = (at - arc[k]) / (arc[k + 1] - arc[k]);
+        auto const mix = [t](std::array<float, 3> const& lo, std::array<float, 3> const& hi) {
+            return toP3(lo) + ((toP3(hi) - toP3(lo)) * t);
+        };
+        return std::array<P3, 3>{mix(rings[k].center, rings[k + 1].center),
+                                 mix(rings[k].axis_a, rings[k + 1].axis_a),
+                                 mix(rings[k].axis_b, rings[k + 1].axis_b)};
+    };
+    auto const mean_radius = [](std::array<P3, 3> const& ring) {
+        return (lengthP(ring[1]) + lengthP(ring[2])) / 2.0;
+    };
+    EntityMeshData mesh;
+    for (int i = 0; i < rows; ++i) {
+        double const tip_at = (i * pitch) + length;
+        int const columns = std::max(
+            3, static_cast<int>(std::lround(2.0 * std::numbers::pi *
+                                            mean_radius(ring_at((i * pitch) + (length / 2.0))) /
+                                            static_cast<double>(shape.width))));
+        std::array<P3, 3> const ring = ring_at(tip_at);
+        std::size_t const k = segment_of(tip_at);
+        P3 const toward = unitOrZero(toP3(rings[k + 1].center) - toP3(rings[k].center));
+        double const width = 2.0 * mean_radius(ring) * std::tan(std::numbers::pi / columns);
+        double const shift = i % 2 == 1 ? 0.5 : 0.0;
+        for (int j = 0; j < columns; ++j) {
+            double const angle = 2.0 * std::numbers::pi * (j + shift) / columns;
+            P3 const radial = (ring[1] * std::cos(angle)) + (ring[2] * std::sin(angle));
+            P3 const tip = ring[0] + radial;
+            SurfaceChevron const scale{
+                .tip = toFloat3(tip),
+                .toward = toFloat3(toward),
+                .normal = toFloat3(orthogonalUnit(radial, toward)),
+                .width = static_cast<float>(width),
+                .length = shape.length,
+                .thickness = shape.thickness,
+                .lift = static_cast<float>(k_lap_lift_share * shape.thickness),
+                .tone = shape.tone,
+                .lip_tone = shape.tone,
+            };
+            EntityMeshData piece = buildSurfaceChevron(scale);
+            if (!touchesKeepOut(piece, keep_out)) appendMesh(mesh, piece);
+        }
+    }
     return mesh;
 }
 
@@ -1567,91 +1691,65 @@ float armorOvershoot(suit::SuitType suit, BodyPartKind kind) {
     return 0.0f;
 }
 
-EntityMeshData buildNozzle(NozzleShape const& nozzle) {
-    if (nozzle.radius <= 0.0f || nozzle.depth <= 0.0f || nozzle.segments < 3) return {};
-    P3 const center = toP3(nozzle.center);
-    P3 const axis = toP3(nozzle.axis);
-    auto const [u, v] = perpendicularPair(unitOrZero(axis));
-    double const outer = nozzle.radius;
-    double const inner = outer * 3.0 / 4.0;
-    P3 const back_center = center - (axis * static_cast<double>(nozzle.depth));
-    auto const count = static_cast<std::size_t>(nozzle.segments);
-    auto const point = [&](P3 const& middle, double radius, std::size_t k) {
-        double const t =
-            2.0 * std::numbers::pi * static_cast<double>(k % count) / static_cast<double>(count);
-        return middle + (((u * std::cos(t)) + (v * std::sin(t))) * radius);
-    };
-    auto const face = [](std::vector<P3> corners, P3 const& outward, MeshTone tone) {
-        P3 newell{};
-        for (std::size_t i = 0; i < corners.size(); ++i) {
-            newell = newell + crossP(corners[i], corners[(i + 1) % corners.size()]);
-        }
-        if (dotP(newell, outward) < 0.0) std::reverse(corners.begin(), corners.end());
-        FacetedFace out{.corners = {}, .tone = tone};
-        for (P3 const& corner : corners) out.corners.push_back(toFloat3(corner));
-        return out;
-    };
-    std::vector<FacetedFace> faces;
-    for (std::size_t k = 0; k < count; ++k) {
-        faces.push_back(face({point(center, outer, k), point(center, outer, k + 1),
-                              point(center, inner, k + 1), point(center, inner, k)},
-                             axis, nozzle.ring_tone));
-    }
-    for (std::size_t k = 0; k < count; ++k) {
-        P3 const middle = point(center, 1.0, k) + point(center, 1.0, k + 1) - (center * 2.0);
-        faces.push_back(face({point(center, inner, k), point(center, inner, k + 1),
-                              point(back_center, inner, k + 1), point(back_center, inner, k)},
-                             middle * -1.0, nozzle.ring_tone));
-    }
-    std::vector<P3> floor;
-    for (std::size_t k = 0; k < count; ++k) floor.push_back(point(back_center, inner, k));
-    faces.push_back(face(floor, axis, nozzle.floor_tone));
-    for (std::size_t k = 0; k < count; ++k) {
-        P3 const middle = point(center, 1.0, k) + point(center, 1.0, k + 1) - (center * 2.0);
-        faces.push_back(face({point(center, outer, k), point(center, outer, k + 1),
-                              point(back_center, outer, k + 1), point(back_center, outer, k)},
-                             middle, nozzle.ring_tone));
-    }
-    std::vector<P3> back;
-    for (std::size_t k = 0; k < count; ++k) back.push_back(point(back_center, outer, k));
-    faces.push_back(face(back, axis * -1.0, nozzle.ring_tone));
-    return buildFacetedSolid(faces);
-}
-
-NozzleOutlet nozzleOutlet(NozzleShape const& nozzle) {
-    P3 const floor_center =
-        toP3(nozzle.center) - (toP3(nozzle.axis) * static_cast<double>(nozzle.depth));
-    return NozzleOutlet{.center = toFloat3(floor_center), .radius = nozzle.radius * 3.0f / 4.0f};
-}
-
-/// \brief Segments of every pod ball and bell and every socket collar.
-constexpr int k_pod_segments = 8;
-/// \brief The bell of a pod of ball radius `r`, as shares of `r`: its rim centre's height above
-///   the ball's centre, its outer radius and its depth.
-constexpr double k_pod_bell_center_share = 1.5;
-constexpr double k_pod_bell_radius_share = 0.7;
-constexpr double k_pod_bell_depth_share = 0.6;
-/// \brief A socket collar as shares of its pod's radius: its outer radius and its depth.
-constexpr double k_socket_radius_share = 1.25;
-constexpr double k_socket_depth_share = 1.0;
-/// \brief How far (shares of the pod's radius) a socket's rim sits along the pod's idle axis from
-///   the pod's centre: a main's at its equator ("sunken in deeper"), every other pod's half a
-///   radius back.
-constexpr double k_main_socket_rim_share = 0.0;
-constexpr double k_pod_socket_rim_share = -0.5;
-
 namespace {
 
-/// \brief The bell of `buildThrusterPod(radius)`.
-NozzleShape podBell(float radius) {
-    double const r = radius;
-    return NozzleShape{.center = {0.0f, 0.0f, static_cast<float>(r * k_pod_bell_center_share)},
-                       .axis = {0.0f, 0.0f, 1.0f},
-                       .radius = static_cast<float>(r * k_pod_bell_radius_share),
-                       .depth = static_cast<float>(r * k_pod_bell_depth_share),
-                       .segments = k_pod_segments,
-                       .ring_tone = MeshTone::k_primary,
-                       .floor_tone = MeshTone::k_secondary};
+/// \brief The polar angle (from `+z`) of the edge of a pod's cut-out on its ball: where the
+///   cut-out's wall of radius `k_pod_outlet_radius_share * r` meets the ball (`z = 0.8 r`).
+double podCutPolarAngle() { return std::asin(k_pod_outlet_radius_share); }
+
+/// \brief The point at polar angle `polar` from the unit `axis` and azimuth `azimuth` (from
+///   `first` toward `second`, the unit pair orthogonal to `axis`) on the sphere of `radius` about
+///   `center`.
+P3 spherePoint(P3 const& center, double radius, P3 const& axis, P3 const& first, P3 const& second,
+               double polar, double azimuth) {
+    P3 const around = (first * std::cos(azimuth)) + (second * std::sin(azimuth));
+    return center + (((axis * std::cos(polar)) + (around * std::sin(polar))) * radius);
+}
+
+/// \brief A smooth spherical cap about `center` of `radius`: a pole vertex on `axis`, then
+///   `rings` rings of `segments` points at the polar angles `polar_of(k)` (`k = 1 .. rings`, the
+///   pole at `polar_of(0)` excluded), every vertex's normal the radial direction (negated when
+///   `inward`), fanned from the pole and quadded ring to ring, counter-clockwise seen from the
+///   side the normals face.
+template <typename PolarOf>
+EntityMeshData sphereCap(P3 const& center, double radius, P3 const& axis, int rings, int segments,
+                         PolarOf polar_of, bool inward, MeshTone tone) {
+    auto const [first, second] = perpendicularPair(axis);
+    EntityMeshData mesh;
+    double const facing = inward ? -1.0 : 1.0;
+    auto const add = [&](P3 const& p) {
+        mesh.vertices.push_back(EntityVertex{.position = toFloat3(p),
+                                             .normal = toFloat3(unitOrZero(p - center) * facing),
+                                             .tone = static_cast<std::uint32_t>(tone)});
+    };
+    add(center + (axis * radius));
+    for (int k = 1; k <= rings; ++k) {
+        for (int j = 0; j < segments; ++j) {
+            add(spherePoint(center, radius, axis, first, second, polar_of(k),
+                            2.0 * std::numbers::pi * j / segments));
+        }
+    }
+    auto const at = [segments](int ring, int j) {
+        return static_cast<std::uint32_t>(1 + ((ring - 1) * segments) + (j % segments));
+    };
+    auto const triangle = [&](std::uint32_t i0, std::uint32_t i1, std::uint32_t i2) {
+        mesh.indices.push_back(i0);
+        if (inward) {
+            mesh.indices.push_back(i2);
+            mesh.indices.push_back(i1);
+        } else {
+            mesh.indices.push_back(i1);
+            mesh.indices.push_back(i2);
+        }
+    };
+    for (int j = 0; j < segments; ++j) triangle(0, at(1, j), at(1, j + 1));
+    for (int k = 1; k < rings; ++k) {
+        for (int j = 0; j < segments; ++j) {
+            triangle(at(k, j), at(k + 1, j), at(k + 1, j + 1));
+            triangle(at(k, j), at(k + 1, j + 1), at(k, j + 1));
+        }
+    }
+    return mesh;
 }
 
 }  // namespace
@@ -1659,41 +1757,120 @@ NozzleShape podBell(float radius) {
 EntityMeshData buildThrusterPod(float radius) {
     if (!(radius > 0.0f)) return {};
     double const r = radius;
-    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
-    for (int i = 0; i < k_loft_rings; ++i) {
-        double const theta = std::numbers::pi * (i + 1) / static_cast<double>(k_loft_rings + 1);
-        double const ring_radius = r * std::sin(theta);
-        rings[static_cast<std::size_t>(i)] =
-            makeRing(P3{0.0, 0.0, r * std::cos(theta)}, P3{ring_radius, 0.0, 0.0},
-                     P3{0.0, ring_radius, 0.0});
+    double const cut = podCutPolarAngle();
+    P3 const up{0.0, 0.0, 1.0};
+    P3 const first{1.0, 0.0, 0.0};
+    P3 const second{0.0, 1.0, 0.0};
+    EntityMeshData mesh;
+    auto const ball_point = [&](int ring, int j) {
+        return spherePoint(P3{}, r, up, first, second,
+                           cut + ((std::numbers::pi - cut) * ring / k_pod_rings),
+                           2.0 * std::numbers::pi * j / k_pod_segments);
+    };
+    for (int ring = 0; ring < k_pod_rings; ++ring) {
+        for (int j = 0; j < k_pod_segments; ++j) {
+            P3 const p = ball_point(ring, j);
+            mesh.vertices.push_back(
+                EntityVertex{.position = toFloat3(p),
+                             .normal = toFloat3(unitOrZero(p)),
+                             .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
+        }
     }
-    EntityMeshData mesh = buildFacetedLoft(rings, k_pod_segments, MeshTone::k_primary);
-    appendMesh(mesh, buildNozzle(podBell(radius)));
+    mesh.vertices.push_back(EntityVertex{.position = {0.0f, 0.0f, -radius},
+                                         .normal = {0.0f, 0.0f, -1.0f},
+                                         .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
+    auto const at = [](int ring, int j) {
+        return static_cast<std::uint32_t>((ring * k_pod_segments) + (j % k_pod_segments));
+    };
+    auto const pole = static_cast<std::uint32_t>(k_pod_rings * k_pod_segments);
+    for (int ring = 0; ring + 1 < k_pod_rings; ++ring) {
+        for (int j = 0; j < k_pod_segments; ++j) {
+            for (std::uint32_t const index : {at(ring, j), at(ring + 1, j), at(ring + 1, j + 1),
+                                              at(ring, j), at(ring + 1, j + 1), at(ring, j + 1)}) {
+                mesh.indices.push_back(index);
+            }
+        }
+    }
+    for (int j = 0; j < k_pod_segments; ++j) {
+        for (std::uint32_t const index :
+             {at(k_pod_rings - 1, j), pole, at(k_pod_rings - 1, j + 1)}) {
+            mesh.indices.push_back(index);
+        }
+    }
+    double const floor_z = k_pod_outlet_depth_share * r;
+    std::vector<FacetedFace> recess;
+    std::vector<std::array<float, 3>> floor;
+    for (int j = 0; j < k_pod_segments; ++j) {
+        P3 const rim0 = ball_point(0, j);
+        P3 const rim1 = ball_point(0, j + 1);
+        P3 const low0{rim0.x, rim0.y, floor_z};
+        P3 const low1{rim1.x, rim1.y, floor_z};
+        recess.push_back(
+            FacetedFace{.corners = {toFloat3(rim0), toFloat3(low0), toFloat3(low1), toFloat3(rim1)},
+                        .tone = MeshTone::k_primary});
+        floor.push_back(toFloat3(low0));
+    }
+    for (FacetedFace& face : recess) {
+        P3 const middle = (toP3(face.corners[0]) + toP3(face.corners[2])) * 0.5;
+        P3 newell{};
+        for (std::size_t i = 0; i < face.corners.size(); ++i) {
+            newell = newell + crossP(toP3(face.corners[i]),
+                                     toP3(face.corners[(i + 1) % face.corners.size()]));
+        }
+        if (dotP(newell, P3{middle.x, middle.y, 0.0}) > 0.0) {
+            std::reverse(face.corners.begin(), face.corners.end());
+        }
+    }
+    recess.push_back(FacetedFace{.corners = floor, .tone = MeshTone::k_secondary});
+    appendMesh(mesh, buildFacetedSolid(recess));
     return mesh;
 }
 
-NozzleOutlet thrusterPodOutlet(float radius) { return nozzleOutlet(podBell(radius)); }
+NozzleOutlet thrusterPodOutlet(float radius) {
+    return NozzleOutlet{
+        .center = {0.0f, 0.0f, static_cast<float>(k_pod_outlet_depth_share * radius)},
+        .radius = static_cast<float>(k_pod_outlet_radius_share * radius)};
+}
 
 EntityMeshData buildThrusterSockets(suit::SuitType suit, Bone bone) {
     FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(bone)];
+    double const cap = std::numbers::pi *
+                       static_cast<double>(k_pod_cup_half_angle.numerical_value_in(deg)) / 180.0;
+    int const rings = k_pod_rings / 2;
+    auto const polar_of = [cap, rings](int k) { return cap * k / rings; };
     EntityMeshData mesh;
     for (ThrusterGeometry const& pod : suitThrusters(suit)) {
         if (thrusterBone(pod) != bone) continue;
         unbound::Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
-        P3 const axis{idle.x, idle.z, idle.y};
-        double const radius = static_cast<double>(pod.radius.numerical_value_in(mm));
-        double const rim_share =
-            pod.role == ThrusterRole::k_main ? k_main_socket_rim_share : k_pod_socket_rim_share;
-        appendMesh(
-            mesh,
-            buildNozzle(NozzleShape{
-                .center = toFloat3(localPoint(pod.center, joint) + (axis * (rim_share * radius))),
-                .axis = toFloat3(axis),
-                .radius = static_cast<float>(radius * k_socket_radius_share),
-                .depth = static_cast<float>(radius * k_socket_depth_share),
-                .segments = k_pod_segments,
-                .ring_tone = MeshTone::k_primary,
-                .floor_tone = MeshTone::k_primary}));
+        P3 const axis{-idle.x, -idle.z, -idle.y};
+        P3 const center = localPoint(pod.center, joint);
+        double const r = static_cast<double>(pod.radius.numerical_value_in(mm));
+        double const inner = k_pod_cup_inner_share * r;
+        double const outer = k_pod_cup_outer_share * r;
+        appendMesh(mesh, sphereCap(center, outer, axis, rings, k_pod_segments, polar_of, false,
+                                   MeshTone::k_primary));
+        appendMesh(mesh, sphereCap(center, inner, axis, rings, k_pod_segments, polar_of, true,
+                                   MeshTone::k_primary));
+        auto const [first, second] = perpendicularPair(axis);
+        std::vector<FacetedFace> rim;
+        for (int j = 0; j < k_pod_segments; ++j) {
+            double const a0 = 2.0 * std::numbers::pi * j / k_pod_segments;
+            double const a1 = 2.0 * std::numbers::pi * (j + 1) / k_pod_segments;
+            P3 const o0 = spherePoint(center, outer, axis, first, second, cap, a0);
+            P3 const o1 = spherePoint(center, outer, axis, first, second, cap, a1);
+            P3 const i0 = spherePoint(center, inner, axis, first, second, cap, a0);
+            P3 const i1 = spherePoint(center, inner, axis, first, second, cap, a1);
+            FacetedFace face{.corners = {toFloat3(o0), toFloat3(o1), toFloat3(i1), toFloat3(i0)},
+                             .tone = MeshTone::k_primary};
+            P3 newell{};
+            for (std::size_t i = 0; i < face.corners.size(); ++i) {
+                newell = newell + crossP(toP3(face.corners[i]),
+                                         toP3(face.corners[(i + 1) % face.corners.size()]));
+            }
+            if (dotP(newell, axis) > 0.0) std::reverse(face.corners.begin(), face.corners.end());
+            rim.push_back(face);
+        }
+        appendMesh(mesh, buildFacetedSolid(rim));
     }
     return mesh;
 }
