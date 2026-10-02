@@ -36,6 +36,10 @@ inline constexpr int k_chevron_facets = 4;
 ///   shallow enough that a chevron covers `length (1 - 2 k_surface_chevron_point_share)` along its
 ///   run everywhere, more than a scale-mail row's pitch, so neighbouring rows and runs lap.
 inline constexpr double k_surface_chevron_point_share = 1.0 / 8.0;
+/// \brief The V depth share of the chevrons of a single-column run (straps, breast band, dorsal
+///   ridge), which only need `length (1 - k_run_chevron_point_share)` of cover per pitch: deeper,
+///   so the run reads as chevrons.
+inline constexpr double k_run_chevron_point_share = 1.0 / 4.0;
 /// \brief A limb segment's radius at its far joint as a share of its radius at its near joint.
 inline constexpr double k_limb_taper = 4.0 / 5.0;
 /// \brief The most vertices one body part's mesh may have.
@@ -166,14 +170,16 @@ struct SurfaceChevron {
     float lift = 0.0f;
     MeshTone tone = MeshTone::k_primary;
     MeshTone lip_tone = MeshTone::k_primary;
+    float point_share = static_cast<float>(k_surface_chevron_point_share);
 };
 
 /// \brief Two closed, hard-edged wings meeting at the tip.
-/// \pre `width`, `length`, `thickness` positive, `lift >= 0`; `toward`, `normal` unit and
-///   orthogonal. Returns an empty mesh when `width`, `length` or `thickness` is not positive or
-///   `lift < 0`; non-unit or non-orthogonal axes give an unspecified result.
+/// \pre `width`, `length`, `thickness` positive, `lift >= 0`, `0 <= point_share <= 1/2`;
+///   `toward`, `normal` unit and orthogonal. Returns an empty mesh when `width`, `length` or
+///   `thickness` is not positive, `lift < 0` or `point_share` is outside [0, 1/2]; non-unit or
+///   non-orthogonal axes give an unspecified result.
 /// \detail In the tip's frame (`A = cross(normal, toward)` across, `T = toward`, `N = normal`),
-///   with `d = k_surface_chevron_point_share * length`: the leading V runs from the tip `(0, 0)`
+///   with `d = point_share * length`: the leading V runs from the tip `(0, 0)`
 ///   to the ends `(+-width / 2, -d)`, the trailing V is the leading one moved `-(length - d)`
 ///   along `T`, so the chevron spans `[-length, 0]` along `T` and covers `length - d` along `T`
 ///   at every across position (`length - 2 d` between any two across positions' covers). A corner
@@ -210,31 +216,35 @@ struct ScaleMailShape {
 ///   condition but the axes' orthogonality is violated.
 /// \detail Let `C` be the polyline through the ring centres, `S` its length, and the ring at
 ///   arc length `s` the linear interpolation (centre and both axes) of the two rings around `s`.
-///   Pitch `p = length * (1 - overlap)`; `R = S >= length ? ceil((S - length) / p - 1e-6) + 1 :
-///   0` rows. Row `i` has its tips at `s_i = min(i p + length, S)` (the last row ends on the last
-///   ring); its column count is `n_i = max(3, round(2 pi rho_i / width), ceil(pi / acos(rho_i /
-///   (rho_i + thickness))))`, `rho_i` the mean of the two axis lengths of the ring at `s_i -
-///   length / 2` (the last term seats a flat scale: its corners at the tip stand at most
-///   `thickness` off a circle of `rho_i`, so the layer stays within `4 * thickness`,
-///   modelling/suit/armor.hpp `armorReach`).
+///   Pitch `p = length * (1 - overlap)`. The rows fill `[0, S]` exactly, every one scaled alike:
+///   with `m = round((S - length) / p)`, `f = S / (length + m p)`, `L' = f length` and `p' = f p`,
+///   there are `R = S >= length ? m + 1 : 0` rows, row `i`'s tips at `s_i = L' + i p'` (the last
+///   on the last ring, the first row's trailing edge on the first), so every row step is `p'` and
+///   `p' / L' = p / length` (`f` is 1 when `S - length` is a whole number of pitches). Its column
+///   count is `n_i = max(3, round(2 pi rho_i / width), ceil(pi / acos(rho_i / (rho_i +
+///   thickness))))`, `rho_i` the mean of the two axis lengths of the ring at `s_i - L' / 2` (the
+///   last term seats a flat scale: on circular rings its corners at the tip stand at most
+///   `thickness` off the ring, so the layer stays within `4 * thickness`, modelling/suit/armor.hpp
+///   `armorReach`; on oval rings they may stand a little further).
 ///   With `P(s, t) = centre + axis_a cos t + axis_b sin t` of the ring at `s`, scale `j` of row
 ///   `i` has its tip at `P(s_i, t)`, `t = 2 pi (j + (i odd ? 1/2 : 0)) / n_i`; it lies along the
-///   surface: `toward` the unit direction from `P(s_i - length, t)` to the tip, its `length` the
-///   distance between those two points (so its trailing centre is on the surface at `s_i -
-///   length`; `length` exactly on a straight tube), `normal` the unit ring-point direction from
+///   surface: `toward` the unit direction from `P(s_i - L', t)` to the tip, its `length` the
+///   distance between those two points (so its trailing centre is on the surface at `s_i - L'`;
+///   `L'` exactly on a straight tube), `normal` the unit ring-point direction from
 ///   the centre at `s_i` made orthogonal to `toward`, `width = 2 rho_tip tan(pi / n_i)`
-///   (`rho_tip` the mean axis length of the ring at `s_i`), `thickness`, `lift = 2 * thickness`,
-///   `tone` and `lip_tone` both `tone` (no lip). With the half-column offset and `p < length (1 -
-///   2 k_surface_chevron_point_share)` every row laps the gaps of the row before. Scales are
-///   emitted row by row, column by column; a scale any of whose vertices lies inside a `keep_out`
-///   sphere is left out.
-///   Without keep-outs `vertices = 48 * sum(n_i)`. On a straight circular tube (equal circular
-///   rings of radius `rho` along a line) every vertex lies at least `rho - 1e-3` and at most
-///   `rho / cos(pi / n) + 3 * thickness` from the axis, and in every overlap the lower row (larger
-///   `s`) lies outside: each trailing-edge inner vertex of row `i + 1` is farther from the axis
-///   than the outer vertices of row `i` at the same along-coordinate. When every ring's centre and
-///   `axis_a` lie in a plane `P` and `axis_b` is orthogonal to `P`, the mesh is mirror-symmetric in
-///   `P` as a set of triangles. Deterministic.
+///   (`rho_tip` the mean axis length of the ring at `s_i`), `thickness`, `lift = 2 * thickness`
+///   for rows `i >= 1` and 0 for row 0 (nothing laps under it, so it lies flush at the first
+///   ring), `tone` and `lip_tone` both `tone` (no lip), `point_share` the default. With the
+///   half-column offset and `p < length (1 - 2 k_surface_chevron_point_share)` every row laps the
+///   gaps of the row before. Scales are emitted row by row, column by column; a scale any of whose
+///   vertices lies inside a `keep_out` sphere is left out. Without keep-outs `vertices = 48 *
+///   sum(n_i)`. On a straight circular tube (equal circular rings of radius `rho` along a line)
+///   every vertex lies at least `rho - 1e-3` and at most `rho / cos(pi / n) + 3 * thickness` from
+///   the axis, and in every overlap the lower row (larger `s`) lies outside: each trailing-edge
+///   inner vertex of row `i + 1` is farther from the axis than the outer vertices of row `i` at the
+///   same along-coordinate. When every ring's centre and `axis_a` lie in a plane `P` and `axis_b`
+///   is orthogonal to `P`, the mesh is mirror-symmetric in `P` as a set of triangles.
+///   Deterministic.
 [[nodiscard]] EntityMeshData buildScaleMail(ScaleMailShape const& shape,
                                             std::span<KeepOutSphere const> keep_out);
 
@@ -388,7 +398,7 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     k_loft_segments, k_undersuit)`, vertex for vertex; then (on the abdomen after its two
 ///     gluteals), when `A.scale_mail && scaleMailCovers(kind)`, exactly `buildScaleMail(
 ///     {undersuitRings(suit, i), A.scale_width, A.scale_length, A.scale_overlap_percent / 100,
-///     ts, k_primary}, K)` with `K = podKeepOuts(suit, the part's bone)` for `k_shin` and empty
+///     ts, k_primary}, Q)` with `Q = podKeepOuts(suit, the part's bone)` for `k_shin` and empty
 ///     otherwise (centre and right parts; a left part is its right twin's mirrored, below); then
 ///     the plates below; no scale vertex is `k_emissive`;
 ///   - joint spheres (`k_elbow_joint`, `k_wrist_joint`, `k_knee_joint`): only a smooth
@@ -421,23 +431,33 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     `(+-half.x * 4 / 5, +half.y / 2)` of the box (the right side's first), circumradius
 ///     `min(2/5 * spacing, half.y / 2)`; on each side the solids' centroids lie on one straight
 ///     line (1 mm) and their height rises strictly with `|x|`;
-///   - `k_backpack`: `k_primary` except the ridge lips: the shell, one closed solid inside the
-///     tapered box: a smooth rear surface through `2 x 17` points (rows the bottom and top face,
-///     columns `x = w(y) j / 8`, `j = -8 .. 8`, `w(y)` the half width at that height) at depth
-///     `rear + 4 t + (front - rear - 4 t) * 0.5 * (j / 8)^2` (`rear`, `front` the box's rear and
-///     front faces), then its hard-edged rim: the flat front face on the box's front, the top and
-///     bottom faces, and the two side faces on the taper; then the dorsal ridge: `n = max(1,
-///     floor((2 half.up - A.scale_length) / p_s) + 1)` surface chevrons (`48 n` vertices) on the
-///     rear surface's centre line pointing down (`normal` backward), `A.scale_width` wide,
-///     `A.scale_length` long, `t` thick, `lift = 2 t`, chevron `k`'s tip `A.scale_length + k p_s`
-///     below the top face; its `k_emissive` vertices exactly the lips of all but the first, `8 (n
-///     - 1)`; no other `k_emissive` vertex;
+///   - `k_backpack` (`w(y)` the box's half width at height `y`, the taper; `hy = half.up`; `rear`,
+///     `front` the box's rear and front faces; `D = front - rear - 4 t`): `k_primary` except the
+///     ridge lips. First the shell's smooth cushion, `17 x 9` vertices and `256` triangles: grid
+///     point `(j, k)` (`j = -8 .. 8`, `k = -4 .. 4`, row by row from `k = -4`) at `u = sin(pi j /
+///     16)`, `v = sin(pi k / 8)`, `x = u w(y)`, `y = centre.y + v hy`, `z = front - D c(u) c(v)`,
+///     `c(s) = (1 - s^4)^(1/4)`: `rear + 4 t` deep on the centre line, curving forward on every
+///     side to meet the front face at the box's front rim (no box corner, no top, bottom or side
+///     face); every vertex's normal the normalised sum of its triangles' unit normals. Then the
+///     hard-edged front face on the box's front: one vertex per rim point of the cushion (`48`,
+///     around the rim) and its centre, all normal `+z`, `48` triangles. Then the dorsal ridge down
+///     the cushion's centre line over `v` in `[-4/5, 4/5]` (`H = 1.6 hy`): with `m = round((H -
+///     A.scale_length) / p_s)`, `f = H / (A.scale_length + m p_s)`, `n = m + 1` surface chevrons
+///     (`48 n` vertices), chevron `k`'s tip on the centre line `f (A.scale_length + k p_s)` below
+///     `v = 4/5`, laid along the cushion like scale mail (`toward` from the centre-line point `f
+///     A.scale_length` above the tip to the tip, its length their distance, `normal` backward
+///     made orthogonal to `toward`), `A.scale_width` wide, `t` thick, `lift = 2 t` (0 for the
+///     first, which nothing laps under), `point_share = k_run_chevron_point_share`; its
+///     `k_emissive` vertices exactly the lips of all but the first, `8 (n - 1)`; no other
+///     `k_emissive` vertex;
 ///   - `k_chest` (centre `c`, half sizes `half`; `hx' = half.x + S`, `hz' = half.z + S`, `hy =
-///     half.y`; `x_s = (neck radius + |x| of the shoulder joint's centre) / 2`, `e = sqrt(1 - (x_s
+///     half.y`; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
+///     the right `k_shoulder_joint` part's centre, in the body frame, `e = sqrt(1 - (x_s
 ///     / hx')^2)`): the loft, the scale mail (medium/heavy), then the two straps' surface chevrons
 ///     (`+x` side first; each `A.scale_width` wide, `A.scale_length` long, `t` thick, `lift = 2
-///     t`): a top run at `x = +-x_s` on the plane `y = hy` from `z = -e hz'` forward, `n_top =
-///     max(1, floor((2 e hz' - A.scale_length) / p_s) + 1)` chevrons pointing forward (`normal`
+///     t`, `point_share = k_run_chevron_point_share`, as the band's below): a top run at `x =
+///     +-x_s` on the plane `y = hy` from `z = -e hz'` forward, `n_top = max(1, floor((2 e hz' -
+///     A.scale_length) / p_s) + 1)` chevrons pointing forward (`normal`
 ///     up), chevron `k`'s tip at `z = -e hz' + A.scale_length + k p_s`; then a front run at
 ///     `(+-x_s, e hz')` pointing down (`normal` the inscribed ellipse's of half axes `hx'`, `hz'`
 ///     there), chevron `k`'s tip at `y = hy - A.scale_length - k p_s`, `n_front = (hy - y_end) >=

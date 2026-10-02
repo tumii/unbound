@@ -73,7 +73,7 @@ TEST(ArmorLayoutTest, ALayoutBreakingAPerSuitClauseIsNotValid) {
     a.shin_chevrons = 0;
     EXPECT_FALSE(detail::armorLayoutValid(a));
     a = medium;
-    a.strap_band_rows = 3;  // breast covered two ways
+    a.strap_band_rows = 3;
     EXPECT_FALSE(detail::armorLayoutValid(a));
     a = medium;
     a.neck_chevron_span_percent = static_cast<U8>(a.chest_chevron_span_percent + 1);

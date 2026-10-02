@@ -1067,21 +1067,6 @@ TEST_P(BuildSuitMeshesTest, ArmouredTrianglesAreHardEdged) {
     }
 }
 
-// The triangles of `m` whose corners all have `tone`, as their own mesh.
-EntityMeshData toneTriangles(EntityMeshData const& m, MeshTone tone) {
-    EntityMeshData out;
-    out.vertices = m.vertices;
-    for (std::size_t t = 0; t < triangleCount(m); ++t) {
-        bool all = true;
-        for (int k = 0; k < 3; ++k) {
-            all = all && m.vertices[m.indices[3 * t + k]].tone == static_cast<std::uint32_t>(tone);
-        }
-        if (!all) continue;
-        for (int k = 0; k < 3; ++k) out.indices.push_back(m.indices[3 * t + k]);
-    }
-    return out;
-}
-
 // --- PLAN-thruster-pods: buildThrusterPod, thrusterPodOutlet, buildThrusterSockets ---
 
 constexpr std::array<float, 3> k_pod_radii = {12.5f, 35.0f, 45.0f};
@@ -1811,7 +1796,7 @@ TEST_P(BuildSuitMeshesTest, TheAbdomenCarriesTwoGlutealSpheresAfterItsLoft) {
         std::size_t const loft = k_ring_points + 2;
         std::size_t const glute = k_sphere_ring_points + 2;
         ASSERT_GE(m.vertices.size(), loft + (2 * glute));
-        V3 const h = rfu(part.half_extents);  // (right, forward, up)
+        V3 const h = rfu(part.half_extents);
         double const rho = std::min({h[0], h[1], h[2]}) / 2.0;
         V3 const c = rfu(part.a);
         FrameOffsetMm const joint = jointOf(part);
@@ -2405,8 +2390,9 @@ TEST(BuildScaleMailTest, VertexCountIsFortyEightPerScaleOnStraightAndTaperedTube
     ScaleMailShape const straight = tubeMail(5, 100.0, 50.0);
     double const p = pitchOf(straight);
     double const s_len = 400.0;
-    auto const rows =
-        static_cast<std::size_t>(std::ceil(((s_len - straight.length) / p) - 1e-6)) + 1;
+    double const steps = std::round((s_len - straight.length) / p);
+    double const f = s_len / (straight.length + (steps * p));
+    auto const rows = static_cast<std::size_t>(steps) + 1;
     EXPECT_EQ(buildScaleMail(straight, {}).vertices.size(), 48u * rows * columnsAt(straight, 50.0));
 
     // A tapered tube: radius 60 at z = 0 to 30 at z = 400, rings every 100 mm.
@@ -2417,8 +2403,8 @@ TEST(BuildScaleMailTest, VertexCountIsFortyEightPerScaleOnStraightAndTaperedTube
         tapered.rings.push_back(circle({0, 0, 100.0 * r}, radius_at(100.0 * r)));
     std::size_t expected = 0;
     for (std::size_t i = 0; i < rows; ++i) {
-        double const tip = std::min((static_cast<double>(i) * p) + tapered.length, s_len);
-        double const mid = tip - (tapered.length / 2.0);
+        double const tip = f * (tapered.length + (static_cast<double>(i) * p));
+        double const mid = tip - (f * tapered.length / 2.0);
         expected += columnsAt(tapered, radius_at(mid));
     }
     EXPECT_EQ(buildScaleMail(tapered, {}).vertices.size(), 48u * expected);
@@ -2683,9 +2669,22 @@ TEST_P(BuildSuitMeshesTest, ScaleMailFollowsTheUndersuitExactlyWhereTheSuitWears
     if (a.scale_mail) EXPECT_GT(covered, 0u);
 }
 
+// The dorsal ridge's run over the pack: its chevron count and the scale of its lengths.
+struct RidgeRun {
+    std::size_t count;
+    double scale;
+};
+
+RidgeRun ridgeRunOf(ArmorLayout const& a, BodyPart const& pack) {
+    double const length = mmOf(a.scale_length);
+    double const p_s = length * (1.0 - (a.scale_overlap_percent / 100.0));
+    double const span = std::max(2.0 * 0.8 * mmOf(pack.half_extents.up), length);
+    double const steps = std::round((span - length) / p_s);
+    return {static_cast<std::size_t>(steps) + 1, span / (length + (steps * p_s))};
+}
+
 TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
     ArmorLayout const a = armorLayout(GetParam());
-    double const p_s = mmOf(a.scale_length) * (1.0 - (a.scale_overlap_percent / 100.0));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         SCOPED_TRACE(i);
@@ -2710,13 +2709,9 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
                 EXPECT_EQ(emissive,
                           a.abdomen_chevrons > 0 ? k_chevron_lips * (a.abdomen_chevrons - 1u) : 0u);
                 break;
-            case BodyPartKind::k_backpack: {
-                double const height = 2.0 * mmOf(part.half_extents.up);
-                auto const n = static_cast<std::size_t>(
-                    std::max(1.0, std::floor((height - mmOf(a.scale_length)) / p_s) + 1.0));
-                EXPECT_EQ(emissive, 8u * (n - 1u));
+            case BodyPartKind::k_backpack:
+                EXPECT_EQ(emissive, 8u * (ridgeRunOf(a, part).count - 1u));
                 break;
-            }
             default:
                 break;
         }
@@ -2883,8 +2878,9 @@ TEST(BuildSurfaceChevronTest, ThePointShareLeavesEveryRealScaleMailLapping) {
     }
 }
 
-// On a cone (radius 60 to 30 over 410 mm, so the last row is clamped onto the last ring), scale j
-// of row i is buildSurfaceChevron of its documented tip, along-surface toward and length.
+// On a cone (radius 60 to 30 over 410 mm, not a whole number of pitches, so the rows are scaled to
+// fill it), scale j of row i is buildSurfaceChevron of its documented tip, along-surface toward and
+// length.
 TEST(BuildScaleMailTest, EachScaleIsItsDocumentedSurfaceChevronLaidAlongTheSurface) {
     double const s_len = 410.0;
     auto const radius_at = [&](double z) { return 60.0 - (30.0 * z / s_len); };
@@ -2892,8 +2888,12 @@ TEST(BuildScaleMailTest, EachScaleIsItsDocumentedSurfaceChevronLaidAlongTheSurfa
     cone.rings[1] = circle({0.0, 0.0, s_len}, radius_at(s_len));
     double const p = pitchOf(cone);
     double const length = cone.length;
-    auto const rows = static_cast<std::size_t>(std::ceil(((s_len - length) / p) - 1e-6)) + 1;
-    ASSERT_GT((static_cast<double>(rows - 1) * p) + length, s_len);  // the last row is clamped
+    double const steps = std::round((s_len - length) / p);
+    double const f = s_len / (length + (steps * p));
+    ASSERT_NE(f, 1.0);
+    auto const rows = static_cast<std::size_t>(steps) + 1;
+    double const scaled_length = f * length;
+    double const scaled_pitch = f * p;
     auto const point = [&](double s, double t) {
         return V3{radius_at(s) * std::cos(t), radius_at(s) * std::sin(t), s};
     };
@@ -2901,15 +2901,16 @@ TEST(BuildScaleMailTest, EachScaleIsItsDocumentedSurfaceChevronLaidAlongTheSurfa
     std::size_t offset = 0;
     double last_tip = 0.0;
     for (std::size_t i = 0; i < rows; ++i) {
-        double const tip_s = std::min((static_cast<double>(i) * p) + length, s_len);
-        std::size_t const n = columnsAt(cone, radius_at(tip_s - (length / 2.0)));
+        double const tip_s =
+            std::min(scaled_length + (static_cast<double>(i) * scaled_pitch), s_len);
+        std::size_t const n = columnsAt(cone, radius_at(tip_s - (scaled_length / 2.0)));
         for (std::size_t j = 0; j < n; ++j) {
             SCOPED_TRACE(::testing::Message() << "row " << i << " column " << j);
             double const t = 2.0 * std::numbers::pi *
                              (static_cast<double>(j) + (i % 2 == 1 ? 0.5 : 0.0)) /
                              static_cast<double>(n);
             V3 const tip = point(tip_s, t);
-            V3 const trailing = point(tip_s - length, t);
+            V3 const trailing = point(tip_s - scaled_length, t);
             V3 const toward = unit(sub(tip, trailing));
             V3 const normal = orthogonalTo(unit(sub(tip, V3{0.0, 0.0, tip_s})), toward);
             EntityMeshData const scale = buildSurfaceChevron(SurfaceChevron{
@@ -2920,7 +2921,7 @@ TEST(BuildScaleMailTest, EachScaleIsItsDocumentedSurfaceChevronLaidAlongTheSurfa
                                             std::tan(std::numbers::pi / static_cast<double>(n))),
                 .length = static_cast<float>(dist(tip, trailing)),
                 .thickness = cone.thickness,
-                .lift = 2.0f * cone.thickness,
+                .lift = i > 0 ? 2.0f * cone.thickness : 0.0f,
                 .tone = cone.tone,
                 .lip_tone = cone.tone});
             ASSERT_EQ(scale.vertices.size(), 48u);
@@ -2931,7 +2932,7 @@ TEST(BuildScaleMailTest, EachScaleIsItsDocumentedSurfaceChevronLaidAlongTheSurfa
         last_tip = tip_s;
     }
     EXPECT_EQ(offset, m.vertices.size());
-    EXPECT_DOUBLE_EQ(last_tip, s_len);
+    EXPECT_NEAR(last_tip, s_len, 1e-9);
 }
 
 // The chest's documented strap runs, breast band or cascade: vertex and emissive counts.
@@ -2951,7 +2952,7 @@ TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_chest) continue;
-        V3 const h = rfu(part.half_extents);  // (right, forward, up)
+        V3 const h = rfu(part.half_extents);
         double const hx = h[0] + s_off;
         double const hz = h[1] + s_off;
         double const hy = h[2];
@@ -2985,7 +2986,8 @@ TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts
     ADD_FAILURE() << "no chest";
 }
 
-// The pack ends with its dorsal ridge: n documented surface chevrons down the rear centre line.
+// The pack ends with its dorsal ridge: n documented surface chevrons down the cushion's centre
+// line, laid along it.
 TEST_P(BuildSuitMeshesTest, ThePackEndsWithItsDocumentedDorsalRidge) {
     ArmorLayout const a = armorLayout(GetParam());
     double const t = mmOf(a.plate_thickness);
@@ -2995,27 +2997,39 @@ TEST_P(BuildSuitMeshesTest, ThePackEndsWithItsDocumentedDorsalRidge) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_backpack) continue;
         V3 const c = rfu(part.a);
-        V3 const h = rfu(part.half_extents);  // (right, forward, up)
-        auto const n = static_cast<std::size_t>(
-            std::max(1.0, std::floor(((2.0 * h[2]) - length) / p_s) + 1.0));
+        V3 const h = rfu(part.half_extents);
+        RidgeRun const run = ridgeRunOf(a, part);
+        double const front = c[1] + h[1];
+        double const depth = front - (c[1] - h[1] + (4.0 * t));
+        auto const cushion = [](double v) {
+            return std::pow(std::max(0.0, 1.0 - std::pow(std::abs(v), 4.0)), 0.25);
+        };
+        FrameOffsetMm const joint = jointOf(part);
+        auto const centre_line = [&](double up) {
+            return meshLocal(V3{c[0], front - (depth * cushion((up - c[2]) / h[2])), up}, joint);
+        };
         EntityMeshData const& m = m_meshes[i];
+        std::size_t const n = run.count;
         ASSERT_GT(m.vertices.size(), 48 * n);
         std::size_t const first = m.vertices.size() - (48 * n);
-        FrameOffsetMm const joint = jointOf(part);
+        double const top = c[2] + (0.8 * h[2]);
         for (std::size_t k = 0; k < n; ++k) {
             SCOPED_TRACE(k);
-            V3 const tip{c[0], c[1] - h[1] + (4.0 * t),
-                         c[2] + h[2] - length - (static_cast<double>(k) * p_s)};
+            double const tip_up = top - (run.scale * (length + (static_cast<double>(k) * p_s)));
+            V3 const tip = centre_line(tip_up);
+            V3 const tail = centre_line(tip_up + (run.scale * length));
+            V3 const toward = unit(sub(tip, tail));
             EntityMeshData const chevron = buildSurfaceChevron(
-                SurfaceChevron{.tip = toF3(meshLocal(tip, joint)),
-                               .toward = {0.0f, -1.0f, 0.0f},
-                               .normal = {0.0f, 0.0f, -1.0f},
+                SurfaceChevron{.tip = toF3(tip),
+                               .toward = toF3(toward),
+                               .normal = toF3(orthogonalTo(V3{0.0, 0.0, -1.0}, toward)),
                                .width = static_cast<float>(mmOf(a.scale_width)),
-                               .length = static_cast<float>(length),
+                               .length = static_cast<float>(dist(tip, tail)),
                                .thickness = static_cast<float>(t),
-                               .lift = static_cast<float>(2.0 * t),
+                               .lift = k > 0 ? static_cast<float>(2.0 * t) : 0.0f,
                                .tone = MeshTone::k_primary,
-                               .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary});
+                               .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
+                               .point_share = static_cast<float>(k_run_chevron_point_share)});
             expectSameVerticesNear(chevron, vertexRange(m, first + (48 * k), 48));
         }
         // Nothing before the ridge glows.
@@ -3091,16 +3105,24 @@ TEST_P(BuildSuitMeshesTest, JointSpheresAndGlutealsAreSmooth) {
     EXPECT_EQ(abdomens, 1);
 }
 
-// The pack's shell starts with its smooth 2 x 17 rear surface; the rest of the pack is hard-edged.
+// The pack's shell starts with its smooth 17 x 9 cushion; its front face is flat and the ridge
+// hard-edged.
 TEST_P(BuildSuitMeshesTest, ThePacksRearSurfaceIsSmoothAndItsRimAndRidgeHardEdged) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_backpack) continue;
         EntityMeshData const& m = m_meshes[i];
-        constexpr std::size_t k_rear_vertices = 2 * 17;
-        constexpr std::size_t k_rear_triangles = 2 * 16;
-        expectSmooth(m, 0, k_rear_vertices, 0, k_rear_triangles, 1);
-        expectHardEdged(slice(m, k_rear_vertices, m.vertices.size() - k_rear_vertices,
-                              k_rear_triangles, triangleCount(m) - k_rear_triangles));
+        constexpr std::size_t k_cushion_vertices = 17 * 9;
+        constexpr std::size_t k_cushion_triangles = 256;
+        constexpr std::size_t k_face_vertices = 49;
+        constexpr std::size_t k_face_triangles = 48;
+        expectSmooth(m, 0, k_cushion_vertices, 0, k_cushion_triangles, 1);
+        for (std::size_t v = k_cushion_vertices; v < k_cushion_vertices + k_face_vertices; ++v) {
+            EXPECT_LT(dist(v3(m.vertices[v].normal), V3{0.0, 0.0, 1.0}), 1e-6) << v;
+        }
+        std::size_t const plates_v = k_cushion_vertices + k_face_vertices;
+        std::size_t const plates_t = k_cushion_triangles + k_face_triangles;
+        expectHardEdged(slice(m, plates_v, m.vertices.size() - plates_v, plates_t,
+                              triangleCount(m) - plates_t));
         return;
     }
     ADD_FAILURE() << "no pack";
