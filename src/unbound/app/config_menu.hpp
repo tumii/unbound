@@ -43,13 +43,15 @@ enum class ConfigWidgetKind {
 ///   mouse sensitivity and identity are read where used at the moment they are used; the hud
 ///   layout is re-parsed off `config` every frame, main.cpp); within the otherwise
 ///   restart-only `graphics` domain, `master_volume_percent`, `window_mode`, `suit_model`,
-///   `body_motion`, `death_debris`, `glow_percent` and the five `fov_*` fields are also live
+///   `body_motion`, `death_debris`, `glow_percent`, `first_person_tilt_percent` and the five
+///   `fov_*` fields are also live
 ///   (main.cpp republishes master_volume_percent to the sound thread's SnapshotBuffer<float> on
 ///   change; `window_mode` is diffed against the window's last-applied mode every frame and
 ///   re-applied to the live SDL_Window* -- see app/window_mode_apply.hpp -- and written back to the
 ///   active graphics config the moment it changes, unlike every other field here; `fov_*` is read
 ///   off `config` each frame at the view site, app/fov_input.hpp; `suit_model`, `body_motion`,
-///   `death_debris` and `glow_percent` are read off `config` into every frame's scene) -- window
+///   `death_debris`, `glow_percent` and `first_person_tilt_percent` are read off `config` into
+///   every frame's scene) -- window
 ///   size, render backend and view_mode still need a relaunch. Within `server`, `respawn_delay_s`
 ///   is live for local play/hosting (read at confirm time, same as before its move); a joined
 ///   CLIENT always uses the host's announced value regardless of a local edit. Pure; drawConfigMenu

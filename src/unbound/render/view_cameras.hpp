@@ -50,10 +50,19 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
 
 /// \brief Positions the first-person eye-height camera at the ego's feet plus `eye_height_mm`,
 ///   looking along the shared mouselook yaw/pitch. No dolly.
-/// \detail Leaves `camera->vertical_fov` untouched, same as updateChaseCamera.
+/// \detail Leaves `camera->vertical_fov` untouched, same as updateChaseCamera. Sets
+///   `camera->roll = 0`: this is the frame's roll-free placement; the ego's first-person tilt
+///   (`firstPersonTiltRad`) is applied by the renderer after the body motion resolves.
 void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
                              unbound::render3d::Vec3 const& ego_pos, double eye_height_mm,
                              double heading_yaw, double view_pitch);
+
+/// \brief The first-person camera roll for an ego whose smoothed board roll is `board_roll_rad`
+///   (animation/body_motion.hpp BodyMotion::board_roll):
+///   `board_roll_rad * clamp(tilt_percent, 0, 100) / 100`.
+/// \detail 0 at 0 percent or a zero board roll; equal to `board_roll_rad` at 100; same sign as
+///   `board_roll_rad`; out-of-range percentages clamp. Pure.
+[[nodiscard]] double firstPersonTiltRad(double board_roll_rad, int tilt_percent);
 
 /// \brief First-person eye height above the ego's feet for a suit: `eyeHeightMm`
 ///   (physics/suit.hpp), the modelled eye height (`suitGeometry(t).eye_height`), just below the

@@ -138,9 +138,11 @@ struct Mat4 {
 ///   takes its place as the half-height of the view volume in world mm (half-width = that *
 ///   aspect, mirroring how tan(fov/2) doubles as the horizontal half-angle below).
 struct Camera3D {
-    Vec3 position{};                       // world millimetres
-    double yaw = 0.0;                      // radians, about world +z
-    double pitch = 0.0;                    // radians, tilt toward +z
+    Vec3 position{};     // world millimetres
+    double yaw = 0.0;    // radians, about world +z
+    double pitch = 0.0;  // radians, tilt toward +z
+    double roll =
+        0.0;  // radians about the view forward, positive tilts the view's up toward its right
     double vertical_fov = 1.0;             // radians (~57 deg); perspective only
     double near_mm = 100.0;                // 0.1 m
     double far_mm = 1'000'000.0;           // 1 km
@@ -155,7 +157,12 @@ struct CameraBasis {
     Vec3 right;
     Vec3 up;
 };
-/// \brief `camera`'s forward/right/up basis vectors, derived from its yaw/pitch.
+/// \brief `camera`'s forward/right/up basis vectors, derived from its yaw, pitch and roll.
+/// \detail `forward` from yaw and pitch, as before. With `r0`, `u0` the roll-free right and up,
+///   `right = r0 cos(roll) - u0 sin(roll)` and `up = u0 cos(roll) + r0 sin(roll)`. Still
+///   orthonormal and right-handed (`right x up = -forward`). `roll == 0` gives exactly the
+///   roll-free basis. `viewMatrix`, `screenRay` and `worldToScreen` follow through it; the centre
+///   ray (`screenRay` at the viewport centre) does not depend on `roll`.
 [[nodiscard]] CameraBasis cameraBasis(Camera3D const& camera);
 
 /// \brief World -> view matrix. Maps world points into the gluLookAt view frame (+x right, +y up,
