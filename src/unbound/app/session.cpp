@@ -333,6 +333,25 @@ bool killerInBuffer(replay::ReplayReader& reader, std::uint64_t killer_id, Nanos
 ///   its own counts one more `KillCamView::ends`. While a kill-cam is spooled, the live local
 ///   player is carried onto the spooled view (`setLocalPlayer`). Both views carry the
 ///   KillCamView: active while a kill-cam is spooled.
+/// \brief Client role: records this iteration's locally deduced bounces (`own` then `remote`) as
+///   record-only k_bounce events in k_game_events datagrams of `generation` (at most
+///   k_max_game_events_per_message each) through `replay.clientMessage`; nothing when both are
+///   empty. Nothing reaches the network.
+void recordDeducedBounces(std::vector<BounceEvent> const& own,
+                          std::vector<BounceEvent> const& remote, std::uint32_t generation,
+                          replay::RecordingSession& replay) {
+    std::vector<NetGameEvent> events = bounceNetEvents(own);
+    std::vector<NetGameEvent> const remote_events = bounceNetEvents(remote);
+    events.insert(events.end(), remote_events.begin(), remote_events.end());
+    for (std::size_t first = 0; first < events.size(); first += k_max_game_events_per_message) {
+        std::size_t const last = std::min(first + k_max_game_events_per_message, events.size());
+        replay.clientMessage(encodeGameEvents(
+            std::vector<NetGameEvent>(events.begin() + static_cast<std::ptrdiff_t>(first),
+                                      events.begin() + static_cast<std::ptrdiff_t>(last)),
+            generation));
+    }
+}
+
 void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                           SnapshotBuffer<PlaybackCommand> const* commands,
                           SnapshotBuffer<KillCamRequest> const* killcam_requests,
@@ -2534,6 +2553,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto last_reconnect_hello = last_server_datagram;
     std::vector<PlayerControls> own_controls;
     std::vector<AgentAction> own_actions;
+    std::vector<BounceEvent> own_bounces;
+    std::vector<BounceEvent> remote_bounces;
     auto next_tick = std::chrono::steady_clock::now();
     while (!stop_token.stop_requested()) {
         ++reliable_now_ticks;
@@ -2923,6 +2944,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         own_controls.clear();
         own_actions.clear();
+        own_bounces.clear();
+        remote_bounces.clear();
         bool release_requested = false;
         if (connection_lost) {
             // Outage mode: freeze (no prediction, no input/ping traffic -- and
@@ -3056,6 +3079,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     remote_reconstructor.step(client->tick(), *active_map,
                                               announced_constraint.value_or(MovementConstraint{}),
                                               predicted_world.deployables, predicted_world.agents);
+                    remote_bounces.insert(remote_bounces.end(),
+                                          remote_reconstructor.bounces().begin(),
+                                          remote_reconstructor.bounces().end());
                     WorldState observed;
                     observed.tick = predicted_world.tick;
                     observed.projectiles = remote_reconstructor.projectiles();
@@ -3069,6 +3095,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 own_controls.push_back(predicted.controls);
                 own_actions.insert(own_actions.end(), predicted.actions.begin(),
                                    predicted.actions.end());
+                own_bounces.insert(own_bounces.end(), predicted.bounces.begin(),
+                                   predicted.bounces.end());
                 while (input_history.size() > k_input_redundancy) input_history.pop_front();
                 // The tick's authored actions ride the reliable stream (resent every tick until
                 // acked), one k_actions message per predicted tick that acted.
@@ -3117,7 +3145,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 announced_constraint.value_or(MovementConstraint{});
             remote_reconstructor.step(client->tick(), *active_map, constraint,
                                       render_world.deployables, render_world.agents);
+            remote_bounces.insert(remote_bounces.end(), remote_reconstructor.bounces().begin(),
+                                  remote_reconstructor.bounces().end());
         }
+        recordDeducedBounces(own_bounces, remote_bounces, event_generation, replay);
         // Remote projectiles are the reconstructor's full-rate output; own
         // predicted shots come from GameClient.
         render_world.projectiles.clear();

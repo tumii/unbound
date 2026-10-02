@@ -59,6 +59,8 @@ void RemoteProjectileReconstructor::ingest(std::vector<NetGameEvent> const& even
                     fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
                 break;
             }
+            case NetEventKind::k_bounce:
+                break;
             case NetEventKind::k_despawn:
             case NetEventKind::k_explosion: {
                 auto const it =
@@ -83,6 +85,7 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
     // Defensive: cap catch-up to avoid runaway if a fire event is absurdly old.
     constexpr int k_max_catchup_ticks = 500;
     std::vector<StructurePrimitive> const solids = worldSolids(map, deployables);
+    m_bounces.clear();
 
     std::erase_if(m_tracked, [&](Tracked& t) {
         if (t.finished_at.has_value()) {
@@ -95,6 +98,10 @@ void RemoteProjectileReconstructor::step(TickPoint now_tick, GameMap const& map,
                (t.stepped_to < now_tick || (beam && t.despawn_requested))) {
             TickPoint const next = tickFromNanos(toNanos(t.stepped_to) + k_physics_tick_ns);
             t.state = stepProjectile(t.state, map, next, constraint, solids);
+            if (t.state.bounced_this_tick) {
+                m_bounces.push_back(BounceEvent{next, t.state.owner, t.state.id, t.state.weapon,
+                                                t.state.position, t.state.velocity});
+            }
             if (t.state.motion == ProjectileMotion::k_attached) {
                 std::vector<ProjectileState> carried{t.state};
                 carryAttachedProjectiles(agents, &carried);
@@ -124,9 +131,12 @@ std::vector<ProjectileState> const& RemoteProjectileReconstructor::projectiles()
     return m_output;
 }
 
+std::vector<BounceEvent> const& RemoteProjectileReconstructor::bounces() const { return m_bounces; }
+
 void RemoteProjectileReconstructor::reset() {
     m_tracked.clear();
     m_output.clear();
+    m_bounces.clear();
 }
 
 }  // namespace unbound

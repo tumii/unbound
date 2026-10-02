@@ -20,10 +20,14 @@
 namespace unbound {
 
 /// \brief What one predicted tick produced, for the caller to send: the local agent's controls
-///   stamped with the produced tick and its performed actions with their seqs assigned.
+///   stamped with the produced tick and its performed actions with their seqs assigned; plus what
+///   the step's events say for the local sounds.
+/// \detail `bounces`: the BounceEvents of this predicted step whose owner is the local agent, in
+///   event order. Reconciliation replays never report.
 struct PredictedTick {
     PlayerControls controls;
     std::vector<AgentAction> actions;
+    std::vector<BounceEvent> bounces;
 };
 
 /// \brief Client-side simulation: runs the same deterministic stepWorld kernel locally to predict

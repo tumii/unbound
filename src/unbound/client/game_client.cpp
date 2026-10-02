@@ -64,6 +64,9 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
         predicted.actions.push_back(action);
         m_action_log.push_back(LoggedAction{action, std::nullopt});
     }
+    for (BounceEvent const& bounce : events.bounces) {
+        if (bounce.owner == m_local_agent_id) predicted.bounces.push_back(bounce);
+    }
     m_input_log.emplace_back(m_world.tick, local_input.controls);
     while (m_input_log.size() > m_log_capacity) m_input_log.pop_front();
     while (m_action_log.size() > m_log_capacity * k_max_actions_per_message) {

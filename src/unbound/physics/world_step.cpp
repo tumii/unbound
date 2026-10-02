@@ -437,6 +437,11 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         if (projectile.should_despawn || settledMine(projectile)) continue;
         Vec3<ExactSpeed> const v0 = projectile.velocity;
         projectile = stepProjectile(projectile, map, next.tick, constraint, solids);
+        if (events_out != nullptr && projectile.bounced_this_tick) {
+            events_out->bounces.push_back(BounceEvent{next.tick, projectile.owner, projectile.id,
+                                                      projectile.weapon, projectile.position,
+                                                      projectile.velocity});
+        }
         // A structure impact this tick that lands on a deployable (index past the map's own
         // structures in the shared solids span) deals the same direct-hit damage an agent hit
         // would, using the round's PRE-step velocity -- stepProjectile's own bounce/wall

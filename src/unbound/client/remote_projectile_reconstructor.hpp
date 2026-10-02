@@ -66,6 +66,7 @@ class RemoteProjectileReconstructor {
     ///   (its own `\pre` names this class as the guarantor). Do not seed `stepped_to = e.tick`
     ///   directly: that skips the round's own spawn-tick step and desyncs the two conventions by
     ///   exactly one tick (the bug this note documents having been fixed).
+    /// \detail A `k_bounce` event (record-only, never sent by a well-formed peer) is ignored.
     void ingest(std::vector<NetGameEvent> const& events, MovementConstraint const& constraint);
 
     /// \brief Advances every tracked projectile from its stepped-to tick up to `now_tick` via
@@ -95,7 +96,14 @@ class RemoteProjectileReconstructor {
     /// Current reconstructed remote projectiles for rendering.
     [[nodiscard]] std::vector<ProjectileState> const& projectiles() const;
 
-    /// Clear on rejoin/respawn.
+    /// \brief The bounces of the last step() call: one BounceEvent (tick = the stepped tick, the
+    ///   round's owner, id, weapon, position and velocity after that stepProjectile call) per
+    ///   stepProjectile call in that step() whose result had bounced_this_tick, catch-up ticks
+    ///   included, in tracked order then tick order. Empty before the first step(), after reset(),
+    ///   and after a step() without bounces. ingest() does not change it.
+    [[nodiscard]] std::vector<BounceEvent> const& bounces() const;
+
+    /// \brief Clears every tracked round, the output and bounces(); on rejoin/respawn.
     void reset();
 
    private:
@@ -113,6 +121,7 @@ class RemoteProjectileReconstructor {
     std::uint64_t m_local_agent_id;
     std::vector<Tracked> m_tracked;
     std::vector<ProjectileState> m_output;
+    std::vector<BounceEvent> m_bounces;
 };
 
 }  // namespace unbound

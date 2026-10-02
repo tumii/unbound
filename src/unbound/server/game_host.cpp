@@ -987,14 +987,18 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
     std::vector<NetGameEvent> const tick_events = toNetEvents(m_server.events());
     if (m_record_feed_enabled) {
         for (MatchEventData const& event : m_match_events) feedRecord(encodeMatchEvent(event));
-        for (std::size_t first = 0; first < tick_events.size();
+        std::vector<NetGameEvent> recorded_events = tick_events;
+        std::vector<NetGameEvent> const bounce_events = bounceNetEvents(m_server.events().bounces);
+        recorded_events.insert(recorded_events.end(), bounce_events.begin(), bounce_events.end());
+        for (std::size_t first = 0; first < recorded_events.size();
              first += k_max_game_events_per_message) {
             std::size_t const last =
-                std::min(first + k_max_game_events_per_message, tick_events.size());
-            feedRecord(encodeGameEvents(
-                std::vector<NetGameEvent>(tick_events.begin() + static_cast<std::ptrdiff_t>(first),
-                                          tick_events.begin() + static_cast<std::ptrdiff_t>(last)),
-                m_map_generation));
+                std::min(first + k_max_game_events_per_message, recorded_events.size());
+            feedRecord(
+                encodeGameEvents(std::vector<NetGameEvent>(
+                                     recorded_events.begin() + static_cast<std::ptrdiff_t>(first),
+                                     recorded_events.begin() + static_cast<std::ptrdiff_t>(last)),
+                                 m_map_generation));
         }
     }
     for (Joiner& joiner : m_joiners) {

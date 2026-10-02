@@ -65,6 +65,23 @@ std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
     return out;
 }
 
+std::vector<NetGameEvent> bounceNetEvents(std::vector<BounceEvent> const& bounces) {
+    std::vector<NetGameEvent> out;
+    out.reserve(bounces.size());
+    for (BounceEvent const& b : bounces) {
+        out.push_back(NetGameEvent{
+            .kind = NetEventKind::k_bounce,
+            .tick = b.tick,
+            .owner = b.owner,
+            .projectile_id = b.projectile_id,
+            .weapon = b.weapon,
+            .position = b.position,
+            .velocity = b.velocity,
+        });
+    }
+    return out;
+}
+
 namespace {
 
 using Bytes = std::vector<std::byte>;
@@ -150,7 +167,7 @@ std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagra
     for (std::uint8_t i = 0; i < count; ++i) {
         NetGameEvent ev;
         std::uint8_t const kind = r.u8();
-        if (kind > static_cast<std::uint8_t>(NetEventKind::k_attach)) {
+        if (kind > static_cast<std::uint8_t>(NetEventKind::k_bounce)) {
             throw std::runtime_error("net message: bad game event kind");
         }
         ev.kind = static_cast<NetEventKind>(kind);

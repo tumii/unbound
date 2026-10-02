@@ -146,6 +146,21 @@ struct DespawnEvent {
     Vec3Point<ExactLength> position;  // impact/despawn point, mm
 };
 
+/// \brief A free round reflected off a surface this tick hard enough to be heard
+///   (`ProjectileState::bounced_this_tick`): `velocity` is its velocity after the reflection,
+///   `position` where the tick left it.
+/// \detail One per round per tick at most; never for a round that despawns, sticks, lands or
+///   settles at that contact. `owner`, `projectile_id` and `weapon` name the round as in
+///   `FireEvent`; `tick` is the producing step's tick.
+struct BounceEvent {
+    TickPoint tick = tickFromNanos(0);
+    std::uint64_t owner = 0;
+    std::uint64_t projectile_id = 0;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    Vec3Point<ExactLength> position;
+    Vec3<ExactSpeed> velocity;
+};
+
 /// \brief A sticky round attached to an agent this tick (see `resolveProjectileCollisions`):
 ///   `offset` is its position minus the agent's, in world axes, at the attach tick.
 /// \detail `owner`/`projectile_id` name the round as in `FireEvent`; `agent_id` is the agent it
@@ -213,6 +228,9 @@ struct WorldStepEvents {
     std::vector<DeployableDamageEvent> deployable_damage;
     std::vector<DeployableDestroyedEvent> deployable_destroyed;
     std::vector<FlagEvent> flags;
+    /// \brief One BounceEvent per round whose stepProjectile call in stepWorld's main projectile
+    ///   pass set `bounced_this_tick` (never from the late-round catch-up), in projectile order.
+    std::vector<BounceEvent> bounces;
     /// \brief Every action an agent performed this tick, per agent in agent order and per agent in
     ///   step()'s evaluation order (`AgentStepOutput::actions`); filled by stepWorld. A spawning
     ///   action carries the `LaunchBasis` and first projectile id it spawned from; a decided action

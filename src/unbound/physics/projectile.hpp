@@ -142,6 +142,14 @@ struct ProjectileState {
     /// `resolveProjectileCollisions` still sweeps such a round against the agents, unless its
     /// behavior is `k_landing`.
     bool stuck_this_tick = false;
+    /// Transient, never serialized: true iff the stepProjectile call that produced this state
+    /// reflected a surface contact (terrain, ceiling, map-edge wall, region boundary, structure or
+    /// deployable face) whose velocity component into the face was at least
+    /// k_bounce_event_min_speed_mm_s, and the round is still `k_free` and not despawning after
+    /// that call (a round that sticks, lands, settles into a hover or despawns at the contact does
+    /// not count); false after every other call and by default. Rebounds off agents and other
+    /// rounds (resolveProjectileCollisions) never set it.
+    bool bounced_this_tick = false;
     /// The tick this round's centre left the map rectangle (`|x| <= width/2`, `|y| <= depth/2`),
     /// empty while it never has. Set once by stepProjectile and never cleared by it; cleared only
     /// by resolveProjectileCollisions when the round hits an agent on the tick it was stamped (see
@@ -390,6 +398,11 @@ inline constexpr std::int64_t k_mine_settle_speed_mm_s = 1000;
 ///   leave it flying indefinitely; not expected to fire before the speed threshold above does at
 ///   today's `k_mine` drag).
 inline constexpr NanosecondI64 k_mine_settle_max_ns = 3'000'000'000 * ns;
+
+/// \brief The smallest into-face speed (mm/s) of a reflection that counts as a bounce event
+///   (ProjectileState::bounced_this_tick): a resting or rolling round re-clamped onto its face
+///   every tick stays below it. Engineering choice for the bounce sound.
+inline constexpr std::int64_t k_bounce_event_min_speed_mm_s = 2'000;
 
 /// \brief What the contact rules are for a projectile at one tick -- the one place a weapon's
 ///   behavior and `weapon::Fuse` turn into kernel decisions (see `contactRule`).

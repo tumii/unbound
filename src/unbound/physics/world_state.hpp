@@ -244,6 +244,10 @@ struct WorldStepTiming {
 ///   the returned world (every agent that survived this tick's death prune), in agent order, each
 ///   the force breakdown of that agent's own step() this tick; its previous contents are
 ///   replaced. nullptr skips collecting it. Never affects the returned world.
+/// \detail `events_out->bounces` receives one `BounceEvent` per round whose `stepProjectile`
+///   call in the main projectile pass set `bounced_this_tick` (stamped with the produced tick,
+///   the round's post-step position and velocity), in projectile order; the late-round catch-up
+///   emits none.
 WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap const& map,
                      WorldStepTiming* timing_out = nullptr, WorldStepEvents* events_out = nullptr,
                      std::vector<AgentDebugSample>* debug_out = nullptr);
