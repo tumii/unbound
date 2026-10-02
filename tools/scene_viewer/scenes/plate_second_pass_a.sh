@@ -4,13 +4,14 @@
 # - standing: 3.5 m away from the front, the side, the back and three-quarter (the suit turned 45
 #   degrees by a look at 0 ms, shot with the front camera at 400 ms; the others at 100 ms).
 #   Output: <out>/<suit>_<size>/<view>/.
-# - helmet: a 1.5 m close-up from the front and the side at 100 ms, with no weapons, so no gun
+# - helmet: a 1.5 m close-up from the front and the side at 100 ms, melee slot only, so no gun
 #   covers the helmet. The fixed cameras look level from a pivot 1.4 m above the feet
 #   (k_third_height_mm) and the viewer cannot raise it, so the helmet sits in the upper part of
 #   the frame. Output: <out>/<suit>_<size>_helmet/<view>/.
 # - 1920x1080 only: back three-quarter (the suit turned 45 degrees, back camera at 2.5 m, 400 ms),
-#   top (1.5 m, 100 ms), front with the gun lowered (look -45 degrees, 1.5 m, 500 ms).
-#   Output: <out>/<suit>_1920x1080_extra/<view>/.
+#   top (1.5 m, 100 ms), front with the gun lowered (look -45 degrees, 1.5 m, 500 ms); and, melee
+#   slot only, the pack: back close (1.5 m, 100 ms) and back three-quarter (2.5 m, turned 45
+#   degrees, 400 ms). Output: <out>/<suit>_1920x1080_extra/<view>/.
 # - medium and heavy at 10 m from the front at 100 ms (the scales at range), 1280x720 and
 #   1920x1080. Output: <out>/<suit>_<size>_10m/.
 # - first person: holding the small gun (chaingun_s, switch:2), the look lowered to -60 degrees
@@ -70,4 +71,9 @@ for suit in light medium heavy; do
         --at 100 "$@"
     "$V" --out "$extra/front_gun_lowered" --suit "$suit" --camera front --distance 1500 \
         --size 1920x1080 --do "look:0,-45@0" --at 500 "$@"
+    "$V" --out "$extra/pack_back_close" --suit "$suit" --weapons melee,none,none,none,none,none \
+        --camera back --distance 1500 --size 1920x1080 --at 100 "$@"
+    "$V" --out "$extra/pack_back_three_quarter" --suit "$suit" \
+        --weapons melee,none,none,none,none,none --camera back --distance 2500 --size 1920x1080 \
+        --do "look:45,0@0" --at 400 "$@"
 done
