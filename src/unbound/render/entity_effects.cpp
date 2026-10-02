@@ -312,7 +312,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
     bool const has_thrust = unbound::dot(thrust, thrust) >
                             k_thruster_min_thrust_mm_per_s2 * k_thruster_min_thrust_mm_per_s2;
-    unbound::Vec3<double> const wanted_world =
+    unbound::Vec3<double> const wanted_exhaust_world =
         has_thrust ? unbound::normalized(thrust) * -1.0 : unbound::Vec3<double>{0.0, 0.0, -1.0};
 
     unbound::SkeletonPose const torso = unbound::torsoSkeletonPose(state, forward, motion);
@@ -337,7 +337,8 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.suit_type);
-    for (unbound::ThrusterGeometry const& spec : thrusters) {
+    for (std::size_t index = 0; index < thrusters.size(); ++index) {
+        unbound::ThrusterGeometry const& spec = thrusters[index];
         unbound::Bone const bone = unbound::thrusterBone(spec);
         unbound::render3d::Vec3 const center_render =
             toRenderVec3(unbound::restPointOn(state.suit_type, torso, bone, spec.center));
@@ -347,10 +348,12 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
             static_cast<double>(spec.radius.numerical_value_in(unbound::mm));
 
         unbound::BoneFrame const& frame = torso.bones[unbound::toUnderlying(bone)];
-        unbound::Vec3<double> const wanted = unbound::normalized(unbound::Vec3<double>{
-            unbound::dot(frame.right, wanted_world), unbound::dot(frame.forward, wanted_world),
-            unbound::dot(frame.up, wanted_world)});
-        unbound::ThrusterAim const aim = unbound::thrusterAim(spec.role, spec.side, wanted);
+        unbound::Vec3<double> const wanted = unbound::normalized(
+            unbound::Vec3<double>{unbound::dot(frame.right, wanted_exhaust_world),
+                                  unbound::dot(frame.forward, wanted_exhaust_world),
+                                  unbound::dot(frame.up, wanted_exhaust_world)});
+        unbound::ThrusterAim const aim =
+            unbound::thrusterAim(meshes.clearance[suit_index], state.suit_type, index, wanted);
         bool const firing = state.body.jetting && aim.fires;
         unbound::Vec3<double> const e = unbound::boneDirection(
             frame, firing ? aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side));

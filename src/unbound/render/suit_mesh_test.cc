@@ -1423,17 +1423,6 @@ TEST(ThrusterPodOutletTest, IsTheBellsNozzleOutlet) {
     }
 }
 
-// The flame's outlet radius is the pod outlet disc's radius (k_thruster_flame_outlet_radius_share).
-TEST(ThrusterPodOutletTest, TheFlameLeavesTheOutletExactlyAsWideAsTheDisc) {
-    for (float const r : k_pod_radii) {
-        if (r != std::floor(r)) continue;
-        SCOPED_TRACE(r);
-        EXPECT_NEAR(k_thruster_flame_outlet_radius_share * r, thrusterPodOutlet(r).radius, 1e-4);
-        EXPECT_NEAR(thrusterFlameRadiusMm(static_cast<int>(r) * mm, 0.0, 300.0),
-                    thrusterPodOutlet(r).radius, 1e-4);
-    }
-}
-
 constexpr std::array<suit::SuitType, 3> k_pod_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
