@@ -598,6 +598,8 @@ void putBody(Bytes& b, AgentBody const& body) {
     putNormal(b, body.ski_axis);
     putNormal(b, body.ski_heading);
     putBool(b, body.ski_locked);
+    putBool(b, body.ski_preparing);
+    putBool(b, body.ski_lock_assisting);
     putOptTick(b, body.last_dash_at);
     putNanos(b, body.jump_cooldown_remaining);
 }
@@ -616,6 +618,8 @@ AgentBody getBody(Reader& r) {
     body.ski_axis = getNormal(r);
     body.ski_heading = getNormal(r);
     body.ski_locked = r.boolean();
+    body.ski_preparing = r.boolean();
+    body.ski_lock_assisting = r.boolean();
     body.last_dash_at = getOptTick(r);
     body.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     return body;

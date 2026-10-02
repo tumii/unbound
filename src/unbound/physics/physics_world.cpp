@@ -1219,6 +1219,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const skiing_out = effective_skiing && ski1.found;
     bool const ski_locked_out = lock && !jump_rising_edge && ski1.found &&
                                 isSkiLockFace(ski1.normal, up) && input.controls.attach_held;
+    bool ski_preparing_out = false;
+    if (ski_held && !skiing_out) {
+        SkiSurface const ahead =
+            skiSurfaceWithin(map, solids, new_pos, volume, up, k_ski_prepare_range);
+        ski_preparing_out = ahead.found && dot(new_v, ahead.normal) < 0.0 * mm / s;
+    }
 
     std::int32_t new_energy = prev.vitals.energy;
     std::int32_t new_ski_lock_millis = prev.body.ski_lock_drain_millis;
@@ -1783,6 +1789,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.body.ski_axis = skiing_out && ski_steered ? toStoredNormal(ski_heading) : Vec3<double>{};
     out.body.ski_heading = toStoredNormal(ski_heading);
     out.body.ski_locked = ski_locked_out;
+    out.body.ski_preparing = ski_preparing_out;
+    out.body.ski_lock_assisting = lock_assist_applied > 0.0 * mm / s;
     out.body.last_dash_at =
         dash_triggered ? std::optional<TickPoint>(dashes.back().tick) : prev.body.last_dash_at;
     out.body.jump_cooldown_remaining = new_jump_cooldown;
@@ -1870,6 +1878,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.body.ski_normal = prev.body.ski_normal;
         out.body.ski_heading = prev.body.ski_heading;
         out.body.ski_locked = false;
+        out.body.ski_preparing = false;
+        out.body.ski_lock_assisting = false;
         out.body.jetting = false;
         out.body.skiing = false;
         out.body.ski_axis = Vec3<double>{};
