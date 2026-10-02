@@ -43,10 +43,16 @@ Vec3<double> skiUp(PlayerState const&) { return Vec3<double>{0.0, 0.0, 1.0}; }
 
 SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,
                       Vec3<Length> const& feet, Capsule const& volume, Vec3<double> const& up) {
+    return skiSurfaceWithin(map, solids, feet, volume, up, k_ski_range);
+}
+
+SkiSurface skiSurfaceWithin(GameMap const& map, std::span<StructurePrimitive const> solids,
+                            Vec3<Length> const& feet, Capsule const& volume, Vec3<double> const& up,
+                            Length range) {
     std::vector<SkiCandidate> candidates;
     auto const consider = [&](SkiSurfaceKind kind, Vec3<double> const& normal, Length distance,
                               std::size_t index) {
-        if (distance > k_ski_range) return;
+        if (distance > range) return;
         if (dot(normal, up) < -k_ski_overhang_slack) return;
         candidates.push_back(
             SkiCandidate{SkiSurface{true, kind, normal, std::max(distance, Length{})}, index});
@@ -67,18 +73,17 @@ SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> so
         capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5},
                              volume, bottom, top);
         for (SurfaceContact const& contact :
-             queryStructureContacts(solids, bottom, top, radius + k_ski_range)) {
-            consider(SkiSurfaceKind::k_structure, contact.normal, k_ski_range - contact.penetration,
+             queryStructureContacts(solids, bottom, top, radius + range)) {
+            consider(SkiSurfaceKind::k_structure, contact.normal, range - contact.penetration,
                      contact.solid_index);
         }
     }
 
     if (mapHasRegionBoundaries(map)) {
         std::vector<BoundaryPush> const pushes =
-            boundaryPushOuts(map, bodyCylinder(feet, radius + k_ski_range, volume.heightMm()));
+            boundaryPushOuts(map, bodyCylinder(feet, radius + range, volume.heightMm()));
         for (std::size_t i = 0; i < pushes.size(); ++i) {
-            consider(SkiSurfaceKind::k_region, pushes[i].normal,
-                     k_ski_range - pushes[i].penetration, i);
+            consider(SkiSurfaceKind::k_region, pushes[i].normal, range - pushes[i].penetration, i);
         }
     }
 

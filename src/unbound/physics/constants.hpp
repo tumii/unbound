@@ -62,6 +62,11 @@ inline constexpr double k_attach_normal_scale = 10000.0;
 ///   start with 0.5 m").
 inline constexpr Length k_ski_range = 500.0 * mm;
 
+/// \brief The distance (capsule surface to surface, as `skiSurfaceWithin`) within which a falling
+///   skier takes its ski pose ahead of landing (`AgentBody::ski_preparing`); developer 2026-10-01:
+///   "prepare to ski 1m before it actually lands".
+inline constexpr Length k_ski_prepare_range = 1000.0 * mm;
+
 /// \brief The gap the ski field holds the capsule at above the surface it rides (backlog "10cm
 ///   above the surface").
 inline constexpr Length k_ski_layer = 100.0 * mm;
