@@ -141,9 +141,10 @@ struct SkiDiscLean {
 ///   k_ski_dish_ground_tolerance_mm` and `n` is non-zero, `height_mm = clamp((top.z - g.height) *
 ///   n.z - k_ski_disc_surface_gap_mm, k_ski_disc_min_thickness_mm, pose.height_mm)` and
 ///   `bottom_mm = top - pose.up * height_mm` (the top stays exactly where it was); otherwise
-///   `pose` unchanged. `up`, `long_axis` and the radii are always `pose`'s. Never thicker than
-///   `pose`; at a full cushion over flat ground (`top.z - g.height >= pose.height_mm +
-///   k_ski_disc_surface_gap_mm`) exactly `pose`.
+///   `pose` unchanged. `up`, `long_axis`, the short radius and the top are always `pose`'s; the
+///   long radius follows the rule below. Never thicker than `pose`; at a full cushion over flat
+///   ground (`top.z - g.height >= pose.height_mm + k_ski_disc_surface_gap_mm`) the result is
+///   exactly `pose`.
 ///   Then, in the same branch (ground within tolerance), the long radius is shortened on concave
 ///   ground (orchestrator decision D10, PLAN-ski-board-visuals fix round 1): with `c = top -
 ///   pose.up * height_mm / 2` (the rim's centre) and the candidates `s_k = long - (long - short)
