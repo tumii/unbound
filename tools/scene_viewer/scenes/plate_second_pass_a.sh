@@ -53,7 +53,7 @@ for suit in light medium heavy; do
             --distance 3500 --size "$size" --do "look:45,0@0" --at 400 "$@"
         for camera in front side; do
             "$V" --out "$out/${suit}_${size}_helmet/$camera" --suit "$suit" --camera "$camera" \
-                --weapons none,none,none,none,none,none --distance 1500 --size "$size" --at 100 \
+                --weapons melee,none,none,none,none,none --distance 1500 --size "$size" --at 100 \
                 "$@"
         done
         if [[ "$suit" != light ]]; then
