@@ -9,6 +9,7 @@
 #include <variant>
 #include <vector>
 
+#include "src/unbound/config/game_config.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/suit_model.hpp"
@@ -257,6 +258,45 @@ TEST(ParseSceneArgsTest, GlowPercentOutOfRangeOrNonIntegerIsAnError) {
         ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
         EXPECT_EQ(std::get<std::string>(result),
                   "invalid --glow-percent '" + std::string(bad) + "'");
+    }
+}
+
+// PLAN-ski-board-visuals: attach:<ms> holds the ski lock's attach key, the ski:<ms> form.
+TEST(ParseSceneArgsTest, AttachParsesWithDurationAndStart) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--do", "attach:500@100"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    SceneScript const& script = std::get<SceneScript>(result);
+    ASSERT_EQ(script.actions.size(), 1u);
+    EXPECT_EQ(script.actions[0].kind, SceneAction::Kind::k_attach);
+    EXPECT_EQ(script.actions[0].at_ms, 100);
+    EXPECT_EQ(script.actions[0].duration_ms, 500);
+}
+
+// --tilt-percent is an integer in [0, 100]; its default is the game's.
+TEST(ParseSceneArgsTest, TiltPercentDefaultsToTheGamesDefault) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).tilt_percent,
+              unbound::GameConfig{}.first_person_tilt_percent);
+}
+
+TEST(ParseSceneArgsTest, TiltPercentAcceptsItsBounds) {
+    for (int const value : {0, 100}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--tilt-percent", std::to_string(value)});
+        ASSERT_TRUE(std::holds_alternative<SceneScript>(result)) << value;
+        EXPECT_EQ(std::get<SceneScript>(result).tilt_percent, value);
+    }
+}
+
+TEST(ParseSceneArgsTest, TiltPercentOutOfRangeOrNonIntegerIsAnError) {
+    for (std::string_view const bad : {"101", "-1", "x", "1.5"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--tilt-percent", bad});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << bad;
+        EXPECT_EQ(std::get<std::string>(result),
+                  "invalid --tilt-percent '" + std::string(bad) + "'");
     }
 }
 
