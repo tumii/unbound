@@ -1000,15 +1000,21 @@ class SoundDiffer {
         for (ProjectileState const& p : projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
             if (m_seen_projectiles.insert(p.id).second) {
-                queue->push(SoundEvent{SoundKind::k_fire, origin, p.weapon, toSoundVec3(p.position),
-                                       play_at_ns});
+                queue->push(SoundEvent{.kind = SoundKind::k_fire,
+                                       .origin = origin,
+                                       .weapon = p.weapon,
+                                       .source_position = toSoundVec3(p.position),
+                                       .play_at_ns = play_at_ns});
             }
         }
         for (Explosion const& e : explosions) {
             std::int64_t const key = toNanos(e.spawn_timestamp) * 31 + toMillimeters(e.position.x);
             if (m_seen_explosions.insert(key).second) {
-                queue->push(SoundEvent{SoundKind::k_explosion, origin, e.source_weapon,
-                                       toSoundVec3(e.position), play_at_ns});
+                queue->push(SoundEvent{.kind = SoundKind::k_explosion,
+                                       .origin = origin,
+                                       .weapon = e.source_weapon,
+                                       .source_position = toSoundVec3(e.position),
+                                       .play_at_ns = play_at_ns});
             }
         }
         if (m_seen_projectiles.size() > 4096) m_seen_projectiles.clear();
@@ -1067,21 +1073,30 @@ std::vector<PredictedExplosion> lookAheadExplosions(
 void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int64_t play_at_ns,
                      std::unordered_set<std::uint64_t>* scheduled_explosions, SoundQueue* queue) {
     for (FireEvent const& f : events.fires) {
-        queue->push(
-            SoundEvent{SoundKind::k_fire, origin, f.weapon, toSoundVec3(f.position), play_at_ns});
+        queue->push(SoundEvent{.kind = SoundKind::k_fire,
+                               .origin = origin,
+                               .weapon = f.weapon,
+                               .source_position = toSoundVec3(f.position),
+                               .play_at_ns = play_at_ns});
     }
     for (MeleeSwingEvent const& m : events.melee_swings) {
         // A swing carries no weapon::ProjectileType; k_ball is inert filler ignored by
         // synthesize()'s melee branch (see SoundEvent::weapon's own comment).
-        queue->push(SoundEvent{SoundKind::k_melee_swing, origin, weapon::WeaponType::k_none,
-                               toSoundVec3(m.position), play_at_ns});
+        queue->push(SoundEvent{.kind = SoundKind::k_melee_swing,
+                               .origin = origin,
+                               .weapon = weapon::WeaponType::k_none,
+                               .source_position = toSoundVec3(m.position),
+                               .play_at_ns = play_at_ns});
     }
     for (ExplosionEvent const& e : events.explosions) {
         if (scheduled_explosions != nullptr && scheduled_explosions->erase(e.projectile_id) > 0) {
             continue;
         }
-        queue->push(SoundEvent{SoundKind::k_explosion, origin, e.weapon, toSoundVec3(e.position),
-                               play_at_ns});
+        queue->push(SoundEvent{.kind = SoundKind::k_explosion,
+                               .origin = origin,
+                               .weapon = e.weapon,
+                               .source_position = toSoundVec3(e.position),
+                               .play_at_ns = play_at_ns});
     }
 }
 
@@ -1095,13 +1110,22 @@ void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin ori
     for (MineSoundCueOut const& cue : cues) {
         SoundVec3 const position = toSoundVec3(cue.position);
         if (cue.cue == MineSoundCue::k_armed) {
-            queue->push(SoundEvent{SoundKind::k_mine_armed, origin, weapon::WeaponType::k_none,
-                                   position, play_at_ns});
+            queue->push(SoundEvent{.kind = SoundKind::k_mine_armed,
+                                   .origin = origin,
+                                   .weapon = weapon::WeaponType::k_none,
+                                   .source_position = position,
+                                   .play_at_ns = play_at_ns});
         } else {
-            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, weapon::WeaponType::k_none,
-                                   position, play_at_ns});
-            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, weapon::WeaponType::k_none,
-                                   position, play_at_ns + k_mine_alert_double_beep_gap_ns});
+            queue->push(SoundEvent{.kind = SoundKind::k_mine_alert,
+                                   .origin = origin,
+                                   .weapon = weapon::WeaponType::k_none,
+                                   .source_position = position,
+                                   .play_at_ns = play_at_ns});
+            queue->push(SoundEvent{.kind = SoundKind::k_mine_alert,
+                                   .origin = origin,
+                                   .weapon = weapon::WeaponType::k_none,
+                                   .source_position = position,
+                                   .play_at_ns = play_at_ns + k_mine_alert_double_beep_gap_ns});
         }
     }
 }
@@ -1143,9 +1167,12 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
         // A mispredicted lead (the projectile is later deflected and never
         // detonates) still plays its pre-scheduled sound -- an accepted rare
         // mistimed blip, never a sim effect.
-        queue->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_local, pe.weapon,
-                               toSoundVec3(pe.position),
-                               now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_tick_ns});
+        queue->push(SoundEvent{
+            .kind = SoundKind::k_explosion,
+            .origin = SoundOrigin::k_local,
+            .weapon = pe.weapon,
+            .source_position = toSoundVec3(pe.position),
+            .play_at_ns = now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_tick_ns});
     }
     pushEventSounds(events, SoundOrigin::k_local, now_ns, scheduled_explosions, queue);
     // Prune the dedup set to ids still aloft, so a mispredicted (deflected,
@@ -2841,12 +2868,18 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             if (e.owner == local_id) continue;
                             if (e.kind == NetEventKind::k_fire) {
                                 spool.liveSounds(sound_queue)
-                                    ->push(SoundEvent{SoundKind::k_fire, SoundOrigin::k_remote,
-                                                      e.weapon, toSoundVec3(e.position), nowNs()});
+                                    ->push(SoundEvent{.kind = SoundKind::k_fire,
+                                                      .origin = SoundOrigin::k_remote,
+                                                      .weapon = e.weapon,
+                                                      .source_position = toSoundVec3(e.position),
+                                                      .play_at_ns = nowNs()});
                             } else if (e.kind == NetEventKind::k_explosion) {
                                 spool.liveSounds(sound_queue)
-                                    ->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_remote,
-                                                      e.weapon, toSoundVec3(e.position), nowNs()});
+                                    ->push(SoundEvent{.kind = SoundKind::k_explosion,
+                                                      .origin = SoundOrigin::k_remote,
+                                                      .weapon = e.weapon,
+                                                      .source_position = toSoundVec3(e.position),
+                                                      .play_at_ns = nowNs()});
                             }
                         }
                         break;

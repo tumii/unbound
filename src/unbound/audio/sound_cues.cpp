@@ -1,0 +1,481 @@
+#include "src/unbound/audio/sound_cues.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+#include "unbound/common/weapon/payload_type.hpp"
+#include "unbound/common/weapon/projectile_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/damage.hpp"
+
+namespace unbound {
+
+namespace {
+
+using weapon::WeaponType;
+
+constexpr double k_size_m = 0.84;
+constexpr double k_size_l = 0.71;
+constexpr double k_remote_freq_scale = 0.8;
+constexpr double k_remote_gain_scale = 0.7;
+constexpr double k_chaingun_cue_share = 0.6;
+constexpr double k_chaingun_cue_margin_ms = 0.01;
+constexpr double k_explosion_reference_load = 500.0;
+constexpr double k_explosion_gain_cap = 0.6;
+constexpr double k_mine_alert_scale = 1.5;
+constexpr double k_duo_ratio = 32.0;
+
+/// \brief One sine/other layer with the most used fields set.
+SynthLayer tone(Waveform wave, double start_hz, double end_hz, double sweep_ms, double decay_ms,
+                double gain = 1.0, double attack_ms = 2.0) {
+    SynthLayer layer;
+    layer.wave = wave;
+    layer.start_hz = start_hz;
+    layer.end_hz = end_hz;
+    layer.sweep_ms = sweep_ms;
+    layer.attack_ms = attack_ms;
+    layer.decay_ms = decay_ms;
+    layer.gain = gain;
+    return layer;
+}
+
+/// \brief A noise layer through `filter` whose cutoff glides `from_hz` -> `to_hz`.
+SynthLayer noise(FilterKind filter, double from_hz, double to_hz, double sweep_ms, double decay_ms,
+                 double gain = 1.0, double q = 0.707, double attack_ms = 1.0) {
+    SynthLayer layer = tone(Waveform::k_noise, from_hz, to_hz, sweep_ms, decay_ms, gain, attack_ms);
+    layer.filter = filter;
+    layer.filter_q = q;
+    return layer;
+}
+
+/// \brief `layer` through a fixed `filter` at `hz`.
+SynthLayer filtered(SynthLayer layer, FilterKind filter, double hz, double q = 0.707) {
+    layer.filter = filter;
+    layer.filter_hz = hz;
+    layer.filter_q = q;
+    return layer;
+}
+
+/// \brief Every frequency of `recipe` (layer glides, fixed cutoffs, nominal) times `factor`.
+void scaleFrequencies(SynthRecipe* recipe, double factor) {
+    for (SynthLayer& layer : recipe->layers) {
+        layer.start_hz *= factor;
+        layer.end_hz *= factor;
+        layer.filter_hz *= factor;
+    }
+    recipe->nominal_hz *= factor;
+}
+
+/// \brief The size factor of a sized family member (s 1, m 0.84, l 0.71).
+double sizeOf(WeaponType small, WeaponType w) {
+    auto const step = static_cast<int>(w) - static_cast<int>(small);
+    if (step == 1) return k_size_m;
+    if (step == 2) return k_size_l;
+    return 1.0;
+}
+
+/// \brief Applies the size law of the sized family starting at `small` to `recipe`.
+SynthRecipe sized(SynthRecipe recipe, WeaponType small, WeaponType w) {
+    scaleFrequencies(&recipe, sizeOf(small, w));
+    return recipe;
+}
+
+bool inFamily(WeaponType small, WeaponType w) {
+    auto const step = static_cast<int>(w) - static_cast<int>(small);
+    return step >= 0 && step <= 2;
+}
+
+SynthRecipe pistolFire() {
+    return SynthRecipe{{noise(FilterKind::k_bandpass, 2200.0, 2200.0, 0.0, 70.0, 0.9, 1.5),
+                        tone(Waveform::k_sine, 900.0, 300.0, 15.0, 15.0, 0.8, 1.0)},
+                       0.25,
+                       900.0};
+}
+
+SynthRecipe chaingunFire(WeaponType w) {
+    double const cooldown_ms =
+        static_cast<double>(weapon::describe(w).cooldown.numerical_value_in(ns)) / 1e6;
+    double const total_ms = k_chaingun_cue_share * cooldown_ms - k_chaingun_cue_margin_ms;
+    double const click_ms = std::min(4.0, total_ms);
+    SynthRecipe recipe{
+        {noise(FilterKind::k_bandpass, 3200.0, 3200.0, 0.0, total_ms - 0.5, 0.9, 2.0, 0.5),
+         tone(Waveform::k_square, 1800.0, 1800.0, 0.0, click_ms - 0.2, 0.35, 0.2)},
+        0.22,
+        1800.0};
+    return sized(std::move(recipe), WeaponType::k_chaingun_s, w);
+}
+
+SynthRecipe fireRecipe(WeaponType w) {
+    if (inFamily(WeaponType::k_chaingun_s, w)) return chaingunFire(w);
+    if (inFamily(WeaponType::k_disc_launcher_s, w)) {
+        return sized(
+            SynthRecipe{{tone(Waveform::k_sine, 340.0, 220.0, 140.0, 140.0, 0.9),
+                         noise(FilterKind::k_bandpass, 1000.0, 600.0, 140.0, 140.0, 0.5, 1.2)},
+                        0.28,
+                        340.0},
+            WeaponType::k_disc_launcher_s, w);
+    }
+    if (inFamily(WeaponType::k_shuriken_launcher_s, w)) {
+        SynthLayer metal = tone(Waveform::k_triangle, 680.0, 520.0, 90.0, 90.0, 0.9, 1.0);
+        metal.fm_ratio = 3.5;
+        metal.fm_index = 1.6;
+        return sized(SynthRecipe{{metal}, 0.26, 680.0}, WeaponType::k_shuriken_launcher_s, w);
+    }
+    if (inFamily(WeaponType::k_impaler_s, w)) {
+        return sized(SynthRecipe{{tone(Waveform::k_sine, 1100.0, 600.0, 35.0, 35.0, 0.8, 1.0),
+                                  filtered(tone(Waveform::k_saw, 1100.0, 1100.0, 0.0, 60.0, 0.3),
+                                           FilterKind::k_lowpass, 2000.0)},
+                                 0.24,
+                                 1100.0},
+                     WeaponType::k_impaler_s, w);
+    }
+    if (inFamily(WeaponType::k_impaler_ex_s, w)) {
+        return sized(SynthRecipe{{tone(Waveform::k_sine, 1100.0, 600.0, 35.0, 35.0, 0.8, 1.0),
+                                  filtered(tone(Waveform::k_saw, 1100.0, 1100.0, 0.0, 60.0, 0.3),
+                                           FilterKind::k_lowpass, 2000.0),
+                                  tone(Waveform::k_sine, 220.0, 220.0, 0.0, 80.0, 0.5)},
+                                 0.24,
+                                 1100.0},
+                     WeaponType::k_impaler_ex_s, w);
+    }
+    if (inFamily(WeaponType::k_grenade_launcher_s, w)) {
+        return sized(SynthRecipe{{tone(Waveform::k_sine, 240.0, 140.0, 80.0, 80.0, 0.9, 3.0),
+                                  noise(FilterKind::k_lowpass, 800.0, 800.0, 0.0, 80.0, 0.4)},
+                                 0.26,
+                                 240.0},
+                     WeaponType::k_grenade_launcher_s, w);
+    }
+    if (weapon::isArmThrowable(w) || w == WeaponType::k_flag_throw) {
+        return SynthRecipe{
+            {noise(FilterKind::k_lowpass, 500.0, 500.0, 0.0, 80.0, 1.0, 0.707, 8.0)}, 0.3, 500.0};
+    }
+    switch (w) {
+        case WeaponType::k_pistol:
+            return pistolFire();
+        case WeaponType::k_shotgun:
+            return SynthRecipe{{noise(FilterKind::k_lowpass, 1500.0, 1500.0, 0.0, 160.0, 1.0),
+                                tone(Waveform::k_sine, 90.0, 50.0, 120.0, 160.0, 0.7)},
+                               0.3,
+                               90.0};
+        case WeaponType::k_thumper:
+            return SynthRecipe{{tone(Waveform::k_sine, 180.0, 70.0, 120.0, 120.0, 0.9, 3.0),
+                                noise(FilterKind::k_lowpass, 600.0, 600.0, 0.0, 100.0, 0.4)},
+                               0.3,
+                               180.0};
+        case WeaponType::k_ball_launcher:
+            return SynthRecipe{
+                {tone(Waveform::k_sine, 520.0, 880.0, 90.0, 90.0, 0.9)}, 0.25, 520.0};
+        case WeaponType::k_mortar:
+            return SynthRecipe{{tone(Waveform::k_sine, 120.0, 60.0, 200.0, 200.0, 0.9, 4.0),
+                                noise(FilterKind::k_lowpass, 400.0, 400.0, 0.0, 300.0, 0.5)},
+                               0.32,
+                               120.0};
+        case WeaponType::k_railgun:
+            return SynthRecipe{{filtered(tone(Waveform::k_saw, 1600.0, 1600.0, 0.0, 120.0, 0.4),
+                                         FilterKind::k_bandpass, 1600.0, 2.0),
+                                noise(FilterKind::k_highpass, 4000.0, 4000.0, 0.0, 20.0, 0.6),
+                                tone(Waveform::k_sine, 3200.0, 800.0, 120.0, 120.0, 0.7, 1.0)},
+                               0.3,
+                               1600.0};
+        case WeaponType::k_grapple:
+            return SynthRecipe{
+                {noise(FilterKind::k_bandpass, 1000.0, 3000.0, 60.0, 60.0, 1.0, 1.5)},
+                0.25,
+                2000.0};
+        case WeaponType::k_marker:
+            return SynthRecipe{{tone(Waveform::k_sine, 1500.0, 1500.0, 0.0, 40.0)}, 0.2, 1500.0};
+        case WeaponType::k_protector: {
+            SynthRecipe recipe = pistolFire();
+            scaleFrequencies(&recipe, 1.2);
+            return recipe;
+        }
+        default:
+            return SynthRecipe{{tone(Waveform::k_sine, 880.0, 880.0, 0.0, 53.0, 1.0)}, 0.25, 880.0};
+    }
+}
+
+SynthRecipe explosionRecipe(WeaponType w) {
+    double const scale =
+        std::clamp(blastCentreHitpoints(w) / k_explosion_reference_load, 0.25, 2.5);
+    double const pitch = 1.0 / std::sqrt(scale);
+    double const length = 0.6 + 0.7 * scale;
+    double const gain = std::min(k_explosion_gain_cap, 0.3 * (0.5 + 0.5 * scale));
+    SynthRecipe recipe;
+    switch (weapon::payload(w)) {
+        case weapon::PayloadType::k_impulse:
+            recipe = SynthRecipe{{tone(Waveform::k_sine, 90.0, 40.0, 200.0, 240.0, 1.0, 3.0),
+                                  noise(FilterKind::k_lowpass, 300.0, 300.0, 0.0, 200.0, 0.4)},
+                                 gain,
+                                 90.0};
+            break;
+        case weapon::PayloadType::k_shock: {
+            SynthLayer crackle = noise(FilterKind::k_highpass, 3000.0, 3000.0, 0.0, 200.0, 0.6);
+            crackle.tremolo_hz = 40.0;
+            crackle.tremolo_depth = 0.8;
+            recipe = SynthRecipe{
+                {crackle, tone(Waveform::k_saw, 220.0, 220.0, 0.0, 200.0, 0.4)}, gain, 220.0};
+            break;
+        }
+        default:
+            recipe = SynthRecipe{{noise(FilterKind::k_lowpass, 2000.0, 300.0, 220.0, 220.0, 0.8),
+                                  tone(Waveform::k_sine, 60.0, 35.0, 220.0, 220.0, 0.6, 3.0)},
+                                 gain,
+                                 150.0};
+            break;
+    }
+    for (SynthLayer& layer : recipe.layers) {
+        layer.decay_ms *= length;
+        layer.sweep_ms *= length;
+    }
+    scaleFrequencies(&recipe, pitch);
+    return recipe;
+}
+
+SynthRecipe bounceRecipe(WeaponType w, double intensity) {
+    SynthRecipe recipe;
+    switch (weapon::projectile(w)) {
+        case weapon::ProjectileType::k_grenade:
+            recipe =
+                SynthRecipe{{tone(Waveform::k_sine, 420.0, 420.0, 0.0, 30.0, 0.8, 1.0),
+                             noise(FilterKind::k_bandpass, 1200.0, 1200.0, 0.0, 50.0, 0.5, 1.5)},
+                            0.25,
+                            420.0};
+            break;
+        case weapon::ProjectileType::k_mine: {
+            SynthLayer tink = tone(Waveform::k_sine, 1400.0, 1400.0, 0.0, 50.0, 0.8, 0.5);
+            tink.fm_ratio = 1.41;
+            tink.fm_index = 2.0;
+            recipe = SynthRecipe{{tink}, 0.22, 1400.0};
+            break;
+        }
+        case weapon::ProjectileType::k_ball:
+            recipe = SynthRecipe{
+                {tone(Waveform::k_sine, 600.0, 450.0, 120.0, 140.0, 0.9, 2.0)}, 0.25, 600.0};
+            break;
+        case weapon::ProjectileType::k_flag:
+            recipe = SynthRecipe{
+                {noise(FilterKind::k_lowpass, 250.0, 250.0, 0.0, 60.0, 1.0, 0.707, 3.0)},
+                0.3,
+                250.0};
+            break;
+        default:
+            recipe = SynthRecipe{
+                {tone(Waveform::k_sine, 900.0, 900.0, 0.0, 25.0, 0.8, 0.5)}, 0.2, 900.0};
+            break;
+    }
+    recipe.gain *= 0.3 + 0.7 * intensity;
+    return recipe;
+}
+
+SynthRecipe hitLocalRecipe() {
+    return SynthRecipe{{tone(Waveform::k_sine, 110.0, 55.0, 40.0, 140.0, 1.0, 1.0),
+                        noise(FilterKind::k_lowpass, 200.0, 200.0, 0.0, 30.0, 0.5)},
+                       0.45,
+                       55.0};
+}
+
+SynthRecipe hitConfirmedRecipe() {
+    double const fundamental = hitLocalRecipe().nominal_hz * k_duo_ratio;
+    return SynthRecipe{
+        {tone(Waveform::k_sine, fundamental, fundamental, 0.0, 260.0, 1.0),
+         tone(Waveform::k_sine, 2.0 * fundamental, 2.0 * fundamental, 0.0, 200.0, 0.3),
+         tone(Waveform::k_sine, 3.0 * fundamental, 3.0 * fundamental, 0.0, 150.0, 0.1)},
+        0.22,
+        fundamental};
+}
+
+SynthRecipe hurtRecipe(double severity) {
+    double const length = 120.0 + 180.0 * severity;
+    double const brightness = 600.0 + 1400.0 * severity;
+    SynthRecipe recipe{{noise(FilterKind::k_lowpass, brightness, brightness, 0.0, length, 0.7),
+                        tone(Waveform::k_sine, 160.0, 90.0, length, length, 0.8, 2.0)},
+                       0.2 + 0.3 * severity,
+                       160.0};
+    if (severity > 0.5) {
+        recipe.layers.push_back(
+            tone(Waveform::k_sine, 880.0, 880.0, 0.0, length, (severity - 0.5) * 0.8, 3.0));
+    }
+    return recipe;
+}
+
+SynthRecipe crashRecipe(double severity) {
+    double const length = 120.0 + 180.0 * severity;
+    double const brightness = 500.0 + 700.0 * severity;
+    return SynthRecipe{
+        {tone(Waveform::k_sine, 140.0, 60.0, length, length, 1.0, 3.0),
+         noise(FilterKind::k_bandpass, brightness, brightness, 0.0, length * 0.7, 0.6, 1.0)},
+        0.22 + 0.3 * severity,
+        140.0};
+}
+
+SynthRecipe flagGrabRecipe() {
+    SynthLayer swoosh = noise(FilterKind::k_bandpass, 300.0, 3000.0, 350.0, 250.0, 1.0, 2.0, 40.0);
+    swoosh.hold_ms = 60.0;
+    return SynthRecipe{{swoosh}, 0.3, 300.0};
+}
+
+SynthRecipe flagCaptureRecipe() {
+    constexpr double k_note_gap_ms = 110.0;
+    std::vector<SynthLayer> layers;
+    double const notes[] = {523.0, 659.0, 784.0, 1047.0};
+    for (int i = 0; i < 4; ++i) {
+        bool const last = i == 3;
+        SynthLayer note = filtered(
+            tone(Waveform::k_square, notes[i], notes[i], 0.0, last ? 400.0 : 100.0, 0.5, 3.0),
+            FilterKind::k_lowpass, 3000.0);
+        note.delay_ms = k_note_gap_ms * i;
+        if (last) note.hold_ms = 200.0;
+        layers.push_back(note);
+    }
+    SynthLayer body = tone(Waveform::k_triangle, 1047.0, 1047.0, 0.0, 400.0, 0.4, 3.0);
+    body.delay_ms = k_note_gap_ms * 3.0;
+    body.hold_ms = 200.0;
+    layers.push_back(body);
+    return SynthRecipe{std::move(layers), 0.22, 523.0};
+}
+
+SynthRecipe swapGlides(SynthRecipe recipe) {
+    for (SynthLayer& layer : recipe.layers) std::swap(layer.start_hz, layer.end_hz);
+    return recipe;
+}
+
+bool hasRemoteTimbre(SoundKind kind) {
+    return kind == SoundKind::k_fire || kind == SoundKind::k_explosion ||
+           kind == SoundKind::k_melee_swing || kind == SoundKind::k_bounce;
+}
+
+}  // namespace
+
+SynthRecipe cueRecipe(SoundEvent const& event) {
+    double const intensity = std::clamp(event.intensity, 0.0, 1.0);
+    SynthRecipe recipe;
+    switch (event.kind) {
+        case SoundKind::k_fire:
+            recipe = fireRecipe(event.weapon);
+            break;
+        case SoundKind::k_explosion:
+            recipe = explosionRecipe(event.weapon);
+            break;
+        case SoundKind::k_melee_swing:
+            recipe =
+                SynthRecipe{{tone(Waveform::k_sine, 320.0, 320.0, 0.0, 58.0, 1.0),
+                             tone(Waveform::k_sine, 160.0, 160.0, 0.0, 58.0, 0.05),
+                             noise(FilterKind::k_none, 320.0, 320.0, 0.0, 58.0, 0.4, 0.707, 2.0)},
+                            0.22,
+                            320.0};
+            break;
+        case SoundKind::k_mine_armed:
+            recipe = SynthRecipe{{tone(Waveform::k_sine, 880.0, 880.0, 0.0, 58.0)}, 0.25, 880.0};
+            break;
+        case SoundKind::k_mine_alert:
+            recipe = SynthRecipe{{tone(Waveform::k_sine, 880.0 * k_mine_alert_scale,
+                                       880.0 * k_mine_alert_scale, 0.0, 58.0)},
+                                 0.25,
+                                 880.0 * k_mine_alert_scale};
+            break;
+        case SoundKind::k_bounce:
+            recipe = bounceRecipe(event.weapon, intensity);
+            break;
+        case SoundKind::k_hit_local:
+            recipe = hitLocalRecipe();
+            break;
+        case SoundKind::k_hit_confirmed:
+            recipe = hitConfirmedRecipe();
+            break;
+        case SoundKind::k_hurt:
+            recipe = hurtRecipe(intensity);
+            break;
+        case SoundKind::k_crash:
+            recipe = crashRecipe(intensity);
+            break;
+        case SoundKind::k_flag_grab:
+            recipe = flagGrabRecipe();
+            break;
+        case SoundKind::k_flag_drop:
+            recipe = swapGlides(flagGrabRecipe());
+            break;
+        case SoundKind::k_flag_capture:
+            recipe = flagCaptureRecipe();
+            break;
+    }
+    if (event.origin == SoundOrigin::k_remote && hasRemoteTimbre(event.kind)) {
+        scaleFrequencies(&recipe, k_remote_freq_scale);
+        recipe.gain *= k_remote_gain_scale;
+    }
+    return recipe;
+}
+
+std::int64_t cueDurationNs(SoundEvent const& event) { return recipeDurationNs(cueRecipe(event)); }
+
+bool isPositional(SoundEvent const& event, std::optional<std::uint64_t> listener_agent) {
+    switch (event.kind) {
+        case SoundKind::k_hit_local:
+        case SoundKind::k_hit_confirmed:
+        case SoundKind::k_hurt:
+        case SoundKind::k_crash:
+        case SoundKind::k_flag_grab:
+        case SoundKind::k_flag_drop:
+        case SoundKind::k_flag_capture:
+            return false;
+        case SoundKind::k_fire:
+        case SoundKind::k_melee_swing:
+            return !(event.source_id && listener_agent && *event.source_id == *listener_agent);
+        default:
+            return true;
+    }
+}
+
+VoiceClass voiceClass(SoundKind kind) {
+    switch (kind) {
+        case SoundKind::k_bounce:
+        case SoundKind::k_melee_swing:
+            return VoiceClass::k_impact;
+        case SoundKind::k_fire:
+            return VoiceClass::k_fire;
+        case SoundKind::k_explosion:
+            return VoiceClass::k_explosion;
+        case SoundKind::k_mine_armed:
+        case SoundKind::k_mine_alert:
+            return VoiceClass::k_alert;
+        case SoundKind::k_hit_local:
+        case SoundKind::k_hit_confirmed:
+        case SoundKind::k_hurt:
+        case SoundKind::k_crash:
+            return VoiceClass::k_feedback;
+        case SoundKind::k_flag_grab:
+        case SoundKind::k_flag_drop:
+        case SoundKind::k_flag_capture:
+            return VoiceClass::k_announcer;
+    }
+    return VoiceClass::k_impact;
+}
+
+bool hasFlyby(WeaponType weapon) {
+    switch (weapon::projectile(weapon)) {
+        case weapon::ProjectileType::k_bullet_light:
+        case weapon::ProjectileType::k_disc:
+        case weapon::ProjectileType::k_bolt:
+        case weapon::ProjectileType::k_grenade:
+        case weapon::ProjectileType::k_mortar_shell:
+        case weapon::ProjectileType::k_ball:
+            return true;
+        default:
+            return false;
+    }
+}
+
+int spinRotorCount(WeaponType weapon) {
+    switch (weapon) {
+        case WeaponType::k_chaingun_s:
+        case WeaponType::k_chaingun_m:
+            return 1;
+        case WeaponType::k_chaingun_l:
+            return 2;
+        default:
+            return 0;
+    }
+}
+
+}  // namespace unbound

@@ -380,7 +380,7 @@ TEST(ReplayThreadSmokeTest, LoopsCarryTheRateWhilePlayingAndAreEmptyWhilePaused)
     SoundScene const playing = s.player.loops.read();
     ASSERT_FALSE(playing.loops.empty());
     EXPECT_DOUBLE_EQ(playing.tape.rate, faster / 100.0);
-    for (LoopSource const& loop : playing.loops) EXPECT_EQ(loop.agent_id, k_viewer_id);
+    for (LoopSource const& loop : playing.loops) EXPECT_EQ(loop.source_id, k_viewer_id);
     s.pauseAt(10);
     std::this_thread::sleep_for(100ms);
     EXPECT_TRUE(s.player.loops.read().loops.empty());
