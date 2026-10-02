@@ -3,9 +3,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <utility>
 
 #include "src/unbound/audio/sound_cues.hpp"
+#include "src/unbound/audio/spatial.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/projectile_motion.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -216,6 +219,100 @@ std::vector<SoundEvent> bounceSoundEvents(std::vector<BounceEvent> const& bounce
                                  .intensity = bounceIntensity(bounce.weapon, velocity),
                                  .play_at_ns = now_ns,
                                  .tape_epoch_ns = epoch_ns});
+    }
+    return out;
+}
+
+std::optional<SoundKind> flagCueFor(MatchEventData const& event) {
+    switch (event.kind) {
+        case MatchEventKind::k_flag_taken:
+            return SoundKind::k_flag_grab;
+        case MatchEventKind::k_flag_dropped:
+            return SoundKind::k_flag_drop;
+        case MatchEventKind::k_flag_captured:
+            return SoundKind::k_flag_capture;
+        default:
+            return std::nullopt;
+    }
+}
+
+namespace {
+
+/// \brief The playback one-shots one recorded datagram stands for (untimed), empty when it is
+///   undecodable or carries none.
+std::vector<SoundEvent> recordedSounds(std::vector<std::byte> const& datagram,
+                                       std::optional<std::uint64_t> viewer,
+                                       std::vector<PlayerState> const& agents) {
+    std::vector<SoundEvent> out;
+    try {
+        MessageType const type = messageType(datagram);
+        if (type == MessageType::k_match_event) {
+            if (std::optional<SoundKind> const cue = flagCueFor(decodeMatchEvent(datagram))) {
+                out.push_back(SoundEvent{.kind = *cue});
+            }
+            return out;
+        }
+        if (type != MessageType::k_game_events) return out;
+        for (NetGameEvent const& event : decodeGameEvents(datagram)) {
+            SoundOrigin const origin =
+                viewer && *viewer == event.owner ? SoundOrigin::k_local : SoundOrigin::k_remote;
+            SoundEvent sound{.origin = origin,
+                             .weapon = event.weapon,
+                             .source_id = event.owner,
+                             .source_position = toSoundVec3(event.position)};
+            switch (event.kind) {
+                case NetEventKind::k_fire:
+                    sound.kind = SoundKind::k_fire;
+                    sound.source_velocity = ownerVelocity(agents, event.owner);
+                    break;
+                case NetEventKind::k_explosion:
+                    sound.kind = SoundKind::k_explosion;
+                    break;
+                case NetEventKind::k_bounce:
+                    sound.kind = SoundKind::k_bounce;
+                    sound.source_velocity = toSoundVelocity(event.velocity);
+                    sound.intensity = bounceIntensity(event.weapon, sound.source_velocity);
+                    break;
+                default:
+                    continue;
+            }
+            out.push_back(sound);
+        }
+    } catch (std::exception const&) {
+        out.clear();
+    }
+    return out;
+}
+
+}  // namespace
+
+std::vector<SoundEvent> playbackSoundEvents(std::vector<replay::TimedMessage> const& messages,
+                                            NanosecondI64 from, NanosecondI64 to,
+                                            std::optional<std::uint64_t> viewer,
+                                            std::vector<PlayerState> const& agents, TapeState tape,
+                                            std::int64_t now_ns) {
+    std::vector<SoundEvent> out;
+    if (tape.rate == 0.0 || from == to) return out;
+    double const speed = std::abs(tape.rate);
+    std::int64_t const from_ns = from.numerical_value_in(ns);
+    std::int64_t const to_ns = to.numerical_value_in(ns);
+    bool const forward = from_ns < to_ns;
+    for (replay::TimedMessage const& message : messages) {
+        std::int64_t const t = message.time.numerical_value_in(ns);
+        for (SoundEvent sound : recordedSounds(message.datagram, viewer, agents)) {
+            std::int64_t wait_ns = 0;
+            if (forward) {
+                if (t <= from_ns || t > to_ns) continue;
+                wait_ns = t - from_ns;
+            } else {
+                std::int64_t const ends = t + reverseLeadNs(cueDurationNs(sound), tape.rate);
+                if (ends < to_ns || ends >= from_ns) continue;
+                wait_ns = from_ns - ends;
+            }
+            sound.play_at_ns = now_ns + std::llround(static_cast<double>(wait_ns) / speed);
+            sound.tape_epoch_ns = tape.epoch_ns;
+            out.push_back(sound);
+        }
     }
     return out;
 }
