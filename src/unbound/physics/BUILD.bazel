@@ -315,6 +315,19 @@ cc_test(
 )
 
 cc_test(
+    name = "bounce_event_test",
+    srcs = ["bounce_event_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "projectile_contact_test",
     srcs = ["projectile_contact_test.cc"],
     deps = [
