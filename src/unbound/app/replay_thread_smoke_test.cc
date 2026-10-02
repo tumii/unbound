@@ -7,6 +7,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,6 +16,7 @@
 
 #include "src/unbound/app/replay_thread.hpp"
 #include "src/unbound/app/session_view.hpp"
+#include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
@@ -484,6 +486,141 @@ TEST(ReplayThreadSmokeTest, AJumpBeforeATypesFirstRecordShowsItsDefault) {
     EXPECT_EQ(view->session.slice_view_allowed, fresh.slice_view_allowed);
     EXPECT_DOUBLE_EQ(view->session.respawn_delay_s, fresh.respawn_delay_s);
     EXPECT_EQ(view->team_count, 0);
+}
+
+// PLAN-sound-design-pass: the tape. A 10 s file (keys every second, agent 1 jetting and the
+// viewer) with a remote fire and a remote grenade bounce at 1.5 s, a remote explosion at 2.5 s and
+// a flag capture at 3.5 s.
+constexpr std::int64_t k_tape_file_s = 10;
+constexpr std::int64_t k_blast_ns = k_t0 + 2'500'000'000;
+constexpr weapon::WeaponType k_blast_weapon = weapon::WeaponType::k_grenade_impact_explosive;
+
+NetGameEvent tapeEvent(NetEventKind kind, std::int64_t time_ns, weapon::WeaponType w) {
+    NetGameEvent e;
+    e.kind = kind;
+    e.tick = tickFromNanos(time_ns - k_t0);
+    e.owner = k_other_id;
+    e.projectile_id = static_cast<std::uint64_t>(time_ns);
+    e.weapon = w;
+    e.velocity = Vec3<ExactSpeed>{3000 * mm / s, 0 * mm / s, 4000 * mm / s};
+    return e;
+}
+
+replay::DecodedReplay tapeFile() {
+    constexpr SnapshotSections k_sections = SnapshotSections::k_full | SnapshotSections::k_loadouts;
+    std::vector<replay::Record> records;
+    for (std::int64_t n = 0; n <= k_tape_file_s; ++n) {
+        std::int64_t const t = k_t0 + (n * k_s);
+        records.push_back(rec(replay::RecordKind::k_world_key, t,
+                              serializeWorldState(syntheticWorld(n), k_sections)));
+        std::vector<std::byte> viewer(8);
+        viewer[0] = static_cast<std::byte>(k_viewer_id);
+        records.push_back(rec(replay::RecordKind::k_viewer, t, viewer));
+        if (n == 1) {
+            std::int64_t const at = t + 500'000'000;
+            records.push_back(rec(
+                replay::RecordKind::k_message, at,
+                encodeGameEvents({tapeEvent(NetEventKind::k_fire, at, weapon::WeaponType::k_pistol),
+                                  tapeEvent(NetEventKind::k_bounce, at,
+                                            weapon::WeaponType::k_grenade_bouncy_explosive)})));
+        }
+        if (n == 2) {
+            records.push_back(rec(replay::RecordKind::k_message, k_blast_ns,
+                                  encodeGameEvents({tapeEvent(NetEventKind::k_explosion, k_blast_ns,
+                                                              k_blast_weapon)})));
+        }
+        if (n == 3) {
+            MatchEventData capture;
+            capture.kind = MatchEventKind::k_flag_captured;
+            capture.subject_agent = k_other_id;
+            records.push_back(
+                rec(replay::RecordKind::k_message, t + 500'000'000, encodeMatchEvent(capture)));
+        }
+    }
+    std::vector<std::byte> bytes = replay::encodeHeader(
+        replay::Header{replay::Role::k_server, replay::Fidelity::k_low, "flat", 0});
+    for (replay::Record const& r : records) {
+        std::vector<std::byte> const one = replay::encodeRecord(r);
+        bytes.insert(bytes.end(), one.begin(), one.end());
+    }
+    return replay::decodeReplay(bytes);
+}
+
+TEST(ReplayThreadSmokeTest, TapeForwardPushesFireBounceExplosionAndFlagAtRateOne) {
+    Player player;
+    std::jthread thread([&](std::stop_token stop) {
+        runReplayThread(std::move(stop), replay::ReplayReader(tapeFile()), "tape.ubreplay",
+                        &player.views, &player.commands, &player.sounds, &player.loops);
+    });
+    ASSERT_TRUE(
+        player.waitFor([](PlaybackView const& p) { return p.position_ns > k_t0 + 4 * k_s; }));
+    std::vector<SoundEvent> const sounds = player.sounds.drain();
+    SoundScene const scene = player.loops.read();
+    EXPECT_DOUBLE_EQ(scene.tape.rate, 1.0);
+    EXPECT_FALSE(scene.loops.empty());
+    std::map<SoundKind, int> kinds;
+    for (SoundEvent const& e : sounds) {
+        ++kinds[e.kind];
+        EXPECT_EQ(e.tape_epoch_ns, scene.tape.epoch_ns);
+    }
+    EXPECT_EQ(kinds[SoundKind::k_fire], 1);
+    EXPECT_EQ(kinds[SoundKind::k_bounce], 1);
+    EXPECT_EQ(kinds[SoundKind::k_explosion], 1);
+    EXPECT_EQ(kinds[SoundKind::k_flag_capture], 1);
+    thread.request_stop();
+}
+
+TEST(ReplayThreadSmokeTest, TapeBackwardEndsAnExplosionAtItsTimeWithANewEpoch) {
+    Player player;
+    std::jthread thread([&](std::stop_token stop) {
+        runReplayThread(std::move(stop), replay::ReplayReader(tapeFile()), "tape.ubreplay",
+                        &player.views, &player.commands, &player.sounds, &player.loops);
+    });
+    ASSERT_TRUE(player.waitFor([](PlaybackView const& p) { return p.position_ns > k_t0; }));
+    player.send(PlaybackCommandKind::k_toggle_pause);
+    ASSERT_TRUE(player.waitFor([](PlaybackView const& p) { return p.paused; }));
+
+    // Paused: the scene stands still and is silent.
+    std::this_thread::sleep_for(50ms);
+    EXPECT_DOUBLE_EQ(player.loops.read().tape.rate, 0.0);
+    EXPECT_TRUE(player.loops.read().loops.empty());
+
+    std::int64_t const start = k_t0 + 6 * k_s;
+    player.send(PlaybackCommandKind::k_jump_to, start);
+    ASSERT_TRUE(player.waitFor([&](PlaybackView const& p) { return p.position_ns == start; }));
+    std::this_thread::sleep_for(50ms);
+    std::int64_t const forward_epoch = player.loops.read().tape.epoch_ns;
+    while (player.playback().percent != -100) {
+        int const before = player.playback().percent;
+        player.send(PlaybackCommandKind::k_slower);
+        ASSERT_TRUE(player.waitFor([&](PlaybackView const& p) { return p.percent < before; }));
+    }
+    (void)player.sounds.drain();
+    player.send(PlaybackCommandKind::k_toggle_pause);
+    ASSERT_TRUE(player.waitFor([](PlaybackView const& p) { return !p.paused; }));
+
+    std::optional<SoundEvent> blast;
+    auto const deadline = std::chrono::steady_clock::now() + 20s;
+    while (!blast.has_value() && std::chrono::steady_clock::now() < deadline) {
+        std::int64_t const seen = player.playback().position_ns;
+        for (SoundEvent const& e : player.sounds.drain()) {
+            if (e.kind == SoundKind::k_explosion) blast = e;
+        }
+        if (blast.has_value()) {
+            // Every view published from the pushing iteration on lies at or below the blast time
+            // plus its reversed lead (= its cue duration at -100 %).
+            ASSERT_TRUE(
+                player.waitFor([&](PlaybackView const& p) { return p.position_ns < seen; }));
+            EXPECT_LE(player.playback().position_ns, k_blast_ns + cueDurationNs(*blast));
+        }
+        std::this_thread::sleep_for(2ms);
+    }
+    ASSERT_TRUE(blast.has_value()) << "the reversed explosion was never pushed";
+    SoundScene const scene = player.loops.read();
+    EXPECT_DOUBLE_EQ(scene.tape.rate, -1.0);
+    EXPECT_GT(scene.tape.epoch_ns, forward_epoch);  // the sign of the speed changed
+    EXPECT_EQ(blast->tape_epoch_ns, scene.tape.epoch_ns);
+    thread.request_stop();
 }
 
 }  // namespace
