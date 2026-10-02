@@ -122,9 +122,10 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   glowing while firing; translucent at the idle alpha otherwise). `k_body`, `k_capsule`: the
 ///   body sphere (`body_color` darkened) and the outlet sphere (`effect_color`) as before, the
 ///   outlet offset along the axis. A firing pod draws exactly one flame cone along the axis: its
-///   base on the outlet's centre (`k_mesh`: the outlet disc's, inside the bell; otherwise the
-///   outlet sphere's) with radius `thrusterFlameRadiusMm(pod radius, 0,
-///   k_thruster_flame_length_mm)` (the outlet disc's radius, narrower than the ball), its apex
+///   base on the outlet's centre (`k_mesh`: the outlet disc's, on the orb's cut-out floor;
+///   otherwise the outlet sphere's) with radius `thrusterFlameRadiusMm(pod radius, 0,
+///   k_thruster_flame_length_mm)` (the outlet disc's radius `k_pod_outlet_radius_share * r`,
+///   narrower than the ball), its apex
 ///   `k_thruster_flame_length_mm` further along, so its radius shrinks linearly to 0 and is
 ///   `thrusterFlameRadiusMm` at every point; during `dashFlashActive(state, now)` the same cone,
 ///   opaque and whitened (no wider); and the backfire sphere from `world::clearanceAlong` along the
