@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "unbound/common/weapon/weapon_type.hpp"
@@ -62,10 +63,14 @@ struct SoundEvent {
     double playback_rate = 1.0;
 };
 
-/// \brief Where the sound is heard from: world mm and horizontal facing (radians, +x is 0).
+/// \brief Where the sound is heard from: world mm, velocity mm/s, horizontal facing (radians,
+///   +x is 0), and the agent being listened through (ego or followed agent; nullopt for a free
+///   camera).
 struct ListenerPose {
     SoundVec3 position;
+    SoundVec3 velocity;
     double facing_yaw = 0.0;
+    std::optional<std::uint64_t> agent_id;
 };
 
 /// \brief A continuous, looping voice driven by agent state, not one-shot events.

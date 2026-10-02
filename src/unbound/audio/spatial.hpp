@@ -1,0 +1,92 @@
+#pragma once
+
+#include <cstdint>
+
+#include "src/unbound/audio/sound_types.hpp"
+
+namespace unbound {
+
+/// \brief A placed sound: distance attenuation `gain` in [0,1] and stereo `pan` in [-1 (hard
+///   left), +1 (hard right)]. The pure output of spatialize().
+struct Spatialization {
+    double gain = 1.0;
+    double pan = 0.0;
+};
+
+/// \brief Per-channel linear gains a voice is rendered with. Default {1,1} is centred and
+///   unattenuated -- a "you" sound.
+struct StereoGain {
+    float left = 1.0F;
+    float right = 1.0F;
+};
+
+/// \brief Distance attenuation + stereo pan of `source` heard from `listener` (reads its
+///   position and facing_yaw only).
+/// \detail Gain is an inverse-distance curve with a near-clamp (full inside 3 m) and a linear
+///   taper to exactly 0 at 150 m (nothing pops at the cutoff); pan is the source bearing projected
+///   onto the listener's right vector (+1 right, -1 left, 0 straight ahead/behind/above). Pure and
+///   total (a source coincident with the listener gives gain 1, pan 0).
+[[nodiscard]] Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source);
+
+/// \brief Equal-power pan law: maps a Spatialization to per-channel gains so total power is
+///   constant across the pan sweep (centre = 0.707 * gain each, hard sides = one channel silent).
+///   Pure; `placement.pan` outside [-1, 1] is clamped.
+[[nodiscard]] StereoGain stereoGainFrom(Spatialization placement);
+
+/// \brief The speed of sound the Doppler factor uses, mm/s.
+inline constexpr double k_speed_of_sound_mm_s = 343'000.0;
+/// \brief How much the Doppler factor exaggerates both velocities (tuning).
+inline constexpr double k_doppler_exaggeration = 1.5;
+/// \brief The lowest Doppler factor (one octave down).
+inline constexpr double k_doppler_min = 0.5;
+/// \brief The highest Doppler factor (one octave up).
+inline constexpr double k_doppler_max = 2.0;
+
+/// \brief The Doppler pitch factor of a source heard by `listener`.
+/// \detail u = unit vector from `source_position` to `listener.position`; s = source_velocity . u,
+///   l = -listener.velocity . u, both multiplied by k_doppler_exaggeration; result
+///   (c + l) / (c - s) with c = k_speed_of_sound_mm_s, clamped to [k_doppler_min, k_doppler_max];
+///   a denominator <= 0 gives k_doppler_max; a source within 1 mm of the listener gives 1.
+///   So: both at rest, or motion perpendicular to u, give 1; closing speed (either side) gives
+///   > 1 and grows with it until the clamp; opening speed gives < 1. Pure and total.
+[[nodiscard]] double dopplerFactor(ListenerPose const& listener, SoundVec3 const& source_position,
+                                   SoundVec3 const& source_velocity);
+
+/// \brief Fly-by full-gain radius, mm.
+inline constexpr double k_flyby_near_mm = 2'000.0;
+/// \brief Fly-by cutoff distance, mm.
+inline constexpr double k_flyby_max_mm = 30'000.0;
+/// \brief Length of the fly-by's linear taper before the cutoff, mm.
+inline constexpr double k_flyby_taper_mm = 10'000.0;
+
+/// \brief Fly-by gain at closest distance `distance_mm`: 1 up to k_flyby_near_mm,
+///   k_flyby_near_mm / d beyond, times a linear taper reaching exactly 0 at k_flyby_max_mm over the
+///   last k_flyby_taper_mm; 0 at and beyond k_flyby_max_mm. Non-increasing in d; a negative d
+///   counts as 0. Pure.
+[[nodiscard]] double flybyGain(double distance_mm);
+
+/// \brief The longest a scene source is extrapolated, ns.
+inline constexpr std::int64_t k_max_extrapolation_ns = 50'000'000;
+
+/// \brief `position + velocity * rate * clamp(elapsed_ns, 0, k_max_extrapolation_ns) / 1e9`
+///   (mm, mm/s). Pure.
+[[nodiscard]] SoundVec3 extrapolatePosition(SoundVec3 const& position, SoundVec3 const& velocity,
+                                            double rate, std::int64_t elapsed_ns);
+
+/// \brief The distance (mm) from `point` to the segment [from, to]; the distance to `from` when
+///   from == to. Pure.
+[[nodiscard]] double closestApproachMm(SoundVec3 const& point, SoundVec3 const& from,
+                                       SoundVec3 const& to);
+
+/// \brief The signed speed a voice reads at under tape `rate`: 0 for rate 0, otherwise
+///   sign(rate) * clamp(|rate|, k_playback_rate_min, k_playback_rate_max). Pure.
+[[nodiscard]] double tapeSpeed(double rate);
+
+/// \brief How far past its event time (recording ns) a reversed one-shot of `duration_ns` (its
+///   length at rate 1) must start so it ends at the event: round(duration_ns * |rate| /
+///   |tapeSpeed(rate)|). Equals duration_ns for |rate| within the band, is shorter below it (and
+///   longer above it).
+/// \pre rate != 0; duration_ns >= 0.
+[[nodiscard]] std::int64_t reverseLeadNs(std::int64_t duration_ns, double rate);
+
+}  // namespace unbound

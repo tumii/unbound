@@ -3717,13 +3717,14 @@ int main(int argc, char** argv) {
                     ? look_heading_yaw
                     : std::atan2(active_slice.direction.y, active_slice.direction.x);
             unbound::ListenerPose const ego_pose{
-                unbound::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
-                facing_yaw};
+                .position =
+                    unbound::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
+                .facing_yaw = facing_yaw};
             unbound::CameraPose const free_pose = spectating ? spectator_camera.pose() : fly_pose;
             unbound::ListenerPose const fly_listener{
-                unbound::SoundVec3{free_pose.position_mm.x, free_pose.position_mm.y,
-                                   free_pose.position_mm.z},
-                free_pose.yaw_rad};
+                .position = unbound::SoundVec3{free_pose.position_mm.x, free_pose.position_mm.y,
+                                               free_pose.position_mm.z},
+                .facing_yaw = free_pose.yaw_rad};
             listener_buffer.publish(unbound::ui::listenerPose(
                 bots, spectate, spectating, spectator_look_yaw, fly_listener, ego_pose));
         }

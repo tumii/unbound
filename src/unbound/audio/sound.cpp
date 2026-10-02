@@ -13,14 +13,6 @@ namespace {
 
 constexpr double k_pi = 3.14159265358979323846;
 
-// ---- Spatialization tuning (hand-editable) ----
-// Full gain inside this radius; inverse-distance beyond it; a linear taper over
-// the last k_sound_taper_mm reaches exactly 0 at k_sound_max_mm so nothing pops
-// at the cutoff.
-constexpr double k_sound_near_mm = 3'000.0;    // 3 m
-constexpr double k_sound_max_mm = 150'000.0;   // 150 m: inaudible past here
-constexpr double k_sound_taper_mm = 40'000.0;  // 40 m fade before the cutoff
-
 // Server-confirmed (remote) sounds are a duller, lower, quieter variant.
 constexpr double k_remote_freq_scale = 0.8;
 constexpr double k_remote_amp_scale = 0.7;
@@ -161,35 +153,6 @@ std::vector<float> renderTone(ToneSpec const& tone, int sample_rate) {
             static_cast<float>((fundamental + sub + noise) * envelope * tone.amplitude);
     }
     return pcm;
-}
-
-Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source) {
-    double const dx = source.x - listener.position.x;
-    double const dy = source.y - listener.position.y;
-    double const dz = source.z - listener.position.z;
-    double const dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-    if (dist >= k_sound_max_mm) return {0.0, 0.0};
-    double const atten = dist <= k_sound_near_mm ? 1.0 : k_sound_near_mm / dist;
-    double const taper = std::clamp((k_sound_max_mm - dist) / k_sound_taper_mm, 0.0, 1.0);
-    double const gain = atten * taper;
-    // Pan from the horizontal bearing projected onto the listener's right
-    // vector: forward = (cos yaw, sin yaw), right = (sin yaw, -cos yaw), so a
-    // source to the left yields -1 and to the right +1.
-    double const horiz = std::sqrt(dx * dx + dy * dy);
-    double pan = 0.0;
-    if (horiz > 1e-6) {
-        double const rx = std::sin(listener.facing_yaw);
-        double const ry = -std::cos(listener.facing_yaw);
-        pan = std::clamp((dx * rx + dy * ry) / horiz, -1.0, 1.0);
-    }
-    return {gain, pan};
-}
-
-StereoGain stereoGainFrom(Spatialization placement) {
-    double const pan = std::clamp(placement.pan, -1.0, 1.0);
-    double const angle = (pan + 1.0) * 0.25 * k_pi;  // -1 -> 0, +1 -> pi/2
-    return {static_cast<float>(placement.gain * std::cos(angle)),
-            static_cast<float>(placement.gain * std::sin(angle))};
 }
 
 double loopPitchScale(double carve_work) {
