@@ -44,7 +44,15 @@ unbound::ListenerPose listenerPose(std::vector<unbound::PlayerState> const& agen
                     static_cast<double>(unbound::toMillimeters(followed->body.position.x)),
                     static_cast<double>(unbound::toMillimeters(followed->body.position.y)),
                     static_cast<double>(unbound::toMillimeters(followed->body.position.z))},
-            .facing_yaw = view_yaw};
+            .velocity =
+                unbound::SoundVec3{static_cast<double>(followed->body.velocity.x.numerical_value_in(
+                                       unbound::mm / unbound::s)),
+                                   static_cast<double>(followed->body.velocity.y.numerical_value_in(
+                                       unbound::mm / unbound::s)),
+                                   static_cast<double>(followed->body.velocity.z.numerical_value_in(
+                                       unbound::mm / unbound::s))},
+            .facing_yaw = view_yaw,
+            .agent_id = followed->agent_id};
     }
     return fly_pose;
 }

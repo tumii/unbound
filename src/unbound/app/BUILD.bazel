@@ -1,5 +1,23 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
+# The pure event/world -> sound mapping the session threads and the replay publisher share
+# (scene, one-shots per path, the hurt/hit/flag cues). No queue, no clock.
+cc_library(
+    name = "sound_feed",
+    srcs = ["sound_feed.cpp"],
+    hdrs = ["sound_feed.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/core",
+        "//src/unbound/net:game_events",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+    ],
+)
+
 # The session layer: the three per-net-role simulation thread mains (local /
 # host / joining client) plus the types they exchange with the render loop --
 # including SessionView/SessionViewBuilder (app/session_view.hpp/.cpp), the one published
@@ -33,6 +51,7 @@ cc_library(
         ":mine_sound_edges",
         ":playback_command",
         ":round_ledger",
+        ":sound_feed",
         ":time_scale",
         ":tutorial_channels",
         "//src/unbound/audio:sound_queue",
@@ -1359,6 +1378,7 @@ cc_binary(
         ":ballistic_tilt",
         ":hold_or_toggle",
         ":killcam",
+        ":sound_feed",
         ":preview_overlays",
         "//unbound/common:playback_speed",
         ":binding_resolve",

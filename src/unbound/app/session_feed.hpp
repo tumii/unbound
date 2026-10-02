@@ -56,22 +56,6 @@ void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
                                            std::uint64_t local_agent_id, std::uint8_t local_team,
                                            std::deque<MatchEventTag> const& events);
 
-/// \brief A typed authoritative point as the audio layer's raw-mm point.
-[[nodiscard]] SoundVec3 toSoundVec3(Vec3Point<ExactLength> const& p);
-
-/// \brief The normalized [0,1] "carve work" rate from two consecutive velocities (mm/s): the
-///   speed lost plus the direction change scaled by the current speed, over a reference rate,
-///   capped at 1. Lifts the attach hum's pitch.
-[[nodiscard]] double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel);
-
-/// \brief This frame's continuous-loop set: one k_jet loop per jetting agent and one k_attach
-///   loop per agent whose ski field is locked onto a face (`body.ski_locked`), each at the agent's
-///   position with rate 1.0; an attach loop carries carveWork against the agent's velocity in
-///   `prev_velocity` (0 when absent). `prev_velocity` is replaced by this frame's velocities.
-/// \pre `prev_velocity` is non-null.
-[[nodiscard]] std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
-                                                   std::map<std::uint64_t, Vec3d>* prev_velocity);
-
 /// \brief A wire roster row as the render-side tag (name and colours).
 [[nodiscard]] PlayerTag toPlayerTag(RosterEntryData const& entry);
 
@@ -151,7 +135,7 @@ class SpoolPublisher {
     ///      k_fire and k_explosion event is pushed at `now_ns` (the mixer applies the tape rate of
     ///      the scene), origin k_local when its owner is `viewerAt(p)`, else k_remote. Scene
     ///      (always published): tape {percent / 100, epoch 0}, stamp `now_ns`, loops empty while
-    ///      `clock.paused()`, otherwise `collectLoops(world.agents)`.
+    ///      `clock.paused()`, otherwise the loops of `collectSoundScene(world, ...)`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
     ///      earlier than the last one observed since the last reset; otherwise
     ///      `observeRounds(world)`.
