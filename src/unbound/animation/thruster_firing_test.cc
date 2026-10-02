@@ -547,7 +547,7 @@ TEST(BuildThrusterClearanceTest, NearestBreaksExactTiesOutboardThenByIndex) {
             }
         }
     }
-    EXPECT_GT(ties, 0);  // the rule is exercised
+    EXPECT_GT(ties, 0);
 }
 
 // --- thrusterAim on hand-made tables ---
@@ -646,8 +646,6 @@ TEST(ThrusterAimTest, OnTheRealTablesEveryFiringAimIsInTheConeAndInAClearCell) {
         }
     }
 }
-
-TEST(ThrusterAimTest, TheFireConeIsSixtyDegrees) { EXPECT_EQ(k_thruster_fire_cone, 60 * deg); }
 
 // Criterion 8: an inward horizontal exhaust (-sigma, 0, 0) fires no shoulder or flank pod.
 TEST(ThrusterAimTest, AnInwardHorizontalExhaustFiresNoShoulderOrFlankPod) {

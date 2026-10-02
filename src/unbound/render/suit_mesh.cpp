@@ -166,6 +166,11 @@ std::vector<LoftRing> headRings(P3 const& center, double radius, int count) {
     return rings;
 }
 
+/// \brief `raw` made orthogonal to the unit `axis` and unit.
+P3 orthogonalUnit(P3 const& raw, P3 const& axis) {
+    return unitOrZero(raw - (axis * dotP(raw, axis)));
+}
+
 /// \brief Two unit vectors perpendicular to the unit `axis` and to each other.
 std::pair<P3, P3> perpendicularPair(P3 const& axis) {
     P3 const reference = std::fabs(axis.x) < 0.9 ? P3{1.0, 0.0, 0.0} : P3{0.0, 1.0, 0.0};
@@ -479,6 +484,21 @@ double scalePitch(ArmorLayout const& layout) {
            (1.0 - (layout.scale_overlap_percent / 100.0));
 }
 
+/// \brief How a run of lapped pieces of `length` at `pitch` fills `total` exactly: `count = m + 1`
+///   pieces with `m = round((total - length) / pitch)`, all scaled by `scale = total / (length + m
+///   pitch)`, so the first piece's trailing end and the last one's tip sit on the run's ends and
+///   every step is `scale * pitch` (`count` 0 when `total < length`).
+struct RunLayout {
+    int count;
+    double scale;
+};
+
+RunLayout runLayout(double total, double length, double pitch) {
+    if (total < length) return {.count = 0, .scale = 1.0};
+    int const steps = static_cast<int>(std::lround((total - length) / pitch));
+    return {.count = steps + 1, .scale = total / (length + (steps * pitch))};
+}
+
 /// \brief The surface chevrons of the chest's two straps and, with `layout.strap_band_rows > 0`,
 ///   its breast band (centre `center`, half sizes `half`, plates `surface` outside the box in `x`
 ///   and `z`, the straps at `x = +-strap_x`): per side (`+x` first) the top run over the box's top
@@ -510,6 +530,7 @@ EntityMeshData strapMesh(P3 const& center, P3 const& half, double surface, doubl
             .lift = static_cast<float>(k_lap_lift_share * thickness),
             .tone = MeshTone::k_primary,
             .lip_tone = lip ? MeshTone::k_emissive : MeshTone::k_primary,
+            .point_share = static_cast<float>(k_run_chevron_point_share),
         });
     };
     bool const band = layout.strap_band_rows > 0;
@@ -549,8 +570,9 @@ EntityMeshData strapMesh(P3 const& center, P3 const& half, double surface, doubl
 
 /// \brief The chest or abdomen (`part.kind`, centre `center`, half sizes `half`) of a suit wearing
 ///   `layout`, over its undersuit `rings`: the loft, the abdomen's two gluteal spheres, the scale
-///   mail, the chest's straps and band, and the chevron cascade on the box grown by the plate
-///   surface in `x` and `z` (each lower chevron outside, lips of all but the first `k_emissive`).
+///   mail, the chest's straps and band, and the chevron cascade on the box grown by `S_c` (the
+///   plate surface plus one plate thickness over scale mail) in `x` and `z` (each lower chevron
+///   outside, lips of all but the first `k_emissive`).
 EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const& half,
                                std::vector<LoftRing> const& rings, double strap_x,
                                ArmorLayout const& layout) {
@@ -780,16 +802,28 @@ EntityMeshData opticsMesh(P3 const& center, P3 const& half, ArmorLayout const& l
     return mesh;
 }
 
-/// \brief Columns per side of the pack shell's rear surface, and how far (in plate thicknesses)
-///   that surface sits in front of the box's rear face on the centre line.
-constexpr int k_pack_rear_columns = 8;
+/// \brief The pack shell's cushion grid: columns per side and rows per half, and how far (in
+///   plate thicknesses) its rear sits in front of the box's rear face on the centre line.
+constexpr int k_pack_cushion_columns = 8;
+constexpr int k_pack_cushion_rows = 4;
 constexpr double k_pack_rear_inset_share = 4.0;
+/// \brief The cushion profile's exponent: `c(s) = (1 - s^4)^(1/4)`, flat in the middle and
+///   curling to the front at the rim.
+constexpr double k_pack_cushion_power = 4.0;
+/// \brief The share of the pack's half height the dorsal ridge runs over, each side of centre.
+constexpr double k_ridge_height_share = 0.8;
+
+/// \brief The cushion profile `(1 - |s|^4)^(1/4)` (1 in the middle, 0 at `|s| = 1`).
+double cushion(double s) {
+    double const outer = std::pow(std::min(1.0, std::fabs(s)), k_pack_cushion_power);
+    return std::pow(std::max(0.0, 1.0 - outer), 1.0 / k_pack_cushion_power);
+}
 
 /// \brief A smooth surface through a grid of `points` (`rows` rows of `columns` points, row by
 ///   row): one vertex per point with the normalised sum of its triangles' unit normals, two
-///   triangles per cell, wound so every normal has a non-negative dot with `outward`.
+///   triangles per cell, each wound to face away from `inside`.
 EntityMeshData smoothGrid(std::vector<P3> const& points, std::size_t rows, std::size_t columns,
-                          P3 const& outward, MeshTone tone) {
+                          P3 const& inside, MeshTone tone) {
     std::vector<std::uint32_t> indices;
     std::vector<P3> sums(points.size());
     auto const at = [columns](std::size_t row, std::size_t column) {
@@ -804,7 +838,9 @@ EntityMeshData smoothGrid(std::vector<P3> const& points, std::size_t rows, std::
             for (std::array<std::uint32_t, 3>& triangle : triangles) {
                 P3 normal = crossP(points[triangle[1]] - points[triangle[0]],
                                    points[triangle[2]] - points[triangle[0]]);
-                if (dotP(normal, outward) < 0.0) {
+                P3 const middle =
+                    (points[triangle[0]] + points[triangle[1]] + points[triangle[2]]) * (1.0 / 3.0);
+                if (dotP(normal, middle - inside) < 0.0) {
                     std::swap(triangle[1], triangle[2]);
                     normal = normal * -1.0;
                 }
@@ -825,95 +861,99 @@ EntityMeshData smoothGrid(std::vector<P3> const& points, std::size_t rows, std::
     return mesh;
 }
 
-/// \brief `faces` (convex, planar) each turned to face away from `inside`.
-std::vector<FacetedFace> facingAwayFrom(std::vector<FacetedFace> faces, P3 const& inside) {
-    for (FacetedFace& face : faces) {
-        std::size_t const n = face.corners.size();
-        P3 newell{};
-        P3 middle{};
-        for (std::size_t i = 0; i < n; ++i) {
-            newell = newell + crossP(toP3(face.corners[i]), toP3(face.corners[(i + 1) % n]));
-            middle = middle + (toP3(face.corners[i]) * (1.0 / static_cast<double>(n)));
-        }
-        if (dotP(newell, middle - inside) < 0.0) {
-            std::reverse(face.corners.begin(), face.corners.end());
-        }
-    }
-    return faces;
-}
-
 /// \brief The backpack (centre `center`, half sizes `half`) as one shell inside its tapered box:
-///   a flat front face on the box's front, flat top and bottom faces, side faces on the taper and
-///   a smooth rear surface `4 t` in front of the rear face on the centre line, curving forward
-///   toward the sides (at half width `w(y)` its depth is `rear + 4 t + (front - rear - 4 t) * 0.5 *
-///   (x / w(y))^2`), sampled in `k_pack_rear_columns` columns per side and 2 rows; then the dorsal
-///   ridge, a column of surface chevrons down the rear surface's centre line, the first one's tip
-///   `scale_length` below the top face and each next a scale pitch lower, lips of all but the
-///   first `k_emissive`.
+///   a smooth cushion `4 t` in front of the rear face on the centre line, curving forward on every
+///   side (`z = front - D c(u) c(v)`, `c` the cushion profile, `x = u w(y)`, `y = centre.y + v
+///   half.y`, `u`, `v` on a grid denser toward the rim) to meet the flat front face at the box's
+///   front rim; then the dorsal ridge, a run of surface chevrons down the cushion's centre line
+///   over `|v| <= k_ridge_height_share`, laid along the cushion, filling it exactly
+///   (`runLayout`), lips of all but the first `k_emissive`.
 EntityMeshData packMesh(BodyPart const& pack, P3 const& center, P3 const& half,
                         ArmorLayout const& layout) {
     double const thickness = thicknessMm(layout);
     double const taper = static_cast<double>(pack.taper_bottom_half_right.numerical_value_in(mm));
     double const bottom_half_width = taper > 0.0 ? taper : half.x;
-    double const low = center.y - half.y;
-    double const high = center.y + half.y;
     double const front = center.z + half.z;
     double const rear = center.z - half.z + (k_pack_rear_inset_share * thickness);
-    double const curve = (front - rear) * 0.5;
-    std::array<double, 2> const heights{low, high};
-    std::array<double, 2> const half_widths{bottom_half_width, half.x};
-    auto const rear_point = [&](std::size_t row, int column) {
-        double const share = static_cast<double>(column) / k_pack_rear_columns;
-        return P3{center.x + (share * half_widths[row]), heights[row],
-                  rear + (curve * share * share)};
+    double const depth = front - rear;
+    auto const half_width_at = [&](double v) {
+        return bottom_half_width + ((half.x - bottom_half_width) * (v + 1.0) / 2.0);
     };
+    auto const point_at = [&](double u, double v) {
+        return P3{center.x + (u * half_width_at(v)), center.y + (v * half.y),
+                  front - (depth * cushion(u) * cushion(v))};
+    };
+    auto const grid_share = [](int index, int per_side) {
+        return std::sin(std::numbers::pi * index / (2.0 * per_side));
+    };
+    int const columns = (2 * k_pack_cushion_columns) + 1;
+    int const rows = (2 * k_pack_cushion_rows) + 1;
     std::vector<P3> grid;
-    for (std::size_t row = 0; row < 2; ++row) {
-        for (int column = -k_pack_rear_columns; column <= k_pack_rear_columns; ++column) {
-            grid.push_back(rear_point(row, column));
+    for (int k = -k_pack_cushion_rows; k <= k_pack_cushion_rows; ++k) {
+        for (int j = -k_pack_cushion_columns; j <= k_pack_cushion_columns; ++j) {
+            grid.push_back(point_at(grid_share(j, k_pack_cushion_columns),
+                                    grid_share(k, k_pack_cushion_rows)));
         }
     }
-    auto const columns = static_cast<std::size_t>((2 * k_pack_rear_columns) + 1);
-    EntityMeshData mesh = smoothGrid(grid, 2, columns, P3{0.0, 0.0, -1.0}, MeshTone::k_primary);
-    auto const front_corner = [&](std::size_t row, double side) {
-        return toFloat3(P3{center.x + (side * half_widths[row]), heights[row], front});
+    EntityMeshData mesh =
+        smoothGrid(grid, static_cast<std::size_t>(rows), static_cast<std::size_t>(columns), center,
+                   MeshTone::k_primary);
+    std::vector<P3> rim;
+    auto const grid_point = [&](int row, int column) {
+        return grid[static_cast<std::size_t>((row * columns) + column)];
     };
-    std::vector<FacetedFace> rim;
-    rim.push_back(FacetedFace{.corners = {front_corner(0, -1.0), front_corner(0, 1.0),
-                                          front_corner(1, 1.0), front_corner(1, -1.0)},
-                              .tone = MeshTone::k_primary});
-    for (std::size_t row = 0; row < 2; ++row) {
-        FacetedFace cap{.corners = {}, .tone = MeshTone::k_primary};
-        for (int column = -k_pack_rear_columns; column <= k_pack_rear_columns; ++column) {
-            cap.corners.push_back(toFloat3(rear_point(row, column)));
-        }
-        cap.corners.push_back(front_corner(row, 1.0));
-        cap.corners.push_back(front_corner(row, -1.0));
-        rim.push_back(cap);
+    for (int column = 0; column < columns - 1; ++column) rim.push_back(grid_point(0, column));
+    for (int row = 0; row < rows - 1; ++row) rim.push_back(grid_point(row, columns - 1));
+    for (int column = columns - 1; column > 0; --column)
+        rim.push_back(grid_point(rows - 1, column));
+    for (int row = rows - 1; row > 0; --row) rim.push_back(grid_point(row, 0));
+    EntityMeshData face;
+    P3 const face_center{center.x, center.y, front};
+    for (P3 const& point : rim) {
+        face.vertices.push_back(
+            EntityVertex{.position = toFloat3(P3{point.x, point.y, front}),
+                         .normal = {0.0f, 0.0f, 1.0f},
+                         .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
     }
-    for (double const side : {1.0, -1.0}) {
-        int const edge = side > 0.0 ? k_pack_rear_columns : -k_pack_rear_columns;
-        rim.push_back(FacetedFace{.corners = {toFloat3(rear_point(0, edge)), front_corner(0, side),
-                                              front_corner(1, side), toFloat3(rear_point(1, edge))},
-                                  .tone = MeshTone::k_primary});
+    face.vertices.push_back(EntityVertex{.position = toFloat3(face_center),
+                                         .normal = {0.0f, 0.0f, 1.0f},
+                                         .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
+    auto const middle = static_cast<std::uint32_t>(rim.size());
+    for (std::size_t i = 0; i < rim.size(); ++i) {
+        auto const here = static_cast<std::uint32_t>(i);
+        auto const next = static_cast<std::uint32_t>((i + 1) % rim.size());
+        P3 const normal = crossP(rim[here] - face_center, rim[next] - face_center);
+        bool const forward = normal.z >= 0.0;
+        face.indices.push_back(middle);
+        face.indices.push_back(forward ? here : next);
+        face.indices.push_back(forward ? next : here);
     }
-    appendMesh(mesh, buildFacetedSolid(facingAwayFrom(rim, center)));
+    appendMesh(mesh, face);
     double const length = static_cast<double>(layout.scale_length.numerical_value_in(mm));
-    double const pitch = scalePitch(layout);
-    int const count =
-        std::max(1, static_cast<int>(std::floor(((2.0 * half.y) - length) / pitch)) + 1);
-    for (int k = 0; k < count; ++k) {
-        appendMesh(mesh, buildSurfaceChevron(SurfaceChevron{
-                             .tip = toFloat3(P3{center.x, high - length - (k * pitch), rear}),
-                             .toward = {0.0f, -1.0f, 0.0f},
-                             .normal = {0.0f, 0.0f, -1.0f},
-                             .width = static_cast<float>(layout.scale_width.numerical_value_in(mm)),
-                             .length = static_cast<float>(length),
-                             .thickness = static_cast<float>(thickness),
-                             .lift = static_cast<float>(k_lap_lift_share * thickness),
-                             .tone = MeshTone::k_primary,
-                             .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
-                         }));
+    double const span = 2.0 * k_ridge_height_share * half.y;
+    RunLayout const run = runLayout(std::max(span, length), length, scalePitch(layout));
+    double const piece = run.scale * length;
+    double const step = run.scale * scalePitch(layout);
+    double const top = center.y + (k_ridge_height_share * half.y);
+    auto const centre_line = [&](double y) { return point_at(0.0, (y - center.y) / half.y); };
+    for (int k = 0; k < run.count; ++k) {
+        double const tip_y = top - piece - (k * step);
+        P3 const tip = centre_line(tip_y);
+        P3 const tail = centre_line(tip_y + piece);
+        P3 const toward = unitOrZero(tip - tail);
+        appendMesh(mesh,
+                   buildSurfaceChevron(SurfaceChevron{
+                       .tip = toFloat3(tip),
+                       .toward = toFloat3(toward),
+                       .normal = toFloat3(orthogonalUnit(P3{0.0, 0.0, -1.0}, toward)),
+                       .width = static_cast<float>(layout.scale_width.numerical_value_in(mm)),
+                       .length = static_cast<float>(lengthP(tip - tail)),
+                       .thickness = static_cast<float>(thickness),
+                       .lift = k > 0 ? static_cast<float>(k_lap_lift_share * thickness) : 0.0f,
+                       .tone = MeshTone::k_primary,
+                       .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
+                       .point_share = static_cast<float>(k_run_chevron_point_share),
+                   }));
     }
     return mesh;
 }
@@ -950,11 +990,6 @@ struct PartContext {
 ///   1), fuller near `a`.
 double taperedRadius(double radius, double along) {
     return radius * (1.0 - (1.0 - k_limb_taper) * along * along);
-}
-
-/// \brief `raw` made orthogonal to the unit `axis` and unit.
-P3 orthogonalUnit(P3 const& raw, P3 const& axis) {
-    return unitOrZero(raw - (axis * dotP(raw, axis)));
 }
 
 /// \brief The forearm `a`-`b` of `radius`'s hull: `buildTubeShell` from `a` to
@@ -1381,7 +1416,8 @@ EntityMeshData buildChevron(ChevronShape const& chevron) {
 
 EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron) {
     if (!(chevron.width > 0.0f) || !(chevron.length > 0.0f) || !(chevron.thickness > 0.0f) ||
-        !(chevron.lift >= 0.0f)) {
+        !(chevron.lift >= 0.0f) || !(chevron.point_share >= 0.0f) ||
+        !(chevron.point_share <= 0.5f)) {
         return {};
     }
     P3 const tip = toP3(chevron.tip);
@@ -1389,7 +1425,7 @@ EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron) {
     P3 const normal = toP3(chevron.normal);
     P3 const across = crossP(normal, toward);
     double const length = chevron.length;
-    double const point_depth = k_surface_chevron_point_share * length;
+    double const point_depth = static_cast<double>(chevron.point_share) * length;
     double const half_width = static_cast<double>(chevron.width) / 2.0;
     auto const point = [&](double a, double y, bool outer) {
         double const n = (static_cast<double>(chevron.lift) * (-y / length)) +
@@ -1445,8 +1481,9 @@ EntityMeshData buildScaleMail(ScaleMailShape const& shape,
     double const total = arc.back();
     double const length = shape.length;
     double const pitch = length * (1.0 - static_cast<double>(shape.overlap));
-    int const rows =
-        total >= length ? static_cast<int>(std::ceil(((total - length) / pitch) - 1e-6)) + 1 : 0;
+    RunLayout const run = runLayout(total, length, pitch);
+    double const scaled_length = run.scale * length;
+    double const scaled_pitch = run.scale * pitch;
     auto const segment_of = [&](double at) {
         std::size_t k = 0;
         while (k + 2 < rings.size() && arc[k + 1] <= at) ++k;
@@ -1466,9 +1503,9 @@ EntityMeshData buildScaleMail(ScaleMailShape const& shape,
         return (lengthP(ring[1]) + lengthP(ring[2])) / 2.0;
     };
     EntityMeshData mesh;
-    for (int i = 0; i < rows; ++i) {
-        double const tip_at = std::min((i * pitch) + length, total);
-        double const row_radius = mean_radius(ring_at(tip_at - (length / 2.0)));
+    for (int i = 0; i < run.count; ++i) {
+        double const tip_at = std::min(scaled_length + (i * scaled_pitch), total);
+        double const row_radius = mean_radius(ring_at(tip_at - (scaled_length / 2.0)));
         double const seated =
             std::ceil(std::numbers::pi /
                       std::acos(row_radius / (row_radius + static_cast<double>(shape.thickness))));
@@ -1478,7 +1515,7 @@ EntityMeshData buildScaleMail(ScaleMailShape const& shape,
                                                    static_cast<double>(shape.width))),
                       static_cast<int>(seated)});
         std::array<P3, 3> const ring = ring_at(tip_at);
-        std::array<P3, 3> const trailing = ring_at(tip_at - length);
+        std::array<P3, 3> const trailing = ring_at(std::max(0.0, tip_at - scaled_length));
         double const width = 2.0 * mean_radius(ring) * std::tan(std::numbers::pi / columns);
         double const shift = i % 2 == 1 ? 0.5 : 0.0;
         for (int j = 0; j < columns; ++j) {
@@ -1495,7 +1532,7 @@ EntityMeshData buildScaleMail(ScaleMailShape const& shape,
                 .width = static_cast<float>(width),
                 .length = static_cast<float>(lengthP(tip - tail)),
                 .thickness = shape.thickness,
-                .lift = static_cast<float>(k_lap_lift_share * shape.thickness),
+                .lift = i > 0 ? static_cast<float>(k_lap_lift_share * shape.thickness) : 0.0f,
                 .tone = shape.tone,
                 .lip_tone = shape.tone,
             };
