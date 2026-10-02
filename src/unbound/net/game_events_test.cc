@@ -115,9 +115,9 @@ TEST(GameEventsCodecTest, DecodeRejectsAWrongTagAndEveryTruncation) {
     }
 }
 
-TEST(GameEventsCodecTest, DecodeRejectsAKindPastAttach) {
+TEST(GameEventsCodecTest, DecodeRejectsAKindPastBounce) {
     std::vector<std::byte> dg = encodeGameEvents({eventOf(NetEventKind::k_fire, 3)});
-    dg[k_header + k_kind_at] = static_cast<std::byte>(toUnderlying(NetEventKind::k_attach) + 1);
+    dg[k_header + k_kind_at] = static_cast<std::byte>(toUnderlying(NetEventKind::k_bounce) + 1);
     EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error);
 }
 
