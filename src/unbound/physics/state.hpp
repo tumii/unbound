@@ -107,10 +107,12 @@ struct AgentBody {
     ///   the surface). Replicated so every viewer poses the body. Never read by the sim.
     bool ski_preparing = false;
     /// Presentation: whether this tick's lock assist (the automatic jets of a ski lock,
-    ///   `skiLockAssist` with the funded share) added speed, `applied > 0`. False whenever the
-    ///   assist did not run (not locked, no steering, or jets held: `jetting`) and when it ran with
-    ///   nothing to add (no downward drift, or no energy: funded share 0). Replicated so every
-    ///   viewer draws the steadying jets. Never read by the sim.
+    ///   `skiLockAssist` with the funded share; physics_world.hpp step() rule 9) added speed,
+    ///   `applied > 0`. False whenever the assist did not run (not locked at tick start, no command
+    ///   applied, or jetting) and when it ran with nothing to add (no downward drift, or a funded
+    ///   share of 0). It follows the tick-start lock, so it can be true on the tick a jump or the
+    ///   end of the face clears `ski_locked`. Replicated so every viewer draws the steadying jets.
+    ///   Never read by the sim.
     bool ski_lock_assisting = false;
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
     /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt

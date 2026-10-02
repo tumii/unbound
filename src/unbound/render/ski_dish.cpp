@@ -172,6 +172,23 @@ SkiDishPose leanedSkiDish(SkiDishPose const& pose, SkiDiscLean const& lean) {
     return leaned;
 }
 
+SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map) {
+    Vec3d const top = pose.bottom_mm + pose.up * pose.height_mm;
+    GroundSample const ground = sampleGround(map, milliMetersF64(top.x), milliMetersF64(top.y));
+    Vec3d const ground_normal{ground.normal_x, ground.normal_y, ground.normal_z};
+    double const above_mm = top.z - toMillimetersF64(ground.height_mm);
+    if (std::fabs(above_mm) > k_ski_dish_ground_tolerance_mm ||
+        length(ground_normal) <= k_degenerate_length) {
+        return pose;
+    }
+    double const room_mm = above_mm * normalized(ground_normal).z - k_ski_disc_surface_gap_mm;
+    SkiDishPose thinned = pose;
+    thinned.height_mm =
+        std::clamp(room_mm, std::min(k_ski_disc_min_thickness_mm, pose.height_mm), pose.height_mm);
+    thinned.bottom_mm = top - pose.up * thinned.height_mm;
+    return thinned;
+}
+
 float skiDiscHalfAlpha(float alpha) {
     double const clamped = std::clamp(static_cast<double>(alpha), 0.0, 1.0);
     return static_cast<float>(1.0 - std::sqrt(1.0 - clamped));

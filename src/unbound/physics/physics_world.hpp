@@ -369,8 +369,10 @@ struct AgentStep {
 ///      against (`dot(velocity, normal) < 0`, strictly); false on every other tick (ski not held,
 ///      skiing, nothing within range, moving along or away from the surface).
 ///      `ski_lock_assisting` = the lock assist of step 9 added speed (`a > 0`); false whenever the
-///      assist did not run (not locked, no command applied, or jetting) and when it ran with
-///      nothing to add (no downward drift, or a funded share of 0). Neither is read by the sim.
+///      assist did not run (not locked at tick start, no command applied, or jetting) and when it
+///      ran with nothing to add (no downward drift, or a funded share of 0). It follows the
+///      tick-start lock (step 4), so it can be true on the tick a jump or the end of the face
+///      clears `ski_locked` (step 12). Neither is read by the sim.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
 ///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
 ///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it

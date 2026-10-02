@@ -133,6 +133,19 @@ struct SkiDiscLean {
 ///   the result equals `pose` (1e-9). Pure.
 [[nodiscard]] SkiDishPose leanedSkiDish(SkiDishPose const& pose, SkiDiscLean const& lean);
 
+/// \brief `pose` thinned so that it ends above the layer-0 terrain under its top: the drawn lens
+///   while the feet are closer to the ground than a full cushion (a landing, a dip).
+/// \pre `pose` a skiDishPose result.
+/// \detail With `top = pose.bottom_mm + pose.up * pose.height_mm`, `g = sampleGround(map, top.x,
+///   top.y)` and `n` its normalized normal: when `|top.z - g.height| <=
+///   k_ski_dish_ground_tolerance_mm` and `n` is non-zero, `height_mm = clamp((top.z - g.height) *
+///   n.z - k_ski_disc_surface_gap_mm, k_ski_disc_min_thickness_mm, pose.height_mm)` and
+///   `bottom_mm = top - pose.up * height_mm` (the top stays exactly where it was); otherwise
+///   `pose` unchanged. `up`, `long_axis` and the radii are always `pose`'s. Never thicker than
+///   `pose`; at a full cushion over flat ground (`top.z - g.height >= pose.height_mm +
+///   k_ski_disc_surface_gap_mm`) exactly `pose`. Structures are not consulted. Pure.
+[[nodiscard]] SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map);
+
 /// \brief The alpha each of the lens's two halves is drawn with in 3D so that both together, seen
 ///   through, cover like one layer of `alpha`: `1 - sqrt(1 - clamp(alpha, 0, 1))`.
 /// \detail `(1 - h)^2 == 1 - alpha` for `alpha` in [0, 1] (1e-6); 0 maps to 0, 1 to 1;
