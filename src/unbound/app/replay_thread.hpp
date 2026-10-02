@@ -61,6 +61,6 @@ inline constexpr std::int64_t k_jump_long_ns = 30'000'000'000;
 void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, std::string file_name,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<PlaybackCommand> const* commands, SoundQueue* sound_queue,
-                     LoopQueue* loop_queue);
+                     SoundSceneQueue* scene_queue);
 
 }  // namespace unbound

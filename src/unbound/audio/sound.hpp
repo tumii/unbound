@@ -1,65 +1,12 @@
 #pragma once
 
 #include <cstdint>
-#include <mutex>
 #include <vector>
 
-#include "unbound/common/weapon/projectile_type.hpp"
-#include "unbound/common/weapon/weapon_type.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
+#include "src/unbound/audio/sound_types.hpp"
 
 namespace unbound {
-
-/// \brief The sound subsystem's event vocabulary, rendered on the sound thread.
-enum class SoundKind : std::uint8_t {
-    k_fire,         // a projectile was spawned
-    k_explosion,    // a projectile detonated
-    k_melee_swing,  // a melee attack was committed
-    k_mine_armed,   // a mine's arm timer just reached 0 (PLAN-mine-behaviour)
-    k_mine_alert,   // an agent just entered an armed mine's capture radius
-};
-
-/// \brief An event's local-vs-remote origin: the same action plays a crisp local variant and a
-///   duller remote confirmation (see synthesize()).
-enum class SoundOrigin : std::uint8_t {
-    k_local,   // produced by local prediction / this machine's authoritative sim
-    k_remote,  // confirmed by a server snapshot
-};
-
-/// \brief A world point in raw millimetres.
-/// \detail The audio layer is untyped (like render): the typed sim vectors cross into it as plain
-///   doubles at the producer bridge, so nothing here pulls in mp-units.
-struct SoundVec3 {
-    double x = 0.0;
-    double y = 0.0;
-    double z = 0.0;
-};
-
-/// \brief The smallest replay playback rate magnitude a sound honours (tape-like playback,
-///   PLAN-replay-playback): a slower rate plays as if it were this one.
-inline constexpr double k_playback_rate_min = 0.25;
-/// \brief The largest replay playback rate magnitude a sound honours (tape-like playback,
-///   PLAN-replay-playback): a faster rate plays as if it were this one.
-inline constexpr double k_playback_rate_max = 4.0;
-
-/// \brief One sound to play: what/why (kind/origin/projectile_kind), where, and when.
-struct SoundEvent {
-    SoundKind kind = SoundKind::k_fire;
-    SoundOrigin origin = SoundOrigin::k_local;
-    /// The weapon that fired the round or detonated -- selects the fire timbre
-    ///   (by its projectile) and, via its own `weapon::Explosion`, scales the explosion's oomph.
-    ///   Meaningless for k_melee_swing and k_mine_armed/k_mine_alert (fixed tones,
-    ///   PLAN-mine-behaviour): producers pass k_none there.
-    weapon::WeaponType weapon = weapon::WeaponType::k_none;
-    SoundVec3 source_position;  // where it happened, world mm -- for spatialization
-    /// When the sound should start, as steady_clock ns (producers convert the sim tick to
-    ///   wall-clock). A past time -- or 0 -- plays as soon as possible; events predicted a few
-    ///   ticks ahead thus fire exactly on time, not late.
-    std::int64_t play_at_ns = 0;
-    /// Replay playback speed (speed percent / 100); 1.0 for live play. Its magnitude scales pitch
-    ///   and duration (clamped to [k_playback_rate_min, k_playback_rate_max], see retimeTone); a
-    ///   negative value plays the tone reversed. Never 0.
-    double playback_rate = 1.0;
-};
 
 /// \brief The synthesized tone for a sound: a sine at `freq_hz` plus an octave-down partial
 ///   (`sub_amplitude`, for body/"bass") and broadband `noise_amount` (for an explosion's
@@ -101,13 +48,6 @@ std::vector<float> renderTone(ToneSpec const& tone, int sample_rate);
 /// \pre rate != 0.
 [[nodiscard]] std::vector<float> retimeTone(std::vector<float> const& pcm, double rate);
 
-/// \brief The listener (the local ego): world position + horizontal facing yaw (radians, +x is
-///   0), published each frame by the app and read by the sound thread. Drives spatialize().
-struct ListenerPose {
-    SoundVec3 position;
-    double facing_yaw = 0.0;
-};
-
 /// \brief A placed sound: distance attenuation `gain` in [0,1] and stereo `pan` in [-1 (hard
 ///   left), +1 (hard right)]. The pure output of spatialize().
 struct Spatialization {
@@ -134,53 +74,10 @@ Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source)
 ///   `placement.pan` outside [-1, 1] is clamped.
 StereoGain stereoGainFrom(Spatialization placement);
 
-/// \brief A continuous, looping voice driven by agent state (jet thruster / attach hum), not
-///   one-shot events -- lives beside the scheduled PCM in the sound thread's mix.
-enum class LoopKind : std::uint8_t {
-    k_jet,     // bassy thruster (low fundamental + noise)
-    k_attach,  // low steady hum
-};
-
-/// \brief One loop that should currently sound: which agent, which kind, and where.
-/// \detail The producer republishes the whole active set each frame (see LoopQueue).
-struct LoopSource {
-    std::uint64_t agent_id = 0;
-    LoopKind kind = LoopKind::k_jet;
-    SoundVec3 position;
-    /// The normalized [0,1] rate at which an attach ride is dissipating energy (turning hard /
-    ///   biting a wall); it lifts the hum pitch (see loopPitchScale). 0 for a straight glide and
-    ///   for jet loops.
-    double carve_work = 0.0;
-    /// Replay playback speed (speed percent / 100); 1.0 for live play. The voice's pitch is
-    ///   multiplied by clamp(|rate|, k_playback_rate_min, k_playback_rate_max)
-    ///   (LoopVoice::setRate).
-    double rate = 1.0;
-};
-
 /// \brief Maps a normalized carve-work rate to a loop pitch multiplier: 1.0 at rest (base hum)
 ///   rising to 1 + a small musical range at full work, clamped -- a "bit up", not a siren. Pure
 ///   and total (any input, including outside [0,1], is clamped).
 double loopPitchScale(double carve_work);
-
-/// \brief Latest-wins replace-set of the loops that should be sounding right now.
-/// \detail The producer publishes the whole set each frame; the sound thread diffs it against its
-///   live voices to start (attack) / stop (release) with cross-fades. Not a queue -- only the
-///   current set matters. Thread-safe.
-class LoopQueue {
-   public:
-    void publish(std::vector<LoopSource> loops) {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        m_loops = std::move(loops);
-    }
-    std::vector<LoopSource> read() const {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        return m_loops;
-    }
-
-   private:
-    mutable std::mutex m_mutex;
-    std::vector<LoopSource> m_loops;
-};
 
 /// \brief A sustained looping voice: a continuous oscillator under an attack/release amplitude
 ///   envelope, so it fades in on start and out on stop with no click.
@@ -226,26 +123,6 @@ class LoopVoice {
     StereoGain m_target{};                      // requested placement
     StereoGain m_smoothed{0.0F, 0.0F};          // ramped toward m_target
     std::uint32_t m_noise_state = 0x9E3779B9u;  // deterministic LCG for the jet noise
-};
-
-/// \brief Thread-safe producer->sound-thread hand-off. A queue, not latest-wins: every event must
-///   play. Producers push; the sound thread drains.
-class SoundQueue {
-   public:
-    void push(SoundEvent event) {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        m_events.push_back(event);
-    }
-    std::vector<SoundEvent> drain() {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        std::vector<SoundEvent> out;
-        out.swap(m_events);
-        return out;
-    }
-
-   private:
-    std::mutex m_mutex;
-    std::vector<SoundEvent> m_events;
 };
 
 /// \brief Schedules pre-rendered float-PCM tones onto a timeline and mixes overlapping ones into

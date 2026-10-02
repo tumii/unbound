@@ -339,7 +339,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                           bool release_requested, SessionViewBuilder* live_view,
                           std::vector<LoopSource> live_loops,
                           SnapshotBuffer<SessionView>* session_view_buffer, SoundQueue* sound_queue,
-                          LoopQueue* loop_queue) {
+                          SoundSceneQueue* scene_queue) {
     (void)spool->muted_sounds.drain();
     LocalPlayerView const& local = live_view->current().local;
     bool const watching = !local.has_body && local.bodiless_kind == ui::BodilessKind::k_watching;
@@ -416,7 +416,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         spool->view.setTiming(live.timing);
         bool const jumped = !was_spooled || clock.jumps() != jumps_before;
         spool->publisher.publish(*reader, clock, jumped, true, false, k_live_buffer_name, nowNs(),
-                                 &spool->view, sound_queue, loop_queue);
+                                 &spool->view, sound_queue, scene_queue);
         if (spool->state.killcam) spool->view.setLocalPlayer(live.local);
         spool->view.setKillCam(killcam);
         spool->view.setSession(live.session, live.team_count);
@@ -442,7 +442,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
     }
     live_view->setReplayPlayback(std::move(playback));
     live_view->setKillCam(killcam);
-    loop_queue->publish(std::move(live_loops));
+    scene_queue->publish(SoundScene{TapeState{}, nowNs(), std::move(live_loops)});
     live_view->publish(session_view_buffer);
 }
 
@@ -1178,7 +1178,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<TeamRequest>* team_buffer,
                       SnapshotBuffer<SuicideRequest>* suicide_buffer,
                       SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                      LoopQueue* loop_queue, GameMap const* map, std::string map_name,
+                      SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
                       int bots, int bot_team, app::TutorialChannels tutorial,
@@ -1463,7 +1463,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         }
         if (time_scale.paused) {
             if (!loops_silenced_for_pause) {
-                loop_queue->publish({});
+                scene_queue->publish(SoundScene{TapeState{}, nowNs(), {}});
                 loops_silenced_for_pause = true;
             }
             next_tick += std::chrono::nanoseconds(k_tick_ns);
@@ -1804,7 +1804,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         }
         // Continuous loops (jet/attach) for every audible agent, from this
         // frame's rendered state -- a replace-set the sound thread cross-fades.
-        loop_queue->publish(collectLoops(rendered_world().agents, &loop_prev_velocity));
+        scene_queue->publish(SoundScene{
+            TapeState{}, sound_now_ns, collectLoops(rendered_world().agents, &loop_prev_velocity)});
 
         // The tick's one atomic publish: every setter this iteration called (world, roster,
         // stats, match, chat, session info, ping, timing, hit, tutorial) lands on the render
@@ -1831,7 +1832,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<TeamRequest>* team_buffer,
                    SnapshotBuffer<SuicideRequest>* suicide_buffer,
                    SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                   LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+                   SoundSceneQueue* scene_queue, GameMap const* map, PlayerState initial_state,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
                    std::int32_t ctf_overtime_min, double respawn_delay_s,
@@ -2164,7 +2165,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         // view, or the rewind buffer's while spooled.
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
                              &session_view, std::move(live_loops), session_view_buffer, sound_queue,
-                             loop_queue);
+                             scene_queue);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -2185,7 +2186,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<TeamRequest>* team_buffer,
                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                     LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
+                     SoundSceneQueue* scene_queue, GameMap const* map, std::string initial_map_name,
                      std::string host_address, std::uint16_t port, PlayerIdentity local_identity,
                      SnapshotBuffer<ReplayRequest>* replay_buffer, replay::Settings replay_settings,
                      SnapshotBuffer<PlaybackCommand> const* playback_commands,
@@ -3147,7 +3148,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         // view, or the rewind buffer's while spooled.
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
                              &session_view, std::move(live_loops), session_view_buffer, sound_queue,
-                             loop_queue);
+                             scene_queue);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);

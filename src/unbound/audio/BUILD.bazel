@@ -1,5 +1,19 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
+cc_library(
+    name = "sound_types",
+    hdrs = ["sound_types.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:weapon"],
+)
+
+cc_library(
+    name = "sound_queue",
+    hdrs = ["sound_queue.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":sound_types"],
+)
+
 # The sound event vocabulary + the producer->sound-thread queue. SDL-free so
 # producers (the session threads) can push events without pulling in audio
 # hardware; the pure synthesize() mapping is unit-tested here.
@@ -9,6 +23,8 @@ cc_library(
     hdrs = ["sound.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":sound_queue",
+        ":sound_types",
         "//unbound/common:weapon",
         # For ProjectileKind (named across the edge, per GUIDELINES) and the
         # projectile blast figures the explosion timbre scales from --

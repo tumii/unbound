@@ -84,7 +84,7 @@ struct Player {
     SnapshotBuffer<SessionView> views;
     SnapshotBuffer<PlaybackCommand> commands;
     SoundQueue sounds;
-    LoopQueue loops;
+    SoundSceneQueue loops;
     std::uint64_t next_request = 1;
 
     [[nodiscard]] PlaybackView playback() const { return views.readShared()->replay_playback; }
@@ -377,15 +377,13 @@ TEST(ReplayThreadSmokeTest, LoopsCarryTheRateWhilePlayingAndAreEmptyWhilePaused)
     int const faster = 100 + replay::k_speed_step_percent;
     s.setPercent(faster);
     std::this_thread::sleep_for(100ms);
-    std::vector<LoopSource> const playing = s.player.loops.read();
-    ASSERT_FALSE(playing.empty());
-    for (LoopSource const& loop : playing) {
-        EXPECT_EQ(loop.agent_id, k_viewer_id);
-        EXPECT_DOUBLE_EQ(loop.rate, faster / 100.0);
-    }
+    SoundScene const playing = s.player.loops.read();
+    ASSERT_FALSE(playing.loops.empty());
+    EXPECT_DOUBLE_EQ(playing.tape.rate, faster / 100.0);
+    for (LoopSource const& loop : playing.loops) EXPECT_EQ(loop.agent_id, k_viewer_id);
     s.pauseAt(10);
     std::this_thread::sleep_for(100ms);
-    EXPECT_TRUE(s.player.loops.read().empty());
+    EXPECT_TRUE(s.player.loops.read().loops.empty());
 }
 
 TEST(ReplayThreadSmokeTest, RoundEpochResetsOnAJumpAndAtNegativeSpeedOnly) {

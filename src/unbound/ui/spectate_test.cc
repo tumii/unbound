@@ -2,7 +2,7 @@
 
 #include <gtest/gtest.h>
 
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/world/game_mode.hpp"
 
 namespace {

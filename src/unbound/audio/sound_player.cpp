@@ -33,7 +33,7 @@ struct LoopKey {
 }  // namespace
 
 void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
-                    SnapshotBuffer<ListenerPose>* listener, LoopQueue* loops,
+                    SnapshotBuffer<ListenerPose>* listener, SoundSceneQueue* scenes,
                     SnapshotBuffer<float>* master_volume) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         SDL_Log("[sound] audio unavailable, playing silently: %s", SDL_GetError());
@@ -85,7 +85,8 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
         // Reconcile the continuous voices against this frame's replace-set:
         // start (attack) new ones, keep+reposition present ones, release
         // (fade-out) the ones no longer in the set.
-        std::vector<LoopSource> const active = loops->read();
+        SoundScene const scene = scenes->read();
+        std::vector<LoopSource> const& active = scene.loops;
         std::map<LoopKey, LoopSource> wanted;
         for (LoopSource const& s : active) wanted[LoopKey{s.agent_id, s.kind}] = s;
         for (auto const& [key, src] : wanted) {
@@ -97,7 +98,7 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
             it->second->attack();  // revive a mid-fade voice so a 1-frame flag drop can't retrigger
             it->second->setPlacement(stereoGainFrom(spatialize(pose, src.position)));
             it->second->setCarveWork(src.carve_work);
-            it->second->setRate(src.rate);
+            it->second->setRate(scene.tape.rate);
         }
         for (auto& [key, voice] : voices) {
             if (wanted.find(key) == wanted.end()) voice->release();

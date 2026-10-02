@@ -4,7 +4,7 @@
 #include <optional>
 #include <vector>
 
-#include "src/unbound/audio/sound.hpp"  // ListenerPose -- the pose shape the sound thread reads
+#include "src/unbound/audio/sound_types.hpp"
 #include "src/unbound/physics/state.hpp"
 
 // The spectator camera's pure state + target selection: which agent a bodiless
