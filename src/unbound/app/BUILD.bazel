@@ -21,6 +21,29 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "sound_feed_test",
+    srcs = ["sound_feed_test.cc"],
+    deps = [
+        ":sound_feed",
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/core",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/replay:playback",
+        "//src/unbound/testing:net_test_util",
+        "//src/unbound/world:match_event",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The session layer: the three per-net-role simulation thread mains (local /
 # host / joining client) plus the types they exchange with the render loop --
 # including SessionView/SessionViewBuilder (app/session_view.hpp/.cpp), the one published
