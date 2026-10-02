@@ -129,13 +129,17 @@ class SpoolPublisher {
     ///      `now_ns - (p - its time)`; then `setMatch(makeMatchView(latest match state (default
     ///      when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt
     ///      match-event ring))`.
-    ///   3. Sounds, only when a previous position is remembered (the last publish's, or the
-    ///      constructor's seed), `!jumped` and p differs from it:
-    ///      for every k_game_events datagram in `oneShotsBetween(previous position, p)`, each
-    ///      k_fire and k_explosion event is pushed at `now_ns` (the mixer applies the tape rate of
-    ///      the scene), origin k_local when its owner is `viewerAt(p)`, else k_remote. Scene
-    ///      (always published): tape {percent / 100, epoch 0}, stamp `now_ns`, loops empty while
-    ///      `clock.paused()`, otherwise the loops of `collectSoundScene(world, ...)`.
+    ///   3. Tape: {0 while `clock.paused()`, else percent / 100; epoch}, where the epoch becomes
+    ///      `now_ns` on the first publish since construction or `reset`, when `jumped`, and when
+    ///      the speed's sign differs from the last publish's (pausing keeps it). Sounds, only when
+    ///      a previous position is remembered (the last publish's, or the constructor's seed),
+    ///      `!jumped` and p differs from it: every event of `playbackSoundEvents(
+    ///      reader.oneShotsBetween(previous position, p'), previous position, p, viewerAt(p),
+    ///      world.agents, tape, now_ns)` is pushed to `sound_queue`, with p' = p at a positive
+    ///      speed and p - k_max_cue_duration_ns at a negative one (so a reversed cue can start
+    ///      before the tape reaches its event). Scene (always published to `scene_queue`):
+    ///      `collectSoundScene(world, tape, now_ns, ...)` with its loops emptied while
+    ///      `clock.paused()`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
     ///      earlier than the last one observed since the last reset; otherwise
     ///      `observeRounds(world)`.
@@ -146,8 +150,9 @@ class SpoolPublisher {
                  bool live, bool at_live, std::string const& file_name, std::int64_t now_ns,
                  SessionViewBuilder* view, SoundQueue* sound_queue, SoundSceneQueue* scene_queue);
     /// \brief Forgets the previously published world and position, the last observed world
-    ///   tick, the loop velocities and the decode-failure state, as if default-constructed (the
-    ///   next publish has no prev_position continuity and pushes no sounds).
+    ///   tick, the loop velocities, the tape epoch and direction and the decode-failure state, as
+    ///   if default-constructed (the next publish has no prev_position continuity and pushes no
+    ///   sounds).
     void reset();
 
    private:
@@ -156,6 +161,8 @@ class SpoolPublisher {
     std::optional<TickPoint> m_last_observed_tick;
     std::map<std::uint64_t, Vec3d> m_loop_prev_velocity;
     bool m_decode_failing = false;
+    std::optional<std::int64_t> m_epoch_ns;
+    std::optional<bool> m_forward;
 };
 
 /// \brief The kill-cam part of a spooled state (PLAN-kill-cam): where it ends on its own and

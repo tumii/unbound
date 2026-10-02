@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <unordered_set>
 #include <vector>
 
@@ -14,6 +15,8 @@
 #include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/replay/reader.hpp"
+#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -100,5 +103,25 @@ inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
 [[nodiscard]] std::vector<SoundEvent> bounceSoundEvents(std::vector<BounceEvent> const& bounces,
                                                         SoundOrigin origin, std::int64_t now_ns,
                                                         std::int64_t epoch_ns);
+
+/// \brief k_flag_taken -> k_flag_grab, k_flag_dropped -> k_flag_drop (dropped or thrown),
+///   k_flag_captured -> k_flag_capture, every other kind -> nullopt. Pure.
+[[nodiscard]] std::optional<SoundKind> flagCueFor(MatchEventData const& event);
+
+/// \brief The playback one-shots due while the tape moved from `from` to `to` (recording ns).
+/// \detail Empty when tape.rate == 0 or from == to. Sources: each k_game_events datagram's
+///   k_fire, k_explosion, k_bounce (source rules as authoritativeEventSounds and
+///   bounceSoundEvents, origin k_local when the event's owner == viewer, else k_remote) and each
+///   k_match_event datagram with a flagCueFor cue (origin k_local, no source); undecodable
+///   datagrams and other types and kinds are skipped. Each event is timed at its datagram's
+///   recording time t (TimedMessage::time): forward (from < to) it is due when from < t <= to,
+///   play_at = now_ns + (t - from) / |tape.rate|; reverse (to < from) it is due when
+///   to <= t + lead < from with lead = reverseLeadNs(cueDurationNs(event), tape.rate), play_at =
+///   now_ns + (from - (t + lead)) / |tape.rate| (so a reversed cue ends when the tape passes t).
+///   tape_epoch_ns = tape.epoch_ns. Order: messages order, then events order. Pure.
+[[nodiscard]] std::vector<SoundEvent> playbackSoundEvents(
+    std::vector<replay::TimedMessage> const& messages, NanosecondI64 from, NanosecondI64 to,
+    std::optional<std::uint64_t> viewer, std::vector<PlayerState> const& agents, TapeState tape,
+    std::int64_t now_ns);
 
 }  // namespace unbound

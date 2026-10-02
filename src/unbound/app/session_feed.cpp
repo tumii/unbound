@@ -10,6 +10,7 @@
 
 #include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/sound_feed.hpp"
+#include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -60,36 +61,6 @@ void chainPrevPositions(std::optional<WorldState> const& previous, WorldState* w
         auto const found = projectile_positions.find(projectile.id);
         projectile.prev_position =
             found == projectile_positions.end() ? projectile.position : found->second;
-    }
-}
-
-/// \brief Pushes a sound for every k_fire and k_explosion event of the k_game_events datagrams
-///   among `messages`.
-void pushPlaybackSounds(std::vector<replay::TimedMessage> const& messages,
-                        std::optional<std::uint64_t> viewer, std::int64_t now_ns,
-                        SoundQueue* sound_queue) {
-    for (replay::TimedMessage const& message : messages) {
-        std::vector<NetGameEvent> events;
-        try {
-            if (messageType(message.datagram) != MessageType::k_game_events) continue;
-            events = decodeGameEvents(message.datagram);
-        } catch (std::exception const&) {
-            continue;
-        }
-        for (NetGameEvent const& event : events) {
-            if (event.kind != NetEventKind::k_fire && event.kind != NetEventKind::k_explosion) {
-                continue;
-            }
-            SoundKind const kind =
-                event.kind == NetEventKind::k_fire ? SoundKind::k_fire : SoundKind::k_explosion;
-            SoundOrigin const origin =
-                viewer && *viewer == event.owner ? SoundOrigin::k_local : SoundOrigin::k_remote;
-            sound_queue->push(SoundEvent{.kind = kind,
-                                         .origin = origin,
-                                         .weapon = event.weapon,
-                                         .source_position = toSoundVec3(event.position),
-                                         .play_at_ns = now_ns});
-        }
     }
 }
 
@@ -362,11 +333,19 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
                                  k_unspawned_agent_id, k_spectator_team, stream.match_event_ring));
 
     std::optional<std::uint64_t> const viewer = reader.viewerAt(position);
+    bool const forward = clock.percent() > 0;
+    if (!m_epoch_ns || jumped || (m_forward && *m_forward != forward)) m_epoch_ns = now_ns;
+    m_forward = forward;
+    TapeState const tape{clock.paused() ? 0.0 : rate, *m_epoch_ns};
     if (!jumped && m_previous_position && position != *m_previous_position) {
-        pushPlaybackSounds(reader.oneShotsBetween(*m_previous_position, position), viewer, now_ns,
-                           sound_queue);
+        NanosecondI64 const query_to = forward ? position : position - k_max_cue_duration_ns * ns;
+        for (SoundEvent const& event : playbackSoundEvents(
+                 reader.oneShotsBetween(*m_previous_position, query_to), *m_previous_position,
+                 position, viewer, world.agents, tape, now_ns)) {
+            sound_queue->push(event);
+        }
     }
-    SoundScene scene = collectSoundScene(world, TapeState{rate, 0}, now_ns, &m_loop_prev_velocity);
+    SoundScene scene = collectSoundScene(world, tape, now_ns, &m_loop_prev_velocity);
     if (clock.paused()) scene.loops.clear();
     scene_queue->publish(std::move(scene));
 
@@ -393,6 +372,8 @@ void SpoolPublisher::reset() {
     m_last_observed_tick.reset();
     m_loop_prev_velocity.clear();
     m_decode_failing = false;
+    m_epoch_ns.reset();
+    m_forward.reset();
 }
 
 SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head, NanosecondI64 death_time) {
