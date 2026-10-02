@@ -46,10 +46,27 @@ struct SkiSurface {
 ///   -k_ski_overhang_slack`, and its distance is floored at 0. The least distance wins; ties go to
 ///   the greater `dot(normal, up)`, then terrain before structure before region, then the lower
 ///   solid (or region push) index. `found` is false, `kind` `k_none`, when nothing counts. Pure:
-///   `solids` is the same list `step()` receives (`worldSolids`).
+///   `solids` is the same list `step()` receives (`worldSolids`). Equals `skiSurfaceWithin` at
+///   `k_ski_range`.
 [[nodiscard]] SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,
                                     Vec3<Length> const& feet, Capsule const& volume,
                                     Vec3<double> const& up);
+
+/// \brief As `skiSurface`, with `range` in place of `k_ski_range` everywhere: the candidate gate
+///   (`distance <= range`), the structure query's inflation (`radius + range`, distance
+///   `range - penetration`) and the region cylinder (`radius + range`, distance
+///   `range - penetration`).
+/// \pre `range > 0`; `up` unit; `volume` the agent's capsule.
+/// \detail The overhang rule, the distance floor at 0 and the tie-breaks are `skiSurface`'s.
+///   `skiSurface(map, solids, feet, volume, up)` returns exactly
+///   `skiSurfaceWithin(map, solids, feet, volume, up, k_ski_range)` (same fields, bit for bit).
+///   A surface at distance `d` from the capsule is found for every `range >= d` and not for
+///   `range < d`. Its reported `distance` and `normal` do not depend on `range` (terrain
+///   exactly, structures and regions within 1e-6 mm and 1e-9). Pure.
+[[nodiscard]] SkiSurface skiSurfaceWithin(GameMap const& map,
+                                          std::span<StructurePrimitive const> solids,
+                                          Vec3<Length> const& feet, Capsule const& volume,
+                                          Vec3<double> const& up, Length range);
 
 /// \brief Whether a face with outward unit normal `normal` can take a lock (the wall-run):
 ///   steeper than 60 deg relative to `up` and not overhanging, i.e.
