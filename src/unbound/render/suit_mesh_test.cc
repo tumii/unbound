@@ -2147,5 +2147,562 @@ TEST_P(BuildSuitMeshesTest, EachTorsoChevronReachesItsDocumentedSpan) {
     }
 }
 
+// --- PLAN-plate-redesign-second-pass: buildChevron's lift ---
+
+TEST(BuildChevronTest, TheUpperEdgeIsLiftFurtherOutAndTheOuterSurfaceThicknessFurther) {
+    for (float const span : k_spans) {
+        for (float const drop : k_drops) {
+            SCOPED_TRACE(::testing::Message() << "span " << span << " drop " << drop);
+            ChevronShape const c = spanChevron(drop, span);
+            EntityMeshData const m = buildChevron(c);
+            ASSERT_EQ(m.vertices.size(), 2 * k_wing_vertices);
+            double const e = std::sqrt(1.0 - (static_cast<double>(span) * span));
+            double const end_x = static_cast<double>(span) * c.half[0];
+            for (double const out : {0.0, static_cast<double>(c.thickness)}) {
+                // Centre line: lower edge on half.z, upper edge lift further out.
+                EXPECT_TRUE(rightWingHas(m, V3{0.0, c.top_y - c.drop - c.height, c.half[2] + out}));
+                EXPECT_TRUE(rightWingHas(m, V3{0.0, c.top_y - c.drop, c.half[2] + c.lift + out}));
+                // End: lower edge on e * half.z, upper edge lift further out.
+                EXPECT_TRUE(rightWingHas(m, V3{end_x, c.top_y - c.height, e * c.half[2] + out}));
+                EXPECT_TRUE(rightWingHas(m, V3{end_x, c.top_y, e * c.half[2] + c.lift + out}));
+            }
+        }
+    }
+}
+
+TEST(BuildChevronTest, TheLipVerticesAreTheTopFacesUpperEdges) {
+    ChevronShape c = spanChevron(30.0f, 0.8f);
+    c.lip_tone = MeshTone::k_emissive;
+    EntityMeshData const m = buildChevron(c);
+    ASSERT_EQ(m.vertices.size(), 2 * k_wing_vertices);
+    double const e = std::sqrt(1.0 - 0.64);
+    for (EntityVertex const& v : m.vertices) {
+        if (v.tone != static_cast<std::uint32_t>(MeshTone::k_emissive)) continue;
+        // On the upper edge: at the end height or the point height, between inner and outer.
+        double const x = std::abs(v.position[0]);
+        double const share = x / (0.8 * c.half[0]);
+        double const top = c.top_y - (c.drop * (1.0 - share));
+        EXPECT_NEAR(v.position[1], top, 1e-3);
+        double const inner_lower = c.half[2] * (1.0 - share) + e * c.half[2] * share;
+        EXPECT_GE(v.position[2], inner_lower + c.lift - 1e-3);
+        EXPECT_LE(v.position[2], inner_lower + c.lift + c.thickness + 1e-3);
+    }
+}
+
+TEST(BuildChevronTest, ANegativeLiftIsEmptyAndAZeroLiftIsNot) {
+    ChevronShape c = spanChevron(30.0f, 0.8f);
+    c.lift = -1.0f;
+    expectEmpty(buildChevron(c));
+    c.lift = 0.0f;
+    EXPECT_EQ(buildChevron(c).vertices.size(), 2 * k_wing_vertices);
+}
+
+// --- buildSurfaceChevron ---
+
+SurfaceChevron testSurfaceChevron() {
+    return SurfaceChevron{.tip = {10.0f, -20.0f, 30.0f},
+                          .toward = {0.0f, 1.0f, 0.0f},
+                          .normal = {0.0f, 0.0f, 1.0f},
+                          .width = 50.0f,
+                          .length = 80.0f,
+                          .thickness = 3.0f,
+                          .lift = 6.0f,
+                          .tone = MeshTone::k_primary,
+                          .lip_tone = MeshTone::k_emissive};
+}
+
+// (across, along, normal) coordinates of `p` in the chevron's tip frame.
+V3 tipFrame(SurfaceChevron const& c, V3 const& p) {
+    V3 const d = sub(p, v3(c.tip));
+    V3 const across = cross(v3(c.normal), v3(c.toward));
+    return {dot(d, across), dot(d, v3(c.toward)), dot(d, v3(c.normal))};
+}
+
+TEST(BuildSurfaceChevronTest, ANonPositiveSizeOrNegativeLiftIsEmpty) {
+    for (int k = 0; k < 4; ++k) {
+        SurfaceChevron c = testSurfaceChevron();
+        if (k == 0) c.width = 0.0f;
+        if (k == 1) c.length = -1.0f;
+        if (k == 2) c.thickness = 0.0f;
+        if (k == 3) c.lift = -0.5f;
+        expectEmpty(buildSurfaceChevron(c));
+    }
+    SurfaceChevron c = testSurfaceChevron();
+    c.lift = 0.0f;
+    EXPECT_EQ(buildSurfaceChevron(c).vertices.size(), 48u);
+}
+
+TEST(BuildSurfaceChevronTest, TwoClosedHardEdgedWingsWithEightLipVertices) {
+    SurfaceChevron const c = testSurfaceChevron();
+    EntityMeshData const m = buildSurfaceChevron(c);
+    ASSERT_EQ(m.vertices.size(), 48u);
+    ASSERT_EQ(triangleCount(m), 24u);
+    expectIndicesValid(m);
+    expectUnitNormals(m);
+    EXPECT_EQ(toneCount(m, MeshTone::k_emissive), 8u);
+    EXPECT_EQ(toneCount(m, MeshTone::k_primary), 40u);
+    for (std::size_t w = 0; w < 2; ++w) {
+        SCOPED_TRACE(w);
+        EntityMeshData const wing = slice(m, 24 * w, 24, 12 * w, 12);
+        expectClosedByPosition(wing);
+        expectOutward(wing);
+        expectHardEdged(wing);
+        EXPECT_EQ(toneCount(wing, MeshTone::k_emissive), 4u);
+    }
+    // The +A wing first.
+    for (std::size_t i = 0; i < 24; ++i) {
+        EXPECT_GE(tipFrame(c, pos(m, static_cast<std::uint32_t>(i)))[0], -1e-3) << i;
+    }
+}
+
+TEST(BuildSurfaceChevronTest, LiesInItsExtentWithTheInnerFaceRisingToLiftAtTheTrailingEnds) {
+    SurfaceChevron const c = testSurfaceChevron();
+    EntityMeshData const m = buildSurfaceChevron(c);
+    ASSERT_EQ(m.vertices.size(), 48u);
+    double min_along = 1e9;
+    double max_along = -1e9;
+    double max_across = 0.0;
+    for (std::size_t i = 0; i < m.vertices.size(); ++i) {
+        V3 const f = tipFrame(c, pos(m, static_cast<std::uint32_t>(i)));
+        min_along = std::min(min_along, f[1]);
+        max_along = std::max(max_along, f[1]);
+        max_across = std::max(max_across, std::abs(f[0]));
+        EXPECT_GE(f[2], -1e-3) << i;
+        EXPECT_LE(f[2], c.lift + c.thickness + 1e-3) << i;
+        // Every vertex is on the inner face or the outer face of its along-coordinate.
+        double const inner = c.lift * (-f[1] / c.length);
+        bool const on_inner = std::abs(f[2] - inner) < 1e-3;
+        bool const on_outer = std::abs(f[2] - inner - c.thickness) < 1e-3;
+        EXPECT_TRUE(on_inner || on_outer) << i;
+    }
+    EXPECT_NEAR(min_along, -c.length, 1e-3);
+    EXPECT_NEAR(max_along, 0.0, 1e-3);
+    EXPECT_NEAR(max_across, c.width / 2.0, 1e-3);
+    // The tip itself is an inner vertex.
+    bool tip = false;
+    for (std::size_t i = 0; i < m.vertices.size(); ++i) {
+        tip = tip || dist(pos(m, static_cast<std::uint32_t>(i)), v3(c.tip)) < 1e-3;
+    }
+    EXPECT_TRUE(tip);
+}
+
+TEST(BuildSurfaceChevronTest, IsMirrorSymmetricAcrossItsCentrePlane) {
+    SurfaceChevron const c = testSurfaceChevron();
+    EntityMeshData const m = buildSurfaceChevron(c);
+    ASSERT_EQ(m.vertices.size(), 48u);
+    for (std::size_t i = 0; i < m.vertices.size(); ++i) {
+        V3 const f = tipFrame(c, pos(m, static_cast<std::uint32_t>(i)));
+        bool found = false;
+        for (std::size_t j = 0; j < m.vertices.size() && !found; ++j) {
+            V3 const g = tipFrame(c, pos(m, static_cast<std::uint32_t>(j)));
+            found = dist(g, V3{-f[0], f[1], f[2]}) < 1e-3;
+        }
+        EXPECT_TRUE(found) << i;
+    }
+}
+
+// --- buildScaleMail ---
+
+ScaleMailShape tubeMail(int rings, double ring_step, double radius) {
+    ScaleMailShape s;
+    for (int r = 0; r < rings; ++r) s.rings.push_back(circle({0.0, 0.0, ring_step * r}, radius));
+    s.width = 20.0f;
+    s.length = 40.0f;
+    s.overlap = 0.4f;
+    s.thickness = 2.0f;
+    s.tone = MeshTone::k_secondary;
+    return s;
+}
+
+double pitchOf(ScaleMailShape const& s) {
+    return static_cast<double>(s.length) * (1.0 - static_cast<double>(s.overlap));
+}
+
+// The documented column count of a ring of mean radius `rho`.
+std::size_t columnsAt(ScaleMailShape const& s, double rho) {
+    double const t = s.thickness;
+    double const by_width = std::round(2.0 * std::numbers::pi * rho / s.width);
+    double const by_seat = std::ceil(std::numbers::pi / std::acos(rho / (rho + t)));
+    return static_cast<std::size_t>(std::max({3.0, by_width, by_seat}));
+}
+
+TEST(BuildScaleMailTest, BadInputsGiveAnEmptyMesh) {
+    std::vector<ScaleMailShape> bad;
+    ScaleMailShape one = tubeMail(1, 100.0, 50.0);
+    bad.push_back(one);
+    for (int k = 0; k < 5; ++k) {
+        ScaleMailShape s = tubeMail(4, 100.0, 50.0);
+        if (k == 0) s.width = 0.0f;
+        if (k == 1) s.length = -1.0f;
+        if (k == 2) s.thickness = 0.0f;
+        if (k == 3) s.overlap = -0.1f;
+        if (k == 4) s.overlap = 0.6f;
+        bad.push_back(s);
+    }
+    for (std::size_t i = 0; i < bad.size(); ++i) {
+        SCOPED_TRACE(i);
+        expectEmpty(buildScaleMail(bad[i], {}));
+    }
+    ScaleMailShape edge = tubeMail(4, 100.0, 50.0);
+    edge.overlap = 0.5f;
+    EXPECT_FALSE(buildScaleMail(edge, {}).vertices.empty());
+    edge.overlap = 0.0f;
+    EXPECT_FALSE(buildScaleMail(edge, {}).vertices.empty());
+}
+
+TEST(BuildScaleMailTest, RowCountFollowsTheTubeLengthAtItsBoundaries) {
+    ScaleMailShape const proto = tubeMail(2, 1.0, 50.0);
+    double const length = proto.length;
+    double const p = pitchOf(proto);
+    std::size_t const n = columnsAt(proto, 50.0);
+    struct Case {
+        double tube;
+        std::size_t rows;
+    };
+    for (Case const& c : {Case{length - 1.0, 0}, Case{length, 1}, Case{length + p, 2}}) {
+        SCOPED_TRACE(c.tube);
+        ScaleMailShape const s = tubeMail(2, c.tube, 50.0);
+        EXPECT_EQ(buildScaleMail(s, {}).vertices.size(), 48u * n * c.rows);
+    }
+}
+
+TEST(BuildScaleMailTest, VertexCountIsFortyEightPerScaleOnStraightAndTaperedTubes) {
+    ScaleMailShape const straight = tubeMail(5, 100.0, 50.0);
+    double const p = pitchOf(straight);
+    double const s_len = 400.0;
+    auto const rows = static_cast<std::size_t>(std::floor((s_len - straight.length) / p)) + 1;
+    EXPECT_EQ(buildScaleMail(straight, {}).vertices.size(), 48u * rows * columnsAt(straight, 50.0));
+
+    // A tapered tube: radius 60 at z = 0 to 30 at z = 400, rings every 100 mm.
+    ScaleMailShape tapered = straight;
+    tapered.rings.clear();
+    auto const radius_at = [](double z) { return 60.0 - (30.0 * z / 400.0); };
+    for (int r = 0; r < 5; ++r)
+        tapered.rings.push_back(circle({0, 0, 100.0 * r}, radius_at(100.0 * r)));
+    std::size_t expected = 0;
+    for (std::size_t i = 0; i < rows; ++i) {
+        double const mid = (static_cast<double>(i) * p) + (tapered.length / 2.0);
+        expected += columnsAt(tapered, radius_at(mid));
+    }
+    EXPECT_EQ(buildScaleMail(tapered, {}).vertices.size(), 48u * expected);
+}
+
+TEST(BuildScaleMailTest, OnAStraightTubeEveryVertexLiesInTheDocumentedRadialBand) {
+    ScaleMailShape const s = tubeMail(5, 100.0, 50.0);
+    EntityMeshData const m = buildScaleMail(s, {});
+    ASSERT_FALSE(m.vertices.empty());
+    double const n = static_cast<double>(columnsAt(s, 50.0));
+    double const outer = (50.0 / std::cos(std::numbers::pi / n)) + (3.0 * s.thickness);
+    for (std::size_t i = 0; i < m.vertices.size(); ++i) {
+        double const r = std::hypot(m.vertices[i].position[0], m.vertices[i].position[1]);
+        EXPECT_GE(r, 50.0 - 1e-3) << i;
+        EXPECT_LE(r, outer + 1e-3) << i;
+    }
+}
+
+TEST(BuildScaleMailTest, OddRowsAreOffsetByHalfAColumn) {
+    ScaleMailShape const s = tubeMail(5, 100.0, 50.0);
+    EntityMeshData const m = buildScaleMail(s, {});
+    double const n = static_cast<double>(columnsAt(s, 50.0));
+    double const p = pitchOf(s);
+    auto const has = [&](V3 const& q) {
+        for (std::size_t i = 0; i < m.vertices.size(); ++i) {
+            if (dist(pos(m, static_cast<std::uint32_t>(i)), q) < 1e-3) return true;
+        }
+        return false;
+    };
+    for (int row = 0; row < 2; ++row) {
+        double const z = s.length + (row * p);
+        for (double const shift : {0.0, 0.5}) {
+            double const t = 2.0 * std::numbers::pi * shift / n;
+            bool const expected = (row == 1) == (shift == 0.5);
+            EXPECT_EQ(has(V3{50.0 * std::cos(t), 50.0 * std::sin(t), z}), expected)
+                << "row " << row << " shift " << shift;
+        }
+    }
+}
+
+TEST(BuildScaleMailTest, AKeepOutRemovesWholeScalesAndLeavesNoneInside) {
+    ScaleMailShape const s = tubeMail(5, 100.0, 50.0);
+    std::size_t const all = buildScaleMail(s, {}).vertices.size();
+    std::array<KeepOutSphere, 1> const keep{
+        KeepOutSphere{.center = {50.0f, 0.0f, 200.0f}, .radius = 30.0f}};
+    EntityMeshData const m = buildScaleMail(s, keep);
+    EXPECT_LT(m.vertices.size(), all);
+    EXPECT_EQ((all - m.vertices.size()) % 48, 0u);
+    EXPECT_EQ(m.vertices.size() % 48, 0u);
+    for (std::size_t i = 0; i < m.vertices.size(); ++i) {
+        EXPECT_GE(dist(pos(m, static_cast<std::uint32_t>(i)), v3(keep[0].center)),
+                  keep[0].radius - 1e-3)
+            << i;
+    }
+    // A sphere far away removes nothing.
+    std::array<KeepOutSphere, 1> const far{
+        KeepOutSphere{.center = {0.0f, 0.0f, 5000.0f}, .radius = 30.0f}};
+    EXPECT_EQ(buildScaleMail(s, far).vertices.size(), all);
+}
+
+TEST(BuildScaleMailTest, RingsInAPlaneGiveAMirrorSymmetricMeshOfOneTone) {
+    ScaleMailShape const s = tubeMail(5, 100.0, 50.0);
+    EntityMeshData const m = buildScaleMail(s, {});
+    ASSERT_FALSE(m.vertices.empty());
+    expectAllTone(m, s.tone);
+    // Centres and axis_a in the plane y = 0, axis_b along y: mirror y -> -y.
+    for (std::size_t i = 0; i < m.vertices.size(); ++i) {
+        V3 const p = pos(m, static_cast<std::uint32_t>(i));
+        bool found = false;
+        for (std::size_t j = 0; j < m.vertices.size() && !found; ++j) {
+            found = dist(pos(m, static_cast<std::uint32_t>(j)), V3{p[0], -p[1], p[2]}) < 1e-3;
+        }
+        EXPECT_TRUE(found) << i;
+    }
+}
+
+TEST(BuildScaleMailTest, IsDeterministic) {
+    ScaleMailShape const s = tubeMail(5, 100.0, 50.0);
+    EntityMeshData const a = buildScaleMail(s, {});
+    EntityMeshData const b = buildScaleMail(s, {});
+    ASSERT_EQ(a.vertices.size(), b.vertices.size());
+    EXPECT_EQ(a.indices, b.indices);
+    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
+    }
+}
+
+// --- undersuitRings ---
+
+bool hasUndersuitRings(BodyPartKind k) {
+    return k == BodyPartKind::k_neck || k == BodyPartKind::k_chest ||
+           k == BodyPartKind::k_abdomen || isLimbSegment(k);
+}
+
+// A ring's centre and axes in the body frame (right, forward, up).
+V3 ringCentre(LoftRing const& r, FrameOffsetMm const& joint) {
+    return add(rfu(joint), V3{r.center[0], r.center[2], r.center[1]});
+}
+V3 bodyAxis(std::array<float, 3> const& a) { return {a[0], a[2], a[1]}; }
+
+TEST_P(BuildSuitMeshesTest, UndersuitRingsExistExactlyForTheLoftedKindsInDecreasingHeight) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        SCOPED_TRACE(i);
+        std::vector<LoftRing> const rings = undersuitRings(GetParam(), i);
+        if (!hasUndersuitRings(part.kind)) {
+            EXPECT_TRUE(rings.empty());
+            continue;
+        }
+        ASSERT_EQ(rings.size(), static_cast<std::size_t>(k_loft_rings));
+        for (std::size_t r = 1; r < rings.size(); ++r) {
+            EXPECT_LE(rings[r].center[1], rings[r - 1].center[1] + 1e-3) << r;
+        }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, LimbAndNeckUndersuitRingsAreFullGirthCirclesOnTheSegment) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (!isLimbSegment(part.kind) && part.kind != BodyPartKind::k_neck) continue;
+        SCOPED_TRACE(i);
+        std::vector<LoftRing> const rings = undersuitRings(GetParam(), i);
+        ASSERT_EQ(rings.size(), static_cast<std::size_t>(k_loft_rings));
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const a = rfu(part.a);
+        V3 const b = rfu(part.b);
+        V3 const u = unit(sub(b, a));
+        double const l = dist(a, b);
+        double const r = mmOf(part.radius);
+        std::vector<double> alongs;
+        for (LoftRing const& ring : rings) {
+            V3 const c = ringCentre(ring, joint);
+            EXPECT_LT(distanceToLine(c, a, b), 1e-3);
+            double const along = dot(sub(c, a), u) / l;
+            alongs.push_back(along);
+            double const expected = part.kind == BodyPartKind::k_neck
+                                        ? r
+                                        : r * (1.0 - ((1.0 - k_limb_taper) * along * along));
+            for (V3 const& axis : {bodyAxis(ring.axis_a), bodyAxis(ring.axis_b)}) {
+                EXPECT_NEAR(len(axis), expected, 1e-3);
+                EXPECT_NEAR(dot(axis, u), 0.0, 1e-3);
+            }
+            EXPECT_NEAR(dot(bodyAxis(ring.axis_a), bodyAxis(ring.axis_b)), 0.0, 1e-2);
+        }
+        // Evenly spaced from a to b (in either order).
+        std::sort(alongs.begin(), alongs.end());
+        for (std::size_t k = 0; k < alongs.size(); ++k) {
+            EXPECT_NEAR(alongs[k], static_cast<double>(k) / (k_loft_rings - 1), 1e-5) << k;
+        }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheChestsLowestUndersuitRingIsTheAbdomensHighest) {
+    std::optional<std::size_t> chest;
+    std::optional<std::size_t> abdomen;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind == BodyPartKind::k_chest) chest = i;
+        if (body()[i].kind == BodyPartKind::k_abdomen) abdomen = i;
+    }
+    ASSERT_TRUE(chest && abdomen);
+    std::vector<LoftRing> const c = undersuitRings(GetParam(), *chest);
+    std::vector<LoftRing> const a = undersuitRings(GetParam(), *abdomen);
+    ASSERT_FALSE(c.empty());
+    ASSERT_FALSE(a.empty());
+    LoftRing const& low = c.back();
+    LoftRing const& high = a.front();
+    EXPECT_LT(
+        dist(ringCentre(low, jointOf(body()[*chest])), ringCentre(high, jointOf(body()[*abdomen]))),
+        1e-3);
+    EXPECT_LT(dist(bodyAxis(low.axis_a), bodyAxis(high.axis_a)), 1e-3);
+    EXPECT_LT(dist(bodyAxis(low.axis_b), bodyAxis(high.axis_b)), 1e-3);
+}
+
+TEST_P(BuildSuitMeshesTest, ALeftPartsUndersuitRingsAreItsRightTwinsMirrored) {
+    for (std::size_t l = 0; l < k_body_part_max; ++l) {
+        if (body()[l].side != BodySide::k_left) continue;
+        for (std::size_t r = 0; r < k_body_part_max; ++r) {
+            if (body()[r].side != BodySide::k_right || body()[r].kind != body()[l].kind) continue;
+            SCOPED_TRACE(l);
+            std::vector<LoftRing> const left = undersuitRings(GetParam(), l);
+            std::vector<LoftRing> const right = undersuitRings(GetParam(), r);
+            ASSERT_EQ(left.size(), right.size());
+            for (std::size_t k = 0; k < left.size(); ++k) {
+                for (auto const& [lv, rv] : {std::pair{left[k].center, right[k].center},
+                                             std::pair{left[k].axis_a, right[k].axis_a},
+                                             std::pair{left[k].axis_b, right[k].axis_b}}) {
+                    EXPECT_FLOAT_EQ(lv[0], -rv[0]);
+                    EXPECT_FLOAT_EQ(lv[1], rv[1]);
+                    EXPECT_FLOAT_EQ(lv[2], rv[2]);
+                }
+            }
+        }
+    }
+}
+
+// --- buildSuitMeshes: undersuit prefix, scale mail segment, emissive counts ---
+
+void expectSameVerticesAt(EntityMeshData const& whole, std::size_t offset,
+                          EntityMeshData const& part) {
+    ASSERT_LE(offset + part.vertices.size(), whole.vertices.size());
+    for (std::size_t v = 0; v < part.vertices.size(); ++v) {
+        EXPECT_EQ(whole.vertices[offset + v].position, part.vertices[v].position) << v;
+        EXPECT_EQ(whole.vertices[offset + v].normal, part.vertices[v].normal) << v;
+        EXPECT_EQ(whole.vertices[offset + v].tone, part.vertices[v].tone) << v;
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, EveryUndersuitLoftIsTheLoftOfItsUndersuitRings) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        std::vector<LoftRing> const rings = undersuitRings(GetParam(), i);
+        if (rings.empty()) continue;
+        SCOPED_TRACE(i);
+        EntityMeshData const loft = buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+        expectSameVerticesAt(m_meshes[i], 0, loft);
+        ASSERT_GE(m_meshes[i].indices.size(), loft.indices.size());
+        for (std::size_t k = 0; k < loft.indices.size(); ++k) {
+            EXPECT_EQ(m_meshes[i].indices[k], loft.indices[k]) << k;
+        }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, ScaleMailFollowsTheUndersuitExactlyWhereTheSuitWearsIt) {
+    ArmorLayout const a = armorLayout(GetParam());
+    std::size_t covered = 0;
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.side == BodySide::k_left || !scaleMailCovers(part.kind)) continue;
+        SCOPED_TRACE(i);
+        std::vector<LoftRing> const rings = undersuitRings(GetParam(), i);
+        std::size_t offset = k_ring_points + 2;
+        if (part.kind == BodyPartKind::k_abdomen) offset += 2 * (k_sphere_ring_points + 2);
+        std::vector<KeepOutSphere> const keep =
+            part.kind == BodyPartKind::k_shin
+                ? podKeepOuts(GetParam(), bodyPartBones(part.kind, part.side).bone)
+                : std::vector<KeepOutSphere>{};
+        EntityMeshData const mail = buildScaleMail(
+            ScaleMailShape{.rings = rings,
+                           .width = static_cast<float>(mmOf(a.scale_width)),
+                           .length = static_cast<float>(mmOf(a.scale_length)),
+                           .overlap = static_cast<float>(a.scale_overlap_percent) / 100.0f,
+                           .thickness = static_cast<float>(mmOf(a.scale_thickness)),
+                           .tone = MeshTone::k_primary},
+            keep);
+        if (!a.scale_mail) {
+            // The light: whatever follows the undersuit is not this scale mail.
+            ASSERT_FALSE(mail.vertices.empty());
+            bool same = m_meshes[i].vertices.size() >= offset + mail.vertices.size();
+            for (std::size_t v = 0; same && v < mail.vertices.size(); ++v) {
+                same = m_meshes[i].vertices[offset + v].position == mail.vertices[v].position;
+            }
+            EXPECT_FALSE(same);
+            continue;
+        }
+        ++covered;
+        ASSERT_FALSE(mail.vertices.empty());
+        expectSameVerticesAt(m_meshes[i], offset, mail);
+        for (std::size_t v = 0; v < mail.vertices.size(); ++v) {
+            EXPECT_NE(m_meshes[i].vertices[offset + v].tone,
+                      static_cast<std::uint32_t>(MeshTone::k_emissive));
+        }
+    }
+    if (a.scale_mail) EXPECT_GT(covered, 0u);
+}
+
+TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
+    ArmorLayout const a = armorLayout(GetParam());
+    double const p_s = mmOf(a.scale_length) * (1.0 - (a.scale_overlap_percent / 100.0));
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        SCOPED_TRACE(i);
+        std::size_t const emissive = toneCount(m_meshes[i], MeshTone::k_emissive);
+        switch (part.kind) {
+            case BodyPartKind::k_neck:
+            case BodyPartKind::k_upper_arm:
+            case BodyPartKind::k_thigh:
+            case BodyPartKind::k_forearm:
+            case BodyPartKind::k_head:
+            case BodyPartKind::k_foot:
+            case BodyPartKind::k_elbow_joint:
+            case BodyPartKind::k_wrist_joint:
+            case BodyPartKind::k_hip_joint:
+            case BodyPartKind::k_knee_joint:
+                EXPECT_EQ(emissive, 0u);
+                break;
+            case BodyPartKind::k_shoulder_joint:
+                EXPECT_EQ(emissive, 12u * (a.shoulder_chevrons - 1u));
+                break;
+            case BodyPartKind::k_abdomen:
+                EXPECT_EQ(emissive, a.abdomen_chevrons > 0 ? 12u * (a.abdomen_chevrons - 1u) : 0u);
+                break;
+            case BodyPartKind::k_backpack: {
+                double const height = 2.0 * mmOf(part.half_extents.up);
+                auto const n = static_cast<std::size_t>(
+                    std::max(1.0, std::floor((height - mmOf(a.scale_length)) / p_s) + 1.0));
+                EXPECT_EQ(emissive, 8u * (n - 1u));
+                break;
+            }
+            default:
+                break;
+        }
+    }
+}
+
+TEST_P(BuildSuitMeshesTest, TheHipIsAsThickAsTheThighOrItsOwnRadius) {
+    double thigh = 0.0;
+    for (BodyPart const& part : body()) {
+        if (part.kind == BodyPartKind::k_thigh) thigh = mmOf(part.radius);
+    }
+    ASSERT_GT(thigh, 0.0);
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_hip_joint) continue;
+        double const expected = std::min(mmOf(part.radius), thigh);
+        FrameOffsetMm const joint = jointOf(part);
+        for (std::size_t j = 0; j < k_sphere_ring_points; ++j) {
+            EXPECT_NEAR(dist(bodyFramePoint(m_meshes[i].vertices[j], joint), rfu(part.a)), expected,
+                        k_tol)
+                << j;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d
