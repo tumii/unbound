@@ -143,18 +143,6 @@ TEST(GameConfigTest, KillCamDefaultsOnAndParsesOff) {
     EXPECT_FALSE(parseGameConfig(serializeGameConfig(off), &warnings).kill_cam);
 }
 
-TEST(GameConfigTest, BindSpawnNowParsesAndRoundTrips) {
-    std::vector<std::string> warnings;
-    GameConfig const config = parseGameConfig("bind_spawn_now = Space, Keypad Enter\n", &warnings);
-    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
-    EXPECT_EQ(config.bind_spawn_now.primary, "Space");
-    EXPECT_EQ(config.bind_spawn_now.secondary, "Keypad Enter");
-    GameConfig const round = parseGameConfig(serializeGameConfig(config), &warnings);
-    EXPECT_EQ(round.bind_spawn_now.primary, "Space");
-    EXPECT_EQ(round.bind_spawn_now.secondary, "Keypad Enter");
-    EXPECT_FALSE(GameConfig{}.bind_spawn_now.primary.empty()) << "bound by default";
-}
-
 TEST(GameConfigTest, ServerClampParsesDefaultsAndRoundTrips) {
     std::vector<std::string> warnings;
     // Default is unclamped ("none").
@@ -254,27 +242,28 @@ TEST(GameConfigTest, WindowModeRoundTripsThroughTheGraphicsDomainForEachValue) {
     }
 }
 
-// PLAN-suit-body-model: suit_model defaults to the primitive body, parses the capsule token and
-// rejects anything else like the other EnumFields.
-TEST(GameConfigTest, SuitModelDefaultsToBodyAndParsesCapsule) {
+// PLAN-suit-body-model, PLAN-deep-plates: suit_model defaults to the generated meshes, parses the
+// body and capsule tokens and rejects anything else like the other EnumFields.
+TEST(GameConfigTest, SuitModelDefaultsToMeshAndParsesBodyAndCapsule) {
     std::vector<std::string> warnings;
-    EXPECT_EQ(GameConfig{}.suit_model, "body");
-    EXPECT_EQ(parseGameConfig("", &warnings).suit_model, "body");
+    EXPECT_EQ(GameConfig{}.suit_model, "mesh");
+    EXPECT_EQ(parseGameConfig("", &warnings).suit_model, "mesh");
     EXPECT_EQ(parseGameConfig("suit_model = capsule\n", &warnings).suit_model, "capsule");
     EXPECT_EQ(parseGameConfig("suit_model = body\n", &warnings).suit_model, "body");
+    EXPECT_EQ(parseGameConfig("suit_model = mesh\n", &warnings).suit_model, "mesh");
     EXPECT_TRUE(warnings.empty());
 }
 
 TEST(GameConfigTest, SuitModelUnknownTokenWarnsAndKeepsTheDefault) {
     std::vector<std::string> warnings;
     GameConfig const config = parseGameConfig("suit_model = capsules\n", &warnings);
-    EXPECT_EQ(config.suit_model, "body");
+    EXPECT_EQ(config.suit_model, GameConfig{}.suit_model);
     ASSERT_EQ(warnings.size(), 1u);
     EXPECT_NE(warnings[0].find("suit_model"), std::string::npos);
 }
 
 TEST(GameConfigTest, SuitModelRoundTripsThroughTheGraphicsDomain) {
-    for (std::string const token : {"body", "capsule"}) {
+    for (std::string const token : {"body", "capsule", "mesh"}) {
         GameConfig custom;
         custom.suit_model = token;
         DomainParseResult const result =
@@ -282,6 +271,68 @@ TEST(GameConfigTest, SuitModelRoundTripsThroughTheGraphicsDomain) {
                                   serializeGameConfigDomain(ConfigSection::k_graphics, custom));
         EXPECT_TRUE(result.ok());
         EXPECT_EQ(result.config.suit_model, token) << token;
+    }
+}
+
+// PLAN-body-motion: body_motion defaults to on, parses both tokens, rejects another word and
+// round-trips through the graphics domain.
+TEST(GameConfigTest, BodyMotionDefaultsToOnAndParsesOff) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(GameConfig{}.body_motion, "on");
+    EXPECT_EQ(parseGameConfig("", &warnings).body_motion, "on");
+    EXPECT_EQ(parseGameConfig("body_motion = off\n", &warnings).body_motion, "off");
+    EXPECT_EQ(parseGameConfig("body_motion = on\n", &warnings).body_motion, "on");
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, BodyMotionUnknownTokenWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("body_motion = rigid\n", &warnings);
+    EXPECT_EQ(config.body_motion, "on");
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("body_motion"), std::string::npos);
+}
+
+TEST(GameConfigTest, BodyMotionRoundTripsThroughTheGraphicsDomain) {
+    for (std::string const token : {"on", "off"}) {
+        GameConfig custom;
+        custom.body_motion = token;
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_graphics,
+                                  serializeGameConfigDomain(ConfigSection::k_graphics, custom));
+        EXPECT_TRUE(result.ok());
+        EXPECT_EQ(result.config.body_motion, token) << token;
+    }
+}
+
+// PLAN-death-debris: death_debris defaults to on, parses both tokens, rejects another word and
+// round-trips through the graphics domain.
+TEST(GameConfigTest, DeathDebrisDefaultsToOnAndParsesOff) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(GameConfig{}.death_debris, "on");
+    EXPECT_EQ(parseGameConfig("", &warnings).death_debris, "on");
+    EXPECT_EQ(parseGameConfig("death_debris = off\n", &warnings).death_debris, "off");
+    EXPECT_EQ(parseGameConfig("death_debris = on\n", &warnings).death_debris, "on");
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, DeathDebrisUnknownTokenWarnsAndKeepsTheDefault) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("death_debris = maybe\n", &warnings);
+    EXPECT_EQ(config.death_debris, "on");
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("death_debris"), std::string::npos);
+}
+
+TEST(GameConfigTest, DeathDebrisRoundTripsThroughTheGraphicsDomain) {
+    for (std::string const token : {"on", "off"}) {
+        GameConfig custom;
+        custom.death_debris = token;
+        DomainParseResult const result =
+            parseGameConfigDomain(ConfigSection::k_graphics,
+                                  serializeGameConfigDomain(ConfigSection::k_graphics, custom));
+        EXPECT_TRUE(result.ok());
+        EXPECT_EQ(result.config.death_debris, token) << token;
     }
 }
 
@@ -680,6 +731,46 @@ TEST(GameConfigTest, StaleBindWeapon1KeyWarnsAsUnknown) {
     EXPECT_EQ(config.bind_weapon_slot_1.secondary, defaults.bind_weapon_slot_1.secondary);
 }
 
+// PLAN-fov-sensitivity-and-spawn-key: bind_spawn_now is gone; a leftover line in an old
+// file is just another unknown key (soft warning, nothing else changes).
+TEST(GameConfigTest, LeftoverBindSpawnNowWarnsAsUnknown) {
+    std::vector<std::string> warnings;
+    GameConfig const config = parseGameConfig("bind_spawn_now = Return\n", &warnings);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings[0].find("bind_spawn_now"), std::string::npos);
+    EXPECT_EQ(serializeGameConfig(config), serializeGameConfig(GameConfig{}));
+    EXPECT_EQ(serializeGameConfig(config).find("bind_spawn_now"), std::string::npos);
+    DomainParseResult const domain =
+        parseGameConfigDomain(ConfigSection::k_input, "bind_spawn_now = Return\n");
+    EXPECT_TRUE(domain.ok());
+    EXPECT_TRUE(domain.errors.empty());
+    EXPECT_EQ(domain.warnings.size(), 1u);
+}
+
+TEST(GameConfigTest, MouseFovScalingDefaultsOnParsesOffAndRoundTrips) {
+    EXPECT_TRUE(GameConfig{}.mouse_fov_scaling);
+    std::vector<std::string> warnings;
+    EXPECT_TRUE(parseGameConfig("", &warnings).mouse_fov_scaling);
+    GameConfig const off = parseGameConfig("mouse_fov_scaling = false\n", &warnings);
+    EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? std::string{} : warnings.front());
+    EXPECT_FALSE(off.mouse_fov_scaling);
+    EXPECT_FALSE(parseGameConfig(serializeGameConfig(off), &warnings).mouse_fov_scaling);
+    EXPECT_TRUE(warnings.empty());
+}
+
+TEST(GameConfigTest, MouseFovScalingLivesInTheInputDomain) {
+    GameConfig off;
+    off.mouse_fov_scaling = false;
+    DomainParseResult const input = parseGameConfigDomain(
+        ConfigSection::k_input, serializeGameConfigDomain(ConfigSection::k_input, off));
+    EXPECT_TRUE(input.ok());
+    EXPECT_TRUE(input.warnings.empty());
+    EXPECT_FALSE(input.config.mouse_fov_scaling);
+    DomainParseResult const graphics =
+        parseGameConfigDomain(ConfigSection::k_graphics, "mouse_fov_scaling = false\n");
+    EXPECT_FALSE(graphics.errors.empty());
+}
+
 TEST(GameConfigTest, PlayerUidParsesAsOpaqueTextAndConvertsToItsWireValue) {
     std::vector<std::string> warnings;
     EXPECT_TRUE(parseGameConfig("", &warnings).player_uid.empty());  // absent by default
@@ -736,6 +827,112 @@ TEST(GameConfigTest, HiddenPlayerUidStillSerializesAndParsesInThePlayerDomain) {
     EXPECT_TRUE(result.ok());
     EXPECT_TRUE(result.warnings.empty()) << (result.warnings.empty() ? "" : result.warnings[0]);
     EXPECT_EQ(result.config.player_uid, "0123456789abcdef");
+}
+
+// -- Advanced fields (PLAN-advanced-options) ---------------------------------
+
+// The 25 keys FieldDescriptor::advanced's own doc lists ("exactly these 25 keys, no others").
+TEST(GameConfigTest, ExactlyTheListedKeysAreAdvanced) {
+    std::set<std::string_view> const expected = {
+        "tutorial_completed",
+        "spectator_fly_speed_mps",
+        "spectator_fly_boost",
+        "spectator_flyto_max_speed_mps",
+        "spectator_flyto_accel_mps2",
+        "spectator_flyto_turn_dps",
+        "glow_percent",
+        "third_1_distance_m",
+        "third_1_height_m",
+        "third_1_side_m",
+        "third_2_distance_m",
+        "third_2_height_m",
+        "third_2_side_m",
+        "third_3_distance_m",
+        "third_3_height_m",
+        "third_3_side_m",
+        "fov_step_deg",
+        "fov_transition_ms",
+        "dash_double_tap_ms",
+        "dash_while_carrying",
+        "spawn_reservation_distance_m",
+        "ctf_overtime_min",
+        "bot_team",
+        "upnp",
+        "net_port",
+    };
+    std::set<std::string_view> advanced;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.advanced) advanced.insert(field.key);
+    }
+    EXPECT_EQ(advanced, expected);
+}
+
+TEST(GameConfigTest, PlayerUidStaysHiddenAndIsNotAdvanced) {
+    bool found = false;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "player_uid") continue;
+        found = true;
+        EXPECT_TRUE(field.hidden);
+        EXPECT_FALSE(field.advanced);
+    }
+    EXPECT_TRUE(found);
+}
+
+// The schema object text for `key`: from its "key" entry up to the next field's.
+std::string schemaObjectFor(std::string const& schema, std::string const& key) {
+    std::size_t const pos = schema.find("\"key\":\"" + key + "\"");
+    if (pos == std::string::npos) return {};
+    std::size_t const next = schema.find("\"key\":\"", pos + 1);
+    return schema.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonMarksAnAdvancedFieldAdvanced) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "glow_percent");
+    ASSERT_FALSE(object.empty());
+    EXPECT_NE(object.find("\"advanced\":true"), std::string::npos) << object;
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonLeavesAPlainFieldWithoutAdvanced) {
+    std::string const object = schemaObjectFor(configSchemaJson(), "mouse_dpi");
+    ASSERT_FALSE(object.empty());
+    EXPECT_EQ(object.find("\"advanced\""), std::string::npos) << object;
+}
+
+TEST(GameConfigTest, ConfigSchemaJsonCarriesOneAdvancedMarkPerAdvancedField) {
+    std::size_t advanced_fields = 0;
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.advanced) ++advanced_fields;
+    }
+    std::string const schema = configSchemaJson();
+    std::size_t marks = 0;
+    for (std::size_t pos = schema.find("\"advanced\":true"); pos != std::string::npos;
+         pos = schema.find("\"advanced\":true", pos + 1)) {
+        ++marks;
+    }
+    EXPECT_EQ(marks, advanced_fields);
+}
+
+TEST(GameConfigTest, AdvancedFieldsStillRoundTripThroughTheirDomainFiles) {
+    DomainParseResult const graphics =
+        parseGameConfigDomain(ConfigSection::k_graphics, "glow_percent = 0\n");
+    EXPECT_TRUE(graphics.ok());
+    EXPECT_TRUE(graphics.warnings.empty());
+    EXPECT_EQ(graphics.config.glow_percent, 0);
+    std::string const graphics_text =
+        serializeGameConfigDomain(ConfigSection::k_graphics, graphics.config);
+    EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_graphics, graphics_text).config.glow_percent,
+              0)
+        << graphics_text;
+
+    DomainParseResult const server =
+        parseGameConfigDomain(ConfigSection::k_server, "net_port = 7778\n");
+    EXPECT_TRUE(server.ok());
+    EXPECT_TRUE(server.warnings.empty());
+    EXPECT_EQ(server.config.net_port, 7778);
+    std::string const server_text =
+        serializeGameConfigDomain(ConfigSection::k_server, server.config);
+    EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_server, server_text).config.net_port, 7778)
+        << server_text;
 }
 
 // -- generatePlayerUid (now exported, PLAN-tutorial-key-setup) ----------------
@@ -2062,6 +2259,123 @@ TEST(GameConfigTest, DirectViewBindingsDefaultUnboundAndRoundTripThroughTheInput
     EXPECT_EQ(result.config.bind_view_third_2.primary, "F7");
     EXPECT_EQ(result.config.bind_view_third_2.secondary, "Keypad 2");
     EXPECT_EQ(result.config.bind_view_third_3.primary, "F8");
+}
+
+// -- PLAN-config-default-guard -----------------------------------------------------------------
+
+TEST(ProtectedConfigNameTest, OnlyTheExactWordDefaultIsProtected) {
+    EXPECT_TRUE(isProtectedConfigName(k_protected_config_name));
+    EXPECT_TRUE(isProtectedConfigName("default"));
+    EXPECT_FALSE(isProtectedConfigName("Default"));
+    EXPECT_FALSE(isProtectedConfigName("default2"));
+    EXPECT_FALSE(isProtectedConfigName(""));
+    EXPECT_FALSE(isProtectedConfigName("myset"));
+}
+
+TEST(DomainDiffersTest, EqualConfigsDifferInNoDomain) {
+    GameConfig const a;
+    GameConfig const b;
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_FALSE(domainDiffers(domain, a, b)) << configSectionName(domain);
+    }
+}
+
+TEST(DomainDiffersTest, AChangedFieldDiffersOnlyInItsOwnDomain) {
+    GameConfig const a;
+    GameConfig b;
+    b.window_width = a.window_width + 64;
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_EQ(domainDiffers(domain, a, b), domain == ConfigSection::k_graphics)
+            << configSectionName(domain);
+    }
+}
+
+TEST(DomainDiffersTest, CommentsAndSpacingOfTheSourceTextNeverCount) {
+    GameConfig base;
+    base.window_width = 1600;
+    std::string const plain = serializeGameConfigDomain(ConfigSection::k_graphics, base);
+    std::string const noisy = "# a hand-written comment\n\n" + plain + "\n# trailing comment\n";
+    DomainParseResult const parsed = parseGameConfigDomain(ConfigSection::k_graphics, noisy);
+    ASSERT_TRUE(parsed.ok());
+    EXPECT_EQ(parsed.config.window_width, 1600);
+    EXPECT_FALSE(domainDiffers(ConfigSection::k_graphics, parsed.config, base));
+}
+
+TEST(EnsureNamedConfigFilesTest, WritesAllSixWhenNoneExistAndDiscoveryListsTheName) {
+    std::string const dir = freshNamedSetDir("ensure_named_all_six");
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", domain)))
+            << configSectionName(domain);
+        std::vector<std::string> const names = discoverConfigNames(dir, domain);
+        EXPECT_NE(std::find(names.begin(), names.end(), "foo"), names.end())
+            << configSectionName(domain);
+    }
+}
+
+TEST(EnsureNamedConfigFilesTest, CreatesAMissingDirectory) {
+    std::string const dir = tempPath("ensure_named_missing_dir");
+    removeAllIfExists(dir);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", ConfigSection::k_hud)));
+}
+
+TEST(EnsureNamedConfigFilesTest, CopiesDefaultsContentForEveryDomainButTheUid) {
+    std::string const dir = freshNamedSetDir("ensure_named_copies_default");
+    GameConfig custom;
+    custom.window_width = 1600;
+    custom.player_name = "Default Holder";
+    writeNamedSet(dir, "default", custom);
+    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    GameConfig const foo = loadGameConfigNamedSet(dir, "foo");
+    GameConfig const def = loadGameConfigNamedSet(dir, "default");
+    for (ConfigSection const domain : allConfigSections()) {
+        if (domain == ConfigSection::k_player) continue;
+        EXPECT_FALSE(domainDiffers(domain, foo, def)) << configSectionName(domain);
+    }
+    EXPECT_EQ(foo.window_width, 1600);
+    EXPECT_EQ(foo.player_name, "Default Holder");
+}
+
+TEST(EnsureNamedConfigFilesTest, LeavesAnExistingFileUntouchedAndWritesTheOtherFive) {
+    std::string const dir = freshNamedSetDir("ensure_named_one_exists");
+    std::string const hud_path = dir + "/" + domainFileName("foo", ConfigSection::k_hud);
+    std::string const custom_text = "# hand-made\nhud_element_4 = type=fps anchor=top-left\n";
+    writeText(hud_path, custom_text);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 5);
+    EXPECT_EQ(snapshotDir(dir)[domainFileName("foo", ConfigSection::k_hud)], custom_text);
+    for (ConfigSection const domain : allConfigSections()) {
+        EXPECT_TRUE(std::filesystem::exists(dir + "/" + domainFileName("foo", domain)))
+            << configSectionName(domain);
+    }
+}
+
+TEST(EnsureNamedConfigFilesTest, ASecondCallWritesNothing) {
+    std::string const dir = freshNamedSetDir("ensure_named_twice");
+    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    auto const before = snapshotDir(dir);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "foo"), 0);
+    EXPECT_EQ(snapshotDir(dir), before);
+}
+
+TEST(EnsureNamedConfigFilesTest, ProtectedOrInvalidNameWritesNothing) {
+    std::string const dir = freshNamedSetDir("ensure_named_rejects");
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "default"), 0);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, "Bad Name!"), 0);
+    EXPECT_EQ(ensureNamedConfigFiles(dir, ""), 0);
+    EXPECT_TRUE(snapshotDir(dir).empty());
+}
+
+TEST(EnsureNamedConfigFilesTest, PlayerFileGetsItsOwnFreshUid) {
+    std::string const dir = freshNamedSetDir("ensure_named_fresh_uid");
+    GameConfig custom;
+    custom.player_uid = generatePlayerUid();
+    ASSERT_FALSE(custom.player_uid.empty());
+    writeNamedSet(dir, "default", custom);
+    ASSERT_EQ(ensureNamedConfigFiles(dir, "foo"), 6);
+    GameConfig const foo = loadGameConfigNamedSet(dir, "foo");
+    EXPECT_FALSE(foo.player_uid.empty());
+    EXPECT_NE(foo.player_uid, custom.player_uid);
 }
 
 }  // namespace

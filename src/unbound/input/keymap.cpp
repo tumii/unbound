@@ -75,10 +75,12 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     bool const engage = attach_key || (settings.attach_with_ski && ski) || facing_engage;
     if (settings.attach_mode == AttachMode::k_hold) {
         out.controls.attach_held = engage;
-    } else {
+    } else if (settings.attach_mode == AttachMode::k_toggle) {
         if (risingEdge(engage, m_prev_engage)) m_attach_toggled = !m_attach_toggled;
         if (ego.has_body && !ego.attached && m_prev_attached) m_attach_toggled = false;
         out.controls.attach_held = m_attach_toggled;
+    } else {
+        out.controls.attach_held = sideLatch(levels, ego, ski, cos_yaw, sin_yaw);
     }
 
     bool const jet_rising = risingEdge(jet, m_prev_jet);
@@ -95,8 +97,8 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
         out.intents.dash_pressed = false;
     }
 
-    out.intents.fire_held = at(InputAction::k_fire);
-    out.intents.fire_pressed = risingEdge(out.intents.fire_held, m_prev_fire);
+    out.controls.fire_held = at(InputAction::k_fire);
+    out.intents.fire_pressed = risingEdge(out.controls.fire_held, m_prev_fire);
     out.intents.melee_pressed = risingEdge(at(InputAction::k_melee_attack), m_prev_melee);
     out.intents.reload_pressed = risingEdge(at(InputAction::k_reload), m_prev_reload);
     bool const arm_is_weapon =
@@ -166,13 +168,42 @@ PlayerInputState KeyMapper::map(ActionLevels const& levels, EgoContext const& eg
     m_prev_levels = levels;
     m_prev_jump = jump;
     m_prev_jet = jet;
-    m_prev_fire = out.intents.fire_held;
+    m_prev_fire = out.controls.fire_held;
     m_prev_melee = at(InputAction::k_melee_attack);
     m_prev_reload = at(InputAction::k_reload);
     m_prev_engage = engage;
     m_prev_attached = ego.attached;
 
     return out;
+}
+
+bool KeyMapper::sideLatch(ActionLevels const& levels, EgoContext const& ego, bool ski,
+                          double cos_yaw, double sin_yaw) {
+    auto const rose = [&](InputAction action) {
+        auto const index = static_cast<std::size_t>(action);
+        return risingEdge(levels[index], m_prev_levels[index]);
+    };
+    bool toward = false;
+    bool away = false;
+    if (ego.facing_face_normal.has_value()) {
+        double const horizontal = std::hypot(ego.facing_face_normal->x, ego.facing_face_normal->y);
+        if (horizontal > 0.0) {
+            double const n_x = ego.facing_face_normal->x / horizontal;
+            double const n_y = ego.facing_face_normal->y / horizontal;
+            double const right_toward_normal = sin_yaw * n_x - cos_yaw * n_y;
+            auto const judge = [&](InputAction key, double toward_normal) {
+                if (!rose(key)) return;
+                if (-toward_normal >= k_side_attach_min_cos) toward = true;
+                if (toward_normal >= k_side_attach_min_cos) away = true;
+            };
+            judge(InputAction::k_move_right, right_toward_normal);
+            judge(InputAction::k_move_left, -right_toward_normal);
+        }
+    }
+    if (ski && toward) m_side_latched = true;
+    bool const lock_lost = !ego.attached && m_prev_attached;
+    if (!ski || away || lock_lost) m_side_latched = false;
+    return m_side_latched;
 }
 
 void KeyMapper::reset() {
@@ -185,6 +216,7 @@ void KeyMapper::reset() {
     m_prev_engage = true;
     m_prev_attached = false;
     m_attach_toggled = false;
+    m_side_latched = false;
     m_seen_ego_slot = false;
     m_prev_ego_slot = 0;
     m_last_slot = 0;

@@ -28,6 +28,7 @@
 #include "src/unbound/world/score_rules.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 
@@ -185,7 +186,7 @@ TEST(NetSessionTest, ClientSeesProjectilesFromAnUnpredictedAgent) {
     auto bot_fires = [](int t) {
         PlayerInputState in;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
-        in.intents.fire_held = true;
+        in.controls.fire_held = true;
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.controls.aim_target =
             Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};  // toward the ego
@@ -245,6 +246,7 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
 
     auto joiner_fires = [&](int t) {
         PlayerInputState in = egoInput(t);  // has fire_held + chaingun
+        in.controls.fire_held = true;
         in.controls.tick =
             tickFromNanos(toNanos(server.state().tick) + t * k_tick_ns);  // high, wall-ish
         return in;
@@ -286,6 +288,69 @@ TEST(NetSessionTest, JoinerHoldsProjectilesMidGame) {
     // no flicker/gap that would make them invisible.
     EXPECT_GE(client_ticks_with_proj, server_ticks_with_proj)
         << "client " << client_ticks_with_proj << " vs server " << server_ticks_with_proj;
+}
+
+// PLAN-weapon-warmup smoke: a client holds fire on its chaingun for a second through the authored
+// wire (k_inputs + k_actions). Its rounds reach the server, and the spin it predicted for a tick
+// equals the server's spin at that tick.
+TEST(NetSessionTest, AClientsHeldChaingunSpinsUpIdenticallyOnTheServerAndItsRoundsArrive) {
+    GameMap const map = makeFlatMap();
+    GameServer server(map, Slice{}, 512);
+    PlayerState shooter_spawn = makeAgent(0.0, 5000.0);
+    shooter_spawn.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    shooter_spawn.slots.previous = shooter_spawn.slots.current;
+    std::uint64_t const ego = server.addAgent(shooter_spawn);
+    server.setAuthored(ego);
+    GameClient client(map, ego, server.state(), 512);
+    constexpr int k_latency = 1;
+    constexpr int k_lead = k_latency + 1;
+    LinkConditions cond;
+    cond.latency_ticks = k_latency;
+    LoopbackLink link(cond);
+
+    auto spin_of = [&](WorldState const& w) -> std::optional<NanosecondI64> {
+        for (PlayerState const& a : w.agents) {
+            if (a.agent_id == ego) return a.slots.spin_ns;
+        }
+        return std::nullopt;
+    };
+
+    std::vector<std::pair<std::int64_t, NanosecondI64>> predicted;
+    int compared = 0;
+    bool reached_full_spin = false;
+    int const one_second = static_cast<int>(1'000'000'000 / k_tick_ns);
+    int const ramp = k_lead + k_latency;
+    for (int t = 1; t <= ramp + one_second; ++t) {
+        link.advance();
+        // Pace the client k_lead ticks ahead, as CorrectionsAreNoOpsWhenPredictionIsPerfect does.
+        std::int64_t const target = (static_cast<std::int64_t>(t) + k_lead) * k_tick_ns;
+        while (toNanos(client.tick()) < target) {
+            PlayerInputState in = egoInput(t);
+            in.controls.fire_held = t > ramp;
+            sendPredicted(client, in, link.client());
+            std::optional<NanosecondI64> const mine = spin_of(client.state());
+            ASSERT_TRUE(mine.has_value());
+            predicted.emplace_back(toNanos(client.state().tick), *mine);
+        }
+        for (auto const& [from, dg] : link.server().receive()) queueAuthored(server, ego, dg);
+        server.tick();
+        std::optional<NanosecondI64> const theirs = spin_of(server.state());
+        ASSERT_TRUE(theirs.has_value());
+        for (auto const& [tick_ns, spin] : predicted) {
+            if (tick_ns != toNanos(server.state().tick)) continue;
+            EXPECT_EQ(spin, *theirs) << "tick " << tick_ns;
+            ++compared;
+        }
+        if (*theirs == weaponSpinup(weapon::WeaponType::k_chaingun_s)) reached_full_spin = true;
+    }
+    EXPECT_GT(compared, one_second / 2) << "too few ticks lined up to compare";
+    EXPECT_TRUE(reached_full_spin);
+    PlayerState const* shooter = nullptr;
+    for (PlayerState const& a : server.state().agents) {
+        if (a.agent_id == ego) shooter = &a;
+    }
+    ASSERT_NE(shooter, nullptr);
+    EXPECT_GT(shooter->projectiles_spawned, 0u) << "the client's rounds never reached the server";
 }
 
 // PLAN-deployables smoke test: a deployable the host adds between ticks
@@ -408,7 +473,7 @@ TEST(NetSessionTest, ClientSeesTheHostsProtectorAndItsFireShootsDownTheClientsDi
         PlayerInputState in;
         bool const press = (t % 10) == 1;
         in.intents.fire_pressed = press;
-        in.intents.fire_held = press;
+        in.controls.fire_held = press;
         in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         in.controls.aim_target = turret.center;
         in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * k_tick_ns);
@@ -684,7 +749,7 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
         in.intents.select_slot = mortar_slot;
         in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
         bool const press = (t == press_tick);  // the first tick the switch gate admits -- one click
-        in.intents.fire_held = press;
+        in.controls.fire_held = press;
         in.intents.fire_pressed = press;
         PlayerInputState const stamped = predictStamped(client, in);
         link.client().send(serializePlayerInput(stamped));

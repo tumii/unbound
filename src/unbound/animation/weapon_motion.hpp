@@ -9,9 +9,10 @@
 #include <span>
 
 #include "src/unbound/animation/arm_rig.hpp"
-#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/angle.hpp"
@@ -56,7 +57,7 @@ struct WeaponPartPose {
 };
 
 /// \brief A fixed-capacity list of posed parts (no allocation in the pose path): room for
-///   `k_weapon_part_max` parts plus the trigger box.
+///   `k_weapon_part_max` parts plus the trigger box or the rail.
 struct WeaponPartPoses {
     std::array<WeaponPartPose, k_weapon_part_max + 1> parts{};
     std::size_t count = 0;
@@ -97,39 +98,42 @@ struct WeaponPartPoses {
 ///   sin b)` with `rel = o - H`, `b = break_rad`, `up' = up cos b + forward sin b`, `forward' =
 ///   forward cos b - up sin b`, `right` unchanged. So the part moves rigidly: its distance to the
 ///   hinge line is the same for every `break_rad`, and `break_rad = 0` gives exactly the unbroken
-///   pose. Non-`breaks` parts and the trigger box never move with `break_rad`.
+///   pose. Non-`breaks` parts, the trigger box and the rail never move with `break_rad`.
 ///
 ///   When `weaponParts(type)` is empty the first part is exactly one `k_box` equal to `envelope`.
 ///
-///   Then, when `weaponTriggerBox(type)` is engaged, one more `k_box` part, the last: the trigger
-///   box posed like a non-spinning, non-folding part with roll 0, whatever `spin_rad` and `fold`
-///   (centre `envelope.center + right*o.x + up*o.y + forward*o.z` with `o =
-///   weaponFrameVec(weaponTriggerBox(type)->offset)`, the envelope's own `forward`/`right`/`up`,
-///   `half_extents = weaponFrameVec(k_weapon_trigger_half_extents)`); it does not read
-///   `envelope.half_extents`. `count` is `max(1, weaponParts(type).size()) + (trigger engaged ? 1 :
-///   0)`, at most `k_weapon_part_max + 1`.
+///   Then, when `weaponTriggerBox(type)` or `weaponRail(type)` is engaged (never both), one more
+///   `k_box` part, the last: that part posed like a non-spinning, non-folding part with roll 0,
+///   whatever `spin_rad`, `fold` and `break_rad` (centre `envelope.center + right*o.x + up*o.y +
+///   forward*o.z` with `o = weaponFrameVec(part.offset)`, the envelope's own
+///   `forward`/`right`/`up`, `half_extents = weaponFrameVec(part.half_extents)`); it does not read
+///   `envelope.half_extents`. So side-arm, small and medium guns and the railgun end in their
+///   trigger box and every `k_large` weapon in its rail. `count` is `max(1,
+///   weaponParts(type).size()) + (either engaged ? 1 : 0)`, at most `k_weapon_part_max + 1`.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
                                                      weapon::WeaponType type, double spin_rad,
                                                      double fold, double break_rad) {
     WeaponPartPoses result;
-    std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
-    auto const append_trigger = [&] {
-        if (!trigger.has_value()) return;
-        Vec3<Length> const o = weaponFrameVec(trigger->offset);
+    std::optional<WeaponPart> const trigger_box = weaponTriggerBox(type);
+    std::optional<WeaponPart> const underside =
+        trigger_box.has_value() ? trigger_box : weaponRail(type);
+    auto const append_underside = [&] {
+        if (!underside.has_value()) return;
+        Vec3<Length> const o = weaponFrameVec(underside->offset);
         Vec3<Length> const center =
             envelope.center + envelope.right * o.x + envelope.up * o.y + envelope.forward * o.z;
         result.parts[result.count] =
             WeaponPartPose{WeaponPartShape::k_box,
                            WeaponBoxPose{center, envelope.forward, envelope.right, envelope.up,
-                                         weaponFrameVec(trigger->half_extents)}};
+                                         weaponFrameVec(underside->half_extents)}};
         ++result.count;
     };
     std::span<WeaponPart const> const parts = weaponParts(type);
     if (parts.empty()) {
         result.parts[0] = WeaponPartPose{WeaponPartShape::k_box, envelope};
         result.count = 1;
-        append_trigger();
+        append_underside();
         return result;
     }
 
@@ -191,7 +195,7 @@ struct WeaponPartPoses {
             WeaponPartPose{part.shape, WeaponBoxPose{center, forward, right, up, half_extents}};
     }
     result.count = n;
-    append_trigger();
+    append_underside();
     return result;
 }
 
@@ -217,11 +221,11 @@ struct WeaponPartPoses {
 ///   gun). Placeholder (the draft lets the magazine appear out of thin air and vanish into the
 ///   grip), placed so it is never hidden inside a hand: it rides just ahead of the left fist, and
 ///   when it slides out of the grip it goes below the right hand closed on that grip.
-///   With `G = heldWeaponPose(state, aim)`, `L = humanArmPoses(state, aim, now).left`, `R` the
-///   suit's `upper_arm_length + forearm_length`, `e = |k_pistol_magazine_half_extents|` (the box's
-///   half diagonal), `(a, b, c) = suitHand(suit).palm_half`, `t` the hand's digit half thickness,
-///   `grip_span = suitHand(suit).grip_span`, `S = triggerGripPoint(G, k_pistol)` and `O =
-///   detail::pistolMagazineCenter(G, 0.2)` (the plan's out point):
+///   With `G = heldWeaponPose(state, aim)`, `L = humanArmPoses(state, aim, now, motion).left`, `R`
+///   the suit's `upper_arm_length + forearm_length`, `e = |k_pistol_magazine_half_extents|` (the
+///   box's half diagonal), `(a, b, c) = suitHand(suit).palm_half`, `t` the hand's digit half
+///   thickness, `grip_span = suitHand(suit).grip_span`, `S = triggerGripPoint(G, k_pistol)` and `O
+///   = detail::pistolMagazineCenter(G, 0.2)` (the plan's out point):
 ///   - for `p < 0.2`: when `|O - L.shoulder| <= R`, `S - G.up * (D * p / 0.2)` with `D =
 ///     max(k_pistol_magazine_out_mm, 2 * grip_span - k_weapon_trigger_half_extents.up + e)`
 ///     (sliding out of the grip to a point whose box is wholly below `2 * grip_span` under the
@@ -237,16 +241,21 @@ struct WeaponPartPoses {
 ///   Axes `G`'s `forward`/`right`/`up`, `half_extents =
 ///   weaponFrameVec(k_pistol_magazine_half_extents)`. Pure.
 /// \pre `aim.frame` unit; `state.slots.current < k_inventory_slot_count`; `state.suit_type` valid;
-///   `now >= *state.slots.switched_at` when set.
-[[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(PlayerState const& state,
-                                                                     WeaponAim const& aim,
-                                                                     TickPoint now) {
-    std::optional<ReloadMotion> const motion = reloadMotion(state, now);
-    if (!motion.has_value() || motion->kind != ReloadKind::k_pistol_magazine) return std::nullopt;
-    double const p = motion->progress;
+///   `now >= *state.slots.switched_at` when set; every field of `motion` finite.
+/// \detail `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. The magazine rides on the held gun (`G`, unchanged by `motion`)
+///   or in the left hand of `humanArmPoses` with `motion`.
+[[nodiscard]] inline std::optional<WeaponBoxPose> pistolMagazinePose(
+    PlayerState const& state, WeaponAim const& aim, TickPoint now, BodyMotion const& motion = {}) {
+    std::optional<ReloadMotion> const reload = reloadMotion(state, now);
+    if (!reload.has_value() || reload->kind != ReloadKind::k_pistol_magazine) return std::nullopt;
+    double const p = reload->progress;
     if (p >= k_pistol_magazine_seated_from) return std::nullopt;
     WeaponBoxPose const held = heldWeaponPose(state, aim);
-    HumanArmPose const left = humanArmPoses(state, aim, now).left;
+    HumanArmPose const left = humanArmPoses(state, aim, now, motion).left;
     HandGeometry const& hand = suitHand(state.suit_type);
     Vec3<Length> const half_extents = weaponFrameVec(k_pistol_magazine_half_extents);
     Length const half_diagonal = magnitude(half_extents);
@@ -269,25 +278,44 @@ struct WeaponPartPoses {
     return WeaponBoxPose{center, held.forward, held.right, held.up, half_extents};
 }
 
-/// \brief Barrel spin angle in radians for the weapon in `slot`: 0 unless the weapon is a chaingun
-///   AND `state.slots.cooldown_remaining[slot] > 0` (the slot is cycling); then
-///   `2*pi * ((toNanos(now) mod period) / period)` with `period =
-///   chaingunBarrelCount(w) * toNanos(weapon::describe(w).cooldown)` -- one barrel step per shot.
-///   Pure; in [0, 2*pi).
+/// \brief Barrel spin angle in radians for the weapon in `slot`, in [0, 2*pi).
+/// \detail 0 unless the weapon `w` is a chaingun (`chaingunBarrelCount(w) > 0`), `slot` is
+///   `state.slots.current` and `state.slots.spin_ns > 0`. Then, with `S = weaponSpinup(w)`,
+///   `s = spin_ns`, `period = chaingunBarrelCount(w) * toNanos(weapon::describe(w).cooldown)`
+///   (one barrel step per shot at full spin) and `omega = 2*pi / period`:
+///   - `s >= S` and `spin_rising`: `2*pi * ((toNanos(now) mod period) / period)` (full spin);
+///   - `spin_rising`, `s < S`: `omega * s^2 / (2 S)` reduced mod 2*pi (accelerating from rest);
+///   - not `spin_rising`: `-omega * s^2 / (2 S)` reduced mod 2*pi into [0, 2*pi) (decelerating
+///     to rest, still turning the same way).
+///   So the angle is 0 at `s = 0` on both branches (continuous with rest); while rising, the angle
+///   advanced per tick grows with `s`, while falling it shrinks. The phase may jump on the tick
+///   full spin is reached and on the tick the fire level drops (one frame). Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] inline double chaingunSpinAngle(PlayerState const& state, InventorySlot slot,
                                               TickPoint now) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     int const barrels = chaingunBarrelCount(weapon);
     if (barrels <= 0) return 0.0;
-    if (state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] <= 0 * ns) return 0.0;
+    if (state.slots.current != static_cast<std::uint8_t>(slot)) return 0.0;
+    if (state.slots.spin_ns <= 0 * ns) return 0.0;
 
     std::int64_t const period_ns = barrels * toNanos(weapon::describe(weapon).cooldown);
     if (period_ns <= 0) return 0.0;
-    std::int64_t const t_ns = toNanos(now);
-    std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
-    double const fraction = static_cast<double>(wrapped) / static_cast<double>(period_ns);
-    return 2.0 * std::numbers::pi_v<double> * fraction;
+    double constexpr k_full_turn = 2.0 * std::numbers::pi_v<double>;
+    std::int64_t const spinup_ns = toNanos(weaponSpinup(weapon));
+    std::int64_t const spin_ns = toNanos(state.slots.spin_ns);
+    if (state.slots.spin_rising && spin_ns >= spinup_ns) {
+        std::int64_t const t_ns = toNanos(now);
+        std::int64_t const wrapped = ((t_ns % period_ns) + period_ns) % period_ns;
+        return k_full_turn * (static_cast<double>(wrapped) / static_cast<double>(period_ns));
+    }
+    double const omega = k_full_turn / static_cast<double>(period_ns);
+    double const s = static_cast<double>(spin_ns);
+    double const travelled = omega * s * s / (2.0 * static_cast<double>(spinup_ns));
+    double const signed_angle = state.slots.spin_rising ? travelled : -travelled;
+    double const reduced = std::fmod(signed_angle, k_full_turn);
+    double const angle = reduced < 0.0 ? reduced + k_full_turn : reduced;
+    return angle >= k_full_turn ? 0.0 : angle;
 }
 
 /// \brief Crossbow spin angle in radians for the weapon in `slot` (PLAN-impaler, Design "Spin"):
@@ -388,31 +416,34 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
 ///   carrierClass(state.suit_type, state.loadout.weapons, slot)`): `k_side_arm` along the outside
-///   of the right forearm of `humanArmPoses(state, aim, now)`, `k_melee` along the outside of the
-///   left forearm, `k_small`/`k_medium` stowed flat across the back (`swingKeyframe(state, aim,
-///   slot, SwingKey::k_stow)`: the small gun across the lower pack pointing left, grip back; the
-///   medium gun across the upper pack pointing right, grip toward the pack; they overlap when
-///   together taller than the pack less `k_medium_stow_drop`, see `swingKeyframe`), `k_large`
-///   hanging muzzle up from the large arm, gripped at the front of its rail (`hangingWeaponPose(
-///   state, aim.frame, -1, half_extents)`). Any other class (`k_arm`, `k_none`,
-///   `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`. `half_extents` are
-///   `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200 mm strapped melee
-///   weapon, every other weapon its `weaponBoxHalfExtents`), and every placement below reads them.
+///   of the right forearm of `humanArmPoses(state, aim, now, motion)`, `k_melee` along the outside
+///   of the left forearm, `k_small`/`k_medium` stowed flat across the back (`swingKeyframe(state,
+///   aim, slot, SwingKey::k_stow, motion)`: the small gun across the lower pack pointing left, grip
+///   back; the medium gun across the upper pack pointing right, grip toward the pack; they overlap
+///   when together taller than the pack less `k_medium_stow_drop`, see `swingKeyframe`), `k_large`
+///   hanging muzzle up from the large arm, the front end of its bottom face on the idle arm's
+///   effector (`hangingWeaponPose(state, aim.frame, -1, half_extents, motion)`; a `k_large`
+///   weapon is held there by the claws on its rail's front, `carrierArmPoses`). Any other class
+///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`.
+///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
+///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
+///   below reads them.
 /// \pre `aim.frame` unit; `slot` is `k_melee` or `k_weapon_1..4` and occupied (the arm-slot weapon
 ///   rests in the utility arm, `armWeaponBoxPose`); `state.slots.current <
-///   k_inventory_slot_count`.
-/// \detail With `h = detail::headingBasis(aim.frame)` and `(x, y, z)` the weapon's half extents:
+///   k_inventory_slot_count`; every field of `motion` finite.
+/// \detail With `h = detail::headingBasis(aim.frame)` (world-referenced: the forearm rests'
+///   outward rule reads the heading, not the chest) and `(x, y, z)` the weapon's half extents:
 ///   a `k_arm`, `k_none` or `k_count` class stows as the small carrier's `k_stow` key with these
 ///   half extents. Forearm (sidearm: right arm, `s = +1`; melee: left arm, `s = -1`) with shoulder
-///   `S`, elbow `E`, wrist `W` of that arm of `humanArmPoses(state, aim, now)`, forearm axis `a =
-///   unit(W - E)` and upper-arm axis `u = unit(S - E)`: with `m` = `s*h.right` minus its `a`
-///   component, normalised, and `d = max(0, -m.z)` (how far `m` points down; 0 when `m` is shorter
-///   than 1e-6), `n` = `o = s*h.right + h.horizontal*d` minus its `a` component, normalised (world
-///   up if shorter than 1e-6). So `n = m` while `m` is level or points up (a forearm pointing
-///   forward: outward), and `n` turns forward as `m` turns down (a forearm lying across the belly,
-///   where `m` alone hung the box straight down into the hip joint); if `dot(n, u) > 0` (the
-///   outward normal leans toward the upper arm) and `|cross(a, u)|
-///   >= 1e-6`, `n` is replaced by `normalize(cross(a, u))`, negated when its dot with `s*h.right`
+///   `S`, elbow `E`, wrist `W` of that arm of `humanArmPoses(state, aim, now, motion)`, forearm
+///   axis `a = unit(W - E)` and upper-arm axis `u = unit(S - E)`: with `m` = `s*h.right` minus
+///   its `a` component, normalised, and `d = max(0, -m.z)` (how far `m` points down; 0 when `m`
+///   is shorter than 1e-6), `n` = `o = s*h.right + h.horizontal*d` minus its `a` component,
+///   normalised (world up if shorter than 1e-6). So `n = m` while `m` is level or points up (a
+///   forearm pointing forward: outward), and `n` turns forward as `m` turns down (a forearm lying
+///   across the belly, where `m` alone hung the box straight down into the hip joint); if
+///   `dot(n, u) > 0` (the outward normal leans toward the upper arm) and `|cross(a, u)| >= 1e-6`,
+///   `n` is replaced by `normalize(cross(a, u))`, negated when its dot with `s*h.right`
 ///   is negative (the elbow's bend-plane normal on the arm's outer side). So `dot(n, u) <= 0`
 ///   always. `forward = a` for the sidearm (muzzle toward the hand) and `forward = -a` for the
 ///   melee weapon (the blade points back along the forearm, its tip past the elbow; orchestrator
@@ -426,6 +457,15 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   arm's axis lies on the far side of the forearm axis along `n`, so the box clears the own
 ///   upper arm and elbow.
 ///
+///   Motion. `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. For a settled state (no switch in progress) the small, medium and large rests are `C`
+///   of their zero-motion boxes (centre and axes), `C` the rigid map that takes the rest chest
+///   frame onto the posed one; the forearm rests follow the forearms of `humanArmPoses` with
+///   `motion`.
+///
 ///   Clearance contract of the forearm rests (orchestrator decision 2026-09-28): at view pitches
 ///   -45..+45 deg a sidearm or melee rest box has no point strictly inside any part of
 ///   `posedBodyPartPoses(state, aim, now)` except its own forearm, elbow and wrist joint, and
@@ -433,7 +473,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   arm is not excluded. The small, medium and large rests depend on `aim.frame` only through its
 ///   heading; the forearm rests follow the posed forearm (a switch that moves the arm moves them).
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state, WeaponAim const& aim,
-                                                  TickPoint now, InventorySlot slot) {
+                                                  TickPoint now, InventorySlot slot,
+                                                  BodyMotion const& motion = {}) {
     using Category = weapon::WeaponCategoryType;
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const half_extents = weaponFrameVec(weaponFoldedHalfExtents(weapon));
@@ -445,7 +486,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
     switch (carrier) {
         case Category::k_side_arm:
         case Category::k_melee: {
-            HumanArmPoses const arms = humanArmPoses(state, aim, now);
+            HumanArmPoses const arms = humanArmPoses(state, aim, now, motion);
             bool const right_arm = carrier == Category::k_side_arm;
             HumanArmPose const& arm = right_arm ? arms.right : arms.left;
             double const side = right_arm ? 1.0 : -1.0;
@@ -475,7 +516,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
             return WeaponBoxPose{center, forward, right, up, half_extents};
         }
         case Category::k_large:
-            return hangingWeaponPose(state, aim.frame, -1.0, half_extents);
+            return hangingWeaponPose(state, aim.frame, -1.0, half_extents, motion);
         case Category::k_small:
         case Category::k_medium:
         case Category::k_arm:
@@ -484,7 +525,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
             break;
     }
     return detail::swingKeyframeFor(
-        state, aim.frame, half_extents,
+        state, torsoSkeletonPose(state, aim.frame, motion), half_extents,
         carrier == Category::k_medium ? Category::k_medium : Category::k_small, SwingKey::k_stow);
 }
 
@@ -559,14 +600,14 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   straight blend cut up to 38 mm into the back of the head around 40 % of the draw).
 inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 
-/// \brief The large weapon's draw bow at draw progress `t` in [0, 1]: `unit(-h.right + U) *
-///   k_large_draw_bow_mm * sin(pi * t)` (`h = detail::headingBasis(aim.frame)`, `U` world up):
-///   zero at both ends, largest half-way, up and to the left (the large arm's side), away from the
-///   head. Pure.
-/// \pre `aim.frame` unit.
-[[nodiscard]] inline Vec3<Length> largeDrawBow(WeaponAim const& aim, double t) {
-    detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
-    Vec3<double> const out_and_up = normalized(heading.right * -1.0 + Vec3<double>{0.0, 0.0, 1.0});
+/// \brief The large weapon's draw bow at draw progress `t` in [0, 1] for the chest frame `chest`:
+///   `unit(-chest.right + chest.up) * k_large_draw_bow_mm * sin(pi * t)`: zero at both ends,
+///   largest half-way, up and to the left (the large arm's side), away from the head. Reads only
+///   `chest`'s axes; for the chest of `restSkeletonPose(state, aim.frame)` that is `unit(-h.right
+///   + U)` (`h = detail::headingBasis(aim.frame)`, `U` world up), bit for bit. Pure.
+/// \pre `chest.right` and `chest.up` unit and orthogonal.
+[[nodiscard]] inline Vec3<Length> largeDrawBow(BoneFrame const& chest, double t) {
+    Vec3<double> const out_and_up = normalized(chest.right * -1.0 + chest.up);
     Length const bow = k_large_draw_bow_mm * std::sin(std::numbers::pi_v<double> * t);
     return out_and_up * bow;
 }
@@ -575,38 +616,54 @@ inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 ///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (PLAN-weapon-presentation: the
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
-/// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot)`
-///   and `t = slotSwitchProgress(state, now)`: the melee slot -> `meleeBladePose` while
-///   `meleeSwingProgress` is below 1, else its idle pose; the current slot ->
-///   `blendWeaponPose(idle, heldWeaponPose(state, aim), t)`; `slots.previous` (when it differs from
-///   `slots.current`, is occupied and `t < 1`) -> `blendWeaponPose(firingWeaponPose(state, aim,
-///   previous), idle, t)`; every other slot -> its idle pose. A slot of the large carrier
-///   (`carrierClass` `k_large`) has its centre moved by `largeDrawBow(aim, t)` as current and by
-///   `largeDrawBow(aim, 1 - t)` as the just-left previous slot (axes and half extents unchanged).
-///   A pair-carried slot
-///   (`carrierClass` `k_small` or `k_medium`) swings around the hips instead, with `K(key) =
-///   swingKeyframe(state, aim, slot, key)` (`S` = `k_stow`, its idle pose; `D` = `k_hip_down`, `H`
-///   = `k_hand_over`, `M` = `k_front_turned`, `B` = `k_hand_back`, `V` = `k_hip_up`) and `blend =
-///   blendWeaponPose`: current (equip, `G = heldWeaponPose(state, aim)`) -> `blend(S, D, 4t)` for
-///   `t <= 1/4`, `blend(D, H, 4t - 1)` for `1/4 < t <= 1/2`, `blend(H, G, 2t - 1)` after; previous
-///   (unequip, `t < 1`, `G' = firingWeaponPose(state, aim, slot)`) -> `blend(G', M, 4t)` for `t <=
-///   1/4`, `blend(M, B, 4t - 1)` for `1/4 < t <= 1/2`, `blend(B, V, 4t - 2)` for `1/2 < t <= 3/4`,
-///   `blend(V, S, 4t - 3)` after. So the equip box is `D` (pointing straight down) at `t = 1/4`
-///   and `H` at `1/2`, the unequip box `M` at `1/4`, `B` at `1/2` and `V` (pointing straight up) at
-///   `3/4`, each up to floating-point rounding of the blend (1e-9); at `t = 0` the equip box is
-///   `S` and the unequip box `G'`. When the current slot needs the hand that would carry the gun
-///   to its hand-back flank (`returnsBesideOwnFlank(state, slot)`: every direct small<->medium
-///   switch among others) the unequip runs the equip path backwards instead: `blend(G', H, 2t)`
-///   for `t <= 1/2`, `blend(H, D, 4t - 2)` for `1/2 < t <= 3/4`, `blend(D, S, 4t - 3)` after,
-///   beside its own flank and hip. The unequip box is `unequipSwingPose(state, aim, slot, t)` in
-///   both cases. Colour is the caller's
-///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
-///   their own separate `armWeaponBoxPose` draw).
+/// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot,
+///   motion)` and `t = slotSwitchProgress(state, now)`: the melee slot -> `meleeBladePose` while
+///   `meleeSwingProgress` is below 1, else its idle pose; the current slot -> exactly
+///   `heldWeaponPose(state, aim)` once `t >= 1` (the settled gun in the hands, every carrier),
+///   before that `blendWeaponPose(idle, heldWeaponPose(state, aim), t)`; `slots.previous` (when it
+///   differs from `slots.current`, is occupied and `t < 1`) ->
+///   `blendWeaponPose(firingWeaponPose(state, aim, previous), idle, t)`; every other slot -> its
+///   idle pose. A slot of the large carrier (`carrierClass` `k_large`) has its centre moved by
+///   `largeDrawBow(K, t)` as current (`t < 1`) and by `largeDrawBow(K, 1 - t)` as the just-left
+///   previous slot (axes and half extents unchanged; `K` the chest bone of
+///   `torsoSkeletonPose(state, aim.frame, motion)`).
+///   A pair-carried slot (`carrierClass` `k_small` or `k_medium`) swings around the hips instead,
+///   with `K(key) = swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose;
+///   `D` = `k_hip_down`, `H` = `k_hand_over`, `M` = `k_front_turned`, `B` = `k_hand_back`, `V` =
+///   `k_hip_up`) and `blend = blendWeaponPose`: current (equip, `G = heldWeaponPose(state, aim)`)
+///   -> `blend(S, D, 4t)` for `t <= 1/4`, `blend(D, H, 4t - 1)` for `1/4 < t <= 1/2`, `blend(H, G,
+///   2t - 1)` for `1/2 < t < 1`, exactly `G` from `t = 1`; previous (unequip, `t < 1`, `G' =
+///   firingWeaponPose(state, aim, slot)`) -> `blend(G', M, 4t)` for `t <= 1/4`, `blend(M, B, 4t -
+///   1)` for `1/4 < t <= 1/2`, `blend(B, V, 4t - 2)` for `1/2 < t <= 3/4`, `blend(V, S, 4t - 3)`
+///   after. So the equip box is `D` (pointing straight down) at `t = 1/4` and `H` at `1/2`, the
+///   unequip box `M` at `1/4`, `B` at `1/2` and `V` (pointing straight up) at `3/4`, each up to
+///   floating-point rounding of the blend (1e-9); at `t = 0` the equip box is `S` and the unequip
+///   box `G'`. When the current slot needs the hand that would carry the gun to its hand-back flank
+///   (`returnsBesideOwnFlank(state, slot)`: every direct small<->medium switch among others) the
+///   unequip runs the equip path backwards instead: `blend(G', H, 2t)` for `t <= 1/2`, `blend(H, D,
+///   4t - 2)` for `1/2 < t <= 3/4`, `blend(D, S, 4t - 3)` after, beside its own flank and hip. The
+///   unequip box is `unequipSwingPose(state, aim, slot, t, motion)` in both cases. Colour is the
+///   caller's (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set
+///   (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.slots.current`, `state.slots.previous` <
-///   `k_inventory_slot_count`.
+///   `k_inventory_slot_count`; every field of `motion` finite.
+/// \detail `motion`: the body's motion; body-attached points and directions follow
+///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
+///   world-referenced ones do not. With the zero motion the result is what the function returned
+///   before this parameter existed; every reach and clearance statement above is for the zero
+///   motion. The held and firing poses and the melee blade are world-referenced and unchanged by
+///   `motion`; each end of a switch blend is computed in its own frame and the blend is unchanged.
+///   For a settled state (no switch in progress) the box of every pair-carried or large-carried
+///   slot that is not the current slot is `C` of its zero-motion box (centre and axes), `C` the
+///   rigid map that takes the rest chest frame onto the posed one; the current slot's settled box
+///   (a numbered slot, `t >= 1`) is `heldWeaponPose(state, aim)` exactly and so independent of
+///   `motion`.
 [[nodiscard]] inline std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count>
-weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
+weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
+               BodyMotion const& motion = {}) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> result{};
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     double const progress = slotSwitchProgress(state, now);
     std::optional<double> const swing = meleeSwingProgress(state);
 
@@ -616,8 +673,9 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
         if (slot == InventorySlot::k_arm) continue;
 
         if (slot == InventorySlot::k_melee) {
-            result[i] = (swing.has_value() && *swing < 1.0) ? meleeBladePose(state, *swing)
-                                                            : idleWeaponPose(state, aim, now, slot);
+            result[i] = (swing.has_value() && *swing < 1.0)
+                            ? meleeBladePose(state, *swing)
+                            : idleWeaponPose(state, aim, now, slot, motion);
             continue;
         }
 
@@ -627,18 +685,20 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
                                   carrier == weapon::WeaponCategoryType::k_medium;
 
         if (i == state.slots.current) {
-            WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot);
+            WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot, motion);
             WeaponBoxPose const held = heldWeaponPose(state, aim);
-            if (!pair_carried) {
+            if (progress >= 1.0) {
+                result[i] = held;
+            } else if (!pair_carried) {
                 result[i] = blendWeaponPose(idle, held, progress);
                 if (carrier == weapon::WeaponCategoryType::k_large) {
-                    result[i]->center = result[i]->center + largeDrawBow(aim, progress);
+                    result[i]->center = result[i]->center + largeDrawBow(chest, progress);
                 }
             } else {
                 WeaponBoxPose const hip_down =
-                    swingKeyframe(state, aim, slot, SwingKey::k_hip_down);
+                    swingKeyframe(state, aim, slot, SwingKey::k_hip_down, motion);
                 WeaponBoxPose const hand_over =
-                    swingKeyframe(state, aim, slot, SwingKey::k_hand_over);
+                    swingKeyframe(state, aim, slot, SwingKey::k_hand_over, motion);
                 if (progress <= 0.25) {
                     result[i] = blendWeaponPose(idle, hip_down, 4.0 * progress);
                 } else if (progress <= 0.5) {
@@ -653,19 +713,19 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now) {
         if (state.slots.previous != state.slots.current && i == state.slots.previous &&
             progress < 1.0) {
             WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
-            WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot);
+            WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot, motion);
             if (!pair_carried) {
                 result[i] = blendWeaponPose(held_as_if_current, idle, progress);
                 if (carrier == weapon::WeaponCategoryType::k_large) {
-                    result[i]->center = result[i]->center + largeDrawBow(aim, 1.0 - progress);
+                    result[i]->center = result[i]->center + largeDrawBow(chest, 1.0 - progress);
                 }
             } else {
-                result[i] = unequipSwingPose(state, aim, slot, progress);
+                result[i] = unequipSwingPose(state, aim, slot, progress, motion);
             }
             continue;
         }
 
-        result[i] = idleWeaponPose(state, aim, now, slot);
+        result[i] = idleWeaponPose(state, aim, now, slot, motion);
     }
     return result;
 }

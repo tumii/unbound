@@ -35,9 +35,12 @@ cc_library(
 cc_library(
     name = "suit",
     hdrs = [
+        "suit/armor.hpp",
         "suit/body.hpp",
         "suit/body_proportions.hpp",
+        "suit/gripper.hpp",
         "suit/hand.hpp",
+        "suit/rail_claw.hpp",
         "suit/skeleton.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
@@ -116,6 +119,45 @@ cc_test(
         ":weapon",
         "//unbound/common:enum",
         "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "rail_claw_test",
+    srcs = ["suit/rail_claw_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        ":weapon",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "gripper_test",
+    srcs = ["suit/gripper_test.cc"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "armor_test",
+    srcs = ["suit/armor_test.cc"],
+    deps = [
+        ":suit",
+        "//unbound/common:suit",
+        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

@@ -18,6 +18,7 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/game/damage.hpp"
 
 // PLAN-physical-damage's step()/stepWorld surface-impact contract (acceptance 1, 2, 4, 5, 11),
 // driven through stepWorld on the testing/map_fixtures.hpp builders. Relations only: no hitpoint
@@ -172,6 +173,14 @@ void expectEnvironmentEventsMatch(suit::SuitType suit, ImpactRun const& run) {
 
 double safeMs() { return k_impact_safe_speed.numerical_value_in(m / s); }
 
+double fatalDropMs(suit::SuitType suit) {
+    suit::SuitDescription const& row = suit::describe(suit);
+    double const lethal_dv =
+        safeMs() + static_cast<double>(row.armor) /
+                       (row.mass.numerical_value_in(kg) * k_hitpoints_per_newton_second);
+    return 1.3 * lethal_dv;
+}
+
 // --- Acceptance 1 ---
 
 TEST(SurfaceImpactTest, SlowStraightDropCostsNoArmorOrShield) {
@@ -188,8 +197,7 @@ TEST(SurfaceImpactTest, SlowStraightDropCostsNoArmorOrShield) {
 
 TEST(SurfaceImpactTest, FastStraightDropKillsThatTickAsAnEnvironmentSelfKill) {
     for (suit::SuitType suit : k_suits) {
-        // 47 m/s covers 470 mm in the tick: the body meets the floor on the first tick.
-        PlayerState const body = bodyAt(suit, 0, 0, 300, velocityMs(0, 0, -47.0));
+        PlayerState const body = bodyAt(suit, 0, 0, 300, velocityMs(0, 0, -fatalDropMs(suit)));
         ImpactRun const run = runIdle(worldWith(body), flatFloor(), 5);
         EXPECT_EQ(run.death_tick, 0);
         EXPECT_EQ(findAgent(run.world, k_id), nullptr);
@@ -286,24 +294,6 @@ TEST(SurfaceImpactTest, TenSecondsOfEverydayMovementCostNoArmor) {
     }
 }
 
-TEST(SurfaceImpactTest, SkiGrabAtTheGrabSpeedCapCostsNoArmor) {
-    for (suit::SuitType suit : k_suits) {
-        double const v = k_attach_grab_max_normal_speed.numerical_value_in(m / s);
-        PlayerState const body = bodyAt(suit, k_wall_face_x_mm - 1500.0, 0, 0, velocityMs(v, 0, 0));
-        ImpactRun const run = runTicks(worldWith(body), floorWithWall(), 100, [](int t) {
-            PlayerInputState in;
-            in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
-            in.controls.ski_held = true;
-            in.controls.attach_held = true;
-            return in;
-        });
-        PlayerState const* a = findAgent(run.world, k_id);
-        ASSERT_NE(a, nullptr);
-        EXPECT_EQ(a->vitals.armor, body.vitals.armor);
-        EXPECT_TRUE(run.damage.empty());
-    }
-}
-
 // --- Acceptance 5 ---
 
 WorldState freeWorldWith(PlayerState body) {
@@ -354,7 +344,7 @@ TEST(SurfaceImpactTest, SkiIntoAWallAtTwentyDegreesCostsNothing) {
 
 TEST(SurfaceImpactTest, SpawnHeldBodyTakesNoImpactDamage) {
     for (suit::SuitType suit : k_suits) {
-        PlayerState body = bodyAt(suit, 0, 0, 300, velocityMs(0, 0, -47.0));
+        PlayerState body = bodyAt(suit, 0, 0, 300, velocityMs(0, 0, -fatalDropMs(suit)));
         body.vitals.spawn_hold_remaining_ns = 1'000'000'000 * ns;
         ImpactRun const run = runIdle(worldWith(body), flatFloor(), 5);
         PlayerState const* a = findAgent(run.world, k_id);

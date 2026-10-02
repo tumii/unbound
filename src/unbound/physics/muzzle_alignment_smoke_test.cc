@@ -81,7 +81,7 @@ TEST(MuzzleAlignmentSmokeTest, LargeChaingunRoundsAlternateBarrelsAndConvergeOnT
 
     PlayerInputState in;
     in.controls.aim_target = aim_point;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
 
     struct Shot {

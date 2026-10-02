@@ -9,6 +9,7 @@
 #include "src/unbound/physics/laser_ray.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -168,6 +169,7 @@ Vec3<double> ballisticLaunchDirection(Vec3<Length> const& origin, Vec3<Length> c
 bool ballisticAimApplies(PlayerState const& author, std::uint8_t slot,
                          MovementConstraint const& constraint) {
     if (author.look.large_laser_off) return false;
+    if (author.look.laser_warmup_ns < k_laser_warmup_ns) return false;
     if (constraint.clamped()) return false;
     auto const inventory_slot = static_cast<InventorySlot>(slot);
     if (inventory_slot < InventorySlot::k_weapon_1 || inventory_slot > InventorySlot::k_weapon_4) {

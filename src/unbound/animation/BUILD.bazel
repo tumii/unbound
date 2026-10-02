@@ -18,16 +18,18 @@ cc_library(
 
 # PLAN-utility-arm-rig: the utility arm's keyframes, forward kinematics and slerp blends, and the
 # two-segment weapon arm shared by the utility arm and the heavy's large carrier arm. Depends on no
-# other pose target except :arm_chain and :body_frame.
+# other pose target except :arm_chain, :skeleton_frame and :body_motion.
 cc_library(
     name = "arm_rig",
     hdrs = ["arm_rig.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
-        ":body_frame",
+        ":body_motion",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
@@ -35,13 +37,15 @@ cc_library(
 )
 
 # PLAN-weapon-stow-and-equip: the stow and swing keyframes of a pair-carried gun and the box blend
-# every switch path uses. Depends on no other pose target except :body_frame.
+# every switch path uses, placed on the torso skeleton (PLAN-movable-rig). Depends on no other pose
+# target except :skeleton_frame and :body_motion.
 cc_library(
     name = "handover",
     hdrs = ["handover_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":body_frame",
+        ":body_motion",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:weapon",
@@ -49,6 +53,58 @@ cc_library(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/common:enum",
+    ],
+)
+
+# PLAN-movable-rig: the posed-skeleton data (BoneFrame, SkeletonPose, bonePoint), the rest pose
+# (restSkeletonPose), boneDirection and restPointOn. Includes no other animation header but
+# body_frame.hpp.
+cc_library(
+    name = "skeleton_frame",
+    hdrs = ["skeleton_frame.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-movable-rig: BodyMotion (lean, torso bend, head pitch, and since PLAN-body-motion the
+# knee-bend drop) and torsoSkeletonPose, the skeleton every body-attached pose places through.
+# Includes no other animation header but skeleton_frame.hpp and arm_chain.hpp.
+cc_library(
+    name = "body_motion",
+    hdrs = ["body_motion.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-body-motion: the target BodyMotion from an agent's state, its smoothing over presentation
+# time and the per-agent memory a renderer keeps of it. Includes no other animation header but
+# body_motion.hpp.
+cc_library(
+    name = "body_motion_drive",
+    hdrs = ["body_motion_drive.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
     ],
 )
 
@@ -72,12 +128,12 @@ cc_library(
     hdrs = ["skeleton_pose.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":body_frame",
         ":human_arm",
+        ":skeleton_frame",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
-        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
 )
@@ -91,6 +147,7 @@ cc_library(
     deps = [
         ":human_arm",
         ":skeleton",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -105,6 +162,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":skeleton",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -150,10 +208,11 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
-        ":body_frame",
         ":handover",
         ":weapon_parts",
         ":weapon_progress",
+        ":body_motion",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -177,10 +236,11 @@ cc_library(
         ":human_arm",
         ":weapon_parts",
         ":weapon_progress",
+        ":body_motion",
+        ":skeleton_frame",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
-        ":body_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:enum",
@@ -199,17 +259,20 @@ cc_library(
     deps = [
         ":arm_chain",
         ":arm_rig",
-        ":body_frame",
         ":handover",
         ":human_arm",
+        ":skeleton_frame",
         ":weapon",
         ":weapon_progress",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
     ],
 )
 
@@ -220,7 +283,6 @@ cc_library(
         "flag_grip.hpp",
         "flag_pose.hpp",
         "grapple_pose.hpp",
-        "thruster_firing.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -229,10 +291,13 @@ cc_library(
         ":arm_chain",
         ":arm_rig",
         ":body_frame",
+        ":skeleton_frame",
         ":weapon",
         ":weapon_progress",
+        ":body_motion",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:extension",
         "//unbound/common:suit",
         "//unbound/common:weapon",
@@ -240,6 +305,75 @@ cc_library(
         "//unbound/game:arm_item",
         "//unbound/game:deployable",
         "//unbound/game:flag",
+    ],
+)
+
+# Where each thruster pod points and whether it fires, and the rest-pose flame clearance
+# (thrusterAim, thrusterIdleAxis, exhaustClearsBody; PLAN-thruster-pods). Header-only, on core and
+# modelling only, so render:suit_mesh reads the idle axes without pulling in :pose.
+cc_library(
+    name = "thruster_firing",
+    hdrs = ["thruster_firing.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
+# carrierGripperPoses, PLAN-robot-grippers; railClawPose, PLAN-large-weapon-rail). Nothing in this
+# package depends on it.
+cc_library(
+    name = "gripper",
+    hdrs = ["gripper_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":carrier_arm",
+        ":pose",
+        ":weapon",
+        ":body_motion",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/game:flag",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "//unbound/common:enum",
+    ],
+)
+
+# PLAN-robot-grippers: gripperCurl, gripperPose, utilityGripperPose, carrierGripperPoses and the
+# stepWorld smoke per suit.
+cc_test(
+    name = "gripper_pose_test",
+    size = "medium",
+    srcs = ["gripper_pose_test.cc"],
+    deps = [
+        ":carrier_arm",
+        ":gripper",
+        ":pose",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -262,6 +396,7 @@ cc_test(
     name = "arm_rig_test",
     srcs = ["arm_rig_test.cc"],
     deps = [
+        ":skeleton_frame",
         ":arm_chain",
         ":arm_rig",
         ":body_frame",
@@ -280,6 +415,9 @@ cc_test(
     name = "arm_pose_test",
     srcs = ["arm_pose_test.cc"],
     deps = [
+        "//unbound/common:enum",
+        ":body_motion",
+        ":skeleton_frame",
         ":body",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
@@ -303,9 +441,13 @@ cc_test(
 # inside its own suit's body at level and upward aims) and the grapple launcher's at level aim.
 cc_test(
     name = "weapon_clearance_test",
+    size = "medium",
     srcs = ["weapon_clearance_test.cc"],
     deps = [
         ":arm_rig",
+        ":body_motion",
+        ":body_motion_drive",
+        ":human_arm",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         ":body",
@@ -330,6 +472,9 @@ cc_test(
     srcs = ["human_arm_pose_test.cc"],
     deps = [
         ":body",
+        ":skeleton",
+        ":body_motion",
+        ":body_motion_drive",
         ":handover",
         ":human_arm",
         ":weapon",
@@ -373,6 +518,104 @@ cc_test(
     ],
 )
 
+# PLAN-movable-rig: bonePoint, boneDirection, restPointOn.
+cc_test(
+    name = "skeleton_frame_test",
+    srcs = ["skeleton_frame_test.cc"],
+    deps = [
+        ":body_frame",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-body-motion: crouchDrop, bodyMotionTarget, approachBodyMotion and the per-agent hold.
+cc_test(
+    name = "body_motion_drive_test",
+    srcs = ["body_motion_drive_test.cc"],
+    deps = [
+        ":body_motion",
+        ":body_motion_drive",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-movable-rig: torsoSkeletonPose.
+cc_test(
+    name = "body_motion_test",
+    srcs = ["body_motion_test.cc"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-movable-rig: the motion relations of the changed pose functions, and the stepWorld smoke of
+# a switch and a throw under the zero and a non-zero motion.
+cc_test(
+    name = "motion_relations_test",
+    size = "medium",
+    srcs = ["motion_relations_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":arm_rig",
+        ":gripper",
+        ":body",
+        ":body_motion",
+        ":carrier_arm",
+        ":handover",
+        ":human_arm",
+        ":pose",
+        ":skeleton",
+        ":skeleton_frame",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-skeleton-joint-tree: bonePoint, restSkeletonPose, posedSkeleton, bodyPartPosesOn, plus the
 # stepWorld smoke of a weapon switch and one shot per suit.
 cc_test(
@@ -381,6 +624,8 @@ cc_test(
     deps = [
         ":body",
         ":body_frame",
+        ":body_motion",
+        ":body_motion_drive",
         ":human_arm",
         ":skeleton",
         ":weapon_progress",
@@ -474,6 +719,7 @@ cc_test(
         ":weapon_parts",
         ":human_arm",
         ":weapon",
+        ":skeleton_frame",
         "//src/unbound/core",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
@@ -521,14 +767,24 @@ cc_test(
     ],
 )
 
-# thrusterFires (moved from physics/thruster_layout.hpp by PLAN-modelling-firing-positions): which
-# thruster fires for a thrust direction.
+# thrusterAim, thrusterIdleAxis, exhaustClearsBody (PLAN-thruster-pods): where each thruster pod
+# points and whether it fires, and the rest-pose flame clearance.
 cc_test(
     name = "thruster_firing_test",
+    size = "medium",
     srcs = ["thruster_firing_test.cc"],
     deps = [
-        ":pose",
+        ":body_motion",
+        ":skeleton_frame",
+        ":thruster_firing",
         "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -541,6 +797,8 @@ cc_test(
     size = "medium",
     srcs = ["carrier_arm_pose_test.cc"],
     deps = [
+        "//unbound/common:enum",
+        ":skeleton_frame",
         ":arm_chain",
         ":arm_rig",
         ":body",
@@ -564,6 +822,7 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -623,7 +882,9 @@ cc_test(
     name = "reload_motion_test",
     srcs = ["reload_motion_test.cc"],
     deps = [
+        ":body_motion",
         ":human_arm",
+        ":skeleton_frame",
         ":weapon",
         ":weapon_parts",
         ":weapon_progress",

@@ -134,13 +134,16 @@ TEST(LoadoutPanelModelTest, EmptyPositionHasNoCard) {
     EXPECT_EQ(cardFor(model, InventorySlot::k_weapon_3), nullptr);
 }
 
-// The melee card always exists; the default blade's card has no lines.
-TEST(LoadoutPanelModelTest, BladeMeleeCardHasNoLines) {
+// The melee card always exists; the default blade's card shows meleeStatLines minus its name line.
+TEST(LoadoutPanelModelTest, BladeMeleeCardShowsMeleeStatLinesWithoutName) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     LoadoutPanelModel const model = loadoutPanelModel(row, InventorySlot::k_melee);
     WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
     ASSERT_NE(card, nullptr);
-    EXPECT_TRUE(card->lines.empty());
+    std::vector<std::string> expected = meleeStatLines(weapon::WeaponType::k_melee);
+    ASSERT_FALSE(expected.empty());
+    expected.erase(expected.begin());
+    EXPECT_EQ(cardTexts(*card), expected);
     EXPECT_TRUE(card->focused);
 }
 
@@ -279,8 +282,8 @@ TEST(LoadoutPanelModelTest, CardTitlesUseMeleeLabelAndPositionNumbers) {
 TEST(LoadoutPanelModelTest, NonMeleeCardLinesFollowTheDocumentedOrder) {
     LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
     LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
-    std::vector<std::string> const order{"dps ",    "per hit ",  "rate ",  "speed ",
-                                         "splash ", "magazine ", "reload "};
+    std::vector<std::string> const order{"dps ",   "per hit ", "knockback ", "rate ",
+                                         "speed ", "splash ",  "magazine ",  "reload "};
     for (WeaponCardView const& card : model.weapon_cards) {
         if (card.slot == InventorySlot::k_melee) continue;
         std::size_t next = 0;
@@ -290,9 +293,9 @@ TEST(LoadoutPanelModelTest, NonMeleeCardLinesFollowTheDocumentedOrder) {
             EXPECT_FALSE(line.delta.has_value());
             EXPECT_EQ(line.sense, DeltaSense::k_neutral);
         }
-        ASSERT_GE(card.lines.size(), 4u);
+        ASSERT_GE(card.lines.size(), 5u);
         EXPECT_TRUE(card.lines[0].text.starts_with("dps "));
-        EXPECT_TRUE(card.lines[3].text.starts_with("speed "));
+        EXPECT_TRUE(card.lines[4].text.starts_with("speed "));
         bool const has_mag = anyLineContains(cardTexts(card), "magazine ");
         EXPECT_EQ(has_mag, anyLineContains(cardTexts(card), "reload ")) << card.title;
     }
@@ -483,6 +486,59 @@ TEST(LoadoutPanelModelTest, PreviewIntoAnEmptySlotInsertsACardInSlotOrderWithout
     }
 }
 
+// PLAN-unify-force-damage: the knockback line is a "more is better" line.
+TEST(LoadoutPanelModelTest, PreviewWithMoreKnockbackIsBetterAndLessIsWorse) {
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_heavy);
+    LoadoutScreenRow const row{"Heavy", loadout};
+    bool saw_more = false;
+    bool saw_less = false;
+    for (InventorySlot const slot : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_4}) {
+        weapon::WeaponType const occupant = loadout.weapons[static_cast<std::size_t>(slot)];
+        ASSERT_NE(occupant, weapon::WeaponType::k_none);
+        double const before = std::round(weaponStats(occupant).knockback_ns);
+        for (weapon::WeaponType const w : offeredWeapons(loadout, slot)) {
+            double const after = std::round(weaponStats(w).knockback_ns);
+            if (after == before) continue;
+            LoadoutPanelModel const model =
+                loadoutPanelModel(row, std::nullopt, SlotPreview{slot, w});
+            WeaponCardView const* card = cardFor(model, slot);
+            ASSERT_NE(card, nullptr);
+            StatLineView const* line = lineWithKey(*card, "knockback ");
+            ASSERT_NE(line, nullptr) << card->title;
+            ASSERT_TRUE(line->delta.has_value()) << line->text;
+            if (after > before) {
+                saw_more = true;
+                EXPECT_TRUE(line->delta->starts_with("+")) << *line->delta;
+                EXPECT_EQ(line->sense, DeltaSense::k_better) << line->text;
+            } else {
+                saw_less = true;
+                EXPECT_TRUE(line->delta->starts_with("-")) << *line->delta;
+                EXPECT_EQ(line->sense, DeltaSense::k_worse) << line->text;
+            }
+        }
+    }
+    EXPECT_TRUE(saw_more);
+    EXPECT_TRUE(saw_less);
+}
+
+TEST(LoadoutPanelModelTest, RangedCardsThirdLineIsTheKnockbackLine) {
+    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
+    for (WeaponCardView const& card : loadoutPanelModel(row, std::nullopt).weapon_cards) {
+        if (card.slot == InventorySlot::k_melee) continue;
+        ASSERT_GE(card.lines.size(), 3u) << card.title;
+        EXPECT_TRUE(card.lines[2].text.starts_with("knockback ")) << card.lines[2].text;
+        EXPECT_TRUE(card.lines[2].text.ends_with(" N\xC2\xB7s")) << card.lines[2].text;
+    }
+}
+
+TEST(LoadoutPanelModelTest, BladeCardHasTwoLines) {
+    LoadoutScreenRow const row{"Heavy", defaultLoadout(suit::SuitType::k_heavy)};
+    LoadoutPanelModel const model = loadoutPanelModel(row, std::nullopt);
+    WeaponCardView const* card = cardFor(model, InventorySlot::k_melee);
+    ASSERT_NE(card, nullptr);
+    EXPECT_EQ(card->lines.size(), 2u);
+}
+
 // Acceptance 3: every non-melee card line is weaponStats(w) printed at the documented precision.
 std::string fmt(double v, int decimals) {
     char buf[64];
@@ -491,9 +547,11 @@ std::string fmt(double v, int decimals) {
 }
 
 std::vector<std::string> expectedWeaponLines(WeaponStats const& w) {
-    std::vector<std::string> lines{"dps " + fmt(w.dps, 0), "per hit " + fmt(w.shot_damage, 0),
-                                   "rate " + fmt(w.shots_per_second, 2) + "/s",
-                                   "speed " + fmt(w.muzzle_speed_kph, 0) + " km/h"};
+    std::vector<std::string> lines{
+        "dps " + fmt(w.dps, 0), "per hit " + std::to_string(std::llround(w.shot_damage)),
+        "knockback " + std::to_string(std::llround(w.knockback_ns)) + " N\xC2\xB7s",
+        "rate " + fmt(w.shots_per_second, 2) + "/s",
+        "speed " + fmt(w.muzzle_speed_kph, 0) + " km/h"};
     if (w.splash_radius_m != 0) lines.push_back("splash " + fmt(w.splash_radius_m, 1) + " m");
     if (w.magazine != 0) {
         lines.push_back("magazine " + std::to_string(w.magazine));
@@ -624,9 +682,11 @@ TEST(LoadoutPanelModelTest, GrenadeLinesAreTheChassisThenPayloadDescriptionForTh
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky,
                                                weapon::PayloadType::k_shock));
     LoadoutPanelModel const model = loadoutPanelModel({"Medium", loadout}, std::nullopt);
-    ASSERT_EQ(model.grenade_lines.size(), 2u);
+    ASSERT_EQ(model.grenade_lines.size(), 3u);
     EXPECT_EQ(model.grenade_lines[0], grenadeChassisDescription(weapon::ImpactBehavior::k_sticky));
     EXPECT_EQ(model.grenade_lines[1], grenadePayloadDescription(weapon::PayloadType::k_shock));
+    EXPECT_EQ(model.grenade_lines[2],
+              grenadeBlastLine(weapon::ImpactBehavior::k_sticky, weapon::PayloadType::k_shock));
 }
 
 TEST(LoadoutPanelModelTest, GrenadeLinesFollowTheRowsOwnGrenade) {
@@ -635,9 +695,11 @@ TEST(LoadoutPanelModelTest, GrenadeLinesFollowTheRowsOwnGrenade) {
     setGrenade(loadout, weapon::armThrowWeapon(weapon::ImpactBehavior::k_impact,
                                                weapon::PayloadType::k_impulse));
     LoadoutPanelModel const model = loadoutPanelModel({"Light", loadout}, std::nullopt);
-    ASSERT_EQ(model.grenade_lines.size(), 2u);
+    ASSERT_EQ(model.grenade_lines.size(), 3u);
     EXPECT_EQ(model.grenade_lines[0], grenadeChassisDescription(weapon::ImpactBehavior::k_impact));
     EXPECT_EQ(model.grenade_lines[1], grenadePayloadDescription(weapon::PayloadType::k_impulse));
+    EXPECT_EQ(model.grenade_lines[2],
+              grenadeBlastLine(weapon::ImpactBehavior::k_impact, weapon::PayloadType::k_impulse));
 }
 
 TEST(LoadoutPanelModelTest, GrenadeLinesAreEmptyForEveryOtherArmItem) {

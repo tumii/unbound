@@ -1964,21 +1964,8 @@ void drawSpeedDialElement(PlaybackView const& playback, render::HudRect const& r
     drawCenteredInRect(draw_list, parts[1], percent.c_str(), label_px);
 }
 
-/// \brief Whether HudState's scene gates (view_state.hpp's HudState::gameplay_hud / ::aim_hud /
-///   ::world_hud / ::slice_view / ::bar_stat_visible, filled by each backend's drawFrame from its
-///   FrameScene) allow `element` to draw at all this frame.
-/// \detail fps/ping always draw; text/line/circle/keymap need aim_hud; crosshair needs
-///   crosshair_hud (aim_hud or a first-person follow); minimap needs
-///   `world_hud && !slice_view` (wider than gameplay_hud -- a free-flying spectator has no body
-///   yet watches the world -- but hidden while the frame is a clamped-slice view, where the
-///   overview would show a top-down projection of a side-scrolling slice); bar additionally needs
-///   `bar_stat_visible[element.stat]`; `score` requires `(gameplay_hud || (world_hud &&
-///   spectator_layout)) && hud_state.match != nullptr && hud_state.match->show`; `compass` requires
-///   `world_hud && has_player_state && compass_yaw_rad && flags != nullptr`; `announce` requires
-///   `gameplay_hud` and draws nothing with an empty `announcements` (drawAnnounceElement's own
-///   check); `eventlog` requires `gameplay_hud || world_hud` (a spectator watches the combat log
-///   too) and likewise draws nothing with an empty `event_log`; every other type
-///   (panel/weapons/debug_vectors) needs gameplay_hud; drawHudLayout skips chat before asking.
+}  // namespace
+
 bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& element) {
     switch (element.type) {
         case render::HudElementType::k_fps:
@@ -2002,7 +1989,8 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
                    hud_state.match != nullptr && hud_state.match->show;
         case render::HudElementType::k_compass:
             return hud_state.world_hud && hud_state.has_player_state &&
-                   hud_state.compass_yaw_rad.has_value() && hud_state.flags != nullptr;
+                   hud_state.compass_yaw_rad.has_value() && hud_state.flags != nullptr &&
+                   !hud_state.slice_view;
         case render::HudElementType::k_player_list:
             return hud_state.world_hud && hud_state.spectator_rows != nullptr;
         case render::HudElementType::k_timeline:
@@ -2018,6 +2006,8 @@ bool hudElementSceneGateOk(HudState const& hud_state, render::HudElement const& 
             return hud_state.gameplay_hud;
     }
 }
+
+namespace {
 
 /// \brief Whether a `panel` element whose own `group` is non-empty should draw this frame: true
 ///   when at least one OTHER (non-`panel`) enabled element sharing `group` passes
@@ -2159,10 +2149,33 @@ bool panelBackdropsAWeaponsElement(render::HudLayout const& layout,
     return false;
 }
 
-void drawHudLayout(HudState const& hud_state, int window_width, int window_height) {
+namespace {
+
+/// \brief Draws `hud_state.follow_announcement` (drawHudLayout's last step): the name centred
+///   horizontally, its vertical centre at `followAnnouncementCentreY` of the layout (`h / 4`
+///   without one), `k_follow_announce_font_scale` times the HUD font, white at its alpha over a
+///   1 px black halo. Nothing when unset or at alpha 0.
+void drawFollowAnnouncement(HudState const& hud_state, float viewport_w, float viewport_h) {
+    if (!hud_state.follow_announcement.has_value()) return;
+    FollowAnnouncementView const& announcement = *hud_state.follow_announcement;
+    if (announcement.alpha <= 0.0f || announcement.name.empty()) return;
+    float const centre_y =
+        hud_state.layout != nullptr
+            ? render::followAnnouncementCentreY(*hud_state.layout, viewport_w, viewport_h)
+            : viewport_h * 0.25f;
+    float const font_px = ImGui::GetFontSize() * k_follow_announce_font_scale;
+    ImVec2 const size = calcTextSizeAt(announcement.name.c_str(), font_px);
+    ImU32 const color = ImGui::ColorConvertFloat4ToU32(
+        ImVec4{1.0f, 1.0f, 1.0f, std::clamp(announcement.alpha, 0.0f, 1.0f)});
+    addTextWithHalo(ImGui::GetForegroundDrawList(),
+                    ImVec2((viewport_w - size.x) * 0.5f, centre_y - (size.y * 0.5f)), color,
+                    announcement.name.c_str(), font_px);
+}
+
+/// \brief Draws every enabled, gated element of `hud_state.layout` (drawHudLayout's element
+///   pass); nothing for a null layout.
+void drawHudLayoutElements(HudState const& hud_state, float viewport_w, float viewport_h) {
     if (hud_state.layout == nullptr) return;
-    float const viewport_w = static_cast<float>(window_width);
-    float const viewport_h = static_cast<float>(window_height);
     for (render::HudElement const& element : hud_state.layout->elements) {
         if (!element.enabled) continue;
         if (element.type == render::HudElementType::k_chat) continue;
@@ -2244,6 +2257,15 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
                 break;
         }
     }
+}
+
+}  // namespace
+
+void drawHudLayout(HudState const& hud_state, int window_width, int window_height) {
+    float const viewport_w = static_cast<float>(window_width);
+    float const viewport_h = static_cast<float>(window_height);
+    drawHudLayoutElements(hud_state, viewport_w, viewport_h);
+    drawFollowAnnouncement(hud_state, viewport_w, viewport_h);
 }
 
 }  // namespace unbound

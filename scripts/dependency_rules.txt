@@ -25,6 +25,9 @@ app -> animation
 
 audio -> physics
 audio -> sync
+# PLAN-unify-force-damage AC12: audio -> //unbound/game:damage, the explosion
+# sound's loudness reads blastCentreHitpoints.
+audio -> game
 
 client -> game
 client -> net
@@ -186,10 +189,14 @@ render:entity_effects -> render:suit_render
 render:entity_effects -> render:visuals
 render:entity_effects -> world
 
+# PLAN-suit-shading: entityLitColor, the written definition of entity.frag's lighting.
+render:entity_lighting -> render:entity_shader_uniforms
+
 render:entity_renderer -> render:camera3d
 render:entity_renderer -> render:entity_frag
 render:entity_renderer -> render:entity_shader_uniforms
 render:entity_renderer -> render:entity_vert
+render:entity_renderer -> render:entity_vertex
 render:entity_renderer -> render:primitives
 render:entity_renderer -> render:terrain_mesh
 
@@ -291,6 +298,7 @@ render:spawn_zone_mesh -> world
 render:spawn_zone_renderer -> render:entity_frag
 render:spawn_zone_renderer -> render:entity_shader_uniforms
 render:spawn_zone_renderer -> render:entity_vert
+render:spawn_zone_renderer -> render:entity_vertex
 render:spawn_zone_renderer -> render:spawn_zone_mesh
 render:spawn_zone_renderer -> render:terrain_mesh
 render:spawn_zone_renderer -> render:visuals
@@ -505,6 +513,14 @@ render:ski_dish -> physics
 render:ski_dish -> render:ski_dish_tuning
 render:ski_dish -> world
 
+# PLAN-suit-shading: the contact shadow under a mesh suit (render -> core, physics:types, world,
+# common:suit), drawn by the 3D backend.
+render:backend_3d -> render:contact_shadow
+render:contact_shadow -> common
+render:contact_shadow -> core
+render:contact_shadow -> physics
+render:contact_shadow -> world
+
 # PLAN-replay-recording: //src/unbound/replay, the replay file format, recorder and recording
 # session. replay reads common, physics:types, sync and net; server names replay::Fidelity
 # (replay:format) in GameHost and RecordCommand. replay never reaches server, client, app or render.
@@ -538,3 +554,25 @@ render:overcharge_visual -> render:visuals
 render:overcharge_visual -> common
 render:hud_overlay_tuning -> common
 render:entity_visual_tuning -> common
+
+# Death debris (PLAN-death-debris): a vanished suit's parts as loose pieces against the static map.
+# :debris reads physics:types only, never physics:sim (check_structural_deps.sh assertion 5).
+render:debris -> common
+render:debris -> physics
+render:debris -> world
+render:debris -> animation
+render:debris -> render:entity_visual_tuning
+render:debris -> render:api
+render:entity_effects -> render:debris
+render:backend_2d -> render:debris
+render:backend_3d -> render:debris
+# PLAN-suit-mesh-pipeline: the generated suit meshes (loft and faceted builders over the modelling
+# body), built once by the 3D backend and uploaded through the entity vertex.
+render:suit_mesh -> common
+render:suit_mesh -> modelling
+render:suit_mesh -> render:entity_vertex
+# PLAN-thruster-pods: the socket collars point along thrusterIdleAxis (animation:thruster_firing).
+render:suit_mesh -> animation
+render:backend_3d -> render:suit_mesh
+# PLAN-deep-plates, PLAN-thruster-pods: addThrusters places the pod outlets (thrusterPodOutlet).
+render:entity_effects -> render:suit_mesh

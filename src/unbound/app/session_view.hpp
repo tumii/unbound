@@ -35,8 +35,9 @@ namespace unbound {
 ///   them); the times are recording times of the live buffer (`PlaybackView`'s clock):
 ///   `death_time_ns` is when the kill event entered the buffer and `end_ns` = death_time_ns +
 ///   k_killcam_tail_ns, where the kill-cam ends on its own unless `interacted`. `ends` counts,
-///   for the whole session, the kill-cams that ended on their own (the shell opens the spawn
-///   screen when it rises); it is published whether or not a kill-cam is active.
+///   for the whole session, the kill-cams that ended on their own (when it rises, the shell lands
+///   the death as `app::afterDeathView` says); it is published whether or not a kill-cam is
+///   active.
 struct KillCamView {
     bool active = false;
     std::uint64_t killer_id = 0;
@@ -93,9 +94,6 @@ struct SessionView {
     NetworkPing ping;
     PhysicsTickTiming timing;
     HitConfirmation hit;
-    /// The local agent's ski-grab refusal cue this tick (`WorldStepEvents::attach_refused` names
-    /// it): true on exactly the published ticks whose step refused a grab.
-    bool attach_refused = false;
     std::optional<ui::TutorialView> tutorial;
     ConnectProgress connect;  ///< the joining client's handshake progress (k_connecting box)
     /// The publishing thread's replay recording (PLAN-replay-recording): idle, no saves, on a
@@ -145,8 +143,6 @@ class SessionViewBuilder {
     void setTiming(PhysicsTickTiming timing);
     /// \brief Replaces `SessionView::hit`.
     void setHit(HitConfirmation hit);
-    /// \brief Replaces `SessionView::attach_refused`.
-    void setAttachRefused(bool refused);
     /// \brief Replaces `SessionView::agent_debug` with a fresh shared_ptr over `samples`.
     void setAgentDebug(std::vector<AgentDebugSample> samples);
     /// \brief Replaces `SessionView::tutorial`.

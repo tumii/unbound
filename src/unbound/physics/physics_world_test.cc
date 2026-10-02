@@ -26,7 +26,9 @@
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/protector.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 
@@ -2360,19 +2362,21 @@ TEST(WeaponFireTest, ChaingunAutoFiresRepeatedlyWhileHeldAndCooldownReady) {
     state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
 
     PlayerInputState input;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.select_slot = state.slots.current;
 
     int fire_count = 0;
-    for (int i = 0; i < 30; ++i) {
+    std::int64_t const spinup_ticks =
+        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_s)) / k_physics_tick_ns;
+    for (std::int64_t i = 0; i < spinup_ticks + 30; ++i) {
         AgentStep const state_step = step(state, input, k_step_now, map);
         state = state_step.state;
         if (state_step.output.fire_requested) ++fire_count;
     }
 
     // Chaingun S's cooldown (66'666'667ns) recovers in ~7 ticks at full
-    // (active-slot) decay rate, so 30 ticks of continuous holding
-    // should fire it more than once -- proof it actually auto-repeats
+    // (active-slot) decay rate, so 30 ticks of continuous holding after its
+    // spin-up should fire it more than once -- proof it actually auto-repeats
     // rather than firing only on the first tick.
     EXPECT_GT(fire_count, 1);
 }
@@ -2388,7 +2392,7 @@ TEST(WeaponFireTest, SemiAutoWeaponDoesNotFireOnFireHeldAloneWithoutFirePressed)
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
 
     PlayerInputState input;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.select_slot = 0;
 
     int fire_count = 0;
@@ -2420,7 +2424,7 @@ TEST(WeaponFireTest, SemiAutoWeaponFiresOnFirePressedAndAgainOnNextRisingEdge) {
         magazineRounds(weapon::WeaponType::k_pistol);
 
     PlayerInputState pressed_input;
-    pressed_input.intents.fire_held = true;
+    pressed_input.controls.fire_held = true;
     pressed_input.intents.fire_pressed = true;
     pressed_input.intents.select_slot = state.slots.current;
     AgentStep const state_step = step(state, pressed_input, k_step_now, map);
@@ -2458,7 +2462,7 @@ TEST(WeaponFireTest, PistolFiresOnceOverTenTicksOfHoldingFireWithOnlyOneRisingEd
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;  // the rising edge, tick 0 only
 
     int fire_count = 0;
@@ -2491,7 +2495,7 @@ TEST(WeaponFireTest, PistolRefiresOnTheExactTickItsCooldownElapsesNotOneTickEarl
 
     PlayerInputState pressed;
     pressed.intents.select_slot = state.slots.current;
-    pressed.intents.fire_held = true;
+    pressed.controls.fire_held = true;
     pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
     idle.intents.fire_pressed = false;
@@ -2540,10 +2544,12 @@ TEST(WeaponFireTest, ChainGunMFiresEveryFiveTicksMatchingItsOwnCooldown) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     std::vector<int> fire_ticks;
-    for (int t = 1; t <= 21; ++t) {
+    int const spinup_ticks = static_cast<int>(
+        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_m)) / k_physics_tick_ns);
+    for (int t = 1; t <= spinup_ticks + 21; ++t) {
         AgentStep const state_step = step(state, input, k_step_now, map);
         state = state_step.state;
         if (state_step.output.fire_requested) fire_ticks.push_back(t);
@@ -2565,10 +2571,12 @@ TEST(WeaponFireTest, ChainGunSFiresEverySevenTicksMatchingItsOwnCooldown) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     std::vector<int> fire_ticks;
-    for (int t = 1; t <= 29; ++t) {
+    int const spinup_ticks = static_cast<int>(
+        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_s)) / k_physics_tick_ns);
+    for (int t = 1; t <= spinup_ticks + 29; ++t) {
         AgentStep const state_step = step(state, input, k_step_now, map);
         state = state_step.state;
         if (state_step.output.fire_requested) fire_ticks.push_back(t);
@@ -2595,7 +2603,7 @@ TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_mortar).cooldown;
@@ -2617,10 +2625,9 @@ TEST(WeaponFireTest, MortarRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     }
 }
 
-// PLAN-night1-launcher-kinetic: the thumper's own cooldown was halved in the table (damage_percent
-// halved alongside it, DPS kept) -- refire must still be gated by weapon::describe(k_thumper).
-// fire_cooldown through the real fire path, never a hardcoded tick count, same idiom as the
-// mortar's own cadence test above.
+// PLAN-night1-launcher-kinetic: the thumper's own cooldown was halved in the table -- refire must
+// still be gated by weapon::describe(k_thumper). fire_cooldown through the real fire path, never a
+// hardcoded tick count, same idiom as the mortar's own cadence test above.
 TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = freshAgent();
@@ -2631,7 +2638,7 @@ TEST(WeaponFireTest, ThumperRefiresExactlyAtItsOwnCooldownNotOneTickEarlier) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     NanosecondI64 const cooldown = weapon::describe(weapon::WeaponType::k_thumper).cooldown;
@@ -2915,7 +2922,7 @@ TEST(StepMagazineIntegrationTest,
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     std::vector<int> fire_ticks;
     std::int64_t const total_ticks =
@@ -2960,7 +2967,7 @@ TEST(StepMagazineIntegrationTest, ReloadStartingThisTickBlocksAFireOnTheSameTick
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     // Fire until the round that empties the magazine (magazine 2: the SECOND fire).
     std::size_t const slot_index = static_cast<std::size_t>(InventorySlot::k_weapon_2);
@@ -3072,7 +3079,7 @@ TEST(StepMagazineIntegrationTest,
 
     PlayerInputState pressed;
     pressed.intents.select_slot = state.slots.current;
-    pressed.intents.fire_held = true;
+    pressed.controls.fire_held = true;
     pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
     idle.intents.fire_pressed = false;
@@ -3166,10 +3173,10 @@ void expectSwapBackCancelsThePassiveReloadAndFires(weapon::WeaponType weapon) {
 
     PlayerInputState pressed;
     pressed.intents.select_slot = static_cast<std::uint8_t>(slot);
-    pressed.intents.fire_held = true;
+    pressed.controls.fire_held = true;
     pressed.intents.fire_pressed = true;
     PlayerInputState idle = pressed;
-    idle.intents.fire_held = false;
+    idle.controls.fire_held = false;
     idle.intents.fire_pressed = false;
 
     AgentStep const state_step = step(state, pressed, k_step_now, map);
@@ -3236,7 +3243,7 @@ TEST(StepMagazineIntegrationTest, ManualReloadOnTheEquippedSlotRunsToCompletion)
 
     PlayerInputState stay;
     stay.intents.select_slot = state.slots.current;
-    stay.intents.fire_held = true;
+    stay.controls.fire_held = true;
     stay.intents.fire_pressed = true;
     NanosecondI64 const tick = k_physics_tick_ns * ns;
     while (state.slots.magazine_reload_remaining[slot] > tick) {
@@ -3268,7 +3275,7 @@ TEST(StepMagazineIntegrationTest, NonMagazineWeaponsKeepBothMagazineFieldsAtZero
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
 
     for (int t = 0; t < 60; ++t) {
         state = step(state, input, k_step_now, map).state;
@@ -3390,7 +3397,7 @@ TEST(StepWorldProjectileExplosionTest,
 
 // --- Multi-pellet fire (shotgun): stepWorld's own fire loop (world_step.cpp)
 // spawns weapon::describe(...).firing.pellets projectiles per fire request, one FireEvent
-// each, with the spec's damage_percent copied onto every one of them -- this
+// each, with the spec's weapon copied onto every one of them -- this
 // is stepWorld's loop, not step()'s or spawnFiredProjectile's own contract
 // (see projectile_test.cc for that). ---
 
@@ -3406,7 +3413,7 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
 
     PlayerInputState in;
     in.intents.select_slot = agent.slots.current;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     // Far enough ahead that the capsule's own height offset from `position`
     // (unspecified here) is negligible next to the distance -- the aim
@@ -3435,7 +3442,7 @@ TEST(StepWorldPelletsTest, ShotgunFireRequestSpawnsSixPelletsWithConsecutiveIdsA
     Vec3d const aim_dir{1.0, 0.0, 0.0};
     std::vector<Vec3d> dirs;
     for (ProjectileState const& p : world.projectiles) {
-        EXPECT_EQ(p.damage_percent, damagePercent(weapon::WeaponType::k_shotgun));
+        EXPECT_EQ(p.weapon, weapon::WeaponType::k_shotgun);
         Vec3d const v{static_cast<double>(p.velocity.x.numerical_value_in(mm / s)),
                       static_cast<double>(p.velocity.y.numerical_value_in(mm / s)),
                       static_cast<double>(p.velocity.z.numerical_value_in(mm / s))};
@@ -3464,7 +3471,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
 
     PlayerInputState in;
     in.intents.select_slot = agent.slots.current;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
@@ -3474,8 +3481,7 @@ TEST(StepWorldPelletsTest, DiscLauncherLFireRequestSpawnsOneProjectileAtItsOwnDa
 
     ASSERT_EQ(world.projectiles.size(), 1u);
     EXPECT_EQ(projectileBody(world.projectiles.front()), weapon::ProjectileType::k_disc);
-    EXPECT_EQ(world.projectiles.front().damage_percent,
-              damagePercent(weapon::WeaponType::k_disc_launcher_l));
+    EXPECT_EQ(world.projectiles.front().weapon, weapon::WeaponType::k_disc_launcher_l);
 }
 
 // Smoke test, through the same stepWorld() entry point the app uses: a fired projectile carries
@@ -3496,7 +3502,7 @@ TEST(StepWorldPelletsTest, FiredProjectileCarriesTheFirersTeam) {
 
     PlayerInputState in;
     in.intents.select_slot = agent.slots.current;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     in.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 0 * mm};
 
@@ -4283,8 +4289,8 @@ TEST(ResolveAgentCollisionsTest, NonOverlappingAgentsAreUntouched) {
     EXPECT_TRUE(damage.empty());
 }
 
-// --- resolveAgentCollisions: crash damage (PLAN-physical-damage). Relations only: no hitpoint
-// amount is pinned and every expectation holds under either k_crash_energy_split. ---
+// --- resolveAgentCollisions: crash damage (PLAN-physical-damage, PLAN-unify-force-damage).
+// Relations only: no hitpoint amount is pinned. ---
 
 namespace {
 
@@ -4655,824 +4661,6 @@ TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
     }
 }
 
-// --- Surface-relative wall-ride steering (step(), unclamped, attached to a
-// vertical structure face). With no left/right key gravity acts along the
-// face in full (plain omnidirectional slide -- a body already climbing on
-// momentum alone keeps doing so, never wrangled toward a default). With a
-// left/right key held, the anisotropic edge filter (filterOffLineAccel) also
-// diminishes the OFF-line share of every tangential accel, not just ski
-// friction -- so what the steering keys change is now both the DIRECTION the
-// ride is carved into and how cleanly it commits to that line. These still
-// pin the resulting ordering of the along-ride speed change (up-the-face <
-// no key < down-the-face), never a literal magnitude (the 45 deg line is
-// hand-tuned). ---
-
-namespace {
-
-constexpr std::uint16_t k_yaw_plus_y_wall = 16384;  // quarter turn: heading +y
-
-StructurePrimitive wallBox() {
-    StructurePrimitive s;
-    s.kind = StructureKind::k_box;
-    s.center_x_mm = 2500.0;  // -x face at x=1900
-    s.center_y_mm = 0.0;
-    s.center_z_mm = 5000.0;
-    s.half_x_mm = 600.0;
-    s.half_y_mm = 50000.0;  // long along the ride axis
-    s.half_z_mm = 5000.0;   // tall
-    return s;
-}
-
-GameMap makeWallMap() {
-    GameMap map = makeFlatTestMap();
-    map.width_m = 2000.0;  // wide enough to hold the far-out wall box
-    map.depth_m = 2000.0;
-    map.structures.push_back(wallBox());
-    return map;
-}
-
-// A light agent pressed on the wall's -x face (x=1650, face at 1900), already
-// attached and skiing along +y at `vy` mm/s -- the same fixture the wall-ride
-// tests in surface_contact_test.cc use.
-PlayerState attachedWallRider(double vy) {
-    PlayerState rider = freshAgent();
-    rider.suit_type = suit::SuitType::k_light;
-    rider.body.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 2000 * mm};
-    rider.body.prev_position = rider.body.position;
-    rider.body.velocity =
-        Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s), 0 * (mm / s)};
-    // Funded so the energy-fed edge hold is paid for (a drained pool would let
-    // the ride sink -- that gate is exercised separately below). No jet key is
-    // ever held in these tests, so energy never engages the jets.
-    rider.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    rider.body.structure_supported = true;
-    rider.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
-    return rider;
-}
-
-// Speed along the ride surface: the velocity with the face-normal (-x)
-// component removed -- what the attach hysteresis and the gravity filter act on.
-double rideSpeedMmS(PlayerState const& a) {
-    Vec3<Speed> const v{a.body.velocity};
-    Vec3<double> const n{-1.0, 0.0, 0.0};
-    Vec3<Speed> const tangential = v - n * dot(v, n);
-    return magnitude(tangential).numerical_value_in(mm / s);
-}
-
-// Rides a few ticks holding the given left/right input and returns the change in
-// ride-surface speed, asserting the body never let go of the wall mid-run.
-double rideSpeedDelta(bool move_left, bool move_right) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(9000.0);
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_left = move_left;
-    in.controls.move_right = move_right;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    double const speed0 = rideSpeedMmS(a);
-    for (int t = 0; t < 30; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        EXPECT_TRUE(a.body.structure_supported) << "detached mid-ride at tick " << t;
-    }
-    return rideSpeedMmS(a) - speed0;
-}
-
-}  // namespace
-
-// A plumb face's grip contact -- Coulomb friction off the clamp's preload, plus
-// a quadratic drag term -- brakes an unsteered, non-jetting, energy-funded ride
-// to a park instead of letting it pick up fall speed: S1 of PLAN-attach-contact
-// (park from 3 m/s).
-TEST(WallRideSteeringTest, NoDirectionRideParksOnAPlumbWall) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(3000.0);
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    Millimeters const y0 = a.body.position.y.numerical_value_in(mm);
-    Millimeters const z0 = a.body.position.z.numerical_value_in(mm);
-    std::int32_t const energy0 = a.vitals.energy;
-    for (int t = 0; t < 100; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        ASSERT_TRUE(a.body.structure_supported) << "detached at tick " << t;
-    }
-    EXPECT_LT(rideSpeedMmS(a), 2.0 * k_zero_velocity_threshold.numerical_value_in(mm / s));
-    double const travelled_mm = std::abs(a.body.position.y.numerical_value_in(mm) - y0) +
-                                std::abs(a.body.position.z.numerical_value_in(mm) - z0);
-    EXPECT_LT(travelled_mm, 1500.0);
-    EXPECT_LT(a.vitals.energy, energy0);
-}
-
-namespace {
-
-// Parks a rider from `vy_mm_s` for `ticks`, reporting the tick it first
-// settles under twice the rest threshold (-1 if it never does within `ticks`)
-// and the total distance travelled along the face while settling.
-struct ParkRun {
-    int settle_tick = -1;
-    double travelled_mm = 0.0;
-    bool held = true;
-};
-
-ParkRun parkFromVy(double vy_mm_s, int ticks) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(vy_mm_s);
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    double const y0 = a.body.position.y.numerical_value_in(mm);
-    double const z0 = a.body.position.z.numerical_value_in(mm);
-    double const settle_speed = 2.0 * k_zero_velocity_threshold.numerical_value_in(mm / s);
-    ParkRun r;
-    for (int t = 0; t < ticks; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        if (!a.body.structure_supported) {
-            r.held = false;
-            break;
-        }
-        if (r.settle_tick < 0 && rideSpeedMmS(a) < settle_speed) r.settle_tick = t;
-    }
-    r.travelled_mm = std::abs(a.body.position.y.numerical_value_in(mm) - y0) +
-                     std::abs(a.body.position.z.numerical_value_in(mm) - z0);
-    return r;
-}
-
-}  // namespace
-
-// S2 of PLAN-attach-contact: parking from ski speed (16 m/s) settles within
-// the same tick and travel bounds S1 pins for a jog (3 m/s), and the settle
-// distance grows only sub-linearly with impact speed -- a grab is "about a
-// metre", never a slide down the whole wall.
-TEST(WallRideSteeringTest, ParkFromSkiSpeedSettlesSubLinearlyFartherThanFromAJog) {
-    ParkRun const jog = parkFromVy(3000.0, 100);
-    ParkRun const ski = parkFromVy(16000.0, 100);
-    ASSERT_TRUE(jog.held);
-    ASSERT_TRUE(ski.held);
-    EXPECT_LT(ski.travelled_mm, 2500.0);
-    EXPECT_LT(ski.travelled_mm / jog.travelled_mm, 16.0 / 3.0);
-    ASSERT_GE(jog.settle_tick, 0) << "jog never settled within the run";
-    ASSERT_GE(ski.settle_tick, 0) << "ski-speed park never settled within the run";
-    EXPECT_LT(jog.settle_tick, 60);
-    EXPECT_LT(ski.settle_tick, 60);
-}
-
-// S3 of PLAN-attach-contact: a body already at rest against a plumb wall
-// stays there while energy lasts -- a resting body still accrues gravity's
-// per-tick tangential nudge, which the grip's static Coulomb term zeroes
-// every tick -- and pays for holding continuously.
-TEST(WallRideSteeringTest, RestingRideHoldsPositionAndDrainsEnergyEveryTick) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(0.0);
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    double const z0 = a.body.position.z.numerical_value_in(mm);
-    for (int t = 0; t < 100; ++t) {
-        std::int32_t const energy_before = a.vitals.energy;
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        ASSERT_TRUE(a.body.structure_supported) << "detached at tick " << t;
-        if (energy_before > 0) EXPECT_LT(a.vitals.energy, energy_before) << "tick " << t;
-    }
-    EXPECT_NEAR(a.body.position.z.numerical_value_in(mm), z0, 5.0);
-}
-
-// S4 of PLAN-attach-contact: once the pool funding the grip drops below what
-// a full 1 g hold costs per tick, the proportional funding weakens the hold
-// (not an on/off stutter) -- the ride neither parks (a fully funded hold)
-// nor free-falls (an unfunded one), it drifts under a partial brake.
-TEST(WallRideSteeringTest, RestingRideEmptiesThenDrifts) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(0.0);
-    a.vitals.energy = 50;  // a small pool, so it drains within the run
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-
-    double const dt = k_physics_tick.numerical_value_in(s);
-    double const regen_per_tick =
-        suit::describe(suit::SuitType::k_light).energy_regen_per_second * dt;
-    double const cost_per_tick_at_1g = k_energy_drain_per_second * dt * k_attach_grip_cost_factor;
-
-    int drained_tick = -1;
-    for (int t = 0; t < 20; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        ASSERT_TRUE(a.body.structure_supported) << "detached at tick " << t;
-        if (drained_tick < 0 && a.vitals.energy < cost_per_tick_at_1g) drained_tick = t;
-    }
-    ASSERT_GE(drained_tick, 0)
-        << "energy never dropped below one tick's cost at 1 g within 20 ticks";
-
-    double const z0 = a.body.position.z.numerical_value_in(mm);
-    int const follow_ticks = 100;
-    for (int t = 0; t < follow_ticks; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        ASSERT_TRUE(a.body.structure_supported) << "detached at tick " << t;
-        EXPECT_LE(a.vitals.energy, 2.0 * regen_per_tick) << "tick " << t;
-    }
-    double const fell_mm = z0 - a.body.position.z.numerical_value_in(mm);
-    double const g = k_gravity.numerical_value_in(mm / (s * s));
-    double const t_s = follow_ticks * dt;
-    double const free_fall_bound = 0.5 * 0.5 * g * t_s * t_s;
-    EXPECT_GT(fell_mm, 100.0);
-    EXPECT_LT(fell_mm, free_fall_bound);
-    EXPECT_GT(rideSpeedMmS(a), 20.0 * k_zero_velocity_threshold.numerical_value_in(mm / s));
-}
-
-// S5 of PLAN-attach-contact: at zero energy the grip never engages at all --
-// the ride is the same plain slide under full tangential gravity as
-// NoDirectionWallRideFallsUnderFullTangentialGravity (surface_contact_test.cc),
-// which keeps passing unmodified.
-TEST(WallRideSteeringTest, ZeroEnergyNeverGripsAndFallsUnderTangentialGravity) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(3000.0);
-    a.vitals.energy = 0;
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    double const z0 = a.body.position.z.numerical_value_in(mm);
-    int const ticks = 40;
-    for (int t = 0; t < ticks; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        a.vitals.energy = 0;  // no jets/energy: keep the grip gate closed the whole run
-    }
-    ASSERT_TRUE(a.body.structure_supported);  // still riding the wall, just falling on it
-    double const g = k_gravity.numerical_value_in(mm / (s * s));
-    double const t_s = ticks * k_physics_tick.numerical_value_in(s);
-    double const free_fall = 0.5 * g * t_s * t_s;
-    EXPECT_NEAR(z0 - a.body.position.z.numerical_value_in(mm), free_fall, 0.15 * free_fall);
-    EXPECT_LT(a.body.velocity.z.numerical_value_in(mm / s), -0.85 * g * t_s);
-}
-
-// S11 of PLAN-attach-contact: a sub-vertical face's compression sits past
-// k_attach_grip_taper (required_pull ~= -g*cos(60deg) ~= -4905 mm/s^2, well
-// beyond -k_attach_grip_taper), so gripNormalLoad is zero throughout and the
-// ride is a plain ski slide -- no grip, no energy cost, just gravity and
-// ordinary ski friction. Fixture: a StructureKind::k_wedge ramp -- the only
-// existing builder that gives a flat, non-vertical face at an exact angle --
-// sloped so its outward normal is exactly (-sin 60deg, 0, cos 60deg), matching
-// the plan's face.
-TEST(WallRideSteeringTest, SubVerticalFaceIsAFreeSkiSlide) {
-    GameMap map = makeWallMap();
-    StructurePrimitive ramp;
-    ramp.kind = StructureKind::k_wedge;
-    ramp.center_x_mm = 20000.0;  // well clear of makeWallMap's own vertical wall
-    ramp.center_y_mm = 0.0;
-    ramp.center_z_mm = 3000.0;
-    ramp.half_x_mm = 1000.0;
-    ramp.half_y_mm = 50000.0;
-    ramp.half_z_mm = 1000.0 * 1.7320508075688772;  // tan(60 deg): a 60 deg slope
-    map.structures.push_back(ramp);
-
-    PlayerState a = freshAgent();
-    a.suit_type = suit::SuitType::k_light;
-    a.body.position =
-        Vec3Point<ExactLength>{20000 * mm, 0 * mm, 3100 * mm};  // a hair above the ramp
-    a.body.prev_position = a.body.position;
-    a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-
-    for (int t = 0; t < 30; ++t) {  // settle onto the ramp
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-    }
-    std::int32_t const energy0 = a.vitals.energy;
-    double const z0 = a.body.position.z.numerical_value_in(mm);
-
-    for (int t = 0; t < 100; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-    }
-    EXPECT_GE(a.vitals.energy, energy0);                      // regen may raise it, never decreases
-    EXPECT_LT(a.body.position.z.numerical_value_in(mm), z0);  // slides downhill
-}
-
-// Determinism: the S2 (ski-speed park) run reproduces bit-for-bit from
-// identical initial state and inputs -- the grip brake is as pure a function
-// of (state, input, map) as the rest of step().
-TEST(WallRideSteeringTest, GripBrakeParkIsDeterministic) {
-    auto run_park_from_ski_speed = []() {
-        GameMap const map = makeWallMap();
-        PlayerState a = attachedWallRider(16000.0);
-        PlayerInputState in;
-        in.controls.ski_held = true;
-        in.controls.attach_held = true;
-        in.controls.view_yaw = k_yaw_plus_y_wall;
-        for (int t = 0; t < 100; ++t) {
-            a = step(a, in, k_step_now, map, freeHeading()).state;
-        }
-        return a;
-    };
-    PlayerState const first = run_park_from_ski_speed();
-    PlayerState const second = run_park_from_ski_speed();
-    EXPECT_EQ(first.body.position.x.numerical_value_in(mm),
-              second.body.position.x.numerical_value_in(mm));
-    EXPECT_EQ(first.body.position.y.numerical_value_in(mm),
-              second.body.position.y.numerical_value_in(mm));
-    EXPECT_EQ(first.body.position.z.numerical_value_in(mm),
-              second.body.position.z.numerical_value_in(mm));
-    EXPECT_EQ(first.body.velocity.x.numerical_value_in(mm / s),
-              second.body.velocity.x.numerical_value_in(mm / s));
-    EXPECT_EQ(first.body.velocity.y.numerical_value_in(mm / s),
-              second.body.velocity.y.numerical_value_in(mm / s));
-    EXPECT_EQ(first.body.velocity.z.numerical_value_in(mm / s),
-              second.body.velocity.z.numerical_value_in(mm / s));
-    EXPECT_EQ(first.vitals.energy, second.vitals.energy);
-    EXPECT_EQ(first.body.edge_hold_drain_millis, second.body.edge_hold_drain_millis);
-    EXPECT_EQ(first.body.structure_supported, second.body.structure_supported);
-    EXPECT_EQ(first.body.attach_normal.x, second.body.attach_normal.x);
-    EXPECT_EQ(first.body.attach_normal.y, second.body.attach_normal.y);
-    EXPECT_EQ(first.body.attach_normal.z, second.body.attach_normal.z);
-}
-
-// The spec's central example, now reachable: forward/back alone (no left/
-// right) engages the ride line too, at the roll-corrected horizontal
-// baseline -- so holding W across a plumb wall commits to a horizontal line,
-// and the edge filter diminishes gravity's off-line (vertical) pull to near
-// zero. No-key still free-slides (NoDirectionRidesOnTheFullAlongFaceGravity
-// above), so this is genuinely the filter at work, not a change to that case.
-TEST(WallRideSteeringTest, ForwardKeyAloneHoldsAltitudeOnAVerticalWall) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(9000.0);
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;  // W only -- no left/right
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    Millimeters const z0 = a.body.position.z.numerical_value_in(mm);
-    for (int t = 0; t < 100; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        ASSERT_TRUE(a.body.structure_supported) << "detached at tick " << t;
-    }
-    Millimeters const drift_mm = std::abs(a.body.position.z.numerical_value_in(mm) - z0);
-    // Unfiltered, 1 s of full tangential gravity would drop ~0.5*g*t^2 =
-    // ~4900 mm; the filter caps the off-line accel at 5% of that, and the
-    // carve (steering toward the horizontal line) suppresses it further still
-    // -- measured ~193 mm over this run. 300 mm leaves headroom for the
-    // fixture's exact numbers to drift without chasing a moving target;
-    // thousands (an unfiltered fall) would not pass.
-    EXPECT_LT(drift_mm, 300);
-}
-
-TEST(WallRideSteeringTest, RightKeyAnglesDownTheFaceAndGainsMoreSpeed) {
-    EXPECT_GT(rideSpeedDelta(false, true), rideSpeedDelta(false, false));
-}
-
-// Up-angled steering costs relatively less speed than down-angled steering
-// (gravity works against the climb, for it on the way down). The no-key
-// baseline no longer sits between the two as a mild gravity-driven gain -- with
-// full energy it now parks under the grip brake (NoDirectionRideParksOnAPlumbWall),
-// a far larger deceleration than the edge-hold-capped climb -- so the
-// meaningful ordering is directly between the two steered lines.
-TEST(WallRideSteeringTest, LeftKeyAnglesUpTheFaceAndGainsLessSpeedThanRight) {
-    EXPECT_LT(rideSpeedDelta(true, false), rideSpeedDelta(false, true));
-}
-
-// The carve (skiSteerAccel) is perpendicular to velocity by construction and
-// step() rescales it to never exceed the pre-carve speed -- switching the
-// held line costs no speed of its own, only the ordinary per-tick friction/
-// drag a few ticks pays anyway. This is the spec's "transition period":
-// forward -> forward-right must not destroy a large share of the speed.
-TEST(WallRideSteeringTest, SwitchingFromForwardToForwardRightRetainsMostSpeed) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(9000.0);
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    for (int t = 0; t < 30; ++t) {  // ride "forward" (no steering key) first
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        ASSERT_TRUE(a.body.structure_supported);
-    }
-    double const speed_before_switch =
-        magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
-
-    in.controls.move_right = true;  // switch onto forward-right
-    for (int t = 0; t < 5; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        ASSERT_TRUE(a.body.structure_supported);
-    }
-    double const speed_after_switch =
-        magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
-    // 90%: generous enough to absorb 5 ticks of friction/drag at ride speed,
-    // tight enough that a speed-destroying snap (the bandaid this design
-    // avoids) would fail it.
-    EXPECT_GT(speed_after_switch, 0.90 * speed_before_switch);
-}
-
-// --- Speed-scaled carve guardrails (Phase 7): the carve force scales with speed
-// so a fast dive can flatten, held sane on the ground by a per-tick angular cap
-// and a kinetic-energy scrub. Exercised on flat terrain (directional ski), where
-// the carve is the ONLY thing rotating the heading -- gravity is into the ground,
-// friction and drag are anti-parallel -- so per-tick heading change isolates it. ---
-
-namespace {
-
-constexpr std::uint16_t k_yaw_plus_x = 0;      // heading +x
-constexpr std::uint16_t k_yaw_45 = 8192;       // heading 45 deg (between +x and +y)
-constexpr std::uint16_t k_yaw_plus_y = 16384;  // heading +y
-
-// A light terrain skier moving along +x at `vx` mm/s on flat ground.
-PlayerState flatSkier(double vx) {
-    PlayerState a = freshAgent();
-    a.suit_type = suit::SuitType::k_light;
-    a.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    a.body.prev_position = a.body.position;
-    a.body.velocity =
-        Vec3<ExactSpeed>{static_cast<std::int64_t>(vx) * (mm / s), 0 * (mm / s), 0 * (mm / s)};
-    a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    return a;
-}
-
-// Total speed lost carving `ticks` ticks at `vx` mm/s along +x toward the axis
-// picked by `yaw` (the turn hardness). Straight (yaw=+x) isolates the friction/
-// drag floor; a cross axis adds the carve's kinetic-energy scrub on top.
-double terrainCarveSpeedLoss(double vx, std::uint16_t yaw, int ticks) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState a = flatSkier(vx);
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;  // walk_direction = heading forward => the steer axis
-    in.controls.view_yaw = yaw;
-    double const speed0 = magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
-    for (int t = 0; t < ticks; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-    }
-    return speed0 - magnitude(Vec3<Speed>{a.body.velocity}).numerical_value_in(mm / s);
-}
-
-}  // namespace
-
-TEST(CarveGuardrailTest, RateLimitCapsPerTickRotationUnderExtremeDemand) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState a = flatSkier(60000.0);  // 60 m/s: (speed/ref)^2 = 36, a huge carve force
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;
-    in.controls.view_yaw = k_yaw_plus_y;  // 90 deg off velocity: maximal steer demand
-
-    double const theta_max =
-        (k_ski_carve_max_omega * k_physics_tick).numerical_value_in(mp_units::one);
-    double prev_heading = 0.0;  // velocity starts along +x
-    bool cap_engaged = false;
-    for (int t = 0; t < 20; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        Vec3<Speed> const v{a.body.velocity};
-        double const heading =
-            std::atan2(v.y.numerical_value_in(mm / s), v.x.numerical_value_in(mm / s));
-        double const delta = std::abs(heading - prev_heading);
-        EXPECT_LE(delta, theta_max * 1.02) << "tick " << t << " rotated past the cap";
-        if (delta > theta_max * 0.9) cap_engaged = true;
-        prev_heading = heading;
-    }
-    EXPECT_TRUE(cap_engaged);  // the extreme demand really does push into the cap
-}
-
-TEST(CarveGuardrailTest, HardTurnScrubsMoreSpeedThanASofterOne) {
-    // Above the reference speed the carve force is strong; the harder the turn,
-    // the more kinetic energy it bleeds -- monotonically in turn hardness.
-    double const straight = terrainCarveSpeedLoss(20000.0, k_yaw_plus_x, 10);  // no carve: floor
-    double const gentle = terrainCarveSpeedLoss(20000.0, k_yaw_45, 10);        // 45 deg carve
-    double const hard = terrainCarveSpeedLoss(20000.0, k_yaw_plus_y, 10);      // 90 deg carve
-    EXPECT_GT(gentle, straight);
-    EXPECT_GT(hard, gentle);
-}
-
-TEST(CarveGuardrailTest, StraightLineSkiWithNoSteerKeyIsUntouched) {
-    // No movement key => omnidirectional ski, steering_ski never engages, so the
-    // carve block is skipped entirely: not one lateral mm/s appears even at a
-    // speed where the scaled carve would be violent if it ran.
-    GameMap const map = makeFlatTestMap();
-    PlayerState a = flatSkier(40000.0);  // 40 m/s, well above the reference
-    PlayerInputState in;
-    in.controls.ski_held = true;  // skiing, but NO movement/steer key held
-    in.controls.attach_held = true;
-    for (int t = 0; t < 30; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        EXPECT_EQ(a.body.velocity.y.numerical_value_in(mm / s), 0) << "lateral drift at tick " << t;
-    }
-}
-
-// The motivating fix: a fast dive down a plumb wall flattens within a bounded
-// number of ticks. A fixed carve at this speed (omega ~ 1/speed) would need an
-// order of magnitude longer -- the speed scale plus the omega cap bound it.
-TEST(CarveGuardrailTest, FastWallDiveFlattensWithinBoundedTicks) {
-    GameMap const map = makeWallMap();
-    PlayerState a = freshAgent();
-    a.suit_type = suit::SuitType::k_light;
-    a.body.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 8000 * mm};
-    a.body.prev_position = a.body.position;
-    a.body.velocity =
-        Vec3<ExactSpeed>{0 * (mm / s), 8000 * (mm / s), -28000 * (mm / s)};  // ~29 m/s dive
-    a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;  // horizontal ride line
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-
-    int level_tick = -1;
-    for (int t = 0; t < 90 && level_tick < 0; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        if (Speed{a.body.velocity.z} > -6000.0 * mm / s) level_tick = t;
-    }
-    ASSERT_GE(level_tick, 0) << "the dive never flattened";
-    EXPECT_LT(level_tick, 90);
-}
-
-// --- Energy-fed edge hold (Phase 5): the ski edge exerts a finite, energy-fed
-// counter-force, so the wall grind has a felt, energy-bounded duration and a
-// hard load sinks before the line wins, all on the same pool as the jets. ---
-
-namespace {
-
-int const k_regen_per_tick =
-    static_cast<int>(suit::describe(suit::SuitType::k_light).energy_regen_per_second *
-                     k_physics_tick.numerical_value_in(s));
-
-// Rides a plumb wall for `ticks` holding the given movement key, funded, and
-// returns the net energy the hold cost (regen added back in), so the two runs
-// are compared on gross drain rather than the regen-offset net change.
-int wallHoldEnergyCost(bool move_forward, bool move_right, int ticks) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(9000.0);
-    a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = move_forward;
-    in.controls.move_right = move_right;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    for (int t = 0; t < ticks; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-    }
-    return k_regen_per_tick * ticks -
-           (a.vitals.energy - suit::describe(suit::SuitType::k_light).energy);
-}
-
-}  // namespace
-
-// A horizontal line across a plumb wall exerts ~1 g, so its drain lands near
-// jet-hover cost (energyDrainPerSecond over the same span) -- never above a full
-// 1 g hover.
-TEST(EdgeHoldEnergyTest, PlumbWallForwardHoldDrainsLikeJetHover) {
-    int const ticks = 40;
-    int const cost = wallHoldEnergyCost(/*move_forward=*/true, /*move_right=*/false, ticks);
-    double const hover = k_energy_drain_per_second * ticks * k_physics_tick.numerical_value_in(s);
-    EXPECT_GT(cost, 0.7 * hover);
-    EXPECT_LE(cost, hover);
-}
-
-// Drain scales with the off-line demand: a down-angled line (right key, 45 deg
-// down the face) puts part of gravity on-line, so it costs strictly less than
-// the horizontal hold -- but still more than nothing.
-TEST(EdgeHoldEnergyTest, DownAngledLineDrainsLessThanHorizontalHold) {
-    int const ticks = 40;
-    int const horizontal = wallHoldEnergyCost(/*move_forward=*/true, /*move_right=*/false, ticks);
-    int const down_angled = wallHoldEnergyCost(/*move_forward=*/false, /*move_right=*/true, ticks);
-    EXPECT_GT(horizontal, down_angled);
-    EXPECT_GT(down_angled, 0);
-}
-
-// The truncation trap: the per-tick horizontal hold drain is fractional.
-// Accumulating it in milli-energy is what keeps the fractional part from being
-// silently truncated away each tick into a free hold -- so the gross drain must
-// exceed floor(per-tick) * ticks. The per-tick amount is derived from the
-// constants (not hardcoded) so this survives a cost_factor retune.
-TEST(EdgeHoldEnergyTest, FractionalDrainIsNotTruncatedAway) {
-    int const ticks = 20;
-    int const cost = wallHoldEnergyCost(/*move_forward=*/true, /*move_right=*/false, ticks);
-    // Plumb wall => exerted ~= (1 - offline_fraction) * g, so exerted_ratio is
-    // that fraction; per-tick drain = drainRate * ratio * cost_factor * dt.
-    double const per_tick = k_energy_drain_per_second * (1.0 - k_ski_offline_accel_fraction) *
-                            k_edge_hold_cost_factor * k_physics_tick.numerical_value_in(s);
-    int const naive_floor = static_cast<int>(per_tick);  // what per-tick truncation would keep
-    ASSERT_GT(per_tick - naive_floor, 0.01) << "pick a tick count where the drain is fractional";
-    EXPECT_GT(cost, naive_floor * ticks);
-}
-
-// The pool bounds the grind: on a plumb wall the drain beats regen, the pool
-// empties, and with nothing left to fund the edge the ride sinks under gravity
-// -- the requested natural, timer-free end of a wall grind.
-TEST(EdgeHoldEnergyTest, PlumbWallHoldDepletesThePoolThenTheRideSinks) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(9000.0);
-    a.vitals.energy = 120;  // a small pool, so it empties within the run
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    bool depleted = false;
-    for (int t = 0; t < 120; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        if (a.vitals.energy == 0) depleted = true;
-    }
-    EXPECT_TRUE(depleted) << "drain must beat regen on a plumb wall";
-    EXPECT_LT(a.body.velocity.z, -1000 * mm / s) << "an emptied pool must let the ride sink";
-}
-
-// A heavy body dropped onto the wall with real downward speed does NOT clamp
-// level in a tick: the edge holds gravity but never erases the existing fall
-// speed, so the ride keeps sinking while the (free) carve rotates the velocity
-// toward the horizontal line, and vz climbs back toward level only over many
-// ticks. The sink-then-level signature.
-TEST(EdgeHoldEnergyTest, HeavyDownwardLoadedAttachSinksThenLevelsOverManyTicks) {
-    GameMap const map = makeWallMap();
-    PlayerState a = freshAgent();
-    a.suit_type = suit::SuitType::k_heavy;
-    a.body.position = Vec3Point<ExactLength>{1650 * mm, 0 * mm, 3000 * mm};
-    a.body.prev_position = a.body.position;
-    Speed const vz0 = -2200.0 * mm / s;
-    a.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), 1500 * (mm / s), -2200 * (mm / s)};
-    a.vitals.energy = suit::describe(suit::SuitType::k_heavy).energy;
-    a.body.structure_supported = true;
-    a.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-
-    Speed vz_after_three{};
-    int deep_sink_ticks = 0;  // ticks still falling faster than half the arrival speed
-    for (int t = 0; t < 150; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-        Speed const vz{a.body.velocity.z};
-        if (t == 2) vz_after_three = vz;
-        if (vz < vz0 * 0.5) ++deep_sink_ticks;
-    }
-    Speed const vz_final{a.body.velocity.z};
-    // No instant clamp: three ticks in, it is still falling near its arrival
-    // speed, and it stays a deep sink for many ticks after.
-    EXPECT_LT(vz_after_three, vz0 * 0.8);
-    EXPECT_GT(deep_sink_ticks, 15);
-    // The carve then levels it: vz has climbed most of the way back to zero...
-    EXPECT_GT(vz_final, vz0 * 0.25);
-    // ...but asymptotically, never overshooting up off the wall.
-    EXPECT_LT(vz_final, 50 * mm / s);
-}
-
-// Terrain invariance: the hold only runs on an attached structure face, so a
-// flat-terrain ski ride stays on the pure regen path and never touches the drain
-// accumulator (the byte-identical-terrain tripwire, at step granularity).
-TEST(EdgeHoldEnergyTest, TerrainRideNeitherDrainsNorTouchesTheAccumulator) {
-    GameMap const map = makeFlatTestMap();
-    PlayerState a = freshAgent();
-    a.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    a.vitals.energy = 100;
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;
-    for (int t = 0; t < 50; ++t) {
-        a = step(a, in, k_step_now, map).state;
-    }
-    EXPECT_EQ(a.body.edge_hold_drain_millis, 0);
-    EXPECT_GT(a.vitals.energy, 100);  // pure regen, no hold drain
-}
-
-// --- Jet-gated active hold (Phase 8): ski + jet (and NOT jump) held on an
-// attached face spends jet energy to actively null the off-line (downward, on a
-// plumb wall) velocity, so the ride tracks its line instead of drifting -- the
-// velocity-space complement to the edge-hold, which only cancels acceleration.
-// Gated exactly on ski AND jet; jump routes to the surface-frame thrust
-// maneuver; an empty pool exerts nothing (the jetting gate). ---
-
-namespace {
-
-// A rider pressed on the plumb -x wall, riding +y with an initial DOWNWARD
-// drift vz -- the residual the edge-hold's acceleration-cancel leaves behind.
-PlayerState divingWallRider(double vy, double vz) {
-    PlayerState a = attachedWallRider(vy);
-    a.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), static_cast<std::int64_t>(vy) * (mm / s),
-                                       static_cast<std::int64_t>(vz) * (mm / s)};
-    return a;
-}
-
-// Rides the plumb wall `ticks` ticks with the given ski/jet keys and a
-// horizontal ride line (forward key), returning the final downward speed vz.
-Speed wallRideFinalVz(bool ski, bool jet, int energy, int ticks) {
-    GameMap const map = makeWallMap();
-    PlayerState a = divingWallRider(9000.0, -4000.0);
-    a.vitals.energy = energy;
-    PlayerInputState in;
-    in.controls.ski_held = ski;
-    in.controls.attach_held = ski;
-    in.controls.jet_held = jet;
-    in.controls.move_forward = true;  // horizontal line
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    for (int t = 0; t < ticks; ++t) {
-        a = step(a, in, k_step_now, map, freeHeading()).state;
-    }
-    return Speed{a.body.velocity.z};
-}
-
-}  // namespace
-
-// The core mechanic: ski + jet drives the downward drift toward zero within a
-// short run and drains energy for it; ski-alone (edge-hold + carve) levels far
-// slower, so it is still sinking well behind.
-TEST(JetHoldTest, SkiJetLevelsDownwardDriftEnergyDrainsSkiAloneLags) {
-    int const ticks = 25;
-    Speed const vz_jet = wallRideFinalVz(/*ski=*/true, /*jet=*/true,
-                                         suit::describe(suit::SuitType::k_light).energy, ticks);
-    Speed const vz_ski = wallRideFinalVz(/*ski=*/true, /*jet=*/false,
-                                         suit::describe(suit::SuitType::k_light).energy, ticks);
-    EXPECT_GT(vz_jet, -1500 * mm / s);          // jet-hold nearly levels the drift
-    EXPECT_LT(vz_ski, vz_jet - 1000 * mm / s);  // ski-alone lags well behind
-
-    // ...and the hold costs energy: ski + jet ends below where ski-alone (net
-    // regen) does over the same run.
-    GameMap const map = makeWallMap();
-    auto end_energy = [&](bool jet) {
-        PlayerState a = divingWallRider(9000.0, -4000.0);
-        a.vitals.energy = suit::describe(suit::SuitType::k_light).energy;
-        PlayerInputState in;
-        in.controls.ski_held = true;
-        in.controls.attach_held = true;
-        in.controls.jet_held = jet;
-        in.controls.move_forward = true;
-        in.controls.view_yaw = k_yaw_plus_y_wall;
-        for (int t = 0; t < ticks; ++t) {
-            a = step(a, in, k_step_now, map, freeHeading()).state;
-        }
-        return a.vitals.energy;
-    };
-    EXPECT_LT(end_energy(/*jet=*/true), end_energy(/*jet=*/false));
-}
-
-// The gate: the active leveling engages only when BOTH ski and jet are held.
-// Ski-alone (edge-hold path) and jet-alone (hover / thrust vectoring, no ski to
-// attach-ride) both leave the drift far less leveled than ski + jet.
-TEST(JetHoldTest, GateRequiresBothSkiAndJet) {
-    int const ticks = 25;
-    int const full = suit::describe(suit::SuitType::k_light).energy;
-    Speed const both = wallRideFinalVz(/*ski=*/true, /*jet=*/true, full, ticks);
-    Speed const ski_only = wallRideFinalVz(/*ski=*/true, /*jet=*/false, full, ticks);
-    Speed const jet_only = wallRideFinalVz(/*ski=*/false, /*jet=*/true, full, ticks);
-    EXPECT_GT(both, ski_only + 1000 * mm / s);
-    EXPECT_GT(both, jet_only + 1000 * mm / s);
-}
-
-// The zero-energy gate: jetting requires prev.vitals.energy > 0, so at an empty pool the
-// jet-hold cannot engage and ski + jet resolves on the exact same non-jetting
-// path as ski-alone -- byte-identical velocity out. (Mirrors the edge-hold's own
-// zero-energy gate.)
-TEST(JetHoldTest, ZeroEnergyHoldExertsNothing) {
-    GameMap const map = makeWallMap();
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.move_forward = true;
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-    auto one_step = [&](bool jet) {
-        PlayerState a = divingWallRider(9000.0, -4000.0);
-        a.vitals.energy = 0;  // empty: the jetting gate is closed
-        PlayerInputState i = in;
-        i.controls.jet_held = jet;
-        return step(a, i, k_step_now, map, freeHeading()).state;
-    };
-    PlayerState const with_jet = one_step(/*jet=*/true);
-    PlayerState const no_jet = one_step(/*jet=*/false);
-    EXPECT_EQ(with_jet.body.velocity.z.numerical_value_in(mm / s),
-              no_jet.body.velocity.z.numerical_value_in(mm / s));
-    EXPECT_EQ(with_jet.body.velocity.y.numerical_value_in(mm / s),
-              no_jet.body.velocity.y.numerical_value_in(mm / s));
-}
-
-// Reconciliation: thrust_z == +1 (off the face) routes past the passive hold
-// into the existing surface-frame thrust branch (not the hold) -- see
-// PLAN-keymapping's "Sim mapping": jet_hold requires thrust_z != +1. With
-// view +x, "right" is the tangential -y direction, so the branch thrusts the
-// body along the face (and, since thrust_z is +1, also off it) -- a nonzero
-// along-face speed the hold (no tangential thrust) would never build, visible
-// within the first tick before the outward push has a chance to detach it.
-TEST(JetHoldTest, ThrustZOffFaceRoutesToSurfaceThrustManeuverNotTheHold) {
-    GameMap const map = makeWallMap();
-    PlayerState a = attachedWallRider(0.0);  // resting on the wall
-    PlayerInputState in;
-    in.controls.attach_held = true;
-    in.controls.jet_held = true;
-    in.controls.thrust_z = 1;
-    in.controls.move_right = true;  // view +x makes right the tangential -y direction
-    in.controls.view_yaw = 0;
-    a = step(a, in, k_step_now, map, freeHeading()).state;
-    ASSERT_TRUE(a.body.structure_supported);
-    // The surface-frame thrust drove the resting body along the face; the
-    // hold applies no tangential thrust, so it would have left vy near zero.
-    EXPECT_LT(a.body.velocity.y.numerical_value_in(mm / s), -50);
-}
-
 // ---------------------------------------------------------------------------
 // PLAN-flag-carrier-load, gravity-gating fix (physics_world.hpp step()'s own PLAN-flag-carrier-
 // load paragraph, physics/flag.hpp's flagCarryVelocityCorrection \detail): whether a tick taxes
@@ -5612,47 +4800,6 @@ TEST(FlagCarrierGravityGatingTest, HoveringWithNoDirectionDoesNotTaxGravityAtAll
                          k_gravity_gating_tolerance);
 }
 
-// "...or jet_hold." The active off-line-velocity-cancel hold engages only while ski + attach + jet
-// are all held on an already-attached face (JetHoldTest's own GateRequiresBothSkiAndJet, just
-// above) -- exactly the "attached to a face and jetting" state the fix names. Reuses that section's
-// own wall-ride fixture and calls step() directly (the same level flagCarryVelocityCorrection is
-// wired into, one below stepWorld()).
-TEST(FlagCarrierGravityGatingTest, AttachedAndJetHoldingDoesNotTaxGravityAtAll) {
-    GameMap const map = makeWallMap();
-    PlayerState carrier = attachedWallRider(9000.0);
-    carrier.arm.item = ArmItem::k_flag;
-    PlayerState const twin = attachedWallRider(9000.0);
-
-    PlayerInputState in;
-    in.controls.ski_held = true;
-    in.controls.attach_held = true;
-    in.controls.jet_held = true;
-    in.controls.move_forward = true;  // horizontal ride line -- jet_hold's own fixture
-    in.controls.view_yaw = k_yaw_plus_y_wall;
-
-    Vec3<Speed> const start_velocity{carrier.body.velocity};  // both start identical
-    PlayerState const carrier_next = step(carrier, in, k_step_now, map, freeHeading()).state;
-    PlayerState const twin_next = step(twin, in, k_step_now, map, freeHeading()).state;
-
-    ASSERT_TRUE(carrier_next.body.structure_supported) << "test setup: must stay attached";
-    ASSERT_TRUE(twin_next.body.structure_supported);
-
-    Vec3<Speed> const twin_velocity{twin_next.body.velocity};
-    Vec3<Speed> const twin_dv_full = twin_velocity - start_velocity;
-    Vec3<Speed> const expected_correction = expectedFlagCorrection(
-        suit::describe(suit::SuitType::k_light).mass, start_velocity, twin_dv_full,
-        /*gravity_taxed_out=*/false, k_physics_tick_ns * ns);
-    Vec3<Speed> const expected_carrier_velocity = twin_velocity + expected_correction;
-    Vec3<Speed> const carrier_velocity{carrier_next.body.velocity};
-
-    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.x, carrier_velocity.x,
-                         k_gravity_gating_tolerance);
-    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.y, carrier_velocity.y,
-                         k_gravity_gating_tolerance);
-    EXPECT_QUANTITY_NEAR(expected_carrier_velocity.z, carrier_velocity.z,
-                         k_gravity_gating_tolerance);
-}
-
 // "...neither resting on the ground (`grounded && !jetting`...)..." Settled on the floor, not
 // jetting at all (an idle stand): nothing subtracted.
 TEST(FlagCarrierGravityGatingTest, RestingOnTheGroundNotJettingDoesNotTaxGravityAtAll) {
@@ -5699,387 +4846,29 @@ TEST(FlagCarrierGravityGatingTest, RestingOnTheGroundNotJettingDoesNotTaxGravity
                          k_gravity_gating_tolerance);
 }
 
-// The anisotropic ski edge filter itself: a pure decompose-and-scale with no
-// case for "this looks like gravity" -- exercised directly (like
-// RotateVelocityOntoFaceTest/RequiredAttachPullTest below) so the altitude-
-// hold property the spec's example relies on is pinned independent of
-// step()'s dir_x gating.
-TEST(FilterOffLineAccelTest, PassesNormalAndOnLineComponentsThroughUnscaled) {
-    Vec3<double> const normal{0.0, 0.0, 1.0};
-    Vec3<double> const line{1.0, 0.0, 0.0};
-    // x is on-line, z is normal, y is the off-line remainder.
-    Vec3<Acceleration> const accel{2000.0 * (mm / (s * s)), 3000.0 * (mm / (s * s)),
-                                   4000.0 * (mm / (s * s))};
-    Vec3<Acceleration> const filtered = filterOffLineAccel(accel, normal, line, 0.1);
-    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 2000.0, 1e-6);
-    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 300.0, 1e-6);
-    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)), 4000.0, 1e-6);
-}
-
-// The spec's own example: on a plumb wall, gravity is entirely tangential and
-// perpendicular to a horizontal ride line, so it IS the off-line remainder --
-// diminished to k_ski_offline_accel_fraction of itself with no gravity-aware
-// branch anywhere in filterOffLineAccel. This is what "holding forward holds
-// altitude" reduces to once a body actually commits to a horizontal line.
-TEST(FilterOffLineAccelTest, DiminishesGravityPerpendicularToAHorizontalLine) {
-    Vec3<double> const wall_normal{-1.0, 0.0, 0.0};
-    Vec3<double> const horizontal_line{0.0, 1.0, 0.0};
-    Vec3<Acceleration> const gravity_accel{0.0 * (mm / (s * s)), 0.0 * (mm / (s * s)), -k_gravity};
-    Vec3<Acceleration> const filtered = filterOffLineAccel(
-        gravity_accel, wall_normal, horizontal_line, k_ski_offline_accel_fraction);
-    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)),
-                (-k_gravity * k_ski_offline_accel_fraction).numerical_value_in(mm / (s * s)), 1e-6);
-    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 0.0, 1e-6);
-    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 0.0, 1e-6);
-}
-
-// --- edgeHoldFilter: the ski edge as a finite, energy-fed counter-force.
-// Grip cap, residual pass-through, the zero-energy gate, and the exerted
-// magnitude the drain is charged on -- pinned directly, independent of step(). ---
-
-TEST(EdgeHoldFilterTest, BelowTheCapMatchesThePlainFilterAndReportsFullDemand) {
-    Vec3<double> const normal{0.0, 0.0, 1.0};
-    Vec3<double> const line{1.0, 0.0, 0.0};
-    // x on-line, z normal, y the off-line remainder (3000).
-    Vec3<Acceleration> const accel{2000.0 * (mm / (s * s)), 3000.0 * (mm / (s * s)),
-                                   4000.0 * (mm / (s * s))};
-    Acceleration exerted{};
-    Vec3<Acceleration> const filtered =
-        edgeHoldFilter(accel, normal, line, 0.1, 100000.0 * (mm / (s * s)), &exerted);
-    Vec3<Acceleration> const plain = filterOffLineAccel(accel, normal, line, 0.1);
-    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)),
-                plain.x.numerical_value_in(mm / (s * s)), 1e-6);
-    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)),
-                plain.y.numerical_value_in(mm / (s * s)), 1e-6);
-    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)),
-                plain.z.numerical_value_in(mm / (s * s)), 1e-6);
-    EXPECT_NEAR(exerted.numerical_value_in(mm / (s * s)), 3000.0 * 0.9,
-                1e-6);  // |off_line|*(1-frac)
-}
-
-TEST(EdgeHoldFilterTest, AboveTheCapExertsExactlyTheCapAndLetsTheResidualPass) {
-    Vec3<double> const normal{0.0, 0.0, 1.0};
-    Vec3<double> const line{1.0, 0.0, 0.0};
-    Vec3<Acceleration> const accel{2000.0 * (mm / (s * s)), 3000.0 * (mm / (s * s)),
-                                   4000.0 * (mm / (s * s))};
-    Acceleration exerted{};
-    Acceleration const cap = 1000.0 * (mm / (s * s));  // below the 2700 demand
-    Vec3<Acceleration> const filtered = edgeHoldFilter(accel, normal, line, 0.1, cap, &exerted);
-    EXPECT_NEAR(exerted.numerical_value_in(mm / (s * s)), 1000.0, 1e-6);
-    // Off-line residual is the full |off_line| minus the exerted cap: 3000-1000.
-    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 2000.0, 1e-6);
-    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 2000.0, 1e-6);  // on-line untouched
-    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)), 4000.0, 1e-6);  // normal untouched
-}
-
-TEST(EdgeHoldFilterTest, ZeroCapIsTheEnergyGateAndExertsNothing) {
-    Vec3<double> const normal{0.0, 0.0, 1.0};
-    Vec3<double> const line{1.0, 0.0, 0.0};
-    Vec3<Acceleration> const accel{2000.0 * (mm / (s * s)), 3000.0 * (mm / (s * s)),
-                                   4000.0 * (mm / (s * s))};
-    Acceleration exerted{};
-    Vec3<Acceleration> const filtered =
-        edgeHoldFilter(accel, normal, line, 0.05, 0.0 * (mm / (s * s)), &exerted);
-    EXPECT_NEAR(exerted.numerical_value_in(mm / (s * s)), 0.0, 1e-9);
-    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 2000.0, 1e-6);
-    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 3000.0, 1e-6);  // full off-line passes
-    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)), 4000.0, 1e-6);
-}
-
-TEST(EdgeHoldFilterTest, ADownLineRideHasNoOffLineDemandSoCostsNothing) {
-    // Accel entirely on-line + normal: nothing to hold against, so the edge
-    // exerts (and the caller charges) nothing -- why a down-the-fall-line ride
-    // is free while a horizontal line across the same face is not.
-    Vec3<double> const normal{0.0, 0.0, 1.0};
-    Vec3<double> const line{1.0, 0.0, 0.0};
-    Vec3<Acceleration> const accel{5000.0 * (mm / (s * s)), 0.0 * (mm / (s * s)),
-                                   4000.0 * (mm / (s * s))};
-    Acceleration exerted{};
-    Vec3<Acceleration> const filtered =
-        edgeHoldFilter(accel, normal, line, 0.05, k_edge_hold_max_accel, &exerted);
-    EXPECT_NEAR(exerted.numerical_value_in(mm / (s * s)), 0.0, 1e-9);
-    EXPECT_NEAR(filtered.x.numerical_value_in(mm / (s * s)), 5000.0, 1e-6);
-    EXPECT_NEAR(filtered.y.numerical_value_in(mm / (s * s)), 0.0, 1e-6);
-    EXPECT_NEAR(filtered.z.numerical_value_in(mm / (s * s)), 4000.0, 1e-6);
-}
-
-// Roll special case: on a considerably rolled/steep face (not just a plumb
-// wall), the plain view-heading projection would pick up a large z component
-// (forward could unintentionally mean "up/down the face"); wallRideLine's
-// no-left/right baseline must instead stay horizontal. Exercised directly
-// (wallRideLine is exported for exactly this) rather than through step()'s
-// dir_x-gated carve.
-TEST(WallRideLineTest, NoDirectionBaselineIsHorizontalOnARolledFace) {
-    Vec3<double> const rolled_normal = normalized(Vec3<double>{3.0, 1.0, 1.0});
-    ASSERT_LT(rolled_normal.z, k_walk_support_cos);  // genuinely steep
-    ASSERT_GT(std::abs(rolled_normal.x), 1e-3);      // and genuinely rolled, not plumb
-    ASSERT_GT(std::abs(rolled_normal.y), 1e-3);
-
-    constexpr std::uint16_t k_yaw_plus_x = 0;
-    Vec3<double> const baseline = wallRideLine(k_yaw_plus_x, rolled_normal, Vec3<Speed>{}, 0.0);
-    EXPECT_NEAR(baseline.z, 0.0, 1e-9);
-    EXPECT_NEAR(magnitude(baseline), 1.0, 1e-9);
-}
-
-// --- Surface following + adhesion budget: the two pure pieces of the attached
-// ride's dynamics, exercised directly so the properties they must have (speed
-// preservation, sign of the required pull) are pinned independently of any
-// particular geometry step() might feed them. ---
-
 namespace {
 
-// The concave-pipe frame used below: outward normal and surface tangent at
-// `theta` radians up a pipe whose axis lies along y, measured from the bottom.
-Vec3<double> pipeNormalAt(double theta) { return {-std::sin(theta), 0.0, std::cos(theta)}; }
-Vec3<double> pipeTangentAt(double theta) { return {std::cos(theta), 0.0, std::sin(theta)}; }
+StructurePrimitive wallBox() {
+    StructurePrimitive s;
+    s.kind = StructureKind::k_box;
+    s.center_x_mm = 2500.0;  // -x face at x=1900
+    s.center_y_mm = 0.0;
+    s.center_z_mm = 5000.0;
+    s.half_x_mm = 600.0;
+    s.half_y_mm = 50000.0;  // long along the ride axis
+    s.half_z_mm = 5000.0;   // tall
+    return s;
+}
+
+GameMap makeWallMap() {
+    GameMap map = makeFlatTestMap();
+    map.width_m = 2000.0;  // wide enough to hold the far-out wall box
+    map.depth_m = 2000.0;
+    map.structures.push_back(wallBox());
+    return map;
+}
 
 }  // namespace
-
-TEST(RotateVelocityOntoFaceTest, PreservesSpeedExactlyAcrossANormalChange) {
-    Vec3<Speed> const v = pipeTangentAt(0.4) * (11000.0 * mm / s);
-    Vec3<Speed> const rotated = rotateVelocityOntoFace(v, pipeNormalAt(0.4), pipeNormalAt(0.55));
-    EXPECT_NEAR(magnitude(rotated).numerical_value_in(mm / s),
-                magnitude(v).numerical_value_in(mm / s), 1e-6);
-    // ...and it really did land on the new tangent plane.
-    EXPECT_NEAR(dot(rotated, pipeNormalAt(0.55)).numerical_value_in(mm / s), 0.0, 1e-6);
-}
-
-TEST(RotateVelocityOntoFaceTest, IsIdentityWhenTheFaceDoesNotTurn) {
-    Vec3<Speed> const v{3000.0 * mm / s, -7000.0 * mm / s, 500.0 * mm / s};
-    Vec3<double> const n{-1.0, 0.0, 0.0};
-    Vec3<Speed> const rotated = rotateVelocityOntoFace(v, n, n);
-    EXPECT_NEAR((rotated.x - v.x).numerical_value_in(mm / s), 0.0, 1e-9);
-    EXPECT_NEAR((rotated.y - v.y).numerical_value_in(mm / s), 0.0, 1e-9);
-    EXPECT_NEAR((rotated.z - v.z).numerical_value_in(mm / s), 0.0, 1e-9);
-}
-
-// The two channels never mix: a body leaving the face keeps exactly that much
-// leaving speed (a blast can still peel a rider off), and pressing into a face
-// never buys ride speed.
-TEST(RotateVelocityOntoFaceTest, LeavesTheNormalChannelAlone) {
-    Vec3<double> const from = pipeNormalAt(0.3);
-    Vec3<double> const to = pipeNormalAt(0.36);
-    Vec3<Speed> const v = pipeTangentAt(0.3) * (9000.0 * mm / s) + from * (700.0 * mm / s);
-    Vec3<Speed> const rotated = rotateVelocityOntoFace(v, from, to);
-    EXPECT_NEAR(dot(rotated, to).numerical_value_in(mm / s), 700.0, 1e-6);
-    EXPECT_NEAR(magnitude(rotated).numerical_value_in(mm / s),
-                magnitude(v).numerical_value_in(mm / s), 1e-6);
-}
-
-// The per-tick property that matters: following a curving face for a whole ride
-// must not bleed speed the way a per-tick impact resolution would.
-TEST(RotateVelocityOntoFaceTest, RepeatedTicksOnACurvingFaceDoNotBleedSpeed) {
-    double const speed0 = 12000.0;
-    double const d_theta = 0.02;  // ~1.1 deg of face rotation per tick
-    Vec3<Speed> v = pipeTangentAt(0.0) * (speed0 * mm / s);
-    for (int t = 0; t < 100; ++t) {
-        v = rotateVelocityOntoFace(v, pipeNormalAt(t * d_theta), pipeNormalAt((t + 1) * d_theta));
-    }
-    EXPECT_NEAR(magnitude(v).numerical_value_in(mm / s), speed0, 1e-3);
-}
-
-TEST(RequiredAttachPullTest, FlatFaceNeedsNoPull) {
-    Vec3<double> const wall{-1.0, 0.0, 0.0};
-    Vec3<Speed> const along{0.0 * mm / s, 14000.0 * mm / s, 0.0 * mm / s};
-    EXPECT_NEAR(requiredAttachPull(along, wall, wall).numerical_value_in(mm / (s * s)), 0.0, 1e-6);
-}
-
-// A face curving INTO the body (a concave pipe) is pushed around the turn by its
-// own reaction: the faster the ride, the less pull the attachment owes.
-TEST(RequiredAttachPullTest, ConcaveCurvatureCreditsTheBudget) {
-    Vec3<double> const from = pipeNormalAt(0.5);
-    Vec3<double> const to = pipeNormalAt(0.52);
-    Acceleration const slow = requiredAttachPull(pipeTangentAt(0.5) * (4000.0 * mm / s), from, to);
-    Acceleration const fast = requiredAttachPull(pipeTangentAt(0.5) * (12000.0 * mm / s), from, to);
-    EXPECT_LT(fast, slow);
-}
-
-// Past vertical, the adhesion budget is now tuned above 1 g -- the most gravity
-// can pull a body off any face (a ceiling) -- so gravity alone no longer peels a
-// past-vertical concave ride: it holds even at a crawl, and speed only helps.
-// Energy exhaustion (the edge hold), not gravity, is the end of such a ride now;
-// only a convex crest's curvature still exceeds the budget (next test).
-TEST(RequiredAttachPullTest, PastVerticalConcaveRideHoldsEvenAtACrawl) {
-    double const theta = 2.498;  // ~143 deg up the pipe: normal.z ~= -0.8
-    Vec3<double> const from = pipeNormalAt(theta);
-    Vec3<double> const to = pipeNormalAt(theta + 0.004);
-    ASSERT_LT(to.z, -0.7);
-    ASSERT_GT(k_attach_adhesion_max, k_gravity);  // above the 1 g peel bound
-    EXPECT_LT(requiredAttachPull(pipeTangentAt(theta) * (2000.0 * mm / s), from, to),
-              k_attach_adhesion_max);
-    EXPECT_LT(requiredAttachPull(pipeTangentAt(theta) * (12000.0 * mm / s), from, to),
-              k_attach_adhesion_max);
-}
-
-// A face curving AWAY (a convex crest, a box seam) has to be pulled around, and
-// past the budget the attachment simply lets go -- shape-agnostic, no arc radius
-// anywhere in the rule.
-TEST(RequiredAttachPullTest, ConvexCrestExceedsTheBudgetAtSpeed) {
-    // Mirror of the concave frame: the outward normal turns the other way.
-    Vec3<double> const from{0.0, 0.0, 1.0};
-    Vec3<double> const to = normalized(Vec3<double>{0.04, 0.0, 1.0});
-    Vec3<Speed> const slow{2000.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
-    Vec3<Speed> const fast{20000.0 * mm / s, 0.0 * mm / s, 0.0 * mm / s};
-    EXPECT_LT(requiredAttachPull(slow, from, to), k_attach_adhesion_max);
-    EXPECT_GT(requiredAttachPull(fast, from, to), k_attach_adhesion_max);
-}
-
-// --- gripNormalLoad: the clamp's normal load from the pull the face demands.
-// ---
-
-TEST(GripNormalLoadTest, CompressionAtOrBeyondThePreloadBearsNothing) {
-    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), gripNormalLoad(-2.0 * k_attach_grip_preload));
-    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), gripNormalLoad(-1.0 * k_attach_grip_preload));
-}
-
-TEST(GripNormalLoadTest, ZeroPullBearsExactlyThePreload) {
-    EXPECT_QUANTITY_EQ(k_attach_grip_preload, gripNormalLoad(0.0 * mm / (s * s)));
-}
-
-TEST(GripNormalLoadTest, TensionAddsOnTopOfThePreload) {
-    Acceleration const pull = 3000.0 * mm / (s * s);
-    EXPECT_QUANTITY_EQ(k_attach_grip_preload + pull, gripNormalLoad(pull));
-}
-
-// Compression is measured against k_attach_grip_taper, not k_attach_grip_preload:
-// a sub-vertical face at rest (or a pipe trough under centripetal compression) at
-// or past the taper bears nothing at all, and the hold tapers linearly through it.
-TEST(GripNormalLoadTest, CompressionAtOrBeyondTheTaperBearsNothing) {
-    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), gripNormalLoad(-2.0 * k_attach_grip_taper));
-    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), gripNormalLoad(-1.0 * k_attach_grip_taper));
-}
-
-TEST(GripNormalLoadTest, HalfTaperCompressionBearsHalfThePreload) {
-    EXPECT_QUANTITY_NEAR(k_attach_grip_preload / 2.0, gripNormalLoad(-k_attach_grip_taper / 2.0),
-                         1.0 * mm / (s * s));
-}
-
-TEST(GripNormalLoadTest, MonotonicNonDecreasingAcrossASweepOfPulls) {
-    Acceleration prev_load = gripNormalLoad(-3.0 * k_attach_grip_preload);
-    for (double frac = -2.5; frac <= 2.0; frac += 0.25) {
-        Acceleration const load = gripNormalLoad(frac * k_attach_grip_preload);
-        EXPECT_GE(load, prev_load);
-        prev_load = load;
-    }
-}
-
-// --- applyGripBrake: one tick of the grip's Coulomb + quadratic-drag brake,
-// pinned directly against a plumb wall's outward normal. ---
-
-TEST(ApplyGripBrakeTest, BelowRestThresholdLeavesVelocityUnchangedAndExertsNothing) {
-    Vec3<double> const n{-1.0, 0.0, 0.0};
-    Vec3<Speed> const v{0.0 * mm / s, 3.0 * mm / s, 0.0 * mm / s};
-    Acceleration exerted{};
-    Vec3<Speed> const out = applyGripBrake(v, n, k_attach_grip_preload, &exerted);
-    EXPECT_QUANTITY_EQ(v.x, out.x);
-    EXPECT_QUANTITY_EQ(v.y, out.y);
-    EXPECT_QUANTITY_EQ(v.z, out.z);
-    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), exerted);
-}
-
-TEST(ApplyGripBrakeTest, ZeroNormalLoadRemovesNothing) {
-    Vec3<double> const n{-1.0, 0.0, 0.0};
-    Vec3<Speed> const v{0.0 * mm / s, 9000.0 * mm / s, 0.0 * mm / s};
-    Acceleration exerted{};
-    Vec3<Speed> const out = applyGripBrake(v, n, 0.0 * mm / (s * s), &exerted);
-    EXPECT_QUANTITY_EQ(v.y, out.y);
-    EXPECT_QUANTITY_EQ(0.0 * mm / (s * s), exerted);
-}
-
-TEST(ApplyGripBrakeTest, PartialBrakeShrinksTangentialSpeedKeepingDirectionAndNormal) {
-    Vec3<double> const n{-1.0, 0.0, 0.0};
-    Vec3<Speed> const v{0.0 * mm / s, 9000.0 * mm / s, -3000.0 * mm / s};
-    Acceleration exerted{};
-    Vec3<Speed> const out = applyGripBrake(v, n, k_attach_grip_preload, &exerted);
-    Speed const in_speed = magnitude(v);
-    Speed const out_speed = magnitude(out);
-    EXPECT_LT(out_speed, in_speed);
-    // Direction preserved: the y/z ratio is unchanged.
-    EXPECT_NEAR(out.y.numerical_value_in(mm / s) / out.z.numerical_value_in(mm / s),
-                v.y.numerical_value_in(mm / s) / v.z.numerical_value_in(mm / s), 1e-6);
-    EXPECT_QUANTITY_EQ(v.x, out.x);  // normal component untouched
-    EXPECT_GT(exerted, 0.0 * mm / (s * s));
-    EXPECT_QUANTITY_NEAR(in_speed - out_speed, exerted * k_physics_tick, 1.0 * mm / s);
-}
-
-TEST(ApplyGripBrakeTest, FullStopWhenTheBrakeExceedsTheTangentialSpeed) {
-    Vec3<double> const n{-1.0, 0.0, 0.0};
-    Vec3<Speed> const v{0.0 * mm / s, 50.0 * mm / s, 0.0 * mm / s};
-    Acceleration exerted{};
-    Vec3<Speed> const out = applyGripBrake(v, n, k_attach_grip_preload, &exerted);
-    EXPECT_QUANTITY_NEAR(0.0 * mm / s, out.y, 1e-6 * mm / s);
-    EXPECT_QUANTITY_NEAR(0.0 * mm / s, out.z, 1e-6 * mm / s);
-    EXPECT_QUANTITY_NEAR(50.0 * mm / s, exerted * k_physics_tick, 1.0 * mm / s);
-}
-
-namespace {
-Speed removedSpeed(Acceleration load, Vec3<Speed> const& v) {
-    Vec3<double> const n{-1.0, 0.0, 0.0};
-    Acceleration exerted{};
-    Vec3<Speed> const out = applyGripBrake(v, n, load, &exerted);
-    return magnitude(v) - magnitude(out);
-}
-}  // namespace
-
-TEST(ApplyGripBrakeTest, MoreLoadNeverRemovesLessSpeed) {
-    Vec3<Speed> const v{0.0 * mm / s, 9000.0 * mm / s, -3000.0 * mm / s};
-    EXPECT_GE(removedSpeed(k_attach_grip_preload, v), removedSpeed(k_attach_grip_preload * 0.5, v));
-}
-
-TEST(ApplyGripBrakeTest, MoreTangentialSpeedNeverRemovesLessSpeed) {
-    Vec3<Speed> const fast{0.0 * mm / s, 16000.0 * mm / s, 0.0 * mm / s};
-    Vec3<Speed> const slow{0.0 * mm / s, 3000.0 * mm / s, 0.0 * mm / s};
-    EXPECT_GE(removedSpeed(k_attach_grip_preload, fast), removedSpeed(k_attach_grip_preload, slow));
-}
-
-TEST(ApplyGripBrakeTest, NormalComponentPassesThroughExactly) {
-    Vec3<double> const n{-1.0, 0.0, 0.0};
-    Vec3<Speed> const v{-2000.0 * mm / s, 9000.0 * mm / s, 0.0 * mm / s};
-    Acceleration exerted{};
-    Vec3<Speed> const out = applyGripBrake(v, n, k_attach_grip_preload, &exerted);
-    EXPECT_QUANTITY_EQ(-2000.0 * mm / s, out.x);
-}
-
-// --- Smoke: the grip brake and its zero-energy gate, exercised end to end
-// through stepWorld -- the entry point the app actually calls. ---
-
-TEST(SmokeTest, StepWorldParksAFundedRiderAndDriftsAnUnfundedOne) {
-    GameMap const map = makeWallMap();
-    auto one_agent_world = [&](std::int32_t energy) {
-        WorldState w;
-        w.constraint = freeHeading();
-        PlayerState agent = attachedWallRider(8000.0);
-        agent.vitals.energy = energy;
-        w.agents.push_back(agent);
-        return w;
-    };
-    auto tick_once = [&](WorldState const& world) {
-        PlayerInputState in;
-        in.controls.ski_held = true;
-        in.controls.attach_held = true;
-        in.controls.view_yaw = k_yaw_plus_y_wall;
-        WorldInput input;
-        input.agent_inputs.push_back(in);
-        return stepWorld(world, input, map);
-    };
-
-    WorldState funded = one_agent_world(suit::describe(suit::SuitType::k_light).energy);
-    for (int t = 0; t < 100; ++t) funded = tick_once(funded);
-    ASSERT_EQ(funded.agents.size(), 1u);
-    PlayerState const& parked = funded.agents.front();
-    EXPECT_TRUE(parked.body.structure_supported);
-    EXPECT_LT(rideSpeedMmS(parked), 2.0 * k_zero_velocity_threshold.numerical_value_in(mm / s));
-    EXPECT_LT(parked.vitals.energy, suit::describe(suit::SuitType::k_light).energy);
-
-    WorldState drained = one_agent_world(0);
-    for (int t = 0; t < 100; ++t) drained = tick_once(drained);
-    ASSERT_EQ(drained.agents.size(), 1u);
-    PlayerState const& drifted = drained.agents.front();
-    EXPECT_TRUE(drifted.body.structure_supported);
-    double const g = k_gravity.numerical_value_in(mm / (s * s));
-    EXPECT_LT(drifted.body.velocity.z.numerical_value_in(mm / s), -100.0);
-    EXPECT_GT(drifted.body.velocity.z.numerical_value_in(mm / s), -0.5 * g * 1.0);
-}
 
 // PLAN-keymapping's command fields (jet_held/thrust_z, jump_pressed,
 // dash_pressed, ski_held/attach_held) are what the key mapper (input/keymap.hpp)
@@ -6120,8 +4909,7 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     PlayerState const dashed = step(at_rest, dash_input, k_step_now, map).state;
     EXPECT_GT(dashed.body.velocity.x, dashImpulse(suit::SuitType::k_light, 0.0) * 0.9);
 
-    // ski_held + attach_held, heading into a wall: attaches (the attach-contact
-    // tests cover the rest of the fresh-grab/continued-ride behavior).
+    // ski_held + attach_held, heading into a steep wall: the ski field locks onto it.
     GameMap const wall_map = makeWallMap();
     PlayerState approaching = freshAgent();
     approaching.suit_type = suit::SuitType::k_light;
@@ -6131,10 +4919,10 @@ TEST(SmokeTest, CommandFieldsDriveJetJumpDashAndWallAttach) {
     PlayerInputState attach_input;
     attach_input.controls.ski_held = true;
     attach_input.controls.attach_held = true;
-    for (int i = 0; i < 40 && !approaching.body.structure_supported; ++i) {
+    for (int i = 0; i < 40 && !approaching.body.ski_locked; ++i) {
         approaching = step(approaching, attach_input, k_step_now, wall_map, freeHeading()).state;
     }
-    EXPECT_TRUE(approaching.body.structure_supported);
+    EXPECT_TRUE(approaching.body.ski_locked);
 }
 
 // ---------------------------------------------------------------------------
@@ -6499,7 +5287,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     world.agents.push_back(agent);
 
     PlayerInputState in = armInput();
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.select_slot = agent.slots.current;
     in.intents.throw_held = true;
 
@@ -6523,7 +5311,7 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     // so `spawned_before_release` above stays comparable to a "+2" advance at that end -- the
     // point under test is the two fires landing on the SAME tick, not the chaingun's own
     // between-commit-and-release cadence.
-    in.intents.fire_held = false;
+    in.controls.fire_held = false;
     WorldInput release_input;
     release_input.agent_inputs.push_back(in);
     WorldStepEvents release_events;
@@ -6540,9 +5328,11 @@ TEST(StepArmIntegrationTest, ChaingunKeepsFiringWhileArmChargesAndBothFireWhenTh
     // (its ~6.67-tick period does not otherwise line up with the arm's own timing on every
     // run) -- the point under test is that the hand weapon's cooldown gate is untouched by
     // the arm, not the exact tick their cadences happen to coincide on.
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     world.agents.front()
         .slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
+    world.agents.front().slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_s);
+    world.agents.front().slots.spin_rising = true;
     WorldInput swing_end_input;
     swing_end_input.agent_inputs.push_back(in);
     WorldStepEvents swing_end_events;
@@ -6691,7 +5481,7 @@ TEST(HeldInputTest, EveryFieldButSlotTimestampAimAndViewSurvivesEverythingElseCl
     in.controls.attach_held = true;
     in.intents.dash_pressed = true;
     in.controls.aim_target = Vec3Point<ExactLength>{1234 * mm, -567 * mm, 89 * mm};
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     in.intents.melee_pressed = true;
     in.intents.throw_held = true;
@@ -6719,7 +5509,7 @@ TEST(HeldInputTest, EveryFieldButSlotTimestampAimAndViewSurvivesEverythingElseCl
     EXPECT_FALSE(held.controls.ski_held);
     EXPECT_FALSE(held.controls.attach_held);
     EXPECT_FALSE(held.intents.dash_pressed);
-    EXPECT_FALSE(held.intents.fire_held);
+    EXPECT_FALSE(held.controls.fire_held);
     EXPECT_FALSE(held.intents.fire_pressed);
     EXPECT_FALSE(held.intents.melee_pressed);
     EXPECT_FALSE(held.intents.throw_held);
@@ -6790,7 +5580,7 @@ TEST(StepHeldBodyTest, ThirtyMsHoldFreezesThreeTicksThenTickFourIsLive) {
     in.controls.jet_held = true;
     in.controls.thrust_z = 1;
     in.controls.move_right = true;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.select_slot = agent.slots.current;
     WorldInput input;
     input.agent_inputs.push_back(in);
@@ -6810,7 +5600,16 @@ TEST(StepHeldBodyTest, ThirtyMsHoldFreezesThreeTicksThenTickFourIsLive) {
 
     world = stepWorld(world, input, map);
     EXPECT_GT(world.agents.front().body.position.z, 0 * mm) << "tick 4 must jet normally";
-    EXPECT_EQ(world.agents.front().projectiles_spawned, 1u) << "tick 4 must fire normally";
+    EXPECT_EQ(world.agents.front().slots.spin_ns, k_physics_tick_ns * ns)
+        << "tick 4 must start the chaingun's spin-up";
+    std::int64_t const spinup_ticks =
+        toNanos(weaponSpinup(weapon::WeaponType::k_chaingun_s)) / k_physics_tick_ns;
+    for (std::int64_t t = 1; t < spinup_ticks; ++t) {
+        EXPECT_EQ(world.agents.front().projectiles_spawned, 0u) << "live tick " << t;
+        world = stepWorld(world, input, map);
+    }
+    EXPECT_EQ(world.agents.front().projectiles_spawned, 1u)
+        << "the first fully spun-up live tick must fire normally";
 }
 
 // hold = 10ms (exactly one tick) with select_slot naming a non-empty slot: the slot switch
@@ -6877,7 +5676,7 @@ TEST(StepHeldBodyTest, HoldUntilReleaseKeepsTheBodyHeldPastItsHoldAtOneTick) {
     in.controls.jet_held = true;
     in.controls.thrust_z = 1;
     in.controls.move_right = true;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.select_slot = agent.slots.current;
     WorldInput input;
     input.agent_inputs.push_back(in);
@@ -7171,6 +5970,16 @@ PlayerState meleeTargetAt(std::uint64_t id, Vec3Point<ExactLength> position) {
     return state;
 }
 
+// The armor a non-shock swing of `spec` demands: llround(penetratingHitpoints(hit_impulse)).
+std::int32_t meleePushDamage(weapon::Melee const& spec) {
+    return static_cast<std::int32_t>(std::llround(penetratingHitpoints(spec.hit_impulse)));
+}
+
+// The velocity change a swing of `spec` gives `target`: hit_impulse over its suit mass.
+Speed meleeKnockbackOn(weapon::Melee const& spec, PlayerState const& target) {
+    return Speed{spec.hit_impulse / suit::describe(target.suit_type).mass};
+}
+
 }  // namespace
 
 // PLAN-hurt-ring: a landed melee hit records the target's last_damage_yaw toward the attacker --
@@ -7202,12 +6011,13 @@ TEST(ResolveMeleeHitsTest, TargetDirectlyAheadTakesArmorDamageKnockbackAndOneDam
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    EXPECT_EQ(agents[1].vitals.armor, std::max(0, 500 - static_cast<int>(spec.armor_damage)));
-    EXPECT_QUANTITY_NEAR(spec.knockback, agents[1].body.velocity.x, 1.0 * mm / s);
+    EXPECT_EQ(agents[1].vitals.armor, std::max(0, 500 - meleePushDamage(spec)));
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]), agents[1].body.velocity.x,
+                         1.0 * mm / s);
     ASSERT_EQ(dmg.size(), 1u);
     EXPECT_EQ(dmg[0].source_owner, 1u);
     EXPECT_EQ(dmg[0].target_agent, 2u);
-    EXPECT_EQ(dmg[0].amount, spec.armor_damage);
+    EXPECT_EQ(dmg[0].amount, meleePushDamage(spec));
 }
 
 // events.hpp's DamageEvent::position/velocity: for a melee hit, position is the attacker's own
@@ -7228,9 +6038,49 @@ TEST(ResolveMeleeHitsTest,
         << "offset toward the target, which sits in +x of the attacker";
     EXPECT_QUANTITY_EQ(attacker.body.position.y, dmg[0].position.y);
     EXPECT_QUANTITY_EQ(attacker.body.position.z, dmg[0].position.z);
-    EXPECT_QUANTITY_NEAR(spec.knockback, dmg[0].velocity.x, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]), dmg[0].velocity.x, 1.0 * mm / s);
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.y);
     EXPECT_QUANTITY_EQ(0 * mm / s, dmg[0].velocity.z);
+}
+
+// PLAN-unify-force-damage AC10: the blade costs a light and a heavy the same armor (shield
+// untouched) and knocks them back in the inverse ratio of their masses.
+TEST(ResolveMeleeHitsTest, BladeOnALightAndAHeavyCostsEqualArmorAndKnocksBackInInverseMassRatio) {
+    auto const swing_at = [](suit::SuitType suit) {
+        PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+        target.suit_type = suit;
+        target.vitals.armor = suit::describe(suit).armor;
+        target.vitals.shield = k_shield_max_hitpoints;
+        std::vector<PlayerState> agents = {meleeAttackerAt(1, 0.0, 0), target};
+        resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), nullptr,
+                         false);
+        return std::pair{target.vitals.armor - agents[1].vitals.armor, agents[1]};
+    };
+    auto const [light_loss, light] = swing_at(suit::SuitType::k_light);
+    auto const [heavy_loss, heavy] = swing_at(suit::SuitType::k_heavy);
+    ASSERT_GT(light_loss, 0);
+    EXPECT_EQ(light_loss, heavy_loss);
+    EXPECT_EQ(light.vitals.shield, k_shield_max_hitpoints);
+    EXPECT_EQ(heavy.vitals.shield, k_shield_max_hitpoints);
+    double const mass_ratio = (suit::describe(suit::SuitType::k_light).mass /
+                               suit::describe(suit::SuitType::k_heavy).mass)
+                                  .numerical_value_in(mp_units::one);
+    EXPECT_QUANTITY_NEAR(Speed{light.body.velocity.x} * mass_ratio, Speed{heavy.body.velocity.x},
+                         2.0 * mm / s);
+}
+
+// The lance adds its shock term on top of its own push damage, so it removes more armor than the
+// shock term alone.
+TEST(ResolveMeleeHitsTest, LanceArmorLossExceedsItsShockTermAlone) {
+    PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
+    attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
+        weapon::WeaponType::k_shock_lance;
+    PlayerState target = meleeTargetAt(2, Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm});
+    std::int32_t const energy = target.vitals.energy;
+    std::vector<PlayerState> agents = {attacker, target};
+    resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), nullptr, false);
+    ASSERT_GT(agents[1].vitals.overcharge_remaining_ns, 0 * ns) << "setup: the lance must land";
+    EXPECT_GT(500 - agents[1].vitals.armor, shockHitpoints(energy, 1.0));
 }
 
 TEST(ResolveMeleeHitsTest, ShieldIsNeverTouchedOnlyArmorIs) {
@@ -7388,9 +6238,9 @@ TEST(ResolveMeleeHitsTest, AnAttackerNeverDamagesItself) {
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-night8-shock-lance: resolveMeleeHits' shock branch (spec.shock) -- the lance replaces
-// armor_damage with shockHitpoints(target.vitals.energy, 1.0), overcharges the target even at zero
-// damage, never touches the target's own energy pool or shield, never forces a flag drop, and
+// PLAN-night8-shock-lance: resolveMeleeHits' shock branch (spec.shock) -- the lance adds
+// shockHitpoints(target.vitals.energy, 1.0) to its own push damage, overcharges the target even at
+// zero damage, never touches the target's own energy pool or shield, never forces a flag drop, and
 // knocks back at the lance row's own (documented-lower) knockback. Every target below is the
 // default Light suit (armor 500, energy 1000, same as meleeTargetAt/meleeAttackerAt elsewhere in
 // this file).
@@ -7411,8 +6261,11 @@ TEST(ResolveMeleeHitsTest,
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    std::int32_t const expected_damage = shockHitpoints(starting_energy, 1.0);
-    ASSERT_GT(expected_damage, 0) << "test setup: a full light's energy must yield a positive hit";
+    std::int32_t const expected_damage =
+        shockHitpoints(starting_energy, 1.0) +
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+    ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
+        << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].vitals.armor, 500 - expected_damage);
     EXPECT_EQ(agents[1].vitals.energy, starting_energy)
         << "the shock lance never reduces the TARGET's own energy pool -- the overcharge is the "
@@ -7424,7 +6277,7 @@ TEST(ResolveMeleeHitsTest,
         << "neither melee weapon ever forces a carried flag out of a target's arm";
 }
 
-TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsNoDamageButStillOvercharges) {
+TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsOnlyItsPushDamageAndStillOvercharges) {
     PlayerState attacker = meleeAttackerAt(1, 0.0, 0);
     attacker.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] =
         weapon::WeaponType::k_shock_lance;
@@ -7435,10 +6288,12 @@ TEST(ResolveMeleeHitsTest, ShockHitOnZeroEnergyTargetDealsNoDamageButStillOverch
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    EXPECT_EQ(agents[1].vitals.armor, 500) << "shockHitpoints(0, 1.0) is 0 -- no armor removed";
+    std::int32_t const push_damage = meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+    EXPECT_EQ(agents[1].vitals.armor, 500 - push_damage)
+        << "shockHitpoints(0, 1.0) is 0 -- only the lance's own push damage is removed";
     EXPECT_EQ(agents[1].vitals.overcharge_remaining_ns, k_overcharge_ns)
         << "a zero-energy target is still grounded (overcharged) by a landed swing";
-    EXPECT_TRUE(dmg.empty()) << "no DamageEvent is appended when removed == 0";
+    EXPECT_EQ(dmg.size(), push_damage > 0 ? 1u : 0u);
 }
 
 // meleeOf's own \detail: a shock hit "raises t.vitals.overcharge_remaining_ns to at least
@@ -7533,7 +6388,8 @@ TEST(ResolveMeleeHitsTest, ShockHitAppliesTheLanceRowsOwnKnockback) {
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
     ASSERT_FALSE(dmg.empty()) << "test setup: the swing must actually land";
-    EXPECT_QUANTITY_NEAR(lance.knockback, agents[1].body.velocity.x, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(lance, agents[1]), agents[1].body.velocity.x,
+                         1.0 * mm / s);
 }
 
 // ---------------------------------------------------------------------------
@@ -7763,9 +6619,12 @@ TEST(ResolveMeleeHitsTest, KnockbackFollowsTheLatched3DSwingDirection) {
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
     ASSERT_LT(agents[1].vitals.armor, 500) << "test setup: the swing must actually land";
-    EXPECT_QUANTITY_NEAR(spec.knockback * f.x, agents[1].body.velocity.x, 1.0 * mm / s);
-    EXPECT_QUANTITY_NEAR(spec.knockback * f.y, agents[1].body.velocity.y, 1.0 * mm / s);
-    EXPECT_QUANTITY_NEAR(spec.knockback * f.z, agents[1].body.velocity.z, 1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]) * f.x, agents[1].body.velocity.x,
+                         1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]) * f.y, agents[1].body.velocity.y,
+                         1.0 * mm / s);
+    EXPECT_QUANTITY_NEAR(meleeKnockbackOn(spec, agents[1]) * f.z, agents[1].body.velocity.z,
+                         1.0 * mm / s);
     EXPECT_GT(agents[1].body.velocity.z, 0.0 * mm / s)
         << "an upward-pitched swing must knock upward too";
 }
@@ -7826,7 +6685,7 @@ TEST(StepMeleeTest, MeleeSlotEquippedPlusFirePressedCommitsASwingInsteadOfFiring
     ASSERT_EQ(state.slots.current, 0);  // the melee slot, the default
 
     PlayerInputState input;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
@@ -7850,7 +6709,7 @@ TEST(StepMeleeTest, SidearmEquippedPlusFirePressedFiresWithNoSwing) {
 
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     AgentStep const next_step = step(state, input, k_step_now, map);
@@ -7880,7 +6739,7 @@ TEST(StepMeleeTest, FireLocksDuringASwingAndResumesOnTheTickTheSwingEnds) {
     PlayerInputState input;
     input.intents.select_slot = state.slots.current;
     input.intents.melee_pressed = true;  // E, the direct-use shortcut -- commits the swing
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
 
     AgentStep const state_step = step(state, input, k_step_now, map);
@@ -8148,8 +7007,11 @@ TEST(StepMeleeTest, ShockLanceEndToEndSwingCommitsPaysCostAndLandsAnOvercharging
     std::vector<DamageEvent> dmg;
     resolveMeleeHits(&agents, firstAgentSwings(agents.size()), tickFromNanos(0), &dmg, false);
 
-    std::int32_t const expected_damage = shockHitpoints(starting_energy, 1.0);
-    ASSERT_GT(expected_damage, 0) << "test setup: a full light's energy must yield a positive hit";
+    std::int32_t const expected_damage =
+        shockHitpoints(starting_energy, 1.0) +
+        meleePushDamage(meleeOf(weapon::WeaponType::k_shock_lance));
+    ASSERT_GT(shockHitpoints(starting_energy, 1.0), 0)
+        << "test setup: a full light's energy must yield a positive hit";
     EXPECT_EQ(agents[1].vitals.armor, 500 - expected_damage);
     EXPECT_EQ(agents[1].vitals.overcharge_remaining_ns, k_overcharge_ns);
 }
@@ -8436,7 +7298,7 @@ TEST(StepWorldMeleeTest, LightTargetAtExactlyTheSwingsDamageDies) {
     target.agent_id = 2;
     target.body.position = Vec3Point<ExactLength>{1500 * mm, 0 * mm, 0 * mm};
     target.vitals.armor =
-        meleeOf(weapon::WeaponType::k_melee).armor_damage;  // exactly lethal for this one hit
+        meleePushDamage(meleeOf(weapon::WeaponType::k_melee));  // exactly lethal for this one hit
     world.agents = {attacker, target};
 
     PlayerInputState attacker_input;
@@ -9035,7 +7897,7 @@ TEST(StepWorldDeployablesTest, MineArmsThenDetonatesOnTheRetreatTickAfterAlertin
 // SAME stepWorld() entry point runPhysicsThread drives every tick -- a
 // {sticky, kinetic} grenade left to fuse near a Medium must deal HALF the
 // damage and MORE knockback than the identical {sticky, explosive}
-// fixture (Explosion::damage_percent and explosionPushPercent's own doc comments).
+// fixture (each arm throwable's own weapon::Explosion row).
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -9045,8 +7907,7 @@ struct StickyFuseResult {
     double velocity_after_mm_s = 0.0;
 };
 
-StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType payload,
-                                        std::uint8_t damage_percent) {
+StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType payload) {
     WorldState world;
     PlayerState owner = freshAgent();
     owner.agent_id = 1;
@@ -9063,7 +7924,6 @@ StickyFuseResult runStickyGrenadeToFuse(GameMap const& map, weapon::PayloadType 
     // A sticky chassis is thrown-only -- the arm throwable of this chassis and payload, whose own
     // table push the blast reads.
     grenade.weapon = weapon::armThrowWeapon(weapon::ImpactBehavior::k_sticky, payload);
-    grenade.damage_percent = damage_percent;
     grenade.owner = owner.agent_id;
     grenade.spawn_timestamp = world.tick;
     grenade.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 100 * mm};  // about to hit the ground
@@ -9089,9 +7949,8 @@ TEST(SmokeTest, StickyGrenadeKineticPayloadHalvesDamageAndPushesHarderThanExplos
     GameMap const map = makeFlatTestMap();
 
     StickyFuseResult const explosive =
-        runStickyGrenadeToFuse(map, weapon::PayloadType::k_explosive, 100);
-    StickyFuseResult const kinetic =
-        runStickyGrenadeToFuse(map, weapon::PayloadType::k_impulse, 50);
+        runStickyGrenadeToFuse(map, weapon::PayloadType::k_explosive);
+    StickyFuseResult const kinetic = runStickyGrenadeToFuse(map, weapon::PayloadType::k_impulse);
 
     ASSERT_GT(explosive.shield_lost, 0) << "test setup: the explosive fixture must have exploded";
     EXPECT_EQ(kinetic.shield_lost, explosive.shield_lost / 2);
@@ -9164,7 +8023,7 @@ TEST(SmokeTest, FiredKineticGrenadeBlastPushIsBelowADiscBlastAtTheSameDistance) 
 
 // ---------------------------------------------------------------------------
 // PLAN-weapon-common-cleanup Test contract: the blast push comes from the source weapon's table
-// row (explosionPushPercent, "the source weapon's weapon::Explosion::push"), and an
+// row ("the source weapon's weapon::Explosion::peak_impulse"), and an
 // ExplosionEvent carries the source weapon's payload. Relations only, never the percent values.
 // ---------------------------------------------------------------------------
 
@@ -9430,7 +8289,7 @@ TEST(ArmWeaponSlotTest, FiringWithThreeShotsReadyConsumesOneAndSetsTheRailgunsOw
 
     PlayerInputState input = railgunAimInput();
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
@@ -9450,7 +8309,7 @@ TEST(ArmWeaponSlotTest, FiringWithAnEmptyPouchNeverFires) {
 
     PlayerInputState input = railgunAimInput();
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
@@ -9954,7 +8813,7 @@ TEST(StepArmOverchargeGateTest, ArmSlotFireIsRefusedWhileOverchargedWithoutTouch
 
     PlayerInputState input = railgunAimInput();
     input.intents.select_slot = state.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     AgentStep const state_step = step(state, input, k_step_now, map);
     state = state_step.state;
@@ -10002,7 +8861,7 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
 
     PlayerInputState input = railgunAimInput();
     input.intents.select_slot = agent.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     WorldInput input_msg;
     input_msg.agent_inputs = {input};
@@ -10030,7 +8889,7 @@ TEST(StepWorldRailgunTest, FiringEmitsOneRailSlugFireEventFromAboveEyeHeightAtTh
 
 // Acceptance criteria: "a direct hit on a light removes ~= 250 hp (shield first)" -- decision 1's
 // own finisher-tier figure, checked as a documented band [240, 265] rather than the exact number
-// (which is itself derived from the kinetic term plus flat_hit_damage, both retunable).
+// (which is itself derived from the row's hit_impulse, retunable).
 TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierDamage) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
@@ -10051,7 +8910,7 @@ TEST(StepWorldRailgunTest, ADirectHitOnALightTwentyMetersAwayDealsAFinisherTierD
     // capsule instead of actually entering its body.
     input.controls.aim_target = Vec3Point<ExactLength>{20'000 * mm, 0 * mm, 900 * mm};
     input.intents.select_slot = shooter.slots.current;
-    input.intents.fire_held = true;
+    input.controls.fire_held = true;
     input.intents.fire_pressed = true;
     WorldInput input_msg;
     input_msg.agent_inputs = {input, PlayerInputState{}};
@@ -10193,7 +9052,7 @@ TEST(StepWorldTest, ThreeSuitsJettingAndFiringStayWithinTheirOwnEnergyPools) {
         world.agents.push_back(agent);
 
         PlayerInputState agent_input = jetStraightUpInput();
-        agent_input.intents.fire_held = true;
+        agent_input.controls.fire_held = true;
         agent_input.intents.select_slot = agent.slots.current;
         input.agent_inputs.push_back(agent_input);
     }
@@ -10377,8 +9236,9 @@ TEST(StepWorldMarkerSmokeTest, ASecondMarkerLeavesTheFirstStanding) {
     world = placeWithFirstAgent(world, map, 60);
     ASSERT_EQ(world.deployables.size(), 1u);
     std::uint64_t const first_id = world.deployables[0].id;
-    // Walk the aim sideways for the second one so the two do not share a spot.
-    world.agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 3000 * mm, 0 * mm};
+    // Move the placer along the plane for the second one so the two do not share a spot (an
+    // overlapping placement is refused).
+    world.agents[0].body.position = Vec3Point<ExactLength>{3000 * mm, 0 * mm, 0 * mm};
     world.agents[0].body.prev_position = world.agents[0].body.position;
     // Let the arm's own reload after the first launch run out.
     std::int64_t const cooldown_ticks =
@@ -10391,6 +9251,208 @@ TEST(StepWorldMarkerSmokeTest, ASecondMarkerLeavesTheFirstStanding) {
     bool first_alive = false;
     for (DeployableState const& d : after.deployables) first_alive |= d.id == first_id;
     EXPECT_TRUE(first_alive);
+}
+
+// PLAN-marker-turret-fixes: one agent places twice at the same aim; the second placement overlaps
+// the first, so it places nothing, leaves the first standing, and refunds its pouch slot (the
+// pouch reads no lower than before the second throw). The protector's same-spot second placement
+// replaces instead (its own protector does not block): see
+// StepWorldDeployablesTest.HeavyWithProtectorPlacesOneTurretAndCapReplacesOnASecondPlacement.
+void expectSecondPlacementAtTheSameSpotIsRefused(PlayerState placer, DeployableKind kind) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    placer.agent_id = 1;
+    placer.team_id = 1;
+    placer.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    world.agents = {placer};
+    ASSERT_GE(placer.arm.items_ready, 2) << "test needs two items in the pouch";
+
+    world = placeWithFirstAgent(world, map, 60);
+    ASSERT_EQ(world.deployables.size(), 1u) << "first placement";
+    ASSERT_EQ(world.deployables[0].kind, kind);
+    std::uint64_t const first_id = world.deployables[0].id;
+    std::int64_t const cooldown_ticks =
+        armFireCooldownNs(placer.arm.item).numerical_value_in(ns) / k_physics_tick_ns + 10;
+    for (std::int64_t i = 0; i < cooldown_ticks; ++i) world = stepWorld(world, idleInputs(1), map);
+    std::uint8_t const ready_before = world.agents[0].arm.items_ready;
+    ASSERT_GE(ready_before, 1);
+
+    WorldState const after = placeWithFirstAgent(world, map, 60);
+    ASSERT_EQ(after.deployables.size(), 1u) << "the overlapping placement was not refused";
+    EXPECT_EQ(after.deployables[0].id, first_id) << "the first deployable did not survive";
+    EXPECT_GT(after.deployables[0].hitpoints, 0);
+    EXPECT_GE(after.agents[0].arm.items_ready, ready_before) << "the refused slot was spent";
+}
+
+// One tick of the placer's throw schedule (placeWithFirstAgent's: held `held_ticks`, then
+// released through the swing), with that tick's world and events.
+struct PlacementTick {
+    WorldState world;
+    WorldStepEvents events;
+};
+
+std::vector<PlacementTick> recordPlacement(WorldState world, GameMap const& map, int held_ticks) {
+    Vec3Point<ExactLength> const p = world.agents[0].body.position;
+    PlayerInputState held;
+    held.intents.throw_held = true;
+    held.controls.aim_target = Vec3Point<ExactLength>{p.x + 5000 * mm, p.y, p.z + 900 * mm};
+    PlayerInputState released = held;
+    released.intents.throw_held = false;
+    std::vector<PlacementTick> out;
+    std::int64_t const total = held_ticks + deployableArmSwingTicksAfterCommit() + 1;
+    for (std::int64_t i = 0; i < total; ++i) {
+        WorldInput in;
+        in.agent_inputs.push_back(i < held_ticks ? held : released);
+        for (std::size_t a = 1; a < world.agents.size(); ++a) {
+            in.agent_inputs.push_back(PlayerInputState{});
+        }
+        WorldStepEvents events;
+        world = stepWorld(world, in, map, nullptr, &events);
+        out.push_back(PlacementTick{world, events});
+    }
+    return out;
+}
+
+PlayerState heavyProtectorPlacer() {
+    PlayerState placer = freshAgent();
+    placer.agent_id = 1;
+    placer.team_id = 1;
+    placer.suit_type = suit::SuitType::k_heavy;
+    placer.arm.item = ArmItem::k_protector_turret;
+    placer.arm.weapon = weapon::WeaponType::k_protector;
+    placer.arm.items_ready = armCapacity(suit::SuitType::k_heavy, ArmItem::k_protector_turret);
+    placer.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    return placer;
+}
+
+// A live, same-team (so it never fires at or triggers on the placer) deployable owned by agent 7
+// (not in the world), centred at `center`.
+DeployableState foreignDeployable(DeployableKind kind, std::uint64_t id,
+                                  Vec3Point<ExactLength> center) {
+    DeployableState d;
+    d.id = id;
+    d.kind = kind;
+    d.owner = 7;
+    d.team_id = 1;
+    d.half_extents = deployableHalfExtents(kind);
+    d.center = center;
+    d.hitpoints = 100;
+    d.hitpoints_max = 100;
+    return d;
+}
+
+// The free run (nothing in the way) gives the spot and the placement tick; the blocked run is the
+// same world plus `blockers`. On the placement tick the blocked run must have placed nothing,
+// destroyed nothing, kept the k_arm_throw action in events->actions, kept the arm cooldown and
+// refill_remaining_ns the free run's commit set, and refunded the pouch slot.
+struct BlockedPlacement {
+    PlacementTick free_tick;
+    PlacementTick blocked_tick;
+    std::vector<DeployableState> before;
+};
+
+BlockedPlacement runBlockedPlacement(WorldState const& world, GameMap const& map,
+                                     DeployableKind blocker_kind) {
+    std::vector<PlacementTick> const free_run = recordPlacement(world, map, 60);
+    std::size_t placed_at = free_run.size();
+    Vec3Point<ExactLength> spot{};
+    for (std::size_t i = 0; i < free_run.size() && placed_at == free_run.size(); ++i) {
+        for (DeployableState const& d : free_run[i].world.deployables) {
+            if (d.owner == world.agents[0].agent_id && d.hitpoints > 0 &&
+                std::ranges::none_of(world.deployables,
+                                     [&](DeployableState const& w) { return w.id == d.id; })) {
+                placed_at = i;
+                spot = d.center;
+            }
+        }
+    }
+    EXPECT_LT(placed_at, free_run.size()) << "test setup: the free run placed nothing";
+    if (placed_at == free_run.size()) return {};
+    WorldState blocked = world;
+    blocked.deployables.push_back(foreignDeployable(blocker_kind, 900, spot));
+    blocked.next_deployable_id = 1000;
+    std::vector<PlacementTick> const blocked_run = recordPlacement(blocked, map, 60);
+    return BlockedPlacement{free_run[placed_at], blocked_run[placed_at],
+                            blocked_run[placed_at - 1].world.deployables};
+}
+
+void expectRefusedWithActionTimersAndRefund(BlockedPlacement const& r, char const* label) {
+    PlayerState const& free_agent = r.free_tick.world.agents[0];
+    PlayerState const& blocked_agent = r.blocked_tick.world.agents[0];
+    std::vector<DeployableState> const& after = r.blocked_tick.world.deployables;
+    ASSERT_EQ(after.size(), r.before.size()) << label << ": the blocked placement placed something";
+    for (std::size_t i = 0; i < after.size(); ++i) {
+        EXPECT_EQ(after[i].id, r.before[i].id) << label;
+        EXPECT_GT(after[i].hitpoints, 0) << label << ": a deployable was destroyed";
+    }
+    EXPECT_TRUE(r.blocked_tick.events.deployable_destroyed.empty()) << label;
+    bool throw_recorded = false;
+    for (AgentActionRecord const& a : r.blocked_tick.events.actions) {
+        throw_recorded |=
+            a.agent_id == blocked_agent.agent_id && a.action.kind == ActionKind::k_arm_throw;
+    }
+    EXPECT_TRUE(throw_recorded) << label << ": the refused k_arm_throw left events->actions";
+    EXPECT_EQ(blocked_agent.arm.cooldown_remaining, free_agent.arm.cooldown_remaining) << label;
+    EXPECT_EQ(blocked_agent.arm.refill_remaining_ns, free_agent.arm.refill_remaining_ns) << label;
+    std::uint8_t const cap = armCapacity(free_agent.suit_type, free_agent.arm.item);
+    EXPECT_EQ(blocked_agent.arm.items_ready, std::min<int>(free_agent.arm.items_ready + 1, cap))
+        << label << ": the refused slot was not refunded";
+}
+
+// Criterion 5 and F2: a protector placement whose solid overlaps any live deployable of another
+// owner -- a protector, a marker, a mine -- places nothing and refunds.
+TEST(StepWorldPlacementBlockedTest, AProtectorOverlappingAnotherOwnersDeployableIsRefused) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    world.agents = {heavyProtectorPlacer()};
+    for (DeployableKind const kind : {DeployableKind::k_protector_turret,
+                                      DeployableKind::k_marker_turret, DeployableKind::k_mine}) {
+        BlockedPlacement const r = runBlockedPlacement(world, map, kind);
+        expectRefusedWithActionTimersAndRefund(
+            r, kind == DeployableKind::k_protector_turret ? "another owner's protector"
+               : kind == DeployableKind::k_marker_turret  ? "a marker"
+                                                          : "a mine");
+    }
+}
+
+// "destroys nothing (not even the placer's own protector)": the placer's live protector stands
+// elsewhere; the new placement is blocked by another owner's marker, so the own protector is
+// neither replaced nor destroyed.
+TEST(StepWorldPlacementBlockedTest, ARefusedProtectorPlacementKeepsThePlacersOwnProtector) {
+    GameMap const map = makeFlatTestMap();
+    WorldState world;
+    world.agents = {heavyProtectorPlacer()};
+    DeployableState own = foreignDeployable(DeployableKind::k_protector_turret, 800,
+                                            Vec3Point<ExactLength>{-30'000 * mm, 0 * mm, 0 * mm});
+    own.center.z = own.half_extents.z;
+    own.owner = world.agents[0].agent_id;
+    world.deployables = {own};
+    world.next_deployable_id = 801;
+    BlockedPlacement const r = runBlockedPlacement(world, map, DeployableKind::k_marker_turret);
+    expectRefusedWithActionTimersAndRefund(r, "own protector elsewhere");
+    bool own_alive = false;
+    for (DeployableState const& d : r.blocked_tick.world.deployables) {
+        own_alive |= d.id == own.id && d.hitpoints > 0;
+    }
+    EXPECT_TRUE(own_alive) << "the refused placement destroyed the placer's own protector";
+}
+
+TEST(StepWorldPlacementBlockedTest, ASecondMarkerAtTheSameSpotIsRefusedAndRefunded) {
+    PlayerState placer = freshAgent();
+    placer.suit_type = suit::SuitType::k_medium;
+    placer.arm.item = ArmItem::k_marker_turret;
+    placer.arm.weapon = weapon::WeaponType::k_marker;
+    placer.arm.items_ready = armCapacity(suit::SuitType::k_medium, ArmItem::k_marker_turret);
+    expectSecondPlacementAtTheSameSpotIsRefused(placer, DeployableKind::k_marker_turret);
+}
+
+TEST(StepWorldPlacementBlockedTest, ASecondMineAtTheSameSpotIsRefusedAndRefunded) {
+    PlayerState placer = freshAgent();
+    placer.suit_type = suit::SuitType::k_light;
+    placer.arm.weapon =
+        weapon::armThrowWeapon(weapon::ImpactBehavior::k_placed, weapon::PayloadType::k_explosive);
+    placer.arm.items_ready = suit::describe(suit::SuitType::k_light).grenades;
+    expectSecondPlacementAtTheSameSpotIsRefused(placer, DeployableKind::k_mine);
 }
 
 }  // namespace

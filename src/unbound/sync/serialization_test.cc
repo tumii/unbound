@@ -81,11 +81,11 @@ void appendPlayer(std::vector<std::int64_t>& sig, PlayerState const& p) {
     sig.push_back(p.body.grounded ? 1 : 0);
     sig.push_back(p.team_id);
     sig.push_back(p.body.structure_supported ? 1 : 0);
-    sig.push_back(p.body.wall_supported ? 1 : 0);
-    sig.push_back(std::llround(p.body.attach_normal.x * k_attach_normal_scale));
-    sig.push_back(std::llround(p.body.attach_normal.y * k_attach_normal_scale));
-    sig.push_back(std::llround(p.body.attach_normal.z * k_attach_normal_scale));
-    sig.push_back(p.body.edge_hold_drain_millis);
+    sig.push_back(p.body.ski_locked ? 1 : 0);
+    sig.push_back(std::llround(p.body.ski_normal.x * k_attach_normal_scale));
+    sig.push_back(std::llround(p.body.ski_normal.y * k_attach_normal_scale));
+    sig.push_back(std::llround(p.body.ski_normal.z * k_attach_normal_scale));
+    sig.push_back(p.body.ski_lock_drain_millis);
     sig.push_back(p.body.jetting ? 1 : 0);
     appendOptTick(sig, p.body.last_dash_at);
     sig.push_back(p.body.skiing ? 1 : 0);
@@ -112,14 +112,12 @@ std::vector<std::int64_t> signature(WorldState const& w) {
         sig.push_back(p.velocity.x.numerical_value_in(mm / s));
         sig.push_back(static_cast<std::int64_t>(p.weapon));
         sig.push_back(p.should_despawn ? 1 : 0);
-        sig.push_back(p.damage_percent);
     }
     sig.push_back(static_cast<std::int64_t>(w.explosions.size()));
     for (Explosion const& e : w.explosions) {
         sig.push_back(toMillimeters(e.position.x));
         sig.push_back(static_cast<std::int64_t>(e.source_weapon));
         sig.push_back(toNanos(e.spawn_timestamp));
-        sig.push_back(e.damage_percent);
     }
     return sig;
 }
@@ -139,8 +137,8 @@ PlayerState makeAgentAlpha() {
     p.team_id = 2;
     p.body.grounded = true;
     p.body.structure_supported = true;
-    p.body.attach_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
-    p.body.edge_hold_drain_millis = 734;
+    p.body.ski_normal = Vec3<double>{0.6, 0.0, 0.8};  // on-grid, so it round-trips exactly
+    p.body.ski_lock_drain_millis = 734;
     p.body.jetting = false;
     p.body.last_dash_at = tickFromNanos(1'200'000'000);
     p.body.skiing = true;
@@ -162,9 +160,10 @@ PlayerState makeAgentBeta() {
     p.body.prev_position = p.body.position;
     p.suit_type = suit::SuitType::k_light;
     p.team_id = k_spectator_team;  // the sentinel must survive alongside a numbered team
-    // The other attachment latch, so a round trip has to carry both apart.
-    p.body.wall_supported = true;
-    p.body.attach_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    // A ski lock on a wall, so a round trip has to carry the lock and the heading.
+    p.body.ski_locked = true;
+    p.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
+    p.body.ski_heading = Vec3<double>{0.0, 1.0, 0.0};
     p.vitals.last_damage = std::nullopt;  // absent branch
     return p;
 }
@@ -184,7 +183,6 @@ WorldState makeVariedWorld() {
     grenade.velocity = Vec3<ExactSpeed>{1000 * (mm / s), 0 * (mm / s), -5000 * (mm / s)};
     grenade.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
     grenade.should_despawn = true;
-    grenade.damage_percent = 150;
 
     ProjectileState round;
     round.id = (7ULL << 32) | 42;
@@ -201,7 +199,6 @@ WorldState makeVariedWorld() {
     boom.position = Vec3Point<ExactLength>{2000 * mm, 10 * mm, 3000 * mm};
     boom.source_weapon = weapon::k_default_arm_throw;
     boom.spawn_timestamp = tickFromNanos(1'230'000'000);
-    boom.damage_percent = 150;
     w.explosions = {boom};
     return w;
 }
@@ -213,26 +210,51 @@ TEST(SerializationTest, WorldStateRoundTrips) {
     EXPECT_EQ(signature(restored), signature(original));
 }
 
-// Both attachment latches are authoritative movement state their support
-// hysteresis reads next tick, so a client rebuilding an agent from a snapshot
-// must get them back exactly -- and must not confuse one for the other.
-TEST(SerializationTest, BothAttachmentLatchesSurviveASnapshot) {
+// The walking-support latch and the ski field's lock, normal and heading are authoritative
+// movement state the next tick reads, so a client rebuilding an agent from a snapshot must get
+// them back exactly.
+TEST(SerializationTest, SupportAndSkiStateSurviveASnapshot) {
     WorldState const original = makeVariedWorld();
     WorldState const restored = deserializeWorldState(serializeWorldState(original));
     ASSERT_EQ(restored.agents.size(), original.agents.size());
     for (std::size_t i = 0; i < restored.agents.size(); ++i) {
         EXPECT_EQ(restored.agents[i].body.structure_supported,
                   original.agents[i].body.structure_supported);
-        EXPECT_EQ(restored.agents[i].body.wall_supported, original.agents[i].body.wall_supported);
-        EXPECT_EQ(restored.agents[i].body.attach_normal.x, original.agents[i].body.attach_normal.x);
+        EXPECT_EQ(restored.agents[i].body.ski_locked, original.agents[i].body.ski_locked);
+        EXPECT_EQ(restored.agents[i].body.ski_normal.x, original.agents[i].body.ski_normal.x);
+        EXPECT_EQ(restored.agents[i].body.ski_heading.y, original.agents[i].body.ski_heading.y);
     }
-    EXPECT_NE(restored.agents.front().body.wall_supported,
-              restored.agents.back().body.wall_supported);
+    EXPECT_NE(restored.agents.front().body.ski_locked, restored.agents.back().body.ski_locked);
 }
 
-// PLAN-ego-view-polish: body.ski_axis rides the wire (the attach_normal codec), so a client
+// PLAN-ego-view-polish: body.ski_axis rides the wire (the ski_normal codec), so a client
 // draws a remote agent's ski ellipse along its steer axis. On-grid values round-trip exactly,
 // the zero axis stays zero.
+// PLAN-ski-and-attach-remodel: the ski heading, the lock and the lock-drain remainder are
+// authoritative state step() reads next tick; on-grid headings round-trip exactly, zero stays zero.
+TEST(SerializationTest, SkiHeadingLockAndDrainSurviveASnapshot) {
+    for (Vec3<double> const heading : {Vec3<double>{0.6, -0.8, 0.0}, Vec3<double>{0.0, 0.0, 0.0},
+                                       Vec3<double>{-0.28, 0.0, 0.96}}) {
+        for (bool const locked : {false, true}) {
+            WorldState original = makeVariedWorld();
+            original.agents.front().body.ski_heading = heading;
+            original.agents.front().body.ski_locked = locked;
+            original.agents.front().body.ski_lock_drain_millis = locked ? 999 : 1;
+            WorldState const restored = deserializeWorldState(serializeWorldState(original));
+            ASSERT_EQ(restored.agents.size(), original.agents.size());
+            for (std::size_t i = 0; i < restored.agents.size(); ++i) {
+                AgentBody const& want = original.agents[i].body;
+                AgentBody const& got = restored.agents[i].body;
+                EXPECT_DOUBLE_EQ(got.ski_heading.x, want.ski_heading.x) << i;
+                EXPECT_DOUBLE_EQ(got.ski_heading.y, want.ski_heading.y) << i;
+                EXPECT_DOUBLE_EQ(got.ski_heading.z, want.ski_heading.z) << i;
+                EXPECT_EQ(got.ski_locked, want.ski_locked) << i;
+                EXPECT_EQ(got.ski_lock_drain_millis, want.ski_lock_drain_millis) << i;
+            }
+        }
+    }
+}
+
 TEST(SerializationTest, SkiAxisSurvivesASnapshot) {
     for (Vec3<double> const axis : {Vec3<double>{0.6, -0.8, 0.0}, Vec3<double>{0.0, 0.0, 0.0},
                                     Vec3<double>{-0.28, 0.0, 0.96}}) {
@@ -367,7 +389,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
     ego.controls.ski_held = true;
     ego.controls.attach_held = true;
     ego.intents.dash_pressed = true;
-    ego.intents.fire_held = true;
+    ego.controls.fire_held = true;
     ego.intents.fire_pressed = true;
     ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     ego.controls.aim_target = Vec3Point<ExactLength>{12345 * mm, -678 * mm, 90 * mm};
@@ -397,7 +419,7 @@ TEST(SerializationTest, WorldInputRoundTrips) {
         EXPECT_EQ(a.controls.ski_held, b.controls.ski_held);
         EXPECT_EQ(a.controls.attach_held, b.controls.attach_held);
         EXPECT_EQ(a.intents.dash_pressed, b.intents.dash_pressed);
-        EXPECT_EQ(a.intents.fire_held, b.intents.fire_held);
+        EXPECT_EQ(a.controls.fire_held, b.controls.fire_held);
         EXPECT_EQ(a.intents.fire_pressed, b.intents.fire_pressed);
         EXPECT_EQ(a.intents.select_slot, b.intents.select_slot);
         EXPECT_EQ(toMillimeters(a.controls.aim_target->x), toMillimeters(b.controls.aim_target->x));
@@ -425,7 +447,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     in.controls.attach_held = true;
     in.intents.dash_pressed = true;
     in.controls.aim_target = Vec3Point<ExactLength>{4321 * mm, -12 * mm, 999 * mm};
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     in.controls.view_yaw = 12345;
@@ -447,7 +469,7 @@ TEST(SerializationTest, PlayerInputStateRoundTripsEveryCommandField) {
     EXPECT_EQ(toMillimeters(out.controls.aim_target->x), toMillimeters(in.controls.aim_target->x));
     EXPECT_EQ(toMillimeters(out.controls.aim_target->y), toMillimeters(in.controls.aim_target->y));
     EXPECT_EQ(toMillimeters(out.controls.aim_target->z), toMillimeters(in.controls.aim_target->z));
-    EXPECT_EQ(out.intents.fire_held, in.intents.fire_held);
+    EXPECT_EQ(out.controls.fire_held, in.controls.fire_held);
     EXPECT_EQ(out.intents.fire_pressed, in.intents.fire_pressed);
     EXPECT_EQ(out.intents.select_slot, in.intents.select_slot);
     EXPECT_EQ(out.controls.view_yaw, in.controls.view_yaw);
@@ -564,6 +586,66 @@ TEST(SerializationTest, HoldUntilReleaseByteOtherThanZeroOrOneIsRejected) {
         std::vector<std::byte> bad = bytes;
         bad[flag_byte] = std::byte{bad_value};
         EXPECT_THROW((void)deserializeWorldState(bad), std::runtime_error) << int{bad_value};
+    }
+}
+
+// PLAN-weapon-warmup (format 58): the spin and the laser warm-up ride the snapshot, per agent.
+TEST(SerializationTest, SpinAndLaserWarmupRoundTrip) {
+    for (bool const rising : {false, true}) {
+        WorldState original = makeVariedWorld();
+        ASSERT_GE(original.agents.size(), 2u);
+        original.agents.front().slots.spin_ns = 370'000'000 * ns;
+        original.agents.front().slots.spin_rising = rising;
+        original.agents.front().look.laser_warmup_ns = 30'000'000 * ns;
+        original.agents.back().slots.spin_ns = 10'000'000 * ns;
+        original.agents.back().slots.spin_rising = !rising;
+        original.agents.back().look.laser_warmup_ns = 100'000'000 * ns;
+        WorldState const restored =
+            deserializeWorldState(serializeWorldState(original, k_with_loadouts));
+        ASSERT_EQ(restored.agents.size(), original.agents.size());
+        for (std::size_t i : {std::size_t{0}, original.agents.size() - 1}) {
+            EXPECT_EQ(restored.agents[i].slots.spin_ns, original.agents[i].slots.spin_ns) << i;
+            EXPECT_EQ(restored.agents[i].slots.spin_rising, original.agents[i].slots.spin_rising)
+                << i;
+            EXPECT_EQ(restored.agents[i].look.laser_warmup_ns,
+                      original.agents[i].look.laser_warmup_ns)
+                << i;
+        }
+    }
+}
+
+// spin_rising is a u8 of 0 or 1; any other value rejects the snapshot (found by diffing).
+TEST(SerializationTest, SpinRisingByteOtherThanZeroOrOneIsRejected) {
+    WorldState off = makeVariedWorld();
+    off.agents.front().slots.spin_rising = false;
+    WorldState on = off;
+    on.agents.front().slots.spin_rising = true;
+    std::vector<std::byte> const bytes = serializeWorldState(off);
+    std::vector<std::byte> const probe = serializeWorldState(on);
+    ASSERT_EQ(bytes.size(), probe.size());
+    std::size_t flag_byte = bytes.size();
+    int differing = 0;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (bytes[i] != probe[i]) {
+            flag_byte = i;
+            ++differing;
+        }
+    }
+    ASSERT_EQ(differing, 1) << "test setup: the flag is one wire byte";
+    EXPECT_NO_THROW((void)deserializeWorldState(probe));
+    for (std::uint8_t const bad_value : {std::uint8_t{2}, std::uint8_t{255}}) {
+        std::vector<std::byte> bad = bytes;
+        bad[flag_byte] = std::byte{bad_value};
+        EXPECT_THROW((void)deserializeWorldState(bad), std::runtime_error) << int{bad_value};
+    }
+}
+
+// The fire level is a control now: it survives the input encoding in both states.
+TEST(SerializationTest, ControlsFireHeldRoundTripsBothValues) {
+    for (bool const held : {false, true}) {
+        PlayerInputState in;
+        in.controls.fire_held = held;
+        EXPECT_EQ(deserializePlayerInput(serializePlayerInput(in)).controls.fire_held, held);
     }
 }
 
@@ -1514,7 +1596,6 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     DeployableState mine = makeDeployableAlpha();
     mine.kind = DeployableKind::k_mine;
     mine.payload = weapon::PayloadType::k_impulse;
-    mine.damage_percent = 77;
     mine.mine_armed = true;
     mine.mine_nearest_mm = 1234;
     mine.mine_arm_remaining_ns = 0 * ns;
@@ -1540,7 +1621,6 @@ TEST(SerializationTest, MineAndProtectorPerKindFieldsRoundTrip) {
     DeployableState const& r_mine = restored.deployables[0];
     EXPECT_EQ(r_mine.kind, DeployableKind::k_mine);
     EXPECT_EQ(r_mine.payload, weapon::PayloadType::k_impulse);
-    EXPECT_EQ(r_mine.damage_percent, 77);
     EXPECT_TRUE(r_mine.mine_armed);
     EXPECT_EQ(r_mine.mine_nearest_mm, 1234);
     EXPECT_EQ(r_mine.mine_arm_remaining_ns, 0 * ns);
@@ -1793,6 +1873,55 @@ TEST(SerializationTest, MarkedAgentPresenceByteRejectsAnythingOtherThanZeroOrOne
     EXPECT_EQ(marked[first_diff], std::byte{1});
 
     std::vector<std::byte> garbage = unmarked;
+    garbage[first_diff] = std::byte{2};
+    EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
+}
+
+// PLAN-marker-turret-fixes (v57): `tracked_agent` rides every deployable after `marked_agent`,
+// independently of it.
+TEST(SerializationTest, TrackedAgentSetAndEmptyRoundTripIndependentlyOfMarkedAgent) {
+    WorldState world = makeVariedWorld();
+    DeployableState untracked = markerTurretFixture();
+    DeployableState tracked = markerTurretFixture();
+    tracked.id = untracked.id + 1;
+    tracked.tracked_agent = 0xfedc'ba98'7654'3210ULL;
+    DeployableState both = markerTurretFixture();
+    both.id = untracked.id + 2;
+    both.tracked_agent = 5;
+    both.marked_agent = 6;
+    world.deployables = {untracked, tracked, both};
+    world.next_deployable_id = both.id + 1;
+
+    WorldState const restored = deserializeWorldState(serializeWorldState(world));
+    ASSERT_EQ(restored.deployables.size(), 3u);
+    EXPECT_FALSE(restored.deployables[0].tracked_agent.has_value());
+    EXPECT_EQ(restored.deployables[1].tracked_agent,
+              std::optional<std::uint64_t>{0xfedc'ba98'7654'3210ULL});
+    EXPECT_FALSE(restored.deployables[1].marked_agent.has_value());
+    EXPECT_EQ(restored.deployables[2].tracked_agent, std::optional<std::uint64_t>{5u});
+    EXPECT_EQ(restored.deployables[2].marked_agent, std::optional<std::uint64_t>{6u});
+}
+
+// The tracked presence byte is the first byte where an untracked and a tracked encoding of the
+// same world differ (0 vs 1); a 2 there is rejected.
+TEST(SerializationTest, TrackedAgentPresenceByteRejectsAnythingOtherThanZeroOrOne) {
+    WorldState world = makeVariedWorld();
+    DeployableState d = markerTurretFixture();
+    world.deployables = {d};
+    std::vector<std::byte> const untracked = serializeWorldState(world);
+    d.tracked_agent = 7;
+    world.deployables = {d};
+    std::vector<std::byte> const tracked = serializeWorldState(world);
+
+    std::size_t first_diff = 0;
+    while (first_diff < untracked.size() && untracked[first_diff] == tracked[first_diff]) {
+        ++first_diff;
+    }
+    ASSERT_LT(first_diff, untracked.size());
+    EXPECT_EQ(untracked[first_diff], std::byte{0});
+    EXPECT_EQ(tracked[first_diff], std::byte{1});
+
+    std::vector<std::byte> garbage = untracked;
     garbage[first_diff] = std::byte{2};
     EXPECT_THROW((void)deserializeWorldState(garbage), std::runtime_error);
 }
@@ -2095,7 +2224,6 @@ ProjectileState flagProjectileOf(FlagState const& flag, std::size_t index) {
     p.weapon = weapon::WeaponType::k_flag_throw;
     p.owner = 7;
     p.owner_team = 0;
-    p.damage_percent = 0;
     p.position = flag.position;
     p.position.z += 40 * mm;
     p.prev_position = p.position;

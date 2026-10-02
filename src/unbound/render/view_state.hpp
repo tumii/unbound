@@ -179,6 +179,13 @@ struct HudAnnouncement {
     float alpha = 1.0f;
 };
 
+/// \brief The followed player's name announcement as the HUD draws it (PLAN-respawn-flow): the
+///   roster name and its opacity this frame.
+struct FollowAnnouncementView {
+    std::string name;
+    float alpha = 0.0f;
+};
+
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
@@ -320,7 +327,8 @@ struct HudState {
     render::SpeedUnit speed_unit = render::SpeedUnit::k_kmh;
     /// \brief True while the frame is a clamped-slice view (the 2D backend always; the 3D backend
     ///   in `ViewMode::k_side`). Filled by each backend's `drawFrame` like `gameplay_hud`. Gates
-    ///   the `minimap` element off and resolves a `keymap` element's `set=auto` to the slice set.
+    ///   the `minimap` and `compass` elements off (`hudElementSceneGateOk`) and resolves a `keymap`
+    ///   element's `set=auto` to the slice set.
     bool slice_view = false;
     /// \brief Per-stat visibility of `bar` elements, indexed by `HudBarStat`; all true by default.
     ///   A bar whose stat is false is skipped, and a grouped `panel` with no visible non-panel
@@ -365,6 +373,9 @@ struct HudState {
     /// \brief The replay's playback state; nullptr or `!active` = `timeline`, `transport` and
     ///   `speed_dial` draw nothing and are never hit. Non-owning, like `layout`.
     PlaybackView const* playback = nullptr;
+    /// \brief The followed player's name announcement to draw this frame (drawHudLayout draws it
+    ///   last, on top of every element, whenever set with `alpha > 0`), or empty.
+    std::optional<FollowAnnouncementView> follow_announcement;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

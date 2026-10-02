@@ -18,9 +18,33 @@ inline constexpr std::int64_t k_killcam_lead_ns = 2'000'000'000;
 /// \brief How long after the death the kill-cam runs on (the death needs a moment on screen).
 inline constexpr std::int64_t k_killcam_tail_ns = 500'000'000;
 /// \brief How long the shell waits after the local body disappeared for an active kill-cam before
-///   it opens the spawn screen instead (the kill event rides the reliable stream and may trail
-///   the snapshot by a few ticks).
+///   it lands the death as `afterDeathView` says instead (the kill event rides the reliable stream
+///   and may trail the snapshot by a few ticks).
 inline constexpr std::int64_t k_killcam_start_grace_ns = 300'000'000;
+/// \brief The cap on the kill-cam's no-cancel time (developer playtest 2026-10-01).
+inline constexpr NanosecondI64 k_killcam_skip_cap_ns = 1'000'000'000 * ns;
+/// \brief How long before the respawn the kill-cam must already be cancellable.
+inline constexpr NanosecondI64 k_killcam_skip_respawn_margin_ns = 1'000'000'000 * ns;
+
+/// \brief How long a kill-cam must be on screen (wall time) before any input may leave it:
+///   `clamp(respawn_delay - k_killcam_skip_respawn_margin_ns, 0, k_killcam_skip_cap_ns)`, i.e.
+///   `min(1 s, respawn_delay - 1 s)` floored at 0.
+/// \detail Classes: `respawn_delay >= cap + margin` (2 s) -> the cap; between the margin and
+///   cap + margin -> `respawn_delay - margin`; `respawn_delay <= margin` (1 s) -> 0. Examples:
+///   3 s -> 1 s; 1.5 s -> 0.5 s; 1 s, 0.4 s and 0 -> 0. Pure.
+/// \pre `respawn_delay >= 0`.
+[[nodiscard]] NanosecondI64 killCamSkipDelay(NanosecondI64 respawn_delay);
+
+/// \brief Where the shell goes after a death leaves the kill-cam (or when no kill-cam runs).
+enum class AfterDeathView : std::uint8_t {
+    k_held_play,     ///< play on the held re-spawn at the remembered spot and loadout
+    k_spawn_screen,  ///< the spawn screen (map and loadout pick)
+};
+
+/// \brief `k_held_play` when the death published a held re-spawn at the remembered spot
+///   (`held_respawn_published`), `k_spawn_screen` otherwise (developer playtest 2026-10-01:
+///   "respawn does default to old position and loadout instead of map menu"). Pure.
+[[nodiscard]] AfterDeathView afterDeathView(bool held_respawn_published);
 
 /// \brief Whether `event` starts a kill-cam for `local_agent`.
 /// \detail True exactly for a `k_kill` whose victim (`subject_agent`) is `local_agent`, whose
@@ -32,11 +56,13 @@ inline constexpr std::int64_t k_killcam_start_grace_ns = 300'000'000;
 /// \brief What one key or mouse event does while a kill-cam runs.
 enum class KillCamInput : std::uint8_t {
     k_interact,          ///< keeps the kill-cam up (and still does what it does as a spectator key)
-    k_skip,              ///< ends the kill-cam and opens the spawn screen
+    k_skip,              ///< ends the kill-cam; the shell lands where `afterDeathView` says
     k_skip_and_release,  ///< ends the kill-cam into play and requests the held body's release
                          ///< (released at once when ready, else latched until it is)
     k_spawn_now,         ///< releases the held spawn (SPAWN NOW)
     k_ignore,            ///< changes nothing about the kill-cam
+    k_gated,             ///< a press k_skip, k_skip_and_release or k_spawn_now would be, held back
+                         ///< by skip_allowed == false: changes nothing, and the shell swallows it
 };
 
 /// \brief The kind of a shell input event, as `classifyKillCamInput` sees it.
@@ -70,8 +96,6 @@ struct KillCamBindings {
     /// (`bind_toggle_view`, `bind_view_first`, `bind_view_third_1..3`) and, while the spectator
     /// camera flies free, the free-fly keys.
     std::vector<int> camera;
-    /// `bind_spawn_now`.
-    std::vector<int> spawn_now;
     /// `bind_screenshot`.
     std::vector<int> screenshot;
     /// Keys that change the window mode on their own (F11).
@@ -92,11 +116,10 @@ struct KillCamBindings {
 ///     before the death never skips);
 ///   - a key down that changes the window mode (in `window_mode`, or in `window_mode_with_alt`
 ///     with `alt`) or is in `screenshot` -> k_ignore;
-///   - a key down in `spawn_now` -> k_spawn_now when `spawn_ready`; otherwise
-///     k_skip_and_release when `body_held`, else k_ignore;
 ///   - a key down in `playback` or `camera` -> k_interact;
 ///   - a key down in `screens` (Escape included) -> k_skip;
-///   - any other key down -> k_skip_and_release when `body_held`, else k_skip;
+///   - any other key down (Return without Alt included) -> k_skip_and_release when
+///     `body_held`, else k_skip;
 ///   - the wheel -> k_interact (it zooms the follow camera);
 ///   - a right button press -> k_interact (the look button);
 ///   - a left press over the SPAWN NOW button (`over_spawn_button`) -> k_spawn_now when
@@ -107,23 +130,26 @@ struct KillCamBindings {
 ///   - a middle or other button press -> k_skip_and_release when `body_held`, else k_skip.
 ///   So with a held body every input other than the kill-cam's own controls, the screen keys and
 ///   the ignored ones requests the release (developer playtest 2026-09-30, replacing
-///   PLAN-kill-cam's "SPAWN NOW only once ready"). Pure.
+///   PLAN-kill-cam's "SPAWN NOW only once ready").
+///   `skip_allowed` says whether the kill-cam has been on screen for `killCamSkipDelay`. When it
+///   is false, a verdict the rules above would make `k_skip`, `k_skip_and_release` or
+///   `k_spawn_now` is `k_gated` instead (screen keys included); `k_interact` and `k_ignore` are
+///   unchanged. When it is true, the result is exactly the rules above (never `k_gated`). Pure.
 [[nodiscard]] KillCamInput classifyKillCamInput(KillCamInputEvent const& event,
                                                 KillCamBindings const& bindings, bool spawn_ready,
                                                 bool over_hud_action, bool over_spawn_button,
-                                                bool body_held);
+                                                bool body_held, bool skip_allowed);
 
 /// \brief Whether one input event in play (the 3D or side view, no kill-cam, no spawn screen, no
 ///   menu) requests the release of the local player's held body (developer playtest 2026-09-30:
 ///   "spawn hold shall release on any key ... just hold on no key input (other than killcam
 ///   control)").
 /// \detail True for: a key down that is not a repeat and is in none of `window_mode` (nor
-///   `window_mode_with_alt` with `alt`), `screenshot`, `playback`, `camera` and `screens` (a key
-///   in `spawn_now` is always true when not a repeat); a left button press not over a spectator
-///   HUD action (`over_hud_action`); a middle or other button press. False for key up, mouse up,
-///   motion, the wheel, a right button press (the look button) and a `k_none` button, and for
-///   every excluded key. The caller releases at once when the body is ready and otherwise
-///   latches the request until it is. Pure.
+///   `window_mode_with_alt` with `alt`), `screenshot`, `playback`, `camera` and `screens`; a left
+///   button press not over a spectator HUD action (`over_hud_action`); a middle or other button
+///   press. False for key up, mouse up, motion, the wheel, a right button press (the look button)
+///   and a `k_none` button, and for every excluded key. The caller releases at once when the body
+///   is ready and otherwise latches the request until it is. Pure.
 [[nodiscard]] bool requestsSpawnRelease(KillCamInputEvent const& event,
                                         KillCamBindings const& bindings, bool over_hud_action);
 
@@ -136,6 +162,11 @@ struct KillCamBindings {
 ///   up: 2.43 s -> "spawning in 2.4 s", 2.45 s -> "spawning in 2.5 s"); "" for a hold of 0 or less
 ///   that is not ready. Pure.
 [[nodiscard]] std::string spawnButtonText(NanosecondI64 hold_left, bool ready);
+
+/// \brief The key hint beside the SPAWN NOW button: "[Enter]" on the spawn screen
+///   (`on_spawn_screen`; its own confirm key releases a held body there), "[any key]" everywhere
+///   else (in play and in the kill-cam). Pure.
+[[nodiscard]] std::string_view spawnButtonKeyHint(bool on_spawn_screen);
 
 /// \brief The SPAWN NOW button's width and height at a 1080-pixel-high screen ("prominently").
 inline constexpr float k_spawn_button_width_px = 320.0f;

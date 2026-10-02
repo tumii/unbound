@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/overview/overview_structures.hpp"
@@ -22,7 +23,6 @@
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/ski_dish.hpp"
 #include "src/unbound/render/spawn_zone_mesh.hpp"
-#include "src/unbound/render/suit_model.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "src/unbound/world/overview_terrain.hpp"
@@ -154,7 +154,8 @@ void drawDeployableSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   aim frame, now)` for a `k_carried` one -- `holder` is `ego` (when `ego_has_body` and its id
 ///   matches), aimed with `ego_aim.frame` (the aim its held weapons and arm are drawn with), or the
 ///   matching entry of `agents`, aimed with `weaponAimOf(holder).frame`; a carried flag whose
-///   holder is in neither is skipped.
+///   holder is in neither is skipped. The held pose takes the zero body motion (`BodyMotion{}`):
+///   the 2D view resolves no body motion.
 /// \detail The stand/socket/pole draw in the deployable grey at full hitpoints
 ///   (`deployableColor(1.0)`); the patch draws in `teamColor(flag.team_id).value_or(
 ///   k_spawn_zone_unbound_color)`. A stand or flag whose footprint the slice line misses is
@@ -173,31 +174,35 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
 ///   structure. Call after drawDeployableSlices, before agents. An empty `markers` draws nothing.
 void drawCourseMarkerSlices(SDL_Renderer* renderer, Camera const& camera,
                             std::vector<CourseMarker> const& markers, Slice const& slice);
-/// \brief The 2D utility arm: `armPose(state, aim, now, flags)` projected into the slice -- per
-///   segment `i < segment_count` a filled circle at `joint[i]` (`segment_radius *
+/// \brief The 2D utility arm: `armPose(state, aim, now, flags, motion)` projected into the slice
+///   -- per segment `i < segment_count` a filled circle at `joint[i]` (`segment_radius *
 ///   k_arm_root_joint_radius_scale` at the root, `segment_radius * k_arm_elbow_joint_radius_scale`
 ///   at the others) and a rect of half width `segment_radius` from `joint[i]` to `joint[i+1]`
-///   (joint centre to joint centre), and the hand at
-///   `joint[segment_count]` as a filled circle of `segment_radius * k_arm_hand_radius_scale`;
-///   colours as the 3D `addArm` (`effect_color` is unused, kept for the same signature every other
-///   `draw*` function in this file shares).
+///   (joint centre to joint centre), the last one ending at the gripper's `hub_center` instead;
+///   then the gripper `utilityGripperPose(state, aim, now, flags, motion)`
+///   (animation/gripper_pose.hpp, PLAN-robot-grippers): a filled circle of `hub_radius` at
+///   `hub_center` and each of its `count` digit boxes through the weapon-box rect projection; no
+///   circle at the effector; colours as the 3D `addArm` (`effect_color` is unused, kept for the
+///   same signature every other `draw*` function in this file shares).
 /// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, WeaponAim const& aim, TickPoint now,
              std::span<FlagState const> flags, SDL_FColor const& body_color,
-             SDL_FColor const& effect_color);
+             SDL_FColor const& effect_color, BodyMotion const& motion);
 
-/// \brief Draws `state`'s suit on the slice: the primitive body when `suit_model == k_body` (the
-///   default), or the collision capsule when `k_capsule` (exactly the pre-PLAN-suit-body-model
-///   fill).
+/// \brief Draws `state`'s suit on the slice as its collision capsule (the 2D view is a capsule
+///   world: no body, mesh, hands or debris -- TARGET.md "2D slice view"), with the shield,
+///   overcharge and spawn shells, the ski dish, the melee swing, the weapon boxes floating at their
+///   `weaponBoxPoses`, the arm-held box, the held placeable, the utility arm and its gripper, the
+///   grapple line and the status bars, every pose taken with the zero body motion (`BodyMotion{}`).
 /// \pre `aim.frame` is a unit vector (it forwards to `weaponBoxPoses`, animation/weapon_motion.hpp,
 ///   which requires one).
-/// \detail `color` defaults to the ego's green; uncontrolled bot agents pass a distinct color so
-///   they read as "other players" on the same slice. `name` (optional) is drawn as a nameplate
-///   ABOVE the health bar -- players show their configured name, bots "bot_<suit>".
-///   `effect_color` tints the ski dish drawn under the feet while the agent is skiing
-///   (`PlayerState::body.skiing`): the profile of the dish pose in the slice
+/// \detail `color` defaults to the ego's green and fills the capsule; uncontrolled bot agents pass
+///   a distinct color so they read as "other players" on the same slice. `name` (optional) is drawn
+///   as a nameplate ABOVE the health bar -- players show their configured name, bots
+///   "bot_<suit>". `effect_color` tints the spawn shell and the ski dish drawn under the feet while
+///   the agent is skiing (`PlayerState::body.skiing`): the profile of the dish pose in the slice
 ///   (`render::skiDishSliceProfile` along `slice.direction`), a translucent cup, whose pose and
 ///   alpha are `render::resolveSkiDish(ski_dish_hold, state, map, now)` (held and faded briefly
 ///   after skiing stops; the caller prunes `ski_dish_hold` once per frame); `map` gives the ground
@@ -205,32 +210,19 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   `weaponAim` of its own cursor point, every other agent `physics/weapon_pose.hpp`'s
 ///   `weaponAimOf`) and the arm (`drawArm`, which also reads the world's `flags` for its reach and
 ///   pull-in, and `heldPlaceablePose` drawn like the arm-held box in `deployableColor(1.0)`); the
-///   body faces `aim.frame`'s heading; the melee-swing
-///   trail (`drawMeleeSwing`) does not use it, since `meleeBladeReachPose`, which it draws from, is
-///   a function of `state` alone. The shield border itself only appears while
+///   melee-swing trail (`drawMeleeSwing`) does not use it, since `meleeBladeReachPose`, which it
+///   draws from, is a function of `state` alone. The shield border itself only appears while
 ///   `render::shieldFlashAlpha(state)` (render/shield_flash.hpp) is > 0 -- i.e. for up to 600 ms
 ///   after the shield last blocked damage, at that alpha; an undamaged or merely-regenerating
 ///   shield draws nothing. Also draws a second, independent border in `render::k_overcharge_color`
 ///   while `render::overchargeBlinkOn(isOvercharged(state), now)` (overcharge_visual.hpp) --
 ///   unconditionally, regardless of whether the shield border above is currently drawing. `now` is
-///   the published world tick those sim-timed cues read. `k_body` projects every
-///   `posedBodyPartPoses(state, aim, now)` part into the slice (sphere: filled circle; capsule:
-///   swept capsule; cylinder: segment rectangle; box: its forward x up face), in the tone rule of
-///   `render::addSuitBody`; the far side (the side whose shoulder joint lies less toward the
-///   viewer, `cross(slice.direction, world_up)`) draws first, further darkened by
-///   `render::k_body_far_side_darken`, then the centre parts, then the near side; each side's hand
-///   (the seven boxes of that side of `humanHandPoses(state, aim, now)`, animation/hand_pose.hpp,
-///   each as its forward x up face in the `k_wrist_joint` tone) right after that side's parts; the
-///   wrist laser box (`wristLaserBox`, animation/human_arm_pose.hpp) as its forward x up face in
-///   `effect_color` right after the left hand (darkened likewise when the left side is far).
-///   `k_capsule` draws no hand. The shield, overcharge and spawn shells, the ski dish and the
-///   status bars are the same in both modes.
+///   the published world tick those sim-timed cues read.
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,
                 SDL_FColor const& color = SDL_FColor{0.3f, 0.8f, 0.5f, 1.0f},
-                char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color,
-                render::SuitModel suit_model = render::SuitModel::k_body);
+                char const* name = nullptr, SDL_FColor const& effect_color = k_ego_trail_color);
 
 // TrailEntry (one historical ego or projectile position) now lives in
 // render/visuals.hpp: both backends need it (the 3D path's own projectile

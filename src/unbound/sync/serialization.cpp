@@ -424,6 +424,7 @@ void putControls(Bytes& b, PlayerControls const& controls) {
     putBool(b, controls.ski_held);
     putBool(b, controls.attach_held);
     putBool(b, controls.laser_held);
+    putBool(b, controls.fire_held);
     putU16(b, controls.view_yaw);
     putI16(b, controls.view_pitch);
     putOptionalPoint(b, controls.aim_target);
@@ -440,6 +441,7 @@ PlayerControls getControls(Reader& r) {
     controls.ski_held = r.boolean();
     controls.attach_held = r.boolean();
     controls.laser_held = r.boolean();
+    controls.fire_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = r.i16();
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -463,6 +465,7 @@ PlayerControls getCheckedControls(Reader& r) {
     controls.ski_held = r.boolean();
     controls.attach_held = r.boolean();
     controls.laser_held = r.boolean();
+    controls.fire_held = r.boolean();
     controls.view_yaw = r.u16();
     controls.view_pitch = checkedViewPitch(r, "view_pitch");
     controls.aim_target = getOptionalPoint(r, "aim_target");
@@ -472,7 +475,6 @@ PlayerControls getCheckedControls(Reader& r) {
 void putIntents(Bytes& b, PlayerIntents const& intents) {
     putBool(b, intents.jump_pressed);
     putBool(b, intents.dash_pressed);
-    putBool(b, intents.fire_held);
     putBool(b, intents.fire_pressed);
     putBool(b, intents.melee_pressed);
     putBool(b, intents.reload_pressed);
@@ -486,7 +488,6 @@ PlayerIntents getIntents(Reader& r) {
     PlayerIntents intents;
     intents.jump_pressed = r.boolean();
     intents.dash_pressed = r.boolean();
-    intents.fire_held = r.boolean();
     intents.fire_pressed = r.boolean();
     intents.melee_pressed = r.boolean();
     intents.reload_pressed = r.boolean();
@@ -589,13 +590,14 @@ void putBody(Bytes& b, AgentBody const& body) {
     putVel(b, body.velocity);
     putBool(b, body.grounded);
     putBool(b, body.structure_supported);
-    putBool(b, body.wall_supported);
-    putNormal(b, body.attach_normal);
-    putI32(b, body.edge_hold_drain_millis);
+    putNormal(b, body.ski_normal);
+    putI32(b, body.ski_lock_drain_millis);
     putI32(b, body.jet_drain_millis);
     putBool(b, body.jetting);
     putBool(b, body.skiing);
     putNormal(b, body.ski_axis);
+    putNormal(b, body.ski_heading);
+    putBool(b, body.ski_locked);
     putOptTick(b, body.last_dash_at);
     putNanos(b, body.jump_cooldown_remaining);
 }
@@ -606,13 +608,14 @@ AgentBody getBody(Reader& r) {
     body.velocity = getVel(r);
     body.grounded = r.boolean();
     body.structure_supported = r.boolean();
-    body.wall_supported = r.boolean();
-    body.attach_normal = getNormal(r);
-    body.edge_hold_drain_millis = r.i32();
+    body.ski_normal = getNormal(r);
+    body.ski_lock_drain_millis = r.i32();
     body.jet_drain_millis = r.i32();
     body.jetting = r.boolean();
     body.skiing = r.boolean();
     body.ski_axis = getNormal(r);
+    body.ski_heading = getNormal(r);
+    body.ski_locked = r.boolean();
     body.last_dash_at = getOptTick(r);
     body.jump_cooldown_remaining = checkedNonNegativeNanos(r);
     return body;
@@ -654,6 +657,8 @@ void putSlots(Bytes& b, AgentSlots const& slots) {
     for (NanosecondI64 const& cooldown : slots.cooldown_remaining) putNanos(b, cooldown);
     for (std::uint8_t const& rounds : slots.magazine_rounds) putU8(b, rounds);
     for (NanosecondI64 const& reload : slots.magazine_reload_remaining) putNanos(b, reload);
+    putNanos(b, slots.spin_ns);
+    putBool(b, slots.spin_rising);
 }
 AgentSlots getSlots(Reader& r) {
     AgentSlots slots;
@@ -663,6 +668,10 @@ AgentSlots getSlots(Reader& r) {
     for (NanosecondI64& cooldown : slots.cooldown_remaining) cooldown = getNanos(r);
     for (std::uint8_t& rounds : slots.magazine_rounds) rounds = r.u8();
     for (NanosecondI64& reload : slots.magazine_reload_remaining) reload = getNanos(r);
+    slots.spin_ns = getNanos(r);
+    std::uint8_t const spin_rising_raw = r.u8();
+    if (spin_rising_raw > 1) throw std::runtime_error("deserialize: bad spin_rising");
+    slots.spin_rising = spin_rising_raw != 0;
     return slots;
 }
 
@@ -731,6 +740,7 @@ void putLook(Bytes& b, AgentLook const& look) {
     putOptionalPoint(b, look.aim_target);
     putBool(b, look.laser_on);
     putBool(b, look.large_laser_off);
+    putNanos(b, look.laser_warmup_ns);
 }
 AgentLook getLook(Reader& r) {
     AgentLook look;
@@ -739,6 +749,7 @@ AgentLook getLook(Reader& r) {
     look.aim_target = getOptionalPoint(r, "aim_target");
     look.laser_on = r.boolean();
     look.large_laser_off = r.boolean();
+    look.laser_warmup_ns = getNanos(r);
     return look;
 }
 
@@ -784,7 +795,6 @@ void putProjectile(Bytes& b, ProjectileState const& p) {
     putPoint(b, p.prev_position);
     putVel(b, p.velocity);
     putBool(b, p.should_despawn);
-    putU8(b, p.damage_percent);
     putU8(b, static_cast<std::uint8_t>(p.weapon));
     putU8(b, static_cast<std::uint8_t>(p.motion));
     putNanos(b, p.armed_remaining_ns);
@@ -804,7 +814,6 @@ ProjectileState getProjectile(Reader& r) {
     p.prev_position = getPoint(r);
     p.velocity = getVel(r);
     p.should_despawn = r.boolean();
-    p.damage_percent = r.u8();
     p.weapon = checkedProjectileWeapon(r);
     bool const flag_projectile_id =
         (p.id & k_flag_projectile_id_flag) != 0 && (p.id & k_deployable_projectile_id_flag) == 0;
@@ -847,7 +856,6 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putOptTick(b, d.last_damage);
     putU8(b, static_cast<std::uint8_t>(d.kind));
     putU8(b, static_cast<std::uint8_t>(d.payload));
-    putU8(b, d.damage_percent);
     putBool(b, d.mine_armed);
     putI32(b, d.mine_nearest_mm);
     putI64(b, toNanos(d.mine_arm_remaining_ns));
@@ -862,6 +870,8 @@ void putDeployable(Bytes& b, DeployableState const& d) {
     putU8(b, d.burst_remaining);
     putBool(b, d.marked_agent.has_value());
     if (d.marked_agent.has_value()) putU64(b, *d.marked_agent);
+    putBool(b, d.tracked_agent.has_value());
+    if (d.tracked_agent.has_value()) putU64(b, *d.tracked_agent);
 }
 DeployableState getDeployable(Reader& r) {
     DeployableState d;
@@ -888,7 +898,6 @@ DeployableState getDeployable(Reader& r) {
     d.last_damage = getOptTick(r);
     d.kind = checkedDeployableKind(r);
     d.payload = checkedMinePayload(r);
-    d.damage_percent = r.u8();
     std::uint8_t const mine_armed_raw = r.u8();
     if (mine_armed_raw > 1) throw std::runtime_error("deserialize: bad deployable mine_armed");
     d.mine_armed = mine_armed_raw != 0;
@@ -939,6 +948,9 @@ DeployableState getDeployable(Reader& r) {
     std::uint8_t const marked_raw = r.u8();
     if (marked_raw > 1) throw std::runtime_error("deserialize: bad deployable marked_agent");
     if (marked_raw == 1) d.marked_agent = r.u64();
+    std::uint8_t const tracked_raw = r.u8();
+    if (tracked_raw > 1) throw std::runtime_error("deserialize: bad deployable tracked_agent");
+    if (tracked_raw == 1) d.tracked_agent = r.u64();
     return d;
 }
 
@@ -976,7 +988,6 @@ void putExplosion(Bytes& b, Explosion const& e) {
     putPoint(b, e.position);
     putU8(b, static_cast<std::uint8_t>(e.source_weapon));
     putTick(b, e.spawn_timestamp);
-    putU8(b, e.damage_percent);
 }
 /// \brief Reads an `Explosion::source_weapon`: `checkedWeapon`, and a weapon with a
 ///   `weapon::Explosion`, else throws `std::runtime_error`.
@@ -994,7 +1005,6 @@ Explosion getExplosion(Reader& r) {
     e.position = getPoint(r);
     e.source_weapon = checkedExplosionWeapon(r);
     e.spawn_timestamp = getTick(r);
-    e.damage_percent = r.u8();
     return e;
 }
 

@@ -49,7 +49,7 @@ PlayerControls inferHeldControls(PlayerState const& state, MovementConstraint co
     PlayerControls controls;
     controls.jet_held = state.body.jetting;
     controls.ski_held = state.body.skiing;
-    controls.attach_held = state.body.structure_supported || state.body.wall_supported;
+    controls.attach_held = state.body.ski_locked;
     controls.view_yaw = state.look.view_yaw;
     controls.view_pitch = state.look.view_pitch;
     double const vx = static_cast<double>(state.body.velocity.x.numerical_value_in(mm / s));

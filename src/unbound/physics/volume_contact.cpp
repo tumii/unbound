@@ -150,72 +150,25 @@ std::vector<BoundaryPush> boundaryPushOuts(GameMap const& map, FootprintCylinder
     return pushes;
 }
 
-bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm, bool ski_held,
-                      bool was_attached, Vec3<Speed> const& velocity) {
-    // Walking support grounds only in true contact -- the terrain-tight epsilon,
-    // so a body never hovers with gravity cancelled above a face (that would
-    // jitter, the very thing this classification must avoid). Skiing support
-    // uses the wider attach/detach band instead: a discrete curved surface can
-    // sit a few mm off, and there gravity runs tangentially down the face, so
-    // the band cannot float the body the way a horizontal roof would. Distance
-    // and angle are independent conditions.
-    bool const walk_support =
-        outward_normal.z >= k_walk_support_cos && gap_mm <= k_ground_epsilon_mm;
-    bool const in_band = gap_mm <= (was_attached ? k_support_detach_mm : k_support_attach_mm);
-    // A fresh grip refuses anything past vertical, and needs the fresh-grab
-    // verdict on the pre-impact velocity to be a grab -- heading in, not too
-    // fast. A continued ride has no angle cap and ignores velocity entirely,
-    // since step()'s adhesion budget decides whether it can still hold.
-    bool const fresh_ok =
-        was_attached || (outward_normal.z >= -k_attach_overhang_slack &&
-                         judgeFreshGrab(velocity, outward_normal) == FreshGrabVerdict::k_grab);
-    return walk_support || (ski_held && in_band && fresh_ok);
+bool faceSupportsBody(Vec3<double> const& outward_normal, double gap_mm) {
+    return outward_normal.z >= k_walk_support_cos && gap_mm <= k_ground_epsilon_mm;
 }
 
-FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
-                                bool ski_held, FaceAttachState const& was_attached,
-                                bool allow_region, Vec3<Speed> const& velocity) {
-    return classifyFaceSupport(map, feet, volume, ski_held, was_attached, allow_region, velocity,
-                               map.structures);
+FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet,
+                                Capsule const& volume) {
+    return classifyFaceSupport(feet, volume, map.structures);
 }
 
-FaceSupport classifyFaceSupport(GameMap const& map, Vec3<Length> const& feet, Capsule const& volume,
-                                bool ski_held, FaceAttachState const& was_attached,
-                                bool allow_region, Vec3<Speed> const& velocity,
+FaceSupport classifyFaceSupport(Vec3<Length> const& feet, Capsule const& volume,
                                 std::span<StructurePrimitive const> solids) {
-    FaceSupport support;
-    if (!solids.empty()) {
-        Vec3<Length> bottom{};
-        Vec3<Length> top{};
-        capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5},
-                             volume, bottom, top);
-        StructureSupport const structure = classifyStructureSupport(
-            solids, bottom, top, volume.radiusMm(), ski_held, was_attached.structure, velocity);
-        if (structure.supported) {
-            return FaceSupport{true, SupportedFaceKind::k_structure, structure.normal,
-                               structure.height_mm, structure.gap_mm};
-        }
-    }
-    if (!allow_region || !mapHasRegionBoundaries(map)) return support;
-
-    FootprintCylinder const cylinder = bodyCylinder(feet, volume.radiusMm(), volume.heightMm());
-    double const radius_mm = volume.radiusMm().numerical_value_in(mm);
-    double best_gap_mm = 0.0;
-    for (BoundaryContact const& contact : nearestBoundaries(map, cylinder)) {
-        double const depth_mm = contact.signed_distance_mm.numerical_value_in(mm);
-        if (depth_mm >= radius_mm) continue;  // embedded, not riding
-        // gap is the clearance left once the body's own radius is spent; the
-        // mirror of boundaryPushOuts' penetration.
-        double const gap_mm = -(depth_mm + radius_mm);
-        Vec3<double> const normal{contact.normal_x, contact.normal_y, 0.0};
-        if (!faceSupportsBody(normal, gap_mm, ski_held, was_attached.region, velocity)) continue;
-        if (support.supported && gap_mm >= best_gap_mm) continue;
-
-        best_gap_mm = gap_mm;
-        support = FaceSupport{true, SupportedFaceKind::k_region, normal,
-                              feet.z.numerical_value_in(mm), std::max(0.0, gap_mm)};
-    }
-    return support;
+    if (solids.empty()) return FaceSupport{};
+    Vec3<Length> bottom{};
+    Vec3<Length> top{};
+    capsuleAxisEndpoints(feet + Vec3<Length>{0.0 * mm, 0.0 * mm, volume.heightMm() * 0.5}, volume,
+                         bottom, top);
+    StructureSupport const structure =
+        classifyStructureSupport(solids, bottom, top, volume.radiusMm());
+    return FaceSupport{structure.supported, structure.normal, structure.height_mm};
 }
 
 bool mapHasRegionBoundaries(GameMap const& map) { return !map.regions.empty(); }

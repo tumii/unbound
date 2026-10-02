@@ -265,6 +265,45 @@ std::vector<FieldDescriptor> spectatorElementFieldDescriptors() {
     return fields;
 }
 
+// The keys both editors show only behind their "advanced options" tick (developer 2026-10-01):
+// fine-tuning and bookkeeping a player rarely touches. Keep in step with the list in
+// FieldDescriptor::advanced's comment (game_config_fields.hpp).
+constexpr std::array<std::string_view, 25> k_advanced_keys = {
+    "tutorial_completed",
+    "spectator_fly_speed_mps",
+    "spectator_fly_boost",
+    "spectator_flyto_max_speed_mps",
+    "spectator_flyto_accel_mps2",
+    "spectator_flyto_turn_dps",
+    "glow_percent",
+    "third_1_distance_m",
+    "third_1_height_m",
+    "third_1_side_m",
+    "third_2_distance_m",
+    "third_2_height_m",
+    "third_2_side_m",
+    "third_3_distance_m",
+    "third_3_height_m",
+    "third_3_side_m",
+    "fov_step_deg",
+    "fov_transition_ms",
+    "dash_double_tap_ms",
+    "dash_while_carrying",
+    "spawn_reservation_distance_m",
+    "ctf_overtime_min",
+    "bot_team",
+    "upnp",
+    "net_port",
+};
+
+/// \brief Whether `key` is one of the advanced keys listed above.
+bool isAdvancedKey(std::string_view key) {
+    for (std::string_view const advanced_key : k_advanced_keys) {
+        if (advanced_key == key) return true;
+    }
+    return false;
+}
+
 // The one mutable static: `fieldDescriptors()` and `setEnumFieldChoices` share this storage, the
 // former exposing it as `const&` (every field FIXED once built) and the latter alone reaching in
 // to replace one `EnumField`'s runtime-filled `choices` (see game_config_fields.hpp).
@@ -283,7 +322,11 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"view_mode", ConfigSection::k_graphics,
          EnumField{&GameConfig::view_mode, {"side", "third", "first"}}},
         {"suit_model", ConfigSection::k_graphics,
-         EnumField{&GameConfig::suit_model, {"body", "capsule"}}},
+         EnumField{&GameConfig::suit_model, {"body", "capsule", "mesh"}}},
+        {"body_motion", ConfigSection::k_graphics,
+         EnumField{&GameConfig::body_motion, {"on", "off"}}},
+        {"death_debris", ConfigSection::k_graphics,
+         EnumField{&GameConfig::death_debris, {"on", "off"}}},
         {"glow_percent", ConfigSection::k_graphics, IntField{&GameConfig::glow_percent, 0, 200}},
         {"third_1_enabled", ConfigSection::k_graphics, BoolField{&GameConfig::third_1_enabled}},
         {"third_1_distance_m", ConfigSection::k_graphics,
@@ -384,6 +427,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"mouse_dpi", ConfigSection::k_input, IntField{&GameConfig::mouse_dpi, 100, 32000}},
         {"mouse_cm_per_360", ConfigSection::k_input,
          DoubleField{&GameConfig::mouse_cm_per_360, 1.0, 200.0}},
+        {"mouse_fov_scaling", ConfigSection::k_input, BoolField{&GameConfig::mouse_fov_scaling}},
 
         {"bind_move_left", ConfigSection::k_input, BindingField{&GameConfig::bind_move_left}},
         {"bind_move_right", ConfigSection::k_input, BindingField{&GameConfig::bind_move_right}},
@@ -443,7 +487,7 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         {"attach_with_direction", ConfigSection::k_input,
          BoolField{&GameConfig::attach_with_direction}},
         {"attach_mode", ConfigSection::k_input,
-         EnumField{&GameConfig::attach_mode, {"hold", "toggle"}}},
+         EnumField{&GameConfig::attach_mode, {"hold", "toggle", "side"}}},
         {"dash_double_tap_ms", ConfigSection::k_input,
          IntField{&GameConfig::dash_double_tap_ms, 0, 5000}},
         {"dash_while_carrying", ConfigSection::k_input,
@@ -469,7 +513,6 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
          BindingField{&GameConfig::bind_replay_forward}},
         {"bind_replay_start", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_start}},
         {"bind_replay_end", ConfigSection::k_input, BindingField{&GameConfig::bind_replay_end}},
-        {"bind_spawn_now", ConfigSection::k_input, BindingField{&GameConfig::bind_spawn_now}},
         {"bind_spec_next_team_1", ConfigSection::k_input,
          BindingField{&GameConfig::bind_spec_next_team_1}},
         {"bind_spec_next_team_2", ConfigSection::k_input,
@@ -518,6 +561,11 @@ std::vector<FieldDescriptor>& mutableFieldDescriptors() {
         return true;
     }();
     (void)k_hud_fields_appended;
+    static bool const k_advanced_marked = [] {
+        for (FieldDescriptor& field : k_table) field.advanced = isAdvancedKey(field.key);
+        return true;
+    }();
+    (void)k_advanced_marked;
     return k_table;
 }
 

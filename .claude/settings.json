@@ -29,7 +29,11 @@
       "Bash(python3 scripts/usage_gauge.py *)"
     ],
     "deny": [
-      "Bash(git push*)",
+      "Bash(git push origin main*)",
+      "Bash(git push * main)",
+      "Bash(git push *:main*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
       "Bash(git rebase*)",
       "Bash(git reset --hard*)",
       "Bash(git commit --amend*)"

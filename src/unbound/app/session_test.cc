@@ -19,9 +19,11 @@
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/net/channel.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
+#include "src/unbound/net/peer.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/events.hpp"
@@ -181,23 +183,23 @@ TEST(HeldInputForEgoTest, EgoInputLandsOnTheMatchingAgentIdRegardlessOfPosition)
     agents[2].slots.current = 4;
 
     PlayerInputState ego_input;
-    ego_input.intents.fire_held = true;
+    ego_input.controls.fire_held = true;
     ego_input.intents.select_slot = 3;
     ego_input.controls.view_yaw = 1234;
 
     WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/0, ego_input);
 
     ASSERT_EQ(result.agent_inputs.size(), 3u);
-    EXPECT_TRUE(std::get<PlayerIntents>(result.agent_inputs[1].decisions).fire_held);
+    EXPECT_TRUE(result.agent_inputs[1].controls.fire_held);
     EXPECT_EQ(std::get<PlayerIntents>(result.agent_inputs[1].decisions).select_slot, 3);
     EXPECT_EQ(result.agent_inputs[1].controls.view_yaw, 1234);
 
     // Every other agent gets a no-op input: no command and no slot selection, so it never
     // switches.
-    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[0].decisions).fire_held);
+    EXPECT_FALSE(result.agent_inputs[0].controls.fire_held);
     EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[0].decisions).select_slot.has_value());
     EXPECT_EQ(result.agent_inputs[0].controls.view_yaw, 0);
-    EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[2].decisions).fire_held);
+    EXPECT_FALSE(result.agent_inputs[2].controls.fire_held);
     EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[2].decisions).select_slot.has_value());
     EXPECT_EQ(result.agent_inputs[2].controls.view_yaw, 0);
 }
@@ -219,15 +221,14 @@ TEST(HeldInputForEgoTest, NoMatchingAgentIdYieldsAllDefaultInputs) {
     agents[2].agent_id = 3;
 
     PlayerInputState ego_input;
-    ego_input.intents.fire_held = true;
+    ego_input.controls.fire_held = true;
     ego_input.intents.select_slot = 7;
 
     WorldInput const result = heldInputForEgo(agents, /*ego_agent_id=*/99, ego_input);
 
     ASSERT_EQ(result.agent_inputs.size(), 3u);
     for (std::size_t i = 0; i < result.agent_inputs.size(); ++i) {
-        EXPECT_FALSE(std::get<PlayerIntents>(result.agent_inputs[i].decisions).fire_held)
-            << "index " << i;
+        EXPECT_FALSE(result.agent_inputs[i].controls.fire_held) << "index " << i;
         EXPECT_FALSE(
             std::get<PlayerIntents>(result.agent_inputs[i].decisions).select_slot.has_value())
             << "index " << i;
@@ -1609,7 +1610,7 @@ TEST(SessionNetTest, AJoinersFireReachesAnotherJoinersRemoteReconstructor) {
         PlayerInputState a_in;
         a_in.controls.tick = tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         a_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        a_in.intents.fire_held = true;
+        a_in.controls.fire_held = true;
         a_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is automatic
                                            // and only reads fire_held, but setting the edge too is
                                            // harmless and keeps this input shape uniform with the
@@ -1696,7 +1697,7 @@ TEST(SessionNetTest, ABodilessSpectatorStillReceivesReliableGameEvents) {
         shooter_in.controls.tick =
             tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         shooter_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        shooter_in.intents.fire_held = true;
+        shooter_in.controls.fire_held = true;
         shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
                                                  // automatic and only reads fire_held, but setting
                                                  // the edge too is harmless here.
@@ -1794,7 +1795,7 @@ TEST(SessionNetTest, RespawnMustNotResetTheReliableStream) {
         shooter_in.controls.tick =
             tickFromNanos(base_ns + static_cast<std::int64_t>(t) * k_tick_ns);
         shooter_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        shooter_in.intents.fire_held = true;
+        shooter_in.controls.fire_held = true;
         shooter_in.intents.fire_pressed = true;  // medium's small-slot weapon (a chaingun) is
                                                  // automatic and only reads fire_held, but setting
                                                  // the edge too is harmless here.
@@ -2379,6 +2380,185 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     LocalPlayerView const respawned = session_view_buffer.read().local;
     ASSERT_TRUE(respawned.has_body);
     EXPECT_LT(respawned.state.arm.items_ready, capacity) << "dying must not refill the pouch";
+}
+
+// PLAN-marker-turret-fixes reproduction: the host's own ego places a marker while a REAL
+// runClientThread joiner (over loopback UDP) is alive, spawn-held after a death, bodiless on the
+// spawn screen, or spectating. From the placement on, the host's link withholds every FULL
+// snapshot (raw or delta) from the joiner, so only lean snapshots can carry the marker; its id
+// must reach the joiner's PUBLISHED SessionView::deployables (what it renders) within
+// 2 x GameHost::k_full_snapshot_period snapshots. Before the fix a lean apply restored the
+// joiner's predicted deployables, so the marker never showed until a full snapshot (or a
+// respawn's Welcome) arrived.
+enum class JoinerState { k_alive, k_spawn_held, k_no_body, k_spectating };
+
+/// \brief A server Channel that forwards everything except, while `withhold_full` is set, every
+///   full snapshot (a k_snapshot carrying every section, and every k_delta_snapshot, which only
+///   ever carries a full one).
+class FullSnapshotWithholdingChannel final : public Channel {
+   public:
+    explicit FullSnapshotWithholdingChannel(Channel& inner) : m_inner(inner) {}
+    bool withhold_full = false;
+
+    void sendTo(PeerId peer, std::vector<std::byte> payload) override {
+        if (withhold_full && isFullSnapshot(payload)) return;
+        m_inner.sendTo(peer, std::move(payload));
+    }
+    void broadcast(std::vector<std::byte> payload) override {
+        if (withhold_full && isFullSnapshot(payload)) return;
+        m_inner.broadcast(std::move(payload));
+    }
+    std::vector<Datagram> receive() override { return m_inner.receive(); }
+    void disconnect(PeerId peer) override { m_inner.disconnect(peer); }
+
+   private:
+    static bool isFullSnapshot(std::vector<std::byte> const& payload) {
+        MessageType const type = messageType(payload);
+        if (type == MessageType::k_delta_snapshot) return true;
+        if (type != MessageType::k_snapshot) return false;
+        SnapshotSections sections{};
+        (void)decodeSnapshot(payload, &sections);
+        return hasSection(sections, SnapshotSections::k_projectiles);
+    }
+    Channel& m_inner;
+};
+
+void expectJoinerSeesHostMarker(JoinerState joiner_state) {
+    std::optional<UdpChannel> udp;
+    try {
+        udp.emplace(0);
+    } catch (std::exception const& e) {
+        GTEST_SKIP() << "no loopback UDP here: " << e.what();
+    }
+    FullSnapshotWithholdingChannel host_link(*udp);
+
+    GameMap const map = makeFlatMap();
+    Loadout const loadout = defaultLoadout(suit::SuitType::k_medium);
+    PlayerState const joiner_spawn = makeSpawnState(map, -20'000.0, 0.0, loadout, 0 * ns);
+    WorldState initial_world;
+    PlayerState ego = makeSpawnState(map, 0.0, 0.0, loadout, 0 * ns);
+    ego.agent_id = k_ego_agent_id;
+    ego.arm.item = ArmItem::k_marker_turret;
+    ego.arm.weapon = weapon::WeaponType::k_marker;
+    ego.arm.items_ready = armCapacity(ego.suit_type, ArmItem::k_marker_turret);
+    initial_world.agents = {ego};
+    constexpr int k_snapshot_period_ticks = 5;
+    GameHost host(
+        map, initial_world, &host_link,
+        [&map](Loadout const& l, double x, double y) {
+            return makeSpawnState(map, x, y, l, 0 * ns);
+        },
+        256, k_snapshot_period_ticks);
+
+    LatchedInputBuffer input_buffer;
+    SnapshotBuffer<SessionView> session_view_buffer;
+    SnapshotBuffer<RespawnRequest> respawn_buffer;
+    SnapshotBuffer<IdentityRequest> identity_buffer;
+    SnapshotBuffer<TeamRequest> team_buffer;
+    SnapshotBuffer<SuicideRequest> suicide_buffer;
+    SnapshotBuffer<ChatRequest> chat_buffer;
+    SoundQueue sound_queue;
+    LoopQueue loop_queue;
+    PlayerIdentity const identity;
+    RespawnRequest const spawn{/*request_id=*/1,
+                               joiner_spawn,
+                               Loadout{joiner_spawn.suit_type, joiner_spawn.loadout.weapons},
+                               Slice{},
+                               Vec3d{1.0, 0.0, 0.0},
+                               /*reserve_only=*/false};
+    if (joiner_state == JoinerState::k_alive || joiner_state == JoinerState::k_spawn_held) {
+        respawn_buffer.publish(spawn);
+    }
+    if (joiner_state == JoinerState::k_spectating) {
+        team_buffer.publish(TeamRequest{/*request_id=*/1, /*team_id=*/0, /*spectate=*/true});
+    }
+
+    auto const pump_until = [&](auto done, int max_ticks) {
+        for (int i = 0; i < max_ticks; ++i) {
+            if (done()) return true;
+            host.poll();
+            host.tick();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        return static_cast<bool>(done());
+    };
+    auto const has_body = [&] { return session_view_buffer.read().local.has_body; };
+    auto const sees = [&](std::uint64_t id) {
+        SessionView const view = session_view_buffer.read();
+        return view.deployables != nullptr &&
+               std::ranges::any_of(*view.deployables,
+                                   [id](DeployableState const& d) { return d.id == id; });
+    };
+
+    std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
+                        &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
+                        &loop_queue, &map, std::string("test"), std::string("127.0.0.1"),
+                        udp->localPort(), identity,
+                        /*replay_buffer=*/nullptr, replay::Settings{},
+                        /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
+                        /*killcam_requests=*/nullptr, /*kill_cam=*/false);
+
+    if (joiner_state == JoinerState::k_no_body || joiner_state == JoinerState::k_spectating) {
+        (void)pump_until([] { return false; }, 150);
+        ASSERT_FALSE(has_body());
+    } else {
+        ASSERT_TRUE(pump_until(has_body, 1000)) << "the joiner never spawned";
+    }
+    if (joiner_state == JoinerState::k_spawn_held) {
+        suicide_buffer.publish(SuicideRequest{/*request_id=*/1});
+        ASSERT_TRUE(pump_until([&] { return !has_body(); }, 1000)) << "the joiner never died";
+        RespawnRequest held = spawn;
+        held.request_id = 2;
+        held.hold_until_release = true;
+        respawn_buffer.publish(held);
+        ASSERT_TRUE(pump_until(
+            [&] {
+                LocalPlayerView const local = session_view_buffer.read().local;
+                return local.has_body && local.state.vitals.hold_until_release;
+            },
+            2000))
+            << "the joiner never respawned held";
+    }
+
+    host_link.withhold_full = true;
+    PlayerInputState held_throw;
+    held_throw.intents.throw_held = true;
+    held_throw.controls.aim_target = Vec3Point<ExactLength>{
+        ego.body.position.x + 5000 * mm, ego.body.position.y, ego.body.position.z + 900 * mm};
+    PlayerInputState released = held_throw;
+    released.intents.throw_held = false;
+    std::optional<std::uint64_t> marker_id;
+    for (int i = 0; i < 400 && !marker_id.has_value(); ++i) {
+        host.setLocalInput(i < 60 ? held_throw : released);
+        host.poll();
+        host.tick();
+        for (DeployableState const& d : host.state().deployables) {
+            if (d.kind == DeployableKind::k_marker_turret) marker_id = d.id;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    ASSERT_TRUE(marker_id.has_value()) << "test setup: the host's ego placed no marker";
+    host.setLocalInput(released);
+
+    EXPECT_TRUE(pump_until([&] { return sees(*marker_id); },
+                           2 * GameHost::k_full_snapshot_period * k_snapshot_period_ticks))
+        << "the joiner's published view never showed the host's marker from lean snapshots";
+}
+
+TEST(JoinerSeesHostDeployablesTest, AliveJoiner) {
+    expectJoinerSeesHostMarker(JoinerState::k_alive);
+}
+
+TEST(JoinerSeesHostDeployablesTest, SpawnHeldJoinerAfterDeath) {
+    expectJoinerSeesHostMarker(JoinerState::k_spawn_held);
+}
+
+TEST(JoinerSeesHostDeployablesTest, BodilessJoinerOnTheSpawnScreen) {
+    expectJoinerSeesHostMarker(JoinerState::k_no_body);
+}
+
+TEST(JoinerSeesHostDeployablesTest, SpectatingJoiner) {
+    expectJoinerSeesHostMarker(JoinerState::k_spectating);
 }
 
 }  // namespace

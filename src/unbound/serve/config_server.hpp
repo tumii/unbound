@@ -42,18 +42,49 @@ struct StartAction {
 //                                 ascending order, rows joined by ", ", each channel a decimal
 //                                 0-255 equal to that kind's projectileHue(kind) byte
 //                                 (unbound/common/weapon/projectile_palette.hpp), then "];".
+//                                 The hud tab has three kind buttons with ids
+//                                 `hud-kind-player`, `hud-kind-spectator` and
+//                                 `hud-kind-crosshair`; the crosshair editor is the element
+//                                 with id `crosshair-panel`. The crosshair kind shows only that
+//                                 panel; each HUD kind shows the HUD file bar (`cfg-hud`), its
+//                                 help text, preview, undo button and rows, and hides the panel.
+//                                 An `advanced options` checkbox with id `advanced-toggle`
+//                                 follows the tab buttons; rows of fields whose schema entry has
+//                                 "advanced":true carry the class `advanced` and show only while
+//                                 it is ticked (they stay in the DOM either way); the tick
+//                                 persists in the browser's localStorage key `unbound.advanced`
+//                                 ('1' on, '0' off, absent = off) and is never a config value.
 //   GET  /config                 merged current-selection text (convenience:
 //                                 the six active domain files as one blob)
 //   POST /config                 replace all six active domain files from one
 //                                 blob; responds with parse warnings, then one
 //                                 "<key>: <message>" line per HUD grammar error
 //                                 of the player layout (hud_element_N) and the
-//                                 spectator layout (spectator_element_N)
+//                                 spectator layout (spectator_element_N).
+//                                 The body is parsed onto the schema
+//                                 defaults, so a key missing from it counts
+//                                 as its schema value (a partial body over a
+//                                 protected domain whose default file differs
+//                                 from the schema answers 409).
+//                                 Domains whose active name is protected
+//                                 (isProtectedConfigName) are compared with
+//                                 default.<domain>.cfg (domainDiffers): any
+//                                 difference answers 409 with body
+//                                 "default is read-only: <domains> changed;
+//                                 save under another name\n" (domains joined
+//                                 by ", " in allConfigSections() order) and
+//                                 writes nothing at all; unchanged protected
+//                                 domains are skipped, not rewritten
 //   GET  /schema                 field key/section/kind/constraints/default
 //                                 as JSON, so the page renders itself
 //   GET  /configs                JSON {domain: [discovered names...]}
 //   GET  /configs/<domain>/<name>   that saved config's raw text; 404 if the
 //                                 name/domain is invalid or the file is absent
+//   GET  /configs/active          JSON {domain: active name} with all six
+//                                 keys, from readActiveSelection (a missing
+//                                 entry reads "default")
+//   POST /configs/<domain>/default  403, body "default is read-only; save
+//                                 under another name\n"; nothing written
 //   POST /configs/<domain>/<name>   validate name/domain/body, write the
 //                                 file; 400 on a cross-domain key, else parse
 //                                 warnings (same response shape as /config; a
@@ -76,33 +107,57 @@ struct StartAction {
 //                                 "regen","mass_kg","thrusters","grenades","slots",
 //                                 "capacity":{"sidearm","small","medium","large"}}…],
 //                                 "weapons":[{"token","name","category","profile","dps",
-//                                 "shot_damage","rate","speed_kph","splash_m","magazine",
-//                                 "reload_s","arm_only"}…],
+//                                 "shot_damage","knockback_ns","rate","speed_kph","splash_m",
+//                                 "magazine","reload_s","arm_only"}…],
 //                                 "melee_weapons":[{"token","name","shock","energy_cost",
-//                                 "shock_damage_percent","overcharge_s"}…],
+//                                 "shock_damage_percent","overcharge_s","armor_damage",
+//                                 "knockback_ns"}…],
 //                                 "arm_items":[{"token","name","flag_capable",
 //                                 "capacity":{"light","medium","heavy"}}…] ("capacity" is
 //                                 `armCapacity` of that suit and item),
 //                                 "chassis":[{"token","description"}…],
-//                                 "payloads":[{"token","description"}…], "warning":"…"} --
+//                                 "payloads":[{"token","description"}…],
+//                                 "grenade_blasts":[{"chassis","payload","line"}…],
+//                                 "default_deployable":"…", "warning":"…"} --
 //                                 the loadouts tab's own copy of the suit/weapon/melee/arm-item/
 //                                 grenade tables, built from physics/loadout_stats.hpp
 //                                 (PLAN-loadout-screen-v2). "chassis"/"payloads" are in enum
 //                                 order; each "description" is `grenadeChassisDescription` /
-//                                 `grenadePayloadDescription` verbatim. "weapons" never lists a
-//                                 melee-category token (`weaponStats`'s own \pre requires `pellets
-//                                 > 0`, which no melee-category row has) -- the melee slot's own
-//                                 choices (today "melee"/"shock_lance") live in "melee_weapons"
-//                                 instead (PLAN-night8-shock-lance). Each "melee_weapons" entry's
-//                                 "shock" is whether that row's `weapon::Melee::shock` is set (the
-//                                 shock lance, not the default blade); "energy_cost" is that row's
-//                                 own `weapon::Melee::energy_cost` (0 for the blade);
+//                                 `grenadePayloadDescription` verbatim. "grenade_blasts" lists
+//                                 every `armThrowBehaviors()` x `armThrowPayloads()` pair in enum
+//                                 order (chassis outer), tokens as in "chassis"/"payloads", with
+//                                 "line" = `grenadeBlastLine(chassis, payload)` verbatim. A
+//                                 "weapons" entry's "knockback_ns" is `WeaponStats::knockback_ns`;
+//                                 a "melee_weapons" entry's "armor_damage" is
+//                                 `meleeHitArmorDamage` and its "knockback_ns" is
+//                                 `meleeOf(t).hit_impulse` in N·s. The embedded page prints the
+//                                 same lines as app/loadout_panel_model.hpp: "knockback <n> N·s"
+//                                 after "per hit", the melee "per hit <armor_damage> (armor)" and
+//                                 knockback lines for every melee entry, and the matching
+//                                 "grenade_blasts" line under the grenade descriptions. The page
+//                                 rounds "dps", "shot_damage", "knockback_ns" and "speed_kph" with
+//                                 `Math.round` (half up), which for these non-negative values
+//                                 equals the native panel's `llround` on the per-hit and knockback
+//                                 lines. Strings carry UTF-8 raw (the "·" in "N·s" is not
+//                                 \u-escaped). "weapons" never lists a melee-category token
+//                                 (`weaponStats`'s own \pre requires `pellets > 0`, which no
+//                                 melee-category row has) -- the melee slot's own choices (today
+//                                 "melee"/"shock_lance") live in "melee_weapons" instead
+//                                 (PLAN-night8-shock-lance). Each "melee_weapons" entry's "shock"
+//                                 is whether that row's `weapon::Melee::shock` is set (the shock
+//                                 lance, not the default blade); "energy_cost" is that row's own
+//                                 `weapon::Melee::energy_cost` (0 for the blade);
 //                                 "shock_damage_percent" and "overcharge_s" are
 //                                 `physics/shock.hpp`'s
 //                                 `k_shock_damage_percent_of_energy`/`k_overcharge_ns` (in seconds)
 //                                 when "shock" is true, 0 otherwise -- a hit's actual armor damage
 //                                 is computed at hit time from the TARGET's own current energy
 //                                 (`shockHitpoints`), so it is not a number this table can carry.
+//                                 Every "arm_items" entry also carries "deployable" (bool,
+//                                 `isDeployableArmItem`) and, only when true,
+//                                 "deployable_label":{"light","medium","heavy"} (`deployableLabel`
+//                                 per suit, unbound/game/deployable_choice.hpp);
+//                                 "default_deployable" is `armItemToken(defaultDeployable())`.
 //   POST /query                  body "ip[:port]" -> ask that server who it
 //                                 is (k_server_info)
 //   POST /overview                body "ip[:port]" -> that server's live overview

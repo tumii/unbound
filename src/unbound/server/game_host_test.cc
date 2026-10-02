@@ -189,7 +189,7 @@ TEST(GameHostTest, SingleTickFireClickInABatchProducesAShot) {
         PlayerInputState s;
         s.controls.tick = tickFromNanos(base + static_cast<std::int64_t>(k + 1) * 10'000'000);
         s.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-        s.intents.fire_held = fire;
+        s.controls.fire_held = fire;
         s.intents.fire_pressed =
             fire;  // the light default's small-slot weapon (a disc launcher) is
                    // semi-auto: the rising edge IS the "click" this test is about.
@@ -1091,7 +1091,7 @@ TEST(GameHostTest, SpawnFunnelSmokeHeldBodyIgnoresGunfireThenTakesItOnceLive) {
     PlayerInputState fire;
     fire.intents.select_slot =
         static_cast<std::uint8_t>(InventorySlot::k_weapon_2);  // the ego's chaingun
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     fire.controls.aim_target = spawned->body.position;
 
     // Fire continuously while the target is still held: nothing changes.
@@ -3155,7 +3155,7 @@ TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
         for (int t = 0; t < ticks; ++t) {
             PlayerInputState in;
             in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
-            in.intents.fire_held = true;
+            in.controls.fire_held = true;
             in.intents.fire_pressed = true;
             in.controls.aim_target = Vec3Point<ExactLength>{6000 * mm, 0 * mm, 3000 * mm};
             host.setLocalInput(in);

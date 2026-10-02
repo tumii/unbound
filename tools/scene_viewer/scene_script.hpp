@@ -179,10 +179,17 @@ struct SceneScript {
     ///   transition (`FrameSceneInput::fov_target_deg`, `fov_transition_ms` 0), so a shot at 45
     ///   shows the zoomed view and the HUD minimap's narrower FOV wedge. Must be in (0, 180).
     double fov_deg = 90.0;
-    /// `--suit-model body|capsule` (PLAN-suit-body-model): how every suit draws
-    ///   (`FrameScene::suit_model`), the `render::suitModelFromToken` words; any other value is a
-    ///   parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_body`, the game's default.
-    render::SuitModel suit_model = render::SuitModel::k_body;
+    /// `--suit-model body|capsule|mesh` (PLAN-suit-body-model, PLAN-suit-mesh-pipeline): how every
+    ///   suit draws (`FrameScene::suit_model`), the `render::suitModelFromToken` words; any other
+    ///   value is a parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_mesh`, the game's
+    ///   default (PLAN-deep-plates).
+    render::SuitModel suit_model = render::SuitModel::k_mesh;
+    /// `--body-motion on|off` (PLAN-body-motion): `FrameScene::body_motion`; any other value is
+    ///   the parse error `"unknown --body-motion '<v>'"`. Defaults to on, the game's default.
+    bool body_motion = true;
+    /// `--death-debris on|off` (PLAN-death-debris): `FrameScene::death_debris`; any other value is
+    ///   the parse error `"unknown --death-debris '<v>'"`. Defaults to on, the game's default.
+    bool death_debris = true;
     /// `--glow-percent N` (PLAN-add-glow): the 3D bloom strength copied into
     ///   `FrameScene::glow_percent`, an integer in [0, 200]; anything else (out of range,
     ///   non-integer, empty) is a parse error `"invalid --glow-percent '<v>'"`. Defaults to 100,
@@ -319,8 +326,9 @@ struct SceneScript {
     ///   predicted from its scripted controls at the current tick (`sceneInputsForTick`), i.e.
     ///   "if these keys stay held from now". `nullopt` (the default) draws no path tube.
     std::optional<int> predict_agent;
-    /// `--laser` (PLAN-trajectory-preview): the ego's marker laser is on for the whole run (the
-    ///   beam, and the lasered agent's tube when it ends on one). Off by default.
+    /// `--laser` (PLAN-trajectory-preview): the ego holds its wrist laser for the whole run
+    ///   (`sceneInputsForTick`), so after the 100 ms warm-up the beam is drawn, the left arm
+    ///   points, and the lasered agent's tube shows when the beam ends on one. Off by default.
     bool laser = false;
     /// `--spectator-hud` (PLAN-spectator-hud): draws the default spectator layout
     ///   (`app::spectatorHudLinesFromConfig(GameConfig{})`) instead of any `--hud` layout, with
@@ -351,9 +359,11 @@ struct SceneScript {
 ///   keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v` pairs)/
 ///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
-///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule`,
-///   `--glow-percent N` (see `SceneScript::glow_percent`), `--third-port <1|2|3>` (see
-///   `SceneScript::third_port`), `--flag-ahead <mm>` (a positive number, else `"invalid
+///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule|mesh`,
+///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
+///   `SceneScript::death_debris`), `--glow-percent N` (see
+///   `SceneScript::glow_percent`), `--third-port <1|2|3>` (see `SceneScript::third_port`),
+///   `--flag-ahead <mm>` (a positive number, else `"invalid
 ///   --flag-ahead '<v>'"`),
 ///   `--verify-determinism`, `--predict <i>`, `--laser` (no value), a `<i>:` prefix on a
 ///   `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On

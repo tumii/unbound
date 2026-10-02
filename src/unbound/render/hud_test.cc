@@ -2,14 +2,20 @@
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
+#include "src/unbound/render/hud_layout.hpp"
+#include "src/unbound/render/renderer_api.hpp"
+#include "src/unbound/render/view_state.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
 
-// grenadePipFills only -- drawHudLayout/drawPlayerDebugPanel are ImGui drawers exercised by
-// playtest instead (see the plan's Test contract).
+// grenadePipFills and hudElementSceneGateOk -- drawHudLayout/drawPlayerDebugPanel are ImGui drawers
+// exercised by playtest instead (see the plan's Test contract).
 namespace unbound {
 namespace {
 
@@ -134,6 +140,103 @@ TEST(GrenadePipFillsTest, GrappleFullHeavyPouchFillsAllFivePips) {
 
     std::array<float, 5> const fills = grenadePipFills(state);
     for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);
+}
+
+// --- hudElementSceneGateOk (PLAN-2d-capsule-world) ---
+
+render::HudElement elementOfType(render::HudElementType type) {
+    render::HudElement e;
+    e.type = type;
+    return e;
+}
+
+// Every compass condition met, slice_view off; the vectors outlive the state via the fixture.
+struct CompassGateTest : ::testing::Test {
+    std::vector<FlagState> flags;
+    HudState state;
+    void SetUp() override {
+        state.world_hud = true;
+        state.has_player_state = true;
+        state.compass_yaw_rad = 0.0;
+        state.flags = &flags;
+        state.slice_view = false;
+    }
+    bool compassOk() const {
+        return hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_compass));
+    }
+};
+
+TEST_F(CompassGateTest, PassesWhenEveryConditionIsMetOutsideASlice) { EXPECT_TRUE(compassOk()); }
+
+TEST_F(CompassGateTest, HiddenInASliceFrameEvenWithEveryOtherConditionMet) {
+    state.slice_view = true;
+    EXPECT_FALSE(compassOk());
+}
+
+TEST_F(CompassGateTest, HiddenWithoutWorldHud) {
+    state.world_hud = false;
+    EXPECT_FALSE(compassOk());
+}
+
+TEST_F(CompassGateTest, HiddenWithoutPlayerState) {
+    state.has_player_state = false;
+    EXPECT_FALSE(compassOk());
+}
+
+TEST_F(CompassGateTest, HiddenWithoutCompassYaw) {
+    state.compass_yaw_rad.reset();
+    EXPECT_FALSE(compassOk());
+}
+
+TEST_F(CompassGateTest, HiddenWithoutFlags) {
+    state.flags = nullptr;
+    EXPECT_FALSE(compassOk());
+}
+
+TEST(HudElementSceneGateOkTest, MinimapIsHiddenInASliceFrame) {
+    HudState state;
+    state.world_hud = true;
+    auto const minimap = elementOfType(render::HudElementType::k_minimap);
+    state.slice_view = false;
+    EXPECT_TRUE(hudElementSceneGateOk(state, minimap));
+    state.slice_view = true;
+    EXPECT_FALSE(hudElementSceneGateOk(state, minimap));
+}
+
+// slice_view must not change the result of any non-minimap/compass gate, whether that gate
+// passes or fails.
+void expectSliceViewIrrelevant(HudState state, render::HudElement const& element) {
+    state.slice_view = false;
+    bool const off = hudElementSceneGateOk(state, element);
+    state.slice_view = true;
+    EXPECT_EQ(hudElementSceneGateOk(state, element), off);
+}
+
+TEST(HudElementSceneGateOkTest, SliceViewDoesNotAffectPanelBarCrosshairOrScore) {
+    MatchHudView match;
+    match.show = true;
+    for (bool on : {false, true}) {
+        HudState state;
+        state.gameplay_hud = on;
+        state.aim_hud = on;
+        state.crosshair_hud = on;
+        state.world_hud = on;
+        state.match = &match;
+        expectSliceViewIrrelevant(state, elementOfType(render::HudElementType::k_panel));
+        expectSliceViewIrrelevant(state, elementOfType(render::HudElementType::k_bar));
+        expectSliceViewIrrelevant(state, elementOfType(render::HudElementType::k_crosshair));
+        expectSliceViewIrrelevant(state, elementOfType(render::HudElementType::k_score));
+        if (on) {
+            state.slice_view = true;
+            EXPECT_TRUE(
+                hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_panel)));
+            EXPECT_TRUE(hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_bar)));
+            EXPECT_TRUE(
+                hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_crosshair)));
+            EXPECT_TRUE(
+                hudElementSceneGateOk(state, elementOfType(render::HudElementType::k_score)));
+        }
+    }
 }
 
 }  // namespace

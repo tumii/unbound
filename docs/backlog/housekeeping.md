@@ -28,9 +28,42 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
 
 * animations (after remodel)
   * add reload animations for all weapons
-  * for looking far down and far up, adapt full pose rather than only arms (at certain angles (first guess: 60deg, 45 deg down), start tilting the upper body slightly back (for looking up) or forward (for looking down))
 
-* playtest findings 09-30:
-  * marker turrets can be placed inside each other (maybe more deployables are affected?)
-  * marker turrets fire their laser at out of range targets apparently (either the beam is not as long as the range, or they fire out of range, it looks like a defect)
+* playtest findings 10-01:
+  * spinup
+    * hud re-design: spinning up shall look as follows (apply also to arm priming a throw etc.) grayed out overlay over selected weapon, when fire is held (throw is charged), the overlay clears from left to right (inverse from the current charge overlay). chaingun now behaves like other weapons reload-wise (quickly back and forth of yellow bar, but that is accepted)
+    * spinup for rail/grapple/arm slot weapons: weapon deployment takes 0.5s (animation from idle to ready position)
+     => decouple that from the stow away animation of the other weapon, that shall work as normal.
+     => apply same for faster side-arm draw: stowing the actual weapon is played with normal speed, just the side-arm hand let's go of the weapon "immediately" and does the quick weapon setup.
+
+  * revisit spawning loop and ensure:
+    * if player has no team (e.g., joins), always go to M screen (map/team select)
+    * once player chose a team and a spawn position (improve direction drawer to show an arrow rather than a row of spheres), that one is locked in and he does not return to this screen if not pressing M (or F1 or F2)
+    * if a player dies and has killcam enabled, his last max(0,min(2s, time-to-spawn minus 1s)) are shown. If he had a killer, from that persons 1st person; if he k-ed out slowly zoom out to the orbital view; if he cratered (no killer, e.g. fall damage), show the last (same time as above) from his perspective and after, from looking at that place on the ground, slowly zoom out to the orbital view
+    * while player is dead he always has the prompt to press K for respawn or M for spawn select (take keys from config and style them as keys, obviously), it has a respawn timer ticking down.
+    * if the player uses the killcam to rewind, rewatch his position, the k/m dialog blinks.
+    * return from killcam to 3d view is by any button that is not bound by spectator hud
+    * return from killcam to 3d view by keys other than k and m is blocked for min(1s, time-to-respawn-1s); i.e., not on a 1s respawn timer, 1s for 2s respawn and upwards.
+    * You may close M screen with M if a spawn position is selected, you are then waiting in the spawn capsule if you are dead (or return to the body if alive). If no spawn position is selected, any attempt to exit prompt the select a spawn position dialog and the viable spawn zones to blink.
+    * ESC also closes M if you have a viable spawn position selected.
+    * When in spawn hold, any key (except menu keys) release you. this selection is latched, so once you pressed something, you are not held in place. This is only a measure to protect people browsing they kill cam or the menus while dead.
+  * redesign plates
+  * redesign ski/attach
+  * add guard to default play script
+    -> if no active, assume no config, ask to go tutorial or skip
+    -> in any case, dialog name and colors first, dialog for default keys (simplified or advanced) or ===>
+  * add a input wizard (that then explains the simplifications/convenience factors for the keys) (same used in tutorial)
+  * initial config wizard also asks for resolution -> adapts default hud config accordingly
+  * make a clean cut regarding 2d/3d -> 2d is capsule world + utility arm, weapons may float etc.; 2d hud shall disable compass by default
+  * do some sound design (complaints about chaingun hurting ears etc.)
+  * 
   
+  findings to improve workflow:
+  * add model viewer
+    * for html page, for each entity, with stats etc. 
+    * for visual inspection of elements (like armor) during development / for art critique
+    * features: select model, turn, zoom, set render flag (min fideltiy = capsule, medium = body, high = mesh) where it applies 
+    * play animation (reload, walk direction, jet direction,...)
+    * for player model: select ground plane (with inclination), add wall (where), equip weapon x
+  * 
+

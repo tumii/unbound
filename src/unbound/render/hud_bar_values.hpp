@@ -72,12 +72,16 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 ///   is reloading). Clamped to [0, 1]. Pure.
 [[nodiscard]] float armFillFraction(PlayerState const& snap);
 
-/// \brief The weapon row's fill for `slot`, PLAN-impaler: for a magazine weapon
-///   (`hasMagazine(snap.loadout.weapons[slot])`) `1 - magazine_reload_remaining[slot] /
-///   magazine_reload` while a reload is running (the burst interval itself is never shown -- a
-///   magazine weapon's bar only ever tracks the reload), else 1; for every other weapon the
-///   ordinary `1 - slot_cooldown_remaining[slot] / fire_cooldown` (1 when the cooldown is already
-///   0). Clamped to [0, 1]. Pure.
+/// \brief The weapon row's fill for `slot`.
+/// \detail First case (PLAN-weapon-warmup): for `slot == snap.slots.current` whose weapon has a
+///   spin-up (`weaponSpinup(w) > 0`, the chainguns) and `snap.slots.spin_ns > 0`:
+///   `spin_ns / weaponSpinup(w)` (rising from 0 to 1 while spinning up, 1 at full spin, falling
+///   while spinning down) -- the counterpart of the arm's spin-up bar (`armFillFraction`).
+///   Otherwise, PLAN-impaler: for a magazine weapon (`hasMagazine(snap.loadout.weapons[slot])`)
+///   `1 - magazine_reload_remaining[slot] / magazine_reload` while a reload is running (the burst
+///   interval itself is never shown -- a magazine weapon's bar only ever tracks the reload), else
+///   1; for every other weapon the ordinary `1 - slot_cooldown_remaining[slot] / fire_cooldown`
+///   (1 when the cooldown is already 0). Clamped to [0, 1]. Pure.
 /// \pre `slot < k_inventory_slot_count`.
 [[nodiscard]] float weaponRowFill(PlayerState const& snap, std::uint8_t slot);
 

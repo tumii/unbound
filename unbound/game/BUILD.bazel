@@ -23,6 +23,29 @@ cc_library(
     ],
 )
 
+cc_library(
+    name = "deployable_choice",
+    hdrs = ["deployable_choice.hpp"],
+    deps = [
+        ":arm",
+        ":arm_item",
+        "//unbound/common:suit",
+    ],
+)
+
+cc_test(
+    name = "deployable_choice_test",
+    srcs = ["deployable_choice_test.cc"],
+    deps = [
+        ":arm",
+        ":arm_item",
+        ":deployable_choice",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "arm_test",
     srcs = ["arm_test.cc"],
@@ -91,6 +114,22 @@ cc_library(
 cc_library(
     name = "damage",
     hdrs = ["damage.hpp"],
+    deps = [
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+    ],
+)
+
+cc_test(
+    name = "damage_test",
+    srcs = ["damage_test.cc"],
+    deps = [
+        ":damage",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_library(
@@ -110,6 +149,7 @@ cc_test(
     name = "weapon_rating_test",
     srcs = ["weapon_rating_test.cc"],
     deps = [
+        ":damage",
         ":weapon_rating",
         "//unbound/common:units",
         "//unbound/common:weapon",
@@ -190,6 +230,7 @@ cc_library(
     deps = [
         ":arm",
         ":arm_item",
+        ":damage",
         ":flag",
         ":loadout",
         ":shield",
@@ -208,6 +249,7 @@ cc_test(
     deps = [
         ":arm",
         ":arm_item",
+        ":damage",
         ":flag",
         ":loadout",
         ":loadout_stats",

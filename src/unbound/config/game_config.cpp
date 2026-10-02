@@ -341,6 +341,7 @@ std::string fieldSchemaJson(FieldDescriptor const& field, GameConfig const& defa
         },
         field.spec);
     if (field.hidden) out << ",\"hidden\":true";
+    if (field.advanced) out << ",\"advanced\":true";
     out << "}";
     return out.str();
 }
@@ -908,6 +909,30 @@ GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& nam
         config = std::move(result.config);
     }
     return config;
+}
+
+bool isProtectedConfigName(std::string_view name) { return name == k_protected_config_name; }
+
+bool domainDiffers(ConfigSection domain, GameConfig const& a, GameConfig const& b) {
+    return serializeGameConfigDomain(domain, a) != serializeGameConfigDomain(domain, b);
+}
+
+int ensureNamedConfigFiles(std::string const& dir, std::string const& name) {
+    if (!isValidConfigName(name) || isProtectedConfigName(name)) return 0;
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    GameConfig source = loadGameConfigNamedSet(dir, std::string(k_protected_config_name));
+    source.player_uid = generatePlayerUid();
+    int written = 0;
+    for (ConfigSection const domain : allConfigSections()) {
+        std::string const path = dir + "/" + domainFileName(name, domain);
+        if (std::filesystem::exists(path, ec)) continue;
+        std::ofstream out(path, std::ios::trunc);
+        if (!out) continue;
+        out << serializeGameConfigDomain(domain, source);
+        if (out) ++written;
+    }
+    return written;
 }
 
 }  // namespace unbound

@@ -6,6 +6,7 @@
 
 #include "src/unbound/physics/constants.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
@@ -111,6 +112,11 @@ std::string hudBarUnitCaption(HudBarStat stat, SpeedUnit unit) {
 
 float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
     weapon::WeaponType const weapon = snap.loadout.weapons[slot];
+    std::int64_t const spinup = toNanos(weaponSpinup(weapon));
+    std::int64_t const spin = toNanos(snap.slots.spin_ns);
+    if (slot == snap.slots.current && spinup > 0 && spin > 0) {
+        return std::clamp(static_cast<float>(spin) / static_cast<float>(spinup), 0.0f, 1.0f);
+    }
     if (hasMagazine(weapon)) {
         std::int64_t const reload = toNanos(magazineReload(weapon));
         std::int64_t const remaining = toNanos(snap.slots.magazine_reload_remaining[slot]);

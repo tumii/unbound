@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -1516,6 +1517,63 @@ TEST(SpectatorHudGrammarTest, NewTypesRoundTripWithAndWithoutNameBgBorderTeamBor
         HudElement const again = parseOk(text);
         EXPECT_TRUE(sameElement(e, again)) << line << " -> " << text;
         EXPECT_EQ(serializeHudElement(again), text) << line;
+    }
+}
+
+// -- followAnnouncementCentreY (PLAN-respawn-flow) -------------------------------------------
+
+HudElement scoreElement(bool enabled, float offset_y, float height) {
+    HudElement e;
+    e.type = HudElementType::k_score;
+    e.enabled = enabled;
+    e.anchor = HudAnchor::k_top;
+    e.pivot = HudAnchor::k_top;
+    e.offset_y = offset_y;
+    e.width = 400.0f;
+    e.height = height;
+    return e;
+}
+
+float bottomOf(HudElement const& e, float w, float h) {
+    HudRect const r = resolveHudRect(e, w, h, 0.0f, 0.0f);
+    return r.y + r.h;
+}
+
+TEST(FollowAnnouncementCentreYTest, MidwayBetweenTheCentreAndTheScoreBottom) {
+    HudLayout layout;
+    layout.elements.push_back(scoreElement(true, 8.0f, 56.0f));
+    float const b = bottomOf(layout.elements[0], 1280.0f, 720.0f);
+    EXPECT_FLOAT_EQ(followAnnouncementCentreY(layout, 1280.0f, 720.0f),
+                    ((720.0f / 2.0f) + b) / 2.0f);
+}
+
+TEST(FollowAnnouncementCentreYTest, ADisabledScoreElementCountsAsNone) {
+    HudLayout layout;
+    layout.elements.push_back(scoreElement(false, 8.0f, 56.0f));
+    EXPECT_FLOAT_EQ(followAnnouncementCentreY(layout, 1280.0f, 720.0f), 720.0f / 4.0f);
+    EXPECT_FLOAT_EQ(followAnnouncementCentreY(HudLayout{}, 1280.0f, 720.0f), 720.0f / 4.0f);
+}
+
+TEST(FollowAnnouncementCentreYTest, TheFirstEnabledScoreElementDecides) {
+    HudLayout layout;
+    layout.elements.push_back(scoreElement(false, 200.0f, 56.0f));
+    layout.elements.push_back(scoreElement(true, 8.0f, 56.0f));
+    layout.elements.push_back(scoreElement(true, 100.0f, 80.0f));
+    float const b = bottomOf(layout.elements[1], 1920.0f, 1080.0f);
+    EXPECT_FLOAT_EQ(followAnnouncementCentreY(layout, 1920.0f, 1080.0f),
+                    ((1080.0f / 2.0f) + b) / 2.0f);
+}
+
+TEST(FollowAnnouncementCentreYTest, TheDefaultLayoutPutsItBetweenTheScoreAndTheCrosshair) {
+    HudLayout const layout = parseHudLayout(defaultHudLines());
+    auto const score = std::find_if(
+        layout.elements.begin(), layout.elements.end(),
+        [](HudElement const& e) { return e.enabled && e.type == HudElementType::k_score; });
+    ASSERT_NE(score, layout.elements.end());
+    for (auto const [w, h] : {std::pair{1280.0f, 720.0f}, std::pair{1920.0f, 1080.0f}}) {
+        float const y = followAnnouncementCentreY(layout, w, h);
+        EXPECT_GT(y, bottomOf(*score, w, h)) << w << "x" << h;
+        EXPECT_LT(y, h / 2.0f) << w << "x" << h;
     }
 }
 

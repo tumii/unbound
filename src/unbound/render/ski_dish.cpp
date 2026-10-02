@@ -31,10 +31,8 @@ struct DishUp {
 };
 
 DishUp dishUp(PlayerState const& state, GameMap const& map, Vec3d const& feet_mm) {
-    Vec3d const attach{state.body.attach_normal.x, state.body.attach_normal.y,
-                       state.body.attach_normal.z};
-    if ((state.body.structure_supported || state.body.wall_supported) &&
-        length(attach) > k_degenerate_length) {
+    Vec3d const attach{state.body.ski_normal.x, state.body.ski_normal.y, state.body.ski_normal.z};
+    if (length(attach) > k_degenerate_length) {
         return {normalized(attach), false};
     }
     GroundSample const ground =
@@ -79,7 +77,51 @@ double terrainLiftMm(SkiDishPose const& pose, GameMap const& map) {
                       pose.height_mm + k_ski_dish_ground_clearance_mm);
 }
 
+Vec3d omniAxis(Vec3d const& up) {
+    Vec3d const x_in_plane = projectedOff(Vec3d{1.0, 0.0, 0.0}, up);
+    return length(x_in_plane) > k_degenerate_length
+               ? normalized(x_in_plane)
+               : normalized(projectedOff(Vec3d{0.0, 1.0, 0.0}, up));
+}
+
+SkiDishShape withProjectedAxis(SkiDishShape shape, Vec3d const& up) {
+    Vec3d const in_plane = projectedOff(shape.long_axis, up);
+    if (length(in_plane) > k_degenerate_length) shape.long_axis = normalized(in_plane);
+    return shape;
+}
+
+SkiDishShape shapeOf(SkiDishPose const& pose) {
+    return SkiDishShape{pose.long_axis, pose.long_radius_mm, pose.short_radius_mm};
+}
+
 }  // namespace
+
+SkiDishShape approachSkiDishShape(SkiDishShape const& shown, SkiDishShape const& target,
+                                  Vec3d const& up, std::int64_t elapsed_ns) {
+    if (elapsed_ns <= 0) return withProjectedAxis(shown, up);
+    if (elapsed_ns >= k_ski_dish_shape_snap_ns) return withProjectedAxis(target, up);
+    Vec3d const shown_in_plane = projectedOff(shown.long_axis, up);
+    if (length(shown_in_plane) <= k_degenerate_length) return withProjectedAxis(target, up);
+    double const share = -std::expm1(-static_cast<double>(elapsed_ns) /
+                                     static_cast<double>(k_ski_dish_shape_time_constant_ns));
+    SkiDishShape result;
+    result.long_radius_mm =
+        shown.long_radius_mm + (target.long_radius_mm - shown.long_radius_mm) * share;
+    result.short_radius_mm =
+        shown.short_radius_mm + (target.short_radius_mm - shown.short_radius_mm) * share;
+    Vec3d const from = normalized(shown_in_plane);
+    Vec3d const target_in_plane = projectedOff(target.long_axis, up);
+    if (length(target_in_plane) <= k_degenerate_length) {
+        result.long_axis = from;
+        return result;
+    }
+    Vec3d to = normalized(target_in_plane);
+    if (dot(to, from) < 0.0) to = to * -1.0;
+    Vec3d const side = cross(up, from);
+    double const angle = std::atan2(dot(to, side), dot(to, from)) * share;
+    result.long_axis = normalized(from * std::cos(angle) + side * std::sin(angle));
+    return result;
+}
 
 std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map) {
     if (!state.body.skiing) return std::nullopt;
@@ -101,12 +143,35 @@ std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& 
         pose.long_radius_mm = k_ski_dish_long_radius_scale * radius_mm;
         pose.short_radius_mm = k_ski_dish_short_radius_scale * radius_mm;
     } else {
-        Vec3d const x_in_plane = projectedOff(Vec3d{1.0, 0.0, 0.0}, pose.up);
-        pose.long_axis = length(x_in_plane) > k_degenerate_length
-                             ? normalized(x_in_plane)
-                             : normalized(projectedOff(Vec3d{0.0, 1.0, 0.0}, pose.up));
+        pose.long_axis = omniAxis(pose.up);
         pose.long_radius_mm = k_ski_dish_omni_radius_scale * radius_mm;
         pose.short_radius_mm = pose.long_radius_mm;
+    }
+    if (dish_up.from_ground) pose.bottom_mm.z += terrainLiftMm(pose, map);
+    return pose;
+}
+
+std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map,
+                                       SkiDishShape const& shape) {
+    if (!state.body.skiing) return std::nullopt;
+    Vec3i const feet = toRenderVec3i(state.body.position);
+    Vec3d const feet_mm{static_cast<double>(feet.x), static_cast<double>(feet.y),
+                        static_cast<double>(feet.z)};
+    SkiDishPose pose;
+    pose.bottom_mm = feet_mm;
+    DishUp const dish_up = dishUp(state, map, feet_mm);
+    pose.up = dish_up.up;
+    pose.height_mm = k_ski_dish_height_mm;
+    pose.long_radius_mm = shape.long_radius_mm;
+    pose.short_radius_mm = shape.short_radius_mm;
+    Vec3d const in_plane = projectedOff(shape.long_axis, pose.up);
+    if (length(in_plane) > k_degenerate_length) {
+        pose.long_axis = normalized(in_plane);
+    } else {
+        Vec3d const ski_axis{state.body.ski_axis.x, state.body.ski_axis.y, state.body.ski_axis.z};
+        Vec3d const steer_in_plane = projectedOff(ski_axis, pose.up);
+        pose.long_axis = length(steer_in_plane) > k_degenerate_length ? normalized(steer_in_plane)
+                                                                      : omniAxis(pose.up);
     }
     if (dish_up.from_ground) pose.bottom_mm.z += terrainLiftMm(pose, map);
     return pose;
@@ -146,11 +211,37 @@ float skiDishHoldAlpha(std::int64_t elapsed_ns) {
                                      static_cast<double>(k_ski_dish_fade_ns));
 }
 
+namespace {
+
+std::optional<SkiDishPose> blendedPose(SkiDishHoldEntry& entry, PlayerState const& state,
+                                       GameMap const& map, TickPoint now) {
+    std::optional<SkiDishPose> const target_pose = skiDishPose(state, map);
+    if (!target_pose.has_value()) return std::nullopt;
+    SkiDishShape shape = shapeOf(*target_pose);
+    if (entry.shown.has_value() && toNanos(now) >= toNanos(entry.last_resolved)) {
+        SkiDishShape target = shape;
+        if (target.long_radius_mm == target.short_radius_mm)
+            target.long_axis = entry.shown->long_axis;
+        shape = approachSkiDishShape(*entry.shown, target, target_pose->up,
+                                     toNanos(now) - toNanos(entry.last_resolved));
+    }
+    std::optional<SkiDishPose> const pose = skiDishPose(state, map, shape);
+    if (!pose.has_value()) return std::nullopt;
+    entry.shown = shapeOf(*pose);
+    entry.last_resolved = now;
+    return pose;
+}
+
+}  // namespace
+
 std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
                                           GameMap const& map, TickPoint now) {
     if (state.body.skiing) {
-        hold[state.agent_id] = SkiDishHoldEntry{now, state.body.ski_axis, true};
-        std::optional<SkiDishPose> const pose = skiDishPose(state, map);
+        SkiDishHoldEntry& entry = hold[state.agent_id];
+        entry.last_skiing = now;
+        entry.ski_axis = state.body.ski_axis;
+        entry.seen = true;
+        std::optional<SkiDishPose> const pose = blendedPose(entry, state, map, now);
         if (!pose.has_value()) return std::nullopt;
         return SkiDishDraw{*pose, k_ski_dish_alpha};
     }
@@ -166,7 +257,7 @@ std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& 
     PlayerState held = state;
     held.body.skiing = true;
     held.body.ski_axis = it->second.ski_axis;
-    std::optional<SkiDishPose> const pose = skiDishPose(held, map);
+    std::optional<SkiDishPose> const pose = blendedPose(it->second, held, map, now);
     if (!pose.has_value()) return std::nullopt;
     return SkiDishDraw{*pose, k_ski_dish_alpha * fade};
 }

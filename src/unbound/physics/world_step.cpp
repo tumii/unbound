@@ -180,9 +180,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                                   DamageSource::k_environment});
             }
         }
-        if (events_out != nullptr && output.attach_refused) {
-            events_out->attach_refused.push_back(stepped.agent_id);
-        }
         if (events_out != nullptr) {
             events_out->rejected_actions.insert(events_out->rejected_actions.end(),
                                                 output.rejected.begin(), output.rejected.end());
@@ -281,6 +278,21 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             }
             if (armPlaces(agent.arm.item, agent.arm.weapon)) {
                 DeployableKind const kind = armPlacedKind(agent.arm.item);
+                if (aim_target.has_value()) {
+                    thrown_action->basis =
+                        placementLaunchBasis(agent, *aim_target, agent.look.view_yaw, map, kind);
+                }
+                std::optional<std::uint64_t> const replaced_owner =
+                    kind == DeployableKind::k_protector_turret
+                        ? std::optional<std::uint64_t>{agent.agent_id}
+                        : std::nullopt;
+                if (placementBlocked(kind, thrown_action->basis.origin, next.deployables,
+                                     replaced_owner)) {
+                    agent.arm.items_ready =
+                        std::min<std::uint8_t>(static_cast<std::uint8_t>(agent.arm.items_ready + 1),
+                                               armCapacity(agent.suit_type, agent.arm.item));
+                    continue;
+                }
                 if (kind == DeployableKind::k_protector_turret) {
                     for (DeployableState& existing : next.deployables) {
                         if (existing.kind != DeployableKind::k_protector_turret ||
@@ -293,10 +305,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
                                 DeployableDestroyedEvent{agent.agent_id, existing.id});
                         }
                     }
-                }
-                if (aim_target.has_value()) {
-                    thrown_action->basis =
-                        placementLaunchBasis(agent, *aim_target, agent.look.view_yaw, map, kind);
                 }
                 next.deployables.push_back(placedDeployable(kind, agent, thrown_action->basis.yaw,
                                                             thrown_action->basis.origin,
@@ -541,15 +549,14 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         explosion.position = p.position;
         explosion.source_weapon = p.weapon;
         explosion.spawn_timestamp = next.tick;
-        explosion.damage_percent = p.damage_percent;
         local_explosions.push_back(
             ExplosionEvent{next.tick, p.owner, p.id, explosion.source_weapon, explosion.position});
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
-                            yield_props.explosion_peak_damage, p.owner, p.owner_team, &next.agents,
-                            &next.projectiles, damage_out, next.friendly_fire, &next.deployables,
-                            deployable_damage_out);
+                            yield_props.explosion_explosive_damage, p.owner, p.owner_team,
+                            &next.agents, &next.projectiles, damage_out, next.friendly_fire,
+                            &next.deployables, deployable_damage_out);
         next.explosions.push_back(explosion);
     }
 
@@ -557,7 +564,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // a mine at hitpoints <= 0 (from any source this tick: a direct structure-impact hit above,
     // its own stepMine detonation just above, or another mine's blast in this very loop), not
     // suppressed (the bounds pass above) and not yet detonated, explodes with the yield of the
-    // hover mine of its own stored payload (mineBlastWeapon) and its own damage_percent.
+    // hover mine of its own stored payload (mineBlastWeapon).
     // applyExplosionForce's deployable pass skips any deployable already at hitpoints <= 0, so a
     // chain reaction can zero but never re-damage a mine that has already gone off.
     std::vector<bool> mine_detonated(next.deployables.size(), false);
@@ -575,7 +582,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             explosion.position = mine.center;
             explosion.source_weapon = mineBlastWeapon(mine.payload);
             explosion.spawn_timestamp = next.tick;
-            explosion.damage_percent = mine.damage_percent;
             local_explosions.push_back(ExplosionEvent{next.tick, mine.owner,
                                                       deployableProjectileId(mine.id, 0),
                                                       explosion.source_weapon, explosion.position});
@@ -584,7 +590,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::vector<DeployableDamageEvent>* deployable_damage_out =
                 events_out != nullptr ? &events_out->deployable_damage : nullptr;
             applyExplosionForce(explosion, mine_yield.explosion_peak_impulse,
-                                mine_yield.explosion_peak_damage, mine.owner, mine.team_id,
+                                mine_yield.explosion_explosive_damage, mine.owner, mine.team_id,
                                 &next.agents, &next.projectiles, damage_out, next.friendly_fire,
                                 &next.deployables, deployable_damage_out);
             next.explosions.push_back(explosion);

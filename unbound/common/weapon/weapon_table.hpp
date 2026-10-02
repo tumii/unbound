@@ -12,6 +12,7 @@
 #include "unbound/common/weapon/damage_profile.hpp"
 #include "unbound/common/weapon/magazine.hpp"
 #include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/spinup.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 
 namespace unbound {
@@ -20,12 +21,6 @@ inline namespace common {
 /// \brief `t`'s launch speed in mm/s, as the double the projectile spawn math works in.
 [[nodiscard]] constexpr double launchSpeedMmPerSecond(weapon::WeaponType t) {
     return static_cast<double>(weapon::describe(t).launch_speed.numerical_value_in(mm / s));
-}
-
-/// \brief `t`'s damage scale in percent (`weapon::WeaponDescription::Firing::damage`), as the
-///   byte a projectile/deployable state carries.
-[[nodiscard]] constexpr std::uint8_t damagePercent(weapon::WeaponType t) {
-    return static_cast<std::uint8_t>(weapon::describe(t).firing.damage.numerical_value_in(percent));
 }
 
 /// \brief Rounds a fresh magazine of `t` holds, 0 for a weapon without magazine.
@@ -38,6 +33,15 @@ inline namespace common {
 [[nodiscard]] constexpr NanosecondI64 magazineReload(weapon::WeaponType t) {
     weapon::Magazine const* const magazine = extension<weapon::Magazine>(t);
     return magazine != nullptr ? magazine->reload : NanosecondI64{0 * ns};
+}
+
+/// \brief Time `t` needs at full fire level before its first round: the `weapon::Spinup`
+///   extension's `time`, 0 for a weapon without one (every weapon but the three chainguns).
+/// \detail For the chainguns: strictly increasing from S to M to L, and each a whole multiple of
+///   10 ms (the physics tick), so "spun up" falls on an exact tick. Pure, constexpr.
+[[nodiscard]] constexpr NanosecondI64 weaponSpinup(weapon::WeaponType t) {
+    weapon::Spinup const* const spinup = extension<weapon::Spinup>(t);
+    return spinup != nullptr ? spinup->time : NanosecondI64{0 * ns};
 }
 
 /// \brief Whether `t` is a magazine weapon -- see `physics/physics_world.hpp`'s `stepMagazine`

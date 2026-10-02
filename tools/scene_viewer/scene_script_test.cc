@@ -90,11 +90,12 @@ TEST(ParseSceneArgsTest, SwitchOutOfRangeNamesTheOffendingAction) {
     EXPECT_NE(std::get<std::string>(result).find("switch"), std::string::npos);
 }
 
-// PLAN-suit-body-model: --suit-model picks how suits are drawn; the game's default is the body.
-TEST(ParseSceneArgsTest, SuitModelDefaultsToTheBody) {
+// PLAN-suit-body-model, PLAN-deep-plates: --suit-model picks how suits are drawn; the default is
+// the game's, the generated meshes.
+TEST(ParseSceneArgsTest, SuitModelDefaultsToTheMesh) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
-    EXPECT_EQ(std::get<SceneScript>(result).suit_model, unbound::render::SuitModel::k_body);
+    EXPECT_EQ(std::get<SceneScript>(result).suit_model, unbound::render::SuitModel::k_mesh);
 }
 
 TEST(ParseSceneArgsTest, SuitModelParsesBothTokens) {
@@ -108,11 +109,68 @@ TEST(ParseSceneArgsTest, SuitModelParsesBothTokens) {
     EXPECT_EQ(std::get<SceneScript>(body).suit_model, unbound::render::SuitModel::k_body);
 }
 
+TEST(ParseSceneArgsTest, SuitModelParsesMesh) {
+    std::variant<SceneScript, std::string> const mesh =
+        parseSceneArgs({"--out", "/tmp/s", "--suit-model", "mesh"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(mesh));
+    EXPECT_EQ(std::get<SceneScript>(mesh).suit_model, unbound::render::SuitModel::k_mesh);
+}
+
 TEST(ParseSceneArgsTest, UnknownSuitModelIsAnError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--suit-model", "x"});
     ASSERT_TRUE(std::holds_alternative<std::string>(result));
-    EXPECT_NE(std::get<std::string>(result).find("--suit-model"), std::string::npos);
+    EXPECT_EQ(std::get<std::string>(result), "unknown --suit-model 'x'");
+}
+
+// PLAN-body-motion: --body-motion on|off; the game's default is on.
+TEST(ParseSceneArgsTest, BodyMotionDefaultsToOn) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).body_motion);
+}
+
+TEST(ParseSceneArgsTest, BodyMotionParsesBothValues) {
+    std::variant<SceneScript, std::string> const off =
+        parseSceneArgs({"--out", "/tmp/s", "--body-motion", "off"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(off));
+    EXPECT_FALSE(std::get<SceneScript>(off).body_motion);
+    std::variant<SceneScript, std::string> const on =
+        parseSceneArgs({"--out", "/tmp/s", "--body-motion", "on"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(on));
+    EXPECT_TRUE(std::get<SceneScript>(on).body_motion);
+}
+
+TEST(ParseSceneArgsTest, UnknownBodyMotionIsTheDocumentedError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--body-motion", "x"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "unknown --body-motion 'x'");
+}
+
+// PLAN-death-debris: --death-debris on|off; the game's default is on.
+TEST(ParseSceneArgsTest, DeathDebrisDefaultsToOn) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).death_debris);
+}
+
+TEST(ParseSceneArgsTest, DeathDebrisParsesBothValues) {
+    std::variant<SceneScript, std::string> const off =
+        parseSceneArgs({"--out", "/tmp/s", "--death-debris", "off"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(off));
+    EXPECT_FALSE(std::get<SceneScript>(off).death_debris);
+    std::variant<SceneScript, std::string> const on =
+        parseSceneArgs({"--out", "/tmp/s", "--death-debris", "on"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(on));
+    EXPECT_TRUE(std::get<SceneScript>(on).death_debris);
+}
+
+TEST(ParseSceneArgsTest, UnknownDeathDebrisIsTheDocumentedError) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--out", "/tmp/s", "--death-debris", "x"});
+    ASSERT_TRUE(std::holds_alternative<std::string>(result));
+    EXPECT_EQ(std::get<std::string>(result), "unknown --death-debris 'x'");
 }
 
 // PLAN-ego-view-polish: --third-port picks the port that frames --camera third.
@@ -701,14 +759,14 @@ TEST(InputForTickTest, FireIsAnEdgeOnItsTickOnly) {
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_fire, .at_ms = 100});
 
     EXPECT_FALSE(inputForTick(script, 9).intents.fire_pressed);
-    EXPECT_FALSE(inputForTick(script, 9).intents.fire_held);
+    EXPECT_FALSE(inputForTick(script, 9).controls.fire_held);
 
     PlayerInputState const at_tick = inputForTick(script, 10);
     EXPECT_TRUE(at_tick.intents.fire_pressed);
-    EXPECT_TRUE(at_tick.intents.fire_held);
+    EXPECT_TRUE(at_tick.controls.fire_held);
 
     EXPECT_FALSE(inputForTick(script, 11).intents.fire_pressed);
-    EXPECT_FALSE(inputForTick(script, 11).intents.fire_held);
+    EXPECT_FALSE(inputForTick(script, 11).controls.fire_held);
 }
 
 TEST(InputForTickTest, FireHoldHoldsForItsDurationWithOneEdge) {
@@ -716,13 +774,13 @@ TEST(InputForTickTest, FireHoldHoldsForItsDurationWithOneEdge) {
     script.actions.push_back(
         SceneAction{.kind = SceneAction::Kind::k_fire_hold, .at_ms = 100, .duration_ms = 300});
 
-    EXPECT_FALSE(inputForTick(script, 9).intents.fire_held);
+    EXPECT_FALSE(inputForTick(script, 9).controls.fire_held);
     for (std::int64_t tick = 10; tick <= 39; ++tick) {
         SCOPED_TRACE(tick);
-        EXPECT_TRUE(inputForTick(script, tick).intents.fire_held);
+        EXPECT_TRUE(inputForTick(script, tick).controls.fire_held);
         EXPECT_EQ(inputForTick(script, tick).intents.fire_pressed, tick == 10);
     }
-    EXPECT_FALSE(inputForTick(script, 40).intents.fire_held);
+    EXPECT_FALSE(inputForTick(script, 40).controls.fire_held);
 }
 
 TEST(InputForTickTest, JetHeldCoversItsDuration) {

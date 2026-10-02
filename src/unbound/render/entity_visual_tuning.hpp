@@ -4,6 +4,9 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 
+#include <array>
+#include <cstdint>
+
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
@@ -72,20 +75,15 @@ constexpr float k_thruster_outlet_idle_alpha = 0.35f;
 // Lerp-toward-white fraction for a firing outlet's opaque colour.
 constexpr float k_thruster_outlet_firing_whiten = 0.4f;
 
-// Flame cones: apex distance and base radius are absolute mm (draft: "3m" cones); the base's
-// along-exhaust offset and (for a multi-flame thruster) ring radius are fractions of the
-// thruster body sphere's own radius.
+// Flame cones: the apex distance from the outlet in mm (draft: "3m" cones); the base radius is
+// the pod's outlet radius (animation/thruster_firing.hpp `thrusterFlameRadiusMm`).
 constexpr double k_thruster_flame_length_mm = 3000.0;
-constexpr double k_thruster_flame_base_radius_mm = 70.0;
-constexpr double k_thruster_flame_base_offset_scale = 0.9;
-constexpr double k_thruster_flame_ring_radius_scale = 0.45;
 constexpr float k_thruster_flame_alpha = 0.55f;
 
 // Dash flash (dashFlashActive, physics/jet_ground_effect.hpp): a firing flame turns fully opaque,
-// lerps toward white by this fraction, and its base radius scales up.
+// lerps toward white by this fraction; its width stays the outlet's.
 constexpr float k_thruster_dash_flame_alpha = 1.0f;
 constexpr float k_thruster_dash_whiten = 0.6f;
-constexpr double k_thruster_dash_base_radius_scale = 1.5;
 
 // Backfire sphere: max radius at zero clearance distance (draft: "3m radius on zero distance, 0
 // radius on 3m distance"), and the minimum radius still worth drawing.
@@ -97,11 +95,6 @@ constexpr float k_thruster_backfire_alpha = 0.18f;
 // darken the body colour by this scale (thruster bodies use 0.7; the arm sits between body and
 // thruster).
 constexpr double k_arm_darken_scale = 0.8;
-
-// 2D suit body (PLAN-suit-body-model, renderer.cpp's drawPlayer): the far side's arm and leg
-// draw behind the torso, their tone further scaled by this so the two sides read apart
-// (engineering choice).
-constexpr double k_body_far_side_darken = 0.75;
 
 /// \brief The tone of a suit body part of `kind`, shared by both backends (PLAN-suit-body-model):
 ///   `effect_color` for the visor (the artwork prompt's secondary colour, "thrusters and
@@ -134,6 +127,47 @@ constexpr double k_body_far_side_darken = 0.75;
             break;
     }
     return body_color;
+}
+
+/// \brief The undersuit tone of the generated suit meshes (PLAN-suit-mesh-pipeline): the armour
+///   colour's RGB scaled by this (dark, carrying the plates' hue; engineering).
+constexpr double k_undersuit_tone_scale = 0.5;
+
+/// \brief Saturation kept by `dulledArmorColor` (engineering).
+constexpr double k_armor_saturation = 0.5;
+/// \brief Brightness kept by `dulledArmorColor` (engineering).
+constexpr double k_armor_value = 0.75;
+
+/// \brief `c` as dull metal: with `y = 0.2126 r + 0.7152 g + 0.0722 b`, each channel `(y + (c -
+///   y) * k_armor_saturation) * k_armor_value`; alpha kept. Pure. A gray stays gray (scaled by
+///   `k_armor_value`); black stays black; no channel exceeds `max(r, g, b)` of `c`.
+[[nodiscard]] constexpr SDL_FColor dulledArmorColor(SDL_FColor c) {
+    double const y = (0.2126 * c.r) + (0.7152 * c.g) + (0.0722 * c.b);
+    auto const dull = [y](float channel) {
+        return static_cast<float>((y + ((channel - y) * k_armor_saturation)) * k_armor_value);
+    };
+    return SDL_FColor{dull(c.r), dull(c.g), dull(c.b), c.a};
+}
+
+/// \brief The plate colour of a suit on `team_id`: `dulledArmorColor(teamColor(team_id))` for a
+///   team with a hue, else `dulledArmorColor(player_color)` (team 0 and teams without a hue).
+///   Pure. Two players of one team get the same colour whatever their own colours.
+[[nodiscard]] constexpr SDL_FColor suitArmorColor(std::uint8_t team_id, SDL_FColor player_color) {
+    return dulledArmorColor(teamColor(team_id).value_or(player_color));
+}
+
+/// \brief The four-tone palette of every generated suit mesh draw (`MeshTone` order, the one
+///   place that maps a suit's colours onto the mesh tones): primary `armor_color`; secondary
+///   `effect_color`; undersuit `armor_color` with RGB scaled by `k_undersuit_tone_scale` (alpha
+///   kept); emissive `identity_color`. Pure.
+[[nodiscard]] constexpr std::array<SDL_FColor, 4> suitMeshPalette(SDL_FColor armor_color,
+                                                                  SDL_FColor identity_color,
+                                                                  SDL_FColor effect_color) {
+    return {armor_color, effect_color,
+            SDL_FColor{static_cast<float>(armor_color.r * k_undersuit_tone_scale),
+                       static_cast<float>(armor_color.g * k_undersuit_tone_scale),
+                       static_cast<float>(armor_color.b * k_undersuit_tone_scale), armor_color.a},
+            identity_color};
 }
 
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept

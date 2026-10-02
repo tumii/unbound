@@ -46,6 +46,12 @@ inline constexpr GlowLevel k_glow_thruster_dash_flame = GlowLevel::k_flash;
 inline constexpr GlowLevel k_glow_projectile_head = GlowLevel::k_bright;
 /// A projectile tracer's cones and streak spheres.
 inline constexpr GlowLevel k_glow_projectile_tracer = GlowLevel::k_bright;
+/// The body of a flying disc/shuriken: faint, so its bulk does not bloom into a ball.
+inline constexpr GlowLevel k_glow_disc_body = GlowLevel::k_faint;
+/// The plate around a flying disc: bright, so the bloom spreads in the disc's plane.
+inline constexpr GlowLevel k_glow_disc_halo = GlowLevel::k_bright;
+/// The streak behind a disc: faint, so a round trail does not dominate the flat plate.
+inline constexpr GlowLevel k_glow_disc_tracer = GlowLevel::k_faint;
 /// A hitscan beam trail.
 inline constexpr GlowLevel k_glow_beam_trail = GlowLevel::k_bright;
 /// A laser beam (wrist laser or marker turret). Flash, not bright: the beam is 2 px wide, so it
@@ -67,5 +73,10 @@ inline constexpr float k_glow_rim_exponent = 3.0f;
 inline constexpr GlowLevel k_glow_overcharge_rim = GlowLevel::k_faint;
 /// The ski dish under a skiing agent ("round glowing 'shild' below feet").
 inline constexpr GlowLevel k_glow_ski_dish = GlowLevel::k_faint;
+/// The emissive-tone faces of the generated suit meshes (PLAN-plate-redesign-first-pass): the
+/// chevron lips and the pack slits glow faintly in the player's colour.
+inline constexpr GlowLevel k_glow_suit_seam = GlowLevel::k_faint;
+/// The suit's optics (the `k_visor` part's emissive): "Bright emissives are the eyes".
+inline constexpr GlowLevel k_glow_suit_optics = GlowLevel::k_bright;
 
 }  // namespace unbound::render

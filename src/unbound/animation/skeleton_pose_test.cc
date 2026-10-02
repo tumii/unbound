@@ -17,6 +17,8 @@
 #include <vector>
 
 #include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -30,6 +32,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
@@ -323,6 +326,7 @@ PlayerState holding(suit::SuitType suit, SlotWeapons const& weapons, InventorySl
     state.loadout.weapons = weapons;
     state.slots.current = static_cast<std::uint8_t>(current);
     state.slots.previous = state.slots.current;
+    state.look.laser_warmup_ns = k_laser_warmup_ns;
     if (current == InventorySlot::k_arm) state.arm.item = ArmItem::k_weapon;
     return state;
 }
@@ -464,6 +468,119 @@ TEST(PosedSkeletonTest, EachArmSegmentsAxesCarryItsRestDirectionOntoItsPosedDire
             }
         }
     });
+}
+
+// PLAN-limb-hinge-roll: for a bent arm, the rest hinge carried by each arm bone's posed axes
+// (from the chest's rest axes) is one world hinge, perpendicular to both posed segments and equal
+// to the geometric bend normal `unit(cross(d_a, d_b))` (D42: no per-pose sign flip). Returns
+// whether the arm was bent clearly enough to check (a near-straight arm only has to be
+// orthonormal).
+bool expectSharedArmHinge(SkeletonPose const& rest, SkeletonPose const& posed,
+                          ArmBones const& bones) {
+    BoneFrame const& rest_chest = frameOf(rest, Bone::k_chest);
+    Vec3<double> const n0 = normalized(cross(
+        normalized(frameOf(rest, bones.forearm).origin - frameOf(rest, bones.upper_arm).origin),
+        normalized(frameOf(rest, bones.hand).origin - frameOf(rest, bones.forearm).origin)));
+    Vec3<double> const d_a =
+        normalized(frameOf(posed, bones.forearm).origin - frameOf(posed, bones.upper_arm).origin);
+    Vec3<double> const d_b =
+        normalized(frameOf(posed, bones.hand).origin - frameOf(posed, bones.forearm).origin);
+    if (magnitude(cross(d_a, d_b)) < 2.0 * k_limb_straight_sine) return false;
+    Vec3<double> const n = carried(n0, rest_chest, frameOf(posed, bones.upper_arm));
+    expectDirNear(n, carried(n0, rest_chest, frameOf(posed, bones.forearm)), k_unit_tol);
+    EXPECT_NEAR(dot(n, d_a), 0.0, k_unit_tol);
+    EXPECT_NEAR(dot(n, d_b), 0.0, k_unit_tol);
+    expectDirNear(normalized(cross(d_a, d_b)), n, k_unit_tol);
+    return true;
+}
+
+TEST(PosedSkeletonTest, BothBonesOfABentArmShareOneHingePerpendicularToBothSegments) {
+    int bent = 0;
+    forEveryPosedCase([&](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        for (ArmBones const& bones : {k_left_arm, k_right_arm}) {
+            SCOPED_TRACE(::testing::Message() << "arm " << static_cast<int>(bones.upper_arm));
+            if (expectSharedArmHinge(rest, posed, bones)) ++bent;
+        }
+    });
+    EXPECT_GT(bent, 0);
+}
+
+// Melee swings of every suit with the swing turned across the whole range relative to the aim:
+// the arm poses whose bend plane turns past the rest hinge's side.
+std::vector<PosedCase> meleeSweepCases() {
+    std::vector<PosedCase> cases;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        weapon::WeaponType const blade = weapons[static_cast<std::size_t>(InventorySlot::k_melee)];
+        for (double const yaw_deg : {-150.0, -90.0, -45.0, 0.0, 45.0, 90.0, 150.0}) {
+            for (double const pitch_deg : {-30.0, 0.0, 30.0}) {
+                for (int const part : {1, 2, 3}) {
+                    PlayerState s = holding(suit, weapons, InventorySlot::k_weapon_1);
+                    s.melee.swing_yaw = yawToQuantum(yaw_deg * k_deg);
+                    s.melee.swing_pitch = pitchToQuantum(pitch_deg * k_deg);
+                    s.melee.cooldown_remaining =
+                        meleeCooldown(blade) - (meleeOf(blade).swing * part / 4);
+                    cases.push_back({std::string{suit::name(suit)} + " melee yaw " +
+                                         std::to_string(yaw_deg) + " pitch " +
+                                         std::to_string(pitch_deg) + " part " +
+                                         std::to_string(part),
+                                     s});
+                }
+            }
+        }
+    }
+    return cases;
+}
+
+// Acceptance criterion 4 (D42 wording): a direction on an arm bone with `dot(., n0) > 0` at rest
+// (the outside of the upper arm: the right arm's `right`, the left arm's `-right`, whichever way
+// `n0` points) keeps `dot(., cross(d_a, d_b)) > 0` with `d_a`, `d_b` measured on the posed
+// joints, while the arm is bent. Covers every posed case and the melee sweep, including poses
+// whose bend normal points away from the reference side.
+TEST(PosedSkeletonTest, TheOutsideOfTheUpperArmStaysOutsideTheElbowsBendPlane) {
+    int bent = 0;
+    int against_reference = 0;
+    auto const check = [&](PlayerState const& state, WeaponAim const& aim) {
+        SkeletonPose const rest = restSkeletonPose(state, aim.frame);
+        SkeletonPose const posed = posedSkeleton(state, aim, k_now);
+        for (auto const& [bones, outside] :
+             {std::pair{k_left_arm, -1.0}, std::pair{k_right_arm, 1.0}}) {
+            SCOPED_TRACE(::testing::Message() << "arm " << static_cast<int>(bones.upper_arm));
+            BoneFrame const& upper_rest = frameOf(rest, bones.upper_arm);
+            Vec3<double> const n0 = normalized(
+                cross(normalized(frameOf(rest, bones.forearm).origin - upper_rest.origin),
+                      normalized(frameOf(rest, bones.hand).origin -
+                                 frameOf(rest, bones.forearm).origin)));
+            Vec3<double> const d_a = normalized(frameOf(posed, bones.forearm).origin -
+                                                frameOf(posed, bones.upper_arm).origin);
+            Vec3<double> const d_b = normalized(frameOf(posed, bones.hand).origin -
+                                                frameOf(posed, bones.forearm).origin);
+            Vec3<double> const bend_normal = cross(d_a, d_b);
+            if (magnitude(bend_normal) < 2.0 * k_limb_straight_sine) continue;
+            ++bent;
+            Vec3<double> const r =
+                carried(n0, frameOf(rest, Bone::k_chest), frameOf(posed, Bone::k_chest));
+            if (dot(bend_normal, r) < 0.0) ++against_reference;
+            double const rest_side = dot(upper_rest.right * outside, n0);
+            ASSERT_GT(std::abs(rest_side), 0.1);
+            for (Bone const b : {bones.upper_arm, bones.forearm}) {
+                EXPECT_GT(dot(frameOf(posed, b).right * outside, bend_normal) * rest_side, 0.0)
+                    << "bone " << static_cast<int>(b);
+            }
+        }
+    };
+    forEveryPosedCase(check);
+    for (PosedCase const& pc : meleeSweepCases()) {
+        for (Vec3<double> const& view : posedAims()) {
+            SCOPED_TRACE(::testing::Message()
+                         << pc.name << " aim " << view.x << "," << view.y << "," << view.z);
+            check(pc.state, aimAlong(pc.state, view));
+        }
+    }
+    EXPECT_GT(bent, 0);
+    EXPECT_GT(against_reference, 0);
 }
 
 // PLAN-human-hands: the hand bone takes the arm's hand axes, `right = cross(hand_forward,
@@ -797,11 +914,12 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
         PlayerInputState in;
         in.controls.view_yaw = yawToQuantum(35.0 * k_deg);
         in.controls.view_pitch = pitchToQuantum(10.0 * k_deg);
-        in.intents.fire_held = true;
+        in.controls.fire_held = true;
         in.intents.select_slot = gun;
 
         bool fired = false;
         bool switching_seen = false;
+        int bent_arm_ticks = 0;
         for (int t = 0; t < 400 && !fired; ++t) {
             in.controls.tick = world.tick + k_physics_tick_ns * ns;
             in.intents.fire_pressed = t > 0;
@@ -827,6 +945,12 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
             for (std::size_t i = 0; i < k_bone_count; ++i) {
                 SCOPED_TRACE(::testing::Message() << "tick " << t << " bone " << i);
                 expectOrthonormal(skeleton.bones[i]);
+            }
+            SkeletonPose const rest = restSkeletonPose(*author, aim.frame);
+            for (ArmBones const& bones : {k_left_arm, k_right_arm}) {
+                SCOPED_TRACE(::testing::Message()
+                             << "tick " << t << " arm " << static_cast<int>(bones.upper_arm));
+                if (expectSharedArmHinge(rest, skeleton, bones)) ++bent_arm_ticks;
             }
             HumanArmPoses const arms = humanArmPoses(*author, aim, world.tick);
             BodyPartPoses const body = posedBodyPartPoses(*author, aim, world.tick);
@@ -860,7 +984,83 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
             }
         }
         EXPECT_TRUE(switching_seen);
+        EXPECT_GT(bent_arm_ticks, 0);
         EXPECT_TRUE(fired);
+    }
+}
+
+// PLAN-limb-hinge-roll smoke for the legs: a suit walking on a flat floor, stepped by stepWorld,
+// its motion resolved as a renderer resolves it (resolveBodyMotion); at every tick every frame of
+// torsoSkeletonPose is orthonormal and, for a bent leg, thigh and shin carry the rest knee hinge
+// (read along the rest pelvis' axes) onto the posed joints' own bend normal.
+TEST(LimbHingeSmokeTest, AWalkersLegsShareTheirKneeHingeAtEveryTickSteppedByStepWorld) {
+    constexpr std::uint64_t k_walker = 4;
+    struct Leg {
+        Bone thigh;
+        Bone shin;
+        Bone foot;
+    };
+    constexpr std::array<Leg, 2> k_legs = {
+        Leg{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot},
+        Leg{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}};
+    GameMap const map = flatFloor();
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(::testing::Message() << suit::name(suit));
+        PlayerState walker = standing(suit, k_origin_feet);
+        walker.agent_id = k_walker;
+        walker.vitals.energy = suit::describe(suit).energy;
+        walker.vitals.armor = suit::describe(suit).armor;
+        walker.body.grounded = true;
+        WorldState world;
+        world.agents.push_back(walker);
+        PlayerInputState in;
+        in.controls.view_yaw = yawToQuantum(20.0 * k_deg);
+        in.controls.move_forward = true;
+        in.controls.move_right = true;
+        BodyMotionHold hold;
+        int walking_ticks = 0;
+        int bent_legs = 0;
+        for (int t = 0; t < 300; ++t) {
+            in.controls.tick = world.tick + k_physics_tick_ns * ns;
+            WorldInput wi;
+            wi.agent_inputs.push_back(AgentInput(in));
+            WorldStepEvents events;
+            world = stepWorld(world, wi, map, nullptr, &events);
+            PlayerState const* author = nullptr;
+            for (PlayerState const& a : world.agents) {
+                if (a.agent_id == k_walker) author = &a;
+            }
+            ASSERT_NE(author, nullptr);
+            if (walksOnFoot(*author)) ++walking_ticks;
+            WeaponAim const aim = weaponAimOf(*author);
+            BodyMotion const m = resolveBodyMotion(hold, *author, aim, toNanos(world.tick));
+            SkeletonPose const rest = restSkeletonPose(*author, aim.frame);
+            SkeletonPose const posed = torsoSkeletonPose(*author, aim.frame, m);
+            for (std::size_t i = 0; i < k_bone_count; ++i) {
+                SCOPED_TRACE(::testing::Message() << "tick " << t << " bone " << i);
+                expectOrthonormal(posed.bones[i]);
+            }
+            BoneFrame const& rest_root = frameOf(rest, Bone::k_pelvis);
+            for (Leg const& leg : k_legs) {
+                SCOPED_TRACE(::testing::Message()
+                             << "tick " << t << " foot " << static_cast<int>(leg.foot));
+                Vec3<double> const n0 = normalized(cross(
+                    normalized(frameOf(rest, leg.shin).origin - frameOf(rest, leg.thigh).origin),
+                    normalized(frameOf(rest, leg.foot).origin - frameOf(rest, leg.shin).origin)));
+                Vec3<double> const d_a =
+                    normalized(frameOf(posed, leg.shin).origin - frameOf(posed, leg.thigh).origin);
+                Vec3<double> const d_b =
+                    normalized(frameOf(posed, leg.foot).origin - frameOf(posed, leg.shin).origin);
+                Vec3<double> const bend_normal = cross(d_a, d_b);
+                if (magnitude(bend_normal) < 2.0 * k_limb_straight_sine) continue;
+                ++bent_legs;
+                Vec3<double> const n = carried(n0, rest_root, frameOf(posed, leg.thigh));
+                expectDirNear(n, carried(n0, rest_root, frameOf(posed, leg.shin)), k_unit_tol);
+                expectDirNear(normalized(bend_normal), n, k_unit_tol);
+            }
+        }
+        EXPECT_GT(walking_ticks, 0);
+        EXPECT_GT(bent_legs, 0);
     }
 }
 

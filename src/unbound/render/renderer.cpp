@@ -13,10 +13,8 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
-#include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
-#include "src/unbound/animation/hand_pose.hpp"
-#include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/physics/projectile.hpp"
@@ -1066,7 +1064,7 @@ void drawFlagSlices(SDL_Renderer* renderer, Camera const& camera,
             if (holder == nullptr) continue;
             Vec3<double> const aim_frame =
                 holder == &ego ? ego_aim.frame : weaponAimOf(*holder).frame;
-            pose = heldFlagPose(*holder, flag, aim_frame, now);
+            pose = heldFlagPose(*holder, flag, aim_frame, now, BodyMotion{});
         } else {
             pose = flagPoseAt(
                 unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1222,22 +1220,24 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
     drawWeaponBoxRect(renderer, camera, slice, bounds, color);
 }
 
-// Every part of every box of animation/weapon_motion.hpp's weaponBoxPoses(state, aim, now) -- the
-// 2D counterpart of entity_effects.cpp's addWeaponBoxes. `aim` is the caller's choice (the ego's
-// own weaponAim of its cursor point, weaponAimOf for everyone else -- see drawPlayer's doc
-// comment). Each pose is expanded through weaponPartPoses(pose, weapon, chaingunSpinAngle(state,
-// slot) + crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot),
-// shotgunBreakRad(state, slot, now)), plus the loose pistol magazine (pistolMagazinePose) during a
-// pistol reload in the pistol's colour; every part (cylinders included) draws through the same
-// drawWeaponBoxRect projection (drawWeaponPartRect: a frustum as its bounding box), using its own
-// half_extents.y/.z as the rect's bounding box. Colour is `weaponColor` (PLAN-night8-shock-lance),
-// not the plain `weaponColor`: identical to it for every weapon but `k_shock_lance` (which only a
-// melee slot can ever hold), where it reads cyan instead of the fallback red `weaponColor` would
-// otherwise give a row whose own `kind` is the neutral placeholder `k_ball`.
+// Every part of every box of animation/weapon_motion.hpp's weaponBoxPoses(state, aim, now, motion)
+// (`motion` the body's motion) -- the 2D counterpart of entity_effects.cpp's addWeaponBoxes.
+// `aim` is the caller's choice (the ego's own weaponAim of its cursor point, weaponAimOf for
+// everyone else -- see drawPlayer's doc comment). Each pose is expanded through
+// weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot), 1
+// - weaponOpenFraction(state, now, slot), shotgunBreakRad(state, slot, now)), plus the loose pistol
+// magazine (pistolMagazinePose) during a pistol reload in the pistol's colour; every part
+// (cylinders included) draws through the same drawWeaponBoxRect projection (drawWeaponPartRect: a
+// frustum as its bounding box), using its own half_extents.y/.z as the rect's bounding box. Colour
+// is `weaponColor` (PLAN-night8-shock-lance), not the plain `weaponColor`: identical to it for
+// every weapon but `k_shock_lance` (which only a melee slot can ever hold), where it reads cyan
+// instead of the fallback red `weaponColor` would otherwise give a row whose own `kind` is the
+// neutral placeholder `k_ball`.
 void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                     PlayerState const& state, WeaponAim const& aim, TickPoint now) {
+                     PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                     BodyMotion const& motion) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const poses =
-        weaponBoxPoses(state, aim, now);
+        weaponBoxPoses(state, aim, now, motion);
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         weapon::WeaponType const weapon = state.loadout.weapons[i];
@@ -1252,7 +1252,7 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
             drawWeaponPartRect(renderer, camera, slice, parts.parts[j], color);
         }
     }
-    std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, now);
+    std::optional<WeaponBoxPose> const magazine = pistolMagazinePose(state, aim, now, motion);
     if (magazine.has_value()) {
         drawWeaponBoxRect(renderer, camera, slice, *magazine,
                           weaponColor(weapon::WeaponType::k_pistol));
@@ -1295,21 +1295,21 @@ void drawArmJointCircle(SDL_Renderer* renderer, Camera const& camera, double s, 
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-// The utility arm (2D): animation/arm_pose.hpp's armPose(state, aim, now, flags) projected the same
-// way the melee trail and weapon boxes are -- each of its segment_count segments as a
+// The utility arm (2D): animation/arm_pose.hpp's armPose(state, aim, now, flags, motion) projected
+// the same way the melee trail and weapon boxes are -- each of its segment_count segments as a
 // slice-projected rect of half width segment_radius from joint centre to joint centre, the root as
 // a filled circle of segment_radius * k_arm_root_joint_radius_scale, the inner joints at
-// segment_radius * k_arm_elbow_joint_radius_scale, the hand as a filled circle of segment_radius *
-// k_arm_hand_radius_scale; colours as the 3D addArm (the hand undarkened whenever something hangs
-// off it: k_weapon, k_grapple, k_flag or a placing arm). From state alone, so a joined client
-// draws a remote throw identically.
+// segment_radius * k_arm_elbow_joint_radius_scale, the last segment ending at the gripper's hub;
+// the gripper of utilityGripperPose as a filled circle of hub_radius at the hub and its digit
+// boxes through drawWeaponBoxRect; colours as the 3D addArm (the gripper undarkened whenever
+// something hangs off it: k_weapon, k_grapple, k_flag or a placing arm). From state alone, so a
+// joined client draws a remote throw identically.
 void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
              PlayerState const& state, WeaponAim const& aim, TickPoint now,
              std::span<FlagState const> flags, SDL_FColor const& body_color,
-             SDL_FColor const& effect_color) {
-    ArmPose const pose = armPose(state, aim, now, flags);
+             SDL_FColor const& effect_color, BodyMotion const& motion) {
+    ArmPose const pose = armPose(state, aim, now, flags, motion);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(mm);
-    double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm = segment_radius_mm * k_arm_root_joint_radius_scale;
     double const joint_radius_mm = segment_radius_mm * k_arm_elbow_joint_radius_scale;
     SDL_FColor const darkened = scaledColor(body_color, render::k_arm_darken_scale);
@@ -1317,6 +1317,7 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
         state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple ||
         state.arm.item == ArmItem::k_flag || armPlaces(state.arm.item, state.arm.weapon);
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
+    GripperPose const gripper = utilityGripperPose(state, aim, now, flags, motion);
 
     auto const slice_coord = [&](Vec3<Length> const& p) {
         return sliceCoordinate(slice, p.x.numerical_value_in(mm), p.y.numerical_value_in(mm));
@@ -1324,40 +1325,47 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
     for (std::size_t i = 0; i < pose.segment_count; ++i) {
         double const start_s = slice_coord(pose.joint[i]);
         double const start_z = pose.joint[i].z.numerical_value_in(mm);
-        double const end_s = slice_coord(pose.joint[i + 1]);
-        double const end_z = pose.joint[i + 1].z.numerical_value_in(mm);
+        Vec3<Length> const& end =
+            i + 1 == pose.segment_count ? gripper.hub_center : pose.joint[i + 1];
+        double const end_s = slice_coord(end);
+        double const end_z = end.z.numerical_value_in(mm);
         double const start_radius_mm = i == 0 ? root_joint_radius_mm : joint_radius_mm;
         drawArmJointCircle(renderer, camera, start_s, start_z, start_radius_mm, darkened);
         drawSegmentRect(renderer, camera, start_s, start_z, end_s, end_z, segment_radius_mm,
                         darkened);
     }
-    Vec3<Length> const& hand = pose.joint[pose.segment_count];
-    drawArmJointCircle(renderer, camera, slice_coord(hand), hand.z.numerical_value_in(mm),
-                       hand_radius_mm, hand_color);
+    drawArmJointCircle(renderer, camera, slice_coord(gripper.hub_center),
+                       gripper.hub_center.z.numerical_value_in(mm),
+                       gripper.hub_radius.numerical_value_in(mm), hand_color);
+    for (std::size_t i = 0; i < gripper.count; ++i) {
+        drawWeaponBoxRect(renderer, camera, slice, gripper.parts[i], hand_color);
+    }
 }
 
 // The deployable held into view while it is charged for placing (2D): animation/arm_pose.hpp's
-// heldPlaceablePose(state, aim, now) projected like the arm-held weapon box, in
+// heldPlaceablePose(state, aim, now, motion) projected like the arm-held weapon box, in
 // deployableColor(1.0); nothing when it is nullopt.
 void drawHeldPlaceable(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                       PlayerState const& state, WeaponAim const& aim, TickPoint now) {
-    std::optional<WeaponBoxPose> const pose = heldPlaceablePose(state, aim, now);
+                       PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                       BodyMotion const& motion) {
+    std::optional<WeaponBoxPose> const pose = heldPlaceablePose(state, aim, now, motion);
     if (!pose.has_value()) return;
     drawWeaponBoxRect(renderer, camera, slice, *pose, deployableColor(1.0));
 }
 
 // The arm-held item's own box (2D, PLAN-weapon-presentation). ArmItem::k_weapon:
-// animation/arm_pose.hpp's armWeaponBoxPose(state, aim, now) expanded through weaponPartPoses
-// exactly like drawWeaponBoxes expands each of its own entries (weaponBoxPoses itself skips
-// InventorySlot::k_arm, so this is the arm-slot weapon's only draw call); draws nothing while the
-// arm slot is empty. ArmItem::k_grapple (fix round 2, "a grapple launcher held in the firing
-// position"): the same armWeaponBoxPose, drawn as one plain box in k_grapple_line_color (the
-// cord's own colour) -- there is no weapon::WeaponType for the grapple. Draws nothing for any other
-// arm_item.
+// animation/arm_pose.hpp's armWeaponBoxPose(state, aim, now, motion) expanded through
+// weaponPartPoses exactly like drawWeaponBoxes expands each of its own entries (weaponBoxPoses
+// itself skips InventorySlot::k_arm, so this is the arm-slot weapon's only draw call); draws
+// nothing while the arm slot is empty. ArmItem::k_grapple (fix round 2, "a grapple launcher held in
+// the firing position"): the same armWeaponBoxPose, drawn as one plain box in k_grapple_line_color
+// (the cord's own colour) -- there is no weapon::WeaponType for the grapple. Draws nothing for any
+// other arm_item.
 void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                      PlayerState const& state, WeaponAim const& aim, TickPoint now) {
+                      PlayerState const& state, WeaponAim const& aim, TickPoint now,
+                      BodyMotion const& motion) {
     if (state.arm.item == ArmItem::k_grapple) {
-        WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now);
+        WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now, motion);
         drawWeaponBoxRect(renderer, camera, slice, pose, k_grapple_line_color);
         return;
     }
@@ -1365,7 +1373,7 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
     weapon::WeaponType const weapon =
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == weapon::WeaponType::k_none) return;
-    WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now);
+    WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now, motion);
     WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0, 0.0, 0.0);
     SDL_FColor const color = weaponColor(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
@@ -1404,99 +1412,11 @@ void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& 
     }
 }
 
-namespace {
-
-/// \brief One posed body part projected into the slice: a sphere as a filled circle, a capsule
-///   as a swept capsule, a cylinder as a segment rectangle, a box as its (forward, up) face
-///   (drawWeaponBoxRect).
-void drawBodyPart(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                  BodyPartPose const& part, SDL_FColor const& color) {
-    double const a_s =
-        sliceCoordinate(slice, part.a.x.numerical_value_in(mm), part.a.y.numerical_value_in(mm));
-    double const a_z = part.a.z.numerical_value_in(mm);
-    double const b_s =
-        sliceCoordinate(slice, part.b.x.numerical_value_in(mm), part.b.y.numerical_value_in(mm));
-    double const b_z = part.b.z.numerical_value_in(mm);
-    double const radius_mm = part.radius.numerical_value_in(mm);
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            drawScreenFilledCircle(renderer, worldToScreen(camera, a_s, a_z),
-                                   static_cast<float>(radius_mm * camera.pixels_per_mm), color);
-            return;
-        case BodyPartShape::k_capsule:
-            drawSweptCapsule(renderer, camera, a_s, a_z, b_s, b_z, radius_mm, color);
-            return;
-        case BodyPartShape::k_cylinder:
-            drawSegmentRect(renderer, camera, a_s, a_z, b_s, b_z, radius_mm, color);
-            return;
-        case BodyPartShape::k_box:
-            drawWeaponBoxRect(renderer, camera, slice, part.box, color);
-            return;
-    }
-}
-
-/// \brief The posed suit body (animation/body_pose.hpp's posedBodyPartPoses) projected into the
-/// slice.
-/// \detail The viewer looks along -cross(slice.direction, world_up) = -(direction.y,
-///   -direction.x, 0); the far side is the one whose shoulder joint lies less toward the viewer
-///   (ties: the right side is far). Far-side parts draw first, darkened by k_body_far_side_darken
-///   on top of their tone, then the centre parts, then the near side. Each side's hand boxes
-///   (`humanHandPoses`, drawWeaponBoxRect) draw right after that side's parts in the
-///   `k_wrist_joint` tone (darkened likewise on the far side), and the wrist laser box
-///   (`wristLaserBox`) right after the left hand, in `effect_color` (darkened likewise when the
-///   left side is far).
-void drawSuitBody(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
-                  PlayerState const& state, WeaponAim const& aim, TickPoint now,
-                  SDL_FColor const& color, SDL_FColor const& effect_color) {
-    BodyPartPoses const poses = posedBodyPartPoses(state, aim, now);
-    HumanHandPoses const hands = humanHandPoses(state, aim, now);
-    Vec3d const toward_viewer{slice.direction.y, -slice.direction.x, 0.0};
-    double left_shoulder_toward = 0.0;
-    double right_shoulder_toward = 0.0;
-    for (std::size_t i = 0; i < poses.count; ++i) {
-        BodyPartPose const& part = poses.parts[i];
-        if (part.kind != BodyPartKind::k_shoulder_joint) continue;
-        double const toward =
-            dot(Vec3d{part.a.x.numerical_value_in(mm), part.a.y.numerical_value_in(mm),
-                      part.a.z.numerical_value_in(mm)},
-                toward_viewer);
-        (part.side == BodySide::k_left ? left_shoulder_toward : right_shoulder_toward) = toward;
-    }
-    BodySide const far_side =
-        left_shoulder_toward < right_shoulder_toward ? BodySide::k_left : BodySide::k_right;
-    BodySide const near_side = far_side == BodySide::k_left ? BodySide::k_right : BodySide::k_left;
-    for (BodySide const side : {far_side, BodySide::k_center, near_side}) {
-        for (std::size_t i = 0; i < poses.count; ++i) {
-            BodyPartPose const& part = poses.parts[i];
-            if (part.side != side) continue;
-            SDL_FColor tone = render::bodyPartTone(part.kind, color, effect_color);
-            if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
-            drawBodyPart(renderer, camera, slice, part, tone);
-        }
-        if (side != BodySide::k_center) {
-            SDL_FColor tone =
-                render::bodyPartTone(BodyPartKind::k_wrist_joint, color, effect_color);
-            if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
-            HandPose const& hand = side == BodySide::k_left ? hands.left : hands.right;
-            for (WeaponBoxPose const& box : hand.parts) {
-                drawWeaponBoxRect(renderer, camera, slice, box, tone);
-            }
-        }
-        if (side == BodySide::k_left) {
-            SDL_FColor tone = effect_color;
-            if (side == far_side) tone = scaledColor(tone, render::k_body_far_side_darken);
-            drawWeaponBoxRect(renderer, camera, slice, wristLaserBox(state, aim, now), tone);
-        }
-    }
-}
-
-}  // namespace
-
 void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                 GameMap const& map, PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 std::span<FlagState const> flags, render::SkiDishHold& ski_dish_hold,
-                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color,
-                render::SuitModel suit_model) {
+                SDL_FColor const& color, char const* name, SDL_FColor const& effect_color) {
+    BodyMotion const motion{};
     Capsule const capsule = suitCapsule(state.suit_type);
     double const radius_mm = capsule.radiusMm().numerical_value_in(mm);
     double const height_mm = capsule.heightMm().numerical_value_in(mm);
@@ -1550,14 +1470,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                     overcharge_border_color);
     }
 
-    switch (suit_model) {
-        case render::SuitModel::k_capsule:
-            drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
-            break;
-        case render::SuitModel::k_body:
-            drawSuitBody(renderer, camera, slice, state, aim, now, color, effect_color);
-            break;
-    }
+    drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
     if (std::optional<render::SkiDishDraw> const dish =
             render::resolveSkiDish(ski_dish_hold, state, map, now)) {
         drawSkiDishProfile(renderer, camera, s, base_z,
@@ -1565,10 +1478,10 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
                            dish->alpha);
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
-    drawWeaponBoxes(renderer, camera, slice, state, aim, now);
-    drawArmWeaponBox(renderer, camera, slice, state, aim, now);
-    drawHeldPlaceable(renderer, camera, slice, state, aim, now);
-    drawArm(renderer, camera, slice, state, aim, now, flags, color, effect_color);
+    drawWeaponBoxes(renderer, camera, slice, state, aim, now, motion);
+    drawArmWeaponBox(renderer, camera, slice, state, aim, now, motion);
+    drawHeldPlaceable(renderer, camera, slice, state, aim, now, motion);
+    drawArm(renderer, camera, slice, state, aim, now, flags, color, effect_color, motion);
     drawGrappleLine(renderer, camera, slice, state, aim);
     drawCapsuleStatusBars(renderer, camera, s, base_z + height_mm, radius_mm, state, name);
 }

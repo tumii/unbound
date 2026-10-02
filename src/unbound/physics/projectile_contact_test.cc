@@ -25,6 +25,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/flag.hpp"
 
 namespace unbound {
@@ -295,8 +296,19 @@ TEST(ResolveProjectileCollisionsBehaviorTest, StickyRoundHitsThenAttachesToTheAg
     EXPECT_QUANTITY_EQ(p.position.x - agent.body.position.x, p.attach_offset.x);
     EXPECT_QUANTITY_EQ(p.position.y - agent.body.position.y, p.attach_offset.y);
     EXPECT_QUANTITY_EQ(p.position.z - agent.body.position.z, p.attach_offset.z);
-    EXPECT_QUANTITY_EQ(agent.body.velocity.x, p.velocity.x);
-    EXPECT_QUANTITY_EQ(agent.body.velocity.z, p.velocity.z);
+    // The ex-tip impaler carries a hit_impulse, so the agent IS pushed before the round attaches;
+    // the attached round must take that post-push velocity, not the pre-hit one.
+    ASSERT_GT(weapon::describe(w).firing.hit_impulse, 0.0 * kg * m / s)
+        << "setup: the round must push, or the post-push check below is vacuous";
+    Vec3<MomentumF64> const j = projectileHitImpulse(
+        roundSweepingIntoAgent(w),
+        Vec3<Speed>{roundSweepingIntoAgent(w).velocity} - Vec3<Speed>{agent.body.velocity});
+    Speed const expected_vx =
+        Speed{agent.body.velocity.x} + Speed{j.x / suit::describe(agent.suit_type).mass};
+    EXPECT_QUANTITY_NEAR(expected_vx, Speed{agents[0].body.velocity.x}, 1.0 * mm / s);
+    EXPECT_NE(agents[0].body.velocity.x, agent.body.velocity.x);
+    EXPECT_QUANTITY_EQ(agents[0].body.velocity.x, p.velocity.x);
+    EXPECT_QUANTITY_EQ(agents[0].body.velocity.z, p.velocity.z);
     EXPECT_QUANTITY_EQ(fuseOf(w).fuse_after_impact, p.armed_remaining_ns);
 
     ASSERT_EQ(attaches.size(), 1u);
@@ -562,7 +574,7 @@ PlayerInputState fireAtTarget(PlayerState const& target, bool fire, Millimeters 
     in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
     in.controls.aim_target =
         target.body.position + Vec3<ExactLength>{0 * mm, 0 * mm, aim_height * mm};
-    in.intents.fire_held = fire;
+    in.controls.fire_held = fire;
     in.intents.fire_pressed = fire;
     return in;
 }
@@ -1146,9 +1158,9 @@ TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {
         Vec3Point<ExactLength> const pole_base = flagPoleBaseOf(flag.position);
         Vec3<Length> const base{Length{pole_base.x}, Length{pole_base.y}, Length{pole_base.z}};
         Length const d = magnitude(nearestFlagPoint(base, blast_at) - blast_at);
-        double const falloff = 1.0 - (d / radius).numerical_value_in(mp_units::one);
-        Speed const expected = peak * (explosionPushPercent(blast) / 100.0) * falloff *
-                               k_flag_impulse_scale /
+        double const ratio = (d / radius).numerical_value_in(mp_units::one);
+        double const falloff = ratio <= 0.5 ? 1.0 : (1.0 - ratio) / 0.5;
+        Speed const expected = peak * falloff * k_flag_impulse_scale /
                                weapon::describe(weapon::ProjectileType::k_flag).mass;
         EXPECT_QUANTITY_NEAR(expected, Speed{rounds[0].velocity.z}, 1.0 * mm / s) << peak_kg_mm_s;
         EXPECT_QUANTITY_EQ(0 * mm / s, rounds[0].velocity.x);
@@ -1169,6 +1181,257 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingARestingFlagRoundLea
     expectSamePosition(rounds[0].position, flag.position);
     EXPECT_EQ(rounds[0].motion, ProjectileMotion::k_stuck);
     EXPECT_FALSE(rounds[0].should_despawn);
+}
+
+// --- PLAN-mortar-arming: Fuse::arm_delay, ContactRule::armed, the unarmed agent bounce ---
+// Every boundary is read from the mortar's own weapon::Fuse row.
+
+TEST(ContactRuleTest, MortarIsUnarmedBeforeItsArmDelayAndBouncesWithoutProximityOrHardFuse) {
+    WeaponType const w = WeaponType::k_mortar;
+    std::int64_t const arm = nanos(fuseOf(w).arm_delay);
+    ASSERT_GT(arm, k_tick);
+    for (std::int64_t age : {std::int64_t{0}, arm - k_tick}) {
+        ContactRule const r = contactRule(freeRound(w), at(age));
+        EXPECT_FALSE(r.armed) << "age " << age;
+        EXPECT_TRUE(r.bounces) << "age " << age;
+        EXPECT_QUANTITY_EQ(0.0 * mm, r.proximity_radius);
+        EXPECT_FALSE(r.hard_fuse_due) << "age " << age;
+    }
+}
+
+TEST(ContactRuleTest, MortarIsArmedFromItsArmDelayAndStillBouncesInsideItsWindow) {
+    WeaponType const w = WeaponType::k_mortar;
+    std::int64_t const arm = nanos(fuseOf(w).arm_delay);
+    std::int64_t const window = nanos(fuseOf(w).bounce_window);
+    ASSERT_LT(arm, window);
+    for (std::int64_t age : {arm, window - k_tick}) {
+        ContactRule const r = contactRule(freeRound(w), at(age));
+        EXPECT_TRUE(r.armed) << "age " << age;
+        EXPECT_TRUE(r.bounces) << "age " << age;
+        EXPECT_QUANTITY_EQ(0.0 * mm, r.proximity_radius);
+        EXPECT_FALSE(r.hard_fuse_due) << "age " << age;
+    }
+}
+
+TEST(ContactRuleTest, MortarPastItsWindowIsArmedWithProximityAndHardFuseComesDueAtItsRow) {
+    WeaponType const w = WeaponType::k_mortar;
+    std::int64_t const window = nanos(fuseOf(w).bounce_window);
+    std::int64_t const hard = nanos(fuseOf(w).hard_fuse);
+    ASSERT_GT(hard, window);
+
+    ContactRule const past = contactRule(freeRound(w), at(window));
+    EXPECT_TRUE(past.armed);
+    EXPECT_FALSE(past.bounces);
+    EXPECT_GT(past.proximity_radius, 0.0 * mm);
+    EXPECT_FALSE(past.hard_fuse_due);
+
+    ContactRule const fused = contactRule(freeRound(w), at(hard));
+    EXPECT_TRUE(fused.armed);
+    EXPECT_TRUE(fused.hard_fuse_due);
+    EXPECT_GT(fused.proximity_radius, 0.0 * mm);
+}
+
+TEST(ContactRuleTest, WeaponsWithoutAnArmDelayAreArmedAtLaunch) {
+    ASSERT_EQ(fuseOf(WeaponType::k_grenade_launcher_s).arm_delay, 0 * ns);
+    EXPECT_TRUE(contactRule(freeRound(WeaponType::k_grenade_launcher_s), at(0)).armed);
+    for (auto const& entry : weapon::k_fuse_extensions) {
+        if (entry.value.arm_delay > 0 * ns) continue;
+        EXPECT_TRUE(contactRule(freeRound(entry.key), at(0)).armed)
+            << "weapon " << static_cast<int>(entry.key);
+    }
+    ASSERT_EQ(extension<weapon::Fuse>(WeaponType::k_disc_launcher_s), nullptr);
+    EXPECT_TRUE(contactRule(freeRound(WeaponType::k_disc_launcher_s), at(0)).armed)
+        << "no Fuse: armed";
+}
+
+// Test contract (a): an unarmed shell touching an agent damages it, bounces off and flies on.
+TEST(ResolveProjectileCollisionsBehaviorTest, UnarmedMortarHitsAnAgentThenBouncesOffWithoutABlast) {
+    PlayerState const before = standingAgent(2);
+    std::vector<PlayerState> agents = {before};
+    std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(WeaponType::k_mortar)};
+    ASSERT_FALSE(contactRule(rounds[0], at(0)).armed);
+    std::vector<DamageEvent> damage;
+    std::vector<AttachEvent> attaches;
+    resolveProjectileCollisions(&agents, at(0), &rounds, &damage, false, &attaches);
+
+    ASSERT_EQ(damage.size(), 1u);
+    EXPECT_EQ(damage[0].target_agent, 2u);
+    EXPECT_LT(agents[0].vitals.armor, before.vitals.armor);
+    EXPECT_TRUE(attaches.empty());
+
+    ProjectileState const& p = rounds[0];
+    EXPECT_FALSE(p.should_despawn) << "no blast before arm_delay";
+    EXPECT_EQ(p.motion, ProjectileMotion::k_free);
+    // It came in along -x at the agent standing at the origin: it now flies back along +x and the
+    // agent is pushed along -x (resolveBodyCollision with the agent's mass).
+    EXPECT_GT(p.velocity.x, 0 * mm / s);
+    EXPECT_LT(agents[0].body.velocity.x, 0 * mm / s);
+    EXPECT_GT(p.position.x, before.body.position.x) << "pushed out on the side it came from";
+}
+
+// --- PLAN-unify-force-damage: bouncing contacts and zero-impulse penetrating hits ---------------
+
+namespace {
+
+std::int32_t hitpointsOf(PlayerState const& a) { return a.vitals.shield + a.vitals.armor; }
+
+// max(1, llround(bluntHitpoints(agent mass · |Δv|))): a bouncing contact's documented demand.
+std::int64_t bouncingDemand(PlayerState const& before, PlayerState const& after) {
+    Vec3<ExactSpeed> const dv = after.body.velocity - before.body.velocity;
+    double const x = static_cast<double>(dv.x.numerical_value_in(mm / s));
+    double const y = static_cast<double>(dv.y.numerical_value_in(mm / s));
+    double const z = static_cast<double>(dv.z.numerical_value_in(mm / s));
+    MomentumF64 const j{suit::describe(before.suit_type).mass * std::sqrt(x * x + y * y + z * z) *
+                        mm / s};
+    return std::max<std::int64_t>(1, std::llround(bluntHitpoints(j)));
+}
+
+}  // namespace
+
+TEST(ResolveProjectileCollisionsBehaviorTest,
+     UnarmedMortarContactDemandsTheBluntHitpointsOfThePush) {
+    PlayerState const before = standingAgent(2);
+    std::vector<PlayerState> agents = {before};
+    std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(WeaponType::k_mortar)};
+    ASSERT_FALSE(contactRule(rounds[0], at(0)).armed);
+    resolveProjectileCollisions(&agents, at(0), &rounds, nullptr, false);
+    ASSERT_NE(agents[0].body.velocity.x, 0 * mm / s)
+        << "setup: the shell must bounce off the agent";
+    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
+}
+
+TEST(ResolveProjectileCollisionsBehaviorTest, BallContactDemandsTheBluntHitpointsOfThePush) {
+    PlayerState const before = standingAgent(2);
+    std::vector<PlayerState> agents = {before};
+    std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(WeaponType::k_ball_launcher)};
+    resolveProjectileCollisions(&agents, at(0), &rounds, nullptr, false);
+    ASSERT_NE(agents[0].body.velocity.x, 0 * mm / s) << "setup: the ball must bounce off the agent";
+    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
+}
+
+// projectile.hpp: an unarmed shell returning to its shooter after the owner grace but before its
+// arm_delay hits the shooter with its bouncing-contact damage (self-damage always lands).
+TEST(ResolveProjectileCollisionsBehaviorTest,
+     UnarmedMortarReturningToItsShooterDealsBouncingDamage) {
+    WeaponType const w = WeaponType::k_mortar;
+    TickPoint const now = at(nanos(fuseOf(w).arm_delay) - k_tick);
+    PlayerState const before = standingAgent(7);  // the round's owner
+    std::vector<PlayerState> agents = {before};
+    std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
+    ASSERT_EQ(rounds[0].owner, before.agent_id);
+    ASSERT_FALSE(contactRule(rounds[0], now).armed);
+    resolveProjectileCollisions(&agents, now, &rounds, nullptr, false);
+    ASSERT_NE(agents[0].body.velocity.x, 0 * mm / s) << "setup: the shell must reach its shooter";
+    EXPECT_FALSE(rounds[0].should_despawn);
+    EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), bouncingDemand(before, agents[0]));
+}
+
+// weapon_description.hpp Firing::hit_impulse: an exploding row (other than the ex-tip impalers)
+// has hit_impulse 0, so its round despawning on an agent pushes nothing and deals the 1-hp floor.
+TEST(ResolveProjectileCollisionsBehaviorTest,
+     ExplodingRoundDespawningOnAnAgentDealsOneAndPushesNothing) {
+    for (WeaponType const w :
+         {WeaponType::k_disc_launcher_s, WeaponType::k_grenade_launcher_m, WeaponType::k_mortar}) {
+        TickPoint const now =
+            hasExtension<weapon::Fuse>(w) ? at(nanos(fuseOf(w).arm_delay)) : at(0);
+        PlayerState const before = standingAgent(2);
+        std::vector<PlayerState> agents = {before};
+        std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
+        ASSERT_TRUE(contactRule(rounds[0], now).armed) << static_cast<int>(w);
+        resolveProjectileCollisions(&agents, now, &rounds, nullptr, false);
+        EXPECT_TRUE(rounds[0].should_despawn) << static_cast<int>(w);
+        EXPECT_EQ(hitpointsOf(before) - hitpointsOf(agents[0]), 1) << static_cast<int>(w);
+        expectZeroVelocity(agents[0].body.velocity);
+    }
+}
+
+// Test contract (b): the same contact once armed (inside the bounce window) is a blast.
+TEST(ResolveProjectileCollisionsBehaviorTest, ArmedMortarInsideItsWindowExplodesOnAnAgent) {
+    WeaponType const w = WeaponType::k_mortar;
+    TickPoint const now = at(nanos(fuseOf(w).arm_delay));
+    std::vector<PlayerState> agents = {standingAgent(2)};
+    std::vector<ProjectileState> rounds = {roundSweepingIntoAgent(w)};
+    ASSERT_TRUE(contactRule(rounds[0], now).armed);
+    ASSERT_TRUE(contactRule(rounds[0], now).bounces) << "setup: still inside the bounce window";
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, now, &rounds, &damage);
+
+    EXPECT_EQ(damage.size(), 1u);
+    EXPECT_TRUE(rounds[0].should_despawn);
+}
+
+// Test contract (c) and AC1: a surface contact bounces the shell until its bounce window ends,
+// armed or not, and despawns (blasts) it from then on.
+TEST(StepProjectileBehaviorTest, MortarBouncesOffTheFloorUntilItsWindowThenDespawns) {
+    GameMap const map = flatFloor();
+    WeaponType const w = WeaponType::k_mortar;
+    std::int64_t const window = nanos(fuseOf(w).bounce_window);
+    for (std::int64_t age : {std::int64_t{0}, window - k_tick}) {
+        ProjectileState const next = stepProjectile(fallingOntoFloor(w), map, at(age));
+        EXPECT_FALSE(next.should_despawn) << "age " << age;
+        EXPECT_EQ(next.motion, ProjectileMotion::k_free);
+        EXPECT_GT(next.velocity.z, 0 * mm / s) << "age " << age;
+    }
+    EXPECT_TRUE(stepProjectile(fallingOntoFloor(w), map, at(window)).should_despawn);
+}
+
+// AC4: the mortar row's restitution is 0.75x the value it replaced (projectile.hpp's MortarShell
+// states the earlier value, 0.2); the entity class and the table agree.
+TEST(MortarShellTest, RestitutionIsThreeQuartersOfTheEarlierValueInBothPlaces) {
+    constexpr double k_earlier_restitution = 0.2;
+    double const table = weapon::describe(weapon::ProjectileType::k_mortar_shell).restitution;
+    EXPECT_DOUBLE_EQ(table, 0.75 * k_earlier_restitution);
+    EXPECT_DOUBLE_EQ(MortarShell::restitution(), table);
+}
+
+// Smoke: a heavy fires the mortar at the floor 2 m ahead through stepWorld. No blast before the
+// shell is armed; exactly one blast before its hard fuse.
+TEST(MortarArmingSmokeTest, ShellFiredAtTheFloorNeverBlastsBeforeItsArmDelayAndBlastsOnce) {
+    WeaponType const w = WeaponType::k_mortar;
+    // A wide flat floor, so the shell's shallow rebound lands again before it leaves the map.
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, 9, 9, 100'000.0);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(9, 9, 100'000.0, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    WorldState world;
+    PlayerState shooter = standingAgent(k_shooter);
+    shooter.suit_type = suit::SuitType::k_heavy;
+    auto const slot = static_cast<std::size_t>(InventorySlot::k_weapon_1);
+    shooter.loadout.weapons[slot] = w;
+    shooter.slots.current = static_cast<std::uint8_t>(slot);
+    shooter.slots.magazine_rounds[slot] = magazineRounds(w);
+    world.agents = {shooter};
+
+    std::optional<std::uint64_t> shell_id;
+    std::optional<std::int64_t> spawn_ns;
+    std::vector<ExplosionEvent> blasts;
+    std::int64_t const limit = nanos(fuseOf(w).hard_fuse) / k_tick + 5;
+    for (std::int64_t t = 0; t < limit && blasts.empty(); ++t) {
+        PlayerInputState in;
+        in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        in.controls.aim_target = Vec3Point<ExactLength>{2000 * mm, 0 * mm, 0 * mm};
+        in.controls.fire_held = t == 0;
+        in.intents.fire_pressed = t == 0;
+        WorldInput input;
+        input.agent_inputs = {in};
+        WorldStepEvents events;
+        world = stepWorld(world, input, map, nullptr, &events);
+        if (!shell_id.has_value()) {
+            for (ProjectileState const& p : world.projectiles) {
+                if (p.owner == k_shooter && p.weapon == w) {
+                    shell_id = p.id;
+                    spawn_ns = toNanos(p.spawn_timestamp);
+                }
+            }
+        }
+        for (ExplosionEvent const& e : events.explosions) blasts.push_back(e);
+    }
+    ASSERT_TRUE(shell_id.has_value()) << "the heavy must fire a mortar shell";
+    ASSERT_EQ(blasts.size(), 1u) << "exactly one blast before the hard fuse runs out";
+    EXPECT_EQ(blasts[0].projectile_id, *shell_id);
+    EXPECT_GE(toNanos(blasts[0].tick) - *spawn_ns, nanos(fuseOf(w).arm_delay))
+        << "no blast before the shell is armed";
 }
 
 }  // namespace unbound

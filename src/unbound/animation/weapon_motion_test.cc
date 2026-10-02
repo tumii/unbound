@@ -13,6 +13,7 @@
 
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
@@ -23,6 +24,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
+#include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -703,6 +705,13 @@ TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRoll) {
 
 // --- chaingunSpinAngle ---
 
+// `slot` current and its chaingun held for its whole spin-up (PLAN-weapon-warmup): full spin.
+void atFullSpin(PlayerState& state, InventorySlot slot) {
+    state.slots.current = static_cast<std::uint8_t>(slot);
+    state.slots.spin_ns = weaponSpinup(state.loadout.weapons[static_cast<std::size_t>(slot)]);
+    state.slots.spin_rising = true;
+}
+
 TEST(ChaingunSpinAngleTest, NonChaingunSlotIsZeroEvenWhileCycling) {
     PlayerState state;
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -716,6 +725,7 @@ TEST(ChaingunSpinAngleTest, IdleChaingunSlotIsZero) {
     PlayerState state;
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = 0 * ns;
     EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0)), 0.0);
 }
@@ -724,8 +734,7 @@ TEST(ChaingunSpinAngleTest, CyclingChaingunSlotIsWithinAFullTurn) {
     PlayerState state;
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
         weapon::WeaponType::k_chaingun_s;
-    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
-        10'000'000 * ns;
+    atFullSpin(state, InventorySlot::k_weapon_2);
     double const angle =
         chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(37'000'000));
     EXPECT_GE(angle, 0.0);
@@ -741,7 +750,7 @@ TEST(ChaingunSpinAngleTest, AdvancingByOneFireCooldownAdvancesByTwoPiOverBarrels
     for (auto const& [type, slot] : cases) {
         PlayerState state;
         state.loadout.weapons[static_cast<std::size_t>(slot)] = type;
-        state.slots.cooldown_remaining[static_cast<std::size_t>(slot)] = 10'000'000 * ns;
+        atFullSpin(state, slot);
         TickPoint const before = tickFromNanos(1'000'000);  // arbitrary, not a period multiple
 
         double const angle_before = chaingunSpinAngle(state, slot, before);
@@ -759,13 +768,103 @@ TEST(ChaingunSpinAngleTest, TimestampAtAMultipleOfThePeriodIsZero) {
     PlayerState state;
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
         weapon::WeaponType::k_chaingun_m;
-    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
-        5'000'000 * ns;
+    atFullSpin(state, InventorySlot::k_weapon_3);
     std::int64_t const period_ns =
         chaingunBarrelCount(weapon::WeaponType::k_chaingun_m) *
         toNanos(weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown);
     EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_3, tickFromNanos(period_ns * 3)),
                 0.0, 1e-9);
+}
+
+// PLAN-weapon-warmup: the spin follows slots.spin_ns, not the cooldown.
+
+PlayerState chaingunInSlot2(weapon::WeaponType w) {
+    PlayerState state;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_2)] = w;
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    return state;
+}
+
+TEST(ChaingunSpinAngleTest, ANonCurrentChaingunSlotIsZeroEvenAtFullSpin) {
+    PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_s);
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_3)] =
+        weapon::WeaponType::k_chaingun_m;
+    atFullSpin(state, InventorySlot::k_weapon_2);
+    EXPECT_DOUBLE_EQ(chaingunSpinAngle(state, InventorySlot::k_weapon_3, tickFromNanos(37'000'000)),
+                     0.0);
+}
+
+TEST(ChaingunSpinAngleTest, TheCurrentChaingunAtRestIsZeroWhateverTheCooldown) {
+    PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_s);
+    state.slots.cooldown_remaining[static_cast<std::size_t>(InventorySlot::k_weapon_2)] =
+        10'000'000 * ns;
+    for (bool const rising : {false, true}) {
+        state.slots.spin_rising = rising;
+        EXPECT_DOUBLE_EQ(
+            chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(37'000'000)), 0.0);
+    }
+}
+
+double omegaOf(weapon::WeaponType w) {
+    double const period_ns = static_cast<double>(chaingunBarrelCount(w)) *
+                             static_cast<double>(toNanos(weapon::describe(w).cooldown));
+    return 2.0 * std::numbers::pi_v<double> / period_ns;
+}
+
+TEST(ChaingunSpinAngleTest, RisingFromRestTheAngleIsOmegaSSquaredOverTwoSpinup) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
+        PlayerState state = chaingunInSlot2(w);
+        state.slots.spin_rising = true;
+        double const spinup = static_cast<double>(toNanos(weaponSpinup(w)));
+        for (std::int64_t const ticks : {1, 2, 3}) {
+            state.slots.spin_ns = ticks * k_physics_tick_ns * ns;
+            double const s = static_cast<double>(ticks * k_physics_tick_ns);
+            double const expected =
+                std::fmod(omegaOf(w) * s * s / (2.0 * spinup), 2.0 * std::numbers::pi_v<double>);
+            EXPECT_NEAR(chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(123)),
+                        expected, 1e-9)
+                << static_cast<int>(w) << " tick " << ticks;
+        }
+    }
+}
+
+TEST(ChaingunSpinAngleTest, RisingFromRestEachTickAdvancesAtLeastAsMuchAsTheLast) {
+    PlayerState state = chaingunInSlot2(weapon::WeaponType::k_chaingun_l);
+    state.slots.spin_rising = true;
+    double previous_angle = 0.0;
+    double previous_advance = 0.0;
+    // Few enough ticks that the unwrapped angle stays below a full turn (s << S).
+    for (std::int64_t t = 1; t <= 4; ++t) {
+        state.slots.spin_ns = t * k_physics_tick_ns * ns;
+        double const angle = chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(0));
+        ASSERT_GT(angle, previous_angle) << "test setup: still inside the first turn at tick " << t;
+        double const advance = angle - previous_angle;
+        EXPECT_GE(advance, previous_advance) << "tick " << t;
+        previous_angle = angle;
+        previous_advance = advance;
+    }
+}
+
+TEST(ChaingunSpinAngleTest, EveryBranchStaysWithinAFullTurn) {
+    double const two_pi = 2.0 * std::numbers::pi_v<double>;
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m,
+          weapon::WeaponType::k_chaingun_l}) {
+        PlayerState state = chaingunInSlot2(w);
+        std::int64_t const n = toNanos(weaponSpinup(w)) / k_physics_tick_ns;
+        for (bool const rising : {false, true}) {
+            state.slots.spin_rising = rising;
+            for (std::int64_t t = 0; t <= n; ++t) {
+                state.slots.spin_ns = t * k_physics_tick_ns * ns;
+                double const a =
+                    chaingunSpinAngle(state, InventorySlot::k_weapon_2, tickFromNanos(t * 7'777));
+                EXPECT_GE(a, 0.0) << static_cast<int>(w) << rising << t;
+                EXPECT_LT(a, two_pi) << static_cast<int>(w) << rising << t;
+            }
+        }
+    }
 }
 
 // --- crossbowSpinAngle (PLAN-impaler) ---
@@ -1896,6 +1995,12 @@ TEST(WeaponBoxPosesTest, APairCarriedSwingStartsAndEndsOnItsPosesAndTurnsDownThe
     EXPECT_GT(pair_slots, 0);
 }
 
+// The chest bone of `state`'s upright body facing `aim`'s heading: what largeDrawBow reads in
+// place of the aim since PLAN-movable-rig.
+BoneFrame restChest(PlayerState const& state, WeaponAim const& aim) {
+    return restSkeletonPose(state, aim.frame).bones[toUnderlying(Bone::k_chest)];
+}
+
 // The non-pair classes keep the single blend idle -> held; the heavy's large slot's centre bows
 // out by `largeDrawBow`.
 TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
@@ -1911,7 +2016,7 @@ TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
             WeaponAim const aim = along(in, Vec3<double>{1.0, 0.0, 0.0});
             WeaponBoxPose expected =
                 blendWeaponPose(idleWeaponPose(in, aim, k_now, slot), heldWeaponPose(in, aim), t);
-            expected.center = expected.center + largeDrawBow(aim, t);
+            expected.center = expected.center + largeDrawBow(restChest(in, aim), t);
             std::optional<WeaponBoxPose> const got =
                 weaponBoxPoses(in, aim, k_now)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(got.has_value());
@@ -1931,10 +2036,11 @@ std::vector<weapon::WeaponType> everyWeaponType() {
     return types;
 }
 
-TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTrigger) {
+TEST(WeaponPartPosesTriggerTest, CountIsThePartsOrOneBoxPlusOneForAnEngagedTriggerOrRail) {
     for (weapon::WeaponType const type : everyWeaponType()) {
-        std::size_t const expected = std::max<std::size_t>(1, weaponParts(type).size()) +
-                                     (weaponTriggerBox(type).has_value() ? 1 : 0);
+        bool const underside = weaponTriggerBox(type).has_value() || weaponRail(type).has_value();
+        std::size_t const expected =
+            std::max<std::size_t>(1, weaponParts(type).size()) + (underside ? 1 : 0);
         for (double const fold : {0.0, 1.0}) {
             WeaponPartPoses const posed =
                 weaponPartPoses(tiltedEnvelope(type), type, 0.4, fold, 0.0);
@@ -1992,10 +2098,65 @@ TEST(WeaponPartPosesTriggerTest, TheTriggerDoesNotReadTheEnvelopesHalfExtents) {
     expectPoseNear(a.parts[a.count - 1].pose, b.parts[b.count - 1].pose);
 }
 
+// --- PLAN-large-weapon-rail: the rail in weaponPartPoses ---
+
+TEST(WeaponPartPosesRailTest, EveryLargeWeaponEndsInItsRailPosedThroughTheEnvelopesAxes) {
+    int checked = 0;
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        std::optional<WeaponPart> const rail = weaponRail(type);
+        if (!rail.has_value()) continue;
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        ++checked;
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponPartPoses const posed = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0);
+        ASSERT_GE(posed.count, 2u);
+        WeaponPartPose const& last = posed.parts[posed.count - 1];
+        EXPECT_EQ(last.shape, WeaponPartShape::k_box);
+        Vec3<Length> const o = weaponFrameVec(rail->offset);
+        WeaponBoxPose const expected{
+            envelope.center + envelope.right * o.x + envelope.up * o.y + envelope.forward * o.z,
+            envelope.forward, envelope.right, envelope.up, weaponFrameVec(rail->half_extents)};
+        expectPoseNear(expected, last.pose);
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(WeaponPartPosesRailTest, SpinFoldAndBreakNeverMoveTheRail) {
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        if (!weaponRail(type).has_value()) continue;
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponPartPoses const rest = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0);
+        for (double const spin : {0.9, 2.5}) {
+            for (double const fold : {0.0, 0.5, 1.0}) {
+                for (double const brk : {0.0, 0.6}) {
+                    WeaponPartPoses const moved = weaponPartPoses(envelope, type, spin, fold, brk);
+                    ASSERT_EQ(moved.count, rest.count);
+                    expectPoseNear(rest.parts[rest.count - 1].pose,
+                                   moved.parts[moved.count - 1].pose);
+                }
+            }
+        }
+    }
+}
+
+TEST(WeaponPartPosesRailTest, TheRailDoesNotReadTheEnvelopesHalfExtents) {
+    for (weapon::WeaponType const type : everyWeaponType()) {
+        if (!weaponRail(type).has_value()) continue;
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        WeaponBoxPose const envelope = tiltedEnvelope(type);
+        WeaponBoxPose stretched = envelope;
+        stretched.half_extents = stretched.half_extents * 2.0;
+        WeaponPartPoses const a = weaponPartPoses(envelope, type, 0.0, 0.0, 0.0);
+        WeaponPartPoses const b = weaponPartPoses(stretched, type, 0.0, 0.0, 0.0);
+        expectPoseNear(a.parts[a.count - 1].pose, b.parts[b.count - 1].pose);
+    }
+}
+
 TEST(TriggerGripPointTest, MovesWithTheBoxUnderTranslation) {
     for (weapon::WeaponType const type :
          {weapon::WeaponType::k_pistol, weapon::WeaponType::k_chaingun_m,
-          weapon::WeaponType::k_impaler_l, weapon::WeaponType::k_railgun}) {
+          weapon::WeaponType::k_impaler_m, weapon::WeaponType::k_railgun}) {
         WeaponBoxPose const box = tiltedEnvelope(type);
         WeaponBoxPose moved = box;
         Vec3<Length> const shift{-250.0 * mm, 75.0 * mm, 410.0 * mm};
@@ -2008,7 +2169,7 @@ TEST(TriggerGripPointTest, MovesWithTheBoxUnderTranslation) {
 // its components along the box's own axes are unchanged.
 TEST(TriggerGripPointTest, KeepsItsOffsetInTheBoxFrameUnderRotation) {
     for (weapon::WeaponType const type :
-         {weapon::WeaponType::k_shotgun, weapon::WeaponType::k_mortar,
+         {weapon::WeaponType::k_shotgun, weapon::WeaponType::k_grenade_launcher_m,
           weapon::WeaponType::k_impaler_ex_s}) {
         WeaponBoxPose const tilted = tiltedEnvelope(type);
         WeaponBoxPose const level =
@@ -2124,26 +2285,31 @@ TEST(LargeDrawBowTest, IsASineBowUpAndLeftOfTheHeading) {
         WeaponAim const aim = along(state, dir);
         detail::HeadingBasis const h = detail::headingBasis(dir);
         Vec3<double> const out = normalized(h.right * -1.0 + Vec3<double>{0.0, 0.0, 1.0});
-        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 0.0)), 0.0 * mm, 1e-9 * mm);
-        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 1.0)), 0.0 * mm, 1e-9 * mm);
+        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(restChest(state, aim), 0.0)), 0.0 * mm,
+                             1e-9 * mm);
+        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(restChest(state, aim), 1.0)), 0.0 * mm,
+                             1e-9 * mm);
         double previous = 0.0;
         for (double const t : {0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9}) {
-            Vec3<Length> const bow = largeDrawBow(aim, t);
+            Vec3<Length> const bow = largeDrawBow(restChest(state, aim), t);
             double const len = magnitude(bow).numerical_value_in(mm);
             EXPECT_NEAR(len,
                         k_large_draw_bow_mm.numerical_value_in(mm) * std::sin(std::numbers::pi * t),
                         1e-9)
                 << t;
             EXPECT_NEAR(dot(normalized(bow * (1.0 / mm)), out), 1.0, 1e-12) << t;
-            EXPECT_LE(len, magnitude(largeDrawBow(aim, 0.5)).numerical_value_in(mm) + 1e-12);
-            EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(aim, 1.0 - t)), magnitude(bow), 1e-9 * mm);
+            EXPECT_LE(
+                len,
+                magnitude(largeDrawBow(restChest(state, aim), 0.5)).numerical_value_in(mm) + 1e-12);
+            EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(restChest(state, aim), 1.0 - t)),
+                                 magnitude(bow), 1e-9 * mm);
             if (t <= 0.5) EXPECT_GE(len, previous) << t;
             previous = len;
         }
     }
 }
 
-// Putting the large gun away bows it by largeDrawBow(aim, 1 - t) off the single blend firing ->
+// Putting the large gun away bows it by largeDrawBow(chest, 1 - t) off the single blend firing ->
 // idle.
 TEST(WeaponBoxPosesTest, ALargeGunPutAwayBowsByTheMirroredProgress) {
     PlayerState const base = makeState(suit::SuitType::k_heavy);
@@ -2157,7 +2323,7 @@ TEST(WeaponBoxPosesTest, ALargeGunPutAwayBowsByTheMirroredProgress) {
             WeaponAim const aim = along(out, Vec3<double>{1.0, 0.0, 0.0});
             WeaponBoxPose expected = blendWeaponPose(firingWeaponPose(out, aim, slot),
                                                      idleWeaponPose(out, aim, k_now, slot), t);
-            expected.center = expected.center + largeDrawBow(aim, 1.0 - t);
+            expected.center = expected.center + largeDrawBow(restChest(out, aim), 1.0 - t);
             std::optional<WeaponBoxPose> const got =
                 weaponBoxPoses(out, aim, k_now)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(got.has_value());

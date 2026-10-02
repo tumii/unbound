@@ -31,10 +31,6 @@ struct PreviewOverlayInputs {
     /// the scene viewer.
     std::optional<PlayerState> path_subject;
     bool show_path = false;
-    /// The V laser as the local keys hold it this frame (kept for the frames before the ego's own
-    /// input reaches the world's `look.laser_on`); the ego's laser is shown when this or
-    /// `laserShown(ego)` holds.
-    bool laser_on = false;
     RenderColor effect_color;
     /// The viewing client's agent id and team (`k_spectator_team` for a spectator): whose marker
     /// turrets' marks it sees (markerMarkVisibleTo).
@@ -70,15 +66,8 @@ struct PreviewOverlays {
 ///   every viewer sees the same neutral grey-blue beam); alpha 1. Pure.
 [[nodiscard]] RenderColor markerBeamColor(DeployableState const& turret);
 
-/// \brief Whether the shell's own V laser preview (`PreviewOverlayInputs::laser_on`,
-///   `PreviewFrame::laser_on`) is on for `ego` with the laser key's state `laser_key_on`:
-///   `laser_key_on && !largeCarrierCurrent(ego)`. On the large carrier V flips the dumb-fire latch
-///   instead of lighting a laser, so the preview follows `laserShown(ego)` alone there. Pure.
-/// \pre `ego.slots.current < k_inventory_slot_count`.
-[[nodiscard]] bool smallLaserPreviewOn(PlayerState const& ego, bool laser_key_on);
-
 /// \brief Whether any agent of `world.agents` shows its wrist laser (`laserShown`,
-///   animation/human_arm_pose.hpp); false for a world without agents. Pure.
+///   physics/wrist_laser.hpp); false for a world without agents. Pure.
 /// \pre every agent's `slots.current < k_inventory_slot_count`.
 [[nodiscard]] bool anyLaserShown(WorldState const& world);
 
@@ -88,8 +77,9 @@ struct PreviewOverlays {
 ///   (1) when show_path and path_subject is set, predictTrajectory(*path_subject, held,
 ///   world->tick, *map, constraint, worldSolids(*map, world->deployables),
 ///   k_trajectory_preview_ticks, k_trajectory_sample_ticks);
-///   Let `L = laser_on || laserShown(ego)` (animation/human_arm_pose.hpp: V, or the large weapon
-///   held and not latched off).
+///   Let `L = laserShown(ego)` (physics/wrist_laser.hpp: V held, or the large weapon drawn and not
+///   latched off, for at least the 100 ms warm-up -- the predicted ego's own state, never the
+///   local key, so a tap shorter than the warm-up never shows a beam).
 ///   (2) when L, ego_has_body and castMarkerLaser(*world, *map, ego.agent_id,
 ///   eyePoint(ego), aimDirFromViewAngles(ego), k_marker_laser_range_mm) ends on an agent that
 ///   is in world->agents, that agent's predictTrajectory with
@@ -107,8 +97,9 @@ struct PreviewOverlays {
 ///   k_grapple_aim_shell_alpha. Its orb, by the cast's outcome: k_attached, at hit.anchor with
 ///   radius grappleAimOrbRadiusMm(|anchor - origin| in mm), in k_grapple_line_color (alpha 1),
 ///   opaque; k_ground, at hit.anchor with the same radius rule, in k_grapple_aim_ground_color, not
-///   opaque; k_miss, no orb. It is independent of show_path and laser_on. `turret_beams`: one per
-///   deployable with kind k_marker_turret and hitpoints > 0, in world->deployables order, from
+///   opaque; k_miss, no orb. It is independent of show_path and L. `turret_beams`: one per
+///   deployable with kind k_marker_turret, hitpoints > 0 and tracked_agent set (a marker
+///   with no target draws no beam), in world->deployables order, from
 ///   markerEmitterPoint(d) to castLaserRay(world->agents, *map, nullopt, markerEmitterPoint(d),
 ///   markerAimDirection(d), Marker::range, k_marker_laser_solid_step_mm).end (mm doubles), in
 ///   markerBeamColor(d); for every viewer, with or without a body. `agent_beams`: one per agent of
@@ -121,8 +112,9 @@ struct PreviewOverlays {
 ///   snapshot state's wrist point, the fallback; the drawn beam starts at the interpolated agent's
 ///   wrist at the drawn pose time
 ///   (`render::wristAnchoredBeam`).
-///   Marker tubes, appended to `tubes` after (1) and (2): for each such turret, in order, with
-///   marked_agent set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
+///   Marker tubes, appended to `tubes` after (1) and (2): for each deployable with kind
+///   k_marker_turret and hitpoints > 0 (tracked_agent not required), in order, with marked_agent
+///   set and markerMarkVisibleTo(d, viewer_team, viewer_id), whose marked agent is in
 ///   world->agents: that agent's predictTrajectory with inferHeldControls(agent, constraint)
 ///   (same start tick, constraint, solids, ticks and sampling as tube (2)), in markerBeamColor(d)'s
 ///   RGB at k_trajectory_tube_alpha, starting outside the agent's body: the leading centres closer
@@ -146,7 +138,6 @@ struct PreviewFrame {
     std::vector<FlagState> const* flags = nullptr;
     PlayerControls held;
     bool show_path = false;
-    bool laser_on = false;
     RenderColor effect_color;
     /// See PreviewOverlayInputs::viewer_id / viewer_team.
     std::uint64_t viewer_id = 0;
@@ -164,14 +155,14 @@ struct PreviewFrame {
 ///   keys stay unchanged.
 /// \detail `update` answers what `buildPreviewOverlays` would for the inputs {world =
 ///   previewWorld(frame), map, constraint, ego_has_body, ego, held, path_subject = ego,
-///   show_path, laser_on, effect_color, viewer_id, viewer_team}, but from cached parts. Rebuild
+///   show_path, effect_color, viewer_id, viewer_team}, but from cached parts. Rebuild
 ///   rules:
 ///   - the own path (tube 1, shown when show_path and ego_has_body) is rebuilt when it is shown
 ///     and there is no cached path, or the tick, the effect colour's RGB or the held movement keys
 ///     (move_left/right/forward/back, jet_held, thrust_z, ski_held, attach_held; view angles, aim
 ///     point and tick of `held` are ignored) differ from those it was built with;
-///   - the laser part (beam, lasered agent and its tube, shown when `laser_on ||
-///     laserShown(ego)` and ego_has_body) is
+///   - the laser part (beam, lasered agent and its tube, shown when `laserShown(ego)` and
+///     ego_has_body) is
 ///     rebuilt when it is shown and there is none cached, or the tick or the effect colour's RGB
 ///     changed since it was built; a change of the held keys alone never rebuilds it.
 ///   A part not shown this frame is not built and draws nothing; a cached part survives hidden

@@ -81,9 +81,6 @@ struct DeployableState {
     /// placed ground mine too; that row is also the `ExplosionEvent::weapon`. A payload outside
     /// that set reads the explosive hover mine's row.
     weapon::PayloadType payload = weapon::PayloadType::k_explosive;
-    /// The mine's blast damage_percent -- k_mine only, `damagePercent(an arm throwable)`,
-    /// halved for a `k_impulse` payload (see `placedDeployable`/`mineFromProjectile`).
-    std::uint8_t damage_percent = 100;
     /// Whether the mine is currently armed (its `mine_arm_remaining_ns` timer has reached 0) --
     /// k_mine only; see `stepMine`.
     bool mine_armed = false;
@@ -137,6 +134,10 @@ struct DeployableState {
     /// The hostile agent the marker's beam rests on this tick, empty when the beam's first hit is
     /// no hostile agent -- k_marker_turret only; see `stepMarker`.
     std::optional<std::uint64_t> marked_agent;
+    /// The hostile agent the marker turns toward this tick (`stepMarker` step 2's target), empty
+    /// when no hostile agent is a candidate -- k_marker_turret only (empty for every other kind);
+    /// drives whether the marker's beam is drawn.
+    std::optional<std::uint64_t> tracked_agent;
 };
 
 /// \brief The marker turret's laser emitter: the centre of its emitter ball, `center + (0, 0,

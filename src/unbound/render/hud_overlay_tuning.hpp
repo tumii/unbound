@@ -117,20 +117,13 @@ constexpr ImU32 k_spawn_marker_label_bg = IM_COL32(0, 0, 0, 150);  // name legib
 constexpr ImU32 k_spawn_marker_label_fg = IM_COL32(255, 255, 255, 255);
 
 // Attach-indicator arrow: a single arrowhead swung around the crosshair,
-// pointing at the structure the player is attached to (or, when free, the
-// nearest one they could grab). Screen-space HUD only.
-constexpr double k_attach_indicator_range_mm = 40'000.0;  // 40 m candidate search radius
+// pointing at the lock face within the ski field's reach (drawAttachIndicator3d).
+// Screen-space HUD only.
 constexpr float k_attach_arrow_radius_px =
     46.0f;  // crosshair center -> arrowhead base (HUD-central)
-constexpr float k_attach_arrow_length_px = 12.0f;                // arrowhead base -> tip
-constexpr float k_attach_arrow_half_px = 8.0f;                   // arrowhead half-width
-constexpr ImU32 k_attach_gray_dark = IM_COL32(70, 70, 78, 210);  // free, possible attachment
-constexpr ImU32 k_attach_white = IM_COL32(240, 240, 245, 240);   // attached, safely riding
-constexpr ImU32 k_attach_red = IM_COL32(230, 45, 35, 245);       // grab attempted and refused
-// How long a refused grab flashes red, latched in the render layer since
-// SessionView::attach_refused is a single 100 Hz tick's one-shot flag (see
-// drawAttachIndicator3d) -- same class of timed marker as k_hitmarker_duration_ns.
-constexpr double k_attach_refused_flash_duration_s = 0.3;  // 300 ms
+constexpr float k_attach_arrow_length_px = 12.0f;               // arrowhead base -> tip
+constexpr float k_attach_arrow_half_px = 8.0f;                  // arrowhead half-width
+constexpr ImU32 k_attach_white = IM_COL32(240, 240, 245, 240);  // attached, safely riding
 
 // Tab scoreboard: one shared ImGui table (ui/scoreboard_layout.hpp groups its
 // rows into per-team blocks), framed only around each block's own row span --

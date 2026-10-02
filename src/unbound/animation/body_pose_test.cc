@@ -130,29 +130,6 @@ TEST(BodyPartPosesTest, ABoxCopiesItsTaperAndEveryOtherShapeHasNone) {
     }
 }
 
-// PLAN-suit-pack-and-arms test contract: on the heavy (the one suit whose utility root sits off
-// the mirror plane), the utility arm's root joint sphere and every shoulder nozzle sphere are
-// disjoint.
-TEST(BodyPartPosesTest, TheHeavysArmRootJointClearsEveryShoulderNozzle) {
-    suit::SuitType const suit = suit::SuitType::k_heavy;
-    PlayerState const state = statesFor(suit)[0];
-    detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(0.0, 0.0));
-    SuitGeometry const& g = suitGeometry(suit);
-    Vec3<Length> const root = detail::bodyPoint(state, heading, g.arm.root);
-    Length const root_radius =
-        Length{MilliMeterF64{g.arm.segment_radius}} * k_arm_root_joint_radius_scale;
-    int shoulder_nozzles = 0;
-    for (ThrusterGeometry const& nozzle : suitThrusters(suit)) {
-        if (nozzle.side != ThrusterSide::k_left && nozzle.side != ThrusterSide::k_right) continue;
-        ++shoulder_nozzles;
-        Vec3<Length> const centre = detail::bodyPoint(state, heading, nozzle.center);
-        EXPECT_GT(magnitude(centre - root), root_radius + Length{MilliMeterF64{nozzle.radius}})
-            << "nozzle at right " << nozzle.center.right.numerical_value_in(mm) << ", up "
-            << nozzle.center.up.numerical_value_in(mm);
-    }
-    EXPECT_GT(shoulder_nozzles, 0);
-}
-
 TEST(BodyPartPosesTest, BoxesUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvention) {
     Length const tol = 1e-9 * mm;
     for (suit::SuitType const suit : k_suit_types) {
@@ -181,6 +158,66 @@ TEST(BodyPartPosesTest, BoxesUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvent
                                        box.half_extents.z);
                 }
             }
+        }
+    }
+}
+
+// PLAN-suit-mesh-pipeline: every part carries its bone's frame, at rest and on a moved pose.
+TEST(BodyPartPosesTest, EachPartCarriesItsBonesRestFrame) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        for (Vec3<double> const& aim : aimClasses()) {
+            SkeletonPose const rest = restSkeletonPose(state, aim);
+            BodyPartPoses const poses = bodyPartPoses(state, aim);
+            ASSERT_EQ(poses.count, k_body_part_max);
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                BodyPartPose const& p = poses.parts[i];
+                BoneFrame const& f =
+                    rest.bones[static_cast<std::size_t>(bodyPartBones(p.kind, p.side).bone)];
+                expectVecNear(f.origin, p.frame_origin, 1e-9 * mm);
+                expectDirNear(f.right, p.frame_right);
+                expectDirNear(f.forward, p.frame_forward);
+                expectDirNear(f.up, p.frame_up);
+            }
+        }
+    }
+}
+
+// A pose whose every bone has its own origin and turned axes: the frames are copied as given
+// and `a` is still the documented bonePoint placement.
+TEST(BodyPartPosesTest, OnAMovedPoseEachPartCarriesItsBonesFrame) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        SkeletonPose pose;
+        for (std::size_t b = 0; b < k_bone_count; ++b) {
+            double const k = static_cast<double>(b);
+            double const yaw = 0.3 * k;
+            double const pitch = 0.1 * k;
+            Vec3<double> const right{std::cos(yaw), std::sin(yaw), 0.0};
+            Vec3<double> const level{-std::sin(yaw), std::cos(yaw), 0.0};
+            Vec3<double> const forward =
+                level * std::cos(pitch) + Vec3<double>{0.0, 0.0, 1.0} * std::sin(pitch);
+            pose.bones[b] = BoneFrame{
+                .origin = Vec3<Length>{100.0 * k * mm, -50.0 * k * mm, (900.0 + 30.0 * k) * mm},
+                .right = right,
+                .forward = forward,
+                .up = cross(right, forward)};
+        }
+        std::span<BodyPart const> const body = suitBody(suit);
+        Skeleton const& skeleton = suitSkeleton(suit);
+        BodyPartPoses const poses = bodyPartPosesOn(state, pose);
+        ASSERT_EQ(poses.count, body.size());
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            BodyPartPose const& p = poses.parts[i];
+            auto const bone = static_cast<std::size_t>(bodyPartBones(p.kind, p.side).bone);
+            BoneFrame const& f = pose.bones[bone];
+            expectVecNear(f.origin, p.frame_origin, 1e-9 * mm);
+            expectDirNear(f.right, p.frame_right);
+            expectDirNear(f.forward, p.frame_forward);
+            expectDirNear(f.up, p.frame_up);
+            EXPECT_EQ(p.kind, body[i].kind);
+            expectVecNear(bonePoint(f, detail::offsetFrom(body[i].a, skeleton.joint[bone])), p.a,
+                          1e-9 * mm);
         }
     }
 }

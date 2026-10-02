@@ -50,11 +50,13 @@ PlayerInputState mapAt(KeyMapper& mapper, ActionLevels const& levels, EgoContext
 // PlayerInputState::thrust_z) decides whether it is ever acted on.
 TEST(KeyMapperCompositesTest, SkiDownAloneSkisAttachesAndThrustsDownward) {
     KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     PlayerInputState const out =
-        mapAt(mapper, with({InputAction::k_ski_down}), defaultEgo(), KeymapSettings{}, 0);
+        mapAt(mapper, with({InputAction::k_ski_down}), defaultEgo(), settings, 0);
 
     EXPECT_TRUE(out.controls.ski_held);
-    EXPECT_TRUE(out.controls.attach_held);  // attach_with_ski is on by default
+    EXPECT_TRUE(out.controls.attach_held);  // attach_with_ski is on by default in hold mode
     EXPECT_EQ(out.controls.thrust_z, -1);
     EXPECT_FALSE(out.controls.jet_held);
 }
@@ -195,19 +197,19 @@ TEST(KeyMapperEdgesTest, FireHeldIsLevelWhileFirePressedIsTheRisingEdge) {
     ActionLevels const released{};
 
     PlayerInputState const first = mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 0);
-    EXPECT_TRUE(first.intents.fire_held);
+    EXPECT_TRUE(first.controls.fire_held);
     EXPECT_TRUE(first.intents.fire_pressed);
 
     PlayerInputState const second = mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 10);
-    EXPECT_TRUE(second.intents.fire_held);
+    EXPECT_TRUE(second.controls.fire_held);
     EXPECT_FALSE(second.intents.fire_pressed);
 
     PlayerInputState const off = mapAt(mapper, released, defaultEgo(), KeymapSettings{}, 20);
-    EXPECT_FALSE(off.intents.fire_held);
+    EXPECT_FALSE(off.controls.fire_held);
     EXPECT_FALSE(off.intents.fire_pressed);
 
     PlayerInputState const again = mapAt(mapper, held, defaultEgo(), KeymapSettings{}, 30);
-    EXPECT_TRUE(again.intents.fire_held);
+    EXPECT_TRUE(again.controls.fire_held);
     EXPECT_TRUE(again.intents.fire_pressed);
 }
 
@@ -360,14 +362,17 @@ TEST(KeyMapperDashWhileCarryingTest,
 
 TEST(KeyMapperAttachEngageTest, AttachKeyAloneEngages) {
     KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     PlayerInputState const out =
-        mapAt(mapper, with({InputAction::k_attach}), defaultEgo(), KeymapSettings{}, 0);
+        mapAt(mapper, with({InputAction::k_attach}), defaultEgo(), settings, 0);
     EXPECT_TRUE(out.controls.attach_held);
 }
 
 TEST(KeyMapperAttachEngageTest, SkiWithAttachWithSkiDisabledSkisWithoutAttaching) {
     KeyMapper mapper;
     KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     settings.attach_with_ski = false;
 
     PlayerInputState const out =
@@ -380,6 +385,7 @@ TEST(KeyMapperAttachEngageTest, SkiWithAttachWithSkiDisabledSkisWithoutAttaching
 TEST(KeyMapperAttachEngageTest, MovingIntoTheFacingNormalEngagesWhenEnabled) {
     KeyMapper mapper;
     KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     settings.attach_with_direction = true;
     EgoContext ego = defaultEgo();
     ego.facing_face_normal = Vec3d{-1.0, 0.0, 0.0};
@@ -393,6 +399,7 @@ TEST(KeyMapperAttachEngageTest, MovingIntoTheFacingNormalEngagesWhenEnabled) {
 TEST(KeyMapperAttachEngageTest, MovingAwayFromTheFacingNormalDoesNotEngage) {
     KeyMapper mapper;
     KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     settings.attach_with_direction = true;
     EgoContext ego = defaultEgo();
     ego.facing_face_normal = Vec3d{-1.0, 0.0, 0.0};
@@ -406,6 +413,7 @@ TEST(KeyMapperAttachEngageTest, MovingAwayFromTheFacingNormalDoesNotEngage) {
 TEST(KeyMapperAttachEngageTest, NoFacingNormalNeverEngagesByDirection) {
     KeyMapper mapper;
     KeymapSettings settings;
+    settings.attach_mode = AttachMode::k_hold;
     settings.attach_with_direction = true;
     EgoContext ego = defaultEgo();
     ego.facing_face_normal = std::nullopt;
@@ -450,6 +458,198 @@ TEST(KeyMapperAttachToggleTest, ClearsItselfTheFrameTheEgoStopsBeingAttached) {
 
     ego.attached = false;  // rode off the end
     EXPECT_FALSE(mapAt(mapper, ActionLevels{}, ego, settings, 20).controls.attach_held);
+}
+
+// --------------------------------------------------------------------------
+// attach_mode == k_side (the default): the side key toward the lock face latches.
+// --------------------------------------------------------------------------
+
+// View yaw 0 looks along +x: the right key's world direction is -y, the left key's +y. A wall on
+// the left has its outward normal along -y, one on the right along +y.
+Vec3d const k_left_wall_normal{0.0, -1.0, 0.0};
+Vec3d const k_right_wall_normal{0.0, 1.0, 0.0};
+
+EgoContext egoBeside(std::optional<Vec3d> normal) {
+    EgoContext ego = defaultEgo();
+    ego.grounded = false;
+    ego.skiing = true;
+    ego.facing_face_normal = normal;
+    return ego;
+}
+
+bool sideAttach(KeyMapper& mapper, std::initializer_list<InputAction> actions,
+                EgoContext const& ego, std::int64_t ms) {
+    return mapAt(mapper, with(actions), ego, KeymapSettings{}, ms).controls.attach_held;
+}
+
+TEST(KeyMapperAttachSideTest, SideIsTheDefaultMode) {
+    EXPECT_EQ(KeymapSettings{}.attach_mode, AttachMode::k_side);
+}
+
+TEST(KeyMapperAttachSideTest, TheLeftKeyLatchesAtALeftWallAndHoldsWhileSkiIsHeld) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_left_wall_normal);
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski}, ego, 0));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski}, ego, 20));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski}, egoBeside(std::nullopt), 30));
+}
+
+TEST(KeyMapperAttachSideTest, TheRightKeyLatchesAtARightWall) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_right_wall_normal);
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski}, ego, 0));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_right}, ego, 10));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski}, ego, 20));
+}
+
+TEST(KeyMapperAttachSideTest, SkiDownIsAlsoTheSkiEngageLevel) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_left_wall_normal);
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski_down}, ego, 0));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski_down, InputAction::k_move_left}, ego, 10));
+}
+
+TEST(KeyMapperAttachSideTest, TheKeyAwayFromTheFaceNeverLatches) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_left_wall_normal);
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski}, ego, 0));
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_right}, ego, 10));
+}
+
+TEST(KeyMapperAttachSideTest, TheAwayKeyClearsTheLatch) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_left_wall_normal);
+    sideAttach(mapper, {InputAction::k_ski}, ego, 0);
+    ASSERT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    ASSERT_TRUE(sideAttach(mapper, {InputAction::k_ski}, ego, 20));
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_right}, ego, 30));
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski}, ego, 40));
+}
+
+TEST(KeyMapperAttachSideTest, ReleasingSkiClearsTheLatch) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_left_wall_normal);
+    sideAttach(mapper, {InputAction::k_ski}, ego, 0);
+    ASSERT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    EXPECT_FALSE(sideAttach(mapper, {}, ego, 20));
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski}, ego, 30));
+}
+
+TEST(KeyMapperAttachSideTest, LosingTheLockClearsTheLatch) {
+    KeyMapper mapper;
+    EgoContext ego = egoBeside(k_left_wall_normal);
+    sideAttach(mapper, {InputAction::k_ski}, ego, 0);
+    ASSERT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    ego.attached = true;
+    ASSERT_TRUE(sideAttach(mapper, {InputAction::k_ski}, ego, 20));
+    ASSERT_TRUE(sideAttach(mapper, {InputAction::k_ski}, ego, 30));
+    ego.attached = false;
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski}, ego, 40));
+}
+
+TEST(KeyMapperAttachSideTest, ANotYetAttachedLatchIsNotClearedByAttachedStayingFalse) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_left_wall_normal);  // attached false throughout
+    sideAttach(mapper, {InputAction::k_ski}, ego, 0);
+    ASSERT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski}, ego, 20));
+    EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski}, ego, 30));
+}
+
+TEST(KeyMapperAttachSideTest, NoLockFaceNeverLatches) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(std::nullopt);
+    sideAttach(mapper, {InputAction::k_ski}, ego, 0);
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    sideAttach(mapper, {InputAction::k_ski}, ego, 20);
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_right}, ego, 30));
+    // A face with no horizontal part (a floor) is no face either.
+    EgoContext const flat = egoBeside(Vec3d{0.0, 0.0, 1.0});
+    sideAttach(mapper, {InputAction::k_ski}, flat, 40);
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, flat, 50));
+}
+
+TEST(KeyMapperAttachSideTest, AKeyLessThanSixtyDegreesTowardTheFaceLatchesAndOneBeyondDoesNot) {
+    // Outward normal rotated `deg` away from the left wall's: the left key's cosine toward the
+    // face is cos(deg).
+    auto const rotated = [](double deg) {
+        double const r = deg * k_pi / 180.0;
+        return Vec3d{std::sin(r), -std::cos(r), 0.0};
+    };
+    ASSERT_DOUBLE_EQ(k_side_attach_min_cos, 0.5);  // the documented 60 degrees
+    {
+        KeyMapper mapper;
+        EgoContext const ego = egoBeside(rotated(50.0));
+        sideAttach(mapper, {InputAction::k_ski}, ego, 0);
+        EXPECT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    }
+    {
+        KeyMapper mapper;
+        EgoContext const ego = egoBeside(rotated(70.0));
+        sideAttach(mapper, {InputAction::k_ski}, ego, 0);
+        EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    }
+}
+
+TEST(KeyMapperAttachSideTest, TheSideKeyFollowsTheViewYaw) {
+    // Looking along +y (yaw a quarter turn), the right key points +x: a wall at +x (normal -x)
+    // is on the right.
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(Vec3d{-1.0, 0.0, 0.0});
+    MouseLookAngles const view{k_pi / 2.0, 0.0};
+    mapper.map(with({InputAction::k_ski}), ego, KeymapSettings{}, atMs(0), Vec3d{}, view);
+    EXPECT_FALSE(mapper
+                     .map(with({InputAction::k_ski, InputAction::k_move_left}), ego,
+                          KeymapSettings{}, atMs(10), Vec3d{}, view)
+                     .controls.attach_held);
+    mapper.map(with({InputAction::k_ski}), ego, KeymapSettings{}, atMs(20), Vec3d{}, view);
+    EXPECT_TRUE(mapper
+                    .map(with({InputAction::k_ski, InputAction::k_move_right}), ego,
+                         KeymapSettings{}, atMs(30), Vec3d{}, view)
+                    .controls.attach_held);
+}
+
+TEST(KeyMapperAttachSideTest, NeedsSkiHeldAndARisingKey) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_left_wall_normal);
+    // The toward key without ski does nothing.
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_move_left}, ego, 0));
+    // Still held (not rising) when ski comes on: no latch.
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 20));
+}
+
+TEST(KeyMapperAttachSideTest, ClearingWinsOverSettingOnTheSameFrame) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_left_wall_normal);
+    sideAttach(mapper, {InputAction::k_ski}, ego, 0);
+    EXPECT_FALSE(sideAttach(
+        mapper, {InputAction::k_ski, InputAction::k_move_left, InputAction::k_move_right}, ego,
+        10));
+}
+
+TEST(KeyMapperAttachSideTest, TheAttachKeyAndSkiWithAttachDoNotEngageInSideMode) {
+    KeyMapper mapper;
+    KeymapSettings settings;
+    settings.attach_with_ski = true;
+    settings.attach_with_direction = true;
+    EgoContext const ego = egoBeside(k_left_wall_normal);
+    EXPECT_FALSE(
+        mapAt(mapper, with({InputAction::k_attach}), ego, settings, 0).controls.attach_held);
+    EXPECT_FALSE(mapAt(mapper, with({InputAction::k_ski}), ego, settings, 10).controls.attach_held);
+    EXPECT_FALSE(
+        mapAt(mapper, with({InputAction::k_ski_down, InputAction::k_attach}), ego, settings, 20)
+            .controls.attach_held);
+}
+
+TEST(KeyMapperAttachSideTest, ResetClearsTheLatch) {
+    KeyMapper mapper;
+    EgoContext const ego = egoBeside(k_left_wall_normal);
+    sideAttach(mapper, {InputAction::k_ski}, ego, 0);
+    ASSERT_TRUE(sideAttach(mapper, {InputAction::k_ski, InputAction::k_move_left}, ego, 10));
+    mapper.reset();
+    EXPECT_FALSE(sideAttach(mapper, {InputAction::k_ski}, ego, 20));
 }
 
 // --------------------------------------------------------------------------
@@ -745,7 +945,7 @@ bool commandsEqual(PlayerInputState const& a, PlayerInputState const& b) {
            toMillimeters(a.controls.aim_target->x) == toMillimeters(b.controls.aim_target->x) &&
            toMillimeters(a.controls.aim_target->y) == toMillimeters(b.controls.aim_target->y) &&
            toMillimeters(a.controls.aim_target->z) == toMillimeters(b.controls.aim_target->z) &&
-           a.intents.fire_held == b.intents.fire_held &&
+           a.controls.fire_held == b.controls.fire_held &&
            a.intents.fire_pressed == b.intents.fire_pressed &&
            a.intents.select_slot == b.intents.select_slot &&
            a.controls.view_yaw == b.controls.view_yaw &&

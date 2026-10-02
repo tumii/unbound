@@ -7,14 +7,18 @@
 #include <functional>
 #include <numbers>
 #include <optional>
+#include <span>
+#include <vector>
 
 #include "src/unbound/animation/arm_pose.hpp"
-#include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
+#include "src/unbound/animation/gripper_pose.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
@@ -25,6 +29,7 @@
 #include "src/unbound/render/glow_tuning.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/ski_dish.hpp"
+#include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
@@ -71,23 +76,25 @@ unbound::Vec3<double> rotateAboutUnitAxis(unbound::Vec3<double> const& v,
     return v * cos_a + cross(axis, v) * sin_a + axis * (dot(axis, v) * (1.0 - cos_a));
 }
 
-/// \brief The wrist laser box `wristLaserBox(state, aim, now)` as one oriented box in `color`.
+/// \brief The wrist laser box `wristLaserBox(state, aim, now, motion)` as one oriented box in
+///   `color`.
 /// \pre as `humanArmPoses` (`aim.frame` unit).
 void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                      unbound::TickPoint now, SDL_FColor color) {
-    unbound::WeaponBoxPose const box = unbound::wristLaserBox(state, aim, now);
+                      unbound::TickPoint now, SDL_FColor color, unbound::BodyMotion const& motion) {
+    unbound::WeaponBoxPose const box = unbound::wristLaserBox(state, aim, now, motion);
     entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
                                    toRenderDir(box.forward), toRenderDir(box.right),
                                    toRenderDir(box.up), color);
 }
 
-/// \brief Both hands of `humanHandPoses(state, aim, now)`, the left hand's seven boxes then the
-///   right hand's, each one `addOrientedBox` in `color`.
+/// \brief Both hands of `humanHandPoses(state, aim, now, motion)`, the left hand's seven boxes then
+///   the right hand's, each one `addOrientedBox` in `color`.
 /// \pre as `humanArmPoses` (`aim.frame` unit).
 void addHands(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-              unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor color) {
-    unbound::HumanHandPoses const hands = unbound::humanHandPoses(state, aim, now);
+              unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor color,
+              unbound::BodyMotion const& motion) {
+    unbound::HumanHandPoses const hands = unbound::humanHandPoses(state, aim, now, motion);
     for (std::reference_wrapper<unbound::HandPose const> const hand :
          {std::cref(hands.left), std::cref(hands.right)}) {
         for (unbound::WeaponBoxPose const& box : hand.get().parts) {
@@ -130,6 +137,19 @@ void addWeaponPart(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+/// \brief A posed gripper: the hub sphere and each digit box via `addOrientedBox`, all in `color`.
+void addGripper(unbound::render3d::EntityRenderer& entity_renderer,
+                unbound::GripperPose const& gripper, SDL_FColor color) {
+    entity_renderer.addSphere(toRenderVec3(gripper.hub_center),
+                              gripper.hub_radius.numerical_value_in(unbound::mm), color);
+    for (std::size_t i = 0; i < gripper.count; ++i) {
+        unbound::WeaponBoxPose const& box = gripper.parts[i];
+        entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
+                                       toRenderDir(box.forward), toRenderDir(box.right),
+                                       toRenderDir(box.up), color);
+    }
+}
+
 /// \brief One arm segment cylinder from `start_joint` to `end_joint` (joint centre to joint
 ///   centre); nothing when the two coincide.
 void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
@@ -163,6 +183,69 @@ void addTaperedBox(unbound::render3d::EntityRenderer& entity_renderer,
                                      right, up, color);
     entity_renderer.addOrientedWedge(center - right * wedge_offset_mm, wedge_half_extents, forward,
                                      right * -1.0, up, color);
+}
+
+/// \brief A pod's glowing outlet disc in world space (mm): its centre, its unit facing axis and
+///   its radius.
+struct NozzleDisc {
+    unbound::Vec3<double> center;
+    unbound::Vec3<double> axis;
+    double radius_mm;
+};
+
+/// \brief The outlet disc's half thickness as a share of its radius (the disc is a tenth of its
+///   radius thick).
+constexpr double k_nozzle_disc_half_thickness_share = 0.05;
+
+/// \brief Any unit vector orthogonal to the unit `axis`.
+unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
+    unbound::Vec3<double> const reference = std::fabs(axis.z) < 0.9
+                                                ? unbound::Vec3<double>{0.0, 0.0, 1.0}
+                                                : unbound::Vec3<double>{1.0, 0.0, 0.0};
+    return unbound::normalized(unbound::cross(reference, axis));
+}
+
+/// \brief `disc` as a short cylinder in `effect_color`: opaque, whitened and glowing like the
+///   firing outlet sphere while `firing`, translucent like the idle one otherwise.
+void addNozzleDisc(unbound::render3d::EntityRenderer& entity_renderer, NozzleDisc const& disc,
+                   SDL_FColor effect_color, bool firing) {
+    double const half_thickness_mm = disc.radius_mm * k_nozzle_disc_half_thickness_share;
+    if (firing) {
+        entity_renderer.addOrientedCylinder(
+            toRenderVec3(disc.center), toRenderVec3(disc.axis), disc.radius_mm, half_thickness_mm,
+            lerpToWhite(effect_color, k_thruster_outlet_firing_whiten),
+            glowForAlpha(k_glow_thruster_outlet_firing, 1.0f));
+        return;
+    }
+    entity_renderer.addTranslucentOrientedCylinder(
+        toRenderVec3(disc.center), toRenderVec3(disc.axis), disc.radius_mm, half_thickness_mm,
+        withAlpha(effect_color, k_thruster_outlet_idle_alpha),
+        glowForAlpha(k_glow_thruster_outlet_idle, k_thruster_outlet_idle_alpha));
+}
+
+/// \brief The emissive peak of a generated suit mesh draw: `k_glow_suit_seam` at full alpha.
+float suitMeshGlow() { return glowForAlpha(k_glow_suit_seam, 1.0f); }
+
+/// \brief The emissive peak of a generated suit mesh part of `kind`: `k_glow_suit_optics` at full
+///   alpha for the visor (the optics), `suitMeshGlow()` for every other part.
+float suitPartGlow(unbound::BodyPartKind kind) {
+    return kind == unbound::BodyPartKind::k_visor ? glowForAlpha(k_glow_suit_optics, 1.0f)
+                                                  : suitMeshGlow();
+}
+
+/// \brief Extra mesh `mesh_index` on the posed bone frame of `part` (see `addSuitBody`'s
+///   `k_mesh`), glowing at `suitPartGlow(part.kind)`.
+void addBodyPartMesh(unbound::render3d::EntityRenderer& entity_renderer, std::size_t mesh_index,
+                     unbound::BodyPartPose const& part, std::array<SDL_FColor, 4> const& palette) {
+    entity_renderer.addRigidMesh(mesh_index, toRenderVec3(part.frame_origin),
+                                 toRenderDir(part.frame_right), toRenderDir(part.frame_up),
+                                 toRenderDir(part.frame_forward), palette, suitPartGlow(part.kind));
+}
+
+/// \brief The mesh indices of `suit_type`'s parts in `meshes`.
+std::array<std::size_t, unbound::k_body_part_max> const& partMeshesOf(
+    SuitMeshTable const& meshes, unbound::suit::SuitType suit_type) {
+    return meshes.part_mesh[static_cast<std::size_t>(suit_type)];
 }
 
 /// \brief One posed body part in `color`, by shape (see `addSuitBody`).
@@ -220,56 +303,98 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
-                  SDL_FColor effect_color) {
+                  SDL_FColor armor_color, SDL_FColor effect_color,
+                  unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes) {
     double const cos_yaw = std::cos(view_yaw_rad);
     double const sin_yaw = std::sin(view_yaw_rad);
     unbound::Vec3<double> const forward{cos_yaw, sin_yaw, 0.0};
-    unbound::Vec3<double> const right{sin_yaw, -cos_yaw, 0.0};
 
     unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
     bool const has_thrust = unbound::dot(thrust, thrust) >
                             k_thruster_min_thrust_mm_per_s2 * k_thruster_min_thrust_mm_per_s2;
-    unbound::Vec3<double> const t =
-        has_thrust ? unbound::normalized(thrust) : unbound::Vec3<double>{0.0, 0.0, 1.0};
-    unbound::Vec3<double> const e = t * -1.0;
+    unbound::Vec3<double> const wanted_world =
+        has_thrust ? unbound::normalized(thrust) * -1.0 : unbound::Vec3<double>{0.0, 0.0, -1.0};
 
-    unbound::detail::HeadingBasis const heading = unbound::detail::headingBasis(forward);
+    unbound::SkeletonPose const torso = unbound::torsoSkeletonPose(state, forward, motion);
 
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
+    bool const mesh_model = model == SuitModel::k_mesh;
+    auto const suit_index = static_cast<std::size_t>(state.suit_type);
+    std::array<SDL_FColor, 4> const palette =
+        suitMeshPalette(armor_color, body_color, effect_color);
 
-    for (unbound::ThrusterGeometry const& spec : unbound::suitThrusters(state.suit_type)) {
+    if (mesh_model) {
+        std::array<unbound::Bone, 3> const socket_bones{
+            unbound::Bone::k_chest, unbound::Bone::k_left_shin, unbound::Bone::k_right_shin};
+        for (std::size_t j = 0; j < socket_bones.size(); ++j) {
+            unbound::BoneFrame const& frame = torso.bones[unbound::toUnderlying(socket_bones[j])];
+            entity_renderer.addRigidMesh(meshes.socket_mesh[suit_index][j],
+                                         toRenderVec3(frame.origin), toRenderDir(frame.right),
+                                         toRenderDir(frame.up), toRenderDir(frame.forward), palette,
+                                         suitMeshGlow());
+        }
+    }
+
+    std::span<unbound::ThrusterGeometry const> const thrusters =
+        unbound::suitThrusters(state.suit_type);
+    for (unbound::ThrusterGeometry const& spec : thrusters) {
+        unbound::Bone const bone = unbound::thrusterBone(spec);
         unbound::render3d::Vec3 const center_render =
-            toRenderVec3(unbound::detail::bodyPoint(state, heading, spec.center));
+            toRenderVec3(unbound::restPointOn(state.suit_type, torso, bone, spec.center));
         unbound::Vec3<double> const thruster_center{center_render.x, center_render.y,
                                                     center_render.z};
         double const thruster_radius_mm =
             static_cast<double>(spec.radius.numerical_value_in(unbound::mm));
 
-        entity_renderer.addSphere(toRenderVec3(thruster_center), thruster_radius_mm,
-                                  darkened_body_color);
+        unbound::BoneFrame const& frame = torso.bones[unbound::toUnderlying(bone)];
+        unbound::Vec3<double> const wanted = unbound::normalized(unbound::Vec3<double>{
+            unbound::dot(frame.right, wanted_world), unbound::dot(frame.forward, wanted_world),
+            unbound::dot(frame.up, wanted_world)});
+        unbound::ThrusterAim const aim = unbound::thrusterAim(spec.role, spec.side, wanted);
+        bool const firing = state.body.jetting && aim.fires;
+        unbound::Vec3<double> const e = unbound::boneDirection(
+            frame, firing ? aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side));
 
-        unbound::Vec3<double> const outlet_center =
+        unbound::Vec3<double> outlet_center =
             thruster_center + e * (k_thruster_outlet_offset_scale * thruster_radius_mm);
-        double const outlet_radius_mm = k_thruster_outlet_radius_scale * thruster_radius_mm;
-        bool const fires = thrusterFires(spec.side, t, right);
-        bool const firing = state.body.jetting && fires;
-
-        if (firing) {
-            entity_renderer.addSphere(toRenderVec3(outlet_center), outlet_radius_mm,
-                                      lerpToWhite(effect_color, k_thruster_outlet_firing_whiten),
-                                      glowForAlpha(k_glow_thruster_outlet_firing, 1.0f));
+        if (mesh_model) {
+            auto const radius = static_cast<float>(thruster_radius_mm);
+            unbound::Vec3<double> const pod_right = orthogonalTo(e);
+            unbound::Vec3<double> const pod_up = unbound::cross(e, pod_right);
+            entity_renderer.addRigidMesh(meshes.pod_mesh[suit_index], toRenderVec3(thruster_center),
+                                         toRenderDir(pod_right), toRenderDir(pod_up),
+                                         toRenderDir(e), palette, suitMeshGlow());
+            unbound::render3d::NozzleOutlet const outlet =
+                unbound::render3d::thrusterPodOutlet(radius);
+            NozzleDisc const disc{
+                .center = thruster_center + e * static_cast<double>(outlet.center[2]),
+                .axis = e,
+                .radius_mm = static_cast<double>(outlet.radius),
+            };
+            outlet_center = disc.center;
+            addNozzleDisc(entity_renderer, disc, effect_color, firing);
         } else {
-            entity_renderer.addTranslucentSphere(
-                toRenderVec3(outlet_center), outlet_radius_mm,
-                withAlpha(effect_color, k_thruster_outlet_idle_alpha),
-                glowForAlpha(k_glow_thruster_outlet_idle, k_thruster_outlet_idle_alpha));
+            entity_renderer.addSphere(toRenderVec3(thruster_center), thruster_radius_mm,
+                                      darkened_body_color);
+            double const outlet_radius_mm = k_thruster_outlet_radius_scale * thruster_radius_mm;
+            if (firing) {
+                entity_renderer.addSphere(
+                    toRenderVec3(outlet_center), outlet_radius_mm,
+                    lerpToWhite(effect_color, k_thruster_outlet_firing_whiten),
+                    glowForAlpha(k_glow_thruster_outlet_firing, 1.0f));
+            } else {
+                entity_renderer.addTranslucentSphere(
+                    toRenderVec3(outlet_center), outlet_radius_mm,
+                    withAlpha(effect_color, k_thruster_outlet_idle_alpha),
+                    glowForAlpha(k_glow_thruster_outlet_idle, k_thruster_outlet_idle_alpha));
+            }
         }
 
         if (!firing) continue;
 
         bool const dash_active = unbound::dashFlashActive(state, now);
-        double const flame_base_radius_mm = k_thruster_flame_base_radius_mm *
-                                            (dash_active ? k_thruster_dash_base_radius_scale : 1.0);
+        double const flame_base_radius_mm =
+            unbound::thrusterFlameRadiusMm(spec.radius, 0.0, k_thruster_flame_length_mm);
         SDL_FColor const flame_color =
             dash_active ? withAlpha(lerpToWhite(effect_color, k_thruster_dash_whiten),
                                     k_thruster_dash_flame_alpha)
@@ -279,31 +404,9 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                         : glowForAlpha(k_glow_thruster_flame, k_thruster_flame_alpha);
 
         unbound::Vec3<double> const flame_apex = outlet_center + e * k_thruster_flame_length_mm;
-        unbound::Vec3<double> const flame_base_axis_point =
-            outlet_center + e * (k_thruster_flame_base_offset_scale * thruster_radius_mm);
-
-        unbound::Vec3<double> ring_u{};
-        unbound::Vec3<double> ring_v{};
-        if (spec.flames > 1) {
-            unbound::Vec3<double> u_raw = right - e * unbound::dot(right, e);
-            if (unbound::dot(u_raw, u_raw) < 1e-9) u_raw = forward - e * unbound::dot(forward, e);
-            ring_u = unbound::normalized(u_raw);
-            ring_v = unbound::cross(e, ring_u);
-        }
-
-        for (int i = 0; i < spec.flames; ++i) {
-            unbound::Vec3<double> base_center = flame_base_axis_point;
-            if (spec.flames > 1) {
-                double const theta =
-                    static_cast<double>(i) * (2.0 * std::numbers::pi) / spec.flames;
-                base_center =
-                    base_center + (ring_u * std::cos(theta) + ring_v * std::sin(theta)) *
-                                      (k_thruster_flame_ring_radius_scale * thruster_radius_mm);
-            }
-            entity_renderer.addTranslucentOrientedCone(
-                toRenderVec3(flame_apex), toRenderVec3(base_center), flame_base_radius_mm,
-                flame_color, flame_glow);
-        }
+        entity_renderer.addTranslucentOrientedCone(toRenderVec3(flame_apex),
+                                                   toRenderVec3(outlet_center),
+                                                   flame_base_radius_mm, flame_color, flame_glow);
 
         unbound::ClearanceHit const clearance = unbound::clearanceAlong(
             map, outlet_center, e, unbound::k_jet_ground_effect_range_mm,
@@ -341,9 +444,10 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now,
-                    SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
+                    SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
+                    unbound::BodyMotion const& motion) {
     std::array<std::optional<unbound::WeaponBoxPose>, unbound::k_inventory_slot_count> const poses =
-        unbound::weaponBoxPoses(state, aim, now);
+        unbound::weaponBoxPoses(state, aim, now, motion);
     for (std::size_t i = 0; i < unbound::k_inventory_slot_count; ++i) {
         if (!poses[i].has_value()) continue;
         unbound::weapon::WeaponType const weapon = state.loadout.weapons[i];
@@ -359,7 +463,7 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
         }
     }
     std::optional<unbound::WeaponBoxPose> const magazine =
-        unbound::pistolMagazinePose(state, aim, now);
+        unbound::pistolMagazinePose(state, aim, now, motion);
     if (magazine.has_value()) {
         addWeaponPart(entity_renderer,
                       unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, *magazine},
@@ -370,10 +474,9 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::WeaponAim const& aim, unbound::TickPoint now,
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
-            SDL_FColor effect_color) {
-    unbound::ArmPose const pose = unbound::armPose(state, aim, now, flags);
+            SDL_FColor effect_color, unbound::BodyMotion const& motion) {
+    unbound::ArmPose const pose = unbound::armPose(state, aim, now, flags, motion);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(unbound::mm);
-    double const hand_radius_mm = segment_radius_mm * k_arm_hand_radius_scale;
     double const root_joint_radius_mm =
         (pose.segment_radius * unbound::k_arm_root_joint_radius_scale)
             .numerical_value_in(unbound::mm);
@@ -385,16 +488,19 @@ void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerS
                                       state.arm.item == unbound::ArmItem::k_flag ||
                                       unbound::armPlaces(state.arm.item, state.arm.weapon);
     SDL_FColor const hand_color = hand_holds_something ? body_color : darkened;
+    unbound::GripperPose const gripper =
+        unbound::utilityGripperPose(state, aim, now, flags, motion);
 
     for (std::size_t i = 0; i < pose.segment_count; ++i) {
         unbound::render3d::Vec3 const start = toRenderVec3(pose.joint[i]);
-        unbound::render3d::Vec3 const end = toRenderVec3(pose.joint[i + 1]);
+        unbound::render3d::Vec3 const end = i + 1 == pose.segment_count
+                                                ? toRenderVec3(gripper.hub_center)
+                                                : toRenderVec3(pose.joint[i + 1]);
         double const start_radius_mm = i == 0 ? root_joint_radius_mm : joint_radius_mm;
         entity_renderer.addSphere(start, start_radius_mm, darkened);
         addArmSegment(entity_renderer, start, end, segment_radius_mm, darkened);
     }
-    entity_renderer.addSphere(toRenderVec3(pose.joint[pose.segment_count]), hand_radius_mm,
-                              hand_color);
+    addGripper(entity_renderer, gripper, hand_color);
 }
 
 HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose) {
@@ -503,10 +609,11 @@ void addDeployableModel(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                      unbound::TickPoint now) {
-    std::optional<unbound::WeaponBoxPose> const pose = unbound::heldPlaceablePose(state, aim, now);
+                      unbound::TickPoint now, unbound::BodyMotion const& motion) {
+    std::optional<unbound::WeaponBoxPose> const pose =
+        unbound::heldPlaceablePose(state, aim, now, motion);
     std::optional<unbound::DeployableState> const held =
-        unbound::heldDeployableState(state, aim, now);
+        unbound::heldDeployableState(state, aim, now, motion);
     if (!pose.has_value() || !held.has_value()) return;
     addDeployableModel(entity_renderer, *held, *pose, unbound::toNanos(now));
 }
@@ -514,9 +621,10 @@ void addHeldPlaceable(unbound::render3d::EntityRenderer& entity_renderer,
 void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
                       unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                       unbound::TickPoint now,
-                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
+                      SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
+                      unbound::BodyMotion const& motion) {
     std::optional<unbound::Vec3<unbound::Length>> const center =
-        unbound::heldThrowableCenter(state, aim, now);
+        unbound::heldThrowableCenter(state, aim, now, motion);
     if (!center.has_value()) return;
     unbound::weapon::WeaponType const round = state.arm.weapon;
     unbound::render3d::Vec3 const at = toRenderVec3(*center);
@@ -540,30 +648,38 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                    unbound::TickPoint now, SDL_FColor body_color) {
-    unbound::CarrierArmPoses const poses = unbound::carrierArmPoses(state, aim, now);
+                    unbound::TickPoint now, SDL_FColor body_color,
+                    unbound::BodyMotion const& motion) {
+    unbound::CarrierArmPoses const poses = unbound::carrierArmPoses(state, aim, now, motion);
+    unbound::CarrierGripperPoses const grippers =
+        unbound::carrierGripperPoses(state, aim, now, motion);
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::CarrierArmPose const& arm = poses.arms[i];
+        unbound::GripperPose const& gripper = grippers.grippers[i];
         double const segment_radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
         double const joint_radius_mm =
             (arm.segment_radius * unbound::k_arm_elbow_joint_radius_scale)
                 .numerical_value_in(unbound::mm);
         for (std::size_t j = 0; j < arm.segment_count; ++j) {
             unbound::render3d::Vec3 const start = toRenderVec3(arm.joint[j]);
-            unbound::render3d::Vec3 const end = toRenderVec3(arm.joint[j + 1]);
+            unbound::render3d::Vec3 const end = j + 1 == arm.segment_count
+                                                    ? toRenderVec3(gripper.hub_center)
+                                                    : toRenderVec3(arm.joint[j + 1]);
             entity_renderer.addSphere(start, joint_radius_mm, darkened);
             addArmSegment(entity_renderer, start, end, segment_radius_mm, darkened);
         }
+        addGripper(entity_renderer, gripper, darkened);
     }
 }
 
 void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
                      unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                      unbound::TickPoint now,
-                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType)) {
+                     SDL_FColor (*color_for_weapon)(unbound::weapon::WeaponType),
+                     unbound::BodyMotion const& motion) {
     if (state.arm.item == unbound::ArmItem::k_grapple) {
-        unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim, now);
+        unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim, now, motion);
         addWeaponPart(entity_renderer,
                       unbound::WeaponPartPose{unbound::WeaponPartShape::k_box, pose},
                       k_grapple_line_color);
@@ -573,7 +689,7 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
     unbound::weapon::WeaponType const weapon =
         state.loadout.weapons[static_cast<std::size_t>(unbound::InventorySlot::k_arm)];
     if (weapon == unbound::weapon::WeaponType::k_none) return;
-    unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim, now);
+    unbound::WeaponBoxPose const pose = unbound::armWeaponBoxPose(state, aim, now, motion);
     unbound::WeaponPartPoses const parts = unbound::weaponPartPoses(pose, weapon, 0.0, 0.0, 0.0);
     SDL_FColor const color = color_for_weapon(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
@@ -768,27 +884,44 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                 unbound::TickPoint now, SuitModel model, SDL_FColor body_color,
-                 SDL_FColor effect_color) {
+                 unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
+                 SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
+                 unbound::BodyMotion const& motion) {
     if (model == SuitModel::k_capsule) {
         entity_renderer.addCapsule(suitMeshIndex(state.suit_type),
                                    toRenderVec3(state.body.position), body_color);
         return;
     }
-    unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now);
-    for (std::size_t i = 0; i < poses.count; ++i) {
-        unbound::BodyPartPose const& part = poses.parts[i];
-        addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
+    unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now, motion);
+    if (model == SuitModel::k_mesh) {
+        std::array<SDL_FColor, 4> const palette =
+            suitMeshPalette(armor_color, body_color, effect_color);
+        std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
+            partMeshesOf(meshes, state.suit_type);
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            addBodyPartMesh(entity_renderer, part_meshes[i], poses.parts[i], palette);
+        }
+    } else {
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            unbound::BodyPartPose const& part = poses.parts[i];
+            addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
+        }
     }
     addHands(entity_renderer, state, aim, now,
-             bodyPartTone(unbound::BodyPartKind::k_wrist_joint, body_color, effect_color));
-    addWristLaserBox(entity_renderer, state, aim, now, effect_color);
+             bodyPartTone(unbound::BodyPartKind::k_wrist_joint, body_color, effect_color), motion);
+    addWristLaserBox(entity_renderer, state, aim, now, effect_color, motion);
 }
 
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,
-                        unbound::TickPoint now, SDL_FColor body_color, SDL_FColor effect_color) {
-    unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now);
+                        unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
+                        SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
+                        unbound::BodyMotion const& motion) {
+    unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now, motion);
+    std::array<SDL_FColor, 4> const palette =
+        suitMeshPalette(armor_color, body_color, effect_color);
+    std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
+        partMeshesOf(meshes, state.suit_type);
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::BodyPartPose const& part = poses.parts[i];
         if (part.kind != unbound::BodyPartKind::k_elbow_joint &&
@@ -796,19 +929,86 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
             part.kind != unbound::BodyPartKind::k_wrist_joint) {
             continue;
         }
-        addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
+        if (model == SuitModel::k_mesh) {
+            addBodyPartMesh(entity_renderer, part_meshes[i], part, palette);
+        } else {
+            addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
+        }
     }
     addHands(entity_renderer, state, aim, now,
-             bodyPartTone(unbound::BodyPartKind::k_wrist_joint, body_color, effect_color));
-    addWristLaserBox(entity_renderer, state, aim, now, effect_color);
+             bodyPartTone(unbound::BodyPartKind::k_wrist_joint, body_color, effect_color), motion);
+    addWristLaserBox(entity_renderer, state, aim, now, effect_color, motion);
+}
+
+void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
+               std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
+               SuitMeshTable const& meshes) {
+    for (DebrisPiece const& piece : pieces) {
+        float const alpha = debrisAlpha(pose_ns - piece.born_ns);
+        if (alpha <= 0.0f) continue;
+        if (model == SuitModel::k_mesh && piece.part_index < unbound::k_body_part_max) {
+            std::size_t const mesh_index = partMeshesOf(meshes, piece.suit_type)[piece.part_index];
+            std::array<SDL_FColor, 4> palette{};
+            for (std::size_t tone = 0; tone < palette.size(); ++tone) {
+                palette[tone] = SDL_FColor{piece.palette[tone].r, piece.palette[tone].g,
+                                           piece.palette[tone].b, piece.palette[tone].a};
+            }
+            unbound::render3d::Vec3 const origin = toRenderVec3(piece.frame_origin);
+            unbound::render3d::Vec3 const right = toRenderDir(piece.frame_right);
+            unbound::render3d::Vec3 const up = toRenderDir(piece.frame_up);
+            unbound::render3d::Vec3 const forward = toRenderDir(piece.frame_forward);
+            if (alpha >= 1.0f) {
+                entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette,
+                                             suitMeshGlow());
+            } else {
+                entity_renderer.addTranslucentRigidMesh(mesh_index, origin, right, up, forward,
+                                                        palette, alpha, suitMeshGlow());
+            }
+            continue;
+        }
+        SDL_FColor color{piece.color.r, piece.color.g, piece.color.b, piece.color.a};
+        unbound::BodyPartPose const& part = piece.part;
+        if (alpha >= 1.0f) {
+            addBodyPart(entity_renderer, part, color);
+            continue;
+        }
+        color.a *= alpha;
+        double const radius_mm = part.radius.numerical_value_in(unbound::mm);
+        unbound::render3d::Vec3 const a = toRenderVec3(part.a);
+        unbound::render3d::Vec3 const b = toRenderVec3(part.b);
+        switch (part.shape) {
+            case unbound::BodyPartShape::k_sphere:
+                entity_renderer.addTranslucentSphere(a, radius_mm, color);
+                continue;
+            case unbound::BodyPartShape::k_box:
+                entity_renderer.addTranslucentOrientedBox(
+                    toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
+                    toRenderDir(part.box.forward), toRenderDir(part.box.right),
+                    toRenderDir(part.box.up), color);
+                continue;
+            case unbound::BodyPartShape::k_capsule:
+                entity_renderer.addTranslucentSphere(a, radius_mm, color);
+                entity_renderer.addTranslucentSphere(b, radius_mm, color);
+                break;
+            case unbound::BodyPartShape::k_cylinder:
+                break;
+        }
+        unbound::render3d::Vec3 const delta = b - a;
+        double const length_mm = unbound::render3d::length(delta);
+        if (length_mm <= 1e-6) continue;
+        entity_renderer.addTranslucentOrientedCylinder(a + delta * 0.5, delta * (1.0 / length_mm),
+                                                       radius_mm, length_mm * 0.5, color);
+    }
 }
 
 unbound::MarkerBeam wristAnchoredBeam(unbound::MarkerBeam beam, unbound::FrameScene const& scene,
-                                      unbound::WeaponAim const& ego_aim) {
+                                      unbound::WeaponAim const& ego_aim,
+                                      unbound::BodyMotionHold const& hold) {
     if (!beam.wrist_agent.has_value()) return beam;
     unbound::TickPoint const tick = unbound::tickFromNanos(scene.pose_ns);
     auto const place = [&](unbound::PlayerState const& state, unbound::WeaponAim const& aim) {
-        unbound::Vec3<unbound::Length> const p = unbound::wristLaserPoint(state, aim, tick);
+        unbound::Vec3<unbound::Length> const p = unbound::wristLaserPoint(
+            state, aim, tick, unbound::heldBodyMotion(hold, state.agent_id));
         beam.start_mm =
             unbound::Vec3d{p.x.numerical_value_in(unbound::mm), p.y.numerical_value_in(unbound::mm),
                            p.z.numerical_value_in(unbound::mm)};

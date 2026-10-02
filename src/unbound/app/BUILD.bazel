@@ -64,7 +64,6 @@ cc_library(
         "//src/unbound/sync:byte_delta",
         "//src/unbound/sync:latched_input_buffer",
         "//src/unbound/sync:serialization",
-        "//src/unbound/ui:attach_support",
         "//src/unbound/ui:bodiless_kind",
         "//src/unbound/ui:duel_spawn",
         "//src/unbound/ui:tutorial_view",
@@ -230,6 +229,7 @@ cc_test(
     srcs = ["killcam_test.cc"],
     deps = [
         ":killcam",
+        "//src/unbound/testing:quantity_matchers",
         "//src/unbound/world:match_event",
         "//unbound/common:units",
         "@googletest//:gtest",
@@ -1048,6 +1048,7 @@ cc_library(
         "//unbound/game:loadout",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
+        "//unbound/game:deployable_choice",
         ":loadout_config",
         ":loadout_panel_model",
         ":loadout_screen_row",
@@ -1424,6 +1425,7 @@ cc_binary(
         "//src/unbound/sync",
         "//src/unbound/ui:event_log",
         "//src/unbound/ui:flag_announcement",
+        "//src/unbound/ui:follow_announcement",
         "//src/unbound/ui:funnel_dialog_layout",
         "//src/unbound/ui:join_flow",
         "//src/unbound/ui:join_prompt",
@@ -1476,5 +1478,23 @@ cc_binary(
         "//src/unbound/server:slice_wars",
         "//src/unbound/world",
         "//src/unbound/world:game_mode",
+    ],
+)
+
+# PLAN-ski-and-attach-remodel's smoke test: ramp, side-key lock through KeyMapper (k_side) with
+# egoContextFrom + skiLockFaceNear, a 2 s hold and a jump, all through stepWorld.
+cc_test(
+    name = "ski_lock_smoke_test",
+    srcs = ["ski_lock_smoke_test.cc"],
+    deps = [
+        ":ego_context",
+        ":session",
+        "//src/unbound/core",
+        "//src/unbound/input:keymap",
+        "//src/unbound/physics:sim",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )

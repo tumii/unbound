@@ -32,7 +32,7 @@ Two mechanisms exist:
 | Jump (elemental; at most one trigger per 1.4 s since PLAN-night10, a press during the wait is dropped) | `bind_jump` | unbound |
 | Ski (elemental) | `bind_ski` | unbound |
 | Jet up / down (elemental) | `bind_up`, `bind_down` | unbound |
-| Attach (elemental) | `bind_attach` | unbound |
+| Attach (elemental; read only in `attach_mode = hold` / `toggle`; in the default `side` mode ski + the side key toward a ≥ 60° face locks, the away key or releasing ski unlocks — PLAN-ski-and-attach-remodel) | `bind_attach` | unbound |
 | View cycle: first person → each enabled third-person port (graphics `third_1..3_enabled`) → first person; a following spectator cycles the same | `bind_toggle_view` | Z |
 | Straight to first person / third-person port 1, 2, 3 (works on a disabled port; same tutorial gate as Z) | `bind_view_first`, `bind_view_third_1` … `bind_view_third_3` | unbound |
 | Side view cycle (inert in a `server_clamp = no_slice` session) | `bind_toggle_slice_view` | X |
@@ -56,7 +56,6 @@ Two mechanisms exist:
 | Time pause / resume (local only) | `bind_time_pause` | Keypad / |
 | Replay: start / stop recording (host, dedicated server via `/record`, joined client; inert in local play) | `bind_replay_record` | F9 |
 | Pick saved loadout 1..9 for the next spawn (amber notice once it takes effect); alive or on the map screen; inert while spectating/watching, in a replay or live rewind, and in the kill-cam, where the spectator/playback keys own the keypad (PLAN-numpad-loadouts-and-flag-unearth) | `bind_loadout_1` .. `bind_loadout_9` | Keypad 1 .. Keypad 9 |
-| SPAWN NOW: release your held re-spawn once ready (kill-cam, spawn screen or in play while held); in play any key except view, playback, screen, screenshot and window keys also releases it, and a press before ready is latched (playtest fixups 2026-09-30) | `bind_spawn_now` | Return |
 | Replay: save the last 60 s ring (needs player setting `replay_ring = true`) | `bind_replay_save_ring` | F10 |
 | Replay playback (`--replay FILE`, or watching live with `spectator_rewind_buffer`, PLAN-live-spooling): jump back 5 s (Shift: 30 s) | `bind_replay_back` | Left |
 | Replay playback: jump forward 5 s (Shift: 30 s) | `bind_replay_forward` | Right |
@@ -121,7 +120,7 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Close the map screen (alive re-pick or spectator) | Escape | map/spawn screen |
 | Close the loadout screen (with a combo list open: closes only the list; in the name field: only leaves the field; never opens the settings menu, key repeat ignored) | Escape | loadout screen (N) |
 | Spectate | F8 | map/spawn screen **or while watching** |
-| Confirm spawn at the remembered point | Enter | map/spawn screen |
+| Confirm spawn at the remembered point; with a held body, Enter (without Alt) instead releases it once ready (hard-wired, PLAN-fov-sensitivity-and-spawn-key; the SPAWN NOW button reads `[Enter]` here) | Enter | map/spawn screen |
 | Place spawn (press), set heading (drag >= 6 px), confirm (release) | LMB | map/spawn screen; a plain click faces the map centre |
 | Cycle window mode (borderless, fullscreen, windowed) | F11 / Alt+Enter (either Alt) | anywhere, menus and play, 2D and 3D; not rebindable; saved as graphics `window_mode` (PLAN-night3-fullscreen); ignored while chat is open |
 | Fly camera (debug): WASD, Space/E up, C/Q down, LShift ×4, wheel sets base speed 5–60 m/s, mouse look (configured sensitivity) | F5 | in-game only (`app_mode == k_playing`); ignored while spectating |
@@ -180,6 +179,6 @@ settings menu).
 
 Chat command `/record [start [low|high] | stop]` (PLAN-replay-recording): status, start or stop a recording on the host; in local play it answers "local play does not record".
 
-During a kill-cam (PLAN-kill-cam): the playback keys, the spectator camera and view keys, RMB, the wheel and HUD clicks keep it up (and mark it interacted: it then stays until you leave); F11, Alt+Enter and screenshot do nothing to it; any other key or button (Escape included) skips to the spawn screen; Escape does not open the menu there.
+During a kill-cam (PLAN-kill-cam): the playback keys, the spectator camera and view keys, RMB, the wheel and HUD clicks keep it up (and mark it interacted: it then stays until you leave); F11, Alt+Enter and screenshot do nothing to it; any other key or button skips into play on the held body (PLAN-respawn-flow: not before `min(1 s, respawn_delay - 1 s)` on screen; earlier presses, screen keys and chat included, are swallowed); after that gate Escape, M, N and K leave the kill-cam and then do their own job (menu, map screen, loadout screen, spawn screen with a fresh held re-spawn). The rebindable SPAWN NOW key (`bind_spawn_now`) is gone since `1b5c282`: in play and in the kill-cam any key except view, playback, screen, screenshot and window keys releases a held body once ready (a press before ready is latched); the button reads `[any key]` there; a leftover `bind_spawn_now` line warns as an unknown key.
 
 Spectator HUD speed dial (playtest fixups 2026-09-30): besides −/label/+, drag the bar under it to set the playback speed directly (−400..+400 % in 5 % steps, 0 skipped; live watching ignores ≥ 100 %).

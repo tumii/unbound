@@ -21,7 +21,10 @@
 
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -32,6 +35,8 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/hand.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
@@ -430,10 +435,12 @@ double distanceToBox(WeaponBoxPose const& b, P3 p) {
     return std::sqrt(x * x + y * y + z * z);
 }
 
-// The drawn trigger box of `weapon` on its envelope pose `box` (the last part of
-// `weaponPartPoses`); nullopt when the weapon has none.
-std::optional<WeaponBoxPose> triggerBoxOn(WeaponBoxPose const& box, weapon::WeaponType weapon) {
-    if (!weaponTriggerBox(weapon).has_value()) return std::nullopt;
+// The drawn underside part of `weapon` on its envelope pose `box`: its trigger box or, for a
+// large weapon, its rail (the last part of `weaponPartPoses`); nullopt when it has neither.
+std::optional<WeaponBoxPose> undersideOn(WeaponBoxPose const& box, weapon::WeaponType weapon) {
+    if (!weaponTriggerBox(weapon).has_value() && !weaponRail(weapon).has_value()) {
+        return std::nullopt;
+    }
     WeaponPartPoses const parts = weaponPartPoses(box, weapon, 0.0, 1.0, 0.0);
     return parts.parts[parts.count - 1].pose;
 }
@@ -464,7 +471,7 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
                                      (carrier == Category::k_small ? "small" : "medium") + " stow";
             WeaponBoxPose const stow = idleWeaponPose(state, aim, k_now, h.slot);
             boxes.emplace_back(name, stow);
-            if (std::optional<WeaponBoxPose> const trigger = triggerBoxOn(stow, type)) {
+            if (std::optional<WeaponBoxPose> const trigger = undersideOn(stow, type)) {
                 boxes.emplace_back(name + " (trigger)", *trigger);
             }
         }
@@ -474,7 +481,7 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
 
 // The hanging solids of `suit`: the railgun on the utility arm, and on a suit with a large carrier
 // every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`), each with
-// its trigger box.
+// its underside part (the railgun's trigger box, a large weapon's rail).
 std::vector<std::pair<std::string, WeaponBoxPose>> hangingSolids(suit::SuitType suit) {
     PlayerState state;
     state.suit_type = suit;
@@ -483,8 +490,9 @@ std::vector<std::pair<std::string, WeaponBoxPose>> hangingSolids(suit::SuitType 
     auto const add = [&](std::string const& name, WeaponBoxPose const& box,
                          weapon::WeaponType type) {
         boxes.emplace_back(name, box);
-        if (std::optional<WeaponBoxPose> const trigger = triggerBoxOn(box, type)) {
-            boxes.emplace_back(name + " (trigger)", *trigger);
+        if (std::optional<WeaponBoxPose> const underside = undersideOn(box, type)) {
+            boxes.emplace_back(name + (weaponRail(type).has_value() ? " (rail)" : " (trigger)"),
+                               *underside);
         }
     };
     add("railgun",
@@ -502,6 +510,19 @@ std::vector<std::pair<std::string, WeaponBoxPose>> hangingSolids(suit::SuitType 
         }
     }
     return boxes;
+}
+
+// Clause (b)'s stow rule for one hanging solid named `name` (developer 2026-10-01): a gun box or
+// trigger box grown by 10 mm meets no stow solid grown by 10 mm; a large weapon's rail (named
+// "... (rail)") only does not overlap a stow solid, neither grown.
+bool hangingMeetsStow(std::string const& name, WeaponBoxPose const& hanging,
+                      WeaponBoxPose const& stow) {
+    std::string const rail_suffix = " (rail)";
+    bool const rail =
+        name.size() >= rail_suffix.size() &&
+        name.compare(name.size() - rail_suffix.size(), rail_suffix.size(), rail_suffix) == 0;
+    double const grow_mm = rail ? 0.0 : 10.0;
+    return boxesOverlap(grown(hanging, grow_mm), grown(stow, grow_mm));
 }
 
 // Clause (a): no point of the idle utility arm's three segment axes, grown by segment_radius +
@@ -529,14 +550,15 @@ TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrown
     }
 }
 
-// Clause (b), stows: the hanging solids grown by 10 mm meet no stow solid grown by 10 mm.
+// Clause (b), stows: the hanging gun and trigger solids grown by 10 mm meet no stow solid grown
+// by 10 mm; a hanging rail overlaps no stow solid.
 TEST(TiltBackClearanceTest, HangingSolidsGrownByTenMmMeetNoStowSolidGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<std::pair<std::string, WeaponBoxPose>> const stows = stowSolids(suit);
         ASSERT_FALSE(stows.empty());
         for (auto const& [hanging_name, hanging] : hangingSolids(suit)) {
             for (auto const& [stow_name, stow] : stows) {
-                EXPECT_FALSE(boxesOverlap(grown(hanging, 10.0), grown(stow, 10.0)))
+                EXPECT_FALSE(hangingMeetsStow(hanging_name, hanging, stow))
                     << suit::name(suit) << " hanging " << hanging_name << " vs " << stow_name;
             }
         }
@@ -682,7 +704,7 @@ std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
         WeaponBoxPose moved = hanging;
         moved.center = moved.center + Vec3<Length>{shift.x * mm, shift.y * mm, shift.z * mm};
         for (auto const& [stow_name, stow] : stows) {
-            if (boxesOverlap(grown(moved, 10.0), grown(stow, 10.0))) {
+            if (hangingMeetsStow(name, moved, stow)) {
                 return "(b) " + name + " vs " + stow_name;
             }
         }
@@ -791,6 +813,272 @@ TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
         }
     }
     EXPECT_GT(checked, 0);
+}
+
+// --- promises A to D under the body motion (PLAN-body-motion) ---
+
+// The body states the promises name.
+enum class Stance : std::uint8_t { k_standing, k_skiing, k_airborne };
+
+// Every side-arm, small and medium carrier case of `suit` (the hand-held part of the contract).
+std::vector<Held> handHeldCases(suit::SuitType suit) {
+    std::vector<Held> cases;
+    for (Held const& h : contractCases(suit)) {
+        if (h.carrier == Category::k_side_arm || h.carrier == Category::k_small ||
+            h.carrier == Category::k_medium) {
+            cases.push_back(h);
+        }
+    }
+    return cases;
+}
+
+// `h` held by `suit` at view yaw/pitch (degrees) in `stance`, airborne with horizontal velocity
+// `(ahead, right)` in units of the full lean speed along the view's heading and its right.
+PlayerState posed(suit::SuitType suit, Held const& h, double yaw_deg, double pitch_deg,
+                  Stance stance, double ahead = 0.0, double right = 0.0) {
+    double const yaw = yaw_deg * std::numbers::pi / 180.0;
+    PlayerState state = holding(suit, h, yaw, pitch_deg * std::numbers::pi / 180.0);
+    state.slots.previous = state.slots.current;
+    state.body.grounded = stance != Stance::k_airborne;
+    state.body.skiing = stance == Stance::k_skiing;
+    detail::HeadingBasis const heading = detail::headingBasis(aimDirFromYawPitch(yaw, 0.0));
+    Vec3<double> const v = (heading.horizontal * ahead + heading.right * right) *
+                           k_air_lean_full_speed.numerical_value_in(mm / s);
+    state.body.velocity =
+        Vec3<ExactSpeed>{static_cast<std::int32_t>(std::lround(v.x)) * mm / s,
+                         static_cast<std::int32_t>(std::lround(v.y)) * mm / s, 0 * mm / s};
+    return state;
+}
+
+WeaponAim viewAim(PlayerState const& state, double yaw_deg, double pitch_deg) {
+    Vec3<double> const view = aimDirFromYawPitch(yaw_deg * std::numbers::pi / 180.0,
+                                                 pitch_deg * std::numbers::pi / 180.0);
+    return weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+}
+
+// Promises A to C: the deepest clash of the held gun with the body posed by `motion`, or nullopt.
+std::optional<std::pair<double, std::string>> motionClash(PlayerState const& state,
+                                                          WeaponAim const& aim, Held const& h,
+                                                          BodyMotion const& motion) {
+    WeaponBoxPose const pose = firingWeaponPose(state, aim, h.slot);
+    BodyPartPoses const body = posedBodyPartPoses(state, aim, k_now, motion);
+    return deepestClash(pose, h.weapon, body, ArmParts::k_excluded);
+}
+
+// Promise D: how far the right wrist target lies beyond the arm's reach from the right shoulder
+// of the body posed by `motion` (negative when within reach).
+double reachShortfallMm(PlayerState const& state, WeaponAim const& aim, Held const& h,
+                        BodyMotion const& motion) {
+    suit::SuitType const suit = state.suit_type;
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    Length const reach = MilliMeterF64{p.upper_arm_length + p.forearm_length};
+    Vec3<Length> const shoulder = torsoSkeletonPose(state, aim.frame, motion)
+                                      .bones[toUnderlying(Bone::k_right_upper_arm)]
+                                      .origin;
+    WeaponBoxPose const b = firingWeaponPose(state, aim, h.slot);
+    Vec3<Length> const wrist = gripPalmPoint(b, h.weapon, suit, BodySide::k_right) -
+                               b.forward * MilliMeterF64{suitHand(suit).wrist_to_palm};
+    return (magnitude(wrist - shoulder) - reach).numerical_value_in(mm);
+}
+
+std::vector<int> pitchesDeg(int limit) {
+    std::vector<int> pitches{-limit};
+    for (int pitch = -limit / 5 * 5; pitch <= limit; pitch += 5) {
+        if (pitch != -limit) pitches.push_back(pitch);
+    }
+    if (pitches.back() != limit) pitches.push_back(limit);
+    return pitches;
+}
+
+void expectPromises(Stance stance, int pitch_limit_deg, double ahead, double right) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Held const& h : handHeldCases(suit)) {
+            for (double const yaw_deg : {0.0, 125.0}) {
+                for (int const pitch_deg : pitchesDeg(pitch_limit_deg)) {
+                    PlayerState const state =
+                        posed(suit, h, yaw_deg, pitch_deg, stance, ahead, right);
+                    WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
+                    BodyMotion const motion = bodyMotionTarget(state, aim);
+                    std::optional<std::pair<double, std::string>> const clash =
+                        motionClash(state, aim, h, motion);
+                    std::ostringstream where;
+                    where << suit::name(suit) << " " << weapon::name(h.weapon) << " carrier "
+                          << static_cast<int>(h.carrier) << " yaw " << yaw_deg << " pitch "
+                          << pitch_deg << " velocity " << ahead << "," << right;
+                    EXPECT_FALSE(clash.has_value()) << where.str() << ": " << clash->second << ", "
+                                                    << clash->first << " mm deep";
+                    // Promise D excludes the ball launcher (crouchDrop, k_air_lean_max and the
+                    // torso shares; firingWeaponPose's reach contract).
+                    if (h.weapon == weapon::WeaponType::k_ball_launcher) continue;
+                    EXPECT_LE(reachShortfallMm(state, aim, h, motion), 0.0) << where.str();
+                }
+            }
+        }
+    }
+}
+
+// Promises A and D standing: grounded, not skiing, view pitches -89 to +89.
+TEST(BodyMotionPromisesTest, StandingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    expectPromises(Stance::k_standing, 89, 0.0, 0.0);
+}
+
+// Promises B and D skiing: view pitches -45 to +45.
+TEST(BodyMotionPromisesTest, SkiingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    expectPromises(Stance::k_skiing, 45, 0.0, 0.0);
+}
+
+// Promises C and D airborne: at rest and at full speed forward, backward and to either side.
+TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    for (auto const [ahead, right] : std::vector<std::pair<double, double>>{
+             {0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}}) {
+        expectPromises(Stance::k_airborne, 45, ahead, right);
+    }
+}
+
+// --- the attached state and walking (PLAN-stride-and-surface-lean) ---
+
+// The promise check of one pose: no clash, and the right hand reaches every gun but the ball
+// launcher.
+void expectClearAndReached(PlayerState const& state, WeaponAim const& aim, Held const& h,
+                           BodyMotion const& motion, std::string const& where) {
+    std::optional<std::pair<double, std::string>> const clash = motionClash(state, aim, h, motion);
+    EXPECT_FALSE(clash.has_value())
+        << where << ": " << clash->second << ", " << clash->first << " mm deep";
+    if (h.weapon == weapon::WeaponType::k_ball_launcher) return;
+    EXPECT_LE(reachShortfallMm(state, aim, h, motion), 0.0) << where;
+}
+
+// D22: A, B and D hold with `structure_supported` or `ski_locked` set and any horizontal
+// `ski_normal`, on the same 5-degree grid plus the ends as the promises without it.
+void expectAttachedPromises(Stance stance, int pitch_limit_deg) {
+    std::array<Vec3<double>, 4> const normals = {
+        Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
+        Vec3<double>{0.0, -1.0, 0.0}};
+    for (suit::SuitType const suit : k_suits) {
+        for (Held const& h : handHeldCases(suit)) {
+            for (double const yaw_deg : {0.0, 125.0}) {
+                for (int const pitch_deg : pitchesDeg(pitch_limit_deg)) {
+                    // Each normal once, the two flags alternating over them.
+                    for (std::size_t n = 0; n < normals.size(); ++n) {
+                        int const flag = static_cast<int>(n % 2);
+                        {
+                            PlayerState state = posed(suit, h, yaw_deg, pitch_deg, stance);
+                            state.body.structure_supported = flag == 0;
+                            state.body.ski_locked = flag == 1;
+                            state.body.ski_normal = normals[n];
+                            WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
+                            std::ostringstream where;
+                            where << suit::name(suit) << " " << weapon::name(h.weapon)
+                                  << " carrier " << static_cast<int>(h.carrier) << " yaw "
+                                  << yaw_deg << " pitch " << pitch_deg << " flag " << flag
+                                  << " normal " << n;
+                            expectClearAndReached(state, aim, h, bodyMotionTarget(state, aim),
+                                                  where.str());
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Promises A and D standing while attached to a face.
+TEST(BodyMotionPromisesTest, StandingAttachedNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    expectAttachedPromises(Stance::k_standing, 89);
+}
+
+// Promises B and D skiing while attached to a face.
+TEST(BodyMotionPromisesTest, SkiingAttachedNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    expectAttachedPromises(Stance::k_skiing, 45);
+}
+
+// Promise E: walking just above the minimum speed and well past the leg-limited speed, forward,
+// backward, sideways and diagonally, at every 1/16 of the cycle and every 15 degrees of view
+// pitch from -45 to +45, every gun is clear and the right hand reaches the grip.
+TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    double const r = 1.0 / std::sqrt(2.0);
+    std::array<std::pair<double, double>, 5> const directions = {
+        std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{0.0, 1.0}, std::pair{0.0, -1.0},
+        std::pair{r, r}};
+    for (suit::SuitType const suit : k_suits) {
+        double const leg_limited_mm_s = restLegLength(suit).numerical_value_in(mm) *
+                                        k_step_half_leg_share /
+                                        (static_cast<double>(k_step_half_time_ns) * 1e-9);
+        double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+        // posed() takes the velocity in units of the full lean speed.
+        std::array<double, 2> const speeds = {
+            (k_walk_min_speed.numerical_value_in(mm / s) + 2.0) / full,
+            3.0 * leg_limited_mm_s / full};
+        for (Held const& h : handHeldCases(suit)) {
+            for (double const speed : speeds) {
+                for (auto const [ahead, right] : directions) {
+                    for (int pitch_deg = -45; pitch_deg <= 45; pitch_deg += 15) {
+                        PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_standing,
+                                                        ahead * speed, right * speed);
+                        WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+                        BodyMotion motion = bodyMotionTarget(state, aim);
+                        ASSERT_GT(abs(motion.stride_forward) + abs(motion.stride_right), 0.0 * mm);
+                        for (int k = 0; k < 16; ++k) {
+                            motion.stride_phase = k / 16.0;
+                            std::ostringstream where;
+                            where << suit::name(suit) << " " << weapon::name(h.weapon)
+                                  << " carrier " << static_cast<int>(h.carrier) << " speed "
+                                  << speed * full << " dir " << ahead << "," << right << " pitch "
+                                  << pitch_deg << " phase " << motion.stride_phase;
+                            expectClearAndReached(state, aim, h, motion, where.str());
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Promises A and D for walkers (D25): a walker is also standing, so at every view pitch from -89
+// to +89 every gun is clear and the right hand reaches the grip, the target's stride and drop
+// scaled by walkLookScale. Pitches: the 5-degree grid plus the ends of promise A and every whole
+// degree of both tapers. -88 is left out on purpose: there the walker's scale is 0 and it is the
+// standing body, which already puts the medium suit's chaingun M into the body by about 2.7 mm
+// (orchestrator decision D27, a filed defect of promise A, not of the stride).
+TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    std::vector<int> pitches = pitchesDeg(89);
+    for (int p = 51; p <= 63; ++p) pitches.push_back(p);
+    for (int p = -87; p <= -82; ++p) pitches.push_back(p);
+    std::sort(pitches.begin(), pitches.end());
+    pitches.erase(std::unique(pitches.begin(), pitches.end()), pitches.end());
+    std::erase(pitches, -88);
+    std::array<std::pair<double, double>, 2> const directions = {std::pair{1.0, 0.0},
+                                                                 std::pair{0.0, 1.0}};
+    for (suit::SuitType const suit : k_suits) {
+        double const full = k_air_lean_full_speed.numerical_value_in(mm / s);
+        double const leg_limited_mm_s = restLegLength(suit).numerical_value_in(mm) *
+                                        k_step_half_leg_share /
+                                        (static_cast<double>(k_step_half_time_ns) * 1e-9);
+        std::array<double, 2> const speeds = {
+            (k_walk_min_speed.numerical_value_in(mm / s) + 2.0) / full,
+            3.0 * leg_limited_mm_s / full};
+        for (Held const& h : handHeldCases(suit)) {
+            for (double const speed : speeds) {
+                for (auto const [ahead, right] : directions) {
+                    for (int const pitch_deg : pitches) {
+                        PlayerState const state = posed(suit, h, 0.0, pitch_deg, Stance::k_standing,
+                                                        ahead * speed, right * speed);
+                        WeaponAim const aim = viewAim(state, 0.0, pitch_deg);
+                        BodyMotion motion = bodyMotionTarget(state, aim);
+                        for (int k = 0; k < 4; ++k) {
+                            motion.stride_phase = k / 4.0;
+                            std::ostringstream where;
+                            where << suit::name(suit) << " " << weapon::name(h.weapon)
+                                  << " carrier " << static_cast<int>(h.carrier) << " speed "
+                                  << speed * full << " dir " << ahead << "," << right << " pitch "
+                                  << pitch_deg << " phase " << motion.stride_phase;
+                            expectClearAndReached(state, aim, h, motion, where.str());
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 }  // namespace

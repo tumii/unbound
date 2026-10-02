@@ -15,6 +15,7 @@
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/loadout.hpp"
 
 // The in-game loadout screen (bind_loadout_screen, default N): edit and select one of the nine
@@ -36,6 +37,8 @@ struct LoadoutScreen {
     /// The `focused_slot` the right column last scrolled into view; `drawLoadoutScreen` scrolls
     /// again whenever `focused_slot` differs from it.
     std::optional<InventorySlot> scrolled_to_slot;
+    std::optional<std::string> save_prompt;  ///< the name being typed in "Save loadouts as"
+    std::string save_error;                  ///< why the last OK was rejected, empty when none
 };
 
 /// \brief Called when a row is selected (the row's own Select button, or -- driven by main.cpp's
@@ -91,19 +94,11 @@ enum class ArmCategory : std::uint8_t { k_utility, k_weapon, k_grapple };
 /// \brief The arm combo's label: "Utility", "Weapon", "Grapple".
 [[nodiscard]] std::string_view armCategoryLabel(ArmCategory category);
 
-/// \brief The deployables the utility arm can carry instead of grenades, in combo order:
-///   `k_protector_turret`, `k_marker_turret`.
-[[nodiscard]] std::span<ArmItem const> deployableArmItems();
-
-/// \brief Whether `item` is one of `deployableArmItems()` (`k_protector_turret` or
-///   `k_marker_turret`). Pure.
-[[nodiscard]] constexpr bool isDeployableArmItem(ArmItem item) {
-    return item == ArmItem::k_protector_turret || item == ArmItem::k_marker_turret;
-}
-
-/// \brief The deployable a switch to the "Deployable" chassis selects: `k_marker_turret` (every
-///   suit carries at least one; `armCapacity(suit, k_marker_turret) >= 1` for every suit).
-[[nodiscard]] constexpr ArmItem defaultDeployable() { return ArmItem::k_marker_turret; }
+using ::unbound::game::defaultDeployable;
+using ::unbound::game::deployableArmItems;
+using ::unbound::game::deployableLabel;
+using ::unbound::game::deployableSelectable;
+using ::unbound::game::isDeployableArmItem;
 
 /// \brief One entry of the utility arm's chassis combo: a throwable chassis, or, with `behavior`
 ///   empty, the "Deployable" entry.
@@ -126,18 +121,6 @@ struct UtilityChassisOption {
 ///   that is an arm throwable (`weapon::isArmThrowable`), else (an empty arm slot, a fired
 ///   weapon, the grapple, the flag) the behavior of `weapon::k_default_arm_throw`.
 [[nodiscard]] UtilityChassisOption utilityChassisOf(Loadout const& loadout);
-
-/// \brief Whether `suit` may select `item` in the deployable combo: `armCapacity(suit, item) >= 1`.
-/// \pre `isDeployableArmItem(item)`; `suit` valid.
-[[nodiscard]] constexpr bool deployableSelectable(suit::SuitType suit, ArmItem item) {
-    return armCapacity(suit, item) >= 1;
-}
-
-/// \brief The deployable combo's label for `item` on `suit`: "Protector" for
-///   `k_protector_turret`, "Marker" for `k_marker_turret`; the protector reads
-///   "Protector (heavy)" instead when `!deployableSelectable(suit, item)`.
-/// \pre `isDeployableArmItem(item)`; `suit` valid.
-[[nodiscard]] std::string deployableLabel(suit::SuitType suit, ArmItem item);
 
 /// \brief Applies a chassis combo pick to `loadout`'s arm and sanitizes it.
 /// \detail The Deployable entry: the arm item becomes `defaultDeployable()` unless
@@ -176,6 +159,15 @@ void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
 ///   `sanitizeLoadout(row)` (repairing any row still invalid, e.g. one seeded from a hand-edited
 ///   file) into `config` (`loadoutToConfig`) and the active loadouts config file under
 ///   `config_dir` (the same domain writer `app/config_menu.hpp`'s Save uses), clearing `dirty`.
+///   The shipped default config is never written: Save, while the active loadouts name is
+///   protected (isProtectedConfigName) and the sanitized rows differ from the default loadouts
+///   (domainDiffers against loadGameConfigNamedSet(config_dir, "default")), opens the "Save
+///   loadouts as" modal (`save_prompt`) instead of writing, `config` untouched; OK with a valid
+///   (isValidConfigName), unprotected name applies the rows to `config`, writes
+///   <name>.loadouts.cfg, makes it the active loadouts selection in active.cfg and clears `dirty`
+///   and the prompt; OK with any other name sets `save_error` and keeps the prompt open; Cancel
+///   closes it with nothing written and keeps `dirty`. Unchanged rows over the protected name
+///   apply to `config` and clear `dirty` without writing.
 ///   Revert reloads `screen`'s rows from `config`, discarding unsaved edits. Each frame
 ///   starts with no hover; while a melee, numbered-position or arm-weapon combo's list is open,
 ///   the option under the mouse becomes the frame's `SlotPreview{slot, option}`, and hovering a

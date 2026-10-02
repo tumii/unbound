@@ -45,7 +45,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0xf6bfcab3f8c31d3aULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0xe8f2d1ce859ec643ULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -271,7 +271,9 @@ WorldState makeInitialWorld(GameMap const& map) {
 }
 
 /// \brief The input of the agent with setup index `id` at tick `t`: a pure function of both.
-/// \detail Movement, jets, skis and jumps on staggered cycles; a fire edge every 37 ticks (held 6);
+/// \detail Movement, jets, skis and jumps on staggered cycles; a fire edge every 37 ticks and the
+///   fire level held the last 100 of every 151 ticks (long enough for every chaingun spin-up;
+///   released over the first 51, so the seeded mine arms before the first chaingun burst);
 ///   a dash every 173; a slot switch every 97 cycling melee and the four numbered slots (so the
 ///   melee slot swings); the throw key held 60 of every 211 ticks (the arm's 0.5 s spin-up),
 ///   except the grapple agent, which casts once at tick 400. The ground-mine agent never jets or
@@ -292,7 +294,7 @@ PlayerInputState scriptedInput(int t, std::size_t id) {
     in.intents.jump_pressed = (t + 5 * a) % 89 == 0;
     in.intents.dash_pressed = (t + 3 * a) % 173 == 0;
     in.intents.fire_pressed = (t + a) % 37 == 0;
-    in.intents.fire_held = (t + a) % 37 < 6;
+    in.controls.fire_held = (t + a) % 151 >= 51;
     in.intents.throw_held = (t + 17 * a) % 211 < 60;
     if (k_setups[id].arm == ArmChoice::k_grapple) {
         in.intents.throw_held = t >= 400 && t < 408;

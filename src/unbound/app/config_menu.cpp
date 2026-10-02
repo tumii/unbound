@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -48,9 +49,17 @@ ConfigWidgetKind widgetKindForField(FieldSpec const& spec) {
 bool fieldAppliesLive(FieldDescriptor const& field) {
     return field.section == ConfigSection::k_input || field.section == ConfigSection::k_player ||
            field.section == ConfigSection::k_hud || field.key == "master_volume_percent" ||
-           field.key == "window_mode" || field.key == "suit_model" || field.key == "glow_percent" ||
+           field.key == "window_mode" || field.key == "suit_model" || field.key == "body_motion" ||
+           field.key == "death_debris" || field.key == "glow_percent" ||
            field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m" ||
            field.key.starts_with("fov_");
+}
+
+bool fieldShownInMenu(FieldDescriptor const& field, bool show_advanced) {
+    if (field.hidden) return false;
+    if (show_advanced) return true;
+    return !field.advanced && field.section != ConfigSection::k_hud &&
+           field.section != ConfigSection::k_loadouts;
 }
 
 std::string loadoutHintText(GameConfig const& config) {
@@ -61,10 +70,34 @@ std::string loadoutHintText(GameConfig const& config) {
 
 void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
                       GameConfig const& config) {
+    assert(!isProtectedConfigName(name));
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     std::ofstream file(config_dir + "/" + domainFileName(name, domain), std::ios::trunc);
     file << serializeGameConfigDomain(domain, config);
+}
+
+DomainSaveVerdict domainSaveVerdict(std::string_view active_name, ConfigSection domain,
+                                    GameConfig const& config, GameConfig const& default_config) {
+    if (!isProtectedConfigName(active_name)) return DomainSaveVerdict::k_write;
+    return domainDiffers(domain, config, default_config) ? DomainSaveVerdict::k_needs_name
+                                                         : DomainSaveVerdict::k_skip_unchanged;
+}
+
+std::vector<ConfigSection> changedProtectedDomains(
+    std::map<ConfigSection, std::string> const& active_selection, GameConfig const& config,
+    GameConfig const& default_config) {
+    std::vector<ConfigSection> changed;
+    for (ConfigSection const domain : allConfigSections()) {
+        auto const it = active_selection.find(domain);
+        std::string_view const name =
+            it != active_selection.end() ? std::string_view(it->second) : k_protected_config_name;
+        if (domainSaveVerdict(name, domain, config, default_config) ==
+            DomainSaveVerdict::k_needs_name) {
+            changed.push_back(domain);
+        }
+    }
+    return changed;
 }
 
 namespace {
@@ -216,18 +249,23 @@ void loadDomainInto(std::string const& config_dir, ConfigSection domain, std::st
     copyDomainFields(domain, result.config, config);
 }
 
-// "Save": every domain, into whichever file it's CURRENTLY active against
-// (not a rename) -- the same file functions serving /config's POST.
-void saveActiveDomains(ConfigMenuState const& menu, GameConfig const& config) {
-    std::error_code ec;
-    std::filesystem::create_directories(menu.config_dir, ec);
+// "Save": every k_write domain into whichever file it's CURRENTLY active against (not a rename),
+// then active.cfg. Protected domains are never written here.
+void saveActiveDomains(ConfigMenuState const& menu, GameConfig const& config,
+                       GameConfig const& default_config) {
     for (ConfigSection const domain : allConfigSections()) {
         auto const it = menu.active_selection.find(domain);
-        std::string const name = it != menu.active_selection.end() ? it->second : "default";
-        std::ofstream file(menu.config_dir + "/" + domainFileName(name, domain), std::ios::trunc);
-        file << serializeGameConfigDomain(domain, config);
+        std::string const name =
+            it != menu.active_selection.end() ? it->second : std::string(k_protected_config_name);
+        if (domainSaveVerdict(name, domain, config, default_config) != DomainSaveVerdict::k_write)
+            continue;
+        saveConfigDomain(menu.config_dir, domain, name, config);
     }
     writeActiveSelection(menu.config_dir, menu.active_selection);
+}
+
+GameConfig loadDefaultConfig(ConfigMenuState const& menu) {
+    return loadGameConfigNamedSet(menu.config_dir, std::string(k_protected_config_name));
 }
 
 // The hud domain's `#RRGGBB[AA]` colour-picker button for one hud_element_N row: parses the row's
@@ -298,7 +336,10 @@ void drawDomainBar(ConfigMenuState* menu, GameConfig* config, ConfigSection doma
     // prefills this text; this also covers a fresh menu open before any
     // selection is made).
     std::string const resolved_name = resolveSaveAsName(menu->save_as_name[domain], active);
-    if (ImGui::Button("save as") && isValidConfigName(resolved_name)) {
+    bool const save_as_clicked = ImGui::Button("save as");
+    if (save_as_clicked && isProtectedConfigName(resolved_name)) {
+        menu->save_prompt = SaveAsPrompt{{domain}, {}, {}};
+    } else if (save_as_clicked && isValidConfigName(resolved_name)) {
         saveConfigDomain(menu->config_dir, domain, resolved_name, *config);
         menu->discovered_names[domain] = discoverConfigNames(menu->config_dir, domain);
         active = resolved_name;
@@ -351,7 +392,62 @@ bool hudConfigLooksStale(GameConfig const& config) {
     return false;
 }
 
+// The "Save as new config" modal for menu->save_prompt: OK -> commitSaveAsPrompt, Cancel -> close
+// with nothing written.
+void drawSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config) {
+    if (!menu->save_prompt.has_value()) return;
+    char const* const title = "Save as new config";
+    if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
+    if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    std::string domains;
+    for (ConfigSection const domain : menu->save_prompt->domains) {
+        if (!domains.empty()) domains += ", ";
+        domains += configSectionName(domain);
+    }
+    ImGui::Text("The default config is read-only. Name for your changes to: %s", domains.c_str());
+    char buf[64];
+    std::strncpy(buf, menu->save_prompt->name.c_str(), sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    if (ImGui::InputText("name", buf, sizeof(buf))) menu->save_prompt->name = buf;
+    if (!menu->save_prompt->error.empty())
+        ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", menu->save_prompt->error.c_str());
+    bool close = false;
+    if (ImGui::Button("OK")) close = commitSaveAsPrompt(menu, config, loadDefaultConfig(*menu));
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) {
+        menu->save_prompt.reset();
+        close = true;
+    }
+    if (close) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 }  // namespace
+
+bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
+                        GameConfig const& default_config) {
+    assert(menu->save_prompt.has_value());
+    SaveAsPrompt& prompt = *menu->save_prompt;
+    if (!isValidConfigName(prompt.name)) {
+        prompt.error = "'" + prompt.name + "' is not a valid name (a-z, 0-9, _ and -)";
+        return false;
+    }
+    if (isProtectedConfigName(prompt.name)) {
+        prompt.error = "default is read-only; choose another name";
+        return false;
+    }
+    for (ConfigSection const domain : prompt.domains) {
+        saveConfigDomain(menu->config_dir, domain, prompt.name, config);
+        menu->active_selection[domain] = prompt.name;
+        menu->save_as_name[domain] = prompt.name;
+    }
+    saveActiveDomains(*menu, config, default_config);
+    for (ConfigSection const domain : allConfigSections()) {
+        menu->discovered_names[domain] = discoverConfigNames(menu->config_dir, domain);
+    }
+    menu->save_prompt.reset();
+    return true;
+}
 
 void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir) {
     menu->open = true;
@@ -399,11 +495,22 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
 
     ImGui::SetNextWindowSize(ImVec2(580.0f, 620.0f), ImGuiCond_FirstUseEver);
     ImGui::Begin("Settings (Esc to close)", &menu->open);
-    if (ImGui::Button("Save")) saveActiveDomains(*menu, *config);
+    if (ImGui::Button("Save")) {
+        GameConfig const default_config = loadDefaultConfig(*menu);
+        std::vector<ConfigSection> const changed =
+            changedProtectedDomains(menu->active_selection, *config, default_config);
+        if (changed.empty()) {
+            saveActiveDomains(*menu, *config, default_config);
+        } else {
+            menu->save_prompt = SaveAsPrompt{changed, {}, {}};
+        }
+    }
     ImGui::SameLine();
     ImGui::TextWrapped(
-        "writes every domain to its active file. input, player identity and "
+        "writes every domain to its active file; the read-only default is skipped when "
+        "unchanged, else asks for a new name. input, player identity and "
         "volume apply immediately; everything else takes effect next launch.");
+    ImGui::Checkbox("advanced options", &menu->show_advanced);
     ImGui::Separator();
 
     for (ConfigSection const section : allConfigSections()) {
@@ -439,10 +546,13 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
             ImGui::Separator();
         }
         bool any_field = false;
+        bool any_drawn = false;
         for (FieldDescriptor const& field : fieldDescriptors()) {
             if (field.section != section) continue;
             if (field.hidden) continue;
             any_field = true;
+            if (!fieldShownInMenu(field, menu->show_advanced)) continue;
+            any_drawn = true;
             ImGui::PushID(field.key.data(), field.key.data() + field.key.size());
             ImGui::TextUnformatted(field.key.data(), field.key.data() + field.key.size());
             // The header above already says "(restart to apply)" for a
@@ -477,9 +587,14 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                 field.spec);
             ImGui::PopID();
         }
-        if (!any_field) ImGui::TextDisabled("(no fields yet)");
+        if (!any_field) {
+            ImGui::TextDisabled("(no fields yet)");
+        } else if (!any_drawn) {
+            ImGui::TextDisabled("(advanced fields hidden)");
+        }
     }
     drawDevelopmentSection(time_scale, time_scale_allowed);
+    drawSaveAsPrompt(menu, *config);
     ImGui::End();
     return input_domain_loaded;
 }

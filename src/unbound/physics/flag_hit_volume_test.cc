@@ -293,9 +293,12 @@ TEST(FlagBlastScaleTest, EveryBlastWeaponPushesAFlyingFlagRoundByTheScaledFormul
         std::vector<PlayerState> agents;
         std::vector<ProjectileState> rounds = {flag};
         applyExplosionForce(blast, ex->peak_impulse, 0.0, 3, 0, &agents, &rounds);
-        double const falloff = 1.0 - (dd / ex->radius).numerical_value_in(mp_units::one);
-        Speed const expected = k_flag_impulse_scale * ex->peak_impulse *
-                               (explosionPushPercent(blast) / 100.0) * falloff /
+        double const falloff = explosionFalloff(
+            blast,
+            Vec3d{(nearestFlagPoint(len(base), len(blast.position))).x.numerical_value_in(mm),
+                  (nearestFlagPoint(len(base), len(blast.position))).y.numerical_value_in(mm),
+                  (nearestFlagPoint(len(base), len(blast.position))).z.numerical_value_in(mm)});
+        Speed const expected = k_flag_impulse_scale * ex->peak_impulse * falloff /
                                weapon::describe(weapon::ProjectileType::k_flag).mass;
         Vec3<double> const u = normalized(from_blast);
         Vec3<Speed> const got{rounds[0].velocity};
@@ -530,10 +533,9 @@ TEST(PlantedFlagSmokeTest, DiscFiredAtAPlantedFlagsPatchExplodesOnItsVolumeAndOn
         weapon::Explosion const& ex = *extension<weapon::Explosion>(disc);
         // Measured at the nearest point of the volume (PLAN-flag-blast-push).
         Length const dd = magnitude(nearestFlagPoint(len(base), p) - p);
-        double const falloff =
-            std::max(0.0, 1.0 - (dd / ex.radius).numerical_value_in(mp_units::one));
-        Speed const bound = k_flag_impulse_scale * ex.peak_impulse *
-                            (ex.push.numerical_value_in(mp_units::percent) / 100.0) * falloff /
+        double const ratio = (dd / ex.radius).numerical_value_in(mp_units::one);
+        double const falloff = ratio <= 0.5 ? 1.0 : std::max(0.0, (1.0 - ratio) / 0.5);
+        Speed const bound = k_flag_impulse_scale * ex.peak_impulse * falloff /
                             weapon::describe(weapon::ProjectileType::k_flag).mass;
         ProjectileState const* round = nullptr;
         for (ProjectileState const& r : world.projectiles) {
@@ -802,7 +804,7 @@ Explosion discBlastAt(Vec3<Length> const& at) {
 
 MomentumF64 discScaledImpulse() {
     weapon::Explosion const& ex = *extension<weapon::Explosion>(WeaponType::k_disc_launcher_s);
-    return ex.peak_impulse * (ex.push.numerical_value_in(mp_units::percent) / 100.0);
+    return ex.peak_impulse;
 }
 
 Length discRadius() { return extension<weapon::Explosion>(WeaponType::k_disc_launcher_s)->radius; }
@@ -951,15 +953,16 @@ TEST(FlagBlastVelocityDeltaTest, BelowTheBaseMagnitudeFollowsTheFalloffAtTheNear
     FlagHitVolume const v = flagHitVolume(base);
     MomentumF64 const impulse = discScaledImpulse();
     double previous = std::numeric_limits<double>::infinity();
-    for (double below_mm : {200.0, 600.0, 1500.0}) {
+    for (double below_mm : {2600.0, 3200.0, 4000.0}) {
         Vec3<Length> const centre = base - lenOf(0.0, 0.0, below_mm);
         Explosion const e = discBlastAt(centre);
         Length const d = magnitude(nearestFlagPoint(base, centre) - centre);
         EXPECT_QUANTITY_NEAR(d, below_mm * mm - v.pole_radius, 1e-6 * mm) << "setup";
         if (d >= discRadius()) continue;
-        Speed const expected =
-            impulse * (1.0 - (d / discRadius()).numerical_value_in(mp_units::one)) *
-            k_flag_impulse_scale / weapon::describe(weapon::ProjectileType::k_flag).mass;
+        double const ratio = (d / discRadius()).numerical_value_in(mp_units::one);
+        double const falloff = ratio <= 0.5 ? 1.0 : (1.0 - ratio) / 0.5;
+        Speed const expected = impulse * falloff * k_flag_impulse_scale /
+                               weapon::describe(weapon::ProjectileType::k_flag).mass;
         Vec3d const dv = flagBlastVelocityDelta(e, impulse, base);
         EXPECT_QUANTITY_NEAR(dv.z * mm / s, expected, 1e-6 * mm / s) << below_mm;
         EXPECT_LT(dv.z, previous) << "weaker further away";
@@ -1075,7 +1078,7 @@ TableBlast tableBlastAt(WeaponType w, Vec3<Length> const& at) {
     Explosion e;
     e.source_weapon = w;
     e.position = roundedPoint(at);
-    return TableBlast{e, ex.peak_impulse * (ex.push.numerical_value_in(mp_units::percent) / 100.0)};
+    return TableBlast{e, ex.peak_impulse};
 }
 
 // Every table weapon with an Explosion row of positive radius.

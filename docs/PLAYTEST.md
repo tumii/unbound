@@ -708,10 +708,10 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 
 ## FI. Kill-cam (PLAN-kill-cam R7, merged 2026-09-30 `c394be9`; the hold-until-release sim rule and serialization, the spawn request/release wire, GameServer/GameHost release, app:killcam rules, kill-cam rows of nextSpoolState and a host-fed kill-cam smoke tested; nothing photographed)
 
-876. **Basic.** `./play --host`, `bots = 4`, get killed by a bot. Correct: the 2 s before your death from the bot's eyes, you visible; "KILLCAM · bot_…" label. Left alone it switches to the spawn screen 0.5 s after the death; "spawning in …" counts down (only one countdown), then SPAWN NOW.
+876. (Superseded in part by §GQ: the kill-cam now ends into play, not the spawn screen.) **Basic.** `./play --host`, `bots = 4`, get killed by a bot. Correct: the 2 s before your death from the bot's eyes, you visible; "KILLCAM · bot_…" label. Left alone it switches to the spawn screen 0.5 s after the death; "spawning in …" counts down (only one countdown), then SPAWN NOW.
 877. **Interact.** Die again; Keypad − during the kill-cam: slow motion, reverse, Left rewinds; it stays up. SPAWN NOW appears after 3 s (inside the kill-cam); click it: you are in play at your last spawn at once.
-878. **Skip and re-pick.** Die again; press a letter: straight to the spawn screen; pick another spot or another loadout (1-9): you are held there, the countdown restarts from 3 s; Enter (SPAWN NOW) once ready. K on the spawn screen while held: a fresh 3 s, no death on the scoreboard.
-879. **No kill-cam.** Jump off the map or into your own mine: no kill-cam, spawn screen with the countdown.
+878. (Superseded in part by §GQ: a letter now skips into play; re-pick via M/N/K.) **Skip and re-pick.** Die again; press a letter: straight to the spawn screen; pick another spot or another loadout (1-9): you are held there, the countdown restarts from 3 s; Enter (SPAWN NOW) once ready. K on the spawn screen while held: a fresh 3 s, no death on the scoreboard.
+879. (Superseded by §GQ step 3.) **No kill-cam.** Jump off the map or into your own mine: no kill-cam, spawn screen with the countdown.
 880. **Client.** Second instance joined: the same, with the killer's aim as your client saw it. Is the smoothing noticeable? (Decides an exact server-side killer track follow-up.)
 881. **Duel.** Round-based: get eliminated: the kill-cam, then the usual queue/spectator view; no SPAWN NOW and no stuck "Spawning...". Slice wars: at a round end you get a held body during intermission — acceptable?
 882. **Tutorial and off.** Tutorial deaths still respawn after 1 s, no kill-cam. `kill_cam = false`: no kill-cam, spawn screen with countdown and SPAWN NOW. `respawn_delay_s = 0`: you spawn live at once, no SPAWN NOW.
@@ -839,3 +839,239 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 951. **Disc jump and straight-up shots.** Fire straight down (disc jump) and straight up. Correct: the round leaves from the muzzle in front of the body and the disc jump still lifts you as before. Note if the jump feels weaker or offset.
 952. **Visor.** Light suit, grenade launcher S, look straight up in first person and third person from the front: the launcher does not block the view or sit in the visor.
 953. **Networked.** `--host` plus one joiner: shots at steep pitch are accepted (no rejected client-authored shots, no rubber-banding of rounds).
+
+## GA. Grippers (PLAN-robot-grippers merged 2026-09-30 `da822bf`; geometry relations, curls, grip table, carrier holding and a per-suit smoke tested; photographed per suit back and side at 1.8 m; the windup cradle is hidden by the round)
+
+954. **Stowed guns.** `./play`, third person (Z), each suit, look at the back. Correct: every carrier arm ends in a small clamp closed on its gun; an empty carrier's clamps are open. Wrong: a gripper pointing back along its arm, digits through the hub.
+955. **Throw.** Charge and throw a grenade. Correct: the round sits between the utility arm's fingers, the hand opens as it leaves.
+956. **Flag and deployable.** Grab and carry a flag: the fingers close around the pole. Charge a deployable: it hangs from closed fingers.
+957. **Heavy large weapon.** Heavy with the mortar: the large arm's hand is closed on the weapon's rail at rest and drawn (known: the hand currently sits inside the mortar, ISSUES "Robot-grippers leftovers" (a); say how it reads).
+
+## GB. Movable rig (PLAN-movable-rig merged 2026-09-30 `07ef98a`; torso skeleton, body motion, the relations of every pose under motion and a smoke tested; 224 scene-viewer pictures byte-identical to before; nothing to see until PLAN-body-motion)
+
+958. **Nothing differs.** `./play`, each suit, third and first person: stand, turn, switch through every slot, throw, carry a flag, reload, jet. Correct: everything looks and moves exactly as before. Wrong: any attachment (thruster, stowed gun, carrier arm, utility arm) displaced, doubled or lagging.
+
+## GC. The body moves (PLAN-body-motion merged 2026-10-01 `37a7a34`; promises A-D, drop and leg rule, waist, target, smoothing, hold, reach and steadying ranges, config tested; photographed standing -89..+89, skiing, forward and sideways flight, at 20 m; with motion off pixel-identical to before)
+
+959. **Looking up and down.** `./play`, third person (Z), each suit. Look slowly from straight down to straight up. Correct: the head follows, further than the torso; the upper body bends at the waist toward the look both ways (a little); the gun never enters the body; the right hand stays on the grip at every pitch; the waist stays closed. Known: the heavy's left hand lets go at steep upward looks on several guns. Wrong: the head snapping, the visor pointing away from the look, a gap at the waist. Over-corrected: a stoop or a bow.
+960. **Flight.** Jet up and fly forward, then strafe in the air, then land. Correct: the body leans into the flight with the legs behind, rolls toward a strafe, returns upright within a moment of landing. Wrong: pack, stowed guns or thrusters left behind; the body pivoting about the feet; a pop on landing. Over-corrected: lying flat or swinging on every small velocity change (the light banks ~20 degrees on a strafe: is that noise?).
+961. **Ski.** Ski down a slope: knees bent, feet on the dish, gun level in the hands.
+962. **First person.** The view does not move with any of it; the arms shift slightly when the body crouches or leans. Note any shiver of the arms or the gun.
+963. **Setting and time.** Set `body_motion` to off in the graphics settings while playing: bodies go rigid at once; on again, they move. Slow time (numpad minus): the motion slows with it; stopped time freezes it.
+964. **Heavy large weapon.** Heavy with the mortar, skiing and flying: the large arm stays on the weapon's trigger; note the pitch and state if it visibly lets go.
+
+## GD. Death debris (PLAN-death-debris merged 2026-10-01 `6b5e2a3`; spawn, step, rest rule, fade, field and a stepWorld smoke tested; photographed a disc kill on the flat floor from the front, side and top; not photographed: a death against a wall or structure, first person, the piece cap, 2D, 60 m and beyond)
+
+965. **Disc kill.** `./play`, local game with bots. Kill a bot with a disc at its feet. Correct: the body bursts into its parts away from the blast; they drop, lie still, fade and are gone within five seconds. Wrong: pieces sinking through the ground or a roof, hanging in the air or on a wall, a second burst, pieces at a respawn. Over-corrected: parts flying tens of metres, or the field filling with parts in a busy fight. Also: do upright leg pieces ever read as a standing suit?
+966. **Other deaths.** A chaingun kill (no blast) crumples in place with its momentum; a fast-flying bot's pieces carry on along its flight; `/kick` a bot and `/spec` yourself: the body crumples without being thrown; kill a bot against a wall and under a roof: nothing sticks to the wall or ceiling.
+967. **No false bursts.** `/restart` and a map change with suits standing: nobody falls apart.
+968. **Time, setting, replay.** Slow time during a death: the pieces fall in slow motion, stopped time freezes them. `death_debris` off: no pieces; on again: standing suits stay whole. Watch a death in the kill cam and in a replay: the debris appears there too; seeking the replay clears it.
+969. **Distance and view.** A kill at 60-150 m on a real map: the pile is visible for its 3 s. Your own death in first person: note how the pieces around the camera look.
+
+## GE. Mortar arming (PLAN-mortar-arming merged 2026-10-01 `690ce09`; fuse table, contact rule, unarmed bounce off agents, floor window and a stepWorld smoke tested)
+
+970. **At your feet and at a wall.** Local, `testbed`, heavy with mortar. Fire straight down at your feet: no blast on you; the shell hops away and goes off after bouncing for about a second (it may hit you once on the rebound - that deals its direct-hit damage, accepted). Wrong: it explodes at once. Fire at a wall 3 m away: it bounces back and explodes on the next contact after 1 s.
+971. **At a bot.** Fire at a bot standing 3 m away: the bot is hit and nudged, the shell bounces off and explodes a moment later where it lands.
+972. **Long lob.** Onto flat ground: it hops noticeably lower than before and goes off within about a second of landing. Over-corrected: it barely leaves the ground and rolls.
+
+## GF. Suit meshes (PLAN-suit-mesh-pipeline merged 2026-10-01 `8220c8c`; loft and faceted builders, the 26 meshes per suit, part and debris frames, the 96-byte uniform layout, the `mesh` token and a per-suit smoke that every mesh stays inside its posed part tested; photographed with `mesh` and with `body` for every suit, front, side and back, mid-stride, looking up, first person level, looking down at -60 degrees and with the blade, death; `body` and `capsule` pictures byte-identical to before. The undersuit is darker in mesh mode than the body colour; that is filed in ISSUES)
+
+973. **Figure.** Graphics settings `suit_model = mesh`, third person (Z), each suit. Correct: a dark, smooth figure with a hard-edged pack and visor, thicker at shoulders and hips than at the waist, limbs tapering toward wrists and ankles. Wrong: a gap or step at a joint, a limb that twists while it moves, a part lit from the inside (inside-out), pack or visor in the undersuit's dark tone.
+974. **Motion.** With `mesh`: look up and down, fly, ski, walk, switch guns, reload. Correct: the meshes follow exactly as the boxes did with `body`, including the waist bend and the forearms. Wrong: a mesh lagging, detached or rotating about its bone.
+975. **Friend or foe at 50 m.** With `mesh` on a real map, against bots of both teams. Note whether the darker body makes the teams harder to tell apart than with `body`; a "yes" goes to the colour plan.
+976. **First person.** With `mesh`, each suit, small gun, then look down to about -60 degrees and switch to the blade. Correct: forearms, wrists and hands attached and in place. Wrong: a forearm floating, missing, or clipping through the gun body. The elbow silhouette is faceted (taste, not a defect).
+977. **Debris.** With `mesh`, kill a bot: the pieces are the body's own mesh parts and turn with them. Wrong: boxes, or pieces in a different shape from the body they came from.
+978. **Switching.** Switch `suit_model` between `capsule`, `body` and `mesh` while playing. Correct: each switches at once; `body` and `capsule` look exactly as before. Also unchanged in every mode: spawn zones, projectiles, explosions, shield shells, the ski dish.
+
+## GG. Feet step (PLAN-stride-and-surface-lean merged 2026-10-01 `8931a30`; leg rule, side step, look taper, walking drop and its minimality, attached rider, walking promises A and D tested; photographed forward and sideways for every suit, profile on flat ground, 20 m, walking at -80 and +60 look; not photographed: 50 m (the viewer's far camera clamps), a true side profile, slopes, a wall ride)
+
+979. **Walk.** `./play`, third person (Z), each suit on flat ground: walk forward slowly, then full speed, backward, sideways. Correct: the feet step in the direction of travel and do not slide while down; sideways the leading foot steps out and the trailing one closes up, the legs never cross. Wrong: moon-walking, both feet in the air or down through a whole cycle, knees bending backward, crossing legs. Over-corrected: a blur of legs at running speed (note suit and speed).
+980. **Stop.** Stop from a run: the legs settle under the body without a snap.
+981. **Slope.** Walk across a slope: the feet float or sink on it (known, follow-up); note how bad it looks.
+982. **Faces.** Ride a wall or a pipe: the body leans with its feet toward the face; leaving the face brings it upright. Also walk across a roof or a platform: the legs step as on terrain (since `3ba1e3e`). Wrong: rigid legs on a roof.
+983. **Steep look while walking.** Walk forward, then look up quickly past 60 degrees and back, then down past 85. Correct: the step shortens and stops smoothly. Wrong: the legs flutter fast for a moment. Expected since `3ba1e3e`: the cadence stays that of a level walk and the feet slide forward with the body as the step shortens. Also `body_motion` off: legs rigid and body upright everywhere.
+
+## GH. Marker turret fixes (PLAN-marker-turret-fixes merged 2026-10-01 `f5cc1a0`; landing rule, tracked agent and its wire byte, placement refusal and refund for every kind, lean-snapshot adoption and a joiner reproduction with full snapshots withheld tested; photographed beam on a standing enemy (side, top, front), no target no beam, overlap refused then a sidestepped second turret, `/tmp/unbound_sv/marker/r2_*`, `r3_c_top`, `final_*`; not photographed: range exit, network, protector)
+
+984. **Beam rests.** Host `drop` or `testbed`, a bot on the other team, `marker` arm item. Place a marker 10-20 m from a standing enemy. Correct: the beam end rests still on the enemy (no shimmer). Wrong: it crawls or flickers by centimetres. Over-corrected: the turret visibly lags a walking target more than before. Note: for about a second after acquiring, the beam is drawn full length while the turret turns (critic taste).
+985. **Beam goes.** Walk the enemy past 100 m or behind a wall. Correct: the beam vanishes the moment they are out of range or sight. Wrong: a frozen beam stays.
+986. **Overlap.** Place two markers at the same spot (aim unchanged, wait for the pouch). Correct: the second does not appear and the pouch pip is not spent; no feedback is shown (accepted by the plan). Repeat with a mine on a protector and a protector on a marker.
+987. **Joiner.** Two machines: the joiner stands, dies and waits in the kill-cam, sits on the spawn screen, and spectates while the host places a marker each time. Correct: the joiner sees it within about a second every time. The kill-cam case is checked by reading only (D30); the others by a test with full snapshots withheld.
+988. **Protector.** Throw a disc past a placed protector. Correct: the turret settles on its bearing without the old overshoot sweep and still hits as often as before.
+
+## GI. Browser config panel (PLAN-config-panel-fixes merged 2026-10-01 `b607824`; `deployable_choice`, the `/loadout_tables` fields and the page ids tested; the JavaScript is unexecuted and unphotographed (the viewer cannot show the browser): these steps are its only check)
+
+989. **HUD drag.** `./play --configure`, hud tab, player HUD, browser window about 700 px tall so the page scrolls. Drag the health bar and the crosshair marker. Correct: they follow the mouse, the page does not move. Wrong: the page jumps to the rows. Click an element without moving: its row lights up and the rows box (its own scroll box) scrolls to it; the preview and the window stay put. Click empty canvas: deselects. Repeat on spectator HUD.
+990. **Kinds.** Switch player HUD -> spectator HUD -> crosshairs -> player HUD. Correct: crosshairs shows only the three kind buttons and the crosshair panel (its file bar, help, preview, selectors, rows), with no HUD file bar, HUD help, HUD preview, undo or HUD rows; each HUD kind shows its file bar, help, preview, undo and rows, and no crosshair panel; the active button is disabled. Edit a crosshair line and save: the preview and the file update.
+991. **Loadouts.** Card 1, light: Arm Utility, chassis Deployable. Correct: Marker is selected; "Protector (heavy)" is greyed out. Switch to heavy: Protector becomes pickable; pick it, switch back to light: the item falls back to Marker. Pick a throwable chassis: the payload select returns. Weapon or Grapple -> Utility gives a grenade with the remembered chassis and payload. Save heavy + Protector, start a game, press N: the in-game screen shows Utility / Deployable / Protector. Note: a file loaded with protector on a light shows the disabled option selected until a suit change (the game repairs it on load).
+
+## GJ. FOV-scaled look and the spawn key (PLAN-fov-sensitivity-and-spawn-key merged 2026-10-01 `1b5c282`; `fovSensitivityScale`, the config field, the leftover-key warning, the kill-cam rules and the hint tested; the main.cpp wiring is untested and unphotographed)
+
+992. **Zoomed look.** First person, `fov_deg = 90`, `fov_min_deg = 45`, `mouse_fov_scaling` on (a new checkbox in the input settings and the browser's input tab). Put the crosshair on a distant object, hold the zoom key (Mouse Middle) and sweep the mouse the same hand distance as unzoomed. Correct: the view turns about 40 % as far, so the object crosses the same share of the screen. Wrong: the same angle as unzoomed. Over-corrected: zoomed turning feels sluggish beyond that. Turn the option off: zoomed turning is as fast as unzoomed again. Also check the F5 fly camera and the spectator camera.
+993. **Spawn key.** Die against a bot (kill-cam on, `respawn_delay_s = 3`). Press W during the kill-cam: it skips into play and the body releases once ready. On the spawn screen with a held body: the button reads `[Enter]` and Enter releases once ready. In play while held: the button reads `[any key]`. A config with a leftover `bind_spawn_now` line loads with an unknown-key warning.
+
+## GK. Suit shading (PLAN-suit-shading merged 2026-10-01 `b77a209`; lighting sets, `entityLitColor`, the uniform layout, `contactShadow` and a jump smoke tested; photographed mesh and body on light and dark terrain, flying at 0/3/7 m, first person, a fight, spawn zones, a 50 m first-person view and a close orbit, `/tmp/unbound_sv/suit-shading/` (`after/`, `extra/after_r1/` are the merged state); open developer points O5-O7)
+
+994. **Lit and shaded.** `suit_model = mesh`. Walk around each suit: a lit side and a shaded side, upward faces lighter than downward ones, the undersuit matte; the thruster housings shade like the leg or pack they sit on, only the cyan outlet bright. Wrong: a part that stays flat beside the rest (hand, gun, carrier arm, housing); a highlight on the undersuit; a white-hot glare. Over-corrected: the shaded side so dark that a dark-grey enemy against the night sky is hard to see (the critic measured legs at 32 against a sky of 20, main 50) - say at what distance (O5).
+995. **Highlight.** Orbit a suit at 3-4 m: does the pack, helmet or visor catch a soft highlight that moves with you? In the pictures it is invisible on the body and shows only on the first-person gun barrel (O7).
+996. **Fight unchanged.** Projectiles, explosions, trails, shields, the ski dish and spawn zones look exactly as before.
+997. **Contact patch.** Stand, jump, fly: the dark patch sits under the feet, fades and widens as you rise, is gone above about 6 m and marks where you will land. Note: it has a hard edge (a translucent disc, taste) and the heavy's is wide. On a steep slope it cuts into the hill on the uphill side and sits downhill of the feet (known limit); note how bad it looks.
+998. **Other models.** Switch to `body` and `capsule`: everything as before, no patch. First person in mesh: arms and gun lit like the third-person suit, no patch under you.
+
+## GL. Advanced options tick (PLAN-advanced-options merged 2026-10-01 `43c729a`; the 25-key set, the schema mark, `fieldShownInMenu` and the page text tested; ImGui and the browser JavaScript unexecuted; the viewer cannot set the tick, so nothing is photographed)
+
+999. **In game.** Esc. Correct: no glow %, no third-person distance/height/side, no FOV step/transition, no spectator speeds, no tutorial_completed, no raw hud/loadout lines; the hud section still has "Edit in browser", loadouts "Open loadout screen"; a section whose fields are all advanced says "(advanced fields hidden)". Tick "advanced options": all appear. Close and reopen the menu: still ticked. No config file changes from ticking.
+1000. **Browser.** `./play --configure`: the same fields hidden per tab. Tick: they show. Reload: still ticked. Untick, play tab with `tutorial_completed = 0`: the Play buttons are still locked. With browser storage disabled the page still loads (tick off).
+
+## GM. Ski dish blend and disc glow (PLAN-ski-dish-and-disc-glow merged 2026-10-01 `0785930`; shape blend, halo pose tested; photographed steer swing and release in `/tmp/unbound_sv/ski-dish/extra/top/`, discs and shurikens in `disc_r2/`; omni-to-directional growth never caught on camera)
+
+1001. **Dish.** Local, 3D third person. Ski, toggle omni/directional, steer hard. Correct: the dish morphs and swings over a blink, crisp but continuous. Wrong: it snaps. Over-corrected: it lags like a rubber band. Check especially omni to directional (unphotographed) and landing after a short hop (it may reappear at the target shape).
+1002. **Discs.** Fire disc S/M/L and shurikens past you and at a wall, `glow_percent` 100 then 200. Correct: a flat plate with a glowing rim, edge-on a bright line, the trail faint behind it. Wrong: a round glowing ball (the white shuriken face-on still reads so, filed). Also at 30-50 m on an open map: is the edge-on line still visible?
+
+## GN. Read-only default config (PLAN-config-default-guard merged 2026-10-01 `e8e89a4`; protected name, `domainDiffers`, `ensureNamedConfigFiles`, save verdicts, the save-as prompt and the server's 403/409 tested; dialogs, the page JS and main.cpp paths are not: these steps are their check. On a fresh checkout the first launch still mints a `player_uid` into `default.player.cfg` (filed); ignore that one change)
+
+1003. **--config.** `./play --config foo`: the console prints that it created the missing domain files; Esc: every domain shows `foo`; change `glow_percent`, Save: `configs/foo.graphics.cfg` changed, no `configs/default.*` change in `git status`.
+1004. **Save on default.** Delete `configs/active.cfg`, `./play`, Esc, change mouse cm/360, Save: a "Save as new config" prompt names `input`. Type `me`, OK: `configs/me.input.cfg` exists and the input combo shows `me`; Cancel instead: nothing written.
+1005. **Loadouts and F11.** N on `default`: change loadout 1, Save -> prompt; name it, OK: `<name>.loadouts.cfg` written, `default.loadouts.cfg` unchanged. F11 while graphics is `default`: the mode switches, the console says it was not saved.
+1006. **Browser.** `./play --configure` after 1003: every bar shows `foo`; edit and Save change `foo` files. Select `default` in the hud bar, edit a line, Save: a prompt asks for a name. Edit a field on default and press a Start button, then Cancel the prompt: nothing launches and the status keeps "not saved"; an empty name does the same; `foo` saves and launches with the edit.
+1007. **HUD follows.** In game on `default` hud: save-as the hud domain to `myhud`, "Edit in browser", drag an element, Save in the browser: the running game's HUD updates within a second or two.
+
+## GO. (Superseded for light and medium by §GV.) The Deep's armour (PLAN-deep-plates merged 2026-10-01 `a8c4ae0`; layout relations, plate band, chevron, nozzle, faceted loft and the per-suit meshes tested; two art rounds, pictures `/tmp/unbound_sv/deep-plates/r2/` (merged state), `after/`, `r1/`; frame time unmeasured; the shoulder-thruster placement is open point O8)
+
+1008. **Walk around.** `./play` with default settings (now `mesh`), third person (Z), each suit. Correct: the light a slim dark figure with a few plates; the medium plated all over with the chevron chest; the heavy the medium's kit on a bulkier body. Wrong: plates floating off the body, plates inside each other so they flicker, a band turning around an arm as it moves, the optics missing or facing backward, undersuit poking through a plate. Over-corrected: so many small plates that the suit reads as noise at 10 m (say which part).
+1009. **Against the artwork.** Compare with `docs/art/deep/deep_medium_suit_draft.png`: note the three largest silhouette differences (the next art round). Known: the pack reads as a flat box (its 70-130 mm depth leaves no room for the ridge), the shin's rear is bare, the chevrons stop short of the flank, the heavy's shoulder cap reads as a mushroom.
+1010. **At 50 m.** On open ground, tell light, medium and heavy apart at a glance.
+1011. **Frame rate.** A full fight with bots: note any drop against `suit_model = body` (criterion 8 is unmeasured; ~4.9k/11.4k/11.6k vertices per suit).
+1012. **First person.** The forearm plates are visible and sit on the outside of the arm.
+1013. **Debris.** Kill a bot: the pieces are the armoured parts.
+1014. **Thrusters.** Jet, dash and ski with each suit; look at the back and the shins: glow and flames come out of recessed nozzles, no ball. The shoulder nozzles open sideways and their flame runs down through the pack wall; the heavy's two overlap. Decide where they go (O8).
+1015. **The pack as a whole.** Does the pack, with its ridge, nozzles, stowed guns and arms, read as one piece of equipment that belongs to the suit? Name what looks bolted on.
+
+## GP. 2D capsule world (PLAN-2d-capsule-world merged 2026-10-01 `a9cc4e4`; the compass/minimap slice gate tested; nothing photographed, the scene viewer is 3D only)
+
+1016. **Capsules.** `render_mode = 2d`, host with bots, `suit_model = mesh`, then `body`, then `capsule`. Correct: every suit is a capsule in all three, with weapon boxes and the utility arm drawn; throwing a grenade and grappling still show the arm. Wrong: a stick body or hands in 2D. Over-corrected: weapon boxes or the utility arm gone too.
+1017. **Death.** Die in 2D with `death_debris = on`. Correct: the capsule disappears, no pieces. Then switch to 3D (X) and die: pieces as before. Wrong: pieces in 2D, or none in 3D.
+1018. **Compass.** In 2D: no compass bar at the bottom. In 3D first and third person: the compass as before. In the 3D backend's side view (if the session allows it): no compass. Wrong: a compass in any slice frame, or missing in 3D first/third person.
+1019. **Weapons float.** In 2D, switch weapons and reload. Correct: weapon boxes move through their poses with no arms holding them; nothing looks broken beyond "floating". Wrong: boxes jumping, stuck at the origin, or drawn twice.
+
+## GQ. Respawn flow (PLAN-respawn-flow merged 2026-10-01 `9336f41`; tie-breaker used; killCamSkipDelay, k_gated, afterDeathView, the follow announcement and its centre, and a host-fed gate smoke tested; main.cpp wiring untested; nothing photographed)
+
+Settings: host with bots, `render_mode = 3d`, `kill_cam = true`, `respawn_delay_s = 3` unless stated.
+
+1020. **Gate.** Get killed by a bot and immediately mash W and Escape. Correct: nothing for about 1 s, then W leaves into play on your old spot (countdown) and Escape opens the menu. Wrong: an instant skip. Over-corrected: still stuck after 1.5 s. With `respawn_delay_s = 1.5` the lock is about ½ s; with 1 none.
+1021. **Default respawn.** Die and do nothing. Correct: after the kill-cam you are in play on your old spot and loadout with "spawning in …", then SPAWN NOW; any key releases. Wrong: the map screen. Press M on that held body: the map screen opens (pick a new spot, confirm). Press N: the loadout screen.
+1022. **No kill-cam.** Jump off the map, and separately die to your own mine; then set `kill_cam = false` and die to a bot. Correct: straight into play on the held body with the countdown, no map flash.
+1023. **First join.** Fresh join: the spawn screen as before. Duel elimination still goes to the queue/spectator view.
+1024. **Name.** F8 to watch, F7 through the players, click one on the player list, use the number keys; start a replay; get killed (kill-cam). Correct: each switch shows the player's name big and white between the crosshair and the score bar for about 2 s, fading out. Wrong: the name over the score bar or over the KILLCAM label. Over-corrected: so large it covers the target in first person (say at which resolution). Check at 1280x720 and 1920x1080 and take a screenshot (PrintScreen) of the kill-cam and of F8 watching at each: criterion 7's four pictures, never taken.
+1025. **Client, held body first.** Repeat 1020-1021 on a joined client; once, touch a camera key (Keypad −) during the kill-cam, then press W after 1 s. Correct: you leave into play on the held body. Wrong: the kill-cam cannot be left (the tie-breaker's case).
+1026. **K right after a death.** Die, and within the first fraction of a second (before the held body appears) press K after the gate (`respawn_delay_s = 1` makes the gate 0). Correct: the spawn screen with a fresh held re-spawn, no second death on the scoreboard. In play, K during the short grace after a death also opens the spawn screen now (tie-breaker side effect; say if that is wrong).
+
+## GR. Weapon warm-up (PLAN-weapon-warmup merged 2026-10-01 `a77aeea`; spin rule, fire gate, authored gate, laser warm-up, wire round trip and a joined-client spin parity test tested; photographed spin-up/coast/switch at 720p and 1080p, laser tap and hold, heavy mortar draw, `/tmp/unbound_sv/weapon-warmup/`; 2D and a joined client unphotographed)
+
+Settings: host with bots, `render_mode = 3d`, third person, `suit_model = mesh`; repeat 1027-1029 in 2D (`render_mode = 2d`).
+
+1027. **Spin-up per size.** Light with chaingun S, medium with M, heavy with L. Hold fire at a wall. Correct: barrels start turning at once and visibly accelerate; the first tracer leaves after about ¼, ½ and ¾ s; the weapon-row bar fills over that time. Wrong: an instant first shot, or barrels already at full speed. Over-corrected: L feels sluggish enough that you would never pick it (note it; the number is the CSV's).
+1028. **Feathering.** At full spin, release for about ¼ s and press again. Correct: fire resumes after about ¼ s, and the bar drops and refills by that much. Then release fully: barrels coast to a stop, the bar empties, then shows full (O2: is a full bar for a cold gun acceptable?).
+1029. **Switch.** At full spin switch to another slot and back. Correct: full spin-up again.
+1030. **Laser tap.** Medium with a small weapon. Tap V as fast as you can. Correct: no beam, no pointing arm. Hold V: the beam appears after a barely noticeable delay. Wrong: a one-frame flash on a tap. Note whether the arm snapping up reads as a pop.
+1031. **Heavy large weapon.** Switch to chaingun L or the mortar. Correct: the laser appears just after the gun is in position; a mortar shot fired during the draw flies dumb (no lob onto the mark), one fired after lobs onto the mark. V still toggles dumb fire.
+1032. **Joined client.** Two machines. The joiner holds fire with a chaingun and taps and holds V. Correct: the host sees the joiner's barrels spin up and the beam appear after the delay; no rubber-banding or refused first rounds of the joiner (reviewer_high: a late press-edge datagram can refuse the first in-time round; note how often).
+
+## GS. Large weapons on a rail (PLAN-large-weapon-rail merged 2026-10-01 `2b12a6a`; rail, claw geometry and pose, rest/drawn anchors, clearance with the rail tested; photographed every large weapon at rest, mid-draw, drawn, left profile and −30°, `/tmp/unbound_sv/large-weapon-rail/`; no underside view possible in the viewer)
+
+Settings: 3D, third person, `suit_model = mesh`, heavy.
+
+1033. **Rail and claws.** With each large weapon, orbit (F5 fly) the suit at rest and drawn. Correct: a flat rail under the gun; the arm ends in a broad fixed clamp around it. Wrong: a pistol grip under a large weapon; the hand gripper on a large weapon; claws floating off the rail at level aim. Judge (art critic): the rail does not read as its own part (gun tone, 20 mm) and the claws read narrow — is that acceptable?
+1034. **Draw.** Switch to and from the large weapon slowly (`time_scale` 25 %). Correct: the gun slides back through the clamp as it comes forward; the clamp does not open or curl. Over-corrected: the clamp jitters or turns against the gun.
+1035. **Hands.** Drawn large weapon with the laser on: the left arm points, the right rests. V (dumb fire): both rest. Neither hand reaches for the gun.
+1036. **Medium on the large carrier.** Heavy with chaingun M in the large slot: the hand gripper and the trigger box as before.
+1037. **Aim down.** Drawn disc launcher L or ex-tip impaler L, aim 30° down: the claws stand a few cm behind the rail's end (accepted by the plan's reach clause). Does it bother you in play?
+
+## GT. Thruster pods (PLAN-thruster-pods merged 2026-10-01 `6d37528`; layout formulas, aim classes and worked cases, axis clearance over every suit/pod/direction, pod and socket meshes and a stepWorld jet smoke tested; photographed all suits in six jet cases at 720p/1080p plus zooms and first person, `/tmp/unbound_sv/thruster-pods/r3/`)
+
+Settings: `./play`, `suit_model = mesh` (default), `body_motion` default; third person (Z) on port 1; a local roam map; each suit in turn.
+
+1038. **Idle, standing.** Pods glow faintly at rest: mains down; light/medium shoulder pods sideways; heavy top pods up, flank pods sideways; shin pods down and slightly back; ankle pods down. Wrong: a pod inside the pack or floating off it; a collar with no pod. Over-corrected: pods so proud they read as bolted-on balls. Note: pods are flat-lit (lighter than the suit) — acceptable?
+1039. **Jet straight up** (right mouse, no direction). Mains, light/medium shoulder pods, heavy flank pods and boot pods fire down; heavy top pods dark. Wrong: a flame through the pack, legs or another pod; a top pod firing. Over-corrected: shin flames nearly horizontal.
+1040. **Jet + A, then jet + D.** Only the pods on the side away from travel fire; mains out and down. Wrong: both sides, or a flame crossing under the pack.
+1041. **Jet + S** (back and up). Shoulder pods (heavy: top pods) fire forward over the shoulders; mains down. Wrong: shoulder flames through the shoulder caps or helmet (fixed in round 2 for the light — confirm); mains firing forward. Side-on, does the chin-height flame read as a shot?
+1042. **Jet + W.** Every pod fires backward. Wrong: a lower main's flame through a raised main (heavy).
+1043. **Ski + jet down.** Mains and boots dark; shoulder pods (all heavy shoulder pods) fire up.
+1044. **Snap.** Change direction keys quickly while jetting: pods jump between aims (accepted; slew follow-up). Note how distracting.
+1045. **Weapon handling (record, do not fail).** Cycle every weapon slot and throw once per suit; note every pod overlapping a carrier arm, the utility or large arm, or a stowed weapon (arm/weapon-stop follow-up).
+1046. **At range.** Watch a jetting bot at 50, 100 and 150 m: can you still tell it is jetting? (Flames are now outlet-wide, ~36 mm.) Also the dash: the flash is no longer wider than the normal flame — enough?
+
+## GU. Damage from momentum (PLAN-unify-force-damage merged 2026-10-01 `1e63f1b`, steps 1–5 and 7; κ/P helpers, blast falloff and damage, direct-hit impulse and push, melee, surface impact and crash relations, and a stepWorld force-damage smoke tested; nothing photographed; the loadout-panel step follows as its own section)
+
+Settings: `./play`, local game, map `testbed`, `game_mode = roam`, HUD speed readout on, 1280×720 and 1920×1080. Add bots with `/bot spawn 0 1 l` and `/bot spawn 0 1 h`.
+
+1047. **Chaingun shove.** Hold chaingun L on the light bot from 20 m.
+   - Correct: it drifts away noticeably (several m/s after a second of fire) but can still jet back toward you; the heavy barely moves.
+   - Wrong: no visible push, or the light is pinned or flung beyond 15 m/s.
+   - Over-corrected: you cannot track the light because it leaves your crosshair after a short burst.
+1048. **Shuriken and impaler hits.** Hit each bot once with shuriken L, then with an impaler burst.
+   - Correct: the light visibly jolts (a few m/s per hit), the heavy flinches.
+   - Wrong: no jolt, or the heavy reacts like the light.
+1049. **Disc jump.** As the light, disc-jump at your feet with disc S, M and L, then the same as the heavy.
+   - Correct: launch height for disc S equals before this plan (push unchanged), and M and L launch the same height but cost more armor.
+   - Wrong: a different launch height across sizes.
+   - Then fire a disc 2 m beside you (inside half the radius). Correct: full push, unlike the weaker push before.
+1050. **Grenade launcher and conc grenade.** Fire grenade launcher S, M and L next to the heavy bot, and throw an impulse grenade at a light carrying nothing.
+   - Correct: GL S pushes less than before, GL L slightly more, and the conc still clearly displaces a light.
+   - Wrong: the conc no longer moves a light off its line.
+1051. **Mortar jump** (heavy). Correct: still lifts you, with a fifth less launch speed than before (about a third less height). Wrong: no lift.
+1052. **Falls and walls.** For each suit, ski into a wall head-on at 30, 45 and 55 m/s, then land from a high jet onto flat ground and onto a slope you match.
+   - Correct: 30 m/s hurts about 40 % of the armor, 45 m/s about 80 %, and 55 m/s and above kills; at the same speed every suit loses the same share. A matched slope landing is free, and a landing about 30° off the slope at 50 m/s hurts noticeably more than before (by design: the normal impulse counts linearly).
+   - Over-corrected: ordinary skiing transitions cost armor.
+1053. **Crash.** Ram the heavy bot with the light at 40 m/s. Correct: the light loses clearly more armor than the heavy. Wrong: equal loss, or the heavy loses more.
+1054. **Melee.** Blade the light, then the heavy.
+   - Correct: same armor loss, shield untouched, the light is knocked about 2 m/s and the heavy barely moves.
+   - Shock lance: overcharge plus some armor loss (new), small knock.
+1055. **Loadout panels.** At 1280×720 and 1920×1080, open the loadout screen (native) and the browser loadouts tab (`./play --configure`). Compare chaingun L, shuriken L, disc S, grenade launcher L and mortar cards, hover a different weapon into a slot, and switch melee between blade and shock lance and the grenade between explosive, impulse and shock.
+   - Correct:
+     - each card shows "knockback … N·s" after "per hit", and the preview shows a coloured +/- delta on it;
+     - the blade card shows "per hit 200 (armor)" and a knockback line, and the lance adds its shock lines;
+     - the grenade block shows "Blast … hp, knockback … N·s, splash … m"; impulse shows half the explosive's hp and twice its knockback, and shock shows "+ shock";
+     - both panels read identically.
+   - Wrong: a missing or clipped line, the browser and native panels disagreeing, or a blast line that does not change with the payload.
+   Also unphotographed: the browser panel and the native preview deltas on the knockback line. Taste (art critic): the "·" draws as a heavy bullet; knockback repeats "per hit" on most cards; the blast line sits as prose after the grenade description.
+
+## GV. Plate redesign (PLAN-plate-redesign-first-pass merged 2026-10-01 `80ed862`; layout relations, chevron, tube shell, keep-outs, overshoot, colours and per-part clauses tested; pictures `/tmp/unbound_sv/plate-redesign/r2/`, `r3/`; known open visual items in ISSUES "Plate-redesign leftovers")
+
+1056. `./play` with default settings in `roam` (team 0), third person (Z), each suit in turn. Walk around it, crouch, stride.
+   - Correct: light: scale mail on breast and upper arms, slim bare thighs and waist, small joints, a forearm hull with an elbow point, three shin chevrons over the knee, boots. Medium: chevrons from neck to groin, a four-chevron pauldron, four shin chevrons, shins full width from the side. Plates dull in your own colour; thin glowing lines under each chevron lap; eyes bright.
+   - Wrong: undersuit poking through a chevron or the tube, a knee sphere showing through the shin guard, a guard spinning around the leg, the pod intersecting a plate, the grille still there.
+   - Over-corrected: the scale mail reads as noise at 10 m, or the glow lines dominate the silhouette; say which part.
+1057. A `tdm` match (STATUS "Testing a team mode (tdm) by hand", `game_mode = tdm`), one player per team, plus a teammate if possible: plates in the team colours, every player's own colour in the glowing seams and eyes. Tell friend from foe at 30 m by plate colour alone.
+1058. Compare the helmet with `docs/art/deep/deep_medium_suit_draft.png`: name the three largest differences.
+1059. Jet and dash with the medium and the heavy and look at the shins from behind: flames leave the boot pods freely; nothing of the tube is burnt through or hidden in the flame.
+1060. Hold a small gun and bend the arm (hand-over): the elbow tip stays on the outside of the bend.
+1061. A full bot fight: note any frame-rate drop against before this plan.
+
+## GW. Ski field and wall lock (PLAN-ski-and-attach-remodel merged 2026-10-01 `1fb45e5`; ski field functions, step rules incl. hover band, heading, edge, lock, energy, jump, keymap side mode, a bit-identical re-simulation and a lock smoke tested; photographed hover, crouch, round/elliptical/tilted dish; the attach arrow and wall lock never photographed)
+
+Settings: `./play`, local, `game_mode = roam`, map `maps/rolling_hills_1600x1600.fpsmap` (NW speed park: ramp, half-pipe, six yaw-stepped walls, pipe run), `render_mode = 3d`, free heading, HUD speed readout, 1280×720 and 1920×1080. Do every step as light and as heavy.
+
+1062. **Hover and crouch.** Ski on flat ground and on the big ramp.
+   - Correct: the skier rides visibly a hand's width above the ground, crouched less than before, the dish under the feet, with no shimmer.
+   - Wrong: jitter, sinking into the ground, or a float higher than ~15 cm.
+1063. **Downhill and crests.** Omni ski over rolling hills.
+   - Correct: you follow the fall line and stay on the ground over small crests instead of popping off; big jumps still fly.
+   - Over-corrected: you can never leave the ground at speed.
+1064. **Three modes.** At ~20 m/s on flat ground:
+   - forward: on rails, a slight bump does not deflect you;
+   - forward+side: an arc, little speed lost;
+   - side: a braking slide (turns less than forward+side by design, loses the most speed).
+   - Wrong: forward turns as much as the side modes.
+1065. **Heading rate.** Flick the view 180° while holding forward. Correct: the dish and your path swing round over about 1.5 s, not instantly.
+1066. **Half-pipe.** Omni or forward ski through the half-pipe and the pipe run.
+   - Correct: you go up and around on momentum, never stick horizontally, and take no damage on the curve.
+   - Wrong: locking or sticking without pressing the side key.
+1067. **Wall-run.** Approach each of the six walls, ski held, and press the side key toward the wall.
+   - Correct: you lock and run horizontally. Slow, the energy bar drains; fast (above ~10 m/s), it barely drains. Pressing the away key drops you off.
+   - With the pool empty: you slide down the wall.
+   - The arrow shows when near, and also while locked.
+1068. **Wall to wall.** Lock on one wall, jump. Correct: you leave perpendicular to the wall toward the opposite one. Judge whether the 1.4 s jump cooldown is too long for rhythm (a known limit, outside this plan).
+1069. **More than half pipe.** Locked, carry speed up the pipe's curve. Correct: you are not held back from going over the top.
+1070. **Mapper modes.** Set `attach_mode = hold`, then `toggle`, and confirm both still work with the attach and ski bindings as before.
+1071. **Lock edge cases.** Locked on a wall at rest, press and release S, and swing the view along the wall: does the slide during the heading turn bother you (decision kept 2026-10-01)? Drain the pool while locked: you slide and cannot jet out (no regen while the lock holds). Ski beside a wall at ground level: the arrow appears only within ~10 cm (the floor hides the wall).

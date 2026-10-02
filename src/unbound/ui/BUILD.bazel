@@ -48,29 +48,6 @@ cc_test(
     ],
 )
 
-# Pure predicate: the structure/wall attach latch, if any, is actually bearing grip load (not just
-# latched -- see physics:types' attach_grip.hpp). Shared by the two attach-feedback call sites (HUD
-# arrow, attach sound loop) so both honor it alike; renderer-free, unit-tested.
-cc_library(
-    name = "attach_support",
-    hdrs = ["attach_support.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [
-        "//src/unbound/physics:types",
-    ],
-)
-
-cc_test(
-    name = "attach_support_test",
-    srcs = ["attach_support_test.cc"],
-    deps = [
-        ":attach_support",
-        "//src/unbound/physics:types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
 # Spectator camera state: which live agent a bodiless spectator follows and
 # which state its HUD panels read. Renderer-free, unit-tested.
 cc_library(
@@ -433,6 +410,24 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:bot_name",
         "//unbound/game:shield",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-respawn-flow: the followed player name announcement (trigger and fade); pure,
+# header-only.
+cc_library(
+    name = "follow_announcement",
+    hdrs = ["follow_announcement.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+cc_test(
+    name = "follow_announcement_test",
+    srcs = ["follow_announcement_test.cc"],
+    deps = [
+        ":follow_announcement",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

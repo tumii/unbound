@@ -7,6 +7,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -35,6 +36,8 @@
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/damage.hpp"
+#include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
@@ -182,12 +185,13 @@ TEST(ConfigServerTest, ServesEditsAndStartsLikeTheBrowserFlow) {
         "player_name = Config Panel Enjoyer\n"
         "window_width = enormous\n"
         "xh_0 = type=line group=default anchor=center offset=0,0 from=-1,0 to=1,0 thickness=1\n";
+    ASSERT_TRUE(writeActiveSelectionForName(config_dir, "tester"));
     auto const saved = httpRequest(port, "POST", "/config", edited);
     ASSERT_TRUE(saved.has_value());
     EXPECT_NE(saved->find("saved"), std::string::npos);
     EXPECT_NE(saved->find("window_width"), std::string::npos);  // the typo warning
 
-    // POST /config splits the edit across the six active (here: "default")
+    // POST /config splits the edit across the six active (here: "tester")
     // domain files; the merged view round-trips through the normal loader.
     GameConfig const loaded = loadGameConfigFromDomains(config_dir);
     EXPECT_EQ(loaded.player_name, "Config Panel Enjoyer");
@@ -301,6 +305,25 @@ TEST(ConfigServerTest, PageCarriesTheProjectileColourTableFromThePalette) {
         auto const page = httpRequest(port, "GET", "/");
         ASSERT_TRUE(page.has_value());
         EXPECT_NE(page->find(expected), std::string::npos) << "expected: " << expected;
+    });
+}
+
+// GET / carries the advanced options tick, the row class it reveals and its localStorage key
+// (config_server.hpp's GET / doc, PLAN-advanced-options).
+TEST(ConfigServerTest, PageCarriesTheAdvancedOptionsTick) {
+    std::string const config_dir = tempConfigDir("config_server_test_advanced_toggle");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        EXPECT_NE(page->find("advanced-toggle"), std::string::npos);
+        EXPECT_NE(page->find("unbound.advanced"), std::string::npos);
+        // A `.advanced` class selector that is not the localStorage key's own suffix.
+        bool class_selector = false;
+        for (std::size_t pos = page->find(".advanced"); pos != std::string::npos;
+             pos = page->find(".advanced", pos + 1)) {
+            if (pos < 7 || page->compare(pos - 7, 7, "unbound") != 0) class_selector = true;
+        }
+        EXPECT_TRUE(class_selector) << "no `.advanced` class selector besides unbound.advanced";
     });
 }
 
@@ -698,6 +721,20 @@ TEST(ConfigServerTest, PageCarriesTheCrosshairPanelMarkers) {
     });
 }
 
+// The page's Doxygen (PLAN-config-panel-fixes): the three HUD kind buttons and the crosshair
+// editor's own panel id.
+TEST(ConfigServerTest, PageCarriesTheHudKindButtonsAndTheCrosshairPanel) {
+    std::string const config_dir = tempConfigDir("config_server_test_hud_kind_ids");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const page = httpRequest(port, "GET", "/");
+        ASSERT_TRUE(page.has_value());
+        for (char const* marker : {R"(id="hud-kind-player")", R"(id="hud-kind-spectator")",
+                                   R"(id="hud-kind-crosshair")", R"(id="crosshair-panel")"}) {
+            EXPECT_NE(page->find(marker), std::string::npos) << "missing marker: " << marker;
+        }
+    });
+}
+
 // -- /loadout_tables (PLAN-loadout-screen-v2) --------------------------------------------------
 
 // The endpoint's own comment: every real weapon's config token except arm_throw/none (a melee-
@@ -823,8 +860,8 @@ TEST(ConfigServerTest, LoadoutTablesWeaponObjectsCarryEveryDocumentedKeyInOrder)
         ASSERT_NE(weapons_pos, std::string::npos) << *response;
         expectKeysAppearInOrderFrom(
             *response, weapons_pos,
-            {"token", "name", "category", "profile", "dps", "shot_damage", "rate", "speed_kph",
-             "splash_m", "magazine", "reload_s", "arm_only"});
+            {"token", "name", "category", "profile", "dps", "shot_damage", "knockback_ns", "rate",
+             "speed_kph", "splash_m", "magazine", "reload_s", "arm_only"});
     });
 }
 
@@ -862,6 +899,90 @@ TEST(ConfigServerTest, LoadoutTablesFlagCapableMatchesArmCanHandleFlagPerArmItem
                 std::string("\"flag_capable\":") + (armCanHandleFlag(item) ? "true" : "false");
             EXPECT_EQ(response->compare(flag_pos, expected.size(), expected), 0)
                 << armItemToken(item) << ": " << *response;
+        }
+    });
+}
+
+// PLAN-unify-force-damage: every "weapons" entry carries "knockback_ns" (checked per object: the
+// key count inside the array equals the token count).
+TEST(ConfigServerTest, LoadoutTablesEveryWeaponEntryCarriesKnockback) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_knockback");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const begin = response->find("\"weapons\":[");
+        ASSERT_NE(begin, std::string::npos) << *response;
+        std::size_t const end = response->find("\"melee_weapons\"", begin);
+        ASSERT_NE(end, std::string::npos) << *response;
+        std::string const array = response->substr(begin, end - begin);
+        auto count = [&](std::string const& needle) {
+            std::size_t n = 0;
+            for (std::size_t p = array.find(needle); p != std::string::npos;
+                 p = array.find(needle, p + 1)) {
+                ++n;
+            }
+            return n;
+        };
+        EXPECT_GT(count("\"token\":"), 0u);
+        EXPECT_EQ(count("\"knockback_ns\":"), count("\"token\":")) << array;
+    });
+}
+
+// PLAN-unify-force-damage: each "melee_weapons" entry carries "armor_damage" =
+// meleeHitArmorDamage and a "knockback_ns", after the documented shock keys.
+TEST(ConfigServerTest, LoadoutTablesMeleeEntriesCarryArmorDamageAndKnockback) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_melee_armor");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const melee_pos = response->find("\"melee_weapons\"");
+        ASSERT_NE(melee_pos, std::string::npos) << *response;
+        for (weapon::WeaponType const t :
+             {weapon::WeaponType::k_melee, weapon::WeaponType::k_shock_lance}) {
+            std::string const token_key = "\"token\":\"" + std::string(weapon::name(t)) + "\"";
+            std::size_t const pos = response->find(token_key, melee_pos);
+            ASSERT_NE(pos, std::string::npos) << token_key << " " << *response;
+            std::size_t const next_token = response->find("\"token\":\"", pos + token_key.size());
+            expectKeysAppearInOrderFrom(
+                *response, pos,
+                {"token", "name", "shock", "energy_cost", "shock_damage_percent", "overcharge_s",
+                 "armor_damage", "knockback_ns"});
+            std::string const armor_key = "\"armor_damage\":";
+            std::size_t const armor_pos = response->find(armor_key, pos);
+            ASSERT_LT(armor_pos, next_token) << token_key;
+            EXPECT_EQ(std::stoi(response->substr(armor_pos + armor_key.size())),
+                      meleeHitArmorDamage(t))
+                << token_key;
+            EXPECT_LT(response->find("\"knockback_ns\":", pos), next_token) << token_key;
+        }
+    });
+}
+
+// "grenade_blasts" lists every armThrowBehaviors() x armThrowPayloads() pair, each "line" being
+// grenadeBlastLine for that pair verbatim.
+TEST(ConfigServerTest, LoadoutTablesGrenadeBlastsListEveryPairWithItsLine) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_blasts");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const begin = response->find("\"grenade_blasts\":[");
+        ASSERT_NE(begin, std::string::npos) << *response;
+        std::size_t const end = response->find(']', begin);
+        ASSERT_NE(end, std::string::npos);
+        std::string const array = response->substr(begin, end - begin);
+        std::size_t entries = 0;
+        for (std::size_t p = array.find("\"line\":"); p != std::string::npos;
+             p = array.find("\"line\":", p + 1)) {
+            ++entries;
+        }
+        EXPECT_EQ(entries, armThrowBehaviors().size() * armThrowPayloads().size()) << array;
+        for (weapon::ImpactBehavior const c : armThrowBehaviors()) {
+            for (weapon::PayloadType const p : armThrowPayloads()) {
+                std::string const entry = "{\"chassis\":\"" + std::string(weapon::name(c)) +
+                                          "\",\"payload\":\"" + std::string(weapon::name(p)) +
+                                          "\",\"line\":\"" + grenadeBlastLine(c, p) + "\"}";
+                EXPECT_NE(array.find(entry), std::string::npos) << entry << "\n" << array;
+            }
         }
     });
 }
@@ -908,6 +1029,58 @@ std::string jsonString(std::string const& s) {
         out += c;
     }
     return out + "\"";
+}
+
+// The endpoint's Doxygen (PLAN-config-panel-fixes): every arm item carries "deployable" equal to
+// isDeployableArmItem, and only the deployables carry "deployable_label" per suit equal to
+// deployableLabel.
+TEST(ConfigServerTest, LoadoutTablesArmItemDeployableFieldsMatchDeployableChoice) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_deployable");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::size_t const arm_items_pos = response->find("\"arm_items\"");
+        ASSERT_NE(arm_items_pos, std::string::npos) << *response;
+        for (ArmItem const item :
+             {ArmItem::k_grenade, ArmItem::k_protector_turret, ArmItem::k_marker_turret,
+              ArmItem::k_weapon, ArmItem::k_grapple}) {
+            std::string const token_key = "\"token\":\"" + std::string(armItemToken(item)) + "\"";
+            std::size_t const pos = response->find(token_key, arm_items_pos);
+            ASSERT_NE(pos, std::string::npos) << "missing arm item token: " << armItemToken(item);
+            std::size_t const next_token = response->find("\"token\":\"", pos + token_key.size());
+            std::string const object = response->substr(pos, next_token - pos);
+
+            std::string const expected =
+                std::string("\"deployable\":") + (isDeployableArmItem(item) ? "true" : "false");
+            EXPECT_NE(object.find(expected), std::string::npos)
+                << armItemToken(item) << ": " << object;
+            std::size_t const label_pos = object.find("\"deployable_label\":{");
+            if (!isDeployableArmItem(item)) {
+                EXPECT_EQ(label_pos, std::string::npos) << armItemToken(item) << ": " << object;
+                continue;
+            }
+            ASSERT_NE(label_pos, std::string::npos) << armItemToken(item) << ": " << object;
+            for (auto const& [key, suit] : {std::pair{"light", suit::SuitType::k_light},
+                                            std::pair{"medium", suit::SuitType::k_medium},
+                                            std::pair{"heavy", suit::SuitType::k_heavy}}) {
+                std::string const entry = "\"" + std::string(key) + "\":" +
+                                          jsonString(std::string(deployableLabel(suit, item)));
+                EXPECT_NE(object.find(entry, label_pos), std::string::npos)
+                    << armItemToken(item) << " " << key << ": " << object;
+            }
+        }
+    });
+}
+
+TEST(ConfigServerTest, LoadoutTablesDefaultDeployableIsTheTokenOfDefaultDeployable) {
+    std::string const config_dir = tempConfigDir("config_server_test_loadout_tables_default_dep");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const response = httpRequest(port, "GET", "/loadout_tables");
+        ASSERT_TRUE(response.has_value());
+        std::string const expected =
+            "\"default_deployable\":" + jsonString(std::string(armItemToken(defaultDeployable())));
+        EXPECT_NE(response->find(expected), std::string::npos) << *response;
+    });
 }
 
 // The array under `key`, from its "[" to the first "]" after it.
@@ -1443,6 +1616,125 @@ TEST(ReplayRoutesTest, ThePreviewedFileStaysOpenUntilItsModificationTimeChanges)
         EXPECT_NE(reopened, first);
         expectOverviewAgentsAt(reopened, shifted_copy, map_path, 0);
     });
+}
+
+// -- The default guard (PLAN-config-default-guard) ---------------------------------------------
+
+std::map<std::string, std::string> snapshotConfigFiles(std::string const& dir) {
+    std::map<std::string, std::string> files;
+    for (auto const& entry : std::filesystem::directory_iterator(dir)) {
+        std::ifstream in(entry.path(), std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        files[entry.path().filename().string()] = text.str();
+    }
+    return files;
+}
+
+// A first-run config directory: the six default.<domain>.cfg files seeded by ensureConfigDir.
+std::string seededConfigDir(char const* name) {
+    std::string const dir = tempConfigDir(name);
+    (void)ensureConfigDir(dir, dir + "-no-legacy.cfg");
+    return dir;
+}
+
+TEST(ConfigServerDefaultGuardTest, GetConfigsActiveAnswersTheSelectionForAllSixDomains) {
+    std::string const config_dir = seededConfigDir("config_server_test_active_get");
+    ASSERT_TRUE(writeActiveSelectionForName(config_dir, "foo"));
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const active = httpRequest(port, "GET", "/configs/active");
+        ASSERT_TRUE(active.has_value());
+        EXPECT_NE(active->find("200 OK"), std::string::npos);
+        for (ConfigSection const domain : allConfigSections()) {
+            std::string const entry = "\"" + std::string(configSectionName(domain)) + "\":\"foo\"";
+            EXPECT_NE(active->find(entry), std::string::npos) << entry << "\n" << *active;
+        }
+    });
+}
+
+TEST(ConfigServerDefaultGuardTest, GetConfigsActiveReadsDefaultWithoutAnActiveFile) {
+    std::string const config_dir = seededConfigDir("config_server_test_active_get_missing");
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const active = httpRequest(port, "GET", "/configs/active");
+        ASSERT_TRUE(active.has_value());
+        for (ConfigSection const domain : allConfigSections()) {
+            std::string const entry =
+                "\"" + std::string(configSectionName(domain)) + "\":\"default\"";
+            EXPECT_NE(active->find(entry), std::string::npos) << entry << "\n" << *active;
+        }
+    });
+}
+
+TEST(ConfigServerDefaultGuardTest, PostNamedDefaultIs403AndWritesNothing) {
+    std::string const config_dir = seededConfigDir("config_server_test_default_403");
+    auto const before = snapshotConfigFiles(config_dir);
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/configs/hud/default",
+                                          "hud_element_4 = type=fps anchor=top-left offset=8,28\n");
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("403"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find("default is read-only; save under another name"),
+                  std::string::npos)
+            << *rejected;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfigChangingADefaultDomainIs409AndWritesNothing) {
+    std::string const config_dir = seededConfigDir("config_server_test_config_409");
+    std::map<ConfigSection, std::string> selection = readActiveSelection(config_dir);
+    selection[ConfigSection::k_player] = "mine";
+    writeActiveSelection(config_dir, selection);
+    auto const before = snapshotConfigFiles(config_dir);
+
+    GameConfig edited = loadGameConfigNamedSet(config_dir, "default");
+    edited.hud_element_4 = "type=fps anchor=top-left offset=8,28";  // hud is on default
+    edited.player_name = "Mine Holder";                             // player is on "mine"
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find("default is read-only: hud changed; save under another name"),
+                  std::string::npos)
+            << *rejected;
+    });
+    EXPECT_EQ(snapshotConfigFiles(config_dir), before);
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfig409NamesEveryChangedDefaultDomainInOrder) {
+    std::string const config_dir = seededConfigDir("config_server_test_config_409_two");
+    GameConfig edited = loadGameConfigNamedSet(config_dir, "default");
+    edited.hud_element_4 = "type=fps anchor=top-left offset=8,28";
+    edited.window_width = edited.window_width + 64;
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const rejected = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(rejected.has_value());
+        EXPECT_NE(rejected->find("409"), std::string::npos) << *rejected;
+        EXPECT_NE(rejected->find("graphics, hud changed"), std::string::npos) << *rejected;
+    });
+}
+
+TEST(ConfigServerDefaultGuardTest, PostConfigChangingOnlyNamedDomainsSavesAndSkipsDefaults) {
+    std::string const config_dir = seededConfigDir("config_server_test_config_skip_default");
+    std::map<ConfigSection, std::string> selection = readActiveSelection(config_dir);
+    selection[ConfigSection::k_player] = "mine";
+    writeActiveSelection(config_dir, selection);
+    auto const before = snapshotConfigFiles(config_dir);
+
+    GameConfig edited = loadGameConfigNamedSet(config_dir, "default");
+    edited.player_name = "Mine Holder";
+    withPanel(config_dir, [&](std::uint16_t port) {
+        auto const saved = httpRequest(port, "POST", "/config", serializeGameConfig(edited));
+        ASSERT_TRUE(saved.has_value());
+        EXPECT_NE(saved->find("200 OK"), std::string::npos) << *saved;
+    });
+    auto const after = snapshotConfigFiles(config_dir);
+    for (ConfigSection const domain : allConfigSections()) {
+        std::string const file = domainFileName("default", domain);
+        ASSERT_TRUE(after.contains(file)) << file;
+        EXPECT_EQ(after.at(file), before.at(file)) << file;
+    }
+    EXPECT_EQ(loadGameConfigFromDomains(config_dir).player_name, "Mine Holder");
 }
 
 }  // namespace

@@ -282,17 +282,17 @@ TEST(InferHeldControlsTest, SkiingMapsToSkiHeldAlone) {
     EXPECT_FALSE(c.attach_held);
 }
 
-TEST(InferHeldControlsTest, StructureOrWallSupportEachMapToAttachHeld) {
-    PlayerState structure;
-    structure.body.structure_supported = true;
-    PlayerState wall;
-    wall.body.wall_supported = true;
-    for (PlayerState const& state : {structure, wall}) {
-        PlayerControls const c = inferHeldControls(state, freeHeading());
-        EXPECT_TRUE(c.attach_held);
-        EXPECT_FALSE(c.jet_held);
-        EXPECT_FALSE(c.ski_held);
-    }
+TEST(InferHeldControlsTest, SkiLockMapsToAttachHeldAndWalkingSupportDoesNot) {
+    PlayerState locked;
+    locked.body.ski_locked = true;
+    PlayerControls const c = inferHeldControls(locked, freeHeading());
+    EXPECT_TRUE(c.attach_held);
+    EXPECT_FALSE(c.jet_held);
+    EXPECT_FALSE(c.ski_held);
+
+    PlayerState standing;
+    standing.body.structure_supported = true;
+    EXPECT_FALSE(inferHeldControls(standing, freeHeading()).attach_held);
 }
 
 TEST(InferHeldControlsTest, NoFlagsMeansNothingHeld) {
@@ -490,7 +490,7 @@ TEST(InferHeldControlsTest, AClampedRunnerStraightAcrossTheSliceGetsNoKeys) {
 
 TEST(InferHeldControlsTest, ARunnersOtherFieldsAreAsDocumented) {
     PlayerState state = groundedMovingAt(k_fast, 0.0);
-    state.body.structure_supported = true;
+    state.body.ski_locked = true;
     state.look.view_yaw = 1234;
     state.look.view_pitch = -567;
     for (MovementConstraint const& mc : {freeHeading(), clampedTo(Slice{})}) {

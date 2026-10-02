@@ -3,15 +3,20 @@
 #include <imgui_impl_sdl3.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <map>
 #include <memory>
 #include <optional>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -22,6 +27,8 @@
 #include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
+#include "src/unbound/render/contact_shadow.hpp"
+#include "src/unbound/render/debris.hpp"
 #include "src/unbound/render/disc_pose.hpp"
 #include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/render/entity_renderer.hpp"
@@ -44,6 +51,7 @@
 #include "src/unbound/render/spawn_zone_renderer.hpp"
 #include "src/unbound/render/star_renderer.hpp"
 #include "src/unbound/render/structure_renderer.hpp"
+#include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/render/suit_render.hpp"
 #include "src/unbound/render/terrain_renderer.hpp"
 #include "src/unbound/render/view_cameras.hpp"
@@ -55,6 +63,9 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
@@ -130,6 +141,41 @@ Vec3 toVec3(unbound::Vec3<double> const& v) { return Vec3{v.x, v.y, v.z}; }
     return render::glowForAlpha(render::k_glow_overcharge_rim, render::k_overcharge_outline_alpha);
 }
 
+/// \brief Every suit's generated meshes (PLAN-suit-mesh-pipeline) in one list for the
+///   `EntityRenderer`, and the table that finds each part's mesh in it.
+struct SuitMeshUpload {
+    std::vector<render3d::EntityMeshData> meshes;
+    render::SuitMeshTable table;
+};
+
+/// \brief Per suit (light, medium, heavy, in that order) `buildSuitMeshes` appended part by part,
+///   then its `buildThrusterPod` (the radius of its first pod) and its `buildThrusterSockets` of
+///   `k_chest`, `k_left_shin` and `k_right_shin`: `table.part_mesh[s][i]`, `table.pod_mesh[s]`
+///   and `table.socket_mesh[s][j]` are their indices in `meshes`.
+[[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
+    SuitMeshUpload upload;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        std::array<render3d::EntityMeshData, k_body_part_max> parts =
+            render3d::buildSuitMeshes(suit);
+        auto const s = static_cast<std::size_t>(suit);
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            upload.table.part_mesh[s][i] = upload.meshes.size();
+            upload.meshes.push_back(std::move(parts[i]));
+        }
+        upload.table.pod_mesh[s] = upload.meshes.size();
+        upload.meshes.push_back(render3d::buildThrusterPod(
+            static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm))));
+        std::array<Bone, 3> const socket_bones{Bone::k_chest, Bone::k_left_shin,
+                                               Bone::k_right_shin};
+        for (std::size_t j = 0; j < socket_bones.size(); ++j) {
+            upload.table.socket_mesh[s][j] = upload.meshes.size();
+            upload.meshes.push_back(render3d::buildThrusterSockets(suit, socket_bones[j]));
+        }
+    }
+    return upload;
+}
+
 // The PlayerState carrying `agent_id`, or nullptr: the ego (if it has a body) or one of the other
 // drawn agents -- the only two places a flag's holder can be found in a FrameScene.
 PlayerState const* findHolder(FrameScene const& s, std::uint64_t agent_id) {
@@ -153,12 +199,15 @@ class Renderer3d final : public Renderer {
                           map);
         m_structure.emplace(m_gpu->device(), render3d::k_scene_color_format,
                             render3d::k_depth_format, map);
+        SuitMeshUpload suit_meshes = buildSuitMeshUpload();
+        m_suit_meshes = suit_meshes.table;
         m_entity.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format,
                          std::array<render3d::EntityRenderer::CapsuleDims,
                                     render3d::EntityRenderer::k_suit_mesh_count>{
                              render::capsuleDimsForSuit(suit::SuitType::k_light),
                              render::capsuleDimsForSuit(suit::SuitType::k_medium),
-                             render::capsuleDimsForSuit(suit::SuitType::k_heavy)});
+                             render::capsuleDimsForSuit(suit::SuitType::k_heavy)},
+                         suit_meshes.meshes);
         m_star.emplace(m_gpu->device(), render3d::k_scene_color_format, render3d::k_depth_format);
         if (map.skybox.face_size > 0) {
             m_skybox.emplace(m_gpu->device(), render3d::k_scene_color_format,
@@ -299,6 +348,8 @@ class Renderer3d final : public Renderer {
         // agent is on one (render/visuals.hpp owns the palette and the blend).
         SDL_FColor const player_color = teamTinted(toFColor(s.ego_body_color), s.ego.team_id);
         SDL_FColor const player_effect_color = toFColor(s.ego_effect_color);
+        SDL_FColor const player_armor_color =
+            render::suitArmorColor(s.ego.team_id, toFColor(s.ego_body_color));
 
         // --- Cameras this frame ---
         // A spectator following an agent anchors the mouselook cameras on that
@@ -361,6 +412,7 @@ class Renderer3d final : public Renderer {
         m_active = cam;
 
         updateTrails(s);
+        resolveBodyMotions(s);
 
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
@@ -406,8 +458,7 @@ class Renderer3d final : public Renderer {
 
         if (!hud.modal_open && s.view_mode != ViewMode::k_side && playing && s.ego_has_body &&
             !s.fly_active) {
-            render::drawAttachIndicator3d(cam, m_width, m_height, snapshot, s.ego_attach_refused,
-                                          *m_map);
+            render::drawAttachIndicator3d(cam, m_width, m_height, s.ego_attach_face);
         }
         if (s.show_hit_marker) {
             if (s.view_mode == ViewMode::k_side) {
@@ -455,7 +506,7 @@ class Renderer3d final : public Renderer {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame,
-                                        tickFromNanos(s.pose_ns));
+                                        tickFromNanos(s.pose_ns), motionOf(holder->agent_id));
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -477,10 +528,80 @@ class Renderer3d final : public Renderer {
         ImGui::Render();
 
         // --- World submission + GPU pass ---
-        drawWorld(s, cam, playing, map_select, ego_pos, player_color, player_effect_color);
+        drawWorld(s, cam, playing, map_select, ego_pos, player_color, player_armor_color,
+                  player_effect_color);
+        pruneBodyMotionHold(m_body_motion_hold);
     }
 
    private:
+    /// \brief Resolves this frame's body motion of every drawn suit into `m_body_motion_hold`
+    ///   (PLAN-body-motion): when `s.body_motion`, `resolveBodyMotion` at `s.pose_ns` once for the
+    ///   ego (when `s.ego_has_body`, with `egoAim(s)`) and once for every `s.agents` entry (with
+    ///   `agentAim`); otherwise the hold is emptied, so `motionOf` gives every suit the zero
+    ///   motion.
+    /// \pre `drawFrame` has refreshed `m_ego_look_aim` for `s`.
+    void resolveBodyMotions(FrameScene const& s) {
+        if (!s.body_motion) {
+            m_body_motion_hold.clear();
+            return;
+        }
+        if (s.ego_has_body) {
+            static_cast<void>(resolveBodyMotion(m_body_motion_hold, s.ego, egoAim(s), s.pose_ns));
+        }
+        for (RenderAgent const& agent : s.agents) {
+            static_cast<void>(resolveBodyMotion(m_body_motion_hold, agent.state,
+                                                agentAim(s, agent.state), s.pose_ns));
+        }
+    }
+
+    /// \brief Advances `m_debris` to this frame and draws its pieces (PLAN-death-debris).
+    /// \detail When `s.death_debris` and `s.suit_model` is `k_body` or `k_mesh`: the suits of
+    ///   this frame (the ego when `s.ego_has_body`, with `ego_aim` and the ego colours; every
+    ///   `s.agents` entry with the aim, team-tinted colour and effect colour it is drawn with;
+    ///   each with `motionOf`) go to `updateDebrisField` with `s.explosions`, `s.pose_ns` and
+    ///   `s.round_epoch`, then `addDebris` draws the pieces with `s.suit_model` and the suit mesh
+    ///   table, suit-lit (`beginSuitLighting`) and flat again afterwards. Otherwise the field is
+    ///   cleared, so switching back on spawns nothing for the suits standing then.
+    void updateDebris(FrameScene const& s, WeaponAim const& ego_aim, SDL_FColor ego_color,
+                      SDL_FColor ego_armor_color, SDL_FColor ego_effect_color) {
+        if (!s.death_debris || s.suit_model == render::SuitModel::k_capsule) {
+            render::clearDebrisField(m_debris);
+            return;
+        }
+        auto const to_render = [](SDL_FColor c) { return RenderColor{c.r, c.g, c.b, c.a}; };
+        std::vector<render::DebrisSuit> suits;
+        suits.reserve(s.agents.size() + 1);
+        if (s.ego_has_body) {
+            suits.push_back(render::DebrisSuit{.state = s.ego,
+                                               .aim = ego_aim,
+                                               .motion = motionOf(s.ego.agent_id),
+                                               .body_color = to_render(ego_color),
+                                               .armor_color = to_render(ego_armor_color),
+                                               .effect_color = to_render(ego_effect_color)});
+        }
+        for (RenderAgent const& agent : s.agents) {
+            suits.push_back(render::DebrisSuit{
+                .state = agent.state,
+                .aim = withBallisticTilt(s, agent.state, weaponAimOf(agent.state)),
+                .motion = motionOf(agent.state.agent_id),
+                .body_color =
+                    to_render(teamTinted(toFColor(agent.body_color), agent.state.team_id)),
+                .armor_color = to_render(
+                    render::suitArmorColor(agent.state.team_id, toFColor(agent.body_color))),
+                .effect_color = agent.effect_color});
+        }
+        render::updateDebrisField(m_debris, suits, s.explosions, *m_map, s.pose_ns, s.round_epoch);
+        beginSuitLighting(s.suit_model);
+        render::addDebris(*m_entity, m_debris.pieces, s.pose_ns, s.suit_model, m_suit_meshes);
+        endSuitLighting();
+    }
+
+    /// \brief The motion `agent_id`'s suit is drawn with this frame: `heldBodyMotion` of
+    ///   `m_body_motion_hold` (the zero motion when it has no entry).
+    [[nodiscard]] BodyMotion motionOf(std::uint64_t agent_id) const {
+        return heldBodyMotion(m_body_motion_hold, agent_id);
+    }
+
     /// \brief The ego's aim this frame. Side view: `weaponAim` of `s.ego` toward
     ///   `s.ego_aim_point`, else `m_last_aim` (`aimWorldPosition`'s cursor point, the point
     ///   `PlayerControls::aim_target` is built from), rounded to whole mm, with the view angles'
@@ -928,6 +1049,33 @@ class Renderer3d final : public Renderer {
         if (viewer != nullptr) draw_agent(*viewer);
     }
 
+    /// \brief Lights the entity draws recorded from now on as suit-owned (PLAN-suit-shading):
+    ///   `k_suit_lighting` when `model` is `k_mesh`; nothing changes for `k_body` and `k_capsule`,
+    ///   whose suits stay flat.
+    void beginSuitLighting(render::SuitModel model) {
+        if (model == render::SuitModel::k_mesh) m_entity->setLighting(render3d::k_suit_lighting);
+    }
+
+    /// \brief Lights the entity draws recorded from now on flat (`k_flat_entity_lighting`), as
+    ///   every draw that is not suit-owned.
+    void endSuitLighting() { m_entity->setLighting(render3d::k_flat_entity_lighting); }
+
+    /// \brief Draws `state`'s contact shadow (render/contact_shadow.hpp, PLAN-suit-shading) when
+    ///   `model` is `k_mesh`: a black translucent cylinder of the shadow's radius and alpha, 2 mm
+    ///   thick about a vertical axis through its centre, with the lighting current at the call
+    ///   (the caller keeps it flat) and no glow. Nothing for `k_body` and `k_capsule`, or when
+    ///   `contactShadow` is `nullopt`.
+    void addContactShadow(PlayerState const& state, render::SuitModel model) {
+        if (model != render::SuitModel::k_mesh) return;
+        std::optional<render::ContactShadow> const shadow = render::contactShadow(state, *m_map);
+        if (!shadow.has_value()) return;
+        constexpr double k_half_thickness_mm = 1.0;
+        m_entity->addTranslucentOrientedCylinder(
+            Vec3{shadow->center_mm.x, shadow->center_mm.y, shadow->center_mm.z},
+            Vec3{0.0, 0.0, 1.0}, shadow->radius_mm, k_half_thickness_mm,
+            SDL_FColor{0.0f, 0.0f, 0.0f, shadow->alpha});
+    }
+
     // The materialising shell: a translucent capsule at `feet` plus an enclosing ghost sphere
     // (render/suit_render.hpp), sized/centered from `suit` -- never a fixed guess (ISSUES.md
     // "Spawn sphere must ENCLOSE the capsule, not sit next to it"). `capsule_color`/`shell_color`
@@ -948,7 +1096,8 @@ class Renderer3d final : public Renderer {
     }
 
     void drawWorld(FrameScene const& s, Camera3D const& cam, bool playing, bool map_select,
-                   Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_effect_color) {
+                   Vec3 const& ego_pos, SDL_FColor player_color, SDL_FColor player_armor_color,
+                   SDL_FColor player_effect_color) {
         // The pose time (FrameScene::pose_ns): the clock every sim-timed agent cue below reads.
         unbound::TickPoint const frame_tick = unbound::tickFromNanos(s.pose_ns);
         double const aspect = static_cast<double>(m_width) / static_cast<double>(m_height);
@@ -1050,7 +1199,8 @@ class Renderer3d final : public Renderer {
                 if (flag.phase == FlagPhase::k_carried) {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
-                    pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame, frame_tick);
+                    pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame, frame_tick,
+                                        motionOf(holder->agent_id));
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1108,10 +1258,16 @@ class Renderer3d final : public Renderer {
                 SDL_FColor const color =
                     teamTinted(toFColor(agent.body_color), agent.state.team_id);
                 SDL_FColor const effect = toFColor(agent.effect_color);
+                SDL_FColor const armor =
+                    render::suitArmorColor(agent.state.team_id, toFColor(agent.body_color));
                 WeaponAim const remote_aim =
                     withBallisticTilt(s, agent.state, weaponAimOf(agent.state));
+                BodyMotion const motion = motionOf(agent.state.agent_id);
+                beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
-                                    color, effect);
+                                    m_suit_meshes, color, armor, effect, motion);
+                endSuitLighting();
+                addContactShadow(agent.state, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(agent.state, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(agent.state.suit_type),
@@ -1132,17 +1288,24 @@ class Renderer3d final : public Renderer {
                 double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
-                                     remote_yaw, color, effect);
+                                     remote_yaw, color, armor, effect, motion, s.suit_model,
+                                     m_suit_meshes);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
-                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor);
-                render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick,
-                                        weaponColor);
+                beginSuitLighting(s.suit_model);
+                render::addWeaponBoxes(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
+                                       motion);
+                render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
+                                        motion);
                 render::addArm(*m_entity, agent.state, remote_aim, frame_tick, s.flags, color,
-                               effect);
-                render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick);
+                               effect, motion);
+                endSuitLighting();
+                render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick, motion);
                 render::addHeldThrowable(*m_entity, agent.state, remote_aim, frame_tick,
-                                         colorForProjectile);
-                render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color);
+                                         colorForProjectile, motion);
+                beginSuitLighting(s.suit_model);
+                render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color,
+                                       motion);
+                endSuitLighting();
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // Materialising peer: the shell + translucent capsule overlay draw regardless of
@@ -1157,9 +1320,14 @@ class Renderer3d final : public Renderer {
             // live body (PLAN-spawn-funnel: the body exists in the world from the moment of
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
             WeaponAim const ego_aim = egoAim(s);
+            BodyMotion const ego_motion = motionOf(s.ego.agent_id);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
+                beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
-                                    player_color, player_effect_color);
+                                    m_suit_meshes, player_color, player_armor_color,
+                                    player_effect_color, ego_motion);
+                endSuitLighting();
+                addContactShadow(s.ego, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
                         agentShieldShellColor(s.ego, frame_tick)) {
                     m_entity->addTranslucentCapsule(render::suitMeshIndex(s.ego.suit_type), ego_pos,
@@ -1180,7 +1348,8 @@ class Renderer3d final : public Renderer {
                                                     : s.look_heading_yaw;
                 render::addThrusters(*m_entity, *m_map, s.ego,
                                      agentDebugOf(s.agent_debug, s.ego.agent_id), frame_tick,
-                                     ego_thruster_yaw, player_color, player_effect_color);
+                                     ego_thruster_yaw, player_color, player_armor_color,
+                                     player_effect_color, ego_motion, s.suit_model, m_suit_meshes);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
@@ -1188,21 +1357,32 @@ class Renderer3d final : public Renderer {
                 }
             }
             render::pruneSkiDishHold(m_ski_dish_hold);
+            updateDebris(s, ego_aim, player_color, player_armor_color, player_effect_color);
             // The ego's own held/holstered boxes draw in every view mode, including first person
             // (the held box sits inside the frustum by construction, PLAN-weapon-models.md) --
             // unlike the capsule body above, which the first-person view hides.
             if (s.ego_has_body) {
-                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
-                if (s.view_mode == ViewMode::k_first && s.suit_model == render::SuitModel::k_body) {
-                    render::addFirstPersonArms(*m_entity, s.ego, ego_aim, frame_tick, player_color,
-                                               player_effect_color);
+                beginSuitLighting(s.suit_model);
+                render::addWeaponBoxes(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
+                                       ego_motion);
+                if (s.view_mode == ViewMode::k_first &&
+                    s.suit_model != render::SuitModel::k_capsule) {
+                    render::addFirstPersonArms(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
+                                               m_suit_meshes, player_color, player_armor_color,
+                                               player_effect_color, ego_motion);
                 }
-                render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor);
+                render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
+                                        ego_motion);
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, s.flags, player_color,
-                               player_effect_color);
-                render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick);
-                render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile);
-                render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color);
+                               player_effect_color, ego_motion);
+                endSuitLighting();
+                render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion);
+                render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile,
+                                         ego_motion);
+                beginSuitLighting(s.suit_model);
+                render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color,
+                                       ego_motion);
+                endSuitLighting();
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
                 // In first person the own capsule (and its translucent overlay) stays hidden as
@@ -1219,8 +1399,9 @@ class Renderer3d final : public Renderer {
                 render::addTrajectoryTube(*m_entity, tube);
             }
             for (MarkerBeam const& beam : s.marker_beams) {
-                render::addMarkerBeam(*m_entity, render::wristAnchoredBeam(beam, s, ego_aim),
-                                      cam.position, grapple_line_viewport_px_per_radian);
+                render::addMarkerBeam(
+                    *m_entity, render::wristAnchoredBeam(beam, s, ego_aim, m_body_motion_hold),
+                    cam.position, grapple_line_viewport_px_per_radian);
             }
             if (s.grapple_aim.has_value()) render::addGrappleAim(*m_entity, *s.grapple_aim);
 
@@ -1293,7 +1474,9 @@ class Renderer3d final : public Renderer {
     ///   `addTranslucentSphere`) every other kind still draws -- PLAN-chaingun-tracer. Every alpha
     ///   is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map). Every cone end and
     ///   streak sample is widened to at least `k_projectile_trail_min_px` on screen at its own
-    ///   distance from `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle).
+    ///   distance from `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle). A
+    ///   disc-like kind's tracer glows at `k_glow_disc_tracer` with every alpha also scaled by
+    ///   `k_disc_tracer_alpha_scale`; every other kind's at `k_glow_projectile_tracer`.
     void drawTracer(std::vector<ui::TracerPathPoint> const& path_head_first,
                     weapon::ProjectileType kind, double radius_mm, std::int64_t sim_now_ns,
                     SDL_FColor const& color, float fade, Vec3 const& camera_pos_mm,
@@ -1308,14 +1491,19 @@ class Renderer3d final : public Renderer {
             render::k_tracer_max_fill_per_segment, render::tracerHeadAlphaForProjectile(kind),
             render::tracerTailRadiusScaleForProjectile(kind)};
         std::int64_t const window_ns = trailWindowNsForProjectile(kind);
-        float const tracer_glow = render::glowForAlpha(render::k_glow_projectile_tracer, 1.0f);
+        float const alpha_scale =
+            isDiscLikeProjectile(kind) ? render::k_disc_tracer_alpha_scale : 1.0f;
+        float const tracer_glow =
+            render::glowForAlpha(isDiscLikeProjectile(kind) ? render::k_glow_disc_tracer
+                                                            : render::k_glow_projectile_tracer,
+                                 1.0f);
         if (render::usesConeTracer(kind)) {
             for (ui::TracerCone const& cone :
                  ui::buildTracerCones(path_head_first, params, window_ns, sim_now_ns)) {
                 SDL_FColor start_color = color;
-                start_color.a = cone.start_alpha * fade;
+                start_color.a = cone.start_alpha * fade * alpha_scale;
                 SDL_FColor end_color = color;
-                end_color.a = cone.end_alpha * fade;
+                end_color.a = cone.end_alpha * fade * alpha_scale;
                 m_entity->addTranslucentOrientedCone(
                     cone.start, cone.end, floored(cone.start, cone.start_radius_mm),
                     floored(cone.end, cone.end_radius_mm), start_color, end_color, tracer_glow);
@@ -1325,7 +1513,7 @@ class Renderer3d final : public Renderer {
         for (ui::TracerSample const& sample :
              ui::buildTracerStreak(path_head_first, params, window_ns, sim_now_ns)) {
             SDL_FColor streak_color = color;
-            streak_color.a = sample.alpha * fade;
+            streak_color.a = sample.alpha * fade * alpha_scale;
             m_entity->addTranslucentSphere(sample.center, floored(sample.center, sample.radius_mm),
                                            streak_color, tracer_glow);
         }
@@ -1335,7 +1523,11 @@ class Renderer3d final : public Renderer {
     ///   and every beam trail. A sphere head is drawn at `projectileTrailRadiusMm(kind, distance
     ///   to camera_pos_mm, viewport_px_per_radian)`; a disc or bolt head keeps its pose size, its
     ///   radius raised to `projectileTrailFloorRadiusMm` at that distance; a hover-mine head keeps
-    ///   the settled mine's size.
+    ///   the settled mine's size. A disc body (its colour's RGB scaled by
+    ///   `k_disc_body_shade`) glows at `k_glow_disc_body` and gets a translucent
+    ///   halo plate (`discHaloPose` of the floored disc, alpha `k_disc_halo_alpha` times the
+    ///   round's fade, glow `k_glow_disc_halo`); every other head glows at
+    ///   `k_glow_projectile_head`.
     void drawProjectiles(FrameScene const& s, Vec3 const& camera_pos_mm,
                          double viewport_px_per_radian) {
         // Sub-tick head interpolation: `frac` glides the head across the tick the
@@ -1388,24 +1580,35 @@ class Renderer3d final : public Renderer {
                                              viewport_px_per_radian)
                     .numerical_value_in(mm);
             auto const add_cylinder = [&](Vec3 const& center, Vec3 const& axis, double radius,
-                                          double half_length, SDL_FColor const& c) {
+                                          double half_length, SDL_FColor const& c, float glow) {
                 if (faded) {
                     m_entity->addTranslucentOrientedCylinder(center, axis, radius, half_length, c,
-                                                             head_glow);
+                                                             glow);
                 } else {
-                    m_entity->addOrientedCylinder(center, axis, radius, half_length, c, head_glow);
+                    m_entity->addOrientedCylinder(center, axis, radius, half_length, c, glow);
                 }
             };
             if (is_disc) {
-                render::DiscPose const disc = render::discPose(p);
+                render::DiscPose disc = render::discPose(p);
+                disc.radius_mm = std::max(disc.radius_mm, head_floor_mm);
                 Vec3 const axis{disc.axis.x, disc.axis.y, disc.axis.z};
-                add_cylinder(head, axis, std::max(disc.radius_mm, head_floor_mm),
-                             disc.half_thickness_mm, color);
+                SDL_FColor body_color = color;
+                body_color.r *= render::k_disc_body_shade;
+                body_color.g *= render::k_disc_body_shade;
+                body_color.b *= render::k_disc_body_shade;
+                add_cylinder(head, axis, disc.radius_mm, disc.half_thickness_mm, body_color,
+                             render::glowForAlpha(render::k_glow_disc_body, 1.0f));
+                render::DiscPose const halo = render::discHaloPose(disc);
+                SDL_FColor halo_color = color;
+                halo_color.a = render::k_disc_halo_alpha * fade;
+                m_entity->addTranslucentOrientedCylinder(
+                    head, axis, halo.radius_mm, halo.half_thickness_mm, halo_color,
+                    render::glowForAlpha(render::k_glow_disc_halo, render::k_disc_halo_alpha));
             } else if (render::isBoltProjectile(projectileBody(p))) {
                 render::BoltPose const bolt = render::boltPose(p);
                 Vec3 const axis{bolt.axis.x, bolt.axis.y, bolt.axis.z};
                 add_cylinder(head, axis, std::max(bolt.radius_mm, head_floor_mm),
-                             bolt.half_length_mm, color);
+                             bolt.half_length_mm, color, head_glow);
             } else if (is_hover_mine) {
                 // PLAN-night6-hover-mine-model: a thrown k_mine-chassis grenade draws the SAME
                 // two-disc figure (same k_mine_radius_mm/half_thickness the settled deployable
@@ -1420,9 +1623,9 @@ class Renderer3d final : public Renderer {
                 SDL_FColor mine_color = mineCoreColor(projectilePayload(p));
                 mine_color.a *= fade;
                 add_cylinder(head, toVec3(axes.horizontal), mine_radius_mm,
-                             mine_half_thickness_mm * 0.5, mine_color);
+                             mine_half_thickness_mm * 0.5, mine_color, head_glow);
                 add_cylinder(head, toVec3(axes.vertical), mine_radius_mm,
-                             mine_half_thickness_mm * 0.5, mine_color);
+                             mine_half_thickness_mm * 0.5, mine_color, head_glow);
             } else {
                 double const head_radius_mm =
                     projectileTrailRadiusMm(projectileBody(p),
@@ -1490,6 +1693,9 @@ class Renderer3d final : public Renderer {
 
     GameMap const* m_map = nullptr;
     render::SkiDishHold m_ski_dish_hold;
+    BodyMotionHold m_body_motion_hold;
+    render::DebrisField m_debris;
+    render::SuitMeshTable m_suit_meshes;
     int m_width = 0;
     int m_height = 0;
 

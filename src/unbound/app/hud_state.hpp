@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -125,6 +126,9 @@ struct HudStateInput {
     /// The replay's playback state (see `HudState::playback`); copied through. Non-owning, may be
     /// null.
     PlaybackView const* playback = nullptr;
+    /// The followed player's name announcement (see `HudState::follow_announcement`); copied
+    /// through.
+    std::optional<FollowAnnouncementView> follow_announcement;
 };
 
 /// \brief Builds a frame's `HudState` from `input`.
@@ -140,7 +144,8 @@ struct HudStateInput {
 ///   `compass_yaw_rad = has_player_state ? yawFromQuantum(snapshot.view_yaw) : nullopt` (with
 ///   `snapshot` the followed agent's state when following, per the rule above) -- the one derived
 ///   field besides `has_player_state`/ `snapshot`; `match`, `local_team`, `flags`, `fov_deg`,
-///   `announcements`, `event_log` are copied through like every other field. Pure.
+///   `announcements`, `event_log`, `follow_announcement` are copied through like every other
+///   field. Pure.
 [[nodiscard]] HudState buildHudState(HudStateInput const& input);
 
 /// \brief What only the shell (main.cpp, tools/scene_viewer) knows this frame: widgets and modal
@@ -182,6 +187,10 @@ struct ShellHudInputs {
     bool spectator_layout = false;
     /// The spectator player-list rows (see `HudState::spectator_rows`); non-owning, may be null.
     std::vector<render::SpectatorRow> const* spectator_rows = nullptr;
+    /// The followed player's name announcement (see `HudStateInput::follow_announcement`): the
+    /// roster name and `ui::followAnnouncementAlpha` of its age; empty when none runs or its
+    /// alpha is 0.
+    std::optional<FollowAnnouncementView> follow_announcement;
 };
 
 /// \brief `HudStateInput` from the published `view` plus the shell-only `shell` inputs.

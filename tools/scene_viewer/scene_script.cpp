@@ -453,6 +453,16 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             std::optional<render::SuitModel> const model = render::suitModelFromToken(value);
             if (!model) return "unknown --suit-model '" + std::string(value) + "'";
             script.suit_model = *model;
+        } else if (flag == "--body-motion") {
+            if (value != "on" && value != "off") {
+                return "unknown --body-motion '" + std::string(value) + "'";
+            }
+            script.body_motion = value == "on";
+        } else if (flag == "--death-debris") {
+            if (value != "on" && value != "off") {
+                return "unknown --death-debris '" + std::string(value) + "'";
+            }
+            script.death_debris = value == "on";
         } else if (flag == "--glow-percent") {
             auto const n = parseI64(std::string(value));
             if (!n || *n < 0 || *n > render::k_glow_percent_max) {
@@ -691,12 +701,12 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
             case SceneAction::Kind::k_fire:
                 if (tick == start_tick) {
                     input.intents.fire_pressed = true;
-                    input.intents.fire_held = true;
+                    input.controls.fire_held = true;
                 }
                 break;
             case SceneAction::Kind::k_fire_hold:
                 if (tick >= start_tick && tick < start_tick + duration_ticks)
-                    input.intents.fire_held = true;
+                    input.controls.fire_held = true;
                 if (tick == start_tick) input.intents.fire_pressed = true;
                 break;
             case SceneAction::Kind::k_switch:

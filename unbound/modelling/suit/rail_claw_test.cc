@@ -1,0 +1,84 @@
+#include "unbound/modelling/suit/rail_claw.hpp"
+
+#include <gtest/gtest.h>
+
+#include <vector>
+
+#include "unbound/common/units.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/gripper.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+
+namespace unbound {
+namespace {
+
+MilliMeterI32 absMm(MilliMeterI32 v) { return v < 0 * mm ? -v : v; }
+
+// The equalities railClaw's \detail promises for every `r` and `q`.
+void expectClampEqualities(MilliMeterI32 r, FrameOffsetMm const& q) {
+    RailClawGeometry const c = railClaw(r, q);
+    int const r_mm = r.numerical_value_in(mm);
+    for (FrameOffsetMm const& jaw : c.jaw_offset) {
+        EXPECT_EQ(absMm(jaw.right) - c.jaw_half.right, q.right)
+            << "inner face on a side, r " << r_mm;
+        EXPECT_EQ(jaw.up - c.jaw_half.up, -2 * c.saddle_half.up)
+            << "from saddle bottom, r " << r_mm;
+        EXPECT_EQ(jaw.up + c.jaw_half.up, 2 * q.up) << "to rail top, r " << r_mm;
+        EXPECT_EQ(absMm(jaw.forward) + c.jaw_half.forward, c.saddle_half.forward)
+            << "within saddle length, r " << r_mm;
+    }
+    EXPECT_EQ(c.saddle_offset.up + c.saddle_half.up, 0 * mm) << r_mm;
+    EXPECT_EQ(c.hub_offset.up + c.hub_radius, 0 * mm) << r_mm;
+}
+
+TEST(RailClawTest, ConsequencesHoldForTheUtilityArmOnTheRail) {
+    expectClampEqualities(k_utility_arm_segment_radius, k_weapon_rail_half_section);
+    RailClawGeometry const c = railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section);
+    EXPECT_GT(c.saddle_half.right, k_weapon_rail_half_section.right);
+    EXPECT_GT(c.saddle_half.right, handGripper(k_utility_arm_segment_radius).hub_radius);
+    EXPECT_TRUE(
+        detail::railClawClampsTheRail(k_utility_arm_segment_radius, k_weapon_rail_half_section));
+}
+
+TEST(RailClawTest, EqualitiesHoldForOtherRadiiAndSections) {
+    std::vector<FrameOffsetMm> const sections{
+        k_weapon_rail_half_section,
+        FrameOffsetMm{.right = 23 * mm, .forward = 0 * mm, .up = 7 * mm},
+        FrameOffsetMm{.right = 61 * mm, .forward = 0 * mm, .up = 15 * mm}};
+    for (int const r : {13, 35, 50, 77}) {
+        for (FrameOffsetMm const& q : sections) expectClampEqualities(r * mm, q);
+    }
+}
+
+TEST(RailClawTest, JawsComeInTheDocumentedOrderAndSides) {
+    RailClawGeometry const c = railClaw(50 * mm, k_weapon_rail_half_section);
+    EXPECT_GT(c.jaw_offset[0].right, 0 * mm);
+    EXPECT_GT(c.jaw_offset[0].forward, 0 * mm);
+    EXPECT_GT(c.jaw_offset[1].right, 0 * mm);
+    EXPECT_LT(c.jaw_offset[1].forward, 0 * mm);
+    EXPECT_LT(c.jaw_offset[2].right, 0 * mm);
+    EXPECT_GT(c.jaw_offset[2].forward, 0 * mm);
+    EXPECT_LT(c.jaw_offset[3].right, 0 * mm);
+    EXPECT_LT(c.jaw_offset[3].forward, 0 * mm);
+}
+
+TEST(RailClawTest, CentredOnTheRailsCentreLineAndIgnoresQForward) {
+    FrameOffsetMm q = k_weapon_rail_half_section;
+    RailClawGeometry const c = railClaw(50 * mm, q);
+    EXPECT_EQ(c.saddle_offset.right, 0 * mm);
+    EXPECT_EQ(c.saddle_offset.forward, 0 * mm);
+    EXPECT_EQ(c.hub_offset.right, 0 * mm);
+    EXPECT_EQ(c.hub_offset.forward, 0 * mm);
+    q.forward = 999 * mm;
+    EXPECT_EQ(railClaw(50 * mm, q), c);
+}
+
+TEST(RailClawTest, IsConstexpr) {
+    constexpr RailClawGeometry k_c = railClaw(50 * mm, k_weapon_rail_half_section);
+    static_assert(k_c.hub_radius > 0 * mm);
+    SUCCEED();
+}
+
+}  // namespace
+}  // namespace unbound

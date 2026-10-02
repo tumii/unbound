@@ -43,6 +43,8 @@
 #include "unbound/common/weapon/projectile_palette.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/damage.hpp"
+#include "unbound/game/deployable_choice.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/game/loadout_stats.hpp"
@@ -103,6 +105,8 @@ nav button.active { background:#2a5c3a; color:#dfe; }
 .tab.active { display:block; }
 .row { display:flex; align-items:center; margin:0.3em 0; }
 .row.selected { outline: 1px solid #ffd866; }
+.row.advanced { display:none; }
+body.show-advanced .row.advanced { display:flex; }
 label { flex:0 0 11em; color:#9ab; }
 input, select { background:#20202e; color:#dde; border:1px solid #445;
         padding:0.3em 0.5em; font-family:monospace; }
@@ -132,6 +136,7 @@ p.dim { color:#778; }
 .loadout-block { border-top:1px solid #334; margin-top:0.4em; padding-top:0.4em; }
 .loadout-block:first-child { border-top:0; margin-top:0; padding-top:0; }
 .loadout-right .warning { color:#ff4d4d; margin-top:0.4em; }
+#form-hud { max-height:45vh; overflow-y:auto; }
 </style></head>
 <body>
 <h1>unbound</h1>
@@ -145,23 +150,26 @@ p.dim { color:#778; }
 <button data-tab="serve">serve</button>
 <button data-tab="replays">replays</button>
 </nav>
+<label><input type="checkbox" id="advanced-toggle"> advanced options</label>
 
 <div class="tab" id="tab-player"><div class="cfgbar" id="cfg-player"></div><div id="form-player"></div></div>
 <div class="tab" id="tab-settings"><div class="cfgbar" id="cfg-graphics"></div><div id="form-settings"></div></div>
 <div class="tab" id="tab-hud">
 <div class="cfgbar" id="cfg-hud"></div>
-<p class="dim">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
+<p class="dim" id="hud-help">One line per element (src/unbound/render/hud_layout.hpp's grammar): type, anchor,
 pivot, offset, size, colours, per-type options. Click a box to highlight its row (and the other way
 round); elements sharing `group=` move together; drag a box to move it (rewrites its `offset`);
 `undo drag` reverts the last drag; the color pickers edit each `#RRGGBB[AA]` token in place.</p>
 <button class="small" id="hud-kind-player" onclick="setHudLayoutKind('player')">player HUD</button>
 <button class="small" id="hud-kind-spectator" onclick="setHudLayoutKind('spectator')">spectator HUD</button>
+<button class="small" id="hud-kind-crosshair" onclick="setHudLayoutKind('crosshair')">crosshairs</button>
 <button class="small" id="hud-undo" onclick="undoHudDrag()" disabled>undo drag (0)</button>
 <canvas id="hud-preview" width="960" height="540" style="background:#0a0a12;border:1px solid #334;max-width:100%;cursor:move;"></canvas>
+<div id="form-hud"></div>
 <div id="crosshair-panel">
 <div class="cfgbar" id="cfg-crosshair"></div>
 <p class="dim">The crosshair lives in its own file (configs/&lt;name&gt;.crosshair.cfg), referenced
-from the `type=crosshair file=&lt;name&gt;` line above. Each row's `group=` selects which equipped
+from the HUD layout's `type=crosshair file=&lt;name&gt;` line. Each row's `group=` selects which equipped
 weapon draws it: `default`, `kind:&lt;projectile&gt;`, `family:&lt;weapon family&gt;` or
 `weapon:&lt;weapon&gt;` -- the most specific group present wins (weapon &gt; family &gt; kind &gt;
 default).</p>
@@ -174,7 +182,6 @@ default).</p>
 <button class="small" onclick="addCrosshairLine()">add line</button></div>
 <div id="form-crosshair"></div>
 </div>
-<div id="form-hud"></div>
 </div>
 <div class="tab" id="tab-bindings">
 <div class="cfgbar" id="cfg-input"></div>
@@ -232,8 +239,12 @@ let schema = { fields: [] };  // key -> {section, kind, min, max, choices, defau
 let fieldsByKey = {};
 let values = {};   // key -> value (bindings kept as raw "a, b" text)
 let keyOrder = [];
-let configsByDomain = {};   // domain -> discovered names (from GET /configs)
-let activeSelection = {};   // domain -> the name currently loaded/saved-as
+// domain -> discovered names (from GET /configs)
+let configsByDomain = {};
+// domain -> the name currently loaded/saved-as
+let activeSelection = {};
+// domain -> serializeDomain(domain) as last loaded or saved
+let loadedText = {};
 
 function sdlName(e) {
   const c = e.code;
@@ -252,9 +263,14 @@ function sdlName(e) {
 }
 const mouseNames = ['Mouse Left', 'Mouse Middle', 'Mouse Right', 'Mouse X1', 'Mouse X2'];
 
+function markAdvanced(row, field) {
+  if (field && field.advanced) row.classList.add('advanced');
+}
+
 function makeRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
+  markAdvanced(row, field);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -388,20 +404,30 @@ function hudContentRect(ctx, tokens) {
 const k_hud_crosshair_marker_px = 24;
 
 // PLAN-spectator-hud: which of the hud domain's two 64-line layouts the rows and the preview show
-// -- 'player' (hud_element_N) or 'spectator' (spectator_element_N).
+// -- 'player' (hud_element_N) or 'spectator' (spectator_element_N) -- or 'crosshair', the
+// crosshair editor alone (no HUD elements, no drag).
 let hudLayoutKind = 'player';
 
 function hudLayoutKindOf(key) {
   return key.startsWith('spectator_element_') ? 'spectator' : 'player';
 }
 
-// Shows only the current layout's rows, marks the active switch button, redraws the preview.
+// Shows only the current kind's editor: a HUD kind shows the HUD file bar, the HUD help text, the
+// preview, the undo button and that layout's rows and hides the crosshair panel; 'crosshair' shows only the crosshair panel. Marks
+// the active switch button.
 function applyHudLayoutKind() {
+  const crosshair = hudLayoutKind === 'crosshair';
+  for (const id of ['cfg-hud', 'hud-help', 'hud-preview', 'hud-undo', 'form-hud']) {
+    const el = document.getElementById(id);
+    if (el) el.style.display = crosshair ? 'none' : '';
+  }
+  const panel = document.getElementById('crosshair-panel');
+  if (panel) panel.style.display = crosshair ? '' : 'none';
   document.querySelectorAll('#form-hud .row').forEach(row => {
     const key = row.id.startsWith('row_') ? row.id.slice(4) : '';
     row.style.display = hudLayoutKindOf(key) === hudLayoutKind ? '' : 'none';
   });
-  for (const kind of ['player', 'spectator']) {
+  for (const kind of ['player', 'spectator', 'crosshair']) {
     const button = document.getElementById('hud-kind-' + kind);
     if (button) button.disabled = kind === hudLayoutKind;
   }
@@ -416,6 +442,7 @@ function setHudLayoutKind(kind) {
 
 function hudElementsFromValues(ctx) {
   const elements = [];
+  if (hudLayoutKind === 'crosshair') return elements;
   for (const field of fieldsForDomain('hud')) {
     if (hudLayoutKindOf(field.key) !== hudLayoutKind) continue;
     const line = (values[field.key] || '').trim();
@@ -651,8 +678,9 @@ function renderHudPreview() {
   renderCrosshairPreview();
 }
 
-// Highlights `key`'s row (or none, for null) and its preview box; `fromPreview` scrolls the row
-// into view (a click on the row itself is already visible).
+// Highlights `key`'s row (or none, for null) and its preview box; `fromPreview` brings the row
+// into view (a click on the row itself is already visible): a HUD row through revealHudRow, which
+// scrolls only the rows box, any other row (the crosshair editor's) through scrollIntoView.
 function selectHudElement(key, fromPreview) {
   hudSelectedKey = key;
   document.querySelectorAll('.row.selected').forEach(el => el.classList.remove('selected'));
@@ -660,10 +688,28 @@ function selectHudElement(key, fromPreview) {
     const row = document.getElementById('row_' + key);
     if (row) {
       row.classList.add('selected');
-      if (fromPreview) row.scrollIntoView({block: 'nearest'});
+      if (fromPreview) {
+        if (row.closest('#form-hud')) revealHudRow(key);
+        else row.scrollIntoView({block: 'nearest'});
+      }
     }
   }
   renderHudPreview();
+}
+
+// Scrolls the #form-hud box (and nothing else: never the window, so the preview canvas stays put)
+// just far enough that `key`'s row is inside it; a no-op when it already is or the row is absent.
+function revealHudRow(key) {
+  const form = document.getElementById('form-hud');
+  const row = document.getElementById('row_' + key);
+  if (!form || !row) return;
+  const formBox = form.getBoundingClientRect();
+  const rowBox = row.getBoundingClientRect();
+  if (rowBox.top < formBox.top) {
+    form.scrollTop += rowBox.top - formBox.top;
+  } else if (rowBox.bottom > formBox.bottom) {
+    form.scrollTop += rowBox.bottom - formBox.bottom;
+  }
 }
 
 // Canvas-px (as displayed, possibly CSS-scaled) -> the preview's reference viewport px.
@@ -709,7 +755,7 @@ function setupHudPreviewDrag() {
       selectHudElement(null, true);
       return;
     }
-    selectHudElement(hit.key, true);
+    selectHudElement(hit.key, false);
     const members = hit.group ? hudElements.filter(el => el.group === hit.group) : [hit];
     const startEntries = members.map(m => ({key: m.key, before: values[m.key] || ''}));
     const memberOffsets = {};
@@ -717,7 +763,8 @@ function setupHudPreviewDrag() {
       const parts = (m.tokens.offset || '0,0').split(',').map(Number);
       memberOffsets[m.key] = {x: parts[0] || 0, y: parts[1] || 0};
     }
-    hudDrag = {members, startX: pos.x, startY: pos.y, memberOffsets, startEntries, moved: false};
+    hudDrag = {key: hit.key, members, startX: pos.x, startY: pos.y, memberOffsets, startEntries,
+               moved: false};
   });
   canvas.addEventListener('mousemove', (event) => {
     if (!hudDrag) return;
@@ -741,6 +788,8 @@ function setupHudPreviewDrag() {
       hudUndoStack.push({entries: hudDrag.startEntries});
       if (hudUndoStack.length > k_hud_undo_max) hudUndoStack.shift();
       hudUpdateUndoButton();
+    } else {
+      revealHudRow(hudDrag.key);
     }
     hudDrag = null;
     renderHudPreview();
@@ -1085,6 +1134,7 @@ function titleCaseToken(token) {
 function makeSelectRow(parent, field, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
+  markAdvanced(row, field);
   const label = document.createElement('label');
   label.textContent = key;
   row.append(label);
@@ -1106,6 +1156,7 @@ function makeSelectRow(parent, field, key, value) {
 function makeBindRow(parent, key, value) {
   const row = document.createElement('div');
   row.className = 'row';
+  markAdvanced(row, fieldsByKey[key]);
   const label = document.createElement('label');
   label.textContent = key.startsWith('bind_') ? key.slice('bind_'.length) : key;
   row.append(label);
@@ -1206,7 +1257,12 @@ async function load() {
   renderHudPreview();
   setupHudPreviewDrag();
 
-  for (const domain in domainTab) activeSelection[domain] = activeSelection[domain] || 'default';
+  const activeResponse = await fetch('/configs/active');
+  const active = activeResponse.ok ? await activeResponse.json() : {};
+  for (const domain in domainTab) {
+    activeSelection[domain] = active[domain] || 'default';
+    loadedText[domain] = serializeDomain(domain);
+  }
   await loadConfigsList();
   for (const domain in domainTab) renderCfgBar(domain);
 
@@ -1237,7 +1293,10 @@ function renderCfgBar(domain) {
   label.textContent = domain + ' config';
   bar.append(label);
   const select = document.createElement('select');
-  for (const name of (configsByDomain[domain] || ['default'])) {
+  const names = (configsByDomain[domain] || ['default']).slice();
+  if (activeSelection[domain] && !names.includes(activeSelection[domain]))
+    names.push(activeSelection[domain]);
+  for (const name of names) {
     const option = document.createElement('option');
     option.value = name;
     option.textContent = name;
@@ -1307,7 +1366,7 @@ function renderDomainForm(domain) {
 // untouched), stats right, computed from `/loadout_tables` -- the same tables the in-game screen
 // reads through physics/loadout_stats.hpp, so the two never show different numbers.
 let loadoutTables = { suits: [], weapons: [], melee_weapons: [], arm_items: [], chassis: [],
-                      payloads: [], warning: '' };
+                      payloads: [], grenade_blasts: [], default_deployable: '', warning: '' };
 // Card index (1..9) -> the weapon-slot number (1..4) last edited on that card, for the right
 // column's own weapon block -- mirrors the in-game screen's `LoadoutScreen::focused_slot`.
 let loadoutFocusSlot = {};
@@ -1333,14 +1392,6 @@ function loadoutMeleeInfo(token) {
 
 function loadoutArmItemInfo(token) {
   return loadoutTables.arm_items.find(a => a.token === token);
-}
-
-// "grenade" reads "Utility" (the in-game screen's own wording for the plain grenade arm);
-// every other arm item shows its own table name.
-function loadoutArmItemLabel(token) {
-  if (token === 'grenade') return 'Utility';
-  const info = loadoutArmItemInfo(token);
-  return info ? info.name : titleCaseToken(token);
 }
 
 // Mirrors physics/loadout.hpp's capacityHolds: for each class c from large down to sidearm, the
@@ -1430,13 +1481,17 @@ function loadoutCapacityPipRows(suit, tokens) {
                             pips: row.pips, filled: row.filled }));
 }
 
-// The grenade chassis/payload description lines -- mirrors app/loadout_panel_model.hpp's
-// `LoadoutPanelModel::grenade_lines`: both descriptions while the arm is the grenade arm, else none.
+// The grenade chassis/payload description lines and the matching blast line -- mirrors
+// app/loadout_panel_model.hpp's `LoadoutPanelModel::grenade_lines` while the arm is the grenade
+// arm, else none.
 function loadoutGrenadeLines(armItemToken, chassisToken, payloadToken) {
   if (armItemToken !== 'grenade') return [];
   const chassis = loadoutTables.chassis.find(c => c.token === chassisToken);
   const payload = loadoutTables.payloads.find(p => p.token === payloadToken);
-  return [chassis ? chassis.description : '', payload ? payload.description : ''];
+  const blast = loadoutTables.grenade_blasts.find(
+      b => b.chassis === chassisToken && b.payload === payloadToken);
+  return [chassis ? chassis.description : '', payload ? payload.description : '',
+          blast ? blast.line : ''];
 }
 
 // The arm's own line -- mirrors physics/loadout_stats.hpp's `LoadoutStats::arm_line` rule
@@ -1499,6 +1554,40 @@ function loadoutSelectRow(parent, label, key, options, onChange) {
   parent.append(row);
 }
 
+// A select that does not map one-to-one onto a config key (the arm category, the chassis with its
+// Deployable entry): shows `current`, an option carrying `disabled: true` cannot be picked, and a
+// pick calls `onPick(value)`, which writes whatever keys it implies.
+function loadoutChoiceRow(parent, label, id, options, current, onPick) {
+  const row = document.createElement('div');
+  row.className = 'row';
+  const labelEl = document.createElement('label');
+  labelEl.textContent = label;
+  row.append(labelEl);
+  const select = document.createElement('select');
+  select.id = id;
+  for (const option of options) {
+    const optionEl = document.createElement('option');
+    optionEl.value = option.value;
+    optionEl.textContent = option.label;
+    if (option.disabled) optionEl.disabled = true;
+    if (option.value === current) optionEl.selected = true;
+    select.append(optionEl);
+  }
+  select.onchange = () => onPick(select.value);
+  row.append(select);
+  parent.append(row);
+}
+
+function loadoutIsDeployable(token) {
+  const info = loadoutArmItemInfo(token);
+  return !!(info && info.deployable);
+}
+
+function loadoutDeployableSelectable(suitToken, token) {
+  const info = loadoutArmItemInfo(token);
+  return !!(info && info.capacity[suitToken] >= 1);
+}
+
 function loadoutWeaponSelectOptions(tokens) {
   return tokens.map(token => ({ value: token, label: token === 'none' ? 'none'
                                                                        : titleCaseToken(token) }));
@@ -1538,13 +1627,18 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
              '\u25CB'.repeat(row.pips - row.filled));
 
   // PLAN-night8-shock-lance: focusSlot === 'melee' shows the melee slot's own stat lines --
-  // mirrors physics/loadout_stats.hpp's meleeStatLines (name, "Energy cost <n>", "Hit: <pct> %
-  // of target energy, overcharge <s> s") -- empty for the default blade (shock === false).
+  // mirrors game/loadout_stats.hpp's meleeStatLines (name, "per hit <n> (armor)", "knockback <n>
+  // N·s", then for a shock weapon "Energy cost <n>", "Hit: <pct> % of target energy, overcharge
+  // <s> s").
   const weaponLines = [];
   if (focusSlot === 'melee') {
     const melee = loadoutMeleeInfo(meleeToken);
-    if (melee && melee.shock) {
+    if (melee) {
       weaponLines.push(melee.name);
+      weaponLines.push('per hit ' + melee.armor_damage + ' (armor)');
+      weaponLines.push('knockback ' + Math.round(melee.knockback_ns) + ' N·s');
+    }
+    if (melee && melee.shock) {
       weaponLines.push('Energy cost ' + melee.energy_cost);
       weaponLines.push('Hit: ' + melee.shock_damage_percent + ' % of target energy, overcharge ' +
                        melee.overcharge_s + ' s');
@@ -1556,6 +1650,7 @@ function renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, armW
       weaponLines.push(weapon.name);
       weaponLines.push('dps ' + Math.round(weapon.dps));
       weaponLines.push('per hit ' + Math.round(weapon.shot_damage));
+      weaponLines.push('knockback ' + Math.round(weapon.knockback_ns) + ' N·s');
       // Two decimals, not one -- a slow-firing weapon's own rate (e.g. the mortar's 0.4762/s)
       // would otherwise round coarsely enough that rate * per-hit visibly disagrees with dps.
       weaponLines.push('rate ' + weapon.rate.toFixed(2) + '/s');
@@ -1616,7 +1711,14 @@ function renderLoadoutCard(i) {
   loadoutTextRow(left, 'name', nameKey);
   loadoutSelectRow(left, 'suit', suitKey,
                    loadoutTables.suits.map(s => ({ value: s.token, label: s.name })),
-                   renderLoadoutsTab);
+                   () => {
+                     const held = values[armItemKey] || 'grenade';
+                     if (loadoutIsDeployable(held) &&
+                         !loadoutDeployableSelectable(values[suitKey] || 'light', held)) {
+                       values[armItemKey] = loadoutTables.default_deployable;
+                     }
+                     renderLoadoutsTab();
+                   });
 
   // PLAN-night8-shock-lance: the melee slot's own combo, ahead of the numbered positions (it is
   // always present, on every suit) -- no 'none' option, the melee slot may never sit empty.
@@ -1634,22 +1736,56 @@ function renderLoadoutCard(i) {
     });
   }
 
-  loadoutSelectRow(
-      left, 'arm', armItemKey,
-      loadoutTables.arm_items.map(a => ({ value: a.token, label: loadoutArmItemLabel(a.token) })),
-      renderLoadoutsTab);
+  const deployableHeld = loadoutIsDeployable(armItemToken);
+  const armCategory = armItemToken === 'weapon' || armItemToken === 'grapple' ? armItemToken
+                                                                              : 'utility';
+  loadoutChoiceRow(left, 'arm', 'k_' + armItemKey,
+                   [{ value: 'utility', label: 'Utility' }, { value: 'weapon', label: 'Weapon' },
+                    { value: 'grapple', label: 'Grapple' }],
+                   armCategory, value => {
+                     if (value === 'utility') {
+                       if (armCategory !== 'utility') values[armItemKey] = 'grenade';
+                     } else {
+                       values[armItemKey] = value;
+                     }
+                     renderLoadoutsTab();
+                   });
 
-  if (armItemToken === 'weapon') {
+  if (armCategory === 'weapon') {
     loadoutSelectRow(left, 'arm weapon', armWeaponKey,
                      loadoutWeaponSelectOptions(loadoutArmWeaponOptions()), renderLoadoutsTab);
   }
-  if (armItemToken === 'grenade') {
-    loadoutSelectRow(left, 'chassis', chassisKey,
-                     loadoutTables.chassis.map(c => ({ value: c.token, label: titleCaseToken(c.token) })),
-                     renderLoadoutsTab);
-    loadoutSelectRow(left, 'payload', payloadKey,
-                     loadoutTables.payloads.map(p => ({ value: p.token, label: titleCaseToken(p.token) })),
-                     renderLoadoutsTab);
+  if (armCategory === 'utility') {
+    const chassisOptions =
+        loadoutTables.chassis.map(c => ({ value: c.token, label: titleCaseToken(c.token) }));
+    chassisOptions.push({ value: 'deployable', label: 'Deployable' });
+    const shownChassis = deployableHeld ? 'deployable'
+                                        : (values[chassisKey] || chassisOptions[0].value);
+    loadoutChoiceRow(left, 'chassis', 'k_' + chassisKey, chassisOptions, shownChassis, value => {
+      if (value === 'deployable') {
+        if (!deployableHeld) values[armItemKey] = loadoutTables.default_deployable;
+      } else {
+        values[armItemKey] = 'grenade';
+        values[chassisKey] = value;
+      }
+      renderLoadoutsTab();
+    });
+    if (deployableHeld) {
+      const deployableOptions = loadoutTables.arm_items.filter(a => a.deployable).map(a => ({
+        value: a.token,
+        label: a.deployable_label[suitToken],
+        disabled: !(a.capacity[suitToken] >= 1),
+      }));
+      loadoutChoiceRow(left, 'deployable', 'k_loadout_' + i + '_deployable', deployableOptions,
+                       armItemToken, value => {
+                         values[armItemKey] = value;
+                         renderLoadoutsTab();
+                       });
+    } else {
+      loadoutSelectRow(left, 'payload', payloadKey,
+                       loadoutTables.payloads.map(p => ({ value: p.token, label: titleCaseToken(p.token) })),
+                       renderLoadoutsTab);
+    }
   }
 
   renderLoadoutRightColumn(right, suit, currentTokens, armItemToken, values[armWeaponKey] || 'none',
@@ -1701,6 +1837,7 @@ async function loadDomainConfig(domain, name) {
     if (!keyOrder.includes(key)) keyOrder.push(key);
   }
   activeSelection[domain] = name;
+  loadedText[domain] = serializeDomain(domain);
   renderDomainForm(domain);
   renderCfgBar(domain);
 }
@@ -1711,19 +1848,40 @@ function serializeDomain(domain) {
   return fieldsForDomain(domain).map(f => f.key + ' = ' + (values[f.key] || '')).join('\n') + '\n';
 }
 
-async function saveDomainConfigAs(domain, name) {
+// The default config is read-only: asks for a new name for `domains`' changes. Returns the
+// trimmed name, or null (status "not saved") on cancel or an empty answer.
+function promptReadOnlyName(domains) {
+  const answer = prompt('The default config is read-only. Save your changes to ' +
+                        domains.join(', ') + ' as:');
+  const name = answer === null ? '' : answer.trim();
   if (!name) {
-    document.getElementById('status').textContent = 'enter a name first';
-    return;
+    document.getElementById('status').textContent = 'not saved';
+    return null;
   }
-  const r = await fetch('/configs/' + domain + '/' + name,
-                        { method: 'POST', body: serializeDomain(domain) });
-  document.getElementById('status').textContent = await r.text();
-  if (r.ok) {
+  return name;
+}
+// POSTs each of `domains` under `name` and makes it their active selection. False (the response
+// text shown as the status) on the first non-2xx answer.
+async function saveDomainsUnder(domains, name) {
+  for (const domain of domains) {
+    const r = await fetch('/configs/' + domain + '/' + name,
+                          { method: 'POST', body: serializeDomain(domain) });
+    document.getElementById('status').textContent = await r.text();
+    if (!r.ok) return false;
     activeSelection[domain] = name;
-    await loadConfigsList();
-    renderCfgBar(domain);
+    loadedText[domain] = serializeDomain(domain);
   }
+  return true;
+}
+async function saveDomainConfigAs(domain, name) {
+  if (!name || name === 'default') {
+    name = promptReadOnlyName([domain]);
+    if (name === null) return;
+  }
+  if (!(await saveDomainsUnder([domain], name))) return;
+  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
+  await loadConfigsList();
+  renderCfgBar(domain);
 }
 
 function serialize() {
@@ -1739,10 +1897,29 @@ function activeSelectionText() {
   for (const domain in domainTab) out += domain + ' = ' + activeSelection[domain] + '\n';
   return out;
 }
+// Save: domains changed on top of the read-only default are first saved under a prompted name
+// (and made active), then active.cfg is written BEFORE the merged /config, so the server resolves
+// the new names and never writes a default file. Resolves true only when everything was saved.
 async function save() {
+  const protectedChanged = [];
+  for (const domain in domainTab) {
+    if (activeSelection[domain] === 'default' && serializeDomain(domain) !== loadedText[domain])
+      protectedChanged.push(domain);
+  }
+  if (protectedChanged.length > 0) {
+    const name = promptReadOnlyName(protectedChanged);
+    if (name === null) return false;
+    if (!(await saveDomainsUnder(protectedChanged, name))) return false;
+  }
+  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
   const r = await fetch('/config', { method: 'POST', body: serialize() });
   document.getElementById('status').textContent = await r.text();
-  await fetch('/configs/active', { method: 'POST', body: activeSelectionText() });
+  if (r.ok) {
+    for (const domain in domainTab) loadedText[domain] = serializeDomain(domain);
+  }
+  await loadConfigsList();
+  for (const domain in domainTab) renderCfgBar(domain);
+  return r.ok;
 }
 async function queryServer() {
   const address = document.getElementById('play-address').value.trim();
@@ -1909,7 +2086,7 @@ async function pollOverview() {
 async function start(mode) {
   // The panel stays alive: every action launches an independent game/server
   // process, so one browser window can start a server and join it N times.
-  await save();
+  if (!(await save())) return;
   const r = await fetch('/start', { method: 'POST', body: mode });
   document.getElementById('status').textContent = await r.text();
 }
@@ -2079,6 +2256,25 @@ for (const button of document.querySelectorAll('nav button')) {
     if (button.dataset.tab === 'replays') loadReplays();
   };
 }
+function applyAdvancedToggle(on) {
+  document.body.classList.toggle('show-advanced', on);
+}
+{
+  const advancedToggle = document.getElementById('advanced-toggle');
+  try {
+    advancedToggle.checked = localStorage.getItem('unbound.advanced') === '1';
+  } catch (e) {
+    advancedToggle.checked = false;
+  }
+  applyAdvancedToggle(advancedToggle.checked);
+  advancedToggle.onchange = () => {
+    try {
+      localStorage.setItem('unbound.advanced', advancedToggle.checked ? '1' : '0');
+    } catch (e) {
+    }
+    applyAdvancedToggle(advancedToggle.checked);
+  };
+}
 document.querySelector('nav button').click();
 load();
 </script>
@@ -2199,6 +2395,22 @@ std::string configsJson(std::string const& config_dir) {
     return out.str();
 }
 
+// GET /configs/active: {domain: active name} for all six domains, from readActiveSelection.
+std::string activeSelectionJson(std::string const& config_dir) {
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
+    std::ostringstream out;
+    out << "{";
+    bool first = true;
+    for (ConfigSection const domain : allConfigSections()) {
+        if (!first) out << ",";
+        first = false;
+        out << jsonString(std::string(configSectionName(domain))) << ":"
+            << jsonString(selection.at(domain));
+    }
+    out << "}";
+    return out.str();
+}
+
 // GET /crosshairs: ["default","mine",...] -- discoverCrosshairNames's own sorted, de-duplicated,
 // "default"-always-included contract.
 std::string crosshairsJson(std::string const& config_dir) {
@@ -2310,8 +2522,8 @@ std::string loadoutTablesJson() {
             << ",\"category\":" << jsonString(std::string(slotCategoryToken(w.category)))
             << ",\"profile\":" << jsonString(std::string(damageProfileToken(w.profile)))
             << ",\"dps\":" << w.dps << ",\"shot_damage\":" << w.shot_damage
-            << ",\"rate\":" << w.shots_per_second << ",\"speed_kph\":" << w.muzzle_speed_kph
-            << ",\"splash_m\":" << w.splash_radius_m
+            << ",\"knockback_ns\":" << w.knockback_ns << ",\"rate\":" << w.shots_per_second
+            << ",\"speed_kph\":" << w.muzzle_speed_kph << ",\"splash_m\":" << w.splash_radius_m
             << ",\"magazine\":" << static_cast<int>(w.magazine)
             << ",\"reload_s\":" << w.magazine_reload_s
             << ",\"arm_only\":" << (w.arm_only ? "true" : "false") << "}";
@@ -2337,7 +2549,9 @@ std::string loadoutTablesJson() {
             << ",\"shock\":" << (meleeIsShock(row.type) ? "true" : "false")
             << ",\"energy_cost\":" << spec.energy_cost << ",\"shock_damage_percent\":"
             << (meleeIsShock(row.type) ? k_shock_damage_percent_of_energy : 0)
-            << ",\"overcharge_s\":" << (meleeIsShock(row.type) ? overcharge_s : 0.0) << "}";
+            << ",\"overcharge_s\":" << (meleeIsShock(row.type) ? overcharge_s : 0.0)
+            << ",\"armor_damage\":" << meleeHitArmorDamage(row.type)
+            << ",\"knockback_ns\":" << spec.hit_impulse.numerical_value_in(kg * m / s) << "}";
     }
     out << "],\"arm_items\":[";
     bool first_arm_item = true;
@@ -2348,7 +2562,20 @@ std::string loadoutTablesJson() {
         out << "{\"token\":" << jsonString(std::string(armItemToken(item)))
             << ",\"name\":" << jsonString(std::string(armItemName(item)))
             << ",\"flag_capable\":" << (armCanHandleFlag(item) ? "true" : "false")
-            << ",\"capacity\":{";
+            << ",\"deployable\":" << (isDeployableArmItem(item) ? "true" : "false");
+        if (isDeployableArmItem(item)) {
+            out << ",\"deployable_label\":{";
+            bool first_label = true;
+            for (suit::SuitType const suit :
+                 {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+                if (!first_label) out << ",";
+                first_label = false;
+                out << jsonString(std::string(suit::name(suit))) << ":"
+                    << jsonString(std::string(deployableLabel(suit, item)));
+            }
+            out << "}";
+        }
+        out << ",\"capacity\":{";
         bool first_capacity = true;
         for (suit::SuitType const suit :
              {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -2380,7 +2607,19 @@ std::string loadoutTablesJson() {
         out << "{\"token\":" << jsonString(std::string(weapon::name(payload)))
             << ",\"description\":" << jsonString(grenadePayloadDescription(payload)) << "}";
     }
-    out << "],\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
+    out << "],\"grenade_blasts\":[";
+    bool first_blast = true;
+    for (weapon::ImpactBehavior const chassis : armThrowBehaviors()) {
+        for (weapon::PayloadType const payload : armThrowPayloads()) {
+            if (!first_blast) out << ",";
+            first_blast = false;
+            out << "{\"chassis\":" << jsonString(std::string(weapon::name(chassis)))
+                << ",\"payload\":" << jsonString(std::string(weapon::name(payload)))
+                << ",\"line\":" << jsonString(grenadeBlastLine(chassis, payload)) << "}";
+        }
+    }
+    out << "],\"default_deployable\":" << jsonString(std::string(armItemToken(defaultDeployable())))
+        << ",\"warning\":" << jsonString(std::string(k_arm_flag_warning)) << "}";
     return out.str();
 }
 
@@ -2986,6 +3225,8 @@ void ConfigServer::servePanel(std::string const& config_dir,
             respond(fd, "200 OK", "application/json", crosshairSelectorsJson());
         } else if (request.method == "GET" && request.target == "/loadout_tables") {
             respond(fd, "200 OK", "application/json", loadoutTablesJson());
+        } else if (request.method == "GET" && request.target == "/configs/active") {
+            respond(fd, "200 OK", "application/json", activeSelectionJson(config_dir));
         } else if (request.method == "POST" && request.target == "/configs/active") {
             writeActiveSelection(config_dir, parseActiveSelectionText(request.body));
             respond(fd, "200 OK", "text/plain", "saved active selection\n");
@@ -2997,12 +3238,29 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::vector<std::string> warnings;
             GameConfig const parsed = parseGameConfig(request.body, &warnings);
             std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
+            GameConfig const default_config =
+                loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
+            std::string changed_protected;
+            for (ConfigSection const domain : allConfigSections()) {
+                if (!isProtectedConfigName(selection.at(domain))) continue;
+                if (!domainDiffers(domain, parsed, default_config)) continue;
+                if (!changed_protected.empty()) changed_protected += ", ";
+                changed_protected += configSectionName(domain);
+            }
+            if (!changed_protected.empty()) {
+                respond(fd, "409 Conflict", "text/plain",
+                        "default is read-only: " + changed_protected +
+                            " changed; save under another name\n");
+                platform::closeSocket(fd);
+                continue;
+            }
             std::error_code ec;
             std::filesystem::create_directories(config_dir, ec);
             std::string report;
             bool write_failed = false;
             for (ConfigSection const domain : allConfigSections()) {
                 std::string const name = selection.at(domain);
+                if (isProtectedConfigName(name)) continue;
                 std::string const path = config_dir + "/" + domainFileName(name, domain);
                 std::ofstream file(path, std::ios::trunc);
                 if (!file) {
@@ -3025,6 +3283,9 @@ void ConfigServer::servePanel(std::string const& config_dir,
             std::optional<ConfigSection> const domain = configSectionFromName(domain_name);
             if (!isValidConfigName(config_name) || !domain.has_value()) {
                 respond(fd, "404 Not Found", "text/plain", "unknown config\n");
+            } else if (request.method == "POST" && isProtectedConfigName(config_name)) {
+                respond(fd, "403 Forbidden", "text/plain",
+                        "default is read-only; save under another name\n");
             } else if (request.method == "GET") {
                 std::string const path = config_dir + "/" + domainFileName(config_name, *domain);
                 std::ifstream file(path);

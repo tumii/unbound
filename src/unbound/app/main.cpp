@@ -80,12 +80,11 @@
 #include "src/unbound/input/keymap.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/overview/overview.hpp"
-#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable_step.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
-#include "src/unbound/physics/surface_contact.hpp"
 #include "src/unbound/physics/tutorial_course.hpp"
 #include "src/unbound/platform/paths.hpp"
 #include "src/unbound/platform/process.hpp"
@@ -110,6 +109,7 @@
 #include "src/unbound/sync/snapshot_buffer.hpp"
 #include "src/unbound/ui/event_log.hpp"
 #include "src/unbound/ui/flag_announcement.hpp"
+#include "src/unbound/ui/follow_announcement.hpp"
 #include "src/unbound/ui/funnel_dialog_layout.hpp"
 #include "src/unbound/ui/join_flow.hpp"
 #include "src/unbound/ui/join_prompt.hpp"
@@ -182,22 +182,6 @@ constexpr bool k_can_hot_swap = false;
         if (objective.kind == unbound::ObjectiveKind::k_flag_stand) stands.push_back(objective);
     }
     return stands;
-}
-
-// The attach-indicator arrow's own query (hud_overlays.cpp), reused here so the
-// key mapper's attach_with_direction check judges "facing a face" on the exact
-// same nearest-surface/band the sim's own fresh-attach rule uses.
-[[nodiscard]] std::optional<unbound::Vec3d> nearestFacingNormal(unbound::GameMap const& map,
-                                                                unbound::PlayerState const& state) {
-    unbound::Capsule const capsule = unbound::suitCapsule(state.suit_type);
-    unbound::Vec3<unbound::Length> const feet{state.body.position.x, state.body.position.y,
-                                              state.body.position.z};
-    unbound::Vec3<unbound::Length> const offset{0.0 * unbound::mm, 0.0 * unbound::mm,
-                                                capsule.heightMm() * 0.5};
-    unbound::NearestSurface const near_var = unbound::nearestStructureSurface(
-        map.structures, feet + offset, unbound::k_support_attach_mm * unbound::mm);
-    if (!near_var.found) return std::nullopt;
-    return unbound::Vec3d{near_var.normal.x, near_var.normal.y, near_var.normal.z};
 }
 
 // Roster lookup by agent id (names/colors for real players; nullptr => a bot).
@@ -489,6 +473,9 @@ int main(int argc, char** argv) {
         std::string const& name = *early_net.config_name;
         if (unbound::writeActiveSelectionForName(config_dir, name)) {
             std::printf("[config] --config %s -> active.cfg (all domains)\n", name.c_str());
+            int const created = unbound::ensureNamedConfigFiles(config_dir, name);
+            std::printf("[config] --config %s: created %d missing domain files\n", name.c_str(),
+                        created);
         } else {
             std::printf("[config] --config '%s' is not a valid config name -- ignoring\n",
                         name.c_str());
@@ -558,18 +545,19 @@ int main(int argc, char** argv) {
         std::error_code ec;
         crosshair_file_last_write = std::filesystem::last_write_time(crosshair_path, ec);
     }
-    // The on-disk file the live poll below watches: the hud domain's file active AT LAUNCH. A
+    // The on-disk file the live poll below watches: the hud domain's active file, re-resolved
+    // from active.cfg at every poll. A
     // config-menu domain LOAD (drawDomainBar) instead applies live straight into `config`'s
     // hud_element_* fields (like every other domain), which the per-frame recompute below already
     // picks up -- this path is only for an external edit (the browser panel) landing on disk.
-    std::string const hud_active_name = [&] {
+    auto const active_hud_file_path = [&config_dir] {
         std::map<unbound::ConfigSection, std::string> const active =
             unbound::readActiveSelection(config_dir);
         auto const it = active.find(unbound::ConfigSection::k_hud);
-        return it != active.end() ? it->second : std::string("default");
-    }();
-    std::string const hud_file_path =
-        config_dir + "/" + unbound::domainFileName(hud_active_name, unbound::ConfigSection::k_hud);
+        std::string const name = it != active.end() ? it->second : std::string("default");
+        return config_dir + "/" + unbound::domainFileName(name, unbound::ConfigSection::k_hud);
+    };
+    std::string hud_file_path = active_hud_file_path();
     std::filesystem::file_time_type hud_file_last_write{};
     {
         std::error_code ec;
@@ -628,7 +616,6 @@ int main(int argc, char** argv) {
     SDL_Scancode spec_freelook_keys[2];
     SDL_Scancode spec_toggle_free_keys[2];
     SDL_Scancode spec_next_keys[2];
-    SDL_Scancode spawn_now_keys[2];
     SDL_Scancode loadout_pick_keys[9][2];
     unbound::KeymapSettings keymap_settings;
     auto const action_binding = [&](unbound::InputAction action) {
@@ -710,7 +697,6 @@ int main(int argc, char** argv) {
         resolveBinding(config.bind_replay_forward, replay_forward_keys);
         resolveBinding(config.bind_replay_start, replay_start_keys);
         resolveBinding(config.bind_replay_end, replay_end_keys);
-        resolveBinding(config.bind_spawn_now, spawn_now_keys);
         resolveBinding(config.bind_spec_next_team_1, spec_next_team_1_keys);
         resolveBinding(config.bind_spec_next_team_2, spec_next_team_2_keys);
         resolveBinding(config.bind_spec_prev_team_1, spec_prev_team_1_keys);
@@ -734,7 +720,8 @@ int main(int argc, char** argv) {
         keymap_settings.attach_with_ski = config.attach_with_ski;
         keymap_settings.attach_with_direction = config.attach_with_direction;
         keymap_settings.attach_mode = config.attach_mode == "toggle" ? unbound::AttachMode::k_toggle
-                                                                     : unbound::AttachMode::k_hold;
+                                      : config.attach_mode == "hold" ? unbound::AttachMode::k_hold
+                                                                     : unbound::AttachMode::k_side;
         keymap_settings.dash_double_tap_window =
             static_cast<std::int64_t>(config.dash_double_tap_ms) * 1'000'000 * unbound::ns;
         keymap_settings.dash_while_carrying = config.dash_while_carrying;
@@ -1322,7 +1309,7 @@ int main(int argc, char** argv) {
     bool had_real_spawn = false;
     // Set when a death published the held re-spawn and a kill-cam may still arrive (it rides the
     // kill event, which may trail the body's disappearance): until then the player stays in play;
-    // past it without a kill-cam, the spawn screen opens.
+    // past it without a kill-cam, the death lands as land_after_death says (PLAN-respawn-flow).
     std::optional<std::int64_t> killcam_grace_until_ns;
     // Set by K (die and re-pick): once the body is gone, the held re-spawn at the remembered spot
     // is published while the spawn screen stays open.
@@ -1341,13 +1328,26 @@ int main(int argc, char** argv) {
     // was before, restored when the kill-cam goes.
     std::optional<std::int64_t> shown_killcam_death_ns;
     std::optional<unbound::ui::SpectatorCamera> camera_before_killcam;
+    // PLAN-respawn-flow: the wall time the shown kill-cam first appeared on screen; no input
+    // leaves it before app::killCamSkipDelay of the session's respawn delay has passed.
+    std::optional<std::int64_t> killcam_shown_at_ns;
+    // Whether the last death edge published the held re-spawn at the remembered spot and loadout
+    // (app::afterDeathView); outlives the held body's arrival, which clears
+    // automatic_respawn_in_flight long before the kill-cam ends. Read by land_after_death only
+    // when no body was published this frame or last frame; until the death edge has run, it may
+    // still be the previous death's.
+    bool death_respawn_published = false;
+    // PLAN-respawn-flow: the running followed-player name announcement and last frame's follow
+    // target (nullopt = not following an agent), stepped by ui::nextFollowAnnouncement.
+    std::optional<unbound::ui::FollowAnnouncement> follow_announcement;
+    std::optional<std::uint64_t> last_follow_target;
     // SessionView::killcam.ends as last seen: a rise is a kill-cam that ended on its own.
     std::uint32_t seen_killcam_ends = 0;
     std::uint64_t next_spawn_release_request_id = 1;
     std::uint64_t next_killcam_request_id = 1;
     // Whether this session can show a kill-cam at all: a hosted or joined session with the rewind
     // buffer and the kill-cam setting on (the session threads read both once at start). Without
-    // one, a death opens the spawn screen at once instead of waiting out the grace.
+    // one, a death lands at once (land_after_death) instead of waiting out the grace.
     bool const killcam_possible = (net.mode == NetMode::k_host || net.mode == NetMode::k_client) &&
                                   config.spectator_rewind_buffer && config.kill_cam &&
                                   !tutorial_active;
@@ -1456,6 +1456,16 @@ int main(int argc, char** argv) {
     // KeyMapper's own internal edge state below, which this is independent of.
     unbound::render::FovControlState fov_state{static_cast<double>(config.fov_deg)};
     int fov_rest_seen = config.fov_deg;
+    double look_fov_deg = static_cast<double>(config.fov_deg);
+    auto const look_radians_per_pixel = [&config, &look_fov_deg] {
+        double const base =
+            unbound::app::mouseRadiansPerPixel(config.mouse_dpi, config.mouse_cm_per_360);
+        if (!config.mouse_fov_scaling) return base;
+        double const rest_deg = unbound::render::normalizeFovRange(
+                                    config.fov_min_deg, config.fov_deg, config.fov_max_deg)
+                                    .rest_deg;
+        return base * unbound::app::fovSensitivityScale(look_fov_deg, rest_deg);
+    };
     unbound::ActionLevels prev_action_levels{};
     // PLAN-trajectory-preview: C (own path tube) and V (marker laser), each held or toggled; the
     // overlays come from app/preview_overlays.hpp's PreviewOverlayCache (its own rebuild rules).
@@ -1788,8 +1798,8 @@ int main(int argc, char** argv) {
         reset_map_view();
     };
 
-    // PLAN-kill-cam: opens the spawn screen after a death (no body kept by an edit, no live
-    // pick), the kill-cam's own end or skip, or a grace that saw no kill-cam.
+    // PLAN-kill-cam: opens the spawn screen (no body kept by an edit, no live pick) -- after a
+    // death without a held re-spawn (land_after_death) or for a bodiless funnel step.
     auto const open_spawn_screen = [&] {
         killcam_grace_until_ns.reset();
         have_live_pick = false;
@@ -1798,13 +1808,31 @@ int main(int argc, char** argv) {
         app_mode = unbound::AppMode::k_birds_eye_select_spawn;
         reset_map_view();
     };
-    // Leaves the kill-cam `death_ns` for the spawn screen: tells the session thread to go live
-    // and stops treating its (possibly still published) view as active.
+    // Where a death lands once its kill-cam is gone (or when none runs): the spawn screen only
+    // when no body was published this frame or last frame and the death edge published no held
+    // re-spawn (app::afterDeathView); otherwise play -- on the held re-spawn (no release
+    // requested), or on the dead body whose death edge then lands on its own.
+    auto const land_after_death = [&] {
+        if (!(view->local.has_body || ego_had_body_last_frame) &&
+            unbound::app::afterDeathView(death_respawn_published) ==
+                unbound::app::AfterDeathView::k_spawn_screen) {
+            open_spawn_screen();
+            return;
+        }
+        killcam_grace_until_ns.reset();
+        have_live_pick = false;
+        map_pan_active = false;
+        map_edit_mode = false;
+        app_mode = unbound::AppMode::k_playing;
+    };
+    // Leaves the kill-cam `death_ns` for where the death lands (land_after_death): tells the
+    // session thread to go live and stops treating its (possibly still published) view as
+    // active.
     auto const skip_killcam = [&](std::int64_t death_ns) {
         killcam_request_buffer.publish(unbound::KillCamRequest{
             next_killcam_request_id++, unbound::KillCamRequestKind::k_skip});
         dismissed_killcam_death_ns = death_ns;
-        open_spawn_screen();
+        land_after_death();
     };
     // SPAWN NOW: releases the held body through the session thread and returns to play at once,
     // leaving a kill-cam (`killcam_death_ns`) or the spawn screen.
@@ -1887,8 +1915,14 @@ int main(int argc, char** argv) {
         bool killcam_on =
             view->killcam.active && dismissed_killcam_death_ns != view->killcam.death_time_ns;
         // Whether the local body waits for SPAWN NOW (its hold counting down, or run out): the
-        // button (or its countdown) shows, and bind_spawn_now answers to it.
+        // button (or its countdown) shows.
         bool const spawn_button_shown = held_for_release();
+        // Whether the kill-cam has been on screen long enough to be left.
+        std::int64_t const killcam_skip_delay_ns = unbound::toNanos(
+            unbound::app::killCamSkipDelay(unbound::spawnHoldFromDelay(session_respawn_delay_s())));
+        bool const killcam_skip_allowed =
+            killcam_skip_delay_ns <= 0 || (killcam_shown_at_ns.has_value() &&
+                                           now_ns - *killcam_shown_at_ns >= killcam_skip_delay_ns);
 
         // Tutorial mode owns the whole shell: no map screen, no join funnel, no spawn
         // dialogs -- the ego is always "playing" (PLAN-tutorial-map).
@@ -2009,8 +2043,12 @@ int main(int argc, char** argv) {
             auto const graphics_it = active_graphics.find(unbound::ConfigSection::k_graphics);
             std::string const graphics_name =
                 graphics_it != active_graphics.end() ? graphics_it->second : "default";
-            unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
-                                           graphics_name, config);
+            if (unbound::isProtectedConfigName(graphics_name)) {
+                std::printf("[window] mode not saved: the default config is read-only\n");
+            } else {
+                unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
+                                               graphics_name, config);
+            }
             std::printf("[window] mode = %s (%dx%d)\n", config.window_mode.c_str(), window_width,
                         window_height);
         }
@@ -2219,7 +2257,6 @@ int main(int argc, char** argv) {
                     killcam_bindings.camera.push_back(static_cast<int>(key));
                 }
             }
-            add_keys(&killcam_bindings.spawn_now, spawn_now_keys);
             add_keys(&killcam_bindings.screenshot, screenshot_keys);
             add_keys(&play_release_bindings.playback, time_faster_keys);
             for (auto const* keys :
@@ -2231,7 +2268,6 @@ int main(int argc, char** argv) {
                                      &view_third_2_keys, &view_third_3_keys}) {
                 add_keys(&play_release_bindings.camera, *keys);
             }
-            add_keys(&play_release_bindings.spawn_now, spawn_now_keys);
             add_keys(&play_release_bindings.screenshot, screenshot_keys);
             killcam_bindings.screens.push_back(static_cast<int>(SDL_SCANCODE_ESCAPE));
             for (auto const* keys : {&open_menu_keys, &respawn_keys, &map_keys,
@@ -2328,10 +2364,28 @@ int main(int argc, char** argv) {
             }
             // bind_chat / bind_chat_team open that field (all-chat and
             // team-chat share one input, differing only in scope).
+            bool const chat_key_down = event.type == SDL_EVENT_KEY_DOWN &&
+                                       (matchesBinding(event.key.scancode, chat_keys) ||
+                                        matchesBinding(event.key.scancode, chat_team_keys));
             if (!replay_mode && !unbound::app::keyPickerOpen(key_picker) && !config_menu.open &&
-                !loadout_screen.open && event.type == SDL_EVENT_KEY_DOWN &&
-                (matchesBinding(event.key.scancode, chat_keys) ||
-                 matchesBinding(event.key.scancode, chat_team_keys))) {
+                !loadout_screen.open && chat_key_down) {
+                // During a kill-cam, chat is a screen key: only a press the classifier lets skip
+                // leaves the kill-cam (land_after_death) and then opens chat; a gated press or a
+                // repeat is swallowed.
+                if (killcam_on) {
+                    std::optional<unbound::app::KillCamInputEvent> const chat_event =
+                        killcam_input_event(event);
+                    if (!chat_event.has_value() ||
+                        unbound::app::classifyKillCamInput(
+                            *chat_event, killcam_bindings, view->local.spawn_release_ready,
+                            /*over_hud_action=*/false, /*over_spawn_button=*/false,
+                            spawn_button_shown,
+                            killcam_skip_allowed) != unbound::app::KillCamInput::k_skip) {
+                        continue;
+                    }
+                    skip_killcam(view->killcam.death_time_ns);
+                    killcam_on = false;
+                }
                 open_chat_input(matchesBinding(event.key.scancode, chat_team_keys)
                                     ? unbound::ChatScope::k_team
                                     : unbound::ChatScope::k_all);
@@ -2350,11 +2404,12 @@ int main(int argc, char** argv) {
                 continue;
             }
             // PLAN-kill-cam: while a kill-cam runs (and no menu owns input), every key and mouse
-            // event is classified first. A skip leaves for the spawn screen and SPAWN NOW
-            // releases the held body -- both consume the event (Escape opens no menu here); an
-            // interaction tells the thread and then acts as it would for a spectator; anything
-            // else passes through untouched.
-            if (killcam_on && !config_menu.open && !loadout_screen.open) {
+            // event is classified first. A skip leaves for where the death lands
+            // (land_after_death) and SPAWN NOW releases the held body -- both consume the event,
+            // except a screen key, which then does its own job below; an interaction tells the
+            // thread and then acts as it would for a spectator; a press the skip gate held back
+            // and a screen-key repeat are swallowed; anything else passes through untouched.
+            if (killcam_on && !config_menu.open && !loadout_screen.open && !chat_key_down) {
                 std::optional<unbound::app::KillCamInputEvent> const input_event =
                     killcam_input_event(event);
                 bool over_hud_action = false;
@@ -2380,10 +2435,19 @@ int main(int argc, char** argv) {
                     std::int64_t const killcam_death_ns = view->killcam.death_time_ns;
                     switch (unbound::app::classifyKillCamInput(
                         *input_event, killcam_bindings, view->local.spawn_release_ready,
-                        over_hud_action, over_spawn_button, spawn_button_shown)) {
+                        over_hud_action, over_spawn_button, spawn_button_shown,
+                        killcam_skip_allowed)) {
                         case unbound::app::KillCamInput::k_skip:
                             skip_killcam(killcam_death_ns);
                             killcam_on = false;
+                            // A screen key that left the kill-cam then does its own job below,
+                            // as in play.
+                            if (input_event->kind == unbound::app::KillCamInputKind::k_key_down &&
+                                std::ranges::find(killcam_bindings.screens,
+                                                  input_event->scancode) !=
+                                    killcam_bindings.screens.end()) {
+                                break;
+                            }
                             continue;
                         case unbound::app::KillCamInput::k_skip_and_release:
                             if (view->local.spawn_release_ready) {
@@ -2403,25 +2467,34 @@ int main(int argc, char** argv) {
                             break;
                         case unbound::app::KillCamInput::k_ignore:
                             break;
+                        case unbound::app::KillCamInput::k_gated:
+                            continue;
                     }
+                    // Any repeat of a screen key is swallowed here so no in-play handler below
+                    // (Escape menu, K, M, N) acts under the running kill-cam.
+                    bool const screen_key_repeat =
+                        input_event->kind == unbound::app::KillCamInputKind::k_key_down &&
+                        input_event->repeat &&
+                        std::ranges::find(killcam_bindings.screens, input_event->scancode) !=
+                            killcam_bindings.screens.end();
+                    if (screen_key_repeat) continue;
                 }
             }
             // SPAWN NOW outside a kill-cam (PLAN-kill-cam): on the spawn screen and in play while
-            // the body waits for it. bind_spawn_now releases once ready and is swallowed before
-            // (so Enter never re-confirms the remembered spot under a held body); a click on the
-            // ready button releases. Developer playtest 2026-09-30: in play (not on the spawn
-            // screen) every other key or click that is not a kill-cam control or a screen key
-            // (app::requestsSpawnRelease) also asks for the release, and one before the body is
-            // ready (bind_spawn_now included) is latched; those keys still act as they would.
+            // the body waits for it. On the spawn screen Enter (no Alt) releases once ready and is
+            // swallowed before (so it never re-confirms the remembered spot under a held body); a
+            // click on the ready button releases. Developer playtest 2026-09-30: in play every key
+            // or click that is not a kill-cam control or a screen key
+            // (app::requestsSpawnRelease) asks for the release, and one before the body is ready
+            // is latched; those keys still act as they would.
             if (!killcam_on && spawn_button_shown && !unbound::app::keyPickerOpen(key_picker) &&
                 !config_menu.open && !loadout_screen.open) {
                 bool const in_play = app_mode == unbound::AppMode::k_playing;
-                if (event.type == SDL_EVENT_KEY_DOWN && (event.key.mod & SDL_KMOD_ALT) == 0 &&
-                    matchesBinding(event.key.scancode, spawn_now_keys)) {
+                if (!in_play && event.type == SDL_EVENT_KEY_DOWN &&
+                    (event.key.mod & SDL_KMOD_ALT) == 0 &&
+                    event.key.scancode == SDL_SCANCODE_RETURN) {
                     if (!event.key.repeat && view->local.spawn_release_ready) {
                         release_spawn(std::nullopt);
-                    } else if (!event.key.repeat && in_play) {
-                        spawn_release_latched = true;
                     }
                     continue;
                 }
@@ -2642,16 +2715,18 @@ int main(int argc, char** argv) {
                 !config_menu.open && !loadout_screen.open &&
                 app_mode != unbound::AppMode::k_connecting && event.type == SDL_EVENT_KEY_DOWN &&
                 matchesBinding(event.key.scancode, respawn_keys)) {
-                if (!join_funnel.has_body &&
-                    unbound::ui::joinStage(join_funnel) == unbound::ui::JoinStage::k_pick_spawn &&
-                    remembered_spawn) {
-                    confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
-                } else if (held_for_release() && remembered_spawn) {
-                    // PLAN-kill-cam: a body waiting for SPAWN NOW is not killed (no death on the
-                    // scoreboard): K opens the spawn screen with a fresh held re-spawn at the
-                    // remembered spot, restarting the hold.
+                if ((held_for_release() || automatic_respawn_in_flight) && remembered_spawn) {
+                    // PLAN-kill-cam: a body waiting for SPAWN NOW, or the held re-spawn a death
+                    // published before it arrived, is not killed (no death on the scoreboard): K
+                    // opens the spawn screen with a fresh held re-spawn at the remembered spot,
+                    // restarting the hold.
                     open_spawn_screen();
                     (void)publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
+                } else if (!join_funnel.has_body &&
+                           unbound::ui::joinStage(join_funnel) ==
+                               unbound::ui::JoinStage::k_pick_spawn &&
+                           remembered_spawn) {
+                    confirm_respawn(remembered_spawn->origin, remembered_spawn->direction);
                 } else {
                     reopen_funnel_screen(unbound::ui::respawnKeyReopen(join_funnel.has_body));
                 }
@@ -2997,7 +3072,7 @@ int main(int argc, char** argv) {
                     }
                     // Firing itself (app_mode == k_playing) needs no
                     // handling here anymore -- step() (physics thread)
-                    // reads PlayerInputState::fire_held every tick and
+                    // reads PlayerControls::fire_held every tick and
                     // owns the entire cooldown-gated fire decision, so
                     // render-thread lag can never affect how firing
                     // feels. See the key_mapper.map() call below for
@@ -3091,8 +3166,7 @@ int main(int argc, char** argv) {
             SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
             // Read from `config` every frame, so a config-menu edit (slider or
             // input-domain load) retunes the look with no restart.
-            double const mouse_sensitivity =
-                unbound::app::mouseRadiansPerPixel(config.mouse_dpi, config.mouse_cm_per_360);
+            double const mouse_sensitivity = look_radians_per_pixel();
             look_heading_yaw -= rel_dx * mouse_sensitivity;  // drag right -> turn right
             look_view_pitch -= rel_dy * mouse_sensitivity;   // drag up -> look up
             look_view_pitch =
@@ -3118,8 +3192,7 @@ int main(int argc, char** argv) {
                     float rel_dx = 0.0f;
                     float rel_dy = 0.0f;
                     SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
-                    double const mouse_sensitivity = unbound::app::mouseRadiansPerPixel(
-                        config.mouse_dpi, config.mouse_cm_per_360);
+                    double const mouse_sensitivity = look_radians_per_pixel();
                     fly_input.look_yaw_rad = -rel_dx * mouse_sensitivity;
                     fly_input.look_pitch_rad = -rel_dy * mouse_sensitivity;
                 }
@@ -3182,6 +3255,7 @@ int main(int argc, char** argv) {
         }
         double const fov_target_deg = unbound::render::applyFovCommands(
             &fov_state, fov_range, config.fov_step_deg, fov_commands);
+        look_fov_deg = fov_target_deg;
 
         // Weapon-select actions default to keys (1-4) that overlap the join-funnel's
         // loadout-step keys (1-9) -- see funnelInputLive/matchesBinding above the
@@ -3199,8 +3273,14 @@ int main(int argc, char** argv) {
                 levels[static_cast<std::size_t>(action)] = false;
             }
         }
+        std::optional<unbound::Vec3<double>> const ego_lock_face =
+            local_view.has_body ? unbound::skiLockFaceNear(
+                                      snapshot, map, unbound::worldSolids(map, *view->deployables))
+                                : std::nullopt;
         std::optional<unbound::Vec3d> const facing_normal =
-            local_view.has_body ? nearestFacingNormal(map, snapshot) : std::nullopt;
+            ego_lock_face.has_value() ? std::optional<unbound::Vec3d>(unbound::Vec3d{
+                                            ego_lock_face->x, ego_lock_face->y, ego_lock_face->z})
+                                      : std::nullopt;
         if (tutorial_active) {
             levels = unbound::app::applyTutorialGates(levels, tutorial_view.gates,
                                                       tutorial_view.completed);
@@ -3215,7 +3295,6 @@ int main(int argc, char** argv) {
             &marker_laser_key,
             levels[static_cast<std::size_t>(unbound::InputAction::k_marker_laser)],
             config.marker_laser_toggle, large_carrier_current);
-        bool const marker_laser_on = unbound::app::smallLaserPreviewOn(snapshot, laser_key_held);
         unbound::PlayerInputState input =
             key_mapper.map(levels, ego, keymap_settings, unbound::tickFromNanos(now_ns),
                            aim_world_position, view_angles);
@@ -3411,11 +3490,12 @@ int main(int argc, char** argv) {
         }
         // Entering a kill-cam: the killer's first person, in play (a spawn screen or a grace
         // waiting for it gives way). Leaving: the camera comes back as it was; a kill-cam that
-        // ended on its own (the shell did not leave it) opens the spawn screen.
+        // ended on its own (the shell did not leave it) lands as land_after_death says.
         bool const killcam_ended_on_its_own = view->killcam.ends != seen_killcam_ends;
         seen_killcam_ends = view->killcam.ends;
         if (killcam_entering) {
             shown_killcam_death_ns = view->killcam.death_time_ns;
+            killcam_shown_at_ns = now_ns;
             spectator_camera.followInstant(view->killcam.killer_id,
                                            unbound::ui::FollowView::k_first);
             killcam_grace_until_ns.reset();
@@ -3427,10 +3507,11 @@ int main(int argc, char** argv) {
         if (killcam_leaving) {
             bool const left_by_shell = dismissed_killcam_death_ns == shown_killcam_death_ns;
             shown_killcam_death_ns.reset();
+            killcam_shown_at_ns.reset();
             if (camera_before_killcam.has_value()) spectator_camera = *camera_before_killcam;
             camera_before_killcam.reset();
             spectate = unbound::ui::SpectateState{};
-            if (killcam_ended_on_its_own && !left_by_shell) open_spawn_screen();
+            if (killcam_ended_on_its_own && !left_by_shell) land_after_death();
         }
         // A replay starts on its recorded viewer, in first person, the first frame that viewer is
         // a followable agent (PLAN-replay-playback); the spectator keys take over from there as
@@ -3548,7 +3629,7 @@ int main(int argc, char** argv) {
         // publishes the held re-spawn at the remembered spot and loadout after a real spawn --
         // whether or not a kill-cam is already running (on a listen host it starts in the very
         // tick the body disappears). Only the screen depends on the kill-cam: kept in play under
-        // one, or for the grace where one can still follow, else the spawn screen.
+        // one, or for the grace where one can still follow, else where land_after_death lands.
         bool const death_edge = ego_had_body_last_frame && !local_view.has_body &&
                                 !tutorial_active && !join_funnel.watching && !k_suicide_respawned;
         ego_had_body_last_frame = local_view.has_body;
@@ -3558,11 +3639,12 @@ int main(int argc, char** argv) {
                 had_real_spawn && remembered_spawn.has_value() &&
                 publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
             automatic_respawn_in_flight = held_respawn;
+            death_respawn_published = held_respawn;
             if (app_mode == unbound::AppMode::k_playing && !killcam_on) {
                 if (held_respawn && killcam_possible) {
                     killcam_grace_until_ns = now_ns + unbound::app::k_killcam_start_grace_ns;
                 } else {
-                    open_spawn_screen();
+                    land_after_death();
                 }
             }
         }
@@ -3602,8 +3684,8 @@ int main(int argc, char** argv) {
                 app_mode = unbound::AppMode::k_playing;
             }
         } else if (!tutorial_active && app_mode == unbound::AppMode::k_playing &&
-                   !awaiting_respawn && !join_funnel.watching && !killcam_on &&
-                   !killcam_grace_until_ns.has_value()) {
+                   !awaiting_respawn && !automatic_respawn_in_flight && !join_funnel.watching &&
+                   !killcam_on && !killcam_grace_until_ns.has_value()) {
             // Bodiless and not watching by choice: a death, or a join funnel
             // still owing a step -- both belong in the map overview. A confirmed spawn is never
             // bodiless for long: awaiting_respawn is what covers the brief window between
@@ -3614,7 +3696,7 @@ int main(int argc, char** argv) {
         if (killcam_grace_until_ns.has_value() && !killcam_on &&
             now_ns >= *killcam_grace_until_ns) {
             killcam_grace_until_ns.reset();
-            if (app_mode == unbound::AppMode::k_playing) open_spawn_screen();
+            if (app_mode == unbound::AppMode::k_playing) land_after_death();
         }
         // Track the ego's last live position -- the anchor for the re-clamp
         // plane when leaving a mouselook view for side (see leave_mouselook).
@@ -3712,15 +3794,20 @@ int main(int argc, char** argv) {
                 std::printf("[hud] failed to launch the browser editor\n");
             }
         }
-        // The hud domain's live re-read: about once a second, poll the file that was active at
-        // launch (see hud_file_path above) and fold an external (browser-panel) edit into
-        // `config`. Every frame (cheap: 64 short-string compares), recompute the lines off
-        // `config` and reparse the layout if they changed -- this also covers the in-game HUD
+        // The hud domain's live re-read: about once a second, re-resolve the active hud file from
+        // active.cfg (a save-as may have switched it), poll it and fold an external (browser-panel)
+        // edit into `config`. Every frame (cheap: 64 short-string compares), recompute the lines
+        // off `config` and reparse the layout if they changed -- this also covers the in-game HUD
         // tab's own edits (StringField typing, the colour picker) applying live, no separate
         // signal needed.
         if (frame_start - last_hud_poll_time >= std::chrono::seconds(1)) {
             last_hud_poll_time = frame_start;
             std::error_code ec;
+            std::string const current_hud_file_path = active_hud_file_path();
+            if (current_hud_file_path != hud_file_path) {
+                hud_file_path = current_hud_file_path;
+                hud_file_last_write = {};
+            }
             std::filesystem::file_time_type const write_time =
                 std::filesystem::last_write_time(hud_file_path, ec);
             if (!ec && write_time != hud_file_last_write) {
@@ -4075,8 +4162,7 @@ int main(int argc, char** argv) {
                     float rel_dx = 0.0f;
                     float rel_dy = 0.0f;
                     SDL_GetRelativeMouseState(&rel_dx, &rel_dy);
-                    double const mouse_sensitivity = unbound::app::mouseRadiansPerPixel(
-                        config.mouse_dpi, config.mouse_cm_per_360);
+                    double const mouse_sensitivity = look_radians_per_pixel();
                     camera_input.look_yaw_rad = -rel_dx * mouse_sensitivity;
                     camera_input.look_pitch_rad = -rel_dy * mouse_sensitivity;
                 }
@@ -4108,6 +4194,17 @@ int main(int argc, char** argv) {
                 spectate = unbound::ui::SpectateState{};
             }
             spectator_wheel_notches = 0.0;
+        }
+
+        // PLAN-respawn-flow: every change of the spectator camera's follow target to an agent
+        // (F7, a click pick, the number keys, a kill-cam's or a replay's start) restarts the name
+        // announcement; leaving the follow ends it.
+        {
+            std::optional<std::uint64_t> const follow_target =
+                spectating && spectate.following ? spectate.target_id : std::nullopt;
+            follow_announcement = unbound::ui::nextFollowAnnouncement(
+                follow_announcement, last_follow_target, follow_target, now_ns);
+            last_follow_target = follow_target;
         }
 
         // The agent a spectator follows, if any: the follow camera's anchor and
@@ -4325,6 +4422,14 @@ int main(int argc, char** argv) {
         shell_hud_inputs.fov_deg = static_cast<double>(config.fov_deg);
         shell_hud_inputs.announcements = announcements;
         shell_hud_inputs.event_log = event_log;
+        if (follow_announcement.has_value()) {
+            float const alpha =
+                unbound::ui::followAnnouncementAlpha(now_ns - follow_announcement->started_ns);
+            if (alpha > 0.0f) {
+                shell_hud_inputs.follow_announcement =
+                    unbound::FollowAnnouncementView{name_for(follow_announcement->agent_id), alpha};
+            }
+        }
         unbound::HudState const hud_state =
             unbound::app::buildHudState(unbound::app::hudStateInputFrom(*view, shell_hud_inputs));
 
@@ -4391,9 +4496,11 @@ int main(int argc, char** argv) {
         scene_input.mouse_x = mouse_x;
         scene_input.mouse_y = mouse_y;
         unbound::FrameScene scene = unbound::app::buildFrameScene(scene_input);
-        scene.ego_attach_refused = view->attach_refused;
+        scene.ego_attach_face = ego_in_world ? ego_lock_face : std::nullopt;
         scene.suit_model = unbound::render::suitModelFromToken(config.suit_model)
                                .value_or(unbound::render::SuitModel::k_body);
+        scene.body_motion = config.body_motion != "off";
+        scene.death_debris = config.death_debris != "off";
         scene.glow_percent = config.glow_percent;
 
         // Live in-progress drag: the anchor the backend previews the direction line from (and, on
@@ -4485,7 +4592,6 @@ int main(int argc, char** argv) {
             preview_frame.flags = &flags;
             preview_frame.held = input.controls;
             preview_frame.show_path = trajectory_preview_on;
-            preview_frame.laser_on = marker_laser_on;
             preview_frame.effect_color = player_effect_color;
             preview_frame.viewer_id = local_agent_id;
             preview_frame.viewer_team = local_view.server_team;
@@ -4591,9 +4697,8 @@ int main(int argc, char** argv) {
                     hue = ImGui::ColorConvertFloat4ToU32(
                         ImVec4{team_hue->r, team_hue->g, team_hue->b, 1.0f});
                 }
-                std::string const key_name = config.bind_spawn_now.primary.empty()
-                                                 ? std::string{}
-                                                 : "[" + config.bind_spawn_now.primary + "]";
+                std::string const key_name{unbound::app::spawnButtonKeyHint(
+                    app_mode == unbound::AppMode::k_birds_eye_select_spawn)};
                 drawSpawnButton(spawn_button_rect,
                                 unbound::app::spawnButtonText(local_view.spawn_hold_left, ready),
                                 ready, hue, key_name);

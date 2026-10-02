@@ -578,7 +578,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         if (t >= 5)
             railgun_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
         if (t >= fire_tick) {
-            railgun_in.intents.fire_held = true;
+            railgun_in.controls.fire_held = true;
             railgun_in.intents.fire_pressed = (t == fire_tick);
         }
         PlayerInputState const railgun_stamped = predictStamped(railgun_client, railgun_in);

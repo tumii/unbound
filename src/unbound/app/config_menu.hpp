@@ -43,17 +43,25 @@ enum class ConfigWidgetKind {
 ///   mouse sensitivity and identity are read where used at the moment they are used; the hud
 ///   layout is re-parsed off `config` every frame, main.cpp); within the otherwise
 ///   restart-only `graphics` domain, `master_volume_percent`, `window_mode`, `suit_model`,
-///   `glow_percent` and the five `fov_*` fields are also live (main.cpp republishes
-///   master_volume_percent to the sound thread's SnapshotBuffer<float> on change; `window_mode` is
-///   diffed against the window's last-applied mode every frame and re-applied to the live
-///   SDL_Window* -- see app/window_mode_apply.hpp -- and written back to the active graphics config
-///   the moment it changes, unlike every other field here; `fov_*` is read off `config` each frame
-///   at the view site, app/fov_input.hpp; `suit_model` and `glow_percent` are read off `config`
-///   into every frame's scene) -- window size, render backend and view_mode still need a relaunch.
-///   Within `server`, `respawn_delay_s` is live for local play/hosting (read at confirm time, same
-///   as before its move); a joined CLIENT always uses the host's announced value regardless of a
-///   local edit. Pure; drawConfigMenu uses this to annotate individual field rows.
+///   `body_motion`, `death_debris`, `glow_percent` and the five `fov_*` fields are also live
+///   (main.cpp republishes master_volume_percent to the sound thread's SnapshotBuffer<float> on
+///   change; `window_mode` is diffed against the window's last-applied mode every frame and
+///   re-applied to the live SDL_Window* -- see app/window_mode_apply.hpp -- and written back to the
+///   active graphics config the moment it changes, unlike every other field here; `fov_*` is read
+///   off `config` each frame at the view site, app/fov_input.hpp; `suit_model`, `body_motion`,
+///   `death_debris` and `glow_percent` are read off `config` into every frame's scene) -- window
+///   size, render backend and view_mode still need a relaunch. Within `server`, `respawn_delay_s`
+///   is live for local play/hosting (read at confirm time, same as before its move); a joined
+///   CLIENT always uses the host's announced value regardless of a local edit. Pure; drawConfigMenu
+///   uses this to annotate individual field rows.
 [[nodiscard]] bool fieldAppliesLive(FieldDescriptor const& field);
+
+/// \brief Whether drawConfigMenu draws `field`'s row: false for a hidden field; otherwise true
+///   when `show_advanced`; otherwise true iff `!field.advanced` and `field.section` is neither
+///   `k_hud` nor `k_loadouts` (the raw HUD and loadout lines have their own editors).
+/// \detail Pure. Only the row is gated: the hud and loadouts sections' domain bar, status lines
+///   and buttons are drawn regardless.
+[[nodiscard]] bool fieldShownInMenu(FieldDescriptor const& field, bool show_advanced);
 
 /// \brief Writes `config`'s fields for `domain` to `config_dir`'s `<name>.<domain>.cfg` file,
 ///   overwriting it (creating `config_dir` if needed).
@@ -61,6 +69,7 @@ enum class ConfigWidgetKind {
 ///   `serializeGameConfigDomain`), so it never disturbs another domain's saved file with the
 ///   same `name`. The in-game menu's "save as" and the tutorial's completion write
 ///   (main.cpp) both go through this.
+/// \pre !isProtectedConfigName(name) (debug assert): the shipped default config is never written.
 void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::string const& name,
                       GameConfig const& config);
 
@@ -70,6 +79,33 @@ void saveConfigDomain(std::string const& config_dir, ConfigSection domain, std::
 /// \detail Pure; drawDomainBar uses this for the real widget.
 [[nodiscard]] std::string resolveSaveAsName(std::string_view save_as_text,
                                             std::string_view active_name);
+
+/// \brief What a save of `domain` against the active name `active_name` does.
+enum class DomainSaveVerdict {
+    k_write,           ///< a non-protected name: write the domain to its active file
+    k_skip_unchanged,  ///< the protected name and no change against default: write nothing
+    k_needs_name,      ///< the protected name with a change: ask for a new name first
+};
+
+/// \brief k_write when !isProtectedConfigName(active_name); otherwise k_skip_unchanged when
+///   !domainDiffers(domain, config, default_config), else k_needs_name. Pure.
+[[nodiscard]] DomainSaveVerdict domainSaveVerdict(std::string_view active_name,
+                                                  ConfigSection domain, GameConfig const& config,
+                                                  GameConfig const& default_config);
+
+/// \brief The domains, in allConfigSections() order, whose active name (a domain missing from
+///   `active_selection` counts as "default") gives k_needs_name. Pure.
+[[nodiscard]] std::vector<ConfigSection> changedProtectedDomains(
+    std::map<ConfigSection, std::string> const& active_selection, GameConfig const& config,
+    GameConfig const& default_config);
+
+/// \brief The open "save as new config" prompt: which domains it saves, the typed name, and the
+///   last rejection message (empty when none).
+struct SaveAsPrompt {
+    std::vector<ConfigSection> domains;
+    std::string name;
+    std::string error;
+};
 
 // Persistent state for the modal menu across frames: open/closed, each
 // domain's active saved-config selection + discovered names (for the
@@ -83,15 +119,32 @@ struct ConfigMenuState {
     std::map<ConfigSection, std::vector<std::string>> discovered_names;
     std::map<ConfigSection, std::string> save_as_name;
     std::optional<std::pair<std::string, int>> capturing;
+    bool show_advanced = false;  ///< the "advanced options" tick; kept for the whole run
+    std::optional<SaveAsPrompt> save_prompt;  ///< the open "Save as new config" modal, if any
 };
+
+/// \brief Commits `menu->save_prompt`: rejects (sets its `error` non-empty, writes nothing,
+///   returns false)
+///   a name that fails isValidConfigName or is protected; otherwise writes each prompt domain of
+///   `config` to `<name>.<domain>.cfg` under menu->config_dir, makes `name` those domains' active
+///   selection, then writes every other domain whose domainSaveVerdict is k_write to its active
+///   file (k_skip_unchanged ones, and k_needs_name ones not named by the prompt, are not
+///   written), writes active.cfg, refreshes discovered_names, clears save_prompt and returns true.
+/// \detail The active names of the k_write domains and the whole active.cfg it writes come from
+///   `menu->active_selection` (the snapshot openConfigMenu took, plus this menu's own loads and
+///   saves), never re-read from the file: a change to active.cfg made elsewhere (the browser
+///   panel) while the menu is open is overwritten.
+/// \pre menu->save_prompt has a value.
+bool commitSaveAsPrompt(ConfigMenuState* menu, GameConfig const& config,
+                        GameConfig const& default_config);
 
 /// \brief Opens the menu: seeds active_selection/discovered_names from `config_dir`.
 /// \detail Call once on the toggle-open edge, not every frame.
 void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 
 /// \brief Renders the modal window: every descriptor field grouped by ConfigSection, with a
-///   per-domain load/save-as bar and a top-level Save (writes every domain to its currently
-///   active file, see game_config.hpp's serializeGameConfigDomain). Edits write straight into
+///   per-domain load/save-as bar and a top-level Save (see below; game_config.hpp's
+///   serializeGameConfigDomain). Edits write straight into
 ///   `config` via the descriptor member pointers. No-op (returns false) while closed. Returns
 ///   true when a domain LOAD replaced the input domain's bindings this frame, so the caller
 ///   re-resolves live bindings (see main.cpp's apply_bindings).
@@ -117,7 +170,20 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   `withTimeScalePercent`, the pause state kept), a `paused` checkbox (`k_toggle_pause`) and a
 ///   `reset (100 %)` button (`k_reset`), all disabled, with the line `local sessions only` shown,
 ///   when `!time_scale_allowed`. Writes the edited value into `*time_scale`; the caller publishes
-///   a change. `*time_scale` is untouched while the menu is closed.
+///   a change. `*time_scale` is untouched while the menu is closed. An "advanced options" checkbox
+///   after Save edits `menu->show_advanced` (UI state only: never written to a config file, never
+///   reset by `openConfigMenu`). Field rows follow `fieldShownInMenu`; the hud and loadouts
+///   sections' domain bar, status lines and buttons always show. A section that has non-hidden
+///   fields but whose rows are all hidden by the tick shows "(advanced fields hidden)"; a section
+///   with no non-hidden fields at all shows "(no fields yet)".
+///   Save: when changedProtectedDomains(...) against loadGameConfigNamedSet(config_dir,
+///   "default") is non-empty it opens save_prompt for them and writes nothing; otherwise it
+///   writes every k_write domain (k_skip_unchanged ones are not written) and active.cfg. A domain
+///   bar's "save as" whose resolveSaveAsName result is protected opens save_prompt for that one
+///   domain instead of writing; loading "default" from the combo stays allowed. The prompt is a
+///   modal "Save as new config" (the text "The default config is read-only. Name for your
+///   changes to: <domains>", a name field, OK -> commitSaveAsPrompt, Cancel -> close with nothing
+///   written, the in-memory edits kept); a rejection's error shows under it.
 /// \pre out_open_hud_browser != nullptr; out_open_loadout_screen != nullptr;
 ///   time_scale != nullptr.
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,

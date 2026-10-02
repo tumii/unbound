@@ -51,7 +51,7 @@ WorldState twoAgents() {
 PlayerInputState fireInput() {
     PlayerInputState in;
     in.intents.fire_pressed = true;
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.controls.aim_target = Vec3Point<ExactLength>{-1500 * mm, 0 * mm, 9000 * mm};
     return in;
 }

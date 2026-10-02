@@ -12,7 +12,6 @@ cc_library(
     hdrs = [
         "agent_action.hpp",
         "agent_input.hpp",
-        "attach_grip.hpp",
         "collision.hpp",
         "constants.hpp",
         "deployable.hpp",
@@ -39,12 +38,14 @@ cc_library(
         "weapon.hpp",
         "weapon_pose.hpp",
         "world_state.hpp",
+        "wrist_laser.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//unbound/game:damage",
         "//unbound/game:deployable",
         "//unbound/game:flag",
         "//unbound/game:loadout",
@@ -82,6 +83,7 @@ cc_library(
         "movement.cpp",
         "physics_world.cpp",
         "projectile.cpp",
+        "ski_field.cpp",
         "surface_contact.cpp",
         "volume_contact.cpp",
         "world_step.cpp",
@@ -95,6 +97,7 @@ cc_library(
         "grapple.hpp",
         "grapple_step.hpp",
         "laser_ray.hpp",
+        "ski_field.hpp",
     ],
     visibility = ["//visibility:public"],
     deps = [
@@ -163,16 +166,6 @@ cc_test(
 )
 
 cc_test(
-    name = "attach_grip_test",
-    srcs = ["attach_grip_test.cc"],
-    deps = [
-        ":types",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-    ],
-)
-
-cc_test(
     name = "world_state_test",
     srcs = ["world_state_test.cc"],
     deps = [
@@ -187,6 +180,7 @@ cc_test(
     name = "physics_world_test",
     srcs = ["physics_world_test.cc"],
     deps = [
+        "//unbound/game:damage",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
@@ -246,6 +240,34 @@ cc_test(
     ],
 )
 
+# PLAN-ski-and-attach-remodel: ski_field.hpp's pure functions.
+cc_test(
+    name = "ski_field_test",
+    srcs = ["ski_field_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-ski-and-attach-remodel: step()'s ski field and lock (acceptance 2-12), every suit.
+cc_test(
+    name = "ski_step_test",
+    srcs = ["ski_step_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "surface_contact_test",
     srcs = ["surface_contact_test.cc"],
@@ -263,6 +285,7 @@ cc_test(
     deps = [
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/game:damage",
         "//unbound/game:shield",
         "//unbound/game:shock",
         "//unbound/game:arm",
@@ -295,6 +318,7 @@ cc_test(
     name = "projectile_contact_test",
     srcs = ["projectile_contact_test.cc"],
     deps = [
+        "//unbound/game:damage",
         "//unbound/game:flag",
         ":sim",
         "//src/unbound/testing:map_fixtures",
@@ -370,6 +394,20 @@ cc_test(
 )
 
 cc_test(
+    name = "force_damage_smoke_test",
+    srcs = ["force_damage_smoke_test.cc"],
+    deps = [
+        "//unbound/game:shield",
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "steep_aim_smoke_test",
     srcs = ["steep_aim_smoke_test.cc"],
     deps = [
@@ -406,6 +444,7 @@ cc_test(
     name = "weapon_test",
     srcs = ["weapon_test.cc"],
     deps = [
+        "//unbound/game:damage",
         "//unbound/game:loadout",
         ":sim",
         "//unbound/common:suit",
@@ -426,8 +465,8 @@ cc_test(
     ],
 )
 
-# PLAN-physical-damage's Test contract for impact_damage.hpp. :sim for
-# resolveImpactVelocity (surfaceImpactEnergy is specified against it).
+# impact_damage.hpp's relations (PLAN-unify-force-damage). :sim for
+# resolveImpactVelocity and resolveBodyCollision, which the functions are specified against.
 cc_test(
     name = "impact_damage_test",
     srcs = ["impact_damage_test.cc"],
@@ -435,6 +474,7 @@ cc_test(
         ":sim",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
+        "//unbound/game:damage",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -450,6 +490,7 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
+        "//unbound/game:damage",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -499,6 +540,8 @@ cc_test(
     name = "explosion_test",
     srcs = ["explosion_test.cc"],
     deps = [
+        "//unbound/common:weapon",
+        "//unbound/game:damage",
         "//unbound/game:flag",
         "//unbound/game:shield",
         "//unbound/game:shock",
@@ -738,6 +781,21 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-weapon-warmup: chaingun spin-up and wrist-laser warm-up, helpers and step().
+cc_test(
+    name = "weapon_warmup_test",
+    srcs = ["weapon_warmup_test.cc"],
+    deps = [
+        ":sim",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

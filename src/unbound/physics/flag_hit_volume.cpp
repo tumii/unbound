@@ -90,7 +90,7 @@ Vec3<Length> nearestFlagPoint(Vec3<Length> const& base, Vec3<Length> const& poin
     return Vec3<Length>{nearest.x * mm, nearest.y * mm, nearest.z * mm};
 }
 
-Vec3d flagBlastVelocityDelta(Explosion const& explosion, MomentumF64 scaled_peak_impulse,
+Vec3d flagBlastVelocityDelta(Explosion const& explosion, MomentumF64 peak_impulse,
                              Vec3<Length> const& base) {
     double const radius_mm = toMillimetersF64(explosionRadius(explosion));
     if (radius_mm <= 0.0) return Vec3d{};
@@ -109,16 +109,18 @@ Vec3d flagBlastVelocityDelta(Explosion const& explosion, MomentumF64 scaled_peak
         double const across_length = magnitude(across);
         if (across_length >= 1.0) direction = across * (1.0 / across_length);
     }
-    double const speed_mm_s = (scaled_peak_impulse * (1.0 - distance / radius_mm) /
-                               weapon::describe(weapon::ProjectileType::k_flag).mass)
-                                  .numerical_value_in(mm / s) *
-                              k_flag_impulse_scale;
+    Vec3<double> const nearest = c + offset;
+    double const falloff = explosionFalloff(explosion, Vec3d{nearest.x, nearest.y, nearest.z});
+    double const speed_mm_s =
+        (peak_impulse * falloff / weapon::describe(weapon::ProjectileType::k_flag).mass)
+            .numerical_value_in(mm / s) *
+        k_flag_impulse_scale;
     return Vec3d{direction.x * speed_mm_s, direction.y * speed_mm_s, direction.z * speed_mm_s};
 }
 
-Vec3d plantedFlagBlastVelocityDelta(Explosion const& explosion, MomentumF64 scaled_peak_impulse,
+Vec3d plantedFlagBlastVelocityDelta(Explosion const& explosion, MomentumF64 peak_impulse,
                                     Vec3<Length> const& base) {
-    Vec3d const push = flagBlastVelocityDelta(explosion, scaled_peak_impulse, base);
+    Vec3d const push = flagBlastVelocityDelta(explosion, peak_impulse, base);
     double const speed_mm_s = std::sqrt(push.x * push.x + push.y * push.y + push.z * push.z);
     if (speed_mm_s <= 0.0) return Vec3d{};
     Vec3<double> const c =

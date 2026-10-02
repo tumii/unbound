@@ -20,12 +20,10 @@
 namespace unbound {
 
 /// \brief What one predicted tick produced, for the caller to send: the local agent's controls
-///   stamped with the produced tick, its performed actions with their seqs assigned, and its ski
-///   grab refusal cue of this tick.
+///   stamped with the produced tick and its performed actions with their seqs assigned.
 struct PredictedTick {
     PlayerControls controls;
     std::vector<AgentAction> actions;
-    bool attach_refused = false;
 };
 
 /// \brief Client-side simulation: runs the same deterministic stepWorld kernel locally to predict
@@ -59,9 +57,8 @@ class GameClient {
     ///   them at) -- required for reconciliation replay to converge. The local agent's performed
     ///   actions (`WorldStepEvents::actions` of this step) get consecutive seqs starting at
     ///   nextActionSeq(), which advances by their number. Logs the stamped controls and the
-    ///   actions and returns them with the local agent's `attach_refused` cue of this tick (false
-    ///   when it has no body). `debug_out`, if non-null, receives the predicted tick's per-agent
-    ///   debug samples (see stepWorld's `debug_out`).
+    ///   actions and returns them. `debug_out`, if non-null, receives the predicted tick's
+    ///   per-agent debug samples (see stepWorld's `debug_out`).
     [[nodiscard]] PredictedTick predict(PlayerInputState local_input,
                                         std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -72,9 +69,9 @@ class GameClient {
     /// \detail `k_rejected`: the action leaves the log and its predicted projectiles (ids
     ///   `first_projectile_id` .. `+ rounds - 1`, rounds = `roundsSpawnedBy` the local agent's
     ///   current state, or 1 when it has no body; none for `first_projectile_id` 0) are removed
-    ///   from state() now; a rejected predicted placement's deployable stays until the next full
-    ///   snapshot (a lean one keeps the predicted deployables). `k_applied_late`: the action is
-    ///   replayed at `applied_at` (as a late action, with its own tick) instead of at its own
+    ///   from state() now; a rejected predicted placement's deployable stays until the next
+    ///   snapshot (full or lean: both carry the server's deployables). `k_applied_late`: the action
+    ///   is replayed at `applied_at` (as a late action, with its own tick) instead of at its own
     ///   tick. A verdict for a seq not in the log is ignored.
     void applyVerdicts(std::vector<ActionVerdict> const& verdicts);
 
@@ -95,9 +92,10 @@ class GameClient {
     ///   k_action_late_window_ticks ticks`; an applied-late action leaves it once `S >=
     ///   applied_at`. A correct prediction still reconciles as a bit-identical no-op. When `full`
     ///   is true (default), the entire world is adopted including projectiles and explosions
-    ///   (server-truth correction). When false (lean snapshot), projectiles, explosions and
-    ///   deployables are preserved from the client's predicted state so own predicted shots
-    ///   survive across lean applies.
+    ///   (server-truth correction). When false (lean snapshot), projectiles and explosions
+    ///   are preserved from the client's predicted state so own predicted shots survive across
+    ///   lean applies; deployables are the snapshot's (plus the own placements the replay
+    ///   re-creates), as after a full snapshot.
     void applySnapshot(WorldState const& authoritative, bool full = true,
                        std::uint64_t actions_received = k_every_action_received);
 

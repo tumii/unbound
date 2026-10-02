@@ -80,7 +80,6 @@ ProjectileState protectorRound(DeployableState const& turret, Vec3<double> const
                          static_cast<Millimeters>(std::llround(velocity_mm_s.y)) * (mm / s),
                          static_cast<Millimeters>(std::llround(velocity_mm_s.z)) * (mm / s)};
     fired.weapon = spec.type;
-    fired.damage_percent = damagePercent(spec.type);
     return fired;
 }
 
@@ -207,7 +206,6 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             d.shield_max = 0;
             d.payload = weapon::payload(placer.arm.weapon);
             // already halved for an impulse payload (unbound/common/weapon/weapons.hpp)
-            d.damage_percent = damagePercent(placer.arm.weapon);
             d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
             d.mine_armed = false;
             break;
@@ -227,6 +225,7 @@ DeployableState placedDeployable(DeployableKind kind, PlayerState const& placer,
             d.shield = marker.shield;
             d.shield_max = marker.shield;
             d.marked_agent = std::nullopt;
+            d.tracked_agent = std::nullopt;
             break;
         }
         case DeployableKind::k_box:
@@ -249,7 +248,6 @@ DeployableState mineFromProjectile(ProjectileState const& projectile, std::uint6
     d.shield = 0;
     d.shield_max = 0;
     d.payload = projectilePayload(projectile);
-    d.damage_percent = projectile.damage_percent;
     d.mine_arm_remaining_ns = k_mine_arm_delay_ns;
     d.mine_armed = false;
     d.mine_hovers = contactRule(projectile, projectile.spawn_timestamp).hovers;
@@ -450,23 +448,51 @@ ProtectorTick stepProtector(DeployableState const& turret,
     return {next, round};
 }
 
+bool placementBlocked(DeployableKind kind, Vec3Point<ExactLength> center,
+                      std::vector<DeployableState> const& deployables,
+                      std::optional<std::uint64_t> replaced_owner) {
+    Vec3<ExactLength> const h = deployableHalfExtents(kind);
+    double const own_radius_mm = std::hypot(toMillimetersF64(h.x), toMillimetersF64(h.y));
+    return std::ranges::any_of(deployables, [&](DeployableState const& d) {
+        if (d.hitpoints <= 0) return false;
+        if (replaced_owner.has_value() && d.kind == DeployableKind::k_protector_turret &&
+            d.owner == *replaced_owner) {
+            return false;
+        }
+        double const dx_mm = toMillimetersF64(center.x - d.center.x);
+        double const dy_mm = toMillimetersF64(center.y - d.center.y);
+        double const reach_mm = own_radius_mm + std::hypot(toMillimetersF64(d.half_extents.x),
+                                                           toMillimetersF64(d.half_extents.y));
+        bool const overlaps_in_plan = std::hypot(dx_mm, dy_mm) < reach_mm;
+        bool const overlaps_in_height = std::abs(toMillimeters(center.z - d.center.z)) <
+                                        toMillimeters(h.z) + toMillimeters(d.half_extents.z);
+        return overlaps_in_plan && overlaps_in_height;
+    });
+}
+
 YawStep turnYawLimited(std::uint16_t yaw, std::int32_t yaw_rate,
                        std::optional<std::uint16_t> target_yaw, double rate_max, double accel_max,
                        NanosecondI64 dt) {
     double const current_yaw_rad = yawFromQuantum(yaw);
     double const current_rate = radiansFromAngleUnitsPerSecond(yaw_rate);
     double const dt_s = static_cast<double>(toNanos(dt)) / 1e9;
+    double const max_rate_delta = accel_max * dt_s;
     double desired_rate = 0.0;
     if (target_yaw.has_value()) {
         double const error = wrappedAngleDelta(current_yaw_rad, yawFromQuantum(*target_yaw));
+        bool const lands =
+            std::abs(current_rate) <= max_rate_delta && std::abs(error) <= max_rate_delta * dt_s;
+        if (lands) return YawStep{*target_yaw, 0};
         double const target_rate = error > 0.0 ? rate_max : (error < 0.0 ? -rate_max : 0.0);
         bool const moving_toward_target =
             (current_rate > 0.0 && error > 0.0) || (current_rate < 0.0 && error < 0.0);
         double const braking_distance = (current_rate * current_rate) / (2.0 * accel_max);
-        desired_rate =
-            (moving_toward_target && std::abs(error) <= braking_distance) ? 0.0 : target_rate;
+        double const error_next_toward_target =
+            (error - current_rate * dt_s) * (error > 0.0 ? 1.0 : -1.0);
+        desired_rate = (moving_toward_target && error_next_toward_target <= braking_distance)
+                           ? 0.0
+                           : target_rate;
     }
-    double const max_rate_delta = accel_max * dt_s;
     double const rate_delta =
         std::clamp(desired_rate - current_rate, -max_rate_delta, max_rate_delta);
     double const new_rate = std::clamp(current_rate + rate_delta, -rate_max, rate_max);
@@ -514,7 +540,9 @@ DeployableState stepMarker(DeployableState const& turret, std::vector<PlayerStat
 
     DeployableState next = turret;
     std::optional<std::uint16_t> target_yaw;
+    next.tracked_agent = std::nullopt;
     if (best.has_value()) {
+        next.tracked_agent = agents[*best].agent_id;
         target_yaw = yawToQuantum(std::atan2(best_offset_mm.y, best_offset_mm.x));
         next.aim_pitch =
             pitchToQuantum(std::asin(std::clamp(best_offset_mm.z / best_distance_mm, -1.0, 1.0)));

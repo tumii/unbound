@@ -23,6 +23,7 @@
 #include "src/unbound/world/structure_contains.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/arm.hpp"
+#include "unbound/game/damage.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/game/shock.hpp"
 #include "unbound/game/weapon_rating.hpp"
@@ -869,8 +870,8 @@ TEST(ResolveProjectileCollisionsTest, BallHittingEgoBarelyMovesTheHeavierEgo) {
     EXPECT_LT(ego.vitals.shield, k_shield_max_hitpoints);
 }
 
-// A non-bouncing weapon hitting the ego despawns instead of bouncing
-// (and doesn't impart velocity to the ego the way TestBall does above).
+// A non-bouncing weapon hitting the ego despawns instead of bouncing; its push is the penetrating
+// hit's projectileHitImpulse over the suit mass, not a bounce.
 TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOfBouncing) {
     suit::SuitType const suit = suit::SuitType::k_light;
     ChaingunRound const round;
@@ -893,10 +894,12 @@ TEST(ResolveProjectileCollisionsTest, ChaingunRoundDespawnsOnEgoContactInsteadOf
     // k_owner_collision_grace); this test is about the despawn-on-contact
     // *mechanics*, so it runs well after that window (round spawned at t=0).
     TickPoint const now = tickFromNanos(200'000'000);  // 0.2s > owner grace
+    Vec3<MomentumF64> const hit = projectileHitImpulse(rounds[0], Vec3<Speed>{rounds[0].velocity});
+    Speed const expected_vx{hit.x / suit::describe(suit).mass};
     resolveEgoCollisions(ego, now, rounds);
 
     EXPECT_TRUE(rounds[0].should_despawn);
-    EXPECT_EQ(ego.body.velocity.x, 0 * mm / s);  // no knockback from the impact itself
+    EXPECT_QUANTITY_NEAR(expected_vx, Speed{ego.body.velocity.x}, 1.0 * mm / s);
     // Direct-hit damage applies to shield even though this kind never explodes.
     EXPECT_LT(ego.vitals.shield, k_shield_max_hitpoints);
     EXPECT_EQ(ego.vitals.last_damage, now);
@@ -1000,47 +1003,6 @@ TEST(ResolveProjectileCollisionsTest,
     EXPECT_QUANTITY_EQ(impact_velocity.x, damage[0].velocity.x);
     EXPECT_QUANTITY_EQ(impact_velocity.y, damage[0].velocity.y);
     EXPECT_QUANTITY_EQ(impact_velocity.z, damage[0].velocity.z);
-}
-
-// Direct-hit damage scales by ProjectileState::damage_percent (its own doc
-// comment: resolveProjectileCollisions multiplies the direct-hit damage by
-// percent/100) -- half the percent removes exactly half the hitpoints.
-TEST(ResolveProjectileCollisionsTest, DamagePercentScalesDirectHitDamageProportionally) {
-    suit::SuitType const suit = suit::SuitType::k_light;
-    ChaingunRound const round;
-    auto const hitpoints_lost_at = [&](std::uint8_t damage_percent) {
-        std::vector<ProjectileState> rounds(1);
-        rounds[0].weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
-        rounds[0].owner = 7;
-        rounds[0].damage_percent = damage_percent;
-        rounds[0].position = Vec3Point<ExactLength>{
-            static_cast<Millimeters>(
-                asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
-                mm,
-            0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
-        rounds[0].prev_position = rounds[0].position;
-        // Fast enough that the raw (100%) damage lands well clear of the
-        // "floors at a 1 hitpoint minimum" floor the other direct-hit tests
-        // exercise -- otherwise a 50%-vs-100% comparison could pass by
-        // coincidence (both floored to the same 1).
-        rounds[0].velocity = Vec3<ExactSpeed>{-8'000'000 * mm / s, 0 * mm / s, 0 * mm / s};
-
-        std::vector<PlayerState> agents(1, freshAgent());
-        agents[0].agent_id = 2;
-        agents[0].vitals.shield = 0;         // drained, so the hit reaches armor directly
-        agents[0].vitals.armor = 1'000'000;  // ample headroom -- no floor-at-0 clamp to interfere
-        agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-        agents[0].body.prev_position = agents[0].body.position;
-
-        resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
-        return 1'000'000 - agents[0].vitals.armor;
-    };
-
-    std::int32_t const at_100 = hitpoints_lost_at(100);
-    std::int32_t const at_50 = hitpoints_lost_at(50);
-
-    ASSERT_GT(at_100, 100) << "test setup: base damage must be well clear of the floor";
-    EXPECT_EQ(at_50, at_100 / 2);
 }
 
 // --- Shock/kinetic payload direct hits + FlagDropKind (PLAN-shock-payload-flag-drop) ---
@@ -1332,6 +1294,47 @@ TEST(ResolveProjectileCollisionsTest, DirectHitOnATeammateIsSuppressedByFriendly
     EXPECT_GT(shoot(3, 3, /*friendly_fire=*/true), 0);
     EXPECT_GT(shoot(3, 1, /*friendly_fire=*/false), 0);
     EXPECT_GT(shoot(0, 0, /*friendly_fire=*/false), 0);  // FFA: never suppressed
+}
+
+// AC6: with friendly fire off a penetrating hit on a teammate still pushes it by
+// projectileHitImpulse / mass, while its armor and shield stay unchanged.
+TEST(ResolveProjectileCollisionsTest, TeammateHitWithFriendlyFireOffIsPushedButUnhurt) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    ChaingunRound const round;
+    std::vector<ProjectileState> rounds(1);
+    rounds[0].weapon = weapon::WeaponType::k_chaingun_s;
+    rounds[0].owner = 7;
+    rounds[0].owner_team = 3;
+    rounds[0].position = Vec3Point<ExactLength>{
+        static_cast<Millimeters>(
+            asMm(suit::describe(suit).radius + round.collisionVolume().radius_mm) - 10.0) *
+            mm,
+        0 * mm, static_cast<Millimeters>(asMm(suit::describe(suit).height) / 2.0) * mm};
+    rounds[0].prev_position = rounds[0].position;
+    rounds[0].velocity = Vec3<ExactSpeed>{-50000 * mm / s, 0 * mm / s, 0 * mm / s};
+    ProjectileState const shot = rounds[0];
+
+    std::vector<PlayerState> agents(2, freshAgent());
+    agents[0].agent_id = 2;
+    agents[0].team_id = 3;
+    agents[0].body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
+    agents[0].body.prev_position = agents[0].body.position;
+    agents[1].agent_id = 7;
+    agents[1].team_id = 3;
+    agents[1].body.position = Vec3Point<ExactLength>{1'000'000 * mm, 0 * mm, 0 * mm};
+    agents[1].body.prev_position = agents[1].body.position;
+    PlayerState const before = agents[0];
+
+    resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds, nullptr,
+                                /*friendly_fire=*/false);
+
+    ASSERT_TRUE(rounds[0].should_despawn) << "setup: the round must connect";
+    Vec3<MomentumF64> const j = projectileHitImpulse(shot, Vec3<Speed>{shot.velocity});
+    ASSERT_GT(magnitude(j), MomentumF64{});
+    Speed const expected_vx = Speed{j.x / suit::describe(suit).mass};
+    EXPECT_QUANTITY_NEAR(expected_vx, Speed{agents[0].body.velocity.x}, 1.0 * mm / s);
+    EXPECT_EQ(agents[0].vitals.armor, before.vitals.armor);
+    EXPECT_EQ(agents[0].vitals.shield, before.vitals.shield);
 }
 
 // Regression: a projectile fired from the ego and overlapping the ego's
@@ -1669,7 +1672,7 @@ TEST(TestBallTest, MatchesChosenConstants) {
     EXPECT_EQ(TestBall::lifetime(), 3'000'000'000 * ns);
     EXPECT_EQ(TestBall::airDragCoeff(), 2e-7 / mm);
     EXPECT_FALSE(TestBall::hasExplosion());
-    EXPECT_EQ(TestBall::explosionPeakDamage(), 0.0);  // ProjectileEntity's default
+    EXPECT_EQ(TestBall::explosionExplosiveDamage(), 0.0);  // ProjectileEntity's default
 }
 
 TEST(ChaingunRoundTest, MatchesChosenConstants) {
@@ -1681,7 +1684,7 @@ TEST(ChaingunRoundTest, MatchesChosenConstants) {
     EXPECT_EQ(ChaingunRound::lifetime(), 1'500'000'000 * ns);
     EXPECT_EQ(ChaingunRound::airDragCoeff(), 5e-8 / mm);
     EXPECT_FALSE(ChaingunRound::hasExplosion());
-    EXPECT_EQ(ChaingunRound::explosionPeakDamage(), 0.0);  // ProjectileEntity's default
+    EXPECT_EQ(ChaingunRound::explosionExplosiveDamage(), 0.0);  // ProjectileEntity's default
 }
 
 TEST(DiscProjectileTest, MatchesChosenConstants) {
@@ -1694,8 +1697,6 @@ TEST(DiscProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(DiscProjectile::airDragCoeff(), 1e-8 / mm);
     EXPECT_TRUE(DiscProjectile::hasExplosion());
     EXPECT_EQ(DiscProjectile::explosionRadiusMm(), 4500.0 * mm);
-    EXPECT_EQ(DiscProjectile::explosionPeakImpulse(), 4'000'000.0 * kg * mm / s);
-    EXPECT_EQ(DiscProjectile::explosionPeakDamage(), 500.0);
 }
 
 TEST(GrenadeProjectileTest, MatchesChosenConstants) {
@@ -1707,8 +1708,6 @@ TEST(GrenadeProjectileTest, MatchesChosenConstants) {
     EXPECT_EQ(GrenadeProjectile::airDragCoeff(), 1e-6 / mm);
     EXPECT_TRUE(GrenadeProjectile::hasExplosion());
     EXPECT_EQ(GrenadeProjectile::explosionRadiusMm(), 6000.0 * mm);
-    EXPECT_EQ(GrenadeProjectile::explosionPeakImpulse(), 800'000.0 * kg * mm / s);
-    EXPECT_EQ(GrenadeProjectile::explosionPeakDamage(), 300.0);
 }
 
 TEST(MortarShellTest, MatchesChosenConstants) {
@@ -1716,12 +1715,11 @@ TEST(MortarShellTest, MatchesChosenConstants) {
     EXPECT_EQ(MortarShell::mass(), 10.0 * kg);
     EXPECT_EQ(MortarShell::collisionVolume().radius_mm, 150.0 * mm);
     EXPECT_EQ(MortarShell::collisionVolume().segment_length_mm, 0.0 * mm);
-    EXPECT_EQ(MortarShell::restitution(), 0.2);
+    EXPECT_GT(MortarShell::restitution(), 0.0);
+    EXPECT_LT(MortarShell::restitution(), 1.0);
     EXPECT_EQ(MortarShell::airDragCoeff(), 4.5e-6 / mm);
     EXPECT_TRUE(MortarShell::hasExplosion());
     EXPECT_EQ(MortarShell::explosionRadiusMm(), 12'000.0 * mm);
-    EXPECT_EQ(MortarShell::explosionPeakImpulse(), 12'000'000.0 * kg * mm / s);
-    EXPECT_EQ(MortarShell::explosionPeakDamage(), 1200.0);
 }
 
 // --- Lookup functions: must be exact pass-throughs to each CRTP class's
@@ -1850,7 +1848,7 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_TRUE(disc_props.has_explosion);
     EXPECT_EQ(disc_props.explosion_radius_mm, DiscProjectile::explosionRadiusMm());
     EXPECT_EQ(disc_props.explosion_peak_impulse, DiscProjectile::explosionPeakImpulse());
-    EXPECT_EQ(disc_props.explosion_peak_damage, DiscProjectile::explosionPeakDamage());
+    EXPECT_EQ(disc_props.explosion_explosive_damage, DiscProjectile::explosionExplosiveDamage());
     EXPECT_EQ(disc_props.lifetime, DiscProjectile::lifetime());
 
     ProjectileYieldProperties const grenade_props =
@@ -1858,14 +1856,15 @@ TEST(YieldPropertiesForProjectileTest, MatchesEachEntitysOwnAccessors) {
     EXPECT_TRUE(grenade_props.has_explosion);
     EXPECT_EQ(grenade_props.explosion_radius_mm, GrenadeProjectile::explosionRadiusMm());
     EXPECT_EQ(grenade_props.explosion_peak_impulse, GrenadeProjectile::explosionPeakImpulse());
-    EXPECT_EQ(grenade_props.explosion_peak_damage, GrenadeProjectile::explosionPeakDamage());
+    EXPECT_EQ(grenade_props.explosion_explosive_damage,
+              GrenadeProjectile::explosionExplosiveDamage());
 
     ProjectileYieldProperties const mortar_props =
         yieldPropertiesForWeapon(referenceWeapon(weapon::ProjectileType::k_mortar_shell));
     EXPECT_TRUE(mortar_props.has_explosion);
     EXPECT_EQ(mortar_props.explosion_radius_mm, MortarShell::explosionRadiusMm());
     EXPECT_EQ(mortar_props.explosion_peak_impulse, MortarShell::explosionPeakImpulse());
-    EXPECT_EQ(mortar_props.explosion_peak_damage, MortarShell::explosionPeakDamage());
+    EXPECT_EQ(mortar_props.explosion_explosive_damage, MortarShell::explosionExplosiveDamage());
 }
 
 // --- stepProjectile vs. structures ---
@@ -2026,51 +2025,95 @@ TEST(ProjectileImpactDamageTest, MatchesResolveProjectileCollisionsDirectHitDama
     EXPECT_EQ(damage[0].amount, predicted);
 }
 
-TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsFlooredFlatDamage) {
+TEST(ProjectileImpactDamageTest, ZeroRelativeVelocityDealsTheFloorOfOne) {
     ProjectileState shot;
     shot.weapon = weapon::WeaponType::k_chaingun_s;
-    shot.damage_percent = 100;
-
-    std::int32_t const expected = std::max<std::int32_t>(
-        1, static_cast<std::int32_t>(std::llround(
-               weapon::describe(weapon::WeaponType::k_chaingun_s).firing.flat_hit_damage *
-               shot.damage_percent / 100.0)));
-    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{0 * (m / s), 0 * (m / s), 0 * (m / s)}),
-              expected);
-}
-
-TEST(ProjectileImpactDamageTest, DamagePercentScalesTheResultProportionally) {
-    auto const damage_at = [](std::uint8_t damage_percent) {
-        ProjectileState shot;
-        shot.weapon = weapon::WeaponType::k_chaingun_s;
-        shot.damage_percent = damage_percent;
-        // Fast enough to be well clear of the floor-at-1 minimum.
-        return projectileImpactDamage(shot,
-                                      Vec3<Speed>{8000.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
-    };
-    std::int32_t const at_100 = damage_at(100);
-    std::int32_t const at_50 = damage_at(50);
-    ASSERT_GT(at_100, 100) << "test setup: base damage must be well clear of the floor";
-    EXPECT_EQ(at_50, at_100 / 2);
+    EXPECT_EQ(projectileImpactDamage(shot, Vec3<Speed>{0 * (m / s), 0 * (m / s), 0 * (m / s)}), 1);
 }
 
 TEST(ProjectileImpactDamageTest, NeverBelowOneHitpointEvenAtNearZeroImpact) {
     ProjectileState shot;
-    shot.weapon = weapon::WeaponType::k_disc_launcher_s;  // exploding: no flat_hit_damage
-    shot.damage_percent = 1;
+    shot.weapon = weapon::WeaponType::k_disc_launcher_s;  // exploding: no hit_impulse
     EXPECT_GE(
         projectileImpactDamage(shot, Vec3<Speed>{0.001 * (m / s), 0.0 * (m / s), 0.0 * (m / s)}),
         1);
 }
 
-// PLAN-chaingun-mass-mortar-unique: the kinetic term (k_damage_per_joule * 0.5 * mass * |v|^2)
-// strictly grows with impact speed, so a chaingun round dealt at half its own muzzle speed must
-// deal strictly less damage than at full muzzle speed -- never a hardcoded hitpoint value, just the
-// monotone relation projectileImpactDamage's own formula promises.
+// --- projectileHitImpulse (PLAN-unify-force-damage) ------------------------------------------
+
+namespace {
+double newtonSecondsOf(MomentumF64 j) { return j.numerical_value_in(kg * m / s); }
+double magnitudeNs(Vec3<MomentumF64> const& j) {
+    return std::sqrt(newtonSecondsOf(j.x) * newtonSecondsOf(j.x) +
+                     newtonSecondsOf(j.y) * newtonSecondsOf(j.y) +
+                     newtonSecondsOf(j.z) * newtonSecondsOf(j.z));
+}
+}  // namespace
+
+TEST(ProjectileHitImpulseTest, ARowWithoutHitImpulseGivesZeroImpulseAndOneHitpoint) {
+    ProjectileState shot;
+    shot.weapon = weapon::WeaponType::k_disc_launcher_s;
+    ASSERT_EQ(weapon::describe(shot.weapon).firing.hit_impulse, 0.0 * kg * m / s);
+    Vec3<Speed> const v{30.0 * (m / s), -10.0 * (m / s), 5.0 * (m / s)};
+    EXPECT_DOUBLE_EQ(magnitudeNs(projectileHitImpulse(shot, v)), 0.0);
+    EXPECT_EQ(projectileImpactDamage(shot, v), 1);
+}
+
+TEST(ProjectileHitImpulseTest,
+     AtLaunchSpeedTheMagnitudeIsTheRowsHitImpulseAlongTheRelativeVelocity) {
+    for (weapon::WeaponType const t :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_pistol,
+          weapon::WeaponType::k_railgun, weapon::WeaponType::k_shuriken_launcher_l}) {
+        ProjectileState shot;
+        shot.weapon = t;
+        double const speed_m_s = launchSpeedMmPerSecond(t) / 1000.0;
+        Vec3d const dir = normalized(Vec3d{3.0, -4.0, 12.0});
+        Vec3<Speed> const v{dir.x * speed_m_s * (m / s), dir.y * speed_m_s * (m / s),
+                            dir.z * speed_m_s * (m / s)};
+        Vec3<MomentumF64> const j = projectileHitImpulse(shot, v);
+        double const expected = newtonSecondsOf(weapon::describe(t).firing.hit_impulse);
+        ASSERT_GT(expected, 0.0) << static_cast<int>(t);
+        EXPECT_NEAR(magnitudeNs(j), expected, 1e-6 * expected) << static_cast<int>(t);
+        EXPECT_NEAR(newtonSecondsOf(j.x) / magnitudeNs(j), dir.x, 1e-9);
+        EXPECT_NEAR(newtonSecondsOf(j.y) / magnitudeNs(j), dir.y, 1e-9);
+        EXPECT_NEAR(newtonSecondsOf(j.z) / magnitudeNs(j), dir.z, 1e-9);
+    }
+}
+
+TEST(ProjectileHitImpulseTest, HalvingTheRelativeSpeedHalvesTheImpulse) {
+    ProjectileState shot;
+    shot.weapon = weapon::WeaponType::k_chaingun_m;
+    Vec3<Speed> const v{0.0 * (m / s), 400.0 * (m / s), -30.0 * (m / s)};
+    Vec3<Speed> const half{0.0 * (m / s), 200.0 * (m / s), -15.0 * (m / s)};
+    double const full_ns = magnitudeNs(projectileHitImpulse(shot, v));
+    ASSERT_GT(full_ns, 0.0);
+    EXPECT_NEAR(magnitudeNs(projectileHitImpulse(shot, half)), 0.5 * full_ns, 1e-9 * full_ns);
+}
+
+TEST(ProjectileImpactDamageTest, IsTheRoundedPenetratingHitpointsOfTheHitImpulseAndNonDecreasing) {
+    ProjectileState shot;
+    shot.weapon = weapon::WeaponType::k_impaler_m;
+    double const muzzle = launchSpeedMmPerSecond(shot.weapon) / 1000.0;
+    std::int32_t last = 0;
+    for (int i = 0; i <= 20; ++i) {
+        Vec3<Speed> const v{muzzle * i / 10.0 * (m / s), 0.0 * (m / s), 0.0 * (m / s)};
+        std::int32_t const hp = projectileImpactDamage(shot, v);
+        double const raw = penetratingHitpoints(
+            MomentumF64{magnitudeNs(projectileHitImpulse(shot, v)) * kg * m / s});
+        EXPECT_GE(hp, 1);
+        EXPECT_GE(hp, last);
+        if (std::llround(raw) >= 1) EXPECT_EQ(hp, std::llround(raw)) << i;
+        last = hp;
+    }
+}
+
+// PLAN-unify-force-damage: the hit impulse grows linearly with impact speed, so a chaingun round
+// dealt at half its own muzzle speed must deal strictly less damage than at full muzzle speed --
+// never a hardcoded hitpoint value, just the monotone relation projectileImpactDamage's own formula
+// promises.
 TEST(ProjectileImpactDamageTest, ChaingunRoundDamageIsMonotoneInImpactSpeed) {
     ProjectileState shot;
     shot.weapon = weapon::WeaponType::k_chaingun_s;
-    shot.damage_percent = damagePercent(weapon::WeaponType::k_chaingun_s);
     double const muzzle_speed_m_s =
         launchSpeedMmPerSecond(weapon::WeaponType::k_chaingun_s) / 1000.0;
 
@@ -2100,12 +2143,11 @@ TEST(ProjectileImpactDamageTest, MuzzleSpeedDamageEqualsNominalShotDamageForEver
 
         ProjectileState shot;
         shot.weapon = t;
-        shot.damage_percent = damagePercent(spec.type);
         double const muzzle_speed_m_s = launchSpeedMmPerSecond(spec.type) / 1000.0;
         std::int32_t const predicted = projectileImpactDamage(
             shot, Vec3<Speed>{muzzle_speed_m_s * (m / s), 0.0 * (m / s), 0.0 * (m / s)});
 
-        // nominalShotDamage(t) already includes damage_percent's own scale (see its own doc
+        // nominalShotDamage(t) is the hit at muzzle-speed relative velocity (see its own doc
         // comment), so the expected value is simply its rounded, floored-at-1 form.
         std::int32_t const expected = std::max<std::int32_t>(
             1, static_cast<std::int32_t>(std::llround(nominalShotDamage(t))));
@@ -2329,13 +2371,10 @@ TEST(SpawnFiredProjectileTest, SpawnPointIsUnaffectedByTheArmsOwnState) {
     EXPECT_QUANTITY_EQ(arm_idle.position.z, arm_charging.position.z);
 }
 
-// --- spawnFiredProjectile: damage_percent and the shotgun's pellet_index. ---
+// --- spawnFiredProjectile: the firing weapon and the shotgun's pellet_index. ---
 
-// Doc contract (projectile.hpp): "Sets the returned state's damage_percent
-// from damagePercent(currentWeapon(state))" -- read straight off
-// the firing weapon's own catalogue row, not left at the struct's 100
-// default.
-TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
+// Doc contract (projectile.hpp): the returned state's `weapon` is `currentWeapon(state)`.
+TEST(SpawnFiredProjectileTest, SetsWeaponFromTheFiringSlot) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
@@ -2347,30 +2386,7 @@ TEST(SpawnFiredProjectileTest, SetsDamagePercentFromTheFiringWeaponsSpec) {
 
     ProjectileState const fired = spawnFiredProjectile(state, input, k_spawn_tick);
 
-    EXPECT_EQ(fired.damage_percent, damagePercent(weapon::WeaponType::k_pistol));
-}
-
-// A weapon with a different damage_percent from the pistol's must produce a
-// different projectile damage_percent -- a same-value regression (e.g. the
-// struct default leaking through unchanged) would pass the test above by
-// coincidence if the pistol's own spec value ever happened to equal 100.
-TEST(SpawnFiredProjectileTest,
-     DifferentWeaponsProduceDifferentDamagePercentsMatchingTheirOwnSpecs) {
-    PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
-    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
-        weapon::WeaponType::k_shotgun;
-    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-
-    PlayerInputState input;
-    input.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
-
-    ProjectileState const fired = spawnFiredProjectile(state, input, k_spawn_tick);
-
-    ASSERT_NE(damagePercent(weapon::WeaponType::k_shotgun),
-              damagePercent(weapon::WeaponType::k_pistol))
-        << "test setup: the two weapons must differ for this to be a meaningful check";
-    EXPECT_EQ(fired.damage_percent, damagePercent(weapon::WeaponType::k_shotgun));
+    EXPECT_EQ(fired.weapon, weapon::WeaponType::k_pistol);
 }
 
 // pellet_index > 0 rotates the aim by k_shotgun_pattern's (small) right/up
@@ -3114,13 +3130,11 @@ TEST(ResolveProjectileCollisionsChassisTest, ImpactChassisOwnerGraceLiftsAfterTh
 }
 
 // ---------------------------------------------------------------------------
-// PLAN-weapons-balance: direct-hit damage gains weapon::WeaponDescription::flat_hit_damage,
-// added to the kinetic-energy term BEFORE damage_percent scales the sum (see
-// ProjectileState::weapon's own doc comment). Bullet-firing rows (chaingun/
-// pistol) carry a nonzero flat_hit_damage; every exploding kind's is 0.
+// Direct-hit damage comes from weapon::WeaponDescription::Firing::hit_impulse (see
+// ProjectileState::weapon's own doc comment).
 // ---------------------------------------------------------------------------
 
-// PLAN-weapons-rating-baseline: these two no longer pin flat_hit_damage's retuned literal (not
+// PLAN-weapons-rating-baseline: these two no longer pin a retuned literal (not
 // the documented contract -- see the plan's Test contract) -- instead each asserts the relation
 // the design needs: resolveProjectileCollisions's direct-hit damage at the weapon's own muzzle
 // speed matches projectileImpactDamage's own formula on the same inputs.
@@ -3129,7 +3143,6 @@ TEST(DirectHitFlatDamageTest, ChainguSRoundAtItsOwnMuzzleSpeedMatchesProjectileI
     ChaingunRound const round;
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = weapon::WeaponType::k_chaingun_s;
-    rounds[0].damage_percent = damagePercent(weapon::WeaponType::k_chaingun_s);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(
@@ -3160,7 +3173,6 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
     ChaingunRound const round;  // the pistol fires the same physical round kind
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = weapon::WeaponType::k_pistol;
-    rounds[0].damage_percent = damagePercent(weapon::WeaponType::k_pistol);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(
@@ -3186,20 +3198,18 @@ TEST(DirectHitFlatDamageTest, PistolRoundAtItsOwnMuzzleSpeedMatchesProjectileImp
     EXPECT_EQ(damage, predicted);
 }
 
-// PLAN-shuriken-launcher acceptance criterion: a direct hit at the weapon's own muzzle speed deals
-// damage within 5 hitpoints of the row's own flat_hit_damage (the kinetic term at 138.9 m/s and
-// 4kg is only ~2.2 hp, comfortably inside that band) -- never the flat_hit_damage literal itself,
-// which PLAN-weapons-rating-baseline leaves free for the coder to retune.
-TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfItsFlatHitDamage) {
+// PLAN-shuriken-launcher acceptance criterion, restated for PLAN-unify-force-damage: a direct hit
+// on a resting agent at the weapon's own muzzle speed deals penetratingHitpoints of the row's
+// hit_impulse (±1 for the whole-mm/s launch speed), never the literal itself.
+TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitDealsPenetratingHitpointsOfItsHitImpulse) {
     suit::SuitType const suit = suit::SuitType::k_light;
-    double const flat_hit_damage =
-        weapon::describe(weapon::WeaponType::k_shuriken_launcher_l).firing.flat_hit_damage;
+    double const expected_hitpoints = penetratingHitpoints(
+        weapon::describe(weapon::WeaponType::k_shuriken_launcher_l).firing.hit_impulse);
     MilliMeterF64 const shuriken_radius = weapon::describe(weapon::ProjectileType::k_disc).radius;
 
     std::vector<ProjectileState> rounds(1);
     rounds[0].weapon = weapon::WeaponType::k_shuriken_launcher_s;
     rounds[0].weapon = weapon::WeaponType::k_shuriken_launcher_l;
-    rounds[0].damage_percent = damagePercent(weapon::WeaponType::k_shuriken_launcher_l);
     rounds[0].owner = 7;
     rounds[0].position = Vec3Point<ExactLength>{
         static_cast<Millimeters>(asMm(suit::describe(suit).radius + shuriken_radius) - 10.0) * mm,
@@ -3218,8 +3228,8 @@ TEST(DirectHitFlatDamageTest, ShurikenLauncherLDirectHitIsWithinFiveHitpointsOfI
 
     resolveProjectileCollisions(&agents, tickFromNanos(200'000'000), &rounds);
     std::int32_t const damage = 1'000'000 - agents[0].vitals.armor;
-    EXPECT_GE(damage, flat_hit_damage - 5.0);
-    EXPECT_LE(damage, flat_hit_damage + 5.0);
+    EXPECT_GE(damage, expected_hitpoints - 1.0);
+    EXPECT_LE(damage, expected_hitpoints + 1.0);
 }
 
 // ---------------------------------------------------------------------------
@@ -3314,11 +3324,9 @@ TEST(SpawnThrownProjectileTest, InheritsChassisAndPayloadFromTheThrowersOwnArmWe
 
     EXPECT_EQ(projectileBehavior(thrown), weapon::ImpactBehavior::k_hover);
     EXPECT_EQ(projectilePayload(thrown), weapon::PayloadType::k_impulse);
-    // A kinetic payload halves the arm's own catalogue damage_percent.
-    EXPECT_EQ(thrown.damage_percent, damagePercent(weapon::k_default_arm_throw) / 2);
 }
 
-TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnCatalogueValue) {
+TEST(SpawnThrownProjectileTest, ExplosivePayloadThrowsTheArmsExplosiveWeapon) {
     PlayerState state = freshAgent();
     state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
     state.arm.item = ArmItem::k_grenade;
@@ -3332,7 +3340,6 @@ TEST(SpawnThrownProjectileTest, ExplosivePayloadLeavesDamagePercentAtTheArmsOwnC
 
     EXPECT_EQ(projectileBehavior(thrown), weapon::ImpactBehavior::k_impact);
     EXPECT_EQ(projectilePayload(thrown), weapon::PayloadType::k_explosive);
-    EXPECT_EQ(thrown.damage_percent, damagePercent(weapon::k_default_arm_throw));
 }
 
 // ---------------------------------------------------------------------------

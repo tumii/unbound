@@ -7,7 +7,9 @@
 // still pushed the PRE-PLAN-chaingun-tracer 128-byte layout into entity.vert's now-144-byte
 // `VertParams` block, so `radius_range` read as zero there and every zone vertex collapsed onto
 // x=y=0). Header-only, no deps: a leaf both render3d draw passes can depend on without pulling in
-// either one's own translation unit.
+// either one's own translation unit. PLAN-suit-mesh-pipeline widened the fragment block to a
+// four-tone palette plus per-tone emissive weights; PLAN-suit-shading added the per-draw lighting
+// and view direction. Both passes push it through this one struct.
 
 namespace unbound::render3d {
 
@@ -21,16 +23,84 @@ struct EntityVertUniforms {
 };
 static_assert(sizeof(EntityVertUniforms) == 144);
 
-/// \brief Mirrors `shaders/entity.frag`'s fragment uniform block: `color` (rgba, straight alpha)
-///   and `glow` (x: emissive peak before alpha, the value `glowForAlpha` returns; yzw: the rim
-///   falloff, the unit camera-to-object direction times the rim exponent, or zero for a uniform
-///   emissive). With `glow[0] == 0` the shader's output equals the unlit-plus-key-light colour of
-///   before PLAN-add-glow.
-struct EntityFragUniforms {
-    float color[4];
-    float glow[4];
+/// \brief How an entity draw is lit (PLAN-suit-shading): the ambient for a face turned straight to
+///   the ground (`ambient_ground`) and for one turned straight to the sky (`ambient_sky`), the
+///   weight of the key light's Lambert term (`diffuse`), the highlight's exponent (`shininess`)
+///   and its strength per tone (`tone_specular`, indexed by `MeshTone`). `entityLitColor`
+///   (render/entity_lighting.hpp) is the written formula.
+struct EntityLighting {
+    float ambient_ground;
+    float ambient_sky;
+    float diffuse;
+    float shininess;
+    float tone_specular[4];
 };
-static_assert(sizeof(EntityFragUniforms) == 32);
+
+/// \brief The lighting of every entity draw before PLAN-suit-shading: equal ground and sky
+///   ambient, no highlight. With it the shader's output equals the former `colour * (0.65 + 0.35 *
+///   lambert) + emissive` for every colour within [0, 1].
+inline constexpr EntityLighting k_flat_entity_lighting{0.65f, 0.65f, 0.35f, 1.0f, {0, 0, 0, 0}};
+
+/// \brief The lighting of suit-owned draws in the mesh suit model (PLAN-suit-shading).
+/// \detail Relations: `ambient_ground < ambient_sky < k_flat_entity_lighting.ambient_sky`;
+///   `ambient_sky + diffuse <= 1`; the primary and secondary highlights are positive and at most
+///   0.5; the undersuit and emissive highlights are zero.
+inline constexpr EntityLighting k_suit_lighting{0.30f, 0.55f, 0.45f, 24.0f, {0.35f, 0.30f, 0, 0}};
+
+/// \brief Mirrors `shaders/entity.frag`'s fragment uniform block byte-for-byte (std140: a
+///   `vec4[4]` and five `vec4`): `palette` (four rgba colours, straight alpha, indexed by the
+///   vertex tone, `EntityVertex::tone` clamped to 0..3), `glow` (x: emissive peak before alpha,
+///   the value `glowForAlpha` returns; yzw: the rim falloff, the unit camera-to-object direction
+///   times the rim exponent, or zero for a uniform emissive), `tone_glow` (the emissive weight of
+///   each tone), `light` (`EntityLighting`'s ambient_ground, ambient_sky, diffuse, shininess),
+///   `tone_specular` (`EntityLighting::tone_specular`) and `view` (xyz: the unit direction from
+///   the draw's centre to the camera, zero when unknown; w unused).
+/// \detail The fragment colour is `entityLitColor(lighting, palette[tone].rgb, tone, n,
+///   light_dir, view.xyz) + hue(palette[tone]) * glow.x * tone_glow[tone] * rim_weight`
+///   (render/entity_lighting.hpp; `hue(c)` is `c.rgb / max(c.r, c.g, c.b)`, zero for a black
+///   colour), alpha `palette[tone].a`. With four equal palette entries, `tone_glow == (1, 1, 1,
+///   1)` and `k_flat_entity_lighting` the output equals the one-colour shader's of before
+///   PLAN-suit-mesh-pipeline for every colour within [0, 1]; with `glow[0] == 0` it equals the
+///   unlit-plus-key-light colour of before PLAN-add-glow.
+struct EntityFragUniforms {
+    float palette[16];
+    float glow[4];
+    float tone_glow[4];
+    float light[4];
+    float tone_specular[4];
+    float view[4];
+};
+static_assert(sizeof(EntityFragUniforms) == 144);
+
+/// \brief Writes `lighting` into `uniforms`' `light` (ambient_ground, ambient_sky, diffuse,
+///   shininess) and `tone_specular`; every other field is left as it is. Usable in constant
+///   expressions.
+constexpr void setFragLighting(EntityFragUniforms& uniforms, EntityLighting const& lighting) {
+    uniforms.light[0] = lighting.ambient_ground;
+    uniforms.light[1] = lighting.ambient_sky;
+    uniforms.light[2] = lighting.diffuse;
+    uniforms.light[3] = lighting.shininess;
+    for (int tone = 0; tone < 4; ++tone) {
+        uniforms.tone_specular[tone] = lighting.tone_specular[tone];
+    }
+}
+
+/// \brief The fragment uniforms of a one-colour, flat-lit draw: `palette` four copies of `color`
+///   (rgba), `glow` a copy of `glow`, `tone_glow` all 1, `light` and `tone_specular` those of
+///   `k_flat_entity_lighting`, `view` zero. Usable in constant expressions.
+[[nodiscard]] constexpr EntityFragUniforms uniformColorFragUniforms(float const color[4],
+                                                                    float const glow[4]) {
+    EntityFragUniforms uniforms{};
+    for (int tone = 0; tone < 4; ++tone) {
+        for (int channel = 0; channel < 4; ++channel) {
+            uniforms.palette[tone * 4 + channel] = color[channel];
+        }
+        uniforms.glow[tone] = glow[tone];
+        uniforms.tone_glow[tone] = 1.0f;
+    }
+    setFragLighting(uniforms, k_flat_entity_lighting);
+    return uniforms;
+}
 
 /// \brief The no-op `radius_range` every entity-shader draw pushes except the chaingun tracer's
 ///   truncated-cone segments (`EntityRenderer::addTranslucentOrientedCone`'s 6-argument overload,

@@ -14,13 +14,16 @@
 
 #include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/marker.hpp"
@@ -311,6 +314,12 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroTheBoxHangsAndTheArmGripsItsRearE
 
 // --- armPose ---
 
+// The chest bone of `state`'s upright body facing `aim_dir`'s heading: what armForward and
+// blendArmJoints read in place of the aim since PLAN-movable-rig.
+BoneFrame restChest(PlayerState const& state, Vec3<double> const& aim_dir) {
+    return restSkeletonPose(state, aim_dir).bones[toUnderlying(Bone::k_chest)];
+}
+
 // armPose's root: `bodyPoint(state, heading, suitGeometry(suit).arm.root)` (feet at the origin
 // for every default-constructed test state).
 Vec3<Length> expectedRoot(suit::SuitType suit, Vec3<double> const& aim_dir) {
@@ -347,7 +356,7 @@ TEST(ArmPoseTest, IdlePoseIsTheIdleKeyframe) {
             ASSERT_EQ(pose.segment_count, 3);
             std::array<Length, 3> const lengths = detail::armSegmentLengths(suit);
             std::array<Vec3<Length>, 4> const expected =
-                armForward(expectedRoot(suit, aim), aim,
+                armForward(expectedRoot(suit, aim), restChest(state, aim),
                            armKeyframeDirections(ArmKeyframe::k_idle, suit, 1.0), lengths, 3);
             for (std::size_t i = 0; i < 4; ++i) {
                 EXPECT_QUANTITY_NEAR(expected[i].x, pose.joint[i].x, 1e-9 * mm)
@@ -752,7 +761,7 @@ bool carries(suit::SuitType suit, ArmLoad const& load) { return armCapacity(suit
 
 std::array<Vec3<Length>, 4> keyframe(PlayerState const& state, Vec3<double> const& aim,
                                      ArmKeyframe k) {
-    return armForward(expectedRoot(state.suit_type, aim), aim,
+    return armForward(expectedRoot(state.suit_type, aim), restChest(state, aim),
                       armKeyframeDirections(k, state.suit_type, 1.0),
                       detail::armSegmentLengths(state.suit_type), 3);
 }
@@ -1134,7 +1143,7 @@ TEST(ArmPoseFlagReachTest, InsideTheLeadTheArmIsTheIdleBlendedTowardTheReachByTh
             std::array<FlagState, 1> const flags{flagAhead(d)};
             std::array<Vec3<Length>, 4> const expected = blendArmJoints(
                 keyframe(state, aim, ArmKeyframe::k_idle), reachPose(state, aim, flags[0].position),
-                detail::armSegmentLengths(suit), 3, w, aim);
+                detail::armSegmentLengths(suit), 3, w, restChest(state, aim));
             expectJointsNear(expected, armPose(state, along(state, aim), k_now, flags), 1e-6 * mm);
         }
     }
@@ -2146,6 +2155,50 @@ TEST(FlagPullInGripPathTest, AMovingAndTurningPullerKeepsTheGripContinuous) {
                     << "suit " << static_cast<int>(suit) << " i " << i;
             }
             previous = grip;
+        }
+    }
+}
+
+// PLAN-body-motion: under a body motion G0, W1 and W2 stay where the zero motion puts them (world-
+// referenced) and only the end G1 moves, onto the carry hand armPose gives for that motion; the
+// grip is the point at arc fraction s of that polyline and its last nanosecond is on that hand.
+TEST(FlagPullInGripPathTest, UnderAMotionOnlyTheEndFollowsTheMovedCarryHand) {
+    constexpr int k_steps = 40;
+    BodyMotion const motion{.root_pitch = 0.2,
+                            .root_roll = -0.1,
+                            .torso_pitch = 0.15,
+                            .head_pitch = 0.1,
+                            .drop = 60.0 * mm};
+    std::int64_t const end = toNanos(k_flag_pull_in_ns);
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = puller(suit);
+        for (Vec3<double> const& aim : k_pull_in_aims) {
+            std::array<FlagState, 1> const carried{pulledFlag(state, end)};
+            Vec3<Length> const moved_hand =
+                armPose(state, along(state, aim), k_now, carried, motion).joint[3];
+            ASSERT_GT(magnitude(moved_hand - carryPose(state, aim)[3]), 1.0 * mm);
+            for (double const bearing : k_bearings_deg) {
+                Vec3Point<ExactLength> const from = grabbedAtBearing(state, aim, bearing);
+                PullInPath path = documentedPullInPath(state, aim, from);
+                path.points.back() = moved_hand;
+                Length const total = pathLength(path);
+                for (int i = 0; i < k_steps; ++i) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(suit) << " bearing " << bearing << " i " << i);
+                    std::optional<Vec3<Length>> const grip =
+                        flagPullInGrip(state, along(state, aim), k_now,
+                                       pulledFrom(state, from, i, k_steps), motion);
+                    ASSERT_TRUE(grip.has_value());
+                    expectNearPoint(pointAlong(path, total * (static_cast<double>(i) / k_steps)),
+                                    *grip);
+                }
+                FlagState last = pulledFrom(state, from, 1, 1);
+                last.grabbed_at = k_now - (end - 1) * ns;
+                std::optional<Vec3<Length>> const final_grip =
+                    flagPullInGrip(state, along(state, aim), k_now, last, motion);
+                ASSERT_TRUE(final_grip.has_value());
+                EXPECT_LT(magnitude(*final_grip - moved_hand), 0.1 * mm) << bearing;
+            }
         }
     }
 }

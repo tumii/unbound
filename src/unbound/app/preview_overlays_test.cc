@@ -18,6 +18,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/preview/grapple_aim.hpp"
 #include "src/unbound/preview/marker_laser.hpp"
 #include "src/unbound/preview/trajectory.hpp"
@@ -50,6 +51,12 @@ PlayerState agentAt(std::uint64_t id, std::int64_t x_mm) {
     agent.body.prev_position = agent.body.position;
     agent.body.grounded = true;
     return agent;
+}
+
+// Holds `ego`'s V laser key (`look.laser_on`) for the whole warm-up when `on`, else releases it.
+void setLaser(PlayerState* ego, bool on) {
+    ego->look.laser_on = on;
+    ego->look.laser_warmup_ns = on ? k_laser_warmup_ns : NanosecondI64{0 * ns};
 }
 
 // The ego (id 0) at the origin looking along +x at agent 1 standing 5 m away, on flatFloor.
@@ -121,7 +128,7 @@ TEST(BuildPreviewOverlaysTest, ShowPathWithoutASubjectGivesNoTube) {
 TEST(BuildPreviewOverlaysTest, TheLaserWithoutABodyGivesNoBeamAndNoTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
-    in.laser_on = true;
+    setLaser(&in.ego, true);
     in.ego_has_body = false;
     PreviewOverlays const out = buildPreviewOverlays(in);
     EXPECT_FALSE(out.beam.has_value());
@@ -132,7 +139,7 @@ TEST(BuildPreviewOverlaysTest, TheLaserWithoutABodyGivesNoBeamAndNoTube) {
 TEST(BuildPreviewOverlaysTest, TheLaserAtAnAgentGivesABeamFromTheWristLaserPointAndItsTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
-    in.laser_on = true;
+    setLaser(&in.ego, true);
     PreviewOverlays const out = buildPreviewOverlays(in);
 
     ASSERT_TRUE(out.beam.has_value());
@@ -158,7 +165,7 @@ TEST(BuildPreviewOverlaysTest, TheLaserAtAnAgentGivesABeamFromTheWristLaserPoint
 TEST(BuildPreviewOverlaysTest, OwnPathComesFirstThenTheLaseredAgentsTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
-    in.laser_on = true;
+    setLaser(&in.ego, true);
     in.show_path = true;
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_EQ(out.tubes.size(), 2u);
@@ -172,7 +179,7 @@ TEST(BuildPreviewOverlaysTest, OwnPathComesFirstThenTheLaseredAgentsTube) {
 TEST(BuildPreviewOverlaysTest, TheLaserAtTheGroundGivesABeamAndNoAgentTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
-    in.laser_on = true;
+    setLaser(&in.ego, true);
     in.ego.look.view_pitch = pitchToQuantum(-0.6);
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_TRUE(out.beam.has_value());
@@ -186,7 +193,7 @@ TEST(BuildPreviewOverlaysTest, TheLaserAtTheGroundGivesABeamAndNoAgentTube) {
 TEST(BuildPreviewOverlaysTest, TubesAreTranslucentAndTheBeamOpaqueInTheEffectRgb) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();
-    in.laser_on = true;
+    setLaser(&in.ego, true);
     in.show_path = true;
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_FALSE(out.tubes.empty());
@@ -209,7 +216,7 @@ TEST(BuildPreviewOverlaysTest, ALaseredAgentThatIsAlsoThePathSubjectGetsItsOwnTu
     PreviewOverlayInputs in = scene.inputs();
     in.path_subject = scene.world.agents[1];
     in.show_path = true;
-    in.laser_on = true;
+    setLaser(&in.ego, true);
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_TRUE(out.lasered_agent.has_value());
     EXPECT_EQ(*out.lasered_agent, 1u);
@@ -331,7 +338,6 @@ PreviewOverlayInputs inputsFor(PreviewFrame const& f, WorldState const& world) {
     in.held = f.held;
     in.path_subject = f.ego;
     in.show_path = f.show_path;
-    in.laser_on = f.laser_on;
     in.effect_color = f.effect_color;
     in.viewer_id = f.viewer_id;
     in.viewer_team = f.viewer_team;
@@ -342,7 +348,7 @@ TEST(PreviewOverlayCacheTest, AnswersWhatBuildPreviewOverlaysWouldForTheSameFram
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
-    f.laser_on = true;
+    setLaser(&f.ego, true);
     f.held.jet_held = true;
     f.held.thrust_z = 1;
     WorldState const world = previewWorld(f);
@@ -355,7 +361,6 @@ TEST(PreviewOverlayCacheTest, AnswersWhatBuildPreviewOverlaysWouldForTheSameFram
     in.held = f.held;
     in.path_subject = f.ego;
     in.show_path = f.show_path;
-    in.laser_on = f.laser_on;
     in.effect_color = f.effect_color;
     PreviewOverlayCache cache;
     PreviewOverlays const& cached = cache.update(f);
@@ -367,7 +372,7 @@ TEST(PreviewOverlayCacheTest, RepeatedFramesOfOneTickBuildEachPartOnce) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
-    f.laser_on = true;
+    setLaser(&f.ego, true);
     PreviewOverlayCache cache;
     for (int i = 0; i < 5; ++i) (void)cache.update(f);
     EXPECT_EQ(cache.pathBuilds(), 1u);
@@ -378,7 +383,7 @@ TEST(PreviewOverlayCacheTest, ANewTickRebuildsBothParts) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
-    f.laser_on = true;
+    setLaser(&f.ego, true);
     PreviewOverlayCache cache;
     (void)cache.update(f);
     f.tick = nextTick(f.tick);
@@ -391,7 +396,7 @@ TEST(PreviewOverlayCacheTest, AnEffectRgbChangeRebuildsBothPartsButAnAlphaChange
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
-    f.laser_on = true;
+    setLaser(&f.ego, true);
     PreviewOverlayCache cache;
     (void)cache.update(f);
     f.effect_color.a = 0.5f;
@@ -411,7 +416,7 @@ TEST(PreviewOverlayCacheTest, EachHeldMovementKeyRebuildsThePathButNeverTheLaser
     PreviewFrame const base = [&] {
         PreviewFrame f = scene.frame();
         f.show_path = true;
-        f.laser_on = true;
+        setLaser(&f.ego, true);
         return f;
     }();
     auto const changes = std::vector<void (*)(PlayerControls*)>{
@@ -465,15 +470,15 @@ TEST(PreviewOverlayCacheTest, HidingOnePartDropsItFromTheOutputAndKeepsTheOther)
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
-    f.laser_on = true;
+    setLaser(&f.ego, true);
     PreviewOverlayCache cache;
     (void)cache.update(f);
-    f.laser_on = false;
+    setLaser(&f.ego, false);
     PreviewOverlays const& path_only = cache.update(f);
     EXPECT_EQ(path_only.tubes.size(), 1u);
     EXPECT_FALSE(path_only.beam.has_value());
     EXPECT_FALSE(path_only.lasered_agent.has_value());
-    f.laser_on = true;
+    setLaser(&f.ego, true);
     f.show_path = false;
     PreviewOverlays const& laser_only = cache.update(f);
     EXPECT_TRUE(laser_only.beam.has_value());
@@ -485,7 +490,7 @@ TEST(PreviewOverlayCacheTest, WithoutABodyNothingIsBuiltOrDrawn) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
-    f.laser_on = true;
+    setLaser(&f.ego, true);
     f.ego_has_body = false;
     PreviewOverlayCache cache;
     PreviewOverlays const& out = cache.update(f);
@@ -499,7 +504,7 @@ TEST(PreviewOverlayCacheTest, ResetForcesARebuildAndKeepsTheCounters) {
     CacheScene const scene;
     PreviewFrame f = scene.frame();
     f.show_path = true;
-    f.laser_on = true;
+    setLaser(&f.ego, true);
     PreviewOverlayCache cache;
     (void)cache.update(f);
     cache.reset();
@@ -621,6 +626,7 @@ DeployableState markerTurret(std::uint64_t id, std::uint8_t team, std::uint64_t 
     d.center = Vec3Point<ExactLength>{x_mm * mm, y_mm * mm, d.half_extents.z};
     d.hitpoints = 100;
     d.hitpoints_max = 100;
+    d.tracked_agent = 99;
     return d;
 }
 
@@ -683,6 +689,23 @@ TEST(BuildPreviewOverlaysMarkerTest, OneBeamPerLiveMarkerInOrderFromItsEmitterTo
         RenderColor const color = markerBeamColor(d);
         expectRgb(color.r, color.g, color.b, beam.color);
     }
+}
+
+// PLAN-marker-turret-fixes: a live marker draws its beam only while it tracks a target.
+TEST(BuildPreviewOverlaysMarkerTest, AMarkerWithoutATrackedAgentDrawsNoBeamOneWithItDrawsOne) {
+    Scene scene;
+    DeployableState idle = markerTurret(1, 1, 7, -3000, 0);
+    idle.tracked_agent = std::nullopt;
+    scene.world.deployables = {idle};
+    EXPECT_TRUE(buildPreviewOverlays(scene.inputs()).turret_beams.empty());
+
+    DeployableState tracking = idle;
+    tracking.tracked_agent = 1;
+    scene.world.deployables = {idle, tracking};
+    PreviewOverlays const out = buildPreviewOverlays(scene.inputs());
+    ASSERT_EQ(out.turret_beams.size(), 1u);
+    Vec3<Length> const start = markerEmitterPoint(tracking);
+    EXPECT_NEAR(out.turret_beams[0].start_mm.x, start.x.numerical_value_in(mm), k_tol_mm);
 }
 
 // A marked agent launched straight up (airborne, +10 m/s): its predicted path leaves its own
@@ -761,6 +784,22 @@ TEST(BuildPreviewOverlaysMarkerTest, AStandingMarkedEnemyGetsNoTubeButItsTurretS
     EXPECT_EQ(out.turret_beams.size(), 1u);
 }
 
+// PLAN-marker-turret-fixes: the marker tube needs only marked_agent, so an untracked marker
+// still tubes its marked agent (and draws no beam).
+TEST(BuildPreviewOverlaysMarkerTest, AnUntrackedMarkerStillTubesItsMarkedAgent) {
+    Scene scene;
+    launch(scene.world.agents[1]);
+    DeployableState turret = markerTurret(1, 1, 7, -3000, 0);
+    turret.tracked_agent = std::nullopt;
+    turret.marked_agent = 1;
+    scene.world.deployables = {turret};
+    PreviewOverlayInputs in = scene.inputs();
+    in.viewer_team = 1;
+    PreviewOverlays const out = buildPreviewOverlays(in);
+    EXPECT_TRUE(out.turret_beams.empty());
+    EXPECT_EQ(out.tubes.size(), 1u);
+}
+
 TEST(BuildPreviewOverlaysMarkerTest, AnAgentMarkedByTwoTurretsGetsOneTube) {
     Scene scene;
     launch(scene.world.agents[1]);
@@ -782,7 +821,7 @@ TEST(BuildPreviewOverlaysMarkerTest, TheAgentTheVLaserAlreadyTubesGetsNoMarkerTu
     scene.world.deployables = {turret};
     PreviewOverlayInputs in = scene.inputs();
     in.viewer_team = 1;
-    in.laser_on = true;
+    setLaser(&in.ego, true);
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_EQ(out.lasered_agent, std::optional<std::uint64_t>{1u});
     ASSERT_EQ(out.tubes.size(), 1u);
@@ -832,7 +871,8 @@ TEST(PreviewOverlayCacheTest, TheGrappleAimIsComputedEveryUpdate) {
 // --- PLAN-wrist-laser: agent_beams ---
 
 // `agent` in the heavy suit holding a large disc launcher in weapon slot 4, the large carrier's
-// weapon (carrierClass: large weapons take their own carrier first).
+// weapon (carrierClass: large weapons take their own carrier first), drawn long enough for its
+// always-on laser to have warmed up.
 PlayerState heavyOnItsLargeWeapon(PlayerState agent) {
     agent.suit_type = suit::SuitType::k_heavy;
     agent.loadout.weapons = defaultLoadout(agent.suit_type).weapons;
@@ -840,6 +880,7 @@ PlayerState heavyOnItsLargeWeapon(PlayerState agent) {
         weapon::WeaponType::k_disc_launcher_l;
     agent.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     agent.slots.previous = agent.slots.current;
+    agent.look.laser_warmup_ns = k_laser_warmup_ns;
     EXPECT_EQ(carrierClass(agent.suit_type, agent.loadout.weapons, InventorySlot::k_weapon_4),
               weapon::WeaponCategoryType::k_large);
     return agent;
@@ -869,7 +910,7 @@ struct LaserScene : Scene {
     LaserScene() {
         PlayerState lasering = agentAt(2, -4000);
         lasering.team_id = 1;
-        lasering.look.laser_on = true;
+        setLaser(&lasering, true);
         PlayerState heavy = heavyOnItsLargeWeapon(agentAt(3, 0));
         heavy.body.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
         heavy.body.prev_position = heavy.body.position;
@@ -882,7 +923,7 @@ struct LaserScene : Scene {
 TEST(BuildPreviewOverlaysTest, EveryOtherAgentWithItsLaserShownGivesOneBeamInWorldOrder) {
     LaserScene scene;
     // The ego's own laser is `beam`, not an agent beam.
-    scene.world.agents[0].look.laser_on = true;
+    setLaser(&scene.world.agents[0], true);
     PreviewOverlayInputs const in = scene.inputs();
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_EQ(out.agent_beams.size(), 2u);
@@ -893,7 +934,7 @@ TEST(BuildPreviewOverlaysTest, EveryOtherAgentWithItsLaserShownGivesOneBeamInWor
 // Each shown laser names its agent in `wrist_agent` (the ego's `beam` too); turret beams name none.
 TEST(BuildPreviewOverlaysTest, WristBeamsNameTheirAgentAndTurretBeamsNone) {
     LaserScene scene;
-    scene.world.agents[0].look.laser_on = true;
+    setLaser(&scene.world.agents[0], true);
     scene.world.deployables = {markerTurret(1, 1, 7, -3000, 0)};
     PreviewOverlays const out = buildPreviewOverlays(scene.inputs());
     ASSERT_TRUE(out.beam.has_value());
@@ -909,7 +950,7 @@ TEST(BuildPreviewOverlaysTest, WristBeamsNameTheirAgentAndTurretBeamsNone) {
 
 TEST(BuildPreviewOverlaysTest, ABodilessViewerSeesTheEgosLaserAsAnAgentBeamToo) {
     LaserScene scene;
-    scene.world.agents[0].look.laser_on = true;
+    setLaser(&scene.world.agents[0], true);
     PreviewOverlayInputs in = scene.inputs();
     in.ego_has_body = false;
     PreviewOverlays const out = buildPreviewOverlays(in);
@@ -933,7 +974,7 @@ TEST(BuildPreviewOverlaysTest, TheEgoOnItsLargeWeaponGetsTheBeamAndTheLaseredTub
     // Tall enough for the level cast.
     scene.world.agents[1].suit_type = suit::SuitType::k_heavy;
     PreviewOverlayInputs const in = scene.inputs();
-    ASSERT_FALSE(in.laser_on);
+    ASSERT_GE(in.ego.look.laser_warmup_ns, k_laser_warmup_ns);
     ASSERT_FALSE(in.ego.look.laser_on);
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_TRUE(out.beam.has_value());
@@ -957,7 +998,7 @@ TEST(PreviewOverlayCacheTest, AgentBeamsAndWristAgentsMatchBuildPreviewOverlays)
     CacheScene scene;
     PlayerState lasering = agentAt(2, -4000);
     lasering.team_id = 1;
-    lasering.look.laser_on = true;
+    setLaser(&lasering, true);
     PlayerState heavy = heavyOnItsLargeWeapon(agentAt(3, 0));
     heavy.body.position = Vec3Point<ExactLength>{0 * mm, 6000 * mm, 0 * mm};
     heavy.body.prev_position = heavy.body.position;
@@ -965,7 +1006,7 @@ TEST(PreviewOverlayCacheTest, AgentBeamsAndWristAgentsMatchBuildPreviewOverlays)
     scene.others.push_back(lasering);
     scene.others.push_back(heavy);
     PreviewFrame f = scene.frame();
-    f.laser_on = true;
+    setLaser(&f.ego, true);
     WorldState const world = previewWorld(f);
     PreviewOverlayCache cache;
     PreviewOverlays const& cached = cache.update(f);
@@ -981,7 +1022,7 @@ TEST(PreviewOverlayCacheTest, TheEgoOnItsLargeWeaponWithoutVMatchesBuildPreviewO
     scene.others[0].suit_type = suit::SuitType::k_heavy;
     PreviewFrame f = scene.frame();
     f.ego = heavyOnItsLargeWeapon(f.ego);
-    ASSERT_FALSE(f.laser_on);
+    ASSERT_GE(f.ego.look.laser_warmup_ns, k_laser_warmup_ns);
     ASSERT_FALSE(f.ego.look.laser_on);
     WorldState const world = previewWorld(f);
     PreviewOverlayCache cache;
@@ -1002,7 +1043,7 @@ TEST(AnyLaserShownTest, FalseWhenNoAgentShowsItsLaser) {
 
 TEST(AnyLaserShownTest, TrueWhenOneAgentHoldsV) {
     Scene scene;
-    scene.world.agents[1].look.laser_on = true;
+    setLaser(&scene.world.agents[1], true);
     EXPECT_TRUE(anyLaserShown(scene.world));
 }
 
@@ -1034,7 +1075,7 @@ void expectLaseredRunnerTube(suit::SuitType suit) {
     scene.world.agents[1].suit_type = suit;
     run(scene.world.agents[1]);
     PreviewOverlayInputs in = scene.inputs();
-    in.laser_on = true;
+    setLaser(&in.ego, true);
     PreviewOverlays const out = buildPreviewOverlays(in);
     ASSERT_EQ(out.lasered_agent, std::optional<std::uint64_t>{1u});
     ASSERT_EQ(out.tubes.size(), 1u);
@@ -1108,31 +1149,6 @@ TEST(PreviewOverlayCacheTest, AFriendlyMarkerOnARunnerGivesOneMarkerTube) {
     EXPECT_GE(out.tubes[0].centers_mm.size(), 2u);
     RenderColor const color = markerBeamColor(turret);
     expectRgb(color.r, color.g, color.b, out.tubes[0].color);
-}
-
-// --- smallLaserPreviewOn ---
-
-TEST(SmallLaserPreviewOnTest, OnTheLargeCarrierTheKeyNeverLightsThePreview) {
-    PlayerState const heavy = heavyOnItsLargeWeapon(agentAt(1, 0));
-    ASSERT_TRUE(largeCarrierCurrent(heavy));
-    for (bool const latched : {false, true}) {
-        PlayerState p = heavy;
-        p.look.large_laser_off = latched;
-        EXPECT_FALSE(smallLaserPreviewOn(p, true)) << latched;
-        EXPECT_FALSE(smallLaserPreviewOn(p, false)) << latched;
-    }
-}
-
-TEST(SmallLaserPreviewOnTest, OnAnyOtherCarrierItFollowsTheKey) {
-    PlayerState p = heavyOnItsLargeWeapon(agentAt(1, 0));
-    p.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
-    ASSERT_FALSE(largeCarrierCurrent(p));
-    EXPECT_TRUE(smallLaserPreviewOn(p, true));
-    EXPECT_FALSE(smallLaserPreviewOn(p, false));
-    PlayerState const light = agentAt(2, 0);
-    ASSERT_FALSE(largeCarrierCurrent(light));
-    EXPECT_TRUE(smallLaserPreviewOn(light, true));
-    EXPECT_FALSE(smallLaserPreviewOn(light, false));
 }
 
 }  // namespace

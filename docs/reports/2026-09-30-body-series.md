@@ -1,6 +1,6 @@
 # Run log 2026-09-30: the body series (14 plans)
 
-Next: D15, O4
+Next: D44, O9
 
 Started on the developer's word ("15 ready plans just landed, go orchestrate"), plans on main at `109ccd1`. 14 plans carry `Status: ready`; PLAN-deep-heavy-shell is `draft` and is not part of the run. Order from the plans' own "start only after" lines:
 
@@ -32,12 +32,46 @@ Started on the developer's word ("15 ready plans just landed, go orchestrate"), 
 - D12. human-hands: reviewer_high's must-fix (the grip-plane sentence named the wrong bottom face) and six header nits went back as a headers-only round (not counted against the budget); D10's per-suit numbers and pitch threshold were turned from promise into dated measurement, and the tests pin only the 15.5-degree bound and the rule.
 - D13. human-hands fix round 1 (functional, from the art critic, no blockers): the open steadying hand reaches past the muzzle and its thumb sticks out sideways, against the plan's "palm flat under the fore-end"; and the heavy's elbow flares to shoulder height for ~50 ms while unequipping the disc launcher M at 45 degrees up (D10 frames; main keeps it low). Sent to the coder before merge rather than filed, because the plan covers both.
 - D14. steep-aim-standoff (orchestrator, within D9): the art critic found the heavy's left steadying hand dropping off the chaingun M at +60 only (on at +30 and +89); treated as the same accepted "weapon out of hand" degradation, recorded in ISSUES, and PLAN-body-motion criterion 12 extended to the steadying hand, instead of a fix round.
+- D15. Developer's decisions on O4 (2026-09-30, all four recommended options): (1) the torso leans toward the look both ways, shares searched; (2) the steady check, reload clamp and laser W from the posed shoulder; (3) the left steadying hand may let go beyond measured, pinned ranges, criterion 12's left half narrowed, right half stays blocking; (4) the gun roll below -87 in physics is a separate later fix; (5) side view with the target behind is out of criterion 12, the reach test sets view_yaw. Written into PLAN-body-motion as a decision block by the orchestrator on the developer's word.
+- D16. body-motion (orchestrator, within D15): the smallest-share search gave a downward torso share of 0 (no lean looking down), contradicting the developer's "lean toward the look both ways"; the orchestrator's own wording "smallest shares win" was the cause. Down share set to 30/90 (the probe's start, passes every promise, keeps the heavy's steadying hand far longer); up share stays 12/90 (smallest passing).
+- D17. body-motion (orchestrator): criterion 12 applies with body motion on; `body_motion = off` reproduces today's upright body by design (criterion 7), whose right-hand misses (light side-arm thumper from +53, up to 35.4 mm; heavy chaingun M +80..+83, 0.4 mm) go to ISSUES.
+- D18. body-motion fix round 1 (orchestrator, art critic's blocker and should-fix): the torso pitch pivoted about the shoulder line and opened the waist (see-through on the heavy) and read as a stoop at 30 degrees looking down; the chest now bends at the waist (chest/abdomen joint) and the downward bend is 15 degrees at straight down (developer's "lean toward the look both ways" kept; the critic reads 15 degrees as aiming). The up share 12 is re-verified under the new pivot.
+- D19. body-motion (orchestrator, on the coder's stop in round 1): pivoting the chest on its back-bottom edge closes the waist but lowers the shoulders, and the light side-arm thumper then misses its grip at steep upward looks (10.9 mm at up share 12; no up share 11-30 passes, best 0.31 mm at 25). Taken: the coder's option 2, the upper body lifted back by the pivot's drop so the shoulders keep today's height and the waist overlaps; criterion 12 not narrowed, the body geometry in `//unbound/modelling` not touched.
+- D20. body-motion: the heavy ball launcher's steadying range shrank to start at -49 with the 15-degree down lean; accepted (the ball launcher never blocks, D9).
+- D21. death-debris and stride-and-surface-lean run in parallel: disjoint file sets (renderers and entity_effects vs `src/unbound/animation/` only), each told of the other.
+- D22. stride-and-surface-lean (orchestrator): the plan's attach lean (20 degrees onto a vertical face) broke clearance and reach (heavy chaingun M 22.9 mm into the body, thumper reach 60 mm short); promises A, B, D extended to the attached state and the lean searched down: even 1 degree breaks the light side-arm thumper's skiing reach (baseline margin 1.0 mm), so the attach lean is removed and the stride kept; criterion 5 (lean on a face) and the wall picture are unmet by decision. The probe also found a pre-existing promise A break on main at -88 (medium chaingun M 2.67 mm into the body; the test samples every 5 degrees) - ISSUES.
+- D23. Developer (2026-10-01): "Go to unattended mode, check if there are new ready plans landed if you are through". From here the orchestrator decides without asking and checks docs/plans/ for new ready plans after the series.
+- D24. death-debris fix round 1 (orchestrator): the reviewer found pieces smaller than the 50 mm cast step resting inside the ground and pieces hitting a wall at scatter speed resting in mid-air; ruled: cast step at most the contact radius plus an end-point check; rest only after a hit while moving downward.
+- D25. stride-and-surface-lean fix round 2 (orchestrator; art critic blocker and reviewer must-fixes): a sideways step must never cross the legs (side-step, each foot on its own side); walking keeps promises A and D over the full -89..+89 with no carve-out (the walking drop or half step may taper with pitch); an attached rider (structure or wall supported) never strides, although physics reports it grounded.
+- D26. death-debris fix round 2 (orchestrator, correcting D24): "velocity z < 0 before the hit" is true for almost every falling piece, so slow sideways wall hits still rested in mid-air; a piece now rests only after a hit within 45 degrees of straight down (downward speed above horizontal speed) that leaves it slower than the rest speed.
+- D27. stride-and-surface-lean after round 2 (orchestrator): the walker meets promises A and D at every pitch from -89 to +89 except -88, where it poses exactly like the standing body, and main's standing body already clashes there (medium chaingun M, 2.67 mm). Accepted as outside D25; filed under "Body-motion leftovers" (i); the stride branch is not held for it.
+- D28. Order after the mesh merge (orchestrator): PLAN-limb-hinge-roll edits `body_motion.hpp`, which the stride branch also edits, so it waits for stride to land; PLAN-suit-shading (coder_high) and PLAN-config-panel-fixes (coder) start now, file sets disjoint. Marker critic should-fix 1 (third placement missing) settled by one top shot (`/tmp/unbound_sv/marker/r3_c_top/4000.png`: two turrets), a scene timing artefact.
+- D29. marker-turret-fixes fix round 1 (orchestrator, reviewer F1): the joiner reproduction passed with and without the fix and the "until respawn" symptom was unexplained; ruled: trace the symptom through the four joiner states and make the reproduction fail without the fix (withheld full snapshots), name the root cause or the evidence for none.
+- D30. marker-turret-fixes (orchestrator, coder's open question): no joiner test through a real kill-cam (needs a killer firing through GameHost); the path was checked by reading and goes to PLAYTEST.
+- D31. stride-and-surface-lean after round 2 (orchestrator, correcting D25): D25's "an attached rider never strides" was written as `structure_supported`, which is also walking support on any roof or platform, so a suit never strode on a structure top (reviewer R2-1); and the look taper made the cadence unbounded (R2-2). The branch is merged (both rounds used, coder and reviewer agree, no impasse) and both are fixed forward on main by one small coder task before PLAN-limb-hinge-roll, which shares the file.
+- D32. config-panel-fixes fix round 1 (orchestrator, reviewer finding 1): criterion 3 says the crosshairs kind shows only its editor, so it also hides the HUD file bar and help text; the copied 'marker' placeholder goes; the other nits are filed.
+- D33. config-panel-fixes (orchestrator): the round's 8-line diff (two ids added to the hidden list, one placeholder emptied) was checked by the orchestrator against the two items instead of a reviewer re-run.
+- D34. fov-sensitivity-and-spawn-key (orchestrator): no art critic; the only visible changes are a settings checkbox and the spawn button's hint text, both in PLAYTEST 992-993.
+- D35. suit-shading (orchestrator, reviewer_high's analysis): criterion 1 accepted as met although 8 of 86 body frames differ by one 8-bit level on one pixel; the cause is float evaluation order under the plan's own cap, not a change in meaning.
+- D36. suit-shading fix round 1 (orchestrator): the thruster-housing fix was checked by the orchestrator in the orbit pictures (housings now shade like the shin) and by a body-mode comparison (13 of 14 identical, the 14th the D35 pixel); no reviewer re-run for a one-function change.
+- D37. advanced-options (orchestrator): the reviewer's one must-fix (a vacuous page test) and its confirmed contract gap (shorthand key list) were closed in a contract-only round (header and tests, no functional change; the coder also took two optional nits); merged without a reviewer re-run; no art critic, the viewer cannot show the ticked menu (PLAYTEST 999-1000).
+- D38. stride fix-forward (orchestrator): the coder's 1-degree probe of promises A and D ran past 20 minutes and was stopped; accepted without it because only the phase rate changed (the reviewer confirmed the amplitudes are equal up to float order and the promises quantify over every phase).
+- D39. stride fix-forward (orchestrator): the reviewer's one must-fix (the stance-foot direction in the Doxygen) was closed in a contract-only round with a world-motion test; merged without a reviewer re-run.
+- D40. ski-dish-and-disc-glow (orchestrator): round 2 changed two render multipliers and the scene; judged by the art critic, gates green; merged without a reviewer re-run, shuriken face-on and the omni-to-directional evidence filed.
+- D41. config-default-guard (orchestrator): fix round 1 (Start after an incomplete save; two contract sentences; help text) checked by the orchestrator in the diff; merged without a reviewer re-run; write-back short (PLAYTEST steps are the plan's six, in its git history).
+- D42. limb-hinge-roll fix round 1 (orchestrator, reviewer F1): the plan's per-pose hinge sign (`dot(n, n0) < 0` -> negate) flips a bent arm a half turn when the wrist crosses the shoulder's frontal plane; the sign is now fixed once per limb from the rest joints so the raw bend axis stays continuous while bent; the snap at the straight threshold (F2) is documented, not removed (straight roll is unpromised by the plan); the criterion-4 tests are rewritten against the geometric bend plane.
+- D43. limb-hinge-roll (orchestrator): no art critic; joint positions are unchanged and the reviewer expects only pixel-level differences (mesh facet roll, boot thrusters under strafing); PLAN-deep-plates' pictures will show the frames.
 
 ## Open points (O)
 
 - O1. (settled: the developer committed them as `add4082`) Main had four unstaged deletions under `docs/backlog/` (add-glow, add-replay-capabilities, fix-arms-part-deux, organize-windows-test) when skeleton-joint-tree was merged; the orchestrator merged in the same command instead of waiting. They are untouched and unstaged. Are they yours to commit, and should merges wait while they are open?
 - O2. (answered 2026-09-30, see D9) PLAN-steep-aim-standoff stopped at its fallback 3: the planned standoff clears the body but the right hand misses the grip by up to 73 mm (pistol, heavy) inside the tested +-45 degrees and up to 226 mm beyond (ISSUES "Steep-aim-standoff stopped"). Decision wanted: re-plan the standoff for the sidearm mount, or re-sequence the plan after PLAN-body-motion (shoulder follows the look) or PLAN-human-proportions (arm lengths), and whether the ball launcher is in the reach contract. Recommendation: re-measure after human-proportions lands, then let the planner revise; body-motion is blocked until then. Update: human-proportions landed (`511f321`); worst right-hand margin without a standoff 39.7 / 79.1 / 106.1 mm over -45..45 (ISSUES entry updated); the re-measure with the standoff is the planner's next step.
 - O3. (answered 2026-09-30: the developer chose the tested remedies; the same coder continues) PLAN-human-proportions stopped at its fallback 5 (ISSUES "Human-proportions stopped"): the table breaks the heavy flag pull-in (15 mm), the heavy large draw head gap (3 mm), the medium unequip hand-over (10.8 mm) and exposes a pre-existing rounding fragility in the clamped two-bone solve. Tested remedies: heavy chest depth 215 (abdomen 180, left-shoulder forward 305) for the first two, medium arm split 360/305 for the third, an animation fix for the fourth, criterion 9 widened for the kernel hash and that animation file. Recommendation: take those remedies and continue on the same branch. Every remaining plan waits on this.
+- O4. (answered 2026-09-30, see D15) PLAN-body-motion stopped at fallback 3 before any code (ISSUES "Body-motion stopped"): its torso rule (lean back looking up, upright looking down) makes the right hand's reach worse and cannot help downward; the left steadying hand fails on many heavy and medium guns at steep pitch; the held gun rolls up to ~90 degrees below -87 in physics. Decisions wanted: the torso rule (lean toward the look both ways, share searched), the steady check from the posed shoulder, a further lever for the heavy's steadying hand, the -89 gun roll (physics in or out of scope), side view with the target behind in or out of criterion 12. Every remaining plan of the series depends on this one.
+- O5. Suit shading: dark-grey suits (the light and heavy bots' default primary) lost contrast against the night sky (legs 32 against a sky of 20, main 50; `/tmp/unbound_sv/suit-shading/after/suit_shading_b_flying/mesh_1920x1080/side/300.png`). Keep the plan's `ambient_ground`, or raise it so a shaded dark suit stays above the sky at 9-15 m? Recommendation: keep it until the colour plan sets the team tones (gray vs blue), then judge again; PLAYTEST 994.
+- O6. Suit shading criterion 8 ("team colour recognisable at 50 m") cannot be met by shading: at 50 m a suit is ~20 px and only the nameplate tells the team, identical on main (`extra/after/far50_1080/100.png`). Soften the criterion or file it for the outline/enemy-colour work? Recommendation: file it with the colour plan (competitive mode's job).
+- O7. Suit shading criterion 4: the highlight is invisible on the body with the plan's values (`tone_specular` 0.20, shininess 24); it shows only on the first-person gun barrel (`extra/after_r1/orbit_*`). Accept "dull in the beginning" or raise the values in a follow-up? Recommendation: accept for now and judge in-game (PLAYTEST 995) before PLAN-deep-plates adds plates that would carry it.
+- O8. PLAN-deep-plates, the plan's first art-round decision: where the shoulder thrusters go. In round 1 they sit as lone portholes halfway down the pack's flat sides: invisible from front and back, half hidden by the carrier arm and stowed weapon, their flame runs down through the pack wall, and the heavy's two merge into one blob (`/tmp/unbound_sv/deep-plates/after/deep_plates_a_standing/heavy_1920x1080/side/100.png`, `deep_plates_e_thrusters/mesh_medium_1920x1080_jet/side/300.png`). The boot nozzles read well. Recommendation (art critic): move them up and out to the pack's top corners or the shoulder blades, facing back and down, in the boots' recessed-octagon language. This changes modelling thruster data (simulation-visible positions?) and needs your word.
 
 ## Plans
 
@@ -150,9 +184,279 @@ MERGED `a6a594f`, 286 tests + smoke green on main, dependency check clean.
 - graphs: unchanged: no edge changed
 - worktree and branch: removed
 - journals: `.handover/steep-aim-standoff.md` folded into ISSUES, removed with the worktree
+### PLAN-robot-grippers
+
+The robotic arms end in grippers (hand grippers on the utility and large arms, clamps on the carrier pairs) that open, cradle or close per state; carrier members report `holding`. No fix round; one test-only round (ratio-pinning tests replaced by relations); reviewer mergeable after it; art critic mergeable after a 100-picture close-up batch.
+
+MERGED `da822bf`, 288 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "Grippers on the robotic arms"
+- ISSUES: touched: new "Robot-grippers leftovers"
+- PLAYTEST: touched: §GA steps 954-957
+- KEYS: unchanged: no binding
+- MAP: touched: modelling (`suit/gripper.hpp`), animation (`:gripper`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+### PLAN-movable-rig
+
+Every presentation pose takes a body motion and follows the torso skeleton; body-attached and world-referenced parts classified and documented per helper; zero motion byte-identical in 224 pictures. One fix round (gripper up rule misclassified, exact held box); reviewer_high mergeable; no art critic.
+
+MERGED `07ef98a`, 291 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "A movable rig"
+- ISSUES: touched: new "Movable-rig leftovers"
+- PLAYTEST: touched: §GB step 958
+- KEYS: unchanged: no binding
+- MAP: touched: animation (`:skeleton_frame`, `:body_motion`, the chain)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+### PLAN-body-motion
+
+Not merged. coder_high measured before coding and stopped at fallback 3: the plan's torso rule cannot meet criterion 12 (see O4). No tester, reviewer or critic ran.
+
+- STATUS, PLAYTEST, KEYS, MAP: unchanged: nothing landed
+- ISSUES: touched: "Body-motion stopped"
+- plan file: status set to in-progress (stopped)
+- worktree and branch: removed automatically (no commit); a fresh coder restarted from ISSUES after D15
+- journals: `.handover/body-motion.md` stays in the kept worktree; its numbers are in the ISSUES entry
+### PLAN-body-motion
+
+The body moves: head and waist follow the look (15 down, 12 up), ski crouch, air lean and roll, per-agent smoothing, a live `body_motion` setting; the right hand holds the grip at every pitch (steep-aim degradation lifted). First attempt stopped before code; restarted on the developer's D15 (after its worktree vanished); D16-D20 by the orchestrator; one fix round (waist gap and stoop, contract fixes); reviewer_high and art critic mergeable.
+
+MERGED `37a7a34`, 292 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "The body moves"
+- ISSUES: touched: new "Body-motion leftovers"; closed "Body-motion stopped" and Steep-aim-standoff leftovers (a)
+- PLAYTEST: touched: §GC steps 959-964
+- KEYS: unchanged: no binding (a graphics setting)
+- MAP: touched: animation (`:body_motion` contents, `:body_motion_drive`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: none left (the first attempt's were lost with its worktree)
+### PLAN-death-debris
+
+A killed suit breaks into its drawn parts that fly, bounce, rest on the ground and fade (renderer only, `death_debris` setting). Two fix rounds (small pieces sinking; pieces resting on walls, re-ruled D26 after my D24 rule was wrong); the criterion-10 scene first drew nothing (it started one frame late); art critic and reviewer mergeable.
+
+MERGED `6b5e2a3`, 295 tests + smoke green on main, dependency check clean (416 edges).
+
+- STATUS: touched: "Death debris"
+- ISSUES: touched: new "Death-debris leftovers"
+- PLAYTEST: touched: §GD steps 965-969
+- KEYS: unchanged: no binding (a graphics setting)
+- MAP: touched: render (`:debris`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+### PLAN-mortar-arming (from the developer's batch of seven)
+
+The mortar arms at 0.5 s, bounces for 1 s with 0.75x restitution, and an unarmed shell bounces off agents with its direct hit. No functional fix round; one Doxygen round (a self-contradicting knockback sentence, owner grace stated); no art critic.
+
+MERGED `690ce09`, 296 tests + smoke green on main, dependency check clean.
+
+- STATUS: touched: "Mortar arming"
+- ISSUES: touched: new "Mortar-arming leftovers"
+- PLAYTEST: touched: §GE steps 970-972
+- KEYS: unchanged: no binding
+- MAP: touched: common (`Fuse::arm_delay`, `:fuse_test`)
+- graphs: touched: regenerated
+- plan file: deleted
+- worktree and branches: removed (incl. the stray original worktree branch)
+- journals: unchanged: none written
+
+### PLAN-suit-mesh-pipeline
+
+`suit_model = mesh` draws every body part, the first-person arms and the debris from generated undersuit meshes in a four-tone entity shader; `body` and `capsule` are byte-identical to before. High pair; reviewer_high's only must-fix was the first-person scene script (its light loadout was refused, so the scene drew nothing), fixed by coder_high; art critic mergeable. Mesh mode reads darker than the body colour (filed).
+
+MERGED `8220c8c`, 299 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: suit body model paragraph (`suit_model = mesh`)
+- ISSUES: touched: new "Suit-mesh-pipeline leftovers"; "Body-motion leftovers" (i) (the -88 clash, D27)
+- PLAYTEST: touched: §GF steps 973-978
+- KEYS: unchanged: no binding
+- MAP: touched: render (`:entity_vertex`, `:suit_mesh`, 96-byte uniforms, `SuitModel` mesh)
+- graphs: unchanged: regeneration produced no diff
+- plan file: deleted
+- worktree and branch: removed
+- journals: touched: `.handover/suit-mesh-pipeline.md` folded into the leftovers, deleted with the worktree
+
+### PLAN-stride-and-surface-lean
+
+A grounded suit strides with its travel direction with stance feet that do not slide, side-steps without crossing its legs, lowers its body by `walkDrop` while walking and leans onto ridden faces; stride and drop taper away at steep looks so the gun promises hold. Two fix rounds (D25 for round 2), the -88 clash ruled pre-existing (D27), the reviewer's R2-1/R2-2 fixed forward (D31); art critic mergeable after a feet-in-frame shot.
+
+MERGED `8931a30`, 299 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Feet step, bodies lean onto faces"
+- ISSUES: touched: new "Stride-and-surface-lean leftovers" (fix-forward (a)/(b) marked)
+- PLAYTEST: touched: §GG steps 979-983
+- KEYS: unchanged: no binding
+- MAP: touched: animation `:body_motion_drive` (`walkDrop`, `walkLookScale`, stride)
+- graphs: unchanged: no new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none in the worktree
+
+### PLAN-marker-turret-fixes (from the developer's batch of seven)
+
+Turrets land exactly on their target, a marker draws its beam only while it tracks someone, overlapping placements are refused and refunded, and lean snapshots now carry deployables to joiners. One fix round (D29: the reproduction now fails without the fix; protector refusal tests; scenes reframed); D30 left the real kill-cam path to playtest; reviewer and art critic mergeable.
+
+MERGED `f5cc1a0`, 299 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Grapple aim help and the marker turret" (Fixes bullet)
+- ISSUES: touched: new "Marker-turret-fixes leftovers"; "Arm-aim-aids leftovers" (a) and the targetless beam of (d) closed
+- PLAYTEST: touched: §GH steps 984-988
+- KEYS: unchanged: no binding
+- MAP: unchanged: no header added or moved (`placementBlocked` in `physics/deployable_step.hpp`, `GameHost::k_full_snapshot_period` public)
+- graphs: unchanged: no new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-config-panel-fixes (from the developer's batch of seven)
+
+In the browser panel, dragging a HUD element no longer scrolls the page, crosshairs have their own kind tab, and the loadout cards offer deployables like the in-game screen. One small round (D32), checked by the orchestrator (D33); no art critic (browser only, playtest steps 989-991 are the JavaScript's only check).
+
+MERGED `b607824`, 300 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Browser panel" (config-panel paragraph)
+- ISSUES: touched: new "Config-panel-fixes leftovers"
+- PLAYTEST: touched: §GI steps 989-991
+- KEYS: unchanged: no binding
+- MAP: touched: `unbound/game` (`deployable_choice.hpp`)
+- graphs: unchanged: regeneration produced no diff
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-fov-sensitivity-and-spawn-key (from the developer's batch of seven)
+
+Mouse look scales with the FOV target (`mouse_fov_scaling`, default on), and the rebindable SPAWN NOW key is gone: any key releases, Enter on the spawn screen, with the button hint to match. No fix round; reviewer mergeable with nits; no art critic (D34).
+
+MERGED `1b5c282`, 300 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "FOV-scaled mouse look"
+- ISSUES: touched: new "Fov-sensitivity-and-spawn-key leftovers"; "Playtest 2026-09-30" SPAWN NOW hint closed
+- PLAYTEST: touched: §GJ steps 992-993
+- KEYS: touched: SPAWN NOW row removed; spawn-screen Enter row; kill-cam paragraph
+- MAP: unchanged: no header added or moved
+- graphs: unchanged: no new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-suit-shading
+
+Mesh suits are lit (sky/ground ambient, diffuse, a soft per-tone highlight) and get a contact patch on the ground; everything else stays flat. High pair; one fix round (thruster housings suit-lit), checked by the orchestrator (D36); criterion 1 accepted up to one level of rounding (D35); three look questions for the developer (O5-O7).
+
+MERGED `b77a209`, 303 tests + smoke green on main, dependency, unused-deps and shader checks clean.
+
+- STATUS: touched: suit body model paragraph (suit shading)
+- ISSUES: touched: new "Suit-shading leftovers"
+- PLAYTEST: touched: §GK steps 994-998
+- KEYS: unchanged: no binding
+- MAP: touched: render (`:entity_lighting`, `:contact_shadow`, 144-byte uniforms, `setLighting`)
+- graphs: unchanged: regeneration produced no diff
+- plan file: deleted
+- worktree and branch: removed
+- journals: touched: `.handover/PLAN-suit-shading.md` (gitignored) folded into the leftovers (c), deleted with the worktree
+
+### PLAN-advanced-options (from the developer's batch of seven)
+
+An "advanced options" tick in the in-game settings and the browser page hides 25 detail fields (and in game the raw hud/loadout lines) until ticked; the tick is remembered, never written to a config. One contract-only round (header names the keys; page test made real), merged without re-review and without art critic (D37).
+
+MERGED `43c729a`, 303 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Advanced options tick"
+- ISSUES: touched: new "Advanced-options leftovers"
+- PLAYTEST: touched: §GL steps 999-1000
+- KEYS: unchanged: no binding
+- MAP: unchanged: no header added or moved
+- graphs: unchanged: no new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### Stride fix-forward (D31, no plan file)
+
+A suit on a walkable structure top now strides as on terrain, and the stride's cadence never exceeds the untapered stride's, so a fast look-up no longer makes the legs flutter. Reviewer confirmed it takes effect in play (physics sets `grounded` with `structure_supported`); one contract-only round fixed a wrong direction in the Doxygen (D39); the A/D probe was not re-run (D38).
+
+MERGED `3ba1e3e`, 303 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Feet step, bodies lean onto faces"
+- ISSUES: touched: "Stride-and-surface-lean leftovers" (a) and (b) closed
+- PLAYTEST: touched: §GG steps 982-983 updated
+- KEYS: unchanged: no binding
+- MAP: unchanged: `walksOnFoot` and `untaperedHalfStep` live in the existing `animation:body_motion_drive`
+- graphs: unchanged: no new edge
+- plan file: unchanged: none (ISSUES-driven)
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-ski-dish-and-disc-glow (from the developer's batch of seven)
+
+The ski dish blends its shape and axis over ~50 ms instead of snapping; discs glow as a shaded plate with a halo ring and a dimmed trail. Two fix rounds; merged without re-review of round 2 (D40); shuriken face-on and the uncaptured omni-to-directional blend filed.
+
+MERGED `0785930`, 303 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: ski dish bullet
+- ISSUES: touched: new "Ski-dish-and-disc-glow leftovers"
+- PLAYTEST: touched: §GM steps 1001-1002
+- KEYS: unchanged: no binding
+- MAP: unchanged: no header added
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-limb-hinge-roll
+
+Arm and leg bones now roll with their elbow and knee hinge, the frame armour plates in deep-plates will ride on. One fix round: the plan's per-pose hinge sign flipped bent arms a half turn in real poses, so the sign is fixed from rest (D42); no art critic (D43).
+
+MERGED `4a8ac19`, 303 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: "Limb bones roll with their hinge"
+- ISSUES: touched: new "Limb-hinge-roll leftovers"
+- PLAYTEST: unchanged: nothing to see
+- KEYS: unchanged: no binding
+- MAP: unchanged: `limbFrames` is a detail of the existing `animation:skeleton_frame`
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
+
+### PLAN-deep-plates
+
+The mesh suits wear the Deep's armour (plate bands, chevron chest, caps, neck rings, faceted helmet, spine pack, boots, recessed nozzles) and `mesh` is now the default. Two fix rounds driven by the art critic and the reviewer (undersuit through chevrons and neck, plate slivers, a per-frame nozzle search, then broad shin plates, chevron lips, the ridge); the next art round's items and the shoulder-thruster decision (O8) are filed.
+
+MERGED `a8c4ae0`, 304 tests + smoke green on main, dependency and unused-deps checks clean.
+
+- STATUS: touched: suit body model paragraph (mesh default, the armour)
+- ISSUES: touched: new "Deep-plates leftovers"
+- PLAYTEST: touched: §GO steps 1008-1015
+- KEYS: unchanged: no binding
+- MAP: touched: modelling (`suit/armor.hpp`), render `:suit_mesh` builders and the new edge
+- plan file: deleted
+- worktree and branch: removed
+- journals: unchanged: none written
 
 ## Points of attention
 
 - Subagents follow the orchestrator's worktree: switching the session with EnterWorktree while a tester runs in another worktree takes that tester's write access away (the palette tester's first follow-up did nothing). With two plans in flight, run one tester or reviewer at a time, or stay out of `EnterWorktree` while another worktree's agent writes; the orchestrator's own git on main also fails while it stands in a worktree.
 - Three High-pair plans in a row stopped on their own fallback (steep-aim, human-proportions) or on an unlisted rule (human-hands): relation tests written by earlier plans (reach, inner reach, clearance) bind later plans' numbers. A planner pass that lists every relation test a plan's values must satisfy, and their current margins, would have predicted all three stops.
+- A coder that stops without a single commit loses its worktree when it ends (auto-cleanup of unchanged worktrees), gitignored `.handover` journals and probes included: the body-motion stop's worktree and probes were gone when the decisions came back, and a fresh coder had to start from the ISSUES entry. Stop reports must carry every number (this one did), and coder briefs now say to commit early; the ORCHESTRATION note "worktree kept for the decision" is only true once the branch has a commit.
+- Spawning a coder while the orchestrator stands in another worktree branches the new worktree from that worktree's HEAD, not from main (the mortar coder started on a death-debris commit and re-branched by itself). Spawn coders only from main.
+- For one Doxygen round three coders were live (stride, mesh pipeline, mortar), one over the limit of two; resuming a finished coder for a text round counts.
+- Testers cannot write `scripts/unused_deps_allow.txt`, and every new smoke through `stepWorld` needs a link-only `:sim` line there: three times this run a finished branch went back to the coder for one line. Either the tester's path guard allows that file, or coder briefs pre-authorise the coder to add it for the tester's targets (done from body-motion on).
 - Thin margins accumulate: after human-proportions three rules hold by 1-6 mm; later body plans should get the margin table in their brief.
+- Resuming an agent with SendMessage gives it the orchestrator's current working directory: a tester resumed from main had every Bash call refused by the worktree guard, and one resumed while the orchestrator stood in its worktree worked. Resume testers and reviewers from inside their worktree; the "cd to the repo root before SendMessage" rule is right for coders (their isolation is pinned) and wrong for testers.
+- The scene viewer is the slowest part of the loop and also the source of wrong judgements: shots fired during a weapon switch, a suit off the 16 m floor, shot times off the 10 ms tick silently dropped, `--distance` clamped, `--camera side` a rear three-quarter. Coders write scene scripts blind (no display in their sandbox); the orchestrator should look at one frame of every new script before the critic sees it, and the viewer should reject off-tick shot times and report clamped distances.
+- Decisions taken by the orchestrator on wording later proved wrong twice (D24 -> D26, D25 -> D31): a decision that names a state flag (`structure_supported`) should be checked against that flag's other meanings before it goes into a brief.
+- Plans that encode a sign or orientation rule (limb-hinge-roll's per-pose flip) should be probed over real poses before they are planned; the reviewer found the flip by algebra, the coder's probe confirmed 51 real crossings.
+- `.git/config.lock` is a character device bound in from `/dev/null` (the sandbox's write guard), not a stale lock: every `git branch -d` prints a harmless "could not lock config file" warning.
+
+## Outcome
+
+All 14 body-series plans plus the developer's batch of seven and the palette cleanup are merged: animation-split, skeleton-joint-tree, human-proportions, move-projectile-palette-narrow-overcharge, human-hands, steep-aim-standoff, robot-grippers, movable-rig, body-motion, death-debris, mortar-arming, suit-mesh-pipeline, stride-and-surface-lean (+ fix-forward D31), marker-turret-fixes, config-panel-fixes, fov-sensitivity-and-spawn-key, suit-shading, advanced-options, ski-dish-and-disc-glow, config-default-guard, limb-hinge-roll, deep-plates. Main at the end: 304 tests + smoke green. Open for the developer: O5-O8. Playtest: PLAYTEST §GC-§GO (steps 959-1015). No ready plan is left; PLAN-deep-heavy-shell stays a draft.

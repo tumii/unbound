@@ -281,12 +281,12 @@ bool drawDeployableCombo(suit::SuitType suit, ArmItem* item) {
     bool changed = false;
     ImGui::PushID("deployable");
     ImGui::SetNextItemWidth(140.0f);
-    std::string const current = deployableLabel(suit, *item);
+    std::string const current{deployableLabel(suit, *item)};
     if (ImGui::BeginCombo("##deployable", current.c_str())) {
         closeComboOnEscape();
         for (ArmItem const option : deployableArmItems()) {
             bool const selected = option == *item;
-            std::string const label = deployableLabel(suit, option);
+            std::string const label{deployableLabel(suit, option)};
             ImGui::BeginDisabled(!deployableSelectable(suit, option));
             if (ImGui::Selectable(label.c_str(), selected) && !selected) {
                 *item = option;
@@ -534,20 +534,91 @@ void drawRightColumn(LoadoutScreenRow const& row, std::optional<InventorySlot> f
     }
 }
 
-void saveLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir) {
+// Sanitizes every row and folds the rows into `config`'s loadouts fields.
+void applyRowsToConfig(LoadoutScreen* screen, GameConfig* config) {
     for (int i = 1; i <= 9; ++i) {
         screen->rows[i - 1].loadout = sanitizeLoadout(screen->rows[i - 1].loadout);
         loadoutToConfig(*config, i, screen->rows[i - 1].name, screen->rows[i - 1].loadout);
     }
-    std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
-    auto const it = selection.find(ConfigSection::k_loadouts);
-    std::string const name = it != selection.end() ? it->second : "default";
+}
+
+// Writes `config`'s loadouts domain to `<name>.loadouts.cfg` under `config_dir`.
+void writeLoadoutsFile(std::string const& config_dir, std::string const& name,
+                       GameConfig const& config) {
     std::error_code ec;
     std::filesystem::create_directories(config_dir, ec);
     std::ofstream file(config_dir + "/" + domainFileName(name, ConfigSection::k_loadouts),
                        std::ios::trunc);
-    file << serializeGameConfigDomain(ConfigSection::k_loadouts, *config);
+    file << serializeGameConfigDomain(ConfigSection::k_loadouts, config);
+}
+
+// Save: writes the active loadouts file, or -- over the protected default -- opens the "Save
+// loadouts as" prompt when the rows changed and only clears `dirty` when they did not.
+void saveLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string const& config_dir) {
+    std::map<ConfigSection, std::string> const selection = readActiveSelection(config_dir);
+    auto const it = selection.find(ConfigSection::k_loadouts);
+    std::string const name =
+        it != selection.end() ? it->second : std::string(k_protected_config_name);
+    if (isProtectedConfigName(name)) {
+        GameConfig candidate = *config;
+        applyRowsToConfig(screen, &candidate);
+        GameConfig const default_config =
+            loadGameConfigNamedSet(config_dir, std::string(k_protected_config_name));
+        if (domainDiffers(ConfigSection::k_loadouts, candidate, default_config)) {
+            screen->save_prompt = std::string();
+            screen->save_error.clear();
+            return;
+        }
+        *config = candidate;
+        screen->dirty = false;
+        return;
+    }
+    applyRowsToConfig(screen, config);
+    writeLoadoutsFile(config_dir, name, *config);
     screen->dirty = false;
+}
+
+// The "Save loadouts as" modal: OK with a valid, unprotected name writes and activates it.
+void drawSaveLoadoutsPrompt(LoadoutScreen* screen, GameConfig* config,
+                            std::string const& config_dir) {
+    if (!screen->save_prompt.has_value()) return;
+    char const* const title = "Save loadouts as";
+    if (!ImGui::IsPopupOpen(title)) ImGui::OpenPopup(title);
+    if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::TextUnformatted("The default config is read-only. Name for your loadouts:");
+    char buf[64];
+    std::strncpy(buf, screen->save_prompt->c_str(), sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+    if (ImGui::InputText("name", buf, sizeof(buf))) *screen->save_prompt = buf;
+    if (!screen->save_error.empty())
+        ImGui::TextColored(ImVec4(1.0f, 0.4f, 0.4f, 1.0f), "%s", screen->save_error.c_str());
+    bool close = false;
+    if (ImGui::Button("OK")) {
+        std::string const name = *screen->save_prompt;
+        if (!isValidConfigName(name)) {
+            screen->save_error = "'" + name + "' is not a valid name (a-z, 0-9, _ and -)";
+        } else if (isProtectedConfigName(name)) {
+            screen->save_error = "default is read-only; choose another name";
+        } else {
+            applyRowsToConfig(screen, config);
+            writeLoadoutsFile(config_dir, name, *config);
+            std::map<ConfigSection, std::string> selection = readActiveSelection(config_dir);
+            selection[ConfigSection::k_loadouts] = name;
+            writeActiveSelection(config_dir, selection);
+            screen->dirty = false;
+            screen->save_prompt.reset();
+            screen->save_error.clear();
+            close = true;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel")) {
+        screen->save_prompt.reset();
+        screen->save_error.clear();
+        close = true;
+    }
+    if (close) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
 }
 
 }  // namespace
@@ -562,12 +633,6 @@ std::string_view armCategoryLabel(ArmCategory category) {
             return "Grapple";
     }
     return "Utility";
-}
-
-std::span<ArmItem const> deployableArmItems() {
-    static constexpr std::array<ArmItem, 2> k_deployables = {ArmItem::k_protector_turret,
-                                                             ArmItem::k_marker_turret};
-    return k_deployables;
 }
 
 std::vector<UtilityChassisOption> utilityChassisOptions() {
@@ -590,13 +655,6 @@ UtilityChassisOption utilityChassisOf(Loadout const& loadout) {
     weapon::WeaponType const throwable =
         weapon::isArmThrowable(arm) ? arm : weapon::k_default_arm_throw;
     return UtilityChassisOption{weapon::behavior(throwable)};
-}
-
-std::string deployableLabel(suit::SuitType suit, ArmItem item) {
-    if (item == ArmItem::k_protector_turret) {
-        return deployableSelectable(suit, item) ? "Protector" : "Protector (heavy)";
-    }
-    return "Marker";
 }
 
 void applyUtilityChassis(Loadout& loadout, UtilityChassisOption option,
@@ -652,6 +710,7 @@ void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
                     screen->focused_slot, hover, screen->focused_slot != screen->scrolled_to_slot);
     screen->scrolled_to_slot = screen->focused_slot;
     ImGui::EndChild();
+    drawSaveLoadoutsPrompt(screen, config, config_dir);
     ImGui::End();
 }
 

@@ -467,7 +467,9 @@ cc_test(
     name = "entity_visual_tuning_test",
     srcs = ["entity_visual_tuning_test.cc"],
     deps = [
+        ":entity_vertex",
         ":overcharge_visual",
+        ":visuals",
         "//unbound/common:color",
         "//unbound/common:weapon",
         ":entity_visual_tuning",
@@ -965,6 +967,38 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# The contact shadow under a mesh suit (PLAN-suit-shading): pure, render -> core,
+# physics:types, world, common:suit.
+cc_library(
+    name = "contact_shadow",
+    srcs = ["contact_shadow.cpp"],
+    hdrs = ["contact_shadow.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//src/unbound/world:jet_clearance",
+        "//unbound/common:suit",
+    ],
+)
+
+# PLAN-suit-shading test contract: contactShadow over the map fixtures, relations only.
+cc_test(
+    name = "contact_shadow_test",
+    srcs = ["contact_shadow_test.cc"],
+    deps = [
+        ":contact_shadow",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The ski dish pose (PLAN-ego-view-polish): pure pose math under a skiing agent, shared by the 3D
 # and 2D backends. render -> physics:types, world, common:suit.
 cc_library(
@@ -992,6 +1026,90 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/world",
         "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Death debris (PLAN-death-debris): a vanished suit's body parts as loose pieces against the
+# static map, and the per-renderer memory that notices the vanished suit. No SDL runtime; the
+# SDL_FColor it names comes with bodyPartTone (:entity_visual_tuning).
+cc_library(
+    name = "debris",
+    srcs = ["debris.cpp"],
+    hdrs = ["debris.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//third_party/sdl3",
+        ":api",
+        ":entity_visual_tuning",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:hand",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/world",
+        "//src/unbound/world:jet_clearance",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+    ],
+)
+
+cc_test(
+    name = "debris_test",
+    srcs = ["debris_test.cc"],
+    deps = [
+        "//third_party/sdl3",
+        ":api",
+        ":debris",
+        ":entity_visual_tuning",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:hand",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# Generated suit meshes (PLAN-suit-mesh-pipeline): the loft and faceted-solid builders and one mesh
+# per body part of a suit. Pure, no SDL.
+cc_library(
+    name = "suit_mesh",
+    srcs = ["suit_mesh.cpp"],
+    hdrs = ["suit_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/core",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-suit-mesh-pipeline test contract: the builders and every suit's meshes, relations only.
+cc_test(
+    name = "suit_mesh_test",
+    srcs = ["suit_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":suit_mesh",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/core",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1062,14 +1180,16 @@ cc_library(
     ],
 )
 
-# grenadePipFills only -- pure, no ImGui/SDL involved, so it's exercised directly by gtest instead
-# of playtest like the rest of this package's ImGui drawers.
+# grenadePipFills and hudElementSceneGateOk -- pure, no ImGui/SDL involved, so they are exercised
+# directly by gtest instead of playtest like the rest of this package's ImGui drawers.
 cc_test(
     name = "hud_test",
     srcs = ["hud_test.cc"],
     deps = [
         "//unbound/game:arm",
+        ":api",
         ":hud",
+        ":hud_layout",
         "//src/unbound/physics:types",
         "//unbound/common:suit",
         "@googletest//:gtest",
@@ -1093,6 +1213,7 @@ cc_library(
     defines = ["UNBOUND_HAVE_2D"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/animation:body_motion",
         "//unbound/game:shield",
         "//unbound/game:arm",
         "//unbound/game:arm_item",
@@ -1110,7 +1231,6 @@ cc_library(
         ":shield_flash",
         ":shield_regen",
         ":spawn_zone_mesh",
-        ":suit_model",
         ":suit_render",
         ":view_tuning",
         ":visuals",
@@ -1118,9 +1238,7 @@ cc_library(
         "//src/unbound/overview",
         "//src/unbound/overview:overview_structures",
         "//src/unbound/animation:pose",
-        "//src/unbound/animation:body",
-        "//src/unbound/animation:hand",
-        "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:gripper",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_parts",
         "//src/unbound/physics:types",
@@ -1226,9 +1344,11 @@ cc_library(
     deps = [
         "//unbound/game:deployable",
         ":ski_dish",
+        ":debris",
         ":api",
         ":bounds_grid_renderer",
         ":camera3d",
+        ":contact_shadow",
         ":disc_pose",
         ":entity_effects",
         ":entity_renderer",
@@ -1249,12 +1369,15 @@ cc_library(
         ":spawn_zone_renderer",
         ":star_renderer",
         ":structure_renderer",
+        ":suit_mesh",
         ":suit_render",
         ":terrain_renderer",
         ":view_cameras",
         ":view_tuning",
         ":visuals",
         "//src/unbound/core",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:pose",
         "//src/unbound/physics:types",
         "//src/unbound/ui:flag_highlight",
@@ -1264,6 +1387,7 @@ cc_library(
         "//third_party/sdl3",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "@imgui",
         "@imgui//:imgui_sdl3",
@@ -1404,6 +1528,7 @@ cc_library(
         ":entity_frag",
         ":entity_shader_uniforms",
         ":entity_vert",
+        ":entity_vertex",
         ":spawn_zone_mesh",
         ":terrain_mesh",
         ":visuals",
@@ -1419,6 +1544,47 @@ cc_library(
 cc_library(
     name = "entity_shader_uniforms",
     hdrs = ["entity_shader_uniforms.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# PLAN-suit-mesh-pipeline: the fragment block's layout and the one-colour helper.
+cc_test(
+    name = "entity_shader_uniforms_test",
+    srcs = ["entity_shader_uniforms_test.cc"],
+    deps = [
+        ":entity_shader_uniforms",
+        ":entity_vertex",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-suit-shading: entityLitColor, the C++ statement of entity.frag's lighting formula. Pure.
+cc_library(
+    name = "entity_lighting",
+    srcs = ["entity_lighting.cpp"],
+    hdrs = ["entity_lighting.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":entity_shader_uniforms"],
+)
+
+# PLAN-suit-shading test contract: entityLitColor and the two lighting sets, relations only.
+cc_test(
+    name = "entity_lighting_test",
+    srcs = ["entity_lighting_test.cc"],
+    deps = [
+        ":entity_lighting",
+        ":entity_shader_uniforms",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The entity-shader vertex (position, normal, tone) and the standalone mesh built from it
+# (PLAN-suit-mesh-pipeline). Header-only data leaf, no deps.
+cc_library(
+    name = "entity_vertex",
+    hdrs = ["entity_vertex.hpp"],
     visibility = ["//visibility:public"],
 )
 
@@ -1467,6 +1633,7 @@ cc_library(
         ":entity_frag",
         ":entity_shader_uniforms",
         ":entity_vert",
+        ":entity_vertex",
         ":primitives",
         ":ski_dish_tuning",
         ":terrain_mesh",
@@ -1615,8 +1782,10 @@ cc_library(
     hdrs = ["entity_effects.hpp"],
     deps = [
         ":api",
+        ":debris",
         ":hover_mine_pose",
         "//unbound/common:extension",
+        "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:deployable",
@@ -1630,15 +1799,20 @@ cc_library(
         ":glow_tuning",
         ":melee_trail",
         ":ski_dish",
+        ":suit_mesh",
         ":suit_model",
         ":suit_render",
         ":visuals",
         "//src/unbound/animation:pose",
         "//src/unbound/animation:body",
-        "//src/unbound/animation:body_frame",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:carrier_arm",
+        "//src/unbound/animation:gripper",
         "//src/unbound/animation:hand",
         "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:thruster_firing",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_parts",
         "//src/unbound/physics:types",
@@ -1664,8 +1838,6 @@ cc_library(
         ":suit_render",
         ":visuals",
         "//src/unbound/physics:types",
-        "//src/unbound/ui:attach_support",
-        "//src/unbound/world",
         "//unbound/common:suit",
         "@imgui",
     ],

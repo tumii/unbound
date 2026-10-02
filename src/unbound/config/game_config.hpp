@@ -49,10 +49,22 @@ struct GameConfig {
     // reason.
     std::string view_mode = "side";
     // How suits are drawn: "body" (the primitive body: head, torso, backpack, two-segment arms
-    // and legs) or "capsule" (the low-fidelity option: the collision capsule). The tokens are
+    // and legs), "capsule" (the low-fidelity option: the collision capsule) or "mesh" (the
+    // generated meshes per body part). 3D only: the 2D view always draws capsules. The tokens are
     // render/suit_model.hpp's suitModelFromToken words. Any other value is rejected at parse
     // time (the EnumField path). Applies live: a config-menu edit changes the next frame.
-    std::string suit_model = "body";
+    // Defaults to "mesh" (PLAN-deep-plates).
+    std::string suit_model = "mesh";
+    // Whether suit bodies move (PLAN-body-motion, 3D only): "on" (the head follows the look, the
+    // body leans in flight and crouches on skis) or "off" (the rigid body, only the arms move; for
+    // weaker PCs). Any other value is rejected at parse time (the EnumField path). Applies live:
+    // a config-menu edit changes the next frame.
+    std::string body_motion = "on";
+    // Whether a suit that leaves the world falls into loose body parts (PLAN-death-debris, 3D
+    // only): "on" (the parts fall, rest and fade within five seconds) or "off" (the body just
+    // vanishes; for weaker PCs). Any other value is rejected at parse time (the EnumField path).
+    // Applies live: a config-menu edit changes the next frame.
+    std::string death_debris = "on";
     // Glow strength of the 3D view in percent, 0 to 200; graphics section; applies live.
     // Out-of-range or non-integer values keep the default and warn. 0 is fully off: the bloom
     // passes are skipped and no draw adds its emissive term, so every effect draws exactly as
@@ -251,6 +263,10 @@ struct GameConfig {
     // per frame, so both apply live.
     int mouse_dpi = 800;
     double mouse_cm_per_360 = 30.0;
+    // Scale mouse look by fovSensitivityScale(current FOV, fov_deg)
+    // (app/mouse_sensitivity.hpp): zoomed in turns slower, zoomed out faster.
+    // Applies live.
+    bool mouse_fov_scaling = true;
     // Up to two names per action ("bind_x = Name, Name" in the file; names may
     // contain spaces, hence the comma separator). A name is either an SDL
     // scancode name, one of the mouse BUTTONS "Mouse Left" / "Mouse Middle" /
@@ -357,10 +373,12 @@ struct GameConfig {
     // A held movement direction into a nearby face engages attachment with
     // no key at all.
     bool attach_with_direction = false;
-    // "hold": attach_held tracks the engage signal directly. "toggle": the
-    // engage signal's rising edge flips a latch that also clears itself the
+    // "side" (the default): with ski held near a steep face, the side key toward the face
+    // latches attach_held and the key away from it releases it (attach_with_ski and
+    // attach_with_direction are not read). "hold": attach_held tracks the engage signal directly.
+    // "toggle": the engage signal's rising edge flips a latch that also clears itself the
     // moment the ego stops being attached (input/keymap.hpp's KeyMapper).
-    std::string attach_mode = "hold";
+    std::string attach_mode = "side";
     // How large a window between two jet-key presses still counts as a
     // double-tap (triggering a dash), milliseconds.
     int dash_double_tap_ms = 300;
@@ -408,9 +426,6 @@ struct GameConfig {
     Binding bind_replay_forward{"Right", ""};
     Binding bind_replay_start{"Home", ""};
     Binding bind_replay_end{"End", ""};
-    // PLAN-kill-cam: SPAWN NOW -- releases a re-spawn held until release once its hold has run
-    // (in the kill-cam, on the spawn screen and in play while held).
-    Binding bind_spawn_now{"Return", ""};
     // PLAN-spectator-cameras: spectator and replay camera keys (read only while spectating or in a
     // replay). Shift with one of the first five flies to the target instead of cutting.
     Binding bind_spec_next_team_1{"Keypad 1", ""};
@@ -775,7 +790,8 @@ std::string serializeGameConfig(GameConfig const& config);
 ///   JSON.
 /// \detail Generated from the same descriptor table `parseGameConfig` and `serializeGameConfig`
 ///   use. Served at GET /schema so the browser UI can render itself instead of hardcoding field
-///   lists.
+///   lists. A field with `hidden` carries "hidden":true; a field with `advanced` carries
+///   "advanced":true (after "hidden" when both are set); others carry no such keys.
 std::string configSchemaJson();
 
 /// \brief Loads a whole `GameConfig` from `path`.
@@ -930,5 +946,32 @@ GameConfig loadGameConfigFromDomains(std::string const& dir,
 /// \pre isValidConfigName(name).
 [[nodiscard]] GameConfig loadGameConfigNamedSet(std::string const& dir, std::string const& name,
                                                 std::vector<std::string>* warnings = nullptr);
+
+/// \brief The saved-config name the game and the panel never write: "default" (the shipped
+///   configs/default.*.cfg, tracked in the repository).
+/// \detail Only ensureConfigDir's first-run seeding and loadGameConfigFromDomains' first-launch
+///   player_uid mint still write default files.
+inline constexpr std::string_view k_protected_config_name = "default";
+
+/// \brief Whether `name` is exactly k_protected_config_name ("default"; case-sensitive, so
+///   "Default", "default2" and "" are not). Pure.
+[[nodiscard]] bool isProtectedConfigName(std::string_view name);
+
+/// \brief Whether `a` and `b` differ in `domain`'s fields: serializeGameConfigDomain(domain, a)
+///   != serializeGameConfigDomain(domain, b). Fields of other domains are ignored. Pure.
+/// \detail Comparing canonical serializations means formatting and comments of the file a config
+///   was parsed from never count as a difference.
+[[nodiscard]] bool domainDiffers(ConfigSection domain, GameConfig const& a, GameConfig const& b);
+
+/// \brief Makes every domain file of `name` exist in `dir`: each missing `<name>.<domain>.cfg` is
+///   written from default.<domain>.cfg's content (parsed onto the schema defaults, schema
+///   defaults alone when that file is missing; loadGameConfigNamedSet(dir, "default")),
+///   serialized with serializeGameConfigDomain; the player domain's player_uid is a fresh
+///   generatePlayerUid() instead of default's. Existing files are never touched. Returns the
+///   number of files written (0..6).
+/// \detail A protected name or one failing isValidConfigName writes nothing and returns 0. `dir`
+///   is created when missing. After it, discoverConfigNames(dir, d) contains `name` for every
+///   domain d. A file that cannot be opened for writing is not counted.
+int ensureNamedConfigFiles(std::string const& dir, std::string const& name);
 
 }  // namespace unbound

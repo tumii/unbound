@@ -18,3 +18,65 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-suit-mesh-pipeline smoke: every suit's generated meshes stay inside the posed parts of an
+# agent stepped by stepWorld.
+cc_test(
+    name = "suit_mesh_step_world_test",
+    srcs = ["suit_mesh_step_world_test.cc"],
+    deps = [
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:entity_vertex",
+        "//src/unbound/render:suit_mesh",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-suit-shading smoke: the contact shadow under an agent stepped by stepWorld jetting above the
+# shadow range and landing.
+cc_test(
+    name = "contact_shadow_step_world_test",
+    srcs = ["contact_shadow_step_world_test.cc"],
+    deps = [
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:contact_shadow",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-death-debris smoke: a DebrisField fed by a real stepWorld explosive kill.
+cc_test(
+    name = "debris_step_world_test",
+    srcs = ["debris_step_world_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:api",
+        "//src/unbound/render:debris",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -24,6 +24,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/sync/serialization.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -72,6 +73,13 @@ void putInSlot(PlayerState& p, InventorySlot slot, WeaponType w) {
     auto const i = static_cast<std::size_t>(slot);
     p.loadout.weapons[i] = w;
     p.slots.magazine_rounds[i] = magazineRounds(w);
+}
+
+// A body that has held fire on its current slot for that weapon's whole spin-up (none for a weapon
+// without one).
+void spunUp(PlayerState& p) {
+    p.slots.spin_ns = weaponSpinup(p.loadout.weapons[p.slots.current]);
+    p.slots.spin_rising = p.slots.spin_ns > 0 * ns;
 }
 
 void giveArm(PlayerState& p, WeaponType w) {
@@ -134,7 +142,7 @@ PlayerInputState busyInput(int t, PlayerState const& author, std::vector<std::ui
     in.intents.jump_pressed = jump_tick;
     if (jump_tick) in.controls.jet_held = false;
     in.intents.fire_pressed = t % 9 == 0;
-    in.intents.fire_held = t % 40 < 10;
+    in.controls.fire_held = t % 100 < 85;
     in.intents.melee_pressed = t % 77 == 30;
     in.intents.reload_pressed = t % 33 == 20;
     in.intents.throw_held = t % 120 < 70 || (t % 120 >= 90 && t % 120 < 95);
@@ -418,8 +426,9 @@ WorldState idle(WorldState w, GameMap const& map, int ticks, PlayerInputState in
 }
 
 WorldState applyActions(WorldState const& prev, std::vector<AgentAction> actions,
-                        GameMap const& map, WorldStepEvents* events) {
+                        GameMap const& map, WorldStepEvents* events, bool fire_held = false) {
     PlayerControls controls;
+    controls.fire_held = fire_held;
     controls.tick = nextTick(prev.tick);
     WorldInput wi;
     wi.agent_inputs.push_back(AgentInput(controls, std::move(actions)));
@@ -996,11 +1005,12 @@ TEST(CheckAuthoredActionsTest, AnHonestLargeChaingunShotPassesFromEitherBarrel) 
     for (std::uint64_t const spawned : {10U, 11U}) {
         WorldState w = loneAuthor(suit::SuitType::k_heavy);
         putInSlot(w.agents[0], InventorySlot::k_weapon_1, WeaponType::k_chaingun_l);
+        spunUp(w.agents[0]);
         w.agents[0].projectiles_spawned = spawned;
         PlayerInputState fire = aimUp();
         fire.controls.aim_target = pointAt(20'000, 3000, 1500);
         fire.intents.fire_pressed = true;
-        fire.intents.fire_held = true;
+        fire.controls.fire_held = true;
         Judged const j = judgedFrom(w, fire, map);
         std::optional<AgentAction> const shot = onlyOfKind(j.actions, ActionKind::k_fire);
         ASSERT_TRUE(shot.has_value()) << spawned;
@@ -1033,9 +1043,10 @@ TEST(CheckAuthoredActionsTest, ASwitchThenAFireInTheSameTickJudgesTheFireOnTheSw
 
     WorldState on_new_slot = w;
     on_new_slot.agents[0].slots.current = k_w2;
+    spunUp(on_new_slot.agents[0]);
     PlayerInputState fire = aimUp();
     fire.intents.fire_pressed = true;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     Judged const on_new = judgedFrom(on_new_slot, fire, map);
     std::optional<AgentAction> const decided_shot = onlyOfKind(on_new.actions, ActionKind::k_fire);
     ASSERT_TRUE(decided_shot.has_value());
@@ -1084,9 +1095,10 @@ TEST(SpawnFromBasisTest, EveryPelletMatchesTheDecidePathsFireEvent) {
     for (WeaponType const w : handWeapons()) {
         WorldState w0 = loneAuthor();
         putInSlot(w0.agents[0], InventorySlot::k_weapon_1, w);
+        spunUp(w0.agents[0]);
         PlayerInputState fire = aimUp();
         fire.intents.fire_pressed = true;
-        fire.intents.fire_held = true;
+        fire.controls.fire_held = true;
         Decided const d = decide(w0, fire, map);
         std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
         ASSERT_TRUE(shot.has_value()) << weapon::name(w);
@@ -1166,8 +1178,8 @@ TEST(SpawnFromBasisTest, ADegenerateAimLaunchesLikeTheDecidePath) {
 
 // --- Several actions of a kind landing on one tick (reviewer M6) ---
 
-// The chaingun in k_weapon_2 equipped: the author's first shot at tick 1 and a second shot the
-// decide path fires as soon as the cooldown allows, with the world just before each.
+// The chaingun in k_weapon_2 equipped and spun up: the author's first shot at tick 1 and a second
+// shot the decide path fires as soon as the cooldown allows, with the world just before each.
 struct TwoShots {
     WorldState w0;
     AgentAction first;
@@ -1179,9 +1191,10 @@ TwoShots twoChaingunShots(GameMap const& map) {
     TwoShots out;
     out.w0 = loneAuthor();
     out.w0.agents[0].slots.current = k_w2;
+    spunUp(out.w0.agents[0]);
     PlayerInputState fire = aimUp();
     fire.intents.fire_pressed = true;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     Decided d = decide(out.w0, fire, map);
     out.first = onlyOfKind(d.actions, ActionKind::k_fire).value_or(AgentAction{});
     WorldState w = d.world;
@@ -1222,20 +1235,75 @@ TEST(LateApplyTest, ALateFireAndAnInTimeFireLandingOnOneTickBothSpawn) {
     TwoShots const shots = twoChaingunShots(map);
     ASSERT_GT(shots.second_after, 0);
     // Late by more than the cooldown, so the back-dated cooldown has run out by the produced tick.
-    WorldState const before = idle(shots.w0, map, shots.second_after + 1);
+    // The author kept the chaingun spun up meanwhile and still holds fire on the produced tick.
+    WorldState before = idle(shots.w0, map, shots.second_after + 1);
+    spunUp(before.agents[0]);
     PlayerInputState fire = aimUp();
     fire.intents.fire_pressed = true;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     Decided const own = decide(before, fire, map, 50);
     std::optional<AgentAction> in_time = onlyOfKind(own.actions, ActionKind::k_fire);
     ASSERT_TRUE(in_time.has_value());
     in_time->first_projectile_id = shots.first.first_projectile_id + 1;  // after the late round
     WorldStepEvents events;
-    WorldState const next = applyActions(before, {shots.first, *in_time}, map, &events);
+    WorldState const next =
+        applyActions(before, {shots.first, *in_time}, map, &events, /*fire_held=*/true);
     EXPECT_TRUE(events.rejected_actions.empty());
     EXPECT_EQ(firesWithId(events, shots.first.first_projectile_id), 1U);
     EXPECT_EQ(firesWithId(events, in_time->first_projectile_id), 1U);
     EXPECT_NE(findRound(next, in_time->first_projectile_id), nullptr);
+}
+
+// PLAN-weapon-warmup: an in-time k_fire of a chaingun is admitted only on the tick the author's
+// server-side spin reaches the spin-up; the same action against an unspun chaingun is refused.
+TEST(SpinGateTest, AnInTimeChaingunFireNeedsTheServerSideSpinUp) {
+    GameMap const map = flatFloor();
+    WorldState w0 = loneAuthor();
+    w0.agents[0].slots.current = k_w2;
+    w0.agents[0].slots.previous = k_w2;
+    WeaponType const w = w0.agents[0].loadout.weapons[k_w2];
+    int const n = static_cast<int>(toNanos(weaponSpinup(w)) / k_physics_tick_ns);
+    ASSERT_GT(n, 1);
+    PlayerInputState hold = aimUp();
+    hold.controls.fire_held = true;
+    WorldState const held = idle(w0, map, n - 1, hold);
+    ASSERT_LT(author(held).slots.spin_ns, weaponSpinup(w));
+
+    PlayerInputState fire = hold;
+    fire.intents.fire_pressed = true;
+    Decided const d = decide(held, fire, map);
+    std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
+    ASSERT_TRUE(shot.has_value()) << "the decide path fires on the spun-up tick";
+
+    WorldStepEvents admitted;
+    WorldState const next = applyActions(held, {*shot}, map, &admitted, /*fire_held=*/true);
+    EXPECT_TRUE(admitted.rejected_actions.empty());
+    EXPECT_EQ(firesWithId(admitted, shot->first_projectile_id), 1U);
+    EXPECT_NE(findRound(next, shot->first_projectile_id), nullptr);
+
+    WorldState unspun = held;
+    unspun.agents[0].slots.spin_ns = 0 * ns;
+    unspun.agents[0].slots.spin_rising = false;
+    WorldStepEvents refused;
+    (void)applyActions(unspun, {*shot}, map, &refused, /*fire_held=*/true);
+    ASSERT_EQ(refused.rejected_actions.size(), 1U);
+    EXPECT_EQ(refused.rejected_actions[0].seq, shot->seq);
+    EXPECT_EQ(refused.rejected_actions[0].reason, ActionRejectReason::k_gate_closed);
+    EXPECT_EQ(firesWithId(refused, shot->first_projectile_id), 0U);
+}
+
+TEST(SpinGateTest, ALateChaingunFireIsNotRefusedForSpin) {
+    GameMap const map = flatFloor();
+    TwoShots const shots = twoChaingunShots(map);
+    WorldState before = idle(shots.w0, map, 3);
+    before.agents[0].slots.spin_ns = 0 * ns;
+    before.agents[0].slots.spin_rising = false;
+    ASSERT_LT(shots.first.tick, nextTick(before.tick)) << "test setup: the fire is late";
+    WorldStepEvents events;
+    WorldState const next = applyActions(before, {shots.first}, map, &events);
+    EXPECT_TRUE(events.rejected_actions.empty());
+    EXPECT_EQ(firesWithId(events, shots.first.first_projectile_id), 1U);
+    EXPECT_NE(findRound(next, shots.first.first_projectile_id), nullptr);
 }
 
 TEST(LateApplyTest, ALateFireAndAnInTimeSwitchOnOneTickBothApply) {
@@ -1401,7 +1469,7 @@ std::optional<AgentAction> firstFire(WorldState* w, PlayerInputState const& in, 
 
 PlayerInputState holdFire() {
     PlayerInputState in = aimUp();
-    in.intents.fire_held = true;
+    in.controls.fire_held = true;
     in.intents.fire_pressed = true;
     return in;
 }
@@ -1411,9 +1479,18 @@ PlayerInputState switchTo(std::uint8_t slot, PlayerInputState in = aimUp()) {
     return in;
 }
 
-// loneAuthor with the chaingun (automatic) in k_weapon_2 equipped instead of k_weapon_1.
-WorldState loneAuthorOnTheChaingun(suit::SuitType suit) {
+// loneAuthor with an automatic weapon without spin-up (the small impaler) in k_weapon_2 instead of
+// the chaingun, so the first fire after a switch is the switch gate's alone (a chaingun's spin
+// restarts from 0 on a switch, PLAN-weapon-warmup).
+WorldState switchAuthor(suit::SuitType suit) {
     WorldState w = loneAuthor(suit);
+    putInSlot(w.agents[0], InventorySlot::k_weapon_2, WeaponType::k_impaler_s);
+    return w;
+}
+
+// switchAuthor with k_weapon_2 equipped instead of k_weapon_1.
+WorldState switchAuthorOnTheAutomatic(suit::SuitType suit) {
+    WorldState w = switchAuthor(suit);
     w.agents[0].slots.current = k_w2;
     w.agents[0].slots.previous = k_w2;
     return w;
@@ -1424,7 +1501,7 @@ TEST(SwitchGateTest, HeldFireAfterASwitchFirstFiresExactlyNTicksLaterForEverySui
     for (suit::SuitType const suit : allSuits()) {
         std::int64_t const n = switchTicks(suit);
         ASSERT_GT(n, 0);
-        Decided const at_switch = decide(loneAuthor(suit), switchTo(k_w2, holdFire()), map);
+        Decided const at_switch = decide(switchAuthor(suit), switchTo(k_w2, holdFire()), map);
         ASSERT_TRUE(onlyOfKind(at_switch.actions, ActionKind::k_slot_switch).has_value());
         EXPECT_FALSE(onlyOfKind(at_switch.actions, ActionKind::k_fire).has_value());
         TickPoint const t = at_switch.world.tick;
@@ -1442,7 +1519,8 @@ TEST(SwitchGateTest, APressOnEveryTickOfTheWindowNeverFiresAndThePressAtNFires) 
         std::int64_t const n = switchTicks(suit);
         PlayerInputState press = aimUp();
         press.intents.fire_pressed = true;
-        Decided const at_switch = decide(loneAuthorOnTheChaingun(suit), switchTo(k_w1, press), map);
+        Decided const at_switch =
+            decide(switchAuthorOnTheAutomatic(suit), switchTo(k_w1, press), map);
         EXPECT_FALSE(onlyOfKind(at_switch.actions, ActionKind::k_fire).has_value());
         WorldState w = at_switch.world;
         for (std::int64_t k = 1; k < n; ++k) {
@@ -1466,7 +1544,7 @@ TEST(SwitchGateTest, AnInTimeAuthoredFireInsideTheWindowIsRefusedAndAtNIsAdmitte
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : allSuits()) {
         std::int64_t const n = switchTicks(suit);
-        Decided const at_switch = decide(loneAuthor(suit), switchTo(k_w2), map);
+        Decided const at_switch = decide(switchAuthor(suit), switchTo(k_w2), map);
         for (std::int64_t k = 0; k < n; ++k) {
             WorldState const w = idle(at_switch.world, map, static_cast<int>(k));
             WorldState ungated = w;
@@ -1493,7 +1571,7 @@ TEST(SwitchGateTest, AnInTimeAuthoredFireInsideTheWindowIsRefusedAndAtNIsAdmitte
 WorldState sideArmAndSmallAuthor(suit::SuitType suit, std::uint8_t current) {
     PlayerState a = agentAt(k_author, suit, 0);
     putInSlot(a, InventorySlot::k_weapon_1, WeaponType::k_pistol);
-    putInSlot(a, InventorySlot::k_weapon_2, WeaponType::k_chaingun_s);
+    putInSlot(a, InventorySlot::k_weapon_2, WeaponType::k_impaler_s);
     a.slots.current = current;
     a.slots.previous = current;
     WorldState w;
@@ -1540,7 +1618,7 @@ TEST(SwitchGateTest, ALargerRemainingFireCooldownKeepsGoverning) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : allSuits()) {
         std::int64_t const n = switchTicks(suit);
-        WorldState w0 = loneAuthor(suit);
+        WorldState w0 = switchAuthor(suit);
         w0.agents[0].slots.cooldown_remaining[k_w2] = suit::describe(suit).slot_switch_duration * 4;
         Decided const at_switch = decide(w0, switchTo(k_w2, holdFire()), map);
         WorldState w = at_switch.world;
@@ -1557,7 +1635,7 @@ TEST(SwitchGateTest, ALateAuthoredSwitchGatesFromItsOwnTick) {
     for (suit::SuitType const suit : allSuits()) {
         std::int64_t const n = switchTicks(suit);
         for (int const lag : {1, static_cast<int>(n / 2), k_action_late_window_ticks - 1}) {
-            WorldState const w0 = loneAuthor(suit);
+            WorldState const w0 = switchAuthor(suit);
             Decided const d = decide(w0, switchTo(k_w2), map);
             std::optional<AgentAction> const sw = onlyOfKind(d.actions, ActionKind::k_slot_switch);
             ASSERT_TRUE(sw.has_value());
@@ -1581,9 +1659,9 @@ TEST(SwitchGateTest, AMeleeSwingOnTheTickAfterASwitchCommits) {
     PlayerInputState melee = aimUp();
     melee.intents.melee_pressed = true;
     for (suit::SuitType const suit : allSuits()) {
-        Decided const baseline = decide(loneAuthor(suit), melee, map);
+        Decided const baseline = decide(switchAuthor(suit), melee, map);
         ASSERT_TRUE(onlyOfKind(baseline.actions, ActionKind::k_melee_swing).has_value());
-        Decided const at_switch = decide(loneAuthor(suit), switchTo(k_w2), map);
+        Decided const at_switch = decide(switchAuthor(suit), switchTo(k_w2), map);
         Decided const next = decide(at_switch.world, melee, map);
         EXPECT_TRUE(onlyOfKind(next.actions, ActionKind::k_melee_swing).has_value())
             << suit::name(suit);
@@ -1595,9 +1673,9 @@ TEST(SwitchGateTest, AnArmCommitOnTheTickAfterASwitchIsUnaffected) {
     PlayerInputState hold = aimUp();
     hold.intents.throw_held = true;
     for (suit::SuitType const suit : allSuits()) {
-        Decided const baseline = decide(loneAuthor(suit), hold, map);
+        Decided const baseline = decide(switchAuthor(suit), hold, map);
         ASSERT_TRUE(onlyOfKind(baseline.actions, ActionKind::k_arm_commit).has_value());
-        Decided const at_switch = decide(loneAuthor(suit), switchTo(k_w2), map);
+        Decided const at_switch = decide(switchAuthor(suit), switchTo(k_w2), map);
         Decided const next = decide(at_switch.world, hold, map);
         EXPECT_TRUE(onlyOfKind(next.actions, ActionKind::k_arm_commit).has_value())
             << suit::name(suit);
@@ -1607,7 +1685,7 @@ TEST(SwitchGateTest, AnArmCommitOnTheTickAfterASwitchIsUnaffected) {
 TEST(SwitchGateTest, WithoutASwitchTheEquippedWeaponFiresOnTheFirstTick) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : allSuits()) {
-        WorldState const w0 = loneAuthorOnTheChaingun(suit);
+        WorldState const w0 = switchAuthorOnTheAutomatic(suit);
         ASSERT_FALSE(author(w0).slots.switched_at.has_value());
         Decided const d = decide(w0, holdFire(), map);
         std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);
@@ -1621,7 +1699,8 @@ TEST(SwitchGateTest, SwitchingAwayAndBackInsideTheWindowWaitsNFromTheSecondSwitc
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : allSuits()) {
         std::int64_t const n = switchTicks(suit);
-        Decided const away = decide(loneAuthorOnTheChaingun(suit), switchTo(k_w1, holdFire()), map);
+        Decided const away =
+            decide(switchAuthorOnTheAutomatic(suit), switchTo(k_w1, holdFire()), map);
         Decided const back = decide(away.world, switchTo(k_w2, holdFire()), map);
         ASSERT_EQ(author(back.world).slots.current, k_w2);
         EXPECT_FALSE(onlyOfKind(back.actions, ActionKind::k_fire).has_value());
@@ -1640,7 +1719,7 @@ TEST(SwitchGateTest, ALateSwitchAwayAndAnInTimeSwitchBackOnOneTickGateTheSlotFro
     press.intents.fire_pressed = true;
     for (suit::SuitType const suit : allSuits()) {
         std::int64_t const n = switchTicks(suit);
-        WorldState const w0 = loneAuthor(suit);
+        WorldState const w0 = switchAuthor(suit);
         ASSERT_EQ(author(w0).slots.current, k_w1);
         Decided const d = decide(w0, switchTo(k_w2), map);
         std::optional<AgentAction> const away = onlyOfKind(d.actions, ActionKind::k_slot_switch);
@@ -1723,7 +1802,7 @@ TEST(SwitchGateSmokeTest, AHeavysLargeWeaponFiresNTicksAfterTheSwitchFromTheLeft
     // +x at a far point, so the aim direction is +x to well below a micrometre.
     PlayerInputState heavy_in;
     heavy_in.controls.aim_target = pointAt(100'000'000, 0, 2000);
-    heavy_in.intents.fire_held = true;
+    heavy_in.controls.fire_held = true;
     heavy_in.intents.fire_pressed = true;
     PlayerInputState light_in = heavy_in;
     light_in.controls.aim_target = pointAt(100'000'000, 0, 2000);
@@ -1783,6 +1862,7 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
     putInSlot(a, InventorySlot::k_weapon_4, WeaponType::k_mortar);
     a.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     a.slots.previous = a.slots.current;
+    a.look.laser_warmup_ns = k_laser_warmup_ns;
     WorldState w;
     w.constraint = freeHeading();
     w.agents.push_back(a);
@@ -1793,7 +1873,7 @@ TEST(CheckAuthoredActionsTest, ABallisticallyLiftedMortarShotAppliesExactlyAsDec
     fire.controls.view_pitch = pitchToQuantum(-std::atan2(eye_z, 8000.0));
     fire.controls.aim_target = pointAt(2000, 0, 0);
     fire.intents.fire_pressed = true;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
 
     Decided const d = decide(w, fire, map);
     std::optional<AgentAction> const shot = onlyOfKind(d.actions, ActionKind::k_fire);

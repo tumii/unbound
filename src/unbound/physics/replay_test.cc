@@ -8,6 +8,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/projectile.hpp"
+#include "src/unbound/physics/ski_field.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -120,7 +121,7 @@ std::vector<WorldInput> makeInputScript(int ticks, std::size_t agent_count) {
         } else if (ego.controls.ski_held && !jump_now) {
             ego.controls.thrust_z = -1;
         }
-        ego.intents.fire_held = (t % 10) < 3;
+        ego.controls.fire_held = (t % 60) < 45;
         ego.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
         ego.controls.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 3000 * mm};
 
@@ -145,7 +146,7 @@ void appendAgent(std::vector<std::int64_t>& sig, PlayerState const& a) {
     sig.push_back(a.vitals.armor);
     sig.push_back(a.vitals.shield);
     sig.push_back(static_cast<std::int64_t>(a.suit_type));
-    sig.push_back(a.body.wall_supported ? 1 : 0);
+    sig.push_back(a.body.ski_locked ? 1 : 0);
     sig.push_back(toNanos(a.vitals.spawn_hold_remaining_ns));
 }
 
@@ -256,7 +257,7 @@ TEST(ReplayTest, ArmAlternativesWorldReSimulatesIdentically) {
         PlayerInputState railgun_in;
         railgun_in.controls.tick = tickFromNanos(static_cast<std::int64_t>(t) * 10'000'000);
         railgun_in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        railgun_in.intents.fire_held = (t % 40) < 2;
+        railgun_in.controls.fire_held = (t % 40) < 2;
         railgun_in.intents.fire_pressed = (t % 40) == 0;
         railgun_in.controls.aim_target = Vec3Point<ExactLength>{50000 * mm, 0 * mm, 5000 * mm};
         wi.agent_inputs.push_back(railgun_in);
@@ -874,9 +875,9 @@ GameMap makeShaftMap() {
 }
 
 // A wall-riding trajectory re-simulates identically: agents launched up a shaft
-// on free heading, holding ski against its walls, exercise the wall sweep, the
-// attach latch and the ride's own dynamics -- all of which must stay pure and
-// boundary-rounded like the rest of the layer query.
+// on free heading, holding ski against its walls, exercise the wall sweep and the
+// ski field on a steep face -- all of which must stay pure and boundary-rounded
+// like the rest of the layer query.
 TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
     GameMap const map = makeShaftMap();
     WorldState initial = makeInitialWorld();
@@ -902,10 +903,11 @@ TEST(ReplayTest, WallRideWorldReSimulatesIdentically) {
     for (int t = 0; t < ticks; ++t) {
         a = stepWorld(a, inputs[t], map);
         for (PlayerState const& agent : a.agents)
-            rode_a_wall = rode_a_wall || agent.body.wall_supported;
+            rode_a_wall = rode_a_wall ||
+                          (agent.body.skiing && isSkiLockFace(agent.body.ski_normal, skiUp(agent)));
         trajectory_a.push_back(signature(a));
     }
-    EXPECT_TRUE(rode_a_wall) << "the script never actually attached to a shaft wall";
+    EXPECT_TRUE(rode_a_wall) << "the script never actually skied a shaft wall";
 
     WorldState b = initial;
     for (int t = 0; t < ticks; ++t) {
@@ -1110,7 +1112,7 @@ TEST(ReplayTest, ShotgunVolleyReplaysWithIdenticalProjectileIdsAndPositions) {
 
     PlayerInputState fire;
     fire.intents.select_slot = agent.slots.current;
-    fire.intents.fire_held = true;
+    fire.controls.fire_held = true;
     fire.intents.fire_pressed = true;
     fire.controls.aim_target = Vec3Point<ExactLength>{500'000 * mm, 0 * mm, 5000 * mm};
     WorldInput input_msg;
