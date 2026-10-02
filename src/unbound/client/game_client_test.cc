@@ -40,6 +40,122 @@ PlayerInputState predictStamped(GameClient& client, PlayerInputState input) {
 // testing/net_test_util.hpp, shared across the netcode suites.
 constexpr std::int64_t k_tick_ns = k_test_tick_ns;
 
+// ---- PredictedTick::local_hit and ::bounces (PLAN-sound-design-pass) ----------------
+
+// Light rounds of `owner` fired at `target` from 1.5 m to its -x side, at three heights over its
+// body position so at least one meets its hit volume.
+std::vector<ProjectileState> roundsAt(PlayerState const& target, std::uint64_t owner,
+                                      std::uint64_t first_id) {
+    std::vector<ProjectileState> out;
+    for (std::int64_t const dz : {0, 600, 1200}) {
+        ProjectileState p;
+        p.id = first_id++;
+        p.owner = owner;
+        p.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+        p.spawn_timestamp = tickFromNanos(0);
+        p.position =
+            Vec3Point<ExactLength>{target.body.position.x - 1500 * mm, target.body.position.y,
+                                   target.body.position.z + dz * mm};
+        p.prev_position = p.position;
+        p.velocity = Vec3<ExactSpeed>{100'000 * mm / s, 0 * mm / s, 0 * mm / s};
+        out.push_back(p);
+    }
+    return out;
+}
+
+// A bouncy grenade of `owner` dropped from 1.5 m onto the flat floor, far from every agent.
+ProjectileState droppedGrenade(std::uint64_t owner, std::uint64_t id, double x_mm) {
+    ProjectileState p;
+    p.id = id;
+    p.owner = owner;
+    p.weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
+    p.spawn_timestamp = tickFromNanos(0);
+    p.position =
+        Vec3Point<ExactLength>{static_cast<std::int64_t>(x_mm) * mm, 40'000 * mm, 1500 * mm};
+    p.prev_position = p.position;
+    p.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -6000 * mm / s};
+    return p;
+}
+
+WorldState twoAgents() {
+    WorldState initial;
+    initial.agents.push_back(makeAgent(0.0, 0.0));               // ego, id 0
+    initial.agents.push_back(makeAgent(6000.0, 0.0, /*id=*/1));  // remote agent
+    return initial;
+}
+
+TEST(GameClientSoundTest, OwnHitOnARemoteIsReportedOnTheStepThatPredictsIt) {
+    WorldState initial = twoAgents();
+    for (ProjectileState const& p : roundsAt(initial.agents[1], 0, 100)) {
+        initial.projectiles.push_back(p);
+    }
+    std::int32_t const remote_vitals =
+        initial.agents[1].vitals.armor + initial.agents[1].vitals.shield;
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    std::vector<WorldState> before;  // the state before each predict
+    int hits = 0;
+    int hit_step = -1;
+    for (int t = 0; t < 20; ++t) {
+        before.push_back(client.state());
+        if (client.predict(PlayerInputState{}).local_hit) {
+            ++hits;
+            hit_step = t;
+        }
+    }
+    ASSERT_EQ(hits, 1);
+    // Positive control: the remote really took damage.
+    EXPECT_LT(client.state().agents[1].vitals.armor + client.state().agents[1].vitals.shield,
+              remote_vitals);
+
+    // Reconcile from the state before the hit: the replay crosses the hit tick, and nothing
+    // predicted afterwards reports it again.
+    client.applySnapshot(before[static_cast<std::size_t>(hit_step)]);
+    for (int t = 0; t < 5; ++t) EXPECT_FALSE(client.predict(PlayerInputState{}).local_hit);
+}
+
+TEST(GameClientSoundTest, ARemotesHitOnTheLocalAgentIsNotALocalHit) {
+    WorldState initial = twoAgents();
+    for (ProjectileState const& p : roundsAt(initial.agents[0], 1, 100)) {
+        initial.projectiles.push_back(p);
+    }
+    std::int32_t const ego_vitals =
+        initial.agents[0].vitals.armor + initial.agents[0].vitals.shield;
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    for (int t = 0; t < 20; ++t) EXPECT_FALSE(client.predict(PlayerInputState{}).local_hit) << t;
+    EXPECT_LT(client.state().agents[0].vitals.armor + client.state().agents[0].vitals.shield,
+              ego_vitals);
+}
+
+TEST(GameClientSoundTest, OwnGrenadeBounceIsReportedOnceAndNotAfterAReconcile) {
+    WorldState initial = twoAgents();
+    initial.projectiles.push_back(droppedGrenade(0, 200, -40'000.0));
+    initial.projectiles.push_back(droppedGrenade(1, 201, 40'000.0));  // a remote's round
+    GameClient client(makeFlatMap(), 0, initial, 512);
+    std::vector<WorldState> before;
+    int reported = 0;
+    int bounce_step = -1;
+    for (int t = 0; t < 40; ++t) {
+        before.push_back(client.state());
+        PredictedTick const predicted = client.predict(PlayerInputState{});
+        for (BounceEvent const& b : predicted.bounces) {
+            EXPECT_EQ(b.owner, 0U);
+            EXPECT_EQ(b.projectile_id, 200U);
+            EXPECT_EQ(b.tick, predicted.controls.tick);
+            ++reported;
+            bounce_step = t;
+        }
+    }
+    ASSERT_EQ(reported, 1);
+
+    client.applySnapshot(before[static_cast<std::size_t>(bounce_step)]);
+    for (int t = 0; t < 5; ++t) {
+        for (BounceEvent const& b : client.predict(PlayerInputState{}).bounces) {
+            EXPECT_NE(b.projectile_id, 200U) << "re-reported after reconcile";
+            EXPECT_EQ(b.owner, 0U);
+        }
+    }
+}
+
 TEST(GameClientTest, ReconcileToCurrentSnapshotStaysConsistentWithServer) {
     GameServer server(makeFlatMap(), Slice{}, 512);
     std::uint64_t const ego = server.addAgent(makeAgent(0.0, 5000.0));
