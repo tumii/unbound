@@ -264,7 +264,18 @@ TEST(SoundMixerTest, NewcomerAtTheCapGetsNoVoiceAndTheQuietestGraceVoiceReleases
     EXPECT_FALSE(louder->releasing);
     EXPECT_LE(countKind(mixer, LoopKind::k_jet), cap);
 
+    // Re-applying the same scene releases no further voice: one release per waiting newcomer.
     std::int64_t now = k_t0;
+    for (int again = 0; again < 4; ++again) {
+        (void)mixer.renderChunk(now, 10 * k_ms);
+        now += 10 * k_ms_ns;
+        mixer.setScene(sceneOf(next, k_t0 + 10 * k_ms_ns));
+        std::optional<LoopVoiceInfo> const still = voiceOf(mixer, louder_grace, LoopKind::k_jet);
+        ASSERT_TRUE(still.has_value()) << again;
+        EXPECT_FALSE(still->releasing) << again;
+        EXPECT_LE(countKind(mixer, LoopKind::k_jet), cap);
+    }
+
     for (int i = 0; i < 500 && voiceOf(mixer, quieter_grace, LoopKind::k_jet).has_value(); ++i) {
         (void)mixer.renderChunk(now, 10 * k_ms);
         now += 10 * k_ms_ns;
@@ -274,6 +285,49 @@ TEST(SoundMixerTest, NewcomerAtTheCapGetsNoVoiceAndTheQuietestGraceVoiceReleases
     mixer.setScene(sceneOf(next, k_t0 + 20 * k_ms_ns));
     EXPECT_TRUE(voiceOf(mixer, k_newcomer, LoopKind::k_jet).has_value());
     EXPECT_LE(countKind(mixer, LoopKind::k_jet), cap);
+}
+
+TEST(SoundMixerTest, TwoNewcomersAtTheCapReleaseExactlyTheTwoQuietestGraceVoices) {
+    std::size_t const cap = loopCap(LoopKind::k_jet);
+    ASSERT_GE(cap, 3u);
+    auto far = [](std::uint64_t id) {
+        return SoundVec3{5'000.0 * static_cast<double>(id), 0.0, 0.0};
+    };
+    std::uint64_t const loudest_grace = cap - 2;
+    ASSERT_GT(spatialize(ListenerPose{}, far(loudest_grace)).gain,
+              spatialize(ListenerPose{}, far(cap - 1)).gain);
+    ASSERT_GT(spatialize(ListenerPose{}, far(cap - 1)).gain,
+              spatialize(ListenerPose{}, far(cap)).gain);
+    ASSERT_GT(spatialize(ListenerPose{}, far(cap)).gain, 0.0F);
+
+    SoundMixer mixer(k_rate);
+    std::vector<LoopSource> all;
+    for (std::uint64_t id = 1; id <= cap; ++id) all.push_back(jet(id, far(id)));
+    mixer.setScene(sceneOf(all, k_t0));
+    ASSERT_EQ(countKind(mixer, LoopKind::k_jet), cap);
+
+    std::vector<LoopSource> next(all.begin(), all.end() - 3);
+    next.push_back(jet(1'000, {1'000.0, 0.0, 0.0}));
+    next.push_back(jet(1'001, {1'500.0, 0.0, 0.0}));
+    auto const released_or_gone = [&](std::uint64_t id) {
+        std::optional<LoopVoiceInfo> const v = voiceOf(mixer, id, LoopKind::k_jet);
+        return !v.has_value() || v->releasing;
+    };
+
+    std::int64_t now = k_t0;
+    for (int again = 0; again < 4; ++again) {
+        mixer.setScene(sceneOf(next, k_t0 + 10 * k_ms_ns));
+        if (again == 0) EXPECT_FALSE(voiceOf(mixer, 1'000, LoopKind::k_jet).has_value());
+        if (again == 0) EXPECT_FALSE(voiceOf(mixer, 1'001, LoopKind::k_jet).has_value());
+        EXPECT_TRUE(released_or_gone(cap - 1)) << again;
+        EXPECT_TRUE(released_or_gone(cap)) << again;
+        std::optional<LoopVoiceInfo> const loudest = voiceOf(mixer, loudest_grace, LoopKind::k_jet);
+        ASSERT_TRUE(loudest.has_value()) << again;
+        EXPECT_FALSE(loudest->releasing) << again;
+        EXPECT_LE(countKind(mixer, LoopKind::k_jet), cap);
+        (void)mixer.renderChunk(now, 10 * k_ms);
+        now += 10 * k_ms_ns;
+    }
 }
 
 TEST(SoundMixerTest, LoopVoicesPerKindNeverExceedTheCapAcrossChangingSelections) {
