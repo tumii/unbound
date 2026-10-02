@@ -1456,5 +1456,35 @@ TEST(MessagesTest, OverviewTerrainDecodeRejectsWrongTagOutOfRangeColsAndBadLengt
     EXPECT_THROW(decodeOverviewTerrain(long_payload), std::runtime_error);
 }
 
+constexpr DamageSource k_damage_sources[] = {DamageSource::k_projectile, DamageSource::k_explosion,
+                                             DamageSource::k_melee, DamageSource::k_environment,
+                                             DamageSource::k_collision};
+
+TEST(MessagesTest, DamageTakenRoundTripsEverySource) {
+    for (DamageSource const source : k_damage_sources) {
+        DamageTakenData const in{.amount = 123'456, .pool_after = 0x7FFF'0001, .source = source};
+        std::vector<std::byte> const dg = encodeDamageTaken(in);
+        EXPECT_EQ(messageType(dg), MessageType::k_damage_taken);
+        EXPECT_EQ(decodeDamageTaken(dg), in);
+    }
+    EXPECT_EQ(static_cast<int>(MessageType::k_damage_taken), 41);
+}
+
+TEST(MessagesTest, DamageTakenDecodeRejectsAWrongTagTruncationAndAnUnknownSource) {
+    std::vector<std::byte> const dg =
+        encodeDamageTaken({.amount = 5, .pool_after = 6, .source = DamageSource::k_melee});
+    EXPECT_THROW((void)decodeDamageTaken(encodeHitConfirm(1)), std::runtime_error);
+    for (std::size_t n = 0; n < dg.size(); ++n) {
+        std::vector<std::byte> const cut(dg.begin(), dg.begin() + static_cast<std::ptrdiff_t>(n));
+        EXPECT_THROW((void)decodeDamageTaken(cut), std::runtime_error) << n << " bytes";
+    }
+    std::vector<std::byte> bad = dg;
+    bad.back() = std::byte{5};  // one past k_collision; the source is the last byte
+    EXPECT_THROW((void)decodeDamageTaken(bad), std::runtime_error);
+    std::vector<std::byte> trailing = dg;
+    trailing.push_back(std::byte{0x33});
+    EXPECT_EQ(decodeDamageTaken(trailing).source, DamageSource::k_melee);
+}
+
 }  // namespace
 }  // namespace unbound
