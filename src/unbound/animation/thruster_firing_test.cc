@@ -293,6 +293,27 @@ TEST(ExhaustClearsBodyTest, ALengthZeroFlameStillTestsItsOutlet) {
     EXPECT_TRUE(exhaustClearsBody(suit, i, {0.0, 0.0, -1.0}, 0.0 * mm));
 }
 
+// Just past the own-cup limit the cup rule no longer applies: the light's shoulder pods, turned
+// from -idle toward the back, clear one degree past the limit and not one degree short of it.
+TEST(ExhaustClearsBodyTest, JustPastTheOwnCupLimitAKnownClearDirectionClears) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    double const past = ownCupLimitRad() + radiansOf(1 * deg);
+    double const short_of = ownCupLimitRad() - radiansOf(1 * deg);
+    int checked = 0;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (pods[i].role != ThrusterRole::k_shoulder) continue;
+        ++checked;
+        double const s = sigmaOf(pods[i].side);
+        EXPECT_TRUE(exhaustClearsBody(suit, i, {-s * std::cos(past), -std::sin(past), 0.0}, k_long))
+            << i;
+        EXPECT_FALSE(
+            exhaustClearsBody(suit, i, {-s * std::cos(short_of), -std::sin(short_of), 0.0}, k_long))
+            << i;
+    }
+    EXPECT_EQ(checked, 2);
+}
+
 // --- thrusterClearanceCell / thrusterClearanceCellCenter ---
 
 constexpr std::size_t k_n = k_thruster_clearance_cells_per_edge;
@@ -345,6 +366,34 @@ TEST(ThrusterClearanceCellTest, EveryCentreIsUnitAndRoundTripsToItsCell) {
         Vec3<double> const centre = thrusterClearanceCellCenter(c);
         EXPECT_NEAR(magnitude(centre), 1.0, 1e-12) << c;
         EXPECT_EQ(thrusterClearanceCell(centre), c);
+    }
+}
+
+// --- PLAN-plate-redesign-second-pass round 1: the odd grid ---
+
+// The cell of `c`'s centre with x negated.
+std::size_t mirrorCell(std::size_t c) {
+    Vec3<double> const centre = thrusterClearanceCellCenter(c);
+    return thrusterClearanceCell({-centre.x, centre.y, centre.z});
+}
+
+TEST(ThrusterClearanceCellTest, TheEdgeIsOddSoEveryFaceAxisIsACellCentre) {
+    EXPECT_EQ(k_n % 2, 1u);
+    for (Vec3<double> const& axis :
+         {Vec3<double>{1, 0, 0}, Vec3<double>{-1, 0, 0}, Vec3<double>{0, 1, 0},
+          Vec3<double>{0, -1, 0}, Vec3<double>{0, 0, 1}, Vec3<double>{0, 0, -1}}) {
+        expectDirNear(axis, thrusterClearanceCellCenter(thrusterClearanceCell(axis)), 1e-12);
+    }
+}
+
+TEST(ThrusterClearanceCellTest, NegatingXMapsEveryCellOntoACell) {
+    for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+        SCOPED_TRACE(c);
+        std::size_t const m = mirrorCell(c);
+        ASSERT_LT(m, k_thruster_clearance_cells);
+        EXPECT_EQ(mirrorCell(m), c);
+        Vec3<double> const centre = thrusterClearanceCellCenter(c);
+        expectDirNear({-centre.x, centre.y, centre.z}, thrusterClearanceCellCenter(m), 1e-12);
     }
 }
 
@@ -431,6 +480,74 @@ TEST(BuildThrusterClearanceTest, IsDeterministic) {
     EXPECT_EQ(again.pods, first.pods);
     EXPECT_EQ(again.clear, first.clear);
     EXPECT_EQ(again.nearest, first.nearest);
+}
+
+TEST(BuildThrusterClearanceTest, NearestMirrorsBetweenTwins) {
+    for (suit::SuitType const suit : k_suits) {
+        ThrusterClearance const& t = tableOf(suit);
+        for (std::size_t q = 0; (2 * q) + 1 < t.pods; ++q) {
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                std::uint16_t const a = t.nearest[2 * q][c];
+                std::uint16_t const b = t.nearest[(2 * q) + 1][mirrorCell(c)];
+                if (b == k_thruster_no_clear_cell) {
+                    EXPECT_EQ(a, k_thruster_no_clear_cell);
+                    continue;
+                }
+                EXPECT_EQ(a, mirrorCell(b)) << suit::name(suit) << " pair " << q << " cell " << c;
+            }
+        }
+    }
+}
+
+// Among the clear cells of equal (exact) dot with the wanted cell's centre: the larger
+// sigma * centre.x, then the lowest index (right pod) or lowest mirror index (left pod).
+TEST(BuildThrusterClearanceTest, NearestBreaksExactTiesOutboardThenByIndex) {
+    int ties = 0;
+    for (suit::SuitType const suit : k_suits) {
+        ThrusterClearance const& t = tableOf(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < t.pods; ++i) {
+            double const sigma = sigmaOf(pods[i].side);
+            std::vector<std::size_t> clear;
+            for (std::size_t o = 0; o < k_thruster_clearance_cells; ++o) {
+                if (t.clear[i].test(o)) clear.push_back(o);
+            }
+            for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+                if (t.clear[i].test(c)) continue;
+                Vec3<double> const centre = thrusterClearanceCellCenter(c);
+                std::size_t best = k_thruster_clearance_cells;
+                double best_dot = 0.0;
+                double best_out = 0.0;
+                std::size_t best_key = 0;
+                int candidates = 0;
+                for (std::size_t const o : clear) {
+                    Vec3<double> const oc = thrusterClearanceCellCenter(o);
+                    double const d = dot(oc, centre);
+                    double const out = sigma * oc.x;
+                    std::size_t const key = sigma > 0.0 ? o : mirrorCell(o);
+                    if (best == k_thruster_clearance_cells || d > best_dot) {
+                        best = o;
+                        best_dot = d;
+                        best_out = out;
+                        best_key = key;
+                        candidates = 1;
+                        continue;
+                    }
+                    if (d < best_dot) continue;
+                    ++candidates;
+                    if (out > best_out || (out == best_out && key < best_key)) {
+                        best = o;
+                        best_out = out;
+                        best_key = key;
+                    }
+                }
+                if (candidates > 1) ++ties;
+                EXPECT_EQ(t.nearest[i][c], best)
+                    << suit::name(suit) << " pod " << i << " cell " << c;
+            }
+        }
+    }
+    EXPECT_GT(ties, 0);  // the rule is exercised
 }
 
 // --- thrusterAim on hand-made tables ---
@@ -530,6 +647,49 @@ TEST(ThrusterAimTest, OnTheRealTablesEveryFiringAimIsInTheConeAndInAClearCell) {
     }
 }
 
+TEST(ThrusterAimTest, TheFireConeIsSixtyDegrees) { EXPECT_EQ(k_thruster_fire_cone, 60 * deg); }
+
+// Criterion 8: an inward horizontal exhaust (-sigma, 0, 0) fires no shoulder or flank pod.
+TEST(ThrusterAimTest, AnInwardHorizontalExhaustFiresNoShoulderOrFlankPod) {
+    for (suit::SuitType const suit : k_suits) {
+        ThrusterClearance const& t = tableOf(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        int checked = 0;
+        for (std::size_t i = 0; i < t.pods; ++i) {
+            if (pods[i].role != ThrusterRole::k_shoulder &&
+                pods[i].role != ThrusterRole::k_shoulder_flank) {
+                continue;
+            }
+            ++checked;
+            ThrusterAim const aim = thrusterAim(t, suit, i, {-sigmaOf(pods[i].side), 0.0, 0.0});
+            EXPECT_FALSE(aim.fires) << suit::name(suit) << " " << i;
+        }
+        EXPECT_GT(checked, 0) << suit::name(suit);
+    }
+}
+
+// Criterion 6 for the aim: twins aim mirrored, straight down and on the lattice directions.
+TEST(ThrusterAimTest, TwinsAimMirroredForMirroredWantedExhausts) {
+    std::vector<Vec3<double>> wanted = latticeDirections();
+    wanted.push_back({0.0, 0.0, -1.0});
+    for (suit::SuitType const suit : k_suits) {
+        ThrusterClearance const& t = tableOf(suit);
+        for (std::size_t q = 0; (2 * q) + 1 < t.pods; ++q) {
+            for (Vec3<double> const& w : wanted) {
+                ThrusterAim const a = thrusterAim(t, suit, 2 * q, w);
+                ThrusterAim const b = thrusterAim(t, suit, (2 * q) + 1, {-w.x, w.y, w.z});
+                EXPECT_EQ(a.fires, b.fires) << suit::name(suit) << " pair " << q;
+                expectDirNear({-b.exhaust.x, b.exhaust.y, b.exhaust.z}, a.exhaust, 1e-12);
+            }
+            ThrusterAim const down = thrusterAim(t, suit, 2 * q, {0.0, 0.0, -1.0});
+            if (t.clear[2 * q].test(thrusterClearanceCell({0.0, 0.0, -1.0}))) {
+                EXPECT_TRUE(down.fires);
+                expectDirNear({0.0, 0.0, -1.0}, down.exhaust, 0.0);
+            }
+        }
+    }
+}
+
 // --- smoke: sim -> debug thrust -> presentation rule, the path addThrusters takes ---
 
 // The wanted exhaust, in the chest bone's axes of the torso pose addThrusters uses, of a single
@@ -604,6 +764,15 @@ TEST(ThrusterAimSmokeTest, JettingUpFiresEveryMainAndShoulderPodWithinTheCone) {
         SCOPED_TRACE(suit::name(suit));
         ThrusterClearance const table = buildThrusterClearance(suit, k_long);
         expectMainsAndShouldersFire(suit, table, jettingWantedExhaust(suit, 30));
+    }
+}
+
+// Criterion 7b: exhausting down and back, unit(0, 1, -2), on the real 3000 mm tables.
+TEST(ThrusterAimSmokeTest, ExhaustingDownAndForwardFiresEveryMainAndShoulderPod) {
+    Vec3<double> const wanted = normalized(Vec3<double>{0.0, 1.0, -2.0});
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        expectMainsAndShouldersFire(suit, tableOf(suit), wanted);
     }
 }
 
