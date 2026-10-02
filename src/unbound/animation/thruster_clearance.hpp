@@ -12,11 +12,13 @@
 // (animation/thruster_firing.hpp); named here so render can hold the tables without the rule.
 namespace unbound {
 
-/// \brief Cells per cube-face edge of the exhaust-direction grid, and the grid's cell count
-///   (6 faces).
-inline constexpr std::size_t k_thruster_clearance_cells_per_edge = 12;
+/// \brief Cells per cube-face edge of the exhaust-direction grid (odd, so a face's axis is a cell
+///   centre and the grid is mirror-symmetric in every axis plane), and the grid's cell count (6
+///   faces).
+inline constexpr std::size_t k_thruster_clearance_cells_per_edge = 13;
 inline constexpr std::size_t k_thruster_clearance_cells =
     6 * k_thruster_clearance_cells_per_edge * k_thruster_clearance_cells_per_edge;
+static_assert(k_thruster_clearance_cells_per_edge % 2 == 1);
 
 /// \brief `ThrusterClearance::nearest`'s value for a pod with no clear cell at all.
 inline constexpr std::uint16_t k_thruster_no_clear_cell =

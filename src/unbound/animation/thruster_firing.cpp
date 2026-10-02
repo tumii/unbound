@@ -211,9 +211,16 @@ ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 leng
     ThrusterClearance table;
     for (auto& row : table.nearest) row.fill(k_thruster_no_clear_cell);
     std::array<Vec3<double>, k_thruster_clearance_cells> centers{};
+    std::array<std::size_t, k_thruster_clearance_cells> mirror{};
     for (std::size_t c = 0; c < centers.size(); ++c) centers[c] = thrusterClearanceCellCenter(c);
-    table.pods = suitThrusters(suit).size();
+    for (std::size_t c = 0; c < centers.size(); ++c) {
+        mirror[c] = thrusterClearanceCell({-centers[c].x, centers[c].y, centers[c].z});
+    }
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    table.pods = pods.size();
     for (std::size_t i = 0; i < table.pods; ++i) {
+        bool const left = pods[i].side == ThrusterSide::k_left;
+        double const outboard = left ? -1.0 : 1.0;
         std::vector<std::size_t> clear_cells;
         for (std::size_t c = 0; c < centers.size(); ++c) {
             if (!exhaustClearsBody(suit, i, centers[c], length)) continue;
@@ -221,18 +228,24 @@ ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 leng
             clear_cells.push_back(c);
         }
         if (clear_cells.empty()) continue;
+        auto const tie_index = [&](std::size_t n) { return left ? mirror[n] : n; };
         for (std::size_t c = 0; c < centers.size(); ++c) {
             if (table.clear[i].test(c)) {
                 table.nearest[i][c] = static_cast<std::uint16_t>(c);
                 continue;
             }
             std::size_t best = clear_cells.front();
-            double best_dot = dot(centers[best], centers[c]);
             for (std::size_t const n : clear_cells) {
                 double const d = dot(centers[n], centers[c]);
-                if (d > best_dot) {
+                double const best_dot = dot(centers[best], centers[c]);
+                if (d != best_dot) {
+                    if (d > best_dot) best = n;
+                    continue;
+                }
+                double const side = outboard * centers[n].x;
+                double const best_side = outboard * centers[best].x;
+                if (side > best_side || (side == best_side && tie_index(n) < tie_index(best))) {
                     best = n;
-                    best_dot = d;
                 }
             }
             table.nearest[i][c] = static_cast<std::uint16_t>(best);
