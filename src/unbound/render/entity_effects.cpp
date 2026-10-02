@@ -286,18 +286,25 @@ void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
 
 void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold& hold,
                 unbound::PlayerState const& state, unbound::GameMap const& map,
-                unbound::TickPoint now, SDL_FColor effect_color) {
+                unbound::TickPoint now, SDL_FColor effect_color,
+                std::optional<SkiDiscLean> const& lean) {
     std::optional<SkiDishDraw> const draw = resolveSkiDish(hold, state, map, now);
     if (!draw.has_value()) return;
-    SkiDishPose const& pose = draw->pose;
+    SkiDishPose const pose = lean.has_value() ? leanedSkiDish(draw->pose, *lean) : draw->pose;
     auto const to_render = [](unbound::Vec3d const& v) {
         return unbound::render3d::Vec3{v.x, v.y, v.z};
     };
-    SDL_FColor const color{effect_color.r, effect_color.g, effect_color.b, draw->alpha};
+    SDL_FColor const color{effect_color.r, effect_color.g, effect_color.b,
+                           skiDiscHalfAlpha(draw->alpha)};
+    float const glow = glowForAlpha(k_glow_ski_dish, k_ski_dish_alpha);
+    double const half_height_mm = pose.height_mm * 0.5;
     entity_renderer.addTranslucentDish(to_render(pose.bottom_mm), to_render(pose.up),
                                        to_render(pose.long_axis), pose.long_radius_mm,
-                                       pose.short_radius_mm, pose.height_mm, color,
-                                       glowForAlpha(k_glow_ski_dish, k_ski_dish_alpha));
+                                       pose.short_radius_mm, half_height_mm, color, glow);
+    entity_renderer.addTranslucentDish(to_render(pose.bottom_mm + pose.up * pose.height_mm),
+                                       to_render(pose.up * -1.0), to_render(pose.long_axis),
+                                       pose.long_radius_mm, pose.short_radius_mm, half_height_mm,
+                                       color, glow);
 }
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,

@@ -10,24 +10,30 @@
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The ski dish (PLAN-ego-view-polish): the translucent spherical-cap dish drawn under a skiing
-// agent, round while skiing omnidirectionally and a long ellipse along the steer axis while
-// skiing directionally. Pure pose math shared by the 3D and 2D backends; no SDL, no GPU.
+// The ski dish (PLAN-ego-view-polish), a lens since PLAN-ski-board-visuals: the translucent disc
+// of two mirrored spherical caps drawn under a skiing agent, spanning the ski cushion, round while
+// skiing omnidirectionally and a long ellipse along the steer axis while skiing directionally. Pure
+// pose math shared by the 3D and 2D backends; no SDL, no GPU.
 namespace unbound::render {
 
-/// \brief A ski dish in world mm: the cap's lowest point, its axis, and its ellipse.
+/// \brief A ski disc in world mm: a lens of two mirrored caps sharing one rim (the old dish name
+///   is kept). `bottom_mm` is the lower cap's lowest point, `up` the lens axis, `height_mm` the
+///   whole thickness: the top (upper cap's highest point) is `bottom_mm + up * height_mm` and the
+///   shared rim lies in the plane through `bottom_mm + up * height_mm / 2` perpendicular to `up`,
+///   an ellipse of `long_radius_mm` along `long_axis` and `short_radius_mm` across it.
 struct SkiDishPose {
-    Vec3d bottom_mm;  ///< the feet (body.position)
-    Vec3d up;         ///< unit, the dish axis
+    Vec3d bottom_mm;  ///< the lower cap's lowest point
+    Vec3d up;         ///< unit, the lens axis
     Vec3d long_axis;  ///< unit, perpendicular to `up`
     double long_radius_mm = 0.0;
     double short_radius_mm = 0.0;
     double height_mm = 0.0;
 };
 
-/// \brief The dish drawn under a skiing agent, or nullopt when `state.body.skiing` is false.
-/// \detail r = suit::describe(state.suit_type).radius in mm. `bottom_mm` is body.position,
-///   lifted along world z out of the terrain (see the last bullet).
+/// \brief The disc (lens) drawn under a skiing agent, or nullopt when `state.body.skiing` is
+///   false.
+/// \detail r = suit::describe(state.suit_type).radius in mm; `feet` = body.position (rounded to
+///   whole mm as the renderer draws it).
 ///   - `up`: normalize(ski_normal) when ski_normal is non-zero. Otherwise the normalized
 ///   sampleGround(map, x, y).normal at the feet, when that
 ///     sample's height is within k_ski_dish_ground_tolerance_mm of the feet z (absolute distance,
@@ -40,23 +46,11 @@ struct SkiDishPose {
 ///     short = k_ski_dish_omni_radius_scale · r, and long_axis is world +x projected into the plane
 ///     perpendicular to `up` and normalized (world +y projected the same way if that is
 ///     degenerate).
-///   - height_mm = k_ski_dish_height_mm.
-///   - Terrain lift: when `up` came from the ground sample (not from ski_normal, and not the
-///     (0, 0, 1) fallback), the dish surface is checked at 17 sample points: its lowest point
-///     (bottom_mm) and, for each ring fraction f in {0.5, 1.0}, the 8 points at angles
-///     a = k · 45° (k = 0..7) measured from long_axis toward up × long_axis:
-///     bottom_mm + long_axis · (f · long_radius · cos a) + (up × long_axis) · (f · short_radius ·
-///     sin a) + up · h(f), with the cap profile h(f) = (R − sqrt(R² − f²)) · height_mm /
-///     k_ski_dish_mesh_height, R = (1 + m²) / (2m), m = k_ski_dish_mesh_height (the unit cap the
-///     mesh draws; h(1) = height_mm). With d the largest amount by which sampleGround's height at
-///     a sample's (x, y) exceeds that sample's z, bottom_mm.z is raised by
-///     min(d + k_ski_dish_ground_clearance_mm, height_mm + k_ski_dish_ground_clearance_mm) when
-///     d + k_ski_dish_ground_clearance_mm is positive; otherwise it stays at the feet. Guarantee:
-///     when the lift is below its cap, every sample point lies at least
-///     k_ski_dish_ground_clearance_mm above sampleGround at its (x, y); between samples, and when
-///     the cap is hit (a trough or slope break steeper than the dish), the terrain may cut the
-///     dish -- the cap keeps the dish from floating more than its own height plus the clearance
-///     above the feet.
+///   - height_mm = toMillimetersF64(k_ski_layer) - k_ski_disc_surface_gap_mm (the whole lens
+///     thickness: it spans the ski cushion down to just above the ridden surface).
+///   - bottom_mm = feet - up * height_mm, so the top (`bottom_mm + up * height_mm`) is exactly the
+///     feet (1e-9 mm) and the lens hangs below them along `-up`.
+///   - There is no terrain lift: on concave terrain the lens may cut the surface.
 ///   Pure.
 [[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map);
 
@@ -93,9 +87,9 @@ struct SkiDishShape {
 ///   the ski axis: long_axis = shape.long_axis projected into the plane perpendicular to the
 ///   computed `up` and normalized (when that projection is shorter than 1e-6, the two-argument
 ///   form's axis rule for the state's ski axis); long and short radius = shape's; `up`, bottom
-///   and height as the two-argument form, and the terrain lift (with its guarantee) is computed
-///   for these radii and axis. nullopt when `state.body.skiing` is false.
-///   skiDishPose(state, map) equals this with the shape it computes itself. Pure.
+///   and height as the two-argument form (top exactly at the feet, no terrain lift). nullopt when
+///   `state.body.skiing` is false. skiDishPose(state, map) equals this with the shape it computes
+///   itself. Pure.
 /// \pre shape radii positive.
 [[nodiscard]] std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& map,
                                                      SkiDishShape const& shape);
@@ -116,8 +110,34 @@ struct SkiDishProfile {
 ///   half_width = 1 / sqrt(cos²θ / long² + sin²θ / short²), so it is long_radius along the long
 ///   axis and short_radius across it. If d is degenerate (slice_dir parallel to `up`), it is
 ///   short_radius. (up_along, up_z) = (dot(up, slice_dir), up.z) normalized, or (0, 1) if that is
-///   degenerate. height_mm = pose.height_mm. Pure.
+///   degenerate. height_mm = pose.height_mm, the full lens thickness. Pure.
 [[nodiscard]] SkiDishProfile skiDishSliceProfile(SkiDishPose const& pose, Vec3d const& slice_dir);
+
+/// \brief Where a leaning body's drawn feet stand and which way their soles face
+///   (animation/body_motion.hpp `bodySoleFrame`'s origin and `up`), for a disc that follows the
+///   feet on a ski lock.
+struct SkiDiscLean {
+    Vec3d sole_mm;
+    Vec3d up;
+};
+
+/// \brief `pose` moved under a leaning body: the same lens with its top on `lean.sole_mm` and its
+///   axis `lean.up`.
+/// \pre `lean.up` unit; `pose` a skiDishPose result (unit `up`, unit `long_axis`
+///   perpendicular to it, positive radii and height).
+/// \detail Result: `up = lean.up`; `long_axis` = `pose.long_axis` minus its component along
+///   `lean.up`, normalized; when that is shorter than 1e-6, world +x projected off `lean.up` and
+///   normalized (world +y if that is degenerate too, as the omnidirectional rule);
+///   `long_radius_mm`, `short_radius_mm`, `height_mm` = `pose`'s; `bottom_mm = lean.sole_mm -
+///   lean.up * height_mm`. With `lean = {pose.bottom_mm + pose.up * pose.height_mm, pose.up}`
+///   the result equals `pose` (1e-9). Pure.
+[[nodiscard]] SkiDishPose leanedSkiDish(SkiDishPose const& pose, SkiDiscLean const& lean);
+
+/// \brief The alpha each of the lens's two halves is drawn with in 3D so that both together, seen
+///   through, cover like one layer of `alpha`: `1 - sqrt(1 - clamp(alpha, 0, 1))`.
+/// \detail `(1 - h)^2 == 1 - alpha` for `alpha` in [0, 1] (1e-6); 0 maps to 0, 1 to 1;
+///   strictly increasing; below `alpha` for `0 < alpha < 1`. Pure.
+[[nodiscard]] float skiDiscHalfAlpha(float alpha);
 
 /// \brief The dish's alpha multiplier `elapsed_ns` after its agent's last skiing frame.
 /// \detail 1 for elapsed_ns <= k_ski_dish_hold_ns (negative values included); then linear from 1

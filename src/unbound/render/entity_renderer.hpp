@@ -202,7 +202,8 @@ class EntityRenderer {
     void addGhostShell(Vec3 const& center_mm, double radius_mm, SDL_FColor const& color,
                        float glow = 0.0f);
 
-    /// \brief Submits a TRANSLUCENT dish (the ski dish, render/ski_dish.hpp): the spherical-cap
+    /// \brief Submits a TRANSLUCENT dish (one half of the ski disc's lens, render/ski_dish.hpp;
+    ///   render/entity_effects.hpp addSkiDish draws the two halves): the spherical-cap
     ///   mesh (primitives.hpp buildSphericalCapMesh at k_ski_dish_mesh_height) scaled by
     ///   (long_radius_mm, short_radius_mm, height_mm / k_ski_dish_mesh_height) along (long_axis,
     ///   cross(up, long_axis), up), lowest point at `bottom_mm`, drawn cull-none in the
