@@ -105,6 +105,28 @@ TEST(SpectateTest, ListenerFollowsTheFollowedAgentAtTheSpectatorsViewYaw) {
     EXPECT_DOUBLE_EQ(pose.facing_yaw, 1.25);
 }
 
+TEST(SpectateTest, ListenerFollowingCarriesTheAgentsVelocityAndId) {
+    using unbound::mm;
+    using unbound::s;
+    unbound::PlayerState agent = makeAgent(2, 250, 1);
+    agent.body.velocity =
+        unbound::Vec3<unbound::ExactSpeed>{4'000 * mm / s, -5'000 * mm / s, 600 * mm / s};
+    std::vector<unbound::PlayerState> const agents{agent};
+    unbound::ui::SpectateState spectate;
+    spectate.following = true;
+    spectate.target_id = 2U;
+    unbound::ListenerPose const fly_pose{.velocity = unbound::SoundVec3{1.0, 1.0, 1.0},
+                                         .agent_id = 9U};
+
+    unbound::ListenerPose const pose = unbound::ui::listenerPose(
+        agents, spectate, /*spectating=*/true, /*view_yaw=*/0.0, fly_pose, fly_pose);
+
+    EXPECT_DOUBLE_EQ(pose.velocity.x, 4'000.0);
+    EXPECT_DOUBLE_EQ(pose.velocity.y, -5'000.0);
+    EXPECT_DOUBLE_EQ(pose.velocity.z, 600.0);
+    EXPECT_EQ(pose.agent_id, std::optional<std::uint64_t>{2U});
+}
+
 TEST(SpectateTest, ListenerUsesTheFlyCameraWhileFreeFlying) {
     std::vector<unbound::PlayerState> const agents;  // no target -- free-flying
     unbound::ui::SpectateState const spectate;       // following == false
