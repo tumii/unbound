@@ -131,8 +131,9 @@ class SpoolPublisher {
     ///      match-event ring))`.
     ///   3. Tape: {0 while `clock.paused()`, else percent / 100; epoch}, where the epoch becomes
     ///      `now_ns` on the first publish since construction or `reset`, when `jumped`, and when
-    ///      the speed's sign differs from the last publish's (pausing keeps it). Sounds, only when
-    ///      a previous position is remembered (the last publish's, or the constructor's seed),
+    ///      the speed's sign differs from the last publish's (pausing keeps it). The scene is
+    ///      published before this publish's sounds are pushed. Sounds, only when a previous
+    ///      position is remembered (the last publish's, or the constructor's seed),
     ///      `!jumped` and p differs from it: every event of `playbackSoundEvents(
     ///      reader.oneShotsBetween(previous position, p'), previous position, p, viewerAt(p),
     ///      world.agents, tape, now_ns)` is pushed to `sound_queue`, with p' = p at a positive

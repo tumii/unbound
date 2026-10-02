@@ -310,34 +310,6 @@ bool killerInBuffer(replay::ReplayReader& reader, std::uint64_t killer_id, Nanos
     return false;
 }
 
-/// \brief Ends one live-thread iteration (PLAN-live-spooling "Live and spooled"): steps the
-///   spool state and publishes either the live view or the spooled one.
-/// \detail "Watching" is what the render thread's spectator cameras key on: `live_view`'s local
-///   view has no body and is BodilessKind::k_watching (so call it after this iteration's
-///   `setWorld`). The newest `commands` entry (nullable buffer; a request_id of 0 or one already
-///   seen is no command) is consumed whether or not it is acted on. Without a live reader the state
-///   is live. Otherwise `nextSpoolState(state, command, watching, reader start, replay.liveHead(),
-///   wall time since the last call)`. Spooled: on entering, `spool->view` becomes a copy of
-///   `live_view` and the publisher is reset; the live view's forced team moves, mode changes,
-///   replay status, ping, connect progress and timing are copied onto `spool->view`; then
-///   `SpoolPublisher::publish` (jumped on entering or when the clock's jumps() changed, live,
-///   not at live), after which the live session info and team count replace the recorded ones
-///   (the render thread reloads the map and re-reads the clamp from them), and `spool->view` is
-///   published; `live_scene` is dropped. Live: on returning, `spool->live_epoch_ns` becomes now and
-///
-///   `live_view->resetRoundsAbove(<the spooled view's round_epoch>)` (so the renderer
-///   always sees a new epoch at the switch and drops the spooled trails); the PlaybackView is
-///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
-///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
-///   `spool->live_epoch_ns`} and `live_view` is published. The muted sound sink is drained every
-///   call. PLAN-kill-cam, before the step and only with a live reader: a pending kill-cam starts
-///   (`startKillCam(reader start, head, death time)`) when its killer has a body in the buffer at
-///   the kill-cam's start or at the death, and is dropped either way; the newest new
-///   `killcam_requests` entry (nullable) then interacts with or leaves it, and `release_requested`
-///   leaves it. Without a reader the pending kill-cam is dropped. A step that ends a kill-cam on
-///   its own counts one more `KillCamView::ends`. While a kill-cam is spooled, the live local
-///   player is carried onto the spooled view (`setLocalPlayer`). Both views carry the
-///   KillCamView: active while a kill-cam is spooled.
 /// \brief Client role: records this iteration's locally deduced bounces (`own` then `remote`) as
 ///   record-only k_bounce events in k_game_events datagrams of `generation` (at most
 ///   k_max_game_events_per_message each) through `replay.clientMessage`; nothing when both are
@@ -357,6 +329,33 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
     }
 }
 
+/// \brief Ends one live-thread iteration (PLAN-live-spooling "Live and spooled"): steps the
+///   spool state and publishes either the live view or the spooled one.
+/// \detail "Watching" is what the render thread's spectator cameras key on: `live_view`'s local
+///   view has no body and is BodilessKind::k_watching (so call it after this iteration's
+///   `setWorld`). The newest `commands` entry (nullable buffer; a request_id of 0 or one already
+///   seen is no command) is consumed whether or not it is acted on. Without a live reader the state
+///   is live. Otherwise `nextSpoolState(state, command, watching, reader start, replay.liveHead(),
+///   wall time since the last call)`. Spooled: on entering, `spool->view` becomes a copy of
+///   `live_view` and the publisher is reset; the live view's forced team moves, mode changes,
+///   replay status, ping, connect progress and timing are copied onto `spool->view`; then
+///   `SpoolPublisher::publish` (jumped on entering or when the clock's jumps() changed, live,
+///   not at live), after which the live session info and team count replace the recorded ones
+///   (the render thread reloads the map and re-reads the clamp from them), and `spool->view` is
+///   published; `live_scene` is dropped. Live: on returning, `spool->live_epoch_ns` becomes now and
+///   `live_view->resetRoundsAbove(<the spooled view's round_epoch>)` (so the renderer
+///   always sees a new epoch at the switch and drops the spooled trails); the PlaybackView is
+///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
+///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
+///   `spool->live_epoch_ns`} and `live_view` is published. The muted sound sink is drained every
+///   call. PLAN-kill-cam, before the step and only with a live reader: a pending kill-cam starts
+///   (`startKillCam(reader start, head, death time)`) when its killer has a body in the buffer at
+///   the kill-cam's start or at the death, and is dropped either way; the newest new
+///   `killcam_requests` entry (nullable) then interacts with or leaves it, and `release_requested`
+///   leaves it. Without a reader the pending kill-cam is dropped. A step that ends a kill-cam on
+///   its own counts one more `KillCamView::ends`. While a kill-cam is spooled, the live local
+///   player is carried onto the spooled view (`setLocalPlayer`). Both views carry the
+///   KillCamView: active while a kill-cam is spooled.
 void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                           SnapshotBuffer<PlaybackCommand> const* commands,
                           SnapshotBuffer<KillCamRequest> const* killcam_requests,
@@ -994,15 +993,16 @@ ui::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t loca
 // client needs -- reconciliation replays stepWorld many times, so consuming its
 // events directly would re-fire a sound per replay; the seen-set collapses
 // those. (Authoritative, once-per-tick paths consume GameServer/GameHost
-// events() directly instead -- see pushEventSounds.) `origin` tags local
+// events() directly instead -- see authoritativeEventSounds.) `origin` tags local
 // (predicted own action) vs remote (server-confirmed); `play_at_ns` is when the
 // tone should play. Bounded so the seen-sets can't grow forever; reset() on a
 // world reset (respawn/rejoin).
 class SoundDiffer {
    public:
     void emit(std::vector<ProjectileState> const& projectiles,
-              std::vector<Explosion> const& explosions, SoundOrigin origin, std::int64_t play_at_ns,
-              std::int64_t epoch_ns, SoundQueue* queue) {
+              std::vector<Explosion> const& explosions, std::vector<PlayerState> const& agents,
+              SoundOrigin origin, std::int64_t play_at_ns, std::int64_t epoch_ns,
+              SoundQueue* queue) {
         for (ProjectileState const& p : projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
             if (m_seen_projectiles.insert(p.id).second) {
@@ -1011,6 +1011,7 @@ class SoundDiffer {
                                        .weapon = p.weapon,
                                        .source_id = p.owner,
                                        .source_position = toSoundVec3(p.position),
+                                       .source_velocity = ownerVelocity(agents, p.owner),
                                        .play_at_ns = play_at_ns,
                                        .tape_epoch_ns = epoch_ns});
             }
@@ -1372,7 +1373,6 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     MineSoundEdges mine_sound_edges;
     // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
-    // The tape epoch of every sound and scene this thread produces: its start (live play only).
     std::int64_t const sound_epoch_ns = nowNs();
     // Projectile ids whose explosion sound the look-ahead already scheduled --
     // dedups it against the authoritative detonation (non-networked path only).
@@ -1514,7 +1514,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         }
         if (time_scale.paused) {
             if (!loops_silenced_for_pause) {
-                scene_queue->publish(SoundScene{TapeState{1.0, sound_epoch_ns}, nowNs(), {}});
+                scene_queue->publish(SoundScene{TapeState{0.0, sound_epoch_ns}, nowNs(), {}});
                 loops_silenced_for_pause = true;
             }
             next_tick += std::chrono::nanoseconds(k_tick_ns);
@@ -1850,7 +1850,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // the authoritative server, so consume its once-per-tick events directly.
         if (k_networked) {
             sound_differ.emit(rendered_world().projectiles, rendered_world().explosions,
-                              SoundOrigin::k_local, sound_now_ns, sound_epoch_ns, sound_queue);
+                              rendered_world().agents, SoundOrigin::k_local, sound_now_ns,
+                              sound_epoch_ns, sound_queue);
         } else {
             produceAuthoritativeSounds(server.state(), server.events(), ego_input, *active_map,
                                        sound_now_ns, sound_epoch_ns, &scheduled_explosions,
@@ -2888,8 +2889,6 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             announced_constraint.value_or(MovementConstraint{});
                         remote_reconstructor.ingest(delivered, constraint);
                         remote_explosions.ingest(delivered);
-                        // Others' shots/blasts sound the tick their batch arrives, spread
-                        // by their ticks; own shots are sounded locally from prediction.
                         for (SoundEvent const& event : liveNetEventSounds(
                                  delivered, local_id,
                                  client ? client->state().agents : std::vector<PlayerState>{},
@@ -3184,8 +3183,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         // Own shots fire instantly (predicted): a local-origin sound the tick
         // they spawn, before the server ever confirms them.
-        local_sound_differ.emit(own_shots, {}, SoundOrigin::k_local, nowNs(), spool.live_epoch_ns,
-                                spool.liveSounds(sound_queue));
+        local_sound_differ.emit(own_shots, {}, render_world.agents, SoundOrigin::k_local, nowNs(),
+                                spool.live_epoch_ns, spool.liveSounds(sound_queue));
         // Overwrite wholesale (never merged): the feed is the sole source of
         // remote explosions (see client/remote_explosion_feed.hpp).
         remote_explosions.prune(client->tick());

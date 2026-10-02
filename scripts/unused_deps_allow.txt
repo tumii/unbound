@@ -14,6 +14,7 @@
 //src/unbound/app:server_main -> //src/unbound/physics:types  # used without include: MovementConstraint at src/unbound/app/server_main.cpp:82
 //src/unbound/app:session_test -> //src/unbound/ui:bodiless_kind  # used without include: BodilessKind at src/unbound/app/session_test.cc:510
 //src/unbound/app:sim_input_gate_test -> //src/unbound/render:api  # used without include: AppMode at src/unbound/app/sim_input_gate_test.cc:9
+//src/unbound/app:sound_feed_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/app:tutorial_boss_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/app:tutorial_director_test -> //src/unbound/physics:types  # used without include: PlayerState at src/unbound/app/tutorial_director_test.cc:32
 //src/unbound/app:tutorial_input_test -> //src/unbound/input:keymap  # used without include: ActionLevels at src/unbound/app/tutorial_input_test.cc:11
@@ -26,6 +27,7 @@
 //src/unbound/net:messages_test -> //src/unbound/world:game_mode  # used without include: ModeKind at src/unbound/net/messages_test.cc:473
 //src/unbound/net:messages_test -> //src/unbound/world:match_event  # used without include: MatchEventData at src/unbound/net/messages_test.cc:572
 //src/unbound/physics:authored_actions_test -> //unbound/common:extension  # used without include: toUnderlying at src/unbound/physics/authored_actions_test.cc:89
+//src/unbound/physics:bounce_event_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:cave_sim_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:collision_performance_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:collision_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types

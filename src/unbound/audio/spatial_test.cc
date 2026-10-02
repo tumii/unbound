@@ -14,7 +14,7 @@ namespace {
 TEST(SpatializeTest, DeadAheadIsCenteredAndAudible) {
     Spatialization const s = spatialize({}, SoundVec3{2'000.0, 0.0, 0.0});
     EXPECT_NEAR(s.pan, 0.0, 1e-9);
-    EXPECT_FLOAT_EQ(s.gain, 1.0);  // inside the near-clamp: full
+    EXPECT_FLOAT_EQ(s.gain, 1.0);
 }
 
 TEST(SpatializeTest, LeftAndRightPanToTheExtremes) {
@@ -203,7 +203,6 @@ TEST(ReverseLeadTest, InBandRateLeadsByTheDuration) {
 }
 
 TEST(ReverseLeadTest, BelowTheBandLeadsLess) {
-    // |rate| / |tapeSpeed(rate)| = 0.05 / 0.25: a fifth of the duration.
     EXPECT_EQ(reverseLeadNs(400'000'000, -0.05), 80'000'000);
 }
 

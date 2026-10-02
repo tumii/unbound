@@ -74,7 +74,7 @@ TEST(AdmitOneShotTest, HitLocalDoesNotStealAConfirmation) {
 TEST(AdmitOneShotTest, PerSourceCapStealsTheOldestOfThatSourceAndKind) {
     std::vector<OneShotCandidate> active;
     active.push_back(shot(VoiceClass::k_fire, 1.0, 5, SoundKind::k_fire, 30));
-    active.push_back(shot(VoiceClass::k_fire, 1.0, 6, SoundKind::k_fire, 1));  // other source
+    active.push_back(shot(VoiceClass::k_fire, 1.0, 6, SoundKind::k_fire, 1));
     active.push_back(shot(VoiceClass::k_fire, 1.0, 5, SoundKind::k_fire, 10));
     active.push_back(shot(VoiceClass::k_fire, 1.0, 5, SoundKind::k_fire, 20));
     ASSERT_EQ(k_max_voices_per_source, 3u);
@@ -161,7 +161,6 @@ TEST(SelectLoopsTest, PicksTheLoudestAscendingIndices) {
     std::vector<LoopCandidate> candidates;
     std::size_t const cap = loopCap(LoopKind::k_ski);
     for (std::uint64_t id = 0; id < cap + 4; ++id) {
-        // Gains rise with the id, so the last `cap` are the loudest.
         candidates.push_back(
             {.kind = LoopKind::k_ski, .source_id = id, .audible_gain = 0.1 + 0.01 * id});
     }
@@ -179,7 +178,6 @@ TEST(SelectLoopsTest, TiesBreakByLowerSourceId) {
     std::vector<std::size_t> const picked = selectLoops(candidates);
     ASSERT_EQ(picked.size(), cap);
     EXPECT_TRUE(std::is_sorted(picked.begin(), picked.end()));
-    // The highest source id (index 0) is the one left out.
     EXPECT_EQ(std::find(picked.begin(), picked.end(), 0u), picked.end());
 }
 

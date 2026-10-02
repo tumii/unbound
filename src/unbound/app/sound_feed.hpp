@@ -20,8 +20,6 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/loadout.hpp"
 
-// The pure event/world -> sound mapping every session thread uses: which one-shots a tick's events
-// make, and which continuous sources a world holds. Nothing here touches a queue or a clock.
 namespace unbound {
 
 /// \brief A typed authoritative point as the audio layer's raw-mm point.

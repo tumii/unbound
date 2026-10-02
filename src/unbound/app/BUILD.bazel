@@ -25,11 +25,11 @@ cc_test(
     name = "sound_feed_test",
     srcs = ["sound_feed_test.cc"],
     deps = [
-        "//src/unbound/physics:sim",
         ":sound_feed",
         "//src/unbound/audio:sound",
         "//src/unbound/net:game_events",
         "//src/unbound/net:messages",
+        "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
         "//src/unbound/testing:net_test_util",
         "//unbound/common:suit",

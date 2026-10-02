@@ -82,11 +82,13 @@ SynthRecipe sized(SynthRecipe recipe, WeaponType small, WeaponType w) {
     return recipe;
 }
 
+/// \brief Whether `w` is `small` or one of the two next sizes of its sized family.
 bool inFamily(WeaponType small, WeaponType w) {
     auto const step = static_cast<int>(w) - static_cast<int>(small);
     return step >= 0 && step <= 2;
 }
 
+/// \brief The pistol fire cue (the protector reuses it pitched up).
 SynthRecipe pistolFire() {
     return SynthRecipe{{noise(FilterKind::k_bandpass, 2200.0, 2200.0, 0.0, 70.0, 0.9, 1.5),
                         tone(Waveform::k_sine, 900.0, 300.0, 15.0, 15.0, 0.8, 1.0)},
@@ -94,6 +96,7 @@ SynthRecipe pistolFire() {
                        900.0};
 }
 
+/// \brief The chaingun fire cue of size `w`, 0.6 x its cooldown long at most.
 SynthRecipe chaingunFire(WeaponType w) {
     double const cooldown_ms =
         static_cast<double>(weapon::describe(w).cooldown.numerical_value_in(ns)) / 1e6;
@@ -107,6 +110,7 @@ SynthRecipe chaingunFire(WeaponType w) {
     return sized(std::move(recipe), WeaponType::k_chaingun_s, w);
 }
 
+/// \brief The k_fire cue of `w` by weapon family (local timbre).
 SynthRecipe fireRecipe(WeaponType w) {
     if (inFamily(WeaponType::k_chaingun_s, w)) return chaingunFire(w);
     if (inFamily(WeaponType::k_disc_launcher_s, w)) {
@@ -196,6 +200,7 @@ SynthRecipe fireRecipe(WeaponType w) {
     }
 }
 
+/// \brief The k_explosion cue of `w` by payload, scaled by its blast load.
 SynthRecipe explosionRecipe(WeaponType w) {
     double const scale =
         std::clamp(blastCentreHitpoints(w) / k_explosion_reference_load, 0.25, 2.5);
@@ -233,6 +238,7 @@ SynthRecipe explosionRecipe(WeaponType w) {
     return recipe;
 }
 
+/// \brief The k_bounce cue of `w`'s body, louder with `intensity` in [0, 1].
 SynthRecipe bounceRecipe(WeaponType w, double intensity) {
     SynthRecipe recipe;
     switch (weapon::projectile(w)) {
@@ -269,6 +275,7 @@ SynthRecipe bounceRecipe(WeaponType w, double intensity) {
     return recipe;
 }
 
+/// \brief The thump: the local hit detection cue.
 SynthRecipe hitLocalRecipe() {
     return SynthRecipe{{tone(Waveform::k_sine, 110.0, 55.0, 40.0, 140.0, 1.0, 1.0),
                         noise(FilterKind::k_lowpass, 200.0, 200.0, 0.0, 30.0, 0.5)},
@@ -276,6 +283,7 @@ SynthRecipe hitLocalRecipe() {
                        55.0};
 }
 
+/// \brief The pling: five octaves above the thump.
 SynthRecipe hitConfirmedRecipe() {
     double const fundamental = hitLocalRecipe().nominal_hz * k_duo_ratio;
     return SynthRecipe{
@@ -286,6 +294,7 @@ SynthRecipe hitConfirmedRecipe() {
         fundamental};
 }
 
+/// \brief The hurt cue, louder, longer and brighter with `severity` in [0, 1].
 SynthRecipe hurtRecipe(double severity) {
     double const length = 120.0 + 180.0 * severity;
     double const brightness = 600.0 + 1400.0 * severity;
@@ -300,6 +309,7 @@ SynthRecipe hurtRecipe(double severity) {
     return recipe;
 }
 
+/// \brief The crash cue (environment or collision damage), same severity law as hurt.
 SynthRecipe crashRecipe(double severity) {
     double const length = 120.0 + 180.0 * severity;
     double const brightness = 500.0 + 700.0 * severity;
@@ -310,12 +320,14 @@ SynthRecipe crashRecipe(double severity) {
         140.0};
 }
 
+/// \brief The rising flag-grab swoosh.
 SynthRecipe flagGrabRecipe() {
     SynthLayer swoosh = noise(FilterKind::k_bandpass, 300.0, 3000.0, 350.0, 250.0, 1.0, 2.0, 40.0);
     swoosh.hold_ms = 60.0;
     return SynthRecipe{{swoosh}, 0.3, 300.0};
 }
 
+/// \brief The four-note flag-capture fanfare.
 SynthRecipe flagCaptureRecipe() {
     constexpr double k_note_gap_ms = 110.0;
     std::vector<SynthLayer> layers;
@@ -336,11 +348,13 @@ SynthRecipe flagCaptureRecipe() {
     return SynthRecipe{std::move(layers), 0.22, 523.0};
 }
 
+/// \brief `recipe` with every layer's start_hz and end_hz swapped.
 SynthRecipe swapGlides(SynthRecipe recipe) {
     for (SynthLayer& layer : recipe.layers) std::swap(layer.start_hz, layer.end_hz);
     return recipe;
 }
 
+/// \brief Whether `kind` plays a duller variant for origin k_remote.
 bool hasRemoteTimbre(SoundKind kind) {
     return kind == SoundKind::k_fire || kind == SoundKind::k_explosion ||
            kind == SoundKind::k_melee_swing || kind == SoundKind::k_bounce;

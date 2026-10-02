@@ -220,7 +220,7 @@ TEST(DamageTakenByTest, NoDamageIsNullopt) {
 TEST(DamageTakenByTest, SumsAndNamesTheLargestSource) {
     WorldStepEvents events;
     events.damage.push_back(hit(5, 10, DamageSource::k_projectile));
-    events.damage.push_back(hit(7, 500, DamageSource::k_melee));  // another target
+    events.damage.push_back(hit(7, 500, DamageSource::k_melee));
     events.damage.push_back(hit(5, 40, DamageSource::k_explosion));
     events.damage.push_back(hit(5, 0, DamageSource::k_collision));
     events.damage.push_back(hit(5, 25, DamageSource::k_environment));

@@ -79,8 +79,8 @@ ProjectileState droppedGrenade(std::uint64_t owner, std::uint64_t id, double x_m
 
 WorldState twoAgents() {
     WorldState initial;
-    initial.agents.push_back(makeAgent(0.0, 0.0));               // ego, id 0
-    initial.agents.push_back(makeAgent(6000.0, 0.0, /*id=*/1));  // remote agent
+    initial.agents.push_back(makeAgent(0.0, 0.0));
+    initial.agents.push_back(makeAgent(6000.0, 0.0, /*id=*/1));
     return initial;
 }
 
@@ -92,7 +92,7 @@ TEST(GameClientSoundTest, OwnHitOnARemoteIsReportedOnTheStepThatPredictsIt) {
     std::int32_t const remote_vitals =
         initial.agents[1].vitals.armor + initial.agents[1].vitals.shield;
     GameClient client(makeFlatMap(), 0, initial, 512);
-    std::vector<WorldState> before;  // the state before each predict
+    std::vector<WorldState> before;
     int hits = 0;
     int hit_step = -1;
     for (int t = 0; t < 20; ++t) {
@@ -103,12 +103,9 @@ TEST(GameClientSoundTest, OwnHitOnARemoteIsReportedOnTheStepThatPredictsIt) {
         }
     }
     ASSERT_EQ(hits, 1);
-    // Positive control: the remote really took damage.
     EXPECT_LT(client.state().agents[1].vitals.armor + client.state().agents[1].vitals.shield,
               remote_vitals);
 
-    // Reconcile from the state before the hit: the replay crosses the hit tick, and nothing
-    // predicted afterwards reports it again.
     client.applySnapshot(before[static_cast<std::size_t>(hit_step)]);
     for (int t = 0; t < 5; ++t) EXPECT_FALSE(client.predict(PlayerInputState{}).local_hit);
 }
@@ -129,7 +126,7 @@ TEST(GameClientSoundTest, ARemotesHitOnTheLocalAgentIsNotALocalHit) {
 TEST(GameClientSoundTest, OwnGrenadeBounceIsReportedOnceAndNotAfterAReconcile) {
     WorldState initial = twoAgents();
     initial.projectiles.push_back(droppedGrenade(0, 200, -40'000.0));
-    initial.projectiles.push_back(droppedGrenade(1, 201, 40'000.0));  // a remote's round
+    initial.projectiles.push_back(droppedGrenade(1, 201, 40'000.0));
     GameClient client(makeFlatMap(), 0, initial, 512);
     std::vector<WorldState> before;
     int reported = 0;

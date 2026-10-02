@@ -337,6 +337,9 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
     if (!m_epoch_ns || jumped || (m_forward && *m_forward != forward)) m_epoch_ns = now_ns;
     m_forward = forward;
     TapeState const tape{clock.paused() ? 0.0 : rate, *m_epoch_ns};
+    SoundScene scene = collectSoundScene(world, tape, now_ns, &m_loop_prev_velocity);
+    if (clock.paused()) scene.loops.clear();
+    scene_queue->publish(std::move(scene));
     if (!jumped && m_previous_position && position != *m_previous_position) {
         NanosecondI64 const query_to = forward ? position : position - k_max_cue_duration_ns * ns;
         for (SoundEvent const& event : playbackSoundEvents(
@@ -345,9 +348,6 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
             sound_queue->push(event);
         }
     }
-    SoundScene scene = collectSoundScene(world, tape, now_ns, &m_loop_prev_velocity);
-    if (clock.paused()) scene.loops.clear();
-    scene_queue->publish(std::move(scene));
 
     bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
     if (jumped || clock.percent() < 0 || tick_went_back) {
