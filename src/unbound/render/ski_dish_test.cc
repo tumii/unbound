@@ -961,5 +961,257 @@ TEST(SkiDiscOverGroundTest, IsPure) {
     EXPECT_EQ(a.long_radius_mm, b.long_radius_mm);
 }
 
+TEST(SkiDiscOverGroundTest, NeverChangesTheRadiiEvenOverASteepTrough) {
+    double const feet = toMillimetersF64(k_ski_layer);
+    GameMap const map = troughAlongY(2.0);
+    SkiDishPose const p = lensAt(map, feet);
+    ASSERT_FALSE(rimEndsClear(p, map, p.long_radius_mm));
+    SkiDishPose const r = skiDiscOverGround(p, map);
+    EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm);
+    EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm);
+    expectNearVec(topOf(r), topOf(p));
+}
+
+TEST(SkiDiscOverGroundTest, APoseThinnerThanTheMinimumIsNeverThickened) {
+    GameMap const map = flatFloor();
+    SkiDishPose p = lensAt(map, 0.0);
+    Vec3d const top = topOf(p);
+    p.height_mm = k_ski_disc_min_thickness_mm / 2.0;
+    p.bottom_mm = top - p.up * p.height_mm;
+    SkiDishPose const r = skiDiscOverGround(p, map);
+    EXPECT_NEAR(r.height_mm, p.height_mm, k_tol);
+    expectNearVec(topOf(r), top);
+}
+
+// -- skiDiscGroundFit ----------------------------------------------------------
+
+// Whether the four rim points of `p` (rim centre from its own height) at radius scale `s` lie at
+// least `need` above the layer-0 ground, as skiDiscGroundFit's \detail names them.
+bool rimClears(SkiDishPose const& p, GameMap const& map, double s, double need) {
+    Vec3d const c = topOf(p) - p.up * (p.height_mm / 2.0);
+    Vec3d const across{p.up.y * p.long_axis.z - p.up.z * p.long_axis.y,
+                       p.up.z * p.long_axis.x - p.up.x * p.long_axis.z,
+                       p.up.x * p.long_axis.y - p.up.y * p.long_axis.x};
+    for (double const sign : {1.0, -1.0}) {
+        for (Vec3d const pt : {c + p.long_axis * (sign * p.long_radius_mm * s),
+                               c + across * (sign * p.short_radius_mm * s)}) {
+            double const g =
+                sampleGround(map, pt.x * mm, pt.y * mm).height_mm.numerical_value_in(mm);
+            if (pt.z - g < need) return false;
+        }
+    }
+    return true;
+}
+
+// `need` of the \detail for the thinned pose `t`.
+double fitNeed(SkiDishPose const& t, GameMap const& map) {
+    Vec3d const c = topOf(t) - t.up * (t.height_mm / 2.0);
+    double const g = sampleGround(map, c.x * mm, c.y * mm).height_mm.numerical_value_in(mm);
+    return std::min(k_ski_disc_surface_gap_mm, c.z - g);
+}
+
+// `r` is skiDiscOverGround(p) apart from the radii, both scaled by one factor <= 1.
+void expectThinnedAndScaledTogether(SkiDishPose const& r, SkiDishPose const& p,
+                                    GameMap const& map) {
+    SkiDishPose const t = skiDiscOverGround(p, map);
+    expectNearVec(r.bottom_mm, t.bottom_mm);
+    expectNearVec(r.up, t.up);
+    expectNearVec(r.long_axis, t.long_axis);
+    EXPECT_DOUBLE_EQ(r.height_mm, t.height_mm);
+    EXPECT_NEAR(r.long_radius_mm / r.short_radius_mm, p.long_radius_mm / p.short_radius_mm, 1e-9);
+    EXPECT_LE(r.long_radius_mm, p.long_radius_mm);
+}
+
+PlayerState skierAt(suit::SuitType t, Vec3<double> axis, double feet_z) {
+    return skier(t, axis, static_cast<std::int64_t>(feet_z));
+}
+
+SkiDishPose skiGroundFitOf(PlayerState const& s, GameMap const& map) {
+    std::optional<SkiDishPose> const p = skiDishPose(s, map);
+    EXPECT_TRUE(p.has_value());
+    return skiDiscGroundFit(*p, map);
+}
+
+// The scale is on the 17-candidate grid, every earlier candidate fails and the chosen one
+// clears (unless it is the floor).
+void expectFirstClearingCandidate(SkiDishPose const& p, GameMap const& map) {
+    SkiDishPose const r = skiDiscGroundFit(p, map);
+    SkiDishPose const t = skiDiscOverGround(p, map);
+    expectThinnedAndScaledTogether(r, p, map);
+    double const need = fitNeed(t, map);
+    double const s_min = std::min(1.0, k_ski_disc_min_radius_mm / p.short_radius_mm);
+    double const s = r.short_radius_mm / p.short_radius_mm;
+    double const k = (1.0 - s) / (1.0 - s_min) * 16.0;
+    EXPECT_NEAR(k, std::round(k), 1e-6);
+    int const ki = static_cast<int>(std::round(k));
+    SkiDishPose thin = p;
+    thin.bottom_mm = t.bottom_mm;
+    thin.height_mm = t.height_mm;
+    for (int i = 0; i < ki; ++i) {
+        double const s_i = 1.0 - (1.0 - s_min) * i / 16.0;
+        EXPECT_FALSE(rimClears(thin, map, s_i, need)) << "candidate " << i;
+    }
+    if (ki < 16) EXPECT_TRUE(rimClears(thin, map, s, need));
+}
+
+TEST(SkiDiscGroundFitTest, ATroughShrinksADirectionalLensToTheFirstClearingCandidate) {
+    double const feet = toMillimetersF64(k_ski_layer);
+    SkiDishPose const flat = lensAt(flatFloor(), feet);
+    ASSERT_GT(flat.short_radius_mm, k_ski_disc_min_radius_mm);
+    double const rim_z = feet - flat.height_mm / 2.0;
+    // The long rim ends clear about halfway between full size and the floor.
+    double const s_min = k_ski_disc_min_radius_mm / flat.short_radius_mm;
+    GameMap const map = troughAlongY((rim_z - k_ski_disc_surface_gap_mm) /
+                                     ((1.0 + s_min) / 2.0 * flat.long_radius_mm));
+    SkiDishPose const p = lensAt(map, feet);
+    SkiDishPose const r = skiDiscGroundFit(p, map);
+    EXPECT_LT(r.long_radius_mm, p.long_radius_mm);
+    EXPECT_GT(r.short_radius_mm, k_ski_disc_min_radius_mm);
+    expectFirstClearingCandidate(p, map);
+}
+
+TEST(SkiDiscGroundFitTest, ATroughShrinksAnOmniLensToTheFirstClearingCandidate) {
+    double const feet = toMillimetersF64(k_ski_layer);
+    std::optional<SkiDishPose> const flat =
+        skiDishPose(skierAt(suit::SuitType::k_heavy, {}, feet), flatFloor());
+    ASSERT_TRUE(flat.has_value());
+    ASSERT_DOUBLE_EQ(flat->long_radius_mm, flat->short_radius_mm);
+    double const rim_z = feet - flat->height_mm / 2.0;
+    GameMap const map =
+        troughAlongY((rim_z - k_ski_disc_surface_gap_mm) / (0.7 * flat->long_radius_mm));
+    std::optional<SkiDishPose> const p =
+        skiDishPose(skierAt(suit::SuitType::k_heavy, {}, feet), map);
+    ASSERT_TRUE(p.has_value());
+    SkiDishPose const r = skiDiscGroundFit(*p, map);
+    EXPECT_LT(r.long_radius_mm, p->long_radius_mm);
+    EXPECT_DOUBLE_EQ(r.long_radius_mm, r.short_radius_mm);
+    expectFirstClearingCandidate(*p, map);
+}
+
+TEST(SkiDiscGroundFitTest, ATroughTooSteepForAnyCandidateFloorsTheShortRadius) {
+    double const feet = toMillimetersF64(k_ski_layer);
+    GameMap const map = troughAlongY(3.0);
+    SkiDishPose const p = lensAt(map, feet);
+    ASSERT_GT(p.short_radius_mm, k_ski_disc_min_radius_mm);
+    SkiDishPose const r = skiDiscGroundFit(p, map);
+    EXPECT_NEAR(r.short_radius_mm, k_ski_disc_min_radius_mm, 1e-9);
+    expectFirstClearingCandidate(p, map);
+}
+
+TEST(SkiDiscGroundFitTest, ALensAlreadyBelowTheFloorIsNeverShrunk) {
+    double const feet = toMillimetersF64(k_ski_layer);
+    GameMap const map = troughAlongY(3.0);
+    for (suit::SuitType const t : k_suits) {
+        std::optional<SkiDishPose> const p =
+            skiDishPose(skierAt(t, Vec3<double>{1.0, 0.0, 0.0}, feet), map);
+        ASSERT_TRUE(p.has_value());
+        if (p->short_radius_mm > k_ski_disc_min_radius_mm) continue;
+        SkiDishPose const r = skiDiscGroundFit(*p, map);
+        EXPECT_DOUBLE_EQ(r.long_radius_mm, p->long_radius_mm);
+        EXPECT_DOUBLE_EQ(r.short_radius_mm, p->short_radius_mm);
+    }
+    SkiDishPose p = lensAt(map, feet);
+    p.short_radius_mm = k_ski_disc_min_radius_mm / 2.0;
+    p.long_radius_mm = 3.0 * p.short_radius_mm;
+    SkiDishPose const r = skiDiscGroundFit(p, map);
+    EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm);
+    EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm);
+}
+
+TEST(SkiDiscGroundFitTest, FlatGroundKeepsTheRadiiEvenWithTheFeetInsideTheCushion) {
+    GameMap const map = flatFloor();
+    double const layer = toMillimetersF64(k_ski_layer);
+    for (double const feet : {layer + 30.0, layer, 25.0, k_ski_disc_surface_gap_mm, 0.0, -20.0}) {
+        SkiDishPose const p = lensAt(map, feet);
+        SkiDishPose const r = skiDiscGroundFit(p, map);
+        EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm) << "feet " << feet;
+        EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm) << "feet " << feet;
+        expectThinnedAndScaledTogether(r, p, map);
+    }
+}
+
+TEST(SkiDiscGroundFitTest, ConvexGroundKeepsTheRadii) {
+    GameMap const map = troughAlongY(-1.0);  // a ridge along y
+    for (double const feet : {toMillimetersF64(k_ski_layer), 0.0}) {
+        SkiDishPose const p = lensAt(map, feet);
+        SkiDishPose const r = skiDiscGroundFit(p, map);
+        EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm) << "feet " << feet;
+        EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm) << "feet " << feet;
+    }
+}
+
+TEST(SkiDiscGroundFitTest, BeyondTheGroundToleranceIsTheUnchangedPose) {
+    GameMap const map = troughAlongY(3.0);
+    SkiDishPose const p = lensAt(map, k_ski_dish_ground_tolerance_mm + 1.0);
+    SkiDishPose const r = skiDiscGroundFit(p, map);
+    expectNearVec(r.bottom_mm, p.bottom_mm);
+    EXPECT_DOUBLE_EQ(r.height_mm, p.height_mm);
+    EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm);
+    EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm);
+}
+
+TEST(SkiDiscGroundFitTest, StructuresAreNotConsulted) {
+    // A wall region crosses the lens along y = 0 over flat layer-0 terrain.
+    GameMap const map = halfHeightDivider();
+    SkiDishPose const p = lensAt(map, toMillimetersF64(k_ski_layer));
+    SkiDishPose const r = skiDiscGroundFit(p, map);
+    EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm);
+    EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm);
+    EXPECT_DOUBLE_EQ(r.height_mm, p.height_mm);
+}
+
+TEST(SkiDiscGroundFitTest, IsPure) {
+    GameMap const map = troughAlongY(0.3);
+    SkiDishPose const p = lensAt(map, toMillimetersF64(k_ski_layer));
+    SkiDishPose const a = skiDiscGroundFit(p, map);
+    SkiDishPose const b = skiDiscGroundFit(p, map);
+    expectNearVec(a.bottom_mm, b.bottom_mm);
+    EXPECT_EQ(a.height_mm, b.height_mm);
+    EXPECT_EQ(a.long_radius_mm, b.long_radius_mm);
+    EXPECT_EQ(a.short_radius_mm, b.short_radius_mm);
+}
+
+// -- resolveSkiDish over a ground fit ------------------------------------------
+
+TEST(ResolveSkiDishTest, EnteringAndLeavingATroughBlendsTheFittedRadiiWithoutAStep) {
+    double const feet = toMillimetersF64(k_ski_layer);
+    PlayerState s = skierAt(suit::SuitType::k_medium, Vec3<double>{1.0, 0.0, 0.0}, feet);
+    s.agent_id = 7;
+    GameMap const flat = flatFloor();
+    GameMap const trough = troughAlongY(3.0);
+    SkiDishPose const full_pose = skiGroundFitOf(s, flat);
+    double const full = full_pose.long_radius_mm;
+    double const ratio = full_pose.long_radius_mm / full_pose.short_radius_mm;
+    double const fitted = skiGroundFitOf(s, trough).long_radius_mm;
+    ASSERT_LT(fitted, full);
+
+    SkiDishHold hold;
+    std::int64_t t = k_t0;
+    std::optional<SkiDishDraw> d = resolveSkiDish(hold, s, flat, at(t));
+    ASSERT_TRUE(d.has_value());
+    EXPECT_DOUBLE_EQ(d->pose.long_radius_mm, full);
+
+    constexpr std::int64_t k_frame = 16'000'000;
+    auto run = [&](GameMap const& map, double from, double target) {
+        double prev = from;
+        for (std::int64_t e = 0; e < k_ski_dish_shape_snap_ns / 2; e += k_frame) {
+            t += k_frame;
+            d = resolveSkiDish(hold, s, map, at(t));
+            ASSERT_TRUE(d.has_value());
+            double const r = d->pose.long_radius_mm;
+            // Moving monotonically toward the target, never past it ...
+            EXPECT_LE(std::abs(r - target), std::abs(prev - target) + 1e-9);
+            EXPECT_GE((r - target) * (from - target), -1e-9);
+            // ... with no single frame covering most of the change.
+            EXPECT_LT(std::abs(r - prev), 0.5 * std::abs(from - target));
+            EXPECT_NEAR(r / d->pose.short_radius_mm, ratio, 1e-6);
+            prev = r;
+        }
+        EXPECT_NEAR(prev, target, 1e-3 * std::abs(from - target));
+    };
+    run(trough, full, fitted);
+    run(flat, fitted, full);
+}
+
 }  // namespace
 }  // namespace unbound::render
