@@ -790,7 +790,7 @@ TEST(RemoteProjectileReconstructorBounces, ALateCatchUpReportsTheServersBounceOn
 
     RemoteProjectileReconstructor reconstructor(k_local_id);
     reconstructor.ingest({fire}, constraint);
-    TickPoint const now = ticksAfter(first.tick, 2);  // one catch-up step crosses the bounce
+    TickPoint const now = ticksAfter(first.tick, 2);
     reconstructor.step(now, map, constraint, {}, {});
     ASSERT_EQ(reconstructor.bounces().size(), 1U);
     expectSameBounce(reconstructor.bounces()[0], first);
@@ -834,7 +834,6 @@ TEST(RemoteProjectileReconstructorBounces, IngestingABounceEventChangesNothing) 
         EXPECT_QUANTITY_EQ(reconstructor.projectiles()[i].position.z, before[i].position.z);
     }
 
-    // A k_bounce for an unknown round does not spawn one.
     RemoteProjectileReconstructor fresh(k_local_id);
     NetGameEvent stray = bounce;
     stray.projectile_id = 99;

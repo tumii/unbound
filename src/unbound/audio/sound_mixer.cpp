@@ -79,17 +79,15 @@ void SoundMixer::setScene(SoundScene scene) {
     }
 
     std::set<LoopKey> picked_keys;
+    std::vector<LoopSource const*> newcomers;
     for (std::size_t const picked : selectLoops(candidates)) {
         LoopSource const& source = scene.loops[source_of[picked]];
         LoopKey const key{source.source_id, source.kind, source.weapon};
         picked_keys.insert(key);
-        auto found = m_loops.find(key);
+        auto const found = m_loops.find(key);
         if (found == m_loops.end()) {
-            found = m_loops
-                        .emplace(key, Loop{source, std::nullopt,
-                                           std::make_unique<LoopVoice>(source.kind, m_sample_rate,
-                                                                       source.weapon)})
-                        .first;
+            newcomers.push_back(&source);
+            continue;
         }
         Loop& loop = found->second;
         loop.source = source;
@@ -106,6 +104,31 @@ void SoundMixer::setScene(SoundScene scene) {
         }
         if (!loop.absent_since_ns) loop.absent_since_ns = scene.stamp_ns;
         if (scene.stamp_ns - *loop.absent_since_ns >= k_loop_grace_ns) releaseLoop(&loop);
+    }
+    for (LoopSource const* source : newcomers) {
+        std::size_t voices_of_kind = 0;
+        Loop* quietest = nullptr;
+        double quietest_gain = 0.0;
+        for (auto& [key, loop] : m_loops) {
+            if (loop.source.kind != source->kind || loop.voice->finished()) continue;
+            ++voices_of_kind;
+            if (picked_keys.contains(key) || loop.voice->releasing()) continue;
+            double const gain = spatialize(m_listener, loop.source.position).gain;
+            if (quietest == nullptr || gain < quietest_gain) {
+                quietest = &loop;
+                quietest_gain = gain;
+            }
+        }
+        if (voices_of_kind >= loopCap(source->kind)) {
+            if (quietest != nullptr) releaseLoop(quietest);
+            continue;
+        }
+        Loop loop{*source, std::nullopt,
+                  std::make_unique<LoopVoice>(source->kind, m_sample_rate, source->weapon)};
+        loop.voice->attack();
+        loop.voice->setCarveWork(source->carve_work);
+        loop.voice->setSpinLevels(source->spin_levels);
+        m_loops.emplace(LoopKey{source->source_id, source->kind, source->weapon}, std::move(loop));
     }
 }
 

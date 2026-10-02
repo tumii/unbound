@@ -70,7 +70,6 @@ TEST(BounceEventTest, BouncyGrenadeReportsItsFirstImpactWithAnUpwardVelocity) {
         }
     }
     ASSERT_LT(first, ticks.size()) << "no bounce reported";
-    // Every tick before it the round was still falling: this is the first impact.
     for (std::size_t i = 0; i < first; ++i) {
         ASSERT_EQ(ticks[i].world.projectiles.size(), 1U);
         EXPECT_LT(ticks[i].world.projectiles[0].velocity.z, 0 * mm / s) << i;
@@ -83,7 +82,7 @@ TEST(BounceEventTest, BouncyGrenadeReportsItsFirstImpactWithAnUpwardVelocity) {
     EXPECT_EQ(b.owner, k_owner);
     EXPECT_EQ(b.projectile_id, k_round_id);
     EXPECT_EQ(b.weapon, WeaponType::k_grenade_bouncy_explosive);
-    EXPECT_GT(b.velocity.z, 0 * mm / s);  // into-face (up) component after the reflection
+    EXPECT_GT(b.velocity.z, 0 * mm / s);
     EXPECT_QUANTITY_EQ(b.position.x, round.position.x);
     EXPECT_QUANTITY_EQ(b.position.z, round.position.z);
     EXPECT_QUANTITY_EQ(b.velocity.z, round.velocity.z);
@@ -91,8 +90,6 @@ TEST(BounceEventTest, BouncyGrenadeReportsItsFirstImpactWithAnUpwardVelocity) {
 
 TEST(BounceEventTest, ARestingGrenadeReportsNone) {
     GameMap const map = flatFloor();
-    // A low drop: the first impact is hard enough to count, the round then settles on the floor
-    // well before its fuse.
     std::vector<Tick> const ticks =
         run(worldWithFallingRound(WeaponType::k_grenade_bouncy_explosive, 300, -2000), map, 300);
     std::size_t last_bounce = 0;
@@ -104,11 +101,9 @@ TEST(BounceEventTest, ARestingGrenadeReportsNone) {
         }
     }
     ASSERT_GT(bounces, 0);
-    // The round comes to rest on the floor well before the run ends, and then stays silent.
     for (std::size_t i = last_bounce + 1; i < ticks.size(); ++i) {
         EXPECT_TRUE(ticks[i].events.bounces.empty()) << i;
     }
-    // The last state still holding the live round (its fuse may end it before the run does).
     std::size_t last_held = last_bounce;
     for (std::size_t i = last_bounce; i < ticks.size(); ++i) {
         if (!ticks[i].world.projectiles.empty() && !ticks[i].world.projectiles[0].should_despawn) {

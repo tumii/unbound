@@ -44,7 +44,6 @@ std::size_t expectedSamples(std::int64_t duration_ns) {
 
 TEST(RecipeDurationTest, IsTheLongestLayer) {
     SynthRecipe recipe = twoLayerRecipe();
-    // Layer 1: 10 + 5 + 20 + 120 ms; layer 0: 1 + 60 ms.
     EXPECT_EQ(recipeDurationNs(recipe), 155'000'000);
     recipe.layers[0].hold_ms = 500.0;
     EXPECT_EQ(recipeDurationNs(recipe), 561'000'000);
@@ -95,7 +94,6 @@ TEST(RenderRecipeTest, FirstSampleIsZeroWithAnAttack) {
 }
 
 TEST(RenderRecipeTest, ALayerIsSilentAfterItsEnd) {
-    // A short audible layer next to a long silent one: past the short layer's end, all zero.
     SynthRecipe recipe;
     recipe.gain = 1.0;
     recipe.layers.push_back(

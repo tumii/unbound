@@ -51,7 +51,12 @@ class SoundMixer {
     ///   voice whose source is absent or not picked keeps sustaining for k_loop_grace_ns of
     ///   continuous absence, measured on scene stamp_ns, and then releases (immediately while
     ///   scene.tape.rate
-    ///   == 0); one that returns within the grace keeps its voice (no restart). A releasing k_spin
+    ///   == 0); one that returns within the grace keeps its voice (no restart). Voices sustaining
+    ///   through their grace and releasing voices count against loopCap(kind): at most
+    ///   loopCap(kind) unfinished voices of a kind ever exist. A newly picked source of a kind at
+    ///   its cap gets no voice in this scene; instead the quietest (spatialize gain of its last
+    ///   source) grace voice of that kind that is neither picked nor releasing is released, and
+    ///   the newcomer gets a voice on a later scene once a slot has finished. A releasing k_spin
     ///   voice gets spin targets {0, 0}. A voice is keyed by (source_id, kind, weapon).
     void setScene(SoundScene scene);
 

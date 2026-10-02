@@ -339,7 +339,6 @@ TEST(ReplayThreadSmokeTest, SoundsCarryTheViewersOriginAndTheSceneCarriesTheSpee
     EXPECT_TRUE(remote);
     EXPECT_DOUBLE_EQ(s.player.loops.read().tape.rate, 1.0);
 
-    // A negative speed: sounds still arrive and the scene's tape carries percent / 100, negative.
     s.jumpTo(40);
     int const backward = -4 * replay::k_speed_step_percent;
     s.setPercent(backward);
@@ -580,7 +579,6 @@ TEST(ReplayThreadSmokeTest, TapeBackwardEndsAnExplosionAtItsTimeWithANewEpoch) {
     player.send(PlaybackCommandKind::k_toggle_pause);
     ASSERT_TRUE(player.waitFor([](PlaybackView const& p) { return p.paused; }));
 
-    // Paused: the scene stands still and is silent.
     std::this_thread::sleep_for(50ms);
     EXPECT_DOUBLE_EQ(player.loops.read().tape.rate, 0.0);
     EXPECT_TRUE(player.loops.read().loops.empty());
@@ -607,8 +605,6 @@ TEST(ReplayThreadSmokeTest, TapeBackwardEndsAnExplosionAtItsTimeWithANewEpoch) {
             if (e.kind == SoundKind::k_explosion) blast = e;
         }
         if (blast.has_value()) {
-            // Every view published from the pushing iteration on lies at or below the blast time
-            // plus its reversed lead (= its cue duration at -100 %).
             ASSERT_TRUE(
                 player.waitFor([&](PlaybackView const& p) { return p.position_ns < seen; }));
             EXPECT_LE(player.playback().position_ns, k_blast_ns + cueDurationNs(*blast));
@@ -618,7 +614,7 @@ TEST(ReplayThreadSmokeTest, TapeBackwardEndsAnExplosionAtItsTimeWithANewEpoch) {
     ASSERT_TRUE(blast.has_value()) << "the reversed explosion was never pushed";
     SoundScene const scene = player.loops.read();
     EXPECT_DOUBLE_EQ(scene.tape.rate, -1.0);
-    EXPECT_GT(scene.tape.epoch_ns, forward_epoch);  // the sign of the speed changed
+    EXPECT_GT(scene.tape.epoch_ns, forward_epoch);
     EXPECT_EQ(blast->tape_epoch_ns, scene.tape.epoch_ns);
     thread.request_stop();
 }

@@ -1479,7 +1479,7 @@ TEST(MessagesTest, DamageTakenDecodeRejectsAWrongTagTruncationAndAnUnknownSource
         EXPECT_THROW((void)decodeDamageTaken(cut), std::runtime_error) << n << " bytes";
     }
     std::vector<std::byte> bad = dg;
-    bad.back() = std::byte{5};  // one past k_collision; the source is the last byte
+    bad.back() = std::byte{5};
     EXPECT_THROW((void)decodeDamageTaken(bad), std::runtime_error);
     std::vector<std::byte> trailing = dg;
     trailing.push_back(std::byte{0x33});

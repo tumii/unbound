@@ -122,8 +122,8 @@ TEST(CollectSoundSceneTest, AttachCarveWorkUsesAndReplacesThePreviousVelocities)
 
     SoundScene const first = collectSoundScene(world, TapeState{}, 0, &prev);
     ASSERT_EQ(first.loops.size(), 1U);
-    EXPECT_DOUBLE_EQ(first.loops[0].carve_work, 0.0);  // no previous velocity for agent 2
-    ASSERT_EQ(prev.size(), 1U);                        // replaced: agent 99 is gone
+    EXPECT_DOUBLE_EQ(first.loops[0].carve_work, 0.0);
+    ASSERT_EQ(prev.size(), 1U);
     ASSERT_EQ(prev.count(2), 1U);
     Vec3d const current = prev.at(2);
     EXPECT_DOUBLE_EQ(current.x, toSoundVelocity(a.body.velocity).x);
@@ -248,7 +248,7 @@ TEST(AuthoritativeEventSoundsTest, EveryKindInOrderWithItsSourceRules) {
     expectVecEq(out[0].source_velocity, ownerVelocity(agents, 1));
     EXPECT_EQ(out[1].kind, SoundKind::k_fire);
     EXPECT_EQ(out[1].source_id, std::optional<std::uint64_t>{7});
-    expectVecEq(out[1].source_velocity, k_zero);  // owner 7 is absent
+    expectVecEq(out[1].source_velocity, k_zero);
 
     EXPECT_EQ(out[2].kind, SoundKind::k_melee_swing);
     EXPECT_EQ(out[2].weapon, WeaponType::k_none);
@@ -305,10 +305,10 @@ TEST(LiveNetEventSoundsTest, RemoteFiresAndExplosionsSpreadByTickAndCapped) {
     std::vector<PlayerState> const agents{agentWith(1, WeaponType::k_none),
                                           agentWith(2, WeaponType::k_none)};
     std::vector<NetGameEvent> const events{
-        netEvent(NetEventKind::k_fire, 99, k_local),  // own: skipped, but the earliest
+        netEvent(NetEventKind::k_fire, 99, k_local),
         netEvent(NetEventKind::k_fire, 100, 2),
         netEvent(NetEventKind::k_explosion, 103, 3),
-        netEvent(NetEventKind::k_explosion, 104, k_local),  // own: skipped
+        netEvent(NetEventKind::k_explosion, 104, k_local),
         netEvent(NetEventKind::k_bounce, 104, 2),
         netEvent(NetEventKind::k_attach, 104, 2),
         netEvent(NetEventKind::k_despawn, 104, 2),
@@ -395,7 +395,7 @@ replay::TimedMessage matchEventAt(std::int64_t t_ns, MatchEventKind kind) {
 TEST(PlaybackSoundEventsTest, ForwardPlaysEventsInTheHalfOpenWindowAtTheirTapeTime) {
     std::vector<PlayerState> const agents{agentWith(7, WeaponType::k_none)};
     std::vector<replay::TimedMessage> const messages{
-        gameEventsAt(1 * k_s, {netEvent(NetEventKind::k_fire, 1, 7)}),  // at `from`: not due
+        gameEventsAt(1 * k_s, {netEvent(NetEventKind::k_fire, 1, 7)}),
         gameEventsAt(
             1'500 * k_ms_ns,
             {netEvent(NetEventKind::k_fire, 2, 7), netEvent(NetEventKind::k_explosion, 3, 8),
@@ -404,7 +404,7 @@ TEST(PlaybackSoundEventsTest, ForwardPlaysEventsInTheHalfOpenWindowAtTheirTapeTi
         replay::TimedMessage{.time = 1'600 * k_ms_ns * ns, .datagram = encodeHitConfirm(3)},
         matchEventAt(1'700 * k_ms_ns, MatchEventKind::k_flag_captured),
         matchEventAt(1'750 * k_ms_ns, MatchEventKind::k_kill),
-        gameEventsAt(2 * k_s, {netEvent(NetEventKind::k_fire, 6, 8)}),  // at `to`: due
+        gameEventsAt(2 * k_s, {netEvent(NetEventKind::k_fire, 6, 8)}),
         gameEventsAt(2'500 * k_ms_ns, {netEvent(NetEventKind::k_fire, 7, 8)}),
     };
     TapeState const tape{.rate = 0.5, .epoch_ns = 31};
@@ -414,8 +414,8 @@ TEST(PlaybackSoundEventsTest, ForwardPlaysEventsInTheHalfOpenWindowAtTheirTapeTi
     for (SoundEvent const& e : out) EXPECT_EQ(e.tape_epoch_ns, 31);
 
     EXPECT_EQ(out[0].kind, SoundKind::k_fire);
-    EXPECT_EQ(out[0].origin, SoundOrigin::k_local);  // the viewer's own
-    EXPECT_EQ(out[0].play_at_ns, k_now + 1 * k_s);   // 0.5 s of tape at half speed
+    EXPECT_EQ(out[0].origin, SoundOrigin::k_local);
+    EXPECT_EQ(out[0].play_at_ns, k_now + 1 * k_s);
     expectVecEq(out[0].source_velocity, ownerVelocity(agents, 7));
 
     EXPECT_EQ(out[1].kind, SoundKind::k_explosion);
@@ -463,7 +463,6 @@ TEST(PlaybackSoundEventsTest, PausedOrStillTapeIsEmpty) {
 }
 
 TEST(PlaybackSoundEventsTest, ReverseLeadsEachCueByItsReversedLength) {
-    // Find the cue and its lead from the forward mapping of the same datagram.
     NetGameEvent const blast =
         netEvent(NetEventKind::k_explosion, 1, 8, WeaponType::k_grenade_impact_explosive);
     std::vector<SoundEvent> const probe =
@@ -481,7 +480,6 @@ TEST(PlaybackSoundEventsTest, ReverseLeadsEachCueByItsReversedLength) {
         return playbackSoundEvents({gameEventsAt(t_ns, {blast})}, from * ns, to * ns, std::nullopt,
                                    {}, tape, k_now);
     };
-    // Due when to <= t + lead < from.
     std::vector<SoundEvent> const at_to = at(to - lead);
     ASSERT_EQ(at_to.size(), 1U);
     EXPECT_EQ(at_to[0].play_at_ns, k_now + (from - to));
@@ -559,9 +557,9 @@ TEST(AuthoritativeHitSoundsTest, OneDuoAtNowForAnyNumberOfHits) {
 
 TEST(AuthoritativeHitSoundsTest, SelfZeroAndOthersHitsAreIgnored) {
     WorldStepEvents events;
-    events.damage.push_back(damage(1, 1, 50));  // self
-    events.damage.push_back(damage(1, 2, 0));   // zero amount
-    events.damage.push_back(damage(2, 1, 40));  // someone else's hit on us
+    events.damage.push_back(damage(1, 1, 50));
+    events.damage.push_back(damage(1, 2, 0));
+    events.damage.push_back(damage(2, 1, 40));
     EXPECT_TRUE(authoritativeHitSounds(events, 1, k_now, k_epoch).empty());
 }
 
@@ -601,7 +599,6 @@ TEST(ChaingunSpinLevelsTest, NotAChaingunOrNotTheCurrentSlotIsZero) {
     std::vector<std::array<double, 2>> const levels =
         spinUp(spun, ticksOf(WeaponType::k_chaingun_l) + 5);
     ASSERT_EQ(levels.back(), (std::array<double, 2>{1.0, 1.0}));
-    // The same spun state read through another slot reads still.
     PlayerState other = spun;
     other.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] =
         WeaponType::k_chaingun_l;
@@ -634,7 +631,6 @@ TEST(ChaingunSpinLevelsTest, ContinuousFireSpinsUpEveryClusterTheSizeHas) {
         EXPECT_DOUBLE_EQ(levels.back()[0], 1.0) << static_cast<int>(w);
         EXPECT_DOUBLE_EQ(levels.back()[1], w == WeaponType::k_chaingun_l ? 1.0 : 0.0)
             << static_cast<int>(w);
-        // Not spun up before the sim's spin-up time.
         EXPECT_LT(levels.at(static_cast<std::size_t>(ticksOf(w) / 2))[0], 1.0);
     }
 }
@@ -659,7 +655,7 @@ TEST(SoundFeedSmokeTest, ABusyWorldRendersBoundedAudioWithinEveryCap) {
     world.projectiles.push_back(grenade);
 
     constexpr int k_rate = 48'000;
-    constexpr int k_chunk = k_rate / 100;  // one sim tick of audio
+    constexpr int k_chunk = k_rate / 100;
     SoundMixer mixer(k_rate);
     std::map<std::uint64_t, Vec3d> prev;
     std::unordered_set<std::uint64_t> scheduled;
@@ -687,9 +683,6 @@ TEST(SoundFeedSmokeTest, ABusyWorldRendersBoundedAudioWithinEveryCap) {
         std::vector<float> const chunk = mixer.renderChunk(now, k_chunk);
         audio.insert(audio.end(), chunk.begin(), chunk.end());
         max_one_shots = std::max(max_one_shots, mixer.oneShotVoices().size());
-        // loopVoices() also lists voices sustaining through their grace or releasing, so only
-        // the presence of the spin and fly-by voices is checked here; the per-kind cap of one
-        // scene is sound_mixer_test's LoopCountPerKindIsCapped.
         for (LoopVoiceInfo const& v : mixer.loopVoices()) {
             saw_spin = saw_spin || v.kind == LoopKind::k_spin;
             saw_flyby = saw_flyby || v.kind == LoopKind::k_flyby;

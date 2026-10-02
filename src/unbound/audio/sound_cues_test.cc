@@ -87,7 +87,7 @@ int fireFamily(WeaponType w) {
         case WeaponType::k_shock_lance:
             return 0;
         default:
-            return 16;  // arm throw: grenades, mines, ground mines, flag throw
+            return 16;
     }
 }
 

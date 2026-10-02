@@ -19,7 +19,7 @@ TEST(SoundQueueTest, QueueIsFifoAndDrainClears) {
     EXPECT_EQ(first[1].kind, SoundKind::k_explosion);
     EXPECT_EQ(first[1].origin, SoundOrigin::k_remote);
 
-    EXPECT_TRUE(queue.drain().empty());  // drained
+    EXPECT_TRUE(queue.drain().empty());
 }
 
 }  // namespace
