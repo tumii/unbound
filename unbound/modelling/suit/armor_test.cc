@@ -90,13 +90,12 @@ TEST(ArmorLayoutTest, ALayoutBreakingAPerSuitClauseIsNotValid) {
     EXPECT_FALSE(detail::armorLayoutValid(a));
 }
 
-TEST(ArmorLayoutTest, TheLightWearsScaleMailAndNoTorsoOrShoulderChevrons) {
+TEST(ArmorLayoutTest, TheLightWearsNoScaleMailNoTorsoChevronsAndFewerShoulderChevrons) {
     ArmorLayout const light = armorLayout(suit::SuitType::k_light);
-    EXPECT_TRUE(light.chest_scales);
+    EXPECT_FALSE(light.scale_mail);
     EXPECT_EQ(light.chest_chevrons, 0);
     EXPECT_EQ(light.abdomen_chevrons, 0);
-    EXPECT_EQ(light.shoulder_chevrons, 0);
-    EXPECT_EQ(light.thigh.rows, 0);
+    EXPECT_LT(light.shoulder_chevrons, armorLayout(suit::SuitType::k_medium).shoulder_chevrons);
 }
 
 TEST(ArmorLayoutTest, TheMediumHasMoreShinChevronsAndMoreOpticsThanTheLight) {

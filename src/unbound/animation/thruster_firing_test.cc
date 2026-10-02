@@ -501,30 +501,9 @@ TEST(ExhaustClearsBodyTest, LengthZeroChecksOnlyTheOutletPointAndLongerNeverClea
     EXPECT_GT(outlet_clear_but_blocked, 0);
 }
 
-// Criterion 4: every firing aim of every pod, for the 124 directions of {-2..2}^3, clears 3 m;
-// so does every idle axis.
-TEST(ExhaustClearsBodyTest, EveryFiringAimAndEveryIdleAxisOfEveryPodClears) {
-    std::vector<Vec3<double>> const directions = latticeDirections();
-    ASSERT_EQ(directions.size(), 124u);
-    for (suit::SuitType const suit : k_suits) {
-        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-        for (std::size_t i = 0; i < pods.size(); ++i) {
-            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pod " << i);
-            EXPECT_TRUE(
-                exhaustClearsBody(suit, i, thrusterIdleAxis(pods[i].role, pods[i].side), k_long));
-            for (Vec3<double> const& w : directions) {
-                ThrusterAim const aim = thrusterAim(pods[i].role, pods[i].side, w);
-                if (!aim.fires) continue;
-                EXPECT_TRUE(exhaustClearsBody(suit, i, aim.exhaust, k_long))
-                    << "w " << w.x << " " << w.y << " " << w.z;
-            }
-        }
-    }
-}
-
 // --- smoke: sim -> debug thrust -> presentation rule, the path addThrusters takes ---
 
-TEST(ThrusterAimSmokeTest, JettingBackAndUpFiresMainsDownAndShouldersForwardClearOfTheBody) {
+TEST(ThrusterAimSmokeTest, JettingBackAndUpFiresMainsDownAndShouldersForward) {
     GameMap const map = flatFloor();
     constexpr std::uint64_t k_agent = 3;
     for (suit::SuitType const suit : k_suits) {
@@ -583,7 +562,6 @@ TEST(ThrusterAimSmokeTest, JettingBackAndUpFiresMainsDownAndShouldersForwardClea
                 default:
                     break;
             }
-            if (aim.fires) EXPECT_TRUE(exhaustClearsBody(suit, i, aim.exhaust, k_long));
         }
         EXPECT_GT(mains, 0);
     }

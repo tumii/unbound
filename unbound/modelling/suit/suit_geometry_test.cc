@@ -570,9 +570,9 @@ void expectThrusterRelations(BodyProportions const& p, ThrusterLayout layout,
     if (layout.shoulder_pods_per_side == 1) {
         ThrusterGeometry const& pod = t[next];
         EXPECT_EQ(pod.role, ThrusterRole::k_shoulder) << what;
-        EXPECT_EQ(pod.center, (FrameOffsetMm{.right = p.backpack_half.right,
+        EXPECT_EQ(pod.center, (FrameOffsetMm{.right = p.backpack_half.right + r,
                                              .forward = land.backpack_forward,
-                                             .up = land.backpack_top + (r / 2)}))
+                                             .up = land.backpack_top - r}))
             << what;
         next += 2;
     } else {
@@ -967,14 +967,14 @@ void expectThrusterFormulas(BodyProportions const& p, ThrusterLayout layout,
     }
     if (layout.shoulder_pods_per_side == 1) {
         expected.push_back(right_pod(
-            {.right = w, .forward = land.backpack_forward, .up = land.backpack_top + (r / 2)},
+            {.right = w + r, .forward = land.backpack_forward, .up = land.backpack_top - r},
             ThrusterRole::k_shoulder));
     } else {
         expected.push_back(right_pod(
             {.right = w - r, .forward = land.backpack_forward, .up = land.backpack_top + (r / 2)},
             ThrusterRole::k_shoulder_top));
         expected.push_back(right_pod(
-            {.right = w + (r / 2), .forward = land.backpack_forward, .up = land.backpack_top - r},
+            {.right = w + r, .forward = land.backpack_forward, .up = land.backpack_top - r},
             ThrusterRole::k_shoulder_flank));
     }
     if (layout.boot_pods_per_side >= 1) {
