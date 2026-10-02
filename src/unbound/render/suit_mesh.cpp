@@ -129,21 +129,22 @@ double radiusMm(BodyPart const& part) {
     return static_cast<double>(part.radius.numerical_value_in(mm));
 }
 
-/// \brief The polar angle of ring `i` of a sphere loft, from the lower pole: the end rings
-///   `k_pole_angle_rad` from the poles, the others evenly between.
+/// \brief The polar angle of ring `i` of a sphere loft of `k_suit_sphere_rings` rings, from the
+///   lower pole: the end rings `k_pole_angle_rad` from the poles, the others evenly between.
 double polarAngle(int i) {
-    return k_pole_angle_rad +
-           (std::numbers::pi - 2.0 * k_pole_angle_rad) * i / static_cast<double>(k_loft_rings - 1);
+    return k_pole_angle_rad + (std::numbers::pi - 2.0 * k_pole_angle_rad) * i /
+                                  static_cast<double>(k_suit_sphere_rings - 1);
 }
 
+/// \brief A smooth `k_undersuit` sphere loft about `center` of `radius`: `k_suit_sphere_rings`
+///   rings of `k_loft_segments` points on the sphere.
 EntityMeshData sphereMesh(P3 const& center, double radius) {
-    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
-    for (int i = 0; i < k_loft_rings; ++i) {
+    std::vector<LoftRing> rings;
+    for (int i = 0; i < k_suit_sphere_rings; ++i) {
         double const polar = polarAngle(i);
         double const ring_radius = radius * std::sin(polar);
-        rings[static_cast<std::size_t>(i)] =
-            makeRing(center + P3{0.0, -radius * std::cos(polar), 0.0}, P3{ring_radius, 0.0, 0.0},
-                     P3{0.0, 0.0, ring_radius});
+        rings.push_back(makeRing(center + P3{0.0, -radius * std::cos(polar), 0.0},
+                                 P3{ring_radius, 0.0, 0.0}, P3{0.0, 0.0, ring_radius}));
     }
     return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
 }
@@ -172,20 +173,22 @@ std::pair<P3, P3> perpendicularPair(P3 const& axis) {
     return {first, crossP(axis, first)};
 }
 
-/// \brief A circular loft from `a` to `b`: ring `i` at `a + (b - a) * i / (k_loft_rings - 1)` of
-///   radius `radius_at(i / (k_loft_rings - 1))`.
+/// \brief The rings of a circular loft from `a` to `b`: ring `i` at `a + (b - a) * i /
+///   (k_loft_rings - 1)` of radius `radius_at(i / (k_loft_rings - 1))`, perpendicular to the
+///   segment and centred on it; in that order, reversed when `b` lies higher (`y`) than `a`, so the
+///   rings run down.
 template <typename RadiusAt>
-EntityMeshData segmentMesh(P3 const& a, P3 const& b, RadiusAt radius_at) {
+std::vector<LoftRing> segmentRings(P3 const& a, P3 const& b, RadiusAt radius_at) {
     P3 const axis = unitOrZero(b - a);
     auto const [first, second] = perpendicularPair(axis);
-    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
+    std::vector<LoftRing> rings;
     for (int i = 0; i < k_loft_rings; ++i) {
         double const along = i / static_cast<double>(k_loft_rings - 1);
         double const radius = radius_at(along);
-        rings[static_cast<std::size_t>(i)] =
-            makeRing(a + (b - a) * along, first * radius, second * radius);
+        rings.push_back(makeRing(a + (b - a) * along, first * radius, second * radius));
     }
-    return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+    if (b.y > a.y) std::reverse(rings.begin(), rings.end());
+    return rings;
 }
 
 /// \brief The torso's shared ring: centred on the mirror plane at height `y`, its half axes
@@ -203,84 +206,24 @@ constexpr double k_chevron_end_depth_share = 3.0 / 5.0;
 ///   edge, in layer thicknesses: the lower piece's inner face then clears the upper piece's outer
 ///   face wherever they lap by at most half a piece (`armorReach`).
 constexpr double k_lap_lift_share = 2.0;
-/// \brief Samples across a chevron wing when the undersuit is fitted under it.
-constexpr int k_chevron_fit_samples = 32;
-
-/// \brief How far a torso ring of half width `width` and half depth `depth` (centred in the box
-///   of half sizes `half`) has its front pulled back (its centre moved back by half of it, its
-///   forward half axis shortened by half of it) so that, at every `x` the chevron wings of span
-///   `span` cover (`|x| <= span * half.x`), its front lies at least `2 * thickness` behind the
-///   wings' outer chord (`half.z` on the centre line to `half.z * sqrt(1 - span^2)` at the wing's
-///   end): the smallest such amount, at least `2 * thickness`, at most `1.5 * depth`.
-double chevronClearInset(double width, double depth, P3 const& half, double thickness,
-                         double span) {
-    double inset = 2.0 * thickness;
-    double const end_x = half.x * span;
-    double const end_depth_share = std::sqrt(1.0 - (span * span));
-    double const reach = std::min(width, end_x);
-    for (int i = 0; i <= k_chevron_fit_samples; ++i) {
-        double const x = reach * i / k_chevron_fit_samples;
-        double const share = width > 0.0 ? x / width : 1.0;
-        double const s = std::sqrt(std::max(0.0, 1.0 - (share * share)));
-        double const chord = half.z * (1.0 - ((1.0 - end_depth_share) * x / end_x));
-        inset = std::max(inset, 2.0 * ((depth * s) - chord + (2.0 * thickness)) / (1.0 + s));
-    }
-    return std::min(inset, 1.5 * depth);
-}
-
-/// \brief Samples around a torso ring when its front is fitted inside an ellipse, and bisection
-///   steps for the amount; the samples include the loft's own `k_loft_segments` points.
-constexpr int k_ring_fit_samples = 4 * k_loft_segments;
-constexpr int k_inset_search_steps = 40;
-
-/// \brief How far a torso ring of half width `width` and half depth `depth` (centred in the box
-///   of half sizes `half`) has its front pulled back (as `chevronClearInset`) so that every point
-///   of it with `z > 0` lies within the ellipse of half axes `factor * half.x` and `factor *
-///   half.z`: the least such amount found by bisection (sampled), 0 when none is needed, at most
-///   `1.5 * depth`.
-double ellipseClearInset(double width, double depth, P3 const& half, double factor) {
-    auto const fits = [&](double inset) {
-        double const center_z = -inset / 2.0;
-        double const forward = depth - (inset / 2.0);
-        for (int i = 0; i < k_ring_fit_samples; ++i) {
-            double const t = 2.0 * std::numbers::pi * i / k_ring_fit_samples;
-            double const x = width * std::cos(t);
-            double const z = center_z + (forward * std::sin(t));
-            if (z <= 0.0) continue;
-            double const ex = x / (factor * half.x);
-            double const ez = z / (factor * half.z);
-            if ((ex * ex) + (ez * ez) > 1.0) return false;
-        }
-        return true;
-    };
-    double high = 1.5 * depth;
-    if (fits(0.0)) return 0.0;
-    if (!fits(high)) return high;
-    double low = 0.0;
-    for (int i = 0; i < k_inset_search_steps; ++i) {
-        double const middle = (low + high) / 2.0;
-        (fits(middle) ? high : low) = middle;
-    }
-    return high;
-}
-
-/// \brief A vertical loft through a box (centre `center`, half sizes `half`) along `profile`,
-///   with ring `shared_index` replaced by `shared`; every other ring's front pulled back by
-///   `front_inset(width, depth)` of its half width and half depth (its back stays).
-template <typename FrontInset>
-EntityMeshData torsoMesh(P3 const& center, P3 const& half, Profile const& profile,
-                         std::size_t shared_index, LoftRing const& shared, FrontInset front_inset) {
-    std::array<LoftRing, static_cast<std::size_t>(k_loft_rings)> rings{};
+/// \brief The rings of a vertical loft through a box (centre `center`, half sizes `half`) along
+///   `profile` (from the bottom face up), each centred in the box's depth with its forward half
+///   axis equal to its backward one, ring `shared_index` replaced by `shared`; returned from the
+///   top down.
+std::vector<LoftRing> torsoRings(P3 const& center, P3 const& half, Profile const& profile,
+                                 std::size_t shared_index, LoftRing const& shared) {
+    std::vector<LoftRing> rings;
     double const bottom = center.y - half.y;
-    for (std::size_t i = 0; i < rings.size(); ++i) {
+    for (std::size_t i = 0; i < profile.size(); ++i) {
         ProfileRing const& ring = profile[i];
-        double const inset = front_inset(half.x * ring.width, half.z * ring.depth);
-        rings[i] = makeRing(
-            P3{center.x, bottom + 2.0 * half.y * ring.along, center.z - (inset / 2.0)},
-            P3{half.x * ring.width, 0.0, 0.0}, P3{0.0, 0.0, (half.z * ring.depth) - (inset / 2.0)});
+        rings.push_back(i == shared_index
+                            ? shared
+                            : makeRing(P3{center.x, bottom + 2.0 * half.y * ring.along, center.z},
+                                       P3{half.x * ring.width, 0.0, 0.0},
+                                       P3{0.0, 0.0, half.z * ring.depth}));
     }
-    rings[shared_index] = shared;
-    return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+    std::reverse(rings.begin(), rings.end());
+    return rings;
 }
 
 /// \brief Points per ring of the faceted boot shell (a multiple of 4: one point on the sole).
@@ -386,42 +329,6 @@ double sectionDistance(std::array<P3, 4> const& section, P3 const& point) {
     return inside ? 0.0 : nearest;
 }
 
-/// \brief How far (mm) a plate row's shoulders stay below the row before where they lap under it.
-constexpr double k_lap_clearance_mm = 1.0;
-/// \brief The most a plate's outer face may drop toward its near end, in plate thicknesses.
-constexpr double k_lap_drop_max_share = 1.9;
-
-/// \brief How far a band's plate faces drop from their far end to their near end: `thickness`,
-///   or more where needed so that every shoulder of a staggered row lies at least
-///   `k_lap_clearance_mm` under the row before it along the ray through that shoulder (the
-///   flat faces of the two rows are turned by half a step against each other), at most
-///   `k_lap_drop_max_share * thickness`. `far_height` is the faces' far-end distance from the
-///   segment and `half_step_cos` the cosine of half the angular step.
-double lapDrop(double length, int rows, double overlap, double far_height, double half_step_cos,
-               double thickness) {
-    double needed = thickness;
-    double const pitch = length / rows;
-    double const goal = (far_height * ((1.0 / half_step_cos) - 1.0)) + k_lap_clearance_mm;
-    auto const row_length = [&](int row) {
-        return std::min(length, (row * pitch) + (pitch * (1.0 + overlap))) - (row * pitch);
-    };
-    for (int row = 0; row + 1 < rows; ++row) {
-        double const above_near = row * pitch;
-        double const above_length = row_length(row);
-        double const below_near = (row + 1) * pitch;
-        double const below_length = row_length(row + 1);
-        for (double const share : {0.25, 0.75}) {
-            double const at = below_near + (below_length * share);
-            if (at > above_near + above_length) continue;
-            double const below_rise = (at - below_near) / below_length;
-            double const above_rise = (at - above_near) / above_length;
-            double const gain = ((1.0 - below_rise) / half_step_cos) - (1.0 - above_rise);
-            if (gain > 0.0) needed = std::max(needed, goal / gain);
-        }
-    }
-    return std::min(needed, k_lap_drop_max_share * thickness);
-}
-
 /// \brief `mesh` mirrored in `x`: `position.x` and `normal.x` negated, every triangle's second
 ///   and third index swapped (the winding stays counter-clockwise seen from outside).
 EntityMeshData mirroredInX(EntityMeshData mesh) {
@@ -515,17 +422,6 @@ double thicknessMm(ArmorLayout const& layout) {
     return static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
 }
 
-/// \brief `mesh` with every position's and normal's `z` scaled by `factor > 0` (normals by its
-///   inverse, renormalised); the winding is kept.
-EntityMeshData scaledInZ(EntityMeshData mesh, double factor) {
-    for (EntityVertex& vertex : mesh.vertices) {
-        vertex.position[2] = static_cast<float>(vertex.position[2] * factor);
-        P3 const normal = toP3(vertex.normal);
-        vertex.normal = toFloat3(unitOrZero(P3{normal.x, normal.y, normal.z / factor}));
-    }
-    return mesh;
-}
-
 /// \brief `mesh` turned into the frame of the orthonormal right-handed basis `(x_axis, y_axis,
 ///   z_axis)` (a mesh point `p` goes to `x_axis p.x + y_axis p.y + z_axis p.z`, normals alike) and
 ///   moved by `origin`; the winding is kept.
@@ -538,35 +434,6 @@ EntityMeshData intoFrame(EntityMeshData mesh, P3 const& origin, P3 const& x_axis
         vertex.normal = toFloat3((x_axis * n.x) + (y_axis * n.y) + (z_axis * n.z));
     }
     return mesh;
-}
-
-/// \brief The light's breast scale mail on the chest box (centre `center`, half sizes `half`):
-///   `buildPlateBand` on the vertical segment through the centre from `thickness` below the top
-///   face to `3 * thickness` above the bottom face, `radius = half.x`, `side = +z`, `arc = 1/2`,
-///   then scaled in `z` by `half.z / half.x` (onto the chest's inscribed ellipse).
-PlateBandShape chestScaleShape(P3 const& half, ArmorLayout const& layout) {
-    double const thickness = thicknessMm(layout);
-    double const top = half.y - thickness;
-    double const bottom = -half.y + (3.0 * thickness);
-    double const overlap = layout.scale_overlap_percent / 100.0;
-    double const arc = 0.5;
-    double const radius = half.x;
-    double const width = static_cast<double>(layout.scale_width.numerical_value_in(mm));
-    double const length = static_cast<double>(layout.scale_length.numerical_value_in(mm));
-    int const plates =
-        std::max(3, static_cast<int>(std::lround(2.0 * std::numbers::pi * radius * arc / width)));
-    int const rows =
-        std::max(1, static_cast<int>(std::lround((top - bottom) * (1.0 + overlap) / length)));
-    return PlateBandShape{.start = {0.0f, static_cast<float>(top), 0.0f},
-                          .end = {0.0f, static_cast<float>(bottom), 0.0f},
-                          .side = {0.0f, 0.0f, 1.0f},
-                          .radius = static_cast<float>(radius),
-                          .rows = rows,
-                          .plates = plates,
-                          .arc = static_cast<float>(arc),
-                          .overlap = static_cast<float>(overlap),
-                          .thickness = static_cast<float>(thickness),
-                          .tone = MeshTone::k_primary};
 }
 
 /// \brief The span of torso chevron `k` of `count` on the chest (`chest`) or the abdomen.
@@ -583,37 +450,119 @@ double torsoChevronSpan(ArmorLayout const& layout, bool chest, int k, int count)
 /// \brief The radius share of each gluteal sphere: half the abdomen box's least half size.
 constexpr double k_glute_radius_share = 0.5;
 
-/// \brief The chest or abdomen (`part.kind`) of a suit wearing `layout`: its undersuit loft (the
-///   front pulled back under its armour) and its armour (the light's breast scale mail, or the
-///   chevron cascade); the abdomen also its two gluteal spheres.
+/// \brief The scale mail of a part over `rings` for a suit wearing `layout` (nothing without
+///   `layout.scale_mail`): `buildScaleMail` of scales `scale_width` x `scale_length`, lapping by
+///   `scale_overlap_percent`, `scale_thickness` thick, `k_primary`, cut by `keep_out`.
+EntityMeshData scaleMailOver(std::vector<LoftRing> const& rings, ArmorLayout const& layout,
+                             std::span<KeepOutSphere const> keep_out) {
+    if (!layout.scale_mail) return {};
+    return buildScaleMail(
+        ScaleMailShape{
+            .rings = rings,
+            .width = static_cast<float>(layout.scale_width.numerical_value_in(mm)),
+            .length = static_cast<float>(layout.scale_length.numerical_value_in(mm)),
+            .overlap = static_cast<float>(layout.scale_overlap_percent / 100.0),
+            .thickness = static_cast<float>(layout.scale_thickness.numerical_value_in(mm)),
+            .tone = MeshTone::k_primary},
+        keep_out);
+}
+
+/// \brief How far (mm) the plates of a part sit outside its undersuit: `4 * scale_thickness` over
+///   scale mail, 0 without.
+double plateSurface(ArmorLayout const& layout) {
+    return layout.scale_mail
+               ? 4.0 * static_cast<double>(layout.scale_thickness.numerical_value_in(mm))
+               : 0.0;
+}
+
+/// \brief The plates' pitch along a strap, the breast band and the dorsal ridge: a scale's length
+///   less its lap.
+double scalePitch(ArmorLayout const& layout) {
+    return static_cast<double>(layout.scale_length.numerical_value_in(mm)) *
+           (1.0 - (layout.scale_overlap_percent / 100.0));
+}
+
+/// \brief The surface chevrons of the chest's two straps and, with `layout.strap_band_rows > 0`,
+///   its breast band (centre `center`, half sizes `half`, plates `surface` outside the box in `x`
+///   and `z`, the straps at `x = +-strap_x`): per side (`+x` first) the top run over the box's top
+///   face from back to front, then the front run down the front to the band (or to `t` below the
+///   top); then the band's rows. Every lip but the first chevron's of a run (or of row 0) is
+///   `k_emissive`.
+EntityMeshData strapMesh(P3 const& center, P3 const& half, double surface, double strap_x,
+                         ArmorLayout const& layout) {
+    double const thickness = thicknessMm(layout);
+    double const length = static_cast<double>(layout.scale_length.numerical_value_in(mm));
+    double const width = static_cast<double>(layout.scale_width.numerical_value_in(mm));
+    double const pitch = scalePitch(layout);
+    double const hx = half.x + surface;
+    double const hz = half.z + surface;
+    double const hy = half.y;
+    double const e = std::sqrt(std::max(0.0, 1.0 - ((strap_x / hx) * (strap_x / hx))));
+    auto const ellipse_normal = [&](double x, double z) {
+        return unitOrZero(P3{x / (hx * hx), 0.0, z / (hz * hz)});
+    };
+    auto const chevron = [&](P3 const& tip, P3 const& toward, P3 const& normal, double across,
+                             bool lip) {
+        return buildSurfaceChevron(SurfaceChevron{
+            .tip = toFloat3(center + tip),
+            .toward = toFloat3(toward),
+            .normal = toFloat3(normal),
+            .width = static_cast<float>(across),
+            .length = static_cast<float>(length),
+            .thickness = static_cast<float>(thickness),
+            .lift = static_cast<float>(k_lap_lift_share * thickness),
+            .tone = MeshTone::k_primary,
+            .lip_tone = lip ? MeshTone::k_emissive : MeshTone::k_primary,
+        });
+    };
+    bool const band = layout.strap_band_rows > 0;
+    double const strap_end = band ? hy / 2.0 : hy - thickness;
+    int const top_count =
+        std::max(1, static_cast<int>(std::floor(((2.0 * e * hz) - length) / pitch)) + 1);
+    int const front_count =
+        hy - strap_end >= length
+            ? static_cast<int>(std::floor((hy - strap_end - length) / pitch)) + 1
+            : 0;
+    EntityMeshData mesh;
+    for (double const side : {1.0, -1.0}) {
+        double const x = side * strap_x;
+        for (int k = 0; k < top_count; ++k) {
+            appendMesh(mesh, chevron(P3{x, hy, (-e * hz) + length + (k * pitch)}, P3{0.0, 0.0, 1.0},
+                                     P3{0.0, 1.0, 0.0}, width, k > 0));
+        }
+        for (int k = 0; k < front_count; ++k) {
+            appendMesh(mesh, chevron(P3{x, hy - length - (k * pitch), e * hz}, P3{0.0, -1.0, 0.0},
+                                     ellipse_normal(x, e * hz), width, k > 0));
+        }
+    }
+    if (!band) return mesh;
+    int const columns = std::max(1, static_cast<int>(std::lround(1.6 * hx / width)));
+    double const column_width = 1.6 * hx / columns;
+    for (int row = 0; row < layout.strap_band_rows; ++row) {
+        for (int column = 0; column < columns; ++column) {
+            double const x = (-0.8 * hx) + ((column + 0.5) * column_width);
+            double const z = hz * std::sqrt(std::max(0.0, 1.0 - ((x / hx) * (x / hx))));
+            appendMesh(mesh,
+                       chevron(P3{x, (hy / 2.0) - length - (row * pitch), z}, P3{0.0, -1.0, 0.0},
+                               ellipse_normal(x, z), column_width, row > 0));
+        }
+    }
+    return mesh;
+}
+
+/// \brief The chest or abdomen (`part.kind`, centre `center`, half sizes `half`) of a suit wearing
+///   `layout`, over its undersuit `rings`: the loft, the abdomen's two gluteal spheres, the scale
+///   mail, the chest's straps and band, and the chevron cascade on the box grown by the plate
+///   surface in `x` and `z` (each lower chevron outside, lips of all but the first `k_emissive`).
 EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const& half,
-                               P3 const& abdomen_half, ArmorLayout const& layout) {
+                               std::vector<LoftRing> const& rings, double strap_x,
+                               ArmorLayout const& layout) {
     bool const chest = part.kind == BodyPartKind::k_chest;
     int const count = chest ? layout.chest_chevrons : layout.abdomen_chevrons;
     double const thickness = thicknessMm(layout);
-    LoftRing const shared =
-        sharedTorsoRing(chest ? center.y - half.y : center.y + half.y, abdomen_half);
-    Profile const& profile = chest ? k_chest_profile : k_abdomen_profile;
-    std::size_t const shared_index = chest ? 0 : k_abdomen_profile.size() - 1;
+    double const surface = plateSurface(layout);
     auto const span_of = [&](int k) { return torsoChevronSpan(layout, chest, k, count); };
-    if (chest && layout.chest_scales) {
-        PlateBandShape const band = chestScaleShape(half, layout);
-        double const step = std::numbers::pi * static_cast<double>(band.arc) * 2.0 / band.plates;
-        double const factor = std::cos(step / 2.0) - (3.0 * thickness / half.x);
-        EntityMeshData mesh =
-            torsoMesh(center, half, profile, shared_index, shared,
-                      [&](double w, double d) { return ellipseClearInset(w, d, half, factor); });
-        appendMesh(mesh, translated(scaledInZ(buildPlateBand(band), half.z / half.x), center));
-        return mesh;
-    }
-    EntityMeshData mesh =
-        torsoMesh(center, half, profile, shared_index, shared, [&](double w, double d) {
-            double inset = 0.0;
-            for (int k = 0; k < count; ++k) {
-                inset = std::max(inset, chevronClearInset(w, d, half, thickness, span_of(k)));
-            }
-            return inset;
-        });
+    EntityMeshData mesh = buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
     if (!chest) {
         double const glute = std::min({half.x, half.y, half.z}) * k_glute_radius_share;
         for (double const side : {1.0, -1.0}) {
@@ -622,8 +571,10 @@ EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const&
                                  glute));
         }
     }
+    appendMesh(mesh, scaleMailOver(rings, layout, {}));
+    if (chest) appendMesh(mesh, strapMesh(center, half, surface, strap_x, layout));
     CascadeShape const cascade{
-        .half = half,
+        .half = half + P3{surface, 0.0, surface},
         .top = chest ? half.y - thickness : half.y * k_abdomen_chevron_top_share,
         .bottom = chest ? -half.y + (3.0 * thickness) : -half.y + thickness,
         .count = count,
@@ -663,11 +614,6 @@ EntityMeshData shoulderMesh(P3 const& center, double radius, ArmorLayout const& 
     appendMesh(mesh, intoFrame(pauldron, center, P3{0.0, 0.0, -1.0}, P3{-diagonal, diagonal, 0.0},
                                P3{diagonal, diagonal, 0.0}));
     return mesh;
-}
-
-/// \brief The neck `a`-`b` of `radius`: a straight circular undersuit loft.
-EntityMeshData neckMesh(P3 const& a, P3 const& b, double radius) {
-    return segmentMesh(a, b, [radius](double) { return radius; });
 }
 
 /// \brief The optic line's ends as shares of the visor's half width, and an optic's circumradius
@@ -769,10 +715,10 @@ EntityMeshData crestPlates(P3 const& center, double radius, int count, double ov
 }
 
 /// \brief The helmet in the head sphere (centre `center`, `radius`; the visor box's top and bottom
-///   at `visor_top` and `visor_bottom` relative to the centre): the dome (a `buildFacetedLoft` of
-///   `layout.helmet_facets` sides through `k_helmet_rings` rings of the head ovoid, scaled about
-///   the centre by `(radius - 2 t) / radius`), the brow chevron, the two cheek plates and the
-///   crest plates.
+///   at `visor_top` and `visor_bottom` relative to the centre): the smooth dome (a `buildLoft` of
+///   `k_loft_segments` points through `k_helmet_rings` rings of the head ovoid, scaled about the
+///   centre by `(radius - 2 t) / radius`), the brow chevron, the two cheek plates and the crest
+///   plates.
 EntityMeshData helmetMesh(P3 const& center, double radius, double visor_top, double visor_bottom,
                           ArmorLayout const& layout) {
     double const thickness = thicknessMm(layout);
@@ -782,7 +728,7 @@ EntityMeshData helmetMesh(P3 const& center, double radius, double visor_top, dou
         ring = makeRing(center + (toP3(ring.center) * dome_scale), toP3(ring.axis_a) * dome_scale,
                         toP3(ring.axis_b) * dome_scale);
     }
-    EntityMeshData mesh = buildFacetedLoft(rings, layout.helmet_facets, MeshTone::k_primary);
+    EntityMeshData mesh = buildLoft(rings, k_loft_segments, MeshTone::k_primary);
     double const drop = radius * k_brow_drop_share;
     double const height = radius * k_brow_height_share;
     ChevronShape const brow{
@@ -835,76 +781,141 @@ EntityMeshData opticsMesh(P3 const& center, P3 const& half, ArmorLayout const& l
     return mesh;
 }
 
-/// \brief The share of the backpack's bottom half width the spine ridge's half width takes, the
-///   share of the ridge's half width its rear flat keeps, and the shares of the pack's half depth
-///   at which the ridge's side facets turn toward its rear and the lobes' rear face meets the
-///   ridge (negative: behind the pack's centre plane). The lobes' rear face slopes from there
-///   back to the pack's rear face at their outer edge, so the ridge stands out of a valley.
-constexpr double k_ridge_half_width_share = 0.22;
-constexpr double k_ridge_rear_flat_share = 0.3;
-constexpr double k_ridge_shoulder_depth_share = -0.2;
-constexpr double k_lobe_inner_rear_depth_share = -0.45;
-/// \brief How far below the pack's top face the lobes stop, as a share of its full height.
-constexpr double k_lobe_top_drop_share = 0.1;
-/// \brief The pack slits' extent across a lobe's rear face, as shares of the lobe's width.
-constexpr double k_pack_slit_inner_share = 0.2;
-constexpr double k_pack_slit_outer_share = 0.6;
+/// \brief Columns per side of the pack shell's rear surface, and how far (in plate thicknesses)
+///   that surface sits in front of the box's rear face on the centre line.
+constexpr int k_pack_rear_columns = 8;
+constexpr double k_pack_rear_inset_share = 4.0;
 
-/// \brief The backpack (centre `center`, half sizes `half`): the spine ridge (a hexagonal prism
-///   along `y`, full depth, pointed toward the rear), a lobe on each side (a hexahedron from
-///   inside the ridge out to the slanted side face, from the bottom face to just below the top
-///   face, its rear face sloping from part-way in at the ridge to the pack's rear face at its
-///   outer edge), and one emissive slit on each lobe's rear face.
+/// \brief A smooth surface through a grid of `points` (`rows` rows of `columns` points, row by
+///   row): one vertex per point with the normalised sum of its triangles' unit normals, two
+///   triangles per cell, wound so every normal has a non-negative dot with `outward`.
+EntityMeshData smoothGrid(std::vector<P3> const& points, std::size_t rows, std::size_t columns,
+                          P3 const& outward, MeshTone tone) {
+    std::vector<std::uint32_t> indices;
+    std::vector<P3> sums(points.size());
+    auto const at = [columns](std::size_t row, std::size_t column) {
+        return static_cast<std::uint32_t>((row * columns) + column);
+    };
+    for (std::size_t row = 0; row + 1 < rows; ++row) {
+        for (std::size_t column = 0; column + 1 < columns; ++column) {
+            std::array<std::array<std::uint32_t, 3>, 2> triangles{{
+                {at(row, column), at(row, column + 1), at(row + 1, column + 1)},
+                {at(row, column), at(row + 1, column + 1), at(row + 1, column)},
+            }};
+            for (std::array<std::uint32_t, 3>& triangle : triangles) {
+                P3 normal = crossP(points[triangle[1]] - points[triangle[0]],
+                                   points[triangle[2]] - points[triangle[0]]);
+                if (dotP(normal, outward) < 0.0) {
+                    std::swap(triangle[1], triangle[2]);
+                    normal = normal * -1.0;
+                }
+                for (std::uint32_t const corner : triangle) {
+                    indices.push_back(corner);
+                    sums[corner] = sums[corner] + unitOrZero(normal);
+                }
+            }
+        }
+    }
+    EntityMeshData mesh;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        mesh.vertices.push_back(EntityVertex{.position = toFloat3(points[i]),
+                                             .normal = toFloat3(unitOrZero(sums[i])),
+                                             .tone = static_cast<std::uint32_t>(tone)});
+    }
+    mesh.indices = std::move(indices);
+    return mesh;
+}
+
+/// \brief `faces` (convex, planar) each turned to face away from `inside`.
+std::vector<FacetedFace> facingAwayFrom(std::vector<FacetedFace> faces, P3 const& inside) {
+    for (FacetedFace& face : faces) {
+        std::size_t const n = face.corners.size();
+        P3 newell{};
+        P3 middle{};
+        for (std::size_t i = 0; i < n; ++i) {
+            newell = newell + crossP(toP3(face.corners[i]), toP3(face.corners[(i + 1) % n]));
+            middle = middle + (toP3(face.corners[i]) * (1.0 / static_cast<double>(n)));
+        }
+        if (dotP(newell, middle - inside) < 0.0) {
+            std::reverse(face.corners.begin(), face.corners.end());
+        }
+    }
+    return faces;
+}
+
+/// \brief The backpack (centre `center`, half sizes `half`) as one shell inside its tapered box:
+///   a flat front face on the box's front, flat top and bottom faces, side faces on the taper and
+///   a smooth rear surface `4 t` in front of the rear face on the centre line, curving forward
+///   toward the sides (at half width `w(y)` its depth is `rear + 4 t + (front - rear - 4 t) * 0.5 *
+///   (x / w(y))^2`), sampled in `k_pack_rear_columns` columns per side and 2 rows; then the dorsal
+///   ridge, a column of surface chevrons down the rear surface's centre line, the first one's tip
+///   `scale_length` below the top face and each next a scale pitch lower, lips of all but the
+///   first `k_emissive`.
 EntityMeshData packMesh(BodyPart const& pack, P3 const& center, P3 const& half,
                         ArmorLayout const& layout) {
-    double const thickness = static_cast<double>(layout.plate_thickness.numerical_value_in(mm));
+    double const thickness = thicknessMm(layout);
     double const taper = static_cast<double>(pack.taper_bottom_half_right.numerical_value_in(mm));
     double const bottom_half_width = taper > 0.0 ? taper : half.x;
-    double const bottom_y = center.y - half.y;
-    double const slope = (half.x - bottom_half_width) / (2.0 * half.y);
-    double const low = bottom_y;
+    double const low = center.y - half.y;
     double const high = center.y + half.y;
     double const front = center.z + half.z;
-    double const rear = center.z - half.z;
-    double const ridge = bottom_half_width * k_ridge_half_width_share;
-    std::array<P3, 6> const ridge_section{
-        P3{center.x - ridge, low, front},
-        P3{center.x + ridge, low, front},
-        P3{center.x + ridge, low, center.z + (half.z * k_ridge_shoulder_depth_share)},
-        P3{center.x + (ridge * k_ridge_rear_flat_share), low, rear},
-        P3{center.x - (ridge * k_ridge_rear_flat_share), low, rear},
-        P3{center.x - ridge, low, center.z + (half.z * k_ridge_shoulder_depth_share)},
+    double const rear = center.z - half.z + (k_pack_rear_inset_share * thickness);
+    double const curve = (front - rear) * 0.5;
+    std::array<double, 2> const heights{low, high};
+    std::array<double, 2> const half_widths{bottom_half_width, half.x};
+    auto const rear_point = [&](std::size_t row, int column) {
+        double const share = static_cast<double>(column) / k_pack_rear_columns;
+        return P3{center.x + (share * half_widths[row]), heights[row],
+                  rear + (curve * share * share)};
     };
-    EntityMeshData mesh =
-        prismMesh(ridge_section, P3{0.0, high - low, 0.0}, P3{0.0, -1.0, 0.0}, MeshTone::k_primary);
-    double const lobe_top = high - (2.0 * half.y * k_lobe_top_drop_share);
-    double const lobe_inner_rear = center.z + (half.z * k_lobe_inner_rear_depth_share);
-    auto const lobe_outer_x = [&](double y) {
-        return center.x + bottom_half_width + (slope * (y - bottom_y));
+    std::vector<P3> grid;
+    for (std::size_t row = 0; row < 2; ++row) {
+        for (int column = -k_pack_rear_columns; column <= k_pack_rear_columns; ++column) {
+            grid.push_back(rear_point(row, column));
+        }
+    }
+    auto const columns = static_cast<std::size_t>((2 * k_pack_rear_columns) + 1);
+    EntityMeshData mesh = smoothGrid(grid, 2, columns, P3{0.0, 0.0, -1.0}, MeshTone::k_primary);
+    auto const front_corner = [&](std::size_t row, double side) {
+        return toFloat3(P3{center.x + (side * half_widths[row]), heights[row], front});
     };
-    double const lobe_inner_x = center.x + (ridge / 2.0);
-    std::array<P3, 8> lobe{};
-    for (std::size_t bits = 0; bits < lobe.size(); ++bits) {
-        bool const outer = (bits & 1U) != 0U;
-        double const y = ((bits & 2U) != 0U) ? lobe_top : low;
-        double const back = outer ? rear : lobe_inner_rear;
-        lobe[bits] =
-            P3{outer ? lobe_outer_x(y) : lobe_inner_x, y, ((bits & 4U) != 0U) ? front : back};
+    std::vector<FacetedFace> rim;
+    rim.push_back(FacetedFace{.corners = {front_corner(0, -1.0), front_corner(0, 1.0),
+                                          front_corner(1, 1.0), front_corner(1, -1.0)},
+                              .tone = MeshTone::k_primary});
+    for (std::size_t row = 0; row < 2; ++row) {
+        FacetedFace cap{.corners = {}, .tone = MeshTone::k_primary};
+        for (int column = -k_pack_rear_columns; column <= k_pack_rear_columns; ++column) {
+            cap.corners.push_back(toFloat3(rear_point(row, column)));
+        }
+        cap.corners.push_back(front_corner(row, 1.0));
+        cap.corners.push_back(front_corner(row, -1.0));
+        rim.push_back(cap);
     }
-    EntityMeshData side = hexahedronTriangleMesh(lobe, MeshTone::k_primary);
-    double const slit_width = lobe_outer_x(center.y) - lobe_inner_x;
-    std::array<P3, 8> slit{};
-    for (std::size_t bits = 0; bits < slit.size(); ++bits) {
-        double const share =
-            ((bits & 1U) != 0U) ? k_pack_slit_outer_share : k_pack_slit_inner_share;
-        double const face_z = lobe_inner_rear + ((rear - lobe_inner_rear) * share);
-        slit[bits] = P3{lobe_inner_x + (slit_width * share),
-                        center.y + (((bits & 2U) != 0U) ? thickness : 0.0),
-                        face_z + (((bits & 4U) != 0U) ? thickness : -thickness)};
+    for (double const side : {1.0, -1.0}) {
+        int const edge = side > 0.0 ? k_pack_rear_columns : -k_pack_rear_columns;
+        rim.push_back(FacetedFace{.corners = {toFloat3(rear_point(0, edge)), front_corner(0, side),
+                                              front_corner(1, side), toFloat3(rear_point(1, edge))},
+                                  .tone = MeshTone::k_primary});
     }
-    appendMesh(side, hexahedronTriangleMesh(slit, MeshTone::k_emissive));
-    appendMesh(mesh, side);
-    appendMesh(mesh, mirroredInX(side));
+    appendMesh(mesh, buildFacetedSolid(facingAwayFrom(rim, center)));
+    double const length = static_cast<double>(layout.scale_length.numerical_value_in(mm));
+    double const pitch = scalePitch(layout);
+    int const count =
+        std::max(1, static_cast<int>(std::floor(((2.0 * half.y) - length) / pitch)) + 1);
+    for (int k = 0; k < count; ++k) {
+        appendMesh(mesh, buildSurfaceChevron(SurfaceChevron{
+                             .tip = toFloat3(P3{center.x, high - length - (k * pitch), rear}),
+                             .toward = {0.0f, -1.0f, 0.0f},
+                             .normal = {0.0f, 0.0f, -1.0f},
+                             .width = static_cast<float>(layout.scale_width.numerical_value_in(mm)),
+                             .length = static_cast<float>(length),
+                             .thickness = static_cast<float>(thickness),
+                             .lift = static_cast<float>(k_lap_lift_share * thickness),
+                             .tone = MeshTone::k_primary,
+                             .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
+                         }));
+    }
     return mesh;
 }
 
@@ -924,38 +935,17 @@ constexpr double k_shin_chevron_pitch_share = 2.0 / 3.0;
 /// \brief A shin chevron's full extent along the shin in chevron lengths: `l` tall, its ends
 ///   `l / 2` below its point.
 constexpr double k_shin_chevron_extent_share = 3.0 / 2.0;
-/// \brief The margin (mm) the shin guard's inner clearance keeps, and the one a shin loft ring
-///   keeps from a pod keep-out sphere.
-constexpr double k_guard_clearance_margin_mm = 1.0;
-constexpr double k_keep_out_margin_mm = 1.0;
-/// \brief The thinnest a limb loft ring is drawn (mm).
-constexpr double k_min_ring_radius_mm = 1.0;
-
 /// \brief What every part's mesh reads beyond the part itself.
 struct PartContext {
-    P3 abdomen_half;
     ArmorLayout layout;
     double elbow_radius;
-    double shin_radius;
+    double thigh_radius;
+    double strap_x;
     double shin_overshoot;
     std::vector<KeepOutSphere> shin_keep_out;
     double visor_top;
     double visor_bottom;
 };
-
-/// \brief The shin guard's inner clearance `g = 2 R / sqrt(5) - 2 t - 1 mm` for a shin of radius
-///   `shin_radius`: the wing's outer chord passes `2 R / sqrt(5)` from the axis, less the wing and
-///   its tuck.
-double guardClearance(double shin_radius, ArmorLayout const& layout) {
-    return (2.0 * shin_radius / std::sqrt(5.0)) - (2.0 * thicknessMm(layout)) -
-           k_guard_clearance_margin_mm;
-}
-
-/// \brief The undersuit radius under a shell of `radius` with angular step `step`: `radius
-///   cos(step / 2) - 2 * thickness`.
-double underShellRadius(double radius, double step, double thickness) {
-    return (radius * std::cos(step / 2.0)) - (2.0 * thickness);
-}
 
 /// \brief The limb taper: `radius` at `a` (`along` 0) to `k_limb_taper` of it at `b` (`along`
 ///   1), fuller near `a`.
@@ -968,60 +958,12 @@ P3 orthogonalUnit(P3 const& raw, P3 const& axis) {
     return unitOrZero(raw - (axis * dotP(raw, axis)));
 }
 
-/// \brief The scale mail of a limb segment `a`-`b` of `radius`: `buildPlateBand` from `inset`
-///   past `a` to as far before `b` (`inset = min(k_band_end_inset_share * radius, L / 3)`), around
-///   `side` all the way, `plates = max(3, round(2 pi radius / scale_width))`, `rows = max(1,
-///   round(B (1 + overlap) / scale_length))` with `B` the band's length.
-PlateBandShape scaleMailShape(P3 const& a, P3 const& b, double radius, P3 const& side,
-                              ArmorLayout const& layout) {
-    double const length = lengthP(b - a);
-    P3 const axis = unitOrZero(b - a);
-    double const inset = std::min(radius * k_band_end_inset_share, length / 3.0);
-    double const band_length = length - (2.0 * inset);
-    double const overlap = layout.scale_overlap_percent / 100.0;
-    double const width = static_cast<double>(layout.scale_width.numerical_value_in(mm));
-    double const scale_length = static_cast<double>(layout.scale_length.numerical_value_in(mm));
-    int const plates =
-        std::max(3, static_cast<int>(std::lround(2.0 * std::numbers::pi * radius / width)));
-    int const rows =
-        std::max(1, static_cast<int>(std::lround(band_length * (1.0 + overlap) / scale_length)));
-    return PlateBandShape{.start = toFloat3(a + (axis * inset)),
-                          .end = toFloat3(b - (axis * inset)),
-                          .side = toFloat3(orthogonalUnit(side, axis)),
-                          .radius = static_cast<float>(radius),
-                          .rows = rows,
-                          .plates = plates,
-                          .arc = 1.0f,
-                          .overlap = static_cast<float>(overlap),
-                          .thickness = static_cast<float>(thicknessMm(layout)),
-                          .tone = MeshTone::k_primary};
-}
-
-/// \brief The undersuit radius under `shape`: `radius cos(D / 2) - 2 * thickness`, `D = 2 pi arc
-///   / plates`.
-double underBandRadius(PlateBandShape const& shape) {
-    double const step = 2.0 * std::numbers::pi * static_cast<double>(shape.arc) / shape.plates;
-    return underShellRadius(shape.radius, step, shape.thickness);
-}
-
-/// \brief The upper arm `a`-`b` of `radius`: the limb loft held under its scale mail, then the
-///   scale mail on its outer side (`+x`).
-EntityMeshData upperArmMesh(P3 const& a, P3 const& b, double radius, ArmorLayout const& layout) {
-    PlateBandShape const shape = scaleMailShape(a, b, radius, P3{1.0, 0.0, 0.0}, layout);
-    double const under = underBandRadius(shape);
-    EntityMeshData mesh = segmentMesh(a, b, [radius, under](double along) {
-        return std::min(under, taperedRadius(radius, along));
-    });
-    appendMesh(mesh, buildPlateBand(shape));
-    return mesh;
-}
-
-/// \brief The forearm `a`-`b` of `radius`: the limb loft held under its hull, then the hull
-///   (`buildTubeShell`) from `a` to `min(k_band_end_inset_share * radius, L / 3)` before `b`, on
-///   the side between outward and the elbow's point (`unit(+x - y)` made orthogonal to the
-///   segment), its start a tip reaching `elbow_radius` past `a`.
-EntityMeshData forearmMesh(P3 const& a, P3 const& b, double radius, double elbow_radius,
-                           ArmorLayout const& layout) {
+/// \brief The forearm `a`-`b` of `radius`'s hull: `buildTubeShell` from `a` to
+///   `min(k_band_end_inset_share * radius, L / 3)` before `b`, radius `radius + surface +
+///   thickness`, on the side between outward and the elbow's point (`unit(+x - y)` made orthogonal
+///   to the segment), its start a tip reaching `elbow_radius` past `a`.
+EntityMeshData forearmHull(P3 const& a, P3 const& b, double radius, double elbow_radius,
+                           double surface, ArmorLayout const& layout) {
     double const length = lengthP(b - a);
     P3 const axis = unitOrZero(b - a);
     double const inset = std::min(radius * k_band_end_inset_share, length / 3.0);
@@ -1030,77 +972,14 @@ EntityMeshData forearmMesh(P3 const& a, P3 const& b, double radius, double elbow
         .start = toFloat3(a),
         .end = toFloat3(b - (axis * inset)),
         .side = toFloat3(orthogonalUnit(P3{1.0, -1.0, 0.0}, axis)),
-        .radius = static_cast<float>(radius),
+        .radius = static_cast<float>(radius + surface + thickness),
         .arc = static_cast<float>(k_hull_arc),
         .facets = k_hull_facets,
         .thickness = static_cast<float>(thickness),
         .start_point = static_cast<float>(elbow_radius),
         .tone = MeshTone::k_primary,
     };
-    double const under =
-        underShellRadius(radius, 2.0 * std::numbers::pi * k_hull_arc / k_hull_facets, thickness);
-    EntityMeshData mesh = segmentMesh(a, b, [radius, under](double along) {
-        return std::min(under, taperedRadius(radius, along));
-    });
-    appendMesh(mesh, buildTubeShell(hull, {}));
-    return mesh;
-}
-
-/// \brief The thigh `a`-`b` of `radius`: the limb loft (held under its band, if any, and every
-///   ring within `knee_reach` of `b`, and the first ring beyond, held to `clearance`), then
-///   `layout.thigh`'s band (if any) around the front from `min(k_band_end_inset_share * radius, L /
-///   3)` past `a` to `min(L / 3, max(k_band_end_inset_share * radius, knee_reach + thickness))`
-///   before `b`.
-EntityMeshData thighMesh(P3 const& a, P3 const& b, double radius, double knee_reach,
-                         double clearance, ArmorLayout const& layout) {
-    double const length = lengthP(b - a);
-    P3 const axis = unitOrZero(b - a);
-    double const thickness = thicknessMm(layout);
-    PlateBand const band = layout.thigh;
-    double under = radius;
-    PlateBandShape shape{};
-    if (band.rows > 0) {
-        double const near_inset = std::min(radius * k_band_end_inset_share, length / 3.0);
-        double const far_inset = std::min(
-            length / 3.0, std::max(radius * k_band_end_inset_share, knee_reach + thickness));
-        shape = PlateBandShape{.start = toFloat3(a + (axis * near_inset)),
-                               .end = toFloat3(b - (axis * far_inset)),
-                               .side = toFloat3(orthogonalUnit(P3{0.0, 0.0, 1.0}, axis)),
-                               .radius = static_cast<float>(radius),
-                               .rows = band.rows,
-                               .plates = band.plates,
-                               .arc = static_cast<float>(band.arc_percent / 100.0),
-                               .overlap = static_cast<float>(layout.scale_overlap_percent / 100.0),
-                               .thickness = static_cast<float>(thickness),
-                               .tone = MeshTone::k_primary};
-        under = underBandRadius(shape);
-    }
-    EntityMeshData mesh = segmentMesh(a, b, [&](double along) {
-        double const ring = std::min(under, taperedRadius(radius, along));
-        double const spacing = length / (k_loft_rings - 1);
-        bool const near_knee = (1.0 - along) * length < knee_reach + spacing - 1e-9;
-        return near_knee ? std::min(ring, clearance) : ring;
-    });
-    if (band.rows > 0) appendMesh(mesh, buildPlateBand(shape));
-    return mesh;
-}
-
-/// \brief The largest radius (at least `k_min_ring_radius_mm`, at most `radius`) a ring centred
-///   on the segment through `a` along the unit `axis` at `along` can have so that every point of
-///   it stays `k_keep_out_margin_mm` outside every sphere of `keep_out`.
-double ringClearOf(P3 const& a, P3 const& axis, double along, double radius,
-                   std::span<KeepOutSphere const> keep_out) {
-    double ring = radius;
-    for (KeepOutSphere const& sphere : keep_out) {
-        P3 const offset = toP3(sphere.center) - a;
-        double const sphere_along = dotP(offset, axis);
-        double const from_axis = lengthP(offset - (axis * sphere_along));
-        double const reach = static_cast<double>(sphere.radius) + k_keep_out_margin_mm;
-        double const gap = std::fabs(sphere_along - along);
-        if (gap >= reach) continue;
-        ring = std::min(ring, from_axis - std::sqrt((reach * reach) - (gap * gap)));
-    }
-    return std::max(ring, k_min_ring_radius_mm);
+    return buildTubeShell(hull, {});
 }
 
 /// \brief Whether a vertex of `mesh` lies inside a sphere of `keep_out`.
@@ -1152,43 +1031,33 @@ EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double
     return mesh;
 }
 
-/// \brief The shin `a`-`b` of `radius`: the limb loft (every ring held to the guard clearance, to
-///   the radius under the rear tube and clear of the pod keep-outs), the up-pointing chevrons
-///   from `overshoot` above `a` down to `b`, raised by the smallest whole millimetre that keeps
-///   them out of every keep-out sphere, and the rear tube (`buildTubeShell` from `radius` below
-///   `a` to `b`, radius `radius - 2 t`, notched `radius` deep, cut around the keep-outs).
-EntityMeshData shinMesh(P3 const& a, P3 const& b, double radius, double overshoot,
-                        std::span<KeepOutSphere const> keep_out, ArmorLayout const& layout) {
+/// \brief The shin `a`-`b` of `radius`'s plates over its scale mail (`surface` out): the
+/// up-pointing
+///   chevrons from `overshoot` above `a` down to `b` in a box of half width `radius + surface`,
+///   raised by the smallest whole millimetre that keeps them out of every keep-out sphere, and the
+///   rear tube (`buildTubeShell` from `radius` below `a` to `b`, radius `radius + surface +
+///   thickness`, notched `radius` deep, cut around the keep-outs).
+EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double overshoot, double surface,
+                          std::span<KeepOutSphere const> keep_out, ArmorLayout const& layout) {
     double const length = lengthP(b - a);
     P3 const axis = unitOrZero(b - a);
     double const thickness = thicknessMm(layout);
     P3 const front = orthogonalUnit(P3{0.0, 0.0, 1.0}, axis);
-    double const clearance = guardClearance(radius, layout);
-    double const tube_radius = radius - (2.0 * thickness);
-    double const under =
-        std::min(clearance,
-                 underShellRadius(tube_radius, 2.0 * std::numbers::pi * k_tube_arc / k_tube_facets,
-                                  thickness));
-    EntityMeshData mesh = segmentMesh(a, b, [&](double along) {
-        return ringClearOf(a, axis, along * length, std::min(under, taperedRadius(radius, along)),
-                           keep_out);
-    });
     int const count = layout.shin_chevrons;
-    EntityMeshData chevrons;
+    EntityMeshData mesh;
     for (int raise = 0; static_cast<double>(raise) < length; ++raise) {
-        EntityMeshData candidate =
-            shinChevrons(a, axis, front, radius, count, -overshoot, length - raise, layout);
+        EntityMeshData candidate = shinChevrons(a, axis, front, radius + surface, count, -overshoot,
+                                                length - raise, layout);
         if (!touchesKeepOut(candidate, keep_out)) {
-            chevrons = std::move(candidate);
+            mesh = std::move(candidate);
             break;
         }
     }
-    appendMesh(mesh, chevrons);
     TubeShellShape const tube{
         .start = toFloat3(a + (axis * radius)),
         .end = toFloat3(b),
         .side = toFloat3(front * -1.0),
-        .radius = static_cast<float>(tube_radius),
+        .radius = static_cast<float>(radius + surface + thickness),
         .arc = static_cast<float>(k_tube_arc),
         .facets = k_tube_facets,
         .thickness = static_cast<float>(thickness),
@@ -1199,48 +1068,122 @@ EntityMeshData shinMesh(P3 const& a, P3 const& b, double radius, double overshoo
     return mesh;
 }
 
-/// \brief The mesh of `part` (a centre or right-side part) in the frame of its bone, whose rest
-///   joint is `joint`.
-EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint, PartContext const& context) {
+/// \brief The undersuit rings of `part` (a centre or right-side part) in the frame of its bone,
+///   whose rest joint is `joint` (`undersuitRings`); `abdomen_half` the abdomen box's half sizes.
+std::vector<LoftRing> partRings(BodyPart const& part, FrameOffsetMm joint, P3 const& abdomen_half) {
     P3 const a = localPoint(part.a, joint);
     P3 const b = localPoint(part.b, joint);
     P3 const half = halfSizes(part.half_extents);
-    P3 const& abdomen_half = context.abdomen_half;
-    ArmorLayout const& layout = context.layout;
-    double const clearance = guardClearance(context.shin_radius, layout);
+    double const radius = radiusMm(part);
     switch (part.kind) {
-        case BodyPartKind::k_head:
-            return helmetMesh(a, radiusMm(part), context.visor_top, context.visor_bottom, layout);
-        case BodyPartKind::k_visor:
-            return opticsMesh(a, half, layout);
         case BodyPartKind::k_neck:
-            return neckMesh(a, b, radiusMm(part));
+            return segmentRings(a, b, [radius](double) { return radius; });
+        case BodyPartKind::k_upper_arm:
+        case BodyPartKind::k_forearm:
+        case BodyPartKind::k_thigh:
+        case BodyPartKind::k_shin:
+            return segmentRings(a, b,
+                                [radius](double along) { return taperedRadius(radius, along); });
         case BodyPartKind::k_chest:
+            return torsoRings(a, half, k_chest_profile, 0,
+                              sharedTorsoRing(a.y - half.y, abdomen_half));
         case BodyPartKind::k_abdomen:
-            return torsoArmourMesh(part, a, half, abdomen_half, layout);
+            return torsoRings(a, half, k_abdomen_profile, k_abdomen_profile.size() - 1,
+                              sharedTorsoRing(a.y + half.y, abdomen_half));
+        case BodyPartKind::k_head:
+        case BodyPartKind::k_visor:
         case BodyPartKind::k_backpack:
-            return packMesh(part, a, half, layout);
         case BodyPartKind::k_shoulder_joint:
-            return shoulderMesh(a, radiusMm(part), layout);
         case BodyPartKind::k_elbow_joint:
         case BodyPartKind::k_wrist_joint:
         case BodyPartKind::k_hip_joint:
-            return sphereMesh(a, radiusMm(part) * k_joint_draw_share);
         case BodyPartKind::k_knee_joint:
-            return sphereMesh(a, std::min(radiusMm(part) * k_joint_draw_share, clearance));
+        case BodyPartKind::k_foot:
+            return {};
+    }
+    return {};
+}
+
+/// \brief The mesh of `part` (a centre or right-side part) in the frame of its bone, whose rest
+///   joint is `joint`, over its undersuit `rings`.
+EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint,
+                        std::vector<LoftRing> const& rings, PartContext const& context) {
+    P3 const a = localPoint(part.a, joint);
+    P3 const b = localPoint(part.b, joint);
+    P3 const half = halfSizes(part.half_extents);
+    ArmorLayout const& layout = context.layout;
+    double const radius = radiusMm(part);
+    double const surface = plateSurface(layout);
+    auto const covered = [&](std::span<KeepOutSphere const> keep_out) {
+        EntityMeshData mesh = buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+        if (scaleMailCovers(part.kind)) appendMesh(mesh, scaleMailOver(rings, layout, keep_out));
+        return mesh;
+    };
+    switch (part.kind) {
+        case BodyPartKind::k_head:
+            return helmetMesh(a, radius, context.visor_top, context.visor_bottom, layout);
+        case BodyPartKind::k_visor:
+            return opticsMesh(a, half, layout);
+        case BodyPartKind::k_chest:
+        case BodyPartKind::k_abdomen:
+            return torsoArmourMesh(part, a, half, rings, context.strap_x, layout);
+        case BodyPartKind::k_backpack:
+            return packMesh(part, a, half, layout);
+        case BodyPartKind::k_shoulder_joint:
+            return shoulderMesh(a, radius, layout);
+        case BodyPartKind::k_elbow_joint:
+        case BodyPartKind::k_wrist_joint:
+        case BodyPartKind::k_knee_joint:
+            return sphereMesh(a, radius * k_joint_draw_share);
+        case BodyPartKind::k_hip_joint:
+            return sphereMesh(a, std::min(radius, context.thigh_radius));
+        case BodyPartKind::k_neck:
         case BodyPartKind::k_upper_arm:
-            return upperArmMesh(a, b, radiusMm(part), layout);
-        case BodyPartKind::k_forearm:
-            return forearmMesh(a, b, radiusMm(part), context.elbow_radius, layout);
         case BodyPartKind::k_thigh:
-            return thighMesh(a, b, radiusMm(part), context.shin_overshoot, clearance, layout);
-        case BodyPartKind::k_shin:
-            return shinMesh(a, b, radiusMm(part), context.shin_overshoot, context.shin_keep_out,
-                            layout);
+            return covered({});
+        case BodyPartKind::k_forearm: {
+            EntityMeshData mesh = covered({});
+            appendMesh(mesh, forearmHull(a, b, radius, context.elbow_radius, surface, layout));
+            return mesh;
+        }
+        case BodyPartKind::k_shin: {
+            EntityMeshData mesh = covered(context.shin_keep_out);
+            appendMesh(mesh, shinPlates(a, b, radius, context.shin_overshoot, surface,
+                                        context.shin_keep_out, layout));
+            return mesh;
+        }
         case BodyPartKind::k_foot:
             return footMesh(a, half);
     }
     return {};
+}
+
+/// \brief `ring` mirrored in `x` (centre and both axes).
+LoftRing mirroredRing(LoftRing ring) {
+    ring.center[0] = -ring.center[0];
+    ring.axis_a[0] = -ring.axis_a[0];
+    ring.axis_b[0] = -ring.axis_b[0];
+    return ring;
+}
+
+/// \brief The abdomen box's half sizes of `body`.
+P3 abdomenHalf(std::span<BodyPart const> body) {
+    for (BodyPart const& part : body) {
+        if (part.kind == BodyPartKind::k_abdomen) return halfSizes(part.half_extents);
+    }
+    return {};
+}
+
+/// \brief The index in `body` of the right twin of `body[index]` (`index` itself for a centre or
+///   right part).
+std::size_t rightTwin(std::span<BodyPart const> body, std::size_t index) {
+    if (body[index].side != BodySide::k_left) return index;
+    for (std::size_t twin = 0; twin < body.size(); ++twin) {
+        if (body[twin].kind == body[index].kind && body[twin].side == BodySide::k_right) {
+            return twin;
+        }
+    }
+    return index;
 }
 
 }  // namespace
@@ -1388,52 +1331,6 @@ EntityMeshData buildFacetedLoft(std::span<LoftRing const> rings, int segments, M
     return mesh;
 }
 
-EntityMeshData buildPlateBand(PlateBandShape const& band) {
-    P3 const start = toP3(band.start);
-    P3 const segment = toP3(band.end) - start;
-    double const length = lengthP(segment);
-    if (band.rows < 1 || band.plates < 3 || band.radius <= 0.0f || band.thickness <= 0.0f ||
-        length <= 0.0) {
-        return {};
-    }
-    P3 const along_unit = segment * (1.0 / length);
-    P3 const side = toP3(band.side);
-    P3 const side_normal = crossP(along_unit, side);
-    double const radius = band.radius;
-    double const thickness = band.thickness;
-    double const pitch = length / band.rows;
-    double const step = 2.0 * std::numbers::pi * static_cast<double>(band.arc) / band.plates;
-    double const half_width_slope = std::tan(step / 2.0);
-    double const far_height = radius * std::cos(step / 2.0);
-    double const drop =
-        lapDrop(length, band.rows, band.overlap, far_height, std::cos(step / 2.0), thickness);
-    EntityMeshData mesh;
-    for (int row = 0; row < band.rows; ++row) {
-        double const near = row * pitch;
-        double const far = std::min(length, near + (pitch * (1.0 + band.overlap)));
-        double const plate_length = far - near;
-        double const shift = (row % 2 == 1) ? step / 2.0 : 0.0;
-        for (int plate = 0; plate < band.plates; ++plate) {
-            double const angle = ((plate - ((band.plates - 1) / 2.0)) * step) + shift;
-            P3 const out = (side * std::cos(angle)) + (side_normal * std::sin(angle));
-            P3 const lateral = crossP(along_unit, out);
-            auto const outer_point = [&](double at, double side_sign) {
-                double const height = far_height - drop + (drop * (at - near) / plate_length);
-                return start + (along_unit * at) + (out * height) +
-                       (lateral * (side_sign * height * half_width_slope));
-            };
-            double const quarter = plate_length / 4.0;
-            std::array<P3, 6> const outer{
-                outer_point(near, 0.0),           outer_point(near + quarter, 1.0),
-                outer_point(far - quarter, 1.0),  outer_point(far, 0.0),
-                outer_point(far - quarter, -1.0), outer_point(near + quarter, -1.0),
-            };
-            appendMesh(mesh, prismMesh(outer, out * -thickness, out, band.tone));
-        }
-    }
-    return mesh;
-}
-
 EntityMeshData buildChevron(ChevronShape const& chevron) {
     P3 const half = toP3(chevron.half);
     if (half.x <= 0.0 || half.y <= 0.0 || half.z <= 0.0 || chevron.height <= 0.0f ||
@@ -1559,10 +1456,15 @@ EntityMeshData buildScaleMail(ScaleMailShape const& shape,
     EntityMeshData mesh;
     for (int i = 0; i < rows; ++i) {
         double const tip_at = (i * pitch) + length;
-        int const columns = std::max(
-            3, static_cast<int>(std::lround(2.0 * std::numbers::pi *
-                                            mean_radius(ring_at((i * pitch) + (length / 2.0))) /
-                                            static_cast<double>(shape.width))));
+        double const row_radius = mean_radius(ring_at((i * pitch) + (length / 2.0)));
+        double const seated =
+            std::ceil(std::numbers::pi /
+                      std::acos(row_radius / (row_radius + static_cast<double>(shape.thickness))));
+        int const columns =
+            std::max({3,
+                      static_cast<int>(std::lround(2.0 * std::numbers::pi * row_radius /
+                                                   static_cast<double>(shape.width))),
+                      static_cast<int>(seated)});
         std::array<P3, 3> const ring = ring_at(tip_at);
         std::size_t const k = segment_of(tip_at);
         P3 const toward = unitOrZero(toP3(rings[k + 1].center) - toP3(rings[k].center));
@@ -1882,20 +1784,35 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {
     for (std::uint32_t const index : mesh.indices) into.indices.push_back(index + offset);
 }
 
+std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index) {
+    std::span<BodyPart const> const body = suitBody(suit);
+    std::size_t const twin = rightTwin(body, part_index);
+    BodyPart const& part = body[twin];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+    std::vector<LoftRing> rings = partRings(part, joint, abdomenHalf(body));
+    if (twin != part_index) {
+        for (LoftRing& ring : rings) ring = mirroredRing(ring);
+    }
+    return rings;
+}
+
 std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
     std::span<BodyPart const> const body = suitBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
-    P3 abdomen_half{};
-    for (BodyPart const& part : body) {
-        if (part.kind == BodyPartKind::k_abdomen) abdomen_half = halfSizes(part.half_extents);
-    }
-    double shin_radius = 0.0;
+    double thigh_radius = 0.0;
+    double neck_radius = 0.0;
+    double shoulder_x = 0.0;
     double visor_top = 0.0;
     double visor_bottom = 0.0;
     FrameOffsetMm const head_joint = skeleton.joint[toUnderlying(Bone::k_head)];
     for (BodyPart const& part : body) {
-        if (part.kind == BodyPartKind::k_shin && part.side == BodySide::k_right) {
-            shin_radius = radiusMm(part);
+        if (part.kind == BodyPartKind::k_thigh && part.side == BodySide::k_right) {
+            thigh_radius = radiusMm(part);
+        }
+        if (part.kind == BodyPartKind::k_neck) neck_radius = radiusMm(part);
+        if (part.kind == BodyPartKind::k_shoulder_joint && part.side == BodySide::k_right) {
+            shoulder_x = std::fabs(static_cast<double>(part.a.right.numerical_value_in(mm)));
         }
         if (part.kind == BodyPartKind::k_visor) {
             for (BodyPart const& head : body) {
@@ -1908,10 +1825,10 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             }
         }
     }
-    PartContext const context{.abdomen_half = abdomen_half,
-                              .layout = armorLayout(suit),
+    PartContext const context{.layout = armorLayout(suit),
                               .elbow_radius = armorOvershoot(suit, BodyPartKind::k_forearm),
-                              .shin_radius = shin_radius,
+                              .thigh_radius = thigh_radius,
+                              .strap_x = (neck_radius + shoulder_x) / 2.0,
                               .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
                               .shin_keep_out = podKeepOuts(suit, Bone::k_right_shin),
                               .visor_top = visor_top,
@@ -1921,17 +1838,12 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         BodyPart const& part = body[i];
         if (part.side == BodySide::k_left) continue;
         Bone const bone = bodyPartBones(part.kind, part.side).bone;
-        meshes[i] = partMesh(part, skeleton.joint[toUnderlying(bone)], context);
+        meshes[i] =
+            partMesh(part, skeleton.joint[toUnderlying(bone)], undersuitRings(suit, i), context);
     }
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
-        BodyPart const& part = body[i];
-        if (part.side != BodySide::k_left) continue;
-        for (std::size_t twin = 0; twin < body.size(); ++twin) {
-            if (body[twin].kind == part.kind && body[twin].side == BodySide::k_right) {
-                meshes[i] = mirroredInX(meshes[twin]);
-                break;
-            }
-        }
+        if (body[i].side != BodySide::k_left) continue;
+        meshes[i] = mirroredInX(meshes[rightTwin(body, i)]);
     }
     return meshes;
 }
