@@ -718,6 +718,7 @@ void GameHost::handleDatagram(PeerId peer, std::vector<std::byte> const& datagra
         case MessageType::k_stats:
         case MessageType::k_session_info:
         case MessageType::k_hit_confirm:
+        case MessageType::k_damage_taken:
         case MessageType::k_spawn_markers:
         case MessageType::k_game_events:
         case MessageType::k_match_state:
@@ -1023,6 +1024,16 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
                     joiner.reliable.send(encodeHitConfirm(d.target_agent));
                     break;
                 }
+            }
+            std::int32_t pool_after = 0;
+            for (PlayerState const& agent : m_server.state().agents) {
+                if (agent.agent_id != *joiner.agent_id) continue;
+                pool_after = agent.vitals.shield + agent.vitals.armor;
+                break;
+            }
+            if (std::optional<DamageTakenData> const taken =
+                    damageTakenBy(m_server.events(), *joiner.agent_id, pool_after)) {
+                joiner.reliable.send(encodeDamageTaken(*taken));
             }
         }
         // Feed this tick's events into EVERY joiner's event backlog --

@@ -531,6 +531,38 @@ std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram) {
     return static_cast<std::uint64_t>(decodeStamped(datagram, MessageType::k_hit_confirm));
 }
 
+std::vector<std::byte> encodeDamageTaken(DamageTakenData const& data) {
+    std::vector<std::byte> payload;
+    payload.reserve(9);
+    auto const put_i32 = [&](std::int32_t v) {
+        auto const u = static_cast<std::uint32_t>(v);
+        for (int i = 0; i < 4; ++i)
+            payload.push_back(static_cast<std::byte>((u >> (8 * i)) & 0xFFU));
+    };
+    put_i32(data.amount);
+    put_i32(data.pool_after);
+    payload.push_back(static_cast<std::byte>(static_cast<std::uint8_t>(data.source)));
+    return withType(MessageType::k_damage_taken, std::move(payload));
+}
+
+DamageTakenData decodeDamageTaken(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_damage_taken);
+    constexpr std::size_t k_size = 1 + 4 + 4 + 1;
+    if (datagram.size() < k_size) throw std::runtime_error("net message: damage taken: truncated");
+    auto const get_i32 = [&](std::size_t at) {
+        std::uint32_t u = 0;
+        for (std::size_t i = 0; i < 4; ++i) {
+            u |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(datagram[at + i])) << (8 * i);
+        }
+        return static_cast<std::int32_t>(u);
+    };
+    auto const source_raw = static_cast<std::uint8_t>(datagram[9]);
+    if (source_raw > static_cast<std::uint8_t>(DamageSource::k_collision)) {
+        throw std::runtime_error("net message: damage taken: bad source");
+    }
+    return DamageTakenData{get_i32(1), get_i32(5), static_cast<DamageSource>(source_raw)};
+}
+
 std::vector<std::byte> encodeSuicideRequest() {
     return {static_cast<std::byte>(MessageType::k_suicide_request)};
 }
