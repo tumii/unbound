@@ -836,6 +836,21 @@ TEST(InputForTickTest, JetHeldCoversItsDuration) {
     EXPECT_FALSE(inputForTick(script, 25).controls.jet_held);
 }
 
+// PLAN-ski-board-visuals: attach:<ms> holds attach_held for its duration and not outside it.
+TEST(InputForTickTest, AttachHeldCoversItsDuration) {
+    SceneScript script;
+    script.actions.push_back(
+        SceneAction{.kind = SceneAction::Kind::k_attach, .at_ms = 50, .duration_ms = 200});
+
+    EXPECT_FALSE(inputForTick(script, 0).controls.attach_held);
+    EXPECT_FALSE(inputForTick(script, 4).controls.attach_held);
+    for (std::int64_t tick = 5; tick <= 24; ++tick) {
+        SCOPED_TRACE(tick);
+        EXPECT_TRUE(inputForTick(script, tick).controls.attach_held);
+    }
+    EXPECT_FALSE(inputForTick(script, 25).controls.attach_held);
+}
+
 // PLAN-wrist-laser: `laser:<ms>` parses like `jet:<ms>` and holds laser_held for its duration.
 TEST(InputForTickTest, LaserParsesAndHoldsLaserHeldForItsDuration) {
     std::variant<SceneScript, std::string> const result =

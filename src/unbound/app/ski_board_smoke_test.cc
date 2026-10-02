@@ -237,7 +237,8 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
     EXPECT_LT(demand.exhaust.y, 0.0) << "the exhaust points away from the face";
 
     EXPECT_NE(target.board_roll, 0.0);
-    EXPECT_NEAR(render::firstPersonTiltRad(target.board_roll, 33), target.board_roll * 0.33, 1e-12);
+    EXPECT_NEAR(render::firstPersonTiltRad(target.board_roll, 33), target.board_roll * 33 / 100.0,
+                1e-12);
     EXPECT_NEAR(render::firstPersonTiltRad(target.board_roll, 100), target.board_roll, 1e-12);
 }
 

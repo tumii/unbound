@@ -877,7 +877,7 @@ TEST(SkiLockAssistingTest, TrueOnHeldTicksOfALockWithEnergy) {
         stepper.run(start, k_one_second, skiAttach(k_yaw_py), [&](int t, PlayerState const& s) {
             ASSERT_TRUE(s.body.ski_locked) << suit::name(suit) << " tick " << t;
             ASSERT_GT(s.vitals.energy, 0);
-            if (t >= 5) {
+            if (t >= 1) {  // tick 0 forms the lock, so it was not locked at its start
                 EXPECT_TRUE(s.body.ski_lock_assisting) << suit::name(suit) << " tick " << t;
             }
             assisted += s.body.ski_lock_assisting ? 1 : 0;
@@ -928,8 +928,24 @@ TEST(SkiLockAssistingTest, FalseWheneverNotLocked) {
         a.run(besideWall(suit, layerMm()), 50, ski(k_yaw_py), check);
         Stepper b{map};
         b.run(bodyAt(suit, 0.0, 0.0, 2000.0), 100, skiAttach(k_yaw_py), check);
-        // The jump tick that ends a lock is not covered: the header does not say whether an
-        // assist that ran before the jump ended the lock counts (reported as a contract gap).
+    }
+}
+
+// The flag follows the tick-start lock: the assist runs on the tick a jump clears ski_locked.
+TEST(SkiLockAssistingTest, TrueOnTheJumpTickThatEndsALockWithEnergy) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState const locked =
+            stepper.run(besideWall(suit, layerMm()), 20, skiAttach(k_yaw_py));
+        ASSERT_TRUE(locked.body.ski_locked) << suit::name(suit);
+        ASSERT_TRUE(locked.body.ski_lock_assisting) << suit::name(suit);
+        PlayerInputState jump = skiAttach(k_yaw_py);
+        jump.intents.jump_pressed = true;
+        PlayerState const jumped = stepper.once(locked, jump).state;
+        ASSERT_FALSE(jumped.body.ski_locked) << suit::name(suit);
+        ASSERT_GT(jumped.vitals.energy, 0);
+        EXPECT_TRUE(jumped.body.ski_lock_assisting) << suit::name(suit);
     }
 }
 

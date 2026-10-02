@@ -413,6 +413,18 @@ TEST(ThrusterDemandTest, ALockAssistExhaustsAlongMinusTheBoardUpAwayFromTheFace)
     expectDirNear(d.exhaust, board * -1.0);
     EXPECT_LT(d.exhaust.z, 0.0);
     EXPECT_GT(dot(d.exhaust, state.body.ski_normal), 0.0);
+    EXPECT_TRUE(d.exact_only);
+}
+
+TEST(ThrusterDemandTest, AWorldUpBoardGivesAStraightDownExactOnlySteadyingExhaust) {
+    // body_motion off: the renderer passes world up as the board's up.
+    PlayerState state;
+    state.body.ski_locked = true;
+    state.body.ski_lock_assisting = true;
+    ThrusterDemand const d = thrusterDemand(state, PlayerDebugInfo{}, k_level_board);
+    EXPECT_TRUE(d.lit);
+    EXPECT_TRUE(d.exact_only);
+    expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
 
 TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
@@ -425,6 +437,15 @@ TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
     ThrusterDemand const d = thrusterDemand(state, debug, Vec3<double>{0.0, s2, s2});
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
+    EXPECT_FALSE(d.exact_only);
+}
+
+TEST(ThrusterDemandTest, PlainJettingIsNotExactOnly) {
+    PlayerState state;
+    state.body.jetting = true;
+    PlayerDebugInfo debug;
+    debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
+    EXPECT_FALSE(thrusterDemand(state, debug, k_level_board).exact_only);
 }
 
 TEST(ThrusterDemandTest, NeitherJettingNorAssistingIsUnlit) {
@@ -434,6 +455,8 @@ TEST(ThrusterDemandTest, NeitherJettingNorAssistingIsUnlit) {
     debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
     ThrusterDemand const d = thrusterDemand(state, debug, Vec3<double>{0.0, 1.0, 0.0});
     EXPECT_FALSE(d.lit);
+    EXPECT_FALSE(d.exact_only);
+    expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
 
 }  // namespace
