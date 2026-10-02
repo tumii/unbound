@@ -11,12 +11,13 @@
 #   soles and the floor, round, its top at the soles and its bottom just above the floor; the
 #   soles visible on top of it. Wrong: the soles sunk into a bowl ("ankle-deep"), the lens
 #   floating a hand above the floor, opaque, or so thin it vanishes edge-on in the side view.
-# - gliding with `move:f` from 2000 ms: 2100 and 2200 ms on the open slope, 2600 and 3000 ms in
-#   the trough beyond. Correct: the lens is a long board (three suit radii along the heading, one
-#   across), still between the soles and the floor. In the trough the board is shortened (down
-#   to round at most) so its ends stay above the rising ground (D10). Wrong: board ends cut by
-#   the trough walls.
-# - edge_on (a far, narrow side camera, `--camera side --distance 9000 --fov 15`, so the view is
+# - gliding with `move:f` from 2000 ms: 2100 ms and every tick from 2140 to 2200 ms on the open
+#   slope (the step check: the board's size changes smoothly from tick to tick, never jumps),
+#   2600 and 3000 ms in the trough beyond. Correct: the lens is a long board (three suit radii along the heading, one
+#   across), still between the soles and the floor. In the trough the whole lens shrinks, its
+#   proportions kept, so its rim stays above the rising ground (D11). Wrong: the lens cut by the
+#   trough walls, or gone.
+# - edge_on (a far, narrow side camera, `--camera side --distance 9000 --fov 30`, so the view is
 #   nearly level with the floor) at 1430 and 1900 ms. Correct: the omni lens reads as a thin
 #   bright sliver between the soles and the floor. Wrong: it vanishes edge-on.
 # Shift times if the landing is not reached at these times (the fall time depends on the spawn
@@ -40,7 +41,7 @@ for suit in light medium heavy; do
                 --spawn air \
                 --spawn-xy 60000,0 \
                 --do "ski:3200@0,move:f:1200@2000" \
-                --at 1280,1350,1360,1390,1430,1900,2100,2200,2600,3000 \
+                --at 1280,1350,1360,1390,1430,1900,2100,2140,2150,2160,2170,2180,2190,2200,2600,3000 \
                 "$@"
         done
         bazel-bin/tools/scene_viewer/scene_viewer \
@@ -48,7 +49,7 @@ for suit in light medium heavy; do
             --suit "$suit" \
             --camera side \
             --distance 9000 \
-            --fov 15 \
+            --fov 30 \
             --size "$size" \
             --map drop \
             --spawn air \
