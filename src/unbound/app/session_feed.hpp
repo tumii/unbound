@@ -10,7 +10,7 @@
 
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -148,8 +148,8 @@ class SpoolPublisher {
     ///   3. Sounds, only when a previous position is remembered (the last publish's, or the
     ///      constructor's seed), `!jumped` and p differs from it:
     ///      for every k_game_events datagram in `oneShotsBetween(previous position, p)`, each
-    ///      k_fire and k_explosion event is pushed at `now_ns` with `playback_rate` =
-    ///      percent / 100, origin k_local when its owner is `viewerAt(p)`, else k_remote. Scene
+    ///      k_fire and k_explosion event is pushed at `now_ns` (the mixer applies the tape rate of
+    ///      the scene), origin k_local when its owner is `viewerAt(p)`, else k_remote. Scene
     ///      (always published): tape {percent / 100, epoch 0}, stamp `now_ns`, loops empty while
     ///      `clock.paused()`, otherwise `collectLoops(world.agents)`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is

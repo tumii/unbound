@@ -11,7 +11,7 @@
 #include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"

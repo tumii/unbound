@@ -75,7 +75,7 @@ void chainPrevPositions(std::optional<WorldState> const& previous, WorldState* w
 /// \brief Pushes a sound for every k_fire and k_explosion event of the k_game_events datagrams
 ///   among `messages`.
 void pushPlaybackSounds(std::vector<replay::TimedMessage> const& messages,
-                        std::optional<std::uint64_t> viewer, double rate, std::int64_t now_ns,
+                        std::optional<std::uint64_t> viewer, std::int64_t now_ns,
                         SoundQueue* sound_queue) {
     for (replay::TimedMessage const& message : messages) {
         std::vector<NetGameEvent> events;
@@ -97,8 +97,7 @@ void pushPlaybackSounds(std::vector<replay::TimedMessage> const& messages,
                                          .origin = origin,
                                          .weapon = event.weapon,
                                          .source_position = toSoundVec3(event.position),
-                                         .play_at_ns = now_ns,
-                                         .playback_rate = rate});
+                                         .play_at_ns = now_ns});
         }
     }
 }
@@ -419,8 +418,8 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
 
     std::optional<std::uint64_t> const viewer = reader.viewerAt(position);
     if (!jumped && m_previous_position && position != *m_previous_position) {
-        pushPlaybackSounds(reader.oneShotsBetween(*m_previous_position, position), viewer, rate,
-                           now_ns, sound_queue);
+        pushPlaybackSounds(reader.oneShotsBetween(*m_previous_position, position), viewer, now_ns,
+                           sound_queue);
     }
     std::vector<LoopSource> loops;
     if (!clock.paused()) loops = collectLoops(world.agents, &m_loop_prev_velocity);

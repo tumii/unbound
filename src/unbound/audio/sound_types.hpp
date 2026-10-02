@@ -68,7 +68,7 @@ struct TapeState {
 ///   post-bounce velocity for k_bounce, zero otherwise. `intensity` [0,1]: severity for
 ///   k_hurt/k_crash, impact strength for k_bounce, ignored for every other kind. `play_at_ns`
 ///   steady_clock ns (0 or past = as soon as possible). `tape_epoch_ns` the TapeState::epoch_ns it
-///   was produced under. `playback_rate` replay speed (percent / 100), 1.0 live, never 0.
+///   was produced under.
 struct SoundEvent {
     SoundKind kind = SoundKind::k_fire;
     SoundOrigin origin = SoundOrigin::k_local;
@@ -79,7 +79,6 @@ struct SoundEvent {
     double intensity = 1.0;
     std::int64_t play_at_ns = 0;
     std::int64_t tape_epoch_ns = 0;
-    double playback_rate = 1.0;
 };
 
 /// \brief Where the sound is heard from: world mm, velocity mm/s, horizontal facing (radians,

@@ -15,7 +15,7 @@
 
 #include "src/unbound/app/replay_thread.hpp"
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
@@ -321,7 +321,7 @@ PlayerState const* agentIn(SessionView const& view, std::uint64_t id) {
     return nullptr;
 }
 
-TEST(ReplayThreadSmokeTest, SoundsCarryTheSpeedAndTheViewersOrigin) {
+TEST(ReplayThreadSmokeTest, SoundsCarryTheViewersOriginAndTheSceneCarriesTheSpeed) {
     SyntheticPlayer s;
     ASSERT_TRUE(s.player.waitFor([](PlaybackView const& p) { return p.position_ns > k_t0 + k_s; }));
     std::vector<SoundEvent> const forward = s.player.sounds.drain();
@@ -330,14 +330,14 @@ TEST(ReplayThreadSmokeTest, SoundsCarryTheSpeedAndTheViewersOrigin) {
     bool remote = false;
     for (SoundEvent const& e : forward) {
         EXPECT_EQ(e.kind, SoundKind::k_fire);
-        EXPECT_DOUBLE_EQ(e.playback_rate, 1.0);
         local = local || e.origin == SoundOrigin::k_local;
         remote = remote || e.origin == SoundOrigin::k_remote;
     }
     EXPECT_TRUE(local);
     EXPECT_TRUE(remote);
+    EXPECT_DOUBLE_EQ(s.player.loops.read().tape.rate, 1.0);
 
-    // A negative speed: every sound carries percent / 100, negative.
+    // A negative speed: sounds still arrive and the scene's tape carries percent / 100, negative.
     s.jumpTo(40);
     int const backward = -4 * replay::k_speed_step_percent;
     s.setPercent(backward);
@@ -346,9 +346,7 @@ TEST(ReplayThreadSmokeTest, SoundsCarryTheSpeedAndTheViewersOrigin) {
     std::this_thread::sleep_for(1500ms);
     std::vector<SoundEvent> const reversed = s.player.sounds.drain();
     ASSERT_FALSE(reversed.empty());
-    for (SoundEvent const& e : reversed) {
-        EXPECT_DOUBLE_EQ(e.playback_rate, backward / 100.0);
-    }
+    EXPECT_DOUBLE_EQ(s.player.loops.read().tape.rate, backward / 100.0);
 }
 
 TEST(ReplayThreadSmokeTest, NoSoundsWhilePausedOrForWhatAJumpSkips) {
