@@ -52,6 +52,17 @@ struct BodyMotion {
     Length stride_right{};
     /// The foot's peak height above its rest place during the swing. Never negative.
     Length stride_lift{};
+    /// The feet's pitch relative to the root, radians, about the root's `right`, positive tipping
+    /// the foot's toe down (the root pitch's sign); 0 at rest. Turns each foot bone about its own
+    /// joint (`torsoSkeletonPose`).
+    double foot_pitch = 0.0;
+    /// The feet's roll relative to the root, radians, about the foot-pitched `forward`, positive
+    /// rolling right (the root roll's sign); 0 at rest. Turns each foot bone about its own joint.
+    double foot_roll = 0.0;
+    /// The world roll of the drawn board (the feet's up) of a ski lock in the body's heading
+    /// basis, radians, positive right; 0 when not locked. No pose reads it; the first-person tilt
+    /// does (render/view_cameras.hpp `firstPersonTiltRad`). Smoothed like every other field.
+    double board_roll = 0.0;
     constexpr bool operator==(BodyMotion const&) const = default;
 };
 
@@ -154,8 +165,12 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///     stride, the foot's origin (its effector: the target when it is within `a + b` of the hip,
 ///     else the point at `a + b` from the hip toward it; without a stride the foot keeps its rest
 ///     origin under `T` exactly); `a`, `b` are the rest distances hip to knee and knee to ankle.
-///     The foot's axes are `T`'s. Limb axes: for a limb with joints `J0`, `J1`, `J2` (hip, knee,
-///     ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 - J1)`, and the same from the rest joints
+///     The foot's axes are `T`'s pitched by `foot_pitch` about `T.right`, then rolled by
+///     `foot_roll` about the pitched `forward` (both feet alike). Foot origins are unchanged by
+///     them, and so are thighs, shins and every other bone; the foot angles do not take part in
+///     the "legs re-posed when" trigger above (they only turn the foot axes). Limb axes: for a limb
+///     with joints `J0`, `J1`, `J2` (hip, knee, ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 -
+///     J1)`, and the same from the rest joints
 ///     (`d_a0`, `d_b0`, `n0 = unit(cross(d_a0, d_b0))`, all expressed in the root transform's
 ///     axes): the hinge `n = unit(cross(d_a, d_b))`, with `r` the world direction of `n0` (no
 ///     per-pose sign flip); when `|cross(d_a, d_b)| < k_limb_straight_sine`, `n = r`. The
@@ -190,20 +205,22 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///   == 0` the pelvis and leg bones are exactly `R`'s, and with `torso_pitch` also 0 the abdomen
 ///   and the chest origin are too; with `torso_pitch` also 0 the neck, arm and head origins and the
 ///   chest, neck and arm axes are exactly `R`'s; `head_pitch == 0` gives the head exactly the
-///   chest's axes. So `BodyMotion{}` gives exactly `R`. Consequences: every frame is orthonormal
-///   and right-handed (within 1e-12); the distance between a bone's origin and its parent's equals
-///   the rest distance within 1e-9 mm, except the abdomen's from the pelvis and the chest's from
-///   the abdomen under a nonzero `torso_pitch` (the waist pivots above), and, with a drop or a
-///   stride, the knee's from the hip and the ankle's from the knee (within 1e-6 mm, as the leg
-///   paragraph states) and the foot's from the shin; for `drop == 0`, `P0` is fixed under the root
-///   transform (the point rigid with the pelvis that rests on `P0` stays on `P0`); `torso_pitch`
-///   moves only the abdomen, chest, neck, head and arm bones; `head_pitch` changes only the head's
-///   axes; a forward `root_pitch` moves the head origin forward and the feet origins back, a right
-///   `root_roll` moves the head right, a forward `torso_pitch` moves the neck forward. Translating
-///   `state.body.position` translates every origin and leaves every axis unchanged; turning the
-///   heading of `aim_dir` about world up rotates every origin about the vertical line through the
-///   feet and every axis by that angle (within floating-point rounding); only the heading of
-///   `aim_dir` matters, as `restSkeletonPose`. Pure.
+///   chest's axes. With `foot_pitch == foot_roll == 0` the feet
+///   have exactly the axes they have without the foot rule. So `BodyMotion{}` gives exactly `R`.
+///   Consequences: every frame is orthonormal and right-handed (within 1e-12); the distance between
+///   a bone's origin and its parent's equals the rest distance within 1e-9 mm, except the abdomen's
+///   from the pelvis and the chest's from the abdomen under a nonzero `torso_pitch` (the waist
+///   pivots above), and, with a drop or a stride, the knee's from the hip and the ankle's from the
+///   knee (within 1e-6 mm, as the leg paragraph states) and the foot's from the shin; for `drop ==
+///   0`, `P0` is fixed under the root transform (the point rigid with the pelvis that rests on `P0`
+///   stays on `P0`); `torso_pitch` moves only the abdomen, chest, neck, head and arm bones;
+///   `head_pitch` changes only the head's axes; a forward `root_pitch` moves the head origin
+///   forward and the feet origins back, a right `root_roll` moves the head right, a forward
+///   `torso_pitch` moves the neck forward. Translating `state.body.position` translates every
+///   origin and leaves every axis unchanged; turning the heading of `aim_dir` about world up
+///   rotates every origin about the vertical line through the feet and every axis by that angle
+///   (within floating-point rounding); only the heading of `aim_dir` matters, as
+///   `restSkeletonPose`. Pure.
 [[nodiscard]] inline SkeletonPose torsoSkeletonPose(PlayerState const& state,
                                                     Vec3<double> const& aim_dir,
                                                     BodyMotion const& motion) {
@@ -279,7 +296,21 @@ inline constexpr double k_waist_abdomen_share = 0.45;
     head.origin = head_origin;
     bool const strides = motion.stride_forward != Length{} || motion.stride_right != Length{} ||
                          motion.stride_lift != Length{};
-    if (motion.drop == Length{} && !strides) return pose;
+    auto const turn_feet = [&](SkeletonPose& turned) {
+        if (motion.foot_pitch == 0.0 && motion.foot_roll == 0.0) return;
+        BoneFrame const foot_axes =
+            detail::rolledFrame(detail::pitchedFrame(root, motion.foot_pitch), motion.foot_roll);
+        for (Bone const foot : {Bone::k_left_foot, Bone::k_right_foot}) {
+            BoneFrame& bone = turned.bones[toUnderlying(foot)];
+            bone.right = foot_axes.right;
+            bone.forward = foot_axes.forward;
+            bone.up = foot_axes.up;
+        }
+    };
+    if (motion.drop == Length{} && !strides) {
+        turn_feet(pose);
+        return pose;
+    }
 
     Vec3<Length> const lowered = root.up * motion.drop;
     if (motion.drop != Length{}) {
@@ -322,7 +353,43 @@ inline constexpr double k_waist_abdomen_share = 0.45;
         pose.bones[toUnderlying(shin)] = limb.second;
         pose.bones[toUnderlying(foot)].origin = placed;
     }
+    turn_feet(pose);
     return pose;
+}
+
+/// \brief Where the drawn feet stand and which way their soles face: the right foot bone's axes of
+///   `torsoSkeletonPose(state, aim_dir, motion)`, with the origin at the rest feet point moved by
+///   the root transform.
+/// \pre as `torsoSkeletonPose`.
+/// \detail Axes: exactly the right foot bone's axes of `torsoSkeletonPose(state, aim_dir, motion)`
+///   (the rest pelvis axes pitched by `root_pitch`, rolled by `root_roll`, then pitched by
+///   `foot_pitch` and rolled by `foot_roll`; the left foot has the same axes). Origin: `P0 -
+///   T.up * shoulder_up`, with `T` the root axes (pitch and roll only), `P0 =
+///   state.body.position + (0, 0, shoulder_up)` and `shoulder_up` from
+///   `suitGeometry(state.suit_type).body_proportions` -- the point `state.body.position` maps to
+///   under the root transform. With all four angles 0 the origin is `state.body.position`
+///   (1e-9 mm) and `up` is `(0, 0, 1)`. The origin depends on `motion` only through `root_pitch`
+///   and `root_roll`; the axes only through those and `foot_pitch`, `foot_roll` (not drop, torso,
+///   head, stride or `board_roll`). Translating `state.body.position` translates the origin. Pure.
+[[nodiscard]] inline BoneFrame bodySoleFrame(PlayerState const& state, Vec3<double> const& aim_dir,
+                                             BodyMotion const& motion) {
+    BodyMotion axes_only;
+    axes_only.root_pitch = motion.root_pitch;
+    axes_only.root_roll = motion.root_roll;
+    axes_only.foot_pitch = motion.foot_pitch;
+    axes_only.foot_roll = motion.foot_roll;
+    BoneFrame sole =
+        torsoSkeletonPose(state, aim_dir, axes_only).bones[toUnderlying(Bone::k_right_foot)];
+    BoneFrame const root = detail::rolledFrame(
+        detail::pitchedFrame(restSkeletonPose(state, aim_dir).bones[toUnderlying(Bone::k_pelvis)],
+                             motion.root_pitch),
+        motion.root_roll);
+    Length const shoulder_up =
+        MilliMeterF64{suitGeometry(state.suit_type).body_proportions.shoulder_up};
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    Vec3<Length> const shoulder = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up};
+    sole.origin = shoulder - root.up * shoulder_up;
+    return sole;
 }
 
 }  // namespace unbound

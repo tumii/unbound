@@ -948,8 +948,8 @@ void expectClearAndReached(PlayerState const& state, WeaponAim const& aim, Held 
     EXPECT_LE(reachShortfallMm(state, aim, h, motion), 0.0) << where;
 }
 
-// D22: A, B and D hold with `structure_supported` or `ski_locked` set and any horizontal
-// `ski_normal`, on the same 5-degree grid plus the ends as the promises without it.
+// D22: A, B and D hold with `structure_supported` set and any horizontal `ski_normal`, on the
+// same 5-degree grid plus the ends as the promises without it. A ski lock is exempt (P1).
 void expectAttachedPromises(Stance stance, int pitch_limit_deg) {
     std::array<Vec3<double>, 4> const normals = {
         Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
@@ -958,23 +958,17 @@ void expectAttachedPromises(Stance stance, int pitch_limit_deg) {
         for (Held const& h : handHeldCases(suit)) {
             for (double const yaw_deg : {0.0, 125.0}) {
                 for (int const pitch_deg : pitchesDeg(pitch_limit_deg)) {
-                    // Each normal once, the two flags alternating over them.
                     for (std::size_t n = 0; n < normals.size(); ++n) {
-                        int const flag = static_cast<int>(n % 2);
-                        {
-                            PlayerState state = posed(suit, h, yaw_deg, pitch_deg, stance);
-                            state.body.structure_supported = flag == 0;
-                            state.body.ski_locked = flag == 1;
-                            state.body.ski_normal = normals[n];
-                            WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
-                            std::ostringstream where;
-                            where << suit::name(suit) << " " << weapon::name(h.weapon)
-                                  << " carrier " << static_cast<int>(h.carrier) << " yaw "
-                                  << yaw_deg << " pitch " << pitch_deg << " flag " << flag
-                                  << " normal " << n;
-                            expectClearAndReached(state, aim, h, bodyMotionTarget(state, aim),
-                                                  where.str());
-                        }
+                        PlayerState state = posed(suit, h, yaw_deg, pitch_deg, stance);
+                        state.body.structure_supported = true;
+                        state.body.ski_normal = normals[n];
+                        WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
+                        std::ostringstream where;
+                        where << suit::name(suit) << " " << weapon::name(h.weapon) << " carrier "
+                              << static_cast<int>(h.carrier) << " yaw " << yaw_deg << " pitch "
+                              << pitch_deg << " normal " << n;
+                        expectClearAndReached(state, aim, h, bodyMotionTarget(state, aim),
+                                              where.str());
                     }
                 }
             }

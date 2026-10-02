@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <optional>
 #include <unordered_map>
 
 #include "src/unbound/animation/body_motion.hpp"
@@ -29,8 +30,11 @@
 // `upper_arm_length + forearm_length` of the posed right shoulder):
 //   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
-//   A and B hold as well with `body.structure_supported` or `body.ski_locked` set and any
-//   horizontal `body.ski_normal` (orchestrator decision D22), and so does D for them; a suit
+//   A and B hold as well with `body.structure_supported` set and any horizontal
+//   `body.ski_normal` (orchestrator decision D22), and so does D for them. A ski lock leans the
+//   body `k_ski_lock_body_lean` and the feet `k_ski_lock_foot_lean` toward its face (P1,
+//   developer 2026-10-01). The held gun stays on the shot line, so while `body.ski_locked`
+//   promises B and D are not made: a hand may leave its grip and a gun may enter the body. A suit
 //   riding a face is skiing (the ski field), so it neither leans (it is grounded within the
 //   layer) nor strides, and B covers it (orchestrator decision D25). A suit standing on a walkable
 //   structure top strides as on terrain (`walksOnFoot`, D31); A, D and E cover such a walker
@@ -45,6 +49,12 @@
 //      (PLAN-stride-and-surface-lean). A walker is also standing, so A and D cover it at every
 //      view pitch from -89 to +89 degrees (orchestrator decision D25); `walkLookScale` takes the
 //      stride and `walkDrop` away at steep looks for that.
+//   F. The drawn body stays at the hit capsule (PLAN-ski-board-visuals): under the lock target
+//      (`bodyMotionTarget` of a `body.ski_locked` state), for every suit, view yaw, view pitch
+//      -45 to +45 degrees and any horizontal `body.ski_normal`, both `bodySoleFrame(...).origin`
+//      and the head bone's origin of `torsoSkeletonPose` lie within the suit's capsule radius of
+//      the capsule axis: their horizontal distance from `body.position` is below
+//      `describe(suit).radius`.
 // E and A/D for walkers were verified by a throwaway probe in PLAN-stride-and-surface-lean fix
 // round 2: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
 // leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
@@ -53,7 +63,8 @@
 // 30.0 mm. No gun enters the body except at -88 degrees, where the medium suit's chaingun M enters
 // it by 2.7 mm: the walker there has scale 0 and is the standing body, which has that clash
 // already (promise A is not met at -88 by standing either; an open defect, not of this plan).
-// The attached extension of A, B and D is why the body does not lean onto an attached face: a
+// The attached extension of A, B and D is why the body does not lean onto a face it stands
+// against with `body.structure_supported` (a ski lock is exempt from B and D and leans, above): a
 // whole-degree lean of the body toward the face (root pitch and roll along the face's outward
 // normal) was searched from 20 degrees down with a throwaway probe (8 face directions, pitches at
 // 1-degree steps, every hand-held gun and suit, target motion) and already 1 degree breaks D (the
@@ -134,6 +145,33 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
             break;
     }
     return 85.0 * mm;
+}
+
+/// \brief How far a ski lock leans the body toward its face, radians (10 degrees; developer
+///   2026-10-01, PLAN-ski-board-visuals P1: "just slightly lean"). The largest whole degree that
+///   keeps every suit's drawn sole within its capsule radius (promise F). The lock is exempt from
+///   promises B and D (file comment).
+inline constexpr double k_ski_lock_body_lean = 10.0 * k_body_motion_degree;
+
+/// \brief How far a ski lock rolls the feet and the board toward its face from world up, radians
+///   (45 degrees; developer 2026-10-01, P1: "more foot lean than body lean").
+inline constexpr double k_ski_lock_foot_lean = 45.0 * k_body_motion_degree;
+
+/// \brief World up tipped `lean` toward the face `state` is locked onto, or empty when not locked.
+/// \pre `0 <= lean < pi / 2`.
+/// \detail With `n = state.body.ski_normal` and `n_h = (n.x, n.y, 0)`: when `body.ski_locked` and
+///   `|n_h| > 1e-6`, returns `cos(lean) * (0, 0, 1) + sin(lean) * w` with `w = -n_h / |n_h|`
+///   (unit; its horizontal part points into the face; angle to world up exactly `lean`).
+///   Otherwise (not locked, or a locked state whose normal has no horizontal part -- the sim
+///   never produces that, a lock face is steeper than 60 degrees) empty. Pure.
+[[nodiscard]] inline std::optional<Vec3<double>> skiLockLeanUp(PlayerState const& state,
+                                                               double lean) {
+    if (!state.body.ski_locked) return std::nullopt;
+    Vec3<double> const normal = state.body.ski_normal;
+    double const horizontal = std::hypot(normal.x, normal.y);
+    if (horizontal <= 1e-6) return std::nullopt;
+    Vec3<double> const into_face{-normal.x / horizontal, -normal.y / horizontal, 0.0};
+    return Vec3<double>{0.0, 0.0, 1.0} * std::cos(lean) + into_face * std::sin(lean);
 }
 
 /// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
@@ -261,9 +299,25 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     k_torso_look_up_share` for `theta >= 0` (never negative: the torso bends forward toward the
 ///     look, zero at a level look, strictly growing with `|theta|` on each side).
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
-///     when airborne, else 0 (also when attached: the body does not lean onto a face); `root_roll`
-///     the same with `h.right`. Vertical velocity has no effect.
-///   - `drop = crouchDrop(state.suit_type)` when `body.skiing`, `walkDrop(state.suit_type) *
+///     when airborne, else 0 (also when standing on a structure: the body does not lean onto a
+///     face); `root_roll` the same with `h.right`. Vertical velocity has no effect. This is the
+///     rule when neither of the two cases below applies; then `foot_pitch = foot_roll =
+///     board_roll = 0`.
+///   - Locked (`u = skiLockLeanUp(state, k_ski_lock_body_lean)` and `b = skiLockLeanUp(state,
+///     k_ski_lock_foot_lean)` have values): `root_roll = asin(clamp(dot(u, h.right), -1, 1))`,
+///     `root_pitch = atan2(dot(u, h.horizontal), u.z)`; with `T` the root axes these give (the
+///     heading basis `(h.right, h.horizontal, (0, 0, 1))` pitched by `root_pitch` about its
+///     right, then rolled by `root_roll` about the pitched forward), `foot_roll =
+///     asin(clamp(dot(b, T.right), -1, 1))`, `foot_pitch = atan2(dot(b, T.forward), dot(b,
+///     T.up))`; `board_roll = asin(clamp(dot(b, h.right), -1, 1))`; no flight lean.
+///     Consequences, for every heading and pitch of `aim`, with `F = bodySoleFrame(state,
+///     aim.frame, result)`: the pelvis `up` of `torsoSkeletonPose(state, aim.frame, result)`
+///     equals `u` within 1e-9, `F.up` equals `b` within 1e-9, and `board_roll` is `b`'s roll in
+///     the heading basis. Looking along the face gives a pure roll, looking at it a pure pitch.
+///   - Preparing (`body.ski_preparing` and not locked): `root_pitch = root_roll = 0`, also when
+///     airborne (no flight lean); `foot_pitch = foot_roll = board_roll = 0`.
+///   - `drop = crouchDrop(state.suit_type)` when `body.skiing` or `body.ski_preparing`,
+///     `walkDrop(state.suit_type) *
 ///     walkLookScale(theta)` when walking (below), else 0.
 ///   - `head_pitch = clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
 ///     torso_pitch + root_pitch`, so the head bone's `forward` of `torsoSkeletonPose(state,
@@ -292,8 +346,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     direction `d` (forward along the travel, never against it).
 ///   - `stride_phase` is always 0.
 ///   A level aim standing still on the ground without skis gives the zero motion. Depends on
-///   `state` only through `suit_type`, `body.velocity` and the three body flags `grounded`,
-///   `structure_supported` and `skiing`. Pure.
+///   `state` only through `suit_type`, `body.velocity`, the body flags `grounded`,
+///   `structure_supported`, `skiing`, `ski_locked`, `ski_preparing`, and `body.ski_normal`. Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
@@ -311,9 +365,29 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
     BodyMotion motion;
     motion.torso_pitch =
         theta < 0.0 ? -theta * k_torso_look_down_share : theta * k_torso_look_up_share;
-    motion.root_pitch = lean(heading.horizontal);
-    motion.root_roll = lean(heading.right);
-    motion.drop = state.body.skiing ? crouchDrop(state.suit_type) : Length{};
+    std::optional<Vec3<double>> const body_up = skiLockLeanUp(state, k_ski_lock_body_lean);
+    std::optional<Vec3<double>> const board_up = skiLockLeanUp(state, k_ski_lock_foot_lean);
+    if (body_up && board_up) {
+        Vec3<double> const u = *body_up;
+        Vec3<double> const b = *board_up;
+        motion.root_roll = std::asin(std::clamp(dot(u, heading.right), -1.0, 1.0));
+        motion.root_pitch = std::atan2(dot(u, heading.horizontal), u.z);
+        BoneFrame const root =
+            detail::rolledFrame(detail::pitchedFrame(BoneFrame{.origin = {},
+                                                               .right = heading.right,
+                                                               .forward = heading.horizontal,
+                                                               .up = Vec3<double>{0.0, 0.0, 1.0}},
+                                                     motion.root_pitch),
+                                motion.root_roll);
+        motion.foot_roll = std::asin(std::clamp(dot(b, root.right), -1.0, 1.0));
+        motion.foot_pitch = std::atan2(dot(b, root.forward), dot(b, root.up));
+        motion.board_roll = std::asin(std::clamp(dot(b, heading.right), -1.0, 1.0));
+    } else if (!state.body.ski_preparing) {
+        motion.root_pitch = lean(heading.horizontal);
+        motion.root_roll = lean(heading.right);
+    }
+    motion.drop =
+        state.body.skiing || state.body.ski_preparing ? crouchDrop(state.suit_type) : Length{};
     double const speed = std::hypot(velocity.x, velocity.y);
     double const look_scale = walkLookScale(theta);
     if (walksOnFoot(state) && look_scale > 0.0) {
@@ -335,8 +409,11 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 /// \brief `current` moved toward `target` over `elapsed_ns` of presentation time: every field `f`
 ///   becomes `f_current + (f_target - f_current) * (1 - exp(-elapsed_ns /
 ///   k_body_motion_time_constant_ns))`, except `stride_phase`, which stays `current`'s.
-/// \detail `elapsed_ns <= 0` returns `current`. Every field stays between its current and its
-///   target value; two steps of `a` and `b` equal one step of `a + b` (1e-9 relative). Pure.
+/// \detail The blended fields are `root_pitch`, `root_roll`, `torso_pitch`, `head_pitch`, `drop`,
+///   `stride_forward`, `stride_right`, `stride_lift`, `foot_pitch`, `foot_roll` and `board_roll`,
+///   all with the same share. `elapsed_ns <= 0` returns `current`. Every field stays between its
+///   current and its target value; two steps of `a` and `b` equal one step of `a + b` (1e-9
+///   relative). Pure.
 [[nodiscard]] inline BodyMotion approachBodyMotion(BodyMotion const& current,
                                                    BodyMotion const& target,
                                                    std::int64_t elapsed_ns) {
@@ -352,7 +429,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
                       .stride_phase = current.stride_phase,
                       .stride_forward = toward(current.stride_forward, target.stride_forward),
                       .stride_right = toward(current.stride_right, target.stride_right),
-                      .stride_lift = toward(current.stride_lift, target.stride_lift)};
+                      .stride_lift = toward(current.stride_lift, target.stride_lift),
+                      .foot_pitch = toward(current.foot_pitch, target.foot_pitch),
+                      .foot_roll = toward(current.foot_roll, target.foot_roll),
+                      .board_roll = toward(current.board_roll, target.board_roll)};
 }
 
 /// \brief One agent's motion memory: its smoothed motion, the pose time it was last resolved at,
