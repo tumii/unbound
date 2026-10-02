@@ -80,7 +80,6 @@ cc_test(
     srcs = ["sound_cues_test.cc"],
     deps = [
         ":sound",
-        ":sound_types",
         "//unbound/common:units",
         "//unbound/common:weapon",
         "//unbound/game:damage",
@@ -94,7 +93,6 @@ cc_test(
     srcs = ["voice_budget_test.cc"],
     deps = [
         ":sound",
-        ":sound_types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -105,8 +103,6 @@ cc_test(
     srcs = ["sound_mixer_test.cc"],
     deps = [
         ":sound",
-        ":sound_types",
-        "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
