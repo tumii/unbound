@@ -741,6 +741,7 @@ int main(int argc, char** argv) {
         scene.body_motion = script.body_motion;
         scene.death_debris = script.death_debris;
         scene.glow_percent = script.glow_percent;
+        scene.first_person_tilt_percent = script.tilt_percent;
         // PLAN-trajectory-preview: --predict draws agents[i]'s path from its scripted controls at
         // this tick ("if these keys stay held from now"); --laser keeps the ego's laser on.
         bool const ego_charges_grapple = scene_input.ego_has_body &&
