@@ -1163,6 +1163,23 @@ void drawSkiDishProfile(SDL_Renderer* renderer, Camera const& camera, double cen
                        indices.data(), static_cast<int>(indices.size()));
 }
 
+// The ski disc's 2D lens profile (PLAN-ski-board-visuals): two mirrored caps of half the lens
+// thickness each, drawn with drawSkiDishProfile. The lower cap is anchored at the lens bottom (the
+// feet moved by `-(up_along, up_z) * height_mm` in the slice's (along, z) plane) with the profile's
+// axis; the upper cap is anchored at the feet with the axis negated. Both at `alpha` unchanged: in
+// 2D the halves do not overlap.
+void drawSkiDiscLensProfile(SDL_Renderer* renderer, Camera const& camera, double center_s,
+                            double base_z, render::SkiDishProfile const& profile,
+                            SDL_FColor effect_color, float alpha) {
+    render::SkiDishProfile half = profile;
+    half.height_mm = profile.height_mm * 0.5;
+    drawSkiDishProfile(renderer, camera, center_s - profile.up_along * profile.height_mm,
+                       base_z - profile.up_z * profile.height_mm, half, effect_color, alpha);
+    half.up_along = -profile.up_along;
+    half.up_z = -profile.up_z;
+    drawSkiDishProfile(renderer, camera, center_s, base_z, half, effect_color, alpha);
+}
+
 // One weapon box (PLAN-weapon-models.md's Phase B), drawn as a filled quad spanning its (forward,
 // up) face -- the box's length x height silhouette -- honestly projected into the slice view the
 // same way drawMeleeSwing projects the blade and trail slabs. The box's WIDTH (half_extents.x,
@@ -1473,9 +1490,9 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
     if (std::optional<render::SkiDishDraw> const dish =
             render::resolveSkiDish(ski_dish_hold, state, map, now)) {
-        drawSkiDishProfile(renderer, camera, s, base_z,
-                           render::skiDishSliceProfile(dish->pose, slice.direction), effect_color,
-                           dish->alpha);
+        drawSkiDiscLensProfile(renderer, camera, s, base_z,
+                               render::skiDishSliceProfile(dish->pose, slice.direction),
+                               effect_color, dish->alpha);
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);
     drawWeaponBoxes(renderer, camera, slice, state, aim, now, motion);

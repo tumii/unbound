@@ -606,6 +606,20 @@ class Renderer3d final : public Renderer {
         return heldBodyMotion(m_body_motion_hold, agent_id);
     }
 
+    /// \brief Where `state`'s ski disc stands when its body leans (PLAN-ski-board-visuals): the
+    ///   origin and `up` of `bodySoleFrame(state, aim.frame, motion)` when `s.body_motion` and
+    ///   `state.body.ski_locked`, else nullopt (the disc keeps its cushion pose).
+    [[nodiscard]] static std::optional<render::SkiDiscLean> skiDiscLeanOf(
+        FrameScene const& s, PlayerState const& state, WeaponAim const& aim,
+        BodyMotion const& motion) {
+        if (!s.body_motion || !state.body.ski_locked) return std::nullopt;
+        BoneFrame const sole = bodySoleFrame(state, aim.frame, motion);
+        return render::SkiDiscLean{.sole_mm = Vec3d{sole.origin.x.numerical_value_in(mm),
+                                                    sole.origin.y.numerical_value_in(mm),
+                                                    sole.origin.z.numerical_value_in(mm)},
+                                   .up = Vec3d{sole.up.x, sole.up.y, sole.up.z}};
+    }
+
     /// \brief The ego's aim this frame. Side view: `weaponAim` of `s.ego` toward
     ///   `s.ego_aim_point`, else `m_last_aim` (`aimWorldPosition`'s cursor point, the point
     ///   `PlayerControls::aim_target` is built from), rounded to whole mm, with the view angles'
@@ -1288,7 +1302,7 @@ class Renderer3d final : public Renderer {
                                                 overchargeRimGlow(), render::k_glow_rim_exponent);
                 }
                 render::addSkiDish(*m_entity, m_ski_dish_hold, agent.state, *m_map, frame_tick,
-                                   effect);
+                                   effect, skiDiscLeanOf(s, agent.state, remote_aim, motion));
                 double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
@@ -1346,7 +1360,8 @@ class Renderer3d final : public Renderer {
                                                 overchargeRimGlow(), render::k_glow_rim_exponent);
                 }
                 render::addSkiDish(*m_entity, m_ski_dish_hold, s.ego, *m_map, frame_tick,
-                                   player_effect_color);
+                                   player_effect_color,
+                                   skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
                                                     ? std::atan2(ego_aim.frame.y, ego_aim.frame.x)
                                                     : s.look_heading_yaw;

@@ -97,13 +97,16 @@ struct HoverMineDiscAxes {
 ///   hand rule, Rodrigues' formula). Both unit. Pure.
 [[nodiscard]] HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose);
 
-/// \brief The ski dish of `state` (render/ski_dish.hpp resolveSkiDish over `hold`, `map` and
-///   `now`) in `effect_color` at the resolved alpha, drawn with
-///   EntityRenderer::addTranslucentDish; nothing when resolveSkiDish returns nullopt. Mirrors the
-///   2D backend's dish profile (render/renderer.cpp).
+/// \brief The ski disc of `state` (render/ski_dish.hpp resolveSkiDish over `hold`, `map` and
+///   `now`), moved by leanedSkiDish when `lean` has a value, drawn as two halves with
+///   EntityRenderer::addTranslucentDish in `effect_color` at skiDiscHalfAlpha(resolved alpha):
+///   the lower cap at (bottom_mm, up, long_axis, long_r, short_r, height_mm / 2) and the upper cap
+///   at (bottom_mm + up * height_mm, -up, long_axis, long_r, short_r, height_mm / 2). Nothing when
+///   resolveSkiDish returns nullopt. Mirrors the 2D backend's lens profile (render/renderer.cpp).
 void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold& hold,
                 unbound::PlayerState const& state, unbound::GameMap const& map,
-                unbound::TickPoint now, SDL_FColor effect_color);
+                unbound::TickPoint now, SDL_FColor effect_color,
+                std::optional<SkiDiscLean> const& lean);
 
 /// \brief Thruster pods (`suitThrusters`, //unbound/modelling:suit; `thrusterAim`,
 ///   animation/thruster_firing.hpp). Per pod: the bone `thrusterBone` of the torso skeleton
