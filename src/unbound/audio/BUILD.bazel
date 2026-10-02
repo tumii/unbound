@@ -101,6 +101,18 @@ cc_test(
 )
 
 cc_test(
+    name = "sound_mixer_test",
+    srcs = ["sound_mixer_test.cc"],
+    deps = [
+        ":sound",
+        ":sound_types",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "voice_test",
     srcs = ["voice_test.cc"],
     deps = [
