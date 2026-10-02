@@ -1112,6 +1112,32 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 // shot landed, and publishes it as the hit-marker timestamp. A no-op tick
 // simply leaves the buffer holding its last value (SnapshotBuffer::read()
 // always returns *something*; the render thread ages it out by hit_at_ns).
+/// \brief The authoritative paths' feedback and announcer cues of one tick, pushed to `queue`:
+///   the hit duo (authoritativeHitSounds), the ego's hurt/crash cue (damageTakenBy with the ego's
+///   shield + armor after the tick, 0 when it was pruned) and one flag cue per match event with a
+///   flagCueFor cue, all at `now_ns` under `epoch_ns`.
+void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& world,
+                               std::vector<MatchEventData> const& match_events, std::int64_t now_ns,
+                               std::int64_t epoch_ns, SoundQueue* queue) {
+    for (SoundEvent const& event :
+         authoritativeHitSounds(events, k_ego_agent_id, now_ns, epoch_ns)) {
+        queue->push(event);
+    }
+    std::int32_t pool_after = 0;
+    for (PlayerState const& agent : world.agents) {
+        if (agent.agent_id == k_ego_agent_id) pool_after = agent.vitals.shield + agent.vitals.armor;
+    }
+    if (std::optional<DamageTakenData> const taken =
+            damageTakenBy(events, k_ego_agent_id, pool_after)) {
+        queue->push(hurtSoundEvent(*taken, now_ns, epoch_ns));
+    }
+    for (MatchEventData const& match_event : match_events) {
+        if (std::optional<SoundKind> const cue = flagCueFor(match_event)) {
+            queue->push(SoundEvent{.kind = *cue, .play_at_ns = now_ns, .tape_epoch_ns = epoch_ns});
+        }
+    }
+}
+
 void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_agent_id,
                             std::int64_t now_ns, SessionViewBuilder* session_view) {
     for (DamageEvent const& e : events.damage) {
@@ -1811,6 +1837,8 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // the simulated-ping path's rendered world is only a prediction) --
         // hit confirmation reads its events directly, regardless of k_networked.
         publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
+        pushAuthoritativeFeedback(server.events(), server.state(), server.matchEvents(),
+                                  sound_now_ns, sound_epoch_ns, sound_queue);
         // Mines are this machine's own truth regardless of k_networked (see mine_sound_edges' own
         // declaration comment) -- one edge-detector pass over the server's own deployables, once
         // per tick.
@@ -2179,6 +2207,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
+        pushAuthoritativeFeedback(host.events(), host.state(), host.matchEvents(), host_now_ns,
+                                  spool.live_epoch_ns, spool.liveSounds(sound_queue));
         pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
                           SoundOrigin::k_local, host_now_ns, spool.live_epoch_ns,
                           spool.liveSounds(sound_queue));
@@ -2793,6 +2823,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // starts a kill-cam (PLAN-kill-cam) at the buffer's current head.
                         MatchEventData const event = decodeMatchEvent(datagram);
                         pushMatchEvent(event, nowNs(), &match_event_ring);
+                        if (std::optional<SoundKind> const cue = flagCueFor(event)) {
+                            spool.liveSounds(sound_queue)
+                                ->push(SoundEvent{.kind = *cue,
+                                                  .play_at_ns = nowNs(),
+                                                  .tape_epoch_ns = spool.live_epoch_ns});
+                        }
                         if (kill_cam && local_id != k_unspawned_agent_id &&
                             app::startsKillCam(event, local_id)) {
                             spool.pending_killcam =
@@ -2810,6 +2846,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Our shot landed on someone (the host confirms it -- a
                         // client has no damage events of its own): flash the marker.
                         session_view.setHit(HitConfirmation{true, nowNs()});
+                        spool.liveSounds(sound_queue)
+                            ->push(hitSoundEvent(SoundKind::k_hit_confirmed, nowNs(),
+                                                 spool.live_epoch_ns));
+                        break;
+                    case MessageType::k_damage_taken:
+                        spool.liveSounds(sound_queue)
+                            ->push(hurtSoundEvent(decodeDamageTaken(datagram), nowNs(),
+                                                  spool.live_epoch_ns));
                         break;
                     case MessageType::k_pong: {
                         // RTT sample: our monotonic-clock stamp came back.
@@ -3074,6 +3118,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                  ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
                 PredictedTick const predicted = client->predict(input, &predicted_debug);
+                if (predicted.local_hit) {
+                    spool.liveSounds(sound_queue)
+                        ->push(hitSoundEvent(SoundKind::k_hit_local, nowNs(), spool.live_epoch_ns));
+                }
                 {
                     // The ledger sees what the renderer draws: remote rounds from the
                     // reconstructor (stepped to this predicted tick; the per-loop step below is

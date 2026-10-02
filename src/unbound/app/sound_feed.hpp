@@ -124,4 +124,33 @@ inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
     std::optional<std::uint64_t> viewer, std::vector<PlayerState> const& agents, TapeState tape,
     std::int64_t now_ns);
 
+/// \brief How critical a hit was, in [0, 1] (D4): amount <= 0 -> 0; else pool_after <= 0 -> 1;
+///   otherwise amount / (amount + pool_after), the share of the remaining shield + armor the hit
+///   took. The single home of the severity rule: hurtSoundEvent is its only caller, so a
+///   different rule replaces this body and its test only. Pure.
+[[nodiscard]] double hurtSeverity(std::int32_t amount, std::int32_t pool_after);
+
+/// \brief k_crash for source k_environment or k_collision, k_hurt otherwise; origin k_local,
+///   intensity hurtSeverity(amount, pool_after), no source_id, zero position and velocity, the
+///   given play_at and epoch. Pure.
+[[nodiscard]] SoundEvent hurtSoundEvent(DamageTakenData const& taken, std::int64_t play_at_ns,
+                                        std::int64_t epoch_ns);
+
+/// \brief A feedback one-shot of `kind` at play_at_ns: origin k_local, no source_id, zero
+///   position and velocity, the given epoch. A joined client calls it with k_hit_local when
+///   PredictedTick::local_hit and with k_hit_confirmed on each k_hit_confirm. Pure.
+/// \pre kind is k_hit_local or k_hit_confirmed.
+[[nodiscard]] SoundEvent hitSoundEvent(SoundKind kind, std::int64_t play_at_ns,
+                                       std::int64_t epoch_ns);
+
+/// \brief The authoritative duo (D5: local detection and confirmation are the same fact here):
+///   when `events` holds a DamageEvent with source_owner == local_agent, target_agent !=
+///   local_agent and amount > 0: {hitSoundEvent(k_hit_local, now_ns, epoch_ns),
+///   hitSoundEvent(k_hit_confirmed, now_ns, epoch_ns)}, once per call however many hits; empty
+///   otherwise. Pure.
+[[nodiscard]] std::vector<SoundEvent> authoritativeHitSounds(WorldStepEvents const& events,
+                                                             std::uint64_t local_agent,
+                                                             std::int64_t now_ns,
+                                                             std::int64_t epoch_ns);
+
 }  // namespace unbound

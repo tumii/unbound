@@ -317,4 +317,37 @@ std::vector<SoundEvent> playbackSoundEvents(std::vector<replay::TimedMessage> co
     return out;
 }
 
+double hurtSeverity(std::int32_t amount, std::int32_t pool_after) {
+    if (amount <= 0) return 0.0;
+    if (pool_after <= 0) return 1.0;
+    return static_cast<double>(amount) / (static_cast<double>(amount) + pool_after);
+}
+
+SoundEvent hurtSoundEvent(DamageTakenData const& taken, std::int64_t play_at_ns,
+                          std::int64_t epoch_ns) {
+    bool const crash =
+        taken.source == DamageSource::k_environment || taken.source == DamageSource::k_collision;
+    return SoundEvent{.kind = crash ? SoundKind::k_crash : SoundKind::k_hurt,
+                      .intensity = hurtSeverity(taken.amount, taken.pool_after),
+                      .play_at_ns = play_at_ns,
+                      .tape_epoch_ns = epoch_ns};
+}
+
+SoundEvent hitSoundEvent(SoundKind kind, std::int64_t play_at_ns, std::int64_t epoch_ns) {
+    return SoundEvent{.kind = kind, .play_at_ns = play_at_ns, .tape_epoch_ns = epoch_ns};
+}
+
+std::vector<SoundEvent> authoritativeHitSounds(WorldStepEvents const& events,
+                                               std::uint64_t local_agent, std::int64_t now_ns,
+                                               std::int64_t epoch_ns) {
+    for (DamageEvent const& damage : events.damage) {
+        if (damage.source_owner == local_agent && damage.target_agent != local_agent &&
+            damage.amount > 0) {
+            return {hitSoundEvent(SoundKind::k_hit_local, now_ns, epoch_ns),
+                    hitSoundEvent(SoundKind::k_hit_confirmed, now_ns, epoch_ns)};
+        }
+    }
+    return {};
+}
+
 }  // namespace unbound
