@@ -141,21 +141,32 @@ struct SkiDiscLean {
 ///   k_ski_dish_ground_tolerance_mm` and `n` is non-zero, `height_mm = clamp((top.z - g.height) *
 ///   n.z - k_ski_disc_surface_gap_mm, k_ski_disc_min_thickness_mm, pose.height_mm)` and
 ///   `bottom_mm = top - pose.up * height_mm` (the top stays exactly where it was); otherwise
-///   `pose` unchanged. `up`, `long_axis`, the short radius and the top are always `pose`'s; the
-///   long radius follows the rule below. Never thicker than `pose`; at a full cushion over flat
-///   ground (`top.z - g.height >= pose.height_mm + k_ski_disc_surface_gap_mm`) the result is
-///   exactly `pose`.
-///   Then, in the same branch (ground within tolerance), the long radius is shortened on concave
-///   ground (orchestrator decision D10, PLAN-ski-board-visuals fix round 1): with `c = top -
-///   pose.up * height_mm / 2` (the rim's centre) and the candidates `s_k = long - (long - short)
-///   * k / 16`, k = 0..16 (`long`, `short` = `pose`'s radii), `long_radius_mm` becomes the first
-///   `s_k` for which both rim points `c +- pose.long_axis * s_k` lie at least
-///   `k_ski_disc_surface_gap_mm` above `sampleGround` at their (x, y); when none does, `short`.
-///   So the board's long radius is the largest sampled value that keeps its rim ends above the
-///   layer-0 terrain, floored at the short radius: it only gets rounder, never longer, and the
-///   top stays at the feet (no lift). Unchanged where the ends already clear. Structures are not
-///   consulted. Pure.
+///   `pose` unchanged. The clamp's lower bound is `min(k_ski_disc_min_thickness_mm,
+///   pose.height_mm)`, so a pose already thinner than the minimum is never thickened. `up`,
+///   `long_axis`, both radii and the top are always `pose`'s (the radii are fitted by
+///   skiDiscGroundFit). Never thicker than `pose`; at a full cushion over flat ground (`top.z -
+///   g.height >= pose.height_mm + k_ski_disc_surface_gap_mm`) the result is exactly `pose`.
+///   Structures are not consulted. Pure.
 [[nodiscard]] SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map);
+
+/// \brief `skiDiscOverGround(pose, map)` with both radii shrunk together on concave ground, so
+///   the lens's rim stays above the layer-0 terrain (orchestrator decisions D10, D11).
+/// \pre `pose` a skiDishPose result.
+/// \detail With `top` the top of `pose`, `T = skiDiscOverGround(pose, map)`: when
+///   `|top.z - sampleGround(top).height| > k_ski_dish_ground_tolerance_mm`, returns `T` (which is
+///   then `pose`). Otherwise, with `c = top - pose.up * T.height_mm / 2` (the rim's centre),
+///   `need = min(k_ski_disc_surface_gap_mm, c.z - sampleGround(c).height)`, `s_min = min(1,
+///   k_ski_disc_min_radius_mm / pose.short_radius_mm)` and the candidates `s_k = 1 - (1 - s_min)
+///   * k / 16`, k = 0..16: the scale `s` is the first `s_k` for which all four rim points `c +-
+///   pose.long_axis * (pose.long_radius_mm * s_k)` and `c +- cross(pose.up, pose.long_axis) *
+///   (pose.short_radius_mm * s_k)` lie at least `need` above `sampleGround` at their (x, y);
+///   `s_min` when none does. The result is `T` with `long_radius_mm = pose.long_radius_mm * s`
+///   and `short_radius_mm = pose.short_radius_mm * s`. So directional and omnidirectional lenses
+///   alike shrink with their ratio kept, never grow, never below the floor (the short radius at
+///   `k_ski_disc_min_radius_mm`, or unshrunk when already below it), with the top at the feet and
+///   no lift. On flat or convex ground every rim point is at least as high above the ground as
+///   `c`, so `s = 1`. Structures are not consulted. Pure.
+[[nodiscard]] SkiDishPose skiDiscGroundFit(SkiDishPose const& pose, GameMap const& map);
 
 /// \brief The alpha each of the lens's two halves is drawn with in 3D so that both together, seen
 ///   through, cover like one layer of `alpha`: `1 - sqrt(1 - clamp(alpha, 0, 1))`.
@@ -205,14 +216,17 @@ struct SkiDishDraw {
 ///     skiing); the drawn pose is the blended one below, at alpha k_ski_dish_alpha · a.
 ///   The drawn shape blends: with the entry's `shown` set and now >= last_resolved, the pose is
 ///   skiDishPose(..., approachSkiDishShape(shown, target, target.up, now - last_resolved)), where
-///   `target` is the shape the case above computes -- except that an omni target (equal radii)
-///   takes `shown`'s long axis. Otherwise (a fresh entry, or now < last_resolved, a clock reset)
-///   the target shape is drawn as is. Then the entry's shown = the drawn shape and last_resolved
-///   = now. A skiing frame keeps the entry's `shown` and `last_resolved` (it overwrites only
-///   last_skiing, ski_axis and seen). Over a continuous run of frames toward a fixed target, the
-///   remaining radius difference after T ns is the start difference times
-///   exp(-T / k_ski_dish_shape_time_constant_ns) (about e^-20 at k_ski_dish_shape_snap_ns).
-///   So a released ski key shows a dish for at most k_ski_dish_hold_ns + k_ski_dish_fade_ns more.
+///   `target` is the shape (long axis and radii) of `skiDiscGroundFit` of the pose the case above
+///   computes -- so a shrink on concave ground and its recovery blend over presentation time
+///   with k_ski_dish_shape_time_constant_ns like every other shape change, and never step
+///   between frames (except on a fresh entry or a clock reset) -- except that an omni target (equal
+///   radii) takes `shown`'s long axis. Otherwise (a fresh entry, or now < last_resolved, a clock
+///   reset) the target shape is drawn as is. Then the entry's shown = the drawn shape and
+///   last_resolved = now. A skiing frame keeps the entry's `shown` and `last_resolved` (it
+///   overwrites only last_skiing, ski_axis and seen). Over a continuous run of frames toward a
+///   fixed target, the remaining radius difference after T ns is the start difference times exp(-T
+///   / k_ski_dish_shape_time_constant_ns) (about e^-20 at k_ski_dish_shape_snap_ns). So a released
+///   ski key shows a dish for at most k_ski_dish_hold_ns + k_ski_dish_fade_ns more.
 [[nodiscard]] std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
                                                         GameMap const& map, TickPoint now);
 

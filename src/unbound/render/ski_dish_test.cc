@@ -938,43 +938,6 @@ TEST(SkiDiscOverGroundTest, BeyondTheGroundToleranceThePoseIsUnchanged) {
     expectNearVec(h.bottom_mm, high.bottom_mm);
 }
 
-TEST(SkiDiscOverGroundTest, AConcaveTroughShortensTheLongRadiusToTheLongestClearCandidate) {
-    double const feet = toMillimetersF64(k_ski_layer);
-    SkiDishPose const flat_pose = lensAt(flatFloor(), feet);
-    ASSERT_GT(flat_pose.long_radius_mm, flat_pose.short_radius_mm);
-    // The rim centre sits half a thickness below the feet; pick a slope the long end cannot
-    // clear but the short end can.
-    double const rim_z = feet - flat_pose.height_mm / 2.0;
-    double const mid = (flat_pose.long_radius_mm + flat_pose.short_radius_mm) / 2.0;
-    GameMap const map = troughAlongY((rim_z - k_ski_disc_surface_gap_mm) / mid);
-    SkiDishPose const p = lensAt(map, feet);
-    SkiDishPose const r = skiDiscOverGround(p, map);
-    ASSERT_FALSE(rimEndsClear(r, map, p.long_radius_mm));
-    ASSERT_TRUE(rimEndsClear(r, map, p.short_radius_mm));
-
-    EXPECT_LT(r.long_radius_mm, p.long_radius_mm);
-    EXPECT_GE(r.long_radius_mm, p.short_radius_mm);
-    EXPECT_TRUE(rimEndsClear(r, map, r.long_radius_mm));
-    // The first clear one of the 17 candidates from long to short.
-    double const step = (p.long_radius_mm - p.short_radius_mm) / 16.0;
-    double const k = (p.long_radius_mm - r.long_radius_mm) / step;
-    EXPECT_NEAR(k, std::round(k), 1e-6) << "the radius is one of the sampled candidates";
-    EXPECT_FALSE(rimEndsClear(r, map, r.long_radius_mm + step));
-    expectSameExceptHeightAndLong(r, p);
-    EXPECT_DOUBLE_EQ(r.height_mm, p.height_mm);
-}
-
-TEST(SkiDiscOverGroundTest, ATroughTooSteepForAnyCandidateGivesTheShortRadius) {
-    double const feet = toMillimetersF64(k_ski_layer);
-    SkiDishPose const flat_pose = lensAt(flatFloor(), feet);
-    GameMap const map = troughAlongY(4.0 * feet / flat_pose.short_radius_mm);
-    SkiDishPose const p = lensAt(map, feet);
-    SkiDishPose const r = skiDiscOverGround(p, map);
-    ASSERT_FALSE(rimEndsClear(r, map, p.short_radius_mm));
-    EXPECT_DOUBLE_EQ(r.long_radius_mm, p.short_radius_mm);
-    expectSameExceptHeightAndLong(r, p);
-}
-
 TEST(SkiDiscOverGroundTest, AShallowTroughWhoseEndsClearKeepsTheLongRadius) {
     double const feet = toMillimetersF64(k_ski_layer);
     SkiDishPose const flat_pose = lensAt(flatFloor(), feet);

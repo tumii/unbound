@@ -21,6 +21,10 @@ inline constexpr double k_ski_disc_surface_gap_mm = 10.0;
 /// enough to stay above the terrain a few centimetres under the soles, thick enough to read from
 /// above. Engineering (PLAN-ski-board-visuals fix round 1).
 inline constexpr double k_ski_disc_min_thickness_mm = 20.0;
+/// The smallest short radius skiDiscGroundFit shrinks a lens to on concave ground, mm: the light
+/// suit's capsule radius, so the lens still reads around the soles of every suit. Engineering
+/// (orchestrator decision D11).
+inline constexpr double k_ski_disc_min_radius_mm = 300.0;
 /// The rim height of one half of the lens (rim radius 1), scaled per axis when drawn.
 inline constexpr double k_ski_dish_mesh_height = 0.25;
 /// The dish's alpha: translucent, so the body and the ground read through it.
