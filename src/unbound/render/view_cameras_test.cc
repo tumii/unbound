@@ -447,4 +447,34 @@ TEST(UpdateThirdPersonCameraTest, DefaultPortsCentreRayMissesEverySuitCapsule) {
     }
 }
 
+// --- firstPersonTiltRad (PLAN-ski-board-visuals) ---------------------------
+
+TEST(FirstPersonTiltRadTest, IsTheClampedPercentOfTheBoardRollKeepingItsSign) {
+    for (double const roll : {0.6, -0.6}) {
+        EXPECT_EQ(firstPersonTiltRad(roll, 0), 0.0);
+        EXPECT_NEAR(firstPersonTiltRad(roll, 33), roll * 33.0 / 100.0, 1e-12);
+        EXPECT_NEAR(firstPersonTiltRad(roll, 100), roll, 1e-12);
+        EXPECT_EQ(firstPersonTiltRad(roll, -5), firstPersonTiltRad(roll, 0));
+        EXPECT_EQ(firstPersonTiltRad(roll, 150), firstPersonTiltRad(roll, 100));
+        EXPECT_GT(firstPersonTiltRad(roll, 33) * roll, 0.0);
+    }
+    EXPECT_EQ(firstPersonTiltRad(0.0, 33), 0.0);
+}
+
+TEST(FirstPersonTiltRadTest, GrowsWithThePercent) {
+    double prev = firstPersonTiltRad(0.5, 0);
+    for (int pct = 10; pct <= 100; pct += 10) {
+        double const t = firstPersonTiltRad(0.5, pct);
+        EXPECT_GT(t, prev) << pct;
+        prev = t;
+    }
+}
+
+TEST(UpdateFirstPersonCameraTest, PlacesTheCameraRollFree) {
+    unbound::render3d::Camera3D cam;
+    cam.roll = 0.4;
+    updateFirstPersonCamera(&cam, unbound::render3d::Vec3{100.0, 200.0, 0.0}, 1600.0, 0.3, 0.1);
+    EXPECT_EQ(cam.roll, 0.0);
+}
+
 }  // namespace unbound::render
