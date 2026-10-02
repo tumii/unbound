@@ -186,6 +186,23 @@ SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map) {
     thinned.height_mm =
         std::clamp(room_mm, std::min(k_ski_disc_min_thickness_mm, pose.height_mm), pose.height_mm);
     thinned.bottom_mm = top - pose.up * thinned.height_mm;
+    Vec3d const rim_center = top - pose.up * (thinned.height_mm * 0.5);
+    auto const clears = [&](Vec3d const& point) {
+        double const ground_mm = toMillimetersF64(
+            sampleGround(map, milliMetersF64(point.x), milliMetersF64(point.y)).height_mm);
+        return point.z - ground_mm >= k_ski_disc_surface_gap_mm;
+    };
+    constexpr int k_long_radius_steps = 16;
+    double const span_mm = pose.long_radius_mm - pose.short_radius_mm;
+    thinned.long_radius_mm = pose.short_radius_mm;
+    for (int k = 0; k <= k_long_radius_steps; ++k) {
+        double const reach_mm = pose.long_radius_mm - span_mm * k / k_long_radius_steps;
+        if (clears(rim_center + pose.long_axis * reach_mm) &&
+            clears(rim_center - pose.long_axis * reach_mm)) {
+            thinned.long_radius_mm = reach_mm;
+            break;
+        }
+    }
     return thinned;
 }
 

@@ -13,8 +13,9 @@
 #   floating a hand above the floor, opaque, or so thin it vanishes edge-on in the side view.
 # - gliding with `move:f` from 2000 ms: 2100 and 2200 ms on the open slope, 2600 and 3000 ms in
 #   the trough beyond. Correct: the lens is a long board (three suit radii along the heading, one
-#   across), still between the soles and the floor. Known: in the trough the flat board's ends
-#   are cut by the rising ground (filed, PLAN-ski-board-visuals fix round 1).
+#   across), still between the soles and the floor. In the trough the board is shortened (down
+#   to round at most) so its ends stay above the rising ground (D10). Wrong: board ends cut by
+#   the trough walls.
 # - edge_on (a far, narrow side camera, `--camera side --distance 9000 --fov 15`, so the view is
 #   nearly level with the floor) at 1430 and 1900 ms. Correct: the omni lens reads as a thin
 #   bright sliver between the soles and the floor. Wrong: it vanishes edge-on.
