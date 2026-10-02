@@ -255,6 +255,29 @@ TEST(SerializationTest, SkiHeadingLockAndDrainSurviveASnapshot) {
     }
 }
 
+// PLAN-ski-board-visuals: ski_preparing and ski_lock_assisting ride the wire so every viewer
+// poses the body and draws the steadying jets; each round-trips independently of the other.
+TEST(SerializationTest, SkiPreparingAndLockAssistingSurviveASnapshotIndependently) {
+    for (bool const preparing : {false, true}) {
+        for (bool const assisting : {false, true}) {
+            WorldState original = makeVariedWorld();
+            original.agents.front().body.ski_preparing = preparing;
+            original.agents.front().body.ski_lock_assisting = assisting;
+            original.agents.back().body.ski_preparing = !preparing;
+            original.agents.back().body.ski_lock_assisting = assisting;
+            WorldState const restored = deserializeWorldState(serializeWorldState(original));
+            ASSERT_EQ(restored.agents.size(), original.agents.size());
+            for (std::size_t i = 0; i < restored.agents.size(); ++i) {
+                AgentBody const& want = original.agents[i].body;
+                AgentBody const& got = restored.agents[i].body;
+                EXPECT_EQ(got.ski_preparing, want.ski_preparing) << i;
+                EXPECT_EQ(got.ski_lock_assisting, want.ski_lock_assisting) << i;
+                EXPECT_EQ(got.ski_locked, want.ski_locked) << i;
+            }
+        }
+    }
+}
+
 TEST(SerializationTest, SkiAxisSurvivesASnapshot) {
     for (Vec3<double> const axis : {Vec3<double>{0.6, -0.8, 0.0}, Vec3<double>{0.0, 0.0, 0.0},
                                     Vec3<double>{-0.28, 0.0, 0.96}}) {
