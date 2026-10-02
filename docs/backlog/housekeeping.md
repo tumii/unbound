@@ -24,6 +24,8 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * move weapon damage profile (burst etc.) out of "production code" but rather have them as guidelines enforced in tests
 
 * mini features:
+  * chaingun L has no laser interaction -> add
+  * revisit fall damage -> some dampening or better / easier speed conservation would lead to less damage and more flow
 
 
 * animations (after remodel)
@@ -47,23 +49,22 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
     * You may close M screen with M if a spawn position is selected, you are then waiting in the spawn capsule if you are dead (or return to the body if alive). If no spawn position is selected, any attempt to exit prompt the select a spawn position dialog and the viable spawn zones to blink.
     * ESC also closes M if you have a viable spawn position selected.
     * When in spawn hold, any key (except menu keys) release you. this selection is latched, so once you pressed something, you are not held in place. This is only a measure to protect people browsing they kill cam or the menus while dead.
-  * redesign plates
-  * redesign ski/attach
+
   * add guard to default play script
     -> if no active, assume no config, ask to go tutorial or skip
     -> in any case, dialog name and colors first, dialog for default keys (simplified or advanced) or ===>
   * add a input wizard (that then explains the simplifications/convenience factors for the keys) (same used in tutorial)
   * initial config wizard also asks for resolution -> adapts default hud config accordingly
-  * make a clean cut regarding 2d/3d -> 2d is capsule world + utility arm, weapons may float etc.; 2d hud shall disable compass by default
-  * do some sound design (complaints about chaingun hurting ears etc.)
-  * 
-  
-  findings to improve workflow:
-  * add model viewer
-    * for html page, for each entity, with stats etc. 
-    * for visual inspection of elements (like armor) during development / for art critique
-    * features: select model, turn, zoom, set render flag (min fideltiy = capsule, medium = body, high = mesh) where it applies 
-    * play animation (reload, walk direction, jet direction,...)
-    * for player model: select ground plane (with inclination), add wall (where), equip weapon x
-  * 
 
+findings to improve workflow:
+* add model viewer
+  * for html page, for each entity, with stats etc. 
+  * for visual inspection of elements (like armor) during development / for art critique
+  * features: select model, turn, zoom, set render flag (min fideltiy = capsule, medium = body, high = mesh) where it applies 
+  * play animation (reload, walk direction, jet direction,...)
+  * for player model: select ground plane (with inclination), add wall (where), equip weapon x
+
+Ongoing currently:
+  * redesign plates (ongoing)
+  * redesign ski/attach (ongoing)
+  * redesign sound (ongoing)
