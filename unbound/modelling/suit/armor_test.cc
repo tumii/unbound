@@ -26,23 +26,16 @@ TEST(ArmorLayoutTest, IsTheTableEntryOfTheSuit) {
     }
 }
 
-void expectBandValid(PlateBand const& band) {
-    if (band.rows == 0) return;
-    EXPECT_GE(band.plates, 3);
-    EXPECT_GT(band.arc_percent, 0);
-    EXPECT_LE(band.arc_percent, 100);
-}
-
 TEST(ArmorLayoutTest, EverySuitsLayoutKeepsThePerSuitRelations) {
     for (suit::SuitType const s : k_suits) {
         SCOPED_TRACE(static_cast<int>(s));
         ArmorLayout const a = armorLayout(s);
         EXPECT_GT(a.plate_thickness, 0 * mm);
+        EXPECT_GT(a.scale_thickness, 0 * mm);
         EXPECT_GT(a.scale_width, 0 * mm);
         EXPECT_LE(a.scale_width, a.scale_length);
-        expectBandValid(a.thigh);
-        EXPECT_LT(a.scale_overlap_percent, 100);
-        EXPECT_LT(a.chevron_overlap_percent, 100);
+        EXPECT_LE(a.scale_overlap_percent, 50);
+        EXPECT_LE(a.chevron_overlap_percent, 50);
         for (U8 const span : {a.neck_chevron_span_percent, a.chest_chevron_span_percent,
                               a.abdomen_top_span_percent, a.abdomen_bottom_span_percent}) {
             EXPECT_GT(span, 0);
@@ -51,9 +44,9 @@ TEST(ArmorLayoutTest, EverySuitsLayoutKeepsThePerSuitRelations) {
         EXPECT_LE(a.neck_chevron_span_percent, a.chest_chevron_span_percent);
         EXPECT_LE(a.abdomen_bottom_span_percent, a.abdomen_top_span_percent);
         EXPECT_LE(a.abdomen_top_span_percent, a.chest_chevron_span_percent);
-        EXPECT_EQ(a.chest_scales, a.chest_chevrons == 0);
+        EXPECT_EQ(a.strap_band_rows > 0, a.chest_chevrons == 0);
         if (a.abdomen_chevrons > 0) EXPECT_GT(a.chest_chevrons, 0);
-        EXPECT_GE(a.helmet_facets, 6);
+        EXPECT_GE(a.shoulder_chevrons, 1);
         EXPECT_EQ(a.helmet_optics % 2, 0);
         EXPECT_GE(a.helmet_optics, 6);
         EXPECT_LE(a.helmet_optics, 8);
@@ -80,7 +73,7 @@ TEST(ArmorLayoutTest, ALayoutBreakingAPerSuitClauseIsNotValid) {
     a.shin_chevrons = 0;
     EXPECT_FALSE(detail::armorLayoutValid(a));
     a = medium;
-    a.chest_scales = true;  // breast covered two ways
+    a.strap_band_rows = 3;  // breast covered two ways
     EXPECT_FALSE(detail::armorLayoutValid(a));
     a = medium;
     a.neck_chevron_span_percent = static_cast<U8>(a.chest_chevron_span_percent + 1);

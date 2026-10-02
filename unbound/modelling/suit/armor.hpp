@@ -8,21 +8,13 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
-// The Deep armour each suit's body meshes carry (PLAN-deep-plates, PLAN-plate-redesign-first-pass),
-// as integer data: scale mail, the thigh band, chevrons on the torso, the shoulders and the
-// shins, the faceted helmet with its plates, and its optics. Data leaf; the generators that read it
+// The Deep armour each suit's body meshes carry (PLAN-deep-plates, PLAN-plate-redesign-first-pass,
+// PLAN-plate-redesign-second-pass), as integer data: chevron scale mail, the straps' breast band,
+// chevrons on the torso, the shoulders and the shins, the helmet's plates and its optics, and how
+// far the armour reaches outside each part (`armorReach`). Data leaf; the generators that read it
 // are render/suit_mesh.hpp.
 namespace unbound {
 inline namespace modelling {
-
-/// \brief A band of plates on a limb segment: `rows` along it, `plates` per row around it, over
-///   `arc_percent` of the circumference (100 = all around). `rows == 0`: no band.
-struct PlateBand {
-    U8 rows;
-    U8 plates;
-    U8 arc_percent;
-    constexpr bool operator==(PlateBand const&) const = default;
-};
 
 /// \brief The armour a suit's body meshes carry. Counts of 0 and `false` mean "none".
 ///   `scale_mail`: chevron scales of `scale_width` x `scale_length`, `scale_thickness` thick, on
@@ -39,8 +31,6 @@ struct ArmorLayout {
     U8 scale_overlap_percent;
     bool scale_mail;
     U8 strap_band_rows;
-    bool chest_scales;
-    PlateBand thigh;
     U8 chest_chevrons;
     U8 abdomen_chevrons;
     U8 chevron_overlap_percent;
@@ -50,7 +40,6 @@ struct ArmorLayout {
     U8 abdomen_bottom_span_percent;
     U8 shoulder_chevrons;
     U8 shin_chevrons;
-    U8 helmet_facets;
     U8 helmet_optics;
     U8 helmet_crest_plates;
     constexpr bool operator==(ArmorLayout const&) const = default;
@@ -66,8 +55,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .scale_overlap_percent = 40,
                     .scale_mail = false,
                     .strap_band_rows = 3,
-                    .chest_scales = true,
-                    .thigh = {.rows = 0, .plates = 0, .arc_percent = 0},
                     .chest_chevrons = 0,
                     .abdomen_chevrons = 0,
                     .chevron_overlap_percent = 30,
@@ -77,7 +64,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 2,
                     .shin_chevrons = 3,
-                    .helmet_facets = 12,
                     .helmet_optics = 6,
                     .helmet_crest_plates = 3},
         ArmorLayout{.plate_thickness = 9 * mm,
@@ -87,8 +73,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .scale_overlap_percent = 40,
                     .scale_mail = true,
                     .strap_band_rows = 0,
-                    .chest_scales = false,
-                    .thigh = {.rows = 3, .plates = 8, .arc_percent = 100},
                     .chest_chevrons = 5,
                     .abdomen_chevrons = 4,
                     .chevron_overlap_percent = 30,
@@ -98,7 +82,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 4,
                     .shin_chevrons = 4,
-                    .helmet_facets = 12,
                     .helmet_optics = 8,
                     .helmet_crest_plates = 4},
         ArmorLayout{.plate_thickness = 10 * mm,
@@ -108,8 +91,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .scale_overlap_percent = 40,
                     .scale_mail = true,
                     .strap_band_rows = 0,
-                    .chest_scales = false,
-                    .thigh = {.rows = 3, .plates = 8, .arc_percent = 100},
                     .chest_chevrons = 5,
                     .abdomen_chevrons = 4,
                     .chevron_overlap_percent = 30,
@@ -119,7 +100,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
                     .abdomen_bottom_span_percent = 50,
                     .shoulder_chevrons = 4,
                     .shin_chevrons = 4,
-                    .helmet_facets = 12,
                     .helmet_optics = 8,
                     .helmet_crest_plates = 4},
     }};
@@ -130,14 +110,13 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 ///   `0 < scale_width <= scale_length`; `scale_overlap_percent <= 50` and
 ///   `chevron_overlap_percent <= 50` (a lower-outside lap needs it, see `armorReach`); every span
 ///   in (0, 100); `neck <= chest` span; `abdomen_bottom <= abdomen_top <= chest` span; the breast
-///   is covered exactly one way (`strap_band_rows > 0` exactly when `chest_chevrons == 0`, and
-///   `chest_scales` exactly when `chest_chevrons == 0`); `abdomen_chevrons > 0` only with
-///   `chest_chevrons > 0`; `shoulder_chevrons >= 1`; `shin_chevrons >= 1`; the thigh band valid
-///   (`plateBandValid`); `helmet_facets >= 6`; `helmet_optics` even and in [6, 8];
-///   `helmet_crest_plates >= 1`. Across suits: the light has no `scale_mail`, no chest or abdomen
-///   chevrons and fewer shoulder chevrons than the medium; the medium has `scale_mail` and more
-///   shin chevrons and more optics than the light; the heavy's layout equals the medium's in
-///   every field but `plate_thickness`, which is not smaller.
+///   is covered exactly one way (`strap_band_rows > 0` exactly when `chest_chevrons == 0`);
+///   `abdomen_chevrons > 0` only with `chest_chevrons > 0`; `shoulder_chevrons >= 1`;
+///   `shin_chevrons >= 1`; `helmet_optics` even and in [6, 8]; `helmet_crest_plates >= 1`. Across
+///   suits: the light has no `scale_mail`, no chest or abdomen chevrons and fewer shoulder chevrons
+///   than the medium; the medium has `scale_mail` and more shin chevrons and more optics than the
+///   light; the heavy's layout equals the medium's in every field but `plate_thickness`, which is
+///   not smaller.
 [[nodiscard]] constexpr ArmorLayout armorLayout(suit::SuitType suit) {
     return k_armor_layouts[static_cast<std::size_t>(suit)];
 }
@@ -214,12 +193,6 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 
 namespace detail {
 
-/// \brief Whether `band` is no band (`rows == 0`) or a valid one: `plates >= 3`, `0 < arc_percent
-///   <= 100`.
-[[nodiscard]] constexpr bool plateBandValid(PlateBand band) {
-    return band.rows == 0 || (band.plates >= 3 && band.arc_percent > 0 && band.arc_percent <= 100);
-}
-
 /// \brief Whether `percent` is a span strictly between 0 and 100.
 [[nodiscard]] constexpr bool spanValid(U8 percent) { return percent > 0 && percent < 100; }
 
@@ -228,7 +201,7 @@ namespace detail {
     return layout.plate_thickness > 0 * mm && layout.scale_thickness > 0 * mm &&
            layout.scale_width > 0 * mm && layout.scale_width <= layout.scale_length &&
            layout.scale_overlap_percent <= 50 && layout.chevron_overlap_percent <= 50 &&
-           plateBandValid(layout.thigh) && spanValid(layout.neck_chevron_span_percent) &&
+           spanValid(layout.neck_chevron_span_percent) &&
            spanValid(layout.chest_chevron_span_percent) &&
            spanValid(layout.abdomen_top_span_percent) &&
            spanValid(layout.abdomen_bottom_span_percent) &&
@@ -236,12 +209,10 @@ namespace detail {
            layout.abdomen_bottom_span_percent <= layout.abdomen_top_span_percent &&
            layout.abdomen_top_span_percent <= layout.chest_chevron_span_percent &&
            (layout.strap_band_rows > 0) == (layout.chest_chevrons == 0) &&
-           layout.chest_scales == (layout.chest_chevrons == 0) &&
            (layout.abdomen_chevrons == 0 || layout.chest_chevrons > 0) &&
            layout.shoulder_chevrons >= 1 && layout.shin_chevrons >= 1 &&
-           layout.helmet_facets >= 6 && layout.helmet_optics % 2 == 0 &&
-           layout.helmet_optics >= 6 && layout.helmet_optics <= 8 &&
-           layout.helmet_crest_plates >= 1;
+           layout.helmet_optics % 2 == 0 && layout.helmet_optics >= 6 &&
+           layout.helmet_optics <= 8 && layout.helmet_crest_plates >= 1;
 }
 
 /// \brief `layout` with `plate_thickness` replaced by `thickness`.
