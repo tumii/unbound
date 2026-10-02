@@ -8,11 +8,13 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/core/units.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
 #include "src/unbound/physics/agent_input.hpp"
+#include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/replay/replay_format.hpp"
 #include "src/unbound/server/game_host.hpp"
@@ -20,6 +22,7 @@
 #include "src/unbound/world/chat.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/projectile_properties.hpp"
 
 // PLAN-replay-recording: GameHost's record feed (setRecordFeed / takeRecordFeed) and
 // lastAppliedInput, over the loopback link.
@@ -368,6 +371,82 @@ TEST(GameHostRecordFeedTest, ChangeMapFeedsTheConvergentGroupForTheNewMap) {
         std::vector<MessageType>(
             types.end() - static_cast<std::ptrdiff_t>(k_convergent_order.size()), types.end()),
         k_convergent_order);
+}
+
+// A grenade dropped onto the flat ground beside a spawned joiner: each tick's record feed carries
+// toNetEvents(events()) followed by bounceNetEvents(events().bounces) in k_game_events batches,
+// and the joiner's own stream never carries a k_bounce.
+TEST(GameHostRecordFeedTest, BouncesFollowTheTicksOtherEventsInTheFeedAndNeverReachAJoiner) {
+    WorldState initial = egoWorld();
+    ProjectileState grenade;
+    grenade.owner = k_ego_agent_id;
+    grenade.weapon = referenceWeapon(weapon::ProjectileType::k_grenade);
+    grenade.position = Vec3Point<ExactLength>{10000 * mm, 0 * mm, 300 * mm};
+    grenade.prev_position = grenade.position;
+    grenade.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -20'000 * mm / s};
+    initial.projectiles = {grenade};
+    Rig rig(std::move(initial));
+    rig.host.setRecordFeed(true);
+    (void)rig.host.takeRecordFeed();
+
+    // Spawn the joiner by poll alone, so the grenade is still inside its bounce window.
+    Peer peer{&rig.link.client()};
+    peer.link->send(encodeHello());
+    rig.link.advance();
+    rig.host.poll();
+    peer.link->send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), 0, 0}));
+    rig.link.advance();
+    rig.host.poll();
+    ASSERT_EQ(rig.host.clientIds().size(), 1u);
+
+    std::size_t ticks_with_bounces = 0;
+    std::size_t joiner_game_event_batches = 0;
+    for (int t = 0; t < 300; ++t) {
+        rig.host.tick();
+        rig.link.advance();
+
+        std::vector<NetGameEvent> expected = toNetEvents(rig.host.events());
+        std::vector<NetGameEvent> const bounces = bounceNetEvents(rig.host.events().bounces);
+        expected.insert(expected.end(), bounces.begin(), bounces.end());
+        if (!bounces.empty()) ++ticks_with_bounces;
+
+        std::vector<NetGameEvent> fed;
+        for (std::vector<std::byte> const& dg : rig.host.takeRecordFeed()) {
+            if (messageType(dg) != MessageType::k_game_events) continue;
+            EXPECT_EQ(decodeGameEventsMapGeneration(dg), rig.host.mapGeneration());
+            std::vector<NetGameEvent> const batch = decodeGameEvents(dg);
+            EXPECT_GT(batch.size(), 0u);
+            EXPECT_LE(batch.size(), k_max_game_events_per_message);
+            fed.insert(fed.end(), batch.begin(), batch.end());
+        }
+        ASSERT_EQ(fed.size(), expected.size()) << "tick " << t;
+        for (std::size_t i = 0; i < fed.size(); ++i) {
+            EXPECT_EQ(fed[i].kind, expected[i].kind) << "tick " << t << " event " << i;
+            EXPECT_EQ(fed[i].projectile_id, expected[i].projectile_id);
+            EXPECT_EQ(fed[i].owner, expected[i].owner);
+        }
+
+        std::vector<std::vector<std::byte>> inner;
+        for (auto& [from, dg] : peer.link->receive()) {
+            try {
+                peer.stream.unwrap(std::move(dg), &inner);
+            } catch (std::exception const&) {
+            }
+        }
+        for (std::vector<std::byte>& out : peer.stream.drainOutgoing(++peer.now_ticks)) {
+            peer.link->send(std::move(out));
+        }
+        for (std::vector<std::byte> const& dg : inner) {
+            if (messageType(dg) != MessageType::k_game_events) continue;
+            ++joiner_game_event_batches;
+            for (NetGameEvent const& e : decodeGameEvents(dg)) {
+                EXPECT_NE(e.kind, NetEventKind::k_bounce) << "tick " << t;
+            }
+        }
+    }
+    EXPECT_GT(ticks_with_bounces, 0u) << "the grenade never bounced; the test is vacuous";
+    EXPECT_GT(joiner_game_event_batches, 0u) << "the joiner saw no game events; vacuous";
 }
 
 TEST(GameHostRecordFeedTest, LastAppliedInputIsNullBeforeTheFirstTick) {
