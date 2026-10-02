@@ -206,7 +206,7 @@ struct AgentStep {
 ///   and stall the shield at whatever value it started at. A body with `prev.
 ///   spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged, velocity
 ///   zeroed before integration (so an explosion impulse written between ticks never moves it),
-///   jetting/skiing/ski_locked false, `ski_axis` zero,
+///   jetting/skiing/ski_locked/ski_preparing/ski_lock_assisting false, `ski_axis` zero,
 ///   `grounded`/`structure_supported`/`ski_normal`/`ski_heading` held
 ///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
 ///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
@@ -363,6 +363,14 @@ struct AgentStep {
 ///      Regen (`energy_regen_per_second * tick`) applies only on a tick that is not jetting, not
 ///      overcharged and on which the lock assist is not wanted (step 9): the unfunded speed the
 ///      assist would add costs 0 milli-energy by that rule.
+///   14. Presentation flags: `ski_preparing` = `ski_held` this tick, `skiing` false at the end of
+///      it, and `skiSurfaceWithin(map, solids, end feet, capsule, skiUp(state),
+///      k_ski_prepare_range)` found a surface whose outward normal the end-of-tick velocity points
+///      against (`dot(velocity, normal) < 0`, strictly); false on every other tick (ski not held,
+///      skiing, nothing within range, moving along or away from the surface).
+///      `ski_lock_assisting` = the lock assist of step 9 added speed (`a > 0`); false whenever the
+///      assist did not run (not locked, no command applied, or jetting) and when it ran with
+///      nothing to add (no downward drift, or a funded share of 0). Neither is read by the sim.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
 ///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
 ///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it

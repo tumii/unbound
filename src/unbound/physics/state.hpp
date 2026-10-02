@@ -99,6 +99,19 @@ struct AgentBody {
     /// Whether this tick's step() ended with the ski field locked onto a face steeper than 60 deg
     ///   (the wall-run; physics_world.hpp's step()).
     bool ski_locked = false;
+    /// Presentation: whether this tick's step() ended preparing to land on skis -- `ski_held` this
+    ///   tick, `skiing` false at the end of it, and `skiSurfaceWithin(map, solids, end feet,
+    ///   capsule, skiUp(state), k_ski_prepare_range)` found a surface whose outward normal the
+    ///   end-of-tick velocity points against (`dot(velocity, normal) < 0`, strictly). False on
+    ///   every other tick (ski not held, skiing, nothing within range, moving along or away from
+    ///   the surface). Replicated so every viewer poses the body. Never read by the sim.
+    bool ski_preparing = false;
+    /// Presentation: whether this tick's lock assist (the automatic jets of a ski lock,
+    ///   `skiLockAssist` with the funded share) added speed, `applied > 0`. False whenever the
+    ///   assist did not run (not locked, no steering, or jets held: `jetting`) and when it ran with
+    ///   nothing to add (no downward drift, or no energy: funded share 0). Replicated so every
+    ///   viewer draws the steadying jets. Never read by the sim.
+    bool ski_lock_assisting = false;
     /// Time left before this agent may trigger another jump, 0 = ready -- set to
     /// `k_jump_min_interval` (physics/suit.hpp) the tick a jump actually fires, decayed by dt
     /// every tick otherwise (including while airborne or held). `step()`'s jump gate additionally
