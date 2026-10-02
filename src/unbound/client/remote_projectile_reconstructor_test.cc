@@ -717,5 +717,132 @@ TEST(RemoteProjectileReconstructor, AttachEventForANonStickyRoundIsIgnored) {
     EXPECT_EQ(reconstructor.projectiles()[0].motion, ProjectileMotion::k_free);
 }
 
+// ---- bounces() (PLAN-sound-design-pass) ------------------------------------------
+
+NetGameEvent makeDroppedGrenade(TickPoint tick, std::uint64_t projectile_id) {
+    NetGameEvent e;
+    e.kind = NetEventKind::k_fire;
+    e.tick = tick;
+    e.owner = k_remote_id;
+    e.projectile_id = projectile_id;
+    e.weapon = weapon::WeaponType::k_grenade_bouncy_explosive;
+    e.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 1500 * mm};
+    e.velocity = Vec3<ExactSpeed>{1500 * mm / s, 0 * mm / s, -6000 * mm / s};
+    return e;
+}
+
+TickPoint ticksAfter(TickPoint t, int n) {
+    return tickFromNanos(toNanos(t) + n * k_physics_tick_ns);
+}
+
+// The server's view of the same round: stepWorld over a world holding only it, starting the tick
+// before its spawn tick, with every BounceEvent collected.
+std::vector<BounceEvent> serverBounces(NetGameEvent const& fire, GameMap const& map, int ticks) {
+    WorldState world;
+    world.tick = ticksAfter(fire.tick, -1);
+    ProjectileState p;
+    p.id = fire.projectile_id;
+    p.owner = fire.owner;
+    p.weapon = fire.weapon;
+    p.position = fire.position;
+    p.prev_position = fire.position;
+    p.velocity = fire.velocity;
+    p.spawn_timestamp = fire.tick;
+    world.projectiles.push_back(p);
+    std::vector<BounceEvent> out;
+    for (int i = 0; i < ticks && !world.projectiles.empty(); ++i) {
+        WorldStepEvents events;
+        world = stepWorld(world, WorldInput{}, map, nullptr, &events);
+        out.insert(out.end(), events.bounces.begin(), events.bounces.end());
+    }
+    return out;
+}
+
+void expectSameBounce(BounceEvent const& a, BounceEvent const& b) {
+    EXPECT_EQ(a.tick, b.tick);
+    EXPECT_EQ(a.owner, b.owner);
+    EXPECT_EQ(a.projectile_id, b.projectile_id);
+    EXPECT_EQ(a.weapon, b.weapon);
+    EXPECT_QUANTITY_EQ(a.position.x, b.position.x);
+    EXPECT_QUANTITY_EQ(a.position.y, b.position.y);
+    EXPECT_QUANTITY_EQ(a.position.z, b.position.z);
+    EXPECT_QUANTITY_EQ(a.velocity.x, b.velocity.x);
+    EXPECT_QUANTITY_EQ(a.velocity.y, b.velocity.y);
+    EXPECT_QUANTITY_EQ(a.velocity.z, b.velocity.z);
+}
+
+TEST(RemoteProjectileReconstructorBounces, EmptyBeforeAnyStep) {
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    EXPECT_TRUE(reconstructor.bounces().empty());
+    reconstructor.ingest({makeDroppedGrenade(tickFromNanos(10 * k_physics_tick_ns), 5)},
+                         MovementConstraint{});
+    EXPECT_TRUE(reconstructor.bounces().empty());
+}
+
+TEST(RemoteProjectileReconstructorBounces, ALateCatchUpReportsTheServersBounceOnce) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeDroppedGrenade(tickFromNanos(50 * k_physics_tick_ns), 7);
+    std::vector<BounceEvent> const server = serverBounces(fire, map, 40);
+    ASSERT_FALSE(server.empty()) << "the dropped grenade must bounce within 40 ticks";
+    BounceEvent const& first = server.front();
+    ASSERT_GT(first.tick, fire.tick);
+
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    TickPoint const now = ticksAfter(first.tick, 2);  // one catch-up step crosses the bounce
+    reconstructor.step(now, map, constraint, {}, {});
+    ASSERT_EQ(reconstructor.bounces().size(), 1U);
+    expectSameBounce(reconstructor.bounces()[0], first);
+
+    reconstructor.step(ticksAfter(now, 1), map, constraint, {}, {});
+    EXPECT_TRUE(reconstructor.bounces().empty());
+}
+
+TEST(RemoteProjectileReconstructorBounces, ResetClearsThem) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeDroppedGrenade(tickFromNanos(50 * k_physics_tick_ns), 7);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(ticksAfter(fire.tick, 40), map, constraint, {}, {});
+    ASSERT_FALSE(reconstructor.bounces().empty());
+    reconstructor.reset();
+    EXPECT_TRUE(reconstructor.bounces().empty());
+}
+
+TEST(RemoteProjectileReconstructorBounces, IngestingABounceEventChangesNothing) {
+    GameMap const map = makeFlatMap();
+    MovementConstraint const constraint;
+    NetGameEvent const fire = makeDroppedGrenade(tickFromNanos(50 * k_physics_tick_ns), 7);
+    RemoteProjectileReconstructor reconstructor(k_local_id);
+    reconstructor.ingest({fire}, constraint);
+    reconstructor.step(ticksAfter(fire.tick, 40), map, constraint, {}, {});
+    std::vector<BounceEvent> const before_bounces = reconstructor.bounces();
+    std::vector<ProjectileState> const before = reconstructor.projectiles();
+    ASSERT_FALSE(before_bounces.empty());
+
+    NetGameEvent bounce = makeDroppedGrenade(ticksAfter(fire.tick, 41), 7);
+    bounce.kind = NetEventKind::k_bounce;
+    reconstructor.ingest({bounce}, constraint);
+    ASSERT_EQ(reconstructor.bounces().size(), before_bounces.size());
+    for (std::size_t i = 0; i < before_bounces.size(); ++i) {
+        expectSameBounce(reconstructor.bounces()[i], before_bounces[i]);
+    }
+    ASSERT_EQ(reconstructor.projectiles().size(), before.size());
+    for (std::size_t i = 0; i < before.size(); ++i) {
+        EXPECT_QUANTITY_EQ(reconstructor.projectiles()[i].position.z, before[i].position.z);
+    }
+
+    // A k_bounce for an unknown round does not spawn one.
+    RemoteProjectileReconstructor fresh(k_local_id);
+    NetGameEvent stray = bounce;
+    stray.projectile_id = 99;
+    fresh.ingest({stray}, constraint);
+    fresh.step(ticksAfter(fire.tick, 45), map, constraint, {}, {});
+    EXPECT_TRUE(fresh.projectiles().empty());
+    EXPECT_TRUE(fresh.bounces().empty());
+}
+
 }  // namespace
 }  // namespace unbound
