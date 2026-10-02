@@ -3105,22 +3105,26 @@ TEST_P(BuildSuitMeshesTest, JointSpheresAndGlutealsAreSmooth) {
     EXPECT_EQ(abdomens, 1);
 }
 
+constexpr std::size_t k_cushion_columns = 17;
+constexpr std::size_t k_cushion_rows = 9;
+constexpr std::size_t k_cushion_vertices = k_cushion_columns * k_cushion_rows;
+constexpr std::size_t k_cushion_triangles = 256;
+constexpr std::size_t k_front_face_vertices = 49;
+constexpr std::size_t k_front_face_triangles = 48;
+
 // The pack's shell starts with its smooth 17 x 9 cushion; its front face is flat and the ridge
 // hard-edged.
 TEST_P(BuildSuitMeshesTest, ThePacksRearSurfaceIsSmoothAndItsRimAndRidgeHardEdged) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_backpack) continue;
         EntityMeshData const& m = m_meshes[i];
-        constexpr std::size_t k_cushion_vertices = 17 * 9;
-        constexpr std::size_t k_cushion_triangles = 256;
-        constexpr std::size_t k_face_vertices = 49;
-        constexpr std::size_t k_face_triangles = 48;
         expectSmooth(m, 0, k_cushion_vertices, 0, k_cushion_triangles, 1);
-        for (std::size_t v = k_cushion_vertices; v < k_cushion_vertices + k_face_vertices; ++v) {
+        for (std::size_t v = k_cushion_vertices; v < k_cushion_vertices + k_front_face_vertices;
+             ++v) {
             EXPECT_LT(dist(v3(m.vertices[v].normal), V3{0.0, 0.0, 1.0}), 1e-6) << v;
         }
-        std::size_t const plates_v = k_cushion_vertices + k_face_vertices;
-        std::size_t const plates_t = k_cushion_triangles + k_face_triangles;
+        std::size_t const plates_v = k_cushion_vertices + k_front_face_vertices;
+        std::size_t const plates_t = k_cushion_triangles + k_front_face_triangles;
         expectHardEdged(slice(m, plates_v, m.vertices.size() - plates_v, plates_t,
                               triangleCount(m) - plates_t));
         return;
@@ -3210,15 +3214,12 @@ TEST(BuildScaleMailTest, RowsFillTheRunExactlyWithEveryStepTheScaledPitch) {
             EXPECT_NEAR(hi[i], tip, k_tol);
             EXPECT_NEAR(hi[i] - lo[i], run.scaled_length, k_tol);
             if (i > 0) EXPECT_NEAR((hi[i] - hi[i - 1]) / (hi[i] - lo[i]), p / s.length, 1e-4);
-            // The row's first scale has its tip on the surface at its documented angle.
             SurfaceChevron const first = straightScale(s, run, 50.0, n, i, 0);
             EXPECT_TRUE(hasAmong(m, 48 * n * i, 48 * n, v3(first.tip)));
         }
-        // Row 0's trailing edge on the first ring, the last tip on the last ring.
         EXPECT_NEAR(lo.front(), 0.0, k_tol);
         EXPECT_NEAR(hi.back(), run_len, k_tol);
     }
-    // Shorter than one scale: no row.
     expectEmpty(buildScaleMail(tubeMail(2, proto.length - 1.0, 50.0), {}));
 }
 
@@ -3274,7 +3275,6 @@ TEST(BuildScaleMailTest, InEveryOverlapTheLowerRowLiesOutside) {
                         SurfaceChevron const upper = straightScale(s, run, 50.0, n, i, k);
                         V3 const f = tipFrame(upper, q);
                         double const half = upper.width / 2.0;
-                        // Over the scale: on its side of the tube and within its footprint.
                         if (dot(V3{q[0], q[1], 0.0}, v3(upper.normal)) <= 0.0) continue;
                         if (std::abs(f[0]) > half) continue;
                         double const lead = -d * std::abs(f[0]) / half;
@@ -3305,8 +3305,6 @@ void expectPointDepth(SurfaceChevron const& c, double share) {
             << "vertex " << i << " at " << f[0] << ", " << f[1];
         if (std::abs(f[0]) >= 1e-3) EXPECT_NEAR(std::abs(f[0]), c.width / 2.0, 1e-3) << i;
     }
-    // Both ends of the leading V are present at depth d (frame: across -x, along +y, normal +z),
-    // their inner face lifted lift * d / length.
     double const rise = c.lift * d / c.length;
     EXPECT_TRUE(hasAmong(m, 0, 48, add(v3(c.tip), V3{c.width / 2.0, -d, rise})));
     EXPECT_TRUE(hasAmong(m, 0, 48, add(v3(c.tip), V3{-c.width / 2.0, -d, rise})));
@@ -3316,7 +3314,6 @@ TEST(BuildSurfaceChevronTest, ThePointShareSetsTheVsDepthAcrossItsRange) {
     for (double const share : {0.0, 0.25, 0.5, k_run_chevron_point_share}) {
         SCOPED_TRACE(share);
         SurfaceChevron c = testSurfaceChevron();
-        // testSurfaceChevron's frame: across +x, along +y, normal +z.
         ASSERT_EQ(c.toward[1], 1.0f);
         c.point_share = static_cast<float>(share);
         expectPointDepth(c, share);
@@ -3348,13 +3345,6 @@ TEST(BuildSurfaceChevronTest, TheRunShareStillCoversAPitchForEverySuit) {
         EXPECT_LT(pitch, length * (1.0 - k_run_chevron_point_share)) << suit::name(s);
     }
 }
-
-constexpr std::size_t k_cushion_columns = 17;
-constexpr std::size_t k_cushion_rows = 9;
-constexpr std::size_t k_cushion_vertices = k_cushion_columns * k_cushion_rows;
-constexpr std::size_t k_cushion_triangles = 256;
-constexpr std::size_t k_front_face_vertices = 49;
-constexpr std::size_t k_front_face_triangles = 48;
 
 // The pack's cushion grid point (j, k) as a body-frame point, j = -8 .. 8, k = -4 .. 4.
 std::size_t cushionIndex(int j, int k) {
@@ -3408,7 +3398,6 @@ TEST_P(BuildSuitMeshesTest, ThePacksCushionIsItsDocumentedGridCurvingToTheFrontR
                 if (std::abs(j) == 8 || std::abs(k) == 4) EXPECT_NEAR(p[1], front, k_tol);
             }
         }
-        // Deepest on the centre point.
         EXPECT_NEAR(at(0, 0)[1], rear + (4.0 * t), k_tol);
         return;
     }
@@ -3432,7 +3421,6 @@ TEST_P(BuildSuitMeshesTest, ThePacksCushionNormalsAreTheSumsOfItsTriangleNormals
         for (std::size_t v = 0; v < k_cushion_vertices; ++v) {
             EXPECT_LT(dist(v3(m.vertices[v].normal), unit(sum[v])), 1e-3) << v;
         }
-        // Facing back on the deepest point.
         EXPECT_LT(m.vertices[cushionIndex(0, 0)].normal[2], 0.0f);
         return;
     }
@@ -3454,7 +3442,6 @@ TEST_P(BuildSuitMeshesTest, ThePacksFrontFaceCoversTheCushionRimFlatOnTheFrontPl
             EXPECT_NEAR(bodyFramePoint(m.vertices[v], joint)[1], front, k_tol) << v;
             EXPECT_LT(dist(v3(m.vertices[v].normal), V3{0.0, 0.0, 1.0}), 1e-6) << v;
         }
-        // Every one of the 48 rim points has a front-face vertex; the centre is the 49th.
         std::size_t rim = 0;
         for (int k = -4; k <= 4; ++k) {
             for (int j = -8; j <= 8; ++j) {
@@ -3466,14 +3453,12 @@ TEST_P(BuildSuitMeshesTest, ThePacksFrontFaceCoversTheCushionRimFlatOnTheFrontPl
             }
         }
         EXPECT_EQ(rim, 48u);
-        // The centre, on the box's centre line (the rim is symmetric about it).
         V3 const centre = meshLocal(V3{c[0], front, c[2]}, joint);
         bool found = false;
         for (std::size_t v = v0; v < v0 + k_front_face_vertices; ++v) {
             found = found || dist(pos(m, static_cast<std::uint32_t>(v)), centre) < k_tol;
         }
         EXPECT_TRUE(found);
-        // Its triangles use only its own vertices and face forward.
         for (std::size_t tri = k_cushion_triangles;
              tri < k_cushion_triangles + k_front_face_triangles; ++tri) {
             std::array<std::uint32_t, 3> const ix{m.indices[3 * tri], m.indices[(3 * tri) + 1],
