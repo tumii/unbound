@@ -1,0 +1,104 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <unordered_set>
+#include <vector>
+
+#include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/core/types.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/net/game_events.hpp"
+#include "src/unbound/physics/events.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/game/loadout.hpp"
+
+// The pure event/world -> sound mapping every session thread uses: which one-shots a tick's events
+// make, and which continuous sources a world holds. Nothing here touches a queue or a clock.
+namespace unbound {
+
+/// \brief A typed authoritative point as the audio layer's raw-mm point.
+[[nodiscard]] SoundVec3 toSoundVec3(Vec3Point<ExactLength> const& p);
+
+/// \brief A typed velocity as the audio layer's raw mm/s vector.
+[[nodiscard]] SoundVec3 toSoundVelocity(Vec3<ExactSpeed> const& v);
+
+/// \brief The normalized [0,1] "carve work" rate from two consecutive velocities (mm/s): the
+///   speed lost plus the direction change scaled by the current speed, over a reference rate,
+///   capped at 1. Lifts the attach hum's pitch.
+[[nodiscard]] double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel);
+
+/// \brief The sim's spin level of the chaingun in `slot`, per barrel cluster, in [0, 1]: 0 still,
+///   1 fully spun up (the spin-up of continuous fire reached).
+/// \detail Reads `state.slots.spin_ns` (the current slot's spin, ns of effective hold) normalised
+///   by the sim's own `weaponSpinup(weapon)`; the sim keeps one value for both clusters of the
+///   large chaingun, so both entries carry it there; entry [1] is 0 for s and m. {0, 0} when the
+///   weapon in `slot` is not a chaingun, and when `slot` is not `state.slots.current` (the sim
+///   spins the current slot only). The only code that reads the sim's spin field. Pure.
+/// \pre slot < k_inventory_slot_count.
+[[nodiscard]] std::array<double, 2> chaingunSpinLevels(PlayerState const& state,
+                                                       InventorySlot slot);
+
+/// \brief This iteration's scene of `world`.
+/// \detail tape and stamp_ns as given. Per agent, in world order, in this order: k_jet when
+///   body.jetting; k_attach when body.ski_locked (carve_work = carveWork against the agent's
+///   entry in `prev_velocity`, 0 when absent); k_ski when body.skiing; k_overcharge when
+///   vitals.overcharge_remaining_ns > 0; k_spin when spinRotorCount(weapon in slots.current) > 0,
+///   spin_levels = chaingunSpinLevels(agent, current slot), weapon = that chaingun. All with
+///   source_id = owner = agent_id, position = body.position (mm), velocity = body.velocity (mm/s).
+///   Then per projectile, in world order, with motion k_free and hasFlyby(weapon): k_flyby with
+///   source_id = id, owner, weapon, position, velocity. `prev_velocity` is replaced by this
+///   world's agent velocities.
+/// \pre prev_velocity is non-null.
+[[nodiscard]] SoundScene collectSoundScene(WorldState const& world, TapeState tape,
+                                           std::int64_t stamp_ns,
+                                           std::map<std::uint64_t, Vec3d>* prev_velocity);
+
+/// \brief The body velocity (mm/s) of agent `owner` in `agents`; zero when absent.
+[[nodiscard]] SoundVec3 ownerVelocity(std::vector<PlayerState> const& agents, std::uint64_t owner);
+
+/// \brief clamp(|velocity| / weapon::describe(weapon).launch_speed, 0, 1); 1 when that launch
+///   speed is <= 0. Pure.
+[[nodiscard]] double bounceIntensity(weapon::WeaponType weapon, SoundVec3 const& velocity);
+
+/// \brief The authoritative paths' one-shots of one tick, all origin k_local, play_at now_ns,
+///   epoch `epoch_ns`.
+/// \detail One k_fire per FireEvent (weapon, source_id owner, position muzzle, velocity
+///   ownerVelocity(agents, owner)); one k_melee_swing per MeleeSwingEvent (weapon k_none, same
+///   source rules); one k_explosion per ExplosionEvent whose projectile_id is not in
+///   `scheduled_explosions` (an id found there is erased and yields nothing: the look-ahead
+///   already queued it; source_id owner, zero velocity); one k_bounce per BounceEvent (source_id
+///   owner, position and velocity the event's, intensity bounceIntensity). Order: fires, swings,
+///   explosions, bounces.
+/// \pre scheduled_explosions is non-null.
+[[nodiscard]] std::vector<SoundEvent> authoritativeEventSounds(
+    WorldStepEvents const& events, std::vector<PlayerState> const& agents, std::int64_t now_ns,
+    std::int64_t epoch_ns, std::unordered_set<std::uint64_t>* scheduled_explosions);
+
+/// \brief The longest a delivered event batch is spread over, ns.
+inline constexpr std::int64_t k_max_remote_spread_ns = 100'000'000;
+
+/// \brief A joined client's one-shots of one delivered k_game_events batch, origin k_remote.
+/// \detail k_fire and k_explosion whose owner != local_agent; every other kind (k_attach,
+///   k_despawn, a k_bounce from a malformed peer) yields nothing. play_at = now_ns + min(tick - the
+///   earliest tick of any event in `events`, k_max_remote_spread_ns). Source rules as
+///   authoritativeEventSounds; epoch `epoch_ns`. Empty in, empty out. Pure.
+[[nodiscard]] std::vector<SoundEvent> liveNetEventSounds(std::vector<NetGameEvent> const& events,
+                                                         std::uint64_t local_agent,
+                                                         std::vector<PlayerState> const& agents,
+                                                         std::int64_t now_ns,
+                                                         std::int64_t epoch_ns);
+
+/// \brief One k_bounce per element of `bounces` (a joined client's PredictedTick::bounces with
+///   origin k_local, its RemoteProjectileReconstructor::bounces() with k_remote): weapon, source_id
+///   owner, position and velocity the event's, intensity bounceIntensity, play_at now_ns, epoch
+///   `epoch_ns`. Empty in, empty out. Pure.
+[[nodiscard]] std::vector<SoundEvent> bounceSoundEvents(std::vector<BounceEvent> const& bounces,
+                                                        SoundOrigin origin, std::int64_t now_ns,
+                                                        std::int64_t epoch_ns);
+
+}  // namespace unbound

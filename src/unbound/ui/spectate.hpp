@@ -39,8 +39,8 @@ struct SpectateState {
     std::vector<unbound::PlayerState> const& agents, SpectateState const& spectate);
 
 /// \brief The sound listener's pose this frame: following a player publishes
-///   that agent's own position (via `followedAgent`, never a copy) with
-///   `view_yaw` (the follow camera's yaw -- audio matches what's on screen);
+///   that agent's own position and body velocity (mm/s) (via `followedAgent`, never a copy) with
+///   `view_yaw` (the follow camera's yaw -- audio matches what's on screen) and its agent_id;
 ///   free-flying publishes `fly_pose` unchanged; not
 ///   spectating at all publishes `ego_pose` unchanged.
 /// \detail Pure selection only -- the app builds each candidate pose and this

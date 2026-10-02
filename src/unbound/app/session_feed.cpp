@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "src/unbound/app/killcam.hpp"
+#include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -17,16 +18,6 @@
 namespace unbound {
 
 namespace {
-
-Vec3d velocityMmPerS(Vec3<ExactSpeed> const& v) {
-    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm / s)),
-                 static_cast<double>(v.y.numerical_value_in(mm / s)),
-                 static_cast<double>(v.z.numerical_value_in(mm / s))};
-}
-
-/// \brief The mm/s-equivalent work rate that maps to full pitch lift (audio tuning; smaller is
-///   more sensitive).
-constexpr double k_carve_work_reference_mm_s = 8'000.0;
 
 /// \brief Copies the recorded session constraint and sim rules among `convergent` onto `world`
 ///   (neither rides a world record).
@@ -253,52 +244,6 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
     return view;
 }
 
-SoundVec3 toSoundVec3(Vec3Point<ExactLength> const& p) {
-    return SoundVec3{static_cast<double>(toMillimeters(p.x)),
-                     static_cast<double>(toMillimeters(p.y)),
-                     static_cast<double>(toMillimeters(p.z))};
-}
-
-double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel) {
-    double const speed_prev = std::sqrt(dot(prev_vel, prev_vel));
-    double const speed_curr = std::sqrt(dot(curr_vel, curr_vel));
-    double const dissipation = std::max(0.0, speed_prev - speed_curr);
-    double turn = 0.0;
-    if (speed_prev > 1.0 && speed_curr > 1.0) {
-        double const cos_ang =
-            std::clamp(dot(prev_vel, curr_vel) / (speed_prev * speed_curr), -1.0, 1.0);
-        turn = std::acos(cos_ang) * speed_curr;
-    }
-    return std::min(1.0, (dissipation + turn) / k_carve_work_reference_mm_s);
-}
-
-std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
-                                     std::map<std::uint64_t, Vec3d>* prev_velocity) {
-    std::vector<LoopSource> loops;
-    std::map<std::uint64_t, Vec3d> next_velocity;
-    for (PlayerState const& a : agents) {
-        SoundVec3 const pos = toSoundVec3(a.body.position);
-        Vec3d const vel = velocityMmPerS(a.body.velocity);
-        next_velocity[a.agent_id] = vel;
-        if (a.body.jetting)
-            loops.push_back(LoopSource{.source_id = a.agent_id,
-                                       .kind = LoopKind::k_jet,
-                                       .owner = a.agent_id,
-                                       .position = pos});
-        if (a.body.ski_locked) {
-            auto const prev = prev_velocity->find(a.agent_id);
-            double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
-            loops.push_back(LoopSource{.source_id = a.agent_id,
-                                       .kind = LoopKind::k_attach,
-                                       .owner = a.agent_id,
-                                       .position = pos,
-                                       .carve_work = work});
-        }
-    }
-    *prev_velocity = std::move(next_velocity);
-    return loops;
-}
-
 PlayerTag toPlayerTag(RosterEntryData const& entry) {
     return PlayerTag{entry.agent_id,      entry.info.name,    entry.info.color_r,
                      entry.info.color_g,  entry.info.color_b, entry.info.effect_r,
@@ -421,9 +366,9 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
         pushPlaybackSounds(reader.oneShotsBetween(*m_previous_position, position), viewer, now_ns,
                            sound_queue);
     }
-    std::vector<LoopSource> loops;
-    if (!clock.paused()) loops = collectLoops(world.agents, &m_loop_prev_velocity);
-    scene_queue->publish(SoundScene{TapeState{rate, 0}, now_ns, std::move(loops)});
+    SoundScene scene = collectSoundScene(world, TapeState{rate, 0}, now_ns, &m_loop_prev_velocity);
+    if (clock.paused()) scene.loops.clear();
+    scene_queue->publish(std::move(scene));
 
     bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
     if (jumped || clock.percent() < 0 || tick_went_back) {

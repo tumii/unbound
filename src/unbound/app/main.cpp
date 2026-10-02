@@ -61,6 +61,7 @@
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
+#include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_input.hpp"
@@ -3716,10 +3717,14 @@ int main(int argc, char** argv) {
                 view_mode != unbound::ViewMode::k_side
                     ? look_heading_yaw
                     : std::atan2(active_slice.direction.y, active_slice.direction.x);
-            unbound::ListenerPose const ego_pose{
+            unbound::ListenerPose ego_pose{
                 .position =
                     unbound::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
                 .facing_yaw = facing_yaw};
+            if (local_view.has_body) {
+                ego_pose.velocity = unbound::toSoundVelocity(snapshot.body.velocity);
+                ego_pose.agent_id = snapshot.agent_id;
+            }
             unbound::CameraPose const free_pose = spectating ? spectator_camera.pose() : fly_pose;
             unbound::ListenerPose const fly_listener{
                 .position = unbound::SoundVec3{free_pose.position_mm.x, free_pose.position_mm.y,
