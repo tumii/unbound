@@ -127,6 +127,9 @@ ToneSpec synthesize(SoundEvent event) {
         case SoundKind::k_mine_alert:
             tone = mineAlertTone();
             break;
+        default:
+            tone = ToneSpec{880.0, 55, 0.25, 2, 0.0, 0.0};
+            break;
     }
     if (event.origin == SoundOrigin::k_remote) {
         tone.freq_hz *= k_remote_freq_scale;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -8,13 +9,21 @@
 
 namespace unbound {
 
-/// \brief The sound subsystem's event vocabulary, rendered on the sound thread.
+/// \brief What a one-shot sound is.
 enum class SoundKind : std::uint8_t {
     k_fire,
     k_explosion,
     k_melee_swing,
     k_mine_armed,
     k_mine_alert,
+    k_bounce,
+    k_hit_local,
+    k_hit_confirmed,
+    k_hurt,
+    k_crash,
+    k_flag_grab,
+    k_flag_drop,
+    k_flag_capture,
 };
 
 /// \brief An event's local-vs-remote origin: the same action plays a crisp local variant and a
@@ -50,16 +59,26 @@ struct TapeState {
     std::int64_t epoch_ns = 0;
 };
 
-/// \brief One sound to play: what/why (kind/origin/weapon), where, and when.
-/// \detail `weapon` selects the fire timbre and scales the explosion; producers pass k_none where
-///   the kind names no weapon. `source_position` world mm. `play_at_ns` steady_clock ns (0 or
-///   past = as soon as possible). `playback_rate` replay speed (percent / 100), 1.0 live, never 0.
+/// \brief One one-shot to play.
+/// \detail `weapon` selects the fire timbre, the explosion payload and the bounce body; producers
+///   pass k_none where the kind names no weapon. `source_id`: the agent the sound belongs to
+///   (shooter for k_fire, swinger for k_melee_swing, round owner for k_explosion and k_bounce);
+///   nullopt when none (mine cues, feedback, announcer). `source_position` world mm.
+///   `source_velocity` mm/s: the shooter's body velocity for k_fire and k_melee_swing, the
+///   post-bounce velocity for k_bounce, zero otherwise. `intensity` [0,1]: severity for
+///   k_hurt/k_crash, impact strength for k_bounce, ignored for every other kind. `play_at_ns`
+///   steady_clock ns (0 or past = as soon as possible). `tape_epoch_ns` the TapeState::epoch_ns it
+///   was produced under. `playback_rate` replay speed (percent / 100), 1.0 live, never 0.
 struct SoundEvent {
     SoundKind kind = SoundKind::k_fire;
     SoundOrigin origin = SoundOrigin::k_local;
     weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    std::optional<std::uint64_t> source_id;
     SoundVec3 source_position;
+    SoundVec3 source_velocity;
+    double intensity = 1.0;
     std::int64_t play_at_ns = 0;
+    std::int64_t tape_epoch_ns = 0;
     double playback_rate = 1.0;
 };
 
@@ -73,19 +92,25 @@ struct ListenerPose {
     std::optional<std::uint64_t> agent_id;
 };
 
-/// \brief A continuous, looping voice driven by agent state, not one-shot events.
-enum class LoopKind : std::uint8_t {
-    k_jet,
-    k_attach,
-};
+/// \brief A continuous, looping voice driven by agent or round state, not one-shot events.
+enum class LoopKind : std::uint8_t { k_jet, k_attach, k_ski, k_overcharge, k_spin, k_flyby };
 
-/// \brief One loop that should currently sound: which agent, which kind, and where.
-/// \detail `carve_work` [0,1] lifts the attach hum's pitch (loopPitchScale); 0 for jet loops.
+/// \brief One continuous source that should sound now.
+/// \detail `source_id`: the agent id for agent loops, the projectile id for k_flyby. `owner`: the
+///   round's owner for k_flyby, equal to `source_id` otherwise. `weapon`: the chaingun for k_spin,
+///   the round's weapon for k_flyby, k_none otherwise. `position` mm, `velocity` mm/s.
+///   `carve_work` [0,1] for k_attach only. `spin_levels` for k_spin only: the sim's spin level per
+///   barrel cluster in [0, 1] (chaingunSpinLevels; [1] is meaningful only when
+///   spinRotorCount(weapon) == 2).
 struct LoopSource {
-    std::uint64_t agent_id = 0;
+    std::uint64_t source_id = 0;
     LoopKind kind = LoopKind::k_jet;
+    weapon::WeaponType weapon = weapon::WeaponType::k_none;
+    std::uint64_t owner = 0;
     SoundVec3 position;
+    SoundVec3 velocity;
     double carve_work = 0.0;
+    std::array<double, 2> spin_levels{0.0, 0.0};
 };
 
 /// \brief One producer iteration's continuous state: the tape, the steady_clock ns the positions

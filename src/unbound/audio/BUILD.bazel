@@ -14,19 +14,11 @@ cc_library(
     deps = [":sound_types"],
 )
 
-cc_library(
-    name = "spatial",
-    srcs = ["spatial.cpp"],
-    hdrs = ["spatial.hpp"],
-    visibility = ["//visibility:public"],
-    deps = [":sound_types"],
-)
-
 cc_test(
     name = "spatial_test",
     srcs = ["spatial_test.cc"],
     deps = [
-        ":spatial",
+        ":sound",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -37,13 +29,24 @@ cc_test(
 # hardware; the pure synthesize() mapping is unit-tested here.
 cc_library(
     name = "sound",
-    srcs = ["sound.cpp"],
-    hdrs = ["sound.hpp"],
+    srcs = [
+        "sound.cpp",
+        "sound_cues.cpp",
+        "spatial.cpp",
+        "synth.cpp",
+        "voice_budget.cpp",
+    ],
+    hdrs = [
+        "sound.hpp",
+        "sound_cues.hpp",
+        "spatial.hpp",
+        "synth.hpp",
+        "voice_budget.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
         ":sound_queue",
         ":sound_types",
-        ":spatial",
         "//unbound/common:weapon",
         # For ProjectileKind (named across the edge, per GUIDELINES) and the
         # projectile blast figures the explosion timbre scales from --

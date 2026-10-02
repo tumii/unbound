@@ -88,7 +88,7 @@ void runSoundThread(std::stop_token stop_token, SoundQueue* queue,
         SoundScene const scene = scenes->read();
         std::vector<LoopSource> const& active = scene.loops;
         std::map<LoopKey, LoopSource> wanted;
-        for (LoopSource const& s : active) wanted[LoopKey{s.agent_id, s.kind}] = s;
+        for (LoopSource const& s : active) wanted[LoopKey{s.source_id, s.kind}] = s;
         for (auto const& [key, src] : wanted) {
             auto it = voices.find(key);
             if (it == voices.end()) {

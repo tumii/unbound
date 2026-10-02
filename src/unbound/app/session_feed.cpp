@@ -93,8 +93,12 @@ void pushPlaybackSounds(std::vector<replay::TimedMessage> const& messages,
                 event.kind == NetEventKind::k_fire ? SoundKind::k_fire : SoundKind::k_explosion;
             SoundOrigin const origin =
                 viewer && *viewer == event.owner ? SoundOrigin::k_local : SoundOrigin::k_remote;
-            sound_queue->push(
-                SoundEvent{kind, origin, event.weapon, toSoundVec3(event.position), now_ns, rate});
+            sound_queue->push(SoundEvent{.kind = kind,
+                                         .origin = origin,
+                                         .weapon = event.weapon,
+                                         .source_position = toSoundVec3(event.position),
+                                         .play_at_ns = now_ns,
+                                         .playback_rate = rate});
         }
     }
 }
@@ -277,11 +281,19 @@ std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
         SoundVec3 const pos = toSoundVec3(a.body.position);
         Vec3d const vel = velocityMmPerS(a.body.velocity);
         next_velocity[a.agent_id] = vel;
-        if (a.body.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
+        if (a.body.jetting)
+            loops.push_back(LoopSource{.source_id = a.agent_id,
+                                       .kind = LoopKind::k_jet,
+                                       .owner = a.agent_id,
+                                       .position = pos});
         if (a.body.ski_locked) {
             auto const prev = prev_velocity->find(a.agent_id);
             double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
-            loops.push_back(LoopSource{a.agent_id, LoopKind::k_attach, pos, work});
+            loops.push_back(LoopSource{.source_id = a.agent_id,
+                                       .kind = LoopKind::k_attach,
+                                       .owner = a.agent_id,
+                                       .position = pos,
+                                       .carve_work = work});
         }
     }
     *prev_velocity = std::move(next_velocity);
