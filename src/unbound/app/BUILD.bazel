@@ -353,6 +353,7 @@ cc_test(
     deps = [
         ":replay_thread",
         ":session",
+        "//src/unbound/audio:sound",
         "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/physics:types",
