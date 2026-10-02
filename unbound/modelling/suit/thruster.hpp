@@ -15,11 +15,11 @@ inline namespace modelling {
 ///   table's used count (`ThrusterGeometry{}`) carry `k_left` with `center.right == 0`.
 enum class ThrusterSide : U8 { k_left, k_right };
 
-/// \brief What a thruster is, which sets where it sits (`derivedThrusters`) and where it may
-///   aim (`thrusterAim`, animation/thruster_firing.hpp): a main on the pack's bottom; a
-///   shoulder pod on the pack's top outer edge (light, medium); the heavy's top and flank
-///   shoulder pods diagonally over the pack's top corner; a boot pod on the shin's rear or
-///   on the outer ankle.
+/// \brief What a thruster is, which sets where it sits (`derivedThrusters`) and its rest axis
+///   (`thrusterIdleAxis`, animation/thruster_firing.hpp): a main on the pack's bottom; a
+///   shoulder pod outboard of the pack's top corner (light, medium); the heavy's top pod over the
+///   pack's top corner and its flank pod outboard of it; a boot pod on the shin's rear or on the
+///   outer ankle.
 enum class ThrusterRole : U8 {
     k_main,
     k_shoulder,
