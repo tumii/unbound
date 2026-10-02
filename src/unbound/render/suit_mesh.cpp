@@ -484,15 +484,18 @@ double scalePitch(ArmorLayout const& layout) {
            (1.0 - (layout.scale_overlap_percent / 100.0));
 }
 
-/// \brief How a run of lapped pieces of `length` at `pitch` fills `total` exactly: `count = m + 1`
-///   pieces with `m = round((total - length) / pitch)`, all scaled by `scale = total / (length + m
-///   pitch)`, so the first piece's trailing end and the last one's tip sit on the run's ends and
-///   every step is `scale * pitch` (`count` 0 when `total < length`).
+/// \brief How many lapped pieces a run holds and how much they are scaled (`runLayout`).
 struct RunLayout {
     int count;
     double scale;
 };
 
+/// \brief How a run of lapped pieces of `length` at `pitch` fills `total` exactly.
+/// \pre `length > 0`, `pitch > 0`.
+/// \detail `count = m + 1` pieces with `m = round((total - length) / pitch)` (rounded half up),
+///   all scaled by `scale = total / (length + m pitch)`, so the first piece's trailing end and the
+///   last one's tip sit on the run's ends and every step is `scale * pitch`; `{0, 1}` when `total <
+///   length`.
 RunLayout runLayout(double total, double length, double pitch) {
     if (total < length) return {.count = 0, .scale = 1.0};
     int const steps = static_cast<int>(std::lround((total - length) / pitch));

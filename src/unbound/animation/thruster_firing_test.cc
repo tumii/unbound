@@ -765,7 +765,6 @@ TEST(ThrusterAimSmokeTest, JettingUpFiresEveryMainAndShoulderPodWithinTheCone) {
     }
 }
 
-// Criterion 7a: exhausting straight down, (0, 0, -1), on the real 3000 mm tables.
 TEST(ThrusterAimSmokeTest, ExhaustingStraightDownFiresEveryMainAndShoulderPod) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
@@ -773,7 +772,7 @@ TEST(ThrusterAimSmokeTest, ExhaustingStraightDownFiresEveryMainAndShoulderPod) {
     }
 }
 
-// Criterion 7b: exhausting down and back, unit(0, 1, -2), on the real 3000 mm tables.
+// Criterion 7b: exhausting down and forward, unit(0, 1, -2), on the real 3000 mm tables.
 TEST(ThrusterAimSmokeTest, ExhaustingDownAndForwardFiresEveryMainAndShoulderPod) {
     Vec3<double> const wanted = normalized(Vec3<double>{0.0, 1.0, -2.0});
     for (suit::SuitType const suit : k_suits) {
