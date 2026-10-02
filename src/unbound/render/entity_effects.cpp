@@ -290,7 +290,8 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
                 std::optional<SkiDiscLean> const& lean) {
     std::optional<SkiDishDraw> const draw = resolveSkiDish(hold, state, map, now);
     if (!draw.has_value()) return;
-    SkiDishPose const pose = lean.has_value() ? leanedSkiDish(draw->pose, *lean) : draw->pose;
+    SkiDishPose const pose =
+        lean.has_value() ? leanedSkiDish(draw->pose, *lean) : skiDiscOverGround(draw->pose, map);
     auto const to_render = [](unbound::Vec3d const& v) {
         return unbound::render3d::Vec3{v.x, v.y, v.z};
     };
@@ -318,8 +319,9 @@ ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
                                                     : unbound::Vec3<double>{0.0, 0.0, -1.0},
                               .lit = true};
     }
-    if (state.body.ski_lock_assisting)
-        return ThrusterDemand{.exhaust = board_up * -1.0, .lit = true};
+    if (state.body.ski_lock_assisting) {
+        return ThrusterDemand{.exhaust = board_up * -1.0, .lit = true, .exact_only = true};
+    }
     return ThrusterDemand{.exhaust = unbound::Vec3<double>{0.0, 0.0, -1.0}, .lit = false};
 }
 
@@ -374,7 +376,10 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                                   unbound::dot(frame.up, wanted_exhaust_world)});
         unbound::ThrusterAim const aim =
             unbound::thrusterAim(meshes.clearance[suit_index], state.suit_type, index, wanted);
-        bool const firing = demand.lit && aim.fires;
+        bool const exact_allowed =
+            !demand.exact_only ||
+            meshes.clearance[suit_index].clear[index].test(unbound::thrusterClearanceCell(wanted));
+        bool const firing = demand.lit && aim.fires && exact_allowed;
         unbound::Vec3<double> const e = unbound::boneDirection(
             frame, firing ? aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side));
 

@@ -1163,11 +1163,12 @@ void drawSkiDishProfile(SDL_Renderer* renderer, Camera const& camera, double cen
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-// The ski disc's 2D lens profile (PLAN-ski-board-visuals): two mirrored caps of half the lens
-// thickness each, drawn with drawSkiDishProfile. The lower cap is anchored at the lens bottom (the
-// feet moved by `-(up_along, up_z) * height_mm` in the slice's (along, z) plane) with the profile's
-// axis; the upper cap is anchored at the feet with the axis negated. Both at `alpha` unchanged: in
-// 2D the halves do not overlap.
+/// \brief The ski disc's 2D lens profile (PLAN-ski-board-visuals): two mirrored caps of half the
+/// lens
+///   thickness each, drawn with drawSkiDishProfile. The lower cap is anchored at the lens bottom
+///   (the feet moved by `-(up_along, up_z) * height_mm` in the slice's (along, z) plane) with the
+///   profile's axis; the upper cap is anchored at the feet with the axis negated. Both at `alpha`
+///   unchanged: in 2D the halves do not overlap.
 void drawSkiDiscLensProfile(SDL_Renderer* renderer, Camera const& camera, double center_s,
                             double base_z, render::SkiDishProfile const& profile,
                             SDL_FColor effect_color, float alpha) {
@@ -1491,7 +1492,8 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     if (std::optional<render::SkiDishDraw> const dish =
             render::resolveSkiDish(ski_dish_hold, state, map, now)) {
         drawSkiDiscLensProfile(renderer, camera, s, base_z,
-                               render::skiDishSliceProfile(dish->pose, slice.direction),
+                               render::skiDishSliceProfile(
+                                   render::skiDiscOverGround(dish->pose, map), slice.direction),
                                effect_color, dish->alpha);
     }
     drawMeleeSwing(renderer, camera, slice, state, effect_color);

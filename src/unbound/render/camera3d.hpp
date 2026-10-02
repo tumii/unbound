@@ -141,8 +141,8 @@ struct Camera3D {
     Vec3 position{};     // world millimetres
     double yaw = 0.0;    // radians, about world +z
     double pitch = 0.0;  // radians, tilt toward +z
-    double roll =
-        0.0;  // radians about the view forward, positive tilts the view's up toward its right
+    /// Radians about the view forward, positive tilts the view's up toward its right.
+    double roll = 0.0;
     double vertical_fov = 1.0;             // radians (~57 deg); perspective only
     double near_mm = 100.0;                // 0.1 m
     double far_mm = 1'000'000.0;           // 1 km

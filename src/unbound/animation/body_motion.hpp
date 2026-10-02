@@ -60,8 +60,9 @@ struct BodyMotion {
     /// rolling right (the root roll's sign); 0 at rest. Turns each foot bone about its own joint.
     double foot_roll = 0.0;
     /// The world roll of the drawn board (the feet's up) of a ski lock in the body's heading
-    /// basis, radians, positive right; 0 when not locked. No pose reads it; the first-person tilt
-    /// does (render/view_cameras.hpp `firstPersonTiltRad`). Smoothed like every other field.
+    /// basis, radians, positive toward the heading basis's `right = cross(horizontal, (0, 0, 1))`
+    /// (forward x up, the viewer's right); 0 when not locked. No pose reads it; the first-person
+    /// tilt does (render/view_cameras.hpp `firstPersonTiltRad`). Smoothed like every other field.
     double board_roll = 0.0;
     constexpr bool operator==(BodyMotion const&) const = default;
 };

@@ -309,7 +309,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     heading basis `(h.right, h.horizontal, (0, 0, 1))` pitched by `root_pitch` about its
 ///     right, then rolled by `root_roll` about the pitched forward), `foot_roll =
 ///     asin(clamp(dot(b, T.right), -1, 1))`, `foot_pitch = atan2(dot(b, T.forward), dot(b,
-///     T.up))`; `board_roll = asin(clamp(dot(b, h.right), -1, 1))`; no flight lean.
+///     T.up))`; `board_roll = asin(clamp(dot(b, h.right), -1, 1))`; no flight lean. `h.right` is
+///     `cross(h.horizontal, (0, 0, 1))` (forward x up: the viewer's right when facing the
+///     heading), so a positive `root_roll` or `board_roll` leans toward the view's right: a face
+///     on the right gives positive values, a face on the left negative ones.
 ///     Consequences, for every heading and pitch of `aim`, with `F = bodySoleFrame(state,
 ///     aim.frame, result)`: the pelvis `up` of `torsoSkeletonPose(state, aim.frame, result)`
 ///     equals `u` within 1e-9, `F.up` equals `b` within 1e-9, and `board_roll` is `b`'s roll in
