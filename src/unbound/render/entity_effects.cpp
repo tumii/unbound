@@ -307,6 +307,22 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
                                        color, glow);
 }
 
+ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
+                              unbound::PlayerDebugInfo const& debug,
+                              unbound::Vec3<double> const& board_up) {
+    if (state.body.jetting) {
+        unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
+        bool const has_thrust = unbound::dot(thrust, thrust) >
+                                k_thruster_min_thrust_mm_per_s2 * k_thruster_min_thrust_mm_per_s2;
+        return ThrusterDemand{.exhaust = has_thrust ? unbound::normalized(thrust) * -1.0
+                                                    : unbound::Vec3<double>{0.0, 0.0, -1.0},
+                              .lit = true};
+    }
+    if (state.body.ski_lock_assisting)
+        return ThrusterDemand{.exhaust = board_up * -1.0, .lit = true};
+    return ThrusterDemand{.exhaust = unbound::Vec3<double>{0.0, 0.0, -1.0}, .lit = false};
+}
+
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
@@ -316,13 +332,10 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     double const sin_yaw = std::sin(view_yaw_rad);
     unbound::Vec3<double> const forward{cos_yaw, sin_yaw, 0.0};
 
-    unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
-    bool const has_thrust = unbound::dot(thrust, thrust) >
-                            k_thruster_min_thrust_mm_per_s2 * k_thruster_min_thrust_mm_per_s2;
-    unbound::Vec3<double> const wanted_exhaust_world =
-        has_thrust ? unbound::normalized(thrust) * -1.0 : unbound::Vec3<double>{0.0, 0.0, -1.0};
-
     unbound::SkeletonPose const torso = unbound::torsoSkeletonPose(state, forward, motion);
+    ThrusterDemand const demand = thrusterDemand(
+        state, debug, torso.bones[unbound::toUnderlying(unbound::Bone::k_right_foot)].up);
+    unbound::Vec3<double> const wanted_exhaust_world = demand.exhaust;
 
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
     bool const mesh_model = model == SuitModel::k_mesh;
@@ -361,7 +374,7 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                                   unbound::dot(frame.up, wanted_exhaust_world)});
         unbound::ThrusterAim const aim =
             unbound::thrusterAim(meshes.clearance[suit_index], state.suit_type, index, wanted);
-        bool const firing = state.body.jetting && aim.fires;
+        bool const firing = demand.lit && aim.fires;
         unbound::Vec3<double> const e = unbound::boneDirection(
             frame, firing ? aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side));
 

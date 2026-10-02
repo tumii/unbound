@@ -108,16 +108,38 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
                 unbound::TickPoint now, SDL_FColor effect_color,
                 std::optional<SkiDiscLean> const& lean);
 
+/// \brief What a suit's thrusters want this frame: the world exhaust direction and whether they
+///   are lit.
+struct ThrusterDemand {
+    unbound::Vec3<double> exhaust;  ///< unit, world
+    bool lit = false;
+};
+
+/// \brief The thruster demand of `state`, whose drawn board (feet) faces `board_up`.
+/// \pre `board_up` unit.
+/// \detail By case, first match:
+///   - `state.body.jetting`: lit; exhaust `-normalized(debug.thrust_accel)` when its magnitude
+///     exceeds `k_thruster_min_thrust_mm_per_s2`, else `(0, 0, -1)` (today's rule).
+///   - `state.body.ski_lock_assisting` (the steadying jets of a ski lock): lit; exhaust
+///     `-board_up` -- orthogonal to the board, pointing down and away from the face, so the
+///     reaction pushes the suit along `board_up`, up and into the face (P3).
+///   - otherwise: not lit; exhaust `(0, 0, -1)`.
+///   Pure.
+[[nodiscard]] ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
+                                            unbound::PlayerDebugInfo const& debug,
+                                            unbound::Vec3<double> const& board_up);
+
 /// \brief Thruster pods (`suitThrusters`, //unbound/modelling:suit; `thrusterAim`,
 ///   animation/thruster_firing.hpp). Per pod: the bone `thrusterBone` of the torso skeleton
 ///   (`torsoSkeletonPose(state, heading of view_yaw_rad, motion)`, the body moved by `motion`),
-///   the centre `restPointOn` of its body-frame centre; the wanted exhaust
-///   `-normalized(debug.thrust_accel)` (straight down below `k_thruster_min_thrust_mm_per_s2`) in
-///   that bone's axes, aimed with `thrusterAim(meshes.clearance[suit], suit, index, wanted)`
+///   the centre `restPointOn` of its body-frame centre; the wanted world exhaust
+///   `thrusterDemand(state, debug, torso.bones[k_right_foot].up).exhaust` (the foot's up is the
+///   board's, `bodySoleFrame`'s axes), one for every pod (pack and shins), mapped into that bone's
+///   axes, aimed with `thrusterAim(meshes.clearance[suit], suit, index, wanted)`
 ///   (`index` the pod's index in `suitThrusters(suit)`; in every suit model, so `meshes` carries
 ///   the clearance tables whatever `model` is); the drawn axis is the aim's exhaust while
-///   `state.body.jetting && aim.fires`, else `thrusterIdleAxis`, both mapped with
-///   `boneDirection`. `k_mesh`: each bone's sockets (`meshes.socket_mesh`) once on its posed
+///   `demand.lit && aim.fires` (a pod fires exactly then), else `thrusterIdleAxis`, both mapped
+///   with `boneDirection`. `k_mesh`: each bone's sockets (`meshes.socket_mesh`) once on its posed
 ///   frame, and per pod the pod mesh (`meshes.pod_mesh`) at the centre with forward the axis,
 ///   both `addRigidMesh` with `suitMeshPalette(armor_color, body_color, effect_color)` and
 ///   `glowForAlpha(k_glow_suit_seam, 1)`; an outlet disc at
