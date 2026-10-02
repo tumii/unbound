@@ -39,11 +39,12 @@ unbound::ListenerPose listenerPose(std::vector<unbound::PlayerState> const& agen
     if (unbound::PlayerState const* const followed = followedAgent(agents, spectate);
         followed != nullptr) {
         return unbound::ListenerPose{
-            unbound::SoundVec3{
-                static_cast<double>(unbound::toMillimeters(followed->body.position.x)),
-                static_cast<double>(unbound::toMillimeters(followed->body.position.y)),
-                static_cast<double>(unbound::toMillimeters(followed->body.position.z))},
-            view_yaw};
+            .position =
+                unbound::SoundVec3{
+                    static_cast<double>(unbound::toMillimeters(followed->body.position.x)),
+                    static_cast<double>(unbound::toMillimeters(followed->body.position.y)),
+                    static_cast<double>(unbound::toMillimeters(followed->body.position.z))},
+            .facing_yaw = view_yaw};
     }
     return fly_pose;
 }

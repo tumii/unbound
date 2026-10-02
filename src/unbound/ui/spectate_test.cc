@@ -90,8 +90,10 @@ TEST(SpectateTest, ListenerFollowsTheFollowedAgentAtTheSpectatorsViewYaw) {
     unbound::ui::SpectateState spectate;
     spectate.following = true;
     spectate.target_id = 2U;
-    unbound::ListenerPose const fly_pose{unbound::SoundVec3{9'999.0, 0.0, 0.0}, 9.0};
-    unbound::ListenerPose const ego_pose{unbound::SoundVec3{0.0, 0.0, 0.0}, 0.0};
+    unbound::ListenerPose const fly_pose{.position = unbound::SoundVec3{9'999.0, 0.0, 0.0},
+                                         .facing_yaw = 9.0};
+    unbound::ListenerPose const ego_pose{.position = unbound::SoundVec3{0.0, 0.0, 0.0},
+                                         .facing_yaw = 0.0};
 
     unbound::ListenerPose const pose =
         unbound::ui::listenerPose(agents, spectate, /*spectating=*/true,
@@ -106,8 +108,10 @@ TEST(SpectateTest, ListenerFollowsTheFollowedAgentAtTheSpectatorsViewYaw) {
 TEST(SpectateTest, ListenerUsesTheFlyCameraWhileFreeFlying) {
     std::vector<unbound::PlayerState> const agents;  // no target -- free-flying
     unbound::ui::SpectateState const spectate;       // following == false
-    unbound::ListenerPose const fly_pose{unbound::SoundVec3{5.0, 6.0, 7.0}, 2.5};
-    unbound::ListenerPose const ego_pose{unbound::SoundVec3{0.0, 0.0, 0.0}, 0.0};
+    unbound::ListenerPose const fly_pose{.position = unbound::SoundVec3{5.0, 6.0, 7.0},
+                                         .facing_yaw = 2.5};
+    unbound::ListenerPose const ego_pose{.position = unbound::SoundVec3{0.0, 0.0, 0.0},
+                                         .facing_yaw = 0.0};
 
     unbound::ListenerPose const pose =
         unbound::ui::listenerPose(agents, spectate, /*spectating=*/true,
@@ -124,8 +128,10 @@ TEST(SpectateTest, ListenerIsTheEgoWhenNotSpectating) {
     unbound::ui::SpectateState spectate;
     spectate.following = true;  // stale state from a previous spectate session
     spectate.target_id = 1U;
-    unbound::ListenerPose const fly_pose{unbound::SoundVec3{5.0, 6.0, 7.0}, 2.5};
-    unbound::ListenerPose const ego_pose{unbound::SoundVec3{11.0, 12.0, 13.0}, 3.5};
+    unbound::ListenerPose const fly_pose{.position = unbound::SoundVec3{5.0, 6.0, 7.0},
+                                         .facing_yaw = 2.5};
+    unbound::ListenerPose const ego_pose{.position = unbound::SoundVec3{11.0, 12.0, 13.0},
+                                         .facing_yaw = 3.5};
 
     unbound::ListenerPose const pose =
         unbound::ui::listenerPose(agents, spectate, /*spectating=*/false,

@@ -5,6 +5,7 @@
 
 #include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/audio/spatial.hpp"
 
 namespace unbound {
 
@@ -47,32 +48,6 @@ std::vector<float> renderTone(ToneSpec const& tone, int sample_rate);
 ///   not 1.0.
 /// \pre rate != 0.
 [[nodiscard]] std::vector<float> retimeTone(std::vector<float> const& pcm, double rate);
-
-/// \brief A placed sound: distance attenuation `gain` in [0,1] and stereo `pan` in [-1 (hard
-///   left), +1 (hard right)]. The pure output of spatialize().
-struct Spatialization {
-    double gain = 1.0;
-    double pan = 0.0;
-};
-
-/// \brief Per-channel linear gains a scheduled/looping voice is rendered with. Default {1,1} is
-///   centered and unattenuated -- a local "you" sound.
-struct StereoGain {
-    float left = 1.0F;
-    float right = 1.0F;
-};
-
-/// \brief Distance attenuation + stereo pan of `source` heard from `listener`.
-/// \detail Gain is an inverse-distance curve with a near-clamp (full inside k_sound_near_mm) and
-///   a linear taper to exactly 0 at k_sound_max_mm (nothing pops at the cutoff); pan is the
-///   source bearing projected onto the listener's right vector. Pure and total (any input,
-///   including a source coincident with the listener, is handled without a precondition).
-Spatialization spatialize(ListenerPose const& listener, SoundVec3 const& source);
-
-/// \brief Equal-power pan law: maps a Spatialization to per-channel gains so total power is
-///   constant across the pan sweep (center = 0.707 each, hard sides = one channel silent). Pure;
-///   `placement.pan` outside [-1, 1] is clamped.
-StereoGain stereoGainFrom(Spatialization placement);
 
 /// \brief Maps a normalized carve-work rate to a loop pitch multiplier: 1.0 at rest (base hum)
 ///   rising to 1 + a small musical range at full work, clamped -- a "bit up", not a siren. Pure
