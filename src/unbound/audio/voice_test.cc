@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -87,6 +88,161 @@ TEST(LoopVoiceTest, ReviveAfterBriefReleaseStaysContinuous) {
     voice.render(&resumed, 2500);
     EXPECT_FALSE(voice.finished());                   // revived, not dropped
     EXPECT_LT(std::abs(resumed[0] - dip[8]), 0.02F);  // continuous phase across the seam
+}
+
+// ---- k_spin loop voices ----------------------------------------------------------
+
+constexpr int k_rate = 48'000;
+constexpr int k_ms = k_rate / 1000;
+
+void renderLoop(LoopVoice* voice, int samples) {
+    std::vector<float> out(2u * static_cast<std::size_t>(samples), 0.0F);
+    voice->render(&out, samples);
+}
+
+TEST(LoopVoiceSpinTest, LevelsFollowTheirTargets) {
+    LoopVoice voice(LoopKind::k_spin, k_rate, weapon::WeaponType::k_chaingun_l);
+    voice.setPlacement({1.0F, 1.0F});
+    voice.setSpinLevels({0.7, 0.4});
+    renderLoop(&voice, 50 * k_ms);
+    EXPECT_NEAR(voice.spinLevel(0), 0.7, 0.01);
+    EXPECT_NEAR(voice.spinLevel(1), 0.4, 0.01);
+}
+
+TEST(LoopVoiceSpinTest, OutOfRangeLevelsClamp) {
+    LoopVoice voice(LoopKind::k_spin, k_rate, weapon::WeaponType::k_chaingun_l);
+    voice.setSpinLevels({3.0, -2.0});
+    renderLoop(&voice, 100 * k_ms);
+    EXPECT_NEAR(voice.spinLevel(0), 1.0, 0.01);
+    EXPECT_LE(voice.spinLevel(0), 1.0);
+    EXPECT_GE(voice.spinLevel(1), 0.0);
+    EXPECT_NEAR(voice.spinLevel(1), 0.0, 1e-9);
+}
+
+TEST(LoopVoiceSpinTest, SmallAndMediumHaveNoSecondRotor) {
+    for (weapon::WeaponType const w :
+         {weapon::WeaponType::k_chaingun_s, weapon::WeaponType::k_chaingun_m}) {
+        LoopVoice voice(LoopKind::k_spin, k_rate, w);
+        voice.setSpinLevels({1.0, 1.0});
+        renderLoop(&voice, 50 * k_ms);
+        EXPECT_GT(voice.spinLevel(0), 0.9);
+        EXPECT_DOUBLE_EQ(voice.spinLevel(1), 0.0);
+    }
+}
+
+TEST(LoopVoiceSpinTest, ReleasedVoiceFinishesOnlyOnceSpunDown) {
+    LoopVoice idle(LoopKind::k_spin, k_rate, weapon::WeaponType::k_chaingun_l);
+    idle.setSpinLevels({1.0, 1.0});
+    renderLoop(&idle, 50 * k_ms);
+    idle.setSpinLevels({0.0, 0.0});
+    idle.release();
+    renderLoop(&idle, 500 * k_ms);
+    EXPECT_TRUE(idle.finished());
+
+    LoopVoice spinning(LoopKind::k_spin, k_rate, weapon::WeaponType::k_chaingun_l);
+    spinning.setSpinLevels({0.5, 0.0});
+    renderLoop(&spinning, 50 * k_ms);
+    spinning.release();
+    renderLoop(&spinning, 500 * k_ms);
+    EXPECT_TRUE(spinning.releasing());
+    EXPECT_FALSE(spinning.finished());
+}
+
+TEST(LoopVoiceSpinTest, NonSpinKindsReportZero) {
+    LoopVoice voice(LoopKind::k_jet, k_rate, weapon::WeaponType::k_chaingun_l);
+    voice.setSpinLevels({1.0, 1.0});
+    renderLoop(&voice, 50 * k_ms);
+    EXPECT_DOUBLE_EQ(voice.spinLevel(0), 0.0);
+    EXPECT_DOUBLE_EQ(voice.spinLevel(1), 0.0);
+}
+
+// ---- One-shot voices -------------------------------------------------------------
+
+std::shared_ptr<std::vector<float> const> rampPcm(std::size_t n) {
+    auto pcm = std::make_shared<std::vector<float>>(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        (*pcm)[i] = 0.1F + 0.8F * static_cast<float>(i) / static_cast<float>(n);
+    }
+    return pcm;
+}
+
+TEST(OneShotVoiceTest, UnitSpeedCentredPlaysThePcm) {
+    auto const pcm = rampPcm(2'000);
+    OneShotVoice voice(pcm, k_rate, false);
+    voice.setPlacement({1.0F, 1.0F});
+    std::vector<float> out(2u * pcm->size(), 0.0F);
+    voice.render(&out, static_cast<int>(pcm->size()), 1.0);
+    for (std::size_t i = 0; i < pcm->size(); ++i) {
+        ASSERT_NEAR(out[2 * i], (*pcm)[i], 1e-5F) << i;
+        ASSERT_NEAR(out[2 * i + 1], (*pcm)[i], 1e-5F) << i;
+    }
+    std::vector<float> tail(20, 0.0F);
+    voice.render(&tail, 10, 1.0);
+    EXPECT_TRUE(voice.finished());
+}
+
+TEST(OneShotVoiceTest, ReversedPlaysThePcmBackwards) {
+    auto const pcm = rampPcm(2'000);
+    OneShotVoice voice(pcm, k_rate, true);
+    voice.setPlacement({1.0F, 1.0F});
+    std::vector<float> out(2u * pcm->size(), 0.0F);
+    voice.render(&out, static_cast<int>(pcm->size()), 1.0);
+    std::size_t const n = pcm->size();
+    for (std::size_t i = 0; i < n; ++i) ASSERT_NEAR(out[2 * i], (*pcm)[n - 1 - i], 1e-5F) << i;
+}
+
+int samplesUntilFinished(OneShotVoice* voice, double speed, int limit) {
+    std::vector<float> out(2, 0.0F);
+    for (int i = 0; i < limit; ++i) {
+        if (voice->finished()) return i;
+        voice->render(&out, 1, speed);
+    }
+    return limit;
+}
+
+TEST(OneShotVoiceTest, DoubleSpeedFinishesInHalfTheSamples) {
+    auto const pcm = rampPcm(2'000);
+    OneShotVoice voice(pcm, k_rate, false);
+    int const n = samplesUntilFinished(&voice, 2.0, 10'000);
+    EXPECT_NEAR(n, 1'000, 3);
+}
+
+TEST(OneShotVoiceTest, ZeroSpeedHoldsSilentlyAndResumes) {
+    auto const pcm = rampPcm(2'000);
+    OneShotVoice voice(pcm, k_rate, false);
+    voice.setPlacement({1.0F, 1.0F});
+    std::vector<float> start(2u * 100u, 0.0F);
+    voice.render(&start, 100, 1.0);
+
+    std::vector<float> held(2u * 50u * k_ms, 0.0F);
+    voice.render(&held, 50 * k_ms, 0.0);
+    EXPECT_FALSE(voice.finished());
+    for (std::size_t i = 2u * 5u * k_ms + 2u; i < held.size(); ++i) {
+        ASSERT_EQ(held[i], 0.0F) << i;  // silent after the 5 ms ramp
+    }
+
+    std::vector<float> resumed(2u * 20u * k_ms, 0.0F);
+    voice.render(&resumed, 20 * k_ms, 1.0);
+    EXPECT_GT(std::abs(resumed[resumed.size() - 2]), 0.0F);
+    // The rest of the PCM still plays: it finishes after about (2000 - 100) more samples overall.
+    EXPECT_LT(samplesUntilFinished(&voice, 1.0, 10'000), 2'000);
+    EXPECT_TRUE(voice.finished());
+}
+
+TEST(OneShotVoiceTest, StopZeroFinishesAtOnce) {
+    OneShotVoice voice(rampPcm(2'000), k_rate, false);
+    voice.stop(0.0);
+    EXPECT_TRUE(voice.stopping());
+    EXPECT_TRUE(voice.finished());
+}
+
+TEST(OneShotVoiceTest, StopFadeEndsWithinItsLength) {
+    OneShotVoice voice(rampPcm(48'000), k_rate, false);
+    std::vector<float> out(2u * 100u, 0.0F);
+    voice.render(&out, 100, 1.0);
+    voice.stop(10.0);
+    voice.stop(100.0);  // never lengthens the running fade
+    EXPECT_LE(samplesUntilFinished(&voice, 1.0, 48'000), 10 * k_ms + 1);
 }
 
 }  // namespace
