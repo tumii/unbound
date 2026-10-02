@@ -143,7 +143,17 @@ struct SkiDiscLean {
 ///   `bottom_mm = top - pose.up * height_mm` (the top stays exactly where it was); otherwise
 ///   `pose` unchanged. `up`, `long_axis` and the radii are always `pose`'s. Never thicker than
 ///   `pose`; at a full cushion over flat ground (`top.z - g.height >= pose.height_mm +
-///   k_ski_disc_surface_gap_mm`) exactly `pose`. Structures are not consulted. Pure.
+///   k_ski_disc_surface_gap_mm`) exactly `pose`.
+///   Then, in the same branch (ground within tolerance), the long radius is shortened on concave
+///   ground (orchestrator decision D10, PLAN-ski-board-visuals fix round 1): with `c = top -
+///   pose.up * height_mm / 2` (the rim's centre) and the candidates `s_k = long - (long - short)
+///   * k / 16`, k = 0..16 (`long`, `short` = `pose`'s radii), `long_radius_mm` becomes the first
+///   `s_k` for which both rim points `c +- pose.long_axis * s_k` lie at least
+///   `k_ski_disc_surface_gap_mm` above `sampleGround` at their (x, y); when none does, `short`.
+///   So the board's long radius is the largest sampled value that keeps its rim ends above the
+///   layer-0 terrain, floored at the short radius: it only gets rounder, never longer, and the
+///   top stays at the feet (no lift). Unchanged where the ends already clear. Structures are not
+///   consulted. Pure.
 [[nodiscard]] SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map);
 
 /// \brief The alpha each of the lens's two halves is drawn with in 3D so that both together, seen
