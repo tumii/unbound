@@ -198,10 +198,6 @@ LoftRing sharedTorsoRing(double y, P3 const& abdomen_half) {
                     P3{0.0, 0.0, abdomen_half.z * k_waist_top_share});
 }
 
-/// \brief The default chevron's end as a share of the box's half width, and the inscribed
-///   ellipse's depth there as a share of the half depth (`sqrt(1 - (4/5)^2) = 3/5`).
-constexpr double k_chevron_end_share = 4.0 / 5.0;
-constexpr double k_chevron_end_depth_share = 3.0 / 5.0;
 /// \brief How far a lapped piece's upper (trailing) edge stands out past its lower (leading)
 ///   edge, in layer thicknesses: the lower piece's inner face then clears the upper piece's outer
 ///   face wherever they lap by at most half a piece (`armorReach`).
@@ -411,6 +407,7 @@ EntityMeshData chevronCascade(CascadeShape const& cascade, SpanOf span_of) {
             .span = static_cast<float>(span),
             .tone = MeshTone::k_primary,
             .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
+            .facets = k_chevron_facets,
         };
         appendMesh(mesh, buildChevron(shape));
     }
@@ -561,6 +558,7 @@ EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const&
     int const count = chest ? layout.chest_chevrons : layout.abdomen_chevrons;
     double const thickness = thicknessMm(layout);
     double const surface = plateSurface(layout);
+    double const cascade_surface = layout.scale_mail ? surface + thickness : 0.0;
     auto const span_of = [&](int k) { return torsoChevronSpan(layout, chest, k, count); };
     EntityMeshData mesh = buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
     if (!chest) {
@@ -574,7 +572,7 @@ EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const&
     appendMesh(mesh, scaleMailOver(rings, layout, {}));
     if (chest) appendMesh(mesh, strapMesh(center, half, surface, strap_x, layout));
     CascadeShape const cascade{
-        .half = half + P3{surface, 0.0, surface},
+        .half = half + P3{cascade_surface, 0.0, cascade_surface},
         .top = chest ? half.y - thickness : half.y * k_abdomen_chevron_top_share,
         .bottom = chest ? -half.y + (3.0 * thickness) : -half.y + thickness,
         .count = count,
@@ -742,6 +740,7 @@ EntityMeshData helmetMesh(P3 const& center, double radius, double visor_top, dou
         .span = static_cast<float>(k_brow_span),
         .tone = MeshTone::k_primary,
         .lip_tone = MeshTone::k_primary,
+        .facets = k_chevron_facets,
     };
     appendMesh(mesh, translated(buildChevron(brow), center));
     EntityMeshData const cheek = cheekPlate(center, radius, visor_bottom, thickness);
@@ -1025,6 +1024,7 @@ EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double
             .span = static_cast<float>(k_shin_chevron_span),
             .tone = MeshTone::k_primary,
             .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
+            .facets = k_chevron_facets,
         };
         appendMesh(mesh, intoFrame(buildChevron(shape), center, box_x, box_y, front));
     }
@@ -1032,11 +1032,10 @@ EntityMeshData shinChevrons(P3 const& a, P3 const& axis, P3 const& front, double
 }
 
 /// \brief The shin `a`-`b` of `radius`'s plates over its scale mail (`surface` out): the
-/// up-pointing
-///   chevrons from `overshoot` above `a` down to `b` in a box of half width `radius + surface`,
-///   raised by the smallest whole millimetre that keeps them out of every keep-out sphere, and the
-///   rear tube (`buildTubeShell` from `radius` below `a` to `b`, radius `radius + surface +
-///   thickness`, notched `radius` deep, cut around the keep-outs).
+///   up-pointing chevrons from `overshoot` above `a` down to `b` in a box of half width `radius +
+///   surface`, raised by the smallest whole millimetre that keeps them out of every keep-out
+///   sphere, and the rear tube (`buildTubeShell` from `radius` below `a` to `b`, radius `radius +
+///   surface + thickness`, notched `radius` deep, cut around the keep-outs).
 EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double overshoot, double surface,
                           std::span<KeepOutSphere const> keep_out, ArmorLayout const& layout) {
     double const length = lengthP(b - a);
@@ -1335,33 +1334,46 @@ EntityMeshData buildChevron(ChevronShape const& chevron) {
     P3 const half = toP3(chevron.half);
     if (half.x <= 0.0 || half.y <= 0.0 || half.z <= 0.0 || chevron.height <= 0.0f ||
         chevron.thickness <= 0.0f || !(chevron.lift >= 0.0f) || !(chevron.span > 0.0f) ||
-        !(chevron.span < 1.0f)) {
+        !(chevron.span < 1.0f) || chevron.facets < 1) {
         return {};
     }
-    bool const default_span = chevron.span == 0.8f;
-    double const span = static_cast<double>(chevron.span);
-    double const end_x = half.x * (default_span ? k_chevron_end_share : span);
-    double const end_z =
-        half.z * (default_span ? k_chevron_end_depth_share : std::sqrt(1.0 - (span * span)));
+    int const facets = chevron.facets;
+    double const end_angle = std::asin(static_cast<double>(chevron.span));
+    double const step = end_angle / facets;
+    double const sag = 1.0 - std::cos(step / 2.0);
+    double const end_x = half.x * std::sin(end_angle);
     double const center_upper = static_cast<double>(chevron.top_y) - chevron.drop;
     double const center_lower = center_upper - chevron.height;
-    double const end_upper = chevron.top_y;
-    double const end_lower = end_upper - chevron.height;
-    std::array<P3, 8> corner{};
-    for (std::size_t bits = 0; bits < corner.size(); ++bits) {
-        bool const at_end = (bits & 1U) != 0U;
-        bool const upper = (bits & 2U) != 0U;
-        bool const outer = (bits & 4U) != 0U;
-        double const lower_y = at_end ? end_lower : center_lower;
-        double const upper_y = at_end ? end_upper : center_upper;
-        double const z = (at_end ? end_z : half.z) + (upper ? chevron.lift : 0.0f) +
-                         (outer ? chevron.thickness : 0.0f);
-        corner[bits] = P3{at_end ? end_x : 0.0, upper ? upper_y : lower_y, z};
-    }
-    EntityMeshData mesh = hexahedronTriangleMesh(corner, chevron.tone);
-    for (std::size_t v = k_hexahedron_top_first_vertex;
-         v < k_hexahedron_top_first_vertex + k_hexahedron_top_vertices; ++v) {
-        mesh.vertices[v].tone = static_cast<std::uint32_t>(chevron.lip_tone);
+    double const end_lower = static_cast<double>(chevron.top_y) - chevron.height;
+    auto const clearance = [&](int k) {
+        double gap = 0.0;
+        for (int const piece : {k - 1, k}) {
+            if (piece < 0 || piece >= facets) continue;
+            gap = std::max(gap, sag / std::cos((piece + 0.5) * step));
+        }
+        return gap;
+    };
+    auto const corner_at = [&](int k, bool upper, bool outer) {
+        double const angle = k * step;
+        double const x = half.x * std::sin(angle);
+        double const lower_y = center_lower + ((end_lower - center_lower) * x / end_x);
+        double const z = (half.z * (std::cos(angle) + clearance(k))) +
+                         (upper ? chevron.lift : 0.0f) + (outer ? chevron.thickness : 0.0f);
+        return P3{x, lower_y + (upper ? static_cast<double>(chevron.height) : 0.0), z};
+    };
+    EntityMeshData mesh;
+    for (int k = 0; k < facets; ++k) {
+        std::array<P3, 8> corner{};
+        for (std::size_t bits = 0; bits < corner.size(); ++bits) {
+            corner[bits] =
+                corner_at(k + static_cast<int>(bits & 1U), (bits & 2U) != 0U, (bits & 4U) != 0U);
+        }
+        EntityMeshData piece = hexahedronTriangleMesh(corner, chevron.tone);
+        for (std::size_t v = k_hexahedron_top_first_vertex;
+             v < k_hexahedron_top_first_vertex + k_hexahedron_top_vertices; ++v) {
+            piece.vertices[v].tone = static_cast<std::uint32_t>(chevron.lip_tone);
+        }
+        appendMesh(mesh, piece);
     }
     appendMesh(mesh, mirroredInX(mesh));
     return mesh;
@@ -1377,7 +1389,7 @@ EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron) {
     P3 const normal = toP3(chevron.normal);
     P3 const across = crossP(normal, toward);
     double const length = chevron.length;
-    double const half_length = length / 2.0;
+    double const point_depth = k_surface_chevron_point_share * length;
     double const half_width = static_cast<double>(chevron.width) / 2.0;
     auto const point = [&](double a, double y, bool outer) {
         double const n = (static_cast<double>(chevron.lift) * (-y / length)) +
@@ -1392,7 +1404,7 @@ EntityMeshData buildSurfaceChevron(SurfaceChevron const& chevron) {
             bool const leading = (bits & 2U) != 0U;
             bool const outer = (bits & 4U) != 0U;
             double const a = at_end ? side * half_width : 0.0;
-            double const y = (at_end ? -half_length : 0.0) - (leading ? 0.0 : half_length);
+            double const y = (at_end ? -point_depth : 0.0) - (leading ? 0.0 : length - point_depth);
             corner[bits] = point(a, y, outer);
         }
         P3 centroid{};
@@ -1434,7 +1446,7 @@ EntityMeshData buildScaleMail(ScaleMailShape const& shape,
     double const length = shape.length;
     double const pitch = length * (1.0 - static_cast<double>(shape.overlap));
     int const rows =
-        total >= length ? static_cast<int>(std::floor((total - length) / pitch)) + 1 : 0;
+        total >= length ? static_cast<int>(std::ceil(((total - length) / pitch) - 1e-6)) + 1 : 0;
     auto const segment_of = [&](double at) {
         std::size_t k = 0;
         while (k + 2 < rings.size() && arc[k + 1] <= at) ++k;
@@ -1455,8 +1467,8 @@ EntityMeshData buildScaleMail(ScaleMailShape const& shape,
     };
     EntityMeshData mesh;
     for (int i = 0; i < rows; ++i) {
-        double const tip_at = (i * pitch) + length;
-        double const row_radius = mean_radius(ring_at((i * pitch) + (length / 2.0)));
+        double const tip_at = std::min((i * pitch) + length, total);
+        double const row_radius = mean_radius(ring_at(tip_at - (length / 2.0)));
         double const seated =
             std::ceil(std::numbers::pi /
                       std::acos(row_radius / (row_radius + static_cast<double>(shape.thickness))));
@@ -1466,20 +1478,22 @@ EntityMeshData buildScaleMail(ScaleMailShape const& shape,
                                                    static_cast<double>(shape.width))),
                       static_cast<int>(seated)});
         std::array<P3, 3> const ring = ring_at(tip_at);
-        std::size_t const k = segment_of(tip_at);
-        P3 const toward = unitOrZero(toP3(rings[k + 1].center) - toP3(rings[k].center));
+        std::array<P3, 3> const trailing = ring_at(tip_at - length);
         double const width = 2.0 * mean_radius(ring) * std::tan(std::numbers::pi / columns);
         double const shift = i % 2 == 1 ? 0.5 : 0.0;
         for (int j = 0; j < columns; ++j) {
             double const angle = 2.0 * std::numbers::pi * (j + shift) / columns;
             P3 const radial = (ring[1] * std::cos(angle)) + (ring[2] * std::sin(angle));
             P3 const tip = ring[0] + radial;
+            P3 const tail =
+                trailing[0] + (trailing[1] * std::cos(angle)) + (trailing[2] * std::sin(angle));
+            P3 const toward = unitOrZero(tip - tail);
             SurfaceChevron const scale{
                 .tip = toFloat3(tip),
                 .toward = toFloat3(toward),
                 .normal = toFloat3(orthogonalUnit(radial, toward)),
                 .width = static_cast<float>(width),
-                .length = shape.length,
+                .length = static_cast<float>(lengthP(tip - tail)),
                 .thickness = shape.thickness,
                 .lift = static_cast<float>(k_lap_lift_share * shape.thickness),
                 .tone = shape.tone,
@@ -1736,10 +1750,9 @@ NozzleOutlet thrusterPodOutlet(float radius) {
 
 EntityMeshData buildThrusterSockets(suit::SuitType suit, Bone bone) {
     FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(bone)];
-    double const cap = std::numbers::pi *
-                       static_cast<double>(k_pod_cup_half_angle.numerical_value_in(deg)) / 180.0;
+    double const cap = detail::thrusterAngleRad(k_pod_cup_half_angle);
     int const rings = k_pod_rings / 2;
-    auto const polar_of = [cap, rings](int k) { return cap * k / rings; };
+    auto const polar_of = [cap](int k) { return cap * k / (k_pod_rings / 2); };
     EntityMeshData mesh;
     for (ThrusterGeometry const& pod : suitThrusters(suit)) {
         if (thrusterBone(pod) != bone) continue;

@@ -133,8 +133,9 @@ TEST(ScaleMailCoversTest, IsTrueForExactlyTheSevenLimbAndTorsoKinds) {
 MilliMeterI32 expectedReach(ArmorLayout const& a, BodyPartKind k) {
     MilliMeterI32 const scale = a.scale_mail && isScaleKind(k) ? 4 * a.scale_thickness : 0 * mm;
     MilliMeterI32 plate = 0 * mm;
-    if (k == BodyPartKind::k_shin || k == BodyPartKind::k_chest) plate = 4 * a.plate_thickness;
-    if (k == BodyPartKind::k_abdomen && a.abdomen_chevrons > 0) plate = 4 * a.plate_thickness;
+    if (k == BodyPartKind::k_shin) plate = 4 * a.plate_thickness;
+    if (k == BodyPartKind::k_chest) plate = 5 * a.plate_thickness;
+    if (k == BodyPartKind::k_abdomen && a.abdomen_chevrons > 0) plate = 5 * a.plate_thickness;
     if (k == BodyPartKind::k_shoulder_joint && a.shoulder_chevrons > 0) {
         plate = 4 * a.plate_thickness;
     }
@@ -172,7 +173,7 @@ TEST(ArmorReachTest, AbdomenAndShoulderPlatesCountOnlyWithChevrons) {
     some.shoulder_chevrons = 1;
     EXPECT_EQ(armorReach(none, BodyPartKind::k_abdomen), 0 * mm);
     EXPECT_EQ(armorReach(none, BodyPartKind::k_shoulder_joint), 0 * mm);
-    EXPECT_EQ(armorReach(some, BodyPartKind::k_abdomen), 4 * some.plate_thickness);
+    EXPECT_EQ(armorReach(some, BodyPartKind::k_abdomen), 5 * some.plate_thickness);
     EXPECT_EQ(armorReach(some, BodyPartKind::k_shoulder_joint), 4 * some.plate_thickness);
     // The real tables: the light has no abdomen chevrons and no scale mail, the medium both.
     EXPECT_LT(armorReach(armorLayout(suit::SuitType::k_light), BodyPartKind::k_abdomen),
@@ -184,7 +185,7 @@ TEST(ArmorReachTest, ShinAndChestAlwaysCarryALappedPlateAndTheForearmOnePlate) {
         ArmorLayout a = armorLayout(s);
         a.scale_mail = false;
         EXPECT_EQ(armorReach(a, BodyPartKind::k_shin), 4 * a.plate_thickness);
-        EXPECT_EQ(armorReach(a, BodyPartKind::k_chest), 4 * a.plate_thickness);
+        EXPECT_EQ(armorReach(a, BodyPartKind::k_chest), 5 * a.plate_thickness);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_forearm), a.plate_thickness);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_head), 0 * mm);
         EXPECT_EQ(armorReach(a, BodyPartKind::k_foot), 0 * mm);

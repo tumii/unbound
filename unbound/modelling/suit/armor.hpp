@@ -151,24 +151,29 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 
 /// \brief How far (mm) the armour of a part of `kind` may reach outside the part's primitive
 ///   solid on a suit with `layout`: the scale layer `4 * scale_thickness` when `layout.scale_mail
-///   && scaleMailCovers(kind)`, else 0, plus the plate layer: `4 * plate_thickness` for `k_shin`
-///   and `k_chest`, for `k_abdomen` when `abdomen_chevrons > 0` and for `k_shoulder_joint` when
-///   `shoulder_chevrons > 0`; `plate_thickness` for `k_forearm`; 0 for every other kind.
+///   && scaleMailCovers(kind)`, else 0, plus the plate layer: `5 * plate_thickness` for `k_chest`
+///   and for `k_abdomen` when `abdomen_chevrons > 0`; `4 * plate_thickness` for `k_shin` and for
+///   `k_shoulder_joint` when `shoulder_chevrons > 0`; `plate_thickness` for `k_forearm`; 0 for
+///   every other kind.
 /// \detail A lapped layer of thickness `t` tilts each piece by a lift of `2 t` (its upper edge
 ///   further out than its lower), so the lower piece's inner face clears the upper piece's outer
 ///   face wherever they lap by at most half a piece; with the seat over a curved surface (at most
-///   `t`) a layer reaches at most `4 t`. The forearm hull is one unlapped plate. Pure integer
-///   arithmetic.
+///   `t`) a layer reaches at most `4 t`. The torso's chevron cascade sits one plate thickness
+///   further off its scale mail (flat scales on the torso's oval rings stand a few millimetres past
+///   their `4 * scale_thickness`), and its faceted wings clear the curve by a little more, hence
+///   `5 t`. The forearm hull is one unlapped plate. Pure integer arithmetic.
 [[nodiscard]] constexpr MilliMeterI32 armorReach(ArmorLayout const& layout, BodyPartKind kind) {
     MilliMeterI32 const scale_layer =
         layout.scale_mail && scaleMailCovers(kind) ? 4 * layout.scale_thickness : 0 * mm;
     MilliMeterI32 const lapped_plate = 4 * layout.plate_thickness;
+    MilliMeterI32 const torso_plate = 5 * layout.plate_thickness;
     switch (kind) {
         case BodyPartKind::k_shin:
-        case BodyPartKind::k_chest:
             return scale_layer + lapped_plate;
+        case BodyPartKind::k_chest:
+            return scale_layer + torso_plate;
         case BodyPartKind::k_abdomen:
-            return scale_layer + (layout.abdomen_chevrons > 0 ? lapped_plate : 0 * mm);
+            return scale_layer + (layout.abdomen_chevrons > 0 ? torso_plate : 0 * mm);
         case BodyPartKind::k_shoulder_joint:
             return scale_layer + (layout.shoulder_chevrons > 0 ? lapped_plate : 0 * mm);
         case BodyPartKind::k_forearm:
