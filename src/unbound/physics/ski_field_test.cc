@@ -579,5 +579,119 @@ TEST(SkiLockFaceNearTest, AFloorNearerThanTheWallHidesIt) {
         skiLockFaceNear(lightAt(besideWall(300.0, 100.0)), map, map.structures).has_value());
 }
 
+// --- skiSurfaceWithin (PLAN-ski-board-visuals) ---
+
+void expectSameSurface(SkiSurface const& a, SkiSurface const& b, char const* where) {
+    EXPECT_EQ(a.found, b.found) << where;
+    EXPECT_EQ(a.kind, b.kind) << where;
+    EXPECT_EQ(a.normal.x, b.normal.x) << where;
+    EXPECT_EQ(a.normal.y, b.normal.y) << where;
+    EXPECT_EQ(a.normal.z, b.normal.z) << where;
+    EXPECT_QUANTITY_EQ(a.distance, b.distance) << where;
+}
+
+TEST(SkiSurfaceWithinTest, SkiSurfaceIsSkiSurfaceWithinAtTheSkiRange) {
+    GameMap const flat = flatFloor();
+    GameMap const wall = floorWithWall();
+    GameMap const shaft = flatSlabWithShaft();
+    struct Case {
+        GameMap const* map;
+        Vec3<Length> feet;
+        char const* where;
+    };
+    Case const cases[] = {
+        {&flat, feetMm(0.0, 0.0, 0.0), "flat on"},
+        {&flat, feetMm(0.0, 0.0, 250.0), "flat 250"},
+        {&flat, feetMm(0.0, 0.0, 2000.0), "flat out of range"},
+        {&wall, besideWall(200.0), "wall"},
+        {&wall, besideWall(300.0, 100.0), "corner floor"},
+        {&wall, besideWall(50.0, 400.0), "corner wall"},
+        {&shaft, feetMm(3000.0 - lightRadiusMm() - 100.0, 0.0, 3500.0), "shaft"},
+    };
+    for (Case const& c : cases) {
+        expectSameSurface(
+            skiSurface(*c.map, c.map->structures, c.feet, lightCapsule(), k_up),
+            skiSurfaceWithin(*c.map, c.map->structures, c.feet, lightCapsule(), k_up, k_ski_range),
+            c.where);
+    }
+}
+
+TEST(SkiSurfaceWithinTest, FlatTerrainIsFoundIffItsDistanceIsWithinTheRange) {
+    GameMap const map = flatFloor();
+    Length const range = k_ski_prepare_range;
+    double const range_mm = range.numerical_value_in(mm);
+    for (double const z : {0.5 * range_mm, range_mm - 1.0, range_mm}) {
+        SkiSurface const s =
+            skiSurfaceWithin(map, map.structures, feetMm(0.0, 0.0, z), lightCapsule(), k_up, range);
+        ASSERT_TRUE(s.found) << z;
+        EXPECT_EQ(s.kind, SkiSurfaceKind::k_terrain) << z;
+        EXPECT_QUANTITY_NEAR(z * mm, s.distance, 0.01 * mm);
+    }
+    SkiSurface const beyond = skiSurfaceWithin(
+        map, map.structures, feetMm(0.0, 0.0, range_mm + 1.0), lightCapsule(), k_up, range);
+    EXPECT_FALSE(beyond.found);
+    EXPECT_EQ(beyond.kind, SkiSurfaceKind::k_none);
+}
+
+TEST(SkiSurfaceWithinTest, TerrainDistanceAndNormalDoNotDependOnTheRange) {
+    GameMap const map = flatFloor();
+    Vec3<Length> const feet = feetMm(0.0, 0.0, 700.0);
+    SkiSurface const a =
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, 700.0 * mm);
+    SkiSurface const b =
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, 5000.0 * mm);
+    ASSERT_TRUE(a.found);
+    ASSERT_TRUE(b.found);
+    expectSameSurface(a, b, "terrain");
+}
+
+TEST(SkiSurfaceWithinTest, AStructureFaceBesideTheCapsuleFollowsTheRangeGate) {
+    GameMap const map = floorWithWall();
+    // Beyond k_ski_range, within the prepare range; the floor is far below.
+    double const gap = 0.5 * (k_ski_range + k_ski_prepare_range).numerical_value_in(mm);
+    Vec3<Length> const feet = besideWall(gap, 4000.0);
+    SkiSurface const near =
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, k_ski_prepare_range);
+    SkiSurface const far = skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up,
+                                            2.0 * k_ski_prepare_range);
+    ASSERT_TRUE(near.found);
+    ASSERT_TRUE(far.found);
+    EXPECT_EQ(near.kind, SkiSurfaceKind::k_structure);
+    EXPECT_NEAR(near.normal.x, -1.0, 1e-6);
+    EXPECT_QUANTITY_NEAR(gap * mm, near.distance, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(near.distance, far.distance, 1e-6 * mm);
+    EXPECT_NEAR(near.normal.x, far.normal.x, 1e-9);
+    EXPECT_NEAR(near.normal.y, far.normal.y, 1e-9);
+    EXPECT_NEAR(near.normal.z, far.normal.z, 1e-9);
+    EXPECT_FALSE(
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, (gap - 20.0) * mm).found);
+}
+
+TEST(SkiSurfaceWithinTest, ARegionBoundaryFollowsTheRangeGate) {
+    GameMap const map = flatSlabWithShaft();
+    double const gap = 0.5 * (k_ski_range + k_ski_prepare_range).numerical_value_in(mm);
+    Vec3<Length> const feet = feetMm(3000.0 - lightRadiusMm() - gap, 0.0, 3500.0);
+    SkiSurface const near =
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, k_ski_prepare_range);
+    SkiSurface const far = skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up,
+                                            2.0 * k_ski_prepare_range);
+    ASSERT_TRUE(near.found);
+    ASSERT_TRUE(far.found);
+    EXPECT_EQ(near.kind, SkiSurfaceKind::k_region);
+    EXPECT_LT(near.normal.x, -0.9);
+    EXPECT_QUANTITY_NEAR(near.distance, far.distance, 1e-6 * mm);
+    EXPECT_NEAR(near.normal.x, far.normal.x, 1e-9);
+    EXPECT_FALSE(
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, (gap - 50.0) * mm).found);
+}
+
+TEST(SkiSurfaceWithinTest, NothingInRangeIsNotFound) {
+    GameMap const map = flatFloor();
+    SkiSurface const s = skiSurfaceWithin(map, map.structures, feetMm(0.0, 0.0, 3000.0),
+                                          lightCapsule(), k_up, k_ski_prepare_range);
+    EXPECT_FALSE(s.found);
+    EXPECT_EQ(s.kind, SkiSurfaceKind::k_none);
+}
+
 }  // namespace
 }  // namespace unbound

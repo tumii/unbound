@@ -750,5 +750,204 @@ TEST(SkiStepTest, SkiingAboveTheSpeedGateTheLegsDoNotDrive) {
     }
 }
 
+// --- step rule 14: presentation flags (PLAN-ski-board-visuals) ---
+
+// The rule-14 surface of an end-of-tick state: within k_ski_prepare_range and approached.
+bool approachesWithinPrepareRange(PlayerState const& s, GameMap const& map) {
+    SkiSurface const surface = skiSurfaceWithin(
+        map, map.structures, feetOf(s), suitCapsule(s.suit_type), skiUp(s), k_ski_prepare_range);
+    return surface.found && dot(velocityMms(s), surface.normal) < 0.0;
+}
+
+double floorDistanceMm(PlayerState const& s, GameMap const& map) {
+    SkiSurface const surface = skiSurfaceWithin(map, map.structures, feetOf(s),
+                                                suitCapsule(s.suit_type), skiUp(s), 100'000.0 * mm);
+    return surface.found ? surface.distance.numerical_value_in(mm) : 1e12;
+}
+
+TEST(SkiPreparingTest, AFallOntoAFloorWithSkiHeldPreparesFromTheRangeUntilTouchdown) {
+    GameMap const map = bigFlat();
+    double const range_mm = Length{k_ski_prepare_range}.numerical_value_in(mm);
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        bool prepared = false;
+        bool skied = false;
+        bool prepared_before_skiing = false;
+        stepper.run(bodyAt(suit, 0.0, 0.0, 3.0 * range_mm, 0.0, 0.0, -2.0), k_one_second, ski(),
+                    [&](int t, PlayerState const& s) {
+                        double const d = floorDistanceMm(s, map);
+                        if (s.body.skiing) {
+                            skied = true;
+                            EXPECT_FALSE(s.body.ski_preparing) << suit::name(suit) << " tick " << t;
+                            return;
+                        }
+                        if (d > range_mm) {
+                            EXPECT_FALSE(s.body.ski_preparing) << suit::name(suit) << " tick " << t;
+                        } else {
+                            EXPECT_TRUE(s.body.ski_preparing)
+                                << suit::name(suit) << " tick " << t << " distance " << d;
+                        }
+                        prepared = prepared || s.body.ski_preparing;
+                        if (!skied && s.body.ski_preparing) prepared_before_skiing = true;
+                        if (skied) {
+                            EXPECT_FALSE(s.body.ski_preparing) << suit::name(suit) << " tick " << t;
+                        }
+                    });
+        EXPECT_TRUE(prepared_before_skiing) << suit::name(suit);
+        EXPECT_TRUE(skied) << suit::name(suit);
+    }
+}
+
+TEST(SkiPreparingTest, TheFlagIsExactlyRuleFourteenOnEveryTickOfTheFall) {
+    GameMap const map = bigFlat();
+    double const range_mm = Length{k_ski_prepare_range}.numerical_value_in(mm);
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        stepper.run(bodyAt(suit, 0.0, 0.0, 3.0 * range_mm, 0.0, 0.0, -2.0), k_one_second, ski(),
+                    [&](int t, PlayerState const& s) {
+                        EXPECT_EQ(s.body.ski_preparing,
+                                  !s.body.skiing && approachesWithinPrepareRange(s, map))
+                            << suit::name(suit) << " tick " << t;
+                    });
+    }
+}
+
+TEST(SkiPreparingTest, TheSameFallWithoutSkiNeverPrepares) {
+    GameMap const map = bigFlat();
+    double const range_mm = Length{k_ski_prepare_range}.numerical_value_in(mm);
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        stepper.run(bodyAt(suit, 0.0, 0.0, 3.0 * range_mm, 0.0, 0.0, -2.0), k_one_second,
+                    PlayerInputState{}, [&](int t, PlayerState const& s) {
+                        EXPECT_FALSE(s.body.ski_preparing) << suit::name(suit) << " tick " << t;
+                    });
+    }
+}
+
+TEST(SkiPreparingTest, RisingWithinRangeWithSkiHeldDoesNotPrepare) {
+    GameMap const map = bigFlat();
+    // Between the ski range and the prepare range, so the field does not engage.
+    double const z = 0.5 * (k_ski_range + k_ski_prepare_range).numerical_value_in(mm);
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState const s = stepper.once(bodyAt(suit, 0.0, 0.0, z, 0.0, 0.0, 3.0), ski()).state;
+        ASSERT_GT(velocityMms(s).z, 0.0);
+        ASSERT_LE(floorDistanceMm(s, map), Length{k_ski_prepare_range}.numerical_value_in(mm));
+        EXPECT_FALSE(s.body.ski_preparing) << suit::name(suit);
+    }
+}
+
+// A flight parallel to a plumb face within the prepare range: dot(velocity, normal) == 0.
+TEST(SkiPreparingTest, FlyingAlongAFaceWithinRangeDoesNotPrepare) {
+    GameMap const map = flatWithWall();
+    double const gap = 0.5 * (k_ski_range + k_ski_prepare_range).numerical_value_in(mm);
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState const s = stepper.once(besideWall(suit, gap, 10.0), ski(k_yaw_py)).state;
+        ASSERT_FALSE(s.body.skiing) << suit::name(suit);
+        ASSERT_EQ(velocityMms(s).x, 0.0);
+        SkiSurface const face = skiSurfaceWithin(map, map.structures, feetOf(s), suitCapsule(suit),
+                                                 skiUp(s), k_ski_prepare_range);
+        ASSERT_TRUE(face.found) << suit::name(suit);
+        ASSERT_EQ(face.kind, SkiSurfaceKind::k_structure);
+        EXPECT_FALSE(s.body.ski_preparing) << suit::name(suit);
+    }
+}
+
+TEST(SkiPreparingTest, FlyingTowardAFaceWithinRangePrepares) {
+    GameMap const map = flatWithWall();
+    double const gap = 0.5 * (k_ski_range + k_ski_prepare_range).numerical_value_in(mm);
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState start = besideWall(suit, gap);
+        start.body.velocity.x = 2000 * mm / s;
+        PlayerState const s = stepper.once(start, ski(k_yaw_py)).state;
+        ASSERT_FALSE(s.body.skiing) << suit::name(suit);
+        EXPECT_TRUE(s.body.ski_preparing) << suit::name(suit);
+    }
+}
+
+TEST(SkiLockAssistingTest, TrueOnHeldTicksOfALockWithEnergy) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState start = besideWall(suit, layerMm());
+        start.vitals.energy = suit::describe(suit).energy / 2;
+        Stepper stepper{map};
+        int assisted = 0;
+        stepper.run(start, k_one_second, skiAttach(k_yaw_py), [&](int t, PlayerState const& s) {
+            ASSERT_TRUE(s.body.ski_locked) << suit::name(suit) << " tick " << t;
+            ASSERT_GT(s.vitals.energy, 0);
+            if (t >= 5) {
+                EXPECT_TRUE(s.body.ski_lock_assisting) << suit::name(suit) << " tick " << t;
+            }
+            assisted += s.body.ski_lock_assisting ? 1 : 0;
+        });
+        EXPECT_GT(assisted, 0) << suit::name(suit);
+    }
+}
+
+TEST(SkiLockAssistingTest, FalseWhileJetsAreHeldInTheLock) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState s = stepper.run(besideWall(suit, layerMm()), 20, skiAttach(k_yaw_py));
+        ASSERT_TRUE(s.body.ski_locked) << suit::name(suit);
+        PlayerInputState jets = skiAttach(k_yaw_py);
+        jets.controls.jet_held = true;
+        stepper.run(s, 20, jets, [&](int t, PlayerState const& now) {
+            if (now.body.jetting) {
+                EXPECT_FALSE(now.body.ski_lock_assisting) << suit::name(suit) << " tick " << t;
+            }
+        });
+    }
+}
+
+TEST(SkiLockAssistingTest, FalseWithAnEmptyPool) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        Stepper stepper{map};
+        PlayerState s = stepper.run(besideWall(suit, layerMm()), 20, skiAttach(k_yaw_py));
+        ASSERT_TRUE(s.body.ski_locked) << suit::name(suit);
+        s.vitals.energy = 0;
+        stepper.run(s, k_one_second / 2, skiAttach(k_yaw_py), [&](int t, PlayerState const& now) {
+            ASSERT_EQ(now.vitals.energy, 0);
+            EXPECT_FALSE(now.body.ski_lock_assisting) << suit::name(suit) << " tick " << t;
+        });
+    }
+}
+
+TEST(SkiLockAssistingTest, FalseWheneverNotLocked) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        auto const check = [&](int t, PlayerState const& s) {
+            if (!s.body.ski_locked) {
+                EXPECT_FALSE(s.body.ski_lock_assisting) << suit::name(suit) << " tick " << t;
+            }
+        };
+        Stepper a{map};
+        a.run(besideWall(suit, layerMm()), 50, ski(k_yaw_py), check);
+        Stepper b{map};
+        b.run(bodyAt(suit, 0.0, 0.0, 2000.0), 100, skiAttach(k_yaw_py), check);
+        // The jump tick that ends a lock is not covered: the header does not say whether an
+        // assist that ran before the jump ended the lock counts (reported as a contract gap).
+    }
+}
+
+TEST(SkiPresentationFlagsTest, AHeldBodyClearsBoth) {
+    GameMap const map = flatWithWall();
+    for (suit::SuitType suit : k_suits) {
+        PlayerState start = besideWall(suit, layerMm());
+        start.body.ski_preparing = true;
+        start.body.ski_lock_assisting = true;
+        start.body.ski_locked = true;
+        start.body.ski_normal = Vec3<double>{-1.0, 0.0, 0.0};
+        start.vitals.spawn_hold_remaining_ns = 10 * k_physics_tick_ns * ns;
+        Stepper stepper{map};
+        PlayerState const s = stepper.once(start, skiAttach(k_yaw_py)).state;
+        EXPECT_FALSE(s.body.ski_preparing) << suit::name(suit);
+        EXPECT_FALSE(s.body.ski_lock_assisting) << suit::name(suit);
+    }
+}
+
 }  // namespace
 }  // namespace unbound
