@@ -521,9 +521,10 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   `time_scale_buffer` (PLAN-dev-time-scale; nullable: `nullptr` runs at the
 ///   default scale, exactly the pacing without a time scale): read once per loop iteration, at
 ///   the top. While `paused`, no tick runs and nothing is consumed or published (no respawn,
-///   command, chat or tutorial handling, no input consume, no `SessionView` publish; the jet and
-///   attach loops are silenced once, by publishing an empty loop set, on entering the pause) and
-///   the loop polls every 10 ms of wall time; otherwise one tick runs per
+///   command, chat or tutorial handling, no input consume, no `SessionView` publish; on entering
+///   the pause one SoundScene {tape {0, the thread's sound epoch}, now, no loops} is published:
+///   every loop releases at once and playing one-shots hold silent until the next tick's scene
+///   resumes them) and the loop polls every 10 ms of wall time; otherwise one tick runs per
 ///   `tickWallPeriodNs(scale, 10 ms)` of wall time. A change of scale (`percent` or `paused`)
 ///   restarts the pacing from now (no catch-up burst). The simulation itself (`stepWorld`, tick
 ///   length) is unaffected. `spawn_release_buffer` (PLAN-kill-cam; nullable: `nullptr` means no
@@ -673,7 +674,12 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   first announced map begins the first). Each new `replay_buffer` request (nullable, as for
 ///   runHostThread) acts as on the host, its line printed as "[replay] <line>" ("[replay] no map
 ///   announced yet" before any map). `SessionView::replay_status` is published every iteration
-///   that publishes a world. The live buffer (below) is cleared (`clearLive`) by the k_welcome
+///   that publishes a world. After the remote reconstructor's step, the iteration's own predicted
+///   bounces (`PredictedTick::bounces`, in predict order) then `RemoteProjectileReconstructor::
+///   bounces()` go to `clientMessage` as record-only k_bounce k_game_events datagrams
+///   (`bounceNetEvents`, at most k_max_game_events_per_message each, stamped with the adopted map
+///   generation); none when both are empty; nothing is sent to the host; recorded while spooled
+///   as well. The live buffer (below) is cleared (`clearLive`) by the k_welcome
 ///   that ends a declared connection loss (a reconnect), and by a new map stem (beginMap).
 ///   Live spooling (PLAN-live-spooling): with `live_buffer` in the replay settings the recording
 ///   session keeps the whole map as a k_low live buffer. Every iteration that publishes ends by
