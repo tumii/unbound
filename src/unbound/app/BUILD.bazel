@@ -1481,6 +1481,31 @@ cc_binary(
     ],
 )
 
+# PLAN-ski-board-visuals' smoke test: a prepared landing on skis, then the lock smoke test's
+# ramp-to-wall lock with the leaned board, its lens, the steadying jets and the first-person tilt.
+cc_test(
+    name = "ski_board_smoke_test",
+    srcs = ["ski_board_smoke_test.cc"],
+    deps = [
+        ":ego_context",
+        ":session",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/core",
+        "//src/unbound/input:keymap",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:entity_effects",
+        "//src/unbound/render:ski_dish",
+        "//src/unbound/render:view_cameras",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-ski-and-attach-remodel's smoke test: ramp, side-key lock through KeyMapper (k_side) with
 # egoContextFrom + skiLockFaceNear, a 2 s hold and a jump, all through stepWorld.
 cc_test(
