@@ -98,9 +98,10 @@ struct HoverMineDiscAxes {
 [[nodiscard]] HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose);
 
 /// \brief The ski disc of `state` (render/ski_dish.hpp resolveSkiDish over `hold`, `map` and
-///   `now`), moved by leanedSkiDish when `lean` has a value and otherwise thinned by
-///   skiDiscOverGround over `map` (so it ends above the terrain while the feet sink into the
-///   cushion), drawn as two halves with
+///   `now`; its radii already fitted to the ground by skiDiscGroundFit and smoothed there),
+///   moved by leanedSkiDish when `lean` has a value and otherwise thinned by skiDiscOverGround
+///   over `map` (its rule: the layer-0 terrain under the top only; structures are not consulted).
+///   On a lock the leaned lens is not checked against the ground. Drawn as two halves with
 ///   EntityRenderer::addTranslucentDish in `effect_color` at skiDiscHalfAlpha(resolved alpha):
 ///   the lower cap at (bottom_mm, up, long_axis, long_r, short_r, height_mm / 2) and the upper cap
 ///   at (bottom_mm + up * height_mm, -up, long_axis, long_r, short_r, height_mm / 2). Nothing when

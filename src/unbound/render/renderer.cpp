@@ -1163,12 +1163,11 @@ void drawSkiDishProfile(SDL_Renderer* renderer, Camera const& camera, double cen
                        indices.data(), static_cast<int>(indices.size()));
 }
 
-/// \brief The ski disc's 2D lens profile (PLAN-ski-board-visuals): two mirrored caps of half the
-/// lens
-///   thickness each, drawn with drawSkiDishProfile. The lower cap is anchored at the lens bottom
-///   (the feet moved by `-(up_along, up_z) * height_mm` in the slice's (along, z) plane) with the
-///   profile's axis; the upper cap is anchored at the feet with the axis negated. Both at `alpha`
-///   unchanged: in 2D the halves do not overlap.
+/// \brief The ski disc's 2D lens profile (PLAN-ski-board-visuals): two mirrored caps of half
+///   the lens thickness each, drawn with drawSkiDishProfile. The lower cap is anchored at the
+///   lens bottom (the feet moved by `-(up_along, up_z) * height_mm` in the slice's (along, z)
+///   plane) with the profile's axis; the upper cap is anchored at the feet with the axis negated.
+///   Both at `alpha` unchanged: in 2D the halves do not overlap.
 void drawSkiDiscLensProfile(SDL_Renderer* renderer, Camera const& camera, double center_s,
                             double base_z, render::SkiDishProfile const& profile,
                             SDL_FColor effect_color, float alpha) {
