@@ -11,6 +11,7 @@
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -367,6 +368,72 @@ TEST(DeployableShieldShellBoxTest, YawDoesNotChangeTheShell) {
         EXPECT_EQ(sa.half_extents_mm.y, sb.half_extents_mm.y);
         EXPECT_EQ(sa.half_extents_mm.z, sb.half_extents_mm.z);
     }
+}
+
+// --- thrusterDemand (PLAN-ski-board-visuals) ---------------------------------
+
+void expectDirNear(Vec3<double> const& a, Vec3<double> const& b) {
+    EXPECT_NEAR(a.x, b.x, 1e-12);
+    EXPECT_NEAR(a.y, b.y, 1e-12);
+    EXPECT_NEAR(a.z, b.z, 1e-12);
+}
+
+Vec3<double> const k_level_board{0.0, 0.0, 1.0};
+
+TEST(ThrusterDemandTest, JettingWithThrustExhaustsAgainstIt) {
+    PlayerState state;
+    state.body.jetting = true;
+    PlayerDebugInfo debug;
+    debug.thrust_accel = Vec3d{3000.0, 0.0, 4000.0};
+    ThrusterDemand const d = thrusterDemand(state, debug, k_level_board);
+    EXPECT_TRUE(d.lit);
+    expectDirNear(d.exhaust, Vec3<double>{-0.6, 0.0, -0.8});
+}
+
+TEST(ThrusterDemandTest, JettingWithTinyThrustExhaustsStraightDown) {
+    PlayerState state;
+    state.body.jetting = true;
+    PlayerDebugInfo debug;
+    debug.thrust_accel = Vec3d{k_thruster_min_thrust_mm_per_s2 / 2.0, 0.0, 0.0};
+    ThrusterDemand const d = thrusterDemand(state, debug, k_level_board);
+    EXPECT_TRUE(d.lit);
+    expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
+}
+
+TEST(ThrusterDemandTest, ALockAssistExhaustsAlongMinusTheBoardUpAwayFromTheFace) {
+    // The face is on +y (outward normal -y); the board leans 45 degrees into it.
+    double const s2 = std::sqrt(0.5);
+    Vec3<double> const board{0.0, s2, s2};
+    PlayerState state;
+    state.body.ski_locked = true;
+    state.body.ski_lock_assisting = true;
+    state.body.ski_normal = Vec3<double>{0.0, -1.0, 0.0};
+    ThrusterDemand const d = thrusterDemand(state, PlayerDebugInfo{}, board);
+    EXPECT_TRUE(d.lit);
+    expectDirNear(d.exhaust, board * -1.0);
+    EXPECT_LT(d.exhaust.z, 0.0);
+    EXPECT_GT(dot(d.exhaust, state.body.ski_normal), 0.0);
+}
+
+TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
+    double const s2 = std::sqrt(0.5);
+    PlayerState state;
+    state.body.jetting = true;
+    state.body.ski_lock_assisting = true;
+    PlayerDebugInfo debug;
+    debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
+    ThrusterDemand const d = thrusterDemand(state, debug, Vec3<double>{0.0, s2, s2});
+    EXPECT_TRUE(d.lit);
+    expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
+}
+
+TEST(ThrusterDemandTest, NeitherJettingNorAssistingIsUnlit) {
+    PlayerState state;
+    state.body.ski_locked = true;
+    PlayerDebugInfo debug;
+    debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
+    ThrusterDemand const d = thrusterDemand(state, debug, Vec3<double>{0.0, 1.0, 0.0});
+    EXPECT_FALSE(d.lit);
 }
 
 }  // namespace
