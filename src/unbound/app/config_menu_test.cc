@@ -181,6 +181,19 @@ TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
     FAIL() << "glow_percent missing from the descriptor table";
 }
 
+// PLAN-ski-board-visuals: first_person_tilt_percent is read off `config` into every frame's
+// scene: a live graphics field, shown without the advanced tick.
+TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGraphicsField) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "first_person_tilt_percent") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        EXPECT_TRUE(fieldShownInMenu(field, false));
+        return;
+    }
+    FAIL() << "first_person_tilt_percent missing from the descriptor table";
+}
+
 // The config's suit_model choices and render::suitModelToken spell the same words, in the
 // SuitModel order (render/suit_model.hpp: config and render may not depend on each other, so the
 // app keeps the two spellings in step).
