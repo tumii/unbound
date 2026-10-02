@@ -64,6 +64,12 @@ PredictedTick GameClient::predict(PlayerInputState local_input,
         predicted.actions.push_back(action);
         m_action_log.push_back(LoggedAction{action, std::nullopt});
     }
+    for (DamageEvent const& damage : events.damage) {
+        if (damage.source_owner == m_local_agent_id && damage.target_agent != m_local_agent_id &&
+            damage.amount > 0) {
+            predicted.local_hit = true;
+        }
+    }
     for (BounceEvent const& bounce : events.bounces) {
         if (bounce.owner == m_local_agent_id) predicted.bounces.push_back(bounce);
     }

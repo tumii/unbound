@@ -2,10 +2,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
@@ -46,6 +48,13 @@ struct NetGameEvent {
 /// \brief Convert a WorldStepEvents (produced by one stepWorld() tick) to a flat
 ///   vector of NetGameEvents, in fires -> attaches -> explosions -> despawns order.
 [[nodiscard]] std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events);
+
+/// \brief The damage `agent_id` took in `events`: nullopt when no DamageEvent with that
+///   target_agent has amount > 0; otherwise amount = the sum of those amounts, source = the source
+///   of the largest of them (the first on ties), pool_after = max(0, pool_after). Pure.
+[[nodiscard]] std::optional<DamageTakenData> damageTakenBy(WorldStepEvents const& events,
+                                                           std::uint64_t agent_id,
+                                                           std::int32_t pool_after);
 
 /// \brief One k_bounce NetGameEvent per element of `bounces`, in order (tick, owner,
 ///   projectile_id, weapon, position, velocity copied; attach fields zero). For recordings only.
