@@ -105,13 +105,16 @@ void SoundMixer::setScene(SoundScene scene) {
         if (!loop.absent_since_ns) loop.absent_since_ns = scene.stamp_ns;
         if (scene.stamp_ns - *loop.absent_since_ns >= k_loop_grace_ns) releaseLoop(&loop);
     }
+    std::map<LoopKind, std::size_t> waiting;
     for (LoopSource const* source : newcomers) {
         std::size_t voices_of_kind = 0;
+        std::size_t releasing_of_kind = 0;
         Loop* quietest = nullptr;
         double quietest_gain = 0.0;
         for (auto& [key, loop] : m_loops) {
             if (loop.source.kind != source->kind || loop.voice->finished()) continue;
             ++voices_of_kind;
+            if (loop.voice->releasing()) ++releasing_of_kind;
             if (picked_keys.contains(key) || loop.voice->releasing()) continue;
             double const gain = spatialize(m_listener, loop.source.position).gain;
             if (quietest == nullptr || gain < quietest_gain) {
@@ -120,7 +123,8 @@ void SoundMixer::setScene(SoundScene scene) {
             }
         }
         if (voices_of_kind >= loopCap(source->kind)) {
-            if (quietest != nullptr) releaseLoop(quietest);
+            std::size_t const waiting_of_kind = ++waiting[source->kind];
+            if (quietest != nullptr && releasing_of_kind < waiting_of_kind) releaseLoop(quietest);
             continue;
         }
         Loop loop{*source, std::nullopt,

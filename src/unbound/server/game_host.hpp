@@ -271,7 +271,13 @@ class GameHost {
     /// \brief Advance one authoritative tick, then send snapshots every snapshot_period_ticks.
     /// \detail Runs whether or not any joiner is connected (broadcasts to no peer are no-ops on the
     ///   link, but still reach the record feed, see setRecordFeed). `debug_out` is forwarded to
-    ///   `GameServer::tick`.
+    ///   `GameServer::tick`. Per joiner with an agent id, after its k_match_event messages: one
+    ///   k_hit_confirm (target = the first such target) when `events()` holds a DamageEvent with
+    ///   source_owner == its id, another target and amount > 0; then, when `damageTakenBy(events(),
+    ///   its id, pool_after)` is set, that DamageTakenData as one k_damage_taken, both over its
+    ///   reliable stream, with pool_after = its agent's post-tick shield + armor (0 when its agent
+    ///   is not in state(), i.e. severity 1); no other joiner gets them and neither ever reaches
+    ///   the record feed.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
@@ -354,9 +360,11 @@ class GameHost {
     ///   - every datagram `tick()` broadcasts to all peers, whether or not any peer is connected
     ///     (so each convergent type at least once every k_roster_rebroadcast_ticks ticks);
     ///   - per `tick()`, each k_agent_loadouts message it builds, one k_match_event per
-    ///     `matchEvents()` entry, and the tick's `toNetEvents(events())` as k_game_events batches
-    ///     (at most k_max_game_events_per_message each, stamped with `mapGeneration()`; none for a
-    ///     tick without events);
+    ///     `matchEvents()` entry, and the tick's `toNetEvents(events())` followed by
+    ///     `bounceNetEvents(events().bounces)` as k_game_events batches (at most
+    ///     k_max_game_events_per_message each, stamped with `mapGeneration()`; none for a tick with
+    ///     neither); the k_bounce events reach the record feed only: no joiner's game-event stream
+    ///     ever carries one;
     ///   - one k_chat_line per line `deliverChat` routes, whatever its scope or recipients (never
     ///     private command replies or other `deliverPrivateChat` lines, nor the recent chat a Hello
     ///     replays to one joiner);

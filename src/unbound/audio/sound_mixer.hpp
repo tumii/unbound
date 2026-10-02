@@ -54,10 +54,13 @@ class SoundMixer {
     ///   == 0); one that returns within the grace keeps its voice (no restart). Voices sustaining
     ///   through their grace and releasing voices count against loopCap(kind): at most
     ///   loopCap(kind) unfinished voices of a kind ever exist. A newly picked source of a kind at
-    ///   its cap gets no voice in this scene; instead the quietest (spatialize gain of its last
-    ///   source) grace voice of that kind that is neither picked nor releasing is released, and
-    ///   the newcomer gets a voice on a later scene once a slot has finished. A releasing k_spin
-    ///   voice gets spin targets {0, 0}. A voice is keyed by (source_id, kind, weapon).
+    ///   its cap gets no voice in this scene; instead, while fewer voices of that kind are
+    ///   releasing than newcomers of that kind wait in this scene, the quietest (spatialize gain of
+    ///   its last source) grace voice of that kind that is neither picked nor releasing is
+    ///   released; re-applying the same scene therefore releases no further voice while one release
+    ///   per waiting newcomer is under way. The newcomer gets a voice on a later scene once a slot
+    ///   has finished. A releasing k_spin voice gets spin targets {0, 0}. A voice is keyed by
+    ///   (source_id, kind, weapon).
     void setScene(SoundScene scene);
 
     /// \brief Offers one one-shot.
