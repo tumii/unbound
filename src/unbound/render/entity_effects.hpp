@@ -10,6 +10,7 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
+#include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -71,14 +72,18 @@ inline constexpr double k_protector_barrel_half_length_mm =
 ///   (PLAN-suit-mesh-pipeline): `part_mesh[s][i]` for part `i` of `suitBody(suit)`, `s` the
 ///   suit's `SuitType` value; `pod_mesh[s]` the `buildThrusterPod` of suit `s`'s pod radius;
 ///   `socket_mesh[s]` the `buildThrusterSockets` of `k_chest`, `k_left_shin`, `k_right_shin`, in
-///   that order (PLAN-thruster-pods). The 3D backend fills it when it hands every suit's
-///   meshes (render/suit_mesh.hpp) to its `EntityRenderer`.
+///   that order (PLAN-thruster-pods); `clearance[s]`, `buildThrusterClearance(s,
+///   k_thruster_flame_length_mm)` (animation/thruster_firing.hpp,
+///   PLAN-plate-redesign-second-pass). The 3D backend fills it when it hands every suit's meshes
+///   (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the clearance tables once beside
+///   them.
 struct SuitMeshTable {
     static constexpr std::size_t k_suits =
         static_cast<std::size_t>(unbound::suit::SuitType::k_count);
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> part_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
     std::array<std::array<std::size_t, 3>, k_suits> socket_mesh{};
+    std::array<unbound::ThrusterClearance, k_suits> clearance{};
 };
 
 /// \brief The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design).
@@ -105,7 +110,9 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   (`torsoSkeletonPose(state, heading of view_yaw_rad, motion)`, the body moved by `motion`),
 ///   the centre `restPointOn` of its body-frame centre; the wanted exhaust
 ///   `-normalized(debug.thrust_accel)` (straight down below `k_thruster_min_thrust_mm_per_s2`) in
-///   that bone's axes, aimed with `thrusterAim`; the drawn axis is the aim's exhaust while
+///   that bone's axes, aimed with `thrusterAim(meshes.clearance[suit], suit, index, wanted)`
+///   (`index` the pod's index in `suitThrusters(suit)`; in every suit model, so `meshes` carries
+///   the clearance tables whatever `model` is); the drawn axis is the aim's exhaust while
 ///   `state.body.jetting && aim.fires`, else `thrusterIdleAxis`, both mapped with
 ///   `boneDirection`. `k_mesh`: each bone's sockets (`meshes.socket_mesh`) once on its posed
 ///   frame, and per pod the pod mesh (`meshes.pod_mesh`) at the centre with forward the axis,
@@ -115,9 +122,10 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 ///   glowing while firing; translucent at the idle alpha otherwise). `k_body`, `k_capsule`: the
 ///   body sphere (`body_color` darkened) and the outlet sphere (`effect_color`) as before, the
 ///   outlet offset along the axis. A firing pod draws exactly one flame cone along the axis: its
-///   base on the outlet's centre (`k_mesh`: the outlet disc's, inside the bell; otherwise the
-///   outlet sphere's) with radius `thrusterFlameRadiusMm(pod radius, 0,
-///   k_thruster_flame_length_mm)` (the outlet disc's radius, narrower than the ball), its apex
+///   base on the outlet's centre (`k_mesh`: the outlet disc's, on the orb's cut-out floor;
+///   otherwise the outlet sphere's) with radius `thrusterFlameRadiusMm(pod radius, 0,
+///   k_thruster_flame_length_mm)` (the outlet disc's radius `k_pod_outlet_radius_share * r`,
+///   narrower than the ball), its apex
 ///   `k_thruster_flame_length_mm` further along, so its radius shrinks linearly to 0 and is
 ///   `thrusterFlameRadiusMm` at every point; during `dashFlashActive(state, now)` the same cone,
 ///   opaque and whitened (no wider); and the backfire sphere from `world::clearanceAlong` along the
@@ -126,7 +134,7 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold&
 /// \pre `view_yaw_rad` is the agent's heading in the sim's yaw convention (0 => world +x,
 ///   increasing turns toward world +y -- `render/camera3d.hpp`'s convention).
 ///   `debug` is `state`'s force breakdown of the current tick. `meshes` filled for the
-///   `EntityRenderer` drawn into (with `k_mesh`).
+///   `EntityRenderer` drawn into (its meshes with `k_mesh`; its `clearance` always).
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,

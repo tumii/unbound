@@ -18,6 +18,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
+#include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -151,7 +152,8 @@ struct SuitMeshUpload {
 /// \brief Per suit (light, medium, heavy, in that order) `buildSuitMeshes` appended part by part,
 ///   then its `buildThrusterPod` (the radius of its first pod) and its `buildThrusterSockets` of
 ///   `k_chest`, `k_left_shin` and `k_right_shin`: `table.part_mesh[s][i]`, `table.pod_mesh[s]`
-///   and `table.socket_mesh[s][j]` are their indices in `meshes`.
+///   and `table.socket_mesh[s][j]` are their indices in `meshes`; `table.clearance[s]` is
+///   `buildThrusterClearance(suit, k_thruster_flame_length_mm)`.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
     for (suit::SuitType const suit :
@@ -163,6 +165,8 @@ struct SuitMeshUpload {
             upload.table.part_mesh[s][i] = upload.meshes.size();
             upload.meshes.push_back(std::move(parts[i]));
         }
+        upload.table.clearance[s] =
+            buildThrusterClearance(suit, render::k_thruster_flame_length_mm * mm);
         upload.table.pod_mesh[s] = upload.meshes.size();
         upload.meshes.push_back(render3d::buildThrusterPod(
             static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm))));
