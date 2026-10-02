@@ -695,6 +695,117 @@ TEST(ResolveSkiDishTest, OmniToDirectionalSkiingGrowsTheDishStrictlyThenReachesT
     EXPECT_DOUBLE_EQ(late->pose.long_radius_mm, target);
 }
 
+// -- PLAN-ski-board-visuals: the lens placement, leanedSkiDish, skiDiscHalfAlpha ------------
+
+TEST(SkiDishPoseTest, EverySuitsLensHangsOneThicknessBelowTheFeetAlongUp) {
+    GameMap const map = flatFloor();
+    double const thickness = toMillimetersF64(k_ski_layer) - k_ski_disc_surface_gap_mm;
+    for (suit::SuitType const t : k_suits) {
+        for (Vec3<double> const axis : {Vec3<double>{}, Vec3<double>{1.0, 0.0, 0.0}}) {
+            std::optional<SkiDishPose> const p = skiDishPose(skier(t, axis, 250), map);
+            ASSERT_TRUE(p.has_value());
+            EXPECT_NEAR(p->height_mm, thickness, k_tol);
+            expectNearVec(p->bottom_mm + p->up * p->height_mm, Vec3d{0.0, 0.0, 250.0});
+            expectNearVec(p->bottom_mm, Vec3d{0.0, 0.0, 250.0} - p->up * thickness);
+        }
+    }
+}
+
+TEST(SkiDishPoseTest, OnATiltedSkiNormalTheBottomLiesAlongMinusTheNormal) {
+    GameMap const map = flatFloor();
+    double const s2 = std::sqrt(0.5);
+    for (suit::SuitType const t : k_suits) {
+        PlayerState s = skier(t, Vec3<double>{0.0, 1.0, 0.0}, 900);
+        s.body.ski_normal = Vec3<double>{s2, 0.0, s2};
+        std::optional<SkiDishPose> const p = skiDishPose(s, map);
+        ASSERT_TRUE(p.has_value());
+        expectNearVec(p->up, Vec3d{s2, 0.0, s2});
+        Vec3d const feet{0.0, 0.0, 900.0};
+        Vec3d const down = feet - p->bottom_mm;
+        EXPECT_NEAR(len(down), p->height_mm, k_tol);
+        expectNearVec(down * (1.0 / len(down)), p->up);
+        // The three-argument form places it the same way.
+        std::optional<SkiDishPose> const q =
+            skiDishPose(s, map, SkiDishShape{Vec3d{0.0, 1.0, 0.0}, 900.0, 400.0});
+        ASSERT_TRUE(q.has_value());
+        expectNearVec(q->bottom_mm, p->bottom_mm);
+        EXPECT_DOUBLE_EQ(q->height_mm, p->height_mm);
+    }
+}
+
+SkiDishPose levelPoseAt(double z) {
+    GameMap const map = flatFloor();
+    return *skiDishPose(
+        skier(suit::SuitType::k_medium, Vec3<double>{1.0, 0.0, 0.0}, static_cast<std::int64_t>(z)),
+        map);
+}
+
+TEST(LeanedSkiDishTest, TheIdentityLeanReturnsThePose) {
+    SkiDishPose const p = levelPoseAt(400.0);
+    SkiDishPose const r = leanedSkiDish(p, SkiDiscLean{p.bottom_mm + p.up * p.height_mm, p.up});
+    expectNearVec(r.bottom_mm, p.bottom_mm);
+    expectNearVec(r.up, p.up);
+    expectNearVec(r.long_axis, p.long_axis);
+    EXPECT_NEAR(r.long_radius_mm, p.long_radius_mm, k_tol);
+    EXPECT_NEAR(r.short_radius_mm, p.short_radius_mm, k_tol);
+    EXPECT_NEAR(r.height_mm, p.height_mm, k_tol);
+}
+
+TEST(LeanedSkiDishTest, AFortyFiveDegreeLeanPutsTheTopOnTheSoleAlongTheLeanUp) {
+    SkiDishPose const p = levelPoseAt(400.0);
+    double const s2 = std::sqrt(0.5);
+    SkiDiscLean const lean{Vec3d{30.0, -20.0, 380.0}, Vec3d{0.0, s2, s2}};
+    SkiDishPose const r = leanedSkiDish(p, lean);
+    expectNearVec(r.up, lean.up);
+    expectNearVec(r.bottom_mm + r.up * r.height_mm, lean.sole_mm);
+    EXPECT_NEAR(len(r.long_axis), 1.0, 1e-9);
+    EXPECT_NEAR(dot(r.long_axis, r.up), 0.0, 1e-9);
+    EXPECT_DOUBLE_EQ(r.long_radius_mm, p.long_radius_mm);
+    EXPECT_DOUBLE_EQ(r.short_radius_mm, p.short_radius_mm);
+    EXPECT_DOUBLE_EQ(r.height_mm, p.height_mm);
+}
+
+TEST(LeanedSkiDishTest, ALongAxisParallelToTheLeanUpFallsBackToWorldXThenY) {
+    SkiDishPose const p = levelPoseAt(400.0);  // long axis +x
+    // Lean up = +x: the pose's axis and world +x both degenerate, so world +y.
+    SkiDishPose const r =
+        leanedSkiDish(p, SkiDiscLean{Vec3d{0.0, 0.0, 400.0}, Vec3d{1.0, 0.0, 0.0}});
+    EXPECT_NEAR(axisAngle(r.long_axis, Vec3d{0.0, 1.0, 0.0}), 0.0, 1e-9);
+    // Pose axis along +y, lean up = +y: world +x projected.
+    SkiDishPose q = p;
+    q.long_axis = Vec3d{0.0, 1.0, 0.0};
+    SkiDishPose const s =
+        leanedSkiDish(q, SkiDiscLean{Vec3d{0.0, 0.0, 400.0}, Vec3d{0.0, 1.0, 0.0}});
+    EXPECT_NEAR(axisAngle(s.long_axis, Vec3d{1.0, 0.0, 0.0}), 0.0, 1e-9);
+    EXPECT_NEAR(dot(s.long_axis, s.up), 0.0, 1e-9);
+}
+
+TEST(SkiDiscHalfAlphaTest, TwoHalvesCoverLikeOneLayer) {
+    for (int i = 0; i <= 100; ++i) {
+        float const a = static_cast<float>(i) / 100.0f;
+        float const h = skiDiscHalfAlpha(a);
+        EXPECT_NEAR((1.0f - h) * (1.0f - h), 1.0f - a, 1e-6f) << a;
+    }
+    EXPECT_FLOAT_EQ(skiDiscHalfAlpha(0.0f), 0.0f);
+    EXPECT_FLOAT_EQ(skiDiscHalfAlpha(1.0f), 1.0f);
+}
+
+TEST(SkiDiscHalfAlphaTest, StrictlyIncreasingAndBelowTheAlphaInside) {
+    float prev = skiDiscHalfAlpha(0.0f);
+    for (int i = 1; i <= 100; ++i) {
+        float const a = static_cast<float>(i) / 100.0f;
+        float const h = skiDiscHalfAlpha(a);
+        EXPECT_GT(h, prev) << a;
+        if (i < 100) EXPECT_LT(h, a) << a;
+        prev = h;
+    }
+}
+
+TEST(SkiDiscHalfAlphaTest, OutOfRangeInputClamps) {
+    EXPECT_FLOAT_EQ(skiDiscHalfAlpha(-0.5f), skiDiscHalfAlpha(0.0f));
+    EXPECT_FLOAT_EQ(skiDiscHalfAlpha(1.7f), skiDiscHalfAlpha(1.0f));
+}
+
 TEST(ResolveSkiDishTest, ABackwardsClockSnapsTheShapeToTheTarget) {
     GameMap const map = flatFloor();
     SkiDishHold hold;
