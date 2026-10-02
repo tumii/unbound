@@ -51,3 +51,9 @@ for suit in light medium heavy; do
         done
     done
 done
+
+# Round 1 (art item 6): the heavy's left case from the top at 2 m.
+for size in 1280x720 1920x1080; do
+    "$V" --out "$out/heavy_${size}_left/top_close" --suit heavy --camera top --distance 2000 \
+        --size "$size" --do "jet:800@0,move:l:800@0" --at 300 "$@"
+done
