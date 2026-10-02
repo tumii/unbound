@@ -70,6 +70,11 @@ struct GameConfig {
     // passes are skipped and no draw adds its emissive term, so every effect draws exactly as
     // before PLAN-add-glow.
     int glow_percent = 100;
+    // How much of the board (feet) roll of a ski lock the ego's own first-person view rolls by,
+    // in percent, 0 to 100 (PLAN-ski-board-visuals; developer: "default to 33 percent"); graphics
+    // section; applies live. Out-of-range or non-integer values keep the default and warn. 0 is
+    // no tilt; the flight lean never rolls the view.
+    int first_person_tilt_percent = 33;
     // The three third-person view ports (PLAN-ego-view-polish): whether bind_toggle_view's cycle
     // visits each, and where its camera sits -- distance back along the heading, height above
     // the framed suit's head top (negative = below it) and side offset (+ right of the body, -

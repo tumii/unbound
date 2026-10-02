@@ -417,6 +417,12 @@ class Renderer3d final : public Renderer {
 
         updateTrails(s);
         resolveBodyMotions(s);
+        m_first.roll = render::firstPersonTiltRad(
+            heldBodyMotion(m_body_motion_hold, s.ego.agent_id).board_roll,
+            s.first_person_tilt_percent);
+        bool const ego_first_person = !map_select && !s.camera_override.has_value() &&
+                                      !s.follow_active && s.view_mode == ViewMode::k_first;
+        if (ego_first_person) m_active.roll = m_first.roll;
 
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
