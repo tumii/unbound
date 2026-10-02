@@ -28,16 +28,17 @@ inline constexpr DegreeI32 k_boot_shin_back_tilt = 20 * deg;
 /// \brief The extra clearance (mm) a flame keeps from every obstacle in `exhaustClearsBody`.
 inline constexpr double k_thruster_clearance_margin_mm = 5.0;
 /// \brief The widest angle between the wanted exhaust and the closest clear direction at which a
-///   pod still fires (developer 2026-10-02).
-inline constexpr DegreeI32 k_thruster_fire_cone = 45 * deg;
+///   pod still fires (developer 2026-10-02, widened from 45 degrees the same day: the drawn suit
+///   tilts with the thrust, and the wanted exhaust is mapped into the posed bone every frame, so a
+///   pod that starts further off swings into line).
+inline constexpr DegreeI32 k_thruster_fire_cone = 60 * deg;
 
 /// \brief The radius (mm) of the flame of a pod of ball radius `pod_radius`, drawn as a cone of
-///   length `length` (mm) from its outlet, at `along` (mm) past the outlet:
-///   `k_pod_outlet_radius_share
-///   * pod_radius * (1 - along / length)` (modelling/suit/thruster.hpp, 0.6), clamped to `[0,
-///   k_pod_outlet_radius_share * pod_radius]`; `k_pod_outlet_radius_share * pod_radius` for every
-///   `along` when `length <= 0`. So the flame is widest at the outlet, exactly as wide as the pod's
-///   cut-out floor, and narrows linearly to its apex. Pure.
+///   length `length` (mm) from its outlet, at `along` (mm) past the outlet: `f * pod_radius * (1 -
+///   along / length)` with `f = k_pod_outlet_radius_share` (modelling/suit/thruster.hpp), clamped
+///   to `[0, f * pod_radius]`; `f * pod_radius` for every `along` when `length <= 0`. So the flame
+///   is widest at the outlet, exactly as wide as the pod's cut-out floor, and narrows linearly to
+///   its apex. Pure.
 [[nodiscard]] inline double thrusterFlameRadiusMm(MilliMeterI32 pod_radius, double along,
                                                   double length) {
     double const outlet =
@@ -146,7 +147,9 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 ///   `(u, v)` are the other two components in axis order, divided by `|d_m|` (so in [-1, 1]);
 ///   `i = min(N - 1, floor((u + 1) / 2 * N))`, `j` likewise from `v`; the cell is `f N^2 + i N +
 ///   j`, in `[0, k_thruster_clearance_cells)`. Scaling `d` by a positive factor keeps the cell.
-///   Pure.
+///   `N` is odd, so each face's middle cell is centred on its axis (straight down is a cell
+///   centre) and negating `x` maps cells onto cells except on a cell boundary (`u` or `v` at `-1 +
+///   2 k / N`, where the floor takes the upper cell). Pure.
 [[nodiscard]] std::size_t thrusterClearanceCell(Vec3<double> const& d);
 
 /// \brief The unit centre direction of `cell`: the face's major component `+-1`, `u = -1 + (2 i +
@@ -185,14 +188,18 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 /// \brief The clear-direction table of `suit` for flames of `length`: `pods =
 ///   suitThrusters(suit).size()`; bit `c` of `clear[i]` set iff `exhaustClearsBody(suit, i,
 ///   thrusterClearanceCellCenter(c), length)`; `nearest[i][c]` the clear cell `n` of pod `i`
-///   with the largest `dot(centre(n), centre(c))` (the lowest index on a tie), `c` itself when
+///   with the largest `dot(centre(n), centre(c))`, `c` itself when
 ///   `c` is clear, `k_thruster_no_clear_cell` when pod `i` has no clear cell. Entries at or past
 ///   `pods` have no bit set and every `nearest` value `k_thruster_no_clear_cell`.
 /// \pre `suit` valid; `length >= 0`.
 /// \detail Cell centres only (D7: a flame may brush an edge inside a clear cell). Mirror symmetry
 ///   of `clear`: for a mirror pair (entries `2q`, `2q + 1`), bit `c` of `clear[2q]` equals bit
 ///   `c'` of `clear[2q + 1]` with `c' = thrusterClearanceCell` of cell `c`'s centre with `x`
-///   negated (`nearest` may break mirror ties differently). Built once per suit at start-up
+///   negated, and `nearest` mirrors alike: `nearest[2q][c]` is the mirror cell of
+///   `nearest[2q + 1][c']`. Ties in the dot (exact) go first to the larger `sigma *
+///   centre(n).x` (`sigma` +1 for a right pod, -1 for a left one: the outboard side), then to the
+///   lowest index of `n` for a right pod and of `n`'s mirror cell for a left pod. Built once per
+///   suit at start-up
 ///   (the 3D backend); deterministic.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length);
 
