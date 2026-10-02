@@ -23,10 +23,10 @@ On top of it comes the requested sound set: per-weapon fire, per-payload explosi
 - In:
   1. Audio module re-cut: data leaf `audio:sound_types`, queues `audio:sound_queue`, algorithms in `audio:sound` (spatial, synth, cues, voices, voice budget, mixer), `audio:sound_player` keeps only SDL device I/O. `sound.hpp`/`sound.cpp` are deleted.
   2. Spatial placement for every positional one-shot on every path (fixes the host/local defect below) and for every loop; fly-by gain curve.
-  3. Doppler for every positional voice, exaggerated ×1.5, clamped to one octave each way.
+  3. Doppler for every positional voice, exaggerated ×1.5 (tuning parameter -> may go to dev settings as temporary home, will be removed once fixed), clamped to one octave each way.
   4. Tape semantics driven by the replay/spooling clock: |rate| scales pitch and speed of every playing voice; negative rate plays one-shots reversed and aligned so they end at their event time; pause holds voices silent; jumps, direction flips and live/spooled switches flush.
   5. Voice budget: global one-shot cap, per-source cap, class-priority stealing, per-kind loop caps.
-  6. Procedural sound set (synthesized, no assets; D1): per-weapon-family fire with size pitch, per-payload explosion scaled by blast load, melee and mine cues kept, per-projectile bounce, fly-by loops, ski hum, overcharge buzz, chaingun spin loop following the sim's spin level (two rotors on the large chaingun, one per barrel cluster), hit thump and confirm pling as a consonant ping cue, hurt and crash scaled by severity, flag grab, drop and capture.
+  6. Procedural sound set (synthesized, no assets; D1): per-weapon-family fire with size pitch, per-payload explosion scaled by blast load, melee and mine cues kept, per-projectile bounce, fly-by loops, ski hum (modulated by speed), overcharge buzz, chaingun spin loop following the sim's spin level (two rotors on the large chaingun, one per barrel cluster), hit thump and confirm pling as a consonant ping cue, hurt and crash scaled by severity, flag grab, drop and capture.
   7. Sim/wire additions the cues need: `BounceEvent` from `stepWorld`; locally deduced bounces on a joined client (`PredictedTick::bounces`, `RemoteProjectileReconstructor::bounces()`), no bounce on the network; a record-only `NetEventKind::k_bounce` in replay files; `PredictedTick::local_hit`; `k_damage_taken` host-to-joiner message.
   8. Loop dropout grace (closes ISSUES "Attach hum still does not sound continuous" part (a)).
   9. Remote and playback event spreading so a batch of chaingun events keeps its rhythm.
@@ -34,7 +34,7 @@ On top of it comes the requested sound set: per-weapon fire, per-payload explosi
   - Proximity voice chat (not "super easy", see the verdict at the end of Design); a Mumble positional-audio link as the cheap alternative the concept row names. Both are follow-ups for a new backlog item.
   - Sample/asset playback (WAV override), D1.
   - Any change to the sim's chaingun spin-up (D3: it is the developer's commit; this plan only reads it).
-  - Kill/death sounds, a `NetGameEvent` kind for melee swings, mine beeps and melee in playback, hit/hurt sounds in replay files, team-aware announcer variants, a flag-return cue, occlusion/reflections, ski hum modulated by speed, the dev time scale (`app/time_scale.hpp`) driving the tape rate, bounces off agents and other rounds, the ALSA-only Linux SDL build (ISSUES "Bazel-built SDL3 has only X11 + ALSA backends").
+  - Kill/death sounds, a `NetGameEvent` kind for melee swings, mine beeps and melee in playback, hit/hurt sounds in replay files, team-aware announcer variants, a flag-return cue, occlusion/reflections, the dev time scale (`app/time_scale.hpp`) driving the tape rate, bounces off agents and other rounds, the ALSA-only Linux SDL build (ISSUES "Bazel-built SDL3 has only X11 + ALSA backends").
   - No config keys, no key bindings, no change to `master_volume_percent`.
 
 ## Current state
