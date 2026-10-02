@@ -367,7 +367,7 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
 void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock const& clock,
                              bool jumped, bool live, bool at_live, std::string const& file_name,
                              std::int64_t now_ns, SessionViewBuilder* view, SoundQueue* sound_queue,
-                             LoopQueue* loop_queue) {
+                             SoundSceneQueue* scene_queue) {
     NanosecondI64 const position = clock.position();
     double const rate = static_cast<double>(clock.percent()) / 100.0;
 
@@ -411,11 +411,8 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
                            now_ns, sound_queue);
     }
     std::vector<LoopSource> loops;
-    if (!clock.paused()) {
-        loops = collectLoops(world.agents, &m_loop_prev_velocity);
-        for (LoopSource& loop : loops) loop.rate = rate;
-    }
-    loop_queue->publish(std::move(loops));
+    if (!clock.paused()) loops = collectLoops(world.agents, &m_loop_prev_velocity);
+    scene_queue->publish(SoundScene{TapeState{rate, 0}, now_ns, std::move(loops)});
 
     bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
     if (jumped || clock.percent() < 0 || tick_went_back) {

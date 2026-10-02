@@ -42,7 +42,7 @@ struct LiveMatch {
     SpoolPublisher publisher;
     SessionViewBuilder view;
     SoundQueue sounds;
-    LoopQueue loops;
+    SoundSceneQueue loops;
     std::uint64_t spooled_jumps = 0;
     std::int64_t wall_ns = 0;
     bool published = false;

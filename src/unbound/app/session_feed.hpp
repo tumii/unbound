@@ -125,7 +125,7 @@ class SpoolPublisher {
         : m_previous_position(previous_position) {}
 
     /// \brief Fills `view` with the frame at `clock.position()` (= p) of `reader`, pushes its
-    ///   sounds to `sound_queue` and publishes its loops to `loop_queue`; the caller publishes
+    ///   sounds to `sound_queue` and publishes its scene to `scene_queue`; the caller publishes
     ///   `view`.
     /// \detail In order:
     ///   1. The world is `reader.worldAt(p)`, with `constraint` from the latest k_session_info and
@@ -149,9 +149,9 @@ class SpoolPublisher {
     ///      constructor's seed), `!jumped` and p differs from it:
     ///      for every k_game_events datagram in `oneShotsBetween(previous position, p)`, each
     ///      k_fire and k_explosion event is pushed at `now_ns` with `playback_rate` =
-    ///      percent / 100, origin k_local when its owner is `viewerAt(p)`, else k_remote. Loops:
-    ///      an empty set while `clock.paused()`, otherwise `collectLoops(world.agents)` each with
-    ///      `rate` = percent / 100.
+    ///      percent / 100, origin k_local when its owner is `viewerAt(p)`, else k_remote. Scene
+    ///      (always published): tape {percent / 100, epoch 0}, stamp `now_ns`, loops empty while
+    ///      `clock.paused()`, otherwise `collectLoops(world.agents)`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
     ///      earlier than the last one observed since the last reset; otherwise
     ///      `observeRounds(world)`.
@@ -160,7 +160,7 @@ class SpoolPublisher {
     /// \pre `reader.hasWorld()`; the pointers are non-null.
     void publish(replay::ReplayReader& reader, replay::PlaybackClock const& clock, bool jumped,
                  bool live, bool at_live, std::string const& file_name, std::int64_t now_ns,
-                 SessionViewBuilder* view, SoundQueue* sound_queue, LoopQueue* loop_queue);
+                 SessionViewBuilder* view, SoundQueue* sound_queue, SoundSceneQueue* scene_queue);
     /// \brief Forgets the previously published world and position, the last observed world
     ///   tick, the loop velocities and the decode-failure state, as if default-constructed (the
     ///   next publish has no prev_position continuity and pushes no sounds).

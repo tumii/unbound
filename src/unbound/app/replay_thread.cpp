@@ -44,7 +44,7 @@ void applyCommand(PlaybackCommand const& command, replay::PlaybackClock* clock) 
 void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, std::string file_name,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<PlaybackCommand> const* commands, SoundQueue* sound_queue,
-                     LoopQueue* loop_queue) {
+                     SoundSceneQueue* scene_queue) {
     replay::PlaybackClock clock(reader.start(), reader.end());
     SessionViewBuilder view;
     SpoolPublisher publisher(clock.position());
@@ -66,7 +66,7 @@ void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, st
         bool const jumped = clock.jumps() != seen_jumps;
         seen_jumps = clock.jumps();
         publisher.publish(reader, clock, jumped, false, false, file_name, nowNs(), &view,
-                          sound_queue, loop_queue);
+                          sound_queue, scene_queue);
         view.publish(session_view_buffer);
 
         next_tick += std::chrono::nanoseconds(k_physics_tick_ns);

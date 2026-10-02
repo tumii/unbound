@@ -372,7 +372,7 @@ TEST(RetimeToneTest, EmptyInIsEmptyOut) {
 
 TEST(SoundEventTest, LiveRatesDefaultToOne) {
     EXPECT_EQ(SoundEvent{}.playback_rate, 1.0);
-    EXPECT_EQ(LoopSource{}.rate, 1.0);
+    EXPECT_EQ(TapeState{}.rate, 1.0);
 }
 
 }  // namespace
