@@ -62,15 +62,10 @@ double oscillator(Waveform wave, double phase, std::uint32_t* noise_state) {
     return 0.0;
 }
 
-/// \brief A topology-preserving state-variable filter (one per layer).
-struct SvfState {
-    double ic1 = 0.0;
-    double ic2 = 0.0;
-};
+}  // namespace
 
-/// \brief One sample of `input` through the filter at `cutoff_hz` / `q` in `mode`.
-double filterSample(SvfState* state, FilterKind mode, double input, double cutoff_hz, double q,
-                    int sample_rate) {
+double SvfFilter::process(FilterKind mode, double input, double cutoff_hz, double q,
+                          int sample_rate) {
     double const fc = std::clamp(cutoff_hz, k_min_cutoff_hz,
                                  k_max_cutoff_share * static_cast<double>(sample_rate));
     double const g = std::tan(k_pi * fc / static_cast<double>(sample_rate));
@@ -78,11 +73,11 @@ double filterSample(SvfState* state, FilterKind mode, double input, double cutof
     double const a1 = 1.0 / (1.0 + g * (g + k));
     double const a2 = g * a1;
     double const a3 = g * a2;
-    double const v3 = input - state->ic2;
-    double const v1 = a1 * state->ic1 + a2 * v3;
-    double const v2 = state->ic2 + a2 * state->ic1 + a3 * v3;
-    state->ic1 = 2.0 * v1 - state->ic1;
-    state->ic2 = 2.0 * v2 - state->ic2;
+    double const v3 = input - ic2;
+    double const v1 = a1 * ic1 + a2 * v3;
+    double const v2 = ic2 + a2 * ic1 + a3 * v3;
+    ic1 = 2.0 * v1 - ic1;
+    ic2 = 2.0 * v2 - ic2;
     switch (mode) {
         case FilterKind::k_lowpass:
             return v2;
@@ -95,8 +90,6 @@ double filterSample(SvfState* state, FilterKind mode, double input, double cutof
     }
     return input;
 }
-
-}  // namespace
 
 std::int64_t recipeDurationNs(SynthRecipe const& recipe) {
     double longest_ms = 0.0;
@@ -119,7 +112,7 @@ std::vector<float> renderRecipe(SynthRecipe const& recipe, int sample_rate) {
         SynthLayer const& layer = recipe.layers[index];
         std::uint32_t noise_state =
             k_noise_seed + static_cast<std::uint32_t>(index) * k_noise_seed_step;
-        SvfState filter;
+        SvfFilter filter;
         double phase = 0.0;
         double fm_phase = 0.0;
         for (std::size_t i = 0; i < count; ++i) {
@@ -134,8 +127,7 @@ std::vector<float> renderRecipe(SynthRecipe const& recipe, int sample_rate) {
             double sample = oscillator(layer.wave, modulated, &noise_state);
             if (layer.filter != FilterKind::k_none) {
                 double const cutoff = layer.wave == Waveform::k_noise ? hz : layer.filter_hz;
-                sample = filterSample(&filter, layer.filter, sample, cutoff, layer.filter_q,
-                                      sample_rate);
+                sample = filter.process(layer.filter, sample, cutoff, layer.filter_q, sample_rate);
             }
             double tremolo = 1.0;
             if (layer.tremolo_depth != 0.0) {

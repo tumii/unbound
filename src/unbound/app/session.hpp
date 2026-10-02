@@ -12,7 +12,7 @@
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"

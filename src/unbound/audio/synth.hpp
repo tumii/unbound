@@ -42,6 +42,19 @@ struct SynthLayer {
     bool operator==(SynthLayer const&) const = default;
 };
 
+/// \brief A topology-preserving state-variable filter: one per filtered signal, carrying its two
+///   integrator states between samples (zero by default).
+struct SvfFilter {
+    double ic1 = 0.0;
+    double ic2 = 0.0;
+    /// \brief The next sample of `input` through the filter in `mode` at `cutoff_hz` (clamped to
+    ///   [20 Hz, 0.45 * sample_rate]) and resonance `q` (at least 0.05); k_none returns `input`
+    ///   unchanged (the state still advances). A low-pass passes a constant input through
+    ///   unchanged once settled.
+    /// \pre sample_rate > 0.
+    double process(FilterKind mode, double input, double cutoff_hz, double q, int sample_rate);
+};
+
 /// \brief The most layers one recipe may hold.
 inline constexpr std::size_t k_max_synth_layers = 6;
 

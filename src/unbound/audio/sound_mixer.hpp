@@ -1,0 +1,128 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <tuple>
+#include <vector>
+
+#include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/audio/voice.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+
+namespace unbound {
+
+/// \brief One admitted one-shot as SoundMixer::oneShotVoices reports it.
+struct OneShotVoiceInfo {
+    SoundKind kind = SoundKind::k_fire;
+    std::optional<std::uint64_t> source_id;
+    double audible_gain = 0.0;
+};
+
+/// \brief One loop voice as SoundMixer::loopVoices reports it (spin_levels: LoopVoice::spinLevel).
+struct LoopVoiceInfo {
+    std::uint64_t source_id = 0;
+    LoopKind kind = LoopKind::k_jet;
+    bool releasing = false;
+    std::array<double, 2> spin_levels{0.0, 0.0};
+};
+
+/// \brief The sound thread's whole state: one-shot and loop voices, the tape, the listener.
+///   Pure (no SDL, no clock of its own; the caller passes now_ns); not thread-safe.
+class SoundMixer {
+   public:
+    /// \pre sample_rate > 0.
+    explicit SoundMixer(int sample_rate);
+
+    /// \brief The listener every following placement, Doppler and fly-by filter uses.
+    void setListener(ListenerPose const& listener);
+
+    /// \brief Adopts `scene`.
+    /// \detail Epoch: if scene.tape.epoch_ns > epochNs() it becomes the epoch and every playing
+    ///   one-shot stops with a 10 ms fade and every loop releases. The tape (rate) becomes
+    ///   scene.tape. Loops: candidates are the scene's sources minus k_flyby sources whose owner
+    ///   equals the listener's agent_id or whose weapon has no fly-by (hasFlyby), and minus k_spin
+    ///   sources whose spin levels are all 0 and that have no voice; audible gain = spatialize
+    ///   gain (for k_flyby: flybyGain of closestApproachMm from the listener to the source's path
+    ///   from its position to extrapolatePosition(position, velocity, rate, 10 ms)); selectLoops
+    ///   picks; a picked source gets or keeps its voice (attack(), carve work, spin levels). A
+    ///   voice whose source is absent or not picked keeps sustaining for k_loop_grace_ns of
+    ///   continuous absence, measured on scene stamp_ns, and then releases (immediately while
+    ///   scene.tape.rate
+    ///   == 0); one that returns within the grace keeps its voice (no restart). A releasing k_spin
+    ///   voice gets spin targets {0, 0}. A voice is keyed by (source_id, kind, weapon).
+    void setScene(SoundScene scene);
+
+    /// \brief Offers one one-shot.
+    /// \detail Dropped when event.tape_epoch_ns < epochNs(); a newer epoch is adopted first (as in
+    ///   setScene). Placement: isPositional(event, listener.agent_id) ? stereoGainFrom(
+    ///   spatialize(listener, event.source_position)) : StereoGain{1, 1}; audible gain = the
+    ///   spatialize gain (1 when not positional). admitOneShot with voiceClass(event.kind),
+    ///   started_ns = max(play_at_ns, cursorNs()), against the admitted voices that are not
+    ///   stopping, decides; a stolen voice stops with a 5 ms fade. An admitted voice plays
+    ///   renderRecipe(cueRecipe(event with intensity clamped to [0, 1] and rounded to 1/16)) from
+    ///   play_at_ns, reversed when the current tape rate is negative. Rendered cues are cached by
+    ///   (kind, origin, weapon, rounded intensity); the cache is cleared when it exceeds 512
+    ///   entries.
+    void push(SoundEvent const& event);
+
+    /// \brief The next `samples` frames, interleaved L/R (2 x samples floats), clipped to [-1, 1].
+    /// \detail The cursor is initialised from now_ns on the first call and resynced forward to
+    ///   now_ns after an underrun (now_ns past the cursor); a play_at behind the cursor starts at
+    ///   the cursor from its first sample, a play_at inside the chunk starts at its sample. Per
+    ///   chunk: positional one-shots are re-placed against the listener at their push position and
+    ///   pitched by dopplerFactor with their push velocity (non-positional: {1, 1}, pitch 1); loops
+    ///   are placed at extrapolatePosition(source position, velocity, tape rate, cursor - scene
+    ///   stamp) (k_flyby gain flybyGain of that position's distance), pitched by |tapeSpeed(rate)|
+    ///   x dopplerFactor; one-shots read at tapeSpeed(rate). Finished voices are removed.
+    /// \pre samples >= 0.
+    [[nodiscard]] std::vector<float> renderChunk(std::int64_t now_ns, int samples);
+
+    /// \brief The steady_clock ns of the next frame renderChunk produces.
+    [[nodiscard]] std::int64_t cursorNs() const;
+    /// \brief The newest tape epoch seen (0 before any).
+    [[nodiscard]] std::int64_t epochNs() const;
+    /// \brief Admitted one-shots that are neither finished nor stopping (also those still waiting
+    ///   for play_at), in admission order.
+    [[nodiscard]] std::vector<OneShotVoiceInfo> oneShotVoices() const;
+    /// \brief Every loop voice not yet finished, ordered by (source_id, kind, weapon).
+    [[nodiscard]] std::vector<LoopVoiceInfo> loopVoices() const;
+
+   private:
+    struct OneShot {
+        SoundEvent event;
+        bool positional = true;
+        double audible_gain = 1.0;
+        std::int64_t play_at_ns = 0;
+        bool anchored = false;
+        bool begun = false;
+        std::int64_t started_ns = 0;
+        std::unique_ptr<OneShotVoice> voice;
+    };
+    using LoopKey = std::tuple<std::uint64_t, LoopKind, weapon::WeaponType>;
+    struct Loop {
+        LoopSource source;
+        std::optional<std::int64_t> absent_since_ns;
+        std::unique_ptr<LoopVoice> voice;
+    };
+    using CueKey = std::tuple<SoundKind, SoundOrigin, weapon::WeaponType, int>;
+
+    void adoptEpoch(std::int64_t epoch_ns);
+    void releaseLoop(Loop* loop);
+    std::shared_ptr<std::vector<float> const> cuePcm(SoundEvent const& event);
+
+    int m_sample_rate;
+    ListenerPose m_listener;
+    TapeState m_tape;
+    std::int64_t m_epoch_ns = 0;
+    std::int64_t m_scene_stamp_ns = 0;
+    std::int64_t m_cursor_ns = 0;
+    bool m_started = false;
+    std::vector<OneShot> m_one_shots;
+    std::map<LoopKey, Loop> m_loops;
+    std::map<CueKey, std::shared_ptr<std::vector<float> const>> m_cache;
+};
+
+}  // namespace unbound

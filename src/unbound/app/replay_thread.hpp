@@ -7,7 +7,7 @@
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 
