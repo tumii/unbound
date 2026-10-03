@@ -400,17 +400,17 @@ TEST(ThrusterDemandTest, JettingWithTinyThrustExhaustsStraightDown) {
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
 
-TEST(ThrusterDemandTest, ALockAssistExhaustsAlongMinusTheBoardUpAwayFromTheFace) {
-    // The face is on +y (outward normal -y); the board leans 45 degrees into it.
+TEST(ThrusterDemandTest, ALockAssistExhaustsTheBoardUpWithItsVerticalNegatedAwayFromTheFace) {
+    // The face is on +y (outward normal -y); the board's up leans 45 degrees away from it.
     double const s2 = std::sqrt(0.5);
-    Vec3<double> const board{0.0, s2, s2};
+    Vec3<double> const board{0.0, -s2, s2};
     PlayerState state;
     state.body.ski_locked = true;
     state.body.ski_lock_assisting = true;
     state.body.ski_normal = Vec3<double>{0.0, -1.0, 0.0};
     ThrusterDemand const d = thrusterDemand(state, PlayerDebugInfo{}, board);
     EXPECT_TRUE(d.lit);
-    expectDirNear(d.exhaust, board * -1.0);
+    expectDirNear(d.exhaust, Vec3<double>{board.x, board.y, -board.z});
     EXPECT_LT(d.exhaust.z, 0.0);
     EXPECT_GT(dot(d.exhaust, state.body.ski_normal), 0.0);
     EXPECT_TRUE(d.exact_only);
