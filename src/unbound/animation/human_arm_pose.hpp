@@ -712,6 +712,11 @@ namespace detail {
 ///     the right hand toward an incoming medium gun, 1 otherwise; it holds its incoming hold, or
 ///     `k_grip` while that is `k_ready`.
 ///   From `t = 1/2` the gun's pair holds it (`carrierArmPoses`).
+///   Side-arm draw (developer playtest 2026-10-01, "the side-arm hand lets go of the weapon
+///   immediately"): when `c_class` is `k_side_arm`, none of the outgoing-gun rules apply at any
+///   `t_out`: no human hand holds the outgoing gun (its pair does from `t_out = 0`,
+///   `carrierArmPoses`), and both hands follow the incoming slot's rules (the right `k_grip` on the
+///   side arm blending in over `t`, the left `k_ready` or `k_laser`).
 ///
 ///   Reload. While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
@@ -933,7 +938,8 @@ namespace detail {
     Category const outgoing = carrierClass(suit, state.loadout.weapons, previous);
     bool const outgoing_pair = outgoing == Category::k_small || outgoing == Category::k_medium;
     double const stow_progress = slotStowProgress(state, now);
-    if (state.slots.previous != state.slots.current && stow_progress < 1.0 && outgoing_pair) {
+    if (state.slots.previous != state.slots.current && stow_progress < 1.0 && outgoing_pair &&
+        carrier != Category::k_side_arm) {
         weapon::WeaponType const outgoing_weapon =
             state.loadout.weapons[static_cast<std::size_t>(previous)];
         auto const grip_at = [&](double v, BodySide side) {
