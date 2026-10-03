@@ -135,6 +135,9 @@ std::variant<SceneAction, std::string> parseOneAction(std::string_view spec, std
     } else if (name == "ski") {
         if (auto const error = duration_arg(name)) return *error;
         action.kind = SceneAction::Kind::k_ski;
+    } else if (name == "attach") {
+        if (auto const error = duration_arg(name)) return *error;
+        action.kind = SceneAction::Kind::k_attach;
     } else if (name == "move") {
         if (tokens.size() != 3 || tokens[1].size() != 1 ||
             tokens[1].find_first_of("fblr") == std::string_view::npos) {
@@ -469,6 +472,12 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
                 return "invalid --glow-percent '" + std::string(value) + "'";
             }
             script.glow_percent = static_cast<int>(*n);
+        } else if (flag == "--tilt-percent") {
+            auto const n = parseI64(std::string(value));
+            if (!n || *n < 0 || *n > 100) {
+                return "invalid --tilt-percent '" + std::string(value) + "'";
+            }
+            script.tilt_percent = static_cast<int>(*n);
         } else if (flag == "--size") {
             std::size_t const x_pos = value.find('x');
             if (x_pos == std::string_view::npos)
@@ -736,6 +745,10 @@ PlayerInputState inputForTick(SceneScript const& script, int agent_index, std::i
             case SceneAction::Kind::k_ski:
                 if (tick >= start_tick && tick < start_tick + duration_ticks)
                     input.controls.ski_held = true;
+                break;
+            case SceneAction::Kind::k_attach:
+                if (tick >= start_tick && tick < start_tick + duration_ticks)
+                    input.controls.attach_held = true;
                 break;
             case SceneAction::Kind::k_move:
                 if (tick >= start_tick && tick < start_tick + duration_ticks) {

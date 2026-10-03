@@ -75,7 +75,10 @@ CameraBasis cameraBasis(Camera3D const& camera) {
     // -- well defined even when looking straight up/down (cos(pitch) == 0).
     Vec3 const right = normalized({sy, -cy, 0.0});
     Vec3 const up = cross(right, forward);  // gluLookAt u = s x f
-    return {forward, right, up};
+    if (camera.roll == 0.0) return {forward, right, up};
+    double const cr = std::cos(camera.roll);
+    double const sr = std::sin(camera.roll);
+    return {forward, right * cr - up * sr, up * cr + right * sr};
 }
 
 Mat4 viewMatrix(Camera3D const& camera) {

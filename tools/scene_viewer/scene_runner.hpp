@@ -140,7 +140,10 @@ struct SceneTick {
 
 /// \brief Appends the trace records for one stepped tick to `*out` (the format is
 ///   PLAN-scene-trajectories' "Trace format"): `tick <ns>` first, then one `agent` line per
-///   `world.agents` entry (in `world.agents` order -- a pruned/dead agent simply stops appearing),
+///   `world.agents` entry (in `world.agents` order -- a pruned/dead agent simply stops appearing;
+///   fields: id, team, x, y, z, vx, vy, vz, armor, shield, energy, current slot, weapon token,
+///   arm items ready, arm item token, then `body.skiing`, `ski_locked`, `ski_lock_assisting`,
+///   `ski_preparing` as 0/1 and `body.ski_axis` x, y, z in thousandths, rounded),
 ///   one `projectile` line per `world.projectiles` entry, one `deployable` line per
 ///   `world.deployables` entry, one `flag` line per `world.flags` entry, then the tick's events in
 ///   the order damage, deaths, fires, explosions, despawns, melee, deployable_damage,

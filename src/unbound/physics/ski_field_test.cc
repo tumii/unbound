@@ -16,6 +16,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 // physics/ski_field.hpp's pure functions, from their Doxygen (PLAN-ski-and-attach-remodel's test
@@ -577,6 +578,228 @@ TEST(SkiLockFaceNearTest, AFloorNearerThanTheWallHidesIt) {
     GameMap const map = floorWithWall();
     EXPECT_FALSE(
         skiLockFaceNear(lightAt(besideWall(300.0, 100.0)), map, map.structures).has_value());
+}
+
+// --- skiSurfaceWithin (PLAN-ski-board-visuals) ---
+
+void expectSameSurface(SkiSurface const& a, SkiSurface const& b, char const* where) {
+    EXPECT_EQ(a.found, b.found) << where;
+    EXPECT_EQ(a.kind, b.kind) << where;
+    EXPECT_EQ(a.normal.x, b.normal.x) << where;
+    EXPECT_EQ(a.normal.y, b.normal.y) << where;
+    EXPECT_EQ(a.normal.z, b.normal.z) << where;
+    EXPECT_QUANTITY_EQ(a.distance, b.distance) << where;
+}
+
+TEST(SkiSurfaceWithinTest, SkiSurfaceIsSkiSurfaceWithinAtTheSkiRange) {
+    GameMap const flat = flatFloor();
+    GameMap const wall = floorWithWall();
+    GameMap const shaft = flatSlabWithShaft();
+    struct Case {
+        GameMap const* map;
+        Vec3<Length> feet;
+        char const* where;
+    };
+    Case const cases[] = {
+        {&flat, feetMm(0.0, 0.0, 0.0), "flat on"},
+        {&flat, feetMm(0.0, 0.0, 250.0), "flat 250"},
+        {&flat, feetMm(0.0, 0.0, 2000.0), "flat out of range"},
+        {&wall, besideWall(200.0), "wall"},
+        {&wall, besideWall(300.0, 100.0), "corner floor"},
+        {&wall, besideWall(50.0, 400.0), "corner wall"},
+        {&shaft, feetMm(3000.0 - lightRadiusMm() - 100.0, 0.0, 3500.0), "shaft"},
+    };
+    for (Case const& c : cases) {
+        expectSameSurface(
+            skiSurface(*c.map, c.map->structures, c.feet, lightCapsule(), k_up),
+            skiSurfaceWithin(*c.map, c.map->structures, c.feet, lightCapsule(), k_up, k_ski_range),
+            c.where);
+    }
+}
+
+TEST(SkiSurfaceWithinTest, FlatTerrainIsFoundIffItsDistanceIsWithinTheRange) {
+    GameMap const map = flatFloor();
+    Length const range = k_ski_prepare_range;
+    double const range_mm = range.numerical_value_in(mm);
+    for (double const z : {0.5 * range_mm, range_mm - 1.0, range_mm}) {
+        SkiSurface const s =
+            skiSurfaceWithin(map, map.structures, feetMm(0.0, 0.0, z), lightCapsule(), k_up, range);
+        ASSERT_TRUE(s.found) << z;
+        EXPECT_EQ(s.kind, SkiSurfaceKind::k_terrain) << z;
+        EXPECT_QUANTITY_NEAR(z * mm, s.distance, 0.01 * mm);
+    }
+    SkiSurface const beyond = skiSurfaceWithin(
+        map, map.structures, feetMm(0.0, 0.0, range_mm + 1.0), lightCapsule(), k_up, range);
+    EXPECT_FALSE(beyond.found);
+    EXPECT_EQ(beyond.kind, SkiSurfaceKind::k_none);
+}
+
+TEST(SkiSurfaceWithinTest, TerrainDistanceAndNormalDoNotDependOnTheRange) {
+    GameMap const map = flatFloor();
+    Vec3<Length> const feet = feetMm(0.0, 0.0, 700.0);
+    SkiSurface const a =
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, 700.0 * mm);
+    SkiSurface const b =
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, 5000.0 * mm);
+    ASSERT_TRUE(a.found);
+    ASSERT_TRUE(b.found);
+    expectSameSurface(a, b, "terrain");
+}
+
+TEST(SkiSurfaceWithinTest, AStructureFaceBesideTheCapsuleFollowsTheRangeGate) {
+    GameMap const map = floorWithWall();
+    // Beyond k_ski_range, within the prepare range; the floor is far below.
+    double const gap = 0.5 * (k_ski_range + k_ski_prepare_range).numerical_value_in(mm);
+    Vec3<Length> const feet = besideWall(gap, 4000.0);
+    SkiSurface const near =
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, k_ski_prepare_range);
+    SkiSurface const far = skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up,
+                                            2.0 * k_ski_prepare_range);
+    ASSERT_TRUE(near.found);
+    ASSERT_TRUE(far.found);
+    EXPECT_EQ(near.kind, SkiSurfaceKind::k_structure);
+    EXPECT_NEAR(near.normal.x, -1.0, 1e-6);
+    EXPECT_QUANTITY_NEAR(gap * mm, near.distance, 1.0 * mm);
+    EXPECT_QUANTITY_NEAR(near.distance, far.distance, 1e-6 * mm);
+    EXPECT_NEAR(near.normal.x, far.normal.x, 1e-9);
+    EXPECT_NEAR(near.normal.y, far.normal.y, 1e-9);
+    EXPECT_NEAR(near.normal.z, far.normal.z, 1e-9);
+    EXPECT_FALSE(
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, (gap - 20.0) * mm).found);
+}
+
+TEST(SkiSurfaceWithinTest, ARegionBoundaryFollowsTheRangeGate) {
+    GameMap const map = flatSlabWithShaft();
+    double const gap = 0.5 * (k_ski_range + k_ski_prepare_range).numerical_value_in(mm);
+    Vec3<Length> const feet = feetMm(3000.0 - lightRadiusMm() - gap, 0.0, 3500.0);
+    SkiSurface const near =
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, k_ski_prepare_range);
+    SkiSurface const far = skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up,
+                                            2.0 * k_ski_prepare_range);
+    ASSERT_TRUE(near.found);
+    ASSERT_TRUE(far.found);
+    EXPECT_EQ(near.kind, SkiSurfaceKind::k_region);
+    EXPECT_LT(near.normal.x, -0.9);
+    EXPECT_QUANTITY_NEAR(near.distance, far.distance, 1e-6 * mm);
+    EXPECT_NEAR(near.normal.x, far.normal.x, 1e-9);
+    EXPECT_FALSE(
+        skiSurfaceWithin(map, map.structures, feet, lightCapsule(), k_up, (gap - 50.0) * mm).found);
+}
+
+TEST(SkiSurfaceWithinTest, NothingInRangeIsNotFound) {
+    GameMap const map = flatFloor();
+    SkiSurface const s = skiSurfaceWithin(map, map.structures, feetMm(0.0, 0.0, 3000.0),
+                                          lightCapsule(), k_up, k_ski_prepare_range);
+    EXPECT_FALSE(s.found);
+    EXPECT_EQ(s.kind, SkiSurfaceKind::k_none);
+}
+
+// --- skiLockMinHeight, skiLockBoardClearance (PLAN-ski-board-visuals round 3) ---
+
+TEST(SkiLockBoardLeanTest, IsFortyFiveDegrees) {
+    EXPECT_NEAR(k_ski_lock_board_lean, std::numbers::pi / 4.0, 1e-12);
+}
+
+TEST(SkiLockMinHeightTest, IsTheRadiusTimesTheSineOfTheBoardLean) {
+    for (double const r : {1.0, 300.0, 500.0, 700.0, 1234.5}) {
+        EXPECT_QUANTITY_NEAR(skiLockMinHeight(r * mm), r * std::sin(k_ski_lock_board_lean) * mm,
+                             1e-9 * mm)
+            << r;
+    }
+    EXPECT_LT(skiLockMinHeight(300.0 * mm), skiLockMinHeight(700.0 * mm));
+    EXPECT_LT(skiLockMinHeight(700.0 * mm), 700.0 * mm);
+}
+
+Vec3<double> const k_face_px{-1.0, 0.0, 0.0};  // a face on +x, its normal toward -x
+
+// The documented edge point's height over the layer-0 terrain under it.
+Length expectedClearance(GameMap const& map, Vec3<Length> const& feet, Vec3<double> const& normal,
+                         Length radius) {
+    Vec3<double> const w = normalized(Vec3<double>{-normal.x, -normal.y, 0.0});
+    Length const reach = radius * std::cos(k_ski_lock_board_lean);
+    Length const ex = feet.x + reach * w.x;
+    Length const ey = feet.y + reach * w.y;
+    Length const ez = feet.z - skiLockMinHeight(radius);
+    return ez - Length{sampleGround(map, MilliMeterF64{ex}, MilliMeterF64{ey}).height_mm};
+}
+
+TEST(SkiLockBoardClearanceTest, OnFlatGroundIsTheFeetHeightLessTheMinimum) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Length const r = suitCapsule(t).radiusMm();
+        Length const h = skiLockMinHeight(r);
+        for (double const extra : {-150.0, -1.0, 0.0, 1.0, 400.0}) {
+            Vec3<Length> const feet{100.0 * mm, -300.0 * mm, h + extra * mm};
+            EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, k_face_px, r), extra * mm,
+                                 1e-6 * mm)
+                << extra;
+        }
+    }
+}
+
+TEST(SkiLockBoardClearanceTest, MeasuresTheGroundUnderTheWallSideEdgeNotUnderTheFeet) {
+    // Ground rising toward +x: under the edge (toward a +x face) it is higher than under the feet,
+    // and lower toward a -x face.
+    GameMap const map = slopeAt(20.0);
+    Length const r = lightCapsule().radiusMm();
+    Vec3<Length> const feet = feetMm(0.0, 500.0, 2000.0);
+    Length const feet_ground =
+        Length{sampleGround(map, MilliMeterF64{feet.x}, MilliMeterF64{feet.y}).height_mm};
+    Length const under_feet = feet.z - skiLockMinHeight(r) - feet_ground;
+    Length const toward_up = skiLockBoardClearance(map, feet, k_face_px, r);
+    Length const toward_down = skiLockBoardClearance(map, feet, Vec3<double>{1.0, 0.0, 0.0}, r);
+    EXPECT_QUANTITY_NEAR(toward_up, expectedClearance(map, feet, k_face_px, r), 1e-3 * mm);
+    EXPECT_QUANTITY_NEAR(toward_down, expectedClearance(map, feet, {1.0, 0.0, 0.0}, r), 1e-3 * mm);
+    EXPECT_LT(toward_up, under_feet);
+    EXPECT_GT(toward_down, under_feet);
+    // A face along the slope's level lines: the edge is at the feet's ground height.
+    Length const along = skiLockBoardClearance(map, feet, Vec3<double>{0.0, -1.0, 0.0}, r);
+    EXPECT_QUANTITY_NEAR(along, under_feet, 1e-3 * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, OnlyTheNormalsHorizontalDirectionMatters) {
+    GameMap const map = slopeAt(15.0);
+    Length const r = 500.0 * mm;
+    Vec3<Length> const feet = feetMm(-700.0, 200.0, 1500.0);
+    double const c = std::cos(70.0 * k_deg);
+    double const sn = std::sin(70.0 * k_deg);
+    Vec3<double> const plumb = normalized(Vec3<double>{-0.6, -0.8, 0.0});
+    Vec3<double> const tilted{-0.6 * sn, -0.8 * sn, c};
+    Vec3<double> const overhang{-0.6 * sn, -0.8 * sn, -c};
+    Length const a = skiLockBoardClearance(map, feet, plumb, r);
+    EXPECT_QUANTITY_NEAR(a, expectedClearance(map, feet, plumb, r), 1e-3 * mm);
+    EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, tilted, r), a, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, overhang, r), a, 1e-6 * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, StructuresAreNotConsulted) {
+    GameMap const plain = flatFloor();
+    GameMap const walled = floorWithWall();
+    // Feet beside the wall, so the edge point lies at the wall's foot.
+    for (double const z : {50.0, 300.0, 2000.0}) {
+        Vec3<Length> const feet = besideWall(20.0, z);
+        Length const r = lightCapsule().radiusMm();
+        EXPECT_QUANTITY_EQ(skiLockBoardClearance(walled, feet, k_face_px, r),
+                           skiLockBoardClearance(plain, feet, k_face_px, r));
+    }
+}
+
+TEST(SkiLockBoardClearanceTest, AMapWithoutTerrainIsInfinitelyClear) {
+    GameMap const empty;
+    Length const c =
+        skiLockBoardClearance(empty, feetMm(0.0, 0.0, 0.0), k_face_px, lightCapsule().radiusMm());
+    EXPECT_TRUE(std::isinf(c.numerical_value_in(mm)));
+    EXPECT_GT(c, 0.0 * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, IsPure) {
+    GameMap const map = slopeAt(25.0);
+    Vec3<Length> const feet = feetMm(1300.0, -900.0, 2500.0);
+    Vec3<double> const n = normalized(Vec3<double>{0.3, -1.0, 0.1});
+    Length const r = 700.0 * mm;
+    EXPECT_QUANTITY_EQ(skiLockBoardClearance(map, feet, n, r),
+                       skiLockBoardClearance(map, feet, n, r));
 }
 
 }  // namespace

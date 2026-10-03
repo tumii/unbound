@@ -70,6 +70,11 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
     camera->pitch = view_pitch;
     camera->near_mm = k_chase_near_mm;
     camera->far_mm = k_chase_far_mm;
+    camera->roll = 0.0;
+}
+
+double firstPersonTiltRad(double board_roll_rad, int tilt_percent) {
+    return board_roll_rad * static_cast<double>(std::clamp(tilt_percent, 0, 100)) / 100.0;
 }
 
 double firstPersonEyeHeightMm(unbound::suit::SuitType suit_type) {

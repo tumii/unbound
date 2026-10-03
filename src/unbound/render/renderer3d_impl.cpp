@@ -417,6 +417,12 @@ class Renderer3d final : public Renderer {
 
         updateTrails(s);
         resolveBodyMotions(s);
+        m_first.roll = render::firstPersonTiltRad(
+            heldBodyMotion(m_body_motion_hold, s.ego.agent_id).board_roll,
+            s.first_person_tilt_percent);
+        bool const ego_first_person = !map_select && !s.camera_override.has_value() &&
+                                      !s.follow_active && s.view_mode == ViewMode::k_first;
+        if (ego_first_person) m_active.roll = m_first.roll;
 
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
@@ -542,10 +548,29 @@ class Renderer3d final : public Renderer {
     ///   (PLAN-body-motion): when `s.body_motion`, `resolveBodyMotion` at `s.pose_ns` once for the
     ///   ego (when `s.ego_has_body`, with `egoAim(s)`) and once for every `s.agents` entry (with
     ///   `agentAim`); otherwise the hold is emptied, so `motionOf` gives every suit the zero
-    ///   motion.
+    ///   motion. First, for the same suits whatever `s.body_motion`, the frame's ski disc
+    ///   (`resolveSkiDish` over `m_ski_dish_hold` at `s.pose_ns`) goes to `m_ski_dish_draws`,
+    ///   so the board's lift is known before any suit is posed. Without `s.body_motion` the feet
+    ///   cannot follow a lift, so every stored disc is lowered back by its `lift_mm` and its
+    ///   `lift_mm` set to 0 (the lens keeps its top at the feet; the fitted radii stay).
     /// \pre `drawFrame` has refreshed `m_ego_look_aim` for `s`.
     void resolveBodyMotions(FrameScene const& s) {
+        m_ski_dish_draws.clear();
+        unbound::TickPoint const dish_tick = unbound::tickFromNanos(s.pose_ns);
+        if (s.ego_has_body) {
+            m_ski_dish_draws[s.ego.agent_id] =
+                render::resolveSkiDish(m_ski_dish_hold, s.ego, *m_map, dish_tick);
+        }
+        for (RenderAgent const& agent : s.agents) {
+            m_ski_dish_draws[agent.state.agent_id] =
+                render::resolveSkiDish(m_ski_dish_hold, agent.state, *m_map, dish_tick);
+        }
         if (!s.body_motion) {
+            for (auto& [agent_id, draw] : m_ski_dish_draws) {
+                if (!draw.has_value()) continue;
+                draw->pose.bottom_mm.z -= draw->lift_mm;
+                draw->lift_mm = 0.0;
+            }
             m_body_motion_hold.clear();
             return;
         }
@@ -601,9 +626,37 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The motion `agent_id`'s suit is drawn with this frame: `heldBodyMotion` of
-    ///   `m_body_motion_hold` (the zero motion when it has no entry).
+    ///   `m_body_motion_hold` (the zero motion when it has no entry, as always with
+    ///   `s.body_motion` off), with `foot_lift` set to `lift_mm` of the agent's disc in
+    ///   `m_ski_dish_draws` when it has a hold entry and a disc (otherwise 0).
     [[nodiscard]] BodyMotion motionOf(std::uint64_t agent_id) const {
-        return heldBodyMotion(m_body_motion_hold, agent_id);
+        BodyMotion motion = heldBodyMotion(m_body_motion_hold, agent_id);
+        if (m_body_motion_hold.contains(agent_id)) {
+            std::optional<render::SkiDishDraw> const draw = skiDishDrawOf(agent_id);
+            if (draw.has_value()) motion.foot_lift = Length{draw->lift_mm * mm};
+        }
+        return motion;
+    }
+
+    /// \brief `agent_id`'s ski disc of this frame (`m_ski_dish_draws`), or nullopt.
+    [[nodiscard]] std::optional<render::SkiDishDraw> skiDishDrawOf(std::uint64_t agent_id) const {
+        auto const it = m_ski_dish_draws.find(agent_id);
+        if (it == m_ski_dish_draws.end()) return std::nullopt;
+        return it->second;
+    }
+
+    /// \brief Where `state`'s ski disc stands when its body leans (PLAN-ski-board-visuals): the
+    ///   origin and `up` of `bodySoleFrame(state, aim.frame, motion)` when `s.body_motion` and
+    ///   `state.body.ski_locked`, else nullopt (the disc keeps its cushion pose).
+    [[nodiscard]] static std::optional<render::SkiDiscLean> skiDiscLeanOf(
+        FrameScene const& s, PlayerState const& state, WeaponAim const& aim,
+        BodyMotion const& motion) {
+        if (!s.body_motion || !state.body.ski_locked) return std::nullopt;
+        BoneFrame const sole = bodySoleFrame(state, aim.frame, motion);
+        return render::SkiDiscLean{.sole_mm = Vec3d{sole.origin.x.numerical_value_in(mm),
+                                                    sole.origin.y.numerical_value_in(mm),
+                                                    sole.origin.z.numerical_value_in(mm)},
+                                   .up = Vec3d{sole.up.x, sole.up.y, sole.up.z}};
     }
 
     /// \brief The ego's aim this frame. Side view: `weaponAim` of `s.ego` toward
@@ -1287,8 +1340,8 @@ class Renderer3d final : public Renderer {
                                                 render::k_overcharge_shell_color,
                                                 overchargeRimGlow(), render::k_glow_rim_exponent);
                 }
-                render::addSkiDish(*m_entity, m_ski_dish_hold, agent.state, *m_map, frame_tick,
-                                   effect);
+                render::addSkiDish(*m_entity, skiDishDrawOf(agent.state.agent_id), *m_map, effect,
+                                   skiDiscLeanOf(s, agent.state, remote_aim, motion));
                 double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
@@ -1345,8 +1398,9 @@ class Renderer3d final : public Renderer {
                                                 render::k_overcharge_shell_color,
                                                 overchargeRimGlow(), render::k_glow_rim_exponent);
                 }
-                render::addSkiDish(*m_entity, m_ski_dish_hold, s.ego, *m_map, frame_tick,
-                                   player_effect_color);
+                render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.agent_id), *m_map,
+                                   player_effect_color,
+                                   skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
                 double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
                                                     ? std::atan2(ego_aim.frame.y, ego_aim.frame.x)
                                                     : s.look_heading_yaw;
@@ -1697,6 +1751,7 @@ class Renderer3d final : public Renderer {
 
     GameMap const* m_map = nullptr;
     render::SkiDishHold m_ski_dish_hold;
+    std::unordered_map<std::uint64_t, std::optional<render::SkiDishDraw>> m_ski_dish_draws;
     BodyMotionHold m_body_motion_hold;
     render::DebrisField m_debris;
     render::SuitMeshTable m_suit_meshes;

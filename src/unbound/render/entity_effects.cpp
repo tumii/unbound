@@ -284,20 +284,43 @@ void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
 
 }  // namespace
 
-void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold& hold,
-                unbound::PlayerState const& state, unbound::GameMap const& map,
-                unbound::TickPoint now, SDL_FColor effect_color) {
-    std::optional<SkiDishDraw> const draw = resolveSkiDish(hold, state, map, now);
+void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
+                std::optional<SkiDishDraw> const& draw, unbound::GameMap const& map,
+                SDL_FColor effect_color, std::optional<SkiDiscLean> const& lean) {
     if (!draw.has_value()) return;
-    SkiDishPose const& pose = draw->pose;
+    SkiDishPose const pose =
+        lean.has_value() ? leanedSkiDish(draw->pose, *lean) : skiDiscOverGround(draw->pose, map);
     auto const to_render = [](unbound::Vec3d const& v) {
         return unbound::render3d::Vec3{v.x, v.y, v.z};
     };
-    SDL_FColor const color{effect_color.r, effect_color.g, effect_color.b, draw->alpha};
+    SDL_FColor const color{effect_color.r, effect_color.g, effect_color.b,
+                           skiDiscHalfAlpha(draw->alpha)};
+    float const glow = glowForAlpha(k_glow_ski_dish, k_ski_dish_alpha);
+    double const half_height_mm = pose.height_mm * 0.5;
     entity_renderer.addTranslucentDish(to_render(pose.bottom_mm), to_render(pose.up),
                                        to_render(pose.long_axis), pose.long_radius_mm,
-                                       pose.short_radius_mm, pose.height_mm, color,
-                                       glowForAlpha(k_glow_ski_dish, k_ski_dish_alpha));
+                                       pose.short_radius_mm, half_height_mm, color, glow);
+    entity_renderer.addTranslucentDish(to_render(pose.bottom_mm + pose.up * pose.height_mm),
+                                       to_render(pose.up * -1.0), to_render(pose.long_axis),
+                                       pose.long_radius_mm, pose.short_radius_mm, half_height_mm,
+                                       color, glow);
+}
+
+ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
+                              unbound::PlayerDebugInfo const& debug,
+                              unbound::Vec3<double> const& board_up) {
+    if (state.body.jetting) {
+        unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
+        bool const has_thrust = unbound::dot(thrust, thrust) >
+                                k_thruster_min_thrust_mm_per_s2 * k_thruster_min_thrust_mm_per_s2;
+        return ThrusterDemand{.exhaust = has_thrust ? unbound::normalized(thrust) * -1.0
+                                                    : unbound::Vec3<double>{0.0, 0.0, -1.0},
+                              .lit = true};
+    }
+    if (state.body.ski_lock_assisting) {
+        return ThrusterDemand{.exhaust = board_up * -1.0, .lit = true, .exact_only = true};
+    }
+    return ThrusterDemand{.exhaust = unbound::Vec3<double>{0.0, 0.0, -1.0}, .lit = false};
 }
 
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
@@ -309,13 +332,10 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     double const sin_yaw = std::sin(view_yaw_rad);
     unbound::Vec3<double> const forward{cos_yaw, sin_yaw, 0.0};
 
-    unbound::Vec3<double> const thrust = toTypedVec3(debug.thrust_accel);
-    bool const has_thrust = unbound::dot(thrust, thrust) >
-                            k_thruster_min_thrust_mm_per_s2 * k_thruster_min_thrust_mm_per_s2;
-    unbound::Vec3<double> const wanted_exhaust_world =
-        has_thrust ? unbound::normalized(thrust) * -1.0 : unbound::Vec3<double>{0.0, 0.0, -1.0};
-
     unbound::SkeletonPose const torso = unbound::torsoSkeletonPose(state, forward, motion);
+    ThrusterDemand const demand = thrusterDemand(
+        state, debug, torso.bones[unbound::toUnderlying(unbound::Bone::k_right_foot)].up);
+    unbound::Vec3<double> const wanted_exhaust_world = demand.exhaust;
 
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
     bool const mesh_model = model == SuitModel::k_mesh;
@@ -354,7 +374,10 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
                                   unbound::dot(frame.up, wanted_exhaust_world)});
         unbound::ThrusterAim const aim =
             unbound::thrusterAim(meshes.clearance[suit_index], state.suit_type, index, wanted);
-        bool const firing = state.body.jetting && aim.fires;
+        bool const exact_allowed =
+            !demand.exact_only ||
+            meshes.clearance[suit_index].clear[index].test(unbound::thrusterClearanceCell(wanted));
+        bool const firing = demand.lit && aim.fires && exact_allowed;
         unbound::Vec3<double> const e = unbound::boneDirection(
             frame, firing ? aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side));
 

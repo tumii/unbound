@@ -1,6 +1,7 @@
 #include "src/unbound/render/camera3d.hpp"
 
 #include <cmath>
+#include <numbers>
 
 #include "gtest/gtest.h"
 
@@ -427,6 +428,75 @@ TEST(IntersectRayWithVerticalPlaneTest, HitBehindOriginFlagged) {
     Ray const ray{{0.0, 5.0, 0.0}, {0.0, 1.0, 0.0}};
     PlaneHit const h = intersectRayWithVerticalPlane(ray, {0.0, 0.0, 0.0}, {1.0, 0.0, 0.0});
     EXPECT_FALSE(h.hit);
+}
+
+// --- roll (PLAN-ski-board-visuals) ------------------------------------------
+
+void expectVecNear(Vec3 const& a, Vec3 const& b, double tol) {
+    EXPECT_NEAR(a.x, b.x, tol);
+    EXPECT_NEAR(a.y, b.y, tol);
+    EXPECT_NEAR(a.z, b.z, tol);
+}
+
+Camera3D rolledCamera(double roll) {
+    Camera3D cam;
+    cam.position = {300.0, -700.0, 1500.0};
+    cam.yaw = 0.8;
+    cam.pitch = -0.35;
+    cam.roll = roll;
+    return cam;
+}
+
+TEST(CameraRollTest, ZeroRollIsExactlyTheRollFreeBasis) {
+    Camera3D plain = rolledCamera(0.0);
+    CameraBasis const a = cameraBasis(plain);
+    Camera3D defaulted;
+    defaulted.position = plain.position;
+    defaulted.yaw = plain.yaw;
+    defaulted.pitch = plain.pitch;
+    CameraBasis const b = cameraBasis(defaulted);
+    expectVecNear(a.forward, b.forward, 0.0);
+    expectVecNear(a.right, b.right, 0.0);
+    expectVecNear(a.up, b.up, 0.0);
+}
+
+TEST(CameraRollTest, RollTurnsRightAndUpAboutAnUnchangedForward) {
+    CameraBasis const free = cameraBasis(rolledCamera(0.0));
+    for (double const r : {0.3, -0.7, 1.2}) {
+        CameraBasis const b = cameraBasis(rolledCamera(r));
+        expectVecNear(b.forward, free.forward, 1e-12);
+        expectVecNear(b.right, free.right * std::cos(r) - free.up * std::sin(r), 1e-12);
+        expectVecNear(b.up, free.up * std::cos(r) + free.right * std::sin(r), 1e-12);
+        EXPECT_NEAR(length(b.right), 1.0, 1e-12);
+        EXPECT_NEAR(length(b.up), 1.0, 1e-12);
+        EXPECT_NEAR(dot(b.right, b.up), 0.0, 1e-12);
+        EXPECT_NEAR(dot(b.right, b.forward), 0.0, 1e-12);
+        EXPECT_NEAR(dot(b.up, b.forward), 0.0, 1e-12);
+        expectVecNear(cross(b.right, b.up), b.forward * -1.0, 1e-12);
+    }
+}
+
+TEST(CameraRollTest, TheCentreRayDoesNotDependOnRoll) {
+    double const w = 1280.0;
+    double const h = 720.0;
+    Ray const a = screenRay(rolledCamera(0.0), w / 2.0, h / 2.0, w, h);
+    for (double const r : {0.4, -1.1}) {
+        Ray const b = screenRay(rolledCamera(r), w / 2.0, h / 2.0, w, h);
+        expectVecNear(b.origin, a.origin, 1e-9);
+        expectVecNear(b.direction, a.direction, 1e-12);
+    }
+}
+
+TEST(CameraRollTest, AQuarterTurnPutsTheRollFreeRightAboveTheCentre) {
+    double const w = 1280.0;
+    double const h = 720.0;
+    Camera3D const cam = rolledCamera(std::numbers::pi / 2.0);
+    CameraBasis const free = cameraBasis(rolledCamera(0.0));
+    Vec3 const point = cam.position + free.forward * 5000.0 + free.right * 500.0;
+    ScreenPoint const p = worldToScreen(cam, w, h, point);
+    ASSERT_FALSE(p.behind);
+    EXPECT_LT(p.y, h / 2.0 - 1.0);
+    EXPECT_NEAR(p.x, w / 2.0, 1e-6);
 }
 
 }  // namespace

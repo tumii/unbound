@@ -181,6 +181,19 @@ TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
     FAIL() << "glow_percent missing from the descriptor table";
 }
 
+// PLAN-ski-board-visuals: first_person_tilt_percent is read off `config` into every frame's
+// scene: a live graphics field, shown without the advanced tick.
+TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGraphicsField) {
+    for (FieldDescriptor const& field : fieldDescriptors()) {
+        if (field.key != "first_person_tilt_percent") continue;
+        EXPECT_EQ(field.section, ConfigSection::k_graphics);
+        EXPECT_TRUE(fieldAppliesLive(field));
+        EXPECT_TRUE(fieldShownInMenu(field, false));
+        return;
+    }
+    FAIL() << "first_person_tilt_percent missing from the descriptor table";
+}
+
 // The config's suit_model choices and render::suitModelToken spell the same words, in the
 // SuitModel order (render/suit_model.hpp: config and render may not depend on each other, so the
 // app keeps the two spellings in step).
@@ -204,7 +217,8 @@ TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 // PLAN-night3-fullscreen: window_mode is the domain's other live exception (re-applied to the
 // live SDL_Window* the moment it changes, app/window_mode_apply.hpp). PLAN-suit-body-model:
 // suit_model is read off `config` into every frame's scene. PLAN-body-motion: body_motion
-// likewise. PLAN-death-debris: death_debris likewise.
+// likewise. PLAN-death-debris: death_debris likewise. PLAN-ski-board-visuals:
+// first_person_tilt_percent likewise.
 TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
@@ -214,6 +228,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
         if (field.key == "body_motion") continue;
         if (field.key == "death_debris") continue;
         if (field.key == "glow_percent") continue;
+        if (field.key == "first_person_tilt_percent") continue;
         if (field.key.starts_with("fov_")) continue;
         EXPECT_FALSE(fieldAppliesLive(field)) << field.key;
     }

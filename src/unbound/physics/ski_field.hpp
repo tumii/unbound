@@ -46,16 +46,56 @@ struct SkiSurface {
 ///   -k_ski_overhang_slack`, and its distance is floored at 0. The least distance wins; ties go to
 ///   the greater `dot(normal, up)`, then terrain before structure before region, then the lower
 ///   solid (or region push) index. `found` is false, `kind` `k_none`, when nothing counts. Pure:
-///   `solids` is the same list `step()` receives (`worldSolids`).
+///   `solids` is the same list `step()` receives (`worldSolids`). Equals `skiSurfaceWithin` at
+///   `k_ski_range`.
 [[nodiscard]] SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,
                                     Vec3<Length> const& feet, Capsule const& volume,
                                     Vec3<double> const& up);
+
+/// \brief As `skiSurface`, with `range` in place of `k_ski_range` everywhere: the candidate gate
+///   (`distance <= range`), the structure query's inflation (`radius + range`, distance
+///   `range - penetration`) and the region cylinder (`radius + range`, distance
+///   `range - penetration`).
+/// \pre `range > 0`; `up` unit; `volume` the agent's capsule.
+/// \detail The overhang rule, the distance floor at 0 and the tie-breaks are `skiSurface`'s.
+///   `skiSurface(map, solids, feet, volume, up)` returns exactly
+///   `skiSurfaceWithin(map, solids, feet, volume, up, k_ski_range)` (same fields, bit for bit).
+///   A surface at distance `d` from the capsule is found for every `range >= d` and not for
+///   `range < d`. Its reported `distance` and `normal` do not depend on `range` (terrain
+///   exactly, structures and regions within 1e-6 mm and 1e-9). Pure.
+[[nodiscard]] SkiSurface skiSurfaceWithin(GameMap const& map,
+                                          std::span<StructurePrimitive const> solids,
+                                          Vec3<Length> const& feet, Capsule const& volume,
+                                          Vec3<double> const& up, Length range);
 
 /// \brief Whether a face with outward unit normal `normal` can take a lock (the wall-run):
 ///   steeper than 60 deg relative to `up` and not overhanging, i.e.
 ///   `-k_ski_overhang_slack <= dot(normal, up) < k_ski_lock_max_up_cos`.
 /// \pre `normal` and `up` are unit vectors. Pure.
 [[nodiscard]] bool isSkiLockFace(Vec3<double> const& normal, Vec3<double> const& up);
+
+/// \brief The minimum height of a ski lock (PLAN-ski-board-visuals round 3, developer
+///   2026-10-03): how far the wall-side edge of the 45-degree board lies below the feet,
+///   `radius * sin(k_ski_lock_board_lean)` -- the board's narrow-side half width (the capsule
+///   `radius`, the drawn board's short radius) projected onto world up.
+/// \pre `radius > 0`. Pure.
+[[nodiscard]] Length skiLockMinHeight(Length radius);
+
+/// \brief How far the wall-side edge of a ski lock's board clears the layer-0 terrain below it,
+///   for feet at `feet` on the face with outward normal `normal` and a capsule of `radius`.
+/// \pre `normal` has a horizontal part (a lock face); `radius > 0`.
+/// \detail With `w` the unit horizontal direction into the face (`-(normal.x, normal.y, 0)`
+///   normalized), the edge point is `E = feet + w * radius * cos(k_ski_lock_board_lean) - (0, 0,
+///   skiLockMinHeight(radius))`, and the result is `E.z - sampleGround(map, E.x, E.y).height`.
+///   So a result >= 0 means the feet are at least `skiLockMinHeight` above the terrain under the
+///   board's low edge: the leaned board fits with its full narrow-side width. The ground is
+///   measured under the edge, not under the feet, so a half pipe whose wall curves into the floor
+///   only asks for the clearance the leaned board itself needs. step() applies it only to a
+///   structure or region lock face: a terrain lock face is exempt, because the face is the ground
+///   the board rides and a half pipe is not affected (D14). Structures are not consulted. A
+///   map without terrain layers gives `+infinity`. Pure.
+[[nodiscard]] Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
+                                           Vec3<double> const& normal, Length radius);
 
 /// \brief The normal acceleration the ski layer exerts, positive away from the surface:
 ///   `clamp(k_s * (k_ski_layer - distance) - k_ski_layer_damping * normal_speed,

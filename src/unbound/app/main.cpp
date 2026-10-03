@@ -4508,6 +4508,7 @@ int main(int argc, char** argv) {
         scene.body_motion = config.body_motion != "off";
         scene.death_debris = config.death_debris != "off";
         scene.glow_percent = config.glow_percent;
+        scene.first_person_tilt_percent = config.first_person_tilt_percent;
 
         // Live in-progress drag: the anchor the backend previews the direction line from (and, on
         // the way to confirm, faces).

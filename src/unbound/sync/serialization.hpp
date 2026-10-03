@@ -138,8 +138,10 @@ namespace unbound {
 ///   to 60 (PLAN-ski-and-attach-remodel): `AgentBody` drops the shaft-wall attach latch (a bool
 ///   after `structure_supported`), carries `ski_normal` and `ski_lock_drain_millis` where the
 ///   attach normal and the edge-hold remainder were (same codecs), and carries `ski_heading`
-///   (the `ski_normal` codec) then `ski_locked` (a bool) after `ski_axis`.
-inline constexpr std::uint8_t k_snapshot_format_version = 60;
+///   (the `ski_normal` codec) then `ski_locked` (a bool) after `ski_axis`. Bumped to 61
+///   (PLAN-ski-board-visuals): `AgentBody` carries `ski_preparing` then `ski_lock_assisting`
+///   (bools) after `ski_locked`.
+inline constexpr std::uint8_t k_snapshot_format_version = 61;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;
 ///   projectiles, explosions and deployables are toggled by bits. `k_loadouts`: each agent's
