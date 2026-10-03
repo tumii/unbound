@@ -2316,6 +2316,46 @@ TEST(ArmWeaponBoxPoseGrappleTest, AtTheSpinupTheLauncherIsAtItsFiringPose) {
     }
 }
 
+// weaponArmPose's reach rule (arm_rig.hpp): the two-segment effector on `grip` within 1e-6 mm
+// when the grip is within l1 + l2 of the root, else the arm straight toward it.
+void expectOnGripOrStraightToward(Vec3<Length> const& grip, ArmPose const& arm) {
+    Length const reach =
+        magnitude(arm.joint[1] - arm.joint[0]) + magnitude(arm.joint[2] - arm.joint[1]);
+    if (magnitude(grip - arm.joint[0]) <= reach) {
+        EXPECT_LE(magnitude(arm.joint[2] - grip), 1e-6 * mm);
+    } else {
+        Vec3<double> const toward = normalized(grip - arm.joint[0]);
+        EXPECT_NEAR(dot(normalized(arm.joint[1] - arm.joint[0]), toward), 1.0, 1e-9);
+        EXPECT_NEAR(dot(normalized(arm.joint[2] - arm.joint[1]), toward), 1.0, 1e-9);
+    }
+}
+
+// armPose for the grapple: at weight 0 the effector is on armGripPoint(hanging, -z) (the box is
+// the hang there); at weight 1 on the firing grip armGripPoint(B, firingGripParameter(B)) of the
+// held launcher, every suit and pitch.
+TEST(ArmPoseGrappleTest, TheEffectorGripsTheHangsRearAtWeightZeroAndTheFiringGripAtWeightOne) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
+            Vec3<double> const dir =
+                aimDirFromYawPitch(0.0, pitch_deg * std::numbers::pi_v<double> / 180.0);
+            PlayerState const idle = idleGrappler(suit);
+            WeaponAim const aim = along(idle, dir);
+            WeaponBoxPose const hung = armWeaponBoxPose(idle, aim, k_now);
+            ArmPose const at_rest = armPose(idle, aim, k_now, {});
+            ASSERT_EQ(at_rest.segment_count, 2);
+            expectOnGripOrStraightToward(armGripPoint(hung, -hung.half_extents.z), at_rest);
+
+            PlayerState ready = idle;
+            ready.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
+            WeaponBoxPose const held = armWeaponBoxPose(ready, aim, k_now);
+            ArmPose const firing = armPose(ready, aim, k_now, {});
+            ASSERT_EQ(firing.segment_count, 2);
+            expectOnGripOrStraightToward(
+                armGripPoint(held, firingGripParameter(ready, aim.frame, 1.0, held)), firing);
+        }
+    }
+}
+
 // Part-way through the charge the launcher is neither at its hang nor at its firing pose.
 TEST(ArmWeaponBoxPoseGrappleTest, MidChargeTheLauncherIsBetweenHangAndFiringPose) {
     for (suit::SuitType const suit : k_suits) {
