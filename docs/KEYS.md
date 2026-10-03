@@ -45,8 +45,8 @@ Two mechanisms exist:
 | FOV set to min / max / reset to `fov_deg` | `bind_fov_min` / `bind_fov_max` / `bind_fov_reset` | unbound |
 | Weapon last | `bind_weapon_last` | Q |
 | Open config menu | `bind_open_menu` | Escape |
-| Suicide + open the map/spawn screen | `bind_respawn` | K |
-| Open map while alive | `bind_map` | M |
+| Suicide while alive (no spawn screen); while dead, held or in a death view: respawn on your spot (release the held body when ready, latched) | `bind_respawn` | K |
+| Open the map/spawn screen, from every state (never gated in a kill-cam or the death zoom) | `bind_map` | M |
 | Chat (all) | `bind_chat` | Y |
 | Chat (team) | `bind_chat_team` | U |
 | Screenshot | `bind_screenshot` | PrintScreen |
@@ -117,7 +117,7 @@ in) — since PLAN-add-fov `0f4f888`. A bound direction is consumed by its actio
 | Auto-join (server picks the team that needs a player) | F5 | modes WITH teams; map/spawn screen **or while watching** |
 | Zoom the map | wheel | map/spawn screen (since `a0c677c`, PLAN-minimap-again; zooms about the screen centre) |
 | Pan the map | RMB drag | map/spawn screen (right-click no longer cancels) |
-| Close the map screen (alive re-pick or spectator) | Escape | map/spawn screen |
+| Close the map screen (alive re-pick, spectator, or dead with a spot: back to the capsule without restarting the countdown); without team, loadout or spot it nags ("SELECT A SPAWN POSITION" or the owed step, own zones blink 2 s); never opens the settings menu here (the panel's Settings button does), repeats ignored; M does the same | Escape | map/spawn screen |
 | Close the loadout screen (with a combo list open: closes only the list; in the name field: only leaves the field; never opens the settings menu, key repeat ignored) | Escape | loadout screen (N) |
 | Spectate | F8 | map/spawn screen **or while watching** |
 | Confirm spawn at the remembered point; with a held body, Enter (without Alt) instead releases it once ready (hard-wired, PLAN-fov-sensitivity-and-spawn-key; the SPAWN NOW button reads `[Enter]` here) | Enter | map/spawn screen |
@@ -151,16 +151,7 @@ keys on `app_mode` alone is exactly what used to leave a watcher with no way
 back into the funnel. The weapon-slot keys take the exact negation of that
 predicate, so 1/2/3 never mean two things at once.
 
-`bind_respawn` (K) is **die and re-pick**: it asks the server to kill your ego
-(a suicide counts as an ordinary death -- stats, events, duel elimination) and
-opens the SAME map/spawn screen `bind_map` (M) opens, landing on whichever
-funnel step is then owed. The kill is always the server's; a client never
-removes its own body. Pressed with no body it just opens the screen. It is
-reliable from **every** live state -- playing, watching, mid spawn-countdown,
-already on the map screen -- and a K/M press supersedes a spawn countdown
-already ticking rather than letting it land afterwards. M differs from K in
-exactly one way: it preserves a body if there is one (a non-destructive
-re-pick), where K always discards.
+`bind_respawn` (K) and `bind_map` (M) since PLAN-spawn-loop-and-death-camera (merged 2026-10-03): **K is suicide while alive** (the server's kill; an immediate zoom-out from where you stood, no spawn screen) and **respawn while dead** (in the kill-cam, the death zoom or held in the capsule it requests the release on your remembered spot, latched until the body is ready; on the spawn screen with a body waiting it returns to play and requests the release; otherwise it confirms the remembered spot). **M is the only way to the spawn screen**, from every state; alive and not held it opens the non-destructive map-edit re-pick. While you wait dead, a **K/M prompt** shows the two keycaps (from your bindings) with "spawning in x.x s" or "ready"; it blinks at 2 Hz once you interact with the kill-cam. The SPAWN NOW [Enter] button shows only on the spawn screen.
 
 **The map/spawn screen is a funnel**, walked in order: select a team, then a
 loadout (choosing a suit IS the confirmation), then a spawn point. Nothing
@@ -179,6 +170,6 @@ settings menu).
 
 Chat command `/record [start [low|high] | stop]` (PLAN-replay-recording): status, start or stop a recording on the host; in local play it answers "local play does not record".
 
-During a kill-cam (PLAN-kill-cam): the playback keys, the spectator camera and view keys, RMB, the wheel and HUD clicks keep it up (and mark it interacted: it then stays until you leave); F11, Alt+Enter and screenshot do nothing to it; any other key or button skips into play on the held body (PLAN-respawn-flow: not before `min(1 s, respawn_delay - 1 s)` on screen; earlier presses, screen keys and chat included, are swallowed); after that gate Escape, M, N and K leave the kill-cam and then do their own job (menu, map screen, loadout screen, spawn screen with a fresh held re-spawn). The rebindable SPAWN NOW key (`bind_spawn_now`) is gone since `1b5c282`: in play and in the kill-cam any key except view, playback, screen, screenshot and window keys releases a held body once ready (a press before ready is latched); the button reads `[any key]` there; a leftover `bind_spawn_now` line warns as an unknown key.
+During a kill-cam (PLAN-kill-cam): the playback keys, the spectator camera and view keys, RMB, the wheel and HUD clicks keep it up (and mark it interacted: it then stays until you leave); F11, Alt+Enter and screenshot do nothing to it; any other key or button skips into play on the held body (PLAN-respawn-flow: not before `min(1 s, respawn_delay - 1 s)` on screen; earlier presses, screen keys and chat included, are swallowed); after that gate Escape, M, N and K leave the kill-cam and then do their own job (menu, map screen, loadout screen, spawn screen with a fresh held re-spawn). Since PLAN-spawn-loop-and-death-camera K and M are never gated (K requests the release, M opens the spawn screen; a kill-cam arriving after M is dropped), every other cancel waits the gate from the first after-death frame, and the death zoom-out (crater after its replay, K suicide at once) follows the same rules. The rebindable SPAWN NOW key (`bind_spawn_now`) is gone since `1b5c282`: in play and in the kill-cam any key except view, playback, screen, screenshot and window keys releases a held body once ready (a press before ready is latched); the button reads `[any key]` there; a leftover `bind_spawn_now` line warns as an unknown key.
 
 Spectator HUD speed dial (playtest fixups 2026-09-30): besides −/label/+, drag the bar under it to set the playback speed directly (−400..+400 % in 5 % steps, 0 skipped; live watching ignores ≥ 100 %).

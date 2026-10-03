@@ -709,13 +709,13 @@ All steps: `./play`, local, 3D, third person (Z), slow motion Keypad - to 10 %.
 ## FI. Kill-cam (PLAN-kill-cam R7, merged 2026-09-30 `c394be9`; the hold-until-release sim rule and serialization, the spawn request/release wire, GameServer/GameHost release, app:killcam rules, kill-cam rows of nextSpoolState and a host-fed kill-cam smoke tested; nothing photographed)
 
 876. (Superseded in part by §GQ: the kill-cam now ends into play, not the spawn screen.) **Basic.** `./play --host`, `bots = 4`, get killed by a bot. Correct: the 2 s before your death from the bot's eyes, you visible; "KILLCAM · bot_…" label. Left alone it switches to the spawn screen 0.5 s after the death; "spawning in …" counts down (only one countdown), then SPAWN NOW.
-877. **Interact.** Die again; Keypad − during the kill-cam: slow motion, reverse, Left rewinds; it stays up. SPAWN NOW appears after 3 s (inside the kill-cam); click it: you are in play at your last spawn at once.
-878. (Superseded in part by §GQ: a letter now skips into play; re-pick via M/N/K.) **Skip and re-pick.** Die again; press a letter: straight to the spawn screen; pick another spot or another loadout (1-9): you are held there, the countdown restarts from 3 s; Enter (SPAWN NOW) once ready. K on the spawn screen while held: a fresh 3 s, no death on the scoreboard.
+877. (SPAWN NOW in the kill-cam replaced by the K/M prompt, §HC.) **Interact.** Die again; Keypad − during the kill-cam: slow motion, reverse, Left rewinds; it stays up. SPAWN NOW appears after 3 s (inside the kill-cam); click it: you are in play at your last spawn at once.
+878. (Superseded by §GQ and §HC: K respawns, only M opens the spawn screen.) **Skip and re-pick.** Die again; press a letter: straight to the spawn screen; pick another spot or another loadout (1-9): you are held there, the countdown restarts from 3 s; Enter (SPAWN NOW) once ready. K on the spawn screen while held: a fresh 3 s, no death on the scoreboard.
 879. (Superseded by §GQ step 3.) **No kill-cam.** Jump off the map or into your own mine: no kill-cam, spawn screen with the countdown.
 880. **Client.** Second instance joined: the same, with the killer's aim as your client saw it. Is the smoothing noticeable? (Decides an exact server-side killer track follow-up.)
 881. **Duel.** Round-based: get eliminated: the kill-cam, then the usual queue/spectator view; no SPAWN NOW and no stuck "Spawning...". Slice wars: at a round end you get a held body during intermission — acceptable?
 882. **Tutorial and off.** Tutorial deaths still respawn after 1 s, no kill-cam. `kill_cam = false`: no kill-cam, spawn screen with countdown and SPAWN NOW. `respawn_delay_s = 0`: you spawn live at once, no SPAWN NOW.
-883. **Layout.** 720p and 1080p: the KILLCAM label and the SPAWN NOW button are clear of the HUD.
+883. (SPAWN NOW now shows only on the spawn screen; the K/M prompt is §HC 1109.) **Layout.** 720p and 1080p: the KILLCAM label and the SPAWN NOW button are clear of the HUD.
 884. **Local play (O1).** Local play: when you die, do the bots jump/reset at the moment of death? Decide whether that is acceptable.
 
 ## FJ. Numpad loadouts and flag unearth (PLAN-numpad-loadouts-and-flag-unearth, merged 2026-09-30 `fb511fc`; plantedFlagBlastVelocityDelta, the S/M/L disc cases, the chaingun, a stepWorld disc-beside-flag smoke, the notice text/fade and the bindings tested; nothing photographed)
@@ -908,7 +908,7 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 ## GJ. FOV-scaled look and the spawn key (PLAN-fov-sensitivity-and-spawn-key merged 2026-10-01 `1b5c282`; `fovSensitivityScale`, the config field, the leftover-key warning, the kill-cam rules and the hint tested; the main.cpp wiring is untested and unphotographed)
 
 992. **Zoomed look.** First person, `fov_deg = 90`, `fov_min_deg = 45`, `mouse_fov_scaling` on (a new checkbox in the input settings and the browser's input tab). Put the crosshair on a distant object, hold the zoom key (Mouse Middle) and sweep the mouse the same hand distance as unzoomed. Correct: the view turns about 40 % as far, so the object crosses the same share of the screen. Wrong: the same angle as unzoomed. Over-corrected: zoomed turning feels sluggish beyond that. Turn the option off: zoomed turning is as fast as unzoomed again. Also check the F5 fly camera and the spectator camera.
-993. **Spawn key.** Die against a bot (kill-cam on, `respawn_delay_s = 3`). Press W during the kill-cam: it skips into play and the body releases once ready. On the spawn screen with a held body: the button reads `[Enter]` and Enter releases once ready. In play while held: the button reads `[any key]`. A config with a leftover `bind_spawn_now` line loads with an unknown-key warning.
+993. (In the kill-cam and the capsule the K/M prompt replaces the button, §HC.) **Spawn key.** Die against a bot (kill-cam on, `respawn_delay_s = 3`). Press W during the kill-cam: it skips into play and the body releases once ready. On the spawn screen with a held body: the button reads `[Enter]` and Enter releases once ready. In play while held: the button reads `[any key]`. A config with a leftover `bind_spawn_now` line loads with an unknown-key warning.
 
 ## GK. Suit shading (PLAN-suit-shading merged 2026-10-01 `b77a209`; lighting sets, `entityLitColor`, the uniform layout, `contactShadow` and a jump smoke tested; photographed mesh and body on light and dark terrain, flying at 0/3/7 m, first person, a fight, spawn zones, a 50 m first-person view and a close orbit, `/tmp/unbound_sv/suit-shading/` (`after/`, `extra/after_r1/` are the merged state); open developer points O5-O7)
 
@@ -959,12 +959,12 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 Settings: host with bots, `render_mode = 3d`, `kill_cam = true`, `respawn_delay_s = 3` unless stated.
 
 1020. **Gate.** Get killed by a bot and immediately mash W and Escape. Correct: nothing for about 1 s, then W leaves into play on your old spot (countdown) and Escape opens the menu. Wrong: an instant skip. Over-corrected: still stuck after 1.5 s. With `respawn_delay_s = 1.5` the lock is about ½ s; with 1 none.
-1021. **Default respawn.** Die and do nothing. Correct: after the kill-cam you are in play on your old spot and loadout with "spawning in …", then SPAWN NOW; any key releases. Wrong: the map screen. Press M on that held body: the map screen opens (pick a new spot, confirm). Press N: the loadout screen.
+1021. ("then SPAWN NOW" is now the K/M prompt, §HC.) **Default respawn.** Die and do nothing. Correct: after the kill-cam you are in play on your old spot and loadout with "spawning in …", then SPAWN NOW; any key releases. Wrong: the map screen. Press M on that held body: the map screen opens (pick a new spot, confirm). Press N: the loadout screen.
 1022. **No kill-cam.** Jump off the map, and separately die to your own mine; then set `kill_cam = false` and die to a bot. Correct: straight into play on the held body with the countdown, no map flash.
 1023. **First join.** Fresh join: the spawn screen as before. Duel elimination still goes to the queue/spectator view.
 1024. **Name.** F8 to watch, F7 through the players, click one on the player list, use the number keys; start a replay; get killed (kill-cam). Correct: each switch shows the player's name big and white between the crosshair and the score bar for about 2 s, fading out. Wrong: the name over the score bar or over the KILLCAM label. Over-corrected: so large it covers the target in first person (say at which resolution). Check at 1280x720 and 1920x1080 and take a screenshot (PrintScreen) of the kill-cam and of F8 watching at each: criterion 7's four pictures, never taken.
 1025. **Client, held body first.** Repeat 1020-1021 on a joined client; once, touch a camera key (Keypad −) during the kill-cam, then press W after 1 s. Correct: you leave into play on the held body. Wrong: the kill-cam cannot be left (the tie-breaker's case).
-1026. **K right after a death.** Die, and within the first fraction of a second (before the held body appears) press K after the gate (`respawn_delay_s = 1` makes the gate 0). Correct: the spawn screen with a fresh held re-spawn, no second death on the scoreboard. In play, K during the short grace after a death also opens the spawn screen now (tie-breaker side effect; say if that is wrong).
+1026. (Superseded by §HC: K never opens the spawn screen now.) **K right after a death.** Die, and within the first fraction of a second (before the held body appears) press K after the gate (`respawn_delay_s = 1` makes the gate 0). Correct: the spawn screen with a fresh held re-spawn, no second death on the scoreboard. In play, K during the short grace after a death also opens the spawn screen now (tie-breaker side effect; say if that is wrong).
 
 ## GR. Weapon warm-up (PLAN-weapon-warmup merged 2026-10-01 `a77aeea`; spin rule, fire gate, authored gate, laser warm-up, wire round trip and a joined-client spin parity test tested; photographed spin-up/coast/switch at 720p and 1080p, laser tap and hold, heavy mortar draw, `/tmp/unbound_sv/weapon-warmup/`; 2D and a joined client unphotographed)
 
@@ -1162,4 +1162,22 @@ Settings: `./play`, map with a vertical wall (any map with a structure wall or a
 1107. **Laser at 1 km.** Heavy with chaingun L on `rolling_hills_1600x1600`. Stand still, aim the laser near level at terrain or a structure 600-900 m away, fire a 2 s burst.
    - Correct: the beam reaches it, the dot sits there and the tracers converge on the dot.
    - Wrong: the beam ends in the air at 500 m, or the rounds pass beside the dot.
+
+## HC. Spawn loop and death cameras (PLAN-spawn-loop-and-death-camera merged 2026-10-03 `39a81b7`; K/M classifier and release rules, kill-cam lead, death causes and viewer, zoom poses, prompt text and blink, spawn-screen exit rule, nag blink, drag arrow geometry, local-death tracker, pending kill-cam rule and a host/joiner smoke tested; main.cpp wiring untested; photographed only the Settings button)
+
+Settings: `./play --host`, then a second client `./play --connect 127.0.0.1`, testbed, `respawn_delay_s = 3`, `kill_cam = true`, `spectator_rewind_buffer = true`.
+
+1108. **Join.** Join on the second client.
+   - Correct: the spawn screen; Escape and M only nag (blinking own zones, "SELECT A SPAWN POSITION" after team and loadout); the Settings button opens the menu.
+   - Then pick team, loadout and spot. Correct: an arrow (not dots) follows the drag, in 3D and in 2D (`render_mode = 2d`); judge its contrast on bright terrain and dark zone fills.
+   - Judge (art critic, taste): the Settings button has the same fill as F1/F8 and no key hint inside a panel titled "Loadout"; does it read as the game menu?
+1109. **Killed.** Get killed by the host.
+   - Correct: 2 s of the host's view, the K/M prompt with "spawning in …" counting down then "ready" (never "spawning in 0.0 s"), then the held body. Judge: are the keycaps and countdown readable over a busy kill-cam frame?
+   - Press K before the timer ends. Correct: the release when ready, no spawn screen.
+1110. **Rewind.** Rewind in a kill-cam with the playback keys. Correct: the K/M prompt blinks.
+1111. **Crater.** Fall to death (fly high, cut jets). Correct: your own last 2 s, then the camera looks down at the impact point and glides up to the map top view over ~4 s; any key (after 1 s) or K puts you back on your spot.
+1112. **K alive.** Press K while alive. Correct: an immediate zoom-out from where you stood, no spawn screen; M opens the spawn screen at any point.
+1113. **M while dead.** On the spawn screen while dead with a spot: M and Escape return to the capsule without restarting the countdown. Press M within the first 0.3 s after a death: the spawn screen stays up (a late kill-cam does not throw you out).
+1114. **Short delay.** `respawn_delay_s = 1` (host). Correct: no replays; crater and K zoom at once; any key releases at once.
+1115. **Local play.** `./play`: falls and K zoom out; kills by bots land in play at once (no buffer).
 
