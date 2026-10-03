@@ -314,13 +314,17 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
 ///   screen_y) / pixels_per_mm`, z = 0. Pure.
 Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float screen_y);
 
+/// \brief The arm length of the birds-eye live-pick crosshair, in pixels; also the marker radius
+///   the 2D backend hands `render::drawSpawnDragArrow` for the live pick's heading arrow.
+inline constexpr float k_birds_eye_live_pick_arm_px = 8.0f;
+
 /// \brief Draws the map's once-per-map overview shading (`terrain`, world/overview_terrain.hpp)
 ///   from above, `structures`' footprints (null = none), the live agents/shots/blasts/flags from
 ///   `overview` (the same symbols the HUD minimap draws, render/hud.cpp's drawMinimapElement),
-///   plus the live in-progress spawn pick (if any) as a yellow crosshair with a heading arrow out
-///   to the current mouse position (render/hud_common.hpp's drawSpawnDragArrow, the crosshair's
-///   8 px arm as the marker radius). North-up: world +y draws UP the screen, matching every other
-///   overview drawer.
+///   plus the live in-progress spawn pick (if any) as a yellow crosshair of
+///   `k_birds_eye_live_pick_arm_px` arms (its heading arrow to the cursor is an ImGui overlay the
+///   2D backend submits itself, before ImGui::Render). North-up: world +y draws UP the screen,
+///   matching every other overview drawer.
 /// \detail The remembered/selected spawn marker (and other players') is a screen-space overlay
 ///   drawn by the caller, so it is NOT drawn here. `spawn_point` is null when no pick is in
 ///   progress. `zones` (null = none) paints the map's spawn zones over the terrain, under the pick
@@ -338,7 +342,6 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 ///   `render::OverviewView` (birdsEyeOverviewView), so every element agrees pixel for pixel.
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
-                      float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones = nullptr,
                       std::uint8_t viewer_team = 0, OverviewFrame const* overview = nullptr,
                       OverviewStructures const* structures = nullptr,
