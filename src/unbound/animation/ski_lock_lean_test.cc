@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <numbers>
 #include <optional>
 
@@ -15,6 +16,7 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
@@ -430,6 +432,214 @@ TEST(PromiseFTest, UnderTheLockTargetTheSoleAndHeadStayWithinTheCapsuleRadius) {
             }
         }
     }
+}
+
+// --- round 3: the board lean is the sim's, and the foot lift ---
+
+TEST(SkiLockFootLeanTest, IsTheSimsBoardLean) {
+    EXPECT_EQ(k_ski_lock_foot_lean, k_ski_lock_board_lean);
+}
+
+TEST(MaxSkiFootLiftTest, IsPositiveAndTheLegShareOfTheRestLeg) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_GT(maxSkiFootLift(suit), 0.0 * mm) << suit::name(suit);
+        EXPECT_QUANTITY_NEAR(maxSkiFootLift(suit), restLegLength(suit) * k_ski_foot_lift_leg_share,
+                             1e-9 * mm)
+            << suit::name(suit);
+    }
+}
+
+struct LegOf {
+    Bone thigh;
+    Bone shin;
+    Bone foot;
+};
+constexpr std::array<LegOf, 2> k_leg_bones = {
+    LegOf{Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot},
+    LegOf{Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}};
+
+bool isLeg(std::size_t i) {
+    for (LegOf const& leg : k_leg_bones) {
+        if (i == toUnderlying(leg.thigh) || i == toUnderlying(leg.shin) ||
+            i == toUnderlying(leg.foot)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// How far `knee` lies ahead, along `forward`, of the line from `hip` to `ankle`.
+Length kneeAheadOf(Vec3<Length> const& hip, Vec3<Length> const& knee, Vec3<Length> const& ankle,
+                   Vec3<double> const& forward) {
+    Vec3<Length> const line = ankle - hip;
+    Length const len = magnitude(line);
+    Vec3<double> const along{(line.x / len).numerical_value_in(mp_units::one),
+                             (line.y / len).numerical_value_in(mp_units::one),
+                             (line.z / len).numerical_value_in(mp_units::one)};
+    Vec3<Length> const rel = knee - hip;
+    return dot(rel - along * dot(rel, along), forward);
+}
+
+// The skiing crouch, alone and with a lean and turned feet.
+std::array<BodyMotion, 2> footLiftBases(suit::SuitType suit) {
+    return {BodyMotion{.drop = crouchDrop(suit)}, BodyMotion{.root_pitch = 0.15,
+                                                             .root_roll = -0.2,
+                                                             .torso_pitch = 0.1,
+                                                             .drop = crouchDrop(suit),
+                                                             .foot_pitch = 0.2,
+                                                             .foot_roll = -0.3}};
+}
+
+TEST(FootLiftTest, RaisesBothAnklesAlongUpWithTheHipsAndUpperBodyFixed) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = bodyOf(suit);
+        Vec3<double> const aim = aimAt(40.0, 10.0).frame;
+        for (BodyMotion const& base : footLiftBases(suit)) {
+            SkeletonPose const flat = torsoSkeletonPose(state, aim, base);
+            Vec3<double> const up = flat.bones[toUnderlying(Bone::k_pelvis)].up;
+            for (Length const lift : {maxSkiFootLift(suit) / 2.0, maxSkiFootLift(suit)}) {
+                BodyMotion lifted = base;
+                lifted.foot_lift = lift;
+                SkeletonPose const posed = torsoSkeletonPose(state, aim, lifted);
+                for (std::size_t i = 0; i < k_bone_count; ++i) {
+                    SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << i);
+                    if (isLeg(i)) continue;
+                    expectPointNear(posed.bones[i].origin, flat.bones[i].origin, 1e-9 * mm);
+                    expectSameAxes(posed.bones[i], flat.bones[i], 1e-12);
+                }
+                for (LegOf const& leg : k_leg_bones) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(suit) << " lift " << lift.numerical_value_in(mm));
+                    BoneFrame const& hip = posed.bones[toUnderlying(leg.thigh)];
+                    BoneFrame const& foot = posed.bones[toUnderlying(leg.foot)];
+                    expectPointNear(hip.origin, flat.bones[toUnderlying(leg.thigh)].origin,
+                                    1e-9 * mm);
+                    expectPointNear(foot.origin,
+                                    flat.bones[toUnderlying(leg.foot)].origin + up * lift,
+                                    1e-6 * mm);
+                    // The foot angles still only turn the foot: its axes are the unlifted ones.
+                    expectSameAxes(foot, flat.bones[toUnderlying(leg.foot)], 1e-12);
+                }
+            }
+        }
+    }
+}
+
+TEST(FootLiftTest, TheKneesBendDeeperAndTheLegKeepsItsSegments) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = bodyOf(suit);
+        Vec3<double> const aim = aimAt(-75.0, 0.0).frame;
+        SkeletonPose const rest = restSkeletonPose(state, aim);
+        for (BodyMotion const& base : footLiftBases(suit)) {
+            SkeletonPose const flat = torsoSkeletonPose(state, aim, base);
+            BodyMotion lifted = base;
+            lifted.foot_lift = maxSkiFootLift(suit);
+            SkeletonPose const posed = torsoSkeletonPose(state, aim, lifted);
+            Vec3<double> const forward = flat.bones[toUnderlying(Bone::k_pelvis)].forward;
+            for (LegOf const& leg : k_leg_bones) {
+                SCOPED_TRACE(suit::name(suit));
+                auto const at = [&](SkeletonPose const& p, Bone b) {
+                    return p.bones[toUnderlying(b)].origin;
+                };
+                EXPECT_GT(kneeAheadOf(at(posed, leg.thigh), at(posed, leg.shin),
+                                      at(posed, leg.foot), forward),
+                          kneeAheadOf(at(flat, leg.thigh), at(flat, leg.shin), at(flat, leg.foot),
+                                      forward));
+                EXPECT_LT(magnitude(at(posed, leg.foot) - at(posed, leg.thigh)),
+                          magnitude(at(flat, leg.foot) - at(flat, leg.thigh)));
+                EXPECT_QUANTITY_NEAR(magnitude(at(rest, leg.shin) - at(rest, leg.thigh)),
+                                     magnitude(at(posed, leg.shin) - at(posed, leg.thigh)),
+                                     1e-6 * mm);
+                EXPECT_QUANTITY_NEAR(magnitude(at(rest, leg.foot) - at(rest, leg.shin)),
+                                     magnitude(at(posed, leg.foot) - at(posed, leg.shin)),
+                                     1e-6 * mm);
+            }
+        }
+    }
+}
+
+// k_ski_foot_lift_leg_share: on top of the crouch, the full lift leaves the hip-to-ankle distance
+// above half the leg.
+TEST(FootLiftTest, TheFullLiftOnTheCrouchLeavesMoreThanHalfTheLeg) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = bodyOf(suit);
+        SkeletonPose const posed = torsoSkeletonPose(
+            state, aimAt(0.0, 0.0).frame,
+            BodyMotion{.drop = crouchDrop(suit), .foot_lift = maxSkiFootLift(suit)});
+        for (LegOf const& leg : k_leg_bones) {
+            EXPECT_GT(magnitude(posed.bones[toUnderlying(leg.foot)].origin -
+                                posed.bones[toUnderlying(leg.thigh)].origin),
+                      restLegLength(suit) / 2.0)
+                << suit::name(suit);
+        }
+    }
+}
+
+TEST(FootLiftTest, ALiftAloneRaisesTheFeetWithoutMovingTheUpperBody) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = bodyOf(suit);
+        Vec3<double> const aim = aimAt(120.0, -15.0).frame;
+        SkeletonPose const rest = torsoSkeletonPose(state, aim, BodyMotion{});
+        SkeletonPose const posed =
+            torsoSkeletonPose(state, aim, BodyMotion{.foot_lift = maxSkiFootLift(suit) / 2.0});
+        for (std::size_t i = 0; i < k_bone_count; ++i) {
+            if (isLeg(i)) continue;
+            expectPointNear(posed.bones[i].origin, rest.bones[i].origin, 1e-9 * mm);
+        }
+        for (LegOf const& leg : k_leg_bones) {
+            EXPECT_QUANTITY_NEAR(
+                posed.bones[toUnderlying(leg.foot)].origin.z,
+                rest.bones[toUnderlying(leg.foot)].origin.z + maxSkiFootLift(suit) / 2.0, 1e-6 * mm)
+                << suit::name(suit);
+        }
+    }
+}
+
+TEST(BodySoleFrameTest, TheFootLiftChangesNothing) {
+    PlayerState const state = bodyOf(suit::SuitType::k_medium);
+    Vec3<double> const aim = aimAt(60.0, 5.0).frame;
+    BodyMotion const base{.root_pitch = 0.1, .root_roll = 0.2, .foot_pitch = 0.3, .foot_roll = 0.1};
+    BodyMotion lifted = base;
+    lifted.foot_lift = maxSkiFootLift(suit::SuitType::k_medium);
+    BoneFrame const a = bodySoleFrame(state, aim, base);
+    BoneFrame const b = bodySoleFrame(state, aim, lifted);
+    expectPointNear(a.origin, b.origin, 1e-12 * mm);
+    expectSameAxes(a, b, 1e-12);
+}
+
+TEST(BodyMotionTargetFootLiftTest, IsAlwaysZero) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState skiing = bodyOf(suit);
+        skiing.body.skiing = true;
+        skiing.body.grounded = true;
+        skiing.body.ski_normal = k_world_up;
+        PlayerState preparing = bodyOf(suit);
+        preparing.body.ski_preparing = true;
+        PlayerState flying = bodyOf(suit);
+        flying.body.velocity = Vec3<ExactSpeed>{9'000 * mm / s, 0 * mm / s, -4'000 * mm / s};
+        for (PlayerState const& state :
+             {bodyOf(suit), skiing, preparing, flying, lockedOn(suit, k_axis_normals[0])}) {
+            for (double const pitch : {-45.0, 0.0, 45.0}) {
+                EXPECT_QUANTITY_EQ(bodyMotionTarget(state, aimAt(30.0, pitch)).foot_lift, 0.0 * mm)
+                    << suit::name(suit);
+            }
+        }
+    }
+}
+
+TEST(ApproachBodyMotionFeetTest, TheFootLiftBlendsWithTheSharedShare) {
+    BodyMotion const from{.root_pitch = 0.1, .foot_lift = 10.0 * mm};
+    BodyMotion const to{.root_pitch = 0.5, .foot_lift = 90.0 * mm};
+    for (std::int64_t const elapsed : {std::int64_t{5'000'000}, std::int64_t{60'000'000}}) {
+        BodyMotion const m = approachBodyMotion(from, to, elapsed);
+        double const share = (m.root_pitch - from.root_pitch) / (to.root_pitch - from.root_pitch);
+        ASSERT_GT(share, 0.0);
+        ASSERT_LT(share, 1.0);
+        EXPECT_NEAR(((m.foot_lift - from.foot_lift) / (to.foot_lift - from.foot_lift))
+                        .numerical_value_in(mp_units::one),
+                    share, 1e-12);
+    }
+    EXPECT_QUANTITY_EQ(approachBodyMotion(from, to, 0).foot_lift, from.foot_lift);
 }
 
 }  // namespace
