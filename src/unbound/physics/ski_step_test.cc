@@ -1171,29 +1171,66 @@ double feetAtTheLayerMm(GameMap const& map, suit::SuitType suit, double x) {
     return z;
 }
 
-TEST(SkiLockLineTest, ASteepTerrainFaceLocksEverySuitAtTheLayerAndHoldsIt) {
-    GameMap const map = steepTerrainFace(70.0);
+// Every suit at the ski layer of terrain lock face `map` at (x, 0), ski and attach held, locks on
+// the first tick and holds the lock for a second within the layer's ramp band (D14: a terrain
+// face is exempt from rule 4's clearance and from 11b, so nothing lifts it off the face).
+void expectTerrainFaceLocksAndHolds(GameMap const& map, double x, char const* where) {
     double const band_low = layerMm() - Length{k_ski_layer_ramp}.numerical_value_in(mm);
     double const band_high = layerMm() + Length{k_ski_layer_ramp}.numerical_value_in(mm);
     for (suit::SuitType suit : k_suits) {
-        double const x = 0.0;
         PlayerState const start = bodyAt(suit, x, 0.0, feetAtTheLayerMm(map, suit, x));
         SkiSurface const at_start = surfaceOf(start, map);
-        ASSERT_TRUE(at_start.found) << suit::name(suit);
-        ASSERT_EQ(at_start.kind, SkiSurfaceKind::k_terrain) << suit::name(suit);
-        ASSERT_TRUE(isSkiLockFace(at_start.normal, skiUp(start))) << suit::name(suit);
+        ASSERT_TRUE(at_start.found) << where << " " << suit::name(suit);
+        ASSERT_EQ(at_start.kind, SkiSurfaceKind::k_terrain) << where << " " << suit::name(suit);
+        ASSERT_TRUE(isSkiLockFace(at_start.normal, skiUp(start)))
+            << where << " " << suit::name(suit);
         Stepper stepper{map};
         PlayerState const first = stepper.once(start, skiAttach(k_yaw_py)).state;
-        EXPECT_TRUE(first.body.ski_locked) << suit::name(suit);
+        EXPECT_TRUE(first.body.ski_locked) << where << " " << suit::name(suit);
         stepper.run(first, k_one_second, skiAttach(k_yaw_py), [&](int t, PlayerState const& s) {
-            ASSERT_TRUE(s.body.ski_locked) << suit::name(suit) << " tick " << t;
+            ASSERT_TRUE(s.body.ski_locked) << where << " " << suit::name(suit) << " tick " << t;
             SkiSurface const surface = surfaceOf(s, map);
-            ASSERT_TRUE(surface.found) << suit::name(suit) << " tick " << t;
+            ASSERT_TRUE(surface.found) << where << " " << suit::name(suit) << " tick " << t;
             double const d = Length{surface.distance}.numerical_value_in(mm);
-            EXPECT_GE(d, band_low - 1.0) << suit::name(suit) << " tick " << t;
-            EXPECT_LE(d, band_high + 1.0) << suit::name(suit) << " tick " << t;
+            EXPECT_GE(d, band_low - 1.0) << where << " " << suit::name(suit) << " tick " << t;
+            EXPECT_LE(d, band_high + 1.0) << where << " " << suit::name(suit) << " tick " << t;
         });
     }
+}
+
+TEST(SkiLockLineTest, ASteepTerrainFaceLocksEverySuitAtTheLayerAndHoldsIt) {
+    expectTerrainFaceLocksAndHolds(steepTerrainFace(70.0), 0.0, "70-degree plane");
+}
+
+// A terrain half pipe: z = x^2 / 4000 mm, its analytic normals baked per sample, no structure.
+// High up either side the face is a lock face; the D14 exemption lets the lock form and hold.
+GameMap terrainHalfPipe() {
+    constexpr std::uint32_t k_n = 161;
+    constexpr double k_cell = 250.0;
+    auto height = [](double x, double) { return x * x / 4000.0; };
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    MapLayer layer = map_fixtures_detail::buildLayer(k_n, k_n, k_cell, height);
+    double const half = static_cast<double>(k_n - 1) * k_cell / 2.0;
+    for (std::uint32_t iy = 0; iy < k_n; ++iy) {
+        for (std::uint32_t ix = 0; ix < k_n; ++ix) {
+            double const nx = -(static_cast<double>(ix) * k_cell - half) / 2000.0;
+            double const len = std::sqrt(nx * nx + 1.0);
+            std::size_t const i = static_cast<std::size_t>(iy) * k_n + ix;
+            layer.normals_xyz_m[i * 3 + 0] = static_cast<float>(nx / len);
+            layer.normals_xyz_m[i * 3 + 1] = 0.0f;
+            layer.normals_xyz_m[i * 3 + 2] = static_cast<float>(1.0 / len);
+        }
+    }
+    map.layers.push_back(std::move(layer));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(SkiLockLineTest, ATerrainHalfPipeLocksEverySuitFromTheLayerAndHoldsIt) {
+    GameMap const map = terrainHalfPipe();
+    expectTerrainFaceLocksAndHolds(map, 5000.0, "half pipe +x");
+    expectTerrainFaceLocksAndHolds(map, -5000.0, "half pipe -x");
 }
 
 }  // namespace
