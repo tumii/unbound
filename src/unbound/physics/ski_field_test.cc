@@ -16,6 +16,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 // physics/ski_field.hpp's pure functions, from their Doxygen (PLAN-ski-and-attach-remodel's test
@@ -691,6 +692,114 @@ TEST(SkiSurfaceWithinTest, NothingInRangeIsNotFound) {
                                           lightCapsule(), k_up, k_ski_prepare_range);
     EXPECT_FALSE(s.found);
     EXPECT_EQ(s.kind, SkiSurfaceKind::k_none);
+}
+
+// --- skiLockMinHeight, skiLockBoardClearance (PLAN-ski-board-visuals round 3) ---
+
+TEST(SkiLockBoardLeanTest, IsFortyFiveDegrees) {
+    EXPECT_NEAR(k_ski_lock_board_lean, std::numbers::pi / 4.0, 1e-12);
+}
+
+TEST(SkiLockMinHeightTest, IsTheRadiusTimesTheSineOfTheBoardLean) {
+    for (double const r : {1.0, 300.0, 500.0, 700.0, 1234.5}) {
+        EXPECT_QUANTITY_NEAR(skiLockMinHeight(r * mm), r * std::sin(k_ski_lock_board_lean) * mm,
+                             1e-9 * mm)
+            << r;
+    }
+    EXPECT_LT(skiLockMinHeight(300.0 * mm), skiLockMinHeight(700.0 * mm));
+    EXPECT_LT(skiLockMinHeight(700.0 * mm), 700.0 * mm);
+}
+
+Vec3<double> const k_face_px{-1.0, 0.0, 0.0};  // a face on +x, its normal toward -x
+
+// The documented edge point's height over the layer-0 terrain under it.
+Length expectedClearance(GameMap const& map, Vec3<Length> const& feet, Vec3<double> const& normal,
+                         Length radius) {
+    Vec3<double> const w = normalized(Vec3<double>{-normal.x, -normal.y, 0.0});
+    Length const reach = radius * std::cos(k_ski_lock_board_lean);
+    Length const ex = feet.x + reach * w.x;
+    Length const ey = feet.y + reach * w.y;
+    Length const ez = feet.z - skiLockMinHeight(radius);
+    return ez - Length{sampleGround(map, MilliMeterF64{ex}, MilliMeterF64{ey}).height_mm};
+}
+
+TEST(SkiLockBoardClearanceTest, OnFlatGroundIsTheFeetHeightLessTheMinimum) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType const t :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        Length const r = suitCapsule(t).radiusMm();
+        Length const h = skiLockMinHeight(r);
+        for (double const extra : {-150.0, -1.0, 0.0, 1.0, 400.0}) {
+            Vec3<Length> const feet{100.0 * mm, -300.0 * mm, h + extra * mm};
+            EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, k_face_px, r), extra * mm,
+                                 1e-6 * mm)
+                << extra;
+        }
+    }
+}
+
+TEST(SkiLockBoardClearanceTest, MeasuresTheGroundUnderTheWallSideEdgeNotUnderTheFeet) {
+    // Ground rising toward +x: under the edge (toward a +x face) it is higher than under the feet,
+    // and lower toward a -x face.
+    GameMap const map = slopeAt(20.0);
+    Length const r = lightCapsule().radiusMm();
+    Vec3<Length> const feet = feetMm(0.0, 500.0, 2000.0);
+    Length const feet_ground =
+        Length{sampleGround(map, MilliMeterF64{feet.x}, MilliMeterF64{feet.y}).height_mm};
+    Length const under_feet = feet.z - skiLockMinHeight(r) - feet_ground;
+    Length const toward_up = skiLockBoardClearance(map, feet, k_face_px, r);
+    Length const toward_down = skiLockBoardClearance(map, feet, Vec3<double>{1.0, 0.0, 0.0}, r);
+    EXPECT_QUANTITY_NEAR(toward_up, expectedClearance(map, feet, k_face_px, r), 1e-3 * mm);
+    EXPECT_QUANTITY_NEAR(toward_down, expectedClearance(map, feet, {1.0, 0.0, 0.0}, r), 1e-3 * mm);
+    EXPECT_LT(toward_up, under_feet);
+    EXPECT_GT(toward_down, under_feet);
+    // A face along the slope's level lines: the edge is at the feet's ground height.
+    Length const along = skiLockBoardClearance(map, feet, Vec3<double>{0.0, -1.0, 0.0}, r);
+    EXPECT_QUANTITY_NEAR(along, under_feet, 1e-3 * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, OnlyTheNormalsHorizontalDirectionMatters) {
+    GameMap const map = slopeAt(15.0);
+    Length const r = 500.0 * mm;
+    Vec3<Length> const feet = feetMm(-700.0, 200.0, 1500.0);
+    double const c = std::cos(70.0 * k_deg);
+    double const sn = std::sin(70.0 * k_deg);
+    Vec3<double> const plumb = normalized(Vec3<double>{-0.6, -0.8, 0.0});
+    Vec3<double> const tilted{-0.6 * sn, -0.8 * sn, c};
+    Vec3<double> const overhang{-0.6 * sn, -0.8 * sn, -c};
+    Length const a = skiLockBoardClearance(map, feet, plumb, r);
+    EXPECT_QUANTITY_NEAR(a, expectedClearance(map, feet, plumb, r), 1e-3 * mm);
+    EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, tilted, r), a, 1e-6 * mm);
+    EXPECT_QUANTITY_NEAR(skiLockBoardClearance(map, feet, overhang, r), a, 1e-6 * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, StructuresAreNotConsulted) {
+    GameMap const plain = flatFloor();
+    GameMap const walled = floorWithWall();
+    // Feet beside the wall, so the edge point lies at the wall's foot.
+    for (double const z : {50.0, 300.0, 2000.0}) {
+        Vec3<Length> const feet = besideWall(20.0, z);
+        Length const r = lightCapsule().radiusMm();
+        EXPECT_QUANTITY_EQ(skiLockBoardClearance(walled, feet, k_face_px, r),
+                           skiLockBoardClearance(plain, feet, k_face_px, r));
+    }
+}
+
+TEST(SkiLockBoardClearanceTest, AMapWithoutTerrainIsInfinitelyClear) {
+    GameMap const empty;
+    Length const c =
+        skiLockBoardClearance(empty, feetMm(0.0, 0.0, 0.0), k_face_px, lightCapsule().radiusMm());
+    EXPECT_TRUE(std::isinf(c.numerical_value_in(mm)));
+    EXPECT_GT(c, 0.0 * mm);
+}
+
+TEST(SkiLockBoardClearanceTest, IsPure) {
+    GameMap const map = slopeAt(25.0);
+    Vec3<Length> const feet = feetMm(1300.0, -900.0, 2500.0);
+    Vec3<double> const n = normalized(Vec3<double>{0.3, -1.0, 0.1});
+    Length const r = 700.0 * mm;
+    EXPECT_QUANTITY_EQ(skiLockBoardClearance(map, feet, n, r),
+                       skiLockBoardClearance(map, feet, n, r));
 }
 
 }  // namespace
