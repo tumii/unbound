@@ -479,6 +479,29 @@ TEST(StartKillCamTest, IsClampedToTheBuffer) {
     EXPECT_QUANTITY_EQ(at(k_head), late.clock->position());
 }
 
+TEST(StartKillCamTest, StartsTheGivenLeadBeforeTheDeathAndEndsTheTailAfterIt) {
+    NanosecondI64 const lead = app::k_killcam_lead_cap_ns / 4;
+    std::int64_t const death = k_head - k_s;
+    SpoolState const s = startKillCam(at(k_start), at(k_head), at(death), lead);
+    ASSERT_TRUE(s.clock.has_value());
+    ASSERT_TRUE(s.killcam.has_value());
+    EXPECT_QUANTITY_EQ(at(death) - lead, s.clock->position());
+    EXPECT_QUANTITY_EQ(at(death) + NanosecondI64{app::k_killcam_tail_ns * ns}, s.killcam->end);
+    EXPECT_FALSE(s.killcam_ended);
+}
+
+TEST(StartKillCamTest, ALongerLeadStartsEarlierUntilTheBufferStart) {
+    std::int64_t const death = k_start + (toNanos(app::k_killcam_lead_cap_ns) / 2);
+    SpoolState const short_lead =
+        startKillCam(at(k_start), at(k_head), at(death), app::k_killcam_lead_cap_ns / 8);
+    SpoolState const long_lead =
+        startKillCam(at(k_start), at(k_head), at(death), app::k_killcam_lead_cap_ns);
+    ASSERT_TRUE(short_lead.clock.has_value());
+    ASSERT_TRUE(long_lead.clock.has_value());
+    EXPECT_QUANTITY_EQ(at(death) - (app::k_killcam_lead_cap_ns / 8), short_lead.clock->position());
+    EXPECT_QUANTITY_EQ(at(k_start), long_lead.clock->position());
+}
+
 TEST(KillCamSpoolTest, PlaysOnWithoutInteractionUntilItsEnd) {
     SpoolState s = killCam();
     s = step(s, std::nullopt, k_head + k_s, k_s);
