@@ -1291,7 +1291,13 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
         }
         for (Joiner& j : joiners) {
             std::vector<std::vector<std::byte>> inner;
-            for (auto& [from, dg] : j.channel->receive()) j.stream.unwrap(std::move(dg), &inner);
+            for (auto& [from, dg] : j.channel->receive()) {
+                EXPECT_NE(messageType(dg), MessageType::k_hit_confirm)
+                    << "joiner " << j.id << " tick " << t << ": outside a k_reliable envelope";
+                EXPECT_NE(messageType(dg), MessageType::k_damage_taken)
+                    << "joiner " << j.id << " tick " << t << ": outside a k_reliable envelope";
+                j.stream.unwrap(std::move(dg), &inner);
+            }
             for (std::vector<std::byte>& out : j.stream.drainOutgoing(++j.now)) {
                 j.channel->send(std::move(out));
             }

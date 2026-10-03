@@ -1039,6 +1039,9 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
     TickPoint paused_a;
     TickPoint paused_b;
     TickPoint resumed;
+    SoundScene live_scene;
+    SoundScene paused_scene;
+    SoundScene resumed_scene;
     {
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
@@ -1048,18 +1051,27 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
                              /*bot_team=*/0, app::TutorialChannels{}, &time_scale_buffer,
                              /*spawn_release_buffer=*/nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
+        live_scene = scene_queue.read();
         time_scale_buffer.publish(app::TimeScale{100, true});
         std::this_thread::sleep_for(std::chrono::milliseconds(30));  // the pause takes hold
         paused_a = session_view_buffer.read().world_tick;
+        paused_scene = scene_queue.read();
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         paused_b = session_view_buffer.read().world_tick;
         time_scale_buffer.publish(app::TimeScale{100, false});
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         resumed = session_view_buffer.read().world_tick;
+        resumed_scene = scene_queue.read();
     }  // jthread's destructor requests stop and joins
 
     EXPECT_EQ(toNanos(paused_b), toNanos(paused_a)) << "no tick may run while paused";
     EXPECT_GT(toNanos(resumed), toNanos(paused_b)) << "ticks must resume after unpausing";
+    EXPECT_EQ(live_scene.tape.rate, 1.0);
+    EXPECT_EQ(paused_scene.tape.rate, 0.0);
+    EXPECT_TRUE(paused_scene.loops.empty());
+    EXPECT_EQ(paused_scene.tape.epoch_ns, live_scene.tape.epoch_ns);
+    EXPECT_EQ(resumed_scene.tape.rate, 1.0);
+    EXPECT_EQ(resumed_scene.tape.epoch_ns, live_scene.tape.epoch_ns);
 }
 
 // The concrete trigger behind symptom (b) in ISSUES.md: "picking a TEAM
