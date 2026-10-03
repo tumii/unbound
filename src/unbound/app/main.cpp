@@ -1348,6 +1348,11 @@ int main(int argc, char** argv) {
     // position (ui::spawnScreenExit's k_refuse): the nag prompt and the own zones' blink run for
     // ui::k_spawn_exit_nag_ns from it.
     std::optional<std::int64_t> spawn_exit_refused_at_ns;
+    // Whether the spawn screen on screen was opened by M (open_map_screen, or M leaving an
+    // after-death view): M wins over a kill-cam that arrives afterwards (one queued during the
+    // death's grace is dropped instead of closing the screen). Cleared whenever the screen is not
+    // on screen.
+    bool spawn_screen_by_map_key = false;
     // Whether the last death edge published the held re-spawn at the remembered spot and loadout
     // (app::afterDeathView); outlives the held body's arrival, which clears
     // automatic_respawn_in_flight long before the kill-cam ends. Read by land_after_death only
@@ -1820,6 +1825,7 @@ int main(int argc, char** argv) {
         bool const alive = join_funnel.has_body && !held_for_release();
         open_spawn_screen();
         map_edit_mode = unbound::ui::mapKeyReopen(alive).preserve_body;
+        spawn_screen_by_map_key = true;
     };
     // Where a death lands once its kill-cam is gone (or when none runs): the spawn screen only
     // when no body was published this frame or last frame and the death edge published no held
@@ -1970,6 +1976,13 @@ int main(int argc, char** argv) {
         // happens below, so later events this frame see it gone).
         bool killcam_on =
             view->killcam.active && dismissed_killcam_death_ns != view->killcam.death_time_ns;
+        // PLAN-spawn-loop-and-death-camera: M wins. A kill-cam that starts while the spawn screen
+        // M opened is on screen (one queued during the death's grace) is dropped, never shown.
+        if (app_mode != unbound::AppMode::k_birds_eye_select_spawn) spawn_screen_by_map_key = false;
+        if (killcam_on && spawn_screen_by_map_key && !shown_killcam_death_ns.has_value()) {
+            dismiss_killcam(view->killcam.death_time_ns);
+            killcam_on = false;
+        }
         // Whether the local body waits for SPAWN NOW (its hold counting down, or run out): the
         // button (or its countdown) shows.
         bool const spawn_button_shown = held_for_release();
@@ -2524,6 +2537,7 @@ int main(int argc, char** argv) {
                                 if (killcam_on) dismiss_killcam(killcam_death_ns);
                                 killcam_on = false;
                                 open_spawn_screen();
+                                spawn_screen_by_map_key = true;
                                 continue;
                             }
                             skip_after_death_view();
@@ -4573,12 +4587,9 @@ int main(int argc, char** argv) {
         if (playing && !config_menu.open && !loadout_screen.open && !chat_input_open &&
             (killcam_on || death_zoom.has_value() || held_for_release() ||
              automatic_respawn_in_flight)) {
-            auto const first_key = [](unbound::GameConfig::Binding const& binding) {
-                return binding.primary.empty() ? binding.secondary : binding.primary;
-            };
             hud_state.death_prompt = unbound::DeathPromptView{
-                first_key(config.bind_respawn),
-                first_key(config.bind_map),
+                unbound::app::bindingKeyLabel(config.bind_respawn),
+                unbound::app::bindingKeyLabel(config.bind_map),
                 unbound::app::deathPromptTimerText(local_view.spawn_hold_left,
                                                    local_view.spawn_release_ready),
                 unbound::app::deathPromptVisible(view->killcam.interacted && killcam_on, now_ns),
