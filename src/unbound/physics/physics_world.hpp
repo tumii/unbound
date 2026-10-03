@@ -255,21 +255,24 @@ struct AgentStep {
 ///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
 ///   tick's own `out.vitals.overcharge_remaining_ns` to the larger of the decayed remaining time
 ///   and `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a longer overcharge already
-///   running. PLAN-unify-force-damage: every impact resolution this tick (the map-edge walls, a
-///   structure, deployable or region-boundary face, the pinch clip, the
-///   ceiling and the ground; every `resolveImpactVelocity`/`resolveWallImpact` contact) adds
-///   `surfaceImpactSpeed(before, after, n)` (physics/impact_damage.hpp, `n` that contact's normal)
-///   to a tick sum, and `AgentStepOutput::impact_hitpoints = impactHitpoints(M, M · sum)` with `M`
-///   the suit mass (`suit::describe(prev.suit_type).mass`) -- 0 on a tick with no impact, on a tick
-///   whose sum is at or below `k_impact_safe_speed`, and on every held (spawn-hold) tick. Nothing
-///   else (the ski field's layer spring, edge or lock assist, friction, drag) contributes. step()
-///   never touches armor itself: stepWorld applies the demand. Weapon switch gate
-///   (PLAN-modelling-firing-positions): any slot switch performed on this tick (local
-///   `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back within
-///   the tick that leaves the slot unchanged) raises the resulting slot's cooldown as documented on
-///   `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per tick, a
-///   switch stamped at tick T admits no local or in-time authored fire of that slot before the
-///   first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
+///   running. Landings (PLAN-landing-and-dash-balance): every agent surface contact this tick (the
+///   map-edge walls, a structure, deployable or region-boundary face, the pinch clip, the ceiling
+///   and the ground) resolves with `resolveLandingWallVelocity` (a wall: `|normal.z| <
+///   k_structure_wall_max_normal_z`, and the map edge and the pinch clip) or
+///   `resolveLandingVelocity` (everything else). It adds `|before|^2 - |after|^2` (the wall
+///   variant: horizontal parts) to a tick sum `E`, and `AgentStepOutput::impact_hitpoints =
+///   landingHitpoints(suit::describe(prev.suit_type).armor, E)` (physics/impact_damage.hpp). The
+///   result is 0 on a tick with no contact and on every held (spawn-hold) tick. Nothing else (the
+///   ski field's layer spring, edge or lock assist, friction, drag) contributes. Surface landings
+///   thereby depart from PLAN-unify-force-damage's "every blunt contact through the blunt
+///   constant" (developer 2026-10-03); crashes between agents keep `crashImpulse`/
+///   `impactHitpoints`. step() never touches armor itself: stepWorld applies the demand.
+///   Weapon switch gate (PLAN-modelling-firing-positions): any slot switch performed on this tick
+///   (local `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back
+///   within the tick that leaves the slot unchanged) raises the resulting slot's cooldown as
+///   documented on `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per
+///   tick, a switch stamped at tick T admits no local or in-time authored fire of that slot before
+///   the first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
 ///   side-arm carrier's slot, the suit's 150 ms otherwise), and does not block from that tick on. A
 ///   melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
@@ -348,8 +351,8 @@ struct AgentStep {
 ///   10. Jump and dash as stated above (a jump while skiing pushes along `n`).
 ///   11. Contacts: the map edges, region boundaries, structures, the pinch and the interval clamps
 ///      as stated elsewhere here; a structure or region contact whose normal has `|n.z| <
-///      k_structure_wall_max_normal_z` resolves with resolveWallImpact, any other with
-///      resolveImpactVelocity. A body whose footprint already touches a region boundary at tick
+///      k_structure_wall_max_normal_z` resolves with resolveLandingWallVelocity, any other with
+///      resolveLandingVelocity. A body whose footprint already touches a region boundary at tick
 ///      start (the boundary sweep's `travel == 0`) moves its lateral displacement in equal pieces
 ///      no longer than half its capsule radius, each followed by the push-outs of every region
 ///      boundary the footprint then touches (positions only), so it slides along a curved boundary
@@ -388,13 +391,13 @@ struct AgentStep {
 ///      tick-start lock (step 4), so it can be true on the tick a jump or the end of the face
 ///      clears `ski_locked` (step 12). Neither is read by the sim.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
-///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
-///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it
-///   is placed on the circle along its ray from the centre (clampToBounds) and its velocity gets
-///   the same wall response, once, along the inward radial normal at the clamped point. A clamped
-///   (slice) session whose line crosses the play area (boundsLineCrossings returns both ends)
-///   instead clamps the body's along-line coordinate into [s_enter, s_exit], places it on the line
-///   at the chord end it crossed, and gives the wall response once along the line's own
+///   rectangle clamps each axis and gives a crossed face the resolveLandingWallVelocity response
+///   along that face's inward axis normal. A circle confines the body centre to the disc: a body
+///   crossing it is placed on the circle along its ray from the centre (clampToBounds) and its
+///   velocity gets the same wall response, once, along the inward radial normal at the clamped
+///   point. A clamped (slice) session whose line crosses the play area (boundsLineCrossings returns
+///   both ends) instead clamps the body's along-line coordinate into [s_enter, s_exit], places it
+///   on the line at the chord end it crossed, and gives the wall response once along the line's own
 ///   horizontal direction pointing inward (+direction at s_enter, -direction at s_exit), for
 ///   rectangles and circles alike. That chord-end response takes the body's full along-line speed
 ///   as head-on wall impact (impact energy and damage included), even where the line meets the

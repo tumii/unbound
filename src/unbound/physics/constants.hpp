@@ -34,9 +34,10 @@ inline constexpr double k_ground_epsilon_mm = 2.0;
 
 /// \brief A structure contact whose outward normal is this close to horizontal (|normal.z| below
 ///   this) is treated as a vertical wall.
-/// \detail Resolved with resolveWallImpact, which never bleeds horizontal impact energy into fall
-///   speed. Steeper faces (a ramp, a box top/underside) resolve like ground via
-///   resolveImpactVelocity. Support classification (standing/skiing on a face) is a later phase;
+/// \detail Resolved with resolveLandingWallVelocity for an agent (resolveWallImpact for a
+///   projectile), which never bleeds horizontal impact energy into fall speed. Steeper faces (a
+///   ramp, a box top/underside) resolve like ground via resolveLandingVelocity
+///   (resolveImpactVelocity). Support classification (standing/skiing on a face) is a later phase;
 ///   this only splits the push-out response.
 inline constexpr double k_structure_wall_max_normal_z = 0.5;
 
