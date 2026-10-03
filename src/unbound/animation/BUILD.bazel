@@ -833,6 +833,21 @@ cc_test(
     ],
 )
 
+# PLAN-thruster-housings: thrusterHousingKind, thrusterHousingSolid and thrusterHousingDistance's
+# stated consequences, Lipschitz bound, mirror symmetry and bone filter.
+cc_test(
+    name = "thruster_housing_test",
+    srcs = ["thruster_housing_test.cc"],
+    deps = [
+        ":thruster_firing",
+        "//src/unbound/core",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-weapon-carrier-arms: carrierArmPoses (structure, targets, fold, determinism), the reach
 # criterion, and the medium default-loadout stepWorld smoke.
 cc_test(
