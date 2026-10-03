@@ -29,6 +29,10 @@ inline constexpr int k_suit_sphere_rings = 12;
 /// \brief Segments around and rings of a thruster orb's ball surface (`buildThrusterPod`).
 inline constexpr int k_pod_segments = 24;
 inline constexpr int k_pod_rings = 12;
+/// \brief How many equal strips across a `buildTubeShell` facet a keep-out sphere reaches is split
+///   into, so the notch follows the sphere's outline (engineering: about 5 mm strips on the shin
+///   tube).
+inline constexpr int k_tube_keep_out_strips = 8;
 /// \brief Facets per wing of every chevron of a suit mesh (`ChevronShape::facets`): enough that a
 ///   wing follows the curve of the part it sits on.
 inline constexpr int k_chevron_facets = 4;
@@ -275,38 +279,59 @@ struct TubeShellShape {
 ///   face is the planar quad with corners on the circle of `radius` at its two boundary angles, at
 ///   along-coordinates `p(θ)` and `L`; its inner face is the outer moved `thickness` toward the
 ///   segment along the facet's inward normal (the unit direction of its mid angle, negated); four
-///   side quads close it (`buildFacetedSolid`, 24 vertices, 12 triangles). Keep-out: for every
-///   sphere whose distance from the facet's slab cross-section (the facet's outer and inner
-///   chords, extruded along the segment's line) is below its radius, the facet loses the
-///   along-interval `[c - ρ, c + ρ]` (`c` the sphere centre's along-coordinate, `ρ` its radius);
-///   intervals that end at or before the facet's least start-profile along-coordinate or begin at
-///   or after `L` are ignored. The remaining along-ranges become separate slabs, each starting at
-///   every boundary angle at the larger of `p(θ)` and the cut before it and ending at the cut
-///   after it or `L` (flat, perpendicular cut edges). The first range, which keeps the start
-///   profile, is dropped when the first interval's lower bound is below `max(0, -start_point) + 1
-///   mm`, so the facet then starts at that interval's upper bound; a range shorter than 1 mm at
-///   either boundary angle is dropped. Without keep-out `vertices = 24 * facets`, `triangles = 12 *
-///   facets`; each cut adds or removes whole slabs of 24 vertices. With `D = 2 H / facets` the
-///   facet's angular step, every outer-face vertex lies on the circle of `radius` about the
-///   segment's line (1e-3 mm) and every inner-face vertex `sqrt(radius^2 - 2 radius thickness
-///   cos(D / 2) + thickness^2)` from it, so every vertex is within `radius` of the line exactly
-///   when `thickness <= 2 radius cos(D / 2)`; not otherwise (e.g. `facets = 2` with `arc = 1`,
-///   the struct's defaults, where the inner corners lie `sqrt(radius^2 + thickness^2)` out).
-///   Every vertex's along-coordinate is in `[min(0, -start_point), L]`, and every vertex lies at
-///   least 0 mm outside every keep-out sphere. Each slab closed, counter-clockwise seen from
-///   outside; all vertices `tone`. Without keep-out, or with a keep-out set that is itself
-///   mirror-symmetric in the plane through the segment and `side`, the mesh is mirror-symmetric
-///   in that plane.
+///   side quads close it (`buildFacetedSolid`, 24 vertices, 12 triangles). Keep-out: a sphere
+///   (along-coordinate `c` of its centre, radius `ρ`) reaches a facet when its distance from the
+///   facet's slab cross-section (the facet's outer and inner chords, extruded along the segment's
+///   line) is below `ρ` and `[c - ρ, c + ρ]` neither ends at or before the facet's least
+///   start-profile along-coordinate nor begins at or after `L`. A facet no sphere reaches is one
+///   slab as above. A facet some sphere reaches is split across into `k_tube_keep_out_strips`
+///   equal strips (each the part of the facet between two chord points at fractions `i / M` and
+///   `(i + 1) / M` from its first boundary corner, `M = k_tube_keep_out_strips`, with the start
+///   profile `p` at the matching angles `θ0 + (θ1 - θ0) i / M`; the strips share the facet's outer
+///   and inner planes, so the facet still reads as one plate). Each strip loses, for every sphere
+///   at distance `d < ρ` from the strip's cross-section, the along-interval `[c - sqrt(ρ^2 - d^2),
+///   c + sqrt(ρ^2 - d^2)]` (so the notch follows the sphere's outline to within a strip);
+///   intervals that end at or before the strip's least start-profile along-coordinate or begin at
+///   or after `L` are ignored. The remaining along-ranges of a slab or strip become separate slabs,
+///   each starting at every boundary angle at the larger of `p(θ)` and the cut before it and
+///   ending at the cut after it or `L` (flat, perpendicular cut edges). The first range, which
+///   keeps the start profile, is dropped when the first interval's lower bound is below `max(0,
+///   -start_point) + 1 mm`, so the facet then starts at that interval's upper bound; a range
+///   shorter than 1 mm at either boundary angle is dropped. Without keep-out `vertices = 24 *
+///   facets`, `triangles = 12 * facets`; each cut adds or removes whole slabs of 24 vertices. With
+///   `D = 2 H / facets` the facet's angular step, every outer-face vertex of a facet no sphere
+///   reaches lies on the circle of `radius` about the segment's line (1e-3 mm; a split facet's
+///   strip corners lie on its outer chord between those) and every inner-face vertex of such a
+///   facet `sqrt(radius^2 - 2 radius thickness cos(D / 2) + thickness^2)` from it, so every vertex
+///   is within `radius` of the line exactly when `thickness <= 2 radius cos(D / 2)` (a strip's
+///   vertices lie between its facet's corners, so they are no farther out); not otherwise (e.g.
+///   `facets = 2` with `arc = 1`, the struct's defaults, where the inner corners lie `sqrt(radius^2
+///   + thickness^2)` out). Every vertex's along-coordinate is in `[min(0, -start_point), L]`, and
+///   every vertex lies at least 0 mm outside every keep-out sphere. Each slab closed,
+///   counter-clockwise seen from outside; all vertices `tone`. Without keep-out, or with a keep-out
+///   set that is itself mirror-symmetric in the plane through the segment and `side`, the mesh is
+///   mirror-symmetric in that plane.
 [[nodiscard]] EntityMeshData buildTubeShell(TubeShellShape const& shell,
                                             std::span<KeepOutSphere const> keep_out);
 
 /// \brief The keep-out spheres of every pod of `suitThrusters(suit)` whose `thrusterBone` is
 ///   `bone`, in suit order, in that bone's rest frame (origin `suitSkeleton(suit).joint[bone]`,
-///   axes `(right, up, forward)`): centre the pod's centre, radius `k_housing_collar_share` times
-///   the pod's radius (modelling/suit/thruster.hpp; the shin armour's notch meets the housing
-///   collar's rim). Empty when no pod rides `bone`.
+///   axes `(right, up, forward)`): centre the pod's centre, radius the pod's ball radius `r`
+///   (PLAN-thruster-housings fix round 1: the shin plates' notch fits the orb; above the orb's lip
+///   plane the housing collar (`buildThrusterHousing`) encloses the plates it meets, so no plate
+///   edge stands off the collar). Empty when no pod rides `bone`.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<KeepOutSphere> podKeepOuts(suit::SuitType suit, Bone bone);
+
+/// \brief The keep-out spheres the scale mail of `bone` leaves out around its pods, in suit order,
+///   in that bone's rest frame (as `podKeepOuts`): per pod (centre `c`, ball radius `r`, `n =
+///   thrusterIdleAxis(role, side)` in mesh axes) the sphere of centre `c + r n` and radius
+///   `sqrt(2) r`, the sphere through the orb's lip circle that holds the orb's whole exhaust half
+///   `{|p - c| <= r, (p - c) . n >= 0}`, so no scale enters the orb's cut-out for any exhaust the
+///   housing allows; scales on the lip side may reach into the orb or the collar, which hide them.
+///   Empty when no pod rides `bone`.
+/// \pre `suit` valid.
+[[nodiscard]] std::vector<KeepOutSphere> podScaleKeepOuts(suit::SuitType suit, Bone bone);
 
 /// \brief How far (mm) `kind`'s armour reaches past the part's near joint `a`, against its
 ///   segment direction: `k_shin`: `L / 6` (the shin chevrons over the knee, `L` the shin's
@@ -354,7 +379,10 @@ inline constexpr double k_housing_cell_mm = 3.0;
 ///   when no pod rides `bone` (e.g. the light's shins, or any bone but `k_chest`, `k_left_shin`,
 ///   `k_right_shin`).
 /// \pre `suit` valid.
-/// \detail Closed, counter-clockwise from outside (the grid's boundary lies outside the solid).
+/// \detail Closed: the grid's boundary lies outside the solid, so the surface is nowhere cut open,
+///   and for every suit and bone every edge has exactly two triangles, one on each side (the
+///   housings' thinnest features are several cells thick, so `buildSurfaceNets`' one-sheet
+///   condition holds); counter-clockwise from outside.
 ///   Every vertex is at least `k_housing_recess_share * r - 0.5 mm` from every pod centre on
 ///   `bone` (no housing inside an orb) and within `(k_housing_collar_share +
 ///   k_housing_collar_depth_share + k_housing_blend_share) r + 2 k_housing_cell_mm` plus the bridge
@@ -507,19 +535,20 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     k_primary}, {})` with `side = unit(+x - y)` made orthogonal to `u` (`r_elbow` the elbow
 ///     joint part's radius): 144 vertices; its tip vertex lies `r_elbow` behind `a` along `-u`;
 ///   - `k_shin` (`R` its radius, `L = |b - a|`, `n = A.shin_chevrons`): the loft, the scale mail
-///     (medium/heavy, cut by the pods' keep-outs), then `72 K n` chevron vertices pointing up on
-///     the front (`+z` side): a stack running from `L / 6` above `a` (along `-u`) to `b` raised
-///     from `b` by the smallest whole millimetre for which no chevron vertex lies inside a sphere
-///     of `podKeepOuts(suit, shin bone)` (when no raise below `L` clears them, the shin has no
-///     chevrons); with `Sp` the stack's length and `l = Sp / (3/2 + (n - 1) 2/3)`, chevron `k` (0
-///     at the top) has its point `k 2l/3` below the stack's top, is `l` tall with its ends `l / 2`
-///     below its point (`drop = -l / 2`), so it spans `3l/2` along the shin and two neighbours lap
-///     by `l / 3` at every `x`; each a `buildChevron` of span 0.8, `thickness = t`, `lift = 2 t`
-///     in a virtual box of half extents `(R + S, Sp / 2, R + S)` whose `+y` is `-u` and `+z` the
-///     frame's `+z` made orthogonal to `u`, each lower chevron outside the one above, the lips of
-///     all but the topmost `k_emissive` (`12 K (n - 1)` vertices); then `buildTubeShell({a + R u,
-///     b, rear, R + S + t, 3/4, 8, t, -R, k_primary}, podKeepOuts(suit, shin bone))`, `rear` the
-///     frame's `-z` made orthogonal to `u`; no shin plate or scale vertex inside a `podKeepOuts`
+///     (medium/heavy, cut by `podScaleKeepOuts(suit, shin bone)`), then `72 K n` chevron vertices
+///     pointing up on the front (`+z` side): a stack running from `L / 6` above `a` (along `-u`) to
+///     `b` raised from `b` by the smallest whole millimetre for which no chevron vertex lies inside
+///     a sphere of `podKeepOuts(suit, shin bone)` (when no raise below `L` clears them, the shin
+///     has no chevrons); with `Sp` the stack's length and `l = Sp / (3/2 + (n - 1) 2/3)`, chevron
+///     `k` (0 at the top) has its point `k 2l/3` below the stack's top, is `l` tall with its ends
+///     `l / 2` below its point (`drop = -l / 2`), so it spans `3l/2` along the shin and two
+///     neighbours lap by `l / 3` at every `x`; each a `buildChevron` of span 0.8, `thickness = t`,
+///     `lift = 2 t` in a virtual box of half extents `(R + S, Sp / 2, R + S)` whose `+y` is `-u`
+///     and `+z` the frame's `+z` made orthogonal to `u`, each lower chevron outside the one above,
+///     the lips of all but the topmost `k_emissive` (`12 K (n - 1)` vertices); then
+///     `buildTubeShell({a + R u, b, rear, R + S + t, 3/4, 8, t, -R, k_primary}, podKeepOuts(suit,
+///     shin bone))`, `rear` the frame's `-z` made orthogonal to `u`; no shin plate (chevron or
+///     tube) vertex inside a `podKeepOuts` sphere and no scale vertex inside a `podScaleKeepOuts`
 ///     sphere (the undersuit loft is not held out of them); no `k_secondary` vertex;
 ///   - `k_foot` (every suit): only `k_primary` vertices, a closed `buildFacetedLoft` boot shell (8
 ///     points per ring) through rings running along local `forward` from the box's rear face to

@@ -985,6 +985,7 @@ struct PartContext {
     double strap_x;
     double shin_overshoot;
     std::vector<KeepOutSphere> shin_keep_out;
+    std::vector<KeepOutSphere> shin_scale_keep_out;
     double visor_top;
     double visor_bottom;
 };
@@ -1184,7 +1185,7 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint,
             return mesh;
         }
         case BodyPartKind::k_shin: {
-            EntityMeshData mesh = covered(context.shin_keep_out);
+            EntityMeshData mesh = covered(context.shin_scale_keep_out);
             appendMesh(mesh, shinPlates(a, b, radius, context.shin_overshoot, surface,
                                         context.shin_keep_out, layout));
             return mesh;
@@ -1570,6 +1571,14 @@ EntityMeshData buildTubeShell(TubeShellShape const& shell,
         return (side * std::cos(theta)) + (side_normal * std::sin(theta));
     };
     EntityMeshData mesh;
+    auto const reaches = [&](KeepOutSphere const& sphere, std::array<P3, 4> const& section,
+                             double profile_low) {
+        P3 const offset = toP3(sphere.center) - start;
+        double const along = dotP(offset, axis);
+        double const reach = sphere.radius;
+        return sectionDistance(section, offset - (axis * along)) < reach &&
+               along + reach > profile_low && along - reach < length;
+    };
     for (int k = 0; k < shell.facets; ++k) {
         double const theta0 = -half_arc + (2.0 * half_arc * k / shell.facets);
         double const theta1 = -half_arc + (2.0 * half_arc * (k + 1) / shell.facets);
@@ -1577,45 +1586,58 @@ EntityMeshData buildTubeShell(TubeShellShape const& shell,
         P3 const corner0 = radial(theta0) * radius;
         P3 const corner1 = radial(theta1) * radius;
         P3 const inset = out * -thickness;
-        std::array<P3, 4> const section{corner0, corner1, corner1 + inset, corner0 + inset};
-        double const p0 = profile(theta0);
-        double const p1 = profile(theta1);
-        std::vector<std::pair<double, double>> removed;
-        for (KeepOutSphere const& sphere : keep_out) {
-            P3 const offset = toP3(sphere.center) - start;
-            double const along = dotP(offset, axis);
-            double const reach = sphere.radius;
-            P3 const across = offset - (axis * along);
-            if (!(sectionDistance(section, across) < reach)) continue;
-            double const low = along - reach;
-            double const high = along + reach;
-            if (high <= std::min(p0, p1) || low >= length) continue;
-            removed.emplace_back(low, high);
-        }
-        std::sort(removed.begin(), removed.end());
-        auto const emit = [&](double cut_before, double cut_after) {
-            double const s0 = std::max(p0, cut_before);
-            double const s1 = std::max(p1, cut_before);
-            double const e = std::min(length, cut_after);
-            if (e - s0 < k_tube_min_piece_mm || e - s1 < k_tube_min_piece_mm) return;
-            std::array<P3, 4> const outer{
-                start + (axis * s0) + corner0, start + (axis * s1) + corner1,
-                start + (axis * e) + corner1, start + (axis * e) + corner0};
-            appendMesh(mesh, prismMesh(outer, inset, out, shell.tone));
-        };
-        bool keeps_profile = true;
-        double cursor = -std::numeric_limits<double>::infinity();
-        for (auto const& [low, high] : removed) {
-            if (keeps_profile) {
-                if (low >= profile_end) emit(cursor, low);
-                keeps_profile = false;
-                cursor = high;
-                continue;
+        std::array<P3, 4> const facet_section{corner0, corner1, corner1 + inset, corner0 + inset};
+        double const facet_low = std::min(profile(theta0), profile(theta1));
+        bool const touched = std::ranges::any_of(keep_out, [&](KeepOutSphere const& sphere) {
+            return reaches(sphere, facet_section, facet_low);
+        });
+        int const strips = touched ? k_tube_keep_out_strips : 1;
+        for (int strip = 0; strip < strips; ++strip) {
+            double const f0 = static_cast<double>(strip) / strips;
+            double const f1 = static_cast<double>(strip + 1) / strips;
+            P3 const edge0 = corner0 + ((corner1 - corner0) * f0);
+            P3 const edge1 = corner0 + ((corner1 - corner0) * f1);
+            std::array<P3, 4> const section{edge0, edge1, edge1 + inset, edge0 + inset};
+            double const p0 = profile(theta0 + ((theta1 - theta0) * f0));
+            double const p1 = profile(theta0 + ((theta1 - theta0) * f1));
+            std::vector<std::pair<double, double>> removed;
+            for (KeepOutSphere const& sphere : keep_out) {
+                P3 const offset = toP3(sphere.center) - start;
+                double const along = dotP(offset, axis);
+                double const reach = sphere.radius;
+                double const apart = sectionDistance(section, offset - (axis * along));
+                if (!(apart < reach)) continue;
+                double const chord = std::sqrt((reach * reach) - (apart * apart));
+                double const low = along - chord;
+                double const high = along + chord;
+                if (high <= std::min(p0, p1) || low >= length) continue;
+                removed.emplace_back(low, high);
             }
-            if (low > cursor) emit(cursor, low);
-            cursor = std::max(cursor, high);
+            std::sort(removed.begin(), removed.end());
+            auto const emit = [&](double cut_before, double cut_after) {
+                double const s0 = std::max(p0, cut_before);
+                double const s1 = std::max(p1, cut_before);
+                double const e = std::min(length, cut_after);
+                if (e - s0 < k_tube_min_piece_mm || e - s1 < k_tube_min_piece_mm) return;
+                std::array<P3, 4> const outer{
+                    start + (axis * s0) + edge0, start + (axis * s1) + edge1,
+                    start + (axis * e) + edge1, start + (axis * e) + edge0};
+                appendMesh(mesh, prismMesh(outer, inset, out, shell.tone));
+            };
+            bool keeps_profile = true;
+            double cursor = -std::numeric_limits<double>::infinity();
+            for (auto const& [low, high] : removed) {
+                if (keeps_profile) {
+                    if (low >= profile_end) emit(cursor, low);
+                    keeps_profile = false;
+                    cursor = high;
+                    continue;
+                }
+                if (low > cursor) emit(cursor, low);
+                cursor = std::max(cursor, high);
+            }
+            emit(cursor, length);
         }
-        emit(cursor, length);
     }
     return mesh;
 }
@@ -1625,10 +1647,23 @@ std::vector<KeepOutSphere> podKeepOuts(suit::SuitType suit, Bone bone) {
     std::vector<KeepOutSphere> spheres;
     for (ThrusterGeometry const& pod : suitThrusters(suit)) {
         if (thrusterBone(pod) != bone) continue;
-        spheres.push_back(KeepOutSphere{
-            .center = toFloat3(localPoint(pod.center, joint)),
-            .radius = static_cast<float>(k_housing_collar_share *
-                                         static_cast<double>(pod.radius.numerical_value_in(mm)))});
+        spheres.push_back(
+            KeepOutSphere{.center = toFloat3(localPoint(pod.center, joint)),
+                          .radius = static_cast<float>(pod.radius.numerical_value_in(mm))});
+    }
+    return spheres;
+}
+
+std::vector<KeepOutSphere> podScaleKeepOuts(suit::SuitType suit, Bone bone) {
+    FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(bone)];
+    std::vector<KeepOutSphere> spheres;
+    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+        if (thrusterBone(pod) != bone) continue;
+        double const r = static_cast<double>(pod.radius.numerical_value_in(mm));
+        unbound::Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
+        P3 const center = localPoint(pod.center, joint) + (P3{idle.x, idle.z, idle.y} * r);
+        spheres.push_back(KeepOutSphere{.center = toFloat3(center),
+                                        .radius = static_cast<float>(std::numbers::sqrt2 * r)});
     }
     return spheres;
 }
@@ -1823,6 +1858,7 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
                               .strap_x = (neck_radius + shoulder_x) / 2.0,
                               .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
                               .shin_keep_out = podKeepOuts(suit, Bone::k_right_shin),
+                              .shin_scale_keep_out = podScaleKeepOuts(suit, Bone::k_right_shin),
                               .visor_top = visor_top,
                               .visor_bottom = visor_bottom};
     std::array<EntityMeshData, k_body_part_max> meshes{};
