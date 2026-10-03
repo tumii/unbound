@@ -1116,7 +1116,7 @@ Settings: `./play`, map with a vertical wall (any map with a structure wall or a
 1092. **Landing preparation.** Jump or jet up about 5 m, hold ski while falling.
    - Correct: the body drops into its crouch and straightens out of the flight lean just before touchdown (about 1 m), so it lands already crouched.
    - Wrong: the crouch only after landing, or crouching while still high above the ground or while rising.
-1093. **Wall lock lean, third person.** Ski at a steep wall, attach (side key toward the wall), run along it.
+1093. (Lean direction superseded by §HB 1105; the capsule, jets-not-into-the-wall and hands checks stand.) **Wall lock lean, third person.** Ski at a steep wall, attach (side key toward the wall), run along it.
    - Correct: the body leans slightly (10°) into the wall and stays over its hit capsule. The feet roll much further onto a board tilted 45° toward the wall, long along the wall. The pack and shin jets fire down and away from the wall (orthogonal to the board), visibly pressing the suit up and into the wall while holding height. They go out when you jet manually (the normal jet flames take over) or when energy runs out.
    - Wrong: an upright body, a board flat against the wall, no jets, jets pointing into the wall, or any part of the suit inside the wall.
    - Also wrong: the drawn legs or board visibly beside the hit capsule. Check by shooting the legs from another client: hits must land where the legs are drawn.
@@ -1124,7 +1124,7 @@ Settings: `./play`, map with a vertical wall (any map with a structure wall or a
 1094. **Hands while locked (P1).** Same as 3 with the pistol, then the chaingun.
    - Expected and accepted: the hands may leave the grip or the gun may touch the body while locked.
    - Report it if it looks broken rather than strained.
-1095. **First-person tilt.** First person, lock on a wall looking along it.
+1095. (Roll direction superseded by §HB 1106: it now rolls away from the wall.) **First-person tilt.** First person, lock on a wall looking along it.
    - Correct at 33 %: the horizon rolls about 15° toward the wall, smoothly over about a third of a second, and back when the lock ends.
    - Turn to look at the wall: the roll fades to 0.
    - Set `first_person_tilt_percent = 0` live in the settings: no roll. At 100: a 45° roll (the board's).
@@ -1150,4 +1150,16 @@ Settings: `./play`, map with a vertical wall (any map with a structure wall or a
    - Correct: one dash empties the bar to about a fifth; the light's bar is ready again in about 3.2 s (1.6 s overcharge plus 1.6 s regen), the heavy needs about 6.4 s; the light dashes visibly more often, each weaker than the heavy's.
    - Wrong: two dashes from one full bar.
 1104. **Dash consequences (developer to judge, run log O1).** (a) Heavy, dash head-on into a wall: it costs about 13-19 % armor in one hit. Fair, or should dashes be exempt? (b) After every dash the arm is inert for the overcharge (1.6 / 2.1 / 3.2 s): no throw, grapple or arm-slot fire, and a flag carrier with `dash_while_carrying = true` drops the flag. Acceptable?
+
+## HB. Mirrored lock lean and the 1 km laser (PLAN-ski-lock-lean-and-laser-range merged 2026-10-03 `8101184`; lean away from the face, sole on the face side, roll sign, promise G with its +1° failure, exhaust, outer-edge clearance, a 700 m ballistic mark and a wall-lock determinism smoke tested; pictures `generated/sv/ski-lock-lean/r0/` (wall lock, every suit, 720p/1080p), `r1/` top views; the laser at range never photographed)
+
+1105. **Lock lean, third person.** `./play --host`, testbed map, each suit. Ski into a structure wall (hold attach) and ride it in third person (`bind_toggle_view`).
+   - Correct: the board lies against the wall with its sole facing it; the body hangs slightly (about 7°) out from the wall; the jets fire down and away from the wall; no part of the board inside the wall.
+   - Wrong: the head toward the wall (old direction); the board inside the wall.
+   - Over-corrected: the body visibly tilted far from the wall, or the feet outside the capsule.
+   - Judge (art critic, taste): from the open floor the board now shows its full glowing top face (the heavy's about twice the suit's width over the shins), and a second, larger translucent teal lobe of the lens sits on the open side. Acceptable, or should the board read smaller from the open side?
+1106. **First-person roll.** `first_person_tilt_percent` 33, lock on a wall looking along it. Correct: the horizon rolls about 15° away from the wall (the other way than before). Confirm it feels right.
+1107. **Laser at 1 km.** Heavy with chaingun L on `rolling_hills_1600x1600`. Stand still, aim the laser near level at terrain or a structure 600-900 m away, fire a 2 s burst.
+   - Correct: the beam reaches it, the dot sits there and the tracers converge on the dot.
+   - Wrong: the beam ends in the air at 500 m, or the rounds pass beside the dot.
 
