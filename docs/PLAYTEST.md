@@ -1181,3 +1181,13 @@ Settings: `./play --host`, then a second client `./play --connect 127.0.0.1`, te
 1114. **Short delay.** `respawn_delay_s = 1` (host). Correct: no replays; crater and K zoom at once; any key releases at once.
 1115. **Local play.** `./play`: falls and K zoom out; kills by bots land in play at once (no buffer).
 
+## HD. Weapon readiness (PLAN-weapon-readiness merged 2026-10-03 `fe5adb6`; arm-slot draw and grapple spin-up through the sim and authored gates, stow progress, every pose reader on the stow, the side-arm aft-member carry, grapple ready weight, launcher endpoints and clearance sweep, the row fill and readiness functions tested; pictures `generated/sv/weapon-readiness/r2/` (merged state), the grey drawn on screen only by picture)
+
+Settings: `./play --host`, testbed.
+
+1116. **Chaingun spin-up.** Heavy with chaingun L current, standing. Correct: its row is fully grey; holding fire clears the grey left to right over 0.75 s; releasing brings it back from the right; the yellow bar flickers while firing (accepted). Wrong: grey on a holstered chaingun's row.
+1117. **Arm-slot deploy.** Light with a railgun in the arm slot: switch to it. Correct: the arm row greys and clears over 0.5 s, the railgun's own colour left of the grey edge and no white bar; the utility arm swings the railgun out over the same 0.5 s while the hand gun is on the back after ~0.15 s; the first shot only once the grey is gone. Wrong: the hand gun lingering for 0.5 s. Repeat with a pistol in the arm slot: no bar outside the row.
+1118. **Side-arm draw.** Any suit with a small or medium gun drawn: switch to the side arm. Correct: the side arm is in the hand at once; the gun goes to the back along its flank and hip on one robotic arm over ~0.15 s with no hand on it; no frame shows it hovering without a holder at normal speed. Wrong: the gun snapping onto the back in 20 ms. Note whether it looks half-unfolded on the way (ISSUES "Weapon-readiness leftovers" (a)).
+1119. **Grapple.** Tap the arm key. Correct: the launcher swings up around the shoulder (behind, then above) and fires after 0.5 s; while attached it stays up; after a miss it sinks back the same way over the last 0.4 s of the line; cutting an attached cord drops it to the hang at once (accepted). Wrong: firing before 0.5 s; the launcher through the head. Note whether the cord end stays in the air while the launcher sinks (ISSUES (b)).
+1120. **Grenade charge.** The arm row greys and clears over 0.5 s; no white charge bar.
+
