@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -550,6 +551,145 @@ TEST(WeaponRowFillTest, ACurrentWeaponWithoutSpinupIgnoresAStraySpin) {
     state.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_disc_launcher_s).cooldown / 4;
     EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+}
+
+TEST(WeaponRowFillTest, ChaingunMidSpinWithNoCooldownIsOne) {
+    PlayerState state;
+    std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+    state.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_m;
+    state.slots.current = slot;
+    state.slots.spin_ns = weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2;
+    state.slots.spin_rising = true;
+    EXPECT_FLOAT_EQ(weaponRowFill(state, slot), 1.0f);
+}
+
+// -- weaponRowReadiness (PLAN-weapon-readiness) --------------------------------
+
+constexpr std::uint8_t k_readiness_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
+constexpr TickPoint k_readiness_t0 = tickFromNanos(1'000'000'000);
+
+PlayerState currentChaingun(NanosecondI64 spin) {
+    PlayerState state;
+    state.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_chaingun_m;
+    state.slots.current = k_readiness_slot;
+    state.slots.spin_ns = spin;
+    state.slots.spin_rising = true;
+    return state;
+}
+
+TEST(WeaponRowReadinessTest, CurrentChaingunAtRestIsFullyNotReady) {
+    std::optional<float> const r = weaponRowReadiness(currentChaingun(0 * ns), k_readiness_slot);
+    ASSERT_TRUE(r.has_value());
+    EXPECT_FLOAT_EQ(*r, 0.0f);
+}
+
+TEST(WeaponRowReadinessTest, CurrentChaingunMidSpinReadsTheSpinFraction) {
+    std::optional<float> const r = weaponRowReadiness(
+        currentChaingun(weaponSpinup(weapon::WeaponType::k_chaingun_m) / 2), k_readiness_slot);
+    ASSERT_TRUE(r.has_value());
+    EXPECT_NEAR(*r, 0.5f, 1e-6f);
+}
+
+TEST(WeaponRowReadinessTest, ASpunUpChaingunHasNoOverlay) {
+    PlayerState const state = currentChaingun(weaponSpinup(weapon::WeaponType::k_chaingun_m));
+    EXPECT_FALSE(weaponRowReadiness(state, k_readiness_slot).has_value());
+}
+
+TEST(WeaponRowReadinessTest, ANonCurrentChaingunHasNoOverlay) {
+    PlayerState state = currentChaingun(0 * ns);
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.loadout.weapons[state.slots.current] = weapon::WeaponType::k_pistol;
+    EXPECT_FALSE(weaponRowReadiness(state, k_readiness_slot).has_value());
+}
+
+TEST(WeaponRowReadinessTest, ACurrentWeaponWithoutSpinupHasNoOverlay) {
+    PlayerState state;
+    state.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_disc_launcher_s;
+    ASSERT_EQ(weaponSpinup(weapon::WeaponType::k_disc_launcher_s), 0 * ns);
+    state.slots.current = k_readiness_slot;
+    EXPECT_FALSE(weaponRowReadiness(state, k_readiness_slot).has_value());
+}
+
+TEST(WeaponRowReadinessTest, AnOrdinaryDrawMidSwitchHasNoOverlay) {
+    PlayerState state;
+    state.suit_type = suit::SuitType::k_medium;
+    state.loadout.weapons[k_readiness_slot] = weapon::WeaponType::k_disc_launcher_s;
+    state.slots.current = k_readiness_slot;
+    state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.switched_at = k_readiness_t0;
+    state.slots.cooldown_remaining[k_readiness_slot] =
+        suit::describe(suit::SuitType::k_medium).slot_switch_duration / 2;
+    EXPECT_FALSE(weaponRowReadiness(state, k_readiness_slot).has_value());
+}
+
+// -- armRowReadiness (PLAN-weapon-readiness) -----------------------------------
+
+PlayerState armSlotRailgun(bool current) {
+    PlayerState state;
+    state.arm.item = ArmItem::k_weapon;
+    state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_railgun;
+    state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.current = current ? static_cast<std::uint8_t>(InventorySlot::k_arm)
+                                  : static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.switched_at = k_readiness_t0;
+    return state;
+}
+
+TEST(ArmRowReadinessTest, ArmSlotMidDrawReadsTheDrawFraction) {
+    PlayerState const state = armSlotRailgun(true);
+    std::optional<float> const start = armRowReadiness(state, k_readiness_t0);
+    ASSERT_TRUE(start.has_value());
+    EXPECT_FLOAT_EQ(*start, 0.0f);
+    std::optional<float> const half =
+        armRowReadiness(state, k_readiness_t0 + k_arm_slot_draw_duration / 2);
+    ASSERT_TRUE(half.has_value());
+    EXPECT_NEAR(*half, 0.5f, 1e-6f);
+}
+
+TEST(ArmRowReadinessTest, ArmSlotAfterTheDrawHasNoOverlay) {
+    PlayerState const state = armSlotRailgun(true);
+    EXPECT_FALSE(armRowReadiness(state, k_readiness_t0 + k_arm_slot_draw_duration).has_value());
+}
+
+TEST(ArmRowReadinessTest, ArmSlotNotCurrentHasNoOverlay) {
+    PlayerState const state = armSlotRailgun(false);
+    EXPECT_FALSE(armRowReadiness(state, k_readiness_t0 + k_arm_slot_draw_duration / 2).has_value());
+}
+
+TEST(ArmRowReadinessTest, GrenadeHalfChargedReadsOneHalf) {
+    PlayerState state;
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.charge_ns = armSpinupNs(ArmItem::k_grenade) / 2;
+    std::optional<float> const r = armRowReadiness(state, k_readiness_t0);
+    ASSERT_TRUE(r.has_value());
+    EXPECT_NEAR(*r, 0.5f, 1e-6f);
+}
+
+TEST(ArmRowReadinessTest, GrenadeChargedToOrPastTheSpinupHasNoOverlay) {
+    PlayerState state;
+    state.arm.item = ArmItem::k_grenade;
+    state.arm.charge_ns = armSpinupNs(ArmItem::k_grenade);
+    EXPECT_FALSE(armRowReadiness(state, k_readiness_t0).has_value());
+    state.arm.charge_ns = armSpinupNs(ArmItem::k_grenade) * 2;
+    EXPECT_FALSE(armRowReadiness(state, k_readiness_t0).has_value());
+}
+
+TEST(ArmRowReadinessTest, GrappleHalfChargedReadsOneHalf) {
+    PlayerState state;
+    state.arm.item = ArmItem::k_grapple;
+    state.arm.charge_ns = armSpinupNs(ArmItem::k_grapple) / 2;
+    std::optional<float> const r = armRowReadiness(state, k_readiness_t0);
+    ASSERT_TRUE(r.has_value());
+    EXPECT_NEAR(*r, 0.5f, 1e-6f);
+}
+
+TEST(ArmRowReadinessTest, AnIdleArmHasNoOverlay) {
+    for (ArmItem const item : {ArmItem::k_grenade, ArmItem::k_grapple}) {
+        PlayerState state;
+        state.arm.item = item;
+        EXPECT_FALSE(armRowReadiness(state, k_readiness_t0).has_value());
+    }
 }
 
 TEST(WeaponRowMagazineTextTest, MagazineWeaponReadsRoundsOverMagazine) {
