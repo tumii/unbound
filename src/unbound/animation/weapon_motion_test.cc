@@ -2384,8 +2384,8 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
                         weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
                     ASSERT_TRUE(drawn.has_value());
                     expectSameBox(
-                        unequipSwingPose(state, aim, from, slotSwitchProgress(state, k_now)),
-                        *drawn, k_tol);
+                        unequipSwingPose(state, aim, from, slotStowProgress(state, k_now)), *drawn,
+                        k_tol);
                 }
             }
         }

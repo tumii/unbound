@@ -72,10 +72,14 @@ struct CarrierArmPoses {
 ///   `h.right = Q.right`, `h.horizontal = Q.forward`, `world_up = Q.up` (with the zero motion
 ///   exactly the heading basis `detail::headingBasis(aim.frame)` and world up), `P =
 ///   restPointOn(suit, Sk, k_chest, .)` (with the zero motion the point `detail::bodyPoint`
-///   places at `headingBasis(aim.frame)`, within 1e-6 mm), `t = slotSwitchProgress(state, now)` and
-///   `boxes = weaponBoxPoses(state, aim, now, motion)`. A carrier's slot `s` is the first numbered
-///   slot (`k_weapon_1..4`) with `carrierClass(state.suit_type, state.loadout.weapons, s) ==
-///   carrier`; `B = boxes[s]`, `(x, y, z) = B.half_extents`.
+///   places at `headingBasis(aim.frame)`, within 1e-6 mm), `t = slotSwitchProgress(state, now)`,
+///   `t_out = slotStowProgress(state, now)` and `boxes = weaponBoxPoses(state, aim, now, motion)`.
+///   Every rule below for `s` as the current slot (equip) reads `t`; every rule for `s` as the
+///   just-left previous slot (unequip) reads `t_out` in place of `t`, its window being `t_out < 1`
+///   (the two are equal unless the current slot is the side-arm carrier's or the arm slot). A
+///   carrier's slot `s` is the first numbered slot (`k_weapon_1..4`) with
+///   `carrierClass(state.suit_type, state.loadout.weapons, s) == carrier`; `B = boxes[s]`, `(x, y,
+///   z) = B.half_extents`.
 ///
 ///   Pair member (side sign `c` = +1 right, -1 left; `L`, `r` the pair's `segment_length` and
 ///   `segment_radius`; root `R = P(root)` with `root` the pair's, `mirroredAcrossRight` of it for
