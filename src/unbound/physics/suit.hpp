@@ -90,7 +90,9 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
 ///   (developer 2026-09-26): a dash is never more effective along its direction than jetting
 ///   that way with the same energy. `up <= 0` gives the same value as `up == 0`; for `up > 0`
 ///   the value is non-increasing in `up` and never negative. Strictly increasing in dash cost
-///   and in thrustAccel while positive.
+///   and in thrustAccel while positive. For the shipped suit table, `dashImpulse(t, 0)` is
+///   strictly increasing light < medium < heavy (checked by a static_assert below it): one dash of
+///   a heavier suit is the stronger burst.
 [[nodiscard]] constexpr Speed dashImpulse(suit::SuitType t, double up) {
     SecondF64 const burn =
         suit::describe(t).dash_energy_cost / static_cast<double>(k_energy_drain_per_second) * s;
@@ -101,6 +103,12 @@ inline constexpr double k_dash_jet_efficiency = 0.9;
     Speed const net = lossless - k_gravity * up * burn;
     return net > 0.0 * lossless ? net : 0.0 * lossless;
 }
+
+static_assert(dashImpulse(suit::SuitType::k_light, 0.0) <
+                      dashImpulse(suit::SuitType::k_medium, 0.0) &&
+                  dashImpulse(suit::SuitType::k_medium, 0.0) <
+                      dashImpulse(suit::SuitType::k_heavy, 0.0),
+              "a level dash is strictly stronger from light to medium to heavy");
 
 /// \brief How long a dash suspends `t`'s energy regen: `dash_energy_cost * 1e9 /
 ///   energy_regen_per_second` ns, floored to the nanosecond (integer arithmetic).

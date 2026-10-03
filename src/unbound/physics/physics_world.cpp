@@ -179,7 +179,7 @@ Vec3<Speed> resolveLandingVelocity(Vec3<Speed> const& velocity, Vec3<double> con
                                             : Vec3<double>{};
 
     Speed const bounce_speed = k_impact_bounce_fraction * impact_sin * inward_speed;
-    auto const kept_energy = speed * speed * landingKeptEnergyFraction(impact_sin);
+    SpeedSquaredF64 const kept_energy = speed * speed * landingKeptEnergyFraction(impact_sin);
     Speed const kept_tangential_speed = mp_units::sqrt(
         std::max(0.0 * (m / s) * (m / s), kept_energy - bounce_speed * bounce_speed));
 

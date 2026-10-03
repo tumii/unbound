@@ -36,6 +36,7 @@
 //src/unbound/physics:heading_movement_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:impact_damage_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:jet_ground_effect_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
+//src/unbound/physics:landing_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:laser_ray_test -> //unbound/common:suit  # used without include: SuitType at src/unbound/physics/laser_ray_test.cc:30
 //src/unbound/physics:movement_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types
 //src/unbound/physics:muzzle_alignment_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types

@@ -75,6 +75,19 @@ GameMap floorWithWall() {
 }
 constexpr double k_wall_face_x_mm = 5500.0;
 
+// A flat floor at z = 0 wide enough (80 m x 80 m) that ten seconds of everyday movement from the
+// origin never reach the map edge, which is a wall.
+GameMap wideFlatFloor() {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 2000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
 // A plane descending along +x (height = -x/2), its baked normal the plane's own.
 constexpr double k_slope = -0.5;
 GameMap slopeDownX() {
@@ -269,20 +282,23 @@ PlayerInputState intoTheWall(int t) {
     return in;
 }
 
-// Running into a wall or the map edge head-on removes energy, so it costs a sliver of armor
-// (no dead zone); jumps, walking and skiing on flat ground cost none.
-TEST(SurfaceImpactTest, TenSecondsOfEverydayMovementCostAtMostASliverOfArmor) {
+// Jumps, walking and skiing on open flat ground cost no armor. Running head-on into a wall removes
+// energy, so the wall run costs a sliver of armor (no dead zone).
+TEST(SurfaceImpactTest, TenSecondsOfEverydayMovementCostNoArmorOnFlatGroundAndASliverAtAWall) {
     for (suit::SuitType suit : k_suits) {
         PlayerState const body = bodyAt(suit, 0, 0, 0, velocityMs(0, 0, 0));
-        ImpactRun const flat = runTicks(worldWith(body), flatFloor(), 1000, everydayMovement);
+        ImpactRun const flat = runTicks(worldWith(body), wideFlatFloor(), 1000, everydayMovement);
         ImpactRun const wall = runTicks(worldWith(body), floorWithWall(), 1000, intoTheWall);
-        for (ImpactRun const* run : {&flat, &wall}) {
-            PlayerState const* a = findAgent(run->world, k_id);
-            ASSERT_NE(a, nullptr);
-            EXPECT_LE(fractionLost(suit, *run), 0.01) << static_cast<int>(suit);
-            EXPECT_EQ(a->vitals.shield, body.vitals.shield);
-            expectEnvironmentEventsMatch(suit, *run);
-        }
+        PlayerState const* on_flat = findAgent(flat.world, k_id);
+        ASSERT_NE(on_flat, nullptr);
+        EXPECT_EQ(on_flat->vitals.armor, body.vitals.armor) << static_cast<int>(suit);
+        EXPECT_EQ(on_flat->vitals.shield, body.vitals.shield);
+        EXPECT_TRUE(flat.damage.empty());
+        PlayerState const* a = findAgent(wall.world, k_id);
+        ASSERT_NE(a, nullptr);
+        EXPECT_LE(fractionLost(suit, wall), 0.01) << static_cast<int>(suit);
+        EXPECT_EQ(a->vitals.shield, body.vitals.shield);
+        expectEnvironmentEventsMatch(suit, wall);
         // The wall run did reach the wall.
         PlayerState const* at_wall = findAgent(wall.world, k_id);
         EXPECT_GT(at_wall->body.position.x, pointAt(k_wall_face_x_mm - 2000.0, 0, 0).x);
