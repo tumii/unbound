@@ -5,18 +5,17 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <numbers>
 
 #include "src/unbound/physics/collision.hpp"
-#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/damage.hpp"
 
-// PLAN-unify-force-damage's relations for impact_damage.hpp (rewritten from PLAN-physical-damage's
-// energy suite). k_impact_safe_speed and the blunt constant appear only through the header's own
-// definitions; no hitpoint amount is pinned.
+// PLAN-unify-force-damage's crash relations for impact_damage.hpp (rewritten from
+// PLAN-physical-damage's energy suite; the surface-impact suite went with surfaceImpactSpeed in
+// PLAN-landing-and-dash-balance). k_impact_safe_speed and the blunt constant appear only through
+// the header's own definitions; no hitpoint amount is pinned.
 namespace unbound {
 namespace {
 
@@ -26,13 +25,6 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
 Vec3<Speed> vel(double x, double y, double z) {
     return Vec3<Speed>{x * m / s, y * m / s, z * m / s};
 }
-
-Vec3<Speed> arrivingAt(double speed, double angle_deg) {
-    double const a = angle_deg * std::numbers::pi / 180.0;
-    return vel(speed * std::cos(a), 0.0, -speed * std::sin(a));
-}
-
-Vec3<double> const k_up{0.0, 0.0, 1.0};
 
 KilogramF64 kgs(double v) { return v * kg; }
 
@@ -44,43 +36,6 @@ MomentumF64 momentumTol(MomentumF64 j) {
 }
 
 double safeSpeedMps() { return k_impact_safe_speed.numerical_value_in(m / s); }
-
-TEST(SurfaceImpactSpeedTest, ZeroVectorsGiveZero) {
-    EXPECT_QUANTITY_EQ(Speed{}, surfaceImpactSpeed(vel(0, 0, 0), vel(0, 0, 0), k_up));
-}
-
-TEST(SurfaceImpactSpeedTest, HeadOnImpactIsPositive) {
-    Vec3<Speed> const before = vel(0.0, 0.0, -30.0);
-    EXPECT_GT(surfaceImpactSpeed(before, resolveImpactVelocity(before, k_up), k_up), Speed{});
-}
-
-TEST(SurfaceImpactSpeedTest, TangentOrLeavingMotionGivesZero) {
-    Vec3<Speed> const tangent = vel(30.0, 5.0, 0.0);
-    EXPECT_QUANTITY_EQ(Speed{},
-                       surfaceImpactSpeed(tangent, resolveImpactVelocity(tangent, k_up), k_up));
-    Vec3<Speed> const leaving = vel(10.0, 0.0, 20.0);
-    EXPECT_QUANTITY_EQ(Speed{},
-                       surfaceImpactSpeed(leaving, resolveImpactVelocity(leaving, k_up), k_up));
-}
-
-TEST(SurfaceImpactSpeedTest, SteeperArrivalAtTheSameSpeedGivesMore) {
-    auto speed_at = [](double angle_deg) {
-        Vec3<Speed> const before = arrivingAt(30.0, angle_deg);
-        return surfaceImpactSpeed(before, resolveImpactVelocity(before, k_up), k_up);
-    };
-    EXPECT_GT(speed_at(90.0), speed_at(45.0));
-    EXPECT_GT(speed_at(45.0), speed_at(20.0));
-}
-
-TEST(SurfaceImpactSpeedTest, MonotonicInApproachSpeed) {
-    Speed last{};
-    for (int i = 1; i <= 60; ++i) {
-        Vec3<Speed> const before = vel(0.0, 0.0, -static_cast<double>(i));
-        Speed const got = surfaceImpactSpeed(before, resolveImpactVelocity(before, k_up), k_up);
-        EXPECT_GT(got, last);
-        last = got;
-    }
-}
 
 TEST(CrashImpulseTest, SeparatingOrRelativelyAtRestGivesZero) {
     Vec3<double> const n{1.0, 0.0, 0.0};
