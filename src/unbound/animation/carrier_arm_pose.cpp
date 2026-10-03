@@ -257,10 +257,12 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
                 aft_holds = progress <= 0.5;
             } else if (leaving) {
                 held_from_start = side_arm_draw;
-                if (returnsBesideOwnFlank(state, static_cast<InventorySlot>(*slot))) {
-                    aft_holds = held_from_start || stow_progress >= 0.5;
+                if (side_arm_draw) {
+                    aft_holds = true;
+                } else if (returnsBesideOwnFlank(state, static_cast<InventorySlot>(*slot))) {
+                    aft_holds = stow_progress >= 0.5;
                 } else {
-                    front_holds = held_from_start || stow_progress >= 0.5;
+                    front_holds = stow_progress >= 0.5;
                 }
             } else {
                 front_holds = true;

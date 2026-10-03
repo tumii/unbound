@@ -645,12 +645,14 @@ inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 ///   (`returnsBesideOwnFlank(state, slot)`: every direct small<->medium switch among others) the
 ///   unequip runs the equip path backwards instead: `blend(G', H, 2t)` for `t <= 1/2`, `blend(H, D,
 ///   4t - 2)` for `1/2 < t <= 3/4`, `blend(D, S, 4t - 3)` after, beside its own flank and hip.
-///   Every `t` of the unequip (previous) path in this paragraph is `t_out`: the unequip box is
-///   `unequipSwingPose(state, aim, slot, t_out, motion)` in both cases, so it reaches its stow `S`
-///   exactly at `t_out = 1` whatever the current slot's draw. When the two durations are equal
-///   (every switch except one to the side-arm carrier or to the arm slot) `t == t_out`. Colour is
-///   the caller's (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this
-///   set (plus their own separate `armWeaponBoxPose` draw).
+///   For a switch to the side-arm carrier the same backwards path runs compressed, reaching `H`
+///   at the side-arm draw's share of the stow (`unequipSwingPose`). Every `t` of the unequip
+///   (previous) path in this paragraph is `t_out`: the unequip box is `unequipSwingPose(state, aim,
+///   slot, t_out, motion)` in both cases, so it reaches its stow `S` exactly at `t_out = 1`
+///   whatever the current slot's draw. When the two durations are equal (every switch except one to
+///   the side-arm carrier or to the arm slot) `t == t_out`. Colour is the caller's
+///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
+///   their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.slots.current`, `state.slots.previous` <
 ///   `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
