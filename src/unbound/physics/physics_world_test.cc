@@ -3986,6 +3986,31 @@ TEST(StepDashEnergyTest, EverySuitDashesWhatAFullPoolAffordsThenIsRefusedThenReg
     }
 }
 
+// A dash started while already overcharged costs exactly dash_energy_cost (no regen on an
+// overcharged tick) and stamps the overcharge to the larger of the decayed remainder and
+// dashOverchargeNs: re-stamped when the remainder is short, kept when it is longer.
+TEST(StepDashEnergyTest, DashWhileOverchargedCostsExactlyItsPriceAndKeepsTheLongerOvercharge) {
+    GameMap const map = makeFlatTestMap();
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        suit::SuitDescription const& row = suit::describe(suit);
+        NanosecondI64 const tick = k_physics_tick_ns * ns;
+        NanosecondI64 const longer = dashOverchargeNs(suit) + 10 * tick;
+        for (NanosecondI64 const remaining : {2 * tick, longer}) {
+            PlayerState state = airborneAtRestWithFullEnergy(suit);
+            state.vitals.overcharge_remaining_ns = remaining;
+            ASSERT_TRUE(isOvercharged(state));
+            std::int32_t const before = state.vitals.energy;
+            PlayerState const out = step(state, dashRightInput(), k_step_now, map).state;
+            EXPECT_EQ(before - out.vitals.energy, row.dash_energy_cost) << suit::displayName(suit);
+            NanosecondI64 const decayed = remaining - tick;
+            NanosecondI64 const expected =
+                decayed > dashOverchargeNs(suit) ? decayed : dashOverchargeNs(suit);
+            EXPECT_EQ(out.vitals.overcharge_remaining_ns, expected) << suit::displayName(suit);
+        }
+    }
+}
+
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored
 // at 0), and it's what gates shield regen via last_damage. ---
 
