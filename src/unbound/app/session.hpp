@@ -12,7 +12,7 @@
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_channels.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -521,14 +521,18 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   `time_scale_buffer` (PLAN-dev-time-scale; nullable: `nullptr` runs at the
 ///   default scale, exactly the pacing without a time scale): read once per loop iteration, at
 ///   the top. While `paused`, no tick runs and nothing is consumed or published (no respawn,
-///   command, chat or tutorial handling, no input consume, no `SessionView` publish; the jet and
-///   attach loops are silenced once, by publishing an empty loop set, on entering the pause) and
-///   the loop polls every 10 ms of wall time; otherwise one tick runs per
+///   command, chat or tutorial handling, no input consume, no `SessionView` publish; on entering
+///   the pause one SoundScene {tape {0, the thread's sound epoch}, now, no loops} is published:
+///   every loop releases at once and playing one-shots hold silent until the next tick's scene
+///   resumes them) and the loop polls every 10 ms of wall time; otherwise one tick runs per
 ///   `tickWallPeriodNs(scale, 10 ms)` of wall time. A change of scale (`percent` or `paused`)
 ///   restarts the pacing from now (no catch-up burst). The simulation itself (`stepWorld`, tick
-///   length) is unaffected. `spawn_release_buffer` (PLAN-kill-cam; nullable: `nullptr` means no
-///   SPAWN NOW): each new request (request_id 0 and repeats ignored) calls
-///   `GameServer::releaseSpawnHold(k_ego_agent_id)` between ticks. Local play shows no kill-cam
+///   length) is unaffected. The thread's sound epoch is the steady_clock ns taken once at thread
+///   start; every live scene and the pause scene carry it as their tape epoch, and every live
+///   scene's tape rate is 1 at any time-scale percent. `spawn_release_buffer` (PLAN-kill-cam;
+///   nullable: `nullptr` means no SPAWN NOW): each new request (request_id 0 and repeats ignored)
+///   calls `GameServer::releaseSpawnHold(k_ego_agent_id)` between ticks. Local play shows no
+///   kill-cam
 ///   (`SessionView::killcam` stays inactive).
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
@@ -538,7 +542,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<TeamRequest>* team_buffer,
                       SnapshotBuffer<SuicideRequest>* suicide_buffer,
                       SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                      LoopQueue* loop_queue, GameMap const* map, std::string map_name,
+                      SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
                       int bots, int bot_team, app::TutorialChannels tutorial = {},
@@ -615,7 +619,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<TeamRequest>* team_buffer,
                    SnapshotBuffer<SuicideRequest>* suicide_buffer,
                    SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                   LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+                   SoundSceneQueue* scene_queue, GameMap const* map, PlayerState initial_state,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
                    std::int32_t ctf_overtime_min, double respawn_delay_s,
@@ -673,7 +677,13 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   first announced map begins the first). Each new `replay_buffer` request (nullable, as for
 ///   runHostThread) acts as on the host, its line printed as "[replay] <line>" ("[replay] no map
 ///   announced yet" before any map). `SessionView::replay_status` is published every iteration
-///   that publishes a world. The live buffer (below) is cleared (`clearLive`) by the k_welcome
+///   that publishes a world. After the remote reconstructor's last step of the iteration, the
+///   iteration's own predicted bounces (`PredictedTick::bounces`, in predict order) then the
+///   `RemoteProjectileReconstructor::bounces()` of every `step` call of the iteration (in step
+///   order) go to `clientMessage` as record-only k_bounce k_game_events datagrams
+///   (`bounceNetEvents`, at most k_max_game_events_per_message each, stamped with the adopted map
+///   generation); none when both are empty; nothing is sent to the host; recorded while spooled
+///   as well. The live buffer (below) is cleared (`clearLive`) by the k_welcome
 ///   that ends a declared connection loss (a reconnect), and by a new map stem (beginMap).
 ///   Live spooling (PLAN-live-spooling): with `live_buffer` in the replay settings the recording
 ///   session keeps the whole map as a k_low live buffer. Every iteration that publishes ends by
@@ -703,7 +713,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<TeamRequest>* team_buffer,
                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                     LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
+                     SoundSceneQueue* scene_queue, GameMap const* map, std::string initial_map_name,
                      std::string host_address, std::uint16_t port, PlayerIdentity local_identity,
                      SnapshotBuffer<ReplayRequest>* replay_buffer, replay::Settings replay_settings,
                      SnapshotBuffer<PlaybackCommand> const* playback_commands,

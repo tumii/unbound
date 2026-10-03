@@ -310,6 +310,11 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
 
     bool const should_bounce = rule.bounces;
     bool landed = false;
+    Speed max_into_face_speed = 0.0 * mm / s;
+    auto const note_into_face = [&](Vec3<double> const& normal) {
+        Speed const into = -(new_v.x * normal.x + new_v.y * normal.y + new_v.z * normal.z);
+        if (into > max_into_face_speed) max_into_face_speed = into;
+    };
     auto const note_contact_normal = [&](Vec3<double> const& normal) {
         if (rule.lands && normal.z >= k_walk_support_cos) landed = true;
     };
@@ -368,6 +373,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             hit_something = true;
             note_contact_normal(wall_normal);
             if (should_bounce) {
+                note_into_face(wall_normal);
                 new_v = resolveWallImpact(new_v, wall_normal, physics.restitution);
             }
         }
@@ -402,7 +408,10 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             new_pos = new_pos + push.normal * push.penetration;
             hit_something = true;
             note_contact_normal(push.normal);
-            if (should_bounce) new_v = resolveWallImpact(new_v, push.normal, physics.restitution);
+            if (should_bounce) {
+                note_into_face(push.normal);
+                new_v = resolveWallImpact(new_v, push.normal, physics.restitution);
+            }
         }
     }
 
@@ -431,11 +440,11 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
             double const lateral_mm =
                 std::hypot(lateral_x.numerical_value_in(mm), lateral_y.numerical_value_in(mm));
             if (should_bounce && lateral_mm > 0.0) {
-                new_v = resolveWallImpact(
-                    new_v,
-                    Vec3<double>{-lateral_x.numerical_value_in(mm) / lateral_mm,
-                                 -lateral_y.numerical_value_in(mm) / lateral_mm, 0.0},
-                    physics.restitution);
+                Vec3<double> const pinch_normal{-lateral_x.numerical_value_in(mm) / lateral_mm,
+                                                -lateral_y.numerical_value_in(mm) / lateral_mm,
+                                                0.0};
+                note_into_face(pinch_normal);
+                new_v = resolveWallImpact(new_v, pinch_normal, physics.restitution);
             }
         }
     }
@@ -478,6 +487,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         hit_something = true;
         note_contact_normal(crossing.plane.normal);
         if (should_bounce) {
+            note_into_face(crossing.plane.normal);
             new_v = resolveImpactVelocity(new_v, crossing.plane.normal, physics.restitution);
         }
     }
@@ -492,6 +502,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         hit_something = true;
         note_contact_normal(crossing.plane.normal);
         if (should_bounce) {
+            note_into_face(crossing.plane.normal);
             new_v = resolveImpactVelocity(new_v, crossing.plane.normal, physics.restitution);
         }
     }
@@ -508,6 +519,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         hit_something = true;
         landed = rule.lands;
         if (should_bounce) new_v = Vec3<Speed>{};
+        max_into_face_speed = 0.0 * mm / s;
     }
 
     // Solid structures/deployables collide like terrain: sweep the sphere (bottom == top)
@@ -525,6 +537,7 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
         auto const resolve_against_face = [&](Vec3<double> const& n) {
             note_contact_normal(n);
             if (!should_bounce) return;
+            note_into_face(n);
             if (std::abs(n.z) < k_structure_wall_max_normal_z) {
                 new_v = resolveWallImpact(new_v, n, physics.restitution);
             } else {
@@ -634,6 +647,9 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     out.attach_offset = prev.attach_offset;
     out.impact_solid = impact_solid_out;
     out.stuck_this_tick = motion_out == ProjectileMotion::k_stuck && !countdown_running;
+    out.bounced_this_tick =
+        should_bounce && !should_despawn && motion_out == ProjectileMotion::k_free &&
+        max_into_face_speed >= static_cast<double>(k_bounce_event_min_speed_mm_s) * mm / s;
     return out;
 }
 

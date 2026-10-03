@@ -1,5 +1,6 @@
 #include "src/unbound/net/game_events.hpp"
 
+#include <algorithm>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -60,6 +61,41 @@ std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events) {
             .weapon = d.weapon,
             .position = d.position,
             .velocity = Vec3<ExactSpeed>{0 * (mm / s), 0 * (mm / s), 0 * (mm / s)},
+        });
+    }
+    return out;
+}
+
+std::optional<DamageTakenData> damageTakenBy(WorldStepEvents const& events, std::uint64_t agent_id,
+                                             std::int32_t pool_after) {
+    std::optional<DamageTakenData> taken;
+    std::int32_t largest = 0;
+    for (DamageEvent const& d : events.damage) {
+        if (d.target_agent != agent_id || d.amount <= 0) continue;
+        if (!taken) {
+            taken = DamageTakenData{0, std::max(0, pool_after), d.source};
+            largest = d.amount;
+        } else if (d.amount > largest) {
+            largest = d.amount;
+            taken->source = d.source;
+        }
+        taken->amount += d.amount;
+    }
+    return taken;
+}
+
+std::vector<NetGameEvent> bounceNetEvents(std::vector<BounceEvent> const& bounces) {
+    std::vector<NetGameEvent> out;
+    out.reserve(bounces.size());
+    for (BounceEvent const& b : bounces) {
+        out.push_back(NetGameEvent{
+            .kind = NetEventKind::k_bounce,
+            .tick = b.tick,
+            .owner = b.owner,
+            .projectile_id = b.projectile_id,
+            .weapon = b.weapon,
+            .position = b.position,
+            .velocity = b.velocity,
         });
     }
     return out;
@@ -150,7 +186,7 @@ std::vector<NetGameEvent> decodeGameEvents(std::vector<std::byte> const& datagra
     for (std::uint8_t i = 0; i < count; ++i) {
         NetGameEvent ev;
         std::uint8_t const kind = r.u8();
-        if (kind > static_cast<std::uint8_t>(NetEventKind::k_attach)) {
+        if (kind > static_cast<std::uint8_t>(NetEventKind::k_bounce)) {
             throw std::runtime_error("net message: bad game event kind");
         }
         ev.kind = static_cast<NetEventKind>(kind);

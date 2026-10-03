@@ -23,7 +23,6 @@ app -> *
 # animation:sub_tick. animation never reaches app or render.
 app -> animation
 
-audio -> physics
 audio -> sync
 # PLAN-unify-force-damage AC12: audio -> //unbound/game:damage, the explosion
 # sound's loudness reads blastCentreHitpoints.
@@ -447,7 +446,7 @@ tools/scene_viewer -> world
 
 # ui -> audio is a known deviation from the plan's target picture (ui should
 # depend on core, world, physics:types, render:api only): ui:spectate
-# includes audio/sound.hpp for ListenerPose. Flagged here rather than
+# includes audio/sound_types.hpp (data only) for ListenerPose. Flagged here rather than
 # silently allowed.
 ui -> audio
 

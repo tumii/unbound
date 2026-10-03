@@ -1,5 +1,44 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
+# The pure event/world -> sound mapping the session threads and the replay publisher share
+# (scene, one-shots per path, the hurt/hit/flag cues). No queue, no clock.
+cc_library(
+    name = "sound_feed",
+    srcs = ["sound_feed.cpp"],
+    hdrs = ["sound_feed.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/core",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:types",
+        "//src/unbound/replay:playback",
+        "//src/unbound/world:match_event",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+    ],
+)
+
+cc_test(
+    name = "sound_feed_test",
+    srcs = ["sound_feed_test.cc"],
+    deps = [
+        ":sound_feed",
+        "//src/unbound/audio:sound",
+        "//src/unbound/net:game_events",
+        "//src/unbound/net:messages",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:net_test_util",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The session layer: the three per-net-role simulation thread mains (local /
 # host / joining client) plus the types they exchange with the render loop --
 # including SessionView/SessionViewBuilder (app/session_view.hpp/.cpp), the one published
@@ -33,9 +72,10 @@ cc_library(
         ":mine_sound_edges",
         ":playback_command",
         ":round_ledger",
+        ":sound_feed",
         ":time_scale",
         ":tutorial_channels",
-        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
         "//src/unbound/client:game_client",
         "//src/unbound/client:remote_explosion_feed",
         "//src/unbound/client:remote_projectile_reconstructor",
@@ -84,7 +124,7 @@ cc_test(
         ":killcam",
         ":playback_command",
         ":session",
-        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
         "//src/unbound/net:messages",
         "//src/unbound/physics:types",
         "//src/unbound/replay:format",
@@ -246,7 +286,7 @@ cc_library(
     deps = [
         ":playback_command",
         ":session",
-        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
         "//src/unbound/physics:types",
         "//src/unbound/replay:playback",
         "//src/unbound/sync",
@@ -259,7 +299,7 @@ cc_test(
     deps = [
         ":playback_command",
         ":session",
-        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/physics:types",
         "//src/unbound/replay:format",
@@ -281,7 +321,7 @@ cc_test(
     deps = [
         ":killcam",
         ":session",
-        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/net:messages",
         "//src/unbound/net:reliable_stream",
@@ -309,6 +349,7 @@ cc_test(
         ":replay_thread",
         ":session",
         "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
         "//src/unbound/net",
         "//src/unbound/physics:types",
         "//src/unbound/replay:codec",
@@ -1359,6 +1400,7 @@ cc_binary(
         ":ballistic_tilt",
         ":hold_or_toggle",
         ":killcam",
+        ":sound_feed",
         ":preview_overlays",
         "//unbound/common:playback_speed",
         ":binding_resolve",
@@ -1392,7 +1434,7 @@ cc_binary(
         ":view_cycle",
         ":view_policy",
         ":window_mode_apply",
-        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_queue",
         "//src/unbound/audio:sound_player",
         "//src/unbound/config",
         "//src/unbound/input",

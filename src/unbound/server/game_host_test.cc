@@ -1202,6 +1202,178 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
     EXPECT_TRUE(hit_confirm_seen) << "the host never confirmed the joiner's hit to the peer";
 }
 
+// tick()'s per-joiner damage routing: two joiners spawned by poll alone (A at x = 0, B at
+// x = 20 m), a round owned by B resting on A and a round owned by the ego resting on B. Every
+// tick, each joiner's own datagrams carry exactly the k_hit_confirm and k_damage_taken the
+// contract derives from events() and state() for ITS id, after its k_match_event messages, and
+// the record feed carries neither.
+struct DamageRoutingSeen {
+    bool a_damage_taken = false;
+    bool b_hit_confirm = false;
+    bool b_damage_taken = false;
+    bool a_gone_with_damage = false;
+};
+
+DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
+    GameMap const map = makeFlatMap();
+    WorldState initial;
+    initial.agents = {makeAgent(-50000.0, 5000.0, k_ego_agent_id)};
+    auto const round_on = [](std::uint64_t owner, std::int64_t x_mm) {
+        ProjectileState round;
+        round.owner = owner;
+        round.weapon = referenceWeapon(weapon::ProjectileType::k_bullet_light);
+        round.position = Vec3Point<ExactLength>{x_mm * mm, 0 * mm, 100 * mm};
+        round.prev_position = round.position;
+        return round;
+    };
+    initial.projectiles = {round_on(2, 0), round_on(k_ego_agent_id, 20000)};
+
+    LoopbackLink link;
+    Channel& b_link = link.addClient();
+    GameHost host(
+        map, initial, &link.server(),
+        [a_armor](Loadout const&, double x, double y) {
+            PlayerState body = makeAgent(x, y, 0);
+            if (x < 10000.0) {
+                body.vitals.shield = 0;
+                body.vitals.armor = a_armor;
+            } else {
+                body.vitals.shield = 0;
+                body.vitals.armor = 100;
+            }
+            return body;
+        },
+        256, 5);
+    host.setRecordFeed(true);
+
+    auto const join = [&](Channel& channel, std::int64_t x_mm) {
+        channel.send(encodeHello());
+        link.advance();
+        host.poll();
+        channel.send(
+            encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), x_mm, 0}));
+        link.advance();
+        host.poll();
+    };
+    join(link.client(), 0);
+    join(b_link, 20000);
+    auto const body_of = [&](std::uint64_t id) -> PlayerState const* {
+        for (PlayerState const& p : host.state().agents) {
+            if (p.agent_id == id) return &p;
+        }
+        return nullptr;
+    };
+    PlayerState const* a_body = body_of(1);
+    PlayerState const* b_body = body_of(2);
+    EXPECT_TRUE(a_body != nullptr && toMillimeters(a_body->body.position.x) < 10000.0);
+    EXPECT_TRUE(b_body != nullptr && toMillimeters(b_body->body.position.x) > 10000.0);
+
+    struct Joiner {
+        Channel* channel;
+        std::uint64_t id;
+        ReliableStream stream;
+        std::int64_t now = 0;
+    };
+    Joiner joiners[2] = {{&link.client(), 1, {}}, {&b_link, 2, {}}};
+    for (Joiner& j : joiners) {
+        std::vector<std::vector<std::byte>> discard;
+        for (auto& [from, dg] : j.channel->receive()) j.stream.unwrap(std::move(dg), &discard);
+    }
+    (void)host.takeRecordFeed();
+
+    DamageRoutingSeen seen;
+    for (int t = 0; t < 10; ++t) {
+        host.tick();
+        link.advance();
+        for (std::vector<std::byte> const& dg : host.takeRecordFeed()) {
+            EXPECT_NE(messageType(dg), MessageType::k_hit_confirm) << "tick " << t;
+            EXPECT_NE(messageType(dg), MessageType::k_damage_taken) << "tick " << t;
+        }
+        for (Joiner& j : joiners) {
+            std::vector<std::vector<std::byte>> inner;
+            for (auto& [from, dg] : j.channel->receive()) {
+                EXPECT_NE(messageType(dg), MessageType::k_hit_confirm)
+                    << "joiner " << j.id << " tick " << t << ": outside a k_reliable envelope";
+                EXPECT_NE(messageType(dg), MessageType::k_damage_taken)
+                    << "joiner " << j.id << " tick " << t << ": outside a k_reliable envelope";
+                j.stream.unwrap(std::move(dg), &inner);
+            }
+            for (std::vector<std::byte>& out : j.stream.drainOutgoing(++j.now)) {
+                j.channel->send(std::move(out));
+            }
+
+            std::optional<std::uint64_t> expected_confirm;
+            for (DamageEvent const& d : host.events().damage) {
+                if (d.source_owner == j.id && d.target_agent != j.id && d.amount > 0) {
+                    expected_confirm = d.target_agent;
+                    break;
+                }
+            }
+            PlayerState const* body = body_of(j.id);
+            std::int32_t const pool =
+                body == nullptr ? 0 : body->vitals.shield + body->vitals.armor;
+            std::optional<DamageTakenData> const expected_taken =
+                damageTakenBy(host.events(), j.id, pool);
+
+            std::vector<std::uint64_t> confirms;
+            std::vector<DamageTakenData> taken;
+            std::ptrdiff_t last_match = -1;
+            std::ptrdiff_t first_confirm = -1;
+            std::ptrdiff_t first_taken = -1;
+            for (std::size_t i = 0; i < inner.size(); ++i) {
+                auto const at = static_cast<std::ptrdiff_t>(i);
+                MessageType const type = messageType(inner[i]);
+                if (type == MessageType::k_match_event) last_match = at;
+                if (type == MessageType::k_hit_confirm) {
+                    confirms.push_back(decodeHitConfirm(inner[i]));
+                    if (first_confirm < 0) first_confirm = at;
+                }
+                if (type == MessageType::k_damage_taken) {
+                    taken.push_back(decodeDamageTaken(inner[i]));
+                    if (first_taken < 0) first_taken = at;
+                }
+            }
+            EXPECT_EQ(confirms.size(), expected_confirm ? 1u : 0u)
+                << "joiner " << j.id << " tick " << t;
+            if (expected_confirm && !confirms.empty()) {
+                EXPECT_EQ(confirms.front(), *expected_confirm);
+            }
+            EXPECT_EQ(taken.size(), expected_taken ? 1u : 0u) << "joiner " << j.id << " tick " << t;
+            if (expected_taken && !taken.empty()) EXPECT_EQ(taken.front(), *expected_taken);
+            if (first_confirm >= 0) EXPECT_LT(last_match, first_confirm);
+            if (first_taken >= 0) EXPECT_LT(last_match, first_taken);
+            if (first_confirm >= 0 && first_taken >= 0) EXPECT_LT(first_confirm, first_taken);
+
+            if (j.id == 1 && expected_taken) {
+                seen.a_damage_taken = true;
+                if (body == nullptr && !taken.empty()) {
+                    EXPECT_EQ(taken.front().pool_after, 0);
+                    seen.a_gone_with_damage = true;
+                }
+            }
+            if (j.id == 2 && expected_confirm) {
+                EXPECT_EQ(*expected_confirm, 1u) << "B's round rests on A";
+                seen.b_hit_confirm = true;
+            }
+            if (j.id == 2 && expected_taken) seen.b_damage_taken = true;
+        }
+    }
+    return seen;
+}
+
+TEST(GameHostTest, HitConfirmAndDamageTakenGoToTheRightJoinerOnlyAndNeverToTheRecordFeed) {
+    DamageRoutingSeen const seen = runDamageRouting(100);
+    EXPECT_TRUE(seen.a_damage_taken) << "A was never hurt; the test is vacuous";
+    EXPECT_TRUE(seen.b_hit_confirm) << "B never hit A; the test is vacuous";
+    EXPECT_TRUE(seen.b_damage_taken) << "the ego never hit B; the test is vacuous";
+}
+
+TEST(GameHostTest, DamageTakenByAJoinerWhoseAgentIsGoneCarriesAnEmptyPool) {
+    DamageRoutingSeen const seen = runDamageRouting(1);
+    EXPECT_TRUE(seen.a_damage_taken) << "A was never hurt; the test is vacuous";
+    EXPECT_TRUE(seen.a_gone_with_damage) << "A's killing hit left its agent in state()";
+}
+
 // The joiner's team pick travels reliably and comes back on the snapshot as
 // PlayerState::team_id; a team the mode has not got is rejected and leaves the
 // joiner where it was.

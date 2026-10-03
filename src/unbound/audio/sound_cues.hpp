@@ -1,0 +1,67 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+
+#include "src/unbound/audio/sound_types.hpp"
+#include "src/unbound/audio/synth.hpp"
+#include "src/unbound/audio/voice_budget.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
+
+namespace unbound {
+
+/// \brief The longest any cue may be (cueDurationNs never exceeds it); the reverse playback
+///   window reaches this far back.
+inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
+
+/// \brief The recipe of `event`.
+/// \detail By kind:
+///   - k_fire: by weapon family. Families: pistol; shotgun; thumper; ball launcher; chaingun
+///     (s, m, l); disc launcher (s, m, l); shuriken launcher (s, m, l); impaler (s, m, l); impaler
+///     ex (s, m, l); grenade launcher (s, m, l); mortar; railgun; grapple; marker; protector; arm
+///     throw (every k_grenade_*, k_mine_*, k_ground_mine_*, k_flag_throw); other (k_none, k_melee,
+///     k_shock_lance). Recipes of two families differ; within a sized family nominal_hz strictly
+///     falls s > m > l. A chaingun's recipeDurationNs <= 0.6 x weapon::describe(w).cooldown.
+///   - k_explosion: by weapon::payload(weapon): explosive, impulse, shock (others as explosive);
+///     the three differ. Within one payload a larger blastCentreHitpoints(weapon)
+///     (unbound/game/damage.hpp, the blast load) gives nominal_hz not higher, duration not shorter
+///     and gain not lower.
+///   - k_melee_swing, k_mine_armed, k_mine_alert: fixed; alert nominal_hz = 1.5 x armed.
+///   - k_bounce: by weapon::projectile(weapon): grenade, mine, ball, flag, other (all differ);
+///     gain non-decreasing in intensity.
+///   - k_hit_local, k_hit_confirmed: differ; confirmed nominal_hz = 32 x local nominal_hz (five
+///     octaves, consonant when superimposed at zero offset); every k_hit_local layer's start_hz and
+///     end_hz <= 8 x its nominal_hz, every k_hit_confirmed layer's >= its nominal_hz.
+///   - k_hurt, k_crash: differ at every intensity; gain and recipeDurationNs non-decreasing in
+///     intensity.
+///   - k_flag_grab, k_flag_drop, k_flag_capture: drop equals grab with every layer's start_hz and
+///     end_hz swapped.
+///   origin k_remote on k_fire, k_explosion, k_melee_swing, k_bounce: nominal_hz and gain strictly
+///   below the k_local recipe's; origin ignored for every other kind. intensity is clamped to
+///   [0, 1] (so -1 equals 0, 2 equals 1) and ignored where it has no meaning; weapon is ignored
+///   for kinds that do not name one. Every result has 1..k_max_synth_layers layers and
+///   0 < recipeDurationNs <= k_max_cue_duration_ns. Pure.
+[[nodiscard]] SynthRecipe cueRecipe(SoundEvent const& event);
+
+/// \brief recipeDurationNs(cueRecipe(event)). Pure.
+[[nodiscard]] std::int64_t cueDurationNs(SoundEvent const& event);
+
+/// \brief Whether `event` is placed in the world.
+/// \detail false for k_hit_local, k_hit_confirmed, k_hurt, k_crash, k_flag_grab, k_flag_drop,
+///   k_flag_capture; false for k_fire and k_melee_swing whose source_id is set and equals
+///   `listener_agent`; true otherwise (origin plays no part). Pure.
+[[nodiscard]] bool isPositional(SoundEvent const& event,
+                                std::optional<std::uint64_t> listener_agent);
+
+/// \brief k_bounce, k_melee_swing -> k_impact; k_fire -> k_fire; k_explosion -> k_explosion;
+///   mine cues -> k_alert; hit duo, k_hurt, k_crash -> k_feedback; flag cues -> k_announcer.
+[[nodiscard]] VoiceClass voiceClass(SoundKind kind);
+
+/// \brief Whether rounds of `weapon` have a fly-by loop: true when weapon::projectile(weapon) is
+///   k_bullet_light, k_disc, k_bolt, k_grenade, k_mortar_shell or k_ball; false otherwise.
+[[nodiscard]] bool hasFlyby(weapon::WeaponType weapon);
+
+/// \brief Spin rotors: 1 for k_chaingun_s and k_chaingun_m, 2 for k_chaingun_l, 0 otherwise.
+[[nodiscard]] int spinRotorCount(weapon::WeaponType weapon);
+
+}  // namespace unbound

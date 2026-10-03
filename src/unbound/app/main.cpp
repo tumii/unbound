@@ -61,6 +61,7 @@
 #include "src/unbound/app/session_view.hpp"
 #include "src/unbound/app/shell_panels.hpp"
 #include "src/unbound/app/sim_input_gate.hpp"
+#include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/app/time_scale.hpp"
 #include "src/unbound/app/tutorial_director.hpp"
 #include "src/unbound/app/tutorial_input.hpp"
@@ -68,8 +69,8 @@
 #include "src/unbound/app/view_cycle.hpp"
 #include "src/unbound/app/view_policy.hpp"
 #include "src/unbound/app/window_mode_apply.hpp"
-#include "src/unbound/audio/sound.hpp"
 #include "src/unbound/audio/sound_player.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/config/game_config_fields.hpp"
 #include "src/unbound/config/window_mode.hpp"
@@ -1041,14 +1042,14 @@ int main(int argc, char** argv) {
     // frame below, so panning/attenuation track the listener) and the current
     // continuous-loop set (jet/attach, published by the session threads).
     unbound::SnapshotBuffer<unbound::ListenerPose> listener_buffer;
-    unbound::LoopQueue loop_queue;
+    unbound::SoundSceneQueue scene_queue;
     // Live master-volume channel: seeded from the loaded config, republished
     // below whenever a config-menu edit changes it -- no restart needed. The
     // config carries whole percent; the mixer wants a [0,1] gain.
     auto const volume_gain = [](int percent) { return static_cast<float>(percent) / 100.0F; };
     unbound::SnapshotBuffer<float> master_volume_buffer;
     master_volume_buffer.publish(volume_gain(config.master_volume_percent));
-    std::jthread sound_thread(unbound::runSoundThread, &sound_queue, &listener_buffer, &loop_queue,
+    std::jthread sound_thread(unbound::runSoundThread, &sound_queue, &listener_buffer, &scene_queue,
                               &master_volume_buffer);
     // Mutable: tracks the last volume PUBLISHED to the sound thread (see
     // master_volume_buffer above), so the render loop can detect a config-menu
@@ -1111,7 +1112,7 @@ int main(int argc, char** argv) {
             physics_thread = std::jthread(
                 unbound::runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                &sound_queue, &loop_queue, &map, current_map_name, initial_state, active_slice,
+                &sound_queue, &scene_queue, &map, current_map_name, initial_state, active_slice,
                 local_identity, mode_rules, config.ctf_overtime_min, config.respawn_delay_s,
                 effective_bots, config.bot_team, tutorial_channels, &time_scale_buffer,
                 &spawn_release_buffer);
@@ -1120,7 +1121,7 @@ int main(int argc, char** argv) {
             physics_thread = std::jthread(
                 unbound::runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                &sound_queue, &loop_queue, &map, initial_state, active_slice, local_identity,
+                &sound_queue, &scene_queue, &map, initial_state, active_slice, local_identity,
                 unbound::ServeSettings{config.server_name, config.map_path, config.max_players,
                                        unbound::app::sliceViewAllowedByClamp(config.server_clamp),
                                        host_replay_settings},
@@ -1135,7 +1136,7 @@ int main(int argc, char** argv) {
             physics_thread = std::jthread(
                 unbound::runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
-                &loop_queue, &map, config.map_path, net.host_address, net.port, local_identity,
+                &scene_queue, &map, config.map_path, net.host_address, net.port, local_identity,
                 &replay_buffer, client_replay_settings, &playback_command_buffer,
                 &spawn_release_buffer, &killcam_request_buffer, config.kill_cam);
             break;
@@ -1145,7 +1146,7 @@ int main(int argc, char** argv) {
             physics_thread = std::jthread(
                 unbound::runReplayThread, std::move(*replay_reader),
                 std::filesystem::path(net.replay_path).filename().string(), &session_view_buffer,
-                &playback_command_buffer, &sound_queue, &loop_queue);
+                &playback_command_buffer, &sound_queue, &scene_queue);
             break;
     }
 
@@ -3716,14 +3717,19 @@ int main(int argc, char** argv) {
                 view_mode != unbound::ViewMode::k_side
                     ? look_heading_yaw
                     : std::atan2(active_slice.direction.y, active_slice.direction.x);
-            unbound::ListenerPose const ego_pose{
-                unbound::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
-                facing_yaw};
+            unbound::ListenerPose ego_pose{
+                .position =
+                    unbound::SoundVec3{last_ego_pos_mm.x, last_ego_pos_mm.y, last_ego_pos_mm.z},
+                .facing_yaw = facing_yaw};
+            if (local_view.has_body) {
+                ego_pose.velocity = unbound::toSoundVelocity(snapshot.body.velocity);
+                ego_pose.agent_id = snapshot.agent_id;
+            }
             unbound::CameraPose const free_pose = spectating ? spectator_camera.pose() : fly_pose;
             unbound::ListenerPose const fly_listener{
-                unbound::SoundVec3{free_pose.position_mm.x, free_pose.position_mm.y,
-                                   free_pose.position_mm.z},
-                free_pose.yaw_rad};
+                .position = unbound::SoundVec3{free_pose.position_mm.x, free_pose.position_mm.y,
+                                               free_pose.position_mm.z},
+                .facing_yaw = free_pose.yaw_rad};
             listener_buffer.publish(unbound::ui::listenerPose(
                 bots, spectate, spectating, spectator_look_yaw, fly_listener, ego_pose));
         }

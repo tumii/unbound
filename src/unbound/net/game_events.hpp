@@ -2,29 +2,35 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/events.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
 
 namespace unbound {
 
-/// Wire-neutral event taxonomy -- one enum for all game events the server
-/// reliably streams to each client.
+/// \brief Wire-neutral event taxonomy -- one enum for all game events the server reliably
+///   streams to each client.
+/// \detail `k_bounce` is RECORD-ONLY: written into replay files (bounceNetEvents), never sent to
+///   a joiner; every live consumer ignores one received from a peer.
 enum class NetEventKind : std::uint8_t {
     k_fire = 0,
     k_explosion = 1,
     k_despawn = 2,
     k_attach = 3,
+    k_bounce = 4,
 };
 
 /// \brief A single game event in its wire-neutral form.
-/// \detail velocity is meaningful only for k_fire (launch velocity); zero
-///   otherwise. `attached_agent`/`attach_offset` are meaningful only for `k_attach` (the
-///   `AttachEvent`'s `agent_id`/`offset`) and zero otherwise; a `k_attach` carries `k_none` as
-///   its `weapon` and a zero `position`/`velocity`. Every field is encoded for every kind.
+/// \detail velocity is meaningful only for k_fire (launch velocity) and k_bounce (the
+///   post-bounce velocity); zero otherwise. For k_bounce, position is the BounceEvent's.
+///   `attached_agent`/`attach_offset` are meaningful only for `k_attach` (the `AttachEvent`'s
+///   `agent_id`/`offset`) and zero otherwise; a `k_attach` carries `k_none` as its `weapon` and a
+///   zero `position`/`velocity`. Every field is encoded for every kind.
 struct NetGameEvent {
     NetEventKind kind = NetEventKind::k_fire;
     TickPoint tick = tickFromNanos(0);
@@ -42,6 +48,17 @@ struct NetGameEvent {
 /// \brief Convert a WorldStepEvents (produced by one stepWorld() tick) to a flat
 ///   vector of NetGameEvents, in fires -> attaches -> explosions -> despawns order.
 [[nodiscard]] std::vector<NetGameEvent> toNetEvents(WorldStepEvents const& events);
+
+/// \brief The damage `agent_id` took in `events`: nullopt when no DamageEvent with that
+///   target_agent has amount > 0; otherwise amount = the sum of those amounts, source = the source
+///   of the largest of them (the first on ties), pool_after = max(0, pool_after). Pure.
+[[nodiscard]] std::optional<DamageTakenData> damageTakenBy(WorldStepEvents const& events,
+                                                           std::uint64_t agent_id,
+                                                           std::int32_t pool_after);
+
+/// \brief One k_bounce NetGameEvent per element of `bounces`, in order (tick, owner,
+///   projectile_id, weapon, position, velocity copied; attach fields zero). For recordings only.
+[[nodiscard]] std::vector<NetGameEvent> bounceNetEvents(std::vector<BounceEvent> const& bounces);
 
 /// \brief The most events one k_game_events message carries (its count is one byte).
 inline constexpr std::size_t k_max_game_events_per_message = 255;
@@ -61,7 +78,7 @@ inline constexpr std::size_t k_max_game_events_per_message = 255;
 
 /// \brief Decodes k_game_events. Throws std::runtime_error on a wrong type tag, a truncated
 ///   payload (the map generation or the count byte missing, or any event cut short), a kind byte
-///   past `k_attach`, a
+///   past `k_bounce`, a
 ///   weapon byte at/past `toUnderlying(weapon::WeaponType::k_count)`, or an `attach_offset`
 ///   component whose magnitude exceeds `k_max_wire_attach_offset_mm`. `attached_agent` is taken as
 ///   sent for every kind. Bytes after the last event are ignored.

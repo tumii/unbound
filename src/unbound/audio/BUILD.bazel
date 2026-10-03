@@ -1,38 +1,125 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 
-# The sound event vocabulary + the producer->sound-thread queue. SDL-free so
-# producers (the session threads) can push events without pulling in audio
-# hardware; the pure synthesize() mapping is unit-tested here.
+# The audio data vocabulary (events, listener, loop sources, scene): what producers name.
+cc_library(
+    name = "sound_types",
+    hdrs = ["sound_types.hpp"],
+    visibility = ["//visibility:public"],
+    deps = ["//unbound/common:weapon"],
+)
+
+# The producer -> sound-thread hand-offs (one-shot FIFO, latest-wins scene).
+cc_library(
+    name = "sound_queue",
+    hdrs = ["sound_queue.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":sound_types"],
+)
+
+cc_test(
+    name = "sound_queue_test",
+    srcs = ["sound_queue_test.cc"],
+    deps = [
+        ":sound_queue",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The SDL-free sound algorithms: placement, Doppler, tape math, synthesis, the cue table, the voice
+# budget, voices and the mixer. Pure, so all of it is unit-tested here.
 cc_library(
     name = "sound",
-    srcs = ["sound.cpp"],
-    hdrs = ["sound.hpp"],
+    srcs = [
+        "sound_cues.cpp",
+        "sound_mixer.cpp",
+        "spatial.cpp",
+        "synth.cpp",
+        "voice.cpp",
+        "voice_budget.cpp",
+    ],
+    hdrs = [
+        "sound_cues.hpp",
+        "sound_mixer.hpp",
+        "spatial.hpp",
+        "synth.hpp",
+        "voice.hpp",
+        "voice_budget.hpp",
+    ],
     visibility = ["//visibility:public"],
     deps = [
+        ":sound_types",
         "//unbound/common:weapon",
-        # For ProjectileKind (named across the edge, per GUIDELINES) and the
-        # projectile blast figures the explosion timbre scales from --
-        # yieldPropertiesForProjectile() is a constexpr table
-        # (projectile_properties.hpp), so :types (data only) is the real dep;
-        # this never pulls in the simulation kernel.
-        "//src/unbound/physics:types",
+        # The explosion cue's load law reads blastCentreHitpoints.
         "//unbound/game:damage",
     ],
 )
 
 cc_test(
-    name = "sound_test",
-    srcs = ["sound_test.cc"],
+    name = "spatial_test",
+    srcs = ["spatial_test.cc"],
     deps = [
-        "//unbound/common:weapon",
         ":sound",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
 )
 
-# The sound "render" thread: SDL audio, drains the queue, plays synthesized
-# tones. Isolated from ":sound" so only the app binary links SDL audio.
+cc_test(
+    name = "synth_test",
+    srcs = ["synth_test.cc"],
+    deps = [
+        ":sound",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "sound_cues_test",
+    srcs = ["sound_cues_test.cc"],
+    deps = [
+        ":sound",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:damage",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "voice_budget_test",
+    srcs = ["voice_budget_test.cc"],
+    deps = [
+        ":sound",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "sound_mixer_test",
+    srcs = ["sound_mixer_test.cc"],
+    deps = [
+        ":sound",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "voice_test",
+    srcs = ["voice_test.cc"],
+    deps = [
+        ":sound",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# The sound "render" thread: SDL audio around one SoundMixer. Isolated from ":sound" so only the
+# app binary links SDL audio.
 cc_library(
     name = "sound_player",
     srcs = ["sound_player.cpp"],
@@ -40,7 +127,9 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":sound",
-        "//src/unbound/sync",  # SnapshotBuffer<ListenerPose>
+        ":sound_queue",
+        ":sound_types",
+        "//src/unbound/sync",
         "//third_party/sdl3",
     ],
 )
