@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
 
 // killcam.hpp (PLAN-kill-cam): the input classification, the texts and the SPAWN NOW
@@ -414,6 +415,214 @@ TEST(SpawnButtonTextTest, NoHoldAndNotReadyIsEmpty) {
 TEST(SpawnButtonKeyHintTest, NamesEnterOnTheSpawnScreenAndAnyKeyElsewhere) {
     EXPECT_EQ(spawnButtonKeyHint(true), "[Enter]");
     EXPECT_EQ(spawnButtonKeyHint(false), "[any key]");
+}
+
+// --- PLAN-spawn-loop-and-death-camera: K (respawn) and M (map) --------------------------------
+
+constexpr int k_key_k = 14;
+constexpr int k_key_m = 16;
+constexpr int k_key_n = 17;
+constexpr int k_chat = 702;
+
+KillCamBindings bindingsWithKm() {
+    KillCamBindings b = bindings();
+    b.screens.push_back(k_chat);
+    b.respawn = {k_key_k};
+    b.map = {k_key_m};
+    return b;
+}
+
+KillCamInput classifyKm(KillCamInputEvent const& e, KillCamBindings const& b, bool body_held,
+                        bool skip_allowed) {
+    return classifyKillCamInput(e, b, /*spawn_ready=*/false, /*over_hud_action=*/false,
+                                /*over_spawn_button=*/false, body_held, skip_allowed);
+}
+
+TEST(ClassifyKillCamInputKmTest, KReleasesAHeldBodyAndOtherwiseSkipsWhateverTheGate) {
+    for (bool const allowed : {false, true}) {
+        EXPECT_EQ(classifyKm(keyDown(k_key_k), bindingsWithKm(), true, allowed),
+                  KillCamInput::k_skip_and_release)
+            << allowed;
+        EXPECT_EQ(classifyKm(keyDown(k_key_k), bindingsWithKm(), false, allowed),
+                  KillCamInput::k_skip)
+            << allowed;
+    }
+}
+
+TEST(ClassifyKillCamInputKmTest, MSkipsWhateverTheGateAndTheHeldBody) {
+    for (bool const allowed : {false, true}) {
+        for (bool const held : {false, true}) {
+            EXPECT_EQ(classifyKm(keyDown(k_key_m), bindingsWithKm(), held, allowed),
+                      KillCamInput::k_skip)
+                << allowed << held;
+        }
+    }
+}
+
+TEST(ClassifyKillCamInputKmTest, EscapeNAndChatAreStillGatedBeforeTheGate) {
+    for (bool const held : {false, true}) {
+        for (int const key : {k_escape, k_key_n, k_chat}) {
+            EXPECT_EQ(classifyKm(keyDown(key), bindingsWithKm(), held, false),
+                      KillCamInput::k_gated)
+                << key;
+        }
+    }
+}
+
+TEST(ClassifyKillCamInputKmTest, AKThatIsAlsoACameraKeyInteracts) {
+    KillCamBindings b = bindingsWithKm();
+    b.camera.push_back(k_key_k);
+    for (bool const allowed : {false, true}) {
+        for (bool const held : {false, true}) {
+            EXPECT_EQ(classifyKm(keyDown(k_key_k), b, held, allowed), KillCamInput::k_interact);
+        }
+    }
+}
+
+TEST(ClassifyKillCamInputKmTest, RepeatsOfKAndMAreIgnored) {
+    for (int const key : {k_key_k, k_key_m}) {
+        KillCamInputEvent repeat = keyDown(key);
+        repeat.repeat = true;
+        for (bool const allowed : {false, true}) {
+            for (bool const held : {false, true}) {
+                EXPECT_EQ(classifyKm(repeat, bindingsWithKm(), held, allowed),
+                          KillCamInput::k_ignore)
+                    << key;
+            }
+        }
+    }
+}
+
+TEST(RequestsSpawnReleaseKmTest, KRequestsMAndEscapeDoNot) {
+    EXPECT_TRUE(requestsSpawnRelease(keyDown(k_key_k), bindingsWithKm(), false));
+    EXPECT_FALSE(requestsSpawnRelease(keyDown(k_key_m), bindingsWithKm(), false));
+    EXPECT_FALSE(requestsSpawnRelease(keyDown(k_escape), bindingsWithKm(), false));
+}
+
+TEST(RequestsSpawnReleaseKmTest, AKRepeatOrAKThatIsAlsoACameraKeyDoesNotRequest) {
+    KillCamInputEvent repeat = keyDown(k_key_k);
+    repeat.repeat = true;
+    EXPECT_FALSE(requestsSpawnRelease(repeat, bindingsWithKm(), false));
+    KillCamBindings b = bindingsWithKm();
+    b.camera.push_back(k_key_k);
+    EXPECT_FALSE(requestsSpawnRelease(keyDown(k_key_k), b, false));
+}
+
+// --- killCamLead --------------------------------------------------------------------------------
+
+NanosecondI64 ms(std::int64_t v) { return NanosecondI64{v * 1'000'000 * ns}; }
+
+TEST(KillCamLeadTest, AtOrBelowTheMarginThereIsNoReplay) {
+    EXPECT_QUANTITY_EQ(killCamLead(ms(0)), ms(0));
+    EXPECT_QUANTITY_EQ(killCamLead(ms(400)), ms(0));
+    EXPECT_QUANTITY_EQ(killCamLead(k_killcam_lead_respawn_margin_ns), ms(0));
+}
+
+TEST(KillCamLeadTest, BetweenMarginAndCapItLeavesTheMarginBeforeTheRespawn) {
+    EXPECT_QUANTITY_EQ(killCamLead(ms(1500)), ms(1500) - k_killcam_lead_respawn_margin_ns);
+    NanosecondI64 const d = k_killcam_lead_respawn_margin_ns + (k_killcam_lead_cap_ns / 2);
+    EXPECT_QUANTITY_EQ(killCamLead(d), k_killcam_lead_cap_ns / 2);
+}
+
+TEST(KillCamLeadTest, ALongRespawnDelayIsCapped) {
+    EXPECT_QUANTITY_EQ(killCamLead(k_killcam_lead_cap_ns + k_killcam_lead_respawn_margin_ns),
+                       k_killcam_lead_cap_ns);
+    EXPECT_QUANTITY_EQ(killCamLead(ms(3000)), k_killcam_lead_cap_ns);
+    EXPECT_QUANTITY_EQ(killCamLead(ms(10000)), k_killcam_lead_cap_ns);
+}
+
+// --- localDeathCause, killCamViewer, deathZoomFollows -----------------------------------------
+
+constexpr std::uint64_t k_me = 7;
+constexpr std::uint64_t k_other = 9;
+
+MatchEventData kill(std::uint64_t victim, std::uint64_t killer, std::uint8_t detail = 2) {
+    MatchEventData e;
+    e.kind = MatchEventKind::k_kill;
+    e.subject_agent = victim;
+    e.other_agent = killer;
+    e.detail = detail;
+    return e;
+}
+
+TEST(LocalDeathCauseTest, NotAKillIsNoDeath) {
+    MatchEventData e = kill(k_me, k_other);
+    e.kind = MatchEventKind::k_round_start;
+    EXPECT_FALSE(localDeathCause(e, k_me, false).has_value());
+    EXPECT_FALSE(localDeathCause(e, k_me, true).has_value());
+}
+
+TEST(LocalDeathCauseTest, AnotherVictimIsNoDeath) {
+    EXPECT_FALSE(localDeathCause(kill(k_other, k_me), k_me, false).has_value());
+    EXPECT_FALSE(localDeathCause(kill(k_other, k_other), k_me, true).has_value());
+}
+
+TEST(LocalDeathCauseTest, AKillerThatIsSomeoneElseIsKilledWhateverTheDetail) {
+    for (std::uint8_t const detail : {std::uint8_t{2}, k_kill_detail_melee,
+                                      k_kill_detail_environment, k_kill_detail_collision}) {
+        for (bool const requested : {false, true}) {
+            EXPECT_EQ(localDeathCause(kill(k_me, k_other, detail), k_me, requested),
+                      DeathCause::k_killed)
+                << int{detail};
+        }
+    }
+}
+
+TEST(LocalDeathCauseTest, ASelfKillIsASuicideWithTheRequestAndACraterWithout) {
+    for (std::uint8_t const detail : {std::uint8_t{2}, k_kill_detail_environment}) {
+        EXPECT_EQ(localDeathCause(kill(k_me, k_me, detail), k_me, true), DeathCause::k_suicide);
+        EXPECT_EQ(localDeathCause(kill(k_me, k_me, detail), k_me, false), DeathCause::k_crater);
+    }
+}
+
+TEST(KillCamViewerTest, TheKillerForAKillTheVictimForACraterNoneForASuicide) {
+    EXPECT_EQ(killCamViewer(DeathCause::k_killed, kill(k_me, k_other)), k_other);
+    EXPECT_EQ(killCamViewer(DeathCause::k_crater, kill(k_me, k_me)), k_me);
+    EXPECT_FALSE(killCamViewer(DeathCause::k_suicide, kill(k_me, k_me)).has_value());
+}
+
+TEST(DeathZoomFollowsTest, OnlySelfInflictedDeathsZoomAndOnlyWithTheSetting) {
+    EXPECT_TRUE(deathZoomFollows(DeathCause::k_suicide, true));
+    EXPECT_TRUE(deathZoomFollows(DeathCause::k_crater, true));
+    EXPECT_FALSE(deathZoomFollows(DeathCause::k_killed, true));
+    for (DeathCause const c : {DeathCause::k_killed, DeathCause::k_suicide, DeathCause::k_crater}) {
+        EXPECT_FALSE(deathZoomFollows(c, false)) << static_cast<int>(c);
+    }
+}
+
+// --- the death prompt -------------------------------------------------------------------------
+
+TEST(DeathPromptTimerTextTest, CountsDownInTenthsRoundedToTheNearestWhateverReady) {
+    for (bool const ready : {false, true}) {
+        EXPECT_EQ(deathPromptTimerText(NanosecondI64{2'430'000'000 * ns}, ready),
+                  "spawning in 2.4 s");
+        EXPECT_EQ(deathPromptTimerText(NanosecondI64{2'450'000'000 * ns}, ready),
+                  "spawning in 2.5 s");
+    }
+}
+
+TEST(DeathPromptTimerTextTest, NoHoldReadsReadyWhenReadyAndNothingOtherwise) {
+    EXPECT_EQ(deathPromptTimerText(NanosecondI64{0 * ns}, true), "ready");
+    EXPECT_EQ(deathPromptTimerText(NanosecondI64{-5 * ns}, true), "ready");
+    EXPECT_EQ(deathPromptTimerText(NanosecondI64{0 * ns}, false), "");
+    EXPECT_EQ(deathPromptTimerText(NanosecondI64{-5 * ns}, false), "");
+}
+
+TEST(DeathPromptVisibleTest, NotBlinkingIsAlwaysVisible) {
+    for (std::int64_t const t : {std::int64_t{0}, k_death_prompt_blink_half_period_ns,
+                                 (3 * k_death_prompt_blink_half_period_ns) + 1}) {
+        EXPECT_TRUE(deathPromptVisible(false, t)) << t;
+    }
+}
+
+TEST(DeathPromptVisibleTest, BlinkingAlternatesAcrossHalfPeriodBoundaries) {
+    std::int64_t const h = k_death_prompt_blink_half_period_ns;
+    EXPECT_TRUE(deathPromptVisible(true, 0));
+    EXPECT_TRUE(deathPromptVisible(true, h - 1));
+    EXPECT_FALSE(deathPromptVisible(true, h));
+    EXPECT_FALSE(deathPromptVisible(true, (2 * h) - 1));
+    EXPECT_TRUE(deathPromptVisible(true, 2 * h));
+    EXPECT_FALSE(deathPromptVisible(true, 3 * h));
 }
 
 // --- the button's place -----------------------------------------------------------------------
