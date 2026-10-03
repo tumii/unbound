@@ -494,6 +494,21 @@ cc_test(
     ],
 )
 
+# PLAN-landing-and-dash-balance: resolveLandingVelocity, resolveLandingWallVelocity and step()'s
+# landing relations.
+cc_test(
+    name = "landing_test",
+    srcs = ["landing_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-physical-damage: step()/stepWorld surface-impact damage (fall, wall, slope, ski grab,
 # spawn hold) through stepWorld on the testing/map_fixtures.hpp builders.
 cc_test(
@@ -504,7 +519,6 @@ cc_test(
         "//src/unbound/testing:map_fixtures",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
-        "//unbound/game:damage",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

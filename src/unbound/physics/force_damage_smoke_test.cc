@@ -3,7 +3,8 @@
 //   1. One chaingun round reaches each bot: equal hitpoints, velocity changes in the inverse mass
 //      ratio.
 //   2. A disc detonates at each bot's feet: equal hitpoints, pushes in the inverse mass ratio.
-//   3. Each bot lands at the same normal speed above k_impact_safe_speed: equal armor fraction.
+//   3. Each bot lands straight at the same speed, between 0.6 and 0.9 of k_landing_lethal_speed
+//      (PLAN-landing-and-dash-balance): equal armor fraction, some armor lost but not all.
 // Relations only: no hitpoint, speed or impulse literal is pinned.
 #include <gtest/gtest.h>
 
@@ -191,10 +192,10 @@ TEST(ForceDamageSmokeTest, DiscAtTheFeetRemovesEqualHitpointsAndPushesInInverseM
     EXPECT_NEAR(heavy_dv, light_dv * massRatioLightOverHeavy(), 0.05 * light_dv);
 }
 
-TEST(ForceDamageSmokeTest, LandingAtTheSameNormalSpeedCostsEqualArmorFractions) {
+TEST(ForceDamageSmokeTest, LandingStraightAtTheSameSpeedCostsEqualArmorFractions) {
     GameMap const map = flatFloor();
     WorldState w = settled(map);
-    double const landing_ms = 2.0 * k_impact_safe_speed.numerical_value_in(m / s);
+    double const landing_ms = 0.75 * k_landing_lethal_speed.numerical_value_in(m / s);
     auto const vz = -static_cast<std::int64_t>(std::llround(landing_ms * 1000.0)) * mm / s;
     for (PlayerState& p : w.agents) {
         if (p.agent_id == k_firer) continue;
