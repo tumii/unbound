@@ -470,6 +470,33 @@ Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& w
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
                               double bounce_fraction);
 
+/// \brief Resolves an agent's contact with a surface of unit outward normal `normal`
+///   (PLAN-landing-and-dash-balance D1): with `w = -dot(velocity, normal)`, `velocity` unchanged
+///   when `w <= 0`; otherwise, with `s = clamp(w / |velocity|, 0, 1)` (1 for a speed at or below
+///   1e-9 m/s), the bounce `b = k_impact_bounce_fraction * s * w` along `normal` plus the
+///   tangential direction (`velocity` minus its normal part, normalized; zero when that part is
+///   at or below 1e-9 m/s) times `sqrt(max(0, |velocity|^2 * landingKeptEnergyFraction(s) -
+///   b^2))`.
+/// \pre `normal` is a unit vector.
+/// \detail The speed never increases. Whenever `|velocity|^2 * landingKeptEnergyFraction(s) >=
+///   b^2`, `|result|^2 == |velocity|^2 * landingKeptEnergyFraction(s)` (relative 1e-9). The
+///   normal component of the result is `b` (>= 0, away from the surface). A grazing approach
+///   keeps the tangential direction and nearly all of the speed; a head-on approach (`s == 1`)
+///   keeps only the bounce, along `normal`; a zero velocity stays zero. Unlike
+///   resolveImpactVelocity there is no energy split between redirection and dissipation: the
+///   whole velocity keeps the share `landingKeptEnergyFraction(s)` of its energy. `step()` uses
+///   it for every agent contact; projectiles keep resolveImpactVelocity. Pure.
+Vec3<Speed> resolveLandingVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal);
+
+/// \brief resolveLandingVelocity on the horizontal part `(velocity.x, velocity.y, 0)` against
+///   the horizontal unit `wall_normal`, with `velocity.z` restored untouched (a wall never changes
+///   the fall).
+/// \pre `wall_normal` is a unit vector with `z == 0`.
+/// \detail The approach sine, the kept energy share and the bounce are those of the horizontal
+///   part alone, so the vertical speed neither feeds nor takes from them. Pure.
+Vec3<Speed> resolveLandingWallVelocity(Vec3<Speed> const& velocity,
+                                       Vec3<double> const& wall_normal);
+
 /// \brief Projects `*pos` and the horizontal part of `*vel` onto `slice`'s line, in place.
 /// \detail Real 3D slope/normal effects (and the wall/ground impact resolution, whose
 ///   "tangential" redistribution isn't generally aligned with the slice either) can inject a small
