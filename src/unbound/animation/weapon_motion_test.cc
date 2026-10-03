@@ -25,6 +25,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -1107,6 +1108,51 @@ TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
             }
         }
     }
+}
+
+// A switch from a hand gun to the arm slot (a 500 ms draw) still stows the outgoing gun over the
+// suit's slot_switch_duration: on its way before, its idle pose from then on, while the arm slot's
+// own draw is still running.
+TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDuration) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base = makeState(suit);
+        base.arm.item = ArmItem::k_weapon;
+        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        NanosecondI64 const stow = suit::describe(suit).slot_switch_duration;
+        ASSERT_LT(stow, slotSwitchDuration(suit, base.loadout.weapons, InventorySlot::k_arm));
+        for (InventorySlot const from : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                         InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+            if (base.loadout.weapons[static_cast<std::size_t>(from)] ==
+                weapon::WeaponType::k_none) {
+                continue;
+            }
+            for (double const t_out : {0.0, 0.5, 0.9, 1.0}) {
+                PlayerState state = base;
+                state.slots.previous = static_cast<std::uint8_t>(from);
+                state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+                state.slots.switched_at =
+                    k_now - std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
+                ASSERT_LT(slotSwitchProgress(state, k_now), 1.0);
+                WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
+                std::optional<WeaponBoxPose> const box =
+                    weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
+                ASSERT_TRUE(box.has_value());
+                WeaponBoxPose const idle = idleWeaponPose(state, aim, k_now, from);
+                Length const off_idle = magnitude(box->center - idle.center);
+                if (t_out < 1.0) {
+                    EXPECT_GT(off_idle, 1e-3 * mm)
+                        << suit::name(suit) << " from " << static_cast<int>(from) << " " << t_out;
+                } else {
+                    EXPECT_LE(off_idle, 1e-6 * mm)
+                        << suit::name(suit) << " from " << static_cast<int>(from);
+                }
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
 }
 
 // --- idleWeaponPose ---
