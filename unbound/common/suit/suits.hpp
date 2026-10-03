@@ -32,7 +32,8 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor = 500,
          .energy = 1000,
          .energy_regen_per_second = 500,
-         .dash_energy_cost = 300,
+         // armors CSV energy/dash, developer 2026-10-03: 80 % of the pool for every suit
+         .dash_energy_cost = 800,
          .thruster_count = 2,
          // CSV relative air drag 1x the 2e-6/mm base
          .air_drag = 2e-6 / mm,
@@ -53,7 +54,8 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor = 1500,
          .energy = 2000,
          .energy_regen_per_second = 750,
-         .dash_energy_cost = 800,
+         // armors CSV energy/dash, developer 2026-10-03: 80 % of the pool for every suit
+         .dash_energy_cost = 1600,
          .thruster_count = 4,
          // CSV relative air drag 2x the 2e-6/mm base
          .air_drag = 4e-6 / mm,
@@ -74,6 +76,7 @@ inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
          .armor = 3500,
          .energy = 4000,
          .energy_regen_per_second = 1000,
+         // armors CSV energy/dash, developer 2026-10-03: 80 % of the pool for every suit
          .dash_energy_cost = 3200,
          .thruster_count = 8,
          // CSV relative air drag 4x the 2e-6/mm base
