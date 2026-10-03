@@ -52,20 +52,6 @@ inline constexpr Speed k_landing_lethal_speed = 53.0 * m / s;
     return static_cast<std::int32_t>(std::floor(static_cast<double>(armor) * share * share));
 }
 
-/// \brief Speed change along `normal` an impact resolution caused: `max(0, dot(after − before,
-///   normal))`.
-/// \pre `normal` is a unit vector pointing out of the surface, toward the body.
-/// \detail Fed with `before` and `resolveImpactVelocity(before, n)` or `resolveWallImpact(before,
-///   n)`: about `(1 + k_impact_bounce_fraction)·|before|·σ` for an approach at sine σ to the
-///   surface, 0 for motion along or away from it. The tangential change (energy redirected into
-///   sliding) does not count. Zero vectors give 0. Pure.
-[[nodiscard]] constexpr Speed surfaceImpactSpeed(Vec3<Speed> const& before,
-                                                 Vec3<Speed> const& after,
-                                                 Vec3<double> const& normal) {
-    Speed const along = dot(after - before, normal);
-    return along > Speed{} ? along : Speed{};
-}
-
 /// \brief Magnitude of the equal and opposite impulse two bodies exchange when their velocities
 ///   are resolved along `normal` (from b toward a) with `restitution`.
 /// \pre `mass_a > 0`, `mass_b > 0`; `normal` is a unit vector; `0 <= restitution <= 1`.
