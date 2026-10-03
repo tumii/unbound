@@ -105,7 +105,11 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   paused or pause bars while playing, "+5", "+30"); the speed dial's "-", "<percent> %", "+".
 ///   A `team_border=1` panel/minimap/score/compass draws its border in `teamColor(hud_state.
 ///   local_team)` (`k_no_team_hue` when teamless) instead of `color`.
-///   A null `hud_state.layout` draws no element. Last, whatever the layout, when
+///   A null `hud_state.layout` draws no element. Then, whatever the layout and with no element
+///   gate, when `hud_state.death_prompt` is set and `visible` (PLAN-spawn-loop-and-death-camera):
+///   in its rect, centred, two lit key caps naming `respawn_key` and `map_key`, each followed by
+///   its label ("Respawn", "Spawn select"), and `timer_text` (when non-empty) centred under them.
+///   Last, whatever the layout, when
 ///   `hud_state.follow_announcement` is set with `alpha > 0` and a non-empty `name`
 ///   (PLAN-respawn-flow): its `name`,
 ///   centred horizontally on the viewport, its text's vertical centre at

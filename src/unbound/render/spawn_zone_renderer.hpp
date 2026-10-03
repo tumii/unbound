@@ -57,9 +57,12 @@ class SpawnZoneRenderer {
     ///   team doing the picking: the zones it may spawn in draw at full strength, the rest dimmed
     ///   (render/visuals.hpp owns both). `effective_teams` (FrameScene::spawn_zone_effective_teams,
     ///   empty = none) overrides each zone's authored team via `render3d::teamOfFill`, one entry
-    ///   per `map.spawn_zones` -- a mode's live per-zone ownership.
+    ///   per `map.spawn_zones` -- a mode's live per-zone ownership. `own_dimmed`
+    ///   (FrameScene::spawn_zone_own_dimmed) draws the zones `viewer_team` may use dimmed like the
+    ///   rest.
     void render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass, float const mvp[16],
-                std::uint8_t viewer_team, std::span<std::uint8_t const> effective_teams = {});
+                std::uint8_t viewer_team, std::span<std::uint8_t const> effective_teams = {},
+                bool own_dimmed = false);
 
    private:
     // One zone's index range within the shared buffers, drawn with a base
