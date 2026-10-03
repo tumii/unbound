@@ -1632,6 +1632,62 @@ TEST(SwitchGateTest, ASwitchToTheSideArmOrASmallWeaponFirstFiresAtItsOwnSlotSwit
     }
 }
 
+// PLAN-weapon-readiness: the occupied arm slot's draw is k_arm_slot_draw_duration. A switch from
+// the small weapon to an arm-slot railgun or an arm-slot pistol with fire held first fires on the
+// first tick at or after switched_at + k_arm_slot_draw_duration, every suit.
+WorldState armSlotAuthor(suit::SuitType suit, WeaponType arm_weapon) {
+    WorldState w = sideArmAndSmallAuthor(suit, k_w2);
+    w.agents[0].arm.item = ArmItem::k_weapon;
+    putInSlot(w.agents[0], InventorySlot::k_arm, arm_weapon);
+    return w;
+}
+
+TEST(SwitchGateTest, ASwitchToTheArmSlotFirstFiresAtTheArmSlotDraw) {
+    GameMap const map = flatFloor();
+    std::int64_t const n = ticksCovering(k_arm_slot_draw_duration);
+    for (suit::SuitType const suit : allSuits()) {
+        for (WeaponType const arm_weapon : {WeaponType::k_railgun, WeaponType::k_pistol}) {
+            WorldState const w0 = armSlotAuthor(suit, arm_weapon);
+            ASSERT_EQ(slotSwitchDuration(suit, w0.agents[0].loadout.weapons, InventorySlot::k_arm),
+                      k_arm_slot_draw_duration);
+            Decided const at_switch = decide(w0, switchTo(k_arm_slot, holdFire()), map);
+            ASSERT_TRUE(onlyOfKind(at_switch.actions, ActionKind::k_slot_switch).has_value());
+            EXPECT_FALSE(onlyOfKind(at_switch.actions, ActionKind::k_fire).has_value());
+            WorldState w = at_switch.world;
+            std::optional<AgentAction> const shot = firstFire(&w, holdFire(), map, 4 * n);
+            ASSERT_TRUE(shot.has_value()) << suit::name(suit) << " " << int(arm_weapon);
+            EXPECT_EQ(shot->tick, ticksAfter(at_switch.world.tick, n))
+                << suit::name(suit) << " " << int(arm_weapon);
+            EXPECT_EQ(shot->slot, k_arm_slot);
+        }
+    }
+}
+
+// The in-time authored k_fire of the arm slot is gated the same way: refused before the draw ends,
+// admitted on the tick it does.
+TEST(SwitchGateTest, AnInTimeAuthoredArmSlotFireIsRefusedDuringTheDrawAndAdmittedAtItsEnd) {
+    GameMap const map = flatFloor();
+    std::int64_t const n = ticksCovering(k_arm_slot_draw_duration);
+    suit::SuitType const suit = suit::SuitType::k_light;
+    Decided const at_switch =
+        decide(armSlotAuthor(suit, WeaponType::k_railgun), switchTo(k_arm_slot), map);
+    for (std::int64_t const k : {std::int64_t{0}, n / 2, n - 2, n - 1}) {
+        WorldState const w = idle(at_switch.world, map, static_cast<int>(k));
+        WorldState ungated = w;
+        ungated.agents[0].slots.cooldown_remaining[k_arm_slot] = 0 * ns;
+        Judged const j = judgedFrom(ungated, holdFire(), map);
+        std::optional<AgentAction> const shot = onlyOfKind(j.actions, ActionKind::k_fire);
+        ASSERT_TRUE(shot.has_value()) << "k " << k;
+        ASSERT_EQ(shot->tick, ticksAfter(at_switch.world.tick, k + 1));
+        std::optional<ActionRejectReason> const verdict = judgeOne(author(w), j, *shot, map);
+        if (k + 1 < n) {
+            EXPECT_EQ(verdict, ActionRejectReason::k_gate_closed) << "T+" << (k + 1);
+        } else {
+            EXPECT_EQ(verdict, std::nullopt) << "T+N";
+        }
+    }
+}
+
 TEST(SwitchGateTest, ALargerRemainingFireCooldownKeepsGoverning) {
     GameMap const map = flatFloor();
     for (suit::SuitType const suit : allSuits()) {
