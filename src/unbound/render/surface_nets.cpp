@@ -1,0 +1,166 @@
+#include "src/unbound/render/surface_nets.hpp"
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <utility>
+#include <vector>
+
+namespace unbound::render3d {
+
+namespace {
+
+/// \brief The corner offsets of a cell, bit `a` of the index the offset along axis `a`.
+constexpr std::array<std::array<int, 3>, 8> k_cell_corners{
+    {{0, 0, 0}, {1, 0, 0}, {0, 1, 0}, {1, 1, 0}, {0, 0, 1}, {1, 0, 1}, {0, 1, 1}, {1, 1, 1}}};
+
+/// \brief The twelve edges of a cell as pairs of `k_cell_corners` indices.
+constexpr std::array<std::array<int, 2>, 12> k_cell_edges{{{0, 1},
+                                                           {2, 3},
+                                                           {4, 5},
+                                                           {6, 7},
+                                                           {0, 2},
+                                                           {1, 3},
+                                                           {4, 6},
+                                                           {5, 7},
+                                                           {0, 4},
+                                                           {1, 5},
+                                                           {2, 6},
+                                                           {3, 7}}};
+
+/// \brief Marks a cell without a vertex.
+constexpr std::uint32_t k_no_vertex = std::numeric_limits<std::uint32_t>::max();
+
+}  // namespace
+
+EntityMeshData buildSurfaceNets(std::function<double(std::array<double, 3>)> const& sdf,
+                                SurfaceNetsGrid const& grid, MeshTone tone) {
+    std::array<int, 3> const corners{grid.cells[0] + 1, grid.cells[1] + 1, grid.cells[2] + 1};
+    auto const corner_index = [&](int i, int j, int k) {
+        return static_cast<std::size_t>(i) +
+               (static_cast<std::size_t>(corners[0]) *
+                (static_cast<std::size_t>(j) +
+                 (static_cast<std::size_t>(corners[1]) * static_cast<std::size_t>(k))));
+    };
+    auto const cell_index = [&](int i, int j, int k) {
+        return static_cast<std::size_t>(i) +
+               (static_cast<std::size_t>(grid.cells[0]) *
+                (static_cast<std::size_t>(j) +
+                 (static_cast<std::size_t>(grid.cells[1]) * static_cast<std::size_t>(k))));
+    };
+    auto const position = [&](double i, double j, double k) {
+        return std::array<double, 3>{grid.min_mm[0] + (grid.cell_mm * i),
+                                     grid.min_mm[1] + (grid.cell_mm * j),
+                                     grid.min_mm[2] + (grid.cell_mm * k)};
+    };
+
+    std::vector<double> values(static_cast<std::size_t>(corners[0]) *
+                               static_cast<std::size_t>(corners[1]) *
+                               static_cast<std::size_t>(corners[2]));
+    for (int k = 0; k < corners[2]; ++k) {
+        for (int j = 0; j < corners[1]; ++j) {
+            for (int i = 0; i < corners[0]; ++i) {
+                values[corner_index(i, j, k)] = sdf(position(i, j, k));
+            }
+        }
+    }
+
+    EntityMeshData mesh;
+    std::vector<std::uint32_t> cell_vertex(static_cast<std::size_t>(grid.cells[0]) *
+                                               static_cast<std::size_t>(grid.cells[1]) *
+                                               static_cast<std::size_t>(grid.cells[2]),
+                                           k_no_vertex);
+    double const step = grid.cell_mm * 0.5;
+    for (int k = 0; k < grid.cells[2]; ++k) {
+        for (int j = 0; j < grid.cells[1]; ++j) {
+            for (int i = 0; i < grid.cells[0]; ++i) {
+                std::array<double, 8> v{};
+                int inside = 0;
+                for (std::size_t c = 0; c < k_cell_corners.size(); ++c) {
+                    v[c] = values[corner_index(i + k_cell_corners[c][0], j + k_cell_corners[c][1],
+                                               k + k_cell_corners[c][2])];
+                    if (v[c] < 0.0) ++inside;
+                }
+                if (inside == 0 || inside == 8) continue;
+                std::array<double, 3> sum{};
+                int crossings = 0;
+                for (std::array<int, 2> const& edge : k_cell_edges) {
+                    double const va = v[static_cast<std::size_t>(edge[0])];
+                    double const vb = v[static_cast<std::size_t>(edge[1])];
+                    if ((va < 0.0) == (vb < 0.0)) continue;
+                    double const t = va / (va - vb);
+                    std::array<int, 3> const& a = k_cell_corners[static_cast<std::size_t>(edge[0])];
+                    std::array<int, 3> const& b = k_cell_corners[static_cast<std::size_t>(edge[1])];
+                    for (std::size_t axis = 0; axis < 3; ++axis) {
+                        sum[axis] += a[axis] + (t * (b[axis] - a[axis]));
+                    }
+                    ++crossings;
+                }
+                std::array<double, 3> const p = position(
+                    i + (sum[0] / crossings), j + (sum[1] / crossings), k + (sum[2] / crossings));
+                std::array<double, 3> gradient{};
+                for (std::size_t axis = 0; axis < 3; ++axis) {
+                    std::array<double, 3> ahead = p;
+                    std::array<double, 3> behind = p;
+                    ahead[axis] += step;
+                    behind[axis] -= step;
+                    gradient[axis] = sdf(ahead) - sdf(behind);
+                }
+                double const length =
+                    std::sqrt((gradient[0] * gradient[0]) + (gradient[1] * gradient[1]) +
+                              (gradient[2] * gradient[2]));
+                std::array<float, 3> normal{0.0f, 0.0f, 1.0f};
+                if (length > 0.0 && std::isfinite(length)) {
+                    normal = {static_cast<float>(gradient[0] / length),
+                              static_cast<float>(gradient[1] / length),
+                              static_cast<float>(gradient[2] / length)};
+                }
+                cell_vertex[cell_index(i, j, k)] = static_cast<std::uint32_t>(mesh.vertices.size());
+                mesh.vertices.push_back(
+                    EntityVertex{.position = {static_cast<float>(p[0]), static_cast<float>(p[1]),
+                                              static_cast<float>(p[2])},
+                                 .normal = normal,
+                                 .tone = static_cast<std::uint32_t>(tone)});
+            }
+        }
+    }
+
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        std::size_t const u = (axis + 1) % 3;
+        std::size_t const w = (axis + 2) % 3;
+        for (int k = 0; k < corners[2]; ++k) {
+            for (int j = 0; j < corners[1]; ++j) {
+                for (int i = 0; i < corners[0]; ++i) {
+                    std::array<int, 3> const at{i, j, k};
+                    if (at[axis] >= grid.cells[axis]) continue;
+                    if (at[u] < 1 || at[u] >= grid.cells[u]) continue;
+                    if (at[w] < 1 || at[w] >= grid.cells[w]) continue;
+                    std::array<int, 3> end = at;
+                    end[axis] += 1;
+                    bool const start_inside = values[corner_index(i, j, k)] < 0.0;
+                    bool const end_inside = values[corner_index(end[0], end[1], end[2])] < 0.0;
+                    if (start_inside == end_inside) continue;
+                    auto const vertex_of = [&](int du, int dw) {
+                        std::array<int, 3> cell = at;
+                        cell[u] -= du;
+                        cell[w] -= dw;
+                        return cell_vertex[cell_index(cell[0], cell[1], cell[2])];
+                    };
+                    std::array<std::uint32_t, 4> quad{vertex_of(1, 1), vertex_of(0, 1),
+                                                      vertex_of(0, 0), vertex_of(1, 0)};
+                    if (!start_inside) std::swap(quad[1], quad[3]);
+                    for (std::uint32_t const index :
+                         {quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]}) {
+                        mesh.indices.push_back(index);
+                    }
+                }
+            }
+        }
+    }
+    return mesh;
+}
+
+}  // namespace unbound::render3d

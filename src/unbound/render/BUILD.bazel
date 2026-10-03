@@ -1592,6 +1592,16 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
+# Surface nets (PLAN-thruster-housings): the zero set of a signed-distance function on a regular
+# grid as an entity mesh. Pure; render:suit_mesh meshes the thruster housings with it.
+cc_library(
+    name = "surface_nets",
+    srcs = ["surface_nets.cpp"],
+    hdrs = ["surface_nets.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":entity_vertex"],
+)
+
 # Glow tuning (PLAN-add-glow): the bloom chain's constants and each glowing element's level.
 # Header-only, no deps.
 cc_library(
