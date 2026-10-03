@@ -302,6 +302,11 @@ struct AgentStep {
 ///      `effective_skiing && s0.distance <= k_ski_layer + k_ski_layer_ramp`. The jump gate and
 ///      the dash's ground-plane projection read it; while `effective_skiing` their normal is `n`.
 ///   4. Lock: `lock = lock_wanted && effective_skiing`. Clamped sessions never lock.
+///      `lock_wanted` additionally needs room for the leaned board when the lock would form:
+///      `prev.body.ski_locked`, or `skiLockBoardClearance(map, prev feet, n, capsule radius) >= 0`
+///      (the feet at least `skiLockMinHeight` above the layer-0 terrain under the board's
+///      wall-side edge; PLAN-ski-board-visuals round 3). A lock that already holds is not
+///      re-tested; step 11b keeps it above that height instead.
 ///   5. Heading `h` (only while `effective_skiing`; otherwise `h = prev.body.ski_heading`):
 ///      - Clamped: `h` = `slice.direction` signed by the held left/right key, else by the sign of
 ///        `v_t` along it while `|v_t| > k_zero_velocity_threshold`, else by the sign of
@@ -347,6 +352,10 @@ struct AgentStep {
 ///      no longer than half its capsule radius, each followed by the push-outs of every region
 ///      boundary the footprint then touches (positions only), so it slides along a curved boundary
 ///      instead of ending the tick embedded in it.
+///   11b. Lock line (while `lock`): with `c = skiLockBoardClearance(map, new feet, n, capsule
+///      radius)`, when `c < 0` the feet are raised by `-c` along world z and a downward velocity
+///      z component is zeroed, so where the ground under the face rises the lock line moves up
+///      and the body never runs below `skiLockMinHeight` over it. Runs after step 11's contacts.
 ///   12. End of tick, with `s1 = skiSurface(...)` at the end feet while `ski_held`:
 ///      `out.body.skiing = effective_skiing && s1.found`; `ski_normal` = `s1.normal` quantized
 ///      (k_attach_normal_scale) while `skiing`, else zero; `ski_locked = lock && no jump this

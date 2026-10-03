@@ -688,8 +688,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         ski_held ? skiSurface(map, solids, start_feet, volume, up) : SkiSurface{};
     Vec3<Speed> const ski_tangential0 = prev_v - ski0.normal * dot(prev_v, ski0.normal);
     Speed const ski_tangential_speed0 = magnitude(ski_tangential0);
-    bool const lock_wanted = !constraint.clamped() && input.controls.attach_held && ski0.found &&
-                             isSkiLockFace(ski0.normal, up);
+    bool const lock_wanted =
+        !constraint.clamped() && input.controls.attach_held && ski0.found &&
+        isSkiLockFace(ski0.normal, up) &&
+        (prev.body.ski_locked ||
+         skiLockBoardClearance(map, start_feet, ski0.normal, volume.radiusMm()) >= Length{});
     bool const effective_skiing =
         ski0.found &&
         !(walk_direction_engaged && ski_tangential_speed0 < k_ski_min_speed && !lock_wanted);
@@ -1203,6 +1206,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // a "corrected" position just for this tick. Skipped entirely when
     // unclamped -- free heading has no line to hold the player to.
     if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
+
+    if (lock) {
+        Length const board_clearance =
+            skiLockBoardClearance(map, new_pos, normal0, volume.radiusMm());
+        if (board_clearance < Length{}) {
+            new_pos.z = new_pos.z - board_clearance;
+            if (new_v.z < Speed{}) new_v.z = Speed{};
+        }
+    }
 
     // Hard-zero near-stationary velocity so floating-point residue can't
     // linger indefinitely.

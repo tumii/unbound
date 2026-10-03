@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <vector>
 
@@ -40,6 +41,18 @@ Vec3<double> inPlane(Vec3<double> const& v, Vec3<double> const& normal) {
 }  // namespace
 
 Vec3<double> skiUp(PlayerState const&) { return Vec3<double>{0.0, 0.0, 1.0}; }
+
+Length skiLockMinHeight(Length radius) { return radius * std::sin(k_ski_lock_board_lean); }
+
+Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
+                             Vec3<double> const& normal, Length radius) {
+    if (map.layers.empty()) return Length{std::numeric_limits<double>::infinity() * mm};
+    double const horizontal = std::hypot(normal.x, normal.y);
+    Vec3<double> const into_face{-normal.x / horizontal, -normal.y / horizontal, 0.0};
+    Vec3<Length> const edge = feet + into_face * (radius * std::cos(k_ski_lock_board_lean)) -
+                              Vec3<Length>{0.0 * mm, 0.0 * mm, skiLockMinHeight(radius)};
+    return edge.z - sampleGround(map, edge.x, edge.y).height_mm;
+}
 
 SkiSurface skiSurface(GameMap const& map, std::span<StructurePrimitive const> solids,
                       Vec3<Length> const& feet, Capsule const& volume, Vec3<double> const& up) {
