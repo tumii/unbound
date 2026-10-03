@@ -383,6 +383,40 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
     }
 }
 
+// The agent line's last seven fields: the four ski flags as 0/1, then body.ski_axis x, y, z in
+// thousandths, rounded.
+TEST(AppendTraceTest, TheSkiColumnsAreTheFlagsAndTheAxisInThousandths) {
+    auto const ski_columns = [](PlayerState const& agent) {
+        WorldState world;
+        world.agents.push_back(agent);
+        std::string trace;
+        appendTrace(&trace, world, WorldStepEvents{});
+        std::istringstream stream(trace);
+        std::string line;
+        while (std::getline(stream, line)) {
+            if (line.rfind("agent", 0) == 0) break;
+        }
+        std::istringstream ls(line);
+        std::vector<std::string> tokens;
+        std::string tok;
+        while (ls >> tok) tokens.push_back(tok);
+        EXPECT_EQ(tokens.size(), 23u);
+        return std::vector<std::string>(tokens.end() - 7, tokens.end());
+    };
+    PlayerState a;
+    a.agent_id = 3;
+    a.body.skiing = true;
+    a.body.ski_lock_assisting = true;
+    a.body.ski_axis = Vec3<double>{0.6, -0.8, 0.0016};
+    EXPECT_EQ(ski_columns(a), (std::vector<std::string>{"1", "0", "1", "0", "600", "-800", "2"}));
+    PlayerState b;
+    b.agent_id = 4;
+    b.body.ski_locked = true;
+    b.body.ski_preparing = true;
+    b.body.ski_axis = Vec3<double>{-0.0004, 0.0, -0.9996};
+    EXPECT_EQ(ski_columns(b), (std::vector<std::string>{"0", "1", "0", "1", "0", "0", "-1000"}));
+}
+
 // -- firstDivergingTick / firstDivergingSignature ------------------------------------------------
 
 TEST(FirstDivergingTickTest, AgreesForATwoAgentDamageSceneOver150Ticks) {
