@@ -264,7 +264,6 @@ TEST(SoundMixerTest, NewcomerAtTheCapGetsNoVoiceAndTheQuietestGraceVoiceReleases
     EXPECT_FALSE(louder->releasing);
     EXPECT_LE(countKind(mixer, LoopKind::k_jet), cap);
 
-    // Re-applying the same scene releases no further voice: one release per waiting newcomer.
     std::int64_t now = k_t0;
     for (int again = 0; again < 4; ++again) {
         (void)mixer.renderChunk(now, 10 * k_ms);

@@ -1234,10 +1234,10 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
         map, initial, &link.server(),
         [a_armor](Loadout const&, double x, double y) {
             PlayerState body = makeAgent(x, y, 0);
-            if (x < 10000.0) {  // A's body
+            if (x < 10000.0) {
                 body.vitals.shield = 0;
                 body.vitals.armor = a_armor;
-            } else {  // B's body survives the ego's round
+            } else {
                 body.vitals.shield = 0;
                 body.vitals.armor = 100;
             }
