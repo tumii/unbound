@@ -1571,7 +1571,8 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
 // 0.5, 0.75, 1}: no human palm is on the outgoing gun's grip; the right palm is on the side arm's
 // grip once its draw is done (t_in = 1); the outgoing box is still on its way at t_out < 1 and
 // is its idle (stowed) pose at t_out = 1; a member of the outgoing pair has left its fold from
-// t_out = 0 and holds the gun's end once it is within reach near the end of the put-away.
+// t_out = 0: the aft member on the gun's aft end when within 4L, else reaching straight toward
+// it, the front member folded (carrier_arm_pose.hpp side-arm draw rule).
 TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairTakesIt) {
     int checked = 0;
     int side_arm_suits = 0;
@@ -1632,24 +1633,43 @@ TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairT
                 }
 
                 if (t_out < 1.0) {
-                    double best_from_fold = 0.0;
-                    double best_on_end = 1e18;
+                    double const four_l =
+                        4.0 * lengthMm(MilliMeterF64{carrierGeometry(suit, c).segment_length});
+                    int aft_seen = 0;
                     CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
                     for (std::size_t i = 0; i < poses.count; ++i) {
                         CarrierArmPose const& arm = poses.arms[i];
                         if (arm.carrier != c) continue;
                         Vec3<Length> const effector = arm.joint[arm.segment_count];
-                        best_from_fold = std::max(
-                            best_from_fold,
-                            lengthMm(magnitude(effector - foldedEffector(state, aim, arm))));
-                        best_on_end = std::min(
-                            best_on_end, lengthMm(magnitude(effector - attachPoint(box, arm))));
+                        if (isFrontMember(arm)) {
+                            EXPECT_LE(
+                                lengthMm(magnitude(effector - foldedEffector(state, aim, arm))),
+                                1e-6)
+                                << "the front member is not folded";
+                            EXPECT_FALSE(arm.holding);
+                            continue;
+                        }
+                        ++aft_seen;
+                        Vec3<Length> const target = attachPoint(box, arm);
+                        double const d = lengthMm(magnitude(target - arm.joint[1]));
+                        if (d <= four_l) {
+                            EXPECT_LE(lengthMm(magnitude(effector - target)),
+                                      lengthMm(effectorTolerance(c)))
+                                << "the aft member is off the gun's aft end, d " << d;
+                            EXPECT_TRUE(arm.holding);
+                        } else {
+                            EXPECT_FALSE(arm.holding);
+                            Vec3<double> const toward = normalized(target - arm.joint[1]);
+                            for (std::size_t j = 1; j < arm.segment_count; ++j) {
+                                EXPECT_NEAR(
+                                    dot(normalized(arm.joint[j + 1] - arm.joint[j]), toward), 1.0,
+                                    1e-6)
+                                    << "the aft member's segment " << j
+                                    << " does not point straight at the aft end, d " << d;
+                            }
+                        }
                     }
-                    EXPECT_GT(best_from_fold, 1e-3) << "no member of the pair reaches for the gun";
-                    if (t_out >= 0.75) {
-                        EXPECT_LE(best_on_end, lengthMm(effectorTolerance(c)))
-                            << "no member of the pair holds the gun near its stow";
-                    }
+                    EXPECT_EQ(aft_seen, 1);
                 }
                 ++checked;
             }
