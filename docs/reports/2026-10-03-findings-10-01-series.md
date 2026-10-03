@@ -30,4 +30,16 @@ MERGED `93cf2f0`, suite 322/322 + smoke green on main, unused deps clean (582).
 - worktree and branch: removed
 - journals: none
 
+### PLAN-ski-lock-lean-and-laser-range
+The wall-lock board now lies with its sole against the wall and the body hangs 7° out; steadying jets fire down and away; the first-person roll flips; the wrist laser reaches 1 km. One doc-only fix round (stale scene header and constant doc); reviewer: no defects; art critic: mergeable, two taste items on the board's look from the open side (PLAYTEST 1105).
+MERGED `8101184` (suite on main: see below).
+- touched: STATUS "Ski board visuals and the lock line" (mirrored lean appended), wrist laser range line
+- touched: ISSUES "Ski-lock-lean leftovers" (Rendering); closes nothing
+- touched: PLAYTEST §HB 1105-1107; §GZ 1093/1095 marked superseded in direction
+- unchanged: KEYS (no binding changed)
+- unchanged: MAP (no header added, moved or deleted; seven headers modified in place)
+- plan file: deleted (fully landed)
+- worktree and branch: removed
+- journals: none
+
 ## Points of attention
