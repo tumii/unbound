@@ -126,7 +126,7 @@ TEST(SkiLockLeanUpTest, ALockedNormalWithoutAHorizontalPartIsEmpty) {
     EXPECT_FALSE(skiLockLeanUp(state, k_ski_lock_body_lean).has_value());
 }
 
-TEST(SkiLockLeanUpTest, TipsWorldUpByTheLeanIntoTheFace) {
+TEST(SkiLockLeanUpTest, TipsWorldUpByTheLeanAwayFromTheFace) {
     double const steep = 70.0 * k_deg;
     std::array<Vec3<double>, 5> const normals = {
         k_axis_normals[0], k_axis_normals[1], k_axis_normals[2], k_axis_normals[3],
@@ -141,11 +141,22 @@ TEST(SkiLockLeanUpTest, TipsWorldUpByTheLeanIntoTheFace) {
             EXPECT_NEAR(angleBetween(*up, k_world_up), lean, 1e-9) << lean;
             if (lean > 0.0) {
                 Vec3<double> const h{up->x, up->y, 0.0};
-                // Parallel to -n_h: same direction, no cross component.
-                EXPECT_LT(dot(h, n_h), 0.0) << lean;
+                // Parallel to n_h: same direction, no cross component.
+                EXPECT_GT(dot(h, n_h), 0.0) << lean;
                 EXPECT_NEAR(magnitude(cross(normalized(h), normalized(n_h))), 0.0, 1e-9) << lean;
             }
         }
+    }
+}
+
+TEST(SkiLockLeanUpTest, ZeroLeanIsWorldUp) {
+    for (Vec3<double> const& n : k_axis_normals) {
+        std::optional<Vec3<double>> const up =
+            skiLockLeanUp(lockedOn(suit::SuitType::k_heavy, n), 0.0);
+        ASSERT_TRUE(up.has_value());
+        EXPECT_EQ(up->x, 0.0);
+        EXPECT_EQ(up->y, 0.0);
+        EXPECT_EQ(up->z, 1.0);
     }
 }
 
@@ -316,6 +327,48 @@ TEST(BodyMotionTargetLockTest, PelvisAndSoleTakeTheLockLeansAndTheBoardRollsInTh
     }
 }
 
+TEST(BodyMotionTargetLockTest, ThePelvisAndSoleLeanOutOfTheFaceAndTheSoleSitsOnTheFaceSide) {
+    for (suit::SuitType const suit : k_suits) {
+        for (Vec3<double> const& n : k_axis_normals) {
+            PlayerState const state = lockedOn(suit, n);
+            Vec3<double> const n_h{n.x, n.y, 0.0};
+            for (int yaw_step = 0; yaw_step < 8; ++yaw_step) {
+                for (double const pitch : {-45.0, 0.0, 45.0}) {
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(suit) << " normal (" << n.x << ", " << n.y
+                                 << ") yaw " << 45 * yaw_step << " pitch " << pitch);
+                    WeaponAim const aim = aimAt(45.0 * yaw_step, pitch);
+                    BodyMotion const m = bodyMotionTarget(state, aim);
+                    Vec3<double> const pelvis_up = torsoSkeletonPose(state, aim.frame, m)
+                                                       .bones[toUnderlying(Bone::k_pelvis)]
+                                                       .up;
+                    BoneFrame const sole = bodySoleFrame(state, aim.frame, m);
+                    EXPECT_GT(dot(Vec3<double>{pelvis_up.x, pelvis_up.y, 0.0}, n_h), 0.0);
+                    EXPECT_GT(dot(Vec3<double>{sole.up.x, sole.up.y, 0.0}, n_h), 0.0);
+                    // The face lies against -n_h: the sole origin is displaced toward it.
+                    Vec3<Length> const off = sole.origin - feetOf(state);
+                    EXPECT_LT(
+                        off.x.numerical_value_in(mm) * n_h.x + off.y.numerical_value_in(mm) * n_h.y,
+                        0.0);
+                }
+            }
+        }
+    }
+}
+
+TEST(BodyMotionTargetLockTest, AFaceOnTheRightRollsNegativeAndOnTheLeftPositive) {
+    // Yaw 0 looks along +x, so the view's right is -y. A face on the right lies at -y and its
+    // outward normal is +y; a face on the left the mirror.
+    BodyMotion const right = bodyMotionTarget(
+        lockedOn(suit::SuitType::k_medium, Vec3<double>{0.0, 1.0, 0.0}), aimAt(0.0, 0.0));
+    EXPECT_LT(right.root_roll, 0.0);
+    EXPECT_LT(right.board_roll, 0.0);
+    BodyMotion const left = bodyMotionTarget(
+        lockedOn(suit::SuitType::k_medium, Vec3<double>{0.0, -1.0, 0.0}), aimAt(0.0, 0.0));
+    EXPECT_GT(left.root_roll, 0.0);
+    EXPECT_GT(left.board_roll, 0.0);
+}
+
 TEST(BodyMotionTargetLockTest, LookingAlongTheFaceRollsAndLookingAtItPitches) {
     // Face normal -y (the face is on +y): yaw 0 looks along it, yaw 90 at it.
     PlayerState const state = lockedOn(suit::SuitType::k_medium, Vec3<double>{0.0, -1.0, 0.0});
@@ -432,6 +485,31 @@ TEST(PromiseFTest, UnderTheLockTargetTheSoleAndHeadStayWithinTheCapsuleRadius) {
             }
         }
     }
+}
+
+// --- promise G ---
+
+// The left side of promise G's inequality for `suit` at `body_lean`, minus its right side, in mm.
+double promiseGExcessMm(suit::SuitType suit, double body_lean) {
+    Length const radius = MilliMeterF64{suit::describe(suit).radius};
+    Length const lhs =
+        shoulderUp(suit) * std::sin(body_lean) + radius * std::cos(k_ski_lock_foot_lean);
+    return (lhs - (radius + Length{k_ski_layer})).numerical_value_in(mm);
+}
+
+TEST(PromiseGTest, TheLockBoardStaysWithinTheSkiLayerForEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        EXPECT_LE(promiseGExcessMm(suit, k_ski_lock_body_lean), 0.0) << suit::name(suit);
+    }
+}
+
+TEST(PromiseGTest, OneDegreeMoreBodyLeanBreaksItForSomeSuit) {
+    bool broken = false;
+    for (suit::SuitType const suit : k_suits) {
+        broken =
+            broken || promiseGExcessMm(suit, k_ski_lock_body_lean + k_body_motion_degree) > 0.0;
+    }
+    EXPECT_TRUE(broken);
 }
 
 // --- round 3: the board lean is the sim's, and the foot lift ---

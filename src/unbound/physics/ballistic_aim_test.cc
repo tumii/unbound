@@ -27,6 +27,7 @@
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/physics/wrist_laser.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -587,6 +588,40 @@ TEST(BallisticAimTargetTest, ALaserOnAnAgentAimsAtTheEntryPointWithoutTheRadiusL
     ASSERT_TRUE(to_lifted.reaches);
     EXPECT_LT(std::abs(to_entry.height_error_mm), 0.005 * horizontalMm(entry - muzzle));
     EXPECT_LT(std::abs(to_entry.height_error_mm), std::abs(to_lifted.height_error_mm));
+}
+
+// --- ballisticMark: the laser's reach (PLAN-ski-lock-lean-and-laser-range) ---
+
+// A flat floor 2 km across, for marks hundreds of metres out.
+GameMap kilometreFlatFloor() {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 50'000.0;
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(
+        map_fixtures_detail::buildLayer(k_n, k_n, k_cell, [](double, double) { return 0.0; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+TEST(BallisticMarkTest, AFloorMarkSevenHundredMetresOutIsWithinTheLaserRangeAndIsTheMark) {
+    GameMap const map = kilometreFlatFloor();
+    PlayerState p = heavyWith(WeaponType::k_chaingun_l);
+    p.look.view_pitch = pitchOnFloorAhead(p, 700'000.0);
+    std::vector<PlayerState> const agents{p};
+    LaserRayHit const hit = laserOf(agents, map, p);
+    ASSERT_TRUE(hit.solid);
+    // Beyond the old few-hundred-metre range, within k_marker_laser_range_mm.
+    double const ahead_mm = horizontalMm(hit.end - asLength(p.body.position));
+    EXPECT_GT(ahead_mm, 600'000.0);
+    EXPECT_LT(ahead_mm, k_marker_laser_range_mm);
+    std::optional<Vec3Point<ExactLength>> const mark =
+        ballisticMark(agents, map, freeHeading(), p, slotOf(k_w4));
+    ASSERT_TRUE(mark.has_value());
+    Vec3<Length> const expected = markOf(hit, WeaponType::k_chaingun_l);
+    EXPECT_QUANTITY_NEAR(Length{mark->x}, expected.x, 0.5 * mm);
+    EXPECT_QUANTITY_NEAR(Length{mark->y}, expected.y, 0.5 * mm);
+    EXPECT_QUANTITY_NEAR(Length{mark->z}, expected.z, 0.5 * mm);
 }
 
 // --- stepWorld: the decide path launches toward the lifted aim point ---

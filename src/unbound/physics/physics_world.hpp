@@ -308,7 +308,8 @@ struct AgentStep {
 ///      `lock_wanted` additionally needs room for the leaned board when the lock would form:
 ///      `prev.body.ski_locked`, or `s0.kind == k_terrain`, or `skiLockBoardClearance(map, prev
 ///      feet, n, capsule radius) >= 0` (the feet at least `skiLockMinHeight` above the layer-0
-///      terrain under the board's wall-side edge; PLAN-ski-board-visuals round 3). A terrain lock
+///      terrain under the board's outer, low edge; PLAN-ski-board-visuals round 3,
+///      PLAN-ski-lock-lean-and-laser-range). A terrain lock
 ///      face is exempt: it is itself the ground the board rides, so a terrain half pipe is not
 ///      affected (D14). A lock that already holds is not re-tested; step 11b keeps it above that
 ///      height instead.

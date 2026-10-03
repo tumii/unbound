@@ -318,7 +318,9 @@ ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
                               .lit = true};
     }
     if (state.body.ski_lock_assisting) {
-        return ThrusterDemand{.exhaust = board_up * -1.0, .lit = true, .exact_only = true};
+        return ThrusterDemand{.exhaust = unbound::Vec3<double>{board_up.x, board_up.y, -board_up.z},
+                              .lit = true,
+                              .exact_only = true};
     }
     return ThrusterDemand{.exhaust = unbound::Vec3<double>{0.0, 0.0, -1.0}, .lit = false};
 }
