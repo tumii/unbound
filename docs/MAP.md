@@ -355,8 +355,7 @@ dependency-free). Depends on `render:api`
 (and, for now, `render:camera3d` — see the leftovers above), never on `app`.
 
 ### audio
-`sound.hpp` (event vocabulary + producer queue, SDL-free), `sound_player.hpp`
-(the SDL audio thread). Reads projectile yield data from
+Since PLAN-sound-design-pass (`e6c51b4`): `sound_types.hpp` (data: `SoundKind`, `SoundEvent`, `ListenerPose`, `LoopKind`, `LoopSource`, `TapeState`, `SoundScene`), `sound_queue.hpp` (`SoundQueue`, latest-wins `SoundSceneQueue`), `spatial.hpp` (placement, Doppler, fly-by gain, extrapolation, `tapeSpeed`), `synth.hpp` (`SynthRecipe`, `renderRecipe`, `SvfFilter`), `sound_cues.hpp` (`cueRecipe`, voice classes), `voice_budget.hpp` (`admitOneShot`, `loopCap`, `selectLoops`), `voice.hpp` (`OneShotVoice`, `LoopVoice`), `sound_mixer.hpp` (`SoundMixer`: epochs, tape, loop grace and caps), `sound_player.hpp` (the SDL audio thread); all SDL-free except the player; `sound.hpp` deleted; no `audio -> physics` edge. The session-side feed is `app/sound_feed.hpp` (`collectSoundScene`, `authoritativeEventSounds`, `liveNetEventSounds`, `bounceSoundEvents`, hurt/hit cues, `chaingunSpinLevels`). Reads projectile yield data from
 `unbound/common/weapon/projectile_properties.hpp` (`//unbound/common:weapon`; since PLAN-extract-1).
 
 ### input
