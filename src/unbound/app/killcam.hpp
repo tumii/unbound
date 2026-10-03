@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "src/unbound/app/death_cause.hpp"
 #include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
 
@@ -50,13 +51,6 @@ inline constexpr NanosecondI64 k_killcam_skip_respawn_margin_ns = 1'000'000'000 
 ///   -> 0, and a lead of 0 runs no replay. Pure.
 /// \pre `respawn_delay >= 0`.
 [[nodiscard]] NanosecondI64 killCamLead(NanosecondI64 respawn_delay);
-
-/// \brief Why the local player died (developer playtest 2026-10-01).
-enum class DeathCause : std::uint8_t {
-    k_killed,   ///< another agent is the killer (any kill detail, collisions included)
-    k_suicide,  ///< a self-kill after the player's own suicide request (K)
-    k_crater,   ///< any other self-kill: fall damage, the own explosive, the environment
-};
 
 /// \brief The cause of `event` for `local_agent`, or nullopt when `event` is not a `k_kill` whose
 ///   victim (`subject_agent`) is `local_agent`.
@@ -209,10 +203,11 @@ struct KillCamBindings {
 ///   that is not ready. Pure.
 [[nodiscard]] std::string spawnButtonText(NanosecondI64 hold_left, bool ready);
 
-/// \brief The death prompt's timer line: "spawning in <s.s> s" for a positive `hold_left`
-///   (seconds with one decimal, rounded to the nearest tenth, halves up, as `spawnButtonText`:
-///   2.43 s -> "spawning in 2.4 s", 2.45 s -> "spawning in 2.5 s"), whatever `ready`; "ready"
-///   when `hold_left <= 0` and `ready`; "" when `hold_left <= 0` and not `ready`. Pure.
+/// \brief The death prompt's timer line: "ready" whenever `ready` (whatever `hold_left`: a ready
+///   held body still reads one tick of hold); otherwise "spawning in <s.s> s" for a positive
+///   `hold_left` (seconds with one decimal, rounded to the nearest tenth, halves up, as
+///   `spawnButtonText`: 2.43 s -> "spawning in 2.4 s", 2.45 s -> "spawning in 2.5 s"), and "" for
+///   a `hold_left <= 0`. Pure.
 [[nodiscard]] std::string deathPromptTimerText(NanosecondI64 hold_left, bool ready);
 
 /// \brief The death prompt's blink: always true when `blinking` is false; otherwise true in the

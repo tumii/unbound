@@ -158,8 +158,8 @@ std::string spawnButtonText(NanosecondI64 hold_left, bool ready) {
 }
 
 std::string deathPromptTimerText(NanosecondI64 hold_left, bool ready) {
-    if (toNanos(hold_left) > 0) return spawnButtonText(hold_left, false);
-    return ready ? "ready" : "";
+    if (ready) return "ready";
+    return spawnButtonText(hold_left, false);
 }
 
 bool deathPromptVisible(bool blinking, std::int64_t now_ns) {

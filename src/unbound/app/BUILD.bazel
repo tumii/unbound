@@ -68,7 +68,9 @@ cc_library(
         "//unbound/common:playback_speed",
         ":connect_progress",
         ":host_port_mapping",
+        ":death_cause",
         ":killcam",
+        ":local_death",
         ":mine_sound_edges",
         ":playback_command",
         ":round_ledger",
@@ -259,6 +261,29 @@ cc_library(
     hdrs = ["killcam.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":death_cause",
+        "//src/unbound/world:match_event",
+        "//unbound/common:units",
+    ],
+)
+
+# PLAN-spawn-loop-and-death-camera: why the local player died (data leaf).
+cc_library(
+    name = "death_cause",
+    hdrs = ["death_cause.hpp"],
+    visibility = ["//visibility:public"],
+)
+
+# PLAN-spawn-loop-and-death-camera: the session threads' local-death rules (the death count and
+# cause, the pending suicide request, the kill-cam a death starts). Pure.
+cc_library(
+    name = "local_death",
+    srcs = ["local_death.cpp"],
+    hdrs = ["local_death.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":death_cause",
+        ":killcam",
         "//src/unbound/world:match_event",
         "//unbound/common:units",
     ],
