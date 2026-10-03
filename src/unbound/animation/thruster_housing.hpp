@@ -61,7 +61,8 @@ struct ThrusterHousingSolid {
 ///   (no bridge when `q == c`). The box: the union of each component's box (the collar's
 ///   end points `c` and `c - k_housing_collar_depth_share r n` grown by `k_housing_collar_share
 ///   r`; the bridge's end points grown by `k_housing_bridge_share r`; the yoke's bosses and base
-///   points grown by `k_yoke_boss_share r`), each grown further by `k_housing_blend_share r`.
+///   points grown by `max(k_yoke_boss_share, k_yoke_arm_share) r`), each grown further by
+///   `k_housing_blend_share r`.
 ///   Pure, deterministic.
 [[nodiscard]] ThrusterHousingSolid thrusterHousingSolid(suit::SuitType suit,
                                                         std::optional<Bone> bone);
