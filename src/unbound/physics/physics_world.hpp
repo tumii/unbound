@@ -446,13 +446,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the
 ///   existing tangential motion, and dissipation, weighted by impact angle.
-/// \detail The two-arg overload applies the ego's own near-flat "barely bounces, mostly
-///   redirects/dissipates" restitution (a physics-private tuning value in constants.hpp); the
-///   three-arg form takes an explicit `bounce_fraction` so other bodies with their own restitution
-///   (e.g. a bouncy projectile) reuse the exact same formula -- see resolveBodyCollision
-///   (collision.hpp) for the different, *mass-aware* formula used when the other side of the impact
-///   is a second moving body instead of static terrain. No-op if velocity isn't actually moving
-///   into the surface. Exposed publicly (not just used internally by step()) so it's unit-testable.
+/// \detail Projectiles use it; agents in step() use resolveLandingVelocity instead
+///   (PLAN-landing-and-dash-balance). The two-arg overload applies the near-flat "barely bounces,
+///   mostly redirects/dissipates" restitution `k_impact_bounce_fraction` (a physics-private tuning
+///   value in constants.hpp); the three-arg form takes an explicit `bounce_fraction` so bodies
+///   with their own restitution (e.g. a bouncy projectile) reuse the exact same formula -- see
+///   resolveBodyCollision (collision.hpp) for the different, *mass-aware* formula used when the
+///   other side of the impact is a second moving body instead of static terrain. No-op if velocity
+///   isn't actually moving into the surface.
 ///   Two overloads, not a default argument: the two-arg form's default bounce_fraction
 ///   (k_impact_bounce_fraction) is a physics-private tuning value that lives in constants.hpp, and
 ///   this header must not include constants.hpp (every tuning knob edit would otherwise rebuild
@@ -468,7 +469,8 @@ Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> cons
 ///   horizontal impact energy into fall speed (the bug behind "sticks to the wall instead of
 ///   falling"). This excludes z from the redistribution entirely and restores it untouched.
 ///   Restitution overloads mirror resolveImpactVelocity's, including the reason it's two overloads
-///   rather than a default argument.
+///   rather than a default argument. Projectiles use it; agents in step() use
+///   resolveLandingWallVelocity instead.
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal);
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
                               double bounce_fraction);

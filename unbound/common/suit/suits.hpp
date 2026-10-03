@@ -18,7 +18,10 @@ namespace suit {
 /// \detail Invariants checked by static_assert next to the table: one entry per SuitType, keyed by
 ///   index. For every row: mass, radius, energy, energy_regen_per_second and air_drag > 0;
 ///   height > 2 * radius (a valid capsule); 0 < dash_energy_cost <= energy (a full pool affords a
-///   dash); thruster_count >= 1; slot_switch_duration > 0.
+///   dash); thruster_count >= 1; slot_switch_duration > 0. Every suit's dash costs 4/5 of its
+///   energy pool, `dash_energy_cost * 5 == energy * 4` (PLAN-landing-and-dash-balance, developer
+///   2026-10-03: one strong dash per full pool; the faster regen of the lighter suits gives them
+///   more dashes per minute).
 inline constexpr std::array k_suits = std::to_array<SuitDescription>(  //
     {
         {//
@@ -106,6 +109,14 @@ static_assert(
         return true;
     }(),
     "every suit row keeps the documented invariants");
+static_assert(
+    [] {
+        for (SuitDescription const& d : k_suits) {
+            if (d.dash_energy_cost * 5 != d.energy * 4) return false;
+        }
+        return true;
+    }(),
+    "every suit's dash costs 4/5 of its energy pool");
 
 /// \brief All static properties of `t`.
 /// \pre `t` is `k_light`, `k_medium` or `k_heavy`; `k_count` or any other byte is undefined

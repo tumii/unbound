@@ -21,8 +21,12 @@ namespace unbound {
 ///   per-body dead zone of `impactHitpoints`.
 inline constexpr Speed k_impact_safe_speed = 15.0 * m / s;
 
-/// \brief The speed of a straight (head-on) landing whose removed energy demands exactly a full
-///   armor (developer 2026-10-03; today's straight lethal speed, 52.4 m/s, rounded).
+/// \brief The scale of landingHitpoints: a removed squared speed of exactly
+///   `k_landing_lethal_speed^2` demands exactly a full armor (developer 2026-10-03; the old
+///   straight lethal speed, 52.4 m/s, rounded).
+/// \detail A straight (head-on) landing at this speed keeps its bounce, so it removes
+///   `(1 - k_impact_bounce_fraction^2)` of `k_landing_lethal_speed^2` and demands slightly less
+///   than a full armor (floored); a straight landing 1 % faster demands at least a full armor.
 inline constexpr Speed k_landing_lethal_speed = 53.0 * m / s;
 
 /// \brief The share of an agent's kinetic energy a surface contact keeps: `1 - s^4` for the
