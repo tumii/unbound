@@ -270,7 +270,6 @@ cc_test(
     deps = [
         ":killcam",
         "//src/unbound/testing:quantity_matchers",
-        "//src/unbound/world:match_event",
         "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

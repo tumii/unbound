@@ -9,69 +9,12 @@
 #include <vector>
 
 #include "src/unbound/testing/quantity_matchers.hpp"
-#include "src/unbound/world/match_event.hpp"
 #include "unbound/common/units.hpp"
 
-// killcam.hpp (PLAN-kill-cam): the trigger, the input classification, the texts and the SPAWN NOW
+// killcam.hpp (PLAN-kill-cam): the input classification, the texts and the SPAWN NOW
 // button's place. Scancodes are opaque ints here, as the header takes them.
 namespace unbound::app {
 namespace {
-
-constexpr std::uint64_t k_me = 7;
-constexpr std::uint64_t k_bot = 12;
-constexpr std::uint8_t k_weapon_byte = 0;  // a raw weapon::WeaponType byte
-
-MatchEventData kill(std::uint64_t victim, std::uint64_t killer, std::uint8_t detail) {
-    MatchEventData e;
-    e.kind = MatchEventKind::k_kill;
-    e.subject_agent = victim;
-    e.other_agent = killer;
-    e.detail = detail;
-    return e;
-}
-
-// --- startsKillCam ----------------------------------------------------------------------------
-
-TEST(StartsKillCamTest, AKillByAnotherWithAWeaponStartsOne) {
-    EXPECT_TRUE(startsKillCam(kill(k_me, k_bot, k_weapon_byte), k_me));
-}
-
-TEST(StartsKillCamTest, AMeleeKillByAnotherStartsOne) {
-    EXPECT_TRUE(startsKillCam(kill(k_me, k_bot, k_kill_detail_melee), k_me));
-}
-
-TEST(StartsKillCamTest, TheListenHostsEgoIdZeroCanBeTheVictim) {
-    EXPECT_TRUE(startsKillCam(kill(0, k_bot, k_weapon_byte), 0));
-}
-
-TEST(StartsKillCamTest, ASuicideDoesNot) {
-    EXPECT_FALSE(startsKillCam(kill(k_me, k_me, k_weapon_byte), k_me));
-    EXPECT_FALSE(startsKillCam(kill(k_me, k_me, k_kill_detail_environment), k_me));
-}
-
-TEST(StartsKillCamTest, EnvironmentAndCollisionDeathsDoNot) {
-    EXPECT_FALSE(startsKillCam(kill(k_me, k_bot, k_kill_detail_environment), k_me));
-    EXPECT_FALSE(startsKillCam(kill(k_me, k_bot, k_kill_detail_collision), k_me));
-}
-
-TEST(StartsKillCamTest, AnotherVictimDoesNot) {
-    EXPECT_FALSE(startsKillCam(kill(k_bot, k_me, k_weapon_byte), k_me));
-    EXPECT_FALSE(startsKillCam(kill(99, k_bot, k_weapon_byte), k_me));
-}
-
-TEST(StartsKillCamTest, OtherEventKindsDoNot) {
-    for (MatchEventKind const kind :
-         {MatchEventKind::k_round_start, MatchEventKind::k_round_end, MatchEventKind::k_match_end,
-          MatchEventKind::k_up_next, MatchEventKind::k_elimination, MatchEventKind::k_flag_taken,
-          MatchEventKind::k_flag_returned, MatchEventKind::k_flag_captured,
-          MatchEventKind::k_player_joined, MatchEventKind::k_player_left,
-          MatchEventKind::k_team_joined, MatchEventKind::k_flag_dropped,
-          MatchEventKind::k_overtime}) {
-        MatchEventData e = kill(k_me, k_bot, k_weapon_byte);
-        e.kind = kind;
-        EXPECT_FALSE(startsKillCam(e, k_me)) << static_cast<int>(kind);
-    }
-}
 
 // --- classifyKillCamInput ---------------------------------------------------------------------
 

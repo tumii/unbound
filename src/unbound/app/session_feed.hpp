@@ -190,13 +190,15 @@ struct SpoolState {
 };
 
 /// \brief A kill-cam over the live buffer [start, head] for a death at recording time
-///   `death_time` (PLAN-kill-cam "Entering").
-/// \detail A spooled state whose clock spans [start, head] at max(start, death_time -
-///   k_killcam_lead_ns) (clamped to head), 100 %, playing, with `killcam = {death_time +
-///   k_killcam_tail_ns, not interacted}` and `killcam_ended` false. Pure.
-/// \pre start <= head.
+///   `death_time` that replays `lead` before it (PLAN-kill-cam "Entering";
+///   PLAN-spawn-loop-and-death-camera: `lead` is `app::killCamLead` of the respawn delay).
+/// \detail A spooled state that replays `[max(start, death_time - lead), death_time +
+///   k_killcam_tail_ns]`: its clock spans [start, head] at max(start, death_time - lead)
+///   (clamped to head), 100 %, playing, with `killcam = {death_time + k_killcam_tail_ns, not
+///   interacted}` and `killcam_ended` false. Pure.
+/// \pre lead > 0; start <= head.
 [[nodiscard]] SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head,
-                                      NanosecondI64 death_time);
+                                      NanosecondI64 death_time, NanosecondI64 lead);
 
 /// \brief `state` with its kill-cam marked interacted (a camera key, the look button or a HUD
 ///   click the thread does not see as a playback command). Any other state is returned unchanged.
