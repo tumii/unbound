@@ -17,23 +17,40 @@
 // the weapon motion). Pure, a function of state (plus a caller-supplied time) alone.
 namespace unbound {
 
-/// \brief Fraction of the swap elapsed at `now`: 1 when `state.slots.switched_at` is empty;
-///   otherwise `clamp((now - switched_at) / d, 0, 1)` with `d = slotSwitchDuration(
+/// \brief Fraction of the CURRENT slot's draw elapsed at `now`: 1 when `state.slots.switched_at`
+///   is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with `d = slotSwitchDuration(
 ///   state.suit_type, state.loadout.weapons, state.slots.current)` (game/loadout.hpp): a tenth of
 ///   the suit's `slot_switch_duration`, rounded up to a whole 10 ms tick, when the slot switched TO
-///   holds the side-arm carrier; the suit's `slot_switch_duration` otherwise. Monotonically
-///   non-decreasing in `now`; 0 at `now == switched_at`.
+///   holds the side-arm carrier; `k_arm_slot_draw_duration` for the occupied arm slot; the suit's
+///   `slot_switch_duration` otherwise. Monotonically non-decreasing in `now`; 0 at `now ==
+///   switched_at`.
 /// \detail It reaches 1 on exactly the first tick the switch gate (physics `step`,
 ///   `AgentSlots::cooldown_remaining`) admits a fire of the new slot, so the weapon arrives at its
-///   firing position exactly when it is ready. The duration is the destination's only: the
-///   previous slot's put-away runs on this same progress, so switching from a pair-carried gun to
-///   the side arm puts the gun away within the side-arm draw (20 ms).
+///   firing position exactly when it is ready. Only rules that pose the current slot read it; the
+///   just-left previous slot's put-away runs on `slotStowProgress`.
 /// \pre `now >= *state.slots.switched_at` when set.
 [[nodiscard]] inline double slotSwitchProgress(PlayerState const& state, TickPoint now) {
     if (!state.slots.switched_at.has_value()) return 1.0;
     double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
     double const duration_ns = static_cast<double>(toNanos(slotSwitchDuration(
         state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(state.slots.current))));
+    return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
+}
+
+/// \brief Fraction of the just-left PREVIOUS slot's put-away elapsed at `now`: 1 when
+///   `state.slots.switched_at` is empty; otherwise `clamp((now - switched_at) /
+///   suit::describe(state.suit_type).slot_switch_duration, 0, 1)`, whatever the two slots
+///   (developer playtest 2026-10-01: "stowing the actual weapon is played with normal speed").
+/// \detail Equals `slotSwitchProgress` whenever `slotSwitchDuration` of the current slot is the
+///   suit's duration; ahead of it for a switch to the arm slot (500 ms draw), behind it for a
+///   switch to the side-arm carrier (20 ms draw). Monotonically non-decreasing in `now`; 0 at `now
+///   == switched_at`. Pure.
+/// \pre `now >= *state.slots.switched_at` when set.
+[[nodiscard]] inline double slotStowProgress(PlayerState const& state, TickPoint now) {
+    if (!state.slots.switched_at.has_value()) return 1.0;
+    double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
+    double const duration_ns =
+        static_cast<double>(toNanos(suit::describe(state.suit_type).slot_switch_duration));
     return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
 }
 
