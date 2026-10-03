@@ -499,6 +499,9 @@ animation -> physics
 render:backend_2d -> animation
 render:backend_3d -> animation
 render:entity_effects -> animation
+# PLAN-ski-board-visuals round 3: the ski disc's ground lift is capped by the knee range the
+# body can absorb (animation/body_motion_drive.hpp maxSkiFootLift).
+render:ski_dish -> animation
 # PLAN-extract-6: the drawn-weapon poses and sizes moved to //src/unbound/animation:weapon. The melee
 # trail reads meleeSwingProgress/meleeBladePose (animation/weapon_motion.hpp).
 render:melee_trail -> animation

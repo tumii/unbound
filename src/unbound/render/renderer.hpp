@@ -202,17 +202,19 @@ void drawArm(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
 ///   a distinct color so they read as "other players" on the same slice. `name` (optional) is drawn
 ///   as a nameplate ABOVE the health bar -- players show their configured name, bots
 ///   "bot_<suit>". `effect_color` tints the spawn shell and the ski dish drawn under the feet while
-///   the agent is skiing (`PlayerState::body.skiing`): the profile of the dish pose in the slice
-///   (`render::skiDishSliceProfile` along `slice.direction`), a translucent lens of two mirrored
-///   caps, whose pose and alpha are `render::resolveSkiDish(ski_dish_hold, state, map, now)` (held
-///   and faded briefly after skiing stops; the caller prunes `ski_dish_hold` once per frame); `map`
-///   gives the ground under the feet the dish lies on. `aim` feeds the held weapon box's pose (the
-///   ego passes the `weaponAim` of its own cursor point, every other agent
-///   `physics/weapon_pose.hpp`'s `weaponAimOf`) and the arm (`drawArm`, which also reads the
-///   world's `flags` for its reach and pull-in, and `heldPlaceablePose` drawn like the arm-held box
-///   in `deployableColor(1.0)`); the melee-swing trail (`drawMeleeSwing`) does not use it, since
-///   `meleeBladeReachPose`, which it draws from, is a function of `state` alone. The shield border
-///   itself only appears while `render::shieldFlashAlpha(state)` (render/shield_flash.hpp) is > 0
+///   the agent is skiing (`PlayerState::body.skiing`): with `d =
+///   render::resolveSkiDish(ski_dish_hold, state, map, now)` (held and faded briefly after skiing
+///   stops; the caller prunes `ski_dish_hold` once per frame), the profile
+///   `render::skiDishSliceProfile(render::skiDiscOverGround(d.pose, map), slice.direction)`, a
+///   translucent lens of two mirrored caps at `d.alpha`, its top at the feet raised by
+///   `d.lift_mm` (the capsule itself is not raised); `map` gives the ground the lens is fitted to.
+///   `aim` feeds the held weapon box's pose (the ego passes the `weaponAim` of its own cursor
+///   point, every other agent `physics/weapon_pose.hpp`'s `weaponAimOf`) and the arm (`drawArm`,
+///   which also reads the world's `flags` for its reach and pull-in, and `heldPlaceablePose` drawn
+///   like the arm-held box in `deployableColor(1.0)`); the melee-swing trail (`drawMeleeSwing`)
+///   does not use it, since `meleeBladeReachPose`, which it draws from, is a function of `state`
+///   alone. The shield border itself only appears while `render::shieldFlashAlpha(state)`
+///   (render/shield_flash.hpp) is > 0
 ///   -- i.e. for up to 600 ms after the shield last blocked damage, at that alpha; an undamaged or
 ///   merely-regenerating shield draws nothing. Also draws a second, independent border in
 ///   `render::k_overcharge_color` while `render::overchargeBlinkOn(isOvercharged(state), now)`

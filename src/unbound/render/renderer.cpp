@@ -1490,7 +1490,7 @@ void drawPlayer(SDL_Renderer* renderer, Camera const& camera, Slice const& slice
     drawCapsule(renderer, camera, s, base_z, radius_mm, height_mm, color);
     if (std::optional<render::SkiDishDraw> const dish =
             render::resolveSkiDish(ski_dish_hold, state, map, now)) {
-        drawSkiDiscLensProfile(renderer, camera, s, base_z,
+        drawSkiDiscLensProfile(renderer, camera, s, base_z + dish->lift_mm,
                                render::skiDishSliceProfile(
                                    render::skiDiscOverGround(dish->pose, map), slice.direction),
                                effect_color, dish->alpha);

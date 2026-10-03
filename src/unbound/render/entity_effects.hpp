@@ -97,19 +97,19 @@ struct HoverMineDiscAxes {
 ///   hand rule, Rodrigues' formula). Both unit. Pure.
 [[nodiscard]] HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose);
 
-/// \brief The ski disc of `state` (render/ski_dish.hpp resolveSkiDish over `hold`, `map` and
-///   `now`; its radii already fitted to the ground by skiDiscGroundFit and smoothed there),
-///   moved by leanedSkiDish when `lean` has a value and otherwise thinned by skiDiscOverGround
-///   over `map` (its rule: the layer-0 terrain under the top only; structures are not consulted).
-///   On a lock the leaned lens is not checked against the ground. Drawn as two halves with
-///   EntityRenderer::addTranslucentDish in `effect_color` at skiDiscHalfAlpha(resolved alpha):
-///   the lower cap at (bottom_mm, up, long_axis, long_r, short_r, height_mm / 2) and the upper cap
-///   at (bottom_mm + up * height_mm, -up, long_axis, long_r, short_r, height_mm / 2). Nothing when
-///   resolveSkiDish returns nullopt. Mirrors the 2D backend's lens profile (render/renderer.cpp).
-void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold& hold,
-                unbound::PlayerState const& state, unbound::GameMap const& map,
-                unbound::TickPoint now, SDL_FColor effect_color,
-                std::optional<SkiDiscLean> const& lean);
+/// \brief A suit's ski disc `draw` (render/ski_dish.hpp resolveSkiDish's result for this frame:
+///   lifted over a dip and fitted to the ground by skiDiscGroundFit, smoothed there), moved by
+///   leanedSkiDish when `lean` has a value and otherwise thinned by skiDiscOverGround over `map`
+///   (its rule: the layer-0 terrain under the top only; structures are not consulted). On a lock
+///   the leaned lens is not checked against the ground (the sim keeps a lock above it,
+///   physics/ski_field.hpp `skiLockMinHeight`). Drawn as two halves with
+///   EntityRenderer::addTranslucentDish in `effect_color` at skiDiscHalfAlpha(draw->alpha): the
+///   lower cap at (bottom_mm, up, long_axis, long_r, short_r, height_mm / 2) and the upper cap at
+///   (bottom_mm + up * height_mm, -up, long_axis, long_r, short_r, height_mm / 2). Nothing when
+///   `draw` is empty. Mirrors the 2D backend's lens profile (render/renderer.cpp).
+void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
+                std::optional<SkiDishDraw> const& draw, unbound::GameMap const& map,
+                SDL_FColor effect_color, std::optional<SkiDiscLean> const& lean);
 
 /// \brief What a suit's thrusters want this frame: the world exhaust direction and whether they
 ///   are lit.

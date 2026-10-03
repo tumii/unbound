@@ -284,11 +284,9 @@ void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
 
 }  // namespace
 
-void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold& hold,
-                unbound::PlayerState const& state, unbound::GameMap const& map,
-                unbound::TickPoint now, SDL_FColor effect_color,
-                std::optional<SkiDiscLean> const& lean) {
-    std::optional<SkiDishDraw> const draw = resolveSkiDish(hold, state, map, now);
+void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
+                std::optional<SkiDishDraw> const& draw, unbound::GameMap const& map,
+                SDL_FColor effect_color, std::optional<SkiDiscLean> const& lean) {
     if (!draw.has_value()) return;
     SkiDishPose const pose =
         lean.has_value() ? leanedSkiDish(draw->pose, *lean) : skiDiscOverGround(draw->pose, map);

@@ -59,12 +59,15 @@ struct SkiDishShape {
     Vec3d long_axis;
     double long_radius_mm = 0.0;
     double short_radius_mm = 0.0;
+    /// How far the lens is raised along world z over a dip (skiDiscGroundFit), mm; 0 by default.
+    double lift_mm = 0.0;
 };
 
 /// \brief `shown` moved toward `target` over `elapsed_ns` of presentation time, in the plane
-///   perpendicular to `up`.
+///   perpendicular to `up`; `lift_mm` blends like the radii.
 /// \pre `up` is a unit vector; both radii of both shapes are positive.
-/// \detail share = -expm1(-elapsed_ns / k_ski_dish_shape_time_constant_ns). Radii: shown +
+/// \detail share = -expm1(-elapsed_ns / k_ski_dish_shape_time_constant_ns). Radii and `lift_mm`:
+/// shown +
 ///   (target - shown) * share. Axis: both axes projected into the plane perpendicular to `up`
 ///   and normalized; the target axis is negated when its dot with the shown axis is negative; the
 ///   result is the shown axis rotated about `up` toward it by share times the angle between them
@@ -87,7 +90,8 @@ struct SkiDishShape {
 ///   the ski axis: long_axis = shape.long_axis projected into the plane perpendicular to the
 ///   computed `up` and normalized (when that projection is shorter than 1e-6, the two-argument
 ///   form's axis rule for the state's ski axis); long and short radius = shape's; `up`, bottom
-///   and height as the two-argument form (top exactly at the feet, no terrain lift). nullopt when
+///   and height as the two-argument form, then raised along world z by `shape.lift_mm` (the top
+///   is the feet plus `(0, 0, shape.lift_mm)`; exactly the feet for the default 0). nullopt when
 ///   `state.body.skiing` is false. skiDishPose(state, map) equals this with the shape it computes
 ///   itself. Pure.
 /// \pre shape radii positive.
@@ -149,24 +153,44 @@ struct SkiDiscLean {
 ///   Structures are not consulted. Pure.
 [[nodiscard]] SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map);
 
-/// \brief `skiDiscOverGround(pose, map)` with both radii shrunk together on concave ground, so
-///   the lens's rim stays above the layer-0 terrain (orchestrator decisions D10, D11).
+/// \brief How far `pose` must be raised along world z so its lower cap clears the layer-0
+///   terrain by `k_ski_disc_surface_gap_mm` (PLAN-ski-board-visuals round 3: the board is lifted
+///   over a dip, developer 2026-10-03).
 /// \pre `pose` a skiDishPose result.
-/// \detail With `top` the top of `pose`, `T = skiDiscOverGround(pose, map)`: when
-///   `|top.z - sampleGround(top).height| > k_ski_dish_ground_tolerance_mm`, returns `T` (which is
-///   then `pose`). Otherwise, with `c = top - pose.up * T.height_mm / 2` (the rim's centre),
-///   `need = min(k_ski_disc_surface_gap_mm, c.z - sampleGround(c).height)`, `s_min = min(1,
-///   k_ski_disc_min_radius_mm / pose.short_radius_mm)` and the candidates `s_k = 1 - (1 - s_min)
-///   * k / 16`, k = 0..16: the scale `s` is the first `s_k` for which all four rim points `c +-
-///   pose.long_axis * (pose.long_radius_mm * s_k)` and `c +- cross(pose.up, pose.long_axis) *
-///   (pose.short_radius_mm * s_k)` lie at least `need` above `sampleGround` at their (x, y);
-///   `s_min` when none does. The result is `T` with `long_radius_mm = pose.long_radius_mm * s`
-///   and `short_radius_mm = pose.short_radius_mm * s`. So directional and omnidirectional lenses
-///   alike shrink with their ratio kept, never grow, never below the floor (the short radius at
-///   `k_ski_disc_min_radius_mm`, or unshrunk when already below it), with the top at the feet and
-///   no lift. On flat or convex ground every rim point is at least as high above the ground as
-///   `c`, so `s = 1`. Structures are not consulted. Pure.
-[[nodiscard]] SkiDishPose skiDiscGroundFit(SkiDishPose const& pose, GameMap const& map);
+/// \detail Samples the lower cap (the unit cap of `k_ski_dish_mesh_height` scaled to half the
+///   thickness, lowest point at `bottom_mm`, axis `up`): its lowest point and, for each ring
+///   fraction f in {0.5, 1}, 8 points at angles k * 45 degrees from `long_axis` toward
+///   `cross(up, long_axis)`, at `bottom_mm + long_axis * f * long_radius * cos a + cross(up,
+///   long_axis) * f * short_radius * sin a + up * (R - sqrt(R^2 - f^2)) * (height_mm / 2) / m`,
+///   with `m = k_ski_dish_mesh_height` and `R = (1 + m^2) / (2 m)`. Returns the largest
+///   `sampleGround(point).height + k_ski_disc_surface_gap_mm - point.z` over the 17 samples,
+///   floored at 0. Between samples the terrain may still touch the lens. Structures are not
+///   consulted. Pure.
+[[nodiscard]] double skiDiscRequiredLiftMm(SkiDishPose const& pose, GameMap const& map);
+
+/// \brief The lens the ground calls for (orchestrator decisions D10, D11; round 3): `pose` lifted
+///   over a dip by up to `max_lift_mm`, then thinned (skiDiscOverGround) and, only where the
+///   lift alone cannot clear, both radii shrunk together.
+/// \pre `pose` a skiDishPose result; `max_lift_mm >= 0`.
+/// \detail With `top0` the top of `pose`: when `|top0.z - sampleGround(top0).height| >
+///   k_ski_dish_ground_tolerance_mm`, returns `skiDiscOverGround(pose, map)` (which is then
+///   `pose`). Otherwise `P` is `pose` raised along world z by `L = min(skiDiscRequiredLiftMm(pose,
+///   map), max_lift_mm)`, `T = skiDiscOverGround(P, map)`, `top` the top of `P`, `c = top - pose.up
+///   * T.height_mm / 2` (the rim's centre), `need = min(k_ski_disc_surface_gap_mm, c.z -
+///   sampleGround(c).height)`, `s_min = min(1, k_ski_disc_min_radius_mm / pose.short_radius_mm)`
+///   and the candidates `s_k = 1 - (1 - s_min) * k / 16`, k = 0..16: the scale `s` is the first
+///   `s_k` for which all four rim points `c +- pose.long_axis * (pose.long_radius_mm * s_k)` and
+///   `c +- cross(pose.up, pose.long_axis) * (pose.short_radius_mm * s_k)` lie at least `need`
+///   above `sampleGround` at their (x, y); `s_min` when none does. The result is `T` with
+///   `long_radius_mm = pose.long_radius_mm * s` and `short_radius_mm = pose.short_radius_mm * s`;
+///   its top is `top0 + (0, 0, L)`. So the full board is lifted first (it smooths over a dip of
+///   up to `max_lift_mm`); the radii shrink, ratio kept, only when the capped lift leaves a rim
+///   point buried, never below `s_min` (for a skiDishPose result the short radius is a capsule
+///   radius, at least `k_ski_disc_min_radius_mm`, so `s_min <= 1`). With `max_lift_mm == 0` this is
+///   the D11 rule with no lift. On flat or convex ground every rim point is at least as high above
+///   the ground as `c`, so `s = 1`. Structures are not consulted. Pure.
+[[nodiscard]] SkiDishPose skiDiscGroundFit(SkiDishPose const& pose, GameMap const& map,
+                                           double max_lift_mm);
 
 /// \brief The alpha each of the lens's two halves is drawn with in 3D so that both together, seen
 ///   through, cover like one layer of `alpha`: `1 - sqrt(1 - clamp(alpha, 0, 1))`.
@@ -197,6 +221,9 @@ using SkiDishHold = std::unordered_map<std::uint64_t, SkiDishHoldEntry>;
 struct SkiDishDraw {
     SkiDishPose pose;
     float alpha = 0.0f;
+    /// The smoothed lift of `pose` over the ground (the drawn shape's `lift_mm`): the renderer
+    /// raises the drawn feet by it (animation/body_motion.hpp `BodyMotion::foot_lift`).
+    double lift_mm = 0.0;
 };
 
 /// \brief The dish to draw under `state` at `now`, with visual hysteresis over `hold`.
@@ -216,16 +243,20 @@ struct SkiDishDraw {
 ///     skiing); the drawn pose is the blended one below, at alpha k_ski_dish_alpha · a.
 ///   The drawn shape blends: with the entry's `shown` set and now >= last_resolved, the pose is
 ///   skiDishPose(..., approachSkiDishShape(shown, target, target.up, now - last_resolved)), where
-///   `target` is the shape (long axis and radii) of `skiDiscGroundFit` of the pose the case above
-///   computes -- so a shrink on concave ground and its recovery blend over presentation time
-///   with k_ski_dish_shape_time_constant_ns like every other shape change, and never step
-///   between frames (except on a fresh entry or a clock reset) -- except that an omni target (equal
-///   radii) takes `shown`'s long axis. Otherwise (a fresh entry, or now < last_resolved, a clock
-///   reset) the target shape is drawn as is. Then the entry's shown = the drawn shape and
-///   last_resolved = now. A skiing frame keeps the entry's `shown` and `last_resolved` (it
-///   overwrites only last_skiing, ski_axis and seen). Over a continuous run of frames toward a
-///   fixed target, the remaining radius difference after T ns is the start difference times exp(-T
-///   / k_ski_dish_shape_time_constant_ns) (about e^-20 at k_ski_dish_shape_snap_ns). So a released
+///   `target` is the shape of the pose the case above computes -- when that state is not
+///   `body.ski_locked`, of `F = skiDiscGroundFit(pose, map, maxSkiFootLift(suit) in mm)`, with
+///   `lift_mm` = F's top z minus the pose's top z; on a lock the pose's own shape with `lift_mm`
+///   0 (the lock lens is placed by the leaned feet; the sim keeps a lock above the ground,
+///   physics/ski_field.hpp `skiLockMinHeight`) -- so a lift, a shrink and their recovery blend
+///   over presentation time with k_ski_dish_shape_time_constant_ns like every other shape change
+///   and never step between frames (except on a fresh entry or a clock reset). One exception: when
+///   that target is omnidirectional (equal radii) it takes `shown`'s long axis instead of its own.
+///   Otherwise (a fresh entry, or now < last_resolved, a clock reset) the target shape is drawn as
+///   is. Then the entry's shown = the drawn shape and last_resolved = now. A skiing frame keeps the
+///   entry's `shown` and `last_resolved` (it overwrites only last_skiing, ski_axis and seen). The
+///   returned `lift_mm` is the drawn shape's. Over a continuous run of frames toward a fixed
+///   target, the remaining radius difference after T ns is the start difference times exp(-T /
+///   k_ski_dish_shape_time_constant_ns) (about e^-20 at k_ski_dish_shape_snap_ns). So a released
 ///   ski key shows a dish for at most k_ski_dish_hold_ns + k_ski_dish_fade_ns more.
 [[nodiscard]] std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& state,
                                                         GameMap const& map, TickPoint now);

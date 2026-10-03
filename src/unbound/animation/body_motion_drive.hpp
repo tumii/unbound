@@ -154,8 +154,10 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 inline constexpr double k_ski_lock_body_lean = 10.0 * k_body_motion_degree;
 
 /// \brief How far a ski lock rolls the feet and the board toward its face from world up, radians
-///   (45 degrees; developer 2026-10-01, P1: "more foot lean than body lean").
-inline constexpr double k_ski_lock_foot_lean = 45.0 * k_body_motion_degree;
+///   (45 degrees; developer 2026-10-01, P1: "more foot lean than body lean"). It is
+///   physics/constants.hpp's `k_ski_lock_board_lean`, the lean the sim's lock minimum height is
+///   derived from.
+inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
 
 /// \brief World up tipped `lean` toward the face `state` is locked onto, or empty when not locked.
 /// \pre `0 <= lean < pi / 2`.
@@ -172,6 +174,19 @@ inline constexpr double k_ski_lock_foot_lean = 45.0 * k_body_motion_degree;
     if (horizontal <= 1e-6) return std::nullopt;
     Vec3<double> const into_face{-normal.x / horizontal, -normal.y / horizontal, 0.0};
     return Vec3<double>{0.0, 0.0, 1.0} * std::cos(lean) + into_face * std::sin(lean);
+}
+
+/// \brief The largest foot lift (`BodyMotion::foot_lift`) a skier's knees absorb, as a share of
+///   the suit's leg (`restLegLength`): engineering, PLAN-ski-board-visuals round 3. On top of
+///   `crouchDrop` it leaves the hip-to-ankle distance above half the leg, a deep crouch that still
+///   reads as standing.
+inline constexpr double k_ski_foot_lift_leg_share = 0.25;
+
+/// \brief The largest ski board lift `suit`'s knees absorb: `restLegLength(suit) *
+///   k_ski_foot_lift_leg_share`.
+/// \pre `suit` valid. Positive. Pure.
+[[nodiscard]] inline Length maxSkiFootLift(suit::SuitType suit) {
+    return restLegLength(suit) * k_ski_foot_lift_leg_share;
 }
 
 /// \brief The horizontal speed above which a grounded suit off its skis steps (0.3 m/s); below
@@ -348,9 +363,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     and in the world moves with the body: its world velocity is `(1 - k) * s` along the travel
 ///     direction `d` (forward along the travel, never against it).
 ///   - `stride_phase` is always 0.
-///   A level aim standing still on the ground without skis gives the zero motion. Depends on
-///   `state` only through `suit_type`, `body.velocity`, the body flags `grounded`,
-///   `structure_supported`, `skiing`, `ski_locked`, `ski_preparing`, and `body.ski_normal`. Pure.
+///   `foot_lift` is always 0 (the renderer sets it). A level aim standing still on the ground
+///   without skis gives the zero motion. Depends on `state` only through `suit_type`,
+///   `body.velocity`, the body flags `grounded`, `structure_supported`, `skiing`, `ski_locked`,
+///   `ski_preparing`, and `body.ski_normal`. Pure.
 [[nodiscard]] inline BodyMotion bodyMotionTarget(PlayerState const& state, WeaponAim const& aim) {
     double const theta = std::asin(std::clamp(aim.frame.z, -1.0, 1.0));
     detail::HeadingBasis const heading = detail::headingBasis(aim.frame);
@@ -413,10 +429,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   becomes `f_current + (f_target - f_current) * (1 - exp(-elapsed_ns /
 ///   k_body_motion_time_constant_ns))`, except `stride_phase`, which stays `current`'s.
 /// \detail The blended fields are `root_pitch`, `root_roll`, `torso_pitch`, `head_pitch`, `drop`,
-///   `stride_forward`, `stride_right`, `stride_lift`, `foot_pitch`, `foot_roll` and `board_roll`,
-///   all with the same share. `elapsed_ns <= 0` returns `current`. Every field stays between its
-///   current and its target value; two steps of `a` and `b` equal one step of `a + b` (1e-9
-///   relative). Pure.
+///   `stride_forward`, `stride_right`, `stride_lift`, `foot_pitch`, `foot_roll`, `board_roll` and
+///   `foot_lift`, all with the same share. `elapsed_ns <= 0` returns `current`. Every field stays
+///   between its current and its target value; two steps of `a` and `b` equal one step of `a + b`
+///   (1e-9 relative). Pure.
 [[nodiscard]] inline BodyMotion approachBodyMotion(BodyMotion const& current,
                                                    BodyMotion const& target,
                                                    std::int64_t elapsed_ns) {
@@ -435,7 +451,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
                       .stride_lift = toward(current.stride_lift, target.stride_lift),
                       .foot_pitch = toward(current.foot_pitch, target.foot_pitch),
                       .foot_roll = toward(current.foot_roll, target.foot_roll),
-                      .board_roll = toward(current.board_roll, target.board_roll)};
+                      .board_roll = toward(current.board_roll, target.board_roll),
+                      .foot_lift = toward(current.foot_lift, target.foot_lift)};
 }
 
 /// \brief One agent's motion memory: its smoothed motion, the pose time it was last resolved at,
