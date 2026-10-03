@@ -75,18 +75,19 @@ struct SkiSurface {
 [[nodiscard]] bool isSkiLockFace(Vec3<double> const& normal, Vec3<double> const& up);
 
 /// \brief The minimum height of a ski lock (PLAN-ski-board-visuals round 3, developer
-///   2026-10-03): how far the wall-side edge of the 45-degree board lies below the feet,
+///   2026-10-03): how far the low (outer) edge of the 45-degree board lies below the feet,
 ///   `radius * sin(k_ski_lock_board_lean)` -- the board's narrow-side half width (the capsule
 ///   `radius`, the drawn board's short radius) projected onto world up.
 /// \pre `radius > 0`. Pure.
 [[nodiscard]] Length skiLockMinHeight(Length radius);
 
-/// \brief How far the wall-side edge of a ski lock's board clears the layer-0 terrain below it,
-///   for feet at `feet` on the face with outward normal `normal` and a capsule of `radius`.
+/// \brief How far the outer (low) edge of a ski lock's board clears the layer-0 terrain below
+///   it, for feet at `feet` on the face with outward normal `normal` and a capsule of `radius`.
 /// \pre `normal` has a horizontal part (a lock face); `radius > 0`.
-/// \detail With `w` the unit horizontal direction into the face (`-(normal.x, normal.y, 0)`
-///   normalized), the edge point is `E = feet + w * radius * cos(k_ski_lock_board_lean) - (0, 0,
-///   skiLockMinHeight(radius))`, and the result is `E.z - sampleGround(map, E.x, E.y).height`.
+/// \detail With `o` the unit horizontal direction out of the face (`(normal.x, normal.y, 0)`
+///   normalized), the edge point is `E = feet + o * radius * cos(k_ski_lock_board_lean) - (0, 0,
+///   skiLockMinHeight(radius))` (the board's sole faces the wall, so its low edge is the one away
+///   from the face), and the result is `E.z - sampleGround(map, E.x, E.y).height`.
 ///   So a result >= 0 means the feet are at least `skiLockMinHeight` above the terrain under the
 ///   board's low edge: the leaned board fits with its full narrow-side width. The ground is
 ///   measured under the edge, not under the feet, so a half pipe whose wall curves into the floor
