@@ -1027,7 +1027,7 @@ TEST(StepWorldArmWeaponTest, NoInputNeverThrowsOrGrapplesAndThePouchStaysFull) {
     EXPECT_EQ(w.agents[0].arm.items_ready, initial_ready);
 }
 
-TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) {
+TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheSpinupTickAndSetsTheLineTimer) {
     GameMap const map = makeFlatTestMap();
     WorldState world;
     PlayerState agent = freshAgent();
@@ -1057,9 +1057,16 @@ TEST(StepWorldGrappleTest, ATapCastsExactlyOnTheReleaseTickAndSetsTheLineTimer) 
     released.intents.throw_held = false;
     WorldInput released_input;
     released_input.agent_inputs = {released};
-    WorldState const after_release = stepWorld(after_press, released_input, map);
+    std::int64_t const spinup_ticks = toNanos(armSpinupNs(ArmItem::k_grapple)) / k_physics_tick_ns;
+    WorldState before_launch = after_press;
+    for (std::int64_t t = 1; t + 1 < spinup_ticks; ++t) {
+        ASSERT_FALSE(stepOutputOf(before_launch, 0, released, map).grapple_launched)
+            << "tick " << t;
+        before_launch = stepWorld(before_launch, released_input, map);
+    }
+    WorldState const after_release = stepWorld(before_launch, released_input, map);
 
-    EXPECT_TRUE(stepOutputOf(after_press, 0, released, map).grapple_launched);
+    EXPECT_TRUE(stepOutputOf(before_launch, 0, released, map).grapple_launched);
     EXPECT_EQ(after_release.agents[0].grapple.remaining_ns,
               weapon::describe(weapon::WeaponType::k_grapple).lifetime);
     // Open map, nothing in solids: a miss still lands the anchor well out along the aim (+x).
@@ -8379,10 +8386,10 @@ TEST(ArmWeaponSlotTest, RefillGrantsOneRailgunPouchShotAfterKRailgunReloadNs) {
     EXPECT_EQ(state.arm.items_ready, 3);
 }
 
-// Release after a single held tick: armSpinupNs(k_grapple) is 0, so the very next tick (already
-// past "spin-up") launches on release -- consumes the pouch and sets the grapple's own 1.5s
-// cooldown (armFireCooldownNs(k_grapple)), never the grenade/protector arm-throw cooldown.
-TEST(ArmGrappleTest, ReleaseAfterOneHeldTickLaunchesConsumesThePouchAndSetsTheGrappleCooldown) {
+// Release after a single held tick: the tap launches on the tick the charge reaches
+// armSpinupNs(k_grapple) -- consumes the pouch and sets the grapple's own 1.5s cooldown
+// (armFireCooldownNs(k_grapple)), never the grenade/protector arm-throw cooldown.
+TEST(ArmGrappleTest, ATapLaunchesAtTheSpinupConsumesThePouchAndSetsTheGrappleCooldown) {
     GameMap const map = makeFlatTestMap();
     PlayerState state = makeGrapplerAtOrigin();
     ASSERT_EQ(state.arm.items_ready, 3);
@@ -8395,6 +8402,11 @@ TEST(ArmGrappleTest, ReleaseAfterOneHeldTickLaunchesConsumesThePouchAndSetsTheGr
 
     PlayerInputState released = held;
     released.intents.throw_held = false;
+    for (std::int64_t t = 1; t + 1 < armSpinupTicks(); ++t) {
+        AgentStep const charging = step(state, released, k_step_now, map);
+        state = charging.state;
+        ASSERT_FALSE(charging.output.grapple_launched) << "tick " << t;
+    }
     AgentStep const state_step_2 = step(state, released, k_step_now, map);
     state = state_step_2.state;
 
@@ -8478,7 +8490,7 @@ TEST(StepWorldGrappleTest, ReleaseTickSetsGrappleRemainingToTheDocumentedLineDur
     held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
-    world = stepWorld(world, held_msg, map);
+    for (std::int64_t t = 0; t < armSpinupTicks(); ++t) world = stepWorld(world, held_msg, map);
     ASSERT_EQ(world.agents.front().grapple.remaining_ns, 0 * ns)
         << "test setup: still held, must not have cast yet";
 

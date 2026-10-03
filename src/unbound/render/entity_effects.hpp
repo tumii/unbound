@@ -231,8 +231,9 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `animation/arm_pose.hpp`'s `armWeaponBoxPose(state, aim, now)` expanded through
 ///   `weaponPartPoses` exactly like `addWeaponBoxes` expands each of its own entries
 ///   (`weaponBoxPoses` itself skips `InventorySlot::k_arm`, so this is the arm-slot weapon's only
-///   draw call); draws nothing while the arm slot is empty. `ArmItem::k_grapple` (fix round 2, "a
-///   grapple launcher held in the firing position"): the same `armWeaponBoxPose`, drawn as one
+///   draw call); draws nothing while the arm slot is empty. `ArmItem::k_grapple` (fix round 2;
+///   since PLAN-weapon-readiness the launcher hangs at rest and swings to the firing position over
+///   its spin-up, `grappleReadyWeight`): the same `armWeaponBoxPose`, drawn as one
 ///   plain box in `k_grapple_line_color` (the cord's own colour, `render/visuals.hpp`) -- there is
 ///   no `weapon::WeaponType` for the grapple, so `color_for_weapon` does not apply to it. Draws
 ///   nothing for any other `arm_item`.

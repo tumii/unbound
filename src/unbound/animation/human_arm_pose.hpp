@@ -686,10 +686,14 @@ namespace detail {
 ///     2)` while `t <= 3/4` (on the gun beside the left hand at `t = 3/4`) and `grip(C, weapon,
 ///     right)` after.
 ///   The outgoing gun (fix round 3, orchestrator decision 2026-09-29: no frame leaves a
-///   pair-carried gun without a holder): when `slots.previous` differs from `slots.current`, `t <
-///   1` and the previous slot is pair-carried (`k_small` or `k_medium` carrier), with `O(v) =
-///   unequipSwingPose(state, aim, previous, v)`, `g(v, side) = grip(O(v), previous weapon, side)`
-///   and the targets `T_right`, `T_left` and holds of the rules above (the incoming slot's):
+///   pair-carried gun without a holder): every `t` in this rule and its sub-rules is `t_out =
+///   slotStowProgress(state, now)` (the put-away over the suit's `slot_switch_duration`, equal to
+///   `t` unless the current slot is the side-arm carrier's or the arm slot); the incoming targets
+///   `T` it blends toward are those of the rules above at the current slot's `t`. When
+///   `slots.previous` differs from `slots.current`, `t_out < 1` and the previous slot is
+///   pair-carried (`k_small` or `k_medium` carrier), with `O(v) = unequipSwingPose(state, aim,
+///   previous, v)`, `g(v, side) = grip(O(v), previous weapon, side)` and the targets `T_right`,
+///   `T_left` and holds of the rules above (the incoming slot's):
 ///   - The gun is handed back beside one flank at `t = 1/2` (`returnsBesideOwnFlank`: its own
 ///     flank when the incoming slot needs the hand on the other side, else the other flank: a
 ///     small gun normally the left, a medium gun the right). The hand on that flank holds it
@@ -708,6 +712,11 @@ namespace detail {
 ///     the right hand toward an incoming medium gun, 1 otherwise; it holds its incoming hold, or
 ///     `k_grip` while that is `k_ready`.
 ///   From `t = 1/2` the gun's pair holds it (`carrierArmPoses`).
+///   Side-arm draw (developer playtest 2026-10-01, "the side-arm hand lets go of the weapon
+///   immediately"): when `c_class` is `k_side_arm`, none of the outgoing-gun rules apply at any
+///   `t_out`: no human hand holds the outgoing gun (its pair does from `t_out = 0`,
+///   `carrierArmPoses`), and both hands follow the incoming slot's rules (the right `k_grip` on the
+///   side arm blending in over `t`, the left `k_ready` or `k_laser`).
 ///
 ///   Reload. While `reloadMotion(state, now)` is engaged with progress `p` (only after a complete
 ///   switch), the left arm holds `k_reload` with target `blend(N, K(p), p / 0.2)` for `p < 0.2`,
@@ -928,7 +937,9 @@ namespace detail {
     auto const previous = static_cast<InventorySlot>(state.slots.previous);
     Category const outgoing = carrierClass(suit, state.loadout.weapons, previous);
     bool const outgoing_pair = outgoing == Category::k_small || outgoing == Category::k_medium;
-    if (state.slots.previous != state.slots.current && switch_progress < 1.0 && outgoing_pair) {
+    double const stow_progress = slotStowProgress(state, now);
+    if (state.slots.previous != state.slots.current && stow_progress < 1.0 && outgoing_pair &&
+        carrier != Category::k_side_arm) {
         weapon::WeaponType const outgoing_weapon =
             state.loadout.weapons[static_cast<std::size_t>(previous)];
         auto const grip_at = [&](double v, BodySide side) {
@@ -938,28 +949,28 @@ namespace detail {
         bool const reverse = returnsBesideOwnFlank(state, previous);
         bool const left_holds = (outgoing == Category::k_small) != reverse;
         double const right_release = left_holds ? k_outgoing_hand_pass : 0.5;
-        if (switch_progress < right_release) {
+        if (stow_progress < right_release) {
             right_hold = HandHold::k_grip;
-            right = grip_at(switch_progress, BodySide::k_right);
+            right = grip_at(stow_progress, BodySide::k_right);
         } else {
             double const arrival = carrier == Category::k_small    ? 0.5
                                    : carrier == Category::k_medium ? 0.75
                                                                    : 1.0;
             double const s =
-                std::clamp((switch_progress - right_release) / (arrival - right_release), 0.0, 1.0);
+                std::clamp((stow_progress - right_release) / (arrival - right_release), 0.0, 1.0);
             right = blend(grip_at(right_release, BodySide::k_right), right, s);
             if (right_hold == HandHold::k_ready) right_hold = HandHold::k_grip;
         }
         if (left_holds) {
-            if (switch_progress < k_outgoing_hand_pass) {
-                left = blend(left, grip_at(switch_progress, BodySide::k_left),
-                             switch_progress / k_outgoing_hand_pass);
+            if (stow_progress < k_outgoing_hand_pass) {
+                left = blend(left, grip_at(stow_progress, BodySide::k_left),
+                             stow_progress / k_outgoing_hand_pass);
                 left_hold = HandHold::k_grip;
-            } else if (switch_progress < 0.5) {
-                left = grip_at(switch_progress, BodySide::k_left);
+            } else if (stow_progress < 0.5) {
+                left = grip_at(stow_progress, BodySide::k_left);
                 left_hold = HandHold::k_grip;
             } else {
-                left = blend(grip_at(0.5, BodySide::k_left), left, 2.0 * switch_progress - 1.0);
+                left = blend(grip_at(0.5, BodySide::k_left), left, 2.0 * stow_progress - 1.0);
                 if (left_hold == HandHold::k_ready) left_hold = HandHold::k_grip;
             }
         }

@@ -25,6 +25,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
+#include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
@@ -1026,6 +1027,134 @@ TEST(SlotSwitchProgressTest, IncreasesStrictlyOnEveryTickInsideTheWindow) {
     }
 }
 
+// --- slotStowProgress (PLAN-weapon-readiness) ---
+
+TEST(SlotStowProgressTest, IsOneWithoutASwitch) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        ASSERT_FALSE(state.slots.switched_at.has_value());
+        EXPECT_EQ(slotStowProgress(state, k_now), 1.0);
+    }
+}
+
+// Zero at the switch, one half at half the suit's duration and one at it, whatever the
+// destination: the side-arm carrier, the occupied arm slot and every other slot alike.
+TEST(SlotStowProgressTest, RunsOnTheSuitDurationWhateverTheDestination) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base = makeState(suit);
+        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        NanosecondI64 const duration = suit::describe(suit).slot_switch_duration;
+        bool saw_side_arm = false;
+        bool saw_arm = false;
+        bool saw_other = false;
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const to = static_cast<InventorySlot>(i);
+            if (base.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
+            weapon::WeaponCategoryType const c = carrierClass(suit, base.loadout.weapons, to);
+            saw_side_arm = saw_side_arm || c == weapon::WeaponCategoryType::k_side_arm;
+            saw_arm = saw_arm || c == weapon::WeaponCategoryType::k_arm;
+            saw_other = saw_other || c == weapon::WeaponCategoryType::k_small;
+            PlayerState state = base;
+            state.slots.previous = static_cast<std::uint8_t>(i == 1 ? 2 : 1);
+            state.slots.current = static_cast<std::uint8_t>(i);
+            state.slots.switched_at = k_now;
+            SCOPED_TRACE(std::string(suit::name(suit)) + " to slot " + std::to_string(i));
+            EXPECT_EQ(slotStowProgress(state, k_now), 0.0);
+            EXPECT_NEAR(slotStowProgress(state, k_now + duration / 2), 0.5, 1e-12);
+            EXPECT_EQ(slotStowProgress(state, k_now + duration), 1.0);
+            EXPECT_EQ(slotStowProgress(state, k_now + duration * 3), 1.0);
+        }
+        EXPECT_TRUE(saw_side_arm) << suit::name(suit);
+        EXPECT_TRUE(saw_arm) << suit::name(suit);
+        EXPECT_TRUE(saw_other) << suit::name(suit);
+    }
+}
+
+TEST(SlotStowProgressTest, IsMonotonicOverEveryTick) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        state.slots.switched_at = k_now;
+        double previous = -1.0;
+        for (int tick = 0; tick <= 2 * switchTicks(suit); ++tick) {
+            double const progress = slotStowProgress(
+                state, k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns);
+            EXPECT_GE(progress, previous) << suit::name(suit) << " tick " << tick;
+            previous = progress;
+        }
+    }
+}
+
+// Where the current slot's draw is the suit's duration the stow equals the draw progress.
+TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const to = static_cast<InventorySlot>(i);
+            if (slotSwitchDuration(suit, state.loadout.weapons, to) !=
+                suit::describe(suit).slot_switch_duration) {
+                continue;
+            }
+            state.slots.current = static_cast<std::uint8_t>(i);
+            state.slots.switched_at = k_now;
+            for (int tick = 0; tick <= switchTicks(suit); ++tick) {
+                TickPoint const now =
+                    k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns;
+                EXPECT_EQ(slotStowProgress(state, now), slotSwitchProgress(state, now));
+            }
+        }
+    }
+}
+
+// A switch from a hand gun to the arm slot (a 500 ms draw) still stows the outgoing gun over the
+// suit's slot_switch_duration: on its way before, its idle pose from then on, while the arm slot's
+// own draw is still running.
+TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDuration) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base = makeState(suit);
+        base.arm.item = ArmItem::k_weapon;
+        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        NanosecondI64 const stow = suit::describe(suit).slot_switch_duration;
+        ASSERT_LT(stow, slotSwitchDuration(suit, base.loadout.weapons, InventorySlot::k_arm));
+        for (InventorySlot const from : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
+                                         InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
+            if (base.loadout.weapons[static_cast<std::size_t>(from)] ==
+                weapon::WeaponType::k_none) {
+                continue;
+            }
+            for (double const t_out : {0.0, 0.5, 0.9, 1.0}) {
+                PlayerState state = base;
+                state.slots.previous = static_cast<std::uint8_t>(from);
+                state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+                state.slots.switched_at =
+                    k_now - std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
+                ASSERT_LT(slotSwitchProgress(state, k_now), 1.0);
+                WeaponAim const aim = along(state, Vec3<double>{1.0, 0.0, 0.0});
+                std::optional<WeaponBoxPose> const box =
+                    weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
+                ASSERT_TRUE(box.has_value());
+                WeaponBoxPose const idle = idleWeaponPose(state, aim, k_now, from);
+                Length const off_idle = magnitude(box->center - idle.center);
+                if (t_out < 1.0) {
+                    EXPECT_GT(off_idle, 1e-3 * mm)
+                        << suit::name(suit) << " from " << static_cast<int>(from) << " " << t_out;
+                } else {
+                    EXPECT_LE(off_idle, 1e-6 * mm)
+                        << suit::name(suit) << " from " << static_cast<int>(from);
+                }
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 // --- idleWeaponPose ---
 
 // The first catalogue weapon of `category`.
@@ -1628,6 +1757,56 @@ TEST(WeaponPartPosesFoldTest, EveryFoldedPartLiesInsideTheFoldedEnvelopeAtEveryS
 }
 
 // --- weaponOpenFraction ---
+
+// PLAN-weapon-readiness: the just-left slot closes on t_out (slotStowProgress), not on the
+// current slot's draw, for a switch to the side-arm carrier (shorter draw) and to the arm slot
+// (longer draw): `1 - t_out`, or for a pair-carried slot `1 - 2 t_out` below 1/2 and 0 after.
+TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAndArmSlotDraws) {
+    int side_arm = 0;
+    int arm = 0;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base = makeState(suit);
+        base.arm.item = ArmItem::k_weapon;
+        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        NanosecondI64 const stow = suit::describe(suit).slot_switch_duration;
+        for (std::size_t to_i = 1; to_i < k_inventory_slot_count; ++to_i) {
+            auto const to = static_cast<InventorySlot>(to_i);
+            weapon::WeaponCategoryType const to_class =
+                carrierClass(suit, base.loadout.weapons, to);
+            bool const to_side_arm = to_class == weapon::WeaponCategoryType::k_side_arm;
+            bool const to_arm = to_class == weapon::WeaponCategoryType::k_arm;
+            if (!to_side_arm && !to_arm) continue;
+            for (InventorySlot const from :
+                 {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
+                  InventorySlot::k_weapon_4}) {
+                auto const from_i = static_cast<std::size_t>(from);
+                if (from == to || base.loadout.weapons[from_i] == weapon::WeaponType::k_none) {
+                    continue;
+                }
+                weapon::WeaponCategoryType const c = carrierClass(suit, base.loadout.weapons, from);
+                bool const pair = c == weapon::WeaponCategoryType::k_small ||
+                                  c == weapon::WeaponCategoryType::k_medium;
+                for (double const t_out : {0.25, 0.6}) {
+                    PlayerState state = base;
+                    state.slots.previous = static_cast<std::uint8_t>(from);
+                    state.slots.current = static_cast<std::uint8_t>(to);
+                    state.slots.switched_at =
+                        k_now - std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
+                    ASSERT_NE(slotSwitchProgress(state, k_now), slotStowProgress(state, k_now));
+                    double const expected =
+                        pair ? (t_out < 0.5 ? 1.0 - 2.0 * t_out : 0.0) : 1.0 - t_out;
+                    EXPECT_NEAR(weaponOpenFraction(state, k_now, from), expected, 1e-9)
+                        << suit::name(suit) << " from " << from_i << " to " << to_i << " t_out "
+                        << t_out;
+                    (to_side_arm ? side_arm : arm) += 1;
+                }
+            }
+        }
+    }
+    EXPECT_GT(side_arm, 0);
+    EXPECT_GT(arm, 0);
+}
 
 constexpr InventorySlot k_from = InventorySlot::k_weapon_1;
 constexpr InventorySlot k_to = InventorySlot::k_weapon_2;
@@ -2337,11 +2516,13 @@ TEST(WeaponBoxPosesTest, ALargeGunPutAwayBowsByTheMirroredProgress) {
 // --- unequipSwingPose ---
 
 // For every outgoing pair-carried slot and every incoming slot of each suit's default loadout,
-// unequipSwingPose follows the documented schedule (the equip path backwards when
-// returnsBesideOwnFlank, else the unequip path), and weaponBoxPoses draws exactly it.
+// unequipSwingPose follows the documented schedule (the compressed equip path backwards for a
+// switch to the side-arm carrier, the equip path backwards when returnsBesideOwnFlank, else the
+// unequip path), and weaponBoxPoses draws exactly it.
 TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) {
     int reversed = 0;
     int forward = 0;
+    int side_arm = 0;
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         PlayerState const base = makeState(suit);
@@ -2359,7 +2540,21 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
                     auto const key = [&](SwingKey k) { return swingKeyframe(state, aim, from, k); };
                     WeaponBoxPose const g = firingWeaponPose(state, aim, from);
                     WeaponBoxPose expected{};
-                    if (returnsBesideOwnFlank(state, from)) {
+                    if (carrierClass(state.suit_type, state.loadout.weapons, to) ==
+                        weapon::WeaponCategoryType::k_side_arm) {
+                        ++side_arm;
+                        double const a = static_cast<double>(toNanos(slotSwitchDuration(
+                                             state.suit_type, state.loadout.weapons, to))) /
+                                         static_cast<double>(toNanos(
+                                             suit::describe(state.suit_type).slot_switch_duration));
+                        double const b = (1.0 - a) / 2.0;
+                        expected = t <= a ? blendWeaponPose(g, key(SwingKey::k_hand_over), t / a)
+                                   : t <= a + b
+                                       ? blendWeaponPose(key(SwingKey::k_hand_over),
+                                                         key(SwingKey::k_hip_down), (t - a) / b)
+                                       : blendWeaponPose(key(SwingKey::k_hip_down),
+                                                         key(SwingKey::k_stow), (t - a - b) / b);
+                    } else if (returnsBesideOwnFlank(state, from)) {
                         ++reversed;
                         expected = t <= 0.5 ? blendWeaponPose(g, key(SwingKey::k_hand_over), 2 * t)
                                    : t <= 0.75
@@ -2384,14 +2579,15 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
                         weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
                     ASSERT_TRUE(drawn.has_value());
                     expectSameBox(
-                        unequipSwingPose(state, aim, from, slotSwitchProgress(state, k_now)),
-                        *drawn, k_tol);
+                        unequipSwingPose(state, aim, from, slotStowProgress(state, k_now)), *drawn,
+                        k_tol);
                 }
             }
         }
     }
     EXPECT_GT(reversed, 0);
     EXPECT_GT(forward, 0);
+    EXPECT_GT(side_arm, 0);
 }
 
 // --- PLAN-sidearm-models ---

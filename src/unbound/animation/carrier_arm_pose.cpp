@@ -219,6 +219,10 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> const boxes =
         weaponBoxPoses(state, aim, now, motion);
     double const progress = slotSwitchProgress(state, now);
+    double const stow_progress = slotStowProgress(state, now);
+    bool const side_arm_draw =
+        carrierClass(state.suit_type, state.loadout.weapons,
+                     static_cast<InventorySlot>(state.slots.current)) == Category::k_side_arm;
 
     std::array<WeaponBoxPose, 3> torso_boxes{};
     std::size_t torso_count = 0;
@@ -243,18 +247,22 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         std::optional<WeaponBoxPose> box;
         bool front_holds = false;
         bool aft_holds = false;
+        bool held_from_start = false;
         if (slot.has_value() && boxes[*slot].has_value()) {
             box = boxes[*slot];
             bool const current = *slot == state.slots.current;
-            bool const leaving = isLeavingSlot(state, *slot, progress);
+            bool const leaving = isLeavingSlot(state, *slot, stow_progress);
             if (current) {
                 front_holds = progress <= 0.0;
                 aft_holds = progress <= 0.5;
             } else if (leaving) {
-                if (returnsBesideOwnFlank(state, static_cast<InventorySlot>(*slot))) {
-                    aft_holds = progress >= 0.5;
+                held_from_start = side_arm_draw;
+                if (side_arm_draw) {
+                    aft_holds = true;
+                } else if (returnsBesideOwnFlank(state, static_cast<InventorySlot>(*slot))) {
+                    aft_holds = stow_progress >= 0.5;
                 } else {
-                    front_holds = progress >= 0.5;
+                    front_holds = stow_progress >= 0.5;
                 }
             } else {
                 front_holds = true;
@@ -263,7 +271,7 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         }
         double const front_side = carrier == Category::k_medium ? 1.0 : -1.0;
         bool const at_rest = slot.has_value() && *slot != state.slots.current &&
-                             !isLeavingSlot(state, *slot, progress);
+                             !isLeavingSlot(state, *slot, stow_progress);
         double const stow_half_length_mm =
             box.has_value() ? box->half_extents.z.numerical_value_in(mm) : 0.0;
         double const width_bound_mm =
@@ -297,8 +305,9 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
             if (box.has_value() && (holds_front ? front_holds : aft_holds)) {
                 Vec3<Length> const target =
                     box->center + box->forward * (box->half_extents.z * (holds_front ? 1.0 : -1.0));
-                if (magnitude(target - joints[1]) <= 4.0 * length) {
-                    holding = true;
+                bool const within_reach = magnitude(target - joints[1]) <= 4.0 * length;
+                if (within_reach || held_from_start) {
+                    holding = within_reach;
                     joints = reachWithCandidates(
                         joints, target, chest, sign, length, torso, other_rests,
                         at_rest ? std::optional<double>{width_bound_mm} : std::nullopt);
@@ -323,9 +332,9 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         if (holding) {
             WeaponBoxPose const& box = *boxes[*slot];
             bool const current = *slot == state.slots.current;
-            double const slide = current                                 ? progress
-                                 : isLeavingSlot(state, *slot, progress) ? 1.0 - progress
-                                                                         : 0.0;
+            double const slide = current                                      ? progress
+                                 : isLeavingSlot(state, *slot, stow_progress) ? 1.0 - stow_progress
+                                                                              : 0.0;
             weapon::WeaponType const weapon = state.loadout.weapons[*slot];
             bool const rides_rail = weapon::describe(weapon).category == Category::k_large;
             MilliMeterI32 const rail_half_length = weaponGripHalfExtents(weapon).forward;

@@ -273,7 +273,8 @@ struct AgentStep {
 ///   documented on `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per
 ///   tick, a switch stamped at tick T admits no local or in-time authored fire of that slot before
 ///   the first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
-///   side-arm carrier's slot, the suit's 150 ms otherwise), and does not block from that tick on. A
+///   side-arm carrier's slot, `k_arm_slot_draw_duration` (500 ms) for the occupied arm slot, the
+///   suit's 150 ms otherwise), and does not block from that tick on. A
 ///   melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
 ///   admitted without the cooldown check, as before, so they are not switch-gated either.
@@ -711,7 +712,7 @@ struct ArmTick {
 ///   `spinup` and `held` is now false AND `!release_locked`, the arm launches: `launch` is true,
 ///   the returned charge is reset to 0, and the returned cooldown is `reload` (overriding the
 ///   decayed value from step one). PLAN-arm-alternatives fix round 1: the positive-charge
-///   requirement is what makes a ZERO `spinup` (the grapple's "fire on release, no spin-up") still
+///   requirement is what makes a ZERO `spinup` (e.g. `armSpinupNs(k_weapon)`) still
 ///   need a genuine held-then-released edge to launch -- `0 >= 0` alone would otherwise launch
 ///   every tick `held` is false, with no press at all. Holding past `spinup` delays the launch
 ///   until release; a `release_locked` release (e.g. a melee swing still out) also withholds the

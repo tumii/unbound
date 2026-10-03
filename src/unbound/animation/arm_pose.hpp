@@ -27,6 +27,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/grapple.hpp"
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/slot.hpp"
@@ -216,6 +217,58 @@ struct FlagReach {
     return nullptr;
 }
 
+/// \brief The grapple launcher's firing pose, as documented on `armWeaponBoxPose` (`held`): a
+///   `k_grapple_launcher_half_extents` box pointing along `roundDirection(grappleMuzzlePoint(state,
+///   aim.frame), aim)`, rolled by `aimBasis` with the aim frame's heading, its muzzle end on
+///   `grappleMuzzlePoint(state, aim.frame)`. Pure.
+/// \pre `aim.frame` unit.
+[[nodiscard]] inline WeaponBoxPose grappleLauncherHeldPose(PlayerState const& state,
+                                                           WeaponAim const& aim) {
+    Vec3<Length> const half_extents = weaponFrameVec(k_grapple_launcher_half_extents);
+    Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
+    AimBasis const basis =
+        aimBasis(roundDirection(muzzle, aim), headingBasis(aim.frame).horizontal);
+    Vec3<Length> const center = muzzle - basis.forward * half_extents.z;
+    return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
+}
+
+/// \brief The two via poses of the grapple launcher between its hang and its firing pose.
+struct GrappleLauncherVias {
+    WeaponBoxPose behind;
+    WeaponBoxPose front;
+};
+
+/// \brief The grapple launcher's via poses (PLAN-weapon-readiness art round 1: the straight blend
+///   from the hang to the firing pose swept through the backpack, the right shoulder and the
+///   head). With `d = held.center - hanging.center`, `U = chest.up`, the height `h = max(dot(d,
+///   U), dot(head_joint - hanging.center, U))` and the level axes `F = unit(held.forward - U *
+///   dot(held.forward, U))` (`chest.forward` when that is shorter than 1e-9), `R = cross(F, U)`,
+///   `F x R`-up `cross(R, F)`: `behind` has the level axes and its centre `hanging.center +
+///   chest.right * dot(d, chest.right) + U * h` (out at the firing pose's side, raised to `h`, as
+///   far behind the body as the hang); `front` has the level axes and its centre `held.center + U *
+///   (h - dot(d, U))` (the firing pose's centre raised to `h`). Both keep `held.half_extents`.
+///   So the launcher turns level behind the shoulder, moves forward level above it, and only then
+///   tilts to the aim. Pure.
+/// \pre `chest.forward`, `chest.right`, `chest.up` unit and orthogonal; `held.forward` unit.
+[[nodiscard]] inline GrappleLauncherVias grappleLauncherVias(WeaponBoxPose const& hanging,
+                                                             WeaponBoxPose const& held,
+                                                             BoneFrame const& chest,
+                                                             Vec3<Length> const& head_joint) {
+    Vec3<double> const up = chest.up;
+    Vec3<Length> const d = held.center - hanging.center;
+    Length const rise_to_held = dot(d, up);
+    Length const rise = std::max(rise_to_held, dot(head_joint - hanging.center, up));
+    Vec3<double> const flat = held.forward - up * dot(held.forward, up);
+    Vec3<double> const forward = magnitude(flat) < 1e-9 ? chest.forward : normalized(flat);
+    Vec3<double> const right = cross(forward, up);
+    Vec3<double> const level_up = cross(right, forward);
+    WeaponBoxPose const behind{hanging.center + chest.right * dot(d, chest.right) + up * rise,
+                               forward, right, level_up, held.half_extents};
+    WeaponBoxPose const front{held.center + up * (rise - rise_to_held), forward, right, level_up,
+                              held.half_extents};
+    return GrappleLauncherVias{.behind = behind, .front = front};
+}
+
 }  // namespace detail
 
 /// \brief Where the arm holds `flag` while pulling it in after a grab, or `nullopt` when it is not
@@ -328,36 +381,81 @@ struct FlagReach {
     return carry_hand;
 }
 
+/// \brief How far the grapple launcher is swung from its hang to the ready pose, in [0, 1]:
+///   charging (`arm.charge_ns > 0`) -> `clamp(arm.charge_ns / armSpinupNs(k_grapple), 0, 1)`;
+///   else a cord attached (`grapple.target != k_none`) -> 1; else a cord still drawn
+///   (`grapple.remaining_ns > 0`) -> `clamp(remaining_ns / Grapple::retract, 0, 1)`; else 0.
+/// \detail So the launcher is ready from the tick the charge reaches the spin-up (the only ticks
+///   a cast can happen on) for as long as the cord holds, swings back over the last
+///   `Grapple::retract` of a miss line or ground retract, and is back in the hang the frame after
+///   a cord ends without a drawn remainder (a cut; developer W2: the one-frame snap is accepted).
+///   Read only for `arm.item == k_grapple`, but defined for every state. Pure.
+[[nodiscard]] inline double grappleReadyWeight(PlayerState const& state) {
+    if (state.arm.charge_ns > 0 * ns) {
+        return std::clamp(static_cast<double>(toNanos(state.arm.charge_ns)) /
+                              static_cast<double>(toNanos(armSpinupNs(ArmItem::k_grapple))),
+                          0.0, 1.0);
+    }
+    if (state.grapple.target != GrappleTargetKind::k_none) return 1.0;
+    if (state.grapple.remaining_ns > 0 * ns) {
+        NanosecondI64 const retract =
+            extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
+        return std::clamp(static_cast<double>(toNanos(state.grapple.remaining_ns)) /
+                              static_cast<double>(toNanos(retract)),
+                          0.0, 1.0);
+    }
+    return 0.0;
+}
+
 /// \brief The arm-held weapon box. `k_weapon` (half extents `e =
 ///   weaponFrameVec(weaponBoxHalfExtents(arm-slot weapon))`, `t = slotSwitchProgress(state,
-///   now)`): the arm slot current -> `firingWeaponPose(state, aim, k_arm)` when `t == 1`, else
-///   `blendWeaponPose(hanging, held, t)`; the arm slot the just-left previous slot
-///   (`slots.previous == k_arm`, `previous != current`, `t < 1`) -> `blendWeaponPose(held,
-///   hanging, t)`; otherwise `hanging = hangingWeaponPose(state, aim.frame, +1, e, motion)`.
-///   `k_grapple`:
-///   a `k_grapple_launcher_half_extents` box, `forward = roundDirection(grappleMuzzlePoint(state,
-///   aim.frame), aim)`, `right`/`up` from `detail::aimBasis(forward,
-///   detail::headingBasis(aim.frame).horizontal)` (the same heading roll as `firingWeaponPose`,
-///   so near vertical the box rolls with the aim frame's heading, not a world axis), its muzzle end
-///   (`center + forward * half_extents.z`) exactly on `grappleMuzzlePoint(state, aim.frame)` in
-///   every phase. Pure.
+///   now)` (the arm slot's draw, `k_arm_slot_draw_duration`), `t_out = slotStowProgress(state,
+///   now)` (its put-away, the suit's `slot_switch_duration`)): the arm slot current ->
+///   `firingWeaponPose(state, aim, k_arm)` when `t == 1`, else `blendWeaponPose(hanging, held,
+///   t)`; the arm slot the just-left previous slot (`slots.previous == k_arm`, `previous !=
+///   current`, `t_out < 1`) -> `blendWeaponPose(held, hanging, t_out)`; otherwise `hanging =
+///   hangingWeaponPose(state, aim.frame, +1, e, motion)`.
+///   `k_grapple` (developer W2, PLAN-weapon-readiness): with `w = grappleReadyWeight(state)`, `L =
+///   weaponFrameVec(k_grapple_launcher_half_extents)`, `hanging = hangingWeaponPose(state,
+///   aim.frame, +1, L, motion)`, `V = detail::grappleLauncherVias(hanging, held, Q, H)` (`Q` the
+///   chest bone and `H` the head bone's origin of `torsoSkeletonPose(state, aim.frame, motion)`)
+///   and `blend = blendWeaponPose`: exactly `held` at `w >= 1`, else over three equal legs
+///   `blend(hanging, V.behind, 3w)` for `w < 1/3`, `blend(V.behind, V.front, 3w - 1)` for `w <
+///   2/3`, `blend(V.front, held, 3w - 2)` after (the launcher turns level behind the shoulder,
+///   moves forward above it and tilts to the aim in front; the straight blend swept through the
+///   backpack, the right shoulder and the head), and `held` the firing pose: an
+///   `L` box, `forward = roundDirection(grappleMuzzlePoint(state, aim.frame), aim)`, `right`/`up`
+///   from `detail::aimBasis(forward, detail::headingBasis(aim.frame).horizontal)` (the same
+///   heading roll as `firingWeaponPose`, so near vertical the box rolls with the aim frame's
+///   heading, not a world axis), its muzzle end (`center + forward * half_extents.z`) exactly on
+///   `grappleMuzzlePoint(state, aim.frame)`. At weight 1 (a charge at or past the spin-up, so on
+///   every cast tick, and while the cord is attached) the box is exactly `held`; at weight 0
+///   (idle, no cord) `hanging` (up to blend rounding). Measured 2026-10-03 (yaw 0, pitches -45, 0,
+///   +45, w every 0.05, every suit): no sample of the launcher lies inside the body. Pure.
 /// \pre `aim.frame` unit; `state.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
 ///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. The held box, the grapple launcher and its roll are world-referenced; only the hanging
-///   box follows the chest.
+///   motion. The held box, the grapple launcher's held pose and its roll are world-referenced;
+///   only the hanging box follows the chest.
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state, WeaponAim const& aim,
                                                     TickPoint now, BodyMotion const& motion = {}) {
     if (state.arm.item == ArmItem::k_grapple) {
-        Vec3<Length> const half_extents = weaponFrameVec(k_grapple_launcher_half_extents);
-        Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
-        detail::AimBasis const basis = detail::aimBasis(roundDirection(muzzle, aim),
-                                                        detail::headingBasis(aim.frame).horizontal);
-        Vec3<Length> const center = muzzle - basis.forward * half_extents.z;
-        return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
+        WeaponBoxPose const held = detail::grappleLauncherHeldPose(state, aim);
+        double const ready = grappleReadyWeight(state);
+        if (ready >= 1.0) return held;
+        WeaponBoxPose const hanging =
+            hangingWeaponPose(state, aim.frame, 1.0, held.half_extents, motion);
+        SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
+        detail::GrappleLauncherVias const via =
+            detail::grappleLauncherVias(hanging, held, torso.bones[toUnderlying(Bone::k_chest)],
+                                        torso.bones[toUnderlying(Bone::k_head)].origin);
+        double const leg = 3.0 * ready;
+        if (leg < 1.0) return blendWeaponPose(hanging, via.behind, leg);
+        if (leg < 2.0) return blendWeaponPose(via.behind, via.front, leg - 1.0);
+        return blendWeaponPose(via.front, held, leg - 2.0);
     }
 
     weapon::WeaponType const weapon =
@@ -367,12 +465,15 @@ struct FlagReach {
     WeaponBoxPose const hanging = hangingWeaponPose(state, aim.frame, 1.0, half_extents, motion);
 
     bool const arm_current = state.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm);
-    double const progress = slotSwitchProgress(state, now);
-    if (arm_current) return progress >= 1.0 ? held : blendWeaponPose(hanging, held, progress);
+    if (arm_current) {
+        double const progress = slotSwitchProgress(state, now);
+        return progress >= 1.0 ? held : blendWeaponPose(hanging, held, progress);
+    }
+    double const stow_progress = slotStowProgress(state, now);
     bool const arm_previous =
         state.slots.previous == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
-        state.slots.previous != state.slots.current && progress < 1.0;
-    return arm_previous ? blendWeaponPose(held, hanging, progress) : hanging;
+        state.slots.previous != state.slots.current && stow_progress < 1.0;
+    return arm_previous ? blendWeaponPose(held, hanging, stow_progress) : hanging;
 }
 
 /// \brief The utility arm of `state` for `aim` at `now`; `flags` is the world's flags (the reach
@@ -392,13 +493,19 @@ struct FlagReach {
 ///
 ///   `state.arm.item == k_weapon`: `segment_count 2`, the joints of `weaponArmPose(state,
 ///   aim.frame, +1, B, g, motion)` with `B = armWeaponBoxPose(state, aim, now, motion)`, `z =
-///   B.half_extents.z`, `t = slotSwitchProgress(state, now)` and `g* = firingGripParameter(state,
-///   aim.frame, +1, firingWeaponPose(state, aim, k_arm))`: while the arm slot is current `g = -z +
-///   (g* + z) * t` (so `g = g*` once the switch is done); while it is the just-left previous slot
-///   (`t < 1`) `g = -z + (g* + z) * (1 - t)`; otherwise `g = -z` (the effector on
-///   `armGripPoint(hanging, -z)`). `k_grapple`: `segment_count 2` on `B = armWeaponBoxPose(state,
-///   aim, now, motion)` at `g = firingGripParameter(state, aim.frame, +1, B)`, every phase
-///   (`firingGripParameter` is a grip point on the gun and takes no motion).
+///   B.half_extents.z`, `t = slotSwitchProgress(state, now)`, `t_out = slotStowProgress(state,
+///   now)` and `g* = firingGripParameter(state, aim.frame, +1, firingWeaponPose(state, aim,
+///   k_arm))`: while the arm slot is current `g = -z + (g* + z) * t`, and exactly `g*` once the
+///   switch is done (`t == 1`); while it is the just-left previous slot (`t_out < 1`) `g = -z + (g*
+///   + z) * (1 - t_out)`; otherwise `g = -z` (the effector on `armGripPoint(hanging, -z)`).
+///   `k_grapple`: `segment_count 2`, the joints of `weaponArmPose(state, aim.frame, +1, B, g,
+///   motion)` with `B = armWeaponBoxPose(state, aim, now, motion)`, `z = B.half_extents.z`, `w =
+///   grappleReadyWeight(state)` and `g = -z + (g* + z)
+///   * w`, `g* = firingGripParameter(state, aim.frame, +1, held)` (`held` the launcher's firing
+///   pose, `armWeaponBoxPose` at weight 1; `firingGripParameter` is a grip point on the gun and
+///   takes no motion), and exactly `g*` at `w == 1`: the `k_weapon` rule with `w` in place of `t`,
+///   so at weight 1 the former firing grip on the held launcher, at weight 0 the effector on
+///   `armGripPoint(hanging, -z)`.
 ///
 ///   Every other item, `segment_count 3`, by `armMotion(state)` phase with progress `p`; `blend(A,
 ///   B, t) = blendArmJoints(A, B, lengths, 3, t, Q)`; "placing" is `armPlaces(item,
@@ -478,19 +585,24 @@ struct FlagReach {
         WeaponBoxPose const box = armWeaponBoxPose(state, aim, now, motion);
         Length g = -box.half_extents.z;
         if (state.arm.item == ArmItem::k_grapple) {
-            g = firingGripParameter(state, aim.frame, 1.0, box);
+            Length const g_star = firingGripParameter(state, aim.frame, 1.0,
+                                                      detail::grappleLauncherHeldPose(state, aim));
+            double const ready = grappleReadyWeight(state);
+            g = ready >= 1.0 ? g_star : -box.half_extents.z + (g_star + box.half_extents.z) * ready;
         } else {
             bool const arm_current =
                 state.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm);
-            double const progress = slotSwitchProgress(state, now);
+            double const stow_progress = slotStowProgress(state, now);
             bool const arm_previous =
                 state.slots.previous == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
-                state.slots.previous != state.slots.current && progress < 1.0;
+                state.slots.previous != state.slots.current && stow_progress < 1.0;
             if (arm_current || arm_previous) {
                 Length const g_star = firingGripParameter(
                     state, aim.frame, 1.0, firingWeaponPose(state, aim, InventorySlot::k_arm));
-                double const share = arm_current ? progress : 1.0 - progress;
-                g = -box.half_extents.z + (g_star + box.half_extents.z) * share;
+                double const share =
+                    arm_current ? slotSwitchProgress(state, now) : 1.0 - stow_progress;
+                g = share >= 1.0 ? g_star
+                                 : -box.half_extents.z + (g_star + box.half_extents.z) * share;
             }
         }
         ChainPosture const chain = weaponArmPose(state, aim.frame, 1.0, box, g, motion);

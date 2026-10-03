@@ -41,8 +41,8 @@ TEST(ArmSpinupNsTest, GrenadeAndProtectorSpinUpTheSharedArmSpinup) {
     EXPECT_EQ(armSpinupNs(ArmItem::k_protector_turret), k_arm_spinup_ns);
 }
 
-TEST(ArmSpinupNsTest, GrappleAndWeaponHaveNoSpinup) {
-    EXPECT_EQ(armSpinupNs(ArmItem::k_grapple), 0 * ns);
+TEST(ArmSpinupNsTest, GrappleSpinsUpTheSharedArmSpinupAndWeaponHasNone) {
+    EXPECT_EQ(armSpinupNs(ArmItem::k_grapple), k_arm_spinup_ns);
     EXPECT_EQ(armSpinupNs(ArmItem::k_weapon), 0 * ns);
 }
 

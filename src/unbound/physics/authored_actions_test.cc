@@ -1365,7 +1365,7 @@ TEST(LateApplyTest, ALateFireWhoseSlotNoLongerHoldsAProjectileWeaponIsRefused) {
     EXPECT_EQ(findRound(next, shot->first_projectile_id), nullptr);
 }
 
-TEST(LateApplyTest, ALateGrappleCommitAndItsInTimeCastOnOneTickBothApply) {
+TEST(LateApplyTest, ALateGrappleCommitAndItsLaterInTimeCastBothApply) {
     GameMap const map = flatFloor();
     WorldState w0 = loneAuthor();
     giveArm(w0.agents[0], WeaponType::k_grapple);
@@ -1376,28 +1376,46 @@ TEST(LateApplyTest, ALateGrappleCommitAndItsInTimeCastOnOneTickBothApply) {
     PlayerInputState release;
     release.controls.aim_target = *hold.controls.aim_target;
 
-    // The decide path: commit on the press, cast on the next tick's release.
+    // The decide path: commit on the press, a tap released at once, the cast on the tick the
+    // charge reaches the grapple's spin-up.
     Decided const first = decide(w0, hold, map);
     std::optional<AgentAction> const commit = onlyOfKind(first.actions, ActionKind::k_arm_commit);
     ASSERT_TRUE(commit.has_value());
-    Decided const second = decide(first.world, release, map, 100);
-    std::optional<AgentAction> const cast = onlyOfKind(second.actions, ActionKind::k_grapple_cast);
-    ASSERT_TRUE(cast.has_value()) << "test setup: the grapple does not cast on the next release";
-    ASSERT_EQ(cast->tick, nextTick(commit->tick));
+    WorldState decided = first.world;
+    std::optional<AgentAction> cast;
+    for (std::uint64_t seq = 100; seq < 300 && !cast.has_value(); ++seq) {
+        Decided const next = decide(decided, release, map, seq);
+        cast = onlyOfKind(next.actions, ActionKind::k_grapple_cast);
+        decided = next.world;
+    }
+    ASSERT_TRUE(cast.has_value()) << "test setup: the grapple never casts after a tap";
+    ASSERT_GT(cast->tick, nextTick(commit->tick));
 
-    // The commit arrives just before the cast's tick (lateness 0 on the server): both land on
-    // the cast's tick, the commit late and the cast in time.
+    // The commit arrives one tick late on the server; the cast arrives in time on its own tick.
     WorldState before = w0;
-    while (nextTick(before.tick) < cast->tick) before = idle(before, map, 1);
-    WorldStepEvents events;
-    WorldState const next = applyActions(before, {*commit, *cast}, map, &events);
-    EXPECT_TRUE(events.rejected_actions.empty());
+    while (nextTick(before.tick) <= commit->tick) before = idle(before, map, 1);
     bool commit_applied = false;
     bool cast_applied = false;
-    for (AgentActionRecord const& r : events.actions) {
-        commit_applied = commit_applied || r.action.seq == commit->seq;
-        cast_applied = cast_applied || r.action.seq == cast->seq;
+    bool any_rejected = false;
+    auto const record = [&](WorldStepEvents const& events) {
+        any_rejected = any_rejected || !events.rejected_actions.empty();
+        for (AgentActionRecord const& r : events.actions) {
+            commit_applied = commit_applied || r.action.seq == commit->seq;
+            cast_applied = cast_applied || r.action.seq == cast->seq;
+        }
+    };
+    WorldStepEvents commit_events;
+    before = applyActions(before, {*commit}, map, &commit_events);
+    record(commit_events);
+    while (nextTick(before.tick) < cast->tick) {
+        WorldStepEvents charging_events;
+        before = applyActions(before, {}, map, &charging_events);
+        record(charging_events);
     }
+    WorldStepEvents events;
+    WorldState const next = applyActions(before, {*cast}, map, &events);
+    record(events);
+    EXPECT_FALSE(any_rejected);
     EXPECT_TRUE(commit_applied);
     EXPECT_TRUE(cast_applied);
     EXPECT_NE(author(next).grapple.target, GrappleTargetKind::k_none);
@@ -1611,6 +1629,62 @@ TEST(SwitchGateTest, ASwitchToTheSideArmOrASmallWeaponFirstFiresAtItsOwnSlotSwit
         }
         EXPECT_LT(fire_ticks[0], fire_ticks[1]) << suit::name(suit);
         EXPECT_EQ(fire_ticks[1], switchTicks(suit)) << suit::name(suit);
+    }
+}
+
+// PLAN-weapon-readiness: the occupied arm slot's draw is k_arm_slot_draw_duration. A switch from
+// the small weapon to an arm-slot railgun or an arm-slot pistol with fire held first fires on the
+// first tick at or after switched_at + k_arm_slot_draw_duration, every suit.
+WorldState armSlotAuthor(suit::SuitType suit, WeaponType arm_weapon) {
+    WorldState w = sideArmAndSmallAuthor(suit, k_w2);
+    w.agents[0].arm.item = ArmItem::k_weapon;
+    putInSlot(w.agents[0], InventorySlot::k_arm, arm_weapon);
+    return w;
+}
+
+TEST(SwitchGateTest, ASwitchToTheArmSlotFirstFiresAtTheArmSlotDraw) {
+    GameMap const map = flatFloor();
+    std::int64_t const n = ticksCovering(k_arm_slot_draw_duration);
+    for (suit::SuitType const suit : allSuits()) {
+        for (WeaponType const arm_weapon : {WeaponType::k_railgun, WeaponType::k_pistol}) {
+            WorldState const w0 = armSlotAuthor(suit, arm_weapon);
+            ASSERT_EQ(slotSwitchDuration(suit, w0.agents[0].loadout.weapons, InventorySlot::k_arm),
+                      k_arm_slot_draw_duration);
+            Decided const at_switch = decide(w0, switchTo(k_arm_slot, holdFire()), map);
+            ASSERT_TRUE(onlyOfKind(at_switch.actions, ActionKind::k_slot_switch).has_value());
+            EXPECT_FALSE(onlyOfKind(at_switch.actions, ActionKind::k_fire).has_value());
+            WorldState w = at_switch.world;
+            std::optional<AgentAction> const shot = firstFire(&w, holdFire(), map, 4 * n);
+            ASSERT_TRUE(shot.has_value()) << suit::name(suit) << " " << int(arm_weapon);
+            EXPECT_EQ(shot->tick, ticksAfter(at_switch.world.tick, n))
+                << suit::name(suit) << " " << int(arm_weapon);
+            EXPECT_EQ(shot->slot, k_arm_slot);
+        }
+    }
+}
+
+// The in-time authored k_fire of the arm slot is gated the same way: refused before the draw ends,
+// admitted on the tick it does.
+TEST(SwitchGateTest, AnInTimeAuthoredArmSlotFireIsRefusedDuringTheDrawAndAdmittedAtItsEnd) {
+    GameMap const map = flatFloor();
+    std::int64_t const n = ticksCovering(k_arm_slot_draw_duration);
+    suit::SuitType const suit = suit::SuitType::k_light;
+    Decided const at_switch =
+        decide(armSlotAuthor(suit, WeaponType::k_railgun), switchTo(k_arm_slot), map);
+    for (std::int64_t const k : {std::int64_t{0}, n / 2, n - 2, n - 1}) {
+        WorldState const w = idle(at_switch.world, map, static_cast<int>(k));
+        WorldState ungated = w;
+        ungated.agents[0].slots.cooldown_remaining[k_arm_slot] = 0 * ns;
+        Judged const j = judgedFrom(ungated, holdFire(), map);
+        std::optional<AgentAction> const shot = onlyOfKind(j.actions, ActionKind::k_fire);
+        ASSERT_TRUE(shot.has_value()) << "k " << k;
+        ASSERT_EQ(shot->tick, ticksAfter(at_switch.world.tick, k + 1));
+        std::optional<ActionRejectReason> const verdict = judgeOne(author(w), j, *shot, map);
+        if (k + 1 < n) {
+            EXPECT_EQ(verdict, ActionRejectReason::k_gate_closed) << "T+" << (k + 1);
+        } else {
+            EXPECT_EQ(verdict, std::nullopt) << "T+N";
+        }
     }
 }
 
