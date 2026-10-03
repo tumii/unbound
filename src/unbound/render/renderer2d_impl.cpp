@@ -239,7 +239,6 @@ class Renderer2d final : public Renderer {
         } else {
             Vec3d const* live_pick = s.have_live_pick ? &s.live_pick_point : nullptr;
             drawBirdsEyeView(m_renderer, m_birds_eye, m_overview_terrain, *m_map, live_pick,
-                             s.mouse_x, s.mouse_y,
                              s.show_spawn_zones ? &m_spawn_zone_fills : nullptr, s.spawn_zone_team,
                              hud.overview, &m_overview_structures, s.spawn_zone_effective_teams,
                              s.spawn_zone_own_dimmed);
@@ -381,6 +380,14 @@ class Renderer2d final : public Renderer {
                              static_cast<int>(render::k_spawn_ghost_sphere_alpha * 255.0f));
                 draw_list->AddCircle(ImVec2(cx, cy), radius_px, ring_col);
             }
+        }
+        // The live pick's heading arrow (PLAN-spawn-loop-and-death-camera), from the crosshair
+        // drawBirdsEyeView draws at the pick to the cursor.
+        if (s.have_live_pick) {
+            render::OverviewScreenPoint const pick =
+                render::overviewToScreen(view, s.live_pick_point.x, s.live_pick_point.y);
+            render::drawSpawnDragArrow(pick.x, pick.y, s.mouse_x, s.mouse_y,
+                                       k_birds_eye_live_pick_arm_px);
         }
     }
 

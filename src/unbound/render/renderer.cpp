@@ -25,7 +25,6 @@
 #include "src/unbound/render/bounds_grid_tuning.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/hover_mine_pose.hpp"
-#include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/melee_trail.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/overcharge_visual.hpp"
@@ -1774,7 +1773,6 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
-                      float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones, std::uint8_t viewer_team,
                       OverviewFrame const* overview, OverviewStructures const* structures,
                       std::span<std::uint8_t const> effective_teams, bool own_dimmed) {
@@ -1863,13 +1861,13 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
         float const px = p.x;
         float const py = p.y;
 
-        // Live pick: yellow crosshair + a heading arrow out to the cursor,
-        // showing the slice direction that clicking now would choose.
-        constexpr float k_live_pick_arm_px = 8.0f;
+        // Live pick: a yellow crosshair (the heading arrow out to the cursor is an ImGui overlay
+        // the 2D backend submits before ImGui::Render, see k_birds_eye_live_pick_arm_px).
         SDL_SetRenderDrawColor(renderer, 255, 220, 60, 255);
-        SDL_RenderLine(renderer, px - k_live_pick_arm_px, py, px + k_live_pick_arm_px, py);
-        SDL_RenderLine(renderer, px, py - k_live_pick_arm_px, px, py + k_live_pick_arm_px);
-        render::drawSpawnDragArrow(px, py, mouse_x, mouse_y, k_live_pick_arm_px);
+        SDL_RenderLine(renderer, px - k_birds_eye_live_pick_arm_px, py,
+                       px + k_birds_eye_live_pick_arm_px, py);
+        SDL_RenderLine(renderer, px, py - k_birds_eye_live_pick_arm_px, px,
+                       py + k_birds_eye_live_pick_arm_px);
     }
 }
 
