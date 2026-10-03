@@ -32,7 +32,7 @@ MERGED `93cf2f0`, suite 322/322 + smoke green on main, unused deps clean (582).
 
 ### PLAN-ski-lock-lean-and-laser-range
 The wall-lock board now lies with its sole against the wall and the body hangs 7° out; steadying jets fire down and away; the first-person roll flips; the wrist laser reaches 1 km. One doc-only fix round (stale scene header and constant doc); reviewer: no defects; art critic: mergeable, two taste items on the board's look from the open side (PLAYTEST 1105).
-MERGED `8101184` (suite on main: see below).
+MERGED `8101184`, suite 322/322 + smoke green on main, unused deps clean (582).
 - touched: STATUS "Ski board visuals and the lock line" (mirrored lean appended), wrist laser range line
 - touched: ISSUES "Ski-lock-lean leftovers" (Rendering); closes nothing
 - touched: PLAYTEST §HB 1105-1107; §GZ 1093/1095 marked superseded in direction
@@ -41,5 +41,17 @@ MERGED `8101184` (suite on main: see below).
 - plan file: deleted (fully landed)
 - worktree and branch: removed
 - journals: none
+
+### PLAN-spawn-loop-and-death-camera
+Spawn once, then K respawns and M is the only way to the spawn screen; deaths show the killer's eyes, your own replay plus a zoom-out to the top view, or the zoom alone after K, with a K/M prompt; the spawn screen nags instead of letting you leave without a spot, has a Settings button and draws a drag arrow. One fix round (prompt never read "ready", 2D arrow lost, late kill-cam overriding M, session rules made public and tested); reviewer_high round 1: mergeable, no conflicts with main; art critic: Settings button clean, everything else unphotographable (PLAYTEST §HC).
+MERGED `39a81b7` (suite: see below).
+- touched: STATUS new "Spawn loop and death cameras" paragraph before "Respawn flow"
+- touched: ISSUES "Spawn-loop leftovers" (Config & front end); closes "Respawn-flow leftovers" (e) in part
+- touched: PLAYTEST §HC 1108-1115; §FI 877/878/883, §GJ 993, §GQ 1021/1026 marked superseded
+- touched: KEYS K, M and Escape rows, the K/M paragraph, kill-cam gate sentence
+- touched: MAP app (`killcam.hpp`, new `death_cause.hpp`, `local_death.hpp`), ui (new `death_zoom.hpp`, `spawn_screen_exit.hpp`, `spawnDragArrow`, join_flow removals); `hud_weapon_keys.hpp` `bindingKeyLabel` not itemised
+- plan file: deleted (fully landed; D3 replaces its "K keeps confirming" line)
+- worktree and branch: removed
+- journals: `.handover/PLAN-spawn-loop-and-death-camera.md` (worktree) folded into D3, STATUS and ISSUES, deleted with the worktree
 
 ## Points of attention
