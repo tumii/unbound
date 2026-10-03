@@ -2466,11 +2466,13 @@ TEST(WeaponBoxPosesTest, ALargeGunPutAwayBowsByTheMirroredProgress) {
 // --- unequipSwingPose ---
 
 // For every outgoing pair-carried slot and every incoming slot of each suit's default loadout,
-// unequipSwingPose follows the documented schedule (the equip path backwards when
-// returnsBesideOwnFlank, else the unequip path), and weaponBoxPoses draws exactly it.
+// unequipSwingPose follows the documented schedule (the compressed equip path backwards for a
+// switch to the side-arm carrier, the equip path backwards when returnsBesideOwnFlank, else the
+// unequip path), and weaponBoxPoses draws exactly it.
 TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) {
     int reversed = 0;
     int forward = 0;
+    int side_arm = 0;
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         PlayerState const base = makeState(suit);
@@ -2488,7 +2490,21 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
                     auto const key = [&](SwingKey k) { return swingKeyframe(state, aim, from, k); };
                     WeaponBoxPose const g = firingWeaponPose(state, aim, from);
                     WeaponBoxPose expected{};
-                    if (returnsBesideOwnFlank(state, from)) {
+                    if (carrierClass(state.suit_type, state.loadout.weapons, to) ==
+                        weapon::WeaponCategoryType::k_side_arm) {
+                        ++side_arm;
+                        double const a = static_cast<double>(toNanos(slotSwitchDuration(
+                                             state.suit_type, state.loadout.weapons, to))) /
+                                         static_cast<double>(toNanos(
+                                             suit::describe(state.suit_type).slot_switch_duration));
+                        double const b = (1.0 - a) / 2.0;
+                        expected = t <= a ? blendWeaponPose(g, key(SwingKey::k_hand_over), t / a)
+                                   : t <= a + b
+                                       ? blendWeaponPose(key(SwingKey::k_hand_over),
+                                                         key(SwingKey::k_hip_down), (t - a) / b)
+                                       : blendWeaponPose(key(SwingKey::k_hip_down),
+                                                         key(SwingKey::k_stow), (t - a - b) / b);
+                    } else if (returnsBesideOwnFlank(state, from)) {
                         ++reversed;
                         expected = t <= 0.5 ? blendWeaponPose(g, key(SwingKey::k_hand_over), 2 * t)
                                    : t <= 0.75
@@ -2521,6 +2537,7 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
     }
     EXPECT_GT(reversed, 0);
     EXPECT_GT(forward, 0);
+    EXPECT_GT(side_arm, 0);
 }
 
 // --- PLAN-sidearm-models ---

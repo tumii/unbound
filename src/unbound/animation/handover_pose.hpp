@@ -280,8 +280,15 @@ namespace detail {
 ///   `blend(K(k_hip_down), K(k_stow), 4t - 3)` after; otherwise the unequip path: `blend(G',
 ///   K(k_front_turned), 4t)` for `t <= 1/4`, `blend(K(k_front_turned), K(k_hand_back), 4t - 1)` for
 ///   `1/4 < t <= 1/2`, `blend(K(k_hand_back), K(k_hip_up), 4t - 2)` for `1/2 < t <= 3/4`,
-///   `blend(K(k_hip_up), K(k_stow), 4t - 3)` after. `t` is not clamped by this function (the blends
-///   clamp). Pure.
+///   `blend(K(k_hip_up), K(k_stow), 4t - 3)` after. Side-arm draw (PLAN-weapon-readiness round 1:
+///   no hand holds the gun, its pair carries it close to the body from the first frame): when
+///   `carrierClass` of `state.slots.current` is `k_side_arm`, with `a = slotSwitchDuration(suit,
+///   weapons, current) / suit::describe(suit).slot_switch_duration` (the side-arm draw's share of
+///   the stow) and `b = (1 - a) / 2`, the equip path backwards compressed so the gun reaches the
+///   hand-over key while the side arm is drawn: `blend(G', K(k_hand_over), t / a)` for `t <= a`,
+///   `blend(K(k_hand_over), K(k_hip_down), (t - a) / b)` for `a < t <= a + b`, `blend(
+///   K(k_hip_down), K(k_stow), (t - a - b) / b)` after; this rule wins over the two above. `t` is
+///   not clamped by this function (the blends clamp). Pure.
 /// \pre `aim.frame` unit; `slot` is `k_weapon_1..4`, occupied and carried by `k_small` or
 ///   `k_medium`; `state.slots.current`, `state.slots.previous` < `k_inventory_slot_count`; every
 ///   field of `motion` finite.
@@ -295,6 +302,22 @@ namespace detail {
                                                     BodyMotion const& motion = {}) {
     WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
     WeaponBoxPose const stow = swingKeyframe(state, aim, slot, SwingKey::k_stow, motion);
+    auto const current = static_cast<InventorySlot>(state.slots.current);
+    if (carrierClass(state.suit_type, state.loadout.weapons, current) ==
+        weapon::WeaponCategoryType::k_side_arm) {
+        WeaponBoxPose const hand_over =
+            swingKeyframe(state, aim, slot, SwingKey::k_hand_over, motion);
+        WeaponBoxPose const hip_down =
+            swingKeyframe(state, aim, slot, SwingKey::k_hip_down, motion);
+        double const a =
+            static_cast<double>(
+                toNanos(slotSwitchDuration(state.suit_type, state.loadout.weapons, current))) /
+            static_cast<double>(toNanos(suit::describe(state.suit_type).slot_switch_duration));
+        double const b = (1.0 - a) / 2.0;
+        if (t <= a) return blendWeaponPose(held_as_if_current, hand_over, t / a);
+        if (t <= a + b) return blendWeaponPose(hand_over, hip_down, (t - a) / b);
+        return blendWeaponPose(hip_down, stow, (t - a - b) / b);
+    }
     if (returnsBesideOwnFlank(state, slot)) {
         WeaponBoxPose const hand_over =
             swingKeyframe(state, aim, slot, SwingKey::k_hand_over, motion);

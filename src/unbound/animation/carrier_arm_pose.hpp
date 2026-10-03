@@ -110,16 +110,17 @@ struct CarrierArmPoses {
 ///     (`returnsBesideOwnFlank`: the current slot needs the hand of the other flank, e.g. every
 ///     direct small<->medium switch) the roles swap: the aft member on `aft` from `t >= 1/2` (it
 ///     takes the gun at the hand-over key beside its own flank), the front member folded until
-///     the switch ends. So at every `t` of an unequip one holder has the gun: a human hand for
-///     `t < 1/2`, a pair member from `1/2`.
+///     the switch ends. So at every `t` of an unequip but a side-arm draw's (below) one holder has
+///     the gun: a human hand for `t < 1/2`, a pair member from `1/2`.
 ///     Side-arm draw (developer playtest 2026-10-01: the side-arm hand lets go of the outgoing gun
 ///     at once): when `carrierClass` of the current slot is `k_side_arm` and `s` is the just-left
-///     previous slot (`t_out < 1`), the member that takes the gun at `t_out = 1/2` under the rules
-///     above (the front member on the unequip path; the aft member when `returnsBesideOwnFlank(
-///     state, s)`) targets its end of `B` for every `t_out < 1`, from `t_out = 0`; the other
-///     member as the rules above say (folded until the switch ends). No human hand holds the gun
-///     then (`humanArmPoses`). Every other incoming carrier, the arm slot included, keeps the
-///     hand-over above.
+///     previous slot (`t_out < 1`), the gun runs its equip path backwards, compressed
+///     (`unequipSwingPose`: at the hand-over key once `t_out` reaches the side-arm draw's share of
+///     the stow), and the aft member, the one that holds it along that path in an equip, targets
+///     its end of `B` for every `t_out < 1`, from `t_out = 0` (reaching straight toward it while it
+///     is beyond `4L`, below); the front member is folded until the switch ends. No human hand
+///     holds the gun then (`humanArmPoses`). Every other incoming carrier, the arm slot included,
+///     keeps the hand-over above.
 ///     An empty carrier, or a member outside its window: no target, folded.
 ///   - With a target and `d = |T - joint[1]| <= 4L`: `joint[1..5] = solveChain(joint[1], T, {L,
 ///     L, L, L}, hint_n)` for the first of 24 stand-off directions `n` that clears, else the best
