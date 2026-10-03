@@ -64,6 +64,12 @@ struct BodyMotion {
     /// (forward x up, the viewer's right); 0 when not locked. No pose reads it; the first-person
     /// tilt does (render/view_cameras.hpp `firstPersonTiltRad`). Smoothed like every other field.
     double board_roll = 0.0;
+    /// How far both feet are raised along the root's `up` above where they would stand, with the
+    /// hips where they are: the knees bend deeper to absorb it (PLAN-ski-board-visuals round 3:
+    /// the ski board lifted over a dip, the sim position unchanged). Never negative; 0 at rest.
+    /// Set by the renderer from the drawn ski board (render/ski_dish.hpp `SkiDishDraw::lift_mm`),
+    /// not by `bodyMotionTarget`.
+    Length foot_lift{};
     constexpr bool operator==(BodyMotion const&) const = default;
 };
 
@@ -153,25 +159,26 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///     `right` (so `forward` tilts toward `up` for a positive `head_pitch`).
 ///   - Drop: with `d = motion.drop`, every bone but thighs, shins and feet is moved by `-T.up *
 ///     d` after the rules above.
-///   - Legs, when `drop != 0` or any of `stride_forward`, `stride_right`, `stride_lift` is nonzero
+///   - Legs, when `drop != 0`, `foot_lift != 0` or any of `stride_forward`, `stride_right`,
+///     `stride_lift` is nonzero
 ///     (else they stay as above): per side with cycle position `u` (`stride_phase` for the right
 ///     foot, `frac(stride_phase + 1/2)` for the left): `w = 1 - 4u` and `lift = 0` for `u < 1/2`;
 ///     `w = 4u - 3` and `lift = stride_lift * sin(2 pi (u - 1/2))` for `u >= 1/2`. The ankle
 ///     target is the foot's rest place under `T` plus `T.forward * stride_forward * w + T.right *
 ///     (stride_right * w + side * |stride_right|) + T.up * lift`, with `side = +1` for the right
-///     foot and `-1` for the left (a side step: the foot on the travel side reaches out by up to
-///     `2 |stride_right|` and the trailing foot closes up to its rest place, never past it). The
-///     hip is the thigh's rest origin under `T`, lowered by `drop` along `T.up` with the pelvis.
-///     `solveTwoBone(hip, ankle target, a, b, T.forward)` gives the knee (its joint) and, with a
-///     stride, the foot's origin (its effector: the target when it is within `a + b` of the hip,
-///     else the point at `a + b` from the hip toward it; without a stride the foot keeps its rest
-///     origin under `T` exactly); `a`, `b` are the rest distances hip to knee and knee to ankle.
-///     The foot's axes are `T`'s pitched by `foot_pitch` about `T.right`, then rolled by
-///     `foot_roll` about the pitched `forward` (both feet alike). Foot origins are unchanged by
-///     them, and so are thighs, shins and every other bone; the foot angles do not take part in
-///     the "legs re-posed when" trigger above (they only turn the foot axes). Limb axes: for a limb
-///     with joints `J0`, `J1`, `J2` (hip, knee, ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 -
-///     J1)`, and the same from the rest joints
+///     foot and `-1` for the left, plus `T.up * foot_lift` for both feet (a side step: the foot on
+///     the travel side reaches out by up to `2 |stride_right|` and the trailing foot closes up to
+///     its rest place, never past it). The hip is the thigh's rest origin under `T`, lowered by
+///     `drop` along `T.up` with the pelvis. `solveTwoBone(hip, ankle target, a, b, T.forward)`
+///     gives the knee (its joint) and, with a stride or a foot lift, the foot's origin (its
+///     effector: the target when it is within `a + b` of the hip, else the point at `a + b` from
+///     the hip toward it; without either the foot keeps its rest origin under `T` exactly); `a`,
+///     `b` are the rest distances hip to knee and knee to ankle. The foot's axes are `T`'s pitched
+///     by `foot_pitch` about `T.right`, then rolled by `foot_roll` about the pitched `forward`
+///     (both feet alike). Foot origins are unchanged by them, and so are thighs, shins and every
+///     other bone; the foot angles do not take part in the "legs re-posed when" trigger above (they
+///     only turn the foot axes). Limb axes: for a limb with joints `J0`, `J1`, `J2` (hip, knee,
+///     ankle), `d_a = unit(J1 - J0)`, `d_b = unit(J2 - J1)`, and the same from the rest joints
 ///     (`d_a0`, `d_b0`, `n0 = unit(cross(d_a0, d_b0))`, all expressed in the root transform's
 ///     axes): the hinge `n = unit(cross(d_a, d_b))`, with `r` the world direction of `n0` (no
 ///     per-pose sign flip); when `|cross(d_a, d_b)| < k_limb_straight_sine`, `n = r`. The
@@ -308,7 +315,8 @@ inline constexpr double k_waist_abdomen_share = 0.45;
             bone.up = foot_axes.up;
         }
     };
-    if (motion.drop == Length{} && !strides) {
+    bool const lifts = motion.foot_lift != Length{};
+    if (motion.drop == Length{} && !strides && !lifts) {
         turn_feet(pose);
         return pose;
     }
@@ -329,7 +337,7 @@ inline constexpr double k_waist_abdomen_share = 0.45;
         BoneFrame const rest_thigh = pose.bones[toUnderlying(thigh)];
         BoneFrame const rest_shin = pose.bones[toUnderlying(shin)];
         Vec3<Length> const ankle = pose.bones[toUnderlying(foot)].origin;
-        Vec3<Length> target = ankle;
+        Vec3<Length> target = ankle + root.up * motion.foot_lift;
         if (strides) {
             double cycle = motion.stride_phase + phase_shift;
             cycle -= std::floor(cycle);
@@ -339,7 +347,7 @@ inline constexpr double k_waist_abdomen_share = 0.45;
                 weight = 4.0 * cycle - 3.0;
                 lift = motion.stride_lift * std::sin(2.0 * std::numbers::pi * (cycle - 0.5));
             }
-            target = ankle + root.forward * (motion.stride_forward * weight) +
+            target = target + root.forward * (motion.stride_forward * weight) +
                      root.right * (motion.stride_right * weight + abs(motion.stride_right) * side) +
                      root.up * lift;
         }
@@ -347,7 +355,7 @@ inline constexpr double k_waist_abdomen_share = 0.45;
         TwoBonePosture const leg =
             solveTwoBone(hip, target, magnitude(rest_shin.origin - rest_thigh.origin),
                          magnitude(ankle - rest_shin.origin), root.forward);
-        Vec3<Length> const placed = strides ? leg.effector : ankle;
+        Vec3<Length> const placed = strides || lifts ? leg.effector : ankle;
         detail::LimbFrames const limb = detail::limbFrames(
             rest_thigh, {rest_thigh.origin, rest_shin.origin, ankle}, {hip, leg.joint, placed});
         pose.bones[toUnderlying(thigh)] = limb.first;
@@ -371,7 +379,8 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///   under the root transform. With all four angles 0 the origin is `state.body.position`
 ///   (1e-9 mm) and `up` is `(0, 0, 1)`. The origin depends on `motion` only through `root_pitch`
 ///   and `root_roll`; the axes only through those and `foot_pitch`, `foot_roll` (not drop, torso,
-///   head, stride or `board_roll`). Translating `state.body.position` translates the origin. Pure.
+///   head, stride, `board_roll` or `foot_lift`). Translating `state.body.position` translates the
+///   origin. Pure.
 [[nodiscard]] inline BoneFrame bodySoleFrame(PlayerState const& state, Vec3<double> const& aim_dir,
                                              BodyMotion const& motion) {
     BodyMotion axes_only;
