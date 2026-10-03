@@ -1365,7 +1365,7 @@ TEST(LateApplyTest, ALateFireWhoseSlotNoLongerHoldsAProjectileWeaponIsRefused) {
     EXPECT_EQ(findRound(next, shot->first_projectile_id), nullptr);
 }
 
-TEST(LateApplyTest, ALateGrappleCommitAndItsInTimeCastOnOneTickBothApply) {
+TEST(LateApplyTest, ALateGrappleCommitAndItsLaterInTimeCastBothApply) {
     GameMap const map = flatFloor();
     WorldState w0 = loneAuthor();
     giveArm(w0.agents[0], WeaponType::k_grapple);
@@ -1376,28 +1376,46 @@ TEST(LateApplyTest, ALateGrappleCommitAndItsInTimeCastOnOneTickBothApply) {
     PlayerInputState release;
     release.controls.aim_target = *hold.controls.aim_target;
 
-    // The decide path: commit on the press, cast on the next tick's release.
+    // The decide path: commit on the press, a tap released at once, the cast on the tick the
+    // charge reaches the grapple's spin-up.
     Decided const first = decide(w0, hold, map);
     std::optional<AgentAction> const commit = onlyOfKind(first.actions, ActionKind::k_arm_commit);
     ASSERT_TRUE(commit.has_value());
-    Decided const second = decide(first.world, release, map, 100);
-    std::optional<AgentAction> const cast = onlyOfKind(second.actions, ActionKind::k_grapple_cast);
-    ASSERT_TRUE(cast.has_value()) << "test setup: the grapple does not cast on the next release";
-    ASSERT_EQ(cast->tick, nextTick(commit->tick));
+    WorldState decided = first.world;
+    std::optional<AgentAction> cast;
+    for (std::uint64_t seq = 100; seq < 300 && !cast.has_value(); ++seq) {
+        Decided const next = decide(decided, release, map, seq);
+        cast = onlyOfKind(next.actions, ActionKind::k_grapple_cast);
+        decided = next.world;
+    }
+    ASSERT_TRUE(cast.has_value()) << "test setup: the grapple never casts after a tap";
+    ASSERT_GT(cast->tick, nextTick(commit->tick));
 
-    // The commit arrives just before the cast's tick (lateness 0 on the server): both land on
-    // the cast's tick, the commit late and the cast in time.
+    // The commit arrives one tick late on the server; the cast arrives in time on its own tick.
     WorldState before = w0;
-    while (nextTick(before.tick) < cast->tick) before = idle(before, map, 1);
-    WorldStepEvents events;
-    WorldState const next = applyActions(before, {*commit, *cast}, map, &events);
-    EXPECT_TRUE(events.rejected_actions.empty());
+    while (nextTick(before.tick) <= commit->tick) before = idle(before, map, 1);
     bool commit_applied = false;
     bool cast_applied = false;
-    for (AgentActionRecord const& r : events.actions) {
-        commit_applied = commit_applied || r.action.seq == commit->seq;
-        cast_applied = cast_applied || r.action.seq == cast->seq;
+    bool any_rejected = false;
+    auto const record = [&](WorldStepEvents const& events) {
+        any_rejected = any_rejected || !events.rejected_actions.empty();
+        for (AgentActionRecord const& r : events.actions) {
+            commit_applied = commit_applied || r.action.seq == commit->seq;
+            cast_applied = cast_applied || r.action.seq == cast->seq;
+        }
+    };
+    WorldStepEvents commit_events;
+    before = applyActions(before, {*commit}, map, &commit_events);
+    record(commit_events);
+    while (nextTick(before.tick) < cast->tick) {
+        WorldStepEvents charging_events;
+        before = applyActions(before, {}, map, &charging_events);
+        record(charging_events);
     }
+    WorldStepEvents events;
+    WorldState const next = applyActions(before, {*cast}, map, &events);
+    record(events);
+    EXPECT_FALSE(any_rejected);
     EXPECT_TRUE(commit_applied);
     EXPECT_TRUE(cast_applied);
     EXPECT_NE(author(next).grapple.target, GrappleTargetKind::k_none);

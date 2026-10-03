@@ -648,7 +648,8 @@ TEST(ReplayTest, GrappleWrapThenUnwrapAroundAPillarReSimulatesIdentically) {
 // owner's drift carries the owner->anchor line across every one of their shadows together --
 // updateGrappleBends latches the nearest-to-the-anchor pillar first, then the next nearer one
 // (pushing the first to bends[1]), then a third bend attempt cuts the cord exactly like an F-cut.
-// Same floating/drifting setup as the wrap/unwrap pin above.
+// Same floating/drifting setup as the wrap/unwrap pin above, but the arm starts charged to the
+// grapple's spin-up, so the tick-0 tap casts on tick 1 while the drift still crosses all three.
 TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
     GameMap map = makeFlatMap();
     map.structures.push_back(boxStructure(16000.0, 0.0, 5000.0, 500.0, 500.0, 5000.0));  // wall
@@ -661,6 +662,7 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
     initial.constraint = freeHeading();
     PlayerState grappler = makeAgent(0, 0.0, 3000.0, 5000.0, suit::SuitType::k_light);
     grappler.arm.item = ArmItem::k_grapple;
+    grappler.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
     grappler.body.velocity = Vec3<ExactSpeed>{0 * (mm / s), -3000 * (mm / s), 0 * (mm / s)};
     initial.agents = {grappler};
 

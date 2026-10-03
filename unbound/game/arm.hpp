@@ -127,18 +127,19 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 }
 
 /// \brief Spin-up before the arm launches `item`: `k_arm_spinup_ns` (0.5s) for a grenade, the
-///   protector, the marker, or the flag (CSV "throw the flag like a grenade"), 0 for the grapple
-///   (fires on release, no spin-up -- draft) and for `k_weapon` (never spun up -- the arm weapon
-///   fires through the ordinary hand-weapon fire path, not `stepArm`, so this value is unread for
-///   it, documented rather than left undefined).
+///   protector, the marker, the flag (CSV "throw the flag like a grenade") and the grapple
+///   (developer playtest 2026-10-01: the grapple deploys over 0.5 s; a shorter tap launches when
+///   the charge reaches it, stepArm); 0 for `k_weapon` (fires through the hand-weapon path, not
+///   `stepArm`, so this value is unread for it; its deploy is the arm slot's draw,
+///   `k_arm_slot_draw_duration`). Pure, constexpr.
 [[nodiscard]] constexpr NanosecondI64 armSpinupNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:
         case ArmItem::k_protector_turret:
         case ArmItem::k_marker_turret:
         case ArmItem::k_flag:
-            return k_arm_spinup_ns;
         case ArmItem::k_grapple:
+            return k_arm_spinup_ns;
         case ArmItem::k_weapon:
             return 0 * ns;
     }

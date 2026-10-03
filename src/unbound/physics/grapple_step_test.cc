@@ -22,6 +22,7 @@
 #include "src/unbound/world/structure_primitive.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/flag.hpp"
 
@@ -116,8 +117,14 @@ GameMap bigFlatMapWithBox(double center_x_mm, double half_extent_mm, double cent
     return map;
 }
 
-// Holds throw_held for one tick then releases it -- the same hold/release shape a real F-tap cast
-// takes through stepWorld (physics_world_test.cc's own StepWorldGrappleTest).
+// Ticks a held throw key needs for the grapple's charge to reach its spin-up
+// (armSpinupNs(k_grapple)), one physics tick per stepWorld.
+std::int64_t grappleSpinupTicks() {
+    return toNanos(armSpinupNs(ArmItem::k_grapple)) / k_physics_tick_ns;
+}
+
+// Holds throw_held until the charge reaches the grapple's spin-up, then releases it -- the
+// release tick is the cast tick (physics_world_test.cc's own StepWorldGrappleTest).
 WorldState worldAfterCastAttempt(GameMap const& map, PlayerState const& agent,
                                  PlayerInputState const& aim) {
     WorldState world;
@@ -126,7 +133,7 @@ WorldState worldAfterCastAttempt(GameMap const& map, PlayerState const& agent,
     held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
-    world = stepWorld(world, held_msg, map);
+    for (std::int64_t t = 0; t < grappleSpinupTicks(); ++t) world = stepWorld(world, held_msg, map);
 
     PlayerInputState released = aim;
     released.intents.throw_held = false;
@@ -977,7 +984,7 @@ TEST(StepWorldGrappleSmokeTest, ReleaseOnABoxAttachesAKWorldTargetAtRoughlyTwent
     held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
-    world = stepWorld(world, held_msg, map);
+    for (std::int64_t t = 0; t < grappleSpinupTicks(); ++t) world = stepWorld(world, held_msg, map);
     ASSERT_EQ(world.agents.front().grapple.target, GrappleTargetKind::k_none)
         << "test setup: still held, must not have cast yet";
 
@@ -1075,7 +1082,7 @@ TEST(StepWorldGrappleSmokeTest,
     held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held, PlayerInputState{}};
-    world = stepWorld(world, held_msg, map);
+    for (std::int64_t t = 0; t < grappleSpinupTicks(); ++t) world = stepWorld(world, held_msg, map);
 
     PlayerInputState released = held;
     released.intents.throw_held = false;
@@ -1112,7 +1119,7 @@ TEST(StepWorldGrappleSmokeTest, MissIntoOpenAirLeavesTheTargetNoneAndHorizontalV
     held.intents.throw_held = true;
     WorldInput held_msg;
     held_msg.agent_inputs = {held};
-    world = stepWorld(world, held_msg, map);
+    for (std::int64_t t = 0; t < grappleSpinupTicks(); ++t) world = stepWorld(world, held_msg, map);
     Vec3<ExactSpeed> const velocity_before_release = world.agents.front().body.velocity;
 
     PlayerInputState released = held;
