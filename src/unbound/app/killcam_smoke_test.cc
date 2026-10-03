@@ -45,8 +45,13 @@ constexpr std::int64_t k_hold_ns = 500'000'000;
 
 NanosecondI64 at(std::int64_t v) { return NanosecondI64{v * ns}; }
 
-/// \brief The kill-cam lead of the 3 s respawn delay these matches assume.
-NanosecondI64 lead() { return app::killCamLead(at(3 * k_s)); }
+/// \brief The host's respawn delay (GameHost::setRespawnDelay) in these matches.
+constexpr double k_respawn_delay_s = 3.0;
+
+/// \brief The kill-cam lead of the host's respawn delay.
+NanosecondI64 lead() {
+    return app::killCamLead(at(static_cast<std::int64_t>(k_respawn_delay_s) * k_s));
+}
 
 struct KillCamMatch {
     LoopbackLink link;
@@ -91,6 +96,7 @@ struct KillCamMatch {
           session(replay::Role::k_client, liveSettings()) {
         (void)host.addBot(makeAgent(-6000.0, 5000.0, 0, suit::SuitType::k_heavy));
         host.setRecordFeed(true);
+        host.setRespawnDelay(k_respawn_delay_s);
         session.beginMap("flat", k_now);
     }
 
@@ -325,6 +331,47 @@ TEST(KillCamSmokeTest, ASkipKeyIsIgnoredUntilTheGateThenSkipsAndTheHeldRespawnLa
     }
     ASSERT_TRUE(held) << "the held re-spawn was never published";
     EXPECT_EQ(app::afterDeathView(held), app::AfterDeathView::k_held_play);
+}
+
+// PLAN-spawn-loop-and-death-camera smoke (b): the joiner's own suicide request (K) through
+// GameHost. Its k_kill is a suicide with the request flag (no replay) and a crater without it,
+// whose replay follows the victim's own past body out of the live buffer.
+TEST(KillCamSmokeTest, ASuicideRequestIsASuicideAndTheSameKillWithoutTheFlagReplaysTheVictim) {
+    KillCamMatch match;
+    match.link.client().send(encodeHello());
+    while (match.wall_ns < 4 * k_s) match.iterate();
+    ASSERT_NE(match.me, k_unspawned_agent_id) << "the joiner never spawned";
+    ASSERT_NE(match.agent(match.me), nullptr);
+
+    match.stream.send(encodeSuicideRequest());
+    for (std::vector<std::byte>& dg : match.stream.drainOutgoing(++match.stream_ticks))
+        match.link.client().send(std::move(dg));
+    std::optional<MatchEventData> death;
+    std::int64_t const deadline = match.wall_ns + (3 * k_s);
+    while (!death && match.wall_ns < deadline) {
+        match.iterate();
+        for (MatchEventData const& e : match.host.matchEvents()) {
+            if (e.kind == MatchEventKind::k_kill && e.subject_agent == match.me) death = e;
+        }
+    }
+    ASSERT_TRUE(death.has_value()) << "the suicide request never killed the joiner";
+    EXPECT_FALSE(match.spool.clock.has_value()) << "a self-kill started no kill-cam by itself";
+
+    EXPECT_EQ(app::localDeathCause(*death, match.me, true), app::DeathCause::k_suicide);
+    EXPECT_FALSE(app::killCamViewer(app::DeathCause::k_suicide, *death).has_value());
+
+    ASSERT_EQ(app::localDeathCause(*death, match.me, false), app::DeathCause::k_crater);
+    EXPECT_EQ(app::killCamViewer(app::DeathCause::k_crater, *death), match.me);
+
+    replay::ReplayReader* reader = match.session.liveReader();
+    ASSERT_NE(reader, nullptr);
+    NanosecondI64 const head = match.session.liveHead();
+    match.spool = startKillCam(reader->start(), head, head, lead());
+    ASSERT_TRUE(match.spool.clock.has_value());
+    EXPECT_QUANTITY_EQ(head - lead(), match.spool.clock->position());
+    match.iterate();
+    ASSERT_TRUE(match.published) << "the crater replay published nothing";
+    EXPECT_TRUE(match.publishedHas(match.me)) << "the victim's past body is in the replay";
 }
 
 }  // namespace
