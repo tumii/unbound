@@ -60,7 +60,7 @@ MERGED `39a81b7`, suite 325/325 + smoke green on main, unused deps clean (589), 
 
 ### PLAN-weapon-readiness
 A grey not-ready veil clears left to right on the HUD rows (chaingun spin-up, arm charges, the new 0.5 s arm-slot deploy); the grapple spins up 0.5 s; stows run on the suit's 150 ms independent of the draw; the grapple launcher hangs at rest and swings up around the shoulder. One fix round: the reviewer's stray arm-row bar, the art critic's white cook bar and two art blockers (gun floating on a side-arm draw, launcher through the head); reviewer_high and art critic re-checks mergeable.
-MERGED `fe5adb6` (suite: see below).
+MERGED `fe5adb6`, suite 325/325 + smoke green on main, unused deps clean (589), dependency graph clean (429 edges).
 - touched: STATUS new "Weapon readiness" paragraph before "Weapon warm-up"
 - touched: ISSUES "Weapon-readiness leftovers" (Weapons); closes "Weapon-warmup leftovers" (b)
 - touched: PLAYTEST §HD 1116-1120
@@ -71,3 +71,12 @@ MERGED `fe5adb6` (suite: see below).
 - journals: none
 
 ## Points of attention
+
+- **Worktree-bound agents move with the session.** A tester, reviewer or critic (no `isolation`) runs in whatever worktree the session currently stands in; switching with `EnterWorktree` while one runs drags it along and blocks it (spawn-loop tester, landing tester resume). An isolated coder, conversely, cannot be resumed while the session stands in its worktree. With two lanes, only one non-isolated agent can run at a time; the run serialized them. Worth a line in `docs/ORCHESTRATION.md` or a brief option that pins an agent's cwd.
+- **A coder cannot `git merge main`.** The auto-mode classifier refuses it ("Modify Shared Resources"), so the plans' "the second to merge rebases/merges main" step cannot be delegated; a reviewer `git merge-tree` check plus the orchestrator's own merge into main worked. Plans should stop asking the coder for it.
+- **Sandboxed git leaves `.git/config.lock`.** A read-only 0-byte `config.lock` appears after sandboxed git commands and blocks `git branch -d`'s config cleanup (and any `git config` write); removed by hand outside the sandbox three times. Removed again at the end of this run.
+- **Plans name tests the coder must not write.** Two plans' sequencing said "and their tests" next to code steps; the coder role forbids tests, so each coder left them to the tester, which worked but costs a reader's double-take.
+- **Art critic earns its keep on motion.** Weapon-readiness passed review and tests but had two visible blockers (a gun floating with no holder, a launcher through the head) that only a second camera batch showed; side-view scene scripts alone hid both. Plans that animate hand-overs should name a back and a top camera.
+- **Scene viewer reach.** Spawn-loop's whole visible surface (K/M prompt, death zoom, nag, drag arrow) and the 1 km laser were unphotographable; both fit the pending `improve-scene-viewer-reach` cluster.
+- **My own slip.** I merged weapon-readiness without stopping on your uncommitted `docs/backlog/housekeeping.md` change (O2); the merge did not touch it.
+
