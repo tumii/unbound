@@ -671,13 +671,14 @@ TEST(ArmWeaponBoxPoseTest, HeldArmWeaponIsTheArmFiringPoseForAnOffRayAimPoint) {
     }
 }
 
-// The grapple launcher points from its muzzle at an off-ray aim point (roundDirection), its
-// muzzle end still on grappleMuzzlePoint at the aim frame.
+// The ready grapple launcher (a cord attached, grappleReadyWeight 1) points from its muzzle at an
+// off-ray aim point (roundDirection), its muzzle end still on grappleMuzzlePoint at the aim frame.
 TEST(ArmWeaponBoxPoseTest, GrappleLauncherPointsAtAnOffRayAimPointFromItsMuzzle) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
         state.arm.item = ArmItem::k_grapple;
+        state.grapple.target = GrappleTargetKind::k_world;
         Vec3<double> const view{1.0, 0.0, 0.0};
         WeaponAim const aim = weaponAim(
             state, eyePoint(state) + Vec3<Length>{4000.0 * mm, 2000.0 * mm, 1000.0 * mm}, view);
@@ -689,11 +690,14 @@ TEST(ArmWeaponBoxPoseTest, GrappleLauncherPointsAtAnOffRayAimPointFromItsMuzzle)
     }
 }
 
+// The ready grapple launcher (a cord attached) has its muzzle end on the right-shoulder firing
+// point for every suit.
 TEST(ArmWeaponBoxPoseTest, GrappleLaunchersMuzzleEndIsTheRightShoulderFiringPointForEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
         state.arm.item = ArmItem::k_grapple;
+        state.grapple.target = GrappleTargetKind::k_world;
         for (Vec3<double> const& aim : k_launcher_aims) {
             WeaponAim const launcher_aim = along(state, aim);
             WeaponBoxPose const box = armWeaponBoxPose(state, launcher_aim, k_now);
