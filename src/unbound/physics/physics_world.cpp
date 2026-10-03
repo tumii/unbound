@@ -162,6 +162,37 @@ Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& w
     return Vec3<Speed>{resolved.x, resolved.y, velocity.z};
 }
 
+Vec3<Speed> resolveLandingVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal) {
+    Speed const v_normal = dot(velocity, normal);
+    if (v_normal >= 0.0 * (m / s)) return velocity;
+
+    Speed const speed = magnitude(velocity);
+    Speed const inward_speed = -v_normal;
+    double const impact_sin =
+        speed > 1e-9 * (m / s)
+            ? std::clamp((inward_speed / speed).numerical_value_in(mp_units::one), 0.0, 1.0)
+            : 1.0;
+
+    Vec3<Speed> const tangential_velocity = velocity - normal * v_normal;
+    Vec3<double> const tangential_dir = magnitude(tangential_velocity) > 1e-9 * (m / s)
+                                            ? normalized(tangential_velocity)
+                                            : Vec3<double>{};
+
+    Speed const bounce_speed = k_impact_bounce_fraction * impact_sin * inward_speed;
+    auto const kept_energy = speed * speed * landingKeptEnergyFraction(impact_sin);
+    Speed const kept_tangential_speed = mp_units::sqrt(
+        std::max(0.0 * (m / s) * (m / s), kept_energy - bounce_speed * bounce_speed));
+
+    return tangential_dir * kept_tangential_speed + normal * bounce_speed;
+}
+
+Vec3<Speed> resolveLandingWallVelocity(Vec3<Speed> const& velocity,
+                                       Vec3<double> const& wall_normal) {
+    Vec3<Speed> const horizontal_velocity{velocity.x, velocity.y, 0.0 * mm / s};
+    Vec3<Speed> const resolved = resolveLandingVelocity(horizontal_velocity, wall_normal);
+    return Vec3<Speed>{resolved.x, resolved.y, velocity.z};
+}
+
 double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
     return std::exp(1.0 + 1.5 * seconds_since_gate_opened);
 }
