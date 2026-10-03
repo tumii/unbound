@@ -59,8 +59,11 @@ class SoundMixer {
     ///   its last source) grace voice of that kind that is neither picked nor releasing is
     ///   released; re-applying the same scene therefore releases no further voice while one release
     ///   per waiting newcomer is under way. The newcomer gets a voice on a later scene once a slot
-    ///   has finished. A releasing k_spin voice gets spin targets {0, 0}. A voice is keyed by
-    ///   (source_id, kind, weapon).
+    ///   has finished. Within one setScene a voice that call released counts as a releasing voice
+    ///   of its kind for every later newcomer even when it finished at once (released before it
+    ///   was ever rendered), so the cap and the release count are judged per scene and a slot
+    ///   freed that way is taken on a later scene only. A releasing k_spin voice gets spin targets
+    ///   {0, 0}. A voice is keyed by (source_id, kind, weapon).
     void setScene(SoundScene scene);
 
     /// \brief Offers one one-shot.

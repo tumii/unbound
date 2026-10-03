@@ -389,7 +389,6 @@ TEST(GameHostRecordFeedTest, BouncesFollowTheTicksOtherEventsInTheFeedAndNeverRe
     rig.host.setRecordFeed(true);
     (void)rig.host.takeRecordFeed();
 
-    // Spawn the joiner by poll alone, so the grenade is still inside its bounce window.
     Peer peer{&rig.link.client()};
     peer.link->send(encodeHello());
     rig.link.advance();

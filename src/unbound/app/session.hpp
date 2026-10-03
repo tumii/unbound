@@ -674,9 +674,10 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   first announced map begins the first). Each new `replay_buffer` request (nullable, as for
 ///   runHostThread) acts as on the host, its line printed as "[replay] <line>" ("[replay] no map
 ///   announced yet" before any map). `SessionView::replay_status` is published every iteration
-///   that publishes a world. After the remote reconstructor's step, the iteration's own predicted
-///   bounces (`PredictedTick::bounces`, in predict order) then `RemoteProjectileReconstructor::
-///   bounces()` go to `clientMessage` as record-only k_bounce k_game_events datagrams
+///   that publishes a world. After the remote reconstructor's last step of the iteration, the
+///   iteration's own predicted bounces (`PredictedTick::bounces`, in predict order) then the
+///   `RemoteProjectileReconstructor::bounces()` of every `step` call of the iteration (in step
+///   order) go to `clientMessage` as record-only k_bounce k_game_events datagrams
 ///   (`bounceNetEvents`, at most k_max_game_events_per_message each, stamped with the adopted map
 ///   generation); none when both are empty; nothing is sent to the host; recorded while spooled
 ///   as well. The live buffer (below) is cleared (`clearLive`) by the k_welcome
