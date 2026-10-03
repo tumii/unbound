@@ -338,20 +338,26 @@ void appendTrace(std::string* out, WorldState const& world, WorldStepEvents cons
     appendLine(out, line);
 
     for (PlayerState const& agent : world.agents) {
-        std::snprintf(
-            line, sizeof(line), "agent %llu %d %lld %lld %lld %lld %lld %lld %d %d %d %d %s %d %s",
-            static_cast<unsigned long long>(agent.agent_id), static_cast<int>(agent.team_id),
-            static_cast<long long>(toMillimeters(agent.body.position.x)),
-            static_cast<long long>(toMillimeters(agent.body.position.y)),
-            static_cast<long long>(toMillimeters(agent.body.position.z)),
-            static_cast<long long>(agent.body.velocity.x.numerical_value_in(mm / s)),
-            static_cast<long long>(agent.body.velocity.y.numerical_value_in(mm / s)),
-            static_cast<long long>(agent.body.velocity.z.numerical_value_in(mm / s)),
-            agent.vitals.armor, agent.vitals.shield, agent.vitals.energy,
-            static_cast<int>(agent.slots.current),
-            std::string(weapon::name(currentWeapon(agent))).c_str(),
-            static_cast<int>(agent.arm.items_ready),
-            std::string(armItemToken(agent.arm.item)).c_str());
+        std::snprintf(line, sizeof(line),
+                      "agent %llu %d %lld %lld %lld %lld %lld %lld %d %d %d %d %s %d %s %d %d %d "
+                      "%d %ld %ld %ld",
+                      static_cast<unsigned long long>(agent.agent_id),
+                      static_cast<int>(agent.team_id),
+                      static_cast<long long>(toMillimeters(agent.body.position.x)),
+                      static_cast<long long>(toMillimeters(agent.body.position.y)),
+                      static_cast<long long>(toMillimeters(agent.body.position.z)),
+                      static_cast<long long>(agent.body.velocity.x.numerical_value_in(mm / s)),
+                      static_cast<long long>(agent.body.velocity.y.numerical_value_in(mm / s)),
+                      static_cast<long long>(agent.body.velocity.z.numerical_value_in(mm / s)),
+                      agent.vitals.armor, agent.vitals.shield, agent.vitals.energy,
+                      static_cast<int>(agent.slots.current),
+                      std::string(weapon::name(currentWeapon(agent))).c_str(),
+                      static_cast<int>(agent.arm.items_ready),
+                      std::string(armItemToken(agent.arm.item)).c_str(), agent.body.skiing ? 1 : 0,
+                      agent.body.ski_locked ? 1 : 0, agent.body.ski_lock_assisting ? 1 : 0,
+                      agent.body.ski_preparing ? 1 : 0, std::lround(agent.body.ski_axis.x * 1000.0),
+                      std::lround(agent.body.ski_axis.y * 1000.0),
+                      std::lround(agent.body.ski_axis.z * 1000.0));
         appendLine(out, line);
     }
 
