@@ -358,9 +358,10 @@ TEST(AppendTraceTest, EmitsExactlyTheDocumentedLinesInOrder) {
 
     std::vector<std::string> const agent_tokens = tokens_of(lines[1]);
     EXPECT_EQ(agent_tokens[0], "agent");
-    // "agent" plus the 15 documented fields (id, team, x, y, z, vx, vy, vz, armor, shield, energy,
-    // current_slot, weapon_token, arm.items_ready, arm_item_token).
-    EXPECT_EQ(agent_tokens.size(), 16u);
+    // "agent" plus the 22 documented fields (id, team, x, y, z, vx, vy, vz, armor, shield, energy,
+    // current_slot, weapon_token, arm.items_ready, arm_item_token, skiing, ski_locked,
+    // ski_lock_assisting, ski_preparing, ski_axis x/y/z in thousandths).
+    EXPECT_EQ(agent_tokens.size(), 23u);
 
     EXPECT_EQ(tokens_of(lines[2])[0], "projectile");
     EXPECT_EQ(tokens_of(lines[3])[0], "deployable");
