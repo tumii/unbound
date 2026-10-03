@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string>
+
 #include "src/unbound/config/game_config.hpp"
 #include "src/unbound/render/view_state.hpp"
 #include "src/unbound/ui/tutorial_view.hpp"
@@ -10,6 +12,10 @@
 // TutorialKeyNames need. Lives in `app` because it is the first module that already depends on
 // both sides.
 namespace unbound::app {
+
+/// \brief The display name of `binding`'s first key: `Binding::primary`, or `Binding::secondary`
+///   when `primary` is empty; "" when both are (unbound). Pure.
+[[nodiscard]] std::string bindingKeyLabel(GameConfig::Binding const& binding);
 
 /// \brief Reads `config`'s weapon-select and direct-use bindings into a `HudWeaponKeyLabels`.
 /// \detail `slot[0..3]` take `bind_weapon_slot_1..4`: each field is that binding's

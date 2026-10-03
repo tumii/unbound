@@ -3,8 +3,8 @@
 #include "src/unbound/render/view_state.hpp"
 
 // Whether the physics sim should receive this frame's live device input at
-// all. Pure data/algorithm leaf (see join_flow.hpp's respawnKeyReopen /
-// mapKeyReopen for the same pattern) so main.cpp's modal gate has one rule
+// all. Pure data/algorithm leaf (see join_flow.hpp's mapKeyReopen for
+// the same pattern) so main.cpp's modal gate has one rule
 // instead of an ad hoc condition list.
 namespace unbound::app {
 

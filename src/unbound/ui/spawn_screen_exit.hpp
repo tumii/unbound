@@ -52,7 +52,7 @@ struct SpawnScreenExitInputs {
 }
 
 /// \brief The prompt a refused exit shows for `k_spawn_exit_nag_ns`: for `k_pick_spawn` title
-///   "SELECT A SPAWN POSITION", step 3, text "click inside a blinking zone, aim, release", tone
+///   "SELECT A SPAWN POSITION", step 3, action "click inside a blinking zone, aim, release", tone
 ///   `k_step` (no keys, no aside); for every other stage `joinPromptFor(stage, has_teams)`. Pure.
 [[nodiscard]] constexpr JoinPrompt spawnExitRefusedPrompt(JoinStage stage, bool has_teams) {
     if (stage != JoinStage::k_pick_spawn) return joinPromptFor(stage, has_teams);
