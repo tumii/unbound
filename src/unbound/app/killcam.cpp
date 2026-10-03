@@ -14,9 +14,27 @@ bool contains(std::vector<int> const& keys, int scancode) {
     return std::ranges::find(keys, scancode) != keys.end();
 }
 
+/// \brief Whether a key down of `key` (Alt held: `alt`) is excluded from every skip and release:
+///   a window-mode key, the screenshot key, a playback key or a camera key.
+bool isViewerKey(KillCamBindings const& bindings, int key, bool alt) {
+    bool const window_mode_key = contains(bindings.window_mode, key) ||
+                                 (alt && contains(bindings.window_mode_with_alt, key));
+    return window_mode_key || contains(bindings.screenshot, key) ||
+           contains(bindings.playback, key) || contains(bindings.camera, key);
+}
+
+/// \brief Whether `event` is a fresh press of a `respawn` or `map` key that no earlier rule of
+///   classifyKillCamInput claims, so its verdict is never gated.
+bool isUngatedKeyDown(KillCamInputEvent const& event, KillCamBindings const& bindings) {
+    if (event.kind != KillCamInputKind::k_key_down || event.repeat) return false;
+    int const key = event.scancode;
+    if (isViewerKey(bindings, key, event.alt)) return false;
+    return contains(bindings.respawn, key) || contains(bindings.map, key);
+}
+
 /// \brief The kill-cam verdict for a fresh key press (see classifyKillCamInput).
 KillCamInput classifyKeyDown(KillCamInputEvent const& event, KillCamBindings const& bindings,
-                             bool spawn_ready, bool body_held) {
+                             bool body_held) {
     int const key = event.scancode;
     bool const window_mode_key = contains(bindings.window_mode, key) ||
                                  (event.alt && contains(bindings.window_mode_with_alt, key));
@@ -24,8 +42,10 @@ KillCamInput classifyKeyDown(KillCamInputEvent const& event, KillCamBindings con
     if (contains(bindings.playback, key) || contains(bindings.camera, key)) {
         return KillCamInput::k_interact;
     }
-    if (contains(bindings.screens, key)) return KillCamInput::k_skip;
-    return body_held ? KillCamInput::k_skip_and_release : KillCamInput::k_skip;
+    KillCamInput const skip = body_held ? KillCamInput::k_skip_and_release : KillCamInput::k_skip;
+    if (contains(bindings.respawn, key)) return skip;
+    if (contains(bindings.map, key) || contains(bindings.screens, key)) return KillCamInput::k_skip;
+    return skip;
 }
 
 /// \brief The kill-cam verdict for a mouse button press (see classifyKillCamInput).
@@ -56,7 +76,7 @@ KillCamInput classifyUngated(KillCamInputEvent const& event, KillCamBindings con
     switch (event.kind) {
         case KillCamInputKind::k_key_down:
             if (event.repeat) return KillCamInput::k_ignore;
-            return classifyKeyDown(event, bindings, spawn_ready, body_held);
+            return classifyKeyDown(event, bindings, body_held);
         case KillCamInputKind::k_mouse_down:
             return classifyMouseDown(event.button, spawn_ready, over_hud_action, over_spawn_button,
                                      body_held);
@@ -72,6 +92,37 @@ KillCamInput classifyUngated(KillCamInputEvent const& event, KillCamBindings con
 
 }  // namespace
 
+NanosecondI64 killCamLead(NanosecondI64 respawn_delay) {
+    NanosecondI64 const after_margin = respawn_delay - k_killcam_lead_respawn_margin_ns;
+    if (toNanos(after_margin) <= 0) return 0 * ns;
+    return std::min(after_margin, k_killcam_lead_cap_ns);
+}
+
+std::optional<DeathCause> localDeathCause(MatchEventData const& event, std::uint64_t local_agent,
+                                          bool suicide_requested) {
+    if (event.kind != MatchEventKind::k_kill || event.subject_agent != local_agent) {
+        return std::nullopt;
+    }
+    if (event.other_agent != local_agent) return DeathCause::k_killed;
+    return suicide_requested ? DeathCause::k_suicide : DeathCause::k_crater;
+}
+
+std::optional<std::uint64_t> killCamViewer(DeathCause cause, MatchEventData const& event) {
+    switch (cause) {
+        case DeathCause::k_killed:
+            return event.other_agent;
+        case DeathCause::k_crater:
+            return event.subject_agent;
+        case DeathCause::k_suicide:
+            return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+bool deathZoomFollows(DeathCause cause, bool kill_cam_setting) {
+    return kill_cam_setting && cause != DeathCause::k_killed;
+}
+
 bool startsKillCam(MatchEventData const& event, std::uint64_t local_agent) {
     return event.kind == MatchEventKind::k_kill && event.subject_agent == local_agent &&
            event.other_agent != event.subject_agent && event.detail != k_kill_detail_environment &&
@@ -83,7 +134,8 @@ KillCamInput classifyKillCamInput(KillCamInputEvent const& event, KillCamBinding
                                   bool body_held, bool skip_allowed) {
     KillCamInput const verdict = classifyUngated(event, bindings, spawn_ready, over_hud_action,
                                                  over_spawn_button, body_held);
-    if (skip_allowed || verdict == KillCamInput::k_interact || verdict == KillCamInput::k_ignore) {
+    if (skip_allowed || verdict == KillCamInput::k_interact || verdict == KillCamInput::k_ignore ||
+        isUngatedKeyDown(event, bindings)) {
         return verdict;
     }
     return KillCamInput::k_gated;
@@ -111,6 +163,16 @@ std::string spawnButtonText(NanosecondI64 hold_left, bool ready) {
     return "spawning in " + std::to_string(tenths / 10) + "." + std::to_string(tenths % 10) + " s";
 }
 
+std::string deathPromptTimerText(NanosecondI64 hold_left, bool ready) {
+    if (toNanos(hold_left) > 0) return spawnButtonText(hold_left, false);
+    return ready ? "ready" : "";
+}
+
+bool deathPromptVisible(bool blinking, std::int64_t now_ns) {
+    if (!blinking) return true;
+    return (now_ns / k_death_prompt_blink_half_period_ns) % 2 == 0;
+}
+
 std::string_view spawnButtonKeyHint(bool on_spawn_screen) {
     return on_spawn_screen ? "[Enter]" : "[any key]";
 }
@@ -135,12 +197,9 @@ bool requestsSpawnRelease(KillCamInputEvent const& event, KillCamBindings const&
         case KillCamInputKind::k_key_down: {
             if (event.repeat) return false;
             int const key = event.scancode;
-            bool const window_mode_key =
-                contains(bindings.window_mode, key) ||
-                (event.alt && contains(bindings.window_mode_with_alt, key));
-            return !window_mode_key && !contains(bindings.screenshot, key) &&
-                   !contains(bindings.playback, key) && !contains(bindings.camera, key) &&
-                   !contains(bindings.screens, key);
+            if (isViewerKey(bindings, key, event.alt)) return false;
+            if (contains(bindings.respawn, key)) return true;
+            return !contains(bindings.screens, key) && !contains(bindings.map, key);
         }
         case KillCamInputKind::k_mouse_down:
             switch (event.button) {
