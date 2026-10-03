@@ -330,10 +330,12 @@ struct FlagReach {
 
 /// \brief The arm-held weapon box. `k_weapon` (half extents `e =
 ///   weaponFrameVec(weaponBoxHalfExtents(arm-slot weapon))`, `t = slotSwitchProgress(state,
-///   now)`): the arm slot current -> `firingWeaponPose(state, aim, k_arm)` when `t == 1`, else
-///   `blendWeaponPose(hanging, held, t)`; the arm slot the just-left previous slot
-///   (`slots.previous == k_arm`, `previous != current`, `t < 1`) -> `blendWeaponPose(held,
-///   hanging, t)`; otherwise `hanging = hangingWeaponPose(state, aim.frame, +1, e, motion)`.
+///   now)` (the arm slot's draw, `k_arm_slot_draw_duration`), `t_out = slotStowProgress(state,
+///   now)` (its put-away, the suit's `slot_switch_duration`)): the arm slot current ->
+///   `firingWeaponPose(state, aim, k_arm)` when `t == 1`, else `blendWeaponPose(hanging, held,
+///   t)`; the arm slot the just-left previous slot (`slots.previous == k_arm`, `previous !=
+///   current`, `t_out < 1`) -> `blendWeaponPose(held, hanging, t_out)`; otherwise `hanging =
+///   hangingWeaponPose(state, aim.frame, +1, e, motion)`.
 ///   `k_grapple`:
 ///   a `k_grapple_launcher_half_extents` box, `forward = roundDirection(grappleMuzzlePoint(state,
 ///   aim.frame), aim)`, `right`/`up` from `detail::aimBasis(forward,
@@ -367,12 +369,15 @@ struct FlagReach {
     WeaponBoxPose const hanging = hangingWeaponPose(state, aim.frame, 1.0, half_extents, motion);
 
     bool const arm_current = state.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm);
-    double const progress = slotSwitchProgress(state, now);
-    if (arm_current) return progress >= 1.0 ? held : blendWeaponPose(hanging, held, progress);
+    if (arm_current) {
+        double const progress = slotSwitchProgress(state, now);
+        return progress >= 1.0 ? held : blendWeaponPose(hanging, held, progress);
+    }
+    double const stow_progress = slotStowProgress(state, now);
     bool const arm_previous =
         state.slots.previous == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
-        state.slots.previous != state.slots.current && progress < 1.0;
-    return arm_previous ? blendWeaponPose(held, hanging, progress) : hanging;
+        state.slots.previous != state.slots.current && stow_progress < 1.0;
+    return arm_previous ? blendWeaponPose(held, hanging, stow_progress) : hanging;
 }
 
 /// \brief The utility arm of `state` for `aim` at `now`; `flags` is the world's flags (the reach
@@ -392,10 +397,11 @@ struct FlagReach {
 ///
 ///   `state.arm.item == k_weapon`: `segment_count 2`, the joints of `weaponArmPose(state,
 ///   aim.frame, +1, B, g, motion)` with `B = armWeaponBoxPose(state, aim, now, motion)`, `z =
-///   B.half_extents.z`, `t = slotSwitchProgress(state, now)` and `g* = firingGripParameter(state,
-///   aim.frame, +1, firingWeaponPose(state, aim, k_arm))`: while the arm slot is current `g = -z +
-///   (g* + z) * t` (so `g = g*` once the switch is done); while it is the just-left previous slot
-///   (`t < 1`) `g = -z + (g* + z) * (1 - t)`; otherwise `g = -z` (the effector on
+///   B.half_extents.z`, `t = slotSwitchProgress(state, now)`, `t_out = slotStowProgress(state,
+///   now)` and `g* = firingGripParameter(state, aim.frame, +1, firingWeaponPose(state, aim,
+///   k_arm))`: while the arm slot is current `g = -z + (g* + z) * t` (so `g = g*` once the switch
+///   is done); while it is the just-left previous slot (`t_out < 1`) `g = -z + (g* + z) * (1 -
+///   t_out)`; otherwise `g = -z` (the effector on
 ///   `armGripPoint(hanging, -z)`). `k_grapple`: `segment_count 2` on `B = armWeaponBoxPose(state,
 ///   aim, now, motion)` at `g = firingGripParameter(state, aim.frame, +1, B)`, every phase
 ///   (`firingGripParameter` is a grip point on the gun and takes no motion).
@@ -482,14 +488,15 @@ struct FlagReach {
         } else {
             bool const arm_current =
                 state.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm);
-            double const progress = slotSwitchProgress(state, now);
+            double const stow_progress = slotStowProgress(state, now);
             bool const arm_previous =
                 state.slots.previous == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
-                state.slots.previous != state.slots.current && progress < 1.0;
+                state.slots.previous != state.slots.current && stow_progress < 1.0;
             if (arm_current || arm_previous) {
                 Length const g_star = firingGripParameter(
                     state, aim.frame, 1.0, firingWeaponPose(state, aim, InventorySlot::k_arm));
-                double const share = arm_current ? progress : 1.0 - progress;
+                double const share =
+                    arm_current ? slotSwitchProgress(state, now) : 1.0 - stow_progress;
                 g = -box.half_extents.z + (g_star + box.half_extents.z) * share;
             }
         }

@@ -271,7 +271,8 @@ namespace detail {
                                     key);
 }
 
-/// \brief The box of the just-left pair-carried slot `slot` at switch progress `t` (its unequip),
+/// \brief The box of the just-left pair-carried slot `slot` at stow progress `t` (its unequip;
+///   callers pass `slotStowProgress`),
 ///   with `K(key) = swingKeyframe(state, aim, slot, key, motion)`, `G' = firingWeaponPose(state,
 ///   aim, slot)` (world-referenced, unchanged by `motion`) and `blend = blendWeaponPose`: when
 ///   `returnsBesideOwnFlank(state, slot)`, its equip path backwards: `blend(G', K(k_hand_over),

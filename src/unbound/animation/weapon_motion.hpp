@@ -362,12 +362,13 @@ struct WeaponPartPoses {
 }
 
 /// \brief How open the weapon in `slot` is drawn at `now`, in [0, 1] (0 folded, 1 open).
-/// \detail With `t = slotSwitchProgress(state, now)` and "pair-carried" meaning
-///   `carrierClass(state.suit_type, state.loadout.weapons, slot)` is `k_small` or `k_medium` (the
-///   gun is handed over at the `k_hand_over` swing key, still folded): the current slot `t *
-///   reloadOpen`, or for a pair-carried slot 0 while `t <= 1/2` and `(2t - 1) * reloadOpen` after;
-///   the just-left previous slot (`previous != current`, `t < 1`) `1 - t`, or for a pair-carried
-///   slot `1 - 2t` while `t < 1/2` and 0 after; any other slot 0. `reloadOpen` is 1 unless
+/// \detail With `t = slotSwitchProgress(state, now)`, `t_out = slotStowProgress(state, now)` and
+///   "pair-carried" meaning `carrierClass(state.suit_type, state.loadout.weapons, slot)` is
+///   `k_small` or `k_medium` (the gun is handed over at the `k_hand_over` swing key, still
+///   folded): the current slot `t * reloadOpen`, or for a pair-carried slot 0 while `t <= 1/2` and
+///   `(2t - 1) * reloadOpen` after; the just-left previous slot (`previous != current`, `t_out <
+///   1`) `1 - t_out`, or for a pair-carried slot `1 - 2 t_out` while `t_out < 1/2` and 0 after; any
+///   other slot 0. `reloadOpen` is 1 unless
 ///   `magazine_reload_remaining[slot] > 0` and `R = magazineReload(weapon) > 0`; then with `e = R -
 ///   remaining` and `k = k_fold_reload_fraction`: `1 - e/(kR)` for `e < kR`, 0 for `kR <= e <=
 ///   (1-k)R`, `(e - (1-k)R)/(kR)` above, clamped to [0, 1]. So a reloading slot that is not current
@@ -378,6 +379,7 @@ struct WeaponPartPoses {
                                                InventorySlot slot) {
     auto const i = static_cast<std::size_t>(slot);
     double const t = slotSwitchProgress(state, now);
+    double const t_out = slotStowProgress(state, now);
     weapon::WeaponCategoryType const carrier =
         carrierClass(state.suit_type, state.loadout.weapons, slot);
     bool const pair_carried = carrier == weapon::WeaponCategoryType::k_small ||
@@ -402,9 +404,9 @@ struct WeaponPartPoses {
         if (!pair_carried) return t * reload_open;
         return t <= 0.5 ? 0.0 : (2.0 * t - 1.0) * reload_open;
     }
-    if (state.slots.previous != state.slots.current && i == state.slots.previous && t < 1.0) {
-        if (!pair_carried) return 1.0 - t;
-        return t < 0.5 ? 1.0 - 2.0 * t : 0.0;
+    if (state.slots.previous != state.slots.current && i == state.slots.previous && t_out < 1.0) {
+        if (!pair_carried) return 1.0 - t_out;
+        return t_out < 0.5 ? 1.0 - 2.0 * t_out : 0.0;
     }
     return 0.0;
 }
@@ -617,16 +619,17 @@ inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
 /// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot,
-///   motion)` and `t = slotSwitchProgress(state, now)`: the melee slot -> `meleeBladePose` while
-///   `meleeSwingProgress` is below 1, else its idle pose; the current slot -> exactly
-///   `heldWeaponPose(state, aim)` once `t >= 1` (the settled gun in the hands, every carrier),
-///   before that `blendWeaponPose(idle, heldWeaponPose(state, aim), t)`; `slots.previous` (when it
-///   differs from `slots.current`, is occupied and `t < 1`) ->
-///   `blendWeaponPose(firingWeaponPose(state, aim, previous), idle, t)`; every other slot -> its
-///   idle pose. A slot of the large carrier (`carrierClass` `k_large`) has its centre moved by
-///   `largeDrawBow(K, t)` as current (`t < 1`) and by `largeDrawBow(K, 1 - t)` as the just-left
-///   previous slot (axes and half extents unchanged; `K` the chest bone of
-///   `torsoSkeletonPose(state, aim.frame, motion)`).
+///   motion)`, `t = slotSwitchProgress(state, now)` (the current slot's draw) and `t_out =
+///   slotStowProgress(state, now)` (the just-left previous slot's put-away, always over the suit's
+///   `slot_switch_duration`): the melee slot -> `meleeBladePose` while `meleeSwingProgress` is
+///   below 1, else its idle pose; the current slot -> exactly `heldWeaponPose(state, aim)` once `t
+///   >= 1` (the settled gun in the hands, every carrier), before that `blendWeaponPose(idle,
+///   heldWeaponPose(state, aim), t)`; `slots.previous` (when it differs from `slots.current`, is
+///   occupied and `t_out < 1`) -> `blendWeaponPose(firingWeaponPose(state, aim, previous), idle,
+///   t_out)`; every other slot -> its idle pose. A slot of the large carrier (`carrierClass`
+///   `k_large`) has its centre moved by `largeDrawBow(K, t)` as current (`t < 1`) and by
+///   `largeDrawBow(K, 1 - t_out)` as the just-left previous slot (axes and half extents
+///   unchanged; `K` the chest bone of `torsoSkeletonPose(state, aim.frame, motion)`).
 ///   A pair-carried slot (`carrierClass` `k_small` or `k_medium`) swings around the hips instead,
 ///   with `K(key) = swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose;
 ///   `D` = `k_hip_down`, `H` = `k_hand_over`, `M` = `k_front_turned`, `B` = `k_hand_back`, `V` =
@@ -641,10 +644,13 @@ inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 ///   box `G'`. When the current slot needs the hand that would carry the gun to its hand-back flank
 ///   (`returnsBesideOwnFlank(state, slot)`: every direct small<->medium switch among others) the
 ///   unequip runs the equip path backwards instead: `blend(G', H, 2t)` for `t <= 1/2`, `blend(H, D,
-///   4t - 2)` for `1/2 < t <= 3/4`, `blend(D, S, 4t - 3)` after, beside its own flank and hip. The
-///   unequip box is `unequipSwingPose(state, aim, slot, t, motion)` in both cases. Colour is the
-///   caller's (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set
-///   (plus their own separate `armWeaponBoxPose` draw).
+///   4t - 2)` for `1/2 < t <= 3/4`, `blend(D, S, 4t - 3)` after, beside its own flank and hip.
+///   Every `t` of the unequip (previous) path in this paragraph is `t_out`: the unequip box is
+///   `unequipSwingPose(state, aim, slot, t_out, motion)` in both cases, so it reaches its stow `S`
+///   exactly at `t_out = 1` whatever the current slot's draw. When the two durations are equal
+///   (every switch except one to the side-arm carrier or to the arm slot) `t == t_out`. Colour is
+///   the caller's (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this
+///   set (plus their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.slots.current`, `state.slots.previous` <
 ///   `k_inventory_slot_count`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
@@ -665,6 +671,7 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
     SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     double const progress = slotSwitchProgress(state, now);
+    double const stow_progress = slotStowProgress(state, now);
     std::optional<double> const swing = meleeSwingProgress(state);
 
     for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
@@ -711,16 +718,17 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         }
 
         if (state.slots.previous != state.slots.current && i == state.slots.previous &&
-            progress < 1.0) {
+            stow_progress < 1.0) {
             WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
             WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot, motion);
             if (!pair_carried) {
-                result[i] = blendWeaponPose(held_as_if_current, idle, progress);
+                result[i] = blendWeaponPose(held_as_if_current, idle, stow_progress);
                 if (carrier == weapon::WeaponCategoryType::k_large) {
-                    result[i]->center = result[i]->center + largeDrawBow(chest, 1.0 - progress);
+                    result[i]->center =
+                        result[i]->center + largeDrawBow(chest, 1.0 - stow_progress);
                 }
             } else {
-                result[i] = unequipSwingPose(state, aim, slot, progress, motion);
+                result[i] = unequipSwingPose(state, aim, slot, stow_progress, motion);
             }
             continue;
         }
