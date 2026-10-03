@@ -73,8 +73,8 @@ inline constexpr double k_protector_barrel_half_length_mm =
 /// \brief Which `EntityRenderer` extra mesh draws each body part with `SuitModel::k_mesh`
 ///   (PLAN-suit-mesh-pipeline): `part_mesh[s][i]` for part `i` of `suitBody(suit)`, `s` the
 ///   suit's `SuitType` value; `pod_mesh[s]` the `buildThrusterPod` of suit `s`'s pod radius;
-///   `socket_mesh[s]` the `buildThrusterSockets` of `k_chest`, `k_left_shin`, `k_right_shin`, in
-///   that order (PLAN-thruster-pods); `clearance[s]`, `buildThrusterClearance(s,
+///   `housing_mesh[s]` the `buildThrusterHousing` of `k_chest`, `k_left_shin`, `k_right_shin`, in
+///   that order (PLAN-thruster-housings); `clearance[s]`, `buildThrusterClearance(s,
 ///   k_thruster_flame_length_mm)` (animation/thruster_firing.hpp,
 ///   PLAN-plate-redesign-second-pass). The 3D backend fills it when it hands every suit's meshes
 ///   (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the clearance tables once beside
@@ -84,7 +84,7 @@ struct SuitMeshTable {
         static_cast<std::size_t>(unbound::suit::SuitType::k_count);
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> part_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
-    std::array<std::array<std::size_t, 3>, k_suits> socket_mesh{};
+    std::array<std::array<std::size_t, 3>, k_suits> housing_mesh{};
     std::array<unbound::ThrusterClearance, k_suits> clearance{};
 };
 
@@ -187,7 +187,7 @@ struct ThrusterPodPoses {
 /// \brief Thruster pods (`suitThrusters`, //unbound/modelling:suit; `thrusterAim`,
 ///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, debug, aim, motion,
 ///   meshes.clearance[suit])` (in every suit model, so `meshes` carries the clearance tables
-///   whatever `model` is). `k_mesh`: each bone's sockets (`meshes.socket_mesh[suit][j]`, bones
+///   whatever `model` is). `k_mesh`: each bone's housing (`meshes.housing_mesh[suit][j]`, bones
 ///   `k_chest`, `k_left_shin`, `k_right_shin`) once on its posed frame of `P.torso`, and per pod
 ///   the pod mesh (`meshes.pod_mesh`) at `center_mm` with forward `axis`, both `addRigidMesh` with
 ///   `suitMeshPalette(armor_color, body_color, effect_color)` and

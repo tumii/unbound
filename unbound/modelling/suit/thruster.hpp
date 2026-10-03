@@ -49,13 +49,6 @@ struct ThrusterGeometry {
 ///   animation/thruster_firing.hpp (`thrusterFlameRadiusMm`, `exhaustClearsBody`).
 inline constexpr double k_pod_outlet_radius_share = 0.6;
 inline constexpr double k_pod_outlet_depth_share = 0.55;
-/// \brief A pod's socket cup: the spherical shell about the pod centre between
-///   `k_pod_cup_inner_share * r` and `k_pod_cup_outer_share * r`, over the polar cap of half angle
-///   `k_pod_cup_half_angle` about the direction opposite the pod's idle axis (`thrusterIdleAxis`).
-inline constexpr double k_pod_cup_inner_share = 1.05;
-inline constexpr double k_pod_cup_outer_share = 1.2;
-inline constexpr DegreeI32 k_pod_cup_half_angle = 45 * deg;
-
 /// \brief A pod's housing (PLAN-thruster-housings; animation/thruster_housing.hpp
 ///   `thrusterHousingDistance`), as shares of the pod's ball radius `r`. The recess: the ball of
 ///   radius `k_housing_recess_share * r` about the pod centre that every housing leaves empty (the

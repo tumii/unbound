@@ -1090,6 +1090,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_vertex",
+        ":surface_nets",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/core",
         "//unbound/common:enum",
