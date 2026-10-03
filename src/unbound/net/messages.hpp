@@ -8,6 +8,7 @@
 
 #include "src/unbound/overview/overview.hpp"
 #include "src/unbound/physics/agent_action.hpp"
+#include "src/unbound/physics/events.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/sync/serialization.hpp"
@@ -79,6 +80,7 @@ enum class MessageType : std::uint8_t {
     k_action_verdicts = 38,           ///< server -> one client: its action verdicts (reliable)
     k_game_events = 39,               ///< server -> client: one batch of game events (reliable)
     k_spawn_release = 40,  ///< client -> server: release my held spawn (reliable, no payload)
+    k_damage_taken = 41,   ///< server -> the damaged joiner: DamageTakenData (reliable)
     k_num_messages,        ///< always keep unnumbered at back
 };
 
@@ -379,6 +381,22 @@ std::vector<std::byte> encodeSessionInfo(SessionInfoData const& info);
 /// \detail Carries the target agent's id; loss-tolerant (no ack/resend -- a
 ///   dropped one just misses one flash).
 std::vector<std::byte> encodeHitConfirm(std::uint64_t target_agent);
+
+/// \brief What one tick's damage did to one agent, for its hurt sound: the summed `amount`, the
+///   agent's shield + armor after the tick (`pool_after`, never negative) and the `source` of the
+///   largest hit.
+struct DamageTakenData {
+    std::int32_t amount = 0;
+    std::int32_t pool_after = 0;
+    DamageSource source = DamageSource::k_projectile;
+    bool operator==(DamageTakenData const&) const = default;
+};
+/// \brief k_damage_taken (= 41, server -> the damaged joiner, reliable): type byte, i32 amount,
+///   i32 pool_after, u8 source; little-endian.
+std::vector<std::byte> encodeDamageTaken(DamageTakenData const& data);
+/// \brief Inverse of encodeDamageTaken. Throws std::runtime_error on a wrong type tag, truncation,
+///   or a source byte past DamageSource::k_collision. Bytes after the source are ignored.
+DamageTakenData decodeDamageTaken(std::vector<std::byte> const& datagram);
 /// GameServer's match state; see MatchStateData.
 std::vector<std::byte> encodeMatchState(MatchStateData const& state);
 /// \brief The announced sim rules; the client feeds this to

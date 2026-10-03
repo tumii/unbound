@@ -10,7 +10,7 @@
 #include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
@@ -55,7 +55,7 @@ struct KillCamMatch {
     SpoolPublisher publisher;
     SessionViewBuilder view;
     SoundQueue sounds;
-    LoopQueue loops;
+    SoundSceneQueue loops;
     std::uint64_t spooled_jumps = 0;
     std::int64_t wall_ns = 0;
     bool published = false;

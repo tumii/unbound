@@ -7,7 +7,7 @@
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/replay/reader.hpp"
 #include "src/unbound/sync/snapshot_buffer.hpp"
 
@@ -46,13 +46,12 @@ inline constexpr std::int64_t k_jump_long_ns = 30'000'000'000;
 ///      datagram stamped `now - (position - its time)`; then `setMatch(makeMatchView(latest match
 ///      state (default when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt
 ///      match-event ring))`.
-///   4. Sounds, only when the clock moved without a jump: for every k_game_events datagram in
-///      `oneShotsBetween(previous position, position)` (the previous position of the first
-///      iteration being `reader.start()`, so it plays what the first advance passed over) (newest
-///      first in reverse), each k_fire and k_explosion event is pushed to `sound_queue` at now with
-///      `playback_rate` = percent / 100, origin k_local when its owner is `viewerAt(position)`,
-///      else k_remote. Loops: while paused an empty set, otherwise `collectLoops(world.agents)`
-///      each with `rate` = percent / 100.
+///   4. Tape and sounds as `SpoolPublisher::publish` step 3 (the previous position of the
+///      first iteration being `reader.start()`, so it plays what the first advance passed
+///      over): forward one-shots play at their recording time, reversed ones end at it; the
+///      scene carries the tape (rate percent / 100, 0 while paused, a new epoch on the first
+///      iteration, every jump and every change of the speed's sign) and the loops of
+///      `collectSoundScene(world)` (none while paused).
 ///   5. Trails: `resetRounds()` when a jump happened, the speed is negative, or the world tick is
 ///      earlier than the last observed one; otherwise `observeRounds(world)`.
 ///   6. `setReplayPlayback({true, file_name, start, end, position, percent, paused,
@@ -61,6 +60,6 @@ inline constexpr std::int64_t k_jump_long_ns = 30'000'000'000;
 void runReplayThread(std::stop_token stop_token, replay::ReplayReader reader, std::string file_name,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<PlaybackCommand> const* commands, SoundQueue* sound_queue,
-                     LoopQueue* loop_queue);
+                     SoundSceneQueue* scene_queue);
 
 }  // namespace unbound

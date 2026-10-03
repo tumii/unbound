@@ -9,6 +9,8 @@
 #include <utility>
 
 #include "src/unbound/app/killcam.hpp"
+#include "src/unbound/app/sound_feed.hpp"
+#include "src/unbound/audio/sound_cues.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/ui/bodiless_kind.hpp"
 #include "src/unbound/world/game_mode.hpp"
@@ -17,16 +19,6 @@
 namespace unbound {
 
 namespace {
-
-Vec3d velocityMmPerS(Vec3<ExactSpeed> const& v) {
-    return Vec3d{static_cast<double>(v.x.numerical_value_in(mm / s)),
-                 static_cast<double>(v.y.numerical_value_in(mm / s)),
-                 static_cast<double>(v.z.numerical_value_in(mm / s))};
-}
-
-/// \brief The mm/s-equivalent work rate that maps to full pitch lift (audio tuning; smaller is
-///   more sensitive).
-constexpr double k_carve_work_reference_mm_s = 8'000.0;
 
 /// \brief Copies the recorded session constraint and sim rules among `convergent` onto `world`
 ///   (neither rides a world record).
@@ -69,33 +61,6 @@ void chainPrevPositions(std::optional<WorldState> const& previous, WorldState* w
         auto const found = projectile_positions.find(projectile.id);
         projectile.prev_position =
             found == projectile_positions.end() ? projectile.position : found->second;
-    }
-}
-
-/// \brief Pushes a sound for every k_fire and k_explosion event of the k_game_events datagrams
-///   among `messages`.
-void pushPlaybackSounds(std::vector<replay::TimedMessage> const& messages,
-                        std::optional<std::uint64_t> viewer, double rate, std::int64_t now_ns,
-                        SoundQueue* sound_queue) {
-    for (replay::TimedMessage const& message : messages) {
-        std::vector<NetGameEvent> events;
-        try {
-            if (messageType(message.datagram) != MessageType::k_game_events) continue;
-            events = decodeGameEvents(message.datagram);
-        } catch (std::exception const&) {
-            continue;
-        }
-        for (NetGameEvent const& event : events) {
-            if (event.kind != NetEventKind::k_fire && event.kind != NetEventKind::k_explosion) {
-                continue;
-            }
-            SoundKind const kind =
-                event.kind == NetEventKind::k_fire ? SoundKind::k_fire : SoundKind::k_explosion;
-            SoundOrigin const origin =
-                viewer && *viewer == event.owner ? SoundOrigin::k_local : SoundOrigin::k_remote;
-            sound_queue->push(
-                SoundEvent{kind, origin, event.weapon, toSoundVec3(event.position), now_ns, rate});
-        }
     }
 }
 
@@ -250,44 +215,6 @@ MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
     return view;
 }
 
-SoundVec3 toSoundVec3(Vec3Point<ExactLength> const& p) {
-    return SoundVec3{static_cast<double>(toMillimeters(p.x)),
-                     static_cast<double>(toMillimeters(p.y)),
-                     static_cast<double>(toMillimeters(p.z))};
-}
-
-double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel) {
-    double const speed_prev = std::sqrt(dot(prev_vel, prev_vel));
-    double const speed_curr = std::sqrt(dot(curr_vel, curr_vel));
-    double const dissipation = std::max(0.0, speed_prev - speed_curr);
-    double turn = 0.0;
-    if (speed_prev > 1.0 && speed_curr > 1.0) {
-        double const cos_ang =
-            std::clamp(dot(prev_vel, curr_vel) / (speed_prev * speed_curr), -1.0, 1.0);
-        turn = std::acos(cos_ang) * speed_curr;
-    }
-    return std::min(1.0, (dissipation + turn) / k_carve_work_reference_mm_s);
-}
-
-std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
-                                     std::map<std::uint64_t, Vec3d>* prev_velocity) {
-    std::vector<LoopSource> loops;
-    std::map<std::uint64_t, Vec3d> next_velocity;
-    for (PlayerState const& a : agents) {
-        SoundVec3 const pos = toSoundVec3(a.body.position);
-        Vec3d const vel = velocityMmPerS(a.body.velocity);
-        next_velocity[a.agent_id] = vel;
-        if (a.body.jetting) loops.push_back(LoopSource{a.agent_id, LoopKind::k_jet, pos, 0.0});
-        if (a.body.ski_locked) {
-            auto const prev = prev_velocity->find(a.agent_id);
-            double const work = prev == prev_velocity->end() ? 0.0 : carveWork(prev->second, vel);
-            loops.push_back(LoopSource{a.agent_id, LoopKind::k_attach, pos, work});
-        }
-    }
-    *prev_velocity = std::move(next_velocity);
-    return loops;
-}
-
 PlayerTag toPlayerTag(RosterEntryData const& entry) {
     return PlayerTag{entry.agent_id,      entry.info.name,    entry.info.color_r,
                      entry.info.color_g,  entry.info.color_b, entry.info.effect_r,
@@ -367,7 +294,7 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
 void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock const& clock,
                              bool jumped, bool live, bool at_live, std::string const& file_name,
                              std::int64_t now_ns, SessionViewBuilder* view, SoundQueue* sound_queue,
-                             LoopQueue* loop_queue) {
+                             SoundSceneQueue* scene_queue) {
     NanosecondI64 const position = clock.position();
     double const rate = static_cast<double>(clock.percent()) / 100.0;
 
@@ -406,16 +333,21 @@ void SpoolPublisher::publish(replay::ReplayReader& reader, replay::PlaybackClock
                                  k_unspawned_agent_id, k_spectator_team, stream.match_event_ring));
 
     std::optional<std::uint64_t> const viewer = reader.viewerAt(position);
+    bool const forward = clock.percent() > 0;
+    if (!m_epoch_ns || jumped || (m_forward && *m_forward != forward)) m_epoch_ns = now_ns;
+    m_forward = forward;
+    TapeState const tape{clock.paused() ? 0.0 : rate, *m_epoch_ns};
+    SoundScene scene = collectSoundScene(world, tape, now_ns, &m_loop_prev_velocity);
+    if (clock.paused()) scene.loops.clear();
+    scene_queue->publish(std::move(scene));
     if (!jumped && m_previous_position && position != *m_previous_position) {
-        pushPlaybackSounds(reader.oneShotsBetween(*m_previous_position, position), viewer, rate,
-                           now_ns, sound_queue);
+        NanosecondI64 const query_to = forward ? position : position - k_max_cue_duration_ns * ns;
+        for (SoundEvent const& event : playbackSoundEvents(
+                 reader.oneShotsBetween(*m_previous_position, query_to), *m_previous_position,
+                 position, viewer, world.agents, tape, now_ns)) {
+            sound_queue->push(event);
+        }
     }
-    std::vector<LoopSource> loops;
-    if (!clock.paused()) {
-        loops = collectLoops(world.agents, &m_loop_prev_velocity);
-        for (LoopSource& loop : loops) loop.rate = rate;
-    }
-    loop_queue->publish(std::move(loops));
 
     bool const tick_went_back = m_last_observed_tick && world.tick < *m_last_observed_tick;
     if (jumped || clock.percent() < 0 || tick_went_back) {
@@ -440,6 +372,8 @@ void SpoolPublisher::reset() {
     m_last_observed_tick.reset();
     m_loop_prev_velocity.clear();
     m_decode_failing = false;
+    m_epoch_ns.reset();
+    m_forward.reset();
 }
 
 SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head, NanosecondI64 death_time) {

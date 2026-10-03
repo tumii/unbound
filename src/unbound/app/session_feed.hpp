@@ -10,7 +10,7 @@
 
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -55,22 +55,6 @@ void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
 [[nodiscard]] MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
                                            std::uint64_t local_agent_id, std::uint8_t local_team,
                                            std::deque<MatchEventTag> const& events);
-
-/// \brief A typed authoritative point as the audio layer's raw-mm point.
-[[nodiscard]] SoundVec3 toSoundVec3(Vec3Point<ExactLength> const& p);
-
-/// \brief The normalized [0,1] "carve work" rate from two consecutive velocities (mm/s): the
-///   speed lost plus the direction change scaled by the current speed, over a reference rate,
-///   capped at 1. Lifts the attach hum's pitch.
-[[nodiscard]] double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel);
-
-/// \brief This frame's continuous-loop set: one k_jet loop per jetting agent and one k_attach
-///   loop per agent whose ski field is locked onto a face (`body.ski_locked`), each at the agent's
-///   position with rate 1.0; an attach loop carries carveWork against the agent's velocity in
-///   `prev_velocity` (0 when absent). `prev_velocity` is replaced by this frame's velocities.
-/// \pre `prev_velocity` is non-null.
-[[nodiscard]] std::vector<LoopSource> collectLoops(std::vector<PlayerState> const& agents,
-                                                   std::map<std::uint64_t, Vec3d>* prev_velocity);
 
 /// \brief A wire roster row as the render-side tag (name and colours).
 [[nodiscard]] PlayerTag toPlayerTag(RosterEntryData const& entry);
@@ -125,7 +109,7 @@ class SpoolPublisher {
         : m_previous_position(previous_position) {}
 
     /// \brief Fills `view` with the frame at `clock.position()` (= p) of `reader`, pushes its
-    ///   sounds to `sound_queue` and publishes its loops to `loop_queue`; the caller publishes
+    ///   sounds to `sound_queue` and publishes its scene to `scene_queue`; the caller publishes
     ///   `view`.
     /// \detail In order:
     ///   1. The world is `reader.worldAt(p)`, with `constraint` from the latest k_session_info and
@@ -145,13 +129,18 @@ class SpoolPublisher {
     ///      `now_ns - (p - its time)`; then `setMatch(makeMatchView(latest match state (default
     ///      when none), world.tick, k_unspawned_agent_id, k_spectator_team, the rebuilt
     ///      match-event ring))`.
-    ///   3. Sounds, only when a previous position is remembered (the last publish's, or the
-    ///      constructor's seed), `!jumped` and p differs from it:
-    ///      for every k_game_events datagram in `oneShotsBetween(previous position, p)`, each
-    ///      k_fire and k_explosion event is pushed at `now_ns` with `playback_rate` =
-    ///      percent / 100, origin k_local when its owner is `viewerAt(p)`, else k_remote. Loops:
-    ///      an empty set while `clock.paused()`, otherwise `collectLoops(world.agents)` each with
-    ///      `rate` = percent / 100.
+    ///   3. Tape: {0 while `clock.paused()`, else percent / 100; epoch}, where the epoch becomes
+    ///      `now_ns` on the first publish since construction or `reset`, when `jumped`, and when
+    ///      the speed's sign differs from the last publish's (pausing keeps it). The scene is
+    ///      published before this publish's sounds are pushed. Sounds, only when a previous
+    ///      position is remembered (the last publish's, or the constructor's seed),
+    ///      `!jumped` and p differs from it: every event of `playbackSoundEvents(
+    ///      reader.oneShotsBetween(previous position, p'), previous position, p, viewerAt(p),
+    ///      world.agents, tape, now_ns)` is pushed to `sound_queue`, with p' = p at a positive
+    ///      speed and p - k_max_cue_duration_ns at a negative one (so a reversed cue can start
+    ///      before the tape reaches its event). Scene (always published to `scene_queue`):
+    ///      `collectSoundScene(world, tape, now_ns, ...)` with its loops emptied while
+    ///      `clock.paused()`.
     ///   4. Trails: `resetRounds()` when `jumped`, the speed is negative, or the world tick is
     ///      earlier than the last one observed since the last reset; otherwise
     ///      `observeRounds(world)`.
@@ -160,10 +149,11 @@ class SpoolPublisher {
     /// \pre `reader.hasWorld()`; the pointers are non-null.
     void publish(replay::ReplayReader& reader, replay::PlaybackClock const& clock, bool jumped,
                  bool live, bool at_live, std::string const& file_name, std::int64_t now_ns,
-                 SessionViewBuilder* view, SoundQueue* sound_queue, LoopQueue* loop_queue);
+                 SessionViewBuilder* view, SoundQueue* sound_queue, SoundSceneQueue* scene_queue);
     /// \brief Forgets the previously published world and position, the last observed world
-    ///   tick, the loop velocities and the decode-failure state, as if default-constructed (the
-    ///   next publish has no prev_position continuity and pushes no sounds).
+    ///   tick, the loop velocities, the tape epoch and direction and the decode-failure state, as
+    ///   if default-constructed (the next publish has no prev_position continuity and pushes no
+    ///   sounds).
     void reset();
 
    private:
@@ -172,6 +162,8 @@ class SpoolPublisher {
     std::optional<TickPoint> m_last_observed_tick;
     std::map<std::uint64_t, Vec3d> m_loop_prev_velocity;
     bool m_decode_failing = false;
+    std::optional<std::int64_t> m_epoch_ns;
+    std::optional<bool> m_forward;
 };
 
 /// \brief The kill-cam part of a spooled state (PLAN-kill-cam): where it ends on its own and

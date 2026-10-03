@@ -1,0 +1,285 @@
+#include "src/unbound/audio/sound_mixer.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <set>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/audio/sound_cues.hpp"
+#include "src/unbound/audio/spatial.hpp"
+#include "src/unbound/audio/synth.hpp"
+#include "src/unbound/audio/voice_budget.hpp"
+
+namespace unbound {
+
+namespace {
+
+constexpr double k_epoch_fade_ms = 10.0;
+constexpr double k_steal_fade_ms = 5.0;
+constexpr std::int64_t k_flyby_lookahead_ns = 10'000'000;
+constexpr std::size_t k_max_cached_cues = 512;
+constexpr double k_intensity_steps = 16.0;
+constexpr std::int64_t k_ns_per_s = 1'000'000'000;
+
+/// \brief Whether `source` may compete for a loop voice heard by `listener` (the fly-by filter).
+bool flybyAllowed(LoopSource const& source, ListenerPose const& listener) {
+    if (source.kind != LoopKind::k_flyby) return true;
+    if (listener.agent_id && *listener.agent_id == source.owner) return false;
+    return hasFlyby(source.weapon);
+}
+
+}  // namespace
+
+SoundMixer::SoundMixer(int sample_rate) : m_sample_rate(sample_rate) {}
+
+void SoundMixer::setListener(ListenerPose const& listener) { m_listener = listener; }
+
+void SoundMixer::adoptEpoch(std::int64_t epoch_ns) {
+    m_epoch_ns = epoch_ns;
+    for (OneShot& one_shot : m_one_shots) {
+        one_shot.voice->stop(one_shot.begun ? k_epoch_fade_ms : 0.0);
+    }
+    for (auto& [key, loop] : m_loops) releaseLoop(&loop);
+}
+
+void SoundMixer::releaseLoop(Loop* loop) {
+    loop->voice->release();
+    if (loop->source.kind == LoopKind::k_spin) loop->voice->setSpinLevels({0.0, 0.0});
+}
+
+void SoundMixer::setScene(SoundScene scene) {
+    if (scene.tape.epoch_ns > m_epoch_ns) adoptEpoch(scene.tape.epoch_ns);
+    m_tape = scene.tape;
+    m_scene_stamp_ns = scene.stamp_ns;
+
+    std::vector<std::size_t> source_of;
+    std::vector<LoopCandidate> candidates;
+    for (std::size_t i = 0; i < scene.loops.size(); ++i) {
+        LoopSource const& source = scene.loops[i];
+        if (!flybyAllowed(source, m_listener)) continue;
+        LoopKey const key{source.source_id, source.kind, source.weapon};
+        if (source.kind == LoopKind::k_spin && source.spin_levels[0] <= 0.0 &&
+            source.spin_levels[1] <= 0.0 && !m_loops.contains(key)) {
+            continue;
+        }
+        double gain = 0.0;
+        if (source.kind == LoopKind::k_flyby) {
+            SoundVec3 const ahead = extrapolatePosition(source.position, source.velocity,
+                                                        scene.tape.rate, k_flyby_lookahead_ns);
+            gain = flybyGain(closestApproachMm(m_listener.position, source.position, ahead));
+        } else {
+            gain = spatialize(m_listener, source.position).gain;
+        }
+        source_of.push_back(i);
+        candidates.push_back(LoopCandidate{source.kind, source.source_id, gain});
+    }
+
+    std::set<LoopKey> picked_keys;
+    std::vector<LoopSource const*> newcomers;
+    for (std::size_t const picked : selectLoops(candidates)) {
+        LoopSource const& source = scene.loops[source_of[picked]];
+        LoopKey const key{source.source_id, source.kind, source.weapon};
+        picked_keys.insert(key);
+        auto const found = m_loops.find(key);
+        if (found == m_loops.end()) {
+            newcomers.push_back(&source);
+            continue;
+        }
+        Loop& loop = found->second;
+        loop.source = source;
+        loop.absent_since_ns.reset();
+        loop.voice->attack();
+        loop.voice->setCarveWork(source.carve_work);
+        loop.voice->setSpinLevels(source.spin_levels);
+    }
+    for (auto& [key, loop] : m_loops) {
+        if (picked_keys.contains(key)) continue;
+        if (scene.tape.rate == 0.0) {
+            releaseLoop(&loop);
+            continue;
+        }
+        if (!loop.absent_since_ns) loop.absent_since_ns = scene.stamp_ns;
+        if (scene.stamp_ns - *loop.absent_since_ns >= k_loop_grace_ns) releaseLoop(&loop);
+    }
+    std::map<LoopKind, std::size_t> waiting;
+    std::set<LoopKey> released_now;
+    for (LoopSource const* source : newcomers) {
+        std::size_t voices_of_kind = 0;
+        std::size_t releasing_of_kind = 0;
+        Loop* quietest = nullptr;
+        double quietest_gain = 0.0;
+        for (auto& [key, loop] : m_loops) {
+            bool const released_in_pass = released_now.contains(key);
+            if (loop.source.kind != source->kind) continue;
+            if (loop.voice->finished() && !released_in_pass) continue;
+            ++voices_of_kind;
+            if (loop.voice->releasing() || released_in_pass) ++releasing_of_kind;
+            if (picked_keys.contains(key) || loop.voice->releasing()) continue;
+            double const gain = spatialize(m_listener, loop.source.position).gain;
+            if (quietest == nullptr || gain < quietest_gain) {
+                quietest = &loop;
+                quietest_gain = gain;
+            }
+        }
+        if (voices_of_kind >= loopCap(source->kind)) {
+            std::size_t const waiting_of_kind = ++waiting[source->kind];
+            if (quietest != nullptr && releasing_of_kind < waiting_of_kind) {
+                for (auto const& [key, loop] : m_loops) {
+                    if (&loop == quietest) released_now.insert(key);
+                }
+                releaseLoop(quietest);
+            }
+            continue;
+        }
+        Loop loop{*source, std::nullopt,
+                  std::make_unique<LoopVoice>(source->kind, m_sample_rate, source->weapon)};
+        loop.voice->attack();
+        loop.voice->setCarveWork(source->carve_work);
+        loop.voice->setSpinLevels(source->spin_levels);
+        m_loops.emplace(LoopKey{source->source_id, source->kind, source->weapon}, std::move(loop));
+    }
+}
+
+std::shared_ptr<std::vector<float> const> SoundMixer::cuePcm(SoundEvent const& event) {
+    int const step =
+        static_cast<int>(std::lround(std::clamp(event.intensity, 0.0, 1.0) * k_intensity_steps));
+    CueKey const key{event.kind, event.origin, event.weapon, step};
+    if (auto const found = m_cache.find(key); found != m_cache.end()) return found->second;
+    if (m_cache.size() >= k_max_cached_cues) m_cache.clear();
+    SoundEvent quantized = event;
+    quantized.intensity = static_cast<double>(step) / k_intensity_steps;
+    auto pcm = std::make_shared<std::vector<float> const>(
+        renderRecipe(cueRecipe(quantized), m_sample_rate));
+    m_cache.emplace(key, pcm);
+    return pcm;
+}
+
+void SoundMixer::push(SoundEvent const& event) {
+    if (event.tape_epoch_ns < m_epoch_ns) return;
+    if (event.tape_epoch_ns > m_epoch_ns) adoptEpoch(event.tape_epoch_ns);
+    bool const positional = isPositional(event, m_listener.agent_id);
+    double const audible_gain =
+        positional ? spatialize(m_listener, event.source_position).gain : 1.0;
+    std::int64_t const started_ns = std::max(event.play_at_ns, m_cursor_ns);
+    OneShotCandidate const incoming{voiceClass(event.kind), audible_gain, event.source_id,
+                                    event.kind, started_ns};
+    std::vector<OneShotCandidate> active;
+    std::vector<std::size_t> index_of;
+    for (std::size_t i = 0; i < m_one_shots.size(); ++i) {
+        OneShot const& one_shot = m_one_shots[i];
+        if (one_shot.voice->finished() || one_shot.voice->stopping()) continue;
+        active.push_back(OneShotCandidate{voiceClass(one_shot.event.kind), one_shot.audible_gain,
+                                          one_shot.event.source_id, one_shot.event.kind,
+                                          one_shot.started_ns});
+        index_of.push_back(i);
+    }
+    Admission const admission = admitOneShot(active, incoming);
+    if (admission.kind == AdmissionKind::k_drop) return;
+    if (admission.kind == AdmissionKind::k_steal) {
+        OneShot& victim = m_one_shots[index_of[admission.victim]];
+        victim.voice->stop(victim.begun ? k_steal_fade_ms : 0.0);
+    }
+    OneShot one_shot;
+    one_shot.event = event;
+    one_shot.positional = positional;
+    one_shot.audible_gain = audible_gain;
+    one_shot.play_at_ns = event.play_at_ns;
+    one_shot.started_ns = started_ns;
+    one_shot.voice =
+        std::make_unique<OneShotVoice>(cuePcm(event), m_sample_rate, m_tape.rate < 0.0);
+    m_one_shots.push_back(std::move(one_shot));
+}
+
+std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
+    samples = std::max(samples, 0);
+    if (!m_started || m_cursor_ns < now_ns) {
+        m_cursor_ns = now_ns;
+        m_started = true;
+    }
+    std::vector<float> out(static_cast<std::size_t>(samples) * 2, 0.0F);
+    double const speed = tapeSpeed(m_tape.rate);
+    std::vector<float> scratch;
+    for (OneShot& one_shot : m_one_shots) {
+        if (one_shot.voice->finished()) continue;
+        if (!one_shot.anchored) {
+            one_shot.play_at_ns = std::max(one_shot.play_at_ns, m_cursor_ns);
+            one_shot.anchored = true;
+        }
+        std::int64_t const offset =
+            (one_shot.play_at_ns - m_cursor_ns) * m_sample_rate / k_ns_per_s;
+        if (offset >= samples) continue;
+        one_shot.begun = true;
+        int const start = static_cast<int>(std::max<std::int64_t>(0, offset));
+        if (one_shot.positional) {
+            one_shot.voice->setPlacement(
+                stereoGainFrom(spatialize(m_listener, one_shot.event.source_position)));
+            one_shot.voice->setPitch(dopplerFactor(m_listener, one_shot.event.source_position,
+                                                   one_shot.event.source_velocity));
+        } else {
+            one_shot.voice->setPlacement(StereoGain{});
+            one_shot.voice->setPitch(1.0);
+        }
+        int const count = samples - start;
+        scratch.assign(static_cast<std::size_t>(count) * 2, 0.0F);
+        one_shot.voice->render(&scratch, count, speed);
+        for (std::size_t i = 0; i < scratch.size(); ++i) {
+            out[static_cast<std::size_t>(start) * 2 + i] += scratch[i];
+        }
+    }
+    std::erase_if(m_one_shots, [](OneShot const& one_shot) { return one_shot.voice->finished(); });
+
+    std::int64_t const chunk_ns = static_cast<std::int64_t>(samples) * k_ns_per_s / m_sample_rate;
+    std::int64_t const elapsed_ns = m_cursor_ns - m_scene_stamp_ns;
+    for (auto& [key, loop] : m_loops) {
+        LoopSource const& source = loop.source;
+        SoundVec3 const position =
+            extrapolatePosition(source.position, source.velocity, m_tape.rate, elapsed_ns);
+        Spatialization placement = spatialize(m_listener, position);
+        if (source.kind == LoopKind::k_flyby) {
+            SoundVec3 const ahead = extrapolatePosition(source.position, source.velocity,
+                                                        m_tape.rate, elapsed_ns + chunk_ns);
+            placement.gain = flybyGain(closestApproachMm(m_listener.position, position, ahead));
+        }
+        loop.voice->setPlacement(stereoGainFrom(placement));
+        loop.voice->setPitchFactor(std::abs(speed) *
+                                   dopplerFactor(m_listener, position, source.velocity));
+        loop.voice->render(&out, samples);
+    }
+    std::erase_if(m_loops, [](auto const& entry) { return entry.second.voice->finished(); });
+
+    for (float& v : out) v = std::clamp(v, -1.0F, 1.0F);
+    m_cursor_ns += chunk_ns;
+    return out;
+}
+
+std::int64_t SoundMixer::cursorNs() const { return m_cursor_ns; }
+
+std::int64_t SoundMixer::epochNs() const { return m_epoch_ns; }
+
+std::vector<OneShotVoiceInfo> SoundMixer::oneShotVoices() const {
+    std::vector<OneShotVoiceInfo> out;
+    for (OneShot const& one_shot : m_one_shots) {
+        if (one_shot.voice->finished() || one_shot.voice->stopping()) continue;
+        out.push_back(
+            OneShotVoiceInfo{one_shot.event.kind, one_shot.event.source_id, one_shot.audible_gain});
+    }
+    return out;
+}
+
+std::vector<LoopVoiceInfo> SoundMixer::loopVoices() const {
+    std::vector<LoopVoiceInfo> out;
+    for (auto const& [key, loop] : m_loops) {
+        if (loop.voice->finished()) continue;
+        out.push_back(LoopVoiceInfo{loop.source.source_id,
+                                    loop.source.kind,
+                                    loop.voice->releasing(),
+                                    {loop.voice->spinLevel(0), loop.voice->spinLevel(1)}});
+    }
+    return out;
+}
+
+}  // namespace unbound

@@ -11,7 +11,7 @@
 #include "src/unbound/app/killcam.hpp"
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/game_events.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
@@ -641,7 +641,7 @@ struct SpoolFixture {
     replay::PlaybackClock clock{NanosecondI64{k_t0 * ns}, NanosecondI64{(k_t0 + k_sec) * ns}};
     SessionViewBuilder view;
     SoundQueue sounds;
-    LoopQueue loops;
+    SoundSceneQueue loops;
 
     SpoolFixture() { clock.advance(NanosecondI64{(k_sec / 2) * ns}); }
 

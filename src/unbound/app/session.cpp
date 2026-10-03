@@ -26,6 +26,7 @@
 #include "src/unbound/app/mine_sound_edges.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
+#include "src/unbound/app/sound_feed.hpp"
 #include "src/unbound/client/game_client.hpp"
 #include "src/unbound/client/remote_explosion_feed.hpp"
 #include "src/unbound/client/remote_projectile_reconstructor.hpp"
@@ -279,6 +280,9 @@ struct LiveSpool {
     std::uint64_t last_killcam_request_id = 0;
     std::chrono::steady_clock::time_point last_wall = std::chrono::steady_clock::now();
     SoundQueue muted_sounds;
+    /// The tape epoch of the live sounds and scene: the thread's start, then the steady_clock ns
+    /// of every return to live (so the mixer flushes the spooled voices).
+    std::int64_t live_epoch_ns = nowNs();
 
     /// \brief Where the live code pushes its sounds this iteration: `sound_queue` while live, the
     ///   discarded `muted_sounds` while spooled.
@@ -306,6 +310,25 @@ bool killerInBuffer(replay::ReplayReader& reader, std::uint64_t killer_id, Nanos
     return false;
 }
 
+/// \brief Client role: records this iteration's locally deduced bounces (`own` then `remote`) as
+///   record-only k_bounce events in k_game_events datagrams of `generation` (at most
+///   k_max_game_events_per_message each) through `replay.clientMessage`; nothing when both are
+///   empty. Nothing reaches the network.
+void recordDeducedBounces(std::vector<BounceEvent> const& own,
+                          std::vector<BounceEvent> const& remote, std::uint32_t generation,
+                          replay::RecordingSession& replay) {
+    std::vector<NetGameEvent> events = bounceNetEvents(own);
+    std::vector<NetGameEvent> const remote_events = bounceNetEvents(remote);
+    events.insert(events.end(), remote_events.begin(), remote_events.end());
+    for (std::size_t first = 0; first < events.size(); first += k_max_game_events_per_message) {
+        std::size_t const last = std::min(first + k_max_game_events_per_message, events.size());
+        replay.clientMessage(encodeGameEvents(
+            std::vector<NetGameEvent>(events.begin() + static_cast<std::ptrdiff_t>(first),
+                                      events.begin() + static_cast<std::ptrdiff_t>(last)),
+            generation));
+    }
+}
+
 /// \brief Ends one live-thread iteration (PLAN-live-spooling "Live and spooled"): steps the
 ///   spool state and publishes either the live view or the spooled one.
 /// \detail "Watching" is what the render thread's spectator cameras key on: `live_view`'s local
@@ -319,13 +342,13 @@ bool killerInBuffer(replay::ReplayReader& reader, std::uint64_t killer_id, Nanos
 ///   `SpoolPublisher::publish` (jumped on entering or when the clock's jumps() changed, live,
 ///   not at live), after which the live session info and team count replace the recorded ones
 ///   (the render thread reloads the map and re-reads the clamp from them), and `spool->view` is
-///   published; `live_loops` are dropped. Live: on returning,
+///   published; `live_scene` is dropped. Live: on returning, `spool->live_epoch_ns` becomes now and
 ///   `live_view->resetRoundsAbove(<the spooled view's round_epoch>)` (so the renderer
 ///   always sees a new epoch at the switch and drops the spooled trails); the PlaybackView is
 ///   `{true, "live", reader start, head, head, 100, false, viewerAt(head), live, at live}` while
-///   `watching` with a reader, inactive otherwise; `live_loops` are published and `live_view` is
-///   published. The muted sound sink is drained every call.
-///   PLAN-kill-cam, before the step and only with a live reader: a pending kill-cam starts
+///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
+///   `spool->live_epoch_ns`} and `live_view` is published. The muted sound sink is drained every
+///   call. PLAN-kill-cam, before the step and only with a live reader: a pending kill-cam starts
 ///   (`startKillCam(reader start, head, death time)`) when its killer has a body in the buffer at
 ///   the kill-cam's start or at the death, and is dropped either way; the newest new
 ///   `killcam_requests` entry (nullable) then interacts with or leaves it, and `release_requested`
@@ -337,9 +360,8 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                           SnapshotBuffer<PlaybackCommand> const* commands,
                           SnapshotBuffer<KillCamRequest> const* killcam_requests,
                           bool release_requested, SessionViewBuilder* live_view,
-                          std::vector<LoopSource> live_loops,
-                          SnapshotBuffer<SessionView>* session_view_buffer, SoundQueue* sound_queue,
-                          LoopQueue* loop_queue) {
+                          SoundScene live_scene, SnapshotBuffer<SessionView>* session_view_buffer,
+                          SoundQueue* sound_queue, SoundSceneQueue* scene_queue) {
     (void)spool->muted_sounds.drain();
     LocalPlayerView const& local = live_view->current().local;
     bool const watching = !local.has_body && local.bodiless_kind == ui::BodilessKind::k_watching;
@@ -416,7 +438,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         spool->view.setTiming(live.timing);
         bool const jumped = !was_spooled || clock.jumps() != jumps_before;
         spool->publisher.publish(*reader, clock, jumped, true, false, k_live_buffer_name, nowNs(),
-                                 &spool->view, sound_queue, loop_queue);
+                                 &spool->view, sound_queue, scene_queue);
         if (spool->state.killcam) spool->view.setLocalPlayer(live.local);
         spool->view.setKillCam(killcam);
         spool->view.setSession(live.session, live.team_count);
@@ -424,6 +446,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         return;
     }
     if (was_spooled) {
+        spool->live_epoch_ns = nowNs();
         live_view->resetRoundsAbove(spool->view.current().round_epoch);
     }
     PlaybackView playback;
@@ -442,7 +465,8 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
     }
     live_view->setReplayPlayback(std::move(playback));
     live_view->setKillCam(killcam);
-    loop_queue->publish(std::move(live_loops));
+    live_scene.tape = TapeState{1.0, spool->live_epoch_ns};
+    scene_queue->publish(std::move(live_scene));
     live_view->publish(session_view_buffer);
 }
 
@@ -969,27 +993,38 @@ ui::DuelSpawnState duelSpawnState(MatchStateData const& state, std::uint8_t loca
 // client needs -- reconciliation replays stepWorld many times, so consuming its
 // events directly would re-fire a sound per replay; the seen-set collapses
 // those. (Authoritative, once-per-tick paths consume GameServer/GameHost
-// events() directly instead -- see pushEventSounds.) `origin` tags local
+// events() directly instead -- see authoritativeEventSounds.) `origin` tags local
 // (predicted own action) vs remote (server-confirmed); `play_at_ns` is when the
 // tone should play. Bounded so the seen-sets can't grow forever; reset() on a
 // world reset (respawn/rejoin).
 class SoundDiffer {
    public:
     void emit(std::vector<ProjectileState> const& projectiles,
-              std::vector<Explosion> const& explosions, SoundOrigin origin, std::int64_t play_at_ns,
+              std::vector<Explosion> const& explosions, std::vector<PlayerState> const& agents,
+              SoundOrigin origin, std::int64_t play_at_ns, std::int64_t epoch_ns,
               SoundQueue* queue) {
         for (ProjectileState const& p : projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_flag) continue;
             if (m_seen_projectiles.insert(p.id).second) {
-                queue->push(SoundEvent{SoundKind::k_fire, origin, p.weapon, toSoundVec3(p.position),
-                                       play_at_ns});
+                queue->push(SoundEvent{.kind = SoundKind::k_fire,
+                                       .origin = origin,
+                                       .weapon = p.weapon,
+                                       .source_id = p.owner,
+                                       .source_position = toSoundVec3(p.position),
+                                       .source_velocity = ownerVelocity(agents, p.owner),
+                                       .play_at_ns = play_at_ns,
+                                       .tape_epoch_ns = epoch_ns});
             }
         }
         for (Explosion const& e : explosions) {
             std::int64_t const key = toNanos(e.spawn_timestamp) * 31 + toMillimeters(e.position.x);
             if (m_seen_explosions.insert(key).second) {
-                queue->push(SoundEvent{SoundKind::k_explosion, origin, e.source_weapon,
-                                       toSoundVec3(e.position), play_at_ns});
+                queue->push(SoundEvent{.kind = SoundKind::k_explosion,
+                                       .origin = origin,
+                                       .weapon = e.source_weapon,
+                                       .source_position = toSoundVec3(e.position),
+                                       .play_at_ns = play_at_ns,
+                                       .tape_epoch_ns = epoch_ns});
             }
         }
         if (m_seen_projectiles.size() > 4096) m_seen_projectiles.clear();
@@ -1036,53 +1071,35 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     return out;
 }
 
-// The AUTHORITATIVE-path sound producer: pushes one sound per fire/melee-swing/explosion
-// event straight from a stepWorld event stream (GameServer/GameHost events()),
-// which is produced exactly once per tick -- no diffing needed. Used by the host
-// and the local non-networked path (their world is truth). Fires and swings play at
-// `play_at_ns` (the tick it happened == now). An explosion whose id the
-// look-ahead already scheduled (in `scheduled_explosions`) is consumed from that
-// set and NOT played again -- its sound was queued earlier at its true future
-// time; everything else plays now. A joined client's remote swings play no sound at all here
-// (its own path never calls this with events from someone else's swing -- ISSUES.md follow-up).
-void pushEventSounds(WorldStepEvents const& events, SoundOrigin origin, std::int64_t play_at_ns,
-                     std::unordered_set<std::uint64_t>* scheduled_explosions, SoundQueue* queue) {
-    for (FireEvent const& f : events.fires) {
-        queue->push(
-            SoundEvent{SoundKind::k_fire, origin, f.weapon, toSoundVec3(f.position), play_at_ns});
-    }
-    for (MeleeSwingEvent const& m : events.melee_swings) {
-        // A swing carries no weapon::ProjectileType; k_ball is inert filler ignored by
-        // synthesize()'s melee branch (see SoundEvent::weapon's own comment).
-        queue->push(SoundEvent{SoundKind::k_melee_swing, origin, weapon::WeaponType::k_none,
-                               toSoundVec3(m.position), play_at_ns});
-    }
-    for (ExplosionEvent const& e : events.explosions) {
-        if (scheduled_explosions != nullptr && scheduled_explosions->erase(e.projectile_id) > 0) {
-            continue;
-        }
-        queue->push(SoundEvent{SoundKind::k_explosion, origin, e.weapon, toSoundVec3(e.position),
-                               play_at_ns});
-    }
-}
-
 // A mine's own alert cue is a double beep 120ms apart (PLAN-mine-behaviour's own Numbers: "the
 // producer pushes two events with play_at_ns offset by 120 ms"); an armed cue is a single beep.
 // Shared by every sound-producing path (host/local, once per tick; a joined client, once per
 // applied snapshot) so the two-event shape lives in exactly one place.
 constexpr std::int64_t k_mine_alert_double_beep_gap_ns = 120'000'000;
 void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin origin,
-                       std::int64_t play_at_ns, SoundQueue* queue) {
+                       std::int64_t play_at_ns, std::int64_t epoch_ns, SoundQueue* queue) {
     for (MineSoundCueOut const& cue : cues) {
         SoundVec3 const position = toSoundVec3(cue.position);
         if (cue.cue == MineSoundCue::k_armed) {
-            queue->push(SoundEvent{SoundKind::k_mine_armed, origin, weapon::WeaponType::k_none,
-                                   position, play_at_ns});
+            queue->push(SoundEvent{.kind = SoundKind::k_mine_armed,
+                                   .origin = origin,
+                                   .weapon = weapon::WeaponType::k_none,
+                                   .source_position = position,
+                                   .play_at_ns = play_at_ns,
+                                   .tape_epoch_ns = epoch_ns});
         } else {
-            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, weapon::WeaponType::k_none,
-                                   position, play_at_ns});
-            queue->push(SoundEvent{SoundKind::k_mine_alert, origin, weapon::WeaponType::k_none,
-                                   position, play_at_ns + k_mine_alert_double_beep_gap_ns});
+            queue->push(SoundEvent{.kind = SoundKind::k_mine_alert,
+                                   .origin = origin,
+                                   .weapon = weapon::WeaponType::k_none,
+                                   .source_position = position,
+                                   .play_at_ns = play_at_ns,
+                                   .tape_epoch_ns = epoch_ns});
+            queue->push(SoundEvent{.kind = SoundKind::k_mine_alert,
+                                   .origin = origin,
+                                   .weapon = weapon::WeaponType::k_none,
+                                   .source_position = position,
+                                   .play_at_ns = play_at_ns + k_mine_alert_double_beep_gap_ns,
+                                   .tape_epoch_ns = epoch_ns});
         }
     }
 }
@@ -1096,6 +1113,32 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 // shot landed, and publishes it as the hit-marker timestamp. A no-op tick
 // simply leaves the buffer holding its last value (SnapshotBuffer::read()
 // always returns *something*; the render thread ages it out by hit_at_ns).
+/// \brief The authoritative paths' feedback and announcer cues of one tick, pushed to `queue`:
+///   the hit duo (authoritativeHitSounds), the ego's hurt/crash cue (damageTakenBy with the ego's
+///   shield + armor after the tick, 0 when it was pruned) and one flag cue per match event with a
+///   flagCueFor cue, all at `now_ns` under `epoch_ns`.
+void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& world,
+                               std::vector<MatchEventData> const& match_events, std::int64_t now_ns,
+                               std::int64_t epoch_ns, SoundQueue* queue) {
+    for (SoundEvent const& event :
+         authoritativeHitSounds(events, k_ego_agent_id, now_ns, epoch_ns)) {
+        queue->push(event);
+    }
+    std::int32_t pool_after = 0;
+    for (PlayerState const& agent : world.agents) {
+        if (agent.agent_id == k_ego_agent_id) pool_after = agent.vitals.shield + agent.vitals.armor;
+    }
+    if (std::optional<DamageTakenData> const taken =
+            damageTakenBy(events, k_ego_agent_id, pool_after)) {
+        queue->push(hurtSoundEvent(*taken, now_ns, epoch_ns));
+    }
+    for (MatchEventData const& match_event : match_events) {
+        if (std::optional<SoundKind> const cue = flagCueFor(match_event)) {
+            queue->push(SoundEvent{.kind = *cue, .play_at_ns = now_ns, .tape_epoch_ns = epoch_ns});
+        }
+    }
+}
+
 void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_agent_id,
                             std::int64_t now_ns, SessionViewBuilder* session_view) {
     for (DamageEvent const& e : events.damage) {
@@ -1115,7 +1158,7 @@ void publishHitConfirmation(WorldStepEvents const& events, std::uint64_t local_a
 // default input.
 void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& events,
                                 PlayerInputState const& held_ego_input, GameMap const& map,
-                                std::int64_t now_ns,
+                                std::int64_t now_ns, std::int64_t epoch_ns,
                                 std::unordered_set<std::uint64_t>* scheduled_explosions,
                                 SoundQueue* queue) {
     WorldInput const held = heldInputForEgo(world.agents, k_ego_agent_id, held_ego_input);
@@ -1124,11 +1167,18 @@ void produceAuthoritativeSounds(WorldState const& world, WorldStepEvents const& 
         // A mispredicted lead (the projectile is later deflected and never
         // detonates) still plays its pre-scheduled sound -- an accepted rare
         // mistimed blip, never a sim effect.
-        queue->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_local, pe.weapon,
-                               toSoundVec3(pe.position),
-                               now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_tick_ns});
+        queue->push(
+            SoundEvent{.kind = SoundKind::k_explosion,
+                       .origin = SoundOrigin::k_local,
+                       .weapon = pe.weapon,
+                       .source_position = toSoundVec3(pe.position),
+                       .play_at_ns = now_ns + static_cast<std::int64_t>(pe.ticks_ahead) * k_tick_ns,
+                       .tape_epoch_ns = epoch_ns});
     }
-    pushEventSounds(events, SoundOrigin::k_local, now_ns, scheduled_explosions, queue);
+    for (SoundEvent const& event :
+         authoritativeEventSounds(events, world.agents, now_ns, epoch_ns, scheduled_explosions)) {
+        queue->push(event);
+    }
     // Prune the dedup set to ids still aloft, so a mispredicted (deflected,
     // never-detonating) projectile's marker eventually clears.
     if (!scheduled_explosions->empty()) {
@@ -1178,7 +1228,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
                       SnapshotBuffer<TeamRequest>* team_buffer,
                       SnapshotBuffer<SuicideRequest>* suicide_buffer,
                       SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                      LoopQueue* loop_queue, GameMap const* map, std::string map_name,
+                      SoundSceneQueue* scene_queue, GameMap const* map, std::string map_name,
                       PlayerState initial_state, Slice initial_slice, PlayerIdentity local_identity,
                       ModeRules mode_rules, std::int32_t ctf_overtime_min, double respawn_delay_s,
                       int bots, int bot_team, app::TutorialChannels tutorial,
@@ -1323,6 +1373,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     MineSoundEdges mine_sound_edges;
     // Per-agent last-tick velocity (mm/s) for the attach loop's carve-work.
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
+    std::int64_t const sound_epoch_ns = nowNs();
     // Projectile ids whose explosion sound the look-ahead already scheduled --
     // dedups it against the authoritative detonation (non-networked path only).
     std::unordered_set<std::uint64_t> scheduled_explosions;
@@ -1463,7 +1514,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         }
         if (time_scale.paused) {
             if (!loops_silenced_for_pause) {
-                loop_queue->publish({});
+                scene_queue->publish(SoundScene{TapeState{0.0, sound_epoch_ns}, nowNs(), {}});
                 loops_silenced_for_pause = true;
             }
             next_tick += std::chrono::nanoseconds(k_tick_ns);
@@ -1786,25 +1837,30 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // the simulated-ping path's rendered world is only a prediction) --
         // hit confirmation reads its events directly, regardless of k_networked.
         publishHitConfirmation(server.events(), k_ego_agent_id, sound_now_ns, &session_view);
+        pushAuthoritativeFeedback(server.events(), server.state(), server.matchEvents(),
+                                  sound_now_ns, sound_epoch_ns, sound_queue);
         // Mines are this machine's own truth regardless of k_networked (see mine_sound_edges' own
         // declaration comment) -- one edge-detector pass over the server's own deployables, once
         // per tick.
         pushMineSoundCues(mine_sound_edges.update(server.state().deployables, server.state().tick),
-                          SoundOrigin::k_local, sound_now_ns, sound_queue);
+                          SoundOrigin::k_local, sound_now_ns, sound_epoch_ns, sound_queue);
         // Sounds are this machine's own -> local origin, played asap. Networked:
         // the rendered world is the PREDICTED client (replayed on reconcile), so
         // the idempotent diff produces them. Non-networked: the rendered world is
         // the authoritative server, so consume its once-per-tick events directly.
         if (k_networked) {
             sound_differ.emit(rendered_world().projectiles, rendered_world().explosions,
-                              SoundOrigin::k_local, sound_now_ns, sound_queue);
+                              rendered_world().agents, SoundOrigin::k_local, sound_now_ns,
+                              sound_epoch_ns, sound_queue);
         } else {
             produceAuthoritativeSounds(server.state(), server.events(), ego_input, *active_map,
-                                       sound_now_ns, &scheduled_explosions, sound_queue);
+                                       sound_now_ns, sound_epoch_ns, &scheduled_explosions,
+                                       sound_queue);
         }
         // Continuous loops (jet/attach) for every audible agent, from this
         // frame's rendered state -- a replace-set the sound thread cross-fades.
-        loop_queue->publish(collectLoops(rendered_world().agents, &loop_prev_velocity));
+        scene_queue->publish(collectSoundScene(rendered_world(), TapeState{1.0, sound_epoch_ns},
+                                               sound_now_ns, &loop_prev_velocity));
 
         // The tick's one atomic publish: every setter this iteration called (world, roster,
         // stats, match, chat, session info, ping, timing, hit, tutorial) lands on the render
@@ -1831,7 +1887,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<TeamRequest>* team_buffer,
                    SnapshotBuffer<SuicideRequest>* suicide_buffer,
                    SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                   LoopQueue* loop_queue, GameMap const* map, PlayerState initial_state,
+                   SoundSceneQueue* scene_queue, GameMap const* map, PlayerState initial_state,
                    Slice initial_slice, PlayerIdentity local_identity, ServeSettings serve_settings,
                    std::uint16_t port, MovementConstraint session_constraint, ModeRules mode_rules,
                    std::int32_t ctf_overtime_min, double respawn_delay_s,
@@ -2152,19 +2208,23 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         }
         // The host's own ego is k_ego_agent_id too (GameHost::setLocalInput).
         publishHitConfirmation(host.events(), k_ego_agent_id, host_now_ns, &session_view);
+        pushAuthoritativeFeedback(host.events(), host.state(), host.matchEvents(), host_now_ns,
+                                  spool.live_epoch_ns, spool.liveSounds(sound_queue));
         pushMineSoundCues(mine_sound_edges.update(host.state().deployables, host.state().tick),
-                          SoundOrigin::k_local, host_now_ns, spool.liveSounds(sound_queue));
+                          SoundOrigin::k_local, host_now_ns, spool.live_epoch_ns,
+                          spool.liveSounds(sound_queue));
         produceAuthoritativeSounds(host.state(), host.events(), local_input, *active_map,
-                                   host_now_ns, &scheduled_explosions,
+                                   host_now_ns, spool.live_epoch_ns, &scheduled_explosions,
                                    spool.liveSounds(sound_queue));
-        std::vector<LoopSource> live_loops = collectLoops(host.state().agents, &loop_prev_velocity);
+        SoundScene live_scene = collectSoundScene(host.state(), TapeState{1.0, spool.live_epoch_ns},
+                                                  host_now_ns, &loop_prev_velocity);
         session_view.setWorld(host.state(), k_ego_agent_id, Vec3i{}, current_bodiless_kind(),
                               local_team);
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
-                             &session_view, std::move(live_loops), session_view_buffer, sound_queue,
-                             loop_queue);
+                             &session_view, std::move(live_scene), session_view_buffer, sound_queue,
+                             scene_queue);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);
@@ -2185,7 +2245,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                      SnapshotBuffer<TeamRequest>* team_buffer,
                      SnapshotBuffer<SuicideRequest>* suicide_buffer,
                      SnapshotBuffer<ChatRequest>* chat_buffer, SoundQueue* sound_queue,
-                     LoopQueue* loop_queue, GameMap const* map, std::string initial_map_name,
+                     SoundSceneQueue* scene_queue, GameMap const* map, std::string initial_map_name,
                      std::string host_address, std::uint16_t port, PlayerIdentity local_identity,
                      SnapshotBuffer<ReplayRequest>* replay_buffer, replay::Settings replay_settings,
                      SnapshotBuffer<PlaybackCommand> const* playback_commands,
@@ -2508,7 +2568,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         last_applied_snapshot_ns = snapshot_ns;
         pushMineSoundCues(mine_sound_edges.update(snapshot.deployables, snapshot.tick),
-                          SoundOrigin::k_remote, nowNs(), spool.liveSounds(sound_queue));
+                          SoundOrigin::k_remote, nowNs(), spool.live_epoch_ns,
+                          spool.liveSounds(sound_queue));
         // Lead resync: keep the predicted tick `lead_ticks` ahead of the
         // freshest authoritative tick, clamped so a stall or clock drift
         // can't run it away.
@@ -2533,6 +2594,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     auto last_reconnect_hello = last_server_datagram;
     std::vector<PlayerControls> own_controls;
     std::vector<AgentAction> own_actions;
+    std::vector<BounceEvent> own_bounces;
+    std::vector<BounceEvent> remote_bounces;
     auto next_tick = std::chrono::steady_clock::now();
     while (!stop_token.stop_requested()) {
         ++reliable_now_ticks;
@@ -2761,6 +2824,12 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // starts a kill-cam (PLAN-kill-cam) at the buffer's current head.
                         MatchEventData const event = decodeMatchEvent(datagram);
                         pushMatchEvent(event, nowNs(), &match_event_ring);
+                        if (std::optional<SoundKind> const cue = flagCueFor(event)) {
+                            spool.liveSounds(sound_queue)
+                                ->push(SoundEvent{.kind = *cue,
+                                                  .play_at_ns = nowNs(),
+                                                  .tape_epoch_ns = spool.live_epoch_ns});
+                        }
                         if (kill_cam && local_id != k_unspawned_agent_id &&
                             app::startsKillCam(event, local_id)) {
                             spool.pending_killcam =
@@ -2778,6 +2847,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // Our shot landed on someone (the host confirms it -- a
                         // client has no damage events of its own): flash the marker.
                         session_view.setHit(HitConfirmation{true, nowNs()});
+                        spool.liveSounds(sound_queue)
+                            ->push(hitSoundEvent(SoundKind::k_hit_confirmed, nowNs(),
+                                                 spool.live_epoch_ns));
+                        break;
+                    case MessageType::k_damage_taken:
+                        spool.liveSounds(sound_queue)
+                            ->push(hurtSoundEvent(decodeDamageTaken(datagram), nowNs(),
+                                                  spool.live_epoch_ns));
                         break;
                     case MessageType::k_pong: {
                         // RTT sample: our monotonic-clock stamp came back.
@@ -2812,20 +2889,11 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                             announced_constraint.value_or(MovementConstraint{});
                         remote_reconstructor.ingest(delivered, constraint);
                         remote_explosions.ingest(delivered);
-                        // Others' shots/blasts sound the tick their event
-                        // arrives; own shots are sounded locally from
-                        // prediction, so skip them here.
-                        for (NetGameEvent const& e : delivered) {
-                            if (e.owner == local_id) continue;
-                            if (e.kind == NetEventKind::k_fire) {
-                                spool.liveSounds(sound_queue)
-                                    ->push(SoundEvent{SoundKind::k_fire, SoundOrigin::k_remote,
-                                                      e.weapon, toSoundVec3(e.position), nowNs()});
-                            } else if (e.kind == NetEventKind::k_explosion) {
-                                spool.liveSounds(sound_queue)
-                                    ->push(SoundEvent{SoundKind::k_explosion, SoundOrigin::k_remote,
-                                                      e.weapon, toSoundVec3(e.position), nowNs()});
-                            }
+                        for (SoundEvent const& event : liveNetEventSounds(
+                                 delivered, local_id,
+                                 client ? client->state().agents : std::vector<PlayerState>{},
+                                 nowNs(), spool.live_epoch_ns)) {
+                            spool.liveSounds(sound_queue)->push(event);
                         }
                         break;
                     }
@@ -2922,6 +2990,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
 
         own_controls.clear();
         own_actions.clear();
+        own_bounces.clear();
+        remote_bounces.clear();
         bool release_requested = false;
         if (connection_lost) {
             // Outage mode: freeze (no prediction, no input/ping traffic -- and
@@ -3047,6 +3117,10 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                  ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
                 PredictedTick const predicted = client->predict(input, &predicted_debug);
+                if (predicted.local_hit) {
+                    spool.liveSounds(sound_queue)
+                        ->push(hitSoundEvent(SoundKind::k_hit_local, nowNs(), spool.live_epoch_ns));
+                }
                 {
                     // The ledger sees what the renderer draws: remote rounds from the
                     // reconstructor (stepped to this predicted tick; the per-loop step below is
@@ -3055,6 +3129,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     remote_reconstructor.step(client->tick(), *active_map,
                                               announced_constraint.value_or(MovementConstraint{}),
                                               predicted_world.deployables, predicted_world.agents);
+                    remote_bounces.insert(remote_bounces.end(),
+                                          remote_reconstructor.bounces().begin(),
+                                          remote_reconstructor.bounces().end());
                     WorldState observed;
                     observed.tick = predicted_world.tick;
                     observed.projectiles = remote_reconstructor.projectiles();
@@ -3068,6 +3145,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 own_controls.push_back(predicted.controls);
                 own_actions.insert(own_actions.end(), predicted.actions.begin(),
                                    predicted.actions.end());
+                own_bounces.insert(own_bounces.end(), predicted.bounces.begin(),
+                                   predicted.bounces.end());
                 while (input_history.size() > k_input_redundancy) input_history.pop_front();
                 // The tick's authored actions ride the reliable stream (resent every tick until
                 // acked), one k_actions message per predicted tick that acted.
@@ -3104,8 +3183,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         // Own shots fire instantly (predicted): a local-origin sound the tick
         // they spawn, before the server ever confirms them.
-        local_sound_differ.emit(own_shots, {}, SoundOrigin::k_local, nowNs(),
-                                spool.liveSounds(sound_queue));
+        local_sound_differ.emit(own_shots, {}, render_world.agents, SoundOrigin::k_local, nowNs(),
+                                spool.live_epoch_ns, spool.liveSounds(sound_queue));
         // Overwrite wholesale (never merged): the feed is the sole source of
         // remote explosions (see client/remote_explosion_feed.hpp).
         remote_explosions.prune(client->tick());
@@ -3116,6 +3195,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 announced_constraint.value_or(MovementConstraint{});
             remote_reconstructor.step(client->tick(), *active_map, constraint,
                                       render_world.deployables, render_world.agents);
+            remote_bounces.insert(remote_bounces.end(), remote_reconstructor.bounces().begin(),
+                                  remote_reconstructor.bounces().end());
+        }
+        recordDeducedBounces(own_bounces, remote_bounces, event_generation, replay);
+        for (SoundEvent const& event :
+             bounceSoundEvents(own_bounces, SoundOrigin::k_local, nowNs(), spool.live_epoch_ns)) {
+            spool.liveSounds(sound_queue)->push(event);
+        }
+        for (SoundEvent const& event : bounceSoundEvents(remote_bounces, SoundOrigin::k_remote,
+                                                         nowNs(), spool.live_epoch_ns)) {
+            spool.liveSounds(sound_queue)->push(event);
         }
         // Remote projectiles are the reconstructor's full-rate output; own
         // predicted shots come from GameClient.
@@ -3141,13 +3231,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         }
         // Continuous loops for every audible agent (ego predicted, remotes from
         // their snapshot flags + interpolated position) -- no wire change.
-        std::vector<LoopSource> live_loops = collectLoops(render_world.agents, &loop_prev_velocity);
+        SoundScene live_scene = collectSoundScene(render_world, TapeState{1.0, spool.live_epoch_ns},
+                                                  nowNs(), &loop_prev_velocity);
 
         // The tick's one atomic publish (see runPhysicsThread's identical tail comment): the live
         // view, or the rewind buffer's while spooled.
         publishLiveOrSpooled(&spool, replay, playback_commands, killcam_requests, release_requested,
-                             &session_view, std::move(live_loops), session_view_buffer, sound_queue,
-                             loop_queue);
+                             &session_view, std::move(live_scene), session_view_buffer, sound_queue,
+                             scene_queue);
 
         next_tick += std::chrono::nanoseconds(k_tick_ns);
         std::this_thread::sleep_until(next_tick);

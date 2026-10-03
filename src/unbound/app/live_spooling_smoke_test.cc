@@ -9,7 +9,7 @@
 #include "src/unbound/app/playback_command.hpp"
 #include "src/unbound/app/session_feed.hpp"
 #include "src/unbound/app/session_view.hpp"
-#include "src/unbound/audio/sound.hpp"
+#include "src/unbound/audio/sound_queue.hpp"
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -42,7 +42,7 @@ struct LiveMatch {
     SpoolPublisher publisher;
     SessionViewBuilder view;
     SoundQueue sounds;
-    LoopQueue loops;
+    SoundSceneQueue loops;
     std::uint64_t spooled_jumps = 0;
     std::int64_t wall_ns = 0;
     bool published = false;

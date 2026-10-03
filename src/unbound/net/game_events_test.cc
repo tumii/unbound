@@ -4,6 +4,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -60,7 +62,8 @@ void expectSameEvent(NetGameEvent const& a, NetGameEvent const& b) {
 }
 
 constexpr NetEventKind k_kinds[] = {NetEventKind::k_fire, NetEventKind::k_explosion,
-                                    NetEventKind::k_despawn, NetEventKind::k_attach};
+                                    NetEventKind::k_despawn, NetEventKind::k_attach,
+                                    NetEventKind::k_bounce};
 
 TEST(GameEventsCodecTest, TheMapGenerationRoundTrips) {
     for (std::uint32_t const generation : {0U, 1U, 0xFFFF'FFFFU}) {
@@ -96,7 +99,7 @@ TEST(GameEventsCodecTest, OneAndAFullBatchOfEachKindRoundTripEveryField) {
 
 TEST(GameEventsCodecTest, AMixedBatchKeepsItsOrderAndTrailingBytesAreIgnored) {
     std::vector<NetGameEvent> in;
-    for (std::size_t i = 0; i < 8; ++i) in.push_back(eventOf(k_kinds[i % 4], i));
+    for (std::size_t i = 0; i < 8; ++i) in.push_back(eventOf(k_kinds[i % std::size(k_kinds)], i));
     std::vector<std::byte> dg = encodeGameEvents(in);
     dg.push_back(std::byte{0x5A});
     std::vector<NetGameEvent> const out = decodeGameEvents(dg);
@@ -115,9 +118,9 @@ TEST(GameEventsCodecTest, DecodeRejectsAWrongTagAndEveryTruncation) {
     }
 }
 
-TEST(GameEventsCodecTest, DecodeRejectsAKindPastAttach) {
+TEST(GameEventsCodecTest, DecodeRejectsAKindPastBounce) {
     std::vector<std::byte> dg = encodeGameEvents({eventOf(NetEventKind::k_fire, 3)});
-    dg[k_header + k_kind_at] = static_cast<std::byte>(toUnderlying(NetEventKind::k_attach) + 1);
+    dg[k_header + k_kind_at] = static_cast<std::byte>(toUnderlying(NetEventKind::k_bounce) + 1);
     EXPECT_THROW((void)decodeGameEvents(dg), std::runtime_error);
 }
 
@@ -143,6 +146,106 @@ TEST(GameEventsCodecTest, DecodeRejectsAnAttachOffsetBeyondTheWireBound) {
                 << "axis " << axis << " sign " << sign;
         }
     }
+}
+
+// ---- k_bounce (record-only) -------------------------------------------------------
+
+BounceEvent bounceOf(std::size_t i) {
+    auto const n = static_cast<std::int64_t>(i);
+    return BounceEvent{
+        .tick = tickFromNanos(n * 10'000'000 + 3),
+        .owner = 40 + i,
+        .projectile_id = 900 + i,
+        .weapon = WeaponType::k_grenade_bouncy_explosive,
+        .position = Vec3Point<ExactLength>{(10 + n) * mm, -(20 + n) * mm, 30 * mm},
+        .velocity = Vec3<ExactSpeed>{(4'000 + n) * (mm / s), -7 * (mm / s), 6'000 * (mm / s)}};
+}
+
+TEST(BounceNetEventsTest, CopiesEveryFieldInOrder) {
+    std::vector<BounceEvent> const bounces{bounceOf(0), bounceOf(1), bounceOf(2)};
+    std::vector<NetGameEvent> const out = bounceNetEvents(bounces);
+    ASSERT_EQ(out.size(), bounces.size());
+    for (std::size_t i = 0; i < bounces.size(); ++i) {
+        EXPECT_EQ(out[i].kind, NetEventKind::k_bounce);
+        EXPECT_EQ(out[i].tick, bounces[i].tick);
+        EXPECT_EQ(out[i].owner, bounces[i].owner);
+        EXPECT_EQ(out[i].projectile_id, bounces[i].projectile_id);
+        EXPECT_EQ(out[i].weapon, bounces[i].weapon);
+        EXPECT_EQ(out[i].position.x, bounces[i].position.x);
+        EXPECT_EQ(out[i].position.y, bounces[i].position.y);
+        EXPECT_EQ(out[i].position.z, bounces[i].position.z);
+        EXPECT_EQ(out[i].velocity.x, bounces[i].velocity.x);
+        EXPECT_EQ(out[i].velocity.y, bounces[i].velocity.y);
+        EXPECT_EQ(out[i].velocity.z, bounces[i].velocity.z);
+        EXPECT_EQ(out[i].attached_agent, 0U);
+        EXPECT_EQ(out[i].attach_offset.x, 0 * mm);
+        EXPECT_EQ(out[i].attach_offset.y, 0 * mm);
+        EXPECT_EQ(out[i].attach_offset.z, 0 * mm);
+    }
+    EXPECT_TRUE(bounceNetEvents({}).empty());
+}
+
+TEST(BounceNetEventsTest, ABounceDatagramRoundTrips) {
+    std::vector<NetGameEvent> const in = bounceNetEvents({bounceOf(0), bounceOf(5)});
+    std::vector<NetGameEvent> const out = decodeGameEvents(encodeGameEvents(in));
+    ASSERT_EQ(out.size(), in.size());
+    for (std::size_t i = 0; i < in.size(); ++i) expectSameEvent(out[i], in[i]);
+}
+
+TEST(ToNetEventsTest, BouncesAreNotStreamed) {
+    WorldStepEvents events;
+    events.fires.push_back(
+        FireEvent{.owner = 1, .projectile_id = 2, .weapon = WeaponType::k_pistol});
+    events.bounces.push_back(bounceOf(0));
+    std::vector<NetGameEvent> const out = toNetEvents(events);
+    ASSERT_EQ(out.size(), 1U);
+    EXPECT_EQ(out[0].kind, NetEventKind::k_fire);
+}
+
+// ---- damageTakenBy ------------------------------------------------------------------
+
+DamageEvent hit(std::uint64_t target, std::int32_t amount, DamageSource source) {
+    return DamageEvent{
+        .source_owner = 99, .target_agent = target, .amount = amount, .source = source};
+}
+
+TEST(DamageTakenByTest, NoDamageIsNullopt) {
+    WorldStepEvents events;
+    EXPECT_EQ(damageTakenBy(events, 5, 100), std::nullopt);
+    events.damage.push_back(hit(5, 0, DamageSource::k_projectile));
+    events.damage.push_back(hit(6, 30, DamageSource::k_projectile));
+    EXPECT_EQ(damageTakenBy(events, 5, 100), std::nullopt);
+}
+
+TEST(DamageTakenByTest, SumsAndNamesTheLargestSource) {
+    WorldStepEvents events;
+    events.damage.push_back(hit(5, 10, DamageSource::k_projectile));
+    events.damage.push_back(hit(7, 500, DamageSource::k_melee));
+    events.damage.push_back(hit(5, 40, DamageSource::k_explosion));
+    events.damage.push_back(hit(5, 0, DamageSource::k_collision));
+    events.damage.push_back(hit(5, 25, DamageSource::k_environment));
+    std::optional<DamageTakenData> const taken = damageTakenBy(events, 5, 80);
+    ASSERT_TRUE(taken.has_value());
+    EXPECT_EQ(taken->amount, 75);
+    EXPECT_EQ(taken->source, DamageSource::k_explosion);
+    EXPECT_EQ(taken->pool_after, 80);
+}
+
+TEST(DamageTakenByTest, TiesNameTheFirst) {
+    WorldStepEvents events;
+    events.damage.push_back(hit(5, 30, DamageSource::k_melee));
+    events.damage.push_back(hit(5, 30, DamageSource::k_collision));
+    std::optional<DamageTakenData> const taken = damageTakenBy(events, 5, 10);
+    ASSERT_TRUE(taken.has_value());
+    EXPECT_EQ(taken->source, DamageSource::k_melee);
+}
+
+TEST(DamageTakenByTest, NegativePoolCountsAsZero) {
+    WorldStepEvents events;
+    events.damage.push_back(hit(5, 30, DamageSource::k_projectile));
+    std::optional<DamageTakenData> const taken = damageTakenBy(events, 5, -12);
+    ASSERT_TRUE(taken.has_value());
+    EXPECT_EQ(taken->pool_after, 0);
 }
 
 }  // namespace

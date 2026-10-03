@@ -56,7 +56,7 @@ cc_library(
     hdrs = ["spectate.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        "//src/unbound/audio:sound",  # ListenerPose
+        "//src/unbound/audio:sound_types",
         "//src/unbound/physics:types",
         "//src/unbound/world:game_mode",
     ],
@@ -67,7 +67,7 @@ cc_test(
     srcs = ["spectate_test.cc"],
     deps = [
         ":spectate",
-        "//src/unbound/audio:sound",
+        "//src/unbound/audio:sound_types",
         "//src/unbound/world:game_mode",
         "@googletest//:gtest",
         "@googletest//:gtest_main",

@@ -988,7 +988,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     {
@@ -999,7 +999,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessUntilAConfirmedSpawn) {
         // reachable).
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
@@ -1033,33 +1033,45 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
     SnapshotBuffer<app::TimeScale> time_scale_buffer;
     time_scale_buffer.publish(app::TimeScale{});
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     TickPoint paused_a;
     TickPoint paused_b;
     TickPoint resumed;
+    SoundScene live_scene;
+    SoundScene paused_scene;
+    SoundScene resumed_scene;
     {
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel,
                              /*ctf_overtime_min=*/0, /*respawn_delay_s=*/1.0, /*bots=*/0,
                              /*bot_team=*/0, app::TutorialChannels{}, &time_scale_buffer,
                              /*spawn_release_buffer=*/nullptr);
         std::this_thread::sleep_for(std::chrono::milliseconds(50));  // let the session settle
+        live_scene = scene_queue.read();
         time_scale_buffer.publish(app::TimeScale{100, true});
         std::this_thread::sleep_for(std::chrono::milliseconds(30));  // the pause takes hold
         paused_a = session_view_buffer.read().world_tick;
+        paused_scene = scene_queue.read();
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         paused_b = session_view_buffer.read().world_tick;
         time_scale_buffer.publish(app::TimeScale{100, false});
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
         resumed = session_view_buffer.read().world_tick;
+        resumed_scene = scene_queue.read();
     }  // jthread's destructor requests stop and joins
 
     EXPECT_EQ(toNanos(paused_b), toNanos(paused_a)) << "no tick may run while paused";
     EXPECT_GT(toNanos(resumed), toNanos(paused_b)) << "ticks must resume after unpausing";
+    EXPECT_EQ(live_scene.tape.rate, 1.0);
+    EXPECT_EQ(paused_scene.tape.rate, 0.0);
+    EXPECT_TRUE(paused_scene.loops.empty());
+    EXPECT_EQ(paused_scene.tape.epoch_ns, live_scene.tape.epoch_ns);
+    EXPECT_EQ(resumed_scene.tape.rate, 1.0);
+    EXPECT_EQ(resumed_scene.tape.epoch_ns, live_scene.tape.epoch_ns);
 }
 
 // The concrete trigger behind symptom (b) in ISSUES.md: "picking a TEAM
@@ -1082,13 +1094,13 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     {
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
@@ -1121,7 +1133,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     {
@@ -1129,7 +1141,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
         // with a parallel test run or an actual server on the machine.
         std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                           &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                          &chat_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
+                          &chat_buffer, &sound_queue, &scene_queue, &map, initial_state, slice,
                           identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
@@ -1168,13 +1180,13 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotNotM
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     {
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              initial_state, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
@@ -1214,13 +1226,13 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotNot
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     {
         std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                           &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                          &chat_buffer, &sound_queue, &loop_queue, &map, initial_state, slice,
+                          &chat_buffer, &sound_queue, &scene_queue, &map, initial_state, slice,
                           identity, ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
@@ -1269,13 +1281,13 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlaySpawnsOnTheLoadoutsDefaultSlotOnAS
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     {
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              spawn_a, slice, identity, duel, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/1.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
@@ -1330,13 +1342,13 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostSpawnsOnTheLoadoutsDefaultSlotOnA
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     {
         std::jthread host(runHostThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                           &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                          &chat_buffer, &sound_queue, &loop_queue, &map, spawn_a, slice, identity,
+                          &chat_buffer, &sound_queue, &scene_queue, &map, spawn_a, slice, identity,
                           ServeSettings{"test", "test", 8},
                           /*port=*/0, MovementConstraint{}, duel, /*ctf_overtime_min=*/0,
                           /*respawn_delay_s=*/1.0, /*spawn_reservation_distance_m=*/5.0, /*bots=*/0,
@@ -1403,7 +1415,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     // Published before the client thread's own loop ever reads it (SnapshotBuffer is latest-wins,
@@ -1417,7 +1429,7 @@ TEST(JoinFunnelBypassRegressionTest, RemoteJoinerSpawnsOnTheLoadoutsDefaultSlotN
     {
         std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                             &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                            &sound_queue, &loop_queue, &map, std::string("test"),
+                            &sound_queue, &scene_queue, &map, std::string("test"),
                             std::string("127.0.0.1"), host_link->localPort(), identity,
                             /*replay_buffer=*/nullptr, replay::Settings{},
                             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
@@ -1476,7 +1488,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     respawn_buffer.publish(
@@ -1486,7 +1498,7 @@ TEST(JoinFunnelBypassRegressionTest, AServerMapChangeDropsThenRebuildsThePredict
 
     std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                         &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
-                        &loop_queue, &map, std::string("maps/testbed.fpsmap"),
+                        &scene_queue, &map, std::string("maps/testbed.fpsmap"),
                         std::string("127.0.0.1"), host_link->localPort(), identity,
                         /*replay_buffer=*/nullptr, replay::Settings{},
                         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
@@ -1915,7 +1927,7 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity identity;
     identity.name = "tester";
 
@@ -1929,7 +1941,7 @@ TEST(SessionViewSmokeTest, AJoinedClientsViewCarriesRosterStatsAndAHostPostedCha
     {
         std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                             &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                            &sound_queue, &loop_queue, &map, std::string("test"),
+                            &sound_queue, &scene_queue, &map, std::string("test"),
                             std::string("127.0.0.1"), host_link->localPort(), identity,
                             /*replay_buffer=*/nullptr, replay::Settings{},
                             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
@@ -1999,12 +2011,12 @@ TEST(ConnectProgressSmokeTest, ReportsNotConnectedThenConnectedAsAHostAppears) {
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
 
     std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                         &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
-                        &loop_queue, &map, std::string("test"), std::string("127.0.0.1"), port,
+                        &scene_queue, &map, std::string("test"), std::string("127.0.0.1"), port,
                         identity,
                         /*replay_buffer=*/nullptr, replay::Settings{},
                         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
@@ -2226,14 +2238,14 @@ std::optional<PlayerState> clientThreadJoinerBody(Loadout const& loadout) {
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
     respawn_buffer.publish(RespawnRequest{/*request_id=*/1, initial_state, loadout, Slice{},
                                           Vec3d{1.0, 0.0, 0.0}, /*reserve_only=*/false});
     {
         std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                             &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer,
-                            &sound_queue, &loop_queue, &map, std::string("test"),
+                            &sound_queue, &scene_queue, &map, std::string("test"),
                             std::string("127.0.0.1"), host_link->localPort(), identity,
                             /*replay_buffer=*/nullptr, replay::Settings{},
                             /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
@@ -2329,7 +2341,7 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
     auto const request_spawn = [&](std::uint64_t request_id) {
         respawn_buffer.publish(RespawnRequest{request_id, spawn,
@@ -2343,7 +2355,7 @@ TEST(RunPhysicsThreadPouchTest, RespawnAfterASuicideKeepsTheSpentPouch) {
     {
         std::jthread physics(runPhysicsThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                              &identity_buffer, &constraint_buffer, &team_buffer, &suicide_buffer,
-                             &chat_buffer, &sound_queue, &loop_queue, &map, std::string("test"),
+                             &chat_buffer, &sound_queue, &scene_queue, &map, std::string("test"),
                              spawn, slice, identity, roam, /*ctf_overtime_min=*/0,
                              /*respawn_delay_s=*/0.0, /*bots=*/0, /*bot_team=*/0,
                              app::TutorialChannels{}, nullptr,
@@ -2458,7 +2470,7 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
     SnapshotBuffer<SuicideRequest> suicide_buffer;
     SnapshotBuffer<ChatRequest> chat_buffer;
     SoundQueue sound_queue;
-    LoopQueue loop_queue;
+    SoundSceneQueue scene_queue;
     PlayerIdentity const identity;
     RespawnRequest const spawn{/*request_id=*/1,
                                joiner_spawn,
@@ -2492,7 +2504,7 @@ void expectJoinerSeesHostMarker(JoinerState joiner_state) {
 
     std::jthread client(runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                         &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,
-                        &loop_queue, &map, std::string("test"), std::string("127.0.0.1"),
+                        &scene_queue, &map, std::string("test"), std::string("127.0.0.1"),
                         udp->localPort(), identity,
                         /*replay_buffer=*/nullptr, replay::Settings{},
                         /*playback_commands=*/nullptr, /*spawn_release_buffer=*/nullptr,
