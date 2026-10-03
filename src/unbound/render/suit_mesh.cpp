@@ -9,7 +9,9 @@
 #include <utility>
 
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -305,8 +307,6 @@ constexpr std::size_t k_hexahedron_bottom_face = 2;
 /// \brief The shortest piece (mm) a tube shell facet keeps, and the margin past the start profile
 ///   a keep-out interval must begin at for the profile piece to stay.
 constexpr double k_tube_min_piece_mm = 1.0;
-/// \brief A pod keep-out sphere's radius as a multiple of the pod's radius.
-constexpr double k_pod_keep_out_share = 2.0;
 /// \brief The shin chevrons reach `L / k_shin_overshoot_divisor` above the knee.
 constexpr double k_shin_overshoot_divisor = 6.0;
 
@@ -1627,7 +1627,7 @@ std::vector<KeepOutSphere> podKeepOuts(suit::SuitType suit, Bone bone) {
         if (thrusterBone(pod) != bone) continue;
         spheres.push_back(KeepOutSphere{
             .center = toFloat3(localPoint(pod.center, joint)),
-            .radius = static_cast<float>(k_pod_keep_out_share *
+            .radius = static_cast<float>(k_housing_collar_share *
                                          static_cast<double>(pod.radius.numerical_value_in(mm)))});
     }
     return spheres;
@@ -1662,52 +1662,6 @@ P3 spherePoint(P3 const& center, double radius, P3 const& axis, P3 const& first,
     return center + (((axis * std::cos(polar)) + (around * std::sin(polar))) * radius);
 }
 
-/// \brief A smooth spherical cap about `center` of `radius`: a pole vertex on `axis`, then
-///   `rings` rings of `segments` points at the polar angles `polar_of(k)` (`k = 1 .. rings`, the
-///   pole at `polar_of(0)` excluded), every vertex's normal the radial direction (negated when
-///   `inward`), fanned from the pole and quadded ring to ring, counter-clockwise seen from the
-///   side the normals face.
-template <typename PolarOf>
-EntityMeshData sphereCap(P3 const& center, double radius, P3 const& axis, int rings, int segments,
-                         PolarOf polar_of, bool inward, MeshTone tone) {
-    auto const [first, second] = perpendicularPair(axis);
-    EntityMeshData mesh;
-    double const facing = inward ? -1.0 : 1.0;
-    auto const add = [&](P3 const& p) {
-        mesh.vertices.push_back(EntityVertex{.position = toFloat3(p),
-                                             .normal = toFloat3(unitOrZero(p - center) * facing),
-                                             .tone = static_cast<std::uint32_t>(tone)});
-    };
-    add(center + (axis * radius));
-    for (int k = 1; k <= rings; ++k) {
-        for (int j = 0; j < segments; ++j) {
-            add(spherePoint(center, radius, axis, first, second, polar_of(k),
-                            2.0 * std::numbers::pi * j / segments));
-        }
-    }
-    auto const at = [segments](int ring, int j) {
-        return static_cast<std::uint32_t>(1 + ((ring - 1) * segments) + (j % segments));
-    };
-    auto const triangle = [&](std::uint32_t i0, std::uint32_t i1, std::uint32_t i2) {
-        mesh.indices.push_back(i0);
-        if (inward) {
-            mesh.indices.push_back(i2);
-            mesh.indices.push_back(i1);
-        } else {
-            mesh.indices.push_back(i1);
-            mesh.indices.push_back(i2);
-        }
-    };
-    for (int j = 0; j < segments; ++j) triangle(0, at(1, j), at(1, j + 1));
-    for (int k = 1; k < rings; ++k) {
-        for (int j = 0; j < segments; ++j) {
-            triangle(at(k, j), at(k + 1, j), at(k + 1, j + 1));
-            triangle(at(k, j), at(k + 1, j + 1), at(k, j + 1));
-        }
-    }
-    return mesh;
-}
-
 }  // namespace
 
 EntityMeshData buildThrusterPod(float radius) {
@@ -1729,12 +1683,13 @@ EntityMeshData buildThrusterPod(float radius) {
             mesh.vertices.push_back(
                 EntityVertex{.position = toFloat3(p),
                              .normal = toFloat3(unitOrZero(p)),
-                             .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
+                             .tone = static_cast<std::uint32_t>(MeshTone::k_undersuit)});
         }
     }
-    mesh.vertices.push_back(EntityVertex{.position = {0.0f, 0.0f, -radius},
-                                         .normal = {0.0f, 0.0f, -1.0f},
-                                         .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
+    mesh.vertices.push_back(
+        EntityVertex{.position = {0.0f, 0.0f, -radius},
+                     .normal = {0.0f, 0.0f, -1.0f},
+                     .tone = static_cast<std::uint32_t>(MeshTone::k_undersuit)});
     auto const at = [](int ring, int j) {
         return static_cast<std::uint32_t>((ring * k_pod_segments) + (j % k_pod_segments));
     };
@@ -1788,46 +1743,30 @@ NozzleOutlet thrusterPodOutlet(float radius) {
         .radius = static_cast<float>(k_pod_outlet_radius_share * radius)};
 }
 
-EntityMeshData buildThrusterSockets(suit::SuitType suit, Bone bone) {
+EntityMeshData buildThrusterHousing(suit::SuitType suit, Bone bone) {
+    ThrusterHousingSolid const solid = thrusterHousingSolid(suit, bone);
+    if (solid.components.empty()) return {};
     FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(bone)];
-    double const cap = detail::thrusterAngleRad(k_pod_cup_half_angle);
-    int const rings = k_pod_rings / 2;
-    auto const polar_of = [cap](int k) { return cap * k / (k_pod_rings / 2); };
-    EntityMeshData mesh;
-    for (ThrusterGeometry const& pod : suitThrusters(suit)) {
-        if (thrusterBone(pod) != bone) continue;
-        unbound::Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
-        P3 const axis{-idle.x, -idle.z, -idle.y};
-        P3 const center = localPoint(pod.center, joint);
-        double const r = static_cast<double>(pod.radius.numerical_value_in(mm));
-        double const inner = k_pod_cup_inner_share * r;
-        double const outer = k_pod_cup_outer_share * r;
-        appendMesh(mesh, sphereCap(center, outer, axis, rings, k_pod_segments, polar_of, false,
-                                   MeshTone::k_primary));
-        appendMesh(mesh, sphereCap(center, inner, axis, rings, k_pod_segments, polar_of, true,
-                                   MeshTone::k_primary));
-        auto const [first, second] = perpendicularPair(axis);
-        std::vector<FacetedFace> rim;
-        for (int j = 0; j < k_pod_segments; ++j) {
-            double const a0 = 2.0 * std::numbers::pi * j / k_pod_segments;
-            double const a1 = 2.0 * std::numbers::pi * (j + 1) / k_pod_segments;
-            P3 const o0 = spherePoint(center, outer, axis, first, second, cap, a0);
-            P3 const o1 = spherePoint(center, outer, axis, first, second, cap, a1);
-            P3 const i0 = spherePoint(center, inner, axis, first, second, cap, a0);
-            P3 const i1 = spherePoint(center, inner, axis, first, second, cap, a1);
-            FacetedFace face{.corners = {toFloat3(o0), toFloat3(o1), toFloat3(i1), toFloat3(i0)},
-                             .tone = MeshTone::k_primary};
-            P3 newell{};
-            for (std::size_t i = 0; i < face.corners.size(); ++i) {
-                newell = newell + crossP(toP3(face.corners[i]),
-                                         toP3(face.corners[(i + 1) % face.corners.size()]));
-            }
-            if (dotP(newell, axis) > 0.0) std::reverse(face.corners.begin(), face.corners.end());
-            rim.push_back(face);
-        }
-        appendMesh(mesh, buildFacetedSolid(rim));
+    P3 const origin =
+        P3{} - localPoint(FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm}, joint);
+    P3 const low = P3{solid.low.x, solid.low.z, solid.low.y} - origin;
+    P3 const high = P3{solid.high.x, solid.high.z, solid.high.y} - origin;
+    std::array<double, 3> const low_axes{low.x, low.y, low.z};
+    std::array<double, 3> const high_axes{high.x, high.y, high.z};
+    SurfaceNetsGrid grid{.min_mm = {}, .cell_mm = k_housing_cell_mm, .cells = {}};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        double const extent = high_axes[axis] - low_axes[axis] + (4.0 * k_housing_cell_mm);
+        int const cells = static_cast<int>(std::ceil(extent / k_housing_cell_mm));
+        double const middle = (low_axes[axis] + high_axes[axis]) * 0.5;
+        grid.cells[axis] = cells;
+        grid.min_mm[axis] = middle - (0.5 * k_housing_cell_mm * cells);
     }
-    return mesh;
+    auto const distance = [&](std::array<double, 3> const& mesh_point) {
+        return thrusterHousingDistance(
+            solid, unbound::Vec3<double>{mesh_point[0] + origin.x, mesh_point[2] + origin.z,
+                                         mesh_point[1] + origin.y});
+    };
+    return buildSurfaceNets(distance, grid, MeshTone::k_primary);
 }
 
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {

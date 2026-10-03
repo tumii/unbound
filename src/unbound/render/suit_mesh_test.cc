@@ -1067,7 +1067,7 @@ TEST_P(BuildSuitMeshesTest, ArmouredTrianglesAreHardEdged) {
     }
 }
 
-// --- PLAN-thruster-pods: buildThrusterPod, thrusterPodOutlet, buildThrusterSockets ---
+// --- PLAN-thruster-pods: buildThrusterPod, thrusterPodOutlet; buildThrusterHousing ---
 
 constexpr std::array<float, 3> k_pod_radii = {12.5f, 35.0f, 45.0f};
 
@@ -1147,12 +1147,12 @@ TEST(ThrusterPodOutletTest, TheFlameLeavesTheOutletExactlyAsWideAsTheDisc) {
 constexpr std::array<suit::SuitType, 3> k_pod_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
 
-TEST(BuildThrusterSocketsTest, NoBoneWithoutAPodHasASocket) {
+TEST(BuildThrusterHousingTest, NoBoneWithoutAPodHasAHousing) {
     for (suit::SuitType const suit : k_pod_suits) {
-        expectEmpty(buildThrusterSockets(suit, Bone::k_head));
+        expectEmpty(buildThrusterHousing(suit, Bone::k_head));
     }
-    expectEmpty(buildThrusterSockets(suit::SuitType::k_light, Bone::k_left_shin));
-    expectEmpty(buildThrusterSockets(suit::SuitType::k_light, Bone::k_right_shin));
+    expectEmpty(buildThrusterHousing(suit::SuitType::k_light, Bone::k_left_shin));
+    expectEmpty(buildThrusterHousing(suit::SuitType::k_light, Bone::k_right_shin));
 }
 
 // Body-frame (right, forward, up) as mesh axes (right, up, forward).
@@ -1162,47 +1162,38 @@ std::array<float, 3> f3(V3 const& a) {
     return {static_cast<float>(a[0]), static_cast<float>(a[1]), static_cast<float>(a[2])};
 }
 
-// Every socket vertex of `bone` is primary and lies in the cup shell of one of the bone's pods.
-void expectCupsOf(suit::SuitType suit, Bone bone) {
-    EntityMeshData const m = buildThrusterSockets(suit, bone);
+// The housing of `bone` is primary, closed, encloses a positive volume, and no vertex lies inside
+// the recess of one of the bone's pods (no housing inside an orb).
+void expectHousingOf(suit::SuitType suit, Bone bone) {
+    EntityMeshData const m = buildThrusterHousing(suit, bone);
     ASSERT_FALSE(m.vertices.empty());
+    expectIndicesValid(m);
     EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
     expectClosedByPosition(m);
-    expectOutward(m);
+    EXPECT_GT(signedVolume6(m), 0.0);
     V3 const joint = rfu(suitSkeleton(suit).joint[static_cast<std::size_t>(bone)]);
-    double const cap = static_cast<double>(k_pod_cup_half_angle.numerical_value_in(deg)) *
-                       std::numbers::pi / 180.0;
     for (EntityVertex const& v : m.vertices) {
-        bool in_a_cup = false;
         for (ThrusterGeometry const& pod : suitThrusters(suit)) {
             if (thrusterBone(pod) != bone) continue;
-            Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
-            V3 const away = meshAxes({-idle.x, -idle.y, -idle.z});
             V3 const centre = meshAxes(sub(rfu(pod.center), joint));
-            double const r = mmOf(pod.radius);
-            V3 const off = sub(v3(v.position), centre);
-            double const d = len(off);
-            in_a_cup =
-                in_a_cup || (d >= (k_pod_cup_inner_share * r) - 1e-3 &&
-                             d <= (k_pod_cup_outer_share * r) + 1e-3 &&
-                             std::acos(std::clamp(dot(off, away) / d, -1.0, 1.0)) <= cap + 1e-6);
+            EXPECT_GE(dist(v3(v.position), centre),
+                      (k_housing_recess_share * mmOf(pod.radius)) - 0.5);
         }
-        EXPECT_TRUE(in_a_cup);
     }
 }
 
-TEST(BuildThrusterSocketsTest, TheChestCarriesAPrimaryCupPerPackPod) {
+TEST(BuildThrusterHousingTest, TheChestCarriesAPrimaryHousingForItsPackPods) {
     for (suit::SuitType const suit : k_pod_suits) {
         SCOPED_TRACE(suit::name(suit));
-        expectCupsOf(suit, Bone::k_chest);
+        expectHousingOf(suit, Bone::k_chest);
     }
 }
 
-TEST(BuildThrusterSocketsTest, EachShinWithBootPodsCarriesItsCups) {
+TEST(BuildThrusterHousingTest, EachShinWithBootPodsCarriesItsHousing) {
     for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         for (Bone const shin : {Bone::k_left_shin, Bone::k_right_shin}) {
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << static_cast<int>(shin));
-            expectCupsOf(suit, shin);
+            expectHousingOf(suit, shin);
         }
     }
 }
@@ -1566,7 +1557,7 @@ TEST(BuildTubeShellTest, BadFacetsANonPositiveRadiusOrThicknessOrADegenerateSegm
 
 // --- podKeepOuts, armorOvershoot ---
 
-TEST(PodKeepOutsTest, OneSphereOfTwiceThePodsRadiusPerPodOfTheBoneInSuitOrder) {
+TEST(PodKeepOutsTest, OneSphereOfTheCollarRadiusPerPodOfTheBoneInSuitOrder) {
     for (suit::SuitType const suit : k_pod_suits) {
         for (std::size_t b = 0; b < k_bone_count; ++b) {
             auto const bone = static_cast<Bone>(b);
@@ -1575,8 +1566,8 @@ TEST(PodKeepOutsTest, OneSphereOfTwiceThePodsRadiusPerPodOfTheBoneInSuitOrder) {
             std::vector<KeepOutSphere> expected;
             for (ThrusterGeometry const& pod : suitThrusters(suit)) {
                 if (thrusterBone(pod) != bone) continue;
-                expected.push_back(
-                    sphereAt(meshAxes(sub(rfu(pod.center), joint)), 2.0 * mmOf(pod.radius)));
+                expected.push_back(sphereAt(meshAxes(sub(rfu(pod.center), joint)),
+                                            k_housing_collar_share * mmOf(pod.radius)));
             }
             std::vector<KeepOutSphere> const actual = podKeepOuts(suit, bone);
             ASSERT_EQ(actual.size(), expected.size());
@@ -3143,7 +3134,7 @@ TEST(BuildThrusterPodTest, EveryBallVertexsNormalIsItsUnitPosition) {
             if (std::abs(len(p) - r) > 1e-3 || p[2] > (0.8 * r) - 1e-3) continue;
             ++ball;
             EXPECT_LT(dist(v3(v.normal), unit(p)), 1e-3);
-            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_primary));
+            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_undersuit));
         }
         // Every ring but the cut ring, and the lower pole.
         EXPECT_GE(ball, static_cast<std::size_t>(k_pod_segments * (k_pod_rings - 1)) + 1);
