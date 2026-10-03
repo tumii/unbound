@@ -325,23 +325,52 @@ ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
     return ThrusterDemand{.exhaust = unbound::Vec3<double>{0.0, 0.0, -1.0}, .lit = false};
 }
 
+ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
+                                  unbound::PlayerDebugInfo const& debug,
+                                  unbound::WeaponAim const& aim, unbound::BodyMotion const& motion,
+                                  unbound::ThrusterClearance const& clearance) {
+    ThrusterPodPoses poses{.torso = unbound::torsoSkeletonPose(state, aim.frame, motion)};
+    ThrusterDemand const demand = thrusterDemand(
+        state, debug, poses.torso.bones[unbound::toUnderlying(unbound::Bone::k_right_foot)].up);
+    std::span<unbound::ThrusterGeometry const> const thrusters =
+        unbound::suitThrusters(state.suit_type);
+    poses.count = thrusters.size();
+    for (std::size_t index = 0; index < thrusters.size(); ++index) {
+        unbound::ThrusterGeometry const& spec = thrusters[index];
+        unbound::Bone const bone = unbound::thrusterBone(spec);
+        unbound::render3d::Vec3 const center_render =
+            toRenderVec3(unbound::restPointOn(state.suit_type, poses.torso, bone, spec.center));
+        unbound::BoneFrame const& frame = poses.torso.bones[unbound::toUnderlying(bone)];
+        unbound::Vec3<double> const wanted = unbound::normalized(unbound::Vec3<double>{
+            unbound::dot(frame.right, demand.exhaust), unbound::dot(frame.forward, demand.exhaust),
+            unbound::dot(frame.up, demand.exhaust)});
+        unbound::ThrusterAim const pod_aim =
+            unbound::thrusterAim(clearance, state.suit_type, index, wanted);
+        bool const exact_allowed =
+            !demand.exact_only ||
+            clearance.clear[index].test(unbound::thrusterClearanceCell(wanted));
+        bool const firing = demand.lit && pod_aim.fires && exact_allowed;
+        poses.pods[index] = {
+            .center_mm = {center_render.x, center_render.y, center_render.z},
+            .axis = unbound::boneDirection(
+                frame, firing ? pod_aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side)),
+            .firing = firing,
+        };
+    }
+    return poses;
+}
+
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
-                  unbound::TickPoint now, double view_yaw_rad, SDL_FColor body_color,
+                  unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,
                   SDL_FColor armor_color, SDL_FColor effect_color,
                   unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes) {
-    double const cos_yaw = std::cos(view_yaw_rad);
-    double const sin_yaw = std::sin(view_yaw_rad);
-    unbound::Vec3<double> const forward{cos_yaw, sin_yaw, 0.0};
-
-    unbound::SkeletonPose const torso = unbound::torsoSkeletonPose(state, forward, motion);
-    ThrusterDemand const demand = thrusterDemand(
-        state, debug, torso.bones[unbound::toUnderlying(unbound::Bone::k_right_foot)].up);
-    unbound::Vec3<double> const wanted_exhaust_world = demand.exhaust;
+    auto const suit_index = static_cast<std::size_t>(state.suit_type);
+    ThrusterPodPoses const poses =
+        thrusterPodPoses(state, debug, aim, motion, meshes.clearance[suit_index]);
 
     SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
     bool const mesh_model = model == SuitModel::k_mesh;
-    auto const suit_index = static_cast<std::size_t>(state.suit_type);
     std::array<SDL_FColor, 4> const palette =
         suitMeshPalette(armor_color, body_color, effect_color);
 
@@ -349,7 +378,8 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         std::array<unbound::Bone, 3> const socket_bones{
             unbound::Bone::k_chest, unbound::Bone::k_left_shin, unbound::Bone::k_right_shin};
         for (std::size_t j = 0; j < socket_bones.size(); ++j) {
-            unbound::BoneFrame const& frame = torso.bones[unbound::toUnderlying(socket_bones[j])];
+            unbound::BoneFrame const& frame =
+                poses.torso.bones[unbound::toUnderlying(socket_bones[j])];
             entity_renderer.addRigidMesh(meshes.socket_mesh[suit_index][j],
                                          toRenderVec3(frame.origin), toRenderDir(frame.right),
                                          toRenderDir(frame.up), toRenderDir(frame.forward), palette,
@@ -359,29 +389,14 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
 
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.suit_type);
-    for (std::size_t index = 0; index < thrusters.size(); ++index) {
+    for (std::size_t index = 0; index < poses.count; ++index) {
         unbound::ThrusterGeometry const& spec = thrusters[index];
-        unbound::Bone const bone = unbound::thrusterBone(spec);
-        unbound::render3d::Vec3 const center_render =
-            toRenderVec3(unbound::restPointOn(state.suit_type, torso, bone, spec.center));
-        unbound::Vec3<double> const thruster_center{center_render.x, center_render.y,
-                                                    center_render.z};
+        ThrusterPodPose const& pod = poses.pods[index];
+        unbound::Vec3<double> const thruster_center = pod.center_mm;
         double const thruster_radius_mm =
             static_cast<double>(spec.radius.numerical_value_in(unbound::mm));
-
-        unbound::BoneFrame const& frame = torso.bones[unbound::toUnderlying(bone)];
-        unbound::Vec3<double> const wanted = unbound::normalized(
-            unbound::Vec3<double>{unbound::dot(frame.right, wanted_exhaust_world),
-                                  unbound::dot(frame.forward, wanted_exhaust_world),
-                                  unbound::dot(frame.up, wanted_exhaust_world)});
-        unbound::ThrusterAim const aim =
-            unbound::thrusterAim(meshes.clearance[suit_index], state.suit_type, index, wanted);
-        bool const exact_allowed =
-            !demand.exact_only ||
-            meshes.clearance[suit_index].clear[index].test(unbound::thrusterClearanceCell(wanted));
-        bool const firing = demand.lit && aim.fires && exact_allowed;
-        unbound::Vec3<double> const e = unbound::boneDirection(
-            frame, firing ? aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side));
+        bool const firing = pod.firing;
+        unbound::Vec3<double> const e = pod.axis;
 
         unbound::Vec3<double> outlet_center =
             thruster_center + e * (k_thruster_outlet_offset_scale * thruster_radius_mm);

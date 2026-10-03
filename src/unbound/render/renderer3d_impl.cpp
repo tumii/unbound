@@ -1334,10 +1334,9 @@ class Renderer3d final : public Renderer {
                 }
                 render::addSkiDish(*m_entity, skiDishDrawOf(agent.state.agent_id), *m_map, effect,
                                    skiDiscLeanOf(s, agent.state, remote_aim, motion));
-                double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
-                                     remote_yaw, color, armor, effect, motion, s.suit_model,
+                                     remote_aim, color, armor, effect, motion, s.suit_model,
                                      m_suit_meshes);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
@@ -1393,13 +1392,10 @@ class Renderer3d final : public Renderer {
                 render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.agent_id), *m_map,
                                    player_effect_color,
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
-                double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
-                                                    ? std::atan2(ego_aim.frame.y, ego_aim.frame.x)
-                                                    : s.look_heading_yaw;
                 render::addThrusters(*m_entity, *m_map, s.ego,
                                      agentDebugOf(s.agent_debug, s.ego.agent_id), frame_tick,
-                                     ego_thruster_yaw, player_color, player_armor_color,
-                                     player_effect_color, ego_motion, s.suit_model, m_suit_meshes);
+                                     ego_aim, player_color, player_armor_color, player_effect_color,
+                                     ego_motion, s.suit_model, m_suit_meshes);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
