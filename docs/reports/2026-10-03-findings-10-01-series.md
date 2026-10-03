@@ -44,7 +44,7 @@ MERGED `8101184`, suite 322/322 + smoke green on main, unused deps clean (582).
 
 ### PLAN-spawn-loop-and-death-camera
 Spawn once, then K respawns and M is the only way to the spawn screen; deaths show the killer's eyes, your own replay plus a zoom-out to the top view, or the zoom alone after K, with a K/M prompt; the spawn screen nags instead of letting you leave without a spot, has a Settings button and draws a drag arrow. One fix round (prompt never read "ready", 2D arrow lost, late kill-cam overriding M, session rules made public and tested); reviewer_high round 1: mergeable, no conflicts with main; art critic: Settings button clean, everything else unphotographable (PLAYTEST §HC).
-MERGED `39a81b7` (suite: see below).
+MERGED `39a81b7`, suite 325/325 + smoke green on main, unused deps clean (589), dependency graph clean (428 edges).
 - touched: STATUS new "Spawn loop and death cameras" paragraph before "Respawn flow"
 - touched: ISSUES "Spawn-loop leftovers" (Config & front end); closes "Respawn-flow leftovers" (e) in part
 - touched: PLAYTEST §HC 1108-1115; §FI 877/878/883, §GJ 993, §GQ 1021/1026 marked superseded
