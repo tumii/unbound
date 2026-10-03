@@ -8,15 +8,15 @@
 #include <numbers>
 
 #include "src/unbound/physics/collision.hpp"
-#include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/game/damage.hpp"
 
-// PLAN-unify-force-damage's relations for impact_damage.hpp (rewritten from PLAN-physical-damage's
-// energy suite). k_impact_safe_speed and the blunt constant appear only through the header's own
-// definitions; no hitpoint amount is pinned.
+// PLAN-unify-force-damage's crash relations for impact_damage.hpp (rewritten from
+// PLAN-physical-damage's energy suite; the surface-impact suite went with surfaceImpactSpeed in
+// PLAN-landing-and-dash-balance). k_impact_safe_speed and the blunt constant appear only through
+// the header's own definitions; no hitpoint amount is pinned.
 namespace unbound {
 namespace {
 
@@ -26,13 +26,6 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
 Vec3<Speed> vel(double x, double y, double z) {
     return Vec3<Speed>{x * m / s, y * m / s, z * m / s};
 }
-
-Vec3<Speed> arrivingAt(double speed, double angle_deg) {
-    double const a = angle_deg * std::numbers::pi / 180.0;
-    return vel(speed * std::cos(a), 0.0, -speed * std::sin(a));
-}
-
-Vec3<double> const k_up{0.0, 0.0, 1.0};
 
 KilogramF64 kgs(double v) { return v * kg; }
 
@@ -44,43 +37,6 @@ MomentumF64 momentumTol(MomentumF64 j) {
 }
 
 double safeSpeedMps() { return k_impact_safe_speed.numerical_value_in(m / s); }
-
-TEST(SurfaceImpactSpeedTest, ZeroVectorsGiveZero) {
-    EXPECT_QUANTITY_EQ(Speed{}, surfaceImpactSpeed(vel(0, 0, 0), vel(0, 0, 0), k_up));
-}
-
-TEST(SurfaceImpactSpeedTest, HeadOnImpactIsPositive) {
-    Vec3<Speed> const before = vel(0.0, 0.0, -30.0);
-    EXPECT_GT(surfaceImpactSpeed(before, resolveImpactVelocity(before, k_up), k_up), Speed{});
-}
-
-TEST(SurfaceImpactSpeedTest, TangentOrLeavingMotionGivesZero) {
-    Vec3<Speed> const tangent = vel(30.0, 5.0, 0.0);
-    EXPECT_QUANTITY_EQ(Speed{},
-                       surfaceImpactSpeed(tangent, resolveImpactVelocity(tangent, k_up), k_up));
-    Vec3<Speed> const leaving = vel(10.0, 0.0, 20.0);
-    EXPECT_QUANTITY_EQ(Speed{},
-                       surfaceImpactSpeed(leaving, resolveImpactVelocity(leaving, k_up), k_up));
-}
-
-TEST(SurfaceImpactSpeedTest, SteeperArrivalAtTheSameSpeedGivesMore) {
-    auto speed_at = [](double angle_deg) {
-        Vec3<Speed> const before = arrivingAt(30.0, angle_deg);
-        return surfaceImpactSpeed(before, resolveImpactVelocity(before, k_up), k_up);
-    };
-    EXPECT_GT(speed_at(90.0), speed_at(45.0));
-    EXPECT_GT(speed_at(45.0), speed_at(20.0));
-}
-
-TEST(SurfaceImpactSpeedTest, MonotonicInApproachSpeed) {
-    Speed last{};
-    for (int i = 1; i <= 60; ++i) {
-        Vec3<Speed> const before = vel(0.0, 0.0, -static_cast<double>(i));
-        Speed const got = surfaceImpactSpeed(before, resolveImpactVelocity(before, k_up), k_up);
-        EXPECT_GT(got, last);
-        last = got;
-    }
-}
 
 TEST(CrashImpulseTest, SeparatingOrRelativelyAtRestGivesZero) {
     Vec3<double> const n{1.0, 0.0, 0.0};
@@ -176,6 +132,95 @@ TEST(ImpactHitpointsTest, SameSpeedChangeGivesHitpointsInMassRatio) {
         double const ratio = (mass / light).numerical_value_in(mp_units::one);
         std::int32_t const hp = impactHitpoints(mass, MomentumF64{mass * speed * m / s});
         EXPECT_NEAR(static_cast<double>(light_hp) * ratio, static_cast<double>(hp), ratio + 1.0);
+    }
+}
+
+// --- PLAN-landing-and-dash-balance: landingKeptEnergyFraction, landingHitpoints ---
+
+TEST(LandingKeptEnergyFractionTest, GrazingKeepsAllAndHeadOnKeepsNothing) {
+    EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(0.0), 1.0);
+    EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(1.0), 0.0);
+}
+
+TEST(LandingKeptEnergyFractionTest, OutOfRangeSinesClamp) {
+    EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(-0.5), 1.0);
+    EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(1.5), 0.0);
+}
+
+TEST(LandingKeptEnergyFractionTest, StrictlyDecreasingOnTheUnitInterval) {
+    double previous = landingKeptEnergyFraction(0.0);
+    for (int i = 1; i <= 100; ++i) {
+        double const kept = landingKeptEnergyFraction(i / 100.0);
+        EXPECT_LT(kept, previous) << i;
+        previous = kept;
+    }
+}
+
+TEST(LandingKeptEnergyFractionTest, ThirtyDegreesKeepsMostAndSixtyKeepsLessThanHalf) {
+    double const sin30 = std::sin(std::numbers::pi / 6.0);
+    double const sin60 = std::sin(std::numbers::pi / 3.0);
+    for (int i = 0; i <= 50; ++i) {
+        double const low = sin30 * i / 50.0;
+        EXPECT_GT(landingKeptEnergyFraction(low), 0.93) << low;
+        double const high = sin60 + (1.0 - sin60) * i / 50.0;
+        EXPECT_LT(landingKeptEnergyFraction(high), 0.44) << high;
+    }
+}
+
+SpeedSquaredF64 lethalSquared() { return k_landing_lethal_speed * k_landing_lethal_speed; }
+
+TEST(LandingHitpointsTest, NoRemovedEnergyCostsNothing) {
+    for (suit::SuitType t : k_suits) {
+        std::int32_t const armor = suit::describe(t).armor;
+        EXPECT_EQ(landingHitpoints(armor, SpeedSquaredF64{}), 0);
+        EXPECT_EQ(landingHitpoints(armor, -0.5 * lethalSquared()), 0);
+    }
+}
+
+TEST(LandingHitpointsTest, LethalSquaredSpeedDemandsExactlyTheArmor) {
+    for (suit::SuitType t : k_suits) {
+        std::int32_t const armor = suit::describe(t).armor;
+        EXPECT_EQ(landingHitpoints(armor, lethalSquared()), armor);
+    }
+}
+
+TEST(LandingHitpointsTest, HalvingTheRemovedEnergyQuartersTheDemand) {
+    for (suit::SuitType t : k_suits) {
+        std::int32_t const armor = suit::describe(t).armor;
+        std::int32_t const half = landingHitpoints(armor, 0.5 * lethalSquared());
+        EXPECT_LE(std::abs(half - armor / 4), 1) << armor;
+        std::int32_t const twice = landingHitpoints(armor, 2.0 * lethalSquared());
+        EXPECT_LE(std::abs(twice - 4 * armor), 1) << armor;
+        EXPECT_GT(twice, armor);  // no upper clamp
+    }
+}
+
+TEST(LandingHitpointsTest, NonDecreasingInRemovedEnergy) {
+    for (suit::SuitType t : k_suits) {
+        std::int32_t const armor = suit::describe(t).armor;
+        std::int32_t previous = 0;
+        for (int i = 0; i <= 200; ++i) {
+            std::int32_t const hp = landingHitpoints(armor, (i / 100.0) * lethalSquared());
+            EXPECT_GE(hp, previous) << i;
+            EXPECT_GE(hp, 0);
+            previous = hp;
+        }
+    }
+}
+
+TEST(LandingHitpointsTest, ZeroArmorDemandsNothing) {
+    EXPECT_EQ(landingHitpoints(0, lethalSquared()), 0);
+    EXPECT_EQ(landingHitpoints(0, 3.0 * lethalSquared()), 0);
+}
+
+TEST(LandingHitpointsTest, SameRemovedEnergyCostsEverySuitTheSameShare) {
+    for (double share : {0.3, 0.6, 0.9}) {
+        SpeedSquaredF64 const removed = share * lethalSquared();
+        for (suit::SuitType t : k_suits) {
+            std::int32_t const armor = suit::describe(t).armor;
+            double const lost = static_cast<double>(landingHitpoints(armor, removed));
+            EXPECT_NEAR(lost / armor, share * share, 1.0 / armor) << armor;
+        }
     }
 }
 

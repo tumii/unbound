@@ -162,6 +162,37 @@ Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& w
     return Vec3<Speed>{resolved.x, resolved.y, velocity.z};
 }
 
+Vec3<Speed> resolveLandingVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal) {
+    Speed const v_normal = dot(velocity, normal);
+    if (v_normal >= 0.0 * (m / s)) return velocity;
+
+    Speed const speed = magnitude(velocity);
+    Speed const inward_speed = -v_normal;
+    double const impact_sin =
+        speed > 1e-9 * (m / s)
+            ? std::clamp((inward_speed / speed).numerical_value_in(mp_units::one), 0.0, 1.0)
+            : 1.0;
+
+    Vec3<Speed> const tangential_velocity = velocity - normal * v_normal;
+    Vec3<double> const tangential_dir = magnitude(tangential_velocity) > 1e-9 * (m / s)
+                                            ? normalized(tangential_velocity)
+                                            : Vec3<double>{};
+
+    Speed const bounce_speed = k_impact_bounce_fraction * impact_sin * inward_speed;
+    SpeedSquaredF64 const kept_energy = speed * speed * landingKeptEnergyFraction(impact_sin);
+    Speed const kept_tangential_speed = mp_units::sqrt(
+        std::max(0.0 * (m / s) * (m / s), kept_energy - bounce_speed * bounce_speed));
+
+    return tangential_dir * kept_tangential_speed + normal * bounce_speed;
+}
+
+Vec3<Speed> resolveLandingWallVelocity(Vec3<Speed> const& velocity,
+                                       Vec3<double> const& wall_normal) {
+    Vec3<Speed> const horizontal_velocity{velocity.x, velocity.y, 0.0 * mm / s};
+    Vec3<Speed> const resolved = resolveLandingVelocity(horizontal_velocity, wall_normal);
+    return Vec3<Speed>{resolved.x, resolved.y, velocity.z};
+}
+
 double shieldRegenRateHpPerSecond(double seconds_since_gate_opened) {
     return std::exp(1.0 + 1.5 * seconds_since_gate_opened);
 }
@@ -892,7 +923,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // top of it every time -- ski + direction + jump-spam used to mint unbounded forward speed by
     // stacking the old unconditional add on every rising edge (PLAN-night10-ski-jump-exploit). That
     // alone left a second, independent source open: the ground-landing impact resolution
-    // (resolveImpactVelocity, below) redirects some of a fall's own energy into extra horizontal
+    // (resolveLandingVelocity, below) redirects some of a fall's own energy into extra horizontal
     // speed on every landing, and while skiing at speed that gain isn't taken back by ski friction
     // (deliberately near-zero) or leg drive (zero once already past k_run_top_speed) -- only air
     // drag does, over however long the body is exposed to it. A body that re-jumps the instant it
@@ -957,25 +988,26 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     }
 
     Vec3<Length> new_pos = toLengthVec(prev.body.position) + new_v * k_physics_tick;
-    Speed impact_speed{};
-    /// \brief resolveWallImpact on `new_v` against `n`, adding the normal speed change it caused
-    ///   to `impact_speed`.
+    SpeedSquaredF64 removed_speed_squared{};
+    /// \brief resolveLandingWallVelocity on `new_v` against `n`, adding the squared horizontal
+    ///   speed it removed to `removed_speed_squared`.
     auto const resolve_wall = [&](Vec3<double> const& n) {
-        Vec3<Speed> const before = new_v;
-        new_v = resolveWallImpact(new_v, n);
-        impact_speed += surfaceImpactSpeed(before, new_v, n);
+        Vec3<Speed> const before{new_v.x, new_v.y, 0.0 * mm / s};
+        new_v = resolveLandingWallVelocity(new_v, n);
+        Vec3<Speed> const after{new_v.x, new_v.y, 0.0 * mm / s};
+        removed_speed_squared += dot(before, before) - dot(after, after);
     };
-    /// \brief resolveImpactVelocity on `new_v` against `n`, adding the normal speed change it
-    ///   caused to `impact_speed`.
+    /// \brief resolveLandingVelocity on `new_v` against `n`, adding the squared speed it removed
+    ///   to `removed_speed_squared`.
     auto const resolve_impact = [&](Vec3<double> const& n) {
         Vec3<Speed> const before = new_v;
-        new_v = resolveImpactVelocity(new_v, n);
-        impact_speed += surfaceImpactSpeed(before, new_v, n);
+        new_v = resolveLandingVelocity(new_v, n);
+        removed_speed_squared += dot(before, before) - dot(new_v, new_v);
     };
 
     // Map edges are solid walls: clamp position and resolve the impact,
     // but never let it touch vertical (falling) motion -- see
-    // resolveWallImpact. The confining area is the map's authored
+    // resolveLandingWallVelocity. The confining area is the map's authored
     // play_bounds when set, else its own extent (effectivePlayBounds).
     // A clamped session's body lives on the slice line, so the wall it meets is where that line
     // leaves the play area (the chord end), met head-on along the line; clamping in the plane and
@@ -1938,8 +1970,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     output.throw_released = arm_releases_this_tick;
     output.grapple_launched = arm_launches_grapple;
     output.melee_committed = melee_commits;
-    output.impact_hitpoints =
-        held ? 0 : impactHitpoints(suit_row.mass, MomentumF64{suit_row.mass * impact_speed});
+    output.impact_hitpoints = held ? 0 : landingHitpoints(suit_row.armor, removed_speed_squared);
     return AgentStep{std::move(out), output, debug};
 }
 

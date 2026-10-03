@@ -3941,49 +3941,74 @@ TEST(StepDashEnergyTest, DashDuringALongerOverchargeKeepsTheDecayedLongerValue) 
     EXPECT_EQ(next.vitals.overcharge_remaining_ns, longer - k_physics_tick_ns * ns);
 }
 
-// Smoke: a light suit in the air dashes three times from full energy; with regen paused the
-// fourth request is refused; once the overcharge expires energy rises again.
-TEST(StepDashEnergyTest, LightSuitDashesThreeTimesThenIsRefusedThenRegenerates) {
+// Smoke: each suit in the air dashes from full energy as often as its pool affords; with regen
+// paused the next request is refused; once the overcharge expires energy rises again.
+TEST(StepDashEnergyTest, EverySuitDashesWhatAFullPoolAffordsThenIsRefusedThenRegenerates) {
     GameMap const map = makeFlatTestMap();
-    ASSERT_GE(suit::describe(suit::SuitType::k_light).energy,
-              3 * suit::describe(suit::SuitType::k_light).dash_energy_cost)
-        << "test setup: three dashes must be affordable";
-    ASSERT_LT(suit::describe(suit::SuitType::k_light).energy -
-                  3 * suit::describe(suit::SuitType::k_light).dash_energy_cost +
-                  static_cast<std::int32_t>(
-                      suit::describe(suit::SuitType::k_light).energy_regen_per_second *
-                      k_physics_tick_ns / 1'000'000'000LL),
-              suit::describe(suit::SuitType::k_light).dash_energy_cost)
-        << "test setup: a fourth must not be, even with the first dash tick's own regen";
-    PlayerState state = airborneAtRestWithFullEnergy(suit::SuitType::k_light);
-    PlayerInputState const idle;
-    // Enough idle ticks to separate the dash edges, far inside one overcharge.
-    int const gap_ticks = 3;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        suit::SuitDescription const& row = suit::describe(suit);
+        int const affordable = row.energy / row.dash_energy_cost;
+        ASSERT_GE(affordable, 1) << "test setup: one dash must be affordable";
+        ASSERT_LT(row.energy - affordable * row.dash_energy_cost +
+                      static_cast<std::int32_t>(row.energy_regen_per_second * k_physics_tick_ns /
+                                                1'000'000'000LL),
+                  row.dash_energy_cost)
+            << "test setup: one more must not be, even with the first dash tick's own regen";
+        PlayerState state = airborneAtRestWithFullEnergy(suit);
+        PlayerInputState const idle;
+        // Enough idle ticks to separate the dash edges, far inside one overcharge.
+        int const gap_ticks = 3;
 
-    for (int dash = 1; dash <= 3; ++dash) {
-        std::int32_t const before = state.vitals.energy;
+        for (int dash = 1; dash <= affordable; ++dash) {
+            std::int32_t const before = state.vitals.energy;
+            state = step(state, dashRightInput(), k_step_now, map).state;
+            ASSERT_EQ(state.vitals.overcharge_remaining_ns, dashOverchargeNs(suit))
+                << suit::displayName(suit) << " dash " << dash;
+            // Later dashes start overcharged, so nothing regenerates on their tick.
+            if (dash > 1) EXPECT_EQ(before - state.vitals.energy, row.dash_energy_cost) << dash;
+            for (int t = 0; t < gap_ticks; ++t) state = step(state, idle, k_step_now, map).state;
+        }
+
+        std::int32_t const drained = state.vitals.energy;
+        NanosecondI64 const overcharge_before = state.vitals.overcharge_remaining_ns;
         state = step(state, dashRightInput(), k_step_now, map).state;
-        ASSERT_EQ(state.vitals.overcharge_remaining_ns, dashOverchargeNs(suit::SuitType::k_light))
-            << "dash " << dash;
-        // Dashes 2 and 3 start overcharged, so nothing regenerates on their tick.
-        if (dash > 1)
-            EXPECT_EQ(before - state.vitals.energy,
-                      suit::describe(suit::SuitType::k_light).dash_energy_cost)
-                << dash;
-        for (int t = 0; t < gap_ticks; ++t) state = step(state, idle, k_step_now, map).state;
+        EXPECT_EQ(state.vitals.energy, drained)
+            << suit::displayName(suit)
+            << ": the next dash must be refused, and nothing regenerates";
+        EXPECT_EQ(state.vitals.overcharge_remaining_ns, overcharge_before - k_physics_tick_ns * ns)
+            << suit::displayName(suit) << ": a refused dash must not overcharge";
+
+        while (isOvercharged(state)) state = step(state, idle, k_step_now, map).state;
+        state = step(state, idle, k_step_now, map).state;
+        EXPECT_GT(state.vitals.energy, drained)
+            << suit::displayName(suit) << ": energy must rise once the overcharge has expired";
     }
+}
 
-    std::int32_t const drained = state.vitals.energy;
-    NanosecondI64 const overcharge_before = state.vitals.overcharge_remaining_ns;
-    state = step(state, dashRightInput(), k_step_now, map).state;
-    EXPECT_EQ(state.vitals.energy, drained)
-        << "the fourth dash must be refused, and nothing regenerates";
-    EXPECT_EQ(state.vitals.overcharge_remaining_ns, overcharge_before - k_physics_tick_ns * ns)
-        << "a refused dash must not overcharge";
-
-    while (isOvercharged(state)) state = step(state, idle, k_step_now, map).state;
-    state = step(state, idle, k_step_now, map).state;
-    EXPECT_GT(state.vitals.energy, drained) << "energy must rise once the overcharge has expired";
+// A dash started while already overcharged costs exactly dash_energy_cost (no regen on an
+// overcharged tick) and stamps the overcharge to the larger of the decayed remainder and
+// dashOverchargeNs: re-stamped when the remainder is short, kept when it is longer.
+TEST(StepDashEnergyTest, DashWhileOverchargedCostsExactlyItsPriceAndKeepsTheLongerOvercharge) {
+    GameMap const map = makeFlatTestMap();
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        suit::SuitDescription const& row = suit::describe(suit);
+        NanosecondI64 const tick = k_physics_tick_ns * ns;
+        NanosecondI64 const longer = dashOverchargeNs(suit) + 10 * tick;
+        for (NanosecondI64 const remaining : {2 * tick, longer}) {
+            PlayerState state = airborneAtRestWithFullEnergy(suit);
+            state.vitals.overcharge_remaining_ns = remaining;
+            ASSERT_TRUE(isOvercharged(state));
+            std::int32_t const before = state.vitals.energy;
+            PlayerState const out = step(state, dashRightInput(), k_step_now, map).state;
+            EXPECT_EQ(before - out.vitals.energy, row.dash_energy_cost) << suit::displayName(suit);
+            NanosecondI64 const decayed = remaining - tick;
+            NanosecondI64 const expected =
+                decayed > dashOverchargeNs(suit) ? decayed : dashOverchargeNs(suit);
+            EXPECT_EQ(out.vitals.overcharge_remaining_ns, expected) << suit::displayName(suit);
+        }
+    }
 }
 
 // --- applyDamage: shield absorbs first, overflow reaches armor (floored

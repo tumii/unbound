@@ -10,6 +10,7 @@
 #include "src/unbound/physics/suit.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 
 // PLAN-jetpack-blast Phase A's step()-level contract: the thrust-vectoring branch's thrust is
 // scaled by jetGroundEffectGain(debug.jet_clearance_mm); hover, the energy drain and every other
@@ -299,6 +300,7 @@ TEST(LastDashAtTest, ASecondDashRestamps) {
         now = now + k_physics_tick_ns * ns;
         state = step(state, idle_input, now, map).state;
     }
+    state.vitals.energy = suit::describe(state.suit_type).energy;
     now = now + k_physics_tick_ns * ns;
     state = step(state, dash_input, now, map).state;
 

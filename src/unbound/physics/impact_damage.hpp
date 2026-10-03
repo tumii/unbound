@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 
@@ -7,9 +8,12 @@
 #include "src/unbound/core/vec3.hpp"
 #include "unbound/game/damage.hpp"
 
-// Impact damage (PLAN-unify-force-damage): the normal impulse an impact resolution or a crash
-// between two agents delivers becomes armor damage through the blunt-contact constant of
-// unbound/game/damage.hpp. The restitution is a parameter so constants.hpp is not needed here.
+// Impact damage. Landings (PLAN-landing-and-dash-balance): an agent's surface contact removes the
+// share `s^4` of its kinetic energy (`s` the approach sine), and a tick's removed energy becomes
+// armor damage through landingHitpoints, quadratic in that energy and relative to the suit's own
+// armor. Crashes between two agents (PLAN-unify-force-damage): the normal impulse becomes armor
+// damage through the blunt-contact constant of unbound/game/damage.hpp. The restitution is a
+// parameter so constants.hpp is not needed here.
 
 namespace unbound {
 
@@ -17,18 +21,39 @@ namespace unbound {
 ///   per-body dead zone of `impactHitpoints`.
 inline constexpr Speed k_impact_safe_speed = 15.0 * m / s;
 
-/// \brief Speed change along `normal` an impact resolution caused: `max(0, dot(after − before,
-///   normal))`.
-/// \pre `normal` is a unit vector pointing out of the surface, toward the body.
-/// \detail Fed with `before` and `resolveImpactVelocity(before, n)` or `resolveWallImpact(before,
-///   n)`: about `(1 + k_impact_bounce_fraction)·|before|·σ` for an approach at sine σ to the
-///   surface, 0 for motion along or away from it. The tangential change (energy redirected into
-///   sliding) does not count. Zero vectors give 0. Pure.
-[[nodiscard]] constexpr Speed surfaceImpactSpeed(Vec3<Speed> const& before,
-                                                 Vec3<Speed> const& after,
-                                                 Vec3<double> const& normal) {
-    Speed const along = dot(after - before, normal);
-    return along > Speed{} ? along : Speed{};
+/// \brief The scale of landingHitpoints: a removed squared speed of exactly
+///   `k_landing_lethal_speed^2` demands exactly a full armor (developer 2026-10-03; the old
+///   straight lethal speed, 52.4 m/s, rounded).
+/// \detail A straight (head-on) landing at this speed keeps its bounce, so it removes
+///   `(1 - k_impact_bounce_fraction^2)` of `k_landing_lethal_speed^2` and demands slightly less
+///   than a full armor (floored); a straight landing 1 % faster demands at least a full armor.
+inline constexpr Speed k_landing_lethal_speed = 53.0 * m / s;
+
+/// \brief The share of an agent's kinetic energy a surface contact keeps: `1 - s^4` for the
+///   approach sine `s = impact_sin` clamped to [0, 1].
+/// \detail 1 at `s <= 0` (grazing), 0 at `s >= 1` (head-on); strictly decreasing on [0, 1];
+///   above 0.93 for every `s <= sin(30 deg)` and below 0.44 for every `s >= sin(60 deg)`. Pure,
+///   constexpr.
+[[nodiscard]] constexpr double landingKeptEnergyFraction(double impact_sin) {
+    double const clamped = std::clamp(impact_sin, 0.0, 1.0);
+    double const squared = clamped * clamped;
+    return 1.0 - squared * squared;
+}
+
+/// \brief Armor hitpoints the surface contacts of one tick demand from a suit with `armor` whose
+///   contacts removed `removed` of squared speed in total (the sum of `|before|^2 - |after|^2`):
+///   `floor(armor * (removed / k_landing_lethal_speed^2)^2)`, 0 for `removed <= 0`.
+/// \pre `armor >= 0`.
+/// \detail Non-negative and non-decreasing in `removed`. `removed == k_landing_lethal_speed^2`
+///   gives `armor` exactly. Halving `removed` quarters the result (before the floor). Two suits
+///   with the same `removed` lose the same share of their own armor (before the floor). No dead
+///   zone and no upper clamp: `removed > k_landing_lethal_speed^2` gives more than `armor`, and
+///   `applyArmorDamage` removes at most the armor left. Pure.
+[[nodiscard]] inline std::int32_t landingHitpoints(std::int32_t armor, SpeedSquaredF64 removed) {
+    if (removed <= SpeedSquaredF64{}) return 0;
+    double const share = (removed / (k_landing_lethal_speed * k_landing_lethal_speed))
+                             .numerical_value_in(mp_units::one);
+    return static_cast<std::int32_t>(std::floor(static_cast<double>(armor) * share * share));
 }
 
 /// \brief Magnitude of the equal and opposite impulse two bodies exchange when their velocities

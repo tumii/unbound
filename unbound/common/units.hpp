@@ -50,6 +50,10 @@ using MilliMeterPerSecondI32 =
 /// @brief Floating metres per second, for derived math (knockback)
 using Speed = mp_units::quantity<mp_units::si::metre / mp_units::si::second, F64>;
 
+/// @brief A squared speed in (m/s)^2: twice a kinetic energy per kilogram
+using SpeedSquaredF64 =
+    mp_units::quantity<mp_units::pow<2>(mp_units::si::metre / mp_units::si::second), F64>;
+
 /// @brief Air-drag coefficient: multiplied by speed * velocity it gives an acceleration
 using PerMilliMeterF64 =
     mp_units::quantity<mp_units::one / mp_units::si::milli<mp_units::si::metre>, F64>;

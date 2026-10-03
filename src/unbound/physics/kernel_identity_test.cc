@@ -45,7 +45,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0x95f54cabb3c683feULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0xeeac29b6810dac6aULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;
@@ -277,7 +277,9 @@ WorldState makeInitialWorld(GameMap const& map) {
 ///   a dash every 173; a slot switch every 97 cycling melee and the four numbered slots (so the
 ///   melee slot swings); the throw key held 60 of every 211 ticks (the arm's 0.5 s spin-up),
 ///   except the grapple agent, which casts once at tick 400. The ground-mine agent never jets or
-///   jumps, so it stays on the floor it places its mines on. Before `k_hostile_from_tick` every
+///   jumps, so it stays on the floor it places its mines on. The shock-grenade agent never dashes:
+///   a dash's overcharge (80 % of the pool, PLAN-landing-and-dash-balance) outlasts the dash cycle
+///   and would hold its arm inert for the rest of the run. Before `k_hostile_from_tick` every
 ///   agent aims high and down-slice (+x) so nobody dies before the grapple cast; from then on it
 ///   aims at the next agent's spawn at chest height, so agent-on-agent hits happen.
 PlayerInputState scriptedInput(int t, std::size_t id) {
@@ -299,6 +301,7 @@ PlayerInputState scriptedInput(int t, std::size_t id) {
     if (k_setups[id].arm == ArmChoice::k_grapple) {
         in.intents.throw_held = t >= 400 && t < 408;
     }
+    if (k_setups[id].arm == ArmChoice::k_shock_grenade) in.intents.dash_pressed = false;
     if (k_setups[id].arm == ArmChoice::k_ground_mine) {
         in.controls.jet_held = false;
         in.controls.thrust_z = 0;

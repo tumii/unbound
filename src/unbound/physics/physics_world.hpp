@@ -255,21 +255,24 @@ struct AgentStep {
 ///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
 ///   tick's own `out.vitals.overcharge_remaining_ns` to the larger of the decayed remaining time
 ///   and `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a longer overcharge already
-///   running. PLAN-unify-force-damage: every impact resolution this tick (the map-edge walls, a
-///   structure, deployable or region-boundary face, the pinch clip, the
-///   ceiling and the ground; every `resolveImpactVelocity`/`resolveWallImpact` contact) adds
-///   `surfaceImpactSpeed(before, after, n)` (physics/impact_damage.hpp, `n` that contact's normal)
-///   to a tick sum, and `AgentStepOutput::impact_hitpoints = impactHitpoints(M, M · sum)` with `M`
-///   the suit mass (`suit::describe(prev.suit_type).mass`) -- 0 on a tick with no impact, on a tick
-///   whose sum is at or below `k_impact_safe_speed`, and on every held (spawn-hold) tick. Nothing
-///   else (the ski field's layer spring, edge or lock assist, friction, drag) contributes. step()
-///   never touches armor itself: stepWorld applies the demand. Weapon switch gate
-///   (PLAN-modelling-firing-positions): any slot switch performed on this tick (local
-///   `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back within
-///   the tick that leaves the slot unchanged) raises the resulting slot's cooldown as documented on
-///   `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per tick, a
-///   switch stamped at tick T admits no local or in-time authored fire of that slot before the
-///   first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
+///   running. Landings (PLAN-landing-and-dash-balance): every agent surface contact this tick (the
+///   map-edge walls, a structure, deployable or region-boundary face, the pinch clip, the ceiling
+///   and the ground) resolves with `resolveLandingWallVelocity` (a wall: `|normal.z| <
+///   k_structure_wall_max_normal_z`, and the map edge and the pinch clip) or
+///   `resolveLandingVelocity` (everything else). It adds `|before|^2 - |after|^2` (the wall
+///   variant: horizontal parts) to a tick sum `E`, and `AgentStepOutput::impact_hitpoints =
+///   landingHitpoints(suit::describe(prev.suit_type).armor, E)` (physics/impact_damage.hpp). The
+///   result is 0 on a tick with no contact and on every held (spawn-hold) tick. Nothing else (the
+///   ski field's layer spring, edge or lock assist, friction, drag) contributes. Surface landings
+///   thereby depart from PLAN-unify-force-damage's "every blunt contact through the blunt
+///   constant" (developer 2026-10-03); crashes between agents keep `crashImpulse`/
+///   `impactHitpoints`. step() never touches armor itself: stepWorld applies the demand.
+///   Weapon switch gate (PLAN-modelling-firing-positions): any slot switch performed on this tick
+///   (local `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back
+///   within the tick that leaves the slot unchanged) raises the resulting slot's cooldown as
+///   documented on `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per
+///   tick, a switch stamped at tick T admits no local or in-time authored fire of that slot before
+///   the first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
 ///   side-arm carrier's slot, the suit's 150 ms otherwise), and does not block from that tick on. A
 ///   melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
@@ -348,8 +351,8 @@ struct AgentStep {
 ///   10. Jump and dash as stated above (a jump while skiing pushes along `n`).
 ///   11. Contacts: the map edges, region boundaries, structures, the pinch and the interval clamps
 ///      as stated elsewhere here; a structure or region contact whose normal has `|n.z| <
-///      k_structure_wall_max_normal_z` resolves with resolveWallImpact, any other with
-///      resolveImpactVelocity. A body whose footprint already touches a region boundary at tick
+///      k_structure_wall_max_normal_z` resolves with resolveLandingWallVelocity, any other with
+///      resolveLandingVelocity. A body whose footprint already touches a region boundary at tick
 ///      start (the boundary sweep's `travel == 0`) moves its lateral displacement in equal pieces
 ///      no longer than half its capsule radius, each followed by the push-outs of every region
 ///      boundary the footprint then touches (positions only), so it slides along a curved boundary
@@ -388,13 +391,13 @@ struct AgentStep {
 ///      tick-start lock (step 4), so it can be true on the tick a jump or the end of the face
 ///      clears `ski_locked` (step 12). Neither is read by the sim.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
-///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
-///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it
-///   is placed on the circle along its ray from the centre (clampToBounds) and its velocity gets
-///   the same wall response, once, along the inward radial normal at the clamped point. A clamped
-///   (slice) session whose line crosses the play area (boundsLineCrossings returns both ends)
-///   instead clamps the body's along-line coordinate into [s_enter, s_exit], places it on the line
-///   at the chord end it crossed, and gives the wall response once along the line's own
+///   rectangle clamps each axis and gives a crossed face the resolveLandingWallVelocity response
+///   along that face's inward axis normal. A circle confines the body centre to the disc: a body
+///   crossing it is placed on the circle along its ray from the centre (clampToBounds) and its
+///   velocity gets the same wall response, once, along the inward radial normal at the clamped
+///   point. A clamped (slice) session whose line crosses the play area (boundsLineCrossings returns
+///   both ends) instead clamps the body's along-line coordinate into [s_enter, s_exit], places it
+///   on the line at the chord end it crossed, and gives the wall response once along the line's own
 ///   horizontal direction pointing inward (+direction at s_enter, -direction at s_exit), for
 ///   rectangles and circles alike. That chord-end response takes the body's full along-line speed
 ///   as head-on wall impact (impact energy and damage included), even where the line meets the
@@ -443,13 +446,14 @@ AgentStep step(PlayerState const& prev, AgentInput const& input, TickPoint now, 
 /// \brief Resolves a collision with a surface of the given unit normal: splits the velocity
 ///   component pointing into the surface into a small reflected bounce, a redirection into the
 ///   existing tangential motion, and dissipation, weighted by impact angle.
-/// \detail The two-arg overload applies the ego's own near-flat "barely bounces, mostly
-///   redirects/dissipates" restitution (a physics-private tuning value in constants.hpp); the
-///   three-arg form takes an explicit `bounce_fraction` so other bodies with their own restitution
-///   (e.g. a bouncy projectile) reuse the exact same formula -- see resolveBodyCollision
-///   (collision.hpp) for the different, *mass-aware* formula used when the other side of the impact
-///   is a second moving body instead of static terrain. No-op if velocity isn't actually moving
-///   into the surface. Exposed publicly (not just used internally by step()) so it's unit-testable.
+/// \detail Projectiles use it; agents in step() use resolveLandingVelocity instead
+///   (PLAN-landing-and-dash-balance). The two-arg overload applies the near-flat "barely bounces,
+///   mostly redirects/dissipates" restitution `k_impact_bounce_fraction` (a physics-private tuning
+///   value in constants.hpp); the three-arg form takes an explicit `bounce_fraction` so bodies
+///   with their own restitution (e.g. a bouncy projectile) reuse the exact same formula -- see
+///   resolveBodyCollision (collision.hpp) for the different, *mass-aware* formula used when the
+///   other side of the impact is a second moving body instead of static terrain. No-op if velocity
+///   isn't actually moving into the surface.
 ///   Two overloads, not a default argument: the two-arg form's default bounce_fraction
 ///   (k_impact_bounce_fraction) is a physics-private tuning value that lives in constants.hpp, and
 ///   this header must not include constants.hpp (every tuning knob edit would otherwise rebuild
@@ -465,10 +469,38 @@ Vec3<Speed> resolveImpactVelocity(Vec3<Speed> const& velocity, Vec3<double> cons
 ///   horizontal impact energy into fall speed (the bug behind "sticks to the wall instead of
 ///   falling"). This excludes z from the redistribution entirely and restores it untouched.
 ///   Restitution overloads mirror resolveImpactVelocity's, including the reason it's two overloads
-///   rather than a default argument.
+///   rather than a default argument. Projectiles use it; agents in step() use
+///   resolveLandingWallVelocity instead.
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal);
 Vec3<Speed> resolveWallImpact(Vec3<Speed> const& velocity, Vec3<double> const& wall_normal,
                               double bounce_fraction);
+
+/// \brief Resolves an agent's contact with a surface of unit outward normal `normal`
+///   (PLAN-landing-and-dash-balance D1): with `w = -dot(velocity, normal)`, `velocity` unchanged
+///   when `w <= 0`; otherwise, with `s = clamp(w / |velocity|, 0, 1)` (1 for a speed at or below
+///   1e-9 m/s), the bounce `b = k_impact_bounce_fraction * s * w` along `normal` plus the
+///   tangential direction (`velocity` minus its normal part, normalized; zero when that part is
+///   at or below 1e-9 m/s) times `sqrt(max(0, |velocity|^2 * landingKeptEnergyFraction(s) -
+///   b^2))`.
+/// \pre `normal` is a unit vector.
+/// \detail The speed never increases. Whenever `|velocity|^2 * landingKeptEnergyFraction(s) >=
+///   b^2`, `|result|^2 == |velocity|^2 * landingKeptEnergyFraction(s)` (relative 1e-9). The
+///   normal component of the result is `b` (>= 0, away from the surface). A grazing approach
+///   keeps the tangential direction and nearly all of the speed; a head-on approach (`s == 1`)
+///   keeps only the bounce, along `normal`; a zero velocity stays zero. Unlike
+///   resolveImpactVelocity there is no energy split between redirection and dissipation: the
+///   whole velocity keeps the share `landingKeptEnergyFraction(s)` of its energy. `step()` uses
+///   it for every agent contact; projectiles keep resolveImpactVelocity. Pure.
+Vec3<Speed> resolveLandingVelocity(Vec3<Speed> const& velocity, Vec3<double> const& normal);
+
+/// \brief resolveLandingVelocity on the horizontal part `(velocity.x, velocity.y, 0)` against
+///   the horizontal unit `wall_normal`, with `velocity.z` restored untouched (a wall never changes
+///   the fall).
+/// \pre `wall_normal` is a unit vector with `z == 0`.
+/// \detail The approach sine, the kept energy share and the bounce are those of the horizontal
+///   part alone, so the vertical speed neither feeds nor takes from them. Pure.
+Vec3<Speed> resolveLandingWallVelocity(Vec3<Speed> const& velocity,
+                                       Vec3<double> const& wall_normal);
 
 /// \brief Projects `*pos` and the horizontal part of `*vel` onto `slice`'s line, in place.
 /// \detail Real 3D slope/normal effects (and the wall/ground impact resolution, whose
