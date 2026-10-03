@@ -6,7 +6,8 @@
 #include <vector>
 
 #include "src/unbound/app/connect_progress.hpp"
-#include "src/unbound/app/killcam.hpp"
+#include "src/unbound/app/death_cause.hpp"
+#include "src/unbound/app/local_death.hpp"
 #include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -48,15 +49,6 @@ struct KillCamView {
     std::int64_t end_ns = 0;
     bool interacted = false;
     std::uint32_t ends = 0;
-};
-
-/// \brief The local player's deaths as the session saw them (PLAN-spawn-loop-and-death-camera):
-///   `count` rises by one per `k_kill` of the local agent; `cause` is the last one's
-///   (`app::localDeathCause`). Published by every session thread (local play included); the
-///   shell keys the death zoom-out on a rise of `count`.
-struct LocalDeathView {
-    std::uint32_t count = 0;
-    app::DeathCause cause = app::DeathCause::k_killed;
 };
 
 /// \brief Everything the render thread may know about the game this tick (see Design). Every

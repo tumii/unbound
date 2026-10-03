@@ -592,13 +592,14 @@ TEST(DeathZoomFollowsTest, OnlySelfInflictedDeathsZoomAndOnlyWithTheSetting) {
 
 // --- the death prompt -------------------------------------------------------------------------
 
-TEST(DeathPromptTimerTextTest, CountsDownInTenthsRoundedToTheNearestWhateverReady) {
-    for (bool const ready : {false, true}) {
-        EXPECT_EQ(deathPromptTimerText(NanosecondI64{2'430'000'000 * ns}, ready),
-                  "spawning in 2.4 s");
-        EXPECT_EQ(deathPromptTimerText(NanosecondI64{2'450'000'000 * ns}, ready),
-                  "spawning in 2.5 s");
-    }
+TEST(DeathPromptTimerTextTest, CountsDownInTenthsRoundedToTheNearestWhenNotReady) {
+    EXPECT_EQ(deathPromptTimerText(NanosecondI64{2'430'000'000 * ns}, false), "spawning in 2.4 s");
+    EXPECT_EQ(deathPromptTimerText(NanosecondI64{2'450'000'000 * ns}, false), "spawning in 2.5 s");
+}
+
+TEST(DeathPromptTimerTextTest, ReadyReadsReadyWhateverTheHoldLeft) {
+    EXPECT_EQ(deathPromptTimerText(NanosecondI64{2'430'000'000 * ns}, true), "ready");
+    EXPECT_EQ(deathPromptTimerText(NanosecondI64{10'000'000 * ns}, true), "ready");
 }
 
 TEST(DeathPromptTimerTextTest, NoHoldReadsReadyWhenReadyAndNothingOtherwise) {
