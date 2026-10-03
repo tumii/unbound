@@ -158,7 +158,7 @@ for the HUD minimap, the map screens and the browser watch view). Depends on
 `deployable.hpp` (`:types`, `DeployableState` data leaf; `DeployableKind`, mine constants and deployable ids are in `unbound/game/deployable.hpp` since PLAN-extract-4 incl. the mine's arming timer / armed-at / alert + `deployableSolid`), `flag_hit_volume.hpp` (`:sim`: `FlagHitVolume`, `sweptSphereFlagHit`, `nearestFlagPoint`, `flagPoleBaseOf`, `flagBlastVelocityDelta`, the blast push on a flag; includes `explosion.hpp`), `flag.hpp` (`:types`, `FlagState` + `initialFlags`, `flagTouches`, `flagIndexHeldBy`, `flagCarryVelocityCorrection`; the flag's definitions — `FlagPhase`, ids, geometry and rule constants, `flagThrowSpeed`, `armCanHandleFlag` — are in `unbound/game/flag.hpp` since PLAN-extract-4), `flag_standing_pose.hpp` (`:types`, `FlagPose`/`flagPoseAt`, the standing or lying flag pose; stays in physics because `flag_hit_volume.cpp` reads it; `heldFlagPose` moved to `animation/flag_pose.hpp` in PLAN-extract-5), `flag_step.hpp` (`:sim`, `advanceFlags`/`resolveFlagTouches`/`launchFlag`/`launchFlagProjectile`/`unearthPlantedFlags`; a free flag flies as a `k_flag_throw` projectile; called by `stepWorld` before the death prune),
 `deployable_step.hpp` (`worldSolids`, `applyDeployableDamage`, `deployPlacement`, `placedDeployable`, `mineFromProjectile`, `stepMine`, `stepProtector`,
 `stepDeployableShield`, `stepMarker`, `turnYawLimited`; implementation in `:sim`); `laser_ray.hpp` (`:sim`: `castLaserRay`, `LaserRayHit::solid`, `k_marker_laser_range_mm`, `k_marker_laser_solid_step_mm`, the one eye-ray cast the marker turret and the V laser share); `ballistic_aim.hpp` (`:sim`: `ballisticFlight`, `ballisticLaunchDirection`, `ballisticAimApplies`, `ballisticMark`, `ballisticLaunch`, `ballisticAimTarget`, the heavy's elevation solve onto the laser mark, called from `stepWorld`'s fire);
-The deterministic simulation. `:types` headers: `ski_field.hpp` (PLAN-ski-and-attach-remodel `1fb45e5`: `SkiSurface`, `skiSurface`, `isSkiLockFace`, `skiLayerAccel`, `stepSkiHeading`, `skiEdgeCap`, `applySkiEdge`, `skiLockLine`, `skiLockAssist`, `skiLockFaceNear`; `physics/attach_grip.hpp` and `ui/attach_support.hpp` are deleted), `wrist_laser.hpp` (PLAN-weapon-warmup `a77aeea`: `k_laser_warmup_ns`, `laserWanted`, `nextLaserWarmup`, and `largeCarrierCurrent`/`laserShown` moved here from `animation/human_arm_pose.hpp`, which includes it), `state.hpp` (`PlayerState`,
+The deterministic simulation. `:types` headers: `ski_field.hpp` (PLAN-ski-and-attach-remodel `1fb45e5`; PLAN-ski-board-visuals `c720a28` adds `skiSurfaceWithin`, `skiLockMinHeight`, `skiLockBoardClearance`: `SkiSurface`, `skiSurface`, `isSkiLockFace`, `skiLayerAccel`, `stepSkiHeading`, `skiEdgeCap`, `applySkiEdge`, `skiLockLine`, `skiLockAssist`, `skiLockFaceNear`; `physics/attach_grip.hpp` and `ui/attach_support.hpp` are deleted), `wrist_laser.hpp` (PLAN-weapon-warmup `a77aeea`: `k_laser_warmup_ns`, `laserWanted`, `nextLaserWarmup`, and `largeCarrierCurrent`/`laserShown` moved here from `animation/human_arm_pose.hpp`, which includes it), `state.hpp` (`PlayerState`,
 `PlayerInputState`), `world_state.hpp` (`WorldState`, `WorldInput`),
 `physics_world.hpp` (`stepWorld` declaration; `step(prev, AgentInput, now, ...) -> AgentStep`),
 `agent_input.hpp` (`PlayerControls` + `PlayerIntents`), `agent_action.hpp` (`AgentAction`,
@@ -438,7 +438,7 @@ forbids): `beam_segment_step_world_test`.
   `scene_runner.hpp/.cpp` (`:scene_runner`, `testonly`, no SDL/GPU: builds
   the map and world from a `SceneScript`, `sceneInputsForTick`, `stepScene`,
   `appendTrace`, `firstDivergingTick`) shared by `scene_viewer` and the
-  sandbox-runnable `scene_trace` cc_binary, which writes the plain-text
+  sandbox-runnable `scene_trace` cc_binary (since `c720a28` its agent line also carries `skiing`, `ski_locked`, `ski_lock_assisting`, `ski_preparing` and `ski_axis`), which writes the plain-text
   integer-only state trace (format documented in STATUS "Scene trajectories").
   `scene_viewer` depends on
   `app` (`frame_scene`, `session`, `screenshot_writer`), `render:backend_3d`,
@@ -450,3 +450,5 @@ forbids): `beam_segment_step_world_test`.
   `shaders/` (GLSL to SPIR-V embedding), `toolchain/` (compiler selection,
   Windows notes). `scripts/`: `dependency-graph.sh` (package graph to SVG),
   `usage_gauge.py` (advisory token spend).
+
+Edge note (PLAN-ski-board-visuals `c720a28`): `render:ski_dish -> animation` (the board lift is capped by `maxSkiFootLift` from `animation:body_motion_drive`), listed in `scripts/dependency_rules.txt`.
