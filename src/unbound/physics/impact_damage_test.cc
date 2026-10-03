@@ -5,6 +5,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 
 #include "src/unbound/physics/collision.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -131,6 +132,95 @@ TEST(ImpactHitpointsTest, SameSpeedChangeGivesHitpointsInMassRatio) {
         double const ratio = (mass / light).numerical_value_in(mp_units::one);
         std::int32_t const hp = impactHitpoints(mass, MomentumF64{mass * speed * m / s});
         EXPECT_NEAR(static_cast<double>(light_hp) * ratio, static_cast<double>(hp), ratio + 1.0);
+    }
+}
+
+// --- PLAN-landing-and-dash-balance: landingKeptEnergyFraction, landingHitpoints ---
+
+TEST(LandingKeptEnergyFractionTest, GrazingKeepsAllAndHeadOnKeepsNothing) {
+    EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(0.0), 1.0);
+    EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(1.0), 0.0);
+}
+
+TEST(LandingKeptEnergyFractionTest, OutOfRangeSinesClamp) {
+    EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(-0.5), 1.0);
+    EXPECT_DOUBLE_EQ(landingKeptEnergyFraction(1.5), 0.0);
+}
+
+TEST(LandingKeptEnergyFractionTest, StrictlyDecreasingOnTheUnitInterval) {
+    double previous = landingKeptEnergyFraction(0.0);
+    for (int i = 1; i <= 100; ++i) {
+        double const kept = landingKeptEnergyFraction(i / 100.0);
+        EXPECT_LT(kept, previous) << i;
+        previous = kept;
+    }
+}
+
+TEST(LandingKeptEnergyFractionTest, ThirtyDegreesKeepsMostAndSixtyKeepsLessThanHalf) {
+    double const sin30 = std::sin(std::numbers::pi / 6.0);
+    double const sin60 = std::sin(std::numbers::pi / 3.0);
+    for (int i = 0; i <= 50; ++i) {
+        double const low = sin30 * i / 50.0;
+        EXPECT_GT(landingKeptEnergyFraction(low), 0.93) << low;
+        double const high = sin60 + (1.0 - sin60) * i / 50.0;
+        EXPECT_LT(landingKeptEnergyFraction(high), 0.44) << high;
+    }
+}
+
+SpeedSquaredF64 lethalSquared() { return k_landing_lethal_speed * k_landing_lethal_speed; }
+
+TEST(LandingHitpointsTest, NoRemovedEnergyCostsNothing) {
+    for (suit::SuitType t : k_suits) {
+        std::int32_t const armor = suit::describe(t).armor;
+        EXPECT_EQ(landingHitpoints(armor, SpeedSquaredF64{}), 0);
+        EXPECT_EQ(landingHitpoints(armor, -0.5 * lethalSquared()), 0);
+    }
+}
+
+TEST(LandingHitpointsTest, LethalSquaredSpeedDemandsExactlyTheArmor) {
+    for (suit::SuitType t : k_suits) {
+        std::int32_t const armor = suit::describe(t).armor;
+        EXPECT_EQ(landingHitpoints(armor, lethalSquared()), armor);
+    }
+}
+
+TEST(LandingHitpointsTest, HalvingTheRemovedEnergyQuartersTheDemand) {
+    for (suit::SuitType t : k_suits) {
+        std::int32_t const armor = suit::describe(t).armor;
+        std::int32_t const half = landingHitpoints(armor, 0.5 * lethalSquared());
+        EXPECT_LE(std::abs(half - armor / 4), 1) << armor;
+        std::int32_t const twice = landingHitpoints(armor, 2.0 * lethalSquared());
+        EXPECT_LE(std::abs(twice - 4 * armor), 1) << armor;
+        EXPECT_GT(twice, armor);  // no upper clamp
+    }
+}
+
+TEST(LandingHitpointsTest, NonDecreasingInRemovedEnergy) {
+    for (suit::SuitType t : k_suits) {
+        std::int32_t const armor = suit::describe(t).armor;
+        std::int32_t previous = 0;
+        for (int i = 0; i <= 200; ++i) {
+            std::int32_t const hp = landingHitpoints(armor, (i / 100.0) * lethalSquared());
+            EXPECT_GE(hp, previous) << i;
+            EXPECT_GE(hp, 0);
+            previous = hp;
+        }
+    }
+}
+
+TEST(LandingHitpointsTest, ZeroArmorDemandsNothing) {
+    EXPECT_EQ(landingHitpoints(0, lethalSquared()), 0);
+    EXPECT_EQ(landingHitpoints(0, 3.0 * lethalSquared()), 0);
+}
+
+TEST(LandingHitpointsTest, SameRemovedEnergyCostsEverySuitTheSameShare) {
+    for (double share : {0.3, 0.6, 0.9}) {
+        SpeedSquaredF64 const removed = share * lethalSquared();
+        for (suit::SuitType t : k_suits) {
+            std::int32_t const armor = suit::describe(t).armor;
+            double const lost = static_cast<double>(landingHitpoints(armor, removed));
+            EXPECT_NEAR(lost / armor, share * share, 1.0 / armor) << armor;
+        }
     }
 }
 
