@@ -376,9 +376,10 @@ void SpoolPublisher::reset() {
     m_forward.reset();
 }
 
-SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head, NanosecondI64 death_time) {
+SpoolState startKillCam(NanosecondI64 start, NanosecondI64 head, NanosecondI64 death_time,
+                        NanosecondI64 lead) {
     SpoolState state;
-    state.clock = spooledAt(start, head, death_time - app::k_killcam_lead_ns * ns);
+    state.clock = spooledAt(start, head, death_time - lead);
     state.killcam = KillCamSpool{death_time + app::k_killcam_tail_ns * ns, false};
     return state;
 }

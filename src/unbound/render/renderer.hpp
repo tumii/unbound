@@ -314,16 +314,22 @@ BirdsEyeCamera makeBirdsEyeCamera(GameMap const& map, int window_width, int wind
 ///   screen_y) / pixels_per_mm`, z = 0. Pure.
 Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float screen_y);
 
+/// \brief The arm length of the birds-eye live-pick crosshair, in pixels; also the marker radius
+///   the 2D backend hands `render::drawSpawnDragArrow` for the live pick's heading arrow.
+inline constexpr float k_birds_eye_live_pick_arm_px = 8.0f;
+
 /// \brief Draws the map's once-per-map overview shading (`terrain`, world/overview_terrain.hpp)
 ///   from above, `structures`' footprints (null = none), the live agents/shots/blasts/flags from
 ///   `overview` (the same symbols the HUD minimap draws, render/hud.cpp's drawMinimapElement),
-///   plus the live in-progress spawn pick (if any) as a yellow crosshair with a preview line out
-///   to the current mouse position. North-up: world +y draws UP the screen, matching every other
-///   overview drawer.
+///   plus the live in-progress spawn pick (if any) as a yellow crosshair of
+///   `k_birds_eye_live_pick_arm_px` arms (its heading arrow to the cursor is an ImGui overlay the
+///   2D backend submits itself, before ImGui::Render). North-up: world +y draws UP the screen,
+///   matching every other overview drawer.
 /// \detail The remembered/selected spawn marker (and other players') is a screen-space overlay
 ///   drawn by the caller, so it is NOT drawn here. `spawn_point` is null when no pick is in
 ///   progress. `zones` (null = none) paints the map's spawn zones over the terrain, under the pick
-///   crosshair -- see drawSpawnZonesBirdsEye. `effective_teams` rides straight through to it. No
+///   crosshair -- see drawSpawnZonesBirdsEye. `effective_teams` and `own_dimmed` ride straight
+///   through to it. No
 ///   ground sampling happens here any more -- the
 ///   caller builds `terrain` once, at construction (the same grid the HUD minimap and the
 ///   browser watch view draw). `overview` is null when there is no live world to show (a fresh
@@ -336,11 +342,10 @@ Vec3d birdsEyeScreenToWorld(BirdsEyeCamera const& camera, float screen_x, float 
 ///   `render::OverviewView` (birdsEyeOverviewView), so every element agrees pixel for pixel.
 void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
                       OverviewTerrain const& terrain, GameMap const& map, Vec3d const* spawn_point,
-                      float mouse_x, float mouse_y,
                       std::vector<render3d::SpawnZoneFill> const* zones = nullptr,
                       std::uint8_t viewer_team = 0, OverviewFrame const* overview = nullptr,
                       OverviewStructures const* structures = nullptr,
-                      std::span<std::uint8_t const> effective_teams = {});
+                      std::span<std::uint8_t const> effective_teams = {}, bool own_dimmed = false);
 
 /// \brief Paints each authored spawn zone's plan-view footprint over the birds-eye terrain: an
 ///   OPAQUE fill in its team's colour (render/visuals.hpp's palette, dimmed for a zone
@@ -352,13 +357,15 @@ void drawBirdsEyeView(SDL_Renderer* renderer, BirdsEyeCamera const& camera,
 ///   `effective_teams` empty (every non-slice-wars mode, or before the first k_match_state) keeps
 ///   the fill's own authored `team_id`; non-empty (a mode with live per-zone ownership) overrides
 ///   it per zone, so a closed slice's zones dim for every viewer regardless of their authored
-///   team. Call after
+///   team. `own_dimmed` (FrameScene::spawn_zone_own_dimmed) draws the zones `viewer_team` may use
+///   dimmed like the rest. Call after
 ///   drawBirdsEyeView's terrain, before the screen-space markers: this view has no depth buffer, so
 ///   draw ORDER is what makes the zones an always-on-top overlay (the 3D path's own pipeline turns
 ///   depth off for the same reason). Picker screen only, like that pass.
 void drawSpawnZonesBirdsEye(SDL_Renderer* renderer, render::OverviewView const& view,
                             std::vector<render3d::SpawnZoneFill> const& fills,
                             std::uint8_t viewer_team,
-                            std::span<std::uint8_t const> effective_teams = {});
+                            std::span<std::uint8_t const> effective_teams = {},
+                            bool own_dimmed = false);
 
 }  // namespace unbound

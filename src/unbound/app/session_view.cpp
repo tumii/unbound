@@ -29,6 +29,10 @@ void SessionViewBuilder::setLocalPlayer(LocalPlayerView const& local) {
 
 void SessionViewBuilder::setKillCam(KillCamView killcam) { m_view.killcam = killcam; }
 
+void SessionViewBuilder::setLocalDeath(LocalDeathView local_death) {
+    m_view.local_death = local_death;
+}
+
 void SessionViewBuilder::setWorld(WorldState const& world, std::uint64_t local_agent_id,
                                   Vec3i const& offset_mm, ui::BodilessKind bodiless_kind,
                                   std::uint8_t server_team) {

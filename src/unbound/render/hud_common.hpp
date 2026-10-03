@@ -30,6 +30,14 @@ void drawHitMarker(float center_x, float center_y);
 void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Color fill,
                            SDL_Color ring, char const* name, float heading_dx, float heading_dy);
 
+/// \brief Draws the live spawn pick's heading arrow (PLAN-spawn-loop-and-death-camera) on the
+///   ImGui foreground list: `ui::spawnDragArrow(origin, cursor, marker_radius_px)` as a shaft
+///   `max(2, 0.25 * marker_radius_px)` px wide and a filled head triangle, both in
+///   `k_map_dir_line_color`. Nothing when the cursor is within the marker radius.
+/// \pre An ImGui frame is open.
+void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cursor_y,
+                        float marker_radius_px);
+
 /// \brief Draws the Tab-held scoreboard: pre-joined `rows` (name + authoritative stats, already
 ///   sorted by the caller -- see ui::scoreRowBefore), one column per `ui::visibleScoreboardColumns
 ///   (mode)` (K/D/DMG/TAKEN/TOP/SCORE always; CAP/RET only for `ModeKind::k_ctf`), SCORE always

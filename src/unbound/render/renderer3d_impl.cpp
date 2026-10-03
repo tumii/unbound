@@ -967,7 +967,7 @@ class Renderer3d final : public Renderer {
         // camera's right and measure the pixel gap (same technique as
         // drawSpawnMarker3d, hud_overlays.cpp). The map-select camera is a
         // fixed orthographic top-down view, so this one measurement holds for
-        // every dot the direction trail below draws too.
+        // the heading arrow below too.
         render3d::CameraBasis const basis = render3d::cameraBasis(cam);
         Vec3 const edge = origin + basis.right * render::k_map_marker_radius_mm;
         render3d::ScreenPoint const edge_sp = render3d::worldToScreen(
@@ -978,9 +978,6 @@ class Renderer3d final : public Renderer {
             double const dy = edge_sp.y - origin_sp.y;
             marker_radius_px = static_cast<float>(std::sqrt(dx * dx + dy * dy));
         }
-        float const dot_radius_px =
-            marker_radius_px *
-            static_cast<float>(render::k_map_dir_dot_radius_mm / render::k_map_marker_radius_mm);
 
         ImDrawList* draw_list = ImGui::GetForegroundDrawList();
         auto const im_color = [](SDL_FColor c) {
@@ -993,18 +990,13 @@ class Renderer3d final : public Renderer {
 
         std::optional<Vec3d> const cursor = pickSpawnWorld(s.mouse_x, s.mouse_y);
         if (!cursor) return;
-        for (int i = 1; i <= render::k_map_dir_dot_count; ++i) {
-            double const t = static_cast<double>(i) / render::k_map_dir_dot_count;
-            Vec3d const ground_xy{s.live_pick_point.x + (cursor->x - s.live_pick_point.x) * t,
-                                  s.live_pick_point.y + (cursor->y - s.live_pick_point.y) * t, 0.0};
-            render3d::ScreenPoint const dot_sp =
-                render3d::worldToScreen(cam, static_cast<double>(m_width),
-                                        static_cast<double>(m_height), groundLift(ground_xy));
-            if (dot_sp.behind) continue;
-            draw_list->AddCircleFilled(
-                ImVec2(static_cast<float>(dot_sp.x), static_cast<float>(dot_sp.y)), dot_radius_px,
-                im_color(render::k_map_dir_line_color));
-        }
+        render3d::ScreenPoint const cursor_sp = render3d::worldToScreen(
+            cam, static_cast<double>(m_width), static_cast<double>(m_height),
+            groundLift(Vec3d{cursor->x, cursor->y, 0.0}));
+        if (cursor_sp.behind) return;
+        render::drawSpawnDragArrow(static_cast<float>(origin_sp.x), static_cast<float>(origin_sp.y),
+                                   static_cast<float>(cursor_sp.x), static_cast<float>(cursor_sp.y),
+                                   marker_radius_px);
     }
 
     // The 3D map-select counterpart of render/hud.cpp's drawMinimapElement agent/shot/blast loop:
@@ -1483,7 +1475,7 @@ class Renderer3d final : public Renderer {
                 m_structure->render(cmd, pass, mvp_f, cam_x, cam_y, cam_z, map_select);
                 if (map_select && s.show_spawn_zones) {
                     m_spawn_zones->render(cmd, pass, mvp_f, s.spawn_zone_team,
-                                          s.spawn_zone_effective_teams);
+                                          s.spawn_zone_effective_teams, s.spawn_zone_own_dimmed);
                 }
                 m_entity->render(cmd, pass);
                 m_bounds_grid->render(cmd, pass, mvp_f, bounds_focus_x, bounds_focus_y,

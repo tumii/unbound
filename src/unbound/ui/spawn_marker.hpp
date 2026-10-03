@@ -66,4 +66,67 @@ inline constexpr float k_spawn_drag_threshold_px = 6.0f;
     return Vec3d{dx / length, dy / length, 0.0};
 }
 
+/// \brief The heading arrow of a live spawn pick, screen pixels (PLAN-spawn-loop-and-death-camera):
+///   a shaft from `shaft_from` to `shaft_to` and a head triangle `tip`, `left`, `right`.
+struct SpawnDragArrow {
+    bool show = false;
+    float shaft_from_x = 0.0f;
+    float shaft_from_y = 0.0f;
+    float shaft_to_x = 0.0f;
+    float shaft_to_y = 0.0f;
+    float tip_x = 0.0f;
+    float tip_y = 0.0f;
+    float left_x = 0.0f;
+    float left_y = 0.0f;
+    float right_x = 0.0f;
+    float right_y = 0.0f;
+};
+
+/// \brief The arrow head's length as a fraction of the marker radius, and its floor in pixels.
+inline constexpr float k_spawn_arrow_head_length_fraction = 0.6f;
+inline constexpr float k_spawn_arrow_head_min_length_px = 10.0f;
+/// \brief The arrow head's half width as a fraction of the marker radius, and its floor in pixels.
+inline constexpr float k_spawn_arrow_head_half_width_fraction = 0.4f;
+inline constexpr float k_spawn_arrow_head_min_half_width_px = 6.0f;
+
+/// \brief The arrow from a spawn marker at `origin` (radius `marker_radius_px`) toward the cursor.
+/// \detail `d = cursor - origin`, `L = |d|`. `show` is false (every other field 0) when `L <=
+///   marker_radius_px`. Otherwise, with `u = d / L`, head length `h = max(10, 0.6 *
+///   marker_radius_px)` and half width `w = max(6, 0.4 * marker_radius_px)`: the tip is the
+///   cursor, the head's base centre `B = tip - u * min(h, L - marker_radius_px)`, `left`/`right` =
+///   `B -/+ perp(u) * w` (`perp(u) = (-u.y, u.x)`), the shaft runs from `origin + u *
+///   marker_radius_px` to `B` (so a cursor just outside the ring shortens the head and the base
+///   never lies behind the ring edge). Pure.
+[[nodiscard]] inline SpawnDragArrow spawnDragArrow(float origin_x, float origin_y, float cursor_x,
+                                                   float cursor_y, float marker_radius_px) {
+    float const dx = cursor_x - origin_x;
+    float const dy = cursor_y - origin_y;
+    float const length = std::sqrt((dx * dx) + (dy * dy));
+    if (length <= marker_radius_px) return SpawnDragArrow{};
+    float const ux = dx / length;
+    float const uy = dy / length;
+    float const head_length = std::max(k_spawn_arrow_head_min_length_px,
+                                       k_spawn_arrow_head_length_fraction * marker_radius_px);
+    float const half_width = std::max(k_spawn_arrow_head_min_half_width_px,
+                                      k_spawn_arrow_head_half_width_fraction * marker_radius_px);
+    float const drawn_head = std::min(head_length, length - marker_radius_px);
+    float const base_x = cursor_x - (ux * drawn_head);
+    float const base_y = cursor_y - (uy * drawn_head);
+    float const perp_x = -uy;
+    float const perp_y = ux;
+    SpawnDragArrow arrow;
+    arrow.show = true;
+    arrow.shaft_from_x = origin_x + (ux * marker_radius_px);
+    arrow.shaft_from_y = origin_y + (uy * marker_radius_px);
+    arrow.shaft_to_x = base_x;
+    arrow.shaft_to_y = base_y;
+    arrow.tip_x = cursor_x;
+    arrow.tip_y = cursor_y;
+    arrow.left_x = base_x - (perp_x * half_width);
+    arrow.left_y = base_y - (perp_y * half_width);
+    arrow.right_x = base_x + (perp_x * half_width);
+    arrow.right_y = base_y + (perp_y * half_width);
+    return arrow;
+}
+
 }  // namespace unbound::ui

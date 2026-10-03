@@ -378,6 +378,9 @@ struct FrameScene {
     // dims by its own authored SpawnZoneFill::team_id (every non-slice-wars mode). Read only
     // through render3d::teamOfFill at the two dimming sites, never SpawnZoneFill::team_id alone.
     std::vector<std::uint8_t> spawn_zone_effective_teams;
+    // PLAN-spawn-loop-and-death-camera: draw the picking team's own zones dimmed like every other
+    // zone at both dimming sites (the off phase of the refused-exit blink); nothing else changes.
+    bool spawn_zone_own_dimmed = false;
 
     // Hit-confirmation marker this frame (placed at the aim point).
     bool show_hit_marker = false;
