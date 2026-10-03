@@ -130,6 +130,17 @@ void drawProgressOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_en
         IM_COL32(255, 255, 255, 90));
 }
 
+/// \brief The grey "not ready" veil over a row's bar (PLAN-weapon-readiness): fills
+///   `[bar_origin.x + width * readiness, bar_end.x] x [bar_origin.y, bar_end.y]` in
+///   `render::k_not_ready_overlay_color`, so the grey clears from the left as `readiness` rises.
+/// \pre `readiness` in [0, 1] (`weaponRowReadiness`, `armRowReadiness`).
+void drawNotReadyOverlay(ImDrawList* draw_list, ImVec2 bar_origin, ImVec2 bar_end,
+                         float readiness) {
+    draw_list->AddRectFilled(
+        ImVec2(bar_origin.x + (bar_end.x - bar_origin.x) * readiness, bar_origin.y), bar_end,
+        render::k_not_ready_overlay_color);
+}
+
 }  // namespace
 
 std::array<float, 5> grenadePipFills(PlayerState const& state) {
@@ -712,7 +723,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                               float fill_fraction, ImU32 bar_color, std::string_view key_label,
                               bool overcharge_overlay = false,
                               std::span<float const> pip_fills = {},
-                              std::optional<float> reload_overlay = std::nullopt) {
+                              std::optional<float> reload_overlay = std::nullopt,
+                              std::optional<float> not_ready = std::nullopt) {
         // Anchored to the box's BOTTOM edge, counting up: row_count - 1 (the last row, the arm)
         // sits flush with the bottom regardless of how many rows precede it, so extra rows extend
         // upward past `rect.y` rather than being squeezed into `rect.h`.
@@ -750,6 +762,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         if (reload_overlay) {
             drawProgressOverlay(draw_list, bar_origin, bar_end, *reload_overlay);
         }
+        if (not_ready) drawNotReadyOverlay(draw_list, bar_origin, bar_end, *not_ready);
         // PLAN-overcharge-visuals: only the arm row passes `overcharge_overlay = true` (an
         // ordinary weapon row is never gated by overcharge).
         if (overcharge_overlay) {
@@ -765,11 +778,12 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
 
     // The arm row (PLAN-arm-alternatives renamed draw_grenade_row -> draw_arm_row): a grenade,
     // protector or grapple item draws armCapacity(snap.suit_type, snap.arm_item) equal pips
-    // (k_pip_gap apart) instead of a single reload bar, each filled per grenadePipFills(snap),
-    // plus a translucent overlay spanning the whole row. For grenade/protector the overlay is the
-    // "cooking" spin-up charge (arm.charge_ns); for the grapple it is the post-cast reload
-    // (arm.cooldown_remaining / armFireCooldownNs(k_grapple)) -- the same visual, different
-    // progress. `k_weapon` with the railgun equipped reuses the same pip row (its own pouch,
+    // (k_pip_gap apart) instead of a single reload bar, each filled per grenadePipFills(snap).
+    // The grapple's post-cast reload (arm.cooldown_remaining / armFireCooldownNs(k_grapple)) and
+    // the railgun's cook draw a translucent white overlay spanning the whole row; a charge toward
+    // the spin-up and the arm slot's deploy draw the grey not-ready veil instead
+    // (render::armRowReadiness, PLAN-weapon-readiness), on every branch including the ordinary
+    // `draw_row` one. `k_weapon` with the railgun equipped reuses the same pip row (its own pouch,
     // slot_cooldown_remaining[k_arm] as the reload), with the active-slot outline `draw_row` uses;
     // `k_weapon` with any OTHER weapon (a pistol, a chaingun S...) draws through `draw_row` itself,
     // an ordinary weapon row. The arm's key label draws in the same reserved key column `draw_row`
@@ -809,7 +823,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             draw_row(row_index, weapon::displayName(arm_weapon), is_active, reload_fraction,
                      arm_dead ? k_item_unavailable_color : imColorForWeapon(arm_weapon),
                      hud_state.weapon_keys.arm,
-                     /*overcharge_overlay=*/true);
+                     /*overcharge_overlay=*/true, {}, std::nullopt,
+                     render::armRowReadiness(snap, hud_state.now));
             return;
         }
 
@@ -883,15 +898,9 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                                       0.0f, 1.0f);
                 drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
             }
-        } else if (snap.arm.charge_ns > 0 * ns) {
-            std::int64_t const charge = toNanos(snap.arm.charge_ns);
-            std::int64_t const spinup = toNanos(k_arm_spinup_ns);
-            float const cook_fraction =
-                spinup > 0 ? std::clamp(static_cast<float>(charge) / static_cast<float>(spinup),
-                                        0.0f, 1.0f)
-                           : 1.0f;
-            drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
         }
+        std::optional<float> const arm_readiness = render::armRowReadiness(snap, hud_state.now);
+        if (arm_readiness) drawNotReadyOverlay(draw_list, bar_origin, bar_end, *arm_readiness);
         // PLAN-overcharge-visuals: covers the whole pip row (grenade/protector/grapple/railgun
         // pouch), drawn last so it reads over the pips/cook overlay above.
         drawOverchargePulse(draw_list, snap, hud_state.now, bar_origin,
@@ -940,7 +949,8 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             }
         }
         draw_row(i, row_name, is_active, reload_fraction, bar_color, key_label,
-                 /*overcharge_overlay=*/false, pip_fills, reload_overlay);
+                 /*overcharge_overlay=*/false, pip_fills, reload_overlay,
+                 render::weaponRowReadiness(snap, slot));
     }
     if (hud_state.hide_arm_slot) return;
     draw_arm_row(occupied_count);

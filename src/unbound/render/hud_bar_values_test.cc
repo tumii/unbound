@@ -498,9 +498,10 @@ TEST(WeaponRowFillTest, NonMagazineWeaponAtZeroCooldownIsOne) {
     EXPECT_NEAR(weaponRowFill(state, slot), 1.0f, 1e-6f);
 }
 
-// PLAN-weapon-warmup: the current chaingun's bar shows its spin while it has any.
+// PLAN-weapon-readiness: the current chaingun's spin is not part of its bar (it is the grey
+// not-ready overlay); the bar reads the cooldown rule whatever the spin.
 
-TEST(WeaponRowFillTest, CurrentChaingunHalfSpunReadsOneHalf) {
+TEST(WeaponRowFillTest, CurrentChaingunHalfSpunReadsItsCooldownFill) {
     PlayerState state;
     std::uint8_t const slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_2);
     state.loadout.weapons[slot] = weapon::WeaponType::k_chaingun_m;
@@ -509,9 +510,9 @@ TEST(WeaponRowFillTest, CurrentChaingunHalfSpunReadsOneHalf) {
     state.slots.spin_rising = true;
     state.slots.cooldown_remaining[slot] =
         weapon::describe(weapon::WeaponType::k_chaingun_m).cooldown / 4;
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.5f, 1e-6f);
-    state.slots.spin_rising = false;  // falling reads the same fraction
-    EXPECT_NEAR(weaponRowFill(state, slot), 0.5f, 1e-6f);
+    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
+    state.slots.spin_rising = false;
+    EXPECT_NEAR(weaponRowFill(state, slot), 0.75f, 1e-6f);
 }
 
 TEST(WeaponRowFillTest, CurrentChaingunAtRestFallsBackToTheCooldownRule) {
