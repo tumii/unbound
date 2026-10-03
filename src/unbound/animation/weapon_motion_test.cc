@@ -1026,6 +1026,89 @@ TEST(SlotSwitchProgressTest, IncreasesStrictlyOnEveryTickInsideTheWindow) {
     }
 }
 
+// --- slotStowProgress (PLAN-weapon-readiness) ---
+
+TEST(SlotStowProgressTest, IsOneWithoutASwitch) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = makeState(suit);
+        ASSERT_FALSE(state.slots.switched_at.has_value());
+        EXPECT_EQ(slotStowProgress(state, k_now), 1.0);
+    }
+}
+
+// Zero at the switch, one half at half the suit's duration and one at it, whatever the
+// destination: the side-arm carrier, the occupied arm slot and every other slot alike.
+TEST(SlotStowProgressTest, RunsOnTheSuitDurationWhateverTheDestination) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base = makeState(suit);
+        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        NanosecondI64 const duration = suit::describe(suit).slot_switch_duration;
+        bool saw_side_arm = false;
+        bool saw_arm = false;
+        bool saw_other = false;
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const to = static_cast<InventorySlot>(i);
+            if (base.loadout.weapons[i] == weapon::WeaponType::k_none) continue;
+            weapon::WeaponCategoryType const c = carrierClass(suit, base.loadout.weapons, to);
+            saw_side_arm = saw_side_arm || c == weapon::WeaponCategoryType::k_side_arm;
+            saw_arm = saw_arm || c == weapon::WeaponCategoryType::k_arm;
+            saw_other = saw_other || c == weapon::WeaponCategoryType::k_small;
+            PlayerState state = base;
+            state.slots.previous = static_cast<std::uint8_t>(i == 1 ? 2 : 1);
+            state.slots.current = static_cast<std::uint8_t>(i);
+            state.slots.switched_at = k_now;
+            SCOPED_TRACE(std::string(suit::name(suit)) + " to slot " + std::to_string(i));
+            EXPECT_EQ(slotStowProgress(state, k_now), 0.0);
+            EXPECT_NEAR(slotStowProgress(state, k_now + duration / 2), 0.5, 1e-12);
+            EXPECT_EQ(slotStowProgress(state, k_now + duration), 1.0);
+            EXPECT_EQ(slotStowProgress(state, k_now + duration * 3), 1.0);
+        }
+        EXPECT_TRUE(saw_side_arm) << suit::name(suit);
+        EXPECT_TRUE(saw_arm) << suit::name(suit);
+        EXPECT_TRUE(saw_other) << suit::name(suit);
+    }
+}
+
+TEST(SlotStowProgressTest, IsMonotonicOverEveryTick) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        state.slots.switched_at = k_now;
+        double previous = -1.0;
+        for (int tick = 0; tick <= 2 * switchTicks(suit); ++tick) {
+            double const progress = slotStowProgress(
+                state, k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns);
+            EXPECT_GE(progress, previous) << suit::name(suit) << " tick " << tick;
+            previous = progress;
+        }
+    }
+}
+
+// Where the current slot's draw is the suit's duration the stow equals the draw progress.
+TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+            auto const to = static_cast<InventorySlot>(i);
+            if (slotSwitchDuration(suit, state.loadout.weapons, to) !=
+                suit::describe(suit).slot_switch_duration) {
+                continue;
+            }
+            state.slots.current = static_cast<std::uint8_t>(i);
+            state.slots.switched_at = k_now;
+            for (int tick = 0; tick <= switchTicks(suit); ++tick) {
+                TickPoint const now =
+                    k_now + static_cast<std::int64_t>(tick) * k_physics_tick_ns * ns;
+                EXPECT_EQ(slotStowProgress(state, now), slotSwitchProgress(state, now));
+            }
+        }
+    }
+}
+
 // --- idleWeaponPose ---
 
 // The first catalogue weapon of `category`.
