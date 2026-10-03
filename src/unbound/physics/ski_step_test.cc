@@ -1096,7 +1096,8 @@ TEST(SkiLockLineTest, OnGroundRisingUnderTheLockTheLineRisesWithIt) {
 
 // A half pipe's corner: a plumb box wall whose foot the terrain curves up into, z = u^2 / (2 *
 // 2000 mm) over the last k_pipe_run_mm before the face (u the distance into the curve), flat
-// before it. Under the board's wall-side edge the ground is higher than under the feet.
+// before it. Under the board's wall-side (high) edge the ground is higher than under the feet;
+// the lock clearance is measured under the outer (low) edge, so the curve never asks for more.
 constexpr double k_pipe_face_x_mm = 5000.0;
 constexpr double k_pipe_run_mm = 1500.0;
 double pipeHeightMm(double x) {
