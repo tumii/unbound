@@ -290,6 +290,21 @@ cc_library(
 )
 
 cc_test(
+    name = "local_death_test",
+    srcs = ["local_death_test.cc"],
+    deps = [
+        ":death_cause",
+        ":killcam",
+        ":local_death",
+        "//src/unbound/testing:quantity_matchers",
+        "//src/unbound/world:match_event",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "killcam_test",
     srcs = ["killcam_test.cc"],
     deps = [
