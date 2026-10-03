@@ -121,25 +121,6 @@ TEST(JoinFlowTest, ATeamCountChangeDropsAPickTheModeHasNotGot) {
     EXPECT_FALSE(canRequestSpawn(funnel));
 }
 
-// bind_respawn's "die and re-pick": the body is gone, but the team and loadout
-// already chosen stand, so the funnel lands back on the SPAWN step -- not at
-// the top of the funnel, and not parked as a watcher.
-TEST(JoinFlowTest, ForfeitingTheBodyLandsOnTheSpawnStep) {
-    JoinFunnel funnel;
-    funnel.team_count = 2;
-    ASSERT_TRUE(pickTeam(&funnel, 1));
-    confirmLoadout(&funnel);
-    funnel.has_body = true;
-    ASSERT_EQ(joinStage(funnel), JoinStage::k_playing);
-
-    forfeitBody(&funnel);
-    EXPECT_EQ(joinStage(funnel), JoinStage::k_pick_spawn);
-    EXPECT_TRUE(canRequestSpawn(funnel));
-    EXPECT_EQ(funnel.team, std::uint8_t{1});
-    EXPECT_TRUE(funnel.loadout_confirmed);
-    EXPECT_FALSE(funnel.watching);
-}
-
 // The per-team loadout seam exists and answers for every suit today.
 TEST(JoinFlowTest, EverySuitIsAllowedForEveryTeamToday) {
     for (std::uint8_t team = 0; team <= k_max_teams; ++team) {
@@ -242,23 +223,10 @@ TEST(JoinFlowTest, FunnelInputAnswersOnTheMapScreenAndWhileWatching) {
     EXPECT_TRUE(funnelInputLive(funnel, /*on_map_screen=*/true));
 }
 
-// bind_respawn (K) always discards whatever body it finds and never offers to
-// preserve one -- "die and re-pick" has no non-destructive form. Bodiless, it
-// simply reopens with nothing to discard.
-TEST(JoinFlowTest, TheRespawnKeyAlwaysDiscardsAndNeverPreserves) {
-    FunnelReopen const alive = respawnKeyReopen(/*has_body=*/true);
-    EXPECT_TRUE(alive.discard_body);
-    EXPECT_FALSE(alive.preserve_body);
-
-    FunnelReopen const bodiless = respawnKeyReopen(/*has_body=*/false);
-    EXPECT_FALSE(bodiless.discard_body);
-    EXPECT_FALSE(bodiless.preserve_body);
-}
-
 // bind_map (M) never discards; it preserves the body it finds, EXACTLY when
 // there is one to preserve. Bodiless (watching, a step still owed, or a
-// countdown not yet landed) has nothing an edit could protect, so M collapses
-// to the same plain reopen K would do -- this is the fact that used to get
+// re-spawn waiting) has nothing an edit could protect, so M is a plain
+// reopen -- this is the fact that used to get
 // mis-derived as "app_mode == k_playing", which is also true while watching.
 TEST(JoinFlowTest, TheMapKeyPreservesOnlyWhenThereIsABodyToPreserve) {
     FunnelReopen const alive = mapKeyReopen(/*has_body=*/true);

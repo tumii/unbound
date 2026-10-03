@@ -159,6 +159,10 @@ float drawFunnelPanel(ui::JoinFunnel const& funnel, GameConfig const& config,
         ImGui::PopID();
         if (selected) ImGui::PopStyleColor();
     }
+    ImGui::Separator();
+    if (ImGui::Button("Settings", ImVec2(-1.0f, 0.0f)) && actions.open_settings) {
+        actions.open_settings();
+    }
     float const height = ImGui::GetWindowHeight();
     ImGui::End();
     return height;

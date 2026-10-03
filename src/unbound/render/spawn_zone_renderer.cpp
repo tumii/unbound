@@ -191,7 +191,7 @@ SpawnZoneRenderer::~SpawnZoneRenderer() {
 
 void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pass,
                                float const mvp[16], std::uint8_t viewer_team,
-                               std::span<std::uint8_t const> effective_teams) {
+                               std::span<std::uint8_t const> effective_teams, bool own_dimmed) {
     if (m_pipeline == nullptr || m_zones.empty()) return;
 
     SDL_BindGPUGraphicsPipeline(pass, m_pipeline);
@@ -219,7 +219,7 @@ void SpawnZoneRenderer::render(SDL_GPUCommandBuffer* cmd, SDL_GPURenderPass* pas
     for (ZoneDraw const& zone : m_zones) {
         std::uint8_t const dim_team =
             teamOfFill(zone.team_id, effective_teams, zone.spawn_zone_index);
-        bool const serves_viewer = zoneTeamServes(dim_team, viewer_team);
+        bool const serves_viewer = !own_dimmed && zoneTeamServes(dim_team, viewer_team);
         SDL_FColor const color = spawnZoneColor(dim_team, serves_viewer);
         float const zone_color[4] = {color.r, color.g, color.b, color.a};
         EntityFragUniforms const frag_uniforms =

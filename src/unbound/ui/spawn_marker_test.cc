@@ -111,5 +111,57 @@ TEST(SpawnDirectionFromDrag, ZIsAlwaysZero) {
     EXPECT_DOUBLE_EQ(spawnDirectionFromDrag(anchor, release, 50.0f).z, 0.0);
 }
 
+// --- spawnDragArrow (PLAN-spawn-loop-and-death-camera) -----------------------------------------
+
+float dist(float ax, float ay, float bx, float by) { return std::hypot(ax - bx, ay - by); }
+
+TEST(SpawnDragArrow, ACursorInsideTheRingShowsNoArrow) {
+    EXPECT_FALSE(spawnDragArrow(100.0f, 100.0f, 110.0f, 105.0f, 20.0f).show);
+    EXPECT_FALSE(spawnDragArrow(100.0f, 100.0f, 120.0f, 100.0f, 20.0f).show);  // on the ring
+}
+
+TEST(SpawnDragArrow, AFarCursorHasTheTipOnItAndASymmetricHeadOnAShaftFromTheRing) {
+    float const ox = 100.0f;
+    float const oy = 200.0f;
+    float const cx = 400.0f;
+    float const cy = 600.0f;
+    float const r = 20.0f;
+    SpawnDragArrow const a = spawnDragArrow(ox, oy, cx, cy, r);
+    ASSERT_TRUE(a.show);
+    EXPECT_FLOAT_EQ(a.tip_x, cx);
+    EXPECT_FLOAT_EQ(a.tip_y, cy);
+    // The shaft starts on the ring edge, toward the cursor.
+    EXPECT_NEAR(dist(a.shaft_from_x, a.shaft_from_y, ox, oy), r, 1e-3f);
+    EXPECT_LT(dist(a.shaft_from_x, a.shaft_from_y, cx, cy), dist(ox, oy, cx, cy));
+    // The shaft ends at the head's base centre, midway between left and right.
+    EXPECT_NEAR(a.shaft_to_x, (a.left_x + a.right_x) / 2, 1e-3f);
+    EXPECT_NEAR(a.shaft_to_y, (a.left_y + a.right_y) / 2, 1e-3f);
+    // Symmetric: left and right equally far from the tip, on either side of the shaft.
+    EXPECT_NEAR(dist(a.left_x, a.left_y, cx, cy), dist(a.right_x, a.right_y, cx, cy), 1e-3f);
+    float const ux = (cx - ox);
+    float const uy = (cy - oy);
+    float const side_l = (ux * (a.left_y - oy)) - (uy * (a.left_x - ox));
+    float const side_r = (ux * (a.right_y - oy)) - (uy * (a.right_x - ox));
+    EXPECT_LT(side_l * side_r, 0.0f);
+    // The base lies on the shaft line, short of the tip.
+    float const base_cross = (ux * (a.shaft_to_y - oy)) - (uy * (a.shaft_to_x - ox));
+    EXPECT_NEAR(base_cross / dist(ox, oy, cx, cy), 0.0f, 1e-2f);
+    EXPECT_GT(dist(a.shaft_to_x, a.shaft_to_y, cx, cy), 0.0f);
+}
+
+TEST(SpawnDragArrow, ACursorJustOutsideTheRingShortensTheHeadToFit) {
+    float const r = 40.0f;
+    SpawnDragArrow const far = spawnDragArrow(0.0f, 0.0f, 500.0f, 0.0f, r);
+    SpawnDragArrow const near = spawnDragArrow(0.0f, 0.0f, r + 2.0f, 0.0f, r);
+    ASSERT_TRUE(far.show);
+    ASSERT_TRUE(near.show);
+    float const far_head = dist(far.shaft_to_x, far.shaft_to_y, far.tip_x, far.tip_y);
+    float const near_head = dist(near.shaft_to_x, near.shaft_to_y, near.tip_x, near.tip_y);
+    EXPECT_LT(near_head, far_head);
+    // The base never lies behind the ring edge.
+    EXPECT_GE(dist(near.shaft_to_x, near.shaft_to_y, 0.0f, 0.0f), r - 1e-3f);
+    EXPECT_GE(near.shaft_to_x, near.shaft_from_x - 1e-3f);
+}
+
 }  // namespace
 }  // namespace unbound::ui

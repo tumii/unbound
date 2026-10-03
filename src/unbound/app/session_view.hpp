@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "src/unbound/app/connect_progress.hpp"
+#include "src/unbound/app/death_cause.hpp"
+#include "src/unbound/app/local_death.hpp"
 #include "src/unbound/app/round_ledger.hpp"
 #include "src/unbound/app/session.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -31,16 +33,18 @@
 namespace unbound {
 
 /// \brief The kill-cam a host or client thread is showing (PLAN-kill-cam); inactive otherwise.
-/// \detail `killer_id` is whose first person the shell follows (the killer as the recording has
-///   them); the times are recording times of the live buffer (`PlaybackView`'s clock):
-///   `death_time_ns` is when the kill event entered the buffer and `end_ns` = death_time_ns +
-///   k_killcam_tail_ns, where the kill-cam ends on its own unless `interacted`. `ends` counts,
-///   for the whole session, the kill-cams that ended on their own (when it rises, the shell lands
-///   the death as `app::afterDeathView` says); it is published whether or not a kill-cam is
-///   active.
+/// \detail `viewer_id` is whose first person the shell follows (`app::killCamViewer`: the killer
+///   for a kill by another, the local player's own past body for a crater, as the recording has
+///   them) and `cause` the death's `app::DeathCause`; the times are recording times of the live
+///   buffer (`PlaybackView`'s clock): `death_time_ns` is when the kill event entered the buffer
+///   and `end_ns` = death_time_ns + k_killcam_tail_ns, where the kill-cam ends on its own unless
+///   `interacted`. `ends` counts, for the whole session, the kill-cams that ended on their own
+///   (when it rises, the shell lands the death as `app::afterDeathView` says); it is published
+///   whether or not a kill-cam is active.
 struct KillCamView {
     bool active = false;
-    std::uint64_t killer_id = 0;
+    std::uint64_t viewer_id = 0;
+    app::DeathCause cause = app::DeathCause::k_killed;
     std::int64_t death_time_ns = 0;
     std::int64_t end_ns = 0;
     bool interacted = false;
@@ -103,6 +107,8 @@ struct SessionView {
     PlaybackView replay_playback;
     /// The kill-cam being shown (PLAN-kill-cam); inactive outside one.
     KillCamView killcam;
+    /// The local player's deaths so far and the last one's cause.
+    LocalDeathView local_death;
 };
 
 /// \brief Accumulates the pieces a thread main knows and publishes one consistent SessionView.
@@ -166,6 +172,8 @@ class SessionViewBuilder {
     void setLocalPlayer(LocalPlayerView const& local);
     /// \brief Replaces `SessionView::killcam`.
     void setKillCam(KillCamView killcam);
+    /// \brief Replaces `SessionView::local_death`.
+    void setLocalDeath(LocalDeathView local_death);
     /// \brief Feeds `world` to the builder's `RoundLedger` (`RoundLedger::observe`); call after
     ///   every stepped world, not only the published one. `setWorld` does not observe.
     /// \detail The source each thread main feeds, so the ledger sees what the renderer draws:

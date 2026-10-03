@@ -146,13 +146,6 @@ inline void resetFunnelForMode(JoinFunnel* funnel, std::uint8_t team_count) {
     funnel->auto_pending = false;
 }
 
-/// \brief A deliberate suicide (bind_respawn): the body is forfeited, but the team
-///   and loadout already chosen stand, so the funnel lands back on the spawn step
-///   -- "die and re-pick".
-/// \detail Local intent only; `has_body` is re-derived from the authoritative
-///   snapshot on the very next frame either way.
-inline void forfeitBody(JoinFunnel* funnel) { funnel->has_body = false; }
-
 /// \brief Chooses to watch: bodiless by choice, funnel parked.
 /// \detail The team already picked is kept, so coming back needs only the
 ///   loadout/spawn steps.
@@ -205,22 +198,17 @@ inline void syncTeamCount(JoinFunnel* funnel, std::uint8_t team_count) {
 /// \brief What reopening the map/spawn screen from a live state entails: whether a
 ///   body must be discarded first, and whether the reopen may instead PRESERVE
 ///   one (a non-destructive re-pick).
-/// \detail bind_respawn (K) always discards what it finds and never preserves;
-///   bind_map (M) never discards and preserves exactly when there is a body to
-///   preserve -- bodiless (watching, a funnel step still owed, or a countdown not
-///   yet landed) leaves nothing an edit could protect, so it collapses to the
-///   same reopen K would do.
+/// \detail bind_map (M) is the only key that reopens it (PLAN-spawn-loop-and-death-camera;
+///   bind_respawn (K) is suicide or respawn, never a reopen): it never discards and preserves
+///   exactly when there is a live body to preserve -- bodiless or held (watching, a funnel step
+///   still owed, a re-spawn waiting) leaves nothing an edit could protect, so it is a plain reopen.
 struct FunnelReopen {
     bool discard_body = false;
     bool preserve_body = false;
 };
 
-/// The reopen effect for bind_respawn (K): always discards a body, never preserves.
-[[nodiscard]] constexpr FunnelReopen respawnKeyReopen(bool has_body) {
-    return FunnelReopen{/*discard_body=*/has_body, /*preserve_body=*/false};
-}
-
-/// The reopen effect for bind_map (M): never discards, preserves iff `has_body`.
+/// \brief The reopen effect for bind_map (M): never discards, preserves iff `has_body` (the
+///   caller passes whether a live, not held, body exists).
 [[nodiscard]] constexpr FunnelReopen mapKeyReopen(bool has_body) {
     return FunnelReopen{/*discard_body=*/false, /*preserve_body=*/has_body};
 }

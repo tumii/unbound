@@ -852,19 +852,38 @@ TEST(SessionViewBuilderSetKillCamTest, ReplacesTheKillCamView) {
     EXPECT_FALSE(builder.current().killcam.active);
     KillCamView view;
     view.active = true;
-    view.killer_id = 12;
+    view.viewer_id = 12;
     view.death_time_ns = 5;
     view.end_ns = 7;
     view.ends = 3;
     builder.setKillCam(view);
     KillCamView const got = builder.current().killcam;
     EXPECT_TRUE(got.active);
-    EXPECT_EQ(got.killer_id, 12u);
+    EXPECT_EQ(got.viewer_id, 12u);
     EXPECT_EQ(got.death_time_ns, 5);
     EXPECT_EQ(got.end_ns, 7);
     EXPECT_EQ(got.ends, 3u);
     builder.setKillCam(KillCamView{});
     EXPECT_FALSE(builder.current().killcam.active);
+}
+
+TEST(SessionViewBuilderSetKillCamTest, KeepsTheCause) {
+    SessionViewBuilder builder;
+    KillCamView view;
+    view.active = true;
+    view.cause = app::DeathCause::k_crater;
+    builder.setKillCam(view);
+    EXPECT_EQ(builder.current().killcam.cause, app::DeathCause::k_crater);
+}
+
+TEST(SessionViewBuilderSetLocalDeathTest, ReplacesTheLocalDeathView) {
+    SessionViewBuilder builder;
+    EXPECT_EQ(builder.current().local_death.count, 0u);
+    builder.setLocalDeath(LocalDeathView{3, app::DeathCause::k_suicide});
+    EXPECT_EQ(builder.current().local_death.count, 3u);
+    EXPECT_EQ(builder.current().local_death.cause, app::DeathCause::k_suicide);
+    builder.setLocalDeath(LocalDeathView{});
+    EXPECT_EQ(builder.current().local_death.count, 0u);
 }
 
 // SessionView's own doc contract: every pointer member is non-null (and empty) even before the

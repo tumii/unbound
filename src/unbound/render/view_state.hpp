@@ -186,6 +186,20 @@ struct FollowAnnouncementView {
     float alpha = 0.0f;
 };
 
+/// \brief The K/M prompt drawn while the local player is dead (PLAN-spawn-loop-and-death-camera):
+///   "<respawn_key> Respawn   <map_key> Spawn select" as two key caps with their labels, and the
+///   timer line under them, centred in the screen rect (`app::spawnButtonRect`).
+struct DeathPromptView {
+    std::string respawn_key;  ///< display name of bind_respawn's first key
+    std::string map_key;      ///< display name of bind_map's first key
+    std::string timer_text;   ///< app::deathPromptTimerText
+    bool visible = true;      ///< false in the blink's off phase
+    float x = 0.0f;           ///< the rect's left edge, screen pixels
+    float y = 0.0f;           ///< the rect's top edge, screen pixels
+    float width = 0.0f;
+    float height = 0.0f;
+};
+
 // Everything every HUD panel below needs, bundled so each function takes
 // one parameter instead of a dozen loose ones. `snapshot` already carries
 // most of it (position/velocity/armor/energy/suit_type/weapons/current_slot/
@@ -376,6 +390,9 @@ struct HudState {
     /// \brief The followed player's name announcement to draw this frame (drawHudLayout draws it
     ///   last, on top of every element, whenever set with `alpha > 0`), or empty.
     std::optional<FollowAnnouncementView> follow_announcement;
+    /// \brief The K/M death prompt to draw this frame (drawHudLayout draws it last but one, before
+    ///   the follow announcement, whatever the layout, when set and `visible`), or empty.
+    std::optional<DeathPromptView> death_prompt;
 };
 
 // One already-joined scoreboard row: the agent's display name (roster name, or

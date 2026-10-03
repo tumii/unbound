@@ -292,5 +292,17 @@ TEST(TutorialKeyNamesTest, ThrowGrenadeTakesBindThrowPrimaryThenSecondary) {
     EXPECT_EQ(tutorialKeyNames(config).throw_grenade, "H");
 }
 
+TEST(BindingKeyLabelTest, NamesThePrimaryKeyFirst) {
+    EXPECT_EQ(bindingKeyLabel(GameConfig::Binding{"K", "Delete"}), "K");
+}
+
+TEST(BindingKeyLabelTest, FallsBackToTheSecondaryWhenThePrimaryIsEmpty) {
+    EXPECT_EQ(bindingKeyLabel(GameConfig::Binding{"", "Delete"}), "Delete");
+}
+
+TEST(BindingKeyLabelTest, AnUnboundBindingIsEmpty) {
+    EXPECT_EQ(bindingKeyLabel(GameConfig::Binding{"", ""}), "");
+}
+
 }  // namespace
 }  // namespace unbound::app

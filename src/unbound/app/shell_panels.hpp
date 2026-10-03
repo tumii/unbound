@@ -42,10 +42,13 @@ struct FunnelPanelActions {
     std::function<void()> request_auto_team;
     std::function<void()> request_spectate;
     std::function<void(int index, Loadout const&)> choose_loadout;  ///< index 1..9
+    std::function<void()> open_settings;  ///< the panel's "Settings" button
 };
 
-/// \brief Submits the map-select "Loadout" panel: heading, the team block, a separator, and the
-///   nine saved loadouts.
+/// \brief Submits the map-select "Loadout" panel: heading, the team block, a separator, the
+///   nine saved loadouts, a separator and a full-width "Settings" button
+///   (PLAN-spawn-loop-and-death-camera: `actions.open_settings`, the settings menu stays reachable
+///   while Escape only nags on the spawn screen).
 /// \detail Team block: when `funnel.team_count > 0` first one wide `Auto (F5)` button (248 px,
 ///   tinted while `funnel.auto_pending`); then a two-column table (120 px each): column 1 holds
 ///   `F<n>: team <n>` for n = 1..team_count (or the single `F1: play` when team_count == 0), one

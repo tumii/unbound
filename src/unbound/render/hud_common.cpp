@@ -2,6 +2,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -77,6 +78,27 @@ void drawSpawnMarkerScreen(float cx, float cy, float projected_radius_px, SDL_Co
             k_spawn_marker_label_bg, 3.0f);
         draw_list->AddText(text_pos, k_spawn_marker_label_fg, name);
     }
+}
+
+void drawSpawnDragArrow(float origin_x, float origin_y, float cursor_x, float cursor_y,
+                        float marker_radius_px) {
+    constexpr float k_min_shaft_width_px = 2.0f;
+    constexpr float k_shaft_width_fraction = 0.25f;
+    ui::SpawnDragArrow const arrow =
+        ui::spawnDragArrow(origin_x, origin_y, cursor_x, cursor_y, marker_radius_px);
+    if (!arrow.show) return;
+    SDL_FColor const color = k_map_dir_line_color;
+    ImU32 const im_color =
+        IM_COL32(static_cast<int>(color.r * 255.0f), static_cast<int>(color.g * 255.0f),
+                 static_cast<int>(color.b * 255.0f), static_cast<int>(color.a * 255.0f));
+    float const shaft_width =
+        std::max(k_min_shaft_width_px, k_shaft_width_fraction * marker_radius_px);
+    ImDrawList* draw_list = ImGui::GetForegroundDrawList();
+    draw_list->AddLine(ImVec2(arrow.shaft_from_x, arrow.shaft_from_y),
+                       ImVec2(arrow.shaft_to_x, arrow.shaft_to_y), im_color, shaft_width);
+    draw_list->AddTriangleFilled(ImVec2(arrow.tip_x, arrow.tip_y),
+                                 ImVec2(arrow.left_x, arrow.left_y),
+                                 ImVec2(arrow.right_x, arrow.right_y), im_color);
 }
 
 namespace {

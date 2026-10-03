@@ -1,0 +1,144 @@
+#include "src/unbound/app/local_death.hpp"
+
+#include <gtest/gtest.h>
+
+#include <cstdint>
+#include <optional>
+
+#include "src/unbound/app/death_cause.hpp"
+#include "src/unbound/app/killcam.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
+#include "src/unbound/world/match_event.hpp"
+#include "unbound/common/units.hpp"
+
+// local_death.hpp (PLAN-spawn-loop-and-death-camera): the session threads' death count and cause,
+// the pending suicide request, and the kill-cam a death starts.
+namespace unbound::app {
+namespace {
+
+constexpr std::uint64_t k_me = 7;
+constexpr std::uint64_t k_other = 9;
+
+MatchEventData kill(std::uint64_t victim, std::uint64_t killer) {
+    MatchEventData e;
+    e.kind = MatchEventKind::k_kill;
+    e.subject_agent = victim;
+    e.other_agent = killer;
+    return e;
+}
+
+NanosecondI64 ms(std::int64_t v) { return NanosecondI64{v * 1'000'000 * ns}; }
+
+// --- LocalDeathTracker::observe -------------------------------------------------------------
+
+TEST(LocalDeathTrackerTest, EachLocalKillCountsOnceWithItsCause) {
+    LocalDeathTracker t;
+    EXPECT_EQ(t.observe(kill(k_me, k_other), k_me), DeathCause::k_killed);
+    EXPECT_EQ(t.view.count, 1u);
+    EXPECT_EQ(t.view.cause, DeathCause::k_killed);
+    EXPECT_EQ(t.observe(kill(k_me, k_me), k_me), DeathCause::k_crater);
+    EXPECT_EQ(t.view.count, 2u);
+    EXPECT_EQ(t.view.cause, DeathCause::k_crater);
+}
+
+TEST(LocalDeathTrackerTest, OtherEventsChangeNothing) {
+    LocalDeathTracker t;
+    t.ego_suicide_requested = true;
+    MatchEventData round = kill(k_me, k_other);
+    round.kind = MatchEventKind::k_round_start;
+    EXPECT_FALSE(t.observe(round, k_me).has_value());
+    EXPECT_FALSE(t.observe(kill(k_other, k_me), k_me).has_value());
+    EXPECT_EQ(t.view.count, 0u);
+    EXPECT_TRUE(t.ego_suicide_requested);
+}
+
+TEST(LocalDeathTrackerTest, ARequestClassifiesExactlyOneSelfKillAsASuicide) {
+    LocalDeathTracker t;
+    t.ego_suicide_requested = true;
+    EXPECT_EQ(t.observe(kill(k_me, k_me), k_me), DeathCause::k_suicide);
+    EXPECT_FALSE(t.ego_suicide_requested);
+    EXPECT_EQ(t.observe(kill(k_me, k_me), k_me), DeathCause::k_crater);
+    EXPECT_EQ(t.view.count, 2u);
+}
+
+TEST(LocalDeathTrackerTest, AKillByAnotherAlsoConsumesTheRequest) {
+    LocalDeathTracker t;
+    t.ego_suicide_requested = true;
+    EXPECT_EQ(t.observe(kill(k_me, k_other), k_me), DeathCause::k_killed);
+    EXPECT_FALSE(t.ego_suicide_requested);
+}
+
+// --- LocalDeathTracker::observeBody ---------------------------------------------------------
+
+TEST(LocalDeathTrackerBodyTest, AFreshBodyClearsTheRequest) {
+    LocalDeathTracker t;
+    t.observeBody(false);
+    t.ego_suicide_requested = true;
+    t.observeBody(true);
+    EXPECT_FALSE(t.ego_suicide_requested);
+    EXPECT_TRUE(t.had_body);
+}
+
+TEST(LocalDeathTrackerBodyTest, TheFirstCallWithABodyIsFresh) {
+    LocalDeathTracker t;
+    t.ego_suicide_requested = true;
+    t.observeBody(true);
+    EXPECT_FALSE(t.ego_suicide_requested);
+}
+
+TEST(LocalDeathTrackerBodyTest, APersistingOrDisappearingBodyKeepsTheRequest) {
+    LocalDeathTracker t;
+    t.observeBody(true);
+    t.ego_suicide_requested = true;
+    t.observeBody(true);
+    EXPECT_TRUE(t.ego_suicide_requested);
+    t.observeBody(false);
+    EXPECT_TRUE(t.ego_suicide_requested);
+    EXPECT_FALSE(t.had_body);
+}
+
+// --- pendingKillCamFor -----------------------------------------------------------------------
+
+TEST(PendingKillCamForTest, AKillByAnotherFollowsTheKillerWithTheLeadAtTheHead) {
+    NanosecondI64 const head = ms(12345);
+    std::optional<PendingKillCam> const p =
+        pendingKillCamFor(DeathCause::k_killed, kill(k_me, k_other), true, ms(3000), head);
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->viewer_id, k_other);
+    EXPECT_QUANTITY_EQ(p->death_time, head);
+    EXPECT_QUANTITY_EQ(p->lead, killCamLead(ms(3000)));
+    EXPECT_EQ(p->cause, DeathCause::k_killed);
+}
+
+TEST(PendingKillCamForTest, ACraterFollowsTheVictim) {
+    std::optional<PendingKillCam> const p =
+        pendingKillCamFor(DeathCause::k_crater, kill(k_me, k_me), true, ms(3000), ms(1));
+    ASSERT_TRUE(p.has_value());
+    EXPECT_EQ(p->viewer_id, k_me);
+    EXPECT_EQ(p->cause, DeathCause::k_crater);
+}
+
+TEST(PendingKillCamForTest, ASuicideStartsNone) {
+    EXPECT_FALSE(pendingKillCamFor(DeathCause::k_suicide, kill(k_me, k_me), true, ms(3000), ms(1))
+                     .has_value());
+}
+
+TEST(PendingKillCamForTest, NoneWithTheSettingOff) {
+    for (DeathCause const c : {DeathCause::k_killed, DeathCause::k_crater}) {
+        EXPECT_FALSE(pendingKillCamFor(c, kill(k_me, k_other), false, ms(3000), ms(1)).has_value());
+    }
+}
+
+TEST(PendingKillCamForTest, NoneWithoutALead) {
+    for (NanosecondI64 const delay : {ms(0), k_killcam_lead_respawn_margin_ns}) {
+        EXPECT_FALSE(
+            pendingKillCamFor(DeathCause::k_killed, kill(k_me, k_other), true, delay, ms(1))
+                .has_value());
+    }
+    EXPECT_TRUE(pendingKillCamFor(DeathCause::k_killed, kill(k_me, k_other), true,
+                                  k_killcam_lead_respawn_margin_ns + ms(1), ms(1))
+                    .has_value());
+}
+
+}  // namespace
+}  // namespace unbound::app

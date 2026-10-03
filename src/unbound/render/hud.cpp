@@ -2172,6 +2172,52 @@ void drawFollowAnnouncement(HudState const& hud_state, float viewport_w, float v
                     announcement.name.c_str(), font_px);
 }
 
+/// \brief Draws `hud_state.death_prompt` (PLAN-spawn-loop-and-death-camera): in its rect, centred
+///   horizontally, two key caps (`drawKeycaps`, lit) naming `respawn_key` and `map_key`, each
+///   followed by its label ("Respawn", "Spawn select"), and `timer_text` centred under them, all
+///   text white over a 1 px black halo. Nothing when unset or not `visible`.
+void drawDeathPrompt(HudState const& hud_state) {
+    if (!hud_state.death_prompt.has_value() || !hud_state.death_prompt->visible) return;
+    DeathPromptView const& prompt = *hud_state.death_prompt;
+    constexpr float k_cap_height_fraction = 0.6f;
+    constexpr float k_min_cap_px = 24.0f;
+    constexpr float k_label_font_scale = 1.25f;
+    constexpr float k_cap_label_gap_px = 8.0f;
+    constexpr float k_group_gap_px = 28.0f;
+    constexpr float k_timer_gap_px = 6.0f;
+    constexpr ImU32 k_text_color = IM_COL32(255, 255, 255, 255);
+    constexpr ImU32 k_cap_color = IM_COL32(230, 230, 230, 235);
+    constexpr char const* k_respawn_label = "Respawn";
+    constexpr char const* k_map_label = "Spawn select";
+    ImDrawList* const draw_list = ImGui::GetForegroundDrawList();
+    float const cap_px = std::max(k_min_cap_px, prompt.height * k_cap_height_fraction);
+    float const label_px = ImGui::GetFontSize() * k_label_font_scale;
+    ImVec2 const respawn_size = calcTextSizeAt(k_respawn_label, label_px);
+    ImVec2 const map_size = calcTextSizeAt(k_map_label, label_px);
+    float const row_width = cap_px + k_cap_label_gap_px + respawn_size.x + k_group_gap_px + cap_px +
+                            k_cap_label_gap_px + map_size.x;
+    float const row_top = prompt.y;
+    float const row_centre_y = row_top + (cap_px * 0.5f);
+    float x = prompt.x + ((prompt.width - row_width) * 0.5f);
+    auto const draw_group = [&](std::string const& key, char const* label, ImVec2 label_size) {
+        render::Keycap const cap{key, "", true, 0, 0, 0};
+        render::drawKeycaps(draw_list, ImVec2(x, row_top), cap_px, 0.0f, 0.0f, std::span(&cap, 1),
+                            false, k_cap_color);
+        x += cap_px + k_cap_label_gap_px;
+        addTextWithHalo(draw_list, ImVec2(x, row_centre_y - (label_size.y * 0.5f)), k_text_color,
+                        label, label_px);
+        x += label_size.x + k_group_gap_px;
+    };
+    draw_group(prompt.respawn_key, k_respawn_label, respawn_size);
+    draw_group(prompt.map_key, k_map_label, map_size);
+    if (prompt.timer_text.empty()) return;
+    ImVec2 const timer_size = calcTextSizeAt(prompt.timer_text.c_str(), label_px);
+    addTextWithHalo(draw_list,
+                    ImVec2(prompt.x + ((prompt.width - timer_size.x) * 0.5f),
+                           row_top + cap_px + k_timer_gap_px),
+                    k_text_color, prompt.timer_text.c_str(), label_px);
+}
+
 /// \brief Draws every enabled, gated element of `hud_state.layout` (drawHudLayout's element
 ///   pass); nothing for a null layout.
 void drawHudLayoutElements(HudState const& hud_state, float viewport_w, float viewport_h) {
@@ -2265,6 +2311,7 @@ void drawHudLayout(HudState const& hud_state, int window_width, int window_heigh
     float const viewport_w = static_cast<float>(window_width);
     float const viewport_h = static_cast<float>(window_height);
     drawHudLayoutElements(hud_state, viewport_w, viewport_h);
+    drawDeathPrompt(hud_state);
     drawFollowAnnouncement(hud_state, viewport_w, viewport_h);
 }
 
