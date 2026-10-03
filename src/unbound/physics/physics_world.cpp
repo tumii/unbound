@@ -691,7 +691,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const lock_wanted =
         !constraint.clamped() && input.controls.attach_held && ski0.found &&
         isSkiLockFace(ski0.normal, up) &&
-        (prev.body.ski_locked ||
+        (prev.body.ski_locked || ski0.kind == SkiSurfaceKind::k_terrain ||
          skiLockBoardClearance(map, start_feet, ski0.normal, volume.radiusMm()) >= Length{});
     bool const effective_skiing =
         ski0.found &&
@@ -1207,7 +1207,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // unclamped -- free heading has no line to hold the player to.
     if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
 
-    if (lock) {
+    if (lock && ski0.kind != SkiSurfaceKind::k_terrain) {
         Length const board_clearance =
             skiLockBoardClearance(map, new_pos, normal0, volume.radiusMm());
         if (board_clearance < Length{}) {

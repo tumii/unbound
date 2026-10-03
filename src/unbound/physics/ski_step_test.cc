@@ -1139,5 +1139,62 @@ TEST(SkiLockLineTest, AWallCurvingIntoTheFloorLocksAndHoldsTheLineOverTheCurve) 
     }
 }
 
+// D14: a steep TERRAIN face (a 70-degree plane rising along +x, normals baked) is exempt from the
+// lock's minimum height: every suit at the ski layer with ski and attach held locks on the first
+// tick, holds the lock for a second, and rule 11b never lifts it off the face.
+GameMap steepTerrainFace(double deg) {
+    constexpr std::uint32_t k_n = 41;
+    constexpr double k_cell = 2000.0;
+    double const slope = std::tan(deg * k_deg);
+    GameMap map;
+    map_fixtures_detail::initExtent(&map, k_n, k_n, k_cell);
+    map.layers.push_back(map_fixtures_detail::buildTiltedLayer(
+        k_n, k_n, k_cell, slope, 0.0, [slope](double x, double) { return slope * x; }));
+    buildRegionIndex(&map);
+    return map;
+}
+
+// The feet height at (x, 0) whose ski surface is the terrain face at the ski layer: the lowest
+// whole mm, searched downward from well above, at which skiSurface reports terrain within it.
+double feetAtTheLayerMm(GameMap const& map, suit::SuitType suit, double x) {
+    double const top =
+        sampleGround(map, x * mm, 0.0 * mm).height_mm.numerical_value_in(mm) + 5000.0;
+    double z = top;
+    for (double candidate = top; candidate > top - 10000.0; candidate -= 1.0) {
+        SkiSurface const surface = surfaceOf(bodyAt(suit, x, 0.0, candidate), map);
+        if (!surface.found || surface.kind != SkiSurfaceKind::k_terrain) continue;
+        if (Length{surface.distance}.numerical_value_in(mm) <= layerMm()) {
+            z = candidate;
+            break;
+        }
+    }
+    return z;
+}
+
+TEST(SkiLockLineTest, ASteepTerrainFaceLocksEverySuitAtTheLayerAndHoldsIt) {
+    GameMap const map = steepTerrainFace(70.0);
+    double const band_low = layerMm() - Length{k_ski_layer_ramp}.numerical_value_in(mm);
+    double const band_high = layerMm() + Length{k_ski_layer_ramp}.numerical_value_in(mm);
+    for (suit::SuitType suit : k_suits) {
+        double const x = 0.0;
+        PlayerState const start = bodyAt(suit, x, 0.0, feetAtTheLayerMm(map, suit, x));
+        SkiSurface const at_start = surfaceOf(start, map);
+        ASSERT_TRUE(at_start.found) << suit::name(suit);
+        ASSERT_EQ(at_start.kind, SkiSurfaceKind::k_terrain) << suit::name(suit);
+        ASSERT_TRUE(isSkiLockFace(at_start.normal, skiUp(start))) << suit::name(suit);
+        Stepper stepper{map};
+        PlayerState const first = stepper.once(start, skiAttach(k_yaw_py)).state;
+        EXPECT_TRUE(first.body.ski_locked) << suit::name(suit);
+        stepper.run(first, k_one_second, skiAttach(k_yaw_py), [&](int t, PlayerState const& s) {
+            ASSERT_TRUE(s.body.ski_locked) << suit::name(suit) << " tick " << t;
+            SkiSurface const surface = surfaceOf(s, map);
+            ASSERT_TRUE(surface.found) << suit::name(suit) << " tick " << t;
+            double const d = Length{surface.distance}.numerical_value_in(mm);
+            EXPECT_GE(d, band_low - 1.0) << suit::name(suit) << " tick " << t;
+            EXPECT_LE(d, band_high + 1.0) << suit::name(suit) << " tick " << t;
+        });
+    }
+}
+
 }  // namespace
 }  // namespace unbound

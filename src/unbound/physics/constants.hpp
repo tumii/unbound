@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <numbers>
 
 #include "src/unbound/core/units.hpp"
 // The fundamental, interface-facing quantities (tick, gravity) live
@@ -91,7 +92,7 @@ inline constexpr double k_ski_lock_max_up_cos = 0.5;
 ///   (45 degrees; developer 2026-10-01, PLAN-ski-board-visuals P1). The sim uses it for the lock's
 ///   minimum height (ski_field.hpp `skiLockMinHeight`); animation/body_motion_drive.hpp's
 ///   `k_ski_lock_foot_lean` is this value.
-inline constexpr double k_ski_lock_board_lean = 0.25 * 3.14159265358979323846;
+inline constexpr double k_ski_lock_board_lean = std::numbers::pi / 4.0;
 
 /// \brief How fast the ski heading chases its command, per radian of offset (seed).
 inline constexpr PerSecondF64 k_ski_heading_gain = 3.0 / s;
