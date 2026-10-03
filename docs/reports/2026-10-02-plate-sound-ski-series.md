@@ -1,6 +1,6 @@
 # Run log 2026-10-02: plate second pass, sound design pass, ski board visuals
 
-Next: D14, O4
+Next: D15, O4
 
 Started attended on PLAN-plate-redesign-second-pass (High pair); unattended from the developer's word ("you are now in unattended mode, but have some ready plans, so I'll expect the results and report of the work tomorrow").
 
@@ -20,6 +20,7 @@ Started attended on PLAN-plate-redesign-second-pass (High pair); unattended from
 - D11 Orchestrator, PLAN-ski-board-visuals round 2 (last normal round): D10 did not clear the trough (art blocker remained: the board cut at 2600 ms, gone at 3000; the omni lens never shrinks). Extended: on concave ground both radii shrink together (directional and omni), keeping their ratio, until the four rim points clear layer-0 terrain by the surface gap, floored at a new named minimum radius; the shrink is smoothed in presentation time. Top at the feet, no lift, structures ignored.
 - D12 Developer (2026-10-03), O2: third fix round for PLAN-sound-design-pass, on the reviewer's brief.
 - D13 Developer (2026-10-03), O3: third round for PLAN-ski-board-visuals with a new design: a minimum lock height above ground derived from the 45°-leaned board's narrow-side width (half pipes unaffected), the lock line rising with rising ground so it never runs below it (a sim change); valley clipping solved by lifting the board and the feet over dips with deeper knees absorbing the lift (animation), any shortfall in knee range noted for a later "physics of skiing" pass.
+- D14 Developer (2026-10-03): a fourth round for PLAN-ski-board-visuals. Round 3's lock minimum height (rule 4/11b) blocked locks on steep terrain faces (heavy never, light/medium in a narrow window), against D13's "half pipes must still work"; terrain lock faces are exempted (the face is the ground the board rides), structure and region walls keep the rule; plus a terrain-lock test and the body-motion-off lift fix.
 
 ## Open points (O)
 
@@ -64,9 +65,20 @@ MERGED `e6c51b4`, 319 tests + smoke green on main, unused-deps clean (579 target
 - Worktree and branch: removed.
 - Journals: none.
 
-### PLAN-ski-board-visuals (not merged, O3)
+### PLAN-ski-board-visuals
 
-All steps and two fix rounds (D10, D11) are on `worktree-agent-a1bd6e67116c11631`; code review clean, art blocker in concave terrain open.
+The ski lens rides at the soles and lifts over dips with deeper knees, the body prepares for landing, the wall lock leans 10°/45° with steadying jets and a first-person tilt, and a lock on a structure or region wall now needs room for the 45° board with a rising lock line (terrain faces exempt). Four rounds: two normal, then the developer's design (D13) and the terrain exemption (D14); reviewer and art critic mergeable at the end.
+
+MERGED `c720a28`, 321 tests + smoke green on main (with plate and sound), unused-deps clean (581 targets), dependency graph clean.
+
+- STATUS: touched: new "Ski board visuals and the lock line" paragraph after the ski field.
+- ISSUES: touched: new "Ski-board-visuals leftovers"; "Ski-remodel leftovers" (g) closed.
+- PLAYTEST: touched: new §GZ 1091-1098.
+- KEYS: unchanged: no binding (`first_person_tilt_percent` is a graphics config key, in STATUS).
+- MAP: touched: physics `ski_field.hpp` additions, `scene_trace` columns, the `render:ski_dish -> animation` edge.
+- Plan file: deleted (landed).
+- Worktree and branch: removed.
+- Journals: none.
 
 ## Close: what this run taught
 

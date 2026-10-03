@@ -1104,3 +1104,32 @@ All with headphones, `master_volume_percent` default, 3D view.
 1088. **Replay tape.** Record 2 minutes with fights (`./play --host`, F9), `./play --replay replays/<file>`. Keypad − to 50 %, 25 %, 5 %: lower and slower, a sound already playing bends with the key press. Keep pressing into −5 %… −100 %: explosions swell backwards and end as the fireball collapses, fire rattles reversed. Keypad / mid-explosion: silence; again: the explosion continues. Right (jump): instant silence, no stuck sounds. Keypad + to 400 %: high, short, no pile-up. Wrong: doubled sounds after a direction change, sounds that keep playing after a jump.
 1089. **Spooling.** Join with `spectator_rewind_buffer = true`, watch, Left to rewind, End to go live: the switch cuts old sounds cleanly both ways.
 1090. **Windows.** Steps 1079, 1081 and 1088 on the Windows portable build (`WINDOWS.md`): same result, no extra latency.
+
+## GZ. Ski board visuals and the lock line (PLAN-ski-board-visuals merged 2026-10-03 `c720a28`; ski_preparing/ski_lock_assisting, lean and sole frame, lens/lift/fit/blend, steadying demand, tilt, config, lock clearance and 11b incl. terrain plane and terrain half pipe, a stepWorld smoke tested; pictures `generated/sv/ski-board-visuals/r3/`)
+
+Settings: `./play`, map with a vertical wall (any map with a structure wall or a trough), each suit in turn, `graphics` `body_motion = on`, `first_person_tilt_percent = 33`.
+
+1091. **Lens on flat ground.** Ski (hold ski) across flat ground in third person, then look at the board from the side and from above.
+   - Correct: a thin translucent lens between the soles and the ground, round when no key is held and a long board along the heading with a direction key held. The soles are visible on top of it.
+   - Wrong: the soles are hidden in a bowl ("ankle-deep"), the lens floats a hand above the ground, or it is opaque.
+   - Over-corrected: the lens is so thin it disappears edge-on.
+1092. **Landing preparation.** Jump or jet up about 5 m, hold ski while falling.
+   - Correct: the body drops into its crouch and straightens out of the flight lean just before touchdown (about 1 m), so it lands already crouched.
+   - Wrong: the crouch only after landing, or crouching while still high above the ground or while rising.
+1093. **Wall lock lean, third person.** Ski at a steep wall, attach (side key toward the wall), run along it.
+   - Correct: the body leans slightly (10°) into the wall and stays over its hit capsule. The feet roll much further onto a board tilted 45° toward the wall, long along the wall. The pack and shin jets fire down and away from the wall (orthogonal to the board), visibly pressing the suit up and into the wall while holding height. They go out when you jet manually (the normal jet flames take over) or when energy runs out.
+   - Wrong: an upright body, a board flat against the wall, no jets, jets pointing into the wall, or any part of the suit inside the wall.
+   - Also wrong: the drawn legs or board visibly beside the hit capsule. Check by shooting the legs from another client: hits must land where the legs are drawn.
+   - Judge: do the rolled ankles under a nearly upright body read as carving, or as broken ankles? Is the snap of the board back to the wall cushion when the lock ends acceptable?
+1094. **Hands while locked (P1).** Same as 3 with the pistol, then the chaingun.
+   - Expected and accepted: the hands may leave the grip or the gun may touch the body while locked.
+   - Report it if it looks broken rather than strained.
+1095. **First-person tilt.** First person, lock on a wall looking along it.
+   - Correct at 33 %: the horizon rolls about 15° toward the wall, smoothly over about a third of a second, and back when the lock ends.
+   - Turn to look at the wall: the roll fades to 0.
+   - Set `first_person_tilt_percent = 0` live in the settings: no roll. At 100: a 45° roll (the board's).
+   - Strafing in the air never rolls the view.
+   - Wrong: roll in third person, roll while flying, a jump in roll, or the crosshair leaving the centre.
+1096. **Remote view.** Host plus a joined client: on the other screen, a remote skier's landing crouch, lock lean and steadying jets show the same as on the owner's screen.
+1097. **Lock line and half pipes (D13/D14).** Ski at a structure wall low over the floor: the lock only forms once the 45° board's low edge fits above the ground; ride along a wall where the floor rises: the lock line rises with it, no snap. Then ride a terrain half pipe and a structure pipe: both still lock from the floor. Wrong: no lock on a half pipe; the board's low edge through the floor; a sudden jump when passing from a terrain face onto a wall.
+1098. **Board over dips.** Ski through a trough and over small dips: the board stays whole above the ground, the knees bend deeper and recover smoothly; note any dip where the board still clips (the knee range is 25 % of the leg; deeper dips belong to a later "physics of skiing" pass).
