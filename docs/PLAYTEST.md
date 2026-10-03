@@ -823,7 +823,7 @@ All flag steps: `./play`, CTF map, local; drop your flag on open flat ground (ca
 
 ## FX. Palette move (PLAN-move-projectile-palette-narrow-overcharge merged 2026-09-30 `687613d`; nothing drawn changes, 21 scene renders byte-identical; optional sanity check)
 
-944. **Overcharge and hurt rings.** `./play`, light suit, dash (double-tap jet with a direction held). Correct: for 0.6 s the crosshair shows the cyan overcharge ring inside the border and the arm row pulses cyan; the suit border blinks cyan in the 2D view. Then take a hit: the red hurt ring flashes outside the border, brighter toward the attacker. Wrong: any of these in another colour (yellow, white) or missing.
+944. **Overcharge and hurt rings.** `./play`, light suit, dash (double-tap jet with a direction held). Correct: for 1.6 s (since PLAN-landing-and-dash-balance) the crosshair shows the cyan overcharge ring inside the border and the arm row pulses cyan; the suit border blinks cyan in the 2D view. Then take a hit: the red hurt ring flashes outside the border, brighter toward the attacker. Wrong: any of these in another colour (yellow, white) or missing.
 
 ## FY. Human hands (PLAN-human-hands merged 2026-09-30 `0d89b5b`; hand geometry, curls, targets, grips, cradle, inner-reach turn, laser clearance and a per-suit smoke tested; photographed: holds per suit, laser, melee, reload, first person, close-ups, the heavy's unequip at 45 degrees up; not photographed: every weapon on every suit in first person, the pistol reload at full speed)
 
@@ -1133,3 +1133,21 @@ Settings: `./play`, map with a vertical wall (any map with a structure wall or a
 1096. **Remote view.** Host plus a joined client: on the other screen, a remote skier's landing crouch, lock lean and steadying jets show the same as on the owner's screen.
 1097. **Lock line and half pipes (D13/D14).** Ski at a structure wall low over the floor: the lock only forms once the 45° board's low edge fits above the ground; ride along a wall where the floor rises: the lock line rises with it, no snap. Then ride a terrain half pipe and a structure pipe: both still lock from the floor. Wrong: no lock on a half pipe; the board's low edge through the floor; a sudden jump when passing from a terrain face onto a wall.
 1098. **Board over dips.** Ski through a trough and over small dips: the board stays whole above the ground, the knees bend deeper and recover smoothly; note any dip where the board still clips (the knee range is 25 % of the leg; deeper dips belong to a later "physics of skiing" pass).
+
+## HA. Landings and dashes (PLAN-landing-and-dash-balance merged 2026-10-03 `93cf2f0`; kept-energy curve, landing hitpoints, the two resolvers, same share per suit through `stepWorld`, angle order, 4/5 dash cost and suit order (static_asserts), dash while overcharged tested; nothing drawn changes)
+
+1099. **Shallow landing at speed.** `./play --host`, `rolling_hills_1600x1600`, light suit. Ski down a long slope to over 200 km/h, jet up, land on a down-slope at a shallow angle.
+   - Correct: speed kept, armor drops at most a sliver.
+   - Wrong: a chunk of armor gone.
+1100. **Straight fall.** Fly straight up 150 m and fall without jets.
+   - Correct: you crater or nearly so.
+   - Over-corrected: you survive a 150 m straight fall unharmed.
+1101. **Same share per suit.** Repeat 1099 and 1100 with the heavy. Correct: the share of armor lost matches the light's for the same landing.
+1102. **Everyday movement.** Standing hops, walking off a 2 m ledge, a 10 m drop.
+   - Correct: no visible armor change for hops and the ledge. The 10 m drop lands at about 14 m/s and costs about 0.6 % (heavy about 21 hp); judge whether that is visible and acceptable.
+   - Also note: running head-on into a wall or the map edge at run speed now costs 1 hp (medium) to 4 hp (heavy) per bump, since there is no dead zone.
+1103. **One dash per bar.** Each suit, full energy, dash (double-tap jet with a direction).
+   - Correct: one dash empties the bar to about a fifth; the light's bar is ready again in about 3.2 s (1.6 s overcharge plus 1.6 s regen), the heavy needs about 6.4 s; the light dashes visibly more often, each weaker than the heavy's.
+   - Wrong: two dashes from one full bar.
+1104. **Dash consequences (developer to judge, run log O1).** (a) Heavy, dash head-on into a wall: it costs about 13-19 % armor in one hit. Fair, or should dashes be exempt? (b) After every dash the arm is inert for the overcharge (1.6 / 2.1 / 3.2 s): no throw, grapple or arm-slot fire, and a flag carrier with `dash_while_carrying = true` drops the flag. Acceptable?
+
