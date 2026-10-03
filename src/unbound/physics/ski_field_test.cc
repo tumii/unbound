@@ -715,7 +715,7 @@ Vec3<double> const k_face_px{-1.0, 0.0, 0.0};  // a face on +x, its normal towar
 // The documented edge point's height over the layer-0 terrain under it.
 Length expectedClearance(GameMap const& map, Vec3<Length> const& feet, Vec3<double> const& normal,
                          Length radius) {
-    Vec3<double> const w = normalized(Vec3<double>{-normal.x, -normal.y, 0.0});
+    Vec3<double> const w = normalized(Vec3<double>{normal.x, normal.y, 0.0});
     Length const reach = radius * std::cos(k_ski_lock_board_lean);
     Length const ex = feet.x + reach * w.x;
     Length const ey = feet.y + reach * w.y;
@@ -738,9 +738,9 @@ TEST(SkiLockBoardClearanceTest, OnFlatGroundIsTheFeetHeightLessTheMinimum) {
     }
 }
 
-TEST(SkiLockBoardClearanceTest, MeasuresTheGroundUnderTheWallSideEdgeNotUnderTheFeet) {
-    // Ground rising toward +x: under the edge (toward a +x face) it is higher than under the feet,
-    // and lower toward a -x face.
+TEST(SkiLockBoardClearanceTest, MeasuresTheGroundUnderTheOuterEdgeNotUnderTheFeet) {
+    // Ground rising toward +x: under the outer edge (away from a +x face) it is lower than under
+    // the feet, and higher away from a -x face.  So terrain rising toward the face clears more.
     GameMap const map = slopeAt(20.0);
     Length const r = lightCapsule().radiusMm();
     Vec3<Length> const feet = feetMm(0.0, 500.0, 2000.0);
@@ -751,8 +751,9 @@ TEST(SkiLockBoardClearanceTest, MeasuresTheGroundUnderTheWallSideEdgeNotUnderThe
     Length const toward_down = skiLockBoardClearance(map, feet, Vec3<double>{1.0, 0.0, 0.0}, r);
     EXPECT_QUANTITY_NEAR(toward_up, expectedClearance(map, feet, k_face_px, r), 1e-3 * mm);
     EXPECT_QUANTITY_NEAR(toward_down, expectedClearance(map, feet, {1.0, 0.0, 0.0}, r), 1e-3 * mm);
-    EXPECT_LT(toward_up, under_feet);
-    EXPECT_GT(toward_down, under_feet);
+    EXPECT_GT(toward_up, under_feet);
+    EXPECT_LT(toward_down, under_feet);
+    EXPECT_GT(toward_up, toward_down);
     // A face along the slope's level lines: the edge is at the feet's ground height.
     Length const along = skiLockBoardClearance(map, feet, Vec3<double>{0.0, -1.0, 0.0}, r);
     EXPECT_QUANTITY_NEAR(along, under_feet, 1e-3 * mm);

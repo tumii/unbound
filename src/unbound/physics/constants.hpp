@@ -89,10 +89,11 @@ inline constexpr PerSecondF64 k_ski_layer_damping = 20.0 / s;
 ///   than 60 deg (backlog "the wall is >60 deg steep").
 inline constexpr double k_ski_lock_max_up_cos = 0.5;
 
-/// \brief How far the drawn board of a ski lock is rolled toward its face from world up, radians
-///   (45 degrees; developer 2026-10-01, PLAN-ski-board-visuals P1). The sim uses it for the lock's
-///   minimum height (ski_field.hpp `skiLockMinHeight`); animation/body_motion_drive.hpp's
-///   `k_ski_lock_foot_lean` is this value.
+/// \brief How far the drawn board of a ski lock is rolled from world up, radians, its sole facing
+///   the face and its up tipped away from it (45 degrees; developer 2026-10-01,
+///   PLAN-ski-board-visuals P1; mirrored 2026-10-03, PLAN-ski-lock-lean-and-laser-range). The sim
+///   uses it for the lock's minimum height (ski_field.hpp `skiLockMinHeight`);
+///   animation/body_motion_drive.hpp's `k_ski_lock_foot_lean` is this value.
 inline constexpr double k_ski_lock_board_lean = std::numbers::pi / 4.0;
 
 /// \brief How fast the ski heading chases its command, per radian of offset (seed).

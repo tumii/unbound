@@ -1096,7 +1096,8 @@ TEST(SkiLockLineTest, OnGroundRisingUnderTheLockTheLineRisesWithIt) {
 
 // A half pipe's corner: a plumb box wall whose foot the terrain curves up into, z = u^2 / (2 *
 // 2000 mm) over the last k_pipe_run_mm before the face (u the distance into the curve), flat
-// before it. Under the board's wall-side edge the ground is higher than under the feet.
+// before it. The lock clearance is measured under the board's outer (low) edge, which over the
+// curve still lies on it: the line follows curved ground, not the flat floor.
 constexpr double k_pipe_face_x_mm = 5000.0;
 constexpr double k_pipe_run_mm = 1500.0;
 double pipeHeightMm(double x) {
@@ -1127,10 +1128,10 @@ TEST(SkiLockLineTest, AWallCurvingIntoTheFloorLocksAndHoldsTheLineOverTheCurve) 
     GameMap const map = halfPipeCorner();
     for (suit::SuitType suit : k_suits) {
         double const x = k_pipe_face_x_mm - radiusMm(suit) - layerMm();
-        double const edge_ground = pipeHeightMm(
-            x + Length{radiusOf(suit) * std::cos(k_ski_lock_board_lean)}.numerical_value_in(mm));
-        ASSERT_GT(edge_ground, pipeHeightMm(x) + 50.0) << suit::name(suit);
-        PlayerState start = bodyAt(suit, x, 0.0, edge_ground + minHeightMm(suit) + 600.0);
+        double const outer_ground = pipeHeightMm(
+            x - Length{radiusOf(suit) * std::cos(k_ski_lock_board_lean)}.numerical_value_in(mm));
+        ASSERT_GT(outer_ground, 1.0) << suit::name(suit);  // on the curve, off the flat floor
+        PlayerState start = bodyAt(suit, x, 0.0, pipeHeightMm(x) + minHeightMm(suit) + 600.0);
         start.vitals.energy = 0;
         Stepper stepper{map};
         EXPECT_TRUE(stepper.once(start, skiAttach(k_yaw_py)).state.body.ski_locked)

@@ -118,7 +118,7 @@ struct ThrusterDemand {
     bool lit = false;
     /// Whether a pod may fire only exactly along `exhaust` (its `thrusterAim` case 1: the wanted
     /// cell is clear), never along a nearby clear cell. True for the steadying jets, so every lit
-    /// steadying flame is parallel to the board's down normal and none turns into the face.
+    /// steadying flame is parallel to the steadying exhaust and none turns into the face.
     bool exact_only = false;
 };
 
@@ -128,8 +128,9 @@ struct ThrusterDemand {
 ///   - `state.body.jetting`: lit; exhaust `-normalized(debug.thrust_accel)` when its magnitude
 ///     exceeds `k_thruster_min_thrust_mm_per_s2`, else `(0, 0, -1)` (today's rule).
 ///   - `state.body.ski_lock_assisting` (the steadying jets of a ski lock): lit, `exact_only`;
-///     exhaust `-board_up` -- orthogonal to the board, pointing down and away from the face, so
-///     the reaction pushes the suit along `board_up`, up and into the face (P3).
+///     exhaust `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the
+///     board's sole faces the wall, so its up points away from it), so the reaction pushes the
+///     suit up and onto the face. With a level `board_up` of (0, 0, 1) the exhaust is (0, 0, -1).
 ///   - otherwise: not lit; exhaust `(0, 0, -1)`.
 ///   `exact_only` is false in the other two cases. With `FrameScene::body_motion` off the
 ///   renderer poses the feet unrolled, so the `board_up` it passes is world up and the steadying

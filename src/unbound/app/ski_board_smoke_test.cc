@@ -218,7 +218,7 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
     BoneFrame const sole = bodySoleFrame(s, aim.frame, target);
     double const lean = std::acos(std::clamp(dot(sole.up, Vec3<double>{0.0, 0.0, 1.0}), -1.0, 1.0));
     EXPECT_NEAR(lean, k_ski_lock_foot_lean, 1e-9);
-    EXPECT_GT(sole.up.y, 0.0) << "the board leans into the face";
+    EXPECT_LT(sole.up.y, 0.0) << "the board's sole faces the face";
     Vec3d const sole_mm = mmOf(sole.origin);
     Vec3d const feet = feetMm(s);
     EXPECT_LT(std::hypot(sole_mm.x - feet.x, sole_mm.y - feet.y), lightRadiusMm());
@@ -233,7 +233,9 @@ TEST(SkiBoardSmokeTest, PrepareLandSkiThenLockWithALeanedBoardAndSteadyingJets) 
 
     render::ThrusterDemand const demand = render::thrusterDemand(s, PlayerDebugInfo{}, sole.up);
     EXPECT_TRUE(demand.lit);
-    expectNear(Vec3d{demand.exhaust.x, demand.exhaust.y, demand.exhaust.z}, up * -1.0, 1e-12);
+    expectNear(Vec3d{demand.exhaust.x, demand.exhaust.y, demand.exhaust.z},
+               Vec3d{up.x, up.y, -up.z}, 1e-12);
+    EXPECT_LT(demand.exhaust.z, 0.0) << "the exhaust points down";
     EXPECT_LT(demand.exhaust.y, 0.0) << "the exhaust points away from the face";
 
     EXPECT_NE(target.board_roll, 0.0);

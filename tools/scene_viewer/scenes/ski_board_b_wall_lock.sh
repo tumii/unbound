@@ -19,15 +19,16 @@
 #   cameras). The front, side and open_side cameras pose the pods on a torso turned to the fixed
 #   camera heading, not the body's (ISSUES body-motion (f)): their flames are NOT evidence for the
 #   steadying jets; judge the jets on third and third_wide only.
-#   Correct: the body leans slightly (10 degrees) toward the wall and stays over its hit
-#   capsule; the feet roll much further onto a lens board tilted 45 degrees toward the wall,
-#   long along the wall, its low (wall-side) edge above the floor; the lit pods all exhaust
-#   parallel, down and away from the wall, orthogonal to the board (pods whose exact direction
-#   is blocked stay dark); no part of the suit inside the box. Wrong: an upright body, a board
-#   flat against the wall or reaching into the floor, no lit pod, flames not parallel or
-#   pointing into the wall, the legs or board visibly beside the capsule.
+#   Correct: the body hangs slightly (about 7 degrees) out from the wall and stays over its hit
+#   capsule; the feet roll much further onto a lens board rolled 45 degrees with its sole against
+#   the wall (its up tipped away from the wall), long along the wall, its outer (low) edge above
+#   the floor; the lit pods all exhaust parallel, down and away from the wall, along the board's
+#   up with its vertical part negated (pods whose exact direction is blocked stay dark); no part
+#   of the suit or board inside the box. Wrong: the head toward the wall, an upright body, the
+#   board inside the wall or reaching into the floor, no lit pod, flames not parallel or pointing
+#   into the wall, the legs or board visibly beside the capsule.
 # - first_33 and first_0 (`--camera first`, `--tilt-percent 33` and `0`). Correct at 33: the
-#   horizon rolls toward the wall by about a third of the board's 45 degrees (about 15 degrees)
+#   horizon rolls away from the wall by about a third of the board's 45 degrees (about 15 degrees)
 #   once the motion settles; at 0: a level horizon. The crosshair stays centred in both.
 # - rising_* (medium only): the same box on the drop map's slope (`--map drop --spawn-xy
 #   55000,7000`), where the floor rises toward the wall. A 250 ms jet does not lock there (the
