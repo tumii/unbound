@@ -90,7 +90,9 @@ struct SkiSurface {
 ///   So a result >= 0 means the feet are at least `skiLockMinHeight` above the terrain under the
 ///   board's low edge: the leaned board fits with its full narrow-side width. The ground is
 ///   measured under the edge, not under the feet, so a half pipe whose wall curves into the floor
-///   only asks for the clearance the leaned board itself needs. Structures are not consulted. A
+///   only asks for the clearance the leaned board itself needs. step() applies it only to a
+///   structure or region lock face: a terrain lock face is exempt, because the face is the ground
+///   the board rides and a half pipe is not affected (D14). Structures are not consulted. A
 ///   map without terrain layers gives `+infinity`. Pure.
 [[nodiscard]] Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
                                            Vec3<double> const& normal, Length radius);

@@ -550,7 +550,9 @@ class Renderer3d final : public Renderer {
     ///   `agentAim`); otherwise the hold is emptied, so `motionOf` gives every suit the zero
     ///   motion. First, for the same suits whatever `s.body_motion`, the frame's ski disc
     ///   (`resolveSkiDish` over `m_ski_dish_hold` at `s.pose_ns`) goes to `m_ski_dish_draws`,
-    ///   so the board's lift is known before any suit is posed.
+    ///   so the board's lift is known before any suit is posed. Without `s.body_motion` the feet
+    ///   cannot follow a lift, so every stored disc is lowered back by its `lift_mm` and its
+    ///   `lift_mm` set to 0 (the lens keeps its top at the feet; the fitted radii stay).
     /// \pre `drawFrame` has refreshed `m_ego_look_aim` for `s`.
     void resolveBodyMotions(FrameScene const& s) {
         m_ski_dish_draws.clear();
@@ -564,6 +566,11 @@ class Renderer3d final : public Renderer {
                 render::resolveSkiDish(m_ski_dish_hold, agent.state, *m_map, dish_tick);
         }
         if (!s.body_motion) {
+            for (auto& [agent_id, draw] : m_ski_dish_draws) {
+                if (!draw.has_value()) continue;
+                draw->pose.bottom_mm.z -= draw->lift_mm;
+                draw->lift_mm = 0.0;
+            }
             m_body_motion_hold.clear();
             return;
         }
@@ -619,7 +626,9 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief The motion `agent_id`'s suit is drawn with this frame: `heldBodyMotion` of
-    ///   `m_body_motion_hold` (the zero motion when it has no entry).
+    ///   `m_body_motion_hold` (the zero motion when it has no entry, as always with
+    ///   `s.body_motion` off), with `foot_lift` set to `lift_mm` of the agent's disc in
+    ///   `m_ski_dish_draws` when it has a hold entry and a disc (otherwise 0).
     [[nodiscard]] BodyMotion motionOf(std::uint64_t agent_id) const {
         BodyMotion motion = heldBodyMotion(m_body_motion_hold, agent_id);
         if (m_body_motion_hold.contains(agent_id)) {
