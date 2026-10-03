@@ -83,18 +83,16 @@ constexpr double k_map_pick_max_distance_mm = 3'000'000.0;
 // Preview marker sizes at map scale (the map is ~800 m across, so a few-metre
 // marker reads without dominating the view).
 constexpr double k_map_marker_radius_mm = 4'000.0;     // spawn point dot (~4 m)
-constexpr double k_map_dir_dot_radius_mm = 1'500.0;    // slice-direction polyline dots (~1.5 m)
-constexpr int k_map_dir_dot_count = 32;                // dots along the spawn->cursor preview line
 constexpr double k_map_preview_z_offset_mm = 1'000.0;  // lift markers ~1 m so they aren't buried
-// Yellow, matching the 2D birds-eye crosshair (255,220,60); the direction line
-// is translucent like its 2D counterpart (alpha 160/255).
+// Yellow, matching the 2D birds-eye crosshair (255,220,60); the heading arrow
+// (render/hud_common.hpp's drawSpawnDragArrow, both backends) is translucent (alpha 160/255).
 constexpr SDL_FColor k_map_spawn_marker_color{1.0f, 0.863f, 0.235f, 1.0f};
 constexpr SDL_FColor k_map_dir_line_color{1.0f, 0.863f, 0.235f, 0.627f};
 // Neither spawn marker is a depth-tested 3D sphere any more: the remembered/
 // selected one is render/hud_overlays_3d.cpp's drawSpawnMarker3d (ring + heading
 // arrow, PRIMARY fill / SECONDARY ring + name), and the live in-progress pick
 // (render/renderer3d_impl.cpp's drawMapSelectPreviewOverlay) draws this dot +
-// trail in screen space too -- both exempt from the depth test that would
+// heading arrow in screen space too -- both exempt from the depth test that would
 // otherwise let an upper terrain slab on a multi-layer map bury them, same as
 // the zone overlay (spawn_zone_renderer.cpp). 2D's birds-eye view has no depth
 // buffer at all, so it never had this problem.
