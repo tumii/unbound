@@ -527,9 +527,12 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   resumes them) and the loop polls every 10 ms of wall time; otherwise one tick runs per
 ///   `tickWallPeriodNs(scale, 10 ms)` of wall time. A change of scale (`percent` or `paused`)
 ///   restarts the pacing from now (no catch-up burst). The simulation itself (`stepWorld`, tick
-///   length) is unaffected. `spawn_release_buffer` (PLAN-kill-cam; nullable: `nullptr` means no
-///   SPAWN NOW): each new request (request_id 0 and repeats ignored) calls
-///   `GameServer::releaseSpawnHold(k_ego_agent_id)` between ticks. Local play shows no kill-cam
+///   length) is unaffected. The thread's sound epoch is the steady_clock ns taken once at thread
+///   start; every live scene and the pause scene carry it as their tape epoch, and every live
+///   scene's tape rate is 1 at any time-scale percent. `spawn_release_buffer` (PLAN-kill-cam;
+///   nullable: `nullptr` means no SPAWN NOW): each new request (request_id 0 and repeats ignored)
+///   calls `GameServer::releaseSpawnHold(k_ego_agent_id)` between ticks. Local play shows no
+///   kill-cam
 ///   (`SessionView::killcam` stays inactive).
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
