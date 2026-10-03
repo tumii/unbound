@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -1194,6 +1195,120 @@ TEST(BuildThrusterHousingTest, EachShinWithBootPodsCarriesItsHousing) {
         for (Bone const shin : {Bone::k_left_shin, Bone::k_right_shin}) {
             SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << static_cast<int>(shin));
             expectHousingOf(suit, shin);
+        }
+    }
+}
+
+// A housing vertex in the body frame (right, forward, up).
+V3 housingBodyPoint(EntityVertex const& v, V3 const& joint) {
+    V3 const p = v3(v.position);
+    return add(joint, V3{p[0], p[2], p[1]});
+}
+
+std::vector<Bone> housingBones(suit::SuitType suit) {
+    if (suit == suit::SuitType::k_light) return {Bone::k_chest};
+    return {Bone::k_chest, Bone::k_left_shin, Bone::k_right_shin};
+}
+
+// Every vertex lies within the documented reach of some pod centre on the bone.
+TEST(BuildThrusterHousingTest, EveryVertexIsWithinReachOfAPodOnTheBone) {
+    double const share =
+        k_housing_collar_share + k_housing_collar_depth_share + k_housing_blend_share;
+    for (suit::SuitType const suit : k_pod_suits) {
+        for (Bone const bone : housingBones(suit)) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << static_cast<int>(bone));
+            ThrusterHousingSolid const solid = thrusterHousingSolid(suit, bone);
+            EntityMeshData const m = buildThrusterHousing(suit, bone);
+            ASSERT_FALSE(m.vertices.empty());
+            V3 const joint = rfu(suitSkeleton(suit).joint[static_cast<std::size_t>(bone)]);
+            for (EntityVertex const& v : m.vertices) {
+                V3 const p = housingBodyPoint(v, joint);
+                bool within = false;
+                for (ThrusterHousingComponent const& c : solid.components) {
+                    double const bridge = c.bridge_end ? magnitude(*c.bridge_end - c.center) : 0.0;
+                    double const reach = (share * c.radius) + (2.0 * k_housing_cell_mm) + bridge;
+                    within =
+                        within || dist(p, V3{c.center.x, c.center.y, c.center.z}) <= reach + 1e-3;
+                }
+                EXPECT_TRUE(within);
+            }
+        }
+    }
+}
+
+// Each embedded pod's housing enters its mount part and each holder pod's enters the pack.
+TEST(BuildThrusterHousingTest, EachPodsHousingEntersItsMountOrThePack) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        std::span<BodyPart const> const body = suitBody(suit);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (Bone const bone : housingBones(suit)) {
+            EntityMeshData const m = buildThrusterHousing(suit, bone);
+            V3 const joint = rfu(suitSkeleton(suit).joint[static_cast<std::size_t>(bone)]);
+            for (ThrusterGeometry const& pod : pods) {
+                if (thrusterBone(pod) != bone) continue;
+                SCOPED_TRACE(::testing::Message()
+                             << suit::name(suit) << " role " << static_cast<int>(pod.role)
+                             << " side " << static_cast<int>(pod.side));
+                Vec3<double> const c{mmOf(pod.center.right), mmOf(pod.center.forward),
+                                     mmOf(pod.center.up)};
+                BodyPart const* mount = nullptr;
+                if (thrusterHousingKind(pod.role) == ThrusterHousingKind::k_embedded) {
+                    double best = 0.0;
+                    for (BodyPart const& part : body) {
+                        if (bodyPartBones(part.kind, part.side).bone != bone) continue;
+                        double const o = detail::thrusterOutsideOf(part, c);
+                        if (mount == nullptr || o < best) {
+                            mount = &part;
+                            best = o;
+                        }
+                    }
+                } else {
+                    for (BodyPart const& part : body) {
+                        if (part.kind == BodyPartKind::k_backpack) mount = &part;
+                    }
+                }
+                ASSERT_NE(mount, nullptr);
+                bool entered = false;
+                for (EntityVertex const& v : m.vertices) {
+                    V3 const p = housingBodyPoint(v, joint);
+                    entered = entered || detail::thrusterOutsideOf(
+                                             *mount, Vec3<double>{p[0], p[1], p[2]}) < 0.0;
+                }
+                EXPECT_TRUE(entered);
+            }
+        }
+    }
+}
+
+TEST(BuildThrusterHousingTest, TheLeftAndRightShinHousingsMirrorEachOther) {
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(suit::name(suit));
+        EntityMeshData const left = buildThrusterHousing(suit, Bone::k_left_shin);
+        EntityMeshData const right = buildThrusterHousing(suit, Bone::k_right_shin);
+        ASSERT_EQ(left.vertices.size(), right.vertices.size());
+        V3 const lj = rfu(suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_left_shin)]);
+        V3 const rj = rfu(suitSkeleton(suit).joint[static_cast<std::size_t>(Bone::k_right_shin)]);
+        std::vector<V3> right_points;
+        for (EntityVertex const& v : right.vertices)
+            right_points.push_back(housingBodyPoint(v, rj));
+        for (EntityVertex const& v : left.vertices) {
+            V3 const p = housingBodyPoint(v, lj);
+            V3 const mirror{-p[0], p[1], p[2]};
+            double nearest = 1e9;
+            for (V3 const& q : right_points) nearest = std::min(nearest, dist(mirror, q));
+            EXPECT_LT(nearest, 1e-2);
+        }
+    }
+}
+
+TEST(BuildThrusterHousingTest, IsDeterministic) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        EntityMeshData const a = buildThrusterHousing(suit, Bone::k_chest);
+        EntityMeshData const b = buildThrusterHousing(suit, Bone::k_chest);
+        ASSERT_EQ(a.vertices.size(), b.vertices.size());
+        EXPECT_EQ(a.indices, b.indices);
+        for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+            EXPECT_EQ(a.vertices[i].position, b.vertices[i].position);
         }
     }
 }
