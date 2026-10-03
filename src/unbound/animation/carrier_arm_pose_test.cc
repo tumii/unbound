@@ -1566,6 +1566,99 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     EXPECT_GT(checked, 0);
 }
 
+// PLAN-weapon-readiness criterion 6, a switch from a pair-carried gun to the side-arm carrier on
+// every suit (small and medium outgoing guns where the suit has them), at t_out in {0, 0.1, 0.25,
+// 0.5, 0.75, 1}: no human palm is on the outgoing gun's grip; the right palm is on the side arm's
+// grip once its draw is done (t_in = 1); the outgoing box is still on its way at t_out < 1 and
+// is its idle (stowed) pose at t_out = 1; a member of the outgoing pair has left its fold from
+// t_out = 0 and holds the gun's end once it is within reach near the end of the put-away.
+TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairTakesIt) {
+    int checked = 0;
+    int side_arm_suits = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        std::optional<InventorySlot> side_arm;
+        for (InventorySlot const slot : k_positions) {
+            if (carrierClass(suit, weapons, slot) == Category::k_side_arm && !side_arm) {
+                side_arm = slot;
+            }
+        }
+        if (!side_arm) continue;
+        ++side_arm_suits;
+        weapon::WeaponType const pistol = weapons[static_cast<std::size_t>(*side_arm)];
+        NanosecondI64 const stow = suit::describe(suit).slot_switch_duration;
+        NanosecondI64 const draw = slotSwitchDuration(suit, weapons, *side_arm);
+        ASSERT_LT(draw, stow);
+        for (InventorySlot const from : k_positions) {
+            Category const c = carrierClass(suit, weapons, from);
+            if (c != Category::k_small && c != Category::k_medium) continue;
+            weapon::WeaponType const w = weapons[static_cast<std::size_t>(from)];
+            for (double const t_out : {0.0, 0.1, 0.25, 0.5, 0.75, 1.0}) {
+                PlayerState state = stateWith(suit, weapons, *side_arm, 0.0, 0.0);
+                state.slots.previous = static_cast<std::uint8_t>(from);
+                NanosecondI64 const elapsed =
+                    std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
+                state.slots.switched_at = k_now - elapsed;
+                SCOPED_TRACE(std::string(suit::name(suit)) + " from " +
+                             std::to_string(static_cast<int>(from)) + " t_out " +
+                             std::to_string(t_out));
+                WeaponAim const aim = aimOf(state, 0.0, 0.0);
+                auto const boxes = weaponBoxPoses(state, aim, k_now);
+                ASSERT_TRUE(boxes[static_cast<std::size_t>(from)].has_value());
+                ASSERT_TRUE(boxes[static_cast<std::size_t>(*side_arm)].has_value());
+                WeaponBoxPose const box = *boxes[static_cast<std::size_t>(from)];
+                WeaponBoxPose const idle = idleWeaponPose(state, aim, k_now, from);
+                double const off_idle = lengthMm(magnitude(box.center - idle.center));
+                if (t_out < 1.0) {
+                    EXPECT_GT(off_idle, 1e-3) << "stowed before t_out = 1";
+                } else {
+                    EXPECT_LE(off_idle, 1e-6) << "not stowed at t_out = 1";
+                }
+
+                HumanArmPoses const hands = humanArmPoses(state, aim, k_now);
+                EXPECT_GT(lengthMm(magnitude(palmCenter(suit, hands.left) -
+                                             gripPalmPoint(box, w, suit, BodySide::k_left))),
+                          0.01);
+                EXPECT_GT(lengthMm(magnitude(palmCenter(suit, hands.right) -
+                                             gripPalmPoint(box, w, suit, BodySide::k_right))),
+                          0.01);
+                if (elapsed >= draw) {
+                    WeaponBoxPose const drawn = *boxes[static_cast<std::size_t>(*side_arm)];
+                    EXPECT_LE(
+                        lengthMm(magnitude(palmCenter(suit, hands.right) -
+                                           gripPalmPoint(drawn, pistol, suit, BodySide::k_right))),
+                        0.01)
+                        << "right palm off the side arm's grip";
+                }
+
+                if (t_out < 1.0) {
+                    double best_from_fold = 0.0;
+                    double best_on_end = 1e18;
+                    CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                    for (std::size_t i = 0; i < poses.count; ++i) {
+                        CarrierArmPose const& arm = poses.arms[i];
+                        if (arm.carrier != c) continue;
+                        Vec3<Length> const effector = arm.joint[arm.segment_count];
+                        best_from_fold = std::max(
+                            best_from_fold,
+                            lengthMm(magnitude(effector - foldedEffector(state, aim, arm))));
+                        best_on_end = std::min(
+                            best_on_end, lengthMm(magnitude(effector - attachPoint(box, arm))));
+                    }
+                    EXPECT_GT(best_from_fold, 1e-3) << "no member of the pair reaches for the gun";
+                    if (t_out >= 0.75) {
+                        EXPECT_LE(best_on_end, lengthMm(effectorTolerance(c)))
+                            << "no member of the pair holds the gun near its stow";
+                    }
+                }
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(side_arm_suits, 0);
+    EXPECT_GT(checked, 0);
+}
+
 // An empty pair folds flat along its mounting edge: at every pitch and heading no point of any
 // member's segment axes lies above the pack's top or below its bottom.
 TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
