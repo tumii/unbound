@@ -547,10 +547,10 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     bool host_saw_rail_slug = false;
     bool client_saw_rail_slug = false;
 
-    int const fire_tick =
-        5 + static_cast<int>(toNanos(suit::describe(suit::SuitType::k_light).slot_switch_duration) /
-                             k_test_tick_ns);
-    for (int t = 1; t <= 30; ++t) {
+    int const fire_tick = 5 + static_cast<int>(toNanos(k_arm_slot_draw_duration) / k_test_tick_ns);
+    int const release_tick =
+        5 + static_cast<int>(toNanos(armSpinupNs(ArmItem::k_grapple)) / k_test_tick_ns);
+    for (int t = 1; t <= std::max(fire_tick, release_tick) + 20; ++t) {
         link.advance();
 
         for (auto const& [from, dg] : link.client(0).receive()) {
@@ -593,7 +593,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         // release tick, so it aims somewhere the flat floor can never intercept regardless of the
         // arm hand's own height offset above the feet.
         grapple_in.controls.aim_target = Vec3Point<ExactLength>{-3000 * mm, 6000 * mm, 50'000 * mm};
-        grapple_in.intents.throw_held = (t >= 5 && t < 10);  // held ticks 5-9, released at tick 10
+        grapple_in.intents.throw_held = t >= 5 && t < release_tick;
         PlayerInputState const grapple_stamped = predictStamped(grapple_client, grapple_in);
         link.client(1).send(serializePlayerInput(grapple_stamped));
 
@@ -608,7 +608,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
         for (ProjectileState const& p : server.state().projectiles) {
             if (projectileBody(p) == weapon::ProjectileType::k_rail_slug) host_saw_rail_slug = true;
         }
-        if (t == 10) {
+        if (t == release_tick) {
             for (PlayerState const& a : server.state().agents) {
                 if (a.agent_id != joiner_grapple) continue;
                 EXPECT_EQ(a.grapple.remaining_ns,

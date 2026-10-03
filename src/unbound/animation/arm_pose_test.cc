@@ -32,6 +32,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -53,12 +54,21 @@ WeaponAim along(PlayerState const& state, Vec3<double> const& dir) {
     return WeaponAim{dir, eyePoint(state) + dir * k_view_aim_distance_mm};
 }
 
-// The swap animation's length in ticks for `suit`: its `slot_switch_duration` over one tick.
+// The draw into an occupied arm slot in ticks for `suit`: slotSwitchDuration of the arm slot over
+// one tick (the arm slot's draw, k_arm_slot_draw_duration, PLAN-weapon-readiness).
 int switchTicks(suit::SuitType suit) {
+    SlotWeapons weapons{};
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+    return static_cast<int>(toNanos(slotSwitchDuration(suit, weapons, InventorySlot::k_arm)) /
+                            k_physics_tick_ns);
+}
+
+// The put-away of a just-left slot in ticks for `suit`: its `slot_switch_duration` over one tick.
+int stowTicks(suit::SuitType suit) {
     return static_cast<int>(toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns);
 }
 
-// A swap stamp that leaves `ticks_left` ticks of `suit`'s swap animation at `k_now` (0 = finished).
+// A swap stamp that leaves `ticks_left` ticks of `suit`'s arm-slot draw at `k_now` (0 = finished).
 std::optional<TickPoint> switchStampWithTicksLeft(suit::SuitType suit, int ticks_left) {
     return k_now -
            static_cast<std::int64_t>(switchTicks(suit) - ticks_left) * k_physics_tick_ns * ns;
@@ -1053,7 +1063,9 @@ TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxIsTheBlendOfHangingAndHeld) {
         PlayerState out = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
         out.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         out.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        out.slots.switched_at = in.slots.switched_at;
+        out.slots.switched_at =
+            k_now - static_cast<std::int64_t>(stowTicks(suit) - stowTicks(suit) / 3) *
+                        k_physics_tick_ns * ns;
         for (bool const into : {true, false}) {
             PlayerState const& state = into ? in : out;
             WeaponAim const weapon_aim = along(state, aim);

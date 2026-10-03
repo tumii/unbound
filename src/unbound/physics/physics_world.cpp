@@ -1667,10 +1667,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
     // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
     // (weapon.hpp) read `prev.arm.item` the same way `armCapacity`/`armReloadNs` do above --
-    // 0.5s/300ms for a grenade or the protector, 0/1.5s for the grapple (fires on release, no
-    // spin-up). PLAN-grapple-physics: while a grapple is attached (`prev.grapple.target !=
-    // k_none`), a `throw_held` tick CUTS the cord instead of charging a new cast -- consumed here
-    // (`arm_held` forced false) so the same held press can never also commit a fresh cast; the
+    // 0.5s/300ms for a grenade or the protector, 0.5s/1.5s for the grapple (a tap casts once the
+    // charge reaches the spin-up, PLAN-weapon-readiness). PLAN-grapple-physics: while a grapple
+    // is attached (`prev.grapple.target != k_none`), a `throw_held` tick CUTS the cord instead of
+    // charging a new cast -- consumed here (`arm_held` forced false) so the same held press can
+    // never also commit a fresh cast; the
     // tether fields/arm charge/cooldown are reset in `out` below, and `arm.items_ready` is left
     // untouched (no launch happens on a cut tick, so the ordinary decrement below never fires).
     // PLAN-overcharge-state: while overcharged the arm is inert -- an attached cord is cut exactly
