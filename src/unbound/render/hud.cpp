@@ -783,7 +783,10 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
     // the railgun's cook draw a translucent white overlay spanning the whole row; a charge toward
     // the spin-up and the arm slot's deploy draw the grey not-ready veil instead
     // (render::armRowReadiness, PLAN-weapon-readiness), on every branch including the ordinary
-    // `draw_row` one. `k_weapon` with the railgun equipped reuses the same pip row (its own pouch,
+    // `draw_row` one. While the deploy runs, the arm slot's cooldown holds the switch gate, not a
+    // reload: the railgun's white cook overlay is not drawn and an arm-slot gun's bar is full, so
+    // the row shows the weapon's colour left of the grey edge and one grey right of it. `k_weapon`
+    // with the railgun equipped reuses the same pip row (its own pouch,
     // slot_cooldown_remaining[k_arm] as the reload), with the active-slot outline `draw_row` uses;
     // `k_weapon` with any OTHER weapon (a pistol, a chaingun S...) draws through `draw_row` itself,
     // an ordinary weapon row. The arm's key label draws in the same reserved key column `draw_row`
@@ -813,18 +816,20 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
         std::size_t const arm_index = static_cast<std::size_t>(InventorySlot::k_arm);
         weapon::WeaponType const arm_weapon = snap.loadout.weapons[arm_index];
         bool const arm_dead = isOvercharged(snap);
+        std::optional<float> const arm_readiness = render::armRowReadiness(snap, hud_state.now);
         if (snap.arm.item == ArmItem::k_weapon && arm_weapon != weapon::WeaponType::k_railgun) {
             bool const is_active = arm_index == snap.slots.current;
             std::int64_t const cooldown = toNanos(weapon::describe(arm_weapon).cooldown);
             std::int64_t const remaining = toNanos(snap.slots.cooldown_remaining[arm_index]);
-            float const reload_fraction =
-                cooldown > 0 ? 1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown)
-                             : 1.0f;
+            float const reload_fraction = arm_readiness || cooldown <= 0
+                                              ? 1.0f
+                                              : 1.0f - std::clamp(static_cast<float>(remaining) /
+                                                                      static_cast<float>(cooldown),
+                                                                  0.0f, 1.0f);
             draw_row(row_index, weapon::displayName(arm_weapon), is_active, reload_fraction,
                      arm_dead ? k_item_unavailable_color : imColorForWeapon(arm_weapon),
                      hud_state.weapon_keys.arm,
-                     /*overcharge_overlay=*/true, {}, std::nullopt,
-                     render::armRowReadiness(snap, hud_state.now));
+                     /*overcharge_overlay=*/true, {}, std::nullopt, arm_readiness);
             return;
         }
 
@@ -878,7 +883,7 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
             std::int64_t const cooldown =
                 toNanos(weapon::describe(weapon::WeaponType::k_railgun).cooldown);
             std::int64_t const remaining = toNanos(snap.slots.cooldown_remaining[arm_index]);
-            if (remaining > 0 && cooldown > 0) {
+            if (!arm_readiness && remaining > 0 && cooldown > 0) {
                 float const cook_fraction =
                     1.0f - std::clamp(static_cast<float>(remaining) / static_cast<float>(cooldown),
                                       0.0f, 1.0f);
@@ -899,7 +904,6 @@ void drawWeaponsElement(HudState const& hud_state, render::HudRect const& rect,
                 drawProgressOverlay(draw_list, bar_origin, bar_end, cook_fraction);
             }
         }
-        std::optional<float> const arm_readiness = render::armRowReadiness(snap, hud_state.now);
         if (arm_readiness) drawNotReadyOverlay(draw_list, bar_origin, bar_end, *arm_readiness);
         // PLAN-overcharge-visuals: covers the whole pip row (grenade/protector/grapple/railgun
         // pouch), drawn last so it reads over the pips/cook overlay above.
