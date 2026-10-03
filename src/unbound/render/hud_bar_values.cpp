@@ -112,11 +112,6 @@ std::string hudBarUnitCaption(HudBarStat stat, SpeedUnit unit) {
 
 float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
     weapon::WeaponType const weapon = snap.loadout.weapons[slot];
-    std::int64_t const spinup = toNanos(weaponSpinup(weapon));
-    std::int64_t const spin = toNanos(snap.slots.spin_ns);
-    if (slot == snap.slots.current && spinup > 0 && spin > 0) {
-        return std::clamp(static_cast<float>(spin) / static_cast<float>(spinup), 0.0f, 1.0f);
-    }
     if (hasMagazine(weapon)) {
         std::int64_t const reload = toNanos(magazineReload(weapon));
         std::int64_t const remaining = toNanos(snap.slots.magazine_reload_remaining[slot]);
@@ -129,6 +124,31 @@ float weaponRowFill(PlayerState const& snap, std::uint8_t slot) {
     if (cooldown <= 0) return 1.0f;
     return std::clamp(1.0f - static_cast<float>(remaining) / static_cast<float>(cooldown), 0.0f,
                       1.0f);
+}
+
+std::optional<float> weaponRowReadiness(PlayerState const& snap, std::uint8_t slot) {
+    if (slot != snap.slots.current) return std::nullopt;
+    std::int64_t const spinup = toNanos(weaponSpinup(snap.loadout.weapons[slot]));
+    std::int64_t const spin = toNanos(snap.slots.spin_ns);
+    if (spinup <= 0 || spin >= spinup) return std::nullopt;
+    return std::clamp(static_cast<float>(spin) / static_cast<float>(spinup), 0.0f, 1.0f);
+}
+
+std::optional<float> armRowReadiness(PlayerState const& snap, TickPoint now) {
+    auto const arm_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    if (snap.arm.item == ArmItem::k_weapon) {
+        if (snap.slots.current != arm_slot || !snap.slots.switched_at.has_value()) {
+            return std::nullopt;
+        }
+        std::int64_t const elapsed = toNanos(now - *snap.slots.switched_at);
+        std::int64_t const draw = toNanos(k_arm_slot_draw_duration);
+        if (elapsed >= draw) return std::nullopt;
+        return std::clamp(static_cast<float>(elapsed) / static_cast<float>(draw), 0.0f, 1.0f);
+    }
+    std::int64_t const charge = toNanos(snap.arm.charge_ns);
+    std::int64_t const spinup = toNanos(armSpinupNs(snap.arm.item));
+    if (charge <= 0 || spinup <= 0 || charge >= spinup) return std::nullopt;
+    return std::clamp(static_cast<float>(charge) / static_cast<float>(spinup), 0.0f, 1.0f);
 }
 
 std::vector<float> dashMarkerFractions(suit::SuitType t) {

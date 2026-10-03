@@ -30,8 +30,9 @@ namespace unbound {
 ///   member of a pair, `k_left` for the large arm); drawn `segment_radius`. Joints past
 ///   `segment_count` are zero. `holding` (PLAN-robot-grippers): true for a pair member that is on a
 ///   target (the gun's front or aft end, by `carrierArmPoses`' rules, within its `4L` reach) and
-///   false when it is folded; true for the large arm exactly when its carrier's slot is occupied
-///   (a weapon box exists for the slot `carrierArmPoses` documents).
+///   false otherwise (folded, or a side-arm draw's member reaching toward an end beyond `4L`); true
+///   for the large arm exactly when its carrier's slot is occupied (a weapon box exists for the
+///   slot `carrierArmPoses` documents).
 struct CarrierArmPose {
     weapon::WeaponCategoryType carrier = weapon::WeaponCategoryType::k_none;
     BodySide side = BodySide::k_center;
@@ -72,10 +73,14 @@ struct CarrierArmPoses {
 ///   `h.right = Q.right`, `h.horizontal = Q.forward`, `world_up = Q.up` (with the zero motion
 ///   exactly the heading basis `detail::headingBasis(aim.frame)` and world up), `P =
 ///   restPointOn(suit, Sk, k_chest, .)` (with the zero motion the point `detail::bodyPoint`
-///   places at `headingBasis(aim.frame)`, within 1e-6 mm), `t = slotSwitchProgress(state, now)` and
-///   `boxes = weaponBoxPoses(state, aim, now, motion)`. A carrier's slot `s` is the first numbered
-///   slot (`k_weapon_1..4`) with `carrierClass(state.suit_type, state.loadout.weapons, s) ==
-///   carrier`; `B = boxes[s]`, `(x, y, z) = B.half_extents`.
+///   places at `headingBasis(aim.frame)`, within 1e-6 mm), `t = slotSwitchProgress(state, now)`,
+///   `t_out = slotStowProgress(state, now)` and `boxes = weaponBoxPoses(state, aim, now, motion)`.
+///   Every rule below for `s` as the current slot (equip) reads `t`; every rule for `s` as the
+///   just-left previous slot (unequip) reads `t_out` in place of `t`, its window being `t_out < 1`
+///   (the two are equal unless the current slot is the side-arm carrier's or the arm slot). A
+///   carrier's slot `s` is the first numbered slot (`k_weapon_1..4`) with
+///   `carrierClass(state.suit_type, state.loadout.weapons, s) == carrier`; `B = boxes[s]`, `(x, y,
+///   z) = B.half_extents`.
 ///
 ///   Pair member (side sign `c` = +1 right, -1 left; `L`, `r` the pair's `segment_length` and
 ///   `segment_radius`; root `R = P(root)` with `root` the pair's, `mirroredAcrossRight` of it for
@@ -105,8 +110,17 @@ struct CarrierArmPoses {
 ///     (`returnsBesideOwnFlank`: the current slot needs the hand of the other flank, e.g. every
 ///     direct small<->medium switch) the roles swap: the aft member on `aft` from `t >= 1/2` (it
 ///     takes the gun at the hand-over key beside its own flank), the front member folded until
-///     the switch ends. So at every `t` of an unequip one holder has the gun: a human hand for
-///     `t < 1/2`, a pair member from `1/2`.
+///     the switch ends. So at every `t` of an unequip but a side-arm draw's (below) one holder has
+///     the gun: a human hand for `t < 1/2`, a pair member from `1/2`.
+///     Side-arm draw (developer playtest 2026-10-01: the side-arm hand lets go of the outgoing gun
+///     at once): when `carrierClass` of the current slot is `k_side_arm` and `s` is the just-left
+///     previous slot (`t_out < 1`), the gun runs its equip path backwards, compressed
+///     (`unequipSwingPose`: at the hand-over key once `t_out` reaches the side-arm draw's share of
+///     the stow), and the aft member, the one that holds it along that path in an equip, targets
+///     its end of `B` for every `t_out < 1`, from `t_out = 0` (reaching straight toward it while it
+///     is beyond `4L`, below); the front member is folded until the switch ends. No human hand
+///     holds the gun then (`humanArmPoses`). Every other incoming carrier, the arm slot included,
+///     keeps the hand-over above.
 ///     An empty carrier, or a member outside its window: no target, folded.
 ///   - With a target and `d = |T - joint[1]| <= 4L`: `joint[1..5] = solveChain(joint[1], T, {L,
 ///     L, L, L}, hint_n)` for the first of 24 stand-off directions `n` that clears, else the best
@@ -135,7 +149,10 @@ struct CarrierArmPoses {
 ///     `t = 3/4`) its effector is on `T` within `k_arm_chain_target_tolerance_mm` for every weapon
 ///     of its reach set but the ball launcher (small pair: side arm and small; medium pair: side
 ///     arm, small and medium) on every suit at level aim (the pair lengths are chosen for it,
-///     `k_suit_geometries`). A target beyond `4L` leaves the member folded.
+///     `k_suit_geometries`). A target beyond `4L` leaves the member folded, except for the
+///     holding member of a side-arm draw: it is solved the same way, so its chain points straight
+///     toward the target (`solveChain` with `d >= 4L`), and `holding` is false while the target is
+///     beyond `4L`.
 ///   Clearance (checked 2026-09-29 at pitches -45..+45 in 15-degree steps for every reach-set
 ///   weapon): at rest, folded and fired, no point of a pair member's segment axes lies strictly
 ///   inside the `k_chest` or `k_abdomen` part of `bodyPartPoses` or inside the drawn `k_backpack`

@@ -441,8 +441,9 @@ ArmTick stepArm(NanosecondI64 charge, NanosecondI64 cooldown, bool held, bool re
     }
     // PLAN-arm-alternatives fix round 1: `next_charge > 0` is required in addition to `>= spinup`
     // -- for a positive spinup (grenade/protector) this changes nothing (charge is always > 0
-    // once it reaches a positive spinup), but for a ZERO spinup (the grapple's "fire on release,
-    // no spin-up") `0 >= 0` used to be trivially true on every tick charge was still 0, launching
+    // once it reaches a positive spinup), but for a ZERO spinup (`armSpinupNs(k_weapon)`; the
+    // grapple's before PLAN-weapon-readiness) `0 >= 0` used to be trivially true on every tick
+    // charge was still 0, launching
     // every tick `!held` held regardless of whether the arm was ever committed at all (k_weapon's
     // `held` is permanently false, so this fired every single tick the moment the arm slot
     // existed -- the whole grenade pouch launched itself with no input). Charge only ever becomes
@@ -1667,12 +1668,13 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // arm weapon fires through the ordinary fire path above, never stepArm), so `arm_held` is
     // always false and this never charges/launches for it. `armSpinupNs`/`armFireCooldownNs`
     // (weapon.hpp) read `prev.arm.item` the same way `armCapacity`/`armReloadNs` do above --
-    // 0.5s/300ms for a grenade or the protector, 0/1.5s for the grapple (fires on release, no
-    // spin-up). PLAN-grapple-physics: while a grapple is attached (`prev.grapple.target !=
-    // k_none`), a `throw_held` tick CUTS the cord instead of charging a new cast -- consumed here
-    // (`arm_held` forced false) so the same held press can never also commit a fresh cast; the
-    // tether fields/arm charge/cooldown are reset in `out` below, and `arm.items_ready` is left
-    // untouched (no launch happens on a cut tick, so the ordinary decrement below never fires).
+    // 0.5s/300ms for a grenade or the protector, 0.5s/1.5s for the grapple (a tap casts once the
+    // charge reaches the spin-up, PLAN-weapon-readiness). PLAN-grapple-physics: while a grapple
+    // is attached (`prev.grapple.target != k_none`), a `throw_held` tick CUTS the cord instead of
+    // charging a new cast -- consumed here (`arm_held` forced false) so the same held press can
+    // never also commit a fresh cast; the tether fields/arm charge/cooldown are reset in `out`
+    // below, and `arm.items_ready` is left untouched (no launch happens on a cut tick, so the
+    // ordinary decrement below never fires).
     // PLAN-overcharge-state: while overcharged the arm is inert -- an attached cord is cut exactly
     // like an explicit throw_held cut (`grapple_attached` alone is enough, no press needed), and
     // `arm_held` is forced false so no fresh commit ever starts. Any charge already in progress is

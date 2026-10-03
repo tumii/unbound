@@ -233,6 +233,7 @@ cc_library(
         "//unbound/game:loadout",
         ":hud_layout",
         ":speed_unit",
+        "//src/unbound/core",
         "//src/unbound/physics:types",
         "//unbound/common:color",
         "//unbound/common:suit",

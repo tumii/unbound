@@ -32,6 +32,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/deployable.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -53,12 +54,21 @@ WeaponAim along(PlayerState const& state, Vec3<double> const& dir) {
     return WeaponAim{dir, eyePoint(state) + dir * k_view_aim_distance_mm};
 }
 
-// The swap animation's length in ticks for `suit`: its `slot_switch_duration` over one tick.
+// The draw into an occupied arm slot in ticks for `suit`: slotSwitchDuration of the arm slot over
+// one tick (the arm slot's draw, k_arm_slot_draw_duration, PLAN-weapon-readiness).
 int switchTicks(suit::SuitType suit) {
+    SlotWeapons weapons{};
+    weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
+    return static_cast<int>(toNanos(slotSwitchDuration(suit, weapons, InventorySlot::k_arm)) /
+                            k_physics_tick_ns);
+}
+
+// The put-away of a just-left slot in ticks for `suit`: its `slot_switch_duration` over one tick.
+int stowTicks(suit::SuitType suit) {
     return static_cast<int>(toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns);
 }
 
-// A swap stamp that leaves `ticks_left` ticks of `suit`'s swap animation at `k_now` (0 = finished).
+// A swap stamp that leaves `ticks_left` ticks of `suit`'s arm-slot draw at `k_now` (0 = finished).
 std::optional<TickPoint> switchStampWithTicksLeft(suit::SuitType suit, int ticks_left) {
     return k_now -
            static_cast<std::int64_t>(switchTicks(suit) - ticks_left) * k_physics_tick_ns * ns;
@@ -661,13 +671,14 @@ TEST(ArmWeaponBoxPoseTest, HeldArmWeaponIsTheArmFiringPoseForAnOffRayAimPoint) {
     }
 }
 
-// The grapple launcher points from its muzzle at an off-ray aim point (roundDirection), its
-// muzzle end still on grappleMuzzlePoint at the aim frame.
+// The ready grapple launcher (a cord attached, grappleReadyWeight 1) points from its muzzle at an
+// off-ray aim point (roundDirection), its muzzle end still on grappleMuzzlePoint at the aim frame.
 TEST(ArmWeaponBoxPoseTest, GrappleLauncherPointsAtAnOffRayAimPointFromItsMuzzle) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
         state.arm.item = ArmItem::k_grapple;
+        state.grapple.target = GrappleTargetKind::k_world;
         Vec3<double> const view{1.0, 0.0, 0.0};
         WeaponAim const aim = weaponAim(
             state, eyePoint(state) + Vec3<Length>{4000.0 * mm, 2000.0 * mm, 1000.0 * mm}, view);
@@ -679,11 +690,14 @@ TEST(ArmWeaponBoxPoseTest, GrappleLauncherPointsAtAnOffRayAimPointFromItsMuzzle)
     }
 }
 
+// The ready grapple launcher (a cord attached) has its muzzle end on the right-shoulder firing
+// point for every suit.
 TEST(ArmWeaponBoxPoseTest, GrappleLaunchersMuzzleEndIsTheRightShoulderFiringPointForEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
         state.suit_type = suit;
         state.arm.item = ArmItem::k_grapple;
+        state.grapple.target = GrappleTargetKind::k_world;
         for (Vec3<double> const& aim : k_launcher_aims) {
             WeaponAim const launcher_aim = along(state, aim);
             WeaponBoxPose const box = armWeaponBoxPose(state, launcher_aim, k_now);
@@ -1053,7 +1067,9 @@ TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxIsTheBlendOfHangingAndHeld) {
         PlayerState out = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
         out.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         out.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        out.slots.switched_at = in.slots.switched_at;
+        out.slots.switched_at =
+            k_now - static_cast<std::int64_t>(stowTicks(suit) - stowTicks(suit) / 3) *
+                        k_physics_tick_ns * ns;
         for (bool const into : {true, false}) {
             PlayerState const& state = into ? in : out;
             WeaponAim const weapon_aim = along(state, aim);
@@ -2200,6 +2216,160 @@ TEST(FlagPullInGripPathTest, UnderAMotionOnlyTheEndFollowsTheMovedCarryHand) {
                 EXPECT_LT(magnitude(*final_grip - moved_hand), 0.1 * mm) << bearing;
             }
         }
+    }
+}
+
+// --- grappleReadyWeight (PLAN-weapon-readiness) ---
+
+NanosecondI64 grappleRetract() {
+    return extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->retract;
+}
+
+PlayerState idleGrappler(suit::SuitType suit) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.arm.item = ArmItem::k_grapple;
+    return state;
+}
+
+TEST(GrappleReadyWeightTest, IdleWithNoCordIsZero) {
+    EXPECT_EQ(grappleReadyWeight(idleGrappler(suit::SuitType::k_light)), 0.0);
+}
+
+TEST(GrappleReadyWeightTest, ChargingRisesWithTheChargeToOneAtTheSpinupAndClampsThere) {
+    PlayerState state = idleGrappler(suit::SuitType::k_light);
+    NanosecondI64 const spinup = armSpinupNs(ArmItem::k_grapple);
+    state.arm.charge_ns = spinup / 2;
+    EXPECT_NEAR(grappleReadyWeight(state), 0.5, 1e-12);
+    state.arm.charge_ns = spinup;
+    EXPECT_EQ(grappleReadyWeight(state), 1.0);
+    state.arm.charge_ns = spinup * 2;
+    EXPECT_EQ(grappleReadyWeight(state), 1.0);
+    double previous = 0.0;
+    for (int k = 1; k <= 10; ++k) {
+        state.arm.charge_ns = spinup * k / 10;
+        double const w = grappleReadyWeight(state);
+        EXPECT_GT(w, previous) << k;
+        previous = w;
+    }
+}
+
+TEST(GrappleReadyWeightTest, AnAttachedCordIsOne) {
+    PlayerState state = idleGrappler(suit::SuitType::k_light);
+    state.grapple.target = GrappleTargetKind::k_world;
+    state.grapple.remaining_ns = grappleRetract() / 4;
+    EXPECT_EQ(grappleReadyWeight(state), 1.0);
+}
+
+TEST(GrappleReadyWeightTest, ADrawnRemainderBlendsBackOverTheRetract) {
+    PlayerState state = idleGrappler(suit::SuitType::k_light);
+    state.grapple.remaining_ns = grappleRetract() * 3;
+    EXPECT_EQ(grappleReadyWeight(state), 1.0);
+    state.grapple.remaining_ns = grappleRetract();
+    EXPECT_EQ(grappleReadyWeight(state), 1.0);
+    state.grapple.remaining_ns = grappleRetract() / 2;
+    EXPECT_NEAR(grappleReadyWeight(state), 0.5, 1e-12);
+    state.grapple.remaining_ns = 0 * ns;
+    EXPECT_EQ(grappleReadyWeight(state), 0.0);
+}
+
+void expectSameBoxPose(WeaponBoxPose const& expected, WeaponBoxPose const& actual) {
+    EXPECT_QUANTITY_NEAR(expected.center.x, actual.center.x, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(expected.center.y, actual.center.y, 1e-9 * mm);
+    EXPECT_QUANTITY_NEAR(expected.center.z, actual.center.z, 1e-9 * mm);
+    EXPECT_NEAR(dot(expected.forward, actual.forward), 1.0, 1e-12);
+    EXPECT_NEAR(dot(expected.right, actual.right), 1.0, 1e-12);
+    EXPECT_QUANTITY_NEAR(expected.half_extents.z, actual.half_extents.z, 1e-9 * mm);
+}
+
+// Weight 0 (idle, no cord): the launcher is exactly its hang on side +1, for every suit and aim.
+TEST(ArmWeaponBoxPoseGrappleTest, AtWeightZeroTheLauncherHangs) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = idleGrappler(suit);
+        ASSERT_EQ(grappleReadyWeight(state), 0.0);
+        for (Vec3<double> const& dir : k_launcher_aims) {
+            WeaponAim const aim = along(state, dir);
+            WeaponBoxPose const box = armWeaponBoxPose(state, aim, k_now);
+            WeaponBoxPose const hanging =
+                hangingWeaponPose(state, aim.frame, 1.0, box.half_extents);
+            expectSameBoxPose(hanging, box);
+        }
+    }
+}
+
+// Weight 1 from charging to the spin-up is the same firing pose as with a cord attached: the
+// muzzle end on grappleMuzzlePoint, pointing along roundDirection.
+TEST(ArmWeaponBoxPoseGrappleTest, AtTheSpinupTheLauncherIsAtItsFiringPose) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState charged = idleGrappler(suit);
+        charged.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
+        PlayerState attached = idleGrappler(suit);
+        attached.grapple.target = GrappleTargetKind::k_world;
+        for (Vec3<double> const& dir : k_launcher_aims) {
+            WeaponAim const aim = along(charged, dir);
+            WeaponBoxPose const box = armWeaponBoxPose(charged, aim, k_now);
+            expectSameBoxPose(armWeaponBoxPose(attached, aim, k_now), box);
+            Vec3<Length> const muzzle = grappleMuzzlePoint(charged, aim.frame);
+            expectNearPoint(muzzle, box.center + box.forward * box.half_extents.z);
+            EXPECT_NEAR(dot(box.forward, roundDirection(muzzle, aim)), 1.0, 1e-12);
+        }
+    }
+}
+
+// weaponArmPose's reach rule (arm_rig.hpp): the two-segment effector on `grip` within 1e-6 mm
+// when the grip is within l1 + l2 of the root, else the arm straight toward it.
+void expectOnGripOrStraightToward(Vec3<Length> const& grip, ArmPose const& arm) {
+    Length const reach =
+        magnitude(arm.joint[1] - arm.joint[0]) + magnitude(arm.joint[2] - arm.joint[1]);
+    if (magnitude(grip - arm.joint[0]) <= reach) {
+        EXPECT_LE(magnitude(arm.joint[2] - grip), 1e-6 * mm);
+    } else {
+        Vec3<double> const toward = normalized(grip - arm.joint[0]);
+        EXPECT_NEAR(dot(normalized(arm.joint[1] - arm.joint[0]), toward), 1.0, 1e-9);
+        EXPECT_NEAR(dot(normalized(arm.joint[2] - arm.joint[1]), toward), 1.0, 1e-9);
+    }
+}
+
+// armPose for the grapple: at weight 0 the effector is on armGripPoint(hanging, -z) (the box is
+// the hang there); at weight 1 on the firing grip armGripPoint(B, firingGripParameter(B)) of the
+// held launcher, every suit and pitch.
+TEST(ArmPoseGrappleTest, TheEffectorGripsTheHangsRearAtWeightZeroAndTheFiringGripAtWeightOne) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
+            Vec3<double> const dir =
+                aimDirFromYawPitch(0.0, pitch_deg * std::numbers::pi_v<double> / 180.0);
+            PlayerState const idle = idleGrappler(suit);
+            WeaponAim const aim = along(idle, dir);
+            WeaponBoxPose const hung = armWeaponBoxPose(idle, aim, k_now);
+            ArmPose const at_rest = armPose(idle, aim, k_now, {});
+            ASSERT_EQ(at_rest.segment_count, 2);
+            expectOnGripOrStraightToward(armGripPoint(hung, -hung.half_extents.z), at_rest);
+
+            PlayerState ready = idle;
+            ready.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
+            WeaponBoxPose const held = armWeaponBoxPose(ready, aim, k_now);
+            ArmPose const firing = armPose(ready, aim, k_now, {});
+            ASSERT_EQ(firing.segment_count, 2);
+            expectOnGripOrStraightToward(
+                armGripPoint(held, firingGripParameter(ready, aim.frame, 1.0, held)), firing);
+        }
+    }
+}
+
+// Part-way through the charge the launcher is neither at its hang nor at its firing pose.
+TEST(ArmWeaponBoxPoseGrappleTest, MidChargeTheLauncherIsBetweenHangAndFiringPose) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState idle = idleGrappler(suit);
+        PlayerState mid = idle;
+        mid.arm.charge_ns = armSpinupNs(ArmItem::k_grapple) / 2;
+        PlayerState ready = idle;
+        ready.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
+        WeaponAim const aim = along(idle, Vec3<double>{1.0, 0.0, 0.0});
+        WeaponBoxPose const a = armWeaponBoxPose(idle, aim, k_now);
+        WeaponBoxPose const b = armWeaponBoxPose(mid, aim, k_now);
+        WeaponBoxPose const c = armWeaponBoxPose(ready, aim, k_now);
+        EXPECT_GT(magnitude(b.center - a.center), 1e-6 * mm) << suit::name(suit);
+        EXPECT_GT(magnitude(c.center - b.center), 1e-6 * mm) << suit::name(suit);
     }
 }
 

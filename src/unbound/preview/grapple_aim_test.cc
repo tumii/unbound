@@ -10,6 +10,7 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/action_gate.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/grapple_state.hpp"
@@ -20,6 +21,7 @@
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/grapple.hpp"
+#include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
@@ -88,15 +90,21 @@ WorldInput inputFor(std::size_t agents, std::optional<Vec3Point<ExactLength>> ai
     return in;
 }
 
-// Charges the grapple for one tick, then compares the preview of the charged state with what the
-// release tick does. The agent must not move in the release tick (the exact-equivalence case).
+// Charges the grapple until its charge reaches the spin-up (armSpinupNs(k_grapple)), then compares
+// the preview of the charged state with what the release tick does. The agent must not move in
+// the release tick (the exact-equivalence case).
 void expectPreviewMatchesRelease(WorldState world, GameMap const& map, Vec3Point<ExactLength> aim,
                                  GrappleCastOutcome expected_outcome, std::string const& label) {
     SCOPED_TRACE(label);
     std::size_t const n = world.agents.size();
-    WorldState const charging = stepWorld(world, inputFor(n, aim, true), map);
+    WorldState charging = world;
+    std::int64_t const spinup_ticks = toNanos(armSpinupNs(ArmItem::k_grapple)) / k_physics_tick_ns;
+    for (std::int64_t t = 0; t < spinup_ticks; ++t) {
+        charging = stepWorld(charging, inputFor(n, aim, true), map);
+    }
     PlayerState const& ego = charging.agents[0];
-    ASSERT_GT(ego.arm.charge_ns, 0 * ns) << "one held tick should be charging";
+    ASSERT_GE(ego.arm.charge_ns, armSpinupNs(ArmItem::k_grapple))
+        << "the hold must reach the spin-up";
 
     std::optional<GrappleAimPreview> const preview = previewGrappleAim(charging, map, ego, aim);
     ASSERT_TRUE(preview.has_value());

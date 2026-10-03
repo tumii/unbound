@@ -1498,8 +1498,10 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
 // The fix-round-3 invariant: every frame of an unequip the outgoing pair-carried gun has a holder
 // -- a human palm on that hand's gripPalmPoint (k_on_target 0.01 mm) or a pair member's effector
 // on its end (k_arm_chain_target_tolerance_mm) -- for every suit, every outgoing pair-carried slot
-// of the default loadout (plus the railgun in the arm slot), every incoming slot, pitches
-// -45..+45 and t over the whole switch.
+// of the default loadout (plus the railgun in the arm slot), every incoming slot but the side-arm
+// carrier's (PLAN-weapon-readiness W3: on a side-arm draw no hand holds the outgoing gun and its
+// pair member only reaches toward it from t_out = 0), pitches -45..+45 and t over the whole
+// put-away.
 TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1515,6 +1517,7 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
             for (std::size_t to_index = 0; to_index < k_inventory_slot_count; ++to_index) {
                 auto const to = static_cast<InventorySlot>(to_index);
                 if (to == from || weapons[to_index] == weapon::WeaponType::k_none) continue;
+                if (carrierClass(suit, weapons, to) == Category::k_side_arm) continue;
                 for (int pitch = -45; pitch <= 45; pitch += 15) {
                     std::vector<double> ts;
                     for (int k = 0; k < 48; ++k) ts.push_back(k / 48.0);
@@ -1560,6 +1563,119 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
             }
         }
     }
+    EXPECT_GT(checked, 0);
+}
+
+// PLAN-weapon-readiness criterion 6, a switch from a pair-carried gun to the side-arm carrier on
+// every suit (small and medium outgoing guns where the suit has them), at t_out in {0, 0.1, 0.25,
+// 0.5, 0.75, 1}: no human palm is on the outgoing gun's grip; the right palm is on the side arm's
+// grip once its draw is done (t_in = 1); the outgoing box is still on its way at t_out < 1 and
+// is its idle (stowed) pose at t_out = 1; a member of the outgoing pair has left its fold from
+// t_out = 0: the aft member on the gun's aft end when within 4L, else reaching straight toward
+// it, the front member folded (carrier_arm_pose.hpp side-arm draw rule).
+TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairTakesIt) {
+    int checked = 0;
+    int side_arm_suits = 0;
+    for (suit::SuitType const suit : k_suits) {
+        SlotWeapons const weapons = defaultLoadout(suit).weapons;
+        std::optional<InventorySlot> side_arm;
+        for (InventorySlot const slot : k_positions) {
+            if (carrierClass(suit, weapons, slot) == Category::k_side_arm && !side_arm) {
+                side_arm = slot;
+            }
+        }
+        if (!side_arm) continue;
+        ++side_arm_suits;
+        weapon::WeaponType const pistol = weapons[static_cast<std::size_t>(*side_arm)];
+        NanosecondI64 const stow = suit::describe(suit).slot_switch_duration;
+        NanosecondI64 const draw = slotSwitchDuration(suit, weapons, *side_arm);
+        ASSERT_LT(draw, stow);
+        for (InventorySlot const from : k_positions) {
+            Category const c = carrierClass(suit, weapons, from);
+            if (c != Category::k_small && c != Category::k_medium) continue;
+            weapon::WeaponType const w = weapons[static_cast<std::size_t>(from)];
+            for (double const t_out : {0.0, 0.1, 0.25, 0.5, 0.75, 1.0}) {
+                PlayerState state = stateWith(suit, weapons, *side_arm, 0.0, 0.0);
+                state.slots.previous = static_cast<std::uint8_t>(from);
+                NanosecondI64 const elapsed =
+                    std::llround(static_cast<double>(toNanos(stow)) * t_out) * ns;
+                state.slots.switched_at = k_now - elapsed;
+                SCOPED_TRACE(std::string(suit::name(suit)) + " from " +
+                             std::to_string(static_cast<int>(from)) + " t_out " +
+                             std::to_string(t_out));
+                WeaponAim const aim = aimOf(state, 0.0, 0.0);
+                auto const boxes = weaponBoxPoses(state, aim, k_now);
+                ASSERT_TRUE(boxes[static_cast<std::size_t>(from)].has_value());
+                ASSERT_TRUE(boxes[static_cast<std::size_t>(*side_arm)].has_value());
+                WeaponBoxPose const box = *boxes[static_cast<std::size_t>(from)];
+                WeaponBoxPose const idle = idleWeaponPose(state, aim, k_now, from);
+                double const off_idle = lengthMm(magnitude(box.center - idle.center));
+                if (t_out < 1.0) {
+                    EXPECT_GT(off_idle, 1e-3) << "stowed before t_out = 1";
+                } else {
+                    EXPECT_LE(off_idle, 1e-6) << "not stowed at t_out = 1";
+                }
+
+                HumanArmPoses const hands = humanArmPoses(state, aim, k_now);
+                EXPECT_GT(lengthMm(magnitude(palmCenter(suit, hands.left) -
+                                             gripPalmPoint(box, w, suit, BodySide::k_left))),
+                          0.01);
+                EXPECT_GT(lengthMm(magnitude(palmCenter(suit, hands.right) -
+                                             gripPalmPoint(box, w, suit, BodySide::k_right))),
+                          0.01);
+                if (elapsed >= draw) {
+                    WeaponBoxPose const drawn = *boxes[static_cast<std::size_t>(*side_arm)];
+                    EXPECT_LE(
+                        lengthMm(magnitude(palmCenter(suit, hands.right) -
+                                           gripPalmPoint(drawn, pistol, suit, BodySide::k_right))),
+                        0.01)
+                        << "right palm off the side arm's grip";
+                }
+
+                if (t_out < 1.0) {
+                    double const four_l =
+                        4.0 * lengthMm(MilliMeterF64{carrierGeometry(suit, c).segment_length});
+                    int aft_seen = 0;
+                    CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                    for (std::size_t i = 0; i < poses.count; ++i) {
+                        CarrierArmPose const& arm = poses.arms[i];
+                        if (arm.carrier != c) continue;
+                        Vec3<Length> const effector = arm.joint[arm.segment_count];
+                        if (isFrontMember(arm)) {
+                            EXPECT_LE(
+                                lengthMm(magnitude(effector - foldedEffector(state, aim, arm))),
+                                1e-6)
+                                << "the front member is not folded";
+                            EXPECT_FALSE(arm.holding);
+                            continue;
+                        }
+                        ++aft_seen;
+                        Vec3<Length> const target = attachPoint(box, arm);
+                        double const d = lengthMm(magnitude(target - arm.joint[1]));
+                        if (d <= four_l) {
+                            EXPECT_LE(lengthMm(magnitude(effector - target)),
+                                      lengthMm(effectorTolerance(c)))
+                                << "the aft member is off the gun's aft end, d " << d;
+                            EXPECT_TRUE(arm.holding);
+                        } else {
+                            EXPECT_FALSE(arm.holding);
+                            Vec3<double> const toward = normalized(target - arm.joint[1]);
+                            for (std::size_t j = 1; j < arm.segment_count; ++j) {
+                                EXPECT_NEAR(
+                                    dot(normalized(arm.joint[j + 1] - arm.joint[j]), toward), 1.0,
+                                    1e-6)
+                                    << "the aft member's segment " << j
+                                    << " does not point straight at the aft end, d " << d;
+                            }
+                        }
+                    }
+                    EXPECT_EQ(aft_seen, 1);
+                }
+                ++checked;
+            }
+        }
+    }
+    EXPECT_GT(side_arm_suits, 0);
     EXPECT_GT(checked, 0);
 }
 

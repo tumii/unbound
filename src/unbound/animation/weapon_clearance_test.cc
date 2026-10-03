@@ -380,6 +380,34 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherDoesNotEnterItsOwnBodyAtLevel
     }
 }
 
+// PLAN-weapon-readiness round 1 (armWeaponBoxPose, k_grapple): over the whole swing from the
+// hang to the firing pose (grappleReadyWeight every 0.05 from charging, yaw 0, pitches -45, 0,
+// +45, every suit) no sample of the launcher lies inside the body.
+TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingNeverEntersItsOwnBody) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
+            for (int k = 0; k <= 20; ++k) {
+                PlayerState state;
+                state.suit_type = suit;
+                state.arm.item = ArmItem::k_grapple;
+                state.arm.charge_ns = armSpinupNs(ArmItem::k_grapple) * k / 20;
+                double const pitch = pitch_deg * std::numbers::pi / 180.0;
+                state.look.view_pitch = pitchToQuantum(pitch);
+                Vec3<double> const view = aimDirFromYawPitch(0.0, pitch);
+                WeaponAim const aim =
+                    weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+                WeaponBoxPose const pose = armWeaponBoxPose(state, aim, k_now);
+                BodyPartPoses const body = bodyPartPoses(state, aim.frame);
+                std::optional<std::pair<double, std::string>> const clash =
+                    deepestClash(pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
+                EXPECT_FALSE(clash.has_value())
+                    << suit::name(suit) << " pitch " << pitch_deg << " w " << k / 20.0 << ": "
+                    << clash->second << ", " << clash->first << " mm deep";
+            }
+        }
+    }
+}
+
 // --- ArmGeometry::idle_tilt_back's rule (PLAN-weapon-stow-and-equip; level aim, yaw 0) ---
 
 // `box` grown by `grow_mm` on every half extent.
