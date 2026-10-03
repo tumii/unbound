@@ -44,7 +44,8 @@ enum class SceneMenu { k_none, k_config, k_loadout, k_map_select, k_connecting }
 enum class SceneSpawn { k_ground, k_air };
 
 /// \brief One scripted command and when it starts.
-/// \detail `duration_ms` is the held interval for the `_hold`/`jet`/`ski`/`laser`/`move`/`thrust_z`
+/// \detail `duration_ms` is the held interval for the
+/// `_hold`/`jet`/`ski`/`attach`/`laser`/`move`/`thrust_z`
 ///   kinds
 ///   (an instantaneous kind -- `k_fire`/`k_throw`/`k_jump`/`k_dash`/`k_reload` -- ignores it: see
 ///   `inputForTick`). `slot` is only meaningful for `k_switch` (an `InventorySlot` value, 0..4);
@@ -92,6 +93,9 @@ struct SceneAction {
         /// on and the press instead flips the dumb-fire latch (`AgentLook::large_laser_off`,
         /// `nextLargeLaserOff`): a `laser:<ms>` tap switches it off, a second tap back on.
         k_laser,
+        /// The ski lock's attach key (`PlayerControls::attach_held`, PLAN-ski-board-visuals),
+        /// token `attach:<ms>`, the same form as `ski:<ms>`: held for `duration_ms`.
+        k_attach,
     };
     Kind kind = Kind::k_fire;
     std::int64_t at_ms = 0;
@@ -195,6 +199,11 @@ struct SceneScript {
     ///   non-integer, empty) is a parse error `"invalid --glow-percent '<v>'"`. Defaults to 100,
     ///   the game's default.
     int glow_percent = 100;
+    /// `--tilt-percent N` (PLAN-ski-board-visuals): the first-person tilt copied into
+    ///   `FrameScene::first_person_tilt_percent`, an integer in [0, 100]; anything else (out of
+    ///   range, non-integer, empty) is a parse error `"invalid --tilt-percent '<v>'"`. Defaults to
+    ///   33, the game's default.
+    int tilt_percent = 33;
     int width = 1280;
     int height = 720;
     SceneSpawn spawn = SceneSpawn::k_ground;
@@ -362,7 +371,8 @@ struct SceneScript {
 ///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule|mesh`,
 ///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
 ///   `SceneScript::death_debris`), `--glow-percent N` (see
-///   `SceneScript::glow_percent`), `--third-port <1|2|3>` (see `SceneScript::third_port`),
+///   `SceneScript::glow_percent`), `--tilt-percent N` (see `SceneScript::tilt_percent`),
+///   `--third-port <1|2|3>` (see `SceneScript::third_port`),
 ///   `--flag-ahead <mm>` (a positive number, else `"invalid
 ///   --flag-ahead '<v>'"`),
 ///   `--verify-determinism`, `--predict <i>`, `--laser` (no value), a `<i>:` prefix on a

@@ -97,24 +97,63 @@ struct HoverMineDiscAxes {
 ///   hand rule, Rodrigues' formula). Both unit. Pure.
 [[nodiscard]] HoverMineDiscAxes hoverMineDiscAxes(HoverMinePose const& pose);
 
-/// \brief The ski dish of `state` (render/ski_dish.hpp resolveSkiDish over `hold`, `map` and
-///   `now`) in `effect_color` at the resolved alpha, drawn with
-///   EntityRenderer::addTranslucentDish; nothing when resolveSkiDish returns nullopt. Mirrors the
-///   2D backend's dish profile (render/renderer.cpp).
-void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer, SkiDishHold& hold,
-                unbound::PlayerState const& state, unbound::GameMap const& map,
-                unbound::TickPoint now, SDL_FColor effect_color);
+/// \brief A suit's ski disc `draw` (render/ski_dish.hpp resolveSkiDish's result for this frame:
+///   lifted over a dip and fitted to the ground by skiDiscGroundFit, smoothed there), moved by
+///   leanedSkiDish when `lean` has a value and otherwise thinned by skiDiscOverGround over `map`
+///   (its rule: the layer-0 terrain under the top only; structures are not consulted). On a lock
+///   the leaned lens is not checked against the ground (the sim keeps a lock above it,
+///   physics/ski_field.hpp `skiLockMinHeight`). Drawn as two halves with
+///   EntityRenderer::addTranslucentDish in `effect_color` at skiDiscHalfAlpha(draw->alpha): the
+///   lower cap at (bottom_mm, up, long_axis, long_r, short_r, height_mm / 2) and the upper cap at
+///   (bottom_mm + up * height_mm, -up, long_axis, long_r, short_r, height_mm / 2). Nothing when
+///   `draw` is empty. Mirrors the 2D backend's lens profile (render/renderer.cpp).
+void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
+                std::optional<SkiDishDraw> const& draw, unbound::GameMap const& map,
+                SDL_FColor effect_color, std::optional<SkiDiscLean> const& lean);
+
+/// \brief What a suit's thrusters want this frame: the world exhaust direction and whether they
+///   are lit.
+struct ThrusterDemand {
+    unbound::Vec3<double> exhaust;  ///< unit, world
+    bool lit = false;
+    /// Whether a pod may fire only exactly along `exhaust` (its `thrusterAim` case 1: the wanted
+    /// cell is clear), never along a nearby clear cell. True for the steadying jets, so every lit
+    /// steadying flame is parallel to the board's down normal and none turns into the face.
+    bool exact_only = false;
+};
+
+/// \brief The thruster demand of `state`, whose drawn board (feet) faces `board_up`.
+/// \pre `board_up` unit.
+/// \detail By case, first match:
+///   - `state.body.jetting`: lit; exhaust `-normalized(debug.thrust_accel)` when its magnitude
+///     exceeds `k_thruster_min_thrust_mm_per_s2`, else `(0, 0, -1)` (today's rule).
+///   - `state.body.ski_lock_assisting` (the steadying jets of a ski lock): lit, `exact_only`;
+///     exhaust `-board_up` -- orthogonal to the board, pointing down and away from the face, so
+///     the reaction pushes the suit along `board_up`, up and into the face (P3).
+///   - otherwise: not lit; exhaust `(0, 0, -1)`.
+///   `exact_only` is false in the other two cases. With `FrameScene::body_motion` off the
+///   renderer poses the feet unrolled, so the `board_up` it passes is world up and the steadying
+///   exhaust is straight down. Pure.
+[[nodiscard]] ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
+                                            unbound::PlayerDebugInfo const& debug,
+                                            unbound::Vec3<double> const& board_up);
 
 /// \brief Thruster pods (`suitThrusters`, //unbound/modelling:suit; `thrusterAim`,
 ///   animation/thruster_firing.hpp). Per pod: the bone `thrusterBone` of the torso skeleton
 ///   (`torsoSkeletonPose(state, heading of view_yaw_rad, motion)`, the body moved by `motion`),
-///   the centre `restPointOn` of its body-frame centre; the wanted exhaust
-///   `-normalized(debug.thrust_accel)` (straight down below `k_thruster_min_thrust_mm_per_s2`) in
-///   that bone's axes, aimed with `thrusterAim(meshes.clearance[suit], suit, index, wanted)`
+///   the centre `restPointOn` of its body-frame centre; the wanted world exhaust
+///   `thrusterDemand(state, debug, torso.bones[k_right_foot].up).exhaust` (the foot's up is the
+///   board's, `bodySoleFrame`'s axes), one for every pod (pack and shins), mapped into that bone's
+///   axes (with `motion` the zero motion, as when `FrameScene::body_motion` is off, that foot's
+///   up is world up, so the steadying exhaust is straight down), aimed with
+///   `thrusterAim(meshes.clearance[suit], suit, index, wanted)`
 ///   (`index` the pod's index in `suitThrusters(suit)`; in every suit model, so `meshes` carries
 ///   the clearance tables whatever `model` is); the drawn axis is the aim's exhaust while
-///   `state.body.jetting && aim.fires`, else `thrusterIdleAxis`, both mapped with
-///   `boneDirection`. `k_mesh`: each bone's sockets (`meshes.socket_mesh`) once on its posed
+///   `demand.lit && aim.fires` and, when `demand.exact_only`, the wanted exhaust's cell
+///   (`thrusterClearanceCell(wanted)`) is clear for the pod (`clearance.clear[index]`, i.e.
+///   `thrusterAim`'s case 1: exactly along the wanted exhaust) -- a pod fires exactly then --
+///   else `thrusterIdleAxis`, both mapped
+///   with `boneDirection`. `k_mesh`: each bone's sockets (`meshes.socket_mesh`) once on its posed
 ///   frame, and per pod the pod mesh (`meshes.pod_mesh`) at the centre with forward the axis,
 ///   both `addRigidMesh` with `suitMeshPalette(armor_color, body_color, effect_color)` and
 ///   `glowForAlpha(k_glow_suit_seam, 1)`; an outlet disc at

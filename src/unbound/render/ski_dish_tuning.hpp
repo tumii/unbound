@@ -14,18 +14,24 @@ inline constexpr double k_ski_dish_long_radius_scale = 3.0;
 /// Directional dish radius across the steer axis, in suit capsule radii (draft: "exactly
 /// model-capsules radius").
 inline constexpr double k_ski_dish_short_radius_scale = 1.0;
-/// Dish height, lowest point to rim, in mm (draft: "maybe 20cm high").
-inline constexpr double k_ski_dish_height_mm = 200.0;
-/// The unit cap's rim height (rim radius 1): a shallow cap, scaled per axis when drawn.
+/// The gap kept between the disc's bottom and the ridden surface, mm: the ski layer's +-10 mm
+/// hover band, so the lens spans the cushion without dipping into the surface. Engineering.
+inline constexpr double k_ski_disc_surface_gap_mm = 10.0;
+/// The thinnest the lens is drawn when the feet sink into the cushion (landing, a dip), mm: thin
+/// enough to stay above the terrain a few centimetres under the soles, thick enough to read from
+/// above. Engineering (PLAN-ski-board-visuals fix round 1).
+inline constexpr double k_ski_disc_min_thickness_mm = 20.0;
+/// The smallest short radius skiDiscGroundFit shrinks a lens to on concave ground, mm: the light
+/// suit's capsule radius, so the lens still reads around the soles of every suit. Engineering
+/// (orchestrator decision D11).
+inline constexpr double k_ski_disc_min_radius_mm = 300.0;
+/// The rim height of one half of the lens (rim radius 1), scaled per axis when drawn.
 inline constexpr double k_ski_dish_mesh_height = 0.25;
 /// The dish's alpha: translucent, so the body and the ground read through it.
 inline constexpr float k_ski_dish_alpha = 0.45f;
 /// Beyond this vertical distance from the feet, the layer-0 ground sample is not the surface
 /// under the feet (caves, slabs), and the dish lies level instead.
 inline constexpr double k_ski_dish_ground_tolerance_mm = 500.0;
-/// Clearance kept between the dish surface and the drawn layer-0 terrain when the dish is lifted
-/// out of it, so it never z-fights the ground it lies on.
-inline constexpr double k_ski_dish_ground_clearance_mm = 30.0;
 /// How long a shown dish stays at full alpha after its agent stops skiing, in ns: bridges the
 /// landing ticks on which the sim reports `skiing` false and short hops over crests.
 inline constexpr std::int64_t k_ski_dish_hold_ns = 100'000'000;

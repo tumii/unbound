@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <numbers>
 
 #include "src/unbound/core/units.hpp"
 // The fundamental, interface-facing quantities (tick, gravity) live
@@ -62,6 +63,11 @@ inline constexpr double k_attach_normal_scale = 10000.0;
 ///   start with 0.5 m").
 inline constexpr Length k_ski_range = 500.0 * mm;
 
+/// \brief The distance (capsule surface to surface, as `skiSurfaceWithin`) within which a falling
+///   skier takes its ski pose ahead of landing (`AgentBody::ski_preparing`); developer 2026-10-01:
+///   "prepare to ski 1m before it actually lands".
+inline constexpr Length k_ski_prepare_range = 1000.0 * mm;
+
 /// \brief The gap the ski field holds the capsule at above the surface it rides (backlog "10cm
 ///   above the surface").
 inline constexpr Length k_ski_layer = 100.0 * mm;
@@ -81,6 +87,12 @@ inline constexpr PerSecondF64 k_ski_layer_damping = 20.0 / s;
 /// \brief A face can take a lock (the wall-run) only while `dot(normal, up)` is below this: steeper
 ///   than 60 deg (backlog "the wall is >60 deg steep").
 inline constexpr double k_ski_lock_max_up_cos = 0.5;
+
+/// \brief How far the drawn board of a ski lock is rolled toward its face from world up, radians
+///   (45 degrees; developer 2026-10-01, PLAN-ski-board-visuals P1). The sim uses it for the lock's
+///   minimum height (ski_field.hpp `skiLockMinHeight`); animation/body_motion_drive.hpp's
+///   `k_ski_lock_foot_lean` is this value.
+inline constexpr double k_ski_lock_board_lean = std::numbers::pi / 4.0;
 
 /// \brief How fast the ski heading chases its command, per radian of offset (seed).
 inline constexpr PerSecondF64 k_ski_heading_gain = 3.0 / s;

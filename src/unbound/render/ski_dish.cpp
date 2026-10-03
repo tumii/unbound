@@ -1,12 +1,13 @@
 #include "src/unbound/render/ski_dish.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <numbers>
 
+#include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/constants.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
@@ -25,57 +26,21 @@ Vec3d projectedOff(Vec3d const& v, Vec3d const& unit_axis) {
     return v - unit_axis * dot(v, unit_axis);
 }
 
-struct DishUp {
-    Vec3d up;
-    bool from_ground = false;
-};
-
-DishUp dishUp(PlayerState const& state, GameMap const& map, Vec3d const& feet_mm) {
+Vec3d dishUp(PlayerState const& state, GameMap const& map, Vec3d const& feet_mm) {
     Vec3d const attach{state.body.ski_normal.x, state.body.ski_normal.y, state.body.ski_normal.z};
-    if (length(attach) > k_degenerate_length) {
-        return {normalized(attach), false};
-    }
+    if (length(attach) > k_degenerate_length) return normalized(attach);
     GroundSample const ground =
         sampleGround(map, milliMetersF64(feet_mm.x), milliMetersF64(feet_mm.y));
     Vec3d const ground_normal{ground.normal_x, ground.normal_y, ground.normal_z};
     bool const ground_near =
         std::fabs(toMillimetersF64(ground.height_mm) - feet_mm.z) <= k_ski_dish_ground_tolerance_mm;
     if (ground_near && length(ground_normal) > k_degenerate_length) {
-        return {normalized(ground_normal), true};
+        return normalized(ground_normal);
     }
-    return {Vec3d{0.0, 0.0, 1.0}, false};
+    return Vec3d{0.0, 0.0, 1.0};
 }
 
-double groundHeightMm(GameMap const& map, double x_mm, double y_mm) {
-    return toMillimetersF64(
-        sampleGround(map, milliMetersF64(x_mm), milliMetersF64(y_mm)).height_mm);
-}
-
-double terrainLiftMm(SkiDishPose const& pose, GameMap const& map) {
-    constexpr int k_lift_samples_per_ring = 8;
-    constexpr std::array<double, 2> k_lift_ring_fractions{0.5, 1.0};
-    double const rim_height = k_ski_dish_mesh_height;
-    double const sphere_radius = (1.0 + rim_height * rim_height) / (2.0 * rim_height);
-    double const height_scale = pose.height_mm / rim_height;
-    Vec3d const short_axis = cross(pose.up, pose.long_axis);
-    double deficit = groundHeightMm(map, pose.bottom_mm.x, pose.bottom_mm.y) - pose.bottom_mm.z;
-    for (double const fraction : k_lift_ring_fractions) {
-        double const local_z =
-            (sphere_radius - std::sqrt(sphere_radius * sphere_radius - fraction * fraction)) *
-            height_scale;
-        for (int i = 0; i < k_lift_samples_per_ring; ++i) {
-            double const angle = 2.0 * std::numbers::pi * i / k_lift_samples_per_ring;
-            Vec3d const point =
-                pose.bottom_mm +
-                pose.long_axis * (fraction * pose.long_radius_mm * std::cos(angle)) +
-                short_axis * (fraction * pose.short_radius_mm * std::sin(angle)) +
-                pose.up * local_z;
-            deficit = std::max(deficit, groundHeightMm(map, point.x, point.y) - point.z);
-        }
-    }
-    return std::clamp(deficit + k_ski_dish_ground_clearance_mm, 0.0,
-                      pose.height_mm + k_ski_dish_ground_clearance_mm);
-}
+double discThicknessMm() { return toMillimetersF64(k_ski_layer) - k_ski_disc_surface_gap_mm; }
 
 Vec3d omniAxis(Vec3d const& up) {
     Vec3d const x_in_plane = projectedOff(Vec3d{1.0, 0.0, 0.0}, up);
@@ -109,6 +74,7 @@ SkiDishShape approachSkiDishShape(SkiDishShape const& shown, SkiDishShape const&
         shown.long_radius_mm + (target.long_radius_mm - shown.long_radius_mm) * share;
     result.short_radius_mm =
         shown.short_radius_mm + (target.short_radius_mm - shown.short_radius_mm) * share;
+    result.lift_mm = shown.lift_mm + (target.lift_mm - shown.lift_mm) * share;
     Vec3d const from = normalized(shown_in_plane);
     Vec3d const target_in_plane = projectedOff(target.long_axis, up);
     if (length(target_in_plane) <= k_degenerate_length) {
@@ -131,10 +97,9 @@ std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& 
                         static_cast<double>(feet.z)};
 
     SkiDishPose pose;
-    pose.bottom_mm = feet_mm;
-    DishUp const dish_up = dishUp(state, map, feet_mm);
-    pose.up = dish_up.up;
-    pose.height_mm = k_ski_dish_height_mm;
+    pose.up = dishUp(state, map, feet_mm);
+    pose.height_mm = discThicknessMm();
+    pose.bottom_mm = feet_mm - pose.up * pose.height_mm;
 
     Vec3d const ski_axis{state.body.ski_axis.x, state.body.ski_axis.y, state.body.ski_axis.z};
     Vec3d const steer_in_plane = projectedOff(ski_axis, pose.up);
@@ -147,7 +112,6 @@ std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& 
         pose.long_radius_mm = k_ski_dish_omni_radius_scale * radius_mm;
         pose.short_radius_mm = pose.long_radius_mm;
     }
-    if (dish_up.from_ground) pose.bottom_mm.z += terrainLiftMm(pose, map);
     return pose;
 }
 
@@ -158,10 +122,9 @@ std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& 
     Vec3d const feet_mm{static_cast<double>(feet.x), static_cast<double>(feet.y),
                         static_cast<double>(feet.z)};
     SkiDishPose pose;
-    pose.bottom_mm = feet_mm;
-    DishUp const dish_up = dishUp(state, map, feet_mm);
-    pose.up = dish_up.up;
-    pose.height_mm = k_ski_dish_height_mm;
+    pose.up = dishUp(state, map, feet_mm);
+    pose.height_mm = discThicknessMm();
+    pose.bottom_mm = feet_mm - pose.up * pose.height_mm;
     pose.long_radius_mm = shape.long_radius_mm;
     pose.short_radius_mm = shape.short_radius_mm;
     Vec3d const in_plane = projectedOff(shape.long_axis, pose.up);
@@ -173,7 +136,7 @@ std::optional<SkiDishPose> skiDishPose(PlayerState const& state, GameMap const& 
         pose.long_axis = length(steer_in_plane) > k_degenerate_length ? normalized(steer_in_plane)
                                                                       : omniAxis(pose.up);
     }
-    if (dish_up.from_ground) pose.bottom_mm.z += terrainLiftMm(pose, map);
+    pose.bottom_mm.z += shape.lift_mm;
     return pose;
 }
 
@@ -203,6 +166,101 @@ SkiDishProfile skiDishSliceProfile(SkiDishPose const& pose, Vec3d const& slice_d
     return profile;
 }
 
+SkiDishPose leanedSkiDish(SkiDishPose const& pose, SkiDiscLean const& lean) {
+    SkiDishPose leaned = pose;
+    leaned.up = lean.up;
+    Vec3d const in_plane = projectedOff(pose.long_axis, lean.up);
+    leaned.long_axis =
+        length(in_plane) > k_degenerate_length ? normalized(in_plane) : omniAxis(lean.up);
+    leaned.bottom_mm = lean.sole_mm - lean.up * pose.height_mm;
+    return leaned;
+}
+
+SkiDishPose skiDiscOverGround(SkiDishPose const& pose, GameMap const& map) {
+    Vec3d const top = pose.bottom_mm + pose.up * pose.height_mm;
+    GroundSample const ground = sampleGround(map, milliMetersF64(top.x), milliMetersF64(top.y));
+    Vec3d const ground_normal{ground.normal_x, ground.normal_y, ground.normal_z};
+    double const above_mm = top.z - toMillimetersF64(ground.height_mm);
+    if (std::fabs(above_mm) > k_ski_dish_ground_tolerance_mm ||
+        length(ground_normal) <= k_degenerate_length) {
+        return pose;
+    }
+    double const room_mm = above_mm * normalized(ground_normal).z - k_ski_disc_surface_gap_mm;
+    SkiDishPose thinned = pose;
+    thinned.height_mm =
+        std::clamp(room_mm, std::min(k_ski_disc_min_thickness_mm, pose.height_mm), pose.height_mm);
+    thinned.bottom_mm = top - pose.up * thinned.height_mm;
+    return thinned;
+}
+
+double skiDiscRequiredLiftMm(SkiDishPose const& pose, GameMap const& map) {
+    auto const ground_at = [&](Vec3d const& point) {
+        return toMillimetersF64(
+            sampleGround(map, milliMetersF64(point.x), milliMetersF64(point.y)).height_mm);
+    };
+    double const half_height = pose.height_mm * 0.5;
+    double const rim_height = k_ski_dish_mesh_height;
+    double const sphere_radius = (1.0 + rim_height * rim_height) / (2.0 * rim_height);
+    Vec3d const short_axis = cross(pose.up, pose.long_axis);
+    double required = ground_at(pose.bottom_mm) + k_ski_disc_surface_gap_mm - pose.bottom_mm.z;
+    constexpr int k_ring_samples = 8;
+    for (double const fraction : {0.5, 1.0}) {
+        double const cap_z =
+            (sphere_radius - std::sqrt(sphere_radius * sphere_radius - fraction * fraction)) *
+            half_height / rim_height;
+        for (int i = 0; i < k_ring_samples; ++i) {
+            double const angle = 2.0 * std::numbers::pi * i / k_ring_samples;
+            Vec3d const point =
+                pose.bottom_mm +
+                pose.long_axis * (fraction * pose.long_radius_mm * std::cos(angle)) +
+                short_axis * (fraction * pose.short_radius_mm * std::sin(angle)) + pose.up * cap_z;
+            required = std::max(required, ground_at(point) + k_ski_disc_surface_gap_mm - point.z);
+        }
+    }
+    return std::max(required, 0.0);
+}
+
+SkiDishPose skiDiscGroundFit(SkiDishPose const& pose, GameMap const& map, double max_lift_mm) {
+    auto const ground_at = [&](Vec3d const& point) {
+        return toMillimetersF64(
+            sampleGround(map, milliMetersF64(point.x), milliMetersF64(point.y)).height_mm);
+    };
+    Vec3d const unlifted_top = pose.bottom_mm + pose.up * pose.height_mm;
+    if (std::fabs(unlifted_top.z - ground_at(unlifted_top)) > k_ski_dish_ground_tolerance_mm) {
+        return skiDiscOverGround(pose, map);
+    }
+    SkiDishPose lifted = pose;
+    lifted.bottom_mm.z += std::clamp(skiDiscRequiredLiftMm(pose, map), 0.0, max_lift_mm);
+    SkiDishPose fitted = skiDiscOverGround(lifted, map);
+    Vec3d const top = lifted.bottom_mm + pose.up * pose.height_mm;
+    Vec3d const rim_center = top - pose.up * (fitted.height_mm * 0.5);
+    double const needed_mm =
+        std::min(k_ski_disc_surface_gap_mm, rim_center.z - ground_at(rim_center));
+    auto const clears = [&](Vec3d const& point) { return point.z - ground_at(point) >= needed_mm; };
+    Vec3d const short_axis = cross(pose.up, pose.long_axis);
+    double const floor_scale = std::min(1.0, k_ski_disc_min_radius_mm / pose.short_radius_mm);
+    constexpr int k_scale_steps = 16;
+    double scale = floor_scale;
+    for (int k = 0; k <= k_scale_steps; ++k) {
+        double const candidate = 1.0 - (1.0 - floor_scale) * k / k_scale_steps;
+        Vec3d const along = pose.long_axis * (pose.long_radius_mm * candidate);
+        Vec3d const across = short_axis * (pose.short_radius_mm * candidate);
+        if (clears(rim_center + along) && clears(rim_center - along) &&
+            clears(rim_center + across) && clears(rim_center - across)) {
+            scale = candidate;
+            break;
+        }
+    }
+    fitted.long_radius_mm = pose.long_radius_mm * scale;
+    fitted.short_radius_mm = pose.short_radius_mm * scale;
+    return fitted;
+}
+
+float skiDiscHalfAlpha(float alpha) {
+    double const clamped = std::clamp(static_cast<double>(alpha), 0.0, 1.0);
+    return static_cast<float>(1.0 - std::sqrt(1.0 - clamped));
+}
+
 float skiDishHoldAlpha(std::int64_t elapsed_ns) {
     if (elapsed_ns <= k_ski_dish_hold_ns) return 1.0f;
     std::int64_t const fading_ns = elapsed_ns - k_ski_dish_hold_ns;
@@ -218,6 +276,13 @@ std::optional<SkiDishPose> blendedPose(SkiDishHoldEntry& entry, PlayerState cons
     std::optional<SkiDishPose> const target_pose = skiDishPose(state, map);
     if (!target_pose.has_value()) return std::nullopt;
     SkiDishShape shape = shapeOf(*target_pose);
+    if (!state.body.ski_locked) {
+        SkiDishPose const fitted =
+            skiDiscGroundFit(*target_pose, map, toMillimetersF64(maxSkiFootLift(state.suit_type)));
+        shape = shapeOf(fitted);
+        shape.lift_mm = (fitted.bottom_mm + fitted.up * fitted.height_mm).z -
+                        (target_pose->bottom_mm + target_pose->up * target_pose->height_mm).z;
+    }
     if (entry.shown.has_value() && toNanos(now) >= toNanos(entry.last_resolved)) {
         SkiDishShape target = shape;
         if (target.long_radius_mm == target.short_radius_mm)
@@ -228,6 +293,7 @@ std::optional<SkiDishPose> blendedPose(SkiDishHoldEntry& entry, PlayerState cons
     std::optional<SkiDishPose> const pose = skiDishPose(state, map, shape);
     if (!pose.has_value()) return std::nullopt;
     entry.shown = shapeOf(*pose);
+    entry.shown->lift_mm = shape.lift_mm;
     entry.last_resolved = now;
     return pose;
 }
@@ -243,7 +309,7 @@ std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& 
         entry.seen = true;
         std::optional<SkiDishPose> const pose = blendedPose(entry, state, map, now);
         if (!pose.has_value()) return std::nullopt;
-        return SkiDishDraw{*pose, k_ski_dish_alpha};
+        return SkiDishDraw{*pose, k_ski_dish_alpha, entry.shown->lift_mm};
     }
     auto const it = hold.find(state.agent_id);
     if (it == hold.end()) return std::nullopt;
@@ -259,7 +325,7 @@ std::optional<SkiDishDraw> resolveSkiDish(SkiDishHold& hold, PlayerState const& 
     held.body.ski_axis = it->second.ski_axis;
     std::optional<SkiDishPose> const pose = blendedPose(it->second, held, map, now);
     if (!pose.has_value()) return std::nullopt;
-    return SkiDishDraw{*pose, k_ski_dish_alpha * fade};
+    return SkiDishDraw{*pose, k_ski_dish_alpha * fade, it->second.shown->lift_mm};
 }
 
 void pruneSkiDishHold(SkiDishHold& hold) {

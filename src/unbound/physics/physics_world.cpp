@@ -688,8 +688,11 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         ski_held ? skiSurface(map, solids, start_feet, volume, up) : SkiSurface{};
     Vec3<Speed> const ski_tangential0 = prev_v - ski0.normal * dot(prev_v, ski0.normal);
     Speed const ski_tangential_speed0 = magnitude(ski_tangential0);
-    bool const lock_wanted = !constraint.clamped() && input.controls.attach_held && ski0.found &&
-                             isSkiLockFace(ski0.normal, up);
+    bool const lock_wanted =
+        !constraint.clamped() && input.controls.attach_held && ski0.found &&
+        isSkiLockFace(ski0.normal, up) &&
+        (prev.body.ski_locked || ski0.kind == SkiSurfaceKind::k_terrain ||
+         skiLockBoardClearance(map, start_feet, ski0.normal, volume.radiusMm()) >= Length{});
     bool const effective_skiing =
         ski0.found &&
         !(walk_direction_engaged && ski_tangential_speed0 < k_ski_min_speed && !lock_wanted);
@@ -1204,6 +1207,15 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // unclamped -- free heading has no line to hold the player to.
     if (constraint.clamped()) projectOntoSlice(constraint.slice(), &new_pos, &new_v);
 
+    if (lock && ski0.kind != SkiSurfaceKind::k_terrain) {
+        Length const board_clearance =
+            skiLockBoardClearance(map, new_pos, normal0, volume.radiusMm());
+        if (board_clearance < Length{}) {
+            new_pos.z = new_pos.z - board_clearance;
+            if (new_v.z < Speed{}) new_v.z = Speed{};
+        }
+    }
+
     // Hard-zero near-stationary velocity so floating-point residue can't
     // linger indefinitely.
     if (dot(new_v, new_v) < k_zero_velocity_threshold * k_zero_velocity_threshold) {
@@ -1219,6 +1231,12 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     bool const skiing_out = effective_skiing && ski1.found;
     bool const ski_locked_out = lock && !jump_rising_edge && ski1.found &&
                                 isSkiLockFace(ski1.normal, up) && input.controls.attach_held;
+    bool ski_preparing_out = false;
+    if (ski_held && !skiing_out) {
+        SkiSurface const ahead =
+            skiSurfaceWithin(map, solids, new_pos, volume, up, k_ski_prepare_range);
+        ski_preparing_out = ahead.found && dot(new_v, ahead.normal) < 0.0 * mm / s;
+    }
 
     std::int32_t new_energy = prev.vitals.energy;
     std::int32_t new_ski_lock_millis = prev.body.ski_lock_drain_millis;
@@ -1783,6 +1801,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     out.body.ski_axis = skiing_out && ski_steered ? toStoredNormal(ski_heading) : Vec3<double>{};
     out.body.ski_heading = toStoredNormal(ski_heading);
     out.body.ski_locked = ski_locked_out;
+    out.body.ski_preparing = ski_preparing_out;
+    out.body.ski_lock_assisting = lock_assist_applied > 0.0 * mm / s;
     out.body.last_dash_at =
         dash_triggered ? std::optional<TickPoint>(dashes.back().tick) : prev.body.last_dash_at;
     out.body.jump_cooldown_remaining = new_jump_cooldown;
@@ -1870,6 +1890,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
         out.body.ski_normal = prev.body.ski_normal;
         out.body.ski_heading = prev.body.ski_heading;
         out.body.ski_locked = false;
+        out.body.ski_preparing = false;
+        out.body.ski_lock_assisting = false;
         out.body.jetting = false;
         out.body.skiing = false;
         out.body.ski_axis = Vec3<double>{};

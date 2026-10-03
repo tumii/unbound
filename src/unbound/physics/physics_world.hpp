@@ -206,7 +206,7 @@ struct AgentStep {
 ///   and stall the shield at whatever value it started at. A body with `prev.
 ///   spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged, velocity
 ///   zeroed before integration (so an explosion impulse written between ticks never moves it),
-///   jetting/skiing/ski_locked false, `ski_axis` zero,
+///   jetting/skiing/ski_locked/ski_preparing/ski_lock_assisting false, `ski_axis` zero,
 ///   `grounded`/`structure_supported`/`ski_normal`/`ski_heading` held
 ///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
 ///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
@@ -302,6 +302,13 @@ struct AgentStep {
 ///      `effective_skiing && s0.distance <= k_ski_layer + k_ski_layer_ramp`. The jump gate and
 ///      the dash's ground-plane projection read it; while `effective_skiing` their normal is `n`.
 ///   4. Lock: `lock = lock_wanted && effective_skiing`. Clamped sessions never lock.
+///      `lock_wanted` additionally needs room for the leaned board when the lock would form:
+///      `prev.body.ski_locked`, or `s0.kind == k_terrain`, or `skiLockBoardClearance(map, prev
+///      feet, n, capsule radius) >= 0` (the feet at least `skiLockMinHeight` above the layer-0
+///      terrain under the board's wall-side edge; PLAN-ski-board-visuals round 3). A terrain lock
+///      face is exempt: it is itself the ground the board rides, so a terrain half pipe is not
+///      affected (D14). A lock that already holds is not re-tested; step 11b keeps it above that
+///      height instead.
 ///   5. Heading `h` (only while `effective_skiing`; otherwise `h = prev.body.ski_heading`):
 ///      - Clamped: `h` = `slice.direction` signed by the held left/right key, else by the sign of
 ///        `v_t` along it while `|v_t| > k_zero_velocity_threshold`, else by the sign of
@@ -347,6 +354,13 @@ struct AgentStep {
 ///      no longer than half its capsule radius, each followed by the push-outs of every region
 ///      boundary the footprint then touches (positions only), so it slides along a curved boundary
 ///      instead of ending the tick embedded in it.
+///   11b. Lock line (while `lock` on a face that is not terrain, `s0.kind != k_terrain`): with `c
+///      = skiLockBoardClearance(map, new feet, n, capsule radius)`, where `n` is this tick's
+///      tick-start lock normal (`s0.normal`, not the stored `ski_normal`), when `c < 0` the feet
+///      are raised by `-c` along world z and a downward velocity z component is zeroed, so where
+///      the ground under the face rises the lock line moves up and, measured against that `n`,
+///      the body never ends the step below `skiLockMinHeight` over it. Runs after step 11's
+///      contacts. A terrain lock face is exempt (as in step 4).
 ///   12. End of tick, with `s1 = skiSurface(...)` at the end feet while `ski_held`:
 ///      `out.body.skiing = effective_skiing && s1.found`; `ski_normal` = `s1.normal` quantized
 ///      (k_attach_normal_scale) while `skiing`, else zero; `ski_locked = lock && no jump this
@@ -363,6 +377,16 @@ struct AgentStep {
 ///      Regen (`energy_regen_per_second * tick`) applies only on a tick that is not jetting, not
 ///      overcharged and on which the lock assist is not wanted (step 9): the unfunded speed the
 ///      assist would add costs 0 milli-energy by that rule.
+///   14. Presentation flags: `ski_preparing` = `ski_held` this tick, `skiing` false at the end of
+///      it, and `skiSurfaceWithin(map, solids, end feet, capsule, skiUp(state),
+///      k_ski_prepare_range)` found a surface whose outward normal the end-of-tick velocity points
+///      against (`dot(velocity, normal) < 0`, strictly); false on every other tick (ski not held,
+///      skiing, nothing within range, moving along or away from the surface).
+///      `ski_lock_assisting` = the lock assist of step 9 added speed (`a > 0`); false whenever the
+///      assist did not run (not locked at tick start, no command applied, or jetting) and when it
+///      ran with nothing to add (no downward drift, or a funded share of 0). It follows the
+///      tick-start lock (step 4), so it can be true on the tick a jump or the end of the face
+///      clears `ski_locked` (step 12). Neither is read by the sim.
 ///   Play area: the body centre is confined to effectivePlayBounds(map) after integration. A
 ///   rectangle clamps each axis and gives a crossed face the resolveWallImpact response along that
 ///   face's inward axis normal. A circle confines the body centre to the disc: a body crossing it

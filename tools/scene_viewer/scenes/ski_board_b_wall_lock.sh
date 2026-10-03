@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# PLAN-ski-board-visuals, criterion 16 (the wall lock): each suit stands beside a 2 m box (`--box`
+# ahead along +x, `--box-yaw 90`, its near face about 200 mm beyond the suit's capsule), looks
+# along the face (+y, the face on the right), taps forward for 60 ms, holds ski and attach from
+# 0 ms, jets up off the floor (light 150 ms, medium 250 ms, heavy 350 ms) and holds forward
+# again from the lock on (light 400 ms, medium 500 ms, heavy 600 ms) so the board is
+# directional, long along the wall. At 1280x720 and 1920x1080. Output:
+# <out>/<suit>_<size>_<shot>/ and <out>/<suit>_<size>_rising_<shot>/.
+# Re-verified with `scene_trace` in round 3 (the same arguments plus `--until 2000 --trace -`;
+# the agent lines carry skiing, ski_locked, ski_lock_assisting and the ski axis): every suit is
+# `ski_locked` with `ski_lock_assisting` and a nonzero ski axis along +y from the times below to
+# 2000 ms, gliding along the face (toward -y once forward is held again, at 0.9 to 2 m/s) at a
+# height the lock holds above the floor's minimum (physics/ski_field.hpp `skiLockMinHeight`):
+# light from about 200 ms (y 0.5 to -0.4 m), medium from about 400 ms (y 0.4 to -0.9 m), heavy
+# from about 600 ms (y 0.4 to -0.9 m). The shots are inside those windows.
+# - third (`--camera third`, behind the look), third_wide (`--third-port 3`, the whole suit and
+#   the shin pods in frame), open_side (`--camera back --distance 4500`: from the open floor
+#   looking at the wall, the whole suit and the board in frame), front and side (fixed orbit
+#   cameras). The front, side and open_side cameras pose the pods on a torso turned to the fixed
+#   camera heading, not the body's (ISSUES body-motion (f)): their flames are NOT evidence for the
+#   steadying jets; judge the jets on third and third_wide only.
+#   Correct: the body leans slightly (10 degrees) toward the wall and stays over its hit
+#   capsule; the feet roll much further onto a lens board tilted 45 degrees toward the wall,
+#   long along the wall, its low (wall-side) edge above the floor; the lit pods all exhaust
+#   parallel, down and away from the wall, orthogonal to the board (pods whose exact direction
+#   is blocked stay dark); no part of the suit inside the box. Wrong: an upright body, a board
+#   flat against the wall or reaching into the floor, no lit pod, flames not parallel or
+#   pointing into the wall, the legs or board visibly beside the capsule.
+# - first_33 and first_0 (`--camera first`, `--tilt-percent 33` and `0`). Correct at 33: the
+#   horizon rolls toward the wall by about a third of the board's 45 degrees (about 15 degrees)
+#   once the motion settles; at 0: a level horizon. The crosshair stays centred in both.
+# - rising_* (medium only): the same box on the drop map's slope (`--map drop --spawn-xy
+#   55000,7000`), where the floor rises toward the wall. A 250 ms jet does not lock there (the
+#   leaned board would not fit over the higher ground under its low edge: the minimum height);
+#   a 400 ms jet locks at about 400 ms and holds about 1.5 m over the floor to 2000 ms. Shots
+#   third_wide and open_side at 1000, 1400 and 1800 ms. Correct: as above. A long rising-floor
+#   ride (the lock line moving up with the ground) needs a longer wall than `--box` gives; it is
+#   left to the sim tests (physics_world.hpp step rule 11b), not photographed here. No half-pipe fixture exists in the scene
+#   viewer either.
+# Shift times if the lock is not reached (check with scene_trace as above). Extra arguments
+# after the output directory go to the scene viewer. Run `bazel build //tools/scene_viewer`
+# first; this only runs the already-built binary.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+out="${1:-/tmp/unbound_sv/ski_board_b_wall_lock}"
+shift || true
+view_for() {
+    case "$1" in
+        third) view=(--camera third) ;;
+        third_wide) view=(--camera third --third-port 3) ;;
+        open_side) view=(--camera back --distance 4500) ;;
+        front) view=(--camera front --distance 3500) ;;
+        side) view=(--camera side --distance 3500) ;;
+        first_33) view=(--camera first --tilt-percent 33) ;;
+        first_0) view=(--camera first --tilt-percent 0) ;;
+    esac
+}
+for suit in light medium heavy; do
+    case "$suit" in
+        light)
+            box=1500
+            jet=150
+            hold=400
+            at=600,1000,1400
+            ;;
+        medium)
+            box=1700
+            jet=250
+            hold=500
+            at=800,1100,1400
+            ;;
+        heavy)
+            box=1900
+            jet=350
+            hold=600
+            at=900,1200,1500
+            ;;
+    esac
+    actions="look:90,0@0,move:f:60@0,ski:2000@0,attach:2000@0,jet:${jet}@0,thrust_z:u:${jet}@0,move:f:1600@${hold}"
+    for size in 1280x720 1920x1080; do
+        for shot in third third_wide open_side front side first_33 first_0; do
+            view_for "$shot"
+            bazel-bin/tools/scene_viewer/scene_viewer \
+                --out "$out/${suit}_${size}_${shot}" \
+                --suit "$suit" \
+                --box "$box" \
+                --box-yaw 90 \
+                --size "$size" \
+                "${view[@]}" \
+                --do "$actions" \
+                --at "$at" \
+                "$@"
+        done
+        if [[ "$suit" == medium ]]; then
+            for shot in third_wide open_side; do
+                view_for "$shot"
+                bazel-bin/tools/scene_viewer/scene_viewer \
+                    --out "$out/${suit}_${size}_rising_${shot}" \
+                    --suit "$suit" \
+                    --map drop \
+                    --spawn-xy 55000,7000 \
+                    --box "$box" \
+                    --box-yaw 90 \
+                    --size "$size" \
+                    "${view[@]}" \
+                    --do "look:90,0@0,move:f:60@0,ski:2000@0,attach:2000@0,jet:400@0,thrust_z:u:400@0,move:f:1600@600" \
+                    --at 1000,1400,1800 \
+                    "$@"
+            done
+        fi
+    done
+done

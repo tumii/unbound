@@ -651,6 +651,47 @@ TEST(GameConfigTest, GlowPercentRoundTripsThroughSerializeGameConfig) {
     }
 }
 
+// PLAN-ski-board-visuals: first_person_tilt_percent is an integer in [0, 100]; out-of-range or
+// non-integer values keep the default and warn.
+TEST(GameConfigTest, FirstPersonTiltPercentParsesItsBounds) {
+    std::vector<std::string> warnings;
+    EXPECT_EQ(
+        parseGameConfig("first_person_tilt_percent = 0\n", &warnings).first_person_tilt_percent, 0);
+    EXPECT_EQ(
+        parseGameConfig("first_person_tilt_percent = 100\n", &warnings).first_person_tilt_percent,
+        100);
+    EXPECT_TRUE(warnings.empty());
+    int const def = GameConfig{}.first_person_tilt_percent;
+    EXPECT_GE(def, 0);
+    EXPECT_LE(def, 100);
+}
+
+TEST(GameConfigTest, FirstPersonTiltPercentOutOfRangeOrNonIntegerWarnsAndKeepsTheDefault) {
+    int const def = GameConfig{}.first_person_tilt_percent;
+    for (std::string const bad : {"101", "-1", "abc"}) {
+        std::vector<std::string> warnings;
+        EXPECT_EQ(parseGameConfig("first_person_tilt_percent = " + bad + "\n", &warnings)
+                      .first_person_tilt_percent,
+                  def)
+            << bad;
+        EXPECT_EQ(warnings.size(), 1u) << bad;
+    }
+}
+
+TEST(GameConfigTest, FirstPersonTiltPercentRoundTripsAndIsAGraphicsKey) {
+    for (int const value : {0, 57, 100}) {
+        GameConfig custom;
+        custom.first_person_tilt_percent = value;
+        std::vector<std::string> warnings;
+        GameConfig const round = parseGameConfig(serializeGameConfig(custom), &warnings);
+        EXPECT_TRUE(warnings.empty()) << (warnings.empty() ? "" : warnings.front());
+        EXPECT_EQ(round.first_person_tilt_percent, value);
+    }
+    EXPECT_EQ(parseGameConfigDomain(ConfigSection::k_graphics, "first_person_tilt_percent = 7\n")
+                  .config.first_person_tilt_percent,
+              7);
+}
+
 TEST(GameConfigTest, FovTransitionMsZeroParsesAsInstant) {
     std::vector<std::string> warnings;
     EXPECT_EQ(parseGameConfig("fov_transition_ms = 0\n", &warnings).fov_transition_ms, 0);
