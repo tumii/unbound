@@ -126,7 +126,7 @@ TEST(SkiLockLeanUpTest, ALockedNormalWithoutAHorizontalPartIsEmpty) {
     EXPECT_FALSE(skiLockLeanUp(state, k_ski_lock_body_lean).has_value());
 }
 
-TEST(SkiLockLeanUpTest, TipsWorldUpByTheLeanIntoTheFace) {
+TEST(SkiLockLeanUpTest, TipsWorldUpByTheLeanAwayFromTheFace) {
     double const steep = 70.0 * k_deg;
     std::array<Vec3<double>, 5> const normals = {
         k_axis_normals[0], k_axis_normals[1], k_axis_normals[2], k_axis_normals[3],
@@ -141,8 +141,8 @@ TEST(SkiLockLeanUpTest, TipsWorldUpByTheLeanIntoTheFace) {
             EXPECT_NEAR(angleBetween(*up, k_world_up), lean, 1e-9) << lean;
             if (lean > 0.0) {
                 Vec3<double> const h{up->x, up->y, 0.0};
-                // Parallel to -n_h: same direction, no cross component.
-                EXPECT_LT(dot(h, n_h), 0.0) << lean;
+                // Parallel to n_h: same direction, no cross component.
+                EXPECT_GT(dot(h, n_h), 0.0) << lean;
                 EXPECT_NEAR(magnitude(cross(normalized(h), normalized(n_h))), 0.0, 1e-9) << lean;
             }
         }

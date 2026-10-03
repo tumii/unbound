@@ -32,15 +32,16 @@
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
 //   A and B hold as well with `body.structure_supported` set and any horizontal
 //   `body.ski_normal` (orchestrator decision D22), and so does D for them. A ski lock leans the
-//   body `k_ski_lock_body_lean` and the feet `k_ski_lock_foot_lean` toward its face (P1,
-//   developer 2026-10-01). The held gun stays on the shot line, so while `body.ski_locked`
-//   promises B and D are not made: a hand may leave its grip and a gun may enter the body. A suit
-//   riding a face is skiing (the ski field), so it neither leans (it is grounded within the
-//   layer) nor strides, and B covers it (orchestrator decision D25). A suit standing on a walkable
-//   structure top strides as on terrain (`walksOnFoot`, D31); A, D and E cover such a walker
-//   exactly as on terrain (its motion is the terrain walker's). C. Airborne
-//   at any horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and
-//   C the right hand reaches the grip of every gun but the ball launcher (a
+//   body `k_ski_lock_body_lean` away from its face and rolls the feet `k_ski_lock_foot_lean` so
+//   their soles face it (P1, developer 2026-10-01; mirrored 2026-10-03,
+//   PLAN-ski-lock-lean-and-laser-range). The held gun stays on the shot line, so while
+//   `body.ski_locked` promises B and D are not made: a hand may leave its grip and a gun may enter
+//   the body. A suit riding a face is skiing (the ski field), so it neither leans (it is grounded
+//   within the layer) nor strides, and B covers it (orchestrator decision D25). A suit standing on
+//   a walkable structure top strides as on terrain (`walksOnFoot`, D31); A, D and E cover such a
+//   walker exactly as on terrain (its motion is the terrain walker's). C. Airborne at any
+//   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and C the
+//   right hand reaches the grip of every gun but the ball launcher (a
 //      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
 //      reach contract too).
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
@@ -55,6 +56,12 @@
 //      and the head bone's origin of `torsoSkeletonPose` lie within the suit's capsule radius of
 //      the capsule axis: their horizontal distance from `body.position` is below
 //      `describe(suit).radius`.
+//   G. The lock's board does not reach the face (PLAN-ski-lock-lean-and-laser-range): for every
+//      suit, `shoulder_up * sin(k_ski_lock_body_lean) + radius * cos(k_ski_lock_foot_lean) <=
+//      radius + k_ski_layer` (`shoulder_up` of `suitGeometry(suit).body_proportions`, `radius` of
+//      `describe(suit)`): the sole origin, which the body leaning away moves toward the face by
+//      the first term, plus the board's wall-side half width stay within the ski layer distance
+//      the capsule rides at.
 // E and A/D for walkers were verified by a throwaway probe in PLAN-stride-and-surface-lean fix
 // round 2: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
 // leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
@@ -147,33 +154,37 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
     return 85.0 * mm;
 }
 
-/// \brief How far a ski lock leans the body toward its face, radians (10 degrees; developer
-///   2026-10-01, PLAN-ski-board-visuals P1: "just slightly lean"). The largest whole degree that
-///   keeps every suit's drawn sole within its capsule radius (promise F). The lock is exempt from
-///   promises B and D (file comment).
-inline constexpr double k_ski_lock_body_lean = 10.0 * k_body_motion_degree;
+/// \brief How far a ski lock leans the body away from its face, radians (7 degrees; developer
+///   2026-10-03: "the board shall be at the wall, not the body"). The largest whole degree that
+///   keeps promise G (file comment) for every suit; the drawn sole stays within the capsule
+///   radius of its axis (promise F). The lock is exempt from promises B and D (file comment).
+inline constexpr double k_ski_lock_body_lean = 7.0 * k_body_motion_degree;
 
-/// \brief How far a ski lock rolls the feet and the board toward its face from world up, radians
+/// \brief How far a ski lock rolls the feet and the board from world up, radians, so the sole faces
+///   the face it is locked onto
 ///   (45 degrees; developer 2026-10-01, P1: "more foot lean than body lean"). It is
 ///   physics/constants.hpp's `k_ski_lock_board_lean`, the lean the sim's lock minimum height is
 ///   derived from.
 inline constexpr double k_ski_lock_foot_lean = k_ski_lock_board_lean;
 
-/// \brief World up tipped `lean` toward the face `state` is locked onto, or empty when not locked.
+/// \brief World up tipped `lean` away from the face `state` is locked onto, or empty when not
+///   locked.
 /// \pre `0 <= lean < pi / 2`.
 /// \detail With `n = state.body.ski_normal` and `n_h = (n.x, n.y, 0)`: when `body.ski_locked` and
-///   `|n_h| > 1e-6`, returns `cos(lean) * (0, 0, 1) + sin(lean) * w` with `w = -n_h / |n_h|`
-///   (unit; its horizontal part points into the face; angle to world up exactly `lean`).
-///   Otherwise (not locked, or a locked state whose normal has no horizontal part -- the sim
-///   never produces that, a lock face is steeper than 60 degrees) empty. Pure.
+///   `|n_h| > 1e-6`, returns `cos(lean) * (0, 0, 1) + sin(lean) * o` with `o = n_h / |n_h|`
+///   (unit; its horizontal part points out of the face, away from the wall; angle to world up
+///   exactly `lean`; `lean = 0` gives (0, 0, 1)). Otherwise (not locked, or a locked state whose
+///   normal has no horizontal part -- the sim never produces that, a lock face is steeper than 60
+///   degrees) empty. So the body (`k_ski_lock_body_lean`) leans out from the wall and the board
+///   (`k_ski_lock_foot_lean`) turns its sole toward it. Pure.
 [[nodiscard]] inline std::optional<Vec3<double>> skiLockLeanUp(PlayerState const& state,
                                                                double lean) {
     if (!state.body.ski_locked) return std::nullopt;
     Vec3<double> const normal = state.body.ski_normal;
     double const horizontal = std::hypot(normal.x, normal.y);
     if (horizontal <= 1e-6) return std::nullopt;
-    Vec3<double> const into_face{-normal.x / horizontal, -normal.y / horizontal, 0.0};
-    return Vec3<double>{0.0, 0.0, 1.0} * std::cos(lean) + into_face * std::sin(lean);
+    Vec3<double> const out_of_face{normal.x / horizontal, normal.y / horizontal, 0.0};
+    return Vec3<double>{0.0, 0.0, 1.0} * std::cos(lean) + out_of_face * std::sin(lean);
 }
 
 /// \brief The largest foot lift (`BodyMotion::foot_lift`) a skier's knees absorb, as a share of
@@ -327,7 +338,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     T.up))`; `board_roll = asin(clamp(dot(b, h.right), -1, 1))`; no flight lean. `h.right` is
 ///     `cross(h.horizontal, (0, 0, 1))` (forward x up: the viewer's right when facing the
 ///     heading), so a positive `root_roll` or `board_roll` leans toward the view's right: a face
-///     on the right gives positive values, a face on the left negative ones.
+///     on the right gives negative values (leaning away from it), a face on the left positive
+///     ones.
 ///     Consequences, for every heading and pitch of `aim`, with `F = bodySoleFrame(state,
 ///     aim.frame, result)`: the pelvis `up` of `torsoSkeletonPose(state, aim.frame, result)`
 ///     equals `u` within 1e-9, `F.up` equals `b` within 1e-9, and `board_roll` is `b`'s roll in
