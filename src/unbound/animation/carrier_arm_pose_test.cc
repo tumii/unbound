@@ -1498,8 +1498,10 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
 // The fix-round-3 invariant: every frame of an unequip the outgoing pair-carried gun has a holder
 // -- a human palm on that hand's gripPalmPoint (k_on_target 0.01 mm) or a pair member's effector
 // on its end (k_arm_chain_target_tolerance_mm) -- for every suit, every outgoing pair-carried slot
-// of the default loadout (plus the railgun in the arm slot), every incoming slot, pitches
-// -45..+45 and t over the whole switch.
+// of the default loadout (plus the railgun in the arm slot), every incoming slot but the side-arm
+// carrier's (PLAN-weapon-readiness W3: on a side-arm draw no hand holds the outgoing gun and its
+// pair member only reaches toward it from t_out = 0), pitches -45..+45 and t over the whole
+// put-away.
 TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1515,6 +1517,7 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
             for (std::size_t to_index = 0; to_index < k_inventory_slot_count; ++to_index) {
                 auto const to = static_cast<InventorySlot>(to_index);
                 if (to == from || weapons[to_index] == weapon::WeaponType::k_none) continue;
+                if (carrierClass(suit, weapons, to) == Category::k_side_arm) continue;
                 for (int pitch = -45; pitch <= 45; pitch += 15) {
                     std::vector<double> ts;
                     for (int k = 0; k < 48; ++k) ts.push_back(k / 48.0);
