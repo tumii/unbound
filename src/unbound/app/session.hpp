@@ -533,7 +533,11 @@ void runDedicatedServer(GameMap const* map, ServeSettings serve_settings, std::u
 ///   nullable: `nullptr` means no SPAWN NOW): each new request (request_id 0 and repeats ignored)
 ///   calls `GameServer::releaseSpawnHold(k_ego_agent_id)` between ticks. Local play shows no
 ///   kill-cam
-///   (`SessionView::killcam` stays inactive).
+///   (`SessionView::killcam` stays inactive). PLAN-spawn-loop-and-death-camera: every server
+///   match event that `app::localDeathCause(event, k_ego_agent_id, <suicide pending>)` classifies
+///   counts one more `SessionView::local_death` with that cause; a suicide request whose
+///   `GameServer::killAgent` returned true is pending until the next such kill or the ego's next
+///   fresh body.
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -600,17 +604,23 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 ///   team count, and is published. Returning to live republishes the live view the same
 ///   iteration and resets its rounds (to a round_epoch above the spooled view's).
 ///   Kill-cam (PLAN-kill-cam): each new `spawn_release_buffer` request (nullable; request_id 0 and
-///   repeats ignored) calls `GameHost::releaseLocalSpawnHold` and leaves a running kill-cam. With
-///   `kill_cam`, a server match event for which `app::startsKillCam(event, k_ego_agent_id)` holds
-///   starts a kill-cam at the live buffer's head (`liveHead()` after the tick that recorded the
-///   kill) on the same iteration's publish, when the buffer exists and has the killer's body at
-///   the kill-cam's start or at the death (no kill-cam otherwise). A kill-cam is a spooled state
-///   (`startKillCam`, see nextSpoolState) that ignores "watching"; the newest new
-///   `killcam_requests` entry (nullable) interacts with it (k_interact) or leaves it for live
-///   (k_skip); while it is spooled the published view carries the live local player
+///   repeats ignored) calls `GameHost::releaseLocalSpawnHold` and leaves a running kill-cam.
+///   PLAN-spawn-loop-and-death-camera: every server match event that `app::localDeathCause(event,
+///   k_ego_agent_id, <suicide pending>)` classifies counts one more `SessionView::local_death`
+///   with that cause (published live and spooled); a suicide request this thread applied
+///   (`GameHost::killLocal` returned true) is pending until the next such kill or the ego's next
+///   fresh body. With `kill_cam`, such a kill whose `app::killCamViewer` exists and whose lead
+///   `app::killCamLead(spawnHoldFromDelay(respawn_delay_s))` is positive starts a kill-cam at the
+///   live buffer's head (`liveHead()` after the tick that recorded the kill) on the same
+///   iteration's publish, when the buffer exists and has the viewer's body at the kill-cam's start
+///   (max(buffer start, death - lead)) or at the death (no kill-cam otherwise). A kill-cam is a
+///   spooled state (`startKillCam` with that lead, see nextSpoolState) that ignores "watching";
+///   the newest new `killcam_requests` entry (nullable) interacts with it (k_interact) or leaves
+///   it for live (k_skip); while it is spooled the published view carries the live local player
 ///   (`SessionViewBuilder::setLocalPlayer`: body, hold, SPAWN NOW readiness, bodiless kind, team)
 ///   over the replayed world. `SessionView::killcam` is active exactly while a kill-cam is
-///   spooled, and its `ends` counts the kill-cams that ended on their own.
+///   spooled (with the viewer and the cause), and its `ends` counts the kill-cams that ended on
+///   their own.
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SessionView>* session_view_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -703,9 +713,12 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   received while spooled updates the live view without publishing it.
 ///   Kill-cam (PLAN-kill-cam) as on the host, with these differences: a new `spawn_release_buffer`
 ///   request (while the connection is not lost) sends k_spawn_release through the reliable
-///   stream; the trigger is a received k_match_event for which `app::startsKillCam(event,
-///   <this client's agent id>)` holds (never while the id is k_unspawned_agent_id), starting at
-///   the buffer's head when it arrives; the killer is shown as this client's snapshots had it.
+///   stream; the deaths are counted and the kill-cam triggered by a received k_match_event that
+///   `app::localDeathCause(event, <this client's agent id>, <suicide pending>)` classifies (never
+///   while the id is k_unspawned_agent_id), the lead from the session's announced
+///   `SessionInfo::respawn_delay_s`, starting at the buffer's head when it arrives; a suicide is
+///   pending from the moment its k_suicide_request is sent; the viewer is shown as this client's
+///   snapshots had it.
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,

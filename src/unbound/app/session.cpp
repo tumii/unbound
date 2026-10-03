@@ -260,10 +260,14 @@ constexpr char const* k_live_buffer_name = "live";
 ///   the last step, and the sink the live code's sounds go to while spooled.
 struct LiveSpool {
     /// \brief A kill of the local player that should start a kill-cam on the next publish
-    ///   (PLAN-kill-cam): the killer and the recording time the kill event entered the buffer.
+    ///   (PLAN-kill-cam): whose first person replays (`app::killCamViewer`), the recording time
+    ///   the kill event entered the buffer, how much before it replays (`app::killCamLead`, > 0)
+    ///   and the death's cause.
     struct PendingKillCam {
-        std::uint64_t killer_id = 0;
+        std::uint64_t viewer_id = 0;
         NanosecondI64 death_time{};
+        NanosecondI64 lead{};
+        app::DeathCause cause = app::DeathCause::k_killed;
     };
 
     SpoolState state;
@@ -272,8 +276,9 @@ struct LiveSpool {
     std::uint64_t last_request_id = 0;
     /// The kill of the local player waiting to start a kill-cam on the next publish, if any.
     std::optional<PendingKillCam> pending_killcam;
-    /// The killer the running (or last) kill-cam follows.
-    std::uint64_t killer_id = 0;
+    /// Whose first person the running (or last) kill-cam follows, and its death's cause.
+    std::uint64_t viewer_id = 0;
+    app::DeathCause cause = app::DeathCause::k_killed;
     /// How many kill-cams ended on their own this session (`KillCamView::ends`).
     std::uint32_t killcam_ends = 0;
     /// The last KillCamRequest request_id acted on (0 = none yet).
@@ -290,6 +295,53 @@ struct LiveSpool {
         return state.clock ? &muted_sounds : sound_queue;
     }
 };
+
+/// \brief A session thread's record of the local player's deaths
+/// (PLAN-spawn-loop-and-death-camera):
+///   the published `LocalDeathView`, whether a suicide request for the local agent was applied and
+///   awaits its kill (`ego_suicide_requested`), and whether the local agent had a body last time.
+struct LocalDeathTracker {
+    LocalDeathView view;
+    bool ego_suicide_requested = false;
+    bool had_body = false;
+
+    /// \brief The cause of `event` for `local_agent` (`app::localDeathCause` with the pending
+    ///   suicide request), or nullopt for any other event. A kill of the local agent bumps
+    ///   `view.count`, sets `view.cause` and clears the suicide request.
+    [[nodiscard]] std::optional<app::DeathCause> observe(MatchEventData const& event,
+                                                         std::uint64_t local_agent) {
+        std::optional<app::DeathCause> const cause =
+            app::localDeathCause(event, local_agent, ego_suicide_requested);
+        if (cause) {
+            ++view.count;
+            view.cause = *cause;
+            ego_suicide_requested = false;
+        }
+        return cause;
+    }
+
+    /// \brief Records whether the local agent has a body now; a fresh body (none last time)
+    ///   clears the suicide request.
+    void observeBody(bool has_body) {
+        if (has_body && !had_body) ego_suicide_requested = false;
+        had_body = has_body;
+    }
+};
+
+/// \brief The kill-cam a kill of the local player with `cause` should start (PLAN-kill-cam,
+///   PLAN-spawn-loop-and-death-camera): `{killCamViewer(cause, event), head, killCamLead(spawn
+///   hold of respawn_delay_s), cause}` when `kill_cam` is on, the viewer exists and the lead is
+///   positive; nullopt otherwise.
+std::optional<LiveSpool::PendingKillCam> pendingKillCamFor(app::DeathCause cause,
+                                                           MatchEventData const& event,
+                                                           bool kill_cam, double respawn_delay_s,
+                                                           NanosecondI64 head) {
+    if (!kill_cam) return std::nullopt;
+    std::optional<std::uint64_t> const viewer = app::killCamViewer(cause, event);
+    NanosecondI64 const lead = app::killCamLead(spawnHoldFromDelay(respawn_delay_s));
+    if (!viewer || toNanos(lead) <= 0) return std::nullopt;
+    return LiveSpool::PendingKillCam{*viewer, head, lead, cause};
+}
 
 /// \brief Whether `killer_id` has a body in `reader`'s world at `first` or at `second` (a world
 ///   that fails to decode counts as without it).
@@ -338,7 +390,8 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
 ///   is live. Otherwise `nextSpoolState(state, command, watching, reader start, replay.liveHead(),
 ///   wall time since the last call)`. Spooled: on entering, `spool->view` becomes a copy of
 ///   `live_view` and the publisher is reset; the live view's forced team moves, mode changes,
-///   replay status, ping, connect progress and timing are copied onto `spool->view`; then
+///   replay status, ping, connect progress, timing and local deaths are copied onto `spool->view`;
+///   then
 ///   `SpoolPublisher::publish` (jumped on entering or when the clock's jumps() changed, live,
 ///   not at live), after which the live session info and team count replace the recorded ones
 ///   (the render thread reloads the map and re-reads the clamp from them), and `spool->view` is
@@ -349,8 +402,9 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
 ///   `watching` with a reader, inactive otherwise; `live_scene` is published with tape {1,
 ///   `spool->live_epoch_ns`} and `live_view` is published. The muted sound sink is drained every
 ///   call. PLAN-kill-cam, before the step and only with a live reader: a pending kill-cam starts
-///   (`startKillCam(reader start, head, death time)`) when its killer has a body in the buffer at
-///   the kill-cam's start or at the death, and is dropped either way; the newest new
+///   (`startKillCam(reader start, head, death time, lead)`) when its viewer has a body in the
+///   buffer at the kill-cam's start (max(reader start, death - lead)) or at the death, and is
+///   dropped either way; the newest new
 ///   `killcam_requests` entry (nullable) then interacts with or leaves it, and `release_requested`
 ///   leaves it. Without a reader the pending kill-cam is dropped. A step that ends a kill-cam on
 ///   its own counts one more `KillCamView::ends`. While a kill-cam is spooled, the live local
@@ -396,11 +450,12 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
     } else {
         if (spool->pending_killcam) {
             NanosecondI64 const death = spool->pending_killcam->death_time;
-            NanosecondI64 const from =
-                std::max(reader->start(), death - app::k_killcam_lead_ns * ns);
-            if (killerInBuffer(*reader, spool->pending_killcam->killer_id, from, death)) {
-                spool->state = startKillCam(reader->start(), head, death);
-                spool->killer_id = spool->pending_killcam->killer_id;
+            NanosecondI64 const lead = spool->pending_killcam->lead;
+            NanosecondI64 const from = std::max(reader->start(), death - lead);
+            if (killerInBuffer(*reader, spool->pending_killcam->viewer_id, from, death)) {
+                spool->state = startKillCam(reader->start(), head, death, lead);
+                spool->viewer_id = spool->pending_killcam->viewer_id;
+                spool->cause = spool->pending_killcam->cause;
             }
             spool->pending_killcam.reset();
         }
@@ -418,7 +473,8 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
     killcam.ends = spool->killcam_ends;
     if (spool->state.killcam) {
         killcam.active = true;
-        killcam.killer_id = spool->killer_id;
+        killcam.viewer_id = spool->viewer_id;
+        killcam.cause = spool->cause;
         killcam.end_ns = spool->state.killcam->end.numerical_value_in(ns);
         killcam.death_time_ns = killcam.end_ns - app::k_killcam_tail_ns;
         killcam.interacted = spool->state.killcam->interacted;
@@ -436,6 +492,7 @@ void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
         spool->view.setPing(live.ping);
         spool->view.setConnectProgress(live.connect);
         spool->view.setTiming(live.timing);
+        spool->view.setLocalDeath(live.local_death);
         bool const jumped = !was_spooled || clock.jumps() != jumps_before;
         spool->publisher.publish(*reader, clock, jumped, true, false, k_live_buffer_name, nowNs(),
                                  &spool->view, sound_queue, scene_queue);
@@ -1330,6 +1387,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     std::uint64_t last_team_request_id = 0;
     std::uint64_t last_suicide_request_id = 0;
     std::uint64_t last_spawn_release_request_id = 0;
+    LocalDeathTracker local_death;
     // The ego's accepted team, mirrored from the server. Local play rebuilds
     // the whole GameServer on respawn, so this is what carries the choice (and
     // the spectator sentinel) across that rebuild. Starts spectating: a session
@@ -1615,7 +1673,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         if (suicide_request.request_id != 0 &&
             suicide_request.request_id != last_suicide_request_id) {
             last_suicide_request_id = suicide_request.request_id;
-            (void)server.killAgent(k_ego_agent_id);
+            if (server.killAgent(k_ego_agent_id)) local_death.ego_suicide_requested = true;
         }
 
         // SPAWN NOW (PLAN-kill-cam): local play is its own authority, so the release goes straight
@@ -1817,7 +1875,10 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         MatchStateData const match_state = matchStateFromServer(server);
         for (MatchEventData const& event : server.matchEvents()) {
             pushMatchEvent(event, sound_now_ns, &match_event_ring);
+            (void)local_death.observe(event, k_ego_agent_id);
         }
+        local_death.observeBody(worldHasAgent(server.state(), k_ego_agent_id));
+        session_view.setLocalDeath(local_death.view);
         // The ladder moves the ego's team without asking, so mirror it every
         // tick rather than only on a team request.
         session_team = server.teamOf(k_ego_agent_id);
@@ -2001,6 +2062,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
     std::uint64_t last_suicide_request_id = 0;
     std::uint64_t last_spawn_release_request_id = 0;
     std::uint64_t last_chat_request_id = 0;
+    LocalDeathTracker local_death;
     std::deque<ChatLineTag> chat_ring;           // what the overlay shows (see publishChatLine)
     std::deque<MatchEventTag> match_event_ring;  // what the banner overlay shows
     // Whether the host's OWN spectator state was asked for, same reason and
@@ -2096,7 +2158,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         if (suicide_request.request_id != 0 &&
             suicide_request.request_id != last_suicide_request_id) {
             last_suicide_request_id = suicide_request.request_id;
-            (void)host.killLocal();
+            if (host.killLocal()) local_death.ego_suicide_requested = true;
         }
 
         // SPAWN NOW (PLAN-kill-cam): the host is the authority for its own ego; a running kill-cam
@@ -2192,11 +2254,16 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
         MatchStateData const match_state = host.matchState();
         for (MatchEventData const& event : host.matchEvents()) {
             pushMatchEvent(event, host_now_ns, &match_event_ring);
-            if (kill_cam && app::startsKillCam(event, k_ego_agent_id)) {
-                spool.pending_killcam =
-                    LiveSpool::PendingKillCam{event.other_agent, replay.liveHead()};
+            if (std::optional<app::DeathCause> const cause =
+                    local_death.observe(event, k_ego_agent_id)) {
+                if (std::optional<LiveSpool::PendingKillCam> pending = pendingKillCamFor(
+                        *cause, event, kill_cam, respawn_delay_s, replay.liveHead())) {
+                    spool.pending_killcam = pending;
+                }
             }
         }
+        local_death.observeBody(worldHasAgent(host.state(), k_ego_agent_id));
+        session_view.setLocalDeath(local_death.view);
         std::uint8_t const local_team = host.localTeam();
         session_view.setMatch(makeMatchView(match_state, toNanos(host.state().tick), k_ego_agent_id,
                                             local_team, match_event_ring));
@@ -2451,6 +2518,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::uint64_t last_team_request_id = 0;
     std::uint64_t last_suicide_request_id = 0;
     std::uint64_t last_spawn_release_request_id = 0;
+    LocalDeathTracker local_death;
     // session_team is declared above (with adopt_session_info, which also needs it).
     // Whether the last team pick WE sent was a spectate request, mirrored the
     // instant it is sent (this client is the only source of its own intent,
@@ -2820,8 +2888,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         break;
                     case MessageType::k_match_event: {
                         // A one-shot round transition / promotion / elimination:
-                        // straight to the banner overlay. A kill of this client by someone else
-                        // starts a kill-cam (PLAN-kill-cam) at the buffer's current head.
+                        // straight to the banner overlay. A kill of this client counts a local
+                        // death and may start a kill-cam (PLAN-kill-cam,
+                        // PLAN-spawn-loop-and-death-camera) at the buffer's current head.
                         MatchEventData const event = decodeMatchEvent(datagram);
                         pushMatchEvent(event, nowNs(), &match_event_ring);
                         if (std::optional<SoundKind> const cue = flagCueFor(event)) {
@@ -2830,10 +2899,17 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                                                   .play_at_ns = nowNs(),
                                                   .tape_epoch_ns = spool.live_epoch_ns});
                         }
-                        if (kill_cam && local_id != k_unspawned_agent_id &&
-                            app::startsKillCam(event, local_id)) {
-                            spool.pending_killcam =
-                                LiveSpool::PendingKillCam{event.other_agent, replay.liveHead()};
+                        std::optional<app::DeathCause> const cause =
+                            local_id != k_unspawned_agent_id ? local_death.observe(event, local_id)
+                                                             : std::nullopt;
+                        if (cause) {
+                            if (std::optional<LiveSpool::PendingKillCam> pending =
+                                    pendingKillCamFor(
+                                        *cause, event, kill_cam,
+                                        session_view.current().session.respawn_delay_s,
+                                        replay.liveHead())) {
+                                spool.pending_killcam = pending;
+                            }
                         }
                         break;
                     }
@@ -3070,6 +3146,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                 suicide_request.request_id != last_suicide_request_id) {
                 last_suicide_request_id = suicide_request.request_id;
                 reliable.send(encodeSuicideRequest());
+                local_death.ego_suicide_requested = true;
             }
 
             // SPAWN NOW (PLAN-kill-cam): a one-shot like the suicide, so it rides the reliable
@@ -3220,6 +3297,8 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
         session_view.setReplayStatus(replay.status());
         session_view.setWorld(render_world, local_id, smoother.offsetMm(), current_bodiless_kind(),
                               session_team);
+        local_death.observeBody(session_view.current().local.has_body);
+        session_view.setLocalDeath(local_death.view);
         // Match HUD + banners, from the server's announcement only. The phase
         // deadline is on the authoritative clock, so it is measured against the
         // newest applied snapshot's tick, never the predicted one.

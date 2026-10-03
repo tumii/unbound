@@ -32,9 +32,10 @@
 // RecordingSession with a live buffer, as in live_spooling_smoke_test. The joiner is the local
 // player whose kill-cam runs: another player (the host's ego, the one agent a test can make fire
 // through GameHost's public API) guns it down. The kill event starts a kill-cam through
-// startsKillCam/startKillCam, and nextSpoolState plus a SpoolPublisher are stepped by hand with
-// one physics tick of wall time per iteration. Then the joiner re-spawns held until release,
-// SPAWN NOW readiness is read through SessionViewBuilder::setWorld, and k_spawn_release frees it.
+// localDeathCause/killCamViewer/startKillCam (the lead of a 3 s respawn delay), and
+// nextSpoolState plus a SpoolPublisher are stepped by hand with one physics tick of wall time per
+// iteration. Then the joiner re-spawns held until release, SPAWN NOW readiness is read through
+// SessionViewBuilder::setWorld, and k_spawn_release frees it.
 namespace unbound {
 namespace {
 
@@ -43,6 +44,9 @@ constexpr std::int64_t k_s = 1'000'000'000;
 constexpr std::int64_t k_hold_ns = 500'000'000;
 
 NanosecondI64 at(std::int64_t v) { return NanosecondI64{v * ns}; }
+
+/// \brief The kill-cam lead of the 3 s respawn delay these matches assume.
+NanosecondI64 lead() { return app::killCamLead(at(3 * k_s)); }
 
 struct KillCamMatch {
     LoopbackLink link;
@@ -132,9 +136,11 @@ struct KillCamMatch {
         bool started = false;
         if (me != k_unspawned_agent_id && !my_death) {
             for (MatchEventData const& e : host.matchEvents()) {
-                if (app::startsKillCam(e, me)) {
+                if (app::localDeathCause(e, me, false) == app::DeathCause::k_killed &&
+                    app::killCamViewer(app::DeathCause::k_killed, e).has_value()) {
                     my_death = e;
-                    spool = startKillCam(reader->start(), session.liveHead(), session.liveHead());
+                    spool = startKillCam(reader->start(), session.liveHead(), session.liveHead(),
+                                         lead());
                     death_ns = toNanos(session.liveHead());
                     started = true;
                 }
@@ -196,7 +202,7 @@ TEST(KillCamSmokeTest, AKillByAnotherPlaysTheLeadThenEndsItselfAndSpawnNowReleas
     ASSERT_TRUE(match.published);
     ASSERT_TRUE(match.spool.killcam.has_value());
     PlaybackView const first = match.view.current().replay_playback;
-    EXPECT_EQ(first.position_ns, match.death_ns - app::k_killcam_lead_ns);
+    EXPECT_EQ(first.position_ns, match.death_ns - toNanos(lead()));
     EXPECT_TRUE(match.publishedHas(k_ego_agent_id)) << "the killer is in the published world";
     EXPECT_TRUE(match.publishedHas(match.me)) << "the victim's past self is visible";
 

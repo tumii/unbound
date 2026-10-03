@@ -452,15 +452,14 @@ TEST(NextSpoolStateTest, SetSpeedWhileSpooledSetsTheClockAndStaysSpooledAtAnySpe
 constexpr std::int64_t k_death = k_head;  // the kill enters the buffer at its head
 
 SpoolState killCam(std::int64_t death = k_death, std::int64_t head = k_head) {
-    return startKillCam(at(k_start), at(head), at(death));
+    return startKillCam(at(k_start), at(head), at(death), app::k_killcam_lead_cap_ns);
 }
 
 TEST(StartKillCamTest, EntersPlayingAtFullSpeedTheLeadBeforeTheDeath) {
     SpoolState const s = killCam();
     ASSERT_TRUE(s.clock.has_value());
     ASSERT_TRUE(s.killcam.has_value());
-    EXPECT_QUANTITY_EQ(at(k_death) - NanosecondI64{app::k_killcam_lead_ns * ns},
-                       s.clock->position());
+    EXPECT_QUANTITY_EQ(at(k_death) - app::k_killcam_lead_cap_ns, s.clock->position());
     EXPECT_QUANTITY_EQ(at(k_start), s.clock->start());
     EXPECT_QUANTITY_EQ(at(k_head), s.clock->end());
     EXPECT_FALSE(s.clock->paused());
@@ -471,7 +470,7 @@ TEST(StartKillCamTest, EntersPlayingAtFullSpeedTheLeadBeforeTheDeath) {
 }
 
 TEST(StartKillCamTest, IsClampedToTheBuffer) {
-    SpoolState const early = killCam(/*death=*/k_start + (app::k_killcam_lead_ns / 2));
+    SpoolState const early = killCam(/*death=*/k_start + (toNanos(app::k_killcam_lead_cap_ns) / 2));
     ASSERT_TRUE(early.clock.has_value());
     EXPECT_QUANTITY_EQ(at(k_start), early.clock->position());
 
@@ -486,8 +485,7 @@ TEST(KillCamSpoolTest, PlaysOnWithoutInteractionUntilItsEnd) {
     ASSERT_TRUE(s.clock.has_value());
     ASSERT_TRUE(s.killcam.has_value());
     EXPECT_FALSE(s.killcam_ended);
-    EXPECT_QUANTITY_EQ(at(k_death) - NanosecondI64{app::k_killcam_lead_ns * ns} + at(k_s),
-                       s.clock->position());
+    EXPECT_QUANTITY_EQ(at(k_death) - app::k_killcam_lead_cap_ns + at(k_s), s.clock->position());
 }
 
 TEST(KillCamSpoolTest, ReachingItsEndWithoutInteractionIsLiveWithTheEndedSignal) {
@@ -564,8 +562,7 @@ TEST(KillCamSpoolTest, CommandsThatWouldGoLiveStayPausedAtTheHead) {
 TEST(KillCamSpoolTest, ARewindActsAsFromSpooled) {
     SpoolState const s = step(killCam(), cmd(PlaybackCommandKind::k_jump_by, -k_s));
     ASSERT_TRUE(s.clock.has_value());
-    EXPECT_QUANTITY_EQ(at(k_death) - NanosecondI64{app::k_killcam_lead_ns * ns} - at(k_s),
-                       s.clock->position());
+    EXPECT_QUANTITY_EQ(at(k_death) - app::k_killcam_lead_cap_ns - at(k_s), s.clock->position());
 }
 
 TEST(LeaveKillCamTest, SkipAndReleaseAreLiveWithoutTheEndedSignal) {

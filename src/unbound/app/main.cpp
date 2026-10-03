@@ -3497,7 +3497,7 @@ int main(int argc, char** argv) {
         if (killcam_entering) {
             shown_killcam_death_ns = view->killcam.death_time_ns;
             killcam_shown_at_ns = now_ns;
-            spectator_camera.followInstant(view->killcam.killer_id,
+            spectator_camera.followInstant(view->killcam.viewer_id,
                                            unbound::ui::FollowView::k_first);
             killcam_grace_until_ns.reset();
             have_live_pick = false;
@@ -4693,7 +4693,7 @@ int main(int argc, char** argv) {
         // play -- in the local team's hue.
         if (!config_menu.open && !loadout_screen.open) {
             if (killcam_on) {
-                drawKillCamLabel(unbound::app::killCamLabel(name_for(view->killcam.killer_id)));
+                drawKillCamLabel(unbound::app::killCamLabel(name_for(view->killcam.viewer_id)));
             }
             if (spawn_button_shown && !connecting) {
                 bool const ready = local_view.spawn_release_ready;

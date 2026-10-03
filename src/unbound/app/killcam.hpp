@@ -15,8 +15,6 @@
 // the replay's lead and the K/M death prompt's text and blink.
 namespace unbound::app {
 
-/// \brief How long before the death the kill-cam starts (developer: "the last 2 seconds").
-inline constexpr std::int64_t k_killcam_lead_ns = 2'000'000'000;
 /// \brief The longest kill-cam replay before the death (developer: "the last 2 seconds").
 inline constexpr NanosecondI64 k_killcam_lead_cap_ns = 2'000'000'000 * ns;
 /// \brief How long before the respawn the replay must have ended (backlog "time-to-spawn minus
@@ -89,13 +87,6 @@ enum class AfterDeathView : std::uint8_t {
 ///   (`held_respawn_published`), `k_spawn_screen` otherwise (developer playtest 2026-10-01:
 ///   "respawn does default to old position and loadout instead of map menu"). Pure.
 [[nodiscard]] AfterDeathView afterDeathView(bool held_respawn_published);
-
-/// \brief Whether `event` starts a kill-cam for `local_agent`.
-/// \detail True exactly for a `k_kill` whose victim (`subject_agent`) is `local_agent`, whose
-///   killer (`other_agent`) is someone else, and whose `detail` is neither
-///   `k_kill_detail_environment` nor `k_kill_detail_collision` (a weapon byte or
-///   `k_kill_detail_melee`). Every other event kind, another victim and a suicide are false. Pure.
-[[nodiscard]] bool startsKillCam(MatchEventData const& event, std::uint64_t local_agent);
 
 /// \brief What one key or mouse event does while a kill-cam (or the death zoom-out) runs.
 enum class KillCamInput : std::uint8_t {

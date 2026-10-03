@@ -123,12 +123,6 @@ bool deathZoomFollows(DeathCause cause, bool kill_cam_setting) {
     return kill_cam_setting && cause != DeathCause::k_killed;
 }
 
-bool startsKillCam(MatchEventData const& event, std::uint64_t local_agent) {
-    return event.kind == MatchEventKind::k_kill && event.subject_agent == local_agent &&
-           event.other_agent != event.subject_agent && event.detail != k_kill_detail_environment &&
-           event.detail != k_kill_detail_collision;
-}
-
 KillCamInput classifyKillCamInput(KillCamInputEvent const& event, KillCamBindings const& bindings,
                                   bool spawn_ready, bool over_hud_action, bool over_spawn_button,
                                   bool body_held, bool skip_allowed) {
