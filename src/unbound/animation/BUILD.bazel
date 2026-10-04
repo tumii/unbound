@@ -993,6 +993,7 @@ cc_test(
     name = "rail_arm_test",
     srcs = ["rail_arm_test.cc"],
     deps = [
+        ":arm_chain",
         ":arm_rig",
         ":rail_arm",
         ":skeleton_frame",

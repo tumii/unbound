@@ -194,6 +194,23 @@ TEST(ArmKeyframeDirectionsTest, WeaponFireRepeatsItsSecondSegment) {
     }
 }
 
+TEST(ArmKeyframeDirectionsTest, WeaponFireIsTheDocumentedElevationFormulaOnBothSides) {
+    double const e = k_arm_weapon_fire_elevation_deg * std::numbers::pi / 180.0;
+    for (suit::SuitType const suit : k_suits) {
+        for (double const side : {1.0, -1.0}) {
+            ArmDirections const d = armKeyframeDirections(ArmKeyframe::k_weapon_fire, suit, side);
+            EXPECT_NEAR(d.segment[0].x, std::cos(e) * side, 1e-12);
+            EXPECT_NEAR(d.segment[0].y, 0.0, 1e-12);
+            EXPECT_NEAR(d.segment[0].z, std::sin(e), 1e-12);
+            for (std::size_t i : {1u, 2u}) {
+                EXPECT_NEAR(d.segment[i].x, 0.0, 1e-12);
+                EXPECT_NEAR(d.segment[i].y, std::cos(e), 1e-12);
+                EXPECT_NEAR(d.segment[i].z, std::sin(e), 1e-12);
+            }
+        }
+    }
+}
+
 // --- armForward ---
 
 TEST(ArmForwardTest, JointsAreTheRootPlusTheWorldDirectionsTimesTheLengths) {

@@ -2690,5 +2690,82 @@ TEST(SideArmSmokeTest, LightSuitHoldsEverySideArmWithPartsInsideAndTheTriggerBel
     }
 }
 
+// --- weaponPartPoses on a robot carrier (PLAN-weapon-arm-rails) ---
+
+WeaponBoxPose tiltedEnvelope(Vec3<Length> const& half_extents) {
+    Vec3<double> const forward = normalized(Vec3<double>{0.6, 0.0, 0.8});
+    Vec3<double> const right{0.0, -1.0, 0.0};
+    return WeaponBoxPose{Vec3<Length>{40.0 * mm, -120.0 * mm, 900.0 * mm}, forward, right,
+                         cross(right, forward), half_extents};
+}
+
+void expectSamePartPose(WeaponPartPose const& a, WeaponPartPose const& b) {
+    EXPECT_EQ(a.shape, b.shape);
+    EXPECT_LT(magnitude(a.pose.center - b.pose.center).numerical_value_in(mm), 1e-9);
+    EXPECT_LT(magnitude(a.pose.forward - b.pose.forward), 1e-12);
+    EXPECT_LT(magnitude(a.pose.right - b.pose.right), 1e-12);
+    EXPECT_LT(magnitude(a.pose.up - b.pose.up), 1e-12);
+    EXPECT_LT(magnitude(a.pose.half_extents - b.pose.half_extents).numerical_value_in(mm), 1e-9);
+}
+
+TEST(WeaponPartPosesCarrierTest, TheGrappleOnTheArmIsTheLauncherEnvelopePlusItsRail) {
+    WeaponBoxPose const envelope = tiltedEnvelope(weaponFrameVec(k_grapple_launcher_half_extents));
+    WeaponPartPoses const result = weaponPartPoses(envelope, weapon::WeaponType::k_grapple, 0.0,
+                                                   0.0, 0.0, weapon::WeaponCategoryType::k_arm);
+    ASSERT_EQ(result.count, 2u);
+    expectSamePartPose(WeaponPartPose{WeaponPartShape::k_box, envelope}, result.parts[0]);
+    WeaponPart const rail =
+        *weaponRail(weapon::WeaponType::k_grapple, weapon::WeaponCategoryType::k_arm);
+    Vec3<Length> const o = weaponFrameVec(rail.offset);
+    WeaponBoxPose const expected{
+        envelope.center + envelope.right * o.x + envelope.up * o.y + envelope.forward * o.z,
+        envelope.forward, envelope.right, envelope.up, weaponFrameVec(rail.half_extents)};
+    expectSamePartPose(WeaponPartPose{WeaponPartShape::k_box, expected}, result.parts[1]);
+}
+
+// A hand-held gun on its own carrier and on the arm: the same parts but the last, which is the
+// trigger box on the one and the rail on the other.
+TEST(WeaponPartPosesCarrierTest, TheSameGunOnTwoCarriersDiffersOnlyInTheLastPart) {
+    int checked = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        if (!weaponTriggerBox(type, weapon::WeaponCategoryType::k_side_arm).has_value()) continue;
+        SCOPED_TRACE(std::string(weapon::name(type)));
+        WeaponBoxPose const envelope = tiltedEnvelope(weaponFrameVec(weaponBoxHalfExtents(type)));
+        WeaponPartPoses const hand =
+            weaponPartPoses(envelope, type, 0.3, 0.0, 0.0, weapon::WeaponCategoryType::k_side_arm);
+        WeaponPartPoses const arm =
+            weaponPartPoses(envelope, type, 0.3, 0.0, 0.0, weapon::WeaponCategoryType::k_arm);
+        ASSERT_EQ(hand.count, arm.count);
+        ASSERT_GE(arm.count, 2u);
+        for (std::size_t k = 0; k + 1 < arm.count; ++k)
+            expectSamePartPose(hand.parts[k], arm.parts[k]);
+        WeaponPart const rail = *weaponRail(type, weapon::WeaponCategoryType::k_arm);
+        EXPECT_LT(magnitude(arm.parts[arm.count - 1].pose.half_extents -
+                            weaponFrameVec(rail.half_extents))
+                      .numerical_value_in(mm),
+                  1e-9);
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+TEST(WeaponPartPosesCarrierTest, CountIsThePartsPlusOneWhenTriggerOrRailIsEngaged) {
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const type = static_cast<weapon::WeaponType>(i);
+        WeaponBoxPose const envelope = tiltedEnvelope(weaponFrameVec(weaponBoxHalfExtents(type)));
+        for (std::size_t c = 0; c < static_cast<std::size_t>(weapon::WeaponCategoryType::k_count);
+             ++c) {
+            auto const carrier = static_cast<weapon::WeaponCategoryType>(c);
+            bool const engaged = weaponTriggerBox(type, carrier).has_value() ||
+                                 weaponRail(type, carrier).has_value();
+            std::size_t const expected =
+                std::max<std::size_t>(1, weaponParts(type).size()) + (engaged ? 1 : 0);
+            EXPECT_EQ(weaponPartPoses(envelope, type, 0.0, 0.0, 0.0, carrier).count, expected)
+                << weapon::name(type) << " on " << c;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

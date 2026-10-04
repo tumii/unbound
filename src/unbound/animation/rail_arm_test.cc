@@ -6,6 +6,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <numbers>
@@ -13,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "src/unbound/animation/arm_chain.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
@@ -63,10 +65,8 @@ double reachMm(PlayerState const& state) {
 // An axis-aligned box whose claw anchor at slide 0 lies `offset` from the arm root of `side`.
 WeaponBoxPose boxWithAnchorAt(PlayerState const& state, WeaponPart const& rail,
                               Vec3<Length> const& offset, double side = 1.0) {
-    WeaponBoxPose box{Vec3<Length>{}, Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
+    WeaponBoxPose box{Vec3<Length>{}, Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, -1.0, 0.0},
                       Vec3<double>{0.0, 0.0, 1.0}, Vec3<Length>{50 * mm, 50 * mm, 300 * mm}};
-    // Orthonormal: right = up x forward would also do; the contract reads only unit, orthogonal.
-    box.right = cross(box.up, box.forward);
     Vec3<Length> const anchor0 = railClawAnchor(box, rail, 0.0 * mm);
     Vec3<Length> const root = weaponArmRoot(state, k_aim, side);
     box.center = root + offset - anchor0;
@@ -93,7 +93,9 @@ TEST(RailSlideLimitTest, IsTheRailHalfLengthLessTheSaddleAndPositive) {
 }
 
 TEST(RailRestSlideTest, RearEndForTheRightSideFrontEndForTheLeft) {
-    for (auto const& [w, rail] : railGuns(Category::k_large)) {
+    auto const guns = railGuns(Category::k_large);
+    ASSERT_FALSE(guns.empty());
+    for (auto const& [w, rail] : guns) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         EXPECT_QUANTITY_EQ(railRestSlide(rail, 1.0), -railSlideLimit(rail));
         EXPECT_QUANTITY_EQ(railRestSlide(rail, -1.0), railSlideLimit(rail));
@@ -222,7 +224,6 @@ TEST(RailArmPoseTest, OutOfReachTheArmEasesOutOnTheLineToTheNearestAnchor) {
         WeaponBoxPose const box = boxWithAnchorAt(state, p.rail, sideways(d));
         RailArmPose const pose = railArmPose(state, k_aim, 1.0, box, p.rail, 40.0 * mm);
         EXPECT_FALSE(pose.reached);
-        // The anchor offset is orthogonal to forward, so the nearest slide is 0.
         EXPECT_NEAR(lengthMm(pose.slide), 0.0, 1e-6);
         Vec3<Length> const anchor = railClawAnchor(box, p.rail, pose.slide);
         Vec3<Length> const to_effector = pose.chain.joint[2] - root;
@@ -271,8 +272,6 @@ TEST(RailArmPoseTest, TheElbowBendsTowardTheBodyFixedHintAndIgnoresTheGunsRoll) 
     Vec3<double> const n = h - chord * dot(h, chord);
     EXPECT_GE(lengthMm(dot(pose.chain.joint[1] - root, n)), 0.0);
 
-    // Rolling the gun about its own rail line through the anchor leaves the anchor (and so the
-    // whole arm) in place.
     WeaponBoxPose rolled = box;
     rolled.right = -box.right;
     Vec3<Length> const anchor = railClawAnchor(box, p.rail, pose.slide);
@@ -362,6 +361,90 @@ TEST(RailArmPoseLeftTest, TheElbowBendsTowardTheMirroredHint) {
         Vec3<double> const n = h - chord * dot(h, chord);
         EXPECT_GE(lengthMm(dot(pose.chain.joint[1] - root, n)), 0.0);
     }
+}
+
+TEST(RailDrawnSlideTest, IsTheRailPointNearestTheUprightFireKeyframesEffector) {
+    for (double const side : {1.0, -1.0}) {
+        PlayerState const state = side > 0.0 ? mediumState() : heavyState();
+        Category const carrier = side > 0.0 ? Category::k_arm : Category::k_large;
+        BoneFrame const chest = restSkeletonPose(state, k_aim).bones[toUnderlying(Bone::k_chest)];
+        Vec3<Length> const effector =
+            armForward(weaponArmRoot(state, k_aim, side), chest,
+                       armKeyframeDirections(ArmKeyframe::k_weapon_fire, state.suit_type, side),
+                       detail::weaponArmSegmentLengths(state.suit_type), 2)[2];
+        for (auto const& [w, rail] : railGuns(carrier)) {
+            SCOPED_TRACE(std::string(weapon::name(w)) + " side " + std::to_string(side));
+            WeaponBoxPose const held = boxWithAnchorAt(state, rail, sideways(150.0), side);
+            Vec3<Length> const rail_center =
+                held.center + held.forward * weaponFrameVec(rail.offset).z;
+            Length const limit = railSlideLimit(rail);
+            Length const expected =
+                std::clamp(dot(effector - rail_center, held.forward), -limit, limit);
+            EXPECT_QUANTITY_NEAR(railDrawnSlide(state, k_aim, side, held, rail), expected,
+                                 1e-9 * mm);
+        }
+    }
+}
+
+TEST(RailDrawnSlideTest, AGunFarAlongItsForwardClampsToTheRailsEnds) {
+    PlayerState const state = mediumState();
+    for (auto const& [w, rail] : railGuns(Category::k_arm)) {
+        SCOPED_TRACE(std::string(weapon::name(w)));
+        WeaponBoxPose ahead = boxWithAnchorAt(state, rail, sideways(100.0));
+        WeaponBoxPose behind = ahead;
+        ahead.center = ahead.center + ahead.forward * (10'000.0 * mm);
+        behind.center = behind.center - behind.forward * (10'000.0 * mm);
+        EXPECT_QUANTITY_EQ(railDrawnSlide(state, k_aim, 1.0, ahead, rail), -railSlideLimit(rail));
+        EXPECT_QUANTITY_EQ(railDrawnSlide(state, k_aim, 1.0, behind, rail), railSlideLimit(rail));
+    }
+}
+
+// With the anchor line orthogonal to the root offset `d`, `I = [-w, w]` cut to `[-L, L]` with
+// `w = sqrt(c^2 - d^2)`: a preferred slide past either end lands exactly on it.
+TEST(RailArmPoseTest, APreferredSlidePastTheReachIntervalLandsOnItsEnds) {
+    PlayerState const state = mediumState();
+    double const c = (1.0 - k_rail_arm_soft_reach_band) * reachMm(state);
+    int checked = 0;
+    for (auto const& [w, rail] : railGuns(Category::k_arm)) {
+        SCOPED_TRACE(std::string(weapon::name(w)));
+        double const limit = lengthMm(railSlideLimit(rail));
+        if (limit <= 0.0 || limit >= c) continue;
+        double const half = 0.5 * limit;
+        WeaponBoxPose const box =
+            boxWithAnchorAt(state, rail, sideways(std::sqrt((c * c) - (half * half))));
+        RailArmPose const high = railArmPose(state, k_aim, 1.0, box, rail, 5000.0 * mm);
+        RailArmPose const low = railArmPose(state, k_aim, 1.0, box, rail, -5000.0 * mm);
+        EXPECT_TRUE(high.reached);
+        EXPECT_TRUE(low.reached);
+        EXPECT_NEAR(lengthMm(high.slide), half, 1e-6);
+        EXPECT_NEAR(lengthMm(low.slide), -half, 1e-6);
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// When the whole rail is within comfortable reach, `I = [-L, L]`: the preferred `±L` is kept
+// exactly and anything past it lands on `±L`.
+TEST(RailArmPoseTest, AWhollyReachableRailClampsThePreferredSlideToItsEnds) {
+    PlayerState const state = mediumState();
+    double const c = (1.0 - k_rail_arm_soft_reach_band) * reachMm(state);
+    int checked = 0;
+    for (auto const& [w, rail] : railGuns(Category::k_arm)) {
+        SCOPED_TRACE(std::string(weapon::name(w)));
+        Length const limit = railSlideLimit(rail);
+        if (lengthMm(limit) >= 0.9 * c) continue;
+        WeaponBoxPose const box = boxWithAnchorAt(state, rail, sideways(0.3 * c));
+        for (double const sign : {1.0, -1.0}) {
+            EXPECT_QUANTITY_EQ(railArmPose(state, k_aim, 1.0, box, rail, limit * sign).slide,
+                               limit * sign);
+            EXPECT_QUANTITY_EQ(
+                railArmPose(state, k_aim, 1.0, box, rail, (lengthMm(limit) + 500.0) * sign * mm)
+                    .slide,
+                limit * sign);
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
 }
 
 }  // namespace
