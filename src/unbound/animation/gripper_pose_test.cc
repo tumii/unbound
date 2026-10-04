@@ -19,6 +19,8 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
+#include "src/unbound/animation/rail_arm.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -284,9 +286,6 @@ NanosecondI64 const k_reload = weapon::describe(weapon::k_default_arm_throw).coo
 // The documented hold axis of the grip table's first four rows, or nullopt.
 std::optional<Vec3<double>> documentedUtilityAxis(PlayerState const& state, WeaponAim const& aim,
                                                   std::span<FlagState const> flags) {
-    if (state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple) {
-        return armWeaponBoxPose(state, aim, k_now).forward;
-    }
     for (FlagState const& f : flags) {
         if (f.phase == FlagPhase::k_carried && f.holder == state.agent_id &&
             state.arm.item == ArmItem::k_flag) {
@@ -389,6 +388,19 @@ TEST(UtilityGripperPoseTest, EachRowOfTheGripTableGivesItsGripOnTheArmsEffector)
                 }
                 GripperPose const g = utilityGripperPose(c.state, aim, k_now, flags);
                 EXPECT_EQ(g.grip, c.grip);
+                if (c.state.arm.item == ArmItem::k_weapon ||
+                    c.state.arm.item == ArmItem::k_grapple) {
+                    ArmPose const arm = armPose(c.state, aim, k_now, flags);
+                    WeaponBoxPose const box = armWeaponBoxPose(c.state, aim, k_now);
+                    EXPECT_EQ(g.count, 5u);
+                    EXPECT_LT(lengthMm(magnitude(g.hub_center - arm.joint[2])), k_tol_mm);
+                    for (std::size_t k = 0; k < g.count; ++k) {
+                        EXPECT_NEAR(dot(g.parts[k].forward, box.forward), 1.0, 1e-12);
+                        EXPECT_NEAR(dot(g.parts[k].right, box.right), 1.0, 1e-12);
+                        EXPECT_NEAR(dot(g.parts[k].up, box.up), 1.0, 1e-12);
+                    }
+                    continue;
+                }
                 GripperGeometry const geometry = utilityGripper(suit);
                 EXPECT_EQ(g.count, std::size_t{geometry.digit_count} * geometry.segment_count);
                 ArmPose const arm = armPose(c.state, aim, k_now, flags);
@@ -431,7 +443,7 @@ bool clampsARail(PlayerState const& state, Category carrier) {
          s <= static_cast<std::size_t>(InventorySlot::k_weapon_4); ++s) {
         if (carrierClass(state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(s)) ==
             carrier) {
-            return weapon::category(state.loadout.weapons[s]) == Category::k_large;
+            return state.loadout.weapons[s] != weapon::WeaponType::k_none;
         }
     }
     return false;
@@ -471,7 +483,7 @@ void expectDocumentedCarrierGrippers(PlayerState const& state, WeaponAim const& 
         std::optional<Vec3<double>> axis;
         if (arm.holding) {
             std::optional<WeaponBoxPose> const box = carriedBox(state, aim, arm.carrier);
-            if (box.has_value()) axis = large ? box->forward : box->right;
+            if (box.has_value()) axis = box->right;
         }
         expectOnArmWithAxis(g, arm.joint[n - 1], arm.joint[n], geometry, axis);
     }
@@ -510,7 +522,7 @@ std::vector<weapon::WeaponType> largeWeapons() {
     std::vector<weapon::WeaponType> out;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<weapon::WeaponType>(i);
-        if (weaponRail(w).has_value()) out.push_back(w);
+        if (weapon::describe(w).category == weapon::WeaponCategoryType::k_large) out.push_back(w);
     }
     return out;
 }
@@ -529,7 +541,8 @@ Vec3<double> inBoxMm(WeaponBoxPose const& box, Vec3<Length> const& p) {
 }
 
 WeaponBoxPose railOn(WeaponBoxPose const& box, weapon::WeaponType w) {
-    WeaponPartPoses const parts = weaponPartPoses(box, w, 0.0, 0.0, 0.0);
+    WeaponPartPoses const parts =
+        weaponPartPoses(box, w, 0.0, 0.0, 0.0, weapon::WeaponCategoryType::k_large);
     return parts.parts[parts.count - 1].pose;
 }
 
@@ -545,8 +558,10 @@ TEST(RailClawAnchorTest, MovesRigidlyWithTheBox) {
         WeaponBoxPose const a = boxOn(axisAligned(), w);
         WeaponBoxPose const b = boxOn(rotatedAndTranslated(), w);
         for (double const g : {-60.0, 0.0, 45.0}) {
-            Vec3<double> const pa = inBoxMm(a, railClawAnchor(a, w, g * mm));
-            Vec3<double> const pb = inBoxMm(b, railClawAnchor(b, w, g * mm));
+            Vec3<double> const pa = inBoxMm(
+                a, railClawAnchor(a, *weaponRail(w, weapon::WeaponCategoryType::k_large), g * mm));
+            Vec3<double> const pb = inBoxMm(
+                b, railClawAnchor(b, *weaponRail(w, weapon::WeaponCategoryType::k_large), g * mm));
             EXPECT_LT(magnitude(pa - pb), 1e-6) << g;
         }
     }
@@ -560,7 +575,8 @@ TEST(RailClawAnchorTest, LiesBelowTheRailsBottomFaceOnItsCentreLine) {
         WeaponBoxPose const box = boxOn(rotatedAndTranslated(), w);
         WeaponBoxPose const rail = railOn(box, w);
         for (double const g : {-30.0, 0.0, 30.0}) {
-            Vec3<Length> const anchor = railClawAnchor(box, w, g * mm);
+            Vec3<Length> const anchor =
+                railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), g * mm);
             Vec3<Length> const rel = anchor - rail.center;
             EXPECT_NEAR(lengthMm(dot(rel, box.right)), 0.0, 1e-6);
             EXPECT_NEAR(lengthMm(dot(rel, box.forward)), g, 1e-6);
@@ -571,19 +587,31 @@ TEST(RailClawAnchorTest, LiesBelowTheRailsBottomFaceOnItsCentreLine) {
     }
 }
 
-// `g` beyond `±g_max` (g_max = G.forward - saddle_half.forward) clamps to the rail's ends.
+// `g` beyond `±g_max` (g_max = railSlideLimit(rail)) clamps to the rail's ends.
 TEST(RailClawAnchorTest, ClampsTheGripParameterSoTheSaddleStaysOnTheRail) {
-    RailClawGeometry const c = theClaws();
     for (weapon::WeaponType const w : largeWeapons()) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         WeaponBoxPose const box = boxOn(rotatedAndTranslated(), w);
-        Length const g_max =
-            MilliMeterF64{weaponGripHalfExtents(w).forward - c.saddle_half.forward};
-        Vec3<Length> const front = railClawAnchor(box, w, g_max);
-        Vec3<Length> const rear = railClawAnchor(box, w, -g_max);
-        EXPECT_LT(lengthMm(magnitude(railClawAnchor(box, w, g_max + 500.0 * mm) - front)), 1e-6);
-        EXPECT_LT(lengthMm(magnitude(railClawAnchor(box, w, -g_max - 500.0 * mm) - rear)), 1e-6);
-        EXPECT_GT(lengthMm(magnitude(railClawAnchor(box, w, g_max - 10.0 * mm) - front)), 1.0);
+        Length const g_max = railSlideLimit(*weaponRail(w, weapon::WeaponCategoryType::k_large));
+        Vec3<Length> const front =
+            railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), g_max);
+        Vec3<Length> const rear =
+            railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), -g_max);
+        EXPECT_LT(lengthMm(magnitude(
+                      railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large),
+                                     g_max + 500.0 * mm) -
+                      front)),
+                  1e-6);
+        EXPECT_LT(lengthMm(magnitude(
+                      railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large),
+                                     -g_max - 500.0 * mm) -
+                      rear)),
+                  1e-6);
+        EXPECT_GT(lengthMm(magnitude(
+                      railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large),
+                                     g_max - 10.0 * mm) -
+                      front)),
+                  1.0);
         EXPECT_GT(lengthMm(dot(front - rear, box.forward)), 0.0);
     }
 }
@@ -593,7 +621,8 @@ TEST(RailClawPoseTest, FiveClosedPartsOnTheAnchorInTheBoxsAxes) {
     for (weapon::WeaponType const w : largeWeapons()) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         WeaponBoxPose const box = boxOn(rotatedAndTranslated(), w);
-        Vec3<Length> const anchor = railClawAnchor(box, w, 20.0 * mm);
+        Vec3<Length> const anchor =
+            railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), 20.0 * mm);
         GripperPose const p = railClawPose(c, anchor, box);
         EXPECT_EQ(p.count, 5u);
         EXPECT_EQ(p.grip, GripperGrip::k_closed);
@@ -618,7 +647,10 @@ TEST(RailClawPoseTest, ClampsTheRailWeaponPartPosesDraws) {
         double const rail_half_right = lengthMm(rail.half_extents.x);
         double const rail_bottom = -lengthMm(rail.half_extents.y);
         for (double const g : {-40.0, 0.0, 40.0}) {
-            GripperPose const p = railClawPose(theClaws(), railClawAnchor(box, w, g * mm), box);
+            GripperPose const p = railClawPose(
+                theClaws(),
+                railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), g * mm),
+                box);
             ASSERT_EQ(p.count, 5u);
             WeaponBoxPose const& saddle = p.parts[0];
             double const saddle_top = lengthMm(dot(saddle.center - rail.center, box.up)) +
@@ -641,8 +673,12 @@ TEST(RailClawPoseTest, MovesRigidlyWithTheBox) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         WeaponBoxPose const a = boxOn(axisAligned(), w);
         WeaponBoxPose const b = boxOn(rotatedAndTranslated(), w);
-        GripperPose const pa = railClawPose(theClaws(), railClawAnchor(a, w, 15.0 * mm), a);
-        GripperPose const pb = railClawPose(theClaws(), railClawAnchor(b, w, 15.0 * mm), b);
+        GripperPose const pa = railClawPose(
+            theClaws(),
+            railClawAnchor(a, *weaponRail(w, weapon::WeaponCategoryType::k_large), 15.0 * mm), a);
+        GripperPose const pb = railClawPose(
+            theClaws(),
+            railClawAnchor(b, *weaponRail(w, weapon::WeaponCategoryType::k_large), 15.0 * mm), b);
         ASSERT_EQ(pa.count, pb.count);
         for (std::size_t i = 0; i < pa.count; ++i) {
             EXPECT_LT(magnitude(inBoxMm(a, pa.parts[i].center) - inBoxMm(b, pb.parts[i].center)),
@@ -708,8 +744,9 @@ TEST(CarrierGripperPosesTest, TheHeavysLargeArmEndsInTheClawsThroughoutTheDraw) 
     }
 }
 
-// A smaller gun on the heavy's large carrier keeps the hand gripper.
-TEST(CarrierGripperPosesTest, AMediumGunOnTheLargeCarrierKeepsTheHand) {
+// A smaller gun on the heavy's large carrier rides a rail too, so the large arm ends in the claws
+// (PLAN-weapon-arm-rails D4).
+TEST(CarrierGripperPosesTest, AMediumGunOnTheLargeCarrierRidesTheClaws) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     PlayerState s = loadoutState(suit, InventorySlot::k_melee);
     s.loadout.weapons.fill(weapon::WeaponType::k_none);
@@ -729,8 +766,9 @@ TEST(CarrierGripperPosesTest, AMediumGunOnTheLargeCarrierKeepsTheHand) {
         WeaponAim const aim = aimOf(state, Vec3<double>{1.0, 0.0, 0.0});
         auto const got = largeGripper(state, aim);
         ASSERT_TRUE(got.has_value());
-        GripperGeometry const hand = carrierGripper(suit, Category::k_large);
-        EXPECT_EQ(got->first.count, std::size_t{hand.digit_count} * hand.segment_count);
+        EXPECT_EQ(got->first.count, 5u);
+        EXPECT_EQ(got->first.grip, GripperGrip::k_closed);
+        EXPECT_LT(lengthMm(magnitude(got->first.hub_center - got->second)), k_tol_mm);
         expectDocumentedCarrierGrippers(state, aim);
     }
 }
@@ -842,6 +880,88 @@ TEST(GripperSmokeTest, EverySuitThrowsAGrenadeThenSwitchesWeaponsWithDocumentedG
         EXPECT_EQ(agent->slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
         EXPECT_GT(counts.pair_ticks, 0);
     }
+}
+
+// PLAN-weapon-arm-rails smoke, through stepWorld: a heavy with the mortar on the large carrier and
+// the chaingun S in the arm slot draws the arm slot. Every tick of the draw the weapon arm is two
+// segments of exact lengths ending in the closed claws on its effector, the arm-held gun's parts
+// end in its rail, and the large arm keeps its claws on the hanging mortar's rail at the rest
+// slide.
+TEST(GripperSmokeTest, AHeavyDrawsTheArmSlotGunOnItsRailBesideTheHangingMortar) {
+    GameMap const map = flatFloor();
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    WorldState world = worldOf(suit);
+    PlayerState& start = world.agents.front();
+    start.arm.item = ArmItem::k_weapon;
+    start.arm.items_ready = 0;
+    Loadout loadout = defaultLoadout(suit);
+    ASSERT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_chaingun_s));
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_chaingun_s;
+    start.loadout.weapons = loadout.weapons;
+    std::optional<std::size_t> mortar_slot;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        start.slots.magazine_rounds[i] = magazineRounds(start.loadout.weapons[i]);
+        if (start.loadout.weapons[i] == weapon::WeaponType::k_mortar) mortar_slot = i;
+    }
+    ASSERT_TRUE(mortar_slot.has_value());
+    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(suit);
+    WeaponPart const arm_rail = *weaponRail(weapon::WeaponType::k_chaingun_s, Category::k_arm);
+    WeaponPart const mortar_rail = *weaponRail(weapon::WeaponType::k_mortar, Category::k_large);
+
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    bool drawn = false;
+    int mid_draw = 0;
+    for (int t = 0; t < 200 && !drawn; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        world = stepWorld(world, wi, map, nullptr, nullptr);
+        in = PlayerInputState{};
+        PlayerState const* agent = agentIn(world);
+        ASSERT_NE(agent, nullptr);
+        WeaponAim const aim = weaponAimOf(*agent);
+        double const progress = slotSwitchProgress(*agent, world.tick);
+        if (agent->slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
+            progress > 0.0 && progress < 1.0) {
+            ++mid_draw;
+        }
+        drawn = agent->slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
+                progress >= 1.0;
+
+        ArmPose const arm = armPose(*agent, aim, world.tick, world.flags);
+        ASSERT_EQ(arm.segment_count, 2u);
+        EXPECT_NEAR(lengthMm(magnitude(arm.joint[1] - arm.joint[0])) / lengthMm(lengths[0]), 1.0,
+                    1e-9);
+        EXPECT_NEAR(lengthMm(magnitude(arm.joint[2] - arm.joint[1])) / lengthMm(lengths[1]), 1.0,
+                    1e-9);
+        GripperPose const claws = utilityGripperPose(*agent, aim, world.tick, world.flags);
+        EXPECT_EQ(claws.count, 5u);
+        EXPECT_EQ(claws.grip, GripperGrip::k_closed);
+        EXPECT_LT(lengthMm(magnitude(claws.hub_center - arm.joint[2])), k_tol_mm);
+        WeaponPartPoses const parts =
+            weaponPartPoses(armWeaponBoxPose(*agent, aim, world.tick),
+                            weapon::WeaponType::k_chaingun_s, 0.0, 0.0, 0.0, Category::k_arm);
+        ASSERT_GT(parts.count, 0u);
+        EXPECT_LT(lengthMm(magnitude(parts.parts[parts.count - 1].pose.half_extents -
+                                     weaponFrameVec(arm_rail.half_extents))),
+                  1e-9);
+
+        std::optional<WeaponBoxPose> const mortar =
+            weaponBoxPoses(*agent, aim, world.tick)[*mortar_slot];
+        ASSERT_TRUE(mortar.has_value());
+        CarrierArmPoses const carriers = carrierArmPoses(*agent, aim, world.tick);
+        CarrierArmPose const& large = carriers.arms[carriers.count - 1];
+        ASSERT_EQ(large.carrier, Category::k_large);
+        EXPECT_LT(
+            lengthMm(magnitude(large.joint[2] - railClawAnchor(*mortar, mortar_rail,
+                                                               railRestSlide(mortar_rail, -1.0)))),
+            1e-6);
+        if (HasFatalFailure()) return;
+    }
+    EXPECT_TRUE(drawn);
+    EXPECT_GT(mid_draw, 0);
 }
 
 }  // namespace

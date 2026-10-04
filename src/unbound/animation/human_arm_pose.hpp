@@ -22,6 +22,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/hand.hpp"
@@ -338,18 +339,21 @@ struct HandTarget {
 }  // namespace detail
 
 /// \brief The centre of `type`'s trigger box on `box` (a pose of `type`'s envelope, e.g.
-///   `firingWeaponPose`, a `swingKeyframe` or a blend of them): `box.center + box.right * o.x +
-///   box.up * o.y + box.forward * o.z` with `o = weaponFrameVec(weaponTriggerBox(type)->offset)`.
-///   Reads only `box`'s centre and axes, never its `half_extents`. Equals the centre of the trigger
-///   part `weaponPartPoses(box, type, spin, fold, b)` appends, for every `spin`, `fold` and `b`;
-///   moves with `box` under translation and rotation. Not the palm centre: a gripping hand's palm
-///   sits beside and below it (`gripPalmPoint`), so the hand does not rise into the gun.
-/// \pre `weaponTriggerBox(type)` engaged (side arm, small, medium and the railgun; never a
-///   `k_large` weapon, which rides a rail and which `humanArmPoses` never grips); `box`'s axes
-///   unit and orthogonal.
+///   `firingWeaponPose`, a `swingKeyframe` or a blend of them), the gun carried in hand on its own
+///   category's carrier: `box.center + box.right * o.x + box.up * o.y + box.forward * o.z` with `o
+///   = weaponFrameVec(weaponTriggerBox(type, weapon::describe(type).category)->offset)`. Reads only
+///   `box`'s centre and axes, never its `half_extents`. Equals the centre of the trigger part
+///   `weaponPartPoses(box, type, spin, fold, b, c)` appends on every hand-held carrier `c`
+///   (`k_side_arm`, `k_small`, `k_medium`), for every `spin`, `fold` and `b`; moves with `box`
+///   under translation and rotation. Not the palm centre: a gripping hand's palm sits beside and
+///   below it (`gripPalmPoint`), so the hand does not rise into the gun.
+/// \pre `weapon::describe(type).category` is `k_side_arm`, `k_small` or `k_medium` (so the
+///   trigger box is engaged; never the railgun, the grapple or a `k_large` weapon, which ride a
+///   rail and which `humanArmPoses` never grips); `box`'s axes unit and orthogonal.
 [[nodiscard]] inline Vec3<Length> triggerGripPoint(WeaponBoxPose const& box,
                                                    weapon::WeaponType type) {
-    Vec3<Length> const o = weaponFrameVec(weaponTriggerBox(type)->offset);
+    Vec3<Length> const o =
+        weaponFrameVec(weaponTriggerBox(type, weapon::describe(type).category)->offset);
     return box.center + box.right * o.x + box.up * o.y + box.forward * o.z;
 }
 
@@ -357,7 +361,7 @@ struct HandTarget {
 ///   box's centre: `triggerGripPoint(box, type) - box.up * (hand_radius -
 ///   k_weapon_trigger_half_extents.up)` (the trigger box's top face is the grip box's bottom
 ///   face). Reads only `box`'s centre and axes; moves with `box` under translation and rotation.
-/// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal; `hand_radius > 0`.
+/// \pre as `triggerGripPoint`; `hand_radius > 0`.
 [[nodiscard]] inline Vec3<Length> fistGripPoint(WeaponBoxPose const& box, weapon::WeaponType type,
                                                 Length hand_radius) {
     return triggerGripPoint(box, type) -
@@ -368,7 +372,7 @@ struct HandTarget {
 ///   `fistGripPoint(box, type, grip_span) + box.right * s * (k_weapon_trigger_half_extents.right
 ///   + palm_half.up)` with `s = +1` for `k_right`, `-1` for `k_left` and `grip_span`, `palm_half`
 ///   of `suitHand(suit)`.
-/// \pre `weaponTriggerBox(type)` engaged; `box`'s axes unit and orthogonal; `side` is `k_left` or
+/// \pre as `triggerGripPoint`; `side` is `k_left` or
 ///   `k_right`; `suit` valid.
 /// \detail The palm centre is `grip_span` below the gun's bottom face (the top face of the trigger
 ///   box) and beside the trigger box on the hand's own side, the palm's inner face on the trigger
@@ -628,8 +632,8 @@ namespace detail {
 ///     B.half_extents.z`, `t` the thumb's half thickness and `m = max(min(2/3 z, z - e), k_t +
 ///     e_t + b)` the palm centre's largest distance ahead of `B`'s centre: `e =
 ///     detail::handForwardReach(suit, k_cradle)` (the open fingers' reach ahead of the palm centre,
-///     `b` plus the mitt's two lengths), `k_t = weaponTriggerBox(weapon)->offset.forward` (the
-///     right hand's palm centre, `gripPalmPoint`, along `B.forward`) and `e_t =
+///     `b` plus the mitt's two lengths), `k_t = weaponTriggerBox(weapon, c_class)->offset.forward`
+///     (the right hand's palm centre, `gripPalmPoint`, along `B.forward`) and `e_t =
 ///     detail::handForwardReach(suit, k_trigger)` (the gripping right hand's reach ahead of it). So
 ///     the reach test is a test on the wrist `W`; `f = B.forward`, `u = -B.up`, `k_cradle`. The
 ///     palm lies flat under `B`, its face toward the gun in `B`'s bottom face plane, its thumb-side
@@ -858,7 +862,7 @@ namespace detail {
             Length const before_muzzle = std::min(
                 edge_front, half_length - detail::handForwardReach(suit, HandGrip::k_cradle));
             Length const after_right_hand =
-                MilliMeterF64{weaponTriggerBox(held_weapon)->offset.forward} +
+                MilliMeterF64{weaponTriggerBox(held_weapon, carrier)->offset.forward} +
                 detail::handForwardReach(suit, HandGrip::k_trigger) +
                 MilliMeterF64{hand.palm_half.forward};
             Length const palm_ahead = std::max(before_muzzle, after_right_hand);

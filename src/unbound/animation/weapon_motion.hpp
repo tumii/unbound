@@ -24,6 +24,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/melee_table.hpp"
 #include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -102,22 +103,27 @@ struct WeaponPartPoses {
 ///
 ///   When `weaponParts(type)` is empty the first part is exactly one `k_box` equal to `envelope`.
 ///
-///   Then, when `weaponTriggerBox(type)` or `weaponRail(type)` is engaged (never both), one more
-///   `k_box` part, the last: that part posed like a non-spinning, non-folding part with roll 0,
-///   whatever `spin_rad`, `fold` and `break_rad` (centre `envelope.center + right*o.x + up*o.y +
-///   forward*o.z` with `o = weaponFrameVec(part.offset)`, the envelope's own
-///   `forward`/`right`/`up`, `half_extents = weaponFrameVec(part.half_extents)`); it does not read
-///   `envelope.half_extents`. So side-arm, small and medium guns and the railgun end in their
-///   trigger box and every `k_large` weapon in its rail. `count` is `max(1,
+///   Then, with the last part chosen by `carrier`: when `weaponTriggerBox(type, carrier)` or
+///   `weaponRail(type, carrier)` is engaged (never both), one more `k_box` part, the last: that
+///   part posed like a non-spinning, non-folding part with roll 0, whatever `spin_rad`, `fold` and
+///   `break_rad` (centre `envelope.center + right*o.x + up*o.y + forward*o.z` with `o =
+///   weaponFrameVec(part.offset)`, the envelope's own `forward`/`right`/`up`, `half_extents =
+///   weaponFrameVec(part.half_extents)`); it does not read `envelope.half_extents`. So a side-arm,
+///   small or medium gun ends in its trigger box on a hand-held carrier (`k_side_arm`, `k_small`,
+///   `k_medium`), and every gun (side arm through large, the railgun, the grapple launcher) ends in
+///   its rail on a robot carrier (`k_arm`, `k_large`); `weaponPartPoses(box, k_grapple, 0, 0, 0,
+///   k_arm)` is the launcher's envelope (`weaponParts(k_grapple)` is empty) plus its rail. The
+///   same gun on two carriers differs at most in that last part. `count` is `max(1,
 ///   weaponParts(type).size()) + (either engaged ? 1 : 0)`, at most `k_weapon_part_max + 1`.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
                                                      weapon::WeaponType type, double spin_rad,
-                                                     double fold, double break_rad) {
+                                                     double fold, double break_rad,
+                                                     weapon::WeaponCategoryType carrier) {
     WeaponPartPoses result;
-    std::optional<WeaponPart> const trigger_box = weaponTriggerBox(type);
+    std::optional<WeaponPart> const trigger_box = weaponTriggerBox(type, carrier);
     std::optional<WeaponPart> const underside =
-        trigger_box.has_value() ? trigger_box : weaponRail(type);
+        trigger_box.has_value() ? trigger_box : weaponRail(type, carrier);
     auto const append_underside = [&] {
         if (!underside.has_value()) return;
         Vec3<Length> const o = weaponFrameVec(underside->offset);

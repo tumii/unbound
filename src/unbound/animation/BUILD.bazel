@@ -36,6 +36,28 @@ cc_library(
     ],
 )
 
+# PLAN-weapon-arm-rails: the rail every robot-carried gun rides (railSlideLimit, railClawAnchor,
+# railRestSlide, railDrawnSlide) and the two-segment weapon arm that clamps it (railArmPose), shared
+# by the utility arm's weapon and grapple and the heavy's large arm. Downstream of :arm_rig;
+# :pose, :carrier_arm and :gripper build on it.
+cc_library(
+    name = "rail_arm",
+    hdrs = ["rail_arm.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":arm_rig",
+        ":body_motion",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 # PLAN-weapon-stow-and-equip: the stow and swing keyframes of a pair-carried gun and the box blend
 # every switch path uses, placed on the torso skeleton (PLAN-movable-rig). Depends on no other pose
 # target except :skeleton_frame and :body_motion.
@@ -261,6 +283,7 @@ cc_library(
         ":arm_rig",
         ":handover",
         ":human_arm",
+        ":rail_arm",
         ":skeleton_frame",
         ":weapon",
         ":weapon_progress",
@@ -290,6 +313,7 @@ cc_library(
         "//unbound/modelling:weapon",
         ":arm_chain",
         ":arm_rig",
+        ":rail_arm",
         ":body_frame",
         ":skeleton_frame",
         ":weapon",
@@ -354,6 +378,7 @@ cc_library(
     deps = [
         ":carrier_arm",
         ":pose",
+        ":rail_arm",
         ":weapon",
         ":body_motion",
         ":skeleton_frame",
@@ -380,6 +405,8 @@ cc_test(
         ":carrier_arm",
         ":gripper",
         ":pose",
+        ":rail_arm",
+        ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
@@ -445,6 +472,7 @@ cc_test(
         ":weapon_parts",
         ":arm_chain",
         ":pose",
+        ":rail_arm",
         "//src/unbound/physics:types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:extension",
@@ -865,6 +893,7 @@ cc_test(
         ":human_arm",
         ":pose",
         ":carrier_arm",
+        ":rail_arm",
         ":weapon",
         ":weapon_progress",
         "//src/unbound/core",
@@ -952,6 +981,30 @@ cc_test(
         "//unbound/common:suit",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-weapon-arm-rails: rail_arm.hpp (slide limit, rest and drawn slides, railArmPose's reach
+# interval, soft reach band, bend side, segment lengths, determinism).
+cc_test(
+    name = "rail_arm_test",
+    srcs = ["rail_arm_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":arm_rig",
+        ":rail_arm",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
