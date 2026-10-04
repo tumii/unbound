@@ -304,8 +304,11 @@ struct GrappleLauncherVias {
 ///   always goes the positive way, so the arm-slot draw and the grapple swing roll the same way
 ///   at every aim): `right = unit(rotatedAbout(r0, B.forward, phi * t))`, `up = cross(right,
 ///   B.forward)`. So the roll grows linearly from `from`'s to `to`'s, and the result is
-///   continuous in `t` on `[0, 1]` (it meets `B` at both ends). Axes unit and orthogonal, `up ==
-///   cross(right, forward)`. Pure.
+///   continuous in `t` on `[0, 1]` (it meets `B` at both ends). With the branch cut at `-pi/2`, a
+///   needed roll near -150 degrees goes the long way (about 210 degrees, positive); since the stow
+///   blends from the held pose back to the hang with its own `phi`, a roll the draw takes the short
+///   way can come out the long way in the stow (or the other way round). Axes unit and orthogonal,
+///   `up == cross(right, forward)`. Pure.
 /// \pre `from`'s and `to`'s axes unit and orthogonal.
 [[nodiscard]] inline WeaponBoxPose rollingWeaponBlend(WeaponBoxPose const& from,
                                                       WeaponBoxPose const& to, double t) {
@@ -567,15 +570,25 @@ struct GrappleLauncherVias {
 ///   a point on the gun and takes no motion; the root follows the chest. `railArmPose` holds the
 ///   claws exactly on the rail while the anchor is within its comfortable reach, at most 7.4 mm off
 ///   it (the soft band, `k_rail_arm_soft_reach_band`) while it is within full reach, and short of
-///   it beyond. Measured 2026-10-04 (PLAN-weapon-arm-rails probe; yaw 0, zero motion, light, medium
-///   and heavy; "every arm-slot gun" is `k_railgun` and every weapon of category side arm or small
-///   except `k_ball_launcher`, a development tool outside the contract; `tau` sampled at `k/100`,
-///   pitches -45..+45 in 15-degree steps). What holds and the named cases where it does not:
-///   - Reach at rest (`tau` 0): the effector is on the anchor (`reached`) at every sampled pitch
-///     for every arm-slot gun and the grapple on every suit, except the heavy's impaler S and
-///     ex-tip impaler S (unreached at every pitch: the folded-limb rail of the hanging gun lies
-///     beyond the arm).
-///   - Reach drawn (`tau` 1): the railgun on the anchor at every pitch on the light, from 0
+///   it beyond.
+///   Conditions of every statement below (PLAN-weapon-arm-rails probe, 2026-10-04): light, medium
+///   and heavy; yaw 0; zero motion; the aim `weaponAim(state, eyePoint(state) + view * 10 m,
+///   view)` with `view = aimDirFromYawPitch(0, pitch)` (the target 10 000 mm out on the view ray,
+///   not `k_view_aim_distance_mm`); `tau` driven by `slots.switched_at` (arm slot) or
+///   `arm.charge_ns` (grapple) and sampled at `k/100`; pitches -45..+45 in 15-degree steps; "every
+///   arm-slot gun" is `k_railgun` and every weapon of category side arm or small except
+///   `k_ball_launcher` (a development tool outside the contract).
+///   Promises:
+///   - Rest reach: at pitch 0 and `tau` 0 the effector is on the anchor (`reached`) for every
+///     arm-slot gun and the grapple on every suit, except the heavy's impaler S and ex-tip impaler
+///     S (the folded-limb rail of the hanging gun lies beyond the arm).
+///   - No snap: between consecutive `tau` samples at those pitches, and at `tau` 1 between
+///     consecutive whole-degree pitches over -45..+45, each segment's direction turns by at most
+///     10 degrees, for every arm-slot gun and the grapple on every suit except the heavy's railgun
+///     and the heavy's grapple (named below).
+///   Measurements (not promises):
+///   - Rest reach holds at every sampled pitch, with the same exception.
+///   - Drawn reach (`tau` 1): the railgun on the anchor at every pitch on the light, from 0
 ///     degrees up on the medium and from -15 up on the heavy; the grapple on the anchor from -15
 ///     up on the light (within the soft band at -30), from +30 up on the medium and heavy. The
 ///     smaller arm-slot guns are not reached at level aim on any suit (accepted by the developer
@@ -591,12 +604,9 @@ struct GrappleLauncherVias {
 ///     no sample of either segment axis (41 per segment) lies strictly inside those boxes for the
 ///     heavy's thumper only. Every other arm-slot gun and the grapple cut into the gun mid-draw
 ///     (`tau` 0.19 to 0.56), deepest 59.5 mm (light railgun), 60.6 mm (medium chaingun S) and
-///     49.1 mm (heavy railgun); the grapple 38.7, 38.6 and 13.4 mm on light, medium and heavy. Not
-///     a promise.
-///   - No snap: between consecutive `tau` samples at those pitches, and at `tau` 1 between
-///     consecutive whole-degree pitches over -45..+45, each segment's direction turns by at most
-///     10 degrees for every case except the heavy's railgun (10.9 degrees, pitch -30, `tau` 0.95)
-///     and the heavy's grapple (13.1 degrees, pitch -45, `tau` 0.60).
+///     49.1 mm (heavy railgun); the grapple 38.7, 38.6 and 13.4 mm on light, medium and heavy.
+///   - No snap fails for the heavy's railgun (10.9 degrees, pitch -30, `tau` 0.95) and the heavy's
+///     grapple (13.1 degrees, pitch -45, `tau` 0.60).
 ///   - Body clearance: at pitch 0 and `tau` 0 and 1, no segment axis sample lies inside any part
 ///     of `bodyPartPoses(state, aim.frame)` except `k_backpack` (the arm's mount), for every case
 ///     except, drawn on the light, the railgun (11.3 mm into the chest), the grapple (2.9 mm into

@@ -315,8 +315,9 @@ namespace detail {
 ///   - side -1 (the large weapon): `forward = U`, muzzle up, `right = cross(forward, up) =
 ///     Q.right`; the front end of its bottom face (toward the pack) on the effector:
 ///     `armGripPoint(result, +z)` equals `E` (1e-9 mm). The gun body hangs behind the effector,
-///     below it. (The weapon arms clamp the hanging gun's rail at its end nearest the arm,
-///     `railRestSlide`.)
+///     below it. (The weapon arms clamp the hanging gun's rail at its upper end, `railRestSlide`:
+///     the end nearest the arm for every gun but the impalers, whose rail, the folded limb, lies
+///     toward the spine's front.)
 ///   Axes unit and orthogonal, `up == cross(right, forward)`. Depends on `aim_frame` through its
 ///   heading only. Pure.
 /// \pre as `weaponArmRoot`; `half_extents` all > 0.
