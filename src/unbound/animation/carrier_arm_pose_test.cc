@@ -27,6 +27,7 @@
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -203,8 +204,10 @@ std::pair<Vec3<Length>, Vec3<Length>> largeEnds(WeaponBoxPose const& box, weapon
     MilliMeterI32 const g = weaponGripHalfExtents(w).forward;
     MilliMeterI32 const s =
         railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section).saddle_half.forward;
-    return {railClawAnchor(box, w, MilliMeterF64{g - s}),
-            railClawAnchor(box, w, MilliMeterF64{-(g * 2 / 3)})};
+    return {railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large),
+                           MilliMeterF64{g - s}),
+            railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large),
+                           MilliMeterF64{-(g * 2 / 3)})};
 }
 
 // The large arm's target on `box` of `slot` (header \detail): the rest end slid toward the drawn
@@ -1432,7 +1435,8 @@ TEST(CarrierLargeArmTest, TheMidDrawTargetLiesOnTheClawAnchorLine) {
             for (double const tau : {0.25, 0.5, 0.75}) {
                 Vec3<Length> const target = rest + (drawn - rest) * tau;
                 Vec3<Length> const on_line =
-                    railClawAnchor(box, w, MilliMeterF64{(from + (to - from) * tau) * mm});
+                    railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large),
+                                   MilliMeterF64{(from + (to - from) * tau) * mm});
                 EXPECT_LE(lengthMm(magnitude(target - on_line)), 1e-6)
                     << suit::name(suit) << " " << weapon::name(w) << " tau " << tau;
                 ++checked;

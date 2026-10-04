@@ -12,6 +12,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
+#include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
@@ -199,7 +200,8 @@ struct GripperAxes {
 ///   box.right * o.x + box.up * o.y + box.forward * o.z` with `o = weaponFrameVec(offset -
 ///   hub_offset)` (component-wise); `count = 5`; `grip = k_closed`. Independent of time and of the
 ///   arm's segment directions: the claws are rigid in the weapon's frame. Reads only `box`'s axes.
-///   So with `anchor = railClawAnchor(box, type, g)` the saddle's top face lies on the rail's
+///   So with `anchor = railClawAnchor(box, rail, g)` (`rail_arm.hpp`, `rail` the gun's
+///   `weaponRail`) the saddle's top face lies on the rail's
 ///   bottom face and each jaw's inner face on a rail side face (`railClaw`'s consequences) of the
 ///   rail `weaponPartPoses` poses on the same `box`. Pure.
 /// \pre `box`'s axes unit and orthogonal.

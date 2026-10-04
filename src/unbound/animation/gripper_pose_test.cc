@@ -19,6 +19,7 @@
 #include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
+#include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -546,8 +547,10 @@ TEST(RailClawAnchorTest, MovesRigidlyWithTheBox) {
         WeaponBoxPose const a = boxOn(axisAligned(), w);
         WeaponBoxPose const b = boxOn(rotatedAndTranslated(), w);
         for (double const g : {-60.0, 0.0, 45.0}) {
-            Vec3<double> const pa = inBoxMm(a, railClawAnchor(a, w, g * mm));
-            Vec3<double> const pb = inBoxMm(b, railClawAnchor(b, w, g * mm));
+            Vec3<double> const pa = inBoxMm(
+                a, railClawAnchor(a, *weaponRail(w, weapon::WeaponCategoryType::k_large), g * mm));
+            Vec3<double> const pb = inBoxMm(
+                b, railClawAnchor(b, *weaponRail(w, weapon::WeaponCategoryType::k_large), g * mm));
             EXPECT_LT(magnitude(pa - pb), 1e-6) << g;
         }
     }
@@ -561,7 +564,8 @@ TEST(RailClawAnchorTest, LiesBelowTheRailsBottomFaceOnItsCentreLine) {
         WeaponBoxPose const box = boxOn(rotatedAndTranslated(), w);
         WeaponBoxPose const rail = railOn(box, w);
         for (double const g : {-30.0, 0.0, 30.0}) {
-            Vec3<Length> const anchor = railClawAnchor(box, w, g * mm);
+            Vec3<Length> const anchor =
+                railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), g * mm);
             Vec3<Length> const rel = anchor - rail.center;
             EXPECT_NEAR(lengthMm(dot(rel, box.right)), 0.0, 1e-6);
             EXPECT_NEAR(lengthMm(dot(rel, box.forward)), g, 1e-6);
@@ -580,11 +584,25 @@ TEST(RailClawAnchorTest, ClampsTheGripParameterSoTheSaddleStaysOnTheRail) {
         WeaponBoxPose const box = boxOn(rotatedAndTranslated(), w);
         Length const g_max =
             MilliMeterF64{weaponGripHalfExtents(w).forward - c.saddle_half.forward};
-        Vec3<Length> const front = railClawAnchor(box, w, g_max);
-        Vec3<Length> const rear = railClawAnchor(box, w, -g_max);
-        EXPECT_LT(lengthMm(magnitude(railClawAnchor(box, w, g_max + 500.0 * mm) - front)), 1e-6);
-        EXPECT_LT(lengthMm(magnitude(railClawAnchor(box, w, -g_max - 500.0 * mm) - rear)), 1e-6);
-        EXPECT_GT(lengthMm(magnitude(railClawAnchor(box, w, g_max - 10.0 * mm) - front)), 1.0);
+        Vec3<Length> const front =
+            railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), g_max);
+        Vec3<Length> const rear =
+            railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), -g_max);
+        EXPECT_LT(lengthMm(magnitude(
+                      railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large),
+                                     g_max + 500.0 * mm) -
+                      front)),
+                  1e-6);
+        EXPECT_LT(lengthMm(magnitude(
+                      railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large),
+                                     -g_max - 500.0 * mm) -
+                      rear)),
+                  1e-6);
+        EXPECT_GT(lengthMm(magnitude(
+                      railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large),
+                                     g_max - 10.0 * mm) -
+                      front)),
+                  1.0);
         EXPECT_GT(lengthMm(dot(front - rear, box.forward)), 0.0);
     }
 }
@@ -594,7 +612,8 @@ TEST(RailClawPoseTest, FiveClosedPartsOnTheAnchorInTheBoxsAxes) {
     for (weapon::WeaponType const w : largeWeapons()) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         WeaponBoxPose const box = boxOn(rotatedAndTranslated(), w);
-        Vec3<Length> const anchor = railClawAnchor(box, w, 20.0 * mm);
+        Vec3<Length> const anchor =
+            railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), 20.0 * mm);
         GripperPose const p = railClawPose(c, anchor, box);
         EXPECT_EQ(p.count, 5u);
         EXPECT_EQ(p.grip, GripperGrip::k_closed);
@@ -619,7 +638,10 @@ TEST(RailClawPoseTest, ClampsTheRailWeaponPartPosesDraws) {
         double const rail_half_right = lengthMm(rail.half_extents.x);
         double const rail_bottom = -lengthMm(rail.half_extents.y);
         for (double const g : {-40.0, 0.0, 40.0}) {
-            GripperPose const p = railClawPose(theClaws(), railClawAnchor(box, w, g * mm), box);
+            GripperPose const p = railClawPose(
+                theClaws(),
+                railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), g * mm),
+                box);
             ASSERT_EQ(p.count, 5u);
             WeaponBoxPose const& saddle = p.parts[0];
             double const saddle_top = lengthMm(dot(saddle.center - rail.center, box.up)) +
@@ -642,8 +664,12 @@ TEST(RailClawPoseTest, MovesRigidlyWithTheBox) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         WeaponBoxPose const a = boxOn(axisAligned(), w);
         WeaponBoxPose const b = boxOn(rotatedAndTranslated(), w);
-        GripperPose const pa = railClawPose(theClaws(), railClawAnchor(a, w, 15.0 * mm), a);
-        GripperPose const pb = railClawPose(theClaws(), railClawAnchor(b, w, 15.0 * mm), b);
+        GripperPose const pa = railClawPose(
+            theClaws(),
+            railClawAnchor(a, *weaponRail(w, weapon::WeaponCategoryType::k_large), 15.0 * mm), a);
+        GripperPose const pb = railClawPose(
+            theClaws(),
+            railClawAnchor(b, *weaponRail(w, weapon::WeaponCategoryType::k_large), 15.0 * mm), b);
         ASSERT_EQ(pa.count, pb.count);
         for (std::size_t i = 0; i < pa.count; ++i) {
             EXPECT_LT(magnitude(inBoxMm(a, pa.parts[i].center) - inBoxMm(b, pb.parts[i].center)),

@@ -36,6 +36,28 @@ cc_library(
     ],
 )
 
+# PLAN-weapon-arm-rails: the rail every robot-carried gun rides (railSlideLimit, railClawAnchor,
+# railRestSlide, railDrawnSlide) and the two-segment weapon arm that clamps it (railArmPose), shared
+# by the utility arm's weapon and grapple and the heavy's large arm. Downstream of :arm_rig;
+# :pose, :carrier_arm and :gripper build on it.
+cc_library(
+    name = "rail_arm",
+    hdrs = ["rail_arm.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":arm_rig",
+        ":body_motion",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 # PLAN-weapon-stow-and-equip: the stow and swing keyframes of a pair-carried gun and the box blend
 # every switch path uses, placed on the torso skeleton (PLAN-movable-rig). Depends on no other pose
 # target except :skeleton_frame and :body_motion.
@@ -261,6 +283,7 @@ cc_library(
         ":arm_rig",
         ":handover",
         ":human_arm",
+        ":rail_arm",
         ":skeleton_frame",
         ":weapon",
         ":weapon_progress",
@@ -354,6 +377,7 @@ cc_library(
     deps = [
         ":carrier_arm",
         ":pose",
+        ":rail_arm",
         ":weapon",
         ":body_motion",
         ":skeleton_frame",
@@ -380,6 +404,7 @@ cc_test(
         ":carrier_arm",
         ":gripper",
         ":pose",
+        ":rail_arm",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
@@ -865,6 +890,7 @@ cc_test(
         ":human_arm",
         ":pose",
         ":carrier_arm",
+        ":rail_arm",
         ":weapon",
         ":weapon_progress",
         "//src/unbound/core",

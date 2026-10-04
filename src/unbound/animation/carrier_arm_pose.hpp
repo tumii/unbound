@@ -49,22 +49,6 @@ struct CarrierArmPoses {
     std::size_t count = 0;
 };
 
-/// \brief The claw hub centre on a `k_large` weapon of `type` posed as `box`, at grip parameter
-///   `g` along the rail: `box.center + box.forward * clamp(g, -g_max, g_max) + box.up * (-(G.up +
-///   2 * q.up) + c.hub_offset.up)` with `G = weaponGripHalfExtents(type)`, `q =
-///   k_weapon_rail_half_section` (so `-(G.up + 2 * q.up)` is the rail's bottom face, `weaponRail`),
-///   `c = railClaw(k_utility_arm_segment_radius, q)` and `g_max = G.forward -
-///   c.saddle_half.forward` (the claws' saddle never leaves the rail); mm as `weaponFrameVec`
-///   converts them. So the anchor lies on the rail's bottom-face centre line pushed
-///   `-c.hub_offset.up` away from the gun along `-box.up`, and it moves rigidly with `box`. Reads
-///   only `box`'s centre and axes, never `box.half_extents`. Pure. Declared here rather than in
-///   gripper_pose.hpp (which includes this header and `railClawPose`) because `carrierArmPoses`
-///   targets it.
-/// \pre `type` of category `k_large` (so `weaponRail(type, k_large)` is engaged); `box`'s axes unit
-///   and orthogonal.
-[[nodiscard]] Vec3<Length> railClawAnchor(WeaponBoxPose const& box, weapon::WeaponType type,
-                                          Length g);
-
 /// \brief The carrier arms of `state` for `aim` at `now`, in the order small left, small right,
 ///   medium left, medium right, large; absent carriers (`segment_count == 0` in
 ///   `suitGeometry(state.suit_type).carriers`) skipped.
@@ -173,10 +157,12 @@ struct CarrierArmPoses {
 ///   aim.frame, -1, G, motion)` with `G = A + (J - A) * τ` and `τ = t` while `s` is current (1
 ///   once the switch is done), `1 - t` while it is the just-left previous slot (`t < 1`), 0
 ///   otherwise. For a `weapon` of category `k_large` (`weapon::describe(weapon).category`; it
-///   rides a rail, `weaponRail`): `A = railClawAnchor(B, weapon, g - s)` (the claws' saddle on the
+///   rides a rail, `weaponRail`): `A = railClawAnchor(B, *weaponRail(weapon, k_large), g - s)`
+///   (`rail_arm.hpp`; the claws' saddle on the
 ///   rail's front end; `g = weaponGripHalfExtents(weapon).forward`, `s = railClaw(
 ///   k_utility_arm_segment_radius, k_weapon_rail_half_section).saddle_half.forward`) and `J =
-///   railClawAnchor(B, weapon, -(g * 2 / 3))` (the rail's rear third, where a trigger box sits on
+///   railClawAnchor(B, *weaponRail(weapon, k_large), -(g * 2 / 3))` (the rail's rear third, where
+///   a trigger box sits on
 ///   the other guns), `g * 2 / 3` in integer mm truncated as `weaponTriggerBox`'s offset; so at
 ///   rest the claws hold the hanging gun (`hangingWeaponPose`) at the front of its rail, and as
 ///   the gun blends to the firing pose it slides back through them until they sit at the rail's
@@ -184,7 +170,8 @@ struct CarrierArmPoses {
 ///   there): `A = armGripPoint(B, +z)` the front of the box's bottom face and `J =
 ///   triggerGripPoint(B, weapon)`, sliding to the trigger. For a `k_large` weapon with `g >= 3 *
 ///   s` (every one of today's catalogue: `g` 300 mm, `s` 70 mm) neither grip parameter is clamped,
-///   so `G = railClawAnchor(B, weapon, (g - s) + (-(g * 2 / 3) - (g - s)) * τ)` (up to
+///   so `G = railClawAnchor(B, *weaponRail(weapon, k_large), (g - s) + (-(g * 2 / 3) - (g - s)) *
+///   τ)` (up to
 ///   floating-point rounding): at every `τ` the target lies on the claw-anchor line (parallel to
 ///   the rail's bottom-face centre line, `-c.hub_offset.up` below it, `railClawAnchor`) between
 ///   `A` and `J`, and the claws' saddle stays on the rail. Reach (promises), on every suit with a
