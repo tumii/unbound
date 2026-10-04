@@ -986,3 +986,26 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-weapon-arm-rails: rail_arm.hpp (slide limit, rest and drawn slides, railArmPose's reach
+# interval, soft reach band, bend side, segment lengths, determinism).
+cc_test(
+    name = "rail_arm_test",
+    srcs = ["rail_arm_test.cc"],
+    deps = [
+        ":arm_rig",
+        ":rail_arm",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
