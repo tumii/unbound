@@ -60,9 +60,11 @@ inline constexpr double k_arm_throw_tilt_deg = 35.0;
 ///   outside its capsule.
 inline constexpr double k_arm_release_lean_deg = 10.0;
 
-/// \brief `k_weapon_fire`'s side tilt of its first two segments (developer 2026-09-28; the value
-///   the throw tilt had before PLAN-suit-pack-and-arms).
-inline constexpr double k_arm_weapon_fire_tilt_deg = 20.0;
+/// \brief The elevation (degrees) of both segments of `k_weapon_fire`: segment 1 rises this far
+///   toward the arm's own side, segment 2 this far toward the front. Developer estimate
+///   2026-10-04 (PLAN-weapon-arm-rails): "first segment ... pointing diagonally sidewards and
+///   second ... pointing forward up".
+inline constexpr double k_arm_weapon_fire_elevation_deg = 45.0;
 
 /// \brief How far below the release direction segment 3 ends the throw swing (developer
 ///   2026-09-28, "animation goes until" the 30-degree-down pose).
@@ -144,8 +146,10 @@ namespace detail {
 ///   - `k_weapon_idle`: (0, -sin φ, cos φ), (0, -1, 0), and in `segment[2]` the hanging weapon's
 ///     axis: (0, 0, -1) for side +1 (the arm railgun hangs down), (0, 0, 1) for side -1 (the large
 ///     weapon's axis points up, muzzle up).
-///   - `k_weapon_fire`: unit(tan 20°, -1, 1), unit(tan 20°, 1, 1), and `segment[2]` = d2 (20° =
-///     `k_arm_weapon_fire_tilt_deg`).
+///   - `k_weapon_fire`: with e = `k_arm_weapon_fire_elevation_deg` (45°): segment 1 `(cos e, 0,
+///     sin e)`, segment 2 `(0, cos e, sin e)`, `segment[2]` = segment 2. After the side flip (every
+///     right component times `side`) segment 1 points up and outward toward the arm's own side
+///     (right for +1, left for -1) and segment 2 points up and forward on both sides.
 ///   Every direction is unit. Pure.
 /// \pre `suit` valid; `side` is +1 or -1.
 [[nodiscard]] inline ArmDirections armKeyframeDirections(ArmKeyframe keyframe, suit::SuitType suit,
@@ -153,7 +157,7 @@ namespace detail {
     double const tilt_back = detail::idleTiltBackRad(suit);
     double const tilt = detail::armRadians(k_arm_throw_tilt_deg);
     double const lean = detail::armRadians(k_arm_release_lean_deg);
-    double const fire_tilt = detail::armRadians(k_arm_weapon_fire_tilt_deg);
+    double const fire_elevation = detail::armRadians(k_arm_weapon_fire_elevation_deg);
     double const follow = detail::armRadians(k_arm_follow_through_deg);
     Vec3<double> const up{0.0, 0.0, 1.0};
     Vec3<double> const back{0.0, -1.0, 0.0};
@@ -199,8 +203,8 @@ namespace detail {
             break;
         }
         case ArmKeyframe::k_weapon_fire: {
-            Vec3<double> const first = normalized(Vec3<double>{std::tan(fire_tilt), -1.0, 1.0});
-            Vec3<double> const second = normalized(Vec3<double>{std::tan(fire_tilt), 1.0, 1.0});
+            Vec3<double> const first{std::cos(fire_elevation), 0.0, std::sin(fire_elevation)};
+            Vec3<double> const second{0.0, std::cos(fire_elevation), std::sin(fire_elevation)};
             directions.segment = {first, second, second};
             break;
         }

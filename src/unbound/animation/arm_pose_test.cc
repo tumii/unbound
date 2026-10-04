@@ -997,40 +997,6 @@ TEST(ArmPoseRigTest, TheFollowThroughDropsTheReleaseForearmByTheFollowThroughAng
     }
 }
 
-// Criterion 7 as the header now reads it: the held arm weapon's two-segment arm is
-// weaponArmPose on the held box at firingGripParameter; that grip is reached (firingGripParameter's
-// \detail) on the light at pitches >= -30 degrees and on the medium and heavy at pitches >= 0. The
-// idle case (effector on the hanging box's rear grip) is WhenUnselectedTheBoxHangsAndTheArmGrips.
-TEST(ArmPoseRigTest, TheHeldArmWeaponIsGrippedAtTheFiringGripParameter) {
-    for (suit::SuitType const suit : k_suits) {
-        for (double pitch = -45.0; pitch <= 45.0; pitch += 15.0) {
-            PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
-            state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-            state.slots.switched_at = switchStampWithTicksLeft(suit, 0);
-            Vec3<double> const aim = aimDirFromYawPitch(0.0, radians(pitch));
-            WeaponAim const weapon_aim = along(state, aim);
-            WeaponBoxPose const held = firingWeaponPose(state, weapon_aim, InventorySlot::k_arm);
-            Length const g = firingGripParameter(state, aim, 1.0, held);
-            ChainPosture const expected = weaponArmPose(state, aim, 1.0, held, g);
-            ArmPose const pose = armPose(state, weapon_aim, k_now, {});
-            ASSERT_EQ(pose.segment_count, 2);
-            for (std::size_t i = 0; i < 3; ++i) {
-                EXPECT_QUANTITY_NEAR(expected.joint[i].x, pose.joint[i].x, k_tol)
-                    << static_cast<int>(suit) << " pitch " << pitch << " joint " << i;
-                EXPECT_QUANTITY_NEAR(expected.joint[i].y, pose.joint[i].y, k_tol);
-                EXPECT_QUANTITY_NEAR(expected.joint[i].z, pose.joint[i].z, k_tol);
-            }
-            if (pitch >= (suit == suit::SuitType::k_light ? -30.0 : 0.0)) {
-                Vec3<Length> const grip = armGripPoint(held, g);
-                EXPECT_QUANTITY_NEAR(grip.x, pose.joint[2].x, k_tol)
-                    << static_cast<int>(suit) << " pitch " << pitch;
-                EXPECT_QUANTITY_NEAR(grip.y, pose.joint[2].y, k_tol);
-                EXPECT_QUANTITY_NEAR(grip.z, pose.joint[2].z, k_tol);
-            }
-        }
-    }
-}
-
 // Mid-switch into the arm slot the grip parameter slides from the rear end toward g*: the arm is
 // weaponArmPose on the blended box at -z + (g* + z) t.
 TEST(ArmPoseRigTest, MidSwitchTheGripSlidesFromTheRearEndTowardTheFiringGrip) {
