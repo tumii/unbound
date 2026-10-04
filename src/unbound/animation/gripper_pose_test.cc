@@ -586,14 +586,12 @@ TEST(RailClawAnchorTest, LiesBelowTheRailsBottomFaceOnItsCentreLine) {
     }
 }
 
-// `g` beyond `±g_max` (g_max = G.forward - saddle_half.forward) clamps to the rail's ends.
+// `g` beyond `±g_max` (g_max = railSlideLimit(rail)) clamps to the rail's ends.
 TEST(RailClawAnchorTest, ClampsTheGripParameterSoTheSaddleStaysOnTheRail) {
-    RailClawGeometry const c = theClaws();
     for (weapon::WeaponType const w : largeWeapons()) {
         SCOPED_TRACE(std::string(weapon::name(w)));
         WeaponBoxPose const box = boxOn(rotatedAndTranslated(), w);
-        Length const g_max =
-            MilliMeterF64{weaponGripHalfExtents(w).forward - c.saddle_half.forward};
+        Length const g_max = railSlideLimit(*weaponRail(w, weapon::WeaponCategoryType::k_large));
         Vec3<Length> const front =
             railClawAnchor(box, *weaponRail(w, weapon::WeaponCategoryType::k_large), g_max);
         Vec3<Length> const rear =

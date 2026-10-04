@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <optional>
 
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
@@ -10,6 +11,7 @@
 #include "unbound/modelling/suit/gripper.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
 
 // The static claw set the heavy's large arm ends in while it carries a large weapon
 // (PLAN-large-weapon-rail), as integer data derived from the arm's segment radius and the rail's
@@ -98,7 +100,7 @@ namespace detail {
 }
 
 /// \brief True when every rail `weaponRail(type, carrier)` engages on a robot carrier (`k_arm`,
-///   `k_large`) is at least as long as the claws' saddle: `weaponGripHalfExtents(type).forward >=
+///   `k_large`) is at least as long as the claws' saddle: its `half_extents.forward >=
 ///   railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section).saddle_half.forward`, so
 ///   the claws can sit on every rail-carried gun without leaving it.
 [[nodiscard]] constexpr bool everyRailHoldsTheClaws() {
@@ -108,10 +110,8 @@ namespace detail {
         auto const type = static_cast<weapon::WeaponType>(i);
         for (weapon::WeaponCategoryType const carrier :
              {weapon::WeaponCategoryType::k_arm, weapon::WeaponCategoryType::k_large}) {
-            if (weaponRail(type, carrier).has_value() &&
-                weaponGripHalfExtents(type).forward < saddle) {
-                return false;
-            }
+            std::optional<WeaponPart> const rail = weaponRail(type, carrier);
+            if (rail.has_value() && rail->half_extents.forward < saddle) return false;
         }
     }
     return true;

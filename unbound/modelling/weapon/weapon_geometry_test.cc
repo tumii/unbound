@@ -1067,7 +1067,7 @@ TEST(WeaponRailTest, GrappleGripIsTheLauncherEnvelope) {
               k_grapple_launcher_half_extents);
 }
 
-TEST(WeaponRailTest, RunsTheGripsLengthWithItsTopFaceOnTheGripsBottomFace) {
+TEST(WeaponRailTest, RunsTheGripsLengthOrTheFoldedLimbWithItsTopFaceOnTheGripsBottomFace) {
     for (weapon::WeaponType const type : allTypes()) {
         std::optional<WeaponPart> const rail = weaponRail(type, Category::k_arm);
         if (!rail.has_value()) continue;
@@ -1075,9 +1075,19 @@ TEST(WeaponRailTest, RunsTheGripsLengthWithItsTopFaceOnTheGripsBottomFace) {
         EXPECT_EQ(rail->shape, WeaponPartShape::k_box) << weapon::name(type);
         EXPECT_EQ(rail->half_extents.right, k_weapon_rail_half_section.right) << weapon::name(type);
         EXPECT_EQ(rail->half_extents.up, k_weapon_rail_half_section.up) << weapon::name(type);
-        EXPECT_EQ(rail->half_extents.forward, g.forward) << weapon::name(type);
         EXPECT_EQ(rail->offset.right, 0 * mm) << weapon::name(type);
-        EXPECT_EQ(rail->offset.forward, 0 * mm) << weapon::name(type);
+        if (crossbowLimbCount(type) > 0) {
+            // The impaler's rail is its folded bottom limb: behind the hinge, inside the spine.
+            EXPECT_EQ(rail->half_extents.forward, detail::impalerLimbHalfSpan(type))
+                << weapon::name(type);
+            EXPECT_EQ(rail->offset.forward + rail->half_extents.forward, g.forward * 3 / 5)
+                << weapon::name(type);
+            EXPECT_GE(rail->offset.forward - rail->half_extents.forward, -g.forward)
+                << weapon::name(type);
+        } else {
+            EXPECT_EQ(rail->half_extents.forward, g.forward) << weapon::name(type);
+            EXPECT_EQ(rail->offset.forward, 0 * mm) << weapon::name(type);
+        }
         EXPECT_EQ(rail->offset.up + rail->half_extents.up, -g.up) << weapon::name(type);
         EXPECT_FALSE(rail->spins) << weapon::name(type);
         EXPECT_FALSE(rail->folds) << weapon::name(type);
