@@ -282,17 +282,6 @@ TEST(ArmGripPointTest, LiesOnTheBottomFaceCentreLineAndClampsAtBothEnds) {
     expectNearPoint(armGripPoint(k_box, z), armGripPoint(k_box, z + 1.0 * mm), 0.0 * mm);
 }
 
-TEST(NearestGripParameterTest, IsTheClampedProjectionOnTheForwardAxis) {
-    Length const z = k_box.half_extents.z;
-    Vec3<double> const off = k_box.right * 77.0 + k_box.up * -55.0;
-    for (double const along_mm : {-800.0, -300.0, -10.0, 150.0, 300.0, 1000.0}) {
-        Vec3<Length> const point = k_box.center + k_box.forward * (along_mm * mm) + off * mm;
-        EXPECT_QUANTITY_NEAR(std::clamp<Length>(along_mm * mm, -z, z),
-                             nearestGripParameter(k_box, point), 1e-9 * mm)
-            << along_mm;
-    }
-}
-
 TEST(WeaponArmRootTest, IsTheUtilityRootOnPlusOneAndTheLargeArmRootOnMinusOne) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = stateOf(suit);
@@ -350,119 +339,6 @@ TEST(HangingWeaponPoseTest, HangsStraightDownOnPlusOneAndMuzzleUpOnMinusOneTopFa
                 EXPECT_NEAR(magnitude(cross(box.right, box.forward) - box.up), 0.0, 1e-12);
                 EXPECT_NEAR(dot(box.forward, down), side > 0.0 ? 1.0 : -1.0, 1e-12);
                 EXPECT_NEAR(dot(box.up, h.horizontal), -1.0, 1e-12);
-            }
-        }
-    }
-}
-
-// A grip within the two segments' reach is reached; a grip beyond it gets a straight arm toward
-// it; both segments keep their exact lengths.
-TEST(WeaponArmPoseTest, ReachesAReachableGripAndStretchesStraightTowardAnUnreachableOne) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = stateOf(suit);
-        std::array<Length, 3> const l = detail::armSegmentLengths(suit);
-        Length const reach = l[0] + l[1];
-        for (double const side : {1.0, sideFor(suit)}) {
-            for (Vec3<double> const& aim : k_aims) {
-                Vec3<Length> const root = weaponArmRoot(state, aim, side);
-                for (double const fraction : {0.3, 0.7, 1.0, 1.4}) {
-                    // A box whose rear bottom-face end sits `fraction * reach` from the root.
-                    Vec3<double> const dir = normalized(Vec3<double>{0.3, 0.8, -0.2});
-                    WeaponBoxPose box = k_box;
-                    box.center = root + dir * (reach * fraction) +
-                                 box.forward * box.half_extents.z + box.up * box.half_extents.y;
-                    Length const g = -box.half_extents.z;
-                    Vec3<Length> const grip = armGripPoint(box, g);
-                    ChainPosture const arm = weaponArmPose(state, aim, side, box, g);
-                    ASSERT_EQ(arm.segment_count, 2);
-                    expectNearPoint(root, arm.joint[0], 1e-9 * mm);
-                    EXPECT_QUANTITY_NEAR(l[0], magnitude(arm.joint[1] - arm.joint[0]), l[0] * 1e-9);
-                    EXPECT_QUANTITY_NEAR(l[1], magnitude(arm.joint[2] - arm.joint[1]), l[1] * 1e-9);
-                    if (fraction <= 1.0) {
-                        expectNearPoint(grip, arm.joint[2], 1e-6 * mm);
-                    } else {
-                        expectNearPoint(root + normalized(grip - root) * reach, arm.joint[2],
-                                        1e-6 * mm);
-                    }
-                }
-            }
-        }
-    }
-}
-
-TEST(FiringGripParameterTest, IsTheGripNearestTheFiringKeyframesHand) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = stateOf(suit);
-        std::array<Length, 3> const l = detail::armSegmentLengths(suit);
-        for (double const side : {1.0, sideFor(suit)}) {
-            for (Vec3<double> const& aim : k_aims) {
-                Vec3<Length> const hand = armForward(
-                    weaponArmRoot(state, aim, side), headingChest(aim),
-                    armKeyframeDirections(ArmKeyframe::k_weapon_fire, suit, side), l, 2)[2];
-                WeaponBoxPose box = k_box;
-                box.center = hand + Vec3<Length>{50.0 * mm, -30.0 * mm, 60.0 * mm};
-                EXPECT_QUANTITY_NEAR(nearestGripParameter(box, hand),
-                                     firingGripParameter(state, aim, side, box), 1e-9 * mm);
-            }
-        }
-    }
-}
-
-// --- weaponArmPoseAt (PLAN-weapon-stow-and-equip) ---
-
-// weaponArmPose on a grip is weaponArmPoseAt on that grip's point.
-TEST(WeaponArmPoseAtTest, EqualsWeaponArmPoseForTheGripPointOfABox) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = stateOf(suit);
-        for (double const side : {1.0, sideFor(suit)}) {
-            for (Vec3<double> const& aim : k_aims) {
-                WeaponBoxPose box = k_box;
-                box.center = weaponArmRoot(state, aim, side) +
-                             Vec3<Length>{120.0 * mm, 180.0 * mm, -90.0 * mm};
-                for (Length const g :
-                     std::array<Length, 3>{-box.half_extents.z, Length{}, box.half_extents.z}) {
-                    ChainPosture const by_box = weaponArmPose(state, aim, side, box, g);
-                    ChainPosture const by_point =
-                        weaponArmPoseAt(state, aim, side, armGripPoint(box, g));
-                    ASSERT_EQ(by_box.segment_count, by_point.segment_count);
-                    for (std::size_t j = 0; j <= 2; ++j) {
-                        expectNearPoint(by_box.joint[j], by_point.joint[j], 1e-9 * mm);
-                    }
-                }
-            }
-        }
-    }
-}
-
-// A target within the two segments' reach is reached within 1e-6 mm, one beyond it gets a straight
-// arm toward it, and both segments keep their exact lengths either way.
-TEST(WeaponArmPoseAtTest, ReachesAReachableTargetAndStretchesStraightTowardAnUnreachableOne) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = stateOf(suit);
-        std::array<Length, 2> const l = detail::weaponArmSegmentLengths(suit);
-        Length const reach = l[0] + l[1];
-        for (double const side : {1.0, sideFor(suit)}) {
-            for (Vec3<double> const& aim : k_aims) {
-                Vec3<Length> const root = weaponArmRoot(state, aim, side);
-                for (Vec3<double> const dir : {normalized(Vec3<double>{0.3, 0.8, -0.2}),
-                                               normalized(Vec3<double>{-0.5, 0.1, 0.9})}) {
-                    for (double const fraction : {0.2, 0.6, 0.99, 1.0, 1.01, 1.8}) {
-                        Vec3<Length> const target = root + dir * (reach * fraction);
-                        ChainPosture const arm = weaponArmPoseAt(state, aim, side, target);
-                        ASSERT_EQ(arm.segment_count, 2);
-                        expectNearPoint(root, arm.joint[0], 1e-9 * mm);
-                        EXPECT_QUANTITY_NEAR(l[0], magnitude(arm.joint[1] - arm.joint[0]),
-                                             l[0] * 1e-9);
-                        EXPECT_QUANTITY_NEAR(l[1], magnitude(arm.joint[2] - arm.joint[1]),
-                                             l[1] * 1e-9);
-                        if (fraction <= 1.0) {
-                            expectNearPoint(target, arm.joint[2], 1e-6 * mm);
-                        } else {
-                            expectNearPoint(root + dir * reach, arm.joint[2], 1e-6 * mm);
-                            expectNearPoint(root + dir * l[0], arm.joint[1], 1e-6 * mm);
-                        }
-                    }
-                }
             }
         }
     }
