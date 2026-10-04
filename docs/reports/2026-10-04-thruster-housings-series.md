@@ -34,3 +34,10 @@ MERGED `e38e08b` (High pair, two fix rounds); `tools/run_tests.sh` 327/327 + smo
 ### PLAN-weapon-arm-rails
 
 Stopped at the plan's Design 6 stop condition (O2) after steps 1–3. Branch `worktree-agent-a0e3505b06b369047` is green (327/327 + smoke, unused deps clean) but not merged: the arm headers' promise blocks are false and still hold `<probe>` placeholders. No tester, reviewer or critic ran. The worktree and its `.handover/` probe files stay until the developer decides.
+
+## Points of attention
+
+- Plans: both High-pair plans carried a numeric claim the code later contradicted. Thruster-housings said only the heavy's ankle pods get a bridge, and its `podKeepOuts` value left a visible gap. Weapon-arm-rails froze the gun's draw path (D3), which already rolls about 150° in about 30 ms, so its own clearance promises could not hold. A planner probe of the existing motion before freezing it would have caught the second one before a coder run.
+- The stop condition in weapon-arm-rails did its job: the coder stopped with a probe table instead of guessing a β.
+- Tools: the scene viewer cannot aim at the pack top or the shins (`--distance 1000 --fov 40` frames the hips), so yokes and shin close-ups rest on the playtest; this fits the pending `improve-scene-viewer-reach` cluster. In a worktree session, compound shell commands that compute paths are refused by the worktree guard; the picture scripts had to run as plain single commands.
+- Agents: the tester's strict closure test caught a header claim the coder had added in the fix round itself. The tester stays worth re-running after header-only fix rounds.
