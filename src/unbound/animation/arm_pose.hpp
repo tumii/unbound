@@ -478,17 +478,18 @@ struct GrappleLauncherVias {
 ///   held, t)`; the arm slot the just-left previous slot (`slots.previous == k_arm`, `previous !=
 ///   current`, `t_out < 1`) -> `detail::rollingWeaponBlend(held, hanging, t_out)`; otherwise
 ///   `hanging = hangingWeaponPose(state, aim.frame, +1, e, motion)`. The centre and `forward` are
-///   those of `blendWeaponPose` on the same arguments (the path of PLAN-weapon-readiness); only
-///   the roll turns steadily (PLAN-weapon-arm-rails: the plain blend rolled the gun about half a
-///   turn within about 6 % of the draw).
-///   `k_grapple` (developer W2, PLAN-weapon-readiness): with `w = grappleReadyWeight(state)`, `L =
-///   weaponFrameVec(k_grapple_launcher_half_extents)`, `hanging = hangingWeaponPose(state,
-///   aim.frame, +1, L, motion)`, `V = detail::grappleLauncherVias(hanging, held, Q, H)` (`Q` the
-///   chest bone and `H` the head bone's origin of `torsoSkeletonPose(state, aim.frame, motion)`)
-///   and `blend = detail::rollingWeaponBlend` (centres and `forward`s those of
-///   `blendWeaponPose`, the roll turning steadily within each leg, PLAN-weapon-arm-rails): exactly
-///   `held` at `w >= 1`, else over three equal legs
-///   `blend(hanging, V.behind, 3w)` for `w < 1/3`, `blend(V.behind, V.front, 3w - 1)` for `w <
+///   those of `blendWeaponPose` on the same arguments (the path of PLAN-weapon-readiness), except
+///   where `blendWeaponPose` falls back for opposite `right`s (see `detail::rollingWeaponBlend`);
+///   only the roll turns steadily (PLAN-weapon-arm-rails: the plain blend rolled the gun about half
+///   a turn within about 6 % of the draw). `k_grapple` (developer W2, PLAN-weapon-readiness): with
+///   `w = grappleReadyWeight(state)`, `L = weaponFrameVec(k_grapple_launcher_half_extents)`,
+///   `hanging = hangingWeaponPose(state, aim.frame, +1, L, motion)`, `V =
+///   detail::grappleLauncherVias(hanging, held, Q, H)` (`Q` the chest bone and `H` the head bone's
+///   origin of `torsoSkeletonPose(state, aim.frame, motion)`) and `blend =
+///   detail::rollingWeaponBlend` (centres and `forward`s those of `blendWeaponPose` except where it
+///   falls back for opposite `right`s, see `detail::rollingWeaponBlend`; the roll turning steadily
+///   within each leg, PLAN-weapon-arm-rails): exactly `held` at `w >= 1`, else over three equal
+///   legs `blend(hanging, V.behind, 3w)` for `w < 1/3`, `blend(V.behind, V.front, 3w - 1)` for `w <
 ///   2/3`, `blend(V.front, held, 3w - 2)` after (the launcher turns level behind the shoulder,
 ///   moves forward above it and tilts to the aim in front; the straight blend swept through the
 ///   backpack, the right shoulder and the head), and `held` the firing pose: an
