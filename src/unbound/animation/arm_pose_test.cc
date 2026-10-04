@@ -2571,13 +2571,37 @@ TEST(RollingWeaponBlendTest, TheDrawTurnsTheRollSteadilyWithoutAFlip) {
             double const t = k / 100.0;
             WeaponBoxPose const b = detail::rollingWeaponBlend(hanging, held, t);
             WeaponBoxPose const plain = blendWeaponPose(hanging, held, t);
-            EXPECT_LT(magnitude(b.forward - plain.forward), 1e-12);
+            EXPECT_LT(
+                magnitude(b.forward - normalized(hanging.forward * (1.0 - t) + held.forward * t)),
+                1e-12);
+            EXPECT_LE(angleDeg(previous.forward, b.forward), 10.0)
+                << "roll " << roll_deg << " t " << t;
             EXPECT_LT(magnitude(b.center - plain.center).numerical_value_in(mm), 1e-9);
             EXPECT_NEAR(magnitude(b.right), 1.0, 1e-9);
             EXPECT_NEAR(dot(b.right, b.forward), 0.0, 1e-9);
             EXPECT_LT(magnitude(b.up - cross(b.right, b.forward)), 1e-9);
             EXPECT_LE(angleDeg(previous.right, b.right), 10.0) << "roll " << roll_deg << " t " << t;
             previous = b;
+        }
+    }
+}
+
+// Ends whose `right`s are exactly opposite: where the lerped `right`s cancel the plain blend falls
+// back to `to`'s basis, but this blend stays on the lerped forward and turns continuously.
+TEST(RollingWeaponBlendTest, OppositeRightsStayContinuousWhereTheirLerpCancels) {
+    WeaponBoxPose const from =
+        rollBox(Vec3<Length>{}, Vec3<double>{0.0, 0.0, -1.0}, Vec3<double>{0.0, 1.0, 0.0});
+    WeaponBoxPose const to = rollBox(Vec3<Length>{300.0 * mm, 0.0 * mm, 0.0 * mm},
+                                     Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, -1.0, 0.0});
+    WeaponBoxPose const mid = detail::rollingWeaponBlend(from, to, 0.5);
+    EXPECT_LT(magnitude(mid.forward - normalized(Vec3<double>{0.5, 0.0, -0.5})), 1e-12);
+    for (double const dt : {1e-3, 1e-6}) {
+        WeaponBoxPose const before = detail::rollingWeaponBlend(from, to, 0.5 - dt);
+        WeaponBoxPose const after = detail::rollingWeaponBlend(from, to, 0.5 + dt);
+        for (WeaponBoxPose const* b : {&before, &after}) {
+            EXPECT_LT(angleDeg(b->forward, mid.forward), 1.0) << dt;
+            EXPECT_LT(angleDeg(b->right, mid.right), 1.0) << dt;
+            EXPECT_LT(angleDeg(b->up, mid.up), 1.0) << dt;
         }
     }
 }
