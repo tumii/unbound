@@ -1077,7 +1077,6 @@ TEST(WeaponRailTest, RunsTheGripsLengthOrTheFoldedLimbWithItsTopFaceOnTheGripsBo
         EXPECT_EQ(rail->half_extents.up, k_weapon_rail_half_section.up) << weapon::name(type);
         EXPECT_EQ(rail->offset.right, 0 * mm) << weapon::name(type);
         if (crossbowLimbCount(type) > 0) {
-            // The impaler's rail is its folded bottom limb: behind the hinge, inside the spine.
             EXPECT_EQ(rail->half_extents.forward, detail::impalerLimbHalfSpan(type))
                 << weapon::name(type);
             EXPECT_EQ(rail->offset.forward + rail->half_extents.forward, g.forward * 3 / 5)
