@@ -22,10 +22,11 @@
 
 // The keyframe rig of the utility arm (PLAN-utility-arm-rig): named keyframes as per-segment unit
 // directions in the chest frame (the heading frame while the body is upright), forward kinematics,
-// the per-segment slerp blend, and the two-segment weapon arm shared by the utility arm (side +1:
-// the arm-slot railgun, the grapple launcher) and the heavy's large carrier arm (side -1, the
-// utility arm's first two segments mirrored on the pack's top left). Presentation only; no
-// simulation code reads it. Pure, header-only.
+// the per-segment slerp blend, and the root, lengths and hanging gun of the two-segment weapon arm
+// shared by the utility arm (side +1: the arm-slot gun, the grapple launcher) and the heavy's large
+// carrier arm (side -1, the utility arm's first two segments mirrored on the pack's top left); the
+// arm's rail rule is rail_arm.hpp. Presentation only; no simulation code reads it. Pure,
+// header-only.
 namespace unbound {
 
 /// \brief The named utility-arm keyframes (PLAN-utility-arm-rig, Design table).
@@ -60,9 +61,11 @@ inline constexpr double k_arm_throw_tilt_deg = 35.0;
 ///   outside its capsule.
 inline constexpr double k_arm_release_lean_deg = 10.0;
 
-/// \brief `k_weapon_fire`'s side tilt of its first two segments (developer 2026-09-28; the value
-///   the throw tilt had before PLAN-suit-pack-and-arms).
-inline constexpr double k_arm_weapon_fire_tilt_deg = 20.0;
+/// \brief The elevation (degrees) of both segments of `k_weapon_fire`: segment 1 rises this far
+///   toward the arm's own side, segment 2 this far toward the front. Developer estimate
+///   2026-10-04 (PLAN-weapon-arm-rails): "first segment ... pointing diagonally sidewards and
+///   second ... pointing forward up".
+inline constexpr double k_arm_weapon_fire_elevation_deg = 45.0;
 
 /// \brief How far below the release direction segment 3 ends the throw swing (developer
 ///   2026-09-28, "animation goes until" the 30-degree-down pose).
@@ -144,8 +147,10 @@ namespace detail {
 ///   - `k_weapon_idle`: (0, -sin φ, cos φ), (0, -1, 0), and in `segment[2]` the hanging weapon's
 ///     axis: (0, 0, -1) for side +1 (the arm railgun hangs down), (0, 0, 1) for side -1 (the large
 ///     weapon's axis points up, muzzle up).
-///   - `k_weapon_fire`: unit(tan 20°, -1, 1), unit(tan 20°, 1, 1), and `segment[2]` = d2 (20° =
-///     `k_arm_weapon_fire_tilt_deg`).
+///   - `k_weapon_fire`: with e = `k_arm_weapon_fire_elevation_deg` (45°): segment 1 `(cos e, 0,
+///     sin e)`, segment 2 `(0, cos e, sin e)`, `segment[2]` = segment 2. After the side flip (every
+///     right component times `side`) segment 1 points up and outward toward the arm's own side
+///     (right for +1, left for -1) and segment 2 points up and forward on both sides.
 ///   Every direction is unit. Pure.
 /// \pre `suit` valid; `side` is +1 or -1.
 [[nodiscard]] inline ArmDirections armKeyframeDirections(ArmKeyframe keyframe, suit::SuitType suit,
@@ -153,7 +158,7 @@ namespace detail {
     double const tilt_back = detail::idleTiltBackRad(suit);
     double const tilt = detail::armRadians(k_arm_throw_tilt_deg);
     double const lean = detail::armRadians(k_arm_release_lean_deg);
-    double const fire_tilt = detail::armRadians(k_arm_weapon_fire_tilt_deg);
+    double const fire_elevation = detail::armRadians(k_arm_weapon_fire_elevation_deg);
     double const follow = detail::armRadians(k_arm_follow_through_deg);
     Vec3<double> const up{0.0, 0.0, 1.0};
     Vec3<double> const back{0.0, -1.0, 0.0};
@@ -199,8 +204,8 @@ namespace detail {
             break;
         }
         case ArmKeyframe::k_weapon_fire: {
-            Vec3<double> const first = normalized(Vec3<double>{std::tan(fire_tilt), -1.0, 1.0});
-            Vec3<double> const second = normalized(Vec3<double>{std::tan(fire_tilt), 1.0, 1.0});
+            Vec3<double> const first{std::cos(fire_elevation), 0.0, std::sin(fire_elevation)};
+            Vec3<double> const second{0.0, std::cos(fire_elevation), std::sin(fire_elevation)};
             directions.segment = {first, second, second};
             break;
         }
@@ -296,15 +301,6 @@ namespace detail {
     return box.center + box.forward * along - box.up * box.half_extents.y;
 }
 
-/// \brief The grip parameter on `box` nearest `point`: `clamp(dot(point - box.center,
-///   box.forward), -z, z)` (`z = box.half_extents.z`). Pure.
-/// \pre `box.forward` unit.
-[[nodiscard]] inline Length nearestGripParameter(WeaponBoxPose const& box,
-                                                 Vec3<Length> const& point) {
-    Length const along = dot(point - box.center, box.forward);
-    return std::clamp(along, -box.half_extents.z, box.half_extents.z);
-}
-
 /// \brief The weapon hanging idle from the two-segment arm on `side`, half extents
 ///   `half_extents` (`(x, y, z)`, weapon-box convention): with `T = torsoSkeletonPose(state,
 ///   aim_frame, motion)` and `Q` its chest bone, effector `E = armForward(weaponArmRoot(state,
@@ -319,8 +315,9 @@ namespace detail {
 ///   - side -1 (the large weapon): `forward = U`, muzzle up, `right = cross(forward, up) =
 ///     Q.right`; the front end of its bottom face (toward the pack) on the effector:
 ///     `armGripPoint(result, +z)` equals `E` (1e-9 mm). The gun body hangs behind the effector,
-///     below it. (`carrierArmPoses` then grips it there, or a `k_large` weapon by its rail's
-///     claw anchor, `railClawAnchor`.)
+///     below it. (The weapon arms clamp the hanging gun's rail at its upper end, `railRestSlide`:
+///     the end nearest the arm for every gun but the impalers, whose rail, the folded limb, lies
+///     toward the spine's front.)
 ///   Axes unit and orthogonal, `up == cross(right, forward)`. Depends on `aim_frame` through its
 ///   heading only. Pure.
 /// \pre as `weaponArmRoot`; `half_extents` all > 0.
@@ -346,85 +343,6 @@ namespace detail {
     Vec3<Length> const center =
         joints[2] - chest.up * half_extents.z - chest.forward * half_extents.y;
     return WeaponBoxPose{center, forward, right, up, half_extents};
-}
-
-/// \brief The two-segment arm on `side` with its effector on `target`: `joint[0]` the root
-///   (`weaponArmRoot(state, aim_frame, side, motion)`), `joint[1]` and `joint[2]` the joint and
-///   effector of `solveTwoBone(root, target, l1, l2, boneDirection(Q,
-///   armKeyframeDirections(k_weapon_fire, suit, side).segment[0]))` (`l1`, `l2` =
-///   `detail::weaponArmSegmentLengths`, `Q` the chest bone of `torsoSkeletonPose(state, aim_frame,
-///   motion)`, whose axes are the heading frame's with the zero motion), `segment_count` 2. The
-///   effector is on `target` within 1e-6 mm whenever `|target - root| <= l1 + l2`, else the arm is
-///   straight toward it; both segments exactly their lengths (relative 1e-9). Pure.
-/// \pre as `weaponArmRoot`.
-/// \detail `motion`: the body's motion; body-attached points and directions follow
-///   `torsoSkeletonPose(state, aim_frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. `target` is the caller's and is not moved by `motion`.
-[[nodiscard]] inline ChainPosture weaponArmPoseAt(PlayerState const& state,
-                                                  Vec3<double> const& aim_frame, double side,
-                                                  Vec3<Length> const& target,
-                                                  BodyMotion const& motion = {}) {
-    SkeletonPose const torso = torsoSkeletonPose(state, aim_frame, motion);
-    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
-    Vec3<Length> const root = detail::weaponArmRootOn(state, torso, side);
-    Vec3<double> const hint = boneDirection(
-        torso.bones[toUnderlying(Bone::k_chest)],
-        armKeyframeDirections(ArmKeyframe::k_weapon_fire, state.suit_type, side).segment[0]);
-    TwoBonePosture const solved = solveTwoBone(root, target, lengths[0], lengths[1], hint);
-    ChainPosture posture;
-    posture.segment_count = 2;
-    posture.joint[0] = solved.root;
-    posture.joint[1] = solved.joint;
-    posture.joint[2] = solved.effector;
-    return posture;
-}
-
-/// \brief The two-segment arm on `side` gripping `box` at `g`: `weaponArmPoseAt(state,
-///   aim_frame, side, armGripPoint(box, g), motion)`. The effector is on the grip within 1e-6 mm
-///   whenever `|grip - root| <= l1 + l2`, else the arm is straight toward it; both segments
-///   exactly their lengths (relative 1e-9). Pure.
-/// \pre as `weaponArmRoot`; `box` axes unit.
-/// \detail `motion`: the body's motion; body-attached points and directions follow
-///   `torsoSkeletonPose(state, aim_frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. `box` is the caller's and is not moved by `motion`.
-[[nodiscard]] inline ChainPosture weaponArmPose(PlayerState const& state,
-                                                Vec3<double> const& aim_frame, double side,
-                                                WeaponBoxPose const& box, Length g,
-                                                BodyMotion const& motion = {}) {
-    return weaponArmPoseAt(state, aim_frame, side, armGripPoint(box, g), motion);
-}
-
-/// \brief The firing grip parameter on `held`: `nearestGripParameter(held, K)`, `K` the effector
-///   `armForward(weaponArmRoot(state, aim_frame, side), Q, armKeyframeDirections(k_weapon_fire,
-///   suit, side), detail::weaponArmSegmentLengths(suit), 2)[2]` with `Q` the chest bone of
-///   `restSkeletonPose(state, aim_frame)` -- the point of the bottom-face centre line nearest the
-///   firing keyframe's hand of the upright body. A grip point on the held gun, so it takes no body
-///   motion. Pure.
-/// \detail Used by the utility arm (side +1) for the arm-slot railgun; the heavy's large arm
-///   clamps a large weapon's rail (or grips a smaller gun's trigger) instead (`carrierArmPoses`).
-///   The grip is within the arm's `l1 + l2` of its root,
-///   so `weaponArmPose` puts the effector on it (1e-6 mm), for the arm-slot railgun's held box at
-///   yaw 0 and pitches -45..+45 in 15-degree steps, with the aim point on the view ray
-///   `k_view_aim_distance_mm` (1 km) from the eye (measured 2026-09-29 with the 200/200 weapon arm,
-///   PLAN-suit-pack-and-arms; re-measured with the bore-and-grip envelopes, PLAN-weapon-models fix
-///   round 1): on the light at >= -30 degrees (39 mm short at -45) and on the medium and heavy at
-///   >= 0 degrees (short by 30, 93, 158 mm on the medium and 71, 159, 244 mm on the heavy at -15,
-///   -30, -45); the grip parameter stays inside the box's length there, so the shortfall is the
-///   arm root's distance from the grip line, not the box's extent.
-/// \pre as `weaponArmRoot`; `held.forward` unit.
-[[nodiscard]] inline Length firingGripParameter(PlayerState const& state,
-                                                Vec3<double> const& aim_frame, double side,
-                                                WeaponBoxPose const& held) {
-    SkeletonPose const rest = restSkeletonPose(state, aim_frame);
-    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
-    std::array<Vec3<Length>, 4> const joints = armForward(
-        detail::weaponArmRootOn(state, rest, side), rest.bones[toUnderlying(Bone::k_chest)],
-        armKeyframeDirections(ArmKeyframe::k_weapon_fire, state.suit_type, side), lengths, 2);
-    return nearestGripParameter(held, joints[2]);
 }
 
 }  // namespace unbound

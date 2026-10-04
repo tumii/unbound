@@ -270,10 +270,14 @@ TEST(WeaponPartPosesBreakTest, TheShotgunsTwoBarrelsAreItsBreakingParts) {
 TEST(WeaponPartPosesBreakTest, BarrelsRotateRigidlyAboutTheFixedHingeMuzzleDown) {
     WeaponBoxPose const envelope = tiltedShotgun();
     Vec3<Length> const hinge = hingePoint(envelope);
-    WeaponPartPoses const closed = weaponPartPoses(envelope, WeaponType::k_shotgun, 0.0, 0.0, 0.0);
+    WeaponPartPoses const closed =
+        weaponPartPoses(envelope, WeaponType::k_shotgun, 0.0, 0.0, 0.0,
+                        weapon::describe(WeaponType::k_shotgun).category);
     std::span<WeaponPart const> const parts = weaponParts(WeaponType::k_shotgun);
     for (double const b : {0.1, 0.4, breakMaxRad()}) {
-        WeaponPartPoses const open = weaponPartPoses(envelope, WeaponType::k_shotgun, 0.0, 0.0, b);
+        WeaponPartPoses const open =
+            weaponPartPoses(envelope, WeaponType::k_shotgun, 0.0, 0.0, b,
+                            weapon::describe(WeaponType::k_shotgun).category);
         ASSERT_EQ(open.count, closed.count);
         for (std::size_t i = 0; i < parts.size(); ++i) {
             if (!parts[i].breaks) continue;
@@ -307,9 +311,11 @@ TEST(WeaponPartPosesBreakTest, NonBreakingPartsAndTheTriggerNeverMoveWithTheBrea
         WeaponBoxPose envelope = tiltedShotgun();
         envelope.half_extents = weaponFrameVec(weaponBoxHalfExtents(type));
         std::span<WeaponPart const> const parts = weaponParts(type);
-        WeaponPartPoses const rest = weaponPartPoses(envelope, type, 0.3, 0.0, 0.0);
+        WeaponPartPoses const rest =
+            weaponPartPoses(envelope, type, 0.3, 0.0, 0.0, weapon::describe(type).category);
         for (double const b : {0.2, 1.0, -0.5}) {
-            WeaponPartPoses const moved = weaponPartPoses(envelope, type, 0.3, 0.0, b);
+            WeaponPartPoses const moved =
+                weaponPartPoses(envelope, type, 0.3, 0.0, b, weapon::describe(type).category);
             ASSERT_EQ(rest.count, moved.count) << weapon::name(type);
             for (std::size_t i = 0; i < rest.count; ++i) {
                 if (i < parts.size() && parts[i].breaks) continue;
@@ -327,7 +333,9 @@ TEST(ShotgunBreechPointTest, IsTheMeanOfTheBrokenBarrelsRearFaceCentres) {
     WeaponBoxPose const envelope = tiltedShotgun();
     std::span<WeaponPart const> const parts = weaponParts(WeaponType::k_shotgun);
     for (double const b : {0.0, 0.3, breakMaxRad()}) {
-        WeaponPartPoses const posed = weaponPartPoses(envelope, WeaponType::k_shotgun, 0.0, 0.0, b);
+        WeaponPartPoses const posed =
+            weaponPartPoses(envelope, WeaponType::k_shotgun, 0.0, 0.0, b,
+                            weapon::describe(WeaponType::k_shotgun).category);
         Vec3<Length> sum{0.0 * mm, 0.0 * mm, 0.0 * mm};
         double count = 0.0;
         for (std::size_t i = 0; i < parts.size(); ++i) {

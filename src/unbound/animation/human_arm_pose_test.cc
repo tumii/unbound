@@ -431,9 +431,10 @@ Length fingerReach(suit::SuitType suit) {
 Length steadyAhead(suit::SuitType suit, WeaponBoxPose const& b, weapon::WeaponType w) {
     Length const z = b.half_extents.z;
     Length const before_muzzle = std::min(z * (2.0 / 3.0), z - fingerReach(suit));
-    Length const after_right = MilliMeterF64{weaponTriggerBox(w)->offset.forward} +
-                               detail::handForwardReach(suit, HandGrip::k_trigger) +
-                               MilliMeterF64{suitHand(suit).palm_half.forward};
+    Length const after_right =
+        MilliMeterF64{weaponTriggerBox(w, weapon::describe(w).category)->offset.forward} +
+        detail::handForwardReach(suit, HandGrip::k_trigger) +
+        MilliMeterF64{suitHand(suit).palm_half.forward};
     return std::max(before_muzzle, after_right);
 }
 

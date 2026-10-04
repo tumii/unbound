@@ -234,8 +234,10 @@ void addMeleeSwing(unbound::render3d::EntityRenderer& entity_renderer,
 ///   blend and melee sweep are all `weaponBoxPoses`' own decision -- this expands each returned
 ///   pose through `weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) +
 ///   crossbowSpinAngle(state, slot), 1 - weaponOpenFraction(state, now, slot),
-///   shotgunBreakRad(state, slot, now))` (PLAN-impaler: exactly one of the two spins is ever
-///   nonzero; PLAN-folding-weapons: the fold; PLAN-reload-and-flag-reach: the shotgun's break) and
+///   shotgunBreakRad(state, slot, now), carrierClass(state.suit_type, state.loadout.weapons,
+///   slot))` (PLAN-impaler: exactly one of the two spins is ever nonzero; PLAN-folding-weapons:
+///   the fold; PLAN-reload-and-flag-reach: the shotgun's break; PLAN-weapon-arm-rails: the
+///   carrier picks the trigger box or the rail) and
 ///   draws whatever comes back (`k_box` parts via `addOrientedBox`, `k_cylinder` parts via
 ///   `addOrientedCylinder(center, forward, half_extents.x, half_extents.z, colour)`, `k_frustum`
 ///   parts via `addOrientedFrustum(center - forward * half_extents.z, center + forward *
@@ -263,14 +265,15 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The arm-held item's own box (PLAN-weapon-presentation). `ArmItem::k_weapon`:
 ///   `animation/arm_pose.hpp`'s `armWeaponBoxPose(state, aim, now)` expanded through
-///   `weaponPartPoses` exactly like `addWeaponBoxes` expands each of its own entries
-///   (`weaponBoxPoses` itself skips `InventorySlot::k_arm`, so this is the arm-slot weapon's only
-///   draw call); draws nothing while the arm slot is empty. `ArmItem::k_grapple` (fix round 2;
-///   since PLAN-weapon-readiness the launcher hangs at rest and swings to the firing position over
-///   its spin-up, `grappleReadyWeight`): the same `armWeaponBoxPose`, drawn as one
-///   plain box in `k_grapple_line_color` (the cord's own colour, `render/visuals.hpp`) -- there is
-///   no `weapon::WeaponType` for the grapple, so `color_for_weapon` does not apply to it. Draws
-///   nothing for any other `arm_item`.
+///   `weaponPartPoses(pose, weapon, 0, 0, 0, k_arm)` (the arm-slot gun ends in its rail,
+///   PLAN-weapon-arm-rails; `weaponBoxPoses` itself skips `InventorySlot::k_arm`, so this is the
+///   arm-slot weapon's only draw call); draws nothing while the arm slot is empty.
+///   `ArmItem::k_grapple` (fix round 2; since PLAN-weapon-readiness the launcher hangs at rest and
+///   swings to the firing position over its spin-up, `grappleReadyWeight`): the same
+///   `armWeaponBoxPose` expanded through `weaponPartPoses(pose, k_grapple, 0, 0, 0, k_arm)` (the
+///   launcher's envelope plus its rail), every part in `k_grapple_line_color` (the cord's own
+///   colour, `render/visuals.hpp`; `color_for_weapon` does not apply to it). Draws nothing for any
+///   other `arm_item`.
 /// \pre `aim.frame` is a unit vector.
 ///   `now` is the published world tick the swap animation reads.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the

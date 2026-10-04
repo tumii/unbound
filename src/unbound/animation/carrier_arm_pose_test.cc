@@ -27,6 +27,7 @@
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -193,32 +194,38 @@ Vec3<Length> foldedEffector(PlayerState const& state, WeaponAim const& aim,
     return waypointOf(state, aim, arm) + Vec3<double>{0.0, 0.0, 1.0} * (v * mm);
 }
 
-// The large arm's rest and drawn targets on `box` for `w` (header \detail): for a `k_large`
-// weapon the claw anchors at the rail's front and rear third, else the front of the box's bottom
-// face and the trigger.
-std::pair<Vec3<Length>, Vec3<Length>> largeEnds(WeaponBoxPose const& box, weapon::WeaponType w) {
-    if (weapon::category(w) != Category::k_large) {
-        return {armGripPoint(box, box.half_extents.z), triggerGripPoint(box, w)};
-    }
-    MilliMeterI32 const g = weaponGripHalfExtents(w).forward;
-    MilliMeterI32 const s =
-        railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section).saddle_half.forward;
-    return {railClawAnchor(box, w, MilliMeterF64{g - s}),
-            railClawAnchor(box, w, MilliMeterF64{-(g * 2 / 3)})};
+// The rail of the gun `w` on the large carrier (every gun there rides one).
+WeaponPart largeRail(weapon::WeaponType w) { return *weaponRail(w, Category::k_large); }
+
+// The large arm's draw weight for `slot` (header \detail): the switch progress while current, one
+// minus the stow progress while the just-left previous slot, 0 otherwise.
+double largeDraw(PlayerState const& state, InventorySlot slot) {
+    auto const s = static_cast<std::uint8_t>(slot);
+    double const stow = slotStowProgress(state, k_now);
+    if (s == state.slots.current) return slotSwitchProgress(state, k_now);
+    bool const leaving =
+        state.slots.previous != state.slots.current && s == state.slots.previous && stow < 1.0;
+    return leaving ? 1.0 - stow : 0.0;
 }
 
-// The large arm's target on `box` of `slot` (header \detail): the rest end slid toward the drawn
-// end by the switch progress.
-Vec3<Length> largeTarget(PlayerState const& state, WeaponBoxPose const& box, InventorySlot slot) {
-    double const t = slotSwitchProgress(state, k_now);
-    auto const s = static_cast<std::uint8_t>(slot);
-    bool const current = s == state.slots.current;
-    bool const leaving =
-        state.slots.previous != state.slots.current && s == state.slots.previous && t < 1.0;
-    double const slide = current ? t : leaving ? 1.0 - t : 0.0;
-    auto const [rest, drawn] =
-        largeEnds(box, state.loadout.weapons[static_cast<std::size_t>(slot)]);
-    return rest + (drawn - rest) * slide;
+// The large arm's preferred slide for `slot` (header \detail): the rest slide moved toward the
+// drawn slide by the draw weight.
+Length largePreferred(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
+    WeaponPart const rail = largeRail(state.loadout.weapons[static_cast<std::size_t>(slot)]);
+    Length const rest = railRestSlide(rail, -1.0);
+    double const draw = largeDraw(state, slot);
+    if (draw <= 0.0) return rest;
+    Length const drawn =
+        railDrawnSlide(state, aim.frame, -1.0, firingWeaponPose(state, aim, slot), rail);
+    return draw >= 1.0 ? drawn : rest + (drawn - rest) * draw;
+}
+
+// The large arm's target on `box` of `slot` (header \detail): the claw anchor at the preferred
+// slide (reached whenever it lies within the arm's reach, `railArmPose`).
+Vec3<Length> largeTarget(PlayerState const& state, WeaponAim const& aim, WeaponBoxPose const& box,
+                         InventorySlot slot) {
+    return railClawAnchor(box, largeRail(state.loadout.weapons[static_cast<std::size_t>(slot)]),
+                          largePreferred(state, aim, slot));
 }
 
 // The documented target of `arm` in `state`: for a pair the attach point on the drawn box while
@@ -229,7 +236,7 @@ Vec3<Length> documentedTarget(PlayerState const& state, WeaponAim const& aim,
     auto const carried = carriedBoxOf(state, aim, arm);
     if (arm.carrier == Category::k_large) {
         if (holds != nullptr) *holds = carried.has_value();
-        if (carried.has_value()) return largeTarget(state, carried->first, carried->second);
+        if (carried.has_value()) return largeTarget(state, aim, carried->first, carried->second);
         std::array<Vec3<Length>, 4> const idle =
             armForward(weaponArmRoot(state, aim.frame, -1.0), restChest(state, aim.frame),
                        armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, -1.0),
@@ -1062,7 +1069,7 @@ TEST(CarrierArmHandOverTest, PairsFoldWhenSettledAndHoldMidSwitchBothWays) {
                                  std::to_string(i));
                     if (holds) {
                         Vec3<Length> const target = c == Category::k_large
-                                                        ? largeTarget(state, box, slot)
+                                                        ? largeTarget(state, aim, box, slot)
                                                         : attachPoint(box, arm);
                         if (withinReach(state, aim, arm, target)) {
                             EXPECT_LE(lengthMm(magnitude(effector - target)),
@@ -1341,30 +1348,38 @@ TEST(CarrierArmClearanceTest, OnEveryDefaultLoadoutNoPairEntersTheOtherPairsRest
 // --- the large arm's rail claws (carrierArmPoses' large-arm paragraph) ---
 
 // The reach promise: on every suit with a large carrier, the large arm of the drawn, settled
-// `k_large` weapon is on the rail's drawn claw anchor (`railClawAnchor(B, w, -(g * 2 / 3))`,
-// effector within 1e-6 mm) at yaw 0, pitch 0.
-TEST(CarrierLargeArmTest, TheLargeArmIsOnTheDrawnClawAnchorAtLevelAim) {
+// `k_large` weapon at yaw 0, pitch 0 holds its claws on the rail or within the soft band of it
+// (`railArmPose`: at most `k_rail_arm_soft_reach_band * (l1 + l2) / e` off the claw anchor at the
+// slide it reports, the slide inside the rail). The impalers L, whose rail is the folded limb, are
+// documented as unreached at level aim and are skipped.
+TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         if (capacityOf(suit, Category::k_large) == 0) continue;
+        std::array<Length, 2> const l = detail::weaponArmSegmentLengths(suit);
+        Length const band = (l[0] + l[1]) * (k_rail_arm_soft_reach_band / std::numbers::e);
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
-            if (weapon::category(w) != Category::k_large) continue;
+            if (weapon::category(w) != Category::k_large || crossbowLimbCount(w) > 0) continue;
             auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
             ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
             PlayerState const state = stateWith(suit, weapons, slot, 0.0, 0.0);
             ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
-            Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
-            WeaponAim const aim{view, eyePoint(state) + view * k_view_aim_distance_mm};
+            WeaponAim const aim = aimOf(state, 0.0, 0.0);
             WeaponBoxPose const held = firingWeaponPose(state, aim, slot);
-            Vec3<Length> const drawn = largeEnds(held, w).second;
+            WeaponPart const rail = largeRail(w);
+            RailArmPose const expected =
+                railArmPose(state, aim.frame, -1.0, held, rail,
+                            railDrawnSlide(state, aim.frame, -1.0, held, rail));
+            EXPECT_LE(abs(expected.slide), railSlideLimit(rail));
+            Vec3<Length> const drawn = railClawAnchor(held, rail, expected.slide);
             CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
             bool seen = false;
             for (std::size_t k = 0; k < poses.count; ++k) {
                 CarrierArmPose const& arm = poses.arms[k];
                 if (arm.carrier != Category::k_large) continue;
                 seen = true;
-                EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - drawn)), 1e-6)
+                EXPECT_LE(magnitude(arm.joint[arm.segment_count] - drawn), band + 1e-6 * mm)
                     << suit::name(suit) << " " << weapon::name(w);
             }
             EXPECT_TRUE(seen);
@@ -1375,15 +1390,19 @@ TEST(CarrierLargeArmTest, TheLargeArmIsOnTheDrawnClawAnchorAtLevelAim) {
 }
 
 // The rest reach promise: on every suit with a large carrier, with melee current at yaw 0, pitch 0,
-// the large arm's effector is on the rest claw anchor `railClawAnchor(B, w, g - s)` of the hanging
-// `k_large` weapon's box, within 1e-6 mm.
+// the large arm's effector is on the rest claw anchor `railClawAnchor(B, rail, railRestSlide(rail,
+// -1))` (the rail's front end) of the hanging `k_large` weapon's box, within 1e-6 mm.
 TEST(CarrierLargeArmTest, TheLargeArmIsOnTheRestClawAnchorOfTheHangingGun) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         if (capacityOf(suit, Category::k_large) == 0) continue;
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
-            if (weapon::category(w) != Category::k_large) continue;
+            if (weapon::category(w) != Category::k_large &&
+                w != weapon::WeaponType::k_disc_launcher_m &&
+                w != weapon::WeaponType::k_chaingun_m) {
+                continue;
+            }
             auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
             ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
             PlayerState const state = stateWith(suit, weapons, InventorySlot::k_melee, 0.0, 0.0);
@@ -1391,7 +1410,8 @@ TEST(CarrierLargeArmTest, TheLargeArmIsOnTheRestClawAnchorOfTheHangingGun) {
             std::optional<WeaponBoxPose> const box =
                 weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(box.has_value());
-            Vec3<Length> const rest = largeEnds(*box, w).first;
+            Vec3<Length> const rest =
+                railClawAnchor(*box, largeRail(w), railRestSlide(largeRail(w), -1.0));
             CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
             bool seen = false;
             for (std::size_t k = 0; k < poses.count; ++k) {
@@ -1408,33 +1428,45 @@ TEST(CarrierLargeArmTest, TheLargeArmIsOnTheRestClawAnchorOfTheHangingGun) {
     EXPECT_GT(checked, 0);
 }
 
-// Mid-draw: every `k_large` weapon has `g >= 3 * s`, so the target slid between the rest and drawn
-// anchors is the claw anchor at the interpolated offset, i.e. on the claw-anchor line between them.
-TEST(CarrierLargeArmTest, TheMidDrawTargetLiesOnTheClawAnchorLine) {
-    MilliMeterI32 const s =
-        railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section).saddle_half.forward;
+// Mid-draw (PLAN-weapon-arm-rails; ISSUES "Large-weapon-rail leftovers" (d)): at draw weights 1/4,
+// 1/2 and 3/4 through carrierArmPoses, the large arm is railArmPose on the drawn box with the
+// documented preferred slide, and whenever that reports `reached` the effector sits on the claw
+// anchor at a slide inside the rail.
+TEST(CarrierLargeArmTest, MidDrawTheLargeArmIsTheRailArmAtThePreferredSlide) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         if (capacityOf(suit, Category::k_large) == 0) continue;
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
             if (weapon::category(w) != Category::k_large) continue;
-            MilliMeterI32 const g = weaponGripHalfExtents(w).forward;
-            ASSERT_GE(g, 3 * s) << weapon::name(w);
             auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
-            PlayerState const state = stateWith(suit, weapons, InventorySlot::k_melee, 0.0, 0.0);
-            WeaponAim const aim = aimOf(state, 0.0, 0.0);
-            WeaponBoxPose const box =
-                *weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(slot)];
-            auto const [rest, drawn] = largeEnds(box, w);
-            double const from = static_cast<double>((g - s).numerical_value_in(mm));
-            double const to = static_cast<double>((-(g * 2 / 3)).numerical_value_in(mm));
+            NanosecondI64 const duration = suit::describe(suit).slot_switch_duration;
             for (double const tau : {0.25, 0.5, 0.75}) {
-                Vec3<Length> const target = rest + (drawn - rest) * tau;
-                Vec3<Length> const on_line =
-                    railClawAnchor(box, w, MilliMeterF64{(from + (to - from) * tau) * mm});
-                EXPECT_LE(lengthMm(magnitude(target - on_line)), 1e-6)
-                    << suit::name(suit) << " " << weapon::name(w) << " tau " << tau;
+                PlayerState state = stateWith(suit, weapons, slot, 0.0, 0.0);
+                state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                state.slots.switched_at =
+                    k_now -
+                    static_cast<std::int64_t>(static_cast<double>(toNanos(duration)) * tau) * ns;
+                WeaponAim const aim = aimOf(state, 0.0, 0.0);
+                WeaponBoxPose const box =
+                    *weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(slot)];
+                WeaponPart const rail = largeRail(w);
+                RailArmPose const expected = railArmPose(state, aim.frame, -1.0, box, rail,
+                                                         largePreferred(state, aim, slot));
+                CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+                CarrierArmPose const& arm = poses.arms[poses.count - 1];
+                ASSERT_EQ(arm.carrier, Category::k_large);
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)) +
+                             " tau " + std::to_string(tau));
+                for (std::size_t j = 0; j <= 2; ++j) {
+                    EXPECT_LE(lengthMm(magnitude(arm.joint[j] - expected.chain.joint[j])), 1e-9);
+                }
+                if (expected.reached) {
+                    EXPECT_LE(lengthMm(magnitude(arm.joint[2] -
+                                                 railClawAnchor(box, rail, expected.slide))),
+                              1e-6);
+                    EXPECT_LE(abs(expected.slide), railSlideLimit(rail));
+                }
                 ++checked;
             }
         }
@@ -1709,6 +1741,70 @@ TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
             }
         }
     }
+}
+
+// The large arm's segment directions between `poses` at consecutive samples.
+double largeArmTurnDeg(CarrierArmPose const& a, CarrierArmPose const& b) {
+    double worst = 0.0;
+    for (std::size_t j = 0; j < 2; ++j) {
+        Vec3<double> const da = normalized(a.joint[j + 1] - a.joint[j]);
+        Vec3<double> const db = normalized(b.joint[j + 1] - b.joint[j]);
+        worst = std::max(worst,
+                         std::acos(std::clamp(dot(da, db), -1.0, 1.0)) * 180.0 / std::numbers::pi);
+    }
+    return worst;
+}
+
+CarrierArmPose largeArmOf(PlayerState const& state, WeaponAim const& aim) {
+    CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+    return poses.arms[poses.count - 1];
+}
+
+// The no-snap promise of carrierArmPoses: on the heavy, for every k_large weapon and the disc
+// launcher M and chaingun M on the large carrier, except the shuriken launcher L, each large-arm
+// segment turns by at most 10 degrees between consecutive `tau = k/100` samples at pitches
+// -45..+45 (15-degree steps), and at `tau` 1 between consecutive whole-degree pitches.
+TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    ASSERT_GT(capacityOf(suit, Category::k_large), 0);
+    int checked = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        bool const named = weapon::category(w) == Category::k_large ||
+                           w == weapon::WeaponType::k_disc_launcher_m ||
+                           w == weapon::WeaponType::k_chaingun_m;
+        if (!named || w == weapon::WeaponType::k_shuriken_launcher_l) continue;
+        SCOPED_TRACE(std::string(weapon::name(w)));
+        auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
+        ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
+        std::int64_t const duration = toNanos(slotSwitchDuration(suit, weapons, slot));
+        for (int pitch = -45; pitch <= 45; pitch += 15) {
+            std::optional<CarrierArmPose> previous;
+            for (int k = 0; k <= 100; ++k) {
+                PlayerState state = stateWith(suit, weapons, slot, 0.0, pitch);
+                state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                state.slots.switched_at = k_now - (duration * k / 100) * ns;
+                CarrierArmPose const arm = largeArmOf(state, aimOf(state, 0.0, pitch));
+                ASSERT_EQ(arm.carrier, Category::k_large);
+                if (previous.has_value()) {
+                    EXPECT_LE(largeArmTurnDeg(*previous, arm), 10.0)
+                        << "pitch " << pitch << " k " << k;
+                }
+                previous = arm;
+            }
+        }
+        std::optional<CarrierArmPose> previous;
+        for (int pitch = -45; pitch <= 45; ++pitch) {
+            PlayerState const state = stateWith(suit, weapons, slot, 0.0, pitch);
+            CarrierArmPose const arm = largeArmOf(state, aimOf(state, 0.0, pitch));
+            if (previous.has_value()) {
+                EXPECT_LE(largeArmTurnDeg(*previous, arm), 10.0) << "drawn, pitch " << pitch;
+            }
+            previous = arm;
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
 }
 
 }  // namespace
