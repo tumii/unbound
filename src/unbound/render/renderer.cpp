@@ -36,8 +36,11 @@
 #include "src/unbound/render/visuals.hpp"
 #include "src/unbound/world/team_palette.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
+#include "unbound/game/loadout.hpp"
 #include "unbound/game/shield.hpp"
 #include "unbound/modelling/weapon/round_size.hpp"
 
@@ -1242,7 +1245,8 @@ void drawWeaponPartRect(SDL_Renderer* renderer, Camera const& camera, Slice cons
 // `aim` is the caller's choice (the ego's own weaponAim of its cursor point, weaponAimOf for
 // everyone else -- see drawPlayer's doc comment). Each pose is expanded through
 // weaponPartPoses(pose, weapon, chaingunSpinAngle(state, slot) + crossbowSpinAngle(state, slot), 1
-// - weaponOpenFraction(state, now, slot), shotgunBreakRad(state, slot, now)), plus the loose pistol
+// - weaponOpenFraction(state, now, slot), shotgunBreakRad(state, slot, now), carrierClass(suit,
+// weapons, slot)) (the carrier picks the trigger box or the rail), plus the loose pistol
 // magazine (pistolMagazinePose) during a pistol reload in the pistol's colour; every part
 // (cylinders included) draws through the same drawWeaponBoxRect projection (drawWeaponPartRect: a
 // frustum as its bounding box), using its own half_extents.y/.z as the rect's bounding box. Colour
@@ -1263,7 +1267,8 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
             chaingunSpinAngle(state, slot, now) + crossbowSpinAngle(state, slot);
         double const fold = 1.0 - weaponOpenFraction(state, now, slot);
         WeaponPartPoses const parts =
-            weaponPartPoses(*poses[i], weapon, spin_rad, fold, shotgunBreakRad(state, slot, now));
+            weaponPartPoses(*poses[i], weapon, spin_rad, fold, shotgunBreakRad(state, slot, now),
+                            carrierClass(state.suit_type, state.loadout.weapons, slot));
         SDL_FColor const color = weaponColor(weapon);
         for (std::size_t j = 0; j < parts.count; ++j) {
             drawWeaponPartRect(renderer, camera, slice, parts.parts[j], color);
@@ -1372,19 +1377,23 @@ void drawHeldPlaceable(SDL_Renderer* renderer, Camera const& camera, Slice const
 
 // The arm-held item's own box (2D, PLAN-weapon-presentation). ArmItem::k_weapon:
 // animation/arm_pose.hpp's armWeaponBoxPose(state, aim, now, motion) expanded through
-// weaponPartPoses exactly like drawWeaponBoxes expands each of its own entries (weaponBoxPoses
-// itself skips InventorySlot::k_arm, so this is the arm-slot weapon's only draw call); draws
-// nothing while the arm slot is empty. ArmItem::k_grapple (fix round 2; since PLAN-weapon-readiness
-// the launcher hangs at rest and swings to the firing position over its spin-up): the same
-// armWeaponBoxPose, drawn as one plain box in k_grapple_line_color
-// (the cord's own colour) -- there is no weapon::WeaponType for the grapple. Draws nothing for any
-// other arm_item.
+// weaponPartPoses on the k_arm carrier (so the gun ends in its rail, PLAN-weapon-arm-rails)
+// (weaponBoxPoses itself skips InventorySlot::k_arm, so this is the arm-slot weapon's only draw
+// call); draws nothing while the arm slot is empty. ArmItem::k_grapple (fix round 2; since
+// PLAN-weapon-readiness the launcher hangs at rest and swings to the firing position over its
+// spin-up): the same armWeaponBoxPose expanded through weaponPartPoses(pose, k_grapple, 0, 0, 0,
+// k_arm) (the launcher's envelope plus its rail), drawn in k_grapple_line_color (the cord's own
+// colour). Draws nothing for any other arm_item.
 void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                       PlayerState const& state, WeaponAim const& aim, TickPoint now,
                       BodyMotion const& motion) {
     if (state.arm.item == ArmItem::k_grapple) {
         WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now, motion);
-        drawWeaponBoxRect(renderer, camera, slice, pose, k_grapple_line_color);
+        WeaponPartPoses const parts = weaponPartPoses(pose, weapon::WeaponType::k_grapple, 0.0, 0.0,
+                                                      0.0, weapon::WeaponCategoryType::k_arm);
+        for (std::size_t i = 0; i < parts.count; ++i) {
+            drawWeaponPartRect(renderer, camera, slice, parts.parts[i], k_grapple_line_color);
+        }
         return;
     }
     if (state.arm.item != ArmItem::k_weapon) return;
@@ -1392,7 +1401,8 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
         state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
     if (weapon == weapon::WeaponType::k_none) return;
     WeaponBoxPose const pose = armWeaponBoxPose(state, aim, now, motion);
-    WeaponPartPoses const parts = weaponPartPoses(pose, weapon, 0.0, 0.0, 0.0);
+    WeaponPartPoses const parts =
+        weaponPartPoses(pose, weapon, 0.0, 0.0, 0.0, weapon::WeaponCategoryType::k_arm);
     SDL_FColor const color = weaponColor(weapon);
     for (std::size_t i = 0; i < parts.count; ++i) {
         drawWeaponPartRect(renderer, camera, slice, parts.parts[i], color);

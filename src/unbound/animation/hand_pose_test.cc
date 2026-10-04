@@ -492,7 +492,7 @@ std::vector<weapon::WeaponType> triggeredWeapons() {
     std::vector<weapon::WeaponType> out;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<weapon::WeaponType>(i);
-        if (weaponTriggerBox(w).has_value()) out.push_back(w);
+        if (weaponTriggerBox(w, weapon::describe(w).category).has_value()) out.push_back(w);
     }
     return out;
 }
@@ -861,9 +861,11 @@ TEST(HumanHandPosesTest, ASteadyingHandCradlesTheGunWithoutEnteringItOrTheRightH
                 Length const e =
                     MilliMeterF64{g.palm_half.forward + mitt.proximal_length + mitt.distal_length};
                 Length const before_muzzle = std::min(z * (2.0 / 3.0), z - e);
-                Length const after_right = MilliMeterF64{weaponTriggerBox(w)->offset.forward} +
-                                           detail::handForwardReach(hc.suit, HandGrip::k_trigger) +
-                                           MilliMeterF64{g.palm_half.forward};
+                Length const after_right =
+                    MilliMeterF64{
+                        weaponTriggerBox(w, weapon::describe(w).category)->offset.forward} +
+                    detail::handForwardReach(hc.suit, HandGrip::k_trigger) +
+                    MilliMeterF64{g.palm_half.forward};
                 Length const m = std::max(before_muzzle, after_right);
                 Length const ahead = dot(palmCenter(hc.suit, arms.left) - b.center, b.forward);
                 if (abs(ahead - m) > 1e-3 * mm) continue;
