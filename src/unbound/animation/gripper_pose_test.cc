@@ -510,7 +510,7 @@ std::vector<weapon::WeaponType> largeWeapons() {
     std::vector<weapon::WeaponType> out;
     for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
         auto const w = static_cast<weapon::WeaponType>(i);
-        if (weaponRail(w).has_value()) out.push_back(w);
+        if (weapon::describe(w).category == weapon::WeaponCategoryType::k_large) out.push_back(w);
     }
     return out;
 }
@@ -529,7 +529,8 @@ Vec3<double> inBoxMm(WeaponBoxPose const& box, Vec3<Length> const& p) {
 }
 
 WeaponBoxPose railOn(WeaponBoxPose const& box, weapon::WeaponType w) {
-    WeaponPartPoses const parts = weaponPartPoses(box, w, 0.0, 0.0, 0.0);
+    WeaponPartPoses const parts =
+        weaponPartPoses(box, w, 0.0, 0.0, 0.0, weapon::WeaponCategoryType::k_large);
     return parts.parts[parts.count - 1].pose;
 }
 

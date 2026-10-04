@@ -60,7 +60,8 @@ struct CarrierArmPoses {
 ///   only `box`'s centre and axes, never `box.half_extents`. Pure. Declared here rather than in
 ///   gripper_pose.hpp (which includes this header and `railClawPose`) because `carrierArmPoses`
 ///   targets it.
-/// \pre `weaponRail(type)` engaged (category `k_large`); `box`'s axes unit and orthogonal.
+/// \pre `type` of category `k_large` (so `weaponRail(type, k_large)` is engaged); `box`'s axes unit
+///   and orthogonal.
 [[nodiscard]] Vec3<Length> railClawAnchor(WeaponBoxPose const& box, weapon::WeaponType type,
                                           Length g);
 

@@ -650,7 +650,7 @@ TEST(WeaponFoldedHalfExtentsTest, ImpalerRadiusIsTheSmallestWholeMmThatHoldsEver
     }
 }
 
-TEST(WeaponGripHalfExtentsTest, IsTheSpineForImpalersAndTheBoxOtherwise) {
+TEST(WeaponGripHalfExtentsTest, IsTheSpineForImpalersTheLauncherForTheGrappleAndTheBoxOtherwise) {
     for (std::size_t i = 0; i < k_type_count; ++i) {
         weapon::WeaponType const type = typeAt(i);
         if (isImpaler(type)) {
@@ -662,6 +662,8 @@ TEST(WeaponGripHalfExtentsTest, IsTheSpineForImpalersAndTheBoxOtherwise) {
                       (FrameOffsetMm{.right = k_ball_launcher_rear_radius,
                                      .forward = k_ball_launcher_half_length,
                                      .up = k_ball_launcher_rear_radius}));
+        } else if (type == weapon::WeaponType::k_grapple) {
+            EXPECT_EQ(weaponGripHalfExtents(type), k_grapple_launcher_half_extents);
         } else {
             EXPECT_EQ(weaponGripHalfExtents(type), weaponBoxHalfExtents(type))
                 << weapon::name(type);
@@ -684,6 +686,28 @@ std::vector<weapon::WeaponType> allTypes() {
         types.push_back(static_cast<weapon::WeaponType>(i));
     }
     return types;
+}
+
+std::vector<Category> allCarriers() {
+    std::vector<Category> carriers;
+    for (std::size_t i = 0; i <= toUnderlying(Category::k_count); ++i) {
+        carriers.push_back(static_cast<Category>(i));
+    }
+    return carriers;
+}
+
+bool handHeld(Category c) {
+    return c == Category::k_side_arm || c == Category::k_small || c == Category::k_medium;
+}
+
+bool railGun(weapon::WeaponType type) {
+    Category const c = weapon::describe(type).category;
+    return handHeld(c) || c == Category::k_large || type == weapon::WeaponType::k_railgun ||
+           type == weapon::WeaponType::k_grapple;
+}
+
+std::optional<WeaponPart> ownTriggerBox(weapon::WeaponType type) {
+    return weaponTriggerBox(type, weapon::describe(type).category);
 }
 
 TEST(WeaponClassTargetTest, StrictlyIncreasesOnEveryAxisFromSideArmToLarge) {
@@ -937,18 +961,33 @@ TEST(WeaponBoxHalfExtentsTest, RailgunAndMeleeKeepTheirDocumentedBoxes) {
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_shock_lance), blade);
 }
 
-TEST(WeaponTriggerBoxTest, EngagedExactlyForNonLargeGunsAndTheRailgun) {
+TEST(WeaponTriggerBoxTest, EngagedExactlyForHandHeldGunsOnHandHeldCarriers) {
     for (weapon::WeaponType const type : allTypes()) {
-        Category const c = weapon::describe(type).category;
-        bool const expected =
-            (isGunCategory(c) && c != Category::k_large) || type == weapon::WeaponType::k_railgun;
-        EXPECT_EQ(weaponTriggerBox(type).has_value(), expected) << weapon::name(type);
+        for (Category const carrier : allCarriers()) {
+            bool const expected = handHeld(carrier) && handHeld(weapon::describe(type).category);
+            EXPECT_EQ(weaponTriggerBox(type, carrier).has_value(), expected)
+                << weapon::name(type) << " on carrier " << static_cast<int>(carrier);
+        }
+    }
+}
+
+TEST(WeaponTriggerBoxTest, SameBoxOnEveryHandHeldCarrier) {
+    for (weapon::WeaponType const type : allTypes()) {
+        std::optional<WeaponPart> const own = ownTriggerBox(type);
+        if (!own.has_value()) continue;
+        for (Category const carrier :
+             {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+            std::optional<WeaponPart> const other = weaponTriggerBox(type, carrier);
+            ASSERT_TRUE(other.has_value()) << weapon::name(type);
+            EXPECT_EQ(other->offset, own->offset) << weapon::name(type);
+            EXPECT_EQ(other->half_extents, own->half_extents) << weapon::name(type);
+        }
     }
 }
 
 TEST(WeaponTriggerBoxTest, HangsUnderTheRearThirdOfTheGripTouchingItsBottomFace) {
     for (weapon::WeaponType const type : allTypes()) {
-        std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
+        std::optional<WeaponPart> const trigger = ownTriggerBox(type);
         if (!trigger.has_value()) continue;
         FrameOffsetMm const g = weaponGripHalfExtents(type);
         EXPECT_EQ(trigger->shape, WeaponPartShape::k_box) << weapon::name(type);
@@ -966,7 +1005,7 @@ TEST(WeaponTriggerBoxTest, HangsUnderTheRearThirdOfTheGripTouchingItsBottomFace)
 
 TEST(WeaponTriggerBoxTest, LiesBelowTheEnvelopeForEveryNonImpaler) {
     for (weapon::WeaponType const type : allTypes()) {
-        std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
+        std::optional<WeaponPart> const trigger = ownTriggerBox(type);
         if (!trigger.has_value() || crossbowLimbCount(type) > 0) continue;
         if (type == weapon::WeaponType::k_ball_launcher) continue;
         EXPECT_LE(trigger->offset.up + trigger->half_extents.up, -weaponBoxHalfExtents(type).up)
@@ -976,7 +1015,7 @@ TEST(WeaponTriggerBoxTest, LiesBelowTheEnvelopeForEveryNonImpaler) {
 
 TEST(WeaponTriggerBoxTest, IsNotOneOfTheWeaponsParts) {
     for (weapon::WeaponType const type : allTypes()) {
-        std::optional<WeaponPart> const trigger = weaponTriggerBox(type);
+        std::optional<WeaponPart> const trigger = ownTriggerBox(type);
         if (!trigger.has_value()) continue;
         for (WeaponPart const& part : weaponParts(type)) {
             EXPECT_FALSE(part.offset == trigger->offset &&
@@ -998,31 +1037,39 @@ TEST(WeaponTriggerBoxTest, EverySuitsHandSphereContainsIt) {
     }
 }
 
-TEST(WeaponRailTest, EngagedExactlyForTheLargeCategory) {
-    int large = 0;
+TEST(WeaponRailTest, EngagedExactlyForRailGunsOnRobotCarriers) {
+    int rails = 0;
     for (weapon::WeaponType const type : allTypes()) {
-        bool const expected = weapon::describe(type).category == Category::k_large;
-        EXPECT_EQ(weaponRail(type).has_value(), expected) << weapon::name(type);
-        if (expected) ++large;
+        for (Category const carrier : allCarriers()) {
+            bool const robot = carrier == Category::k_large || carrier == Category::k_arm;
+            EXPECT_EQ(carrierRidesRail(carrier), robot) << static_cast<int>(carrier);
+            bool const expected = robot && railGun(type);
+            EXPECT_EQ(weaponRail(type, carrier).has_value(), expected)
+                << weapon::name(type) << " on carrier " << static_cast<int>(carrier);
+            if (expected) ++rails;
+        }
     }
-    EXPECT_GT(large, 0);
+    EXPECT_GT(rails, 0);
 }
 
-TEST(WeaponRailTest, ExactlyOneOfTriggerAndRailForGunsAndTheRailgunNeitherOtherwise) {
+TEST(WeaponRailTest, AtMostOneOfTriggerAndRailOnEveryCarrier) {
     for (weapon::WeaponType const type : allTypes()) {
-        Category const c = weapon::describe(type).category;
-        bool const carries = c == Category::k_side_arm || c == Category::k_small ||
-                             c == Category::k_medium || c == Category::k_large ||
-                             type == weapon::WeaponType::k_railgun;
-        int const engaged =
-            (weaponTriggerBox(type).has_value() ? 1 : 0) + (weaponRail(type).has_value() ? 1 : 0);
-        EXPECT_EQ(engaged, carries ? 1 : 0) << weapon::name(type);
+        for (Category const carrier : allCarriers()) {
+            int const engaged = (weaponTriggerBox(type, carrier).has_value() ? 1 : 0) +
+                                (weaponRail(type, carrier).has_value() ? 1 : 0);
+            EXPECT_LE(engaged, 1) << weapon::name(type) << " on " << static_cast<int>(carrier);
+        }
     }
+}
+
+TEST(WeaponRailTest, GrappleGripIsTheLauncherEnvelope) {
+    EXPECT_EQ(weaponGripHalfExtents(weapon::WeaponType::k_grapple),
+              k_grapple_launcher_half_extents);
 }
 
 TEST(WeaponRailTest, RunsTheGripsLengthWithItsTopFaceOnTheGripsBottomFace) {
     for (weapon::WeaponType const type : allTypes()) {
-        std::optional<WeaponPart> const rail = weaponRail(type);
+        std::optional<WeaponPart> const rail = weaponRail(type, Category::k_arm);
         if (!rail.has_value()) continue;
         FrameOffsetMm const g = weaponGripHalfExtents(type);
         EXPECT_EQ(rail->shape, WeaponPartShape::k_box) << weapon::name(type);
@@ -1041,7 +1088,7 @@ TEST(WeaponRailTest, RunsTheGripsLengthWithItsTopFaceOnTheGripsBottomFace) {
 
 TEST(WeaponRailTest, IsNotOneOfTheWeaponsParts) {
     for (weapon::WeaponType const type : allTypes()) {
-        std::optional<WeaponPart> const rail = weaponRail(type);
+        std::optional<WeaponPart> const rail = weaponRail(type, Category::k_arm);
         if (!rail.has_value()) continue;
         for (WeaponPart const& part : weaponParts(type)) {
             EXPECT_FALSE(part.offset == rail->offset && part.half_extents == rail->half_extents)
@@ -1112,7 +1159,7 @@ TEST(BallLauncherTest, IsOneFrustumWiderAtTheMuzzleEndingOnTheFrontFace) {
 }
 
 TEST(BallLauncherTest, TriggerHangsUnderTheConesRearRadiusInsideTheEnvelope) {
-    std::optional<WeaponPart> const trigger = weaponTriggerBox(weapon::WeaponType::k_ball_launcher);
+    std::optional<WeaponPart> const trigger = ownTriggerBox(weapon::WeaponType::k_ball_launcher);
     ASSERT_TRUE(trigger.has_value());
     EXPECT_EQ(trigger->offset.up + trigger->half_extents.up, -k_ball_launcher_rear_radius);
     EXPECT_GE(trigger->offset.up - trigger->half_extents.up,

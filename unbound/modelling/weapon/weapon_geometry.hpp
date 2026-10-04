@@ -683,13 +683,21 @@ inline constexpr MilliMeterI32 k_melee_folded_length = 200 * mm;
     }
 }
 
-/// \brief The box the hands hold on `type`, as half extents centred on the envelope and sharing
-///   its axes: the impaler / ex-tip impaler spine (the first `weaponParts` entry, offset 0);
-///   `k_ball_launcher`: `(k_ball_launcher_rear_radius, k_ball_launcher_half_length,
-///   k_ball_launcher_rear_radius)`, the cone's rear, so `weaponTriggerBox` hangs under the rear
-///   (its top face at `up = -k_ball_launcher_rear_radius`) and its top overlaps the cone's slant
-///   by design; `weaponBoxHalfExtents(type)` for every other type.
+/// \brief The grapple launcher's own envelope (half extents, weapon frame); it has no slot row.
+inline constexpr FrameOffsetMm k_grapple_launcher_half_extents{
+    .right = 40 * mm, .forward = 250 * mm, .up = 40 * mm};
+
+/// \brief The box the hands hold on `type` (and the box a rail runs under, `weaponRail`), as half
+///   extents centred on the envelope and sharing its axes: the impaler / ex-tip impaler spine (the
+///   first `weaponParts` entry, offset 0); `k_ball_launcher`: `(k_ball_launcher_rear_radius,
+///   k_ball_launcher_half_length, k_ball_launcher_rear_radius)`, the cone's rear, so
+///   `weaponTriggerBox` hangs under the rear (its top face at `up = -k_ball_launcher_rear_radius`)
+///   and its top overlaps the cone's slant by design; `k_grapple`: the launcher's own envelope
+///   `k_grapple_launcher_half_extents` (its `weaponBoxHalfExtents` is zero), so the launcher's
+///   rail follows the same rule as every gun's; `weaponBoxHalfExtents(type)` for every other type.
+///   Pure, constexpr.
 [[nodiscard]] constexpr FrameOffsetMm weaponGripHalfExtents(weapon::WeaponType type) {
+    if (type == weapon::WeaponType::k_grapple) return k_grapple_launcher_half_extents;
     if (type == weapon::WeaponType::k_ball_launcher) {
         return {.right = k_ball_launcher_rear_radius,
                 .forward = k_ball_launcher_half_length,
@@ -720,7 +728,37 @@ static_assert(k_pistol_magazine_half_extents.right <= k_weapon_trigger_half_exte
 ///   (PLAN-reload-and-flag-reach). Engineering: visibly open, the muzzles below the grip line.
 inline constexpr DegreeI32 k_shotgun_break_deg = 35 * deg;
 
-/// \brief The trigger box of `type` as a `k_box` part in the weapon frame: `half_extents =
+/// \brief Whether a gun carried by `carrier` hangs from a robotic weapon arm, and so rides a rail
+///   instead of carrying a trigger box: true for `k_large` (the heavy's large arm) and `k_arm`
+///   (the arm slot's weapon arm, which also carries the grapple launcher); false for every other
+///   category (`k_side_arm`, `k_small`, `k_medium` are held in human hands; `k_melee`, `k_none`,
+///   `k_count`). Pure, constexpr.
+[[nodiscard]] constexpr bool carrierRidesRail(weapon::WeaponCategoryType carrier) {
+    return carrier == weapon::WeaponCategoryType::k_large ||
+           carrier == weapon::WeaponCategoryType::k_arm;
+}
+
+}  // namespace modelling
+
+namespace detail {
+
+/// \brief Whether `category` is one a human hand holds (`k_side_arm`, `k_small`, `k_medium`).
+[[nodiscard]] constexpr bool handHeldCategory(weapon::WeaponCategoryType category) {
+    return category == weapon::WeaponCategoryType::k_side_arm ||
+           category == weapon::WeaponCategoryType::k_small ||
+           category == weapon::WeaponCategoryType::k_medium;
+}
+
+}  // namespace detail
+
+inline namespace modelling {
+
+/// \brief The trigger box of `type` carried by `carrier`, as a `k_box` part in the weapon frame.
+///   Engaged exactly when `carrierRidesRail(carrier)` is false, `carrier` is `k_side_arm`,
+///   `k_small` or `k_medium`, and `weapon::describe(type).category` is `k_side_arm`, `k_small` or
+///   `k_medium`; `nullopt` otherwise. That covers every `k_large` weapon, `k_railgun`,
+///   `k_grapple`, melee, every other arm item and `k_none` on any carrier, and every type on
+///   `k_large`, `k_arm`, `k_melee`, `k_none` or `k_count`. When engaged: `half_extents =
 ///   k_weapon_trigger_half_extents`, `offset = (0, -g.forward * 2 / 3, -(g.up +
 ///   k_weapon_trigger_half_extents.up))` with `g = weaponGripHalfExtents(type)` (integer mm, `/`
 ///   truncating toward zero). So its top face touches the grip box's bottom face, centred under the
@@ -728,22 +766,13 @@ inline constexpr DegreeI32 k_shotgun_break_deg = 35 * deg;
 ///   the envelope and the trigger box lies outside `weaponBoxHalfExtents(type)`, directly below
 ///   it; for an impaler or ex-tip impaler it lies directly under the spine, inside the (taller)
 ///   limb envelope; for the ball launcher it hangs under the cone's rear radius, inside the
-///   envelope, its top overlapping the cone's slant. Engaged
-///   for every weapon of category side arm, small and medium (`weapon::describe(type).category`)
-///   and for `k_railgun`; `nullopt` for category `k_large` (large weapons ride a rail,
-///   `weaponRail`) and every other type (`k_none`, melee, shock lance, every other arm item).
-///   `spins`, `folds` false and `roll` 0: it never spins or folds. Not part of `weaponParts`.
-[[nodiscard]] constexpr std::optional<WeaponPart> weaponTriggerBox(weapon::WeaponType type) {
-    switch (weapon::describe(type).category) {
-        case weapon::WeaponCategoryType::k_side_arm:
-        case weapon::WeaponCategoryType::k_small:
-        case weapon::WeaponCategoryType::k_medium:
-            break;
-        case weapon::WeaponCategoryType::k_large:
-            return std::nullopt;
-        default:
-            if (type != weapon::WeaponType::k_railgun) return std::nullopt;
-            break;
+///   envelope, its top overlapping the cone's slant. `spins`, `folds`, `breaks` false and `roll`
+///   0: it never spins or folds. Not part of `weaponParts`. Pure, constexpr.
+[[nodiscard]] constexpr std::optional<WeaponPart> weaponTriggerBox(
+    weapon::WeaponType type, weapon::WeaponCategoryType carrier) {
+    if (!detail::handHeldCategory(carrier) ||
+        !detail::handHeldCategory(weapon::describe(type).category)) {
+        return std::nullopt;
     }
     FrameOffsetMm const grip = weaponGripHalfExtents(type);
     return WeaponPart{.shape = WeaponPartShape::k_box,
@@ -753,25 +782,35 @@ inline constexpr DegreeI32 k_shotgun_break_deg = 35 * deg;
                       .half_extents = k_weapon_trigger_half_extents};
 }
 
-/// \brief The large weapons' rail cross-section: half width `right` 40 mm and half thickness `up`
-///   10 mm (`forward` unused, 0). Engineering (developer 2026-10-01: "heavy weapons ... get a flat
-///   rail at the bottom"): its full width (80 mm) is about 60 % of the large envelope's 130 mm half
-///   width; thin.
+/// \brief The rail cross-section every rail-carried gun shares (`weaponRail`): half width `right`
+///   40 mm and half thickness `up` 10 mm (`forward` unused, 0). Engineering (developer 2026-10-01:
+///   "heavy weapons ... get a flat rail at the bottom"; PLAN-weapon-arm-rails puts the same rail
+///   under every gun a robot arm carries, so one claw set fits all): its full width (80 mm) is
+///   about 60 % of the large envelope's 130 mm half width; thin.
 inline constexpr FrameOffsetMm k_weapon_rail_half_section{
     .right = 40 * mm, .forward = 0 * mm, .up = 10 * mm};
 
-/// \brief The rail under a large weapon as a `k_box` part in the weapon frame: engaged exactly
-///   for category `k_large` (`weapon::describe(type).category`), `nullopt` for every other type.
-///   With `g = weaponGripHalfExtents(type)` and `q = k_weapon_rail_half_section`: `half_extents =
-///   (q.right, g.forward, q.up)` (right, forward, up), `offset = (0, 0, -(g.up + q.up))`, so its
-///   top face lies on the grip box's bottom face and it runs the grip box's whole length. `spins`,
-///   `folds`, `breaks` false, `roll` 0. Not part of `weaponParts`. For every type at most one of
-///   `weaponTriggerBox` and `weaponRail` is engaged, and one is for every weapon of category side
-///   arm, small, medium, large and for `k_railgun`. Pure, constexpr.
-[[nodiscard]] constexpr std::optional<WeaponPart> weaponRail(weapon::WeaponType type) {
-    if (weapon::describe(type).category != weapon::WeaponCategoryType::k_large) {
-        return std::nullopt;
-    }
+/// \brief The rail under `type` carried by `carrier`, as a `k_box` part in the weapon frame.
+///   Engaged exactly when `carrierRidesRail(carrier)` and `type` is a rail gun: category
+///   `k_side_arm`, `k_small`, `k_medium` or `k_large` (`weapon::describe(type).category`), or
+///   `type` is `k_railgun` or `k_grapple`; `nullopt` otherwise (every type on a carrier other than
+///   `k_large` and `k_arm`; `k_none`, melee, the shock lance, the throwables, the protector and
+///   the marker on any carrier). With `g = weaponGripHalfExtents(type)` and `q =
+///   k_weapon_rail_half_section`: `half_extents = (q.right, g.forward, q.up)` (right, forward,
+///   up), `offset = (0, 0, -(g.up + q.up))`, so its top face lies on the grip box's bottom face and
+///   it runs the grip box's whole length; the section is the same for every gun (one claw set fits
+///   all). `spins`, `folds`, `breaks` false, `roll` 0. Not part of `weaponParts`. For every type
+///   and carrier at most one of `weaponTriggerBox` and `weaponRail` is engaged. On a robot carrier
+///   the rail is engaged for every rail gun; on a hand-held carrier the trigger box is engaged for
+///   every side-arm, small and medium type. Pure, constexpr.
+[[nodiscard]] constexpr std::optional<WeaponPart> weaponRail(weapon::WeaponType type,
+                                                             weapon::WeaponCategoryType carrier) {
+    if (!carrierRidesRail(carrier)) return std::nullopt;
+    weapon::WeaponCategoryType const category = weapon::describe(type).category;
+    bool const rail_gun =
+        detail::handHeldCategory(category) || category == weapon::WeaponCategoryType::k_large ||
+        type == weapon::WeaponType::k_railgun || type == weapon::WeaponType::k_grapple;
+    if (!rail_gun) return std::nullopt;
     FrameOffsetMm const grip = weaponGripHalfExtents(type);
     return WeaponPart{.shape = WeaponPartShape::k_box,
                       .offset = {.right = 0 * mm,
@@ -1037,10 +1076,6 @@ inline namespace modelling {
         std::max<std::uint64_t>(1, weapon::describe(weapon).firing.pellets);
     return static_cast<std::size_t>((spawned_before / pellets) % weaponMuzzles(weapon).size());
 }
-
-/// \brief The grapple launcher's own envelope (half extents, weapon frame); it has no slot row.
-inline constexpr FrameOffsetMm k_grapple_launcher_half_extents{
-    .right = 40 * mm, .forward = 250 * mm, .up = 40 * mm};
 
 }  // namespace modelling
 }  // namespace unbound

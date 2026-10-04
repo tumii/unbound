@@ -184,9 +184,11 @@ std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& 
     std::optional<std::pair<double, std::string>> deepest;
     for (int spin_step = 0; spin_step < k_spin_steps; ++spin_step) {
         double const spin = 2.0 * std::numbers::pi * spin_step / k_spin_steps;
-        WeaponPartPoses const parts = weaponPartPoses(pose, weapon, spin, 0.0, 0.0);
+        WeaponPartPoses const parts =
+            weaponPartPoses(pose, weapon, spin, 0.0, 0.0, weapon::describe(weapon).category);
         std::size_t const drawn_parts =
-            parts.count - (weaponTriggerBox(weapon).has_value() ? 1 : 0);
+            parts.count -
+            (weaponTriggerBox(weapon, weapon::describe(weapon).category).has_value() ? 1 : 0);
         for (std::size_t i = 0; i < drawn_parts; ++i) {
             WeaponPartPose const& part = parts.parts[i];
             P3 const part_center = mmOf(part.pose.center);
@@ -466,10 +468,12 @@ double distanceToBox(WeaponBoxPose const& b, P3 p) {
 // The drawn underside part of `weapon` on its envelope pose `box`: its trigger box or, for a
 // large weapon, its rail (the last part of `weaponPartPoses`); nullopt when it has neither.
 std::optional<WeaponBoxPose> undersideOn(WeaponBoxPose const& box, weapon::WeaponType weapon) {
-    if (!weaponTriggerBox(weapon).has_value() && !weaponRail(weapon).has_value()) {
+    if (!weaponTriggerBox(weapon, weapon::describe(weapon).category).has_value() &&
+        !weaponRail(weapon, weapon::describe(weapon).category).has_value()) {
         return std::nullopt;
     }
-    WeaponPartPoses const parts = weaponPartPoses(box, weapon, 0.0, 1.0, 0.0);
+    WeaponPartPoses const parts =
+        weaponPartPoses(box, weapon, 0.0, 1.0, 0.0, weapon::describe(weapon).category);
     return parts.parts[parts.count - 1].pose;
 }
 
@@ -519,7 +523,9 @@ std::vector<std::pair<std::string, WeaponBoxPose>> hangingSolids(suit::SuitType 
                          weapon::WeaponType type) {
         boxes.emplace_back(name, box);
         if (std::optional<WeaponBoxPose> const underside = undersideOn(box, type)) {
-            boxes.emplace_back(name + (weaponRail(type).has_value() ? " (rail)" : " (trigger)"),
+            boxes.emplace_back(name + (weaponRail(type, weapon::describe(type).category).has_value()
+                                           ? " (rail)"
+                                           : " (trigger)"),
                                *underside);
         }
     };
@@ -829,7 +835,8 @@ TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
                 }
                 ASSERT_GT(head_radius, 0.0);
                 WeaponPartPoses const parts =
-                    weaponPartPoses(*box, type, 0.0, weaponOpenFraction(state, k_now, h.slot), 0.0);
+                    weaponPartPoses(*box, type, 0.0, weaponOpenFraction(state, k_now, h.slot), 0.0,
+                                    weapon::describe(type).category);
                 for (std::size_t k = 0; k < parts.count; ++k) {
                     for (P3 const& p : samples(parts.parts[k])) {
                         nearest = std::min(nearest, length3(p - head) - head_radius);
