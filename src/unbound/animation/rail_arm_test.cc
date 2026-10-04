@@ -60,15 +60,15 @@ double reachMm(PlayerState const& state) {
     return lengthMm(l[0] + l[1]);
 }
 
-// An axis-aligned box whose claw anchor at slide 0 lies `offset` from the arm root of side +1.
+// An axis-aligned box whose claw anchor at slide 0 lies `offset` from the arm root of `side`.
 WeaponBoxPose boxWithAnchorAt(PlayerState const& state, WeaponPart const& rail,
-                              Vec3<Length> const& offset) {
+                              Vec3<Length> const& offset, double side = 1.0) {
     WeaponBoxPose box{Vec3<Length>{}, Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
                       Vec3<double>{0.0, 0.0, 1.0}, Vec3<Length>{50 * mm, 50 * mm, 300 * mm}};
     // Orthonormal: right = up x forward would also do; the contract reads only unit, orthogonal.
     box.right = cross(box.up, box.forward);
     Vec3<Length> const anchor0 = railClawAnchor(box, rail, 0.0 * mm);
-    Vec3<Length> const root = weaponArmRoot(state, k_aim, 1.0);
+    Vec3<Length> const root = weaponArmRoot(state, k_aim, side);
     box.center = root + offset - anchor0;
     return box;
 }
@@ -297,6 +297,70 @@ TEST(RailArmPoseTest, IsDeterministic) {
             EXPECT_EQ(lengthMm(a.chain.joint[i].y), lengthMm(b.chain.joint[i].y));
             EXPECT_EQ(lengthMm(a.chain.joint[i].z), lengthMm(b.chain.joint[i].z));
         }
+    }
+}
+
+// --- side -1: the heavy's large arm, mirrored ---
+
+PlayerState heavyState() {
+    PlayerState state;
+    state.suit_type = suit::SuitType::k_heavy;
+    state.body.position = Vec3Point<ExactLength>{-200 * mm, 900 * mm, 50 * mm};
+    return state;
+}
+
+// On side -1 the reach interval, the soft band and the chain shape hold as on side +1, for every
+// gun the large carrier rides.
+TEST(RailArmPoseLeftTest, ReachAndSoftBandHoldOnTheLargeArm) {
+    PlayerState const state = heavyState();
+    double const r = reachMm(state);
+    double const c = (1.0 - k_rail_arm_soft_reach_band) * r;
+    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.suit_type);
+    Vec3<Length> const root = weaponArmRoot(state, k_aim, -1.0);
+    auto const guns = railGuns(Category::k_large);
+    ASSERT_FALSE(guns.empty());
+    for (auto const& [w, rail] : guns) {
+        SCOPED_TRACE(std::string(weapon::name(w)));
+        WeaponBoxPose const near = boxWithAnchorAt(state, rail, sideways(0.5 * r), -1.0);
+        RailArmPose const in =
+            railArmPose(state, k_aim, -1.0, near, rail, railRestSlide(rail, -1.0));
+        EXPECT_TRUE(in.reached);
+        EXPECT_EQ(in.chain.segment_count, 2u);
+        EXPECT_LT(lengthMm(magnitude(in.chain.joint[0] - root)), 1e-9);
+        EXPECT_NEAR(lengthMm(magnitude(in.chain.joint[1] - in.chain.joint[0])) / lengthMm(l[0]),
+                    1.0, 1e-9);
+        EXPECT_NEAR(lengthMm(magnitude(in.chain.joint[2] - in.chain.joint[1])) / lengthMm(l[1]),
+                    1.0, 1e-9);
+        EXPECT_LT(lengthMm(magnitude(in.chain.joint[2] - railClawAnchor(near, rail, in.slide))),
+                  1e-6);
+
+        WeaponBoxPose const far = boxWithAnchorAt(state, rail, sideways(0.5 * (c + r)), -1.0);
+        RailArmPose const out = railArmPose(state, k_aim, -1.0, far, rail, 0.0 * mm);
+        EXPECT_FALSE(out.reached);
+        double const gap =
+            lengthMm(magnitude(out.chain.joint[2] - railClawAnchor(far, rail, out.slide)));
+        EXPECT_GT(gap, 0.0);
+        EXPECT_LE(gap, (r - c) / std::numbers::e + 1e-6);
+    }
+}
+
+// The hint mirrors: on side -1 it tilts toward the chest's left, and the elbow lies on its side
+// of the chord.
+TEST(RailArmPoseLeftTest, TheElbowBendsTowardTheMirroredHint) {
+    PlayerState const state = heavyState();
+    BoneFrame const chest =
+        torsoSkeletonPose(state, k_aim, BodyMotion{}).bones[toUnderlying(Bone::k_chest)];
+    double const beta = k_rail_arm_outward_deg * std::numbers::pi / 180.0;
+    Vec3<double> const h = chest.up * -std::cos(beta) - chest.right * std::sin(beta);
+    Vec3<Length> const root = weaponArmRoot(state, k_aim, -1.0);
+    for (auto const& [w, rail] : railGuns(Category::k_large)) {
+        SCOPED_TRACE(std::string(weapon::name(w)));
+        WeaponBoxPose const box =
+            boxWithAnchorAt(state, rail, sideways(0.6 * reachMm(state)), -1.0);
+        RailArmPose const pose = railArmPose(state, k_aim, -1.0, box, rail, 0.0 * mm);
+        Vec3<double> const chord = normalized(pose.chain.joint[2] - root);
+        Vec3<double> const n = h - chord * dot(h, chord);
+        EXPECT_GE(lengthMm(dot(pose.chain.joint[1] - root, n)), 0.0);
     }
 }
 

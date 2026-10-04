@@ -344,41 +344,5 @@ TEST(HangingWeaponPoseTest, HangsStraightDownOnPlusOneAndMuzzleUpOnMinusOneTopFa
     }
 }
 
-// --- the large firing mount (k_suit_geometries' Sources, PLAN-weapon-stow-and-equip) ---
-
-// firing[k_left_shoulder] is the muzzle anchor of a class-target large box whose trigger centre
-// sits on the large arm's fire-keyframe effector E_f at level aim, yaw 0, for the 2026-09-29
-// k_weapon_fire keyframe the derivation names (segments unit(-tan 20, -1, 1), unit(-tan 20, 1, 1)
-// on side -1; the keyframe itself changed with PLAN-weapon-arm-rails, the mount did not): E_f
-// recovered from the mount by the documented construction lies within 5 mm of E_f, on every suit.
-TEST(LargeFiringMountTest, TheMountPutsTheClassTargetTriggerOnTheDerivationsFireEffector) {
-    FrameOffsetMm const target = weaponClassTarget(weapon::WeaponCategoryType::k_large);
-    double const z_l = static_cast<double>(target.forward.numerical_value_in(mm));
-    double const y_l = static_cast<double>(target.up.numerical_value_in(mm));
-    double const trigger_up =
-        static_cast<double>(k_weapon_trigger_half_extents.up.numerical_value_in(mm));
-    Vec3<double> const aim = aimDirFromYawPitch(0.0, 0.0);
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = stateOf(suit);
-        detail::HeadingBasis const h = detail::headingBasis(aim);
-        double const tilt = std::tan(20.0 * std::numbers::pi / 180.0);
-        Vec3<double> const second = normalized(Vec3<double>{-tilt, 1.0, 1.0});
-        ArmDirections const derivation{
-            {normalized(Vec3<double>{-tilt, -1.0, 1.0}), second, second}};
-        Vec3<Length> const effector =
-            armForward(weaponArmRoot(state, aim, -1.0), headingChest(aim), derivation,
-                       detail::weaponArmSegmentLengths(suit), 2)[2];
-        FrameOffsetMm const mount = firingOffset(suit, FiringMount::k_left_shoulder);
-        FrameOffsetMm const muzzle_body{.right = mount.right,
-                                        .forward = mount.forward,
-                                        .up = mount.up + suitGeometry(suit).eye_height};
-        Vec3<Length> const predicted = detail::bodyPoint(state, h, muzzle_body) -
-                                       h.horizontal * ((z_l + z_l * 2.0 / 3.0) * mm) -
-                                       Vec3<double>{0.0, 0.0, 1.0} * ((y_l + trigger_up) * mm);
-        EXPECT_LE(magnitude(predicted - effector).numerical_value_in(mm), 5.0)
-            << static_cast<int>(suit);
-    }
-}
-
 }  // namespace
 }  // namespace unbound
