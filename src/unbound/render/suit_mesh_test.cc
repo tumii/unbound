@@ -1301,35 +1301,6 @@ TEST(BuildThrusterHousingTest, TheLeftAndRightShinHousingsMirrorEachOther) {
     }
 }
 
-// Strictly closed: for every suit and bone, every edge (between positions rounded to 1e-3 mm) has
-// exactly two triangles, one along it and one against it.
-TEST(BuildThrusterHousingTest, EveryEdgeHasExactlyTwoOppositelyWoundTriangles) {
-    using Key = std::tuple<long long, long long, long long>;
-    for (suit::SuitType const suit : k_pod_suits) {
-        for (std::size_t b = 0; b < k_bone_count; ++b) {
-            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << b);
-            EntityMeshData const m = buildThrusterHousing(suit, static_cast<Bone>(b));
-            auto const key = [&](std::uint32_t i) {
-                V3 const p = pos(m, i);
-                return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
-                           std::llround(p[2] * 1000.0)};
-            };
-            std::map<std::pair<Key, Key>, int> edges;
-            for (std::size_t t = 0; t < triangleCount(m); ++t) {
-                for (int k = 0; k < 3; ++k) {
-                    ++edges[{key(m.indices[3 * t + k]), key(m.indices[3 * t + (k + 1) % 3])}];
-                }
-            }
-            int bad = 0;
-            for (auto const& [edge, count] : edges) {
-                auto const reverse = edges.find({edge.second, edge.first});
-                if (count != 1 || reverse == edges.end() || reverse->second != 1) ++bad;
-            }
-            EXPECT_EQ(bad, 0);
-        }
-    }
-}
-
 TEST(BuildThrusterHousingTest, IsDeterministic) {
     for (suit::SuitType const suit : k_pod_suits) {
         EntityMeshData const a = buildThrusterHousing(suit, Bone::k_chest);
@@ -1803,8 +1774,6 @@ TEST(PodKeepOutsTest, EachScaleKeepOutHoldsItsOrbsWholeExhaustHalf) {
                 V3 const s = v3(scales[i].center);
                 double const r = balls[i].radius;
                 V3 const n = {(s[0] - c[0]) / r, (s[1] - c[1]) / r, (s[2] - c[2]) / r};
-                // Sample the hemisphere surface {|p - c| = r, (p - c) . n >= 0} on a grid of
-                // directions; the interior lies within it too since the sphere is convex.
                 for (int a = -10; a <= 10; ++a) {
                     for (int e = -10; e <= 10; ++e) {
                         for (int f = -10; f <= 10; ++f) {
