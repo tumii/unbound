@@ -294,34 +294,41 @@ struct GrappleLauncherVias {
 
 /// \brief The arm-held gun between `from` and `to` at `t` with its roll turned at a constant rate
 ///   (PLAN-weapon-arm-rails, developer 2026-10-04: some roll during the draw is fine, the flip is
-///   not). `B = blendWeaponPose(from, to, t)` gives the centre, `forward` and `half_extents`
-///   unchanged (the path is the blend's). For `t <= 0`, `t >= 1`, or when the lerped `forward`s
-///   are shorter than 1e-6 (where `B` falls back to `to`'s basis) the result is exactly `B`.
-///   Otherwise, with `r0 = transported(from.forward, B.forward, from.right)` (`from`'s `right`
-///   carried along the turn of the axis, no roll of its own), `r1 = transported(from.forward,
-///   to.forward, from.right)` and `phi` the right-hand angle about `to.forward` from `r1` to
-///   `to.right`, taken in `(-pi/2, 3pi/2]` (the shorter way, except that a roll near half a turn
-///   always goes the positive way, so the arm-slot draw and the grapple swing roll the same way
-///   at every aim): `right = unit(rotatedAbout(r0, B.forward, phi * t))`, `up = cross(right,
-///   B.forward)`. So the roll grows linearly from `from`'s to `to`'s, and the result is
-///   continuous in `t` on `[0, 1]` (it meets `B` at both ends). With the branch cut at `-pi/2`, a
-///   needed roll near -150 degrees goes the long way (about 210 degrees, positive); since the stow
-///   blends from the held pose back to the hang with its own `phi`, a roll the draw takes the short
-///   way can come out the long way in the stow (or the other way round). Axes unit and orthogonal,
-///   `up == cross(right, forward)`. Pure.
+///   not). `B = blendWeaponPose(from, to, t)` gives the centre and `half_extents`. For `t <= 0`,
+///   `t >= 1`, or when the lerped forwards `f = from.forward * (1 - t) + to.forward * t` are
+///   shorter than 1e-6 the result is exactly `B`. Otherwise `forward = f / |f|`, which is
+///   `B.forward` bit for bit wherever `blendWeaponPose` keeps its lerped basis; where it falls back
+///   to `to`'s whole basis because the lerped `right`s are shorter than 1e-6 (opposite `right`s,
+///   e.g. a hang and a held pose rolled half a turn apart, at the `t` where they cancel), this
+///   blend keeps `f / |f|` and does not copy that jump. With `r0 = transported(from.forward,
+///   forward, from.right)` (`from`'s `right` carried along the turn of the axis, no roll of its
+///   own), `r1 = transported(from.forward, to.forward, from.right)` and `phi` the right-hand angle
+///   about `to.forward` from `r1` to `to.right`, taken in `(-pi/2, 3pi/2]` (the shorter way,
+///   except that a roll near half a turn always goes the positive way, so the arm-slot draw and
+///   the grapple swing roll the same way at every aim): `right = unit(rotatedAbout(r0, forward,
+///   phi * t))`, `up = cross(right, forward)`. So the roll grows linearly from `from`'s to `to`'s,
+///   and the result is continuous in `t` on `[0, 1]` whenever `f` does not vanish on it (it meets
+///   `B` at both ends). With the branch cut at `-pi/2`, a needed roll near -150 degrees goes the
+///   long way (about 210 degrees, positive); since the stow blends from the held pose back to the
+///   hang with its own `phi`, a roll the draw takes the short way can come out the long way in the
+///   stow (or the other way round). Axes unit and orthogonal, `up == cross(right, forward)`. Pure.
 /// \pre `from`'s and `to`'s axes unit and orthogonal.
 [[nodiscard]] inline WeaponBoxPose rollingWeaponBlend(WeaponBoxPose const& from,
                                                       WeaponBoxPose const& to, double t) {
     WeaponBoxPose blended = blendWeaponPose(from, to, t);
     if (t <= 0.0 || t >= 1.0) return blended;
-    if (magnitude(from.forward * (1.0 - t) + to.forward * t) < 1e-6) return blended;
-    Vec3<double> const r0 = transported(from.forward, blended.forward, from.right);
+    Vec3<double> const forward_lerp = from.forward * (1.0 - t) + to.forward * t;
+    double const forward_length = magnitude(forward_lerp);
+    if (forward_length < 1e-6) return blended;
+    Vec3<double> const forward = forward_lerp * (1.0 / forward_length);
+    Vec3<double> const r0 = transported(from.forward, forward, from.right);
     Vec3<double> const r1 = transported(from.forward, to.forward, from.right);
     double phi = std::atan2(dot(cross(r1, to.right), to.forward), dot(r1, to.right));
     if (phi <= -std::numbers::pi_v<double> / 2.0) phi += 2.0 * std::numbers::pi_v<double>;
-    Vec3<double> const right = normalized(rotatedAbout(r0, blended.forward, phi * t));
+    Vec3<double> const right = normalized(rotatedAbout(r0, forward, phi * t));
+    blended.forward = forward;
     blended.right = right;
-    blended.up = cross(right, blended.forward);
+    blended.up = cross(right, forward);
     return blended;
 }
 
