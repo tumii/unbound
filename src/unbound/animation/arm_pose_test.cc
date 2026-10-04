@@ -1002,7 +1002,7 @@ TEST(ArmPoseRigTest, TheFollowThroughDropsTheReleaseForearmByTheFollowThroughAng
     }
 }
 
-TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxIsTheBlendOfHangingAndHeld) {
+TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxFollowsTheBlendsPathWithTheRollingBlendsRoll) {
     for (suit::SuitType const suit : k_suits) {
         Vec3<double> const aim{1.0, 0.0, 0.0};
         Vec3<Length> const e = weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_railgun));
@@ -1024,12 +1024,14 @@ TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxIsTheBlendOfHangingAndHeld) {
             as_current.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
             WeaponBoxPose const held =
                 firingWeaponPose(as_current, weapon_aim, InventorySlot::k_arm);
-            WeaponBoxPose const expected =
+            WeaponBoxPose const path =
                 into ? blendWeaponPose(hanging, held, t) : blendWeaponPose(held, hanging, t);
+            WeaponBoxPose const rolled = into ? detail::rollingWeaponBlend(hanging, held, t)
+                                              : detail::rollingWeaponBlend(held, hanging, t);
             WeaponBoxPose const box = armWeaponBoxPose(state, weapon_aim, k_now);
-            expectNearPoint(expected.center, box.center);
-            EXPECT_NEAR(dot(expected.forward, box.forward), 1.0, 1e-9) << "into=" << into;
-            EXPECT_NEAR(dot(expected.right, box.right), 1.0, 1e-9) << "into=" << into;
+            expectNearPoint(path.center, box.center);
+            EXPECT_NEAR(dot(path.forward, box.forward), 1.0, 1e-9) << "into=" << into;
+            EXPECT_NEAR(dot(rolled.right, box.right), 1.0, 1e-9) << "into=" << into;
         }
     }
 }
@@ -2258,20 +2260,6 @@ TEST(ArmWeaponBoxPoseGrappleTest, AtTheSpinupTheLauncherIsAtItsFiringPose) {
             expectNearPoint(muzzle, box.center + box.forward * box.half_extents.z);
             EXPECT_NEAR(dot(box.forward, roundDirection(muzzle, aim)), 1.0, 1e-12);
         }
-    }
-}
-
-// weaponArmPose's reach rule (arm_rig.hpp): the two-segment effector on `grip` within 1e-6 mm
-// when the grip is within l1 + l2 of the root, else the arm straight toward it.
-void expectOnGripOrStraightToward(Vec3<Length> const& grip, ArmPose const& arm) {
-    Length const reach =
-        magnitude(arm.joint[1] - arm.joint[0]) + magnitude(arm.joint[2] - arm.joint[1]);
-    if (magnitude(grip - arm.joint[0]) <= reach) {
-        EXPECT_LE(magnitude(arm.joint[2] - grip), 1e-6 * mm);
-    } else {
-        Vec3<double> const toward = normalized(grip - arm.joint[0]);
-        EXPECT_NEAR(dot(normalized(arm.joint[1] - arm.joint[0]), toward), 1.0, 1e-9);
-        EXPECT_NEAR(dot(normalized(arm.joint[2] - arm.joint[1]), toward), 1.0, 1e-9);
     }
 }
 

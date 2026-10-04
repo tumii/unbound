@@ -21,17 +21,28 @@
 
 // The rail every robot-carried gun rides and the two-segment weapon arm that clamps it
 // (PLAN-weapon-arm-rails): the arm slot's gun and the grapple launcher on the utility root (side
-// +1), any gun on the heavy's large arm (side -1). The claws slide along the rail to a reachable
-// point and the elbow bends toward the rail's side of the gun, so the arm neither cuts through the
-// gun nor flips its elbow mid-draw. Presentation only; no simulation code reads it. Pure,
-// header-only.
+// +1), any gun on the heavy's large arm (side -1). The claws slide along the rail to a comfortably
+// reachable point, the arm eases out near full stretch instead of snapping straight, and the elbow
+// bends toward a body-fixed direction that stays clear of the root-to-claws line, so the elbow does
+// not flip mid-draw. Presentation only; no simulation code reads it. Pure, header-only.
 namespace unbound {
 
-/// \brief How far the bend hint of `railArmPose` turns from straight under the gun (`-box.up`)
-///   toward the arm's own side, degrees. Engineering (PLAN-weapon-arm-rails, Design 6): the
-///   smallest of 0, 15, 30, 45, 60 for which the gun-clearance, no-snap and body-clearance
-///   promises of `railArmPose`'s callers (`armPose`, `carrierArmPoses`) hold.
-inline constexpr double k_rail_arm_outward_deg = 0.0;
+/// \brief How far the bend hint of `railArmPose` turns from straight down the chest (`-Q.up`)
+///   toward the arm's own side, degrees (PLAN-weapon-arm-rails, Design 6, re-run 2026-10-04 with
+///   the developer's body-fixed hint). Of 0, 15, 30, 45, 60 none keeps every gun-clearance,
+///   no-snap and body-clearance promise of the callers; the failing (case, criterion) pairs over
+///   the 42 probe cases are 48, 42, 41, 41 and 37. 30 is chosen over 60 (four pairs fewer) because
+///   at 60 the hint comes within 10 degrees of the root-to-claws line (heavy impaler S, a 28-degree
+///   step) while at 30 it keeps at least 39.8 degrees from it on every sampled pose; the measured
+///   failures at 30 are listed on `armPose` and `carrierArmPoses`.
+inline constexpr double k_rail_arm_outward_deg = 30.0;
+
+/// \brief The share of the weapon arm's full reach (`l1 + l2`) over which `railArmPose` eases the
+///   arm out instead of snapping it straight: the claws are held exactly on the rail up to `(1 -
+///   k_rail_arm_soft_reach_band) * (l1 + l2)` from the root and come off it by at most `band * (l1
+///   + l2) / e` (7.4 mm for the 200/200 arm) while the claw anchor is within full reach.
+///   Engineering (PLAN-weapon-arm-rails, developer 2026-10-04: a soft reach near full stretch).
+inline constexpr double k_rail_arm_soft_reach_band = 0.05;
 
 namespace detail {
 
@@ -107,7 +118,9 @@ namespace detail {
 }
 
 /// \brief A weapon arm on a rail: the posed chain (`segment_count` 2), the slide its claws sit at,
-///   and whether the effector is on the claw anchor.
+///   and whether the effector is on the claw anchor (`reached`: the anchor lies within the
+///   comfortable reach, `railArmPose`; otherwise the effector sits short of it on the line from
+///   the root).
 struct RailArmPose {
     ChainPosture chain;
     Length slide{};
@@ -121,34 +134,35 @@ struct RailArmPose {
 ///   result. `preferred` may be any finite length.
 /// \detail With `R = weaponArmRoot(state, aim_frame, side, motion)`, `Q` the chest bone of
 ///   `torsoSkeletonPose(state, aim_frame, motion)`, `(l1, l2) =
-///   detail::weaponArmSegmentLengths(suit)`, `L = railSlideLimit(rail)` and `a(g) =
-///   railClawAnchor(box, rail, g)`:
-///   - Reach interval `I = {g in [-L, L] : |a(g) - R| <= l1 + l2}`, one closed interval or empty
-///     (`a` is affine on `[-L, L]` and the reach ball convex), computed in closed form (the line
-///     through `a` meets the reach sphere, then the result is cut to `[-L, L]`).
+///   detail::weaponArmSegmentLengths(suit)`, `r = l1 + l2`, the comfortable reach `c = (1 -
+///   k_rail_arm_soft_reach_band) * r`, `L = railSlideLimit(rail)` and `a(g) = railClawAnchor(box,
+///   rail, g)`:
+///   - Reach interval `I = {g in [-L, L] : |a(g) - R| <= c}`, one closed interval or empty (`a` is
+///     affine on `[-L, L]` and the ball convex), computed in closed form (the line through `a`
+///     meets the sphere of radius `c`, then the result is cut to `[-L, L]`).
 ///   - `I` non-empty: `slide = clamp(preferred, min I, max I)` (`preferred` itself whenever it
-///     lies in `I`), `reached` true, and `chain.joint[2]` is on `a(slide)` within 1e-6 mm. At an
-///     end of `I` inside `(-L, L)` the anchor is at full reach and the arm is straight.
-///   - `I` empty: `slide` is the `g` in `[-L, L]` minimising `|a(g) - R|` (`clamp(dot(R - a(0),
-///     box.forward), -L, L)`), `reached` false, and the chain is straight toward `a(slide)`
-///     (`solveTwoBone` beyond reach).
-///   - Bend: `h = -box.up * cos(beta) + Q.right * (side * sin(beta))`, `beta =
-///     k_rail_arm_outward_deg` in radians. The joints are `solveTwoBone(R, a(slide), l1, l2, h)`,
-///     so the elbow lies on `h`'s side of the chord (`dot(joint[1] - R, n) >= 0`, `n` the part of
-///     `h` orthogonal to `a(slide) - R`): toward the rail's side of the gun, away from its top,
-///     tilted outward by `beta` toward the arm's own side.
+///     lies in `I`), `reached` true, the target `T = a(slide)`, and `chain.joint[2]` is on it
+///     within 1e-6 mm.
+///   - `I` empty: `slide = clamp(dot(R - a(0), box.forward), -L, L)` (the `g` in `[-L, L]`
+///     minimising `|a(g) - R|`), `reached` false, and with `d = |a(slide) - R|` (`> c`) the target
+///     `T = R + unit(a(slide) - R) * s(d)`, `s(d) = c + (r - c) * (1 - exp(-(d - c) / (r - c)))`:
+///     on the line from the root to the anchor, short of the anchor by `d - s(d)`, which is at
+///     most `(r - c) / e` while `d <= r` (the soft band, 7.4 mm for the 200/200 arm) and grows
+///     with `d` beyond full reach; the arm is never quite straight (`s(d) < r`).
+///   - Bend: `h = -Q.up * cos(beta) + Q.right * (side * sin(beta))`, `beta =
+///     k_rail_arm_outward_deg` in radians: body-fixed, down the chest tilted toward the arm's own
+///     side (right for +1, left for -1), so it does not roll with the gun. The joints are
+///     `solveTwoBone(R, T, l1, l2, h)`, so the elbow lies on `h`'s side of the chord (`dot(joint[1]
+///     - R, n) >= 0`, `n` the part of `h` orthogonal to `T - R`).
 ///   - `chain.segment_count == 2`, `chain.joint[0] == R`, both segments exactly `l1`, `l2`
 ///     (relative 1e-9); entries past `joint[2]` zero.
-///   Consequences:
-///   - The result is continuous in `box`, `preferred`, `aim_frame` and `motion` wherever `h` is not
-///     parallel to `a(slide) - R`.
-///   - With `beta == 0` and `R` strictly on the rail side of the plane through the rail's bottom
-///     face (`dot(R - B, box.up) < 0`, `B = box.center + box.up * (o.y - h.y)` with `o`, `h` as
-///     `railClawAnchor`), every point of both segments lies strictly on that side, so none lies
-///     inside the gun's envelope `box` or its rail (both lie on or above that plane).
-///   `motion`: the root and `Q` follow `torsoSkeletonPose(state, aim_frame, motion)`; `box` and
-///   `preferred` are the caller's and are not moved by it. Pure, deterministic: two calls with the
-///   same arguments give identical bits.
+///   Consequences: the result is continuous in `box`, `preferred`, `aim_frame` and `motion`
+///   wherever `h` is not parallel to `T - R` (the slide, the soft target and the hint are all
+///   continuous; the soft target meets `a(slide)` where `d == c`); on every pose sampled for the
+///   promises of `armPose` and `carrierArmPoses` the angle between `h` and `T - R` is at least
+///   39.8 degrees (measured 2026-10-04). `motion`: the root and `Q` follow
+///   `torsoSkeletonPose(state, aim_frame, motion)`; `box` and `preferred` are the caller's and are
+///   not moved by it. Pure, deterministic: two calls with the same arguments give identical bits.
 [[nodiscard]] inline RailArmPose railArmPose(PlayerState const& state,
                                              Vec3<double> const& aim_frame, double side,
                                              WeaponBoxPose const& box, WeaponPart const& rail,
@@ -157,35 +171,38 @@ struct RailArmPose {
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
     Vec3<Length> const root = detail::weaponArmRootOn(state, torso, side);
-    Length const limit = railSlideLimit(rail);
+    double const limit_mm = railSlideLimit(rail).numerical_value_in(mm);
     double const reach_mm = (lengths[0] + lengths[1]).numerical_value_in(mm);
+    double const comfort_mm = reach_mm * (1.0 - k_rail_arm_soft_reach_band);
     Vec3<Length> const from_root = railClawAnchor(box, rail, 0.0 * mm) - root;
     double const along_mm = dot(from_root, box.forward).numerical_value_in(mm);
     double const distance_mm = magnitude(from_root).numerical_value_in(mm);
     double const discriminant =
-        (along_mm * along_mm) - ((distance_mm * distance_mm) - (reach_mm * reach_mm));
-    double const limit_mm = limit.numerical_value_in(mm);
+        (along_mm * along_mm) - ((distance_mm * distance_mm) - (comfort_mm * comfort_mm));
     RailArmPose result;
-    bool interval = false;
-    double low_mm = 0.0;
-    double high_mm = 0.0;
     if (discriminant >= 0.0) {
         double const half_width_mm = std::sqrt(discriminant);
-        low_mm = std::max(-along_mm - half_width_mm, -limit_mm);
-        high_mm = std::min(-along_mm + half_width_mm, limit_mm);
-        interval = low_mm <= high_mm;
+        double const low_mm = std::max(-along_mm - half_width_mm, -limit_mm);
+        double const high_mm = std::min(-along_mm + half_width_mm, limit_mm);
+        if (low_mm <= high_mm) {
+            result.slide = std::clamp(preferred, Length{low_mm * mm}, Length{high_mm * mm});
+            result.reached = true;
+        }
     }
-    if (interval) {
-        result.slide = std::clamp(preferred, Length{low_mm * mm}, Length{high_mm * mm});
-        result.reached = true;
-    } else {
-        result.slide = std::clamp(-along_mm, -limit_mm, limit_mm) * mm;
+    if (!result.reached) result.slide = std::clamp(-along_mm, -limit_mm, limit_mm) * mm;
+    Vec3<Length> const anchor = railClawAnchor(box, rail, result.slide);
+    Vec3<Length> target = anchor;
+    if (!result.reached) {
+        double const span_mm = reach_mm - comfort_mm;
+        double const gap_mm = magnitude(anchor - root).numerical_value_in(mm);
+        double const eased_mm =
+            comfort_mm + (span_mm * (1.0 - std::exp(-(gap_mm - comfort_mm) / span_mm)));
+        target = root + normalized(anchor - root) * (eased_mm * mm);
     }
     double const outward = detail::armRadians(k_rail_arm_outward_deg);
     Vec3<double> const hint =
-        box.up * -std::cos(outward) + chest.right * (side * std::sin(outward));
-    TwoBonePosture const solved =
-        solveTwoBone(root, railClawAnchor(box, rail, result.slide), lengths[0], lengths[1], hint);
+        chest.up * -std::cos(outward) + chest.right * (side * std::sin(outward));
+    TwoBonePosture const solved = solveTwoBone(root, target, lengths[0], lengths[1], hint);
     result.chain.segment_count = 2;
     result.chain.joint[0] = solved.root;
     result.chain.joint[1] = solved.joint;
