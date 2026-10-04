@@ -33,10 +33,11 @@
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
 // The grippers every robotic arm ends in, posed in world space (PLAN-robot-grippers): the utility
-// arm's three-digit hand, the heavy's large arm's three-digit hand (or, around a large weapon's
-// rail, its static claw set, PLAN-large-weapon-rail) and the two-jaw clamp of every small and
-// medium carrier pair member, each on its arm's effector and opened or closed by what the arm is
-// doing. The grasp point is the arm's effector, so no arm or held-thing pose changes.
+// arm's three-digit hand (or, around the rail of the arm-slot gun or the grapple launcher, the
+// static claw set, PLAN-weapon-arm-rails), the heavy's large arm's three-digit hand (or, around the
+// rail of any gun it carries, the claws, PLAN-large-weapon-rail) and the two-jaw clamp of every
+// small and medium carrier pair member, each on its arm's effector and opened or closed by what
+// the arm is doing. The grasp point is the arm's effector, so no arm or held-thing pose changes.
 // Presentation only; no simulation code reads it. Pure. Nothing in animation includes this header.
 namespace unbound {
 
@@ -229,11 +230,15 @@ struct GripperAxes {
 
 /// \brief The utility arm's gripper for `state`.
 /// \pre as `armPose` (`aim.frame` unit; every field of `motion` finite).
-/// \detail With `A = armPose(state, aim, now, flags, motion)`, `n = A.segment_count`: `grasp =
-///   A.joint[n]`, `forward = unit(A.joint[n] - A.joint[n - 1])`, geometry
-///   `utilityGripper(state.suit_type)`. Grip and hold axis, first match:
-///   `state.arm.item` is `k_weapon` or `k_grapple`: `k_closed`, axis `armWeaponBoxPose(state, aim,
-///   now, motion).forward`; the agent carries a flag of `flags` (the first with `phase ==
+/// \detail With `A = armPose(state, aim, now, flags, motion)`, `n = A.segment_count`:
+///   `state.arm.item` is `k_weapon` (arm slot occupied) or `k_grapple`: the rail claws,
+///   `railClawPose(railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section), A.joint[2],
+///   armWeaponBoxPose(state, aim, now, motion))` (`grip == k_closed`, `count == 5`, `hub_center ==
+///   A.joint[2]`, every part on the gun box's axes), at rest, during the draw and drawn alike;
+///   where the claw anchor is out of the arm's reach (`railArmPose`) they sit at the effector off
+///   the rail. Every other item: `grasp = A.joint[n]`, `forward = unit(A.joint[n] - A.joint[n -
+///   1])`, geometry `utilityGripper(state.suit_type)`. Grip and hold axis, first match: the agent
+///   carries a flag of `flags` (the first with `phase ==
 ///   k_carried`, `holder == state.agent_id`) and `state.arm.item == k_flag`: `k_closed`, axis the
 ///   unit pole direction (bottom to top) of `heldFlagPose(state, that flag, aim.frame, now,
 ///   motion)`; `heldPlaceablePose(state, aim, now, motion)` engaged: `k_closed`, axis its `right`;
@@ -259,14 +264,15 @@ struct GripperAxes {
                                                     TickPoint now, std::span<FlagState const> flags,
                                                     BodyMotion const& motion = {}) {
     ArmPose const arm = armPose(state, aim, now, flags, motion);
+    if (state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple) {
+        return railClawPose(detail::railArmClaw(), arm.joint[2],
+                            armWeaponBoxPose(state, aim, now, motion));
+    }
     std::size_t const n = arm.segment_count;
     GripperGrip grip = GripperGrip::k_cradle;
     std::optional<Vec3<double>> axis;
     FlagState const* const flag = detail::carriedFlag(state, flags);
-    if (state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple) {
-        grip = GripperGrip::k_closed;
-        axis = armWeaponBoxPose(state, aim, now, motion).forward;
-    } else if (flag != nullptr && state.arm.item == ArmItem::k_flag) {
+    if (flag != nullptr && state.arm.item == ArmItem::k_flag) {
         FlagPose const pole = heldFlagPose(state, *flag, aim.frame, now, motion);
         grip = GripperGrip::k_closed;
         axis = normalized(pole.pole_top - pole.pole_bottom);
@@ -299,13 +305,13 @@ struct CarrierGripperPoses {
 ///   `grasp = joint[n]`, `forward = unit(joint[n] - joint[n - 1])`, geometry `carrierGripper(suit,
 ///   arm.carrier)`. With `B` the `weaponBoxPoses(state, aim, now, motion)` box of the carrier's
 ///   slot (the first numbered slot whose `carrierClass` is the arm's carrier, as
-///   `carrierArmPoses` documents): the large arm when that slot holds a weapon of category
-///   `k_large` (`weapon::describe(w).category`) and `B` exists: `railClawPose(railClaw(
+///   `carrierArmPoses` documents): the large arm whenever that slot is occupied and `B` exists
+///   (every gun on it, PLAN-weapon-arm-rails, no longer only `k_large`): `railClawPose(railClaw(
 ///   k_utility_arm_segment_radius, k_weapon_rail_half_section), joint[n], B)`, at rest, during
-///   the draw and drawn alike (the claws never change shape; `grip` is `k_closed`); otherwise a
-///   pair member that is `holding`: `k_closed`, axis `B.right`; not holding: `k_open`, no axis;
-///   the large arm `holding` (a smaller gun on the large carrier): `k_closed`, axis `B.forward`;
-///   not holding: `k_cradle`, no axis. Axes and result as `utilityGripperPose`: with no axis `up`
+///   the draw and drawn alike (the claws never change shape; `grip` is `k_closed`); the large arm
+///   with an empty slot: `k_cradle`, no axis; a pair member that is `holding`: `k_closed`, axis
+///   `B.right`; not holding: `k_open`, no axis. Axes and result as `utilityGripperPose`: with no
+///   axis `up`
 ///   is the chest bone's `up` of `torsoSkeletonPose(state, aim.frame, motion)` made orthogonal to
 ///   `forward` and normalised, its `right` as fallback (world up and
 ///   `detail::headingBasis(aim.frame).right` with the zero motion).
@@ -314,8 +320,8 @@ struct CarrierGripperPoses {
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
 ///   before this parameter existed; every reach and clearance statement above is for the zero
 ///   motion. The grippers follow the arms; a gripper with no hold axis on a chest-riding arm (a
-///   folded pair member, or the large arm without a large weapon: every joint `C` of its
-///   zero-motion point) is `C` of its zero-motion pose (hub centre and
+///   folded pair member, or the large arm with its slot empty: every joint `C` of its zero-motion
+///   point) is `C` of its zero-motion pose (hub centre and
 ///   every box's centre and axes), `C` the rigid map that takes the rest chest frame onto the
 ///   posed one. Pure.
 [[nodiscard]] inline CarrierGripperPoses carrierGripperPoses(PlayerState const& state,
@@ -334,19 +340,16 @@ struct CarrierGripperPoses {
         std::optional<std::size_t> const slot = detail::gripperCarrierSlot(state, arm.carrier);
         std::optional<WeaponBoxPose> const box =
             slot.has_value() ? boxes[*slot] : std::optional<WeaponBoxPose>{};
-        if (large && box.has_value() &&
-            weapon::describe(state.loadout.weapons[*slot]).category ==
-                weapon::WeaponCategoryType::k_large) {
+        if (large && box.has_value()) {
             result.grippers[result.count++] =
-                railClawPose(railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section),
-                             arm.joint[n], *box);
+                railClawPose(detail::railArmClaw(), arm.joint[n], *box);
             continue;
         }
         GripperGrip grip = large ? GripperGrip::k_cradle : GripperGrip::k_open;
         std::optional<Vec3<double>> axis;
         if (arm.holding) {
             grip = GripperGrip::k_closed;
-            if (box.has_value()) axis = large ? box->forward : box->right;
+            if (box.has_value()) axis = box->right;
         }
         detail::GripperAxes const axes =
             detail::gripperAxes(arm.joint[n - 1], arm.joint[n], axis, chest.right, chest.up);

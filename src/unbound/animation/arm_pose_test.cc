@@ -16,6 +16,7 @@
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -229,8 +230,8 @@ TEST(ArmWeaponBoxPoseTest, AtFullHeldTheBoxIsExactlyTheHeldWeaponPose) {
 }
 
 // While the arm slot is neither current nor the just-left previous slot the box is the hanging
-// weapon (hangingWeaponPose on side +1) and the two-segment arm's effector is on the rear end of
-// its bottom face, for every suit and a pitch sweep.
+// weapon (hangingWeaponPose on side +1) and the two-segment arm's effector is on the claw anchor at
+// the rest slide (the rail's rear end), for every suit and a pitch sweep.
 TEST(ArmWeaponBoxPoseTest, WhenUnselectedTheBoxHangsAndTheArmGripsItsRearEnd) {
     for (suit::SuitType suit : k_suits) {
         for (double pitch_deg : {-45.0, 0.0, 45.0}) {
@@ -252,7 +253,9 @@ TEST(ArmWeaponBoxPoseTest, WhenUnselectedTheBoxHangsAndTheArmGripsItsRearEnd) {
 
             ArmPose const arm = armPose(state, along(state, aim_dir), k_now, {});
             ASSERT_EQ(arm.segment_count, 2);
-            Vec3<Length> const grip = armGripPoint(box, -box.half_extents.z);
+            WeaponPart const rail =
+                *weaponRail(weapon::WeaponType::k_railgun, weapon::WeaponCategoryType::k_arm);
+            Vec3<Length> const grip = railClawAnchor(box, rail, railRestSlide(rail, 1.0));
             EXPECT_QUANTITY_NEAR(grip.x, arm.joint[2].x, k_tol) << static_cast<int>(suit);
             EXPECT_QUANTITY_NEAR(grip.y, arm.joint[2].y, k_tol);
             EXPECT_QUANTITY_NEAR(grip.z, arm.joint[2].z, k_tol);
@@ -285,7 +288,7 @@ TEST(ArmWeaponBoxPoseTest, MidSwitchForwardAngleToHeldDecreasesMonotonicallyWith
 }
 
 // Blend endpoint: at slotSwitchProgress == 0 (the tick the arm slot just became current) the box
-// is the hanging box and the arm still grips its rear end.
+// is the hanging box and the arm's claws still sit at the rail's rear end (the rest slide).
 TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroTheBoxHangsAndTheArmGripsItsRearEnd) {
     Vec3<double> const aim_dir{1.0, 0.0, 0.0};
 
@@ -314,7 +317,9 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroTheBoxHangsAndTheArmGripsItsRearE
     EXPECT_NEAR(at_zero.right.y, idle.right.y, 1e-9);
     EXPECT_NEAR(at_zero.right.z, idle.right.z, 1e-9);
 
-    Vec3<Length> const grip = armGripPoint(at_zero, -at_zero.half_extents.z);
+    WeaponPart const rail =
+        *weaponRail(weapon::WeaponType::k_railgun, weapon::WeaponCategoryType::k_arm);
+    Vec3<Length> const grip = railClawAnchor(at_zero, rail, railRestSlide(rail, 1.0));
     Vec3<Length> const hand =
         armPose(becoming_current, along(becoming_current, aim_dir), k_now, {}).joint[2];
     EXPECT_QUANTITY_NEAR(grip.x, hand.x, k_tol);
@@ -993,32 +998,6 @@ TEST(ArmPoseRigTest, TheFollowThroughDropsTheReleaseForearmByTheFollowThroughAng
                 Vec3<double> const fh = normalized(Vec3<Length>{f3.x, f3.y, 0.0 * mm});
                 EXPECT_NEAR(dot(rh, fh), 1.0, 1e-9);
             }
-        }
-    }
-}
-
-// Mid-switch into the arm slot the grip parameter slides from the rear end toward g*: the arm is
-// weaponArmPose on the blended box at -z + (g* + z) t.
-TEST(ArmPoseRigTest, MidSwitchTheGripSlidesFromTheRearEndTowardTheFiringGrip) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState state = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
-        state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        state.slots.switched_at = switchStampWithTicksLeft(suit, switchTicks(suit) / 2);
-        Vec3<double> const aim{1.0, 0.0, 0.0};
-        WeaponAim const weapon_aim = along(state, aim);
-        double const t = slotSwitchProgress(state, k_now);
-        ASSERT_GT(t, 0.0);
-        ASSERT_LT(t, 1.0);
-        WeaponBoxPose const box = armWeaponBoxPose(state, weapon_aim, k_now);
-        Length const z = box.half_extents.z;
-        Length const g_star = firingGripParameter(
-            state, aim, 1.0, firingWeaponPose(state, weapon_aim, InventorySlot::k_arm));
-        ChainPosture const expected = weaponArmPose(state, aim, 1.0, box, -z + (g_star + z) * t);
-        ArmPose const pose = armPose(state, weapon_aim, k_now, {});
-        for (std::size_t i = 0; i < 3; ++i) {
-            EXPECT_QUANTITY_NEAR(expected.joint[i].x, pose.joint[i].x, k_tol);
-            EXPECT_QUANTITY_NEAR(expected.joint[i].y, pose.joint[i].y, k_tol);
-            EXPECT_QUANTITY_NEAR(expected.joint[i].z, pose.joint[i].z, k_tol);
         }
     }
 }
@@ -2293,32 +2272,6 @@ void expectOnGripOrStraightToward(Vec3<Length> const& grip, ArmPose const& arm) 
         Vec3<double> const toward = normalized(grip - arm.joint[0]);
         EXPECT_NEAR(dot(normalized(arm.joint[1] - arm.joint[0]), toward), 1.0, 1e-9);
         EXPECT_NEAR(dot(normalized(arm.joint[2] - arm.joint[1]), toward), 1.0, 1e-9);
-    }
-}
-
-// armPose for the grapple: at weight 0 the effector is on armGripPoint(hanging, -z) (the box is
-// the hang there); at weight 1 on the firing grip armGripPoint(B, firingGripParameter(B)) of the
-// held launcher, every suit and pitch.
-TEST(ArmPoseGrappleTest, TheEffectorGripsTheHangsRearAtWeightZeroAndTheFiringGripAtWeightOne) {
-    for (suit::SuitType const suit : k_suits) {
-        for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
-            Vec3<double> const dir =
-                aimDirFromYawPitch(0.0, pitch_deg * std::numbers::pi_v<double> / 180.0);
-            PlayerState const idle = idleGrappler(suit);
-            WeaponAim const aim = along(idle, dir);
-            WeaponBoxPose const hung = armWeaponBoxPose(idle, aim, k_now);
-            ArmPose const at_rest = armPose(idle, aim, k_now, {});
-            ASSERT_EQ(at_rest.segment_count, 2);
-            expectOnGripOrStraightToward(armGripPoint(hung, -hung.half_extents.z), at_rest);
-
-            PlayerState ready = idle;
-            ready.arm.charge_ns = armSpinupNs(ArmItem::k_grapple);
-            WeaponBoxPose const held = armWeaponBoxPose(ready, aim, k_now);
-            ArmPose const firing = armPose(ready, aim, k_now, {});
-            ASSERT_EQ(firing.segment_count, 2);
-            expectOnGripOrStraightToward(
-                armGripPoint(held, firingGripParameter(ready, aim.frame, 1.0, held)), firing);
-        }
     }
 }
 

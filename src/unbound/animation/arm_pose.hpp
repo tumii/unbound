@@ -13,6 +13,7 @@
 #include "src/unbound/animation/body_frame.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/flag_grip.hpp"
+#include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
@@ -31,6 +32,7 @@
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/slot.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
@@ -38,14 +40,16 @@
 #include "unbound/game/flag.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
 
 // The utility arm (PLAN-utility-arm-rig): a phase/progress readout from PlayerState alone
 // (armMotion) and the world-space pose that phase implies (armPose), posed from the named
 // keyframes of animation/arm_rig.hpp by forward kinematics and per-segment slerp blends -- idle,
 // the throw's windup, release and follow-through, the flag reach, pull-in and carry, the held
-// deployable -- or, for the arm-slot railgun and the grapple launcher, the two-segment weapon arm
-// gripping the drawn box. Pure, header-only, a function of state (plus a caller-supplied aim,
-// time and the world's flags) alone, so both renderers and a joined client draw an identical arm.
+// deployable -- or, for the arm-slot gun and the grapple launcher, the two-segment weapon arm
+// clamping the gun's rail (rail_arm.hpp). Pure, header-only, a function of state (plus a
+// caller-supplied aim, time and the world's flags) alone, so both renderers and a joined client
+// draw an identical arm.
 namespace unbound {
 
 /// \brief Where the arm is in its throw cycle.
@@ -491,22 +495,35 @@ struct GrappleLauncherVias {
 ///   armKeyframeDirections(k, suit, +1), lengths, 3)`. Every segment is exactly its length
 ///   (relative 1e-9) in every case.
 ///
-///   `state.arm.item == k_weapon`: `segment_count 2`, the joints of `weaponArmPose(state,
-///   aim.frame, +1, B, g, motion)` with `B = armWeaponBoxPose(state, aim, now, motion)`, `z =
-///   B.half_extents.z`, `t = slotSwitchProgress(state, now)`, `t_out = slotStowProgress(state,
-///   now)` and `g* = firingGripParameter(state, aim.frame, +1, firingWeaponPose(state, aim,
-///   k_arm))`: while the arm slot is current `g = -z + (g* + z) * t`, and exactly `g*` once the
-///   switch is done (`t == 1`); while it is the just-left previous slot (`t_out < 1`) `g = -z + (g*
-///   + z) * (1 - t_out)`; otherwise `g = -z` (the effector on `armGripPoint(hanging, -z)`).
-///   `k_grapple`: `segment_count 2`, the joints of `weaponArmPose(state, aim.frame, +1, B, g,
-///   motion)` with `B = armWeaponBoxPose(state, aim, now, motion)`, `z = B.half_extents.z`, `w =
-///   grappleReadyWeight(state)` and `g = -z + (g* + z)
-///   * w`, `g* = firingGripParameter(state, aim.frame, +1, held)` (`held` the launcher's firing
-///   pose, `armWeaponBoxPose` at weight 1; `firingGripParameter` is a grip point on the gun and
-///   takes no motion), and exactly `g*` at `w == 1`: the `k_weapon` rule with `w` in place of `t`,
-///   so at weight 1 the former firing grip on the held launcher, at weight 0 the effector on
-///   `armGripPoint(hanging, -z)`.
-///
+///   `state.arm.item == k_weapon` (arm slot occupied, weapon `w`): with `rail = *weaponRail(w,
+///   k_arm)`, `B = armWeaponBoxPose(state, aim, now, motion)`, `rest = railRestSlide(rail, +1)`,
+///   `drawn = railDrawnSlide(state, aim.frame, +1, firingWeaponPose(state, aim, k_arm), rail)` and
+///   `tau` = `slotSwitchProgress(state, now)` while the arm slot is current, `1 -
+///   slotStowProgress(state, now)` while it is the just-left previous slot (`slots.previous ==
+///   k_arm`, `previous != current`, `t_out < 1`), else 0: `segment_count 2`, the joints of
+///   `railArmPose(state, aim.frame, +1, B, rail, p, motion).chain` with the preferred slide `p =
+///   rest + (drawn - rest) * tau` (exactly `rest` at `tau == 0` and exactly `drawn` at `tau ==
+///   1`).
+///   `k_grapple`: the same with `w = k_grapple`, `held = detail::grappleLauncherHeldPose(state,
+///   aim)` in place of the firing pose and `tau = grappleReadyWeight(state)`.
+///   So the claws sit at the rail's rear end on the hanging gun, slide linearly toward the rail
+///   point nearest the drawn keyframe's effector as the gun is drawn, and the elbow bends toward
+///   the rail's side of the gun (`railArmPose`). `railDrawnSlide` is a point on the gun and takes
+///   no motion; the root follows the chest. Promises (yaw 0, every suit, zero motion; "every
+///   arm-slot gun" is `k_railgun` and every weapon of category side arm or small except
+///   `k_ball_launcher`, a development tool outside reach contracts):
+///   - Reach: at pitch 0 the effector is on the anchor (`reached`) at `tau` 0 and 1 for every
+///     arm-slot gun and the grapple.
+///   - Gun clearance: at pitches -45..+45 in 15-degree steps and `tau = k/100`, no point of
+///     either segment axis (41 samples per segment) lies strictly inside `B` or the rail part
+///     `weaponPartPoses(B, w, 0, 0, 0, k_arm)` ends in.
+///   - No snap: between consecutive `tau` samples at those pitches, and at `tau` 1 between
+///     consecutive whole-degree pitches over -45..+45, each segment's direction turns by at most
+///     10 degrees.
+///   - Body clearance: at pitch 0 and `tau` 0 and 1, no segment axis sample lies inside any part
+///     of `bodyPartPoses(state, aim.frame)` except `k_backpack` (the arm's mount).
+///   Measured, not a promise: <probe>.
+
 ///   Every other item, `segment_count 3`, by `armMotion(state)` phase with progress `p`; `blend(A,
 ///   B, t) = blendArmJoints(A, B, lengths, 3, t, Q)`; "placing" is `armPlaces(item,
 ///   state.arm.weapon)`; `reach(G, hint) = detail::armReachJoints(R, G, lengths, hint)` (segments 1
@@ -582,30 +599,33 @@ struct GrappleLauncherVias {
     Length const segment_radius = MilliMeterF64{geometry.arm.segment_radius};
 
     if (state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple) {
+        bool const grapple = state.arm.item == ArmItem::k_grapple;
+        weapon::WeaponType const weapon =
+            grapple ? weapon::WeaponType::k_grapple
+                    : state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+        WeaponPart const rail = *weaponRail(weapon, weapon::WeaponCategoryType::k_arm);
         WeaponBoxPose const box = armWeaponBoxPose(state, aim, now, motion);
-        Length g = -box.half_extents.z;
-        if (state.arm.item == ArmItem::k_grapple) {
-            Length const g_star = firingGripParameter(state, aim.frame, 1.0,
-                                                      detail::grappleLauncherHeldPose(state, aim));
-            double const ready = grappleReadyWeight(state);
-            g = ready >= 1.0 ? g_star : -box.half_extents.z + (g_star + box.half_extents.z) * ready;
+        double draw = 0.0;
+        if (grapple) {
+            draw = grappleReadyWeight(state);
+        } else if (state.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm)) {
+            draw = slotSwitchProgress(state, now);
         } else {
-            bool const arm_current =
-                state.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm);
             double const stow_progress = slotStowProgress(state, now);
             bool const arm_previous =
                 state.slots.previous == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
                 state.slots.previous != state.slots.current && stow_progress < 1.0;
-            if (arm_current || arm_previous) {
-                Length const g_star = firingGripParameter(
-                    state, aim.frame, 1.0, firingWeaponPose(state, aim, InventorySlot::k_arm));
-                double const share =
-                    arm_current ? slotSwitchProgress(state, now) : 1.0 - stow_progress;
-                g = share >= 1.0 ? g_star
-                                 : -box.half_extents.z + (g_star + box.half_extents.z) * share;
-            }
+            if (arm_previous) draw = 1.0 - stow_progress;
         }
-        ChainPosture const chain = weaponArmPose(state, aim.frame, 1.0, box, g, motion);
+        Length preferred = railRestSlide(rail, 1.0);
+        if (draw > 0.0) {
+            WeaponBoxPose const held = grapple ? detail::grappleLauncherHeldPose(state, aim)
+                                               : firingWeaponPose(state, aim, InventorySlot::k_arm);
+            Length const drawn = railDrawnSlide(state, aim.frame, 1.0, held, rail);
+            preferred = draw >= 1.0 ? drawn : preferred + (drawn - preferred) * draw;
+        }
+        ChainPosture const chain =
+            railArmPose(state, aim.frame, 1.0, box, rail, preferred, motion).chain;
         return ArmPose{.joint = {chain.joint[0], chain.joint[1], chain.joint[2], Vec3<Length>{}},
                        .segment_count = 2,
                        .segment_radius = segment_radius};
