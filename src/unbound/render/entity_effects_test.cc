@@ -2,11 +2,22 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
+#include <span>
+#include <utility>
+#include <vector>
 
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/thruster_clearance.hpp"
+#include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -14,9 +25,13 @@
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/visuals.hpp"
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
 
 namespace unbound::render {
 namespace {
@@ -457,6 +472,184 @@ TEST(ThrusterDemandTest, NeitherJettingNorAssistingIsUnlit) {
     EXPECT_FALSE(d.lit);
     EXPECT_FALSE(d.exact_only);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
+}
+
+// --- thrusterPodPoses (PLAN-thruster-housings) -------------------------------
+
+constexpr std::array<suit::SuitType, 3> k_pod_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+Vec3<double> mmPoint(Vec3<Length> const& p) {
+    return {p.x.numerical_value_in(mm), p.y.numerical_value_in(mm), p.z.numerical_value_in(mm)};
+}
+
+PlayerState podState(suit::SuitType suit) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.body.position = Vec3Point<ExactLength>{1200 * mm, -800 * mm, 450 * mm};
+    state.body.prev_position = state.body.position;
+    return state;
+}
+
+WeaponAim aimAt(double heading_deg, double pitch_deg) {
+    double const k = std::numbers::pi / 180.0;
+    return WeaponAim{aimDirFromYawPitch(heading_deg * k, pitch_deg * k), {}};
+}
+
+std::vector<BodyMotion> podMotions() {
+    BodyMotion leaning;
+    leaning.root_pitch = 0.2;
+    leaning.root_roll = -0.15;
+    leaning.torso_pitch = 0.3;
+    BodyMotion striding = leaning;
+    striding.stride_phase = 0.3;
+    striding.stride_forward = 120.0 * mm;
+    striding.stride_right = 30.0 * mm;
+    striding.stride_lift = 40.0 * mm;
+    striding.drop = 60.0 * mm;
+    return {BodyMotion{}, leaning, striding};
+}
+
+// Idle (no demand), jetting up and forward, and the ski-lock steadying assist.
+std::vector<std::pair<PlayerState, PlayerDebugInfo>> podDemands(suit::SuitType suit) {
+    PlayerState const idle = podState(suit);
+    PlayerState jetting = idle;
+    jetting.body.jetting = true;
+    PlayerDebugInfo jet_debug;
+    jet_debug.thrust_accel = Vec3d{0.0, 2000.0, 9000.0};
+    PlayerState steadying = idle;
+    steadying.body.ski_locked = true;
+    steadying.body.ski_lock_assisting = true;
+    return {{idle, PlayerDebugInfo{}}, {jetting, jet_debug}, {steadying, PlayerDebugInfo{}}};
+}
+
+// The pod's centre in the frame of the posed part it rides: k_backpack for a chest pod, the
+// shin on its side for a shin pod.
+Vec3<double> podInItsPart(PlayerState const& state, WeaponAim const& aim, BodyMotion const& motion,
+                          ThrusterPodPose const& pod, ThrusterGeometry const& spec) {
+    BodyPartPoses const parts = posedBodyPartPoses(state, aim, TickPoint{}, motion);
+    Bone const bone = thrusterBone(spec);
+    BodyPartKind const kind =
+        bone == Bone::k_chest ? BodyPartKind::k_backpack : BodyPartKind::k_shin;
+    BodySide const side = bone == Bone::k_left_shin ? BodySide::k_left : BodySide::k_right;
+    for (std::size_t i = 0; i < parts.count; ++i) {
+        BodyPartPose const& part = parts.parts[i];
+        if (part.kind != kind || (bone != Bone::k_chest && part.side != side)) continue;
+        Vec3<double> const d = pod.center_mm - mmPoint(part.frame_origin);
+        return {dot(d, part.frame_right), dot(d, part.frame_forward), dot(d, part.frame_up)};
+    }
+    ADD_FAILURE() << "no part for bone " << static_cast<int>(bone);
+    return {};
+}
+
+TEST(ThrusterPodPosesTest, CountIsTheSuitsPodCountAndTheRestIsValueInitialised) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        ThrusterPodPoses const poses =
+            thrusterPodPoses(podState(suit), PlayerDebugInfo{}, aimAt(0, 0), BodyMotion{}, table);
+        EXPECT_EQ(poses.count, suitThrusters(suit).size());
+        for (std::size_t i = poses.count; i < poses.pods.size(); ++i) {
+            EXPECT_FALSE(poses.pods[i].firing);
+            EXPECT_EQ(poses.pods[i].center_mm.x, 0.0);
+            EXPECT_EQ(poses.pods[i].axis.z, 0.0);
+        }
+    }
+}
+
+// Criterion 2: every pod rides its part rigidly, whatever the aim, motion and demand.
+TEST(ThrusterPodPosesTest, EveryPodRidesItsPartRigidlyForAnyAimMotionAndDemand) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        std::vector<Vec3<double>> reference;
+        for (auto const& [state, debug] : podDemands(suit)) {
+            for (BodyMotion const& motion : podMotions()) {
+                for (double const heading : {0.0, 90.0, 225.0}) {
+                    for (double const pitch : {0.0, 60.0, -60.0}) {
+                        WeaponAim const aim = aimAt(heading, pitch);
+                        ThrusterPodPoses const poses =
+                            thrusterPodPoses(state, debug, aim, motion, table);
+                        ASSERT_EQ(poses.count, specs.size());
+                        for (std::size_t i = 0; i < specs.size(); ++i) {
+                            Vec3<double> const local =
+                                podInItsPart(state, aim, motion, poses.pods[i], specs[i]);
+                            if (reference.size() <= i) {
+                                reference.push_back(local);
+                                continue;
+                            }
+                            SCOPED_TRACE(::testing::Message() << "pod " << i << " heading "
+                                                              << heading << " pitch " << pitch);
+                            EXPECT_NEAR(local.x, reference[i].x, 1e-6);
+                            EXPECT_NEAR(local.y, reference[i].y, 1e-6);
+                            EXPECT_NEAR(local.z, reference[i].z, 1e-6);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Criterion 3: the documented composition (the pre-plan addThrusters rule with the yaw replaced by
+// the aim's heading), at the zero motion.
+TEST(ThrusterPodPosesTest, AtZeroMotionEachPodIsThePrePlanCompositionOnTheTorso) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (auto const& [state, debug] : podDemands(suit)) {
+            for (double const heading : {0.0, 90.0, 225.0}) {
+                WeaponAim const aim = aimAt(heading, 0.0);
+                ThrusterPodPoses const poses =
+                    thrusterPodPoses(state, debug, aim, BodyMotion{}, table);
+                SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, BodyMotion{});
+                ThrusterDemand const demand =
+                    thrusterDemand(state, debug, torso.bones[toUnderlying(Bone::k_right_foot)].up);
+                for (std::size_t i = 0; i < specs.size(); ++i) {
+                    SCOPED_TRACE(i);
+                    Bone const bone = thrusterBone(specs[i]);
+                    BoneFrame const& f = torso.bones[toUnderlying(bone)];
+                    Vec3<double> const centre =
+                        mmPoint(restPointOn(suit, torso, bone, specs[i].center));
+                    EXPECT_NEAR(poses.pods[i].center_mm.x, centre.x, 1e-6);
+                    EXPECT_NEAR(poses.pods[i].center_mm.y, centre.y, 1e-6);
+                    EXPECT_NEAR(poses.pods[i].center_mm.z, centre.z, 1e-6);
+                    Vec3<double> const w = demand.exhaust;
+                    Vec3<double> const wanted =
+                        normalized(Vec3<double>{dot(f.right, w), dot(f.forward, w), dot(f.up, w)});
+                    ThrusterAim const a = thrusterAim(table, suit, i, wanted);
+                    bool const firing =
+                        demand.lit && a.fires &&
+                        (!demand.exact_only || table.clear[i].test(thrusterClearanceCell(wanted)));
+                    EXPECT_EQ(poses.pods[i].firing, firing);
+                    Vec3<double> const axis = boneDirection(
+                        f, firing ? a.exhaust : thrusterIdleAxis(specs[i].role, specs[i].side));
+                    EXPECT_NEAR(poses.pods[i].axis.x, axis.x, 1e-9);
+                    EXPECT_NEAR(poses.pods[i].axis.y, axis.y, 1e-9);
+                    EXPECT_NEAR(poses.pods[i].axis.z, axis.z, 1e-9);
+                }
+            }
+        }
+    }
+}
+
+// Jetting lights some pod; without a demand none fires.
+TEST(ThrusterPodPosesTest, AJettingAgentFiresSomePodAndAnIdleOneNone) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
+        auto const demands = podDemands(suit);
+        ThrusterPodPoses const idle = thrusterPodPoses(demands[0].first, demands[0].second,
+                                                       aimAt(90, 0), BodyMotion{}, table);
+        ThrusterPodPoses const jet = thrusterPodPoses(demands[1].first, demands[1].second,
+                                                      aimAt(90, 0), BodyMotion{}, table);
+        int lit = 0;
+        for (std::size_t i = 0; i < idle.count; ++i) {
+            EXPECT_FALSE(idle.pods[i].firing);
+            lit += jet.pods[i].firing ? 1 : 0;
+        }
+        EXPECT_GT(lit, 0) << suit::name(suit);
+    }
 }
 
 }  // namespace

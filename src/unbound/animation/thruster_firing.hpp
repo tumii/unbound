@@ -119,8 +119,8 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 ///   axes, with `σ = -1` for `k_left` and `+1` for `k_right`: `k_main` and `k_boot_ankle`
 ///   `(0, 0, -1)`; `k_shoulder` and `k_shoulder_flank` `(σ, 0, 0)`; `k_shoulder_top`
 ///   `(0, 0, 1)`; `k_boot_shin` `(0, -sin γ, -cos γ)` with `γ = k_boot_shin_back_tilt`. Unit.
-///   `thrusterAim` returns it for a pod that does not fire, and the pod's socket cup sits opposite
-///   it (`k_pod_cup_half_angle`).
+///   `thrusterAim` returns it for a pod that does not fire; it is the housing axis of an embedded
+///   pod and points away from a holder pod's yoke base (thruster_housing.hpp).
 [[nodiscard]] inline Vec3<double> thrusterIdleAxis(ThrusterRole role, ThrusterSide side) {
     double const sigma = detail::thrusterSideSign(side);
     switch (role) {
@@ -158,16 +158,23 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 [[nodiscard]] Vec3<double> thrusterClearanceCellCenter(std::size_t cell);
 
 /// \brief Whether pod `index` of `suitThrusters(suit)`, exhausting along `exhaust` (body frame,
-///   rest pose), fires without its flame of length `length` touching the suit.
+///   rest pose), fires without its flame of length `length` meeting the suit or a housing
+///   (PLAN-thruster-housings).
 /// \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit; `length >= 0`.
-/// \detail With `c`, `r` the pod's centre and radius, `idle = thrusterIdleAxis(role, side)`
-///   (at rest the bone's axes are the body frame's): false when the angle between `exhaust` and
-///   `-idle` is below `k_pod_cup_half_angle + asin(k_pod_outlet_radius_share /
-///   k_pod_cup_inner_share)` (the flame would leave into the pod's own cup). Otherwise samples
-///   `a_k = min(10 k, length)` mm for `k = 0, 1, ...` up to and including `a_k = length`, points
-///   `p_k = c + exhaust * (k_pod_outlet_depth_share * r + a_k)`, flame radius `f_k =
-///   thrusterFlameRadiusMm(r, a_k, length)`, `m = k_thruster_clearance_margin_mm`; false iff some
-///   `p_k` lies too close to an obstacle:
+/// \detail With `c`, `r` the pod's centre and radius, `n = thrusterIdleAxis(role, side)` (at rest
+///   the bone's axes are the body frame's), first the pod's own housing (thruster_housing.hpp):
+///   - `thrusterHousingKind(role) == k_embedded`: false when the angle between `exhaust` and `n`
+///     exceeds `atan(k_pod_outlet_depth_share / k_pod_outlet_radius_share)` (about 42.5 degrees:
+///     the outlet disc's rim would dip behind the lip plane);
+///   - `k_holder`, `a = (0, 1, 0)`: false when the angle between `exhaust` and `a` or `-a` is
+///     below `atan(k_pod_outlet_radius_share / k_pod_outlet_depth_share) + asin(k_yoke_boss_share
+///     / k_yoke_reach_share)` (about 65 degrees: the bosses), or the angle to `-n` is below
+///     `k_yoke_base_half_angle + asin(k_pod_outlet_radius_share / k_housing_recess_share)` (the
+///     base).
+///   Otherwise samples `a_k = min(10 k, length)` mm for `k = 0, 1, ...` up to and including `a_k =
+///   length`, points `p_k = c + exhaust * (k_pod_outlet_depth_share * r + a_k)`, flame radius
+///   `f_k = thrusterFlameRadiusMm(r, a_k, length)`, `m = k_thruster_clearance_margin_mm`; false
+///   iff some `p_k` lies too close to an obstacle:
 ///   - a part of `suitBody(suit)` that is the pod's mount (`thrusterOutsideOf(part, c) < r`: the
 ///     pod's ball touches its primitive, e.g. the pack under a main, the shin behind a boot pod):
 ///     `thrusterOutsideOf(part, p_k) < m` (the flame's axis only: a flame may brush its own
@@ -177,11 +184,14 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 ///     `k_thigh`, `k_shin`, `k_shoulder_joint`; `4 * scale_thickness` for `k_chest` and
 ///     `k_abdomen` when `A.scale_mail` (their plates are on the front, away from every pod), else
 ///     0; 0 for every other kind;
-///   - another pod (centre `c'`, radius `r'`): `|p_k - c'| < k_pod_cup_outer_share * r' + f_k + m`.
+///   - another pod's ball (centre `c'`, radius `r'`): `|p_k - c'| < r' + f_k + m`;
+///   - a housing: `thrusterHousingDistance(suit, p_k, nullopt) < m` (the flame's axis only: a
+///     flame may brush a housing's edge with its width, but never starts inside one or has its
+///     axis inside one).
 ///   The test is sampled: a graze shorter than the 10 mm step between samples may pass. An
 ///   implementation may stop sampling once every remaining sample provably clears (e.g. the
-///   point has left the bounding box of all grown obstacles and moves away from it); the result
-///   is as if every sample were tested. Pure, deterministic.
+///   point has left the bounding box of all grown obstacles, housings included, and moves away
+///   from it); the result is as if every sample were tested. Pure, deterministic.
 [[nodiscard]] bool exhaustClearsBody(suit::SuitType suit, std::size_t index,
                                      Vec3<double> const& exhaust, MilliMeterF64 length);
 

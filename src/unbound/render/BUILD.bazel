@@ -596,10 +596,17 @@ cc_test(
         ":visuals",
         "//src/unbound/core",
         "//src/unbound/physics:types",
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion",
         "//src/unbound/animation:human_arm",
+        "//src/unbound/animation:skeleton_frame",
+        "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_firing",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/game:deployable",
         "//unbound/game:loadout",
+        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1090,6 +1097,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_vertex",
+        ":surface_nets",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/core",
         "//unbound/common:enum",
@@ -1590,6 +1598,28 @@ cc_library(
     name = "entity_vertex",
     hdrs = ["entity_vertex.hpp"],
     visibility = ["//visibility:public"],
+)
+
+# Surface nets (PLAN-thruster-housings): the zero set of a signed-distance function on a regular
+# grid as an entity mesh. Pure; render:suit_mesh meshes the thruster housings with it.
+cc_library(
+    name = "surface_nets",
+    srcs = ["surface_nets.cpp"],
+    hdrs = ["surface_nets.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [":entity_vertex"],
+)
+
+# PLAN-thruster-housings: buildSurfaceNets on analytic solids (sphere, box, two spheres).
+cc_test(
+    name = "surface_nets_test",
+    srcs = ["surface_nets_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":surface_nets",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
 )
 
 # Glow tuning (PLAN-add-glow): the bloom chain's constants and each glowing element's level.
