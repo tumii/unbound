@@ -164,27 +164,37 @@ struct CarrierArmPoses {
 ///   current (1 once the switch is done), `1 - t` while it is the just-left previous slot (`t <
 ///   1`), 0 otherwise. So the claws slide along the rail (clamped to its length and to the arm's
 ///   reach, `railArmPose`) and the elbow bends toward `railArmPose`'s body-fixed hint. `holding` is
-///   true exactly when the slot is occupied (and its box exists). Measured 2026-10-04 on the heavy
-///   (PLAN-weapon-arm-rails probe, as `armPose`'s weapon arm: yaw 0, zero motion, `tau = k/100`,
-///   pitches -45..+45 in 15-degree steps; every `k_large` weapon, and the disc launcher M and
-///   chaingun M on the large carrier):
-///   - Reach at rest (`tau` 0): on the anchor at every sampled pitch for every one of them.
-///   - Reach drawn (`tau` 1): on the anchor from -30 up for the mortar, from -15 up for the
-///     chaingun L, from 0 up for the chaingun M, from -15 up for the grenade launcher L (within
-///     the soft band at -15, on it from 0), from 0 up for the disc and shuriken launcher L
-///     (within the band at 0, on it from +15), from +15 up for the impalers L (their rail is the
-///     folded limb; narrower than the 2026-10-01 range from 0 of the full-length rail) and from +30
-///     up for the disc launcher M. The chaingun L's range is narrower than the 2026-10-01 note's
-///     -30 (7.9 mm beyond full reach there now).
+///   true exactly when the slot is occupied (and its box exists). Conditions of every statement
+///   below: as on `armPose` (yaw 0, zero motion, the target 10 000 mm out on the view ray, `tau =
+///   k/100` driven by `slots.switched_at`, pitches -45..+45 in 15-degree steps), on the heavy with
+///   every `k_large` weapon and with the disc launcher M or chaingun M on the large carrier.
+///   Promises:
+///   - Rest reach: at pitch 0 and `tau` 0 the effector is on the anchor for every one of them.
+///   - Level drawn reach: at pitch 0 and `tau` 1 the effector is on the anchor or within the soft
+///     band of it (at most `k_rail_arm_soft_reach_band * (l1 + l2) / e`) for every `k_large`
+///     weapon but the impalers L and ex-tip impalers L.
+///   - No snap (as on `armPose`): for every one of them except the shuriken launcher L (named
+///     below).
+///   Measurements (not promises):
+///   - Rest reach holds at every sampled pitch.
+///   - Drawn reach (`tau` 1): on the anchor from -30 up for the mortar, from -15 up for the
+///     chaingun L (as on main d900978 at the same aim: its drawn target, the rail's rear third, lay
+///     408.0 mm from the root at -30; the 2026-10-01 note's -30 was measured with the target on
+///     the view ray at `k_view_aim_distance_mm`, where main reached it at 387.9 mm and this arm
+///     holds the claws within the soft band, nearest anchor 387.6 mm), from 0 up for the chaingun
+///     M, from -15 up for the grenade launcher L (within the soft band at -15, on it from 0), from
+///     0 up for the disc and shuriken launcher L (within the band at 0, on it from +15), from +15
+///     up for the impalers L (narrower than main: their rail is now the folded limb, whose nearest
+///     anchor lies 413.5 mm from the root at pitch 0, where main reached the full-length rail's
+///     rear third at 375.0 mm) and from +30 up for the disc launcher M.
 ///   - Gun clearance (counted as on `armPose`, with `weaponPartPoses(B, w, 0, 0, 0, k_large)`):
 ///     holds for every one of them except the chaingun M (6.7 mm, pitch -45, `tau` 0.52).
-///   - No snap (as on `armPose`): holds except for the shuriken launcher L (10.6 degrees, pitch 0,
-///     `tau` 0.97).
+///   - No snap fails for the shuriken launcher L (10.6 degrees, pitch 0, `tau` 0.97).
 ///   - Body clearance (pitch 0, `tau` 0 and 1, as on `armPose`): holds for every one of them.
 ///   It never hands over. With the large carrier's slot empty: `armForward(weaponArmRoot(state,
 ///   aim.frame, -1, motion), Q, armKeyframeDirections(k_weapon_idle, suit, -1),
 ///   detail::weaponArmSegmentLengths(suit), 2)`.
-
+///
 ///   Consecutive joints are exactly their segment length apart (relative 1e-9). Pure,
 ///   deterministic, stateless: two calls with the same arguments give identical bits.
 ///

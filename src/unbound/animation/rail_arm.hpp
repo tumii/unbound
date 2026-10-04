@@ -31,10 +31,10 @@ namespace unbound {
 ///   toward the arm's own side, degrees (PLAN-weapon-arm-rails, Design 6, re-run 2026-10-04 with
 ///   the developer's body-fixed hint). Of 0, 15, 30, 45, 60 none keeps every gun-clearance,
 ///   no-snap and body-clearance promise of the callers; the failing (case, criterion) pairs over
-///   the 42 probe cases are 48, 42, 41, 41 and 37. 30 is chosen over 60 (four pairs fewer) because
-///   at 60 the hint comes within 10 degrees of the root-to-claws line (heavy impaler S, a 28-degree
-///   step) while at 30 it keeps at least 39.8 degrees from it on every sampled pose; the measured
-///   failures at 30 are listed on `armPose` and `carrierArmPoses`.
+///   the 42 probe cases are 48, 42, 41, 41 and 37. 30 is chosen over 60, although 60 has four
+///   failing pairs fewer, because at 60 the hint comes within 10 degrees of the root-to-claws line
+///   (heavy impaler S, a 28-degree step) while at 30 it keeps at least 39.8 degrees from it on
+///   every sampled pose; the measured failures at 30 are listed on `armPose` and `carrierArmPoses`.
 inline constexpr double k_rail_arm_outward_deg = 30.0;
 
 /// \brief The share of the weapon arm's full reach (`l1 + l2`) over which `railArmPose` eases the
@@ -71,9 +71,10 @@ namespace detail {
 ///   as `railSlideLimit`. So the anchor lies on a line parallel to `box.forward`, under the rail's
 ///   bottom-face centre line by `-c.hub_offset.up` (the hub sphere's top touches the rail); it is
 ///   affine in `g` on `[-L, L]` and constant beyond; it moves rigidly with `box`. Reads only
-///   `box`'s centre and axes, never `box.half_extents`. For a `k_large` weapon,
-///   `railClawAnchor(box, *weaponRail(type, k_large), g)` is the point the former `(box, type, g)`
-///   form returned. Pure.
+///   `box`'s centre and axes, never `box.half_extents`. For a `k_large` weapon other than the
+///   impalers L and ex-tip impalers L (whose rail is their folded limb since
+///   PLAN-weapon-arm-rails), `railClawAnchor(box, *weaponRail(type, k_large), g)` is the point the
+///   former `(box, type, g)` form returned. Pure.
 /// \pre `box`'s axes unit and orthogonal; `rail` a `weaponRail` result.
 [[nodiscard]] inline Vec3<Length> railClawAnchor(WeaponBoxPose const& box, WeaponPart const& rail,
                                                  Length g) {
