@@ -150,9 +150,9 @@ struct SuitMeshUpload {
 };
 
 /// \brief Per suit (light, medium, heavy, in that order) `buildSuitMeshes` appended part by part,
-///   then its `buildThrusterPod` (the radius of its first pod) and its `buildThrusterSockets` of
+///   then its `buildThrusterPod` (the radius of its first pod) and its `buildThrusterHousing` of
 ///   `k_chest`, `k_left_shin` and `k_right_shin`: `table.part_mesh[s][i]`, `table.pod_mesh[s]`
-///   and `table.socket_mesh[s][j]` are their indices in `meshes`; `table.clearance[s]` is
+///   and `table.housing_mesh[s][j]` are their indices in `meshes`; `table.clearance[s]` is
 ///   `buildThrusterClearance(suit, k_thruster_flame_length_mm)`.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
@@ -170,11 +170,11 @@ struct SuitMeshUpload {
         upload.table.pod_mesh[s] = upload.meshes.size();
         upload.meshes.push_back(render3d::buildThrusterPod(
             static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm))));
-        std::array<Bone, 3> const socket_bones{Bone::k_chest, Bone::k_left_shin,
-                                               Bone::k_right_shin};
-        for (std::size_t j = 0; j < socket_bones.size(); ++j) {
-            upload.table.socket_mesh[s][j] = upload.meshes.size();
-            upload.meshes.push_back(render3d::buildThrusterSockets(suit, socket_bones[j]));
+        std::array<Bone, 3> const housing_bones{Bone::k_chest, Bone::k_left_shin,
+                                                Bone::k_right_shin};
+        for (std::size_t j = 0; j < housing_bones.size(); ++j) {
+            upload.table.housing_mesh[s][j] = upload.meshes.size();
+            upload.meshes.push_back(render3d::buildThrusterHousing(suit, housing_bones[j]));
         }
     }
     return upload;
@@ -1334,10 +1334,9 @@ class Renderer3d final : public Renderer {
                 }
                 render::addSkiDish(*m_entity, skiDishDrawOf(agent.state.agent_id), *m_map, effect,
                                    skiDiscLeanOf(s, agent.state, remote_aim, motion));
-                double const remote_yaw = std::atan2(remote_aim.frame.y, remote_aim.frame.x);
                 render::addThrusters(*m_entity, *m_map, agent.state,
                                      agentDebugOf(s.agent_debug, agent.state.agent_id), frame_tick,
-                                     remote_yaw, color, armor, effect, motion, s.suit_model,
+                                     remote_aim, color, armor, effect, motion, s.suit_model,
                                      m_suit_meshes);
                 render::addMeleeSwing(*m_entity, agent.state, effect);
                 beginSuitLighting(s.suit_model);
@@ -1393,13 +1392,10 @@ class Renderer3d final : public Renderer {
                 render::addSkiDish(*m_entity, skiDishDrawOf(s.ego.agent_id), *m_map,
                                    player_effect_color,
                                    skiDiscLeanOf(s, s.ego, ego_aim, ego_motion));
-                double const ego_thruster_yaw = s.view_mode == ViewMode::k_side
-                                                    ? std::atan2(ego_aim.frame.y, ego_aim.frame.x)
-                                                    : s.look_heading_yaw;
                 render::addThrusters(*m_entity, *m_map, s.ego,
                                      agentDebugOf(s.agent_debug, s.ego.agent_id), frame_tick,
-                                     ego_thruster_yaw, player_color, player_armor_color,
-                                     player_effect_color, ego_motion, s.suit_model, m_suit_meshes);
+                                     ego_aim, player_color, player_armor_color, player_effect_color,
+                                     ego_motion, s.suit_model, m_suit_meshes);
                 render::addMeleeSwing(*m_entity, s.ego, player_effect_color);
                 if (toNanos(s.ego.vitals.spawn_hold_remaining_ns) > 0) {
                     addSpawnHoldShell(s.ego.suit_type, ego_pos, player_color, player_effect_color,
