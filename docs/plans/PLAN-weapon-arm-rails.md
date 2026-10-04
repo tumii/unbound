@@ -1,6 +1,6 @@
 # PLAN-weapon-arm-rails: every robot-carried gun rides a rail, and the weapon arms tilt onto it without snapping
 
-Status: ready
+Status: blocked (2026-10-04: Design 6 stop condition hit; no β in {0..60} meets A5–A7; steps 1–3 green on branch `worktree-agent-a0e3505b06b369047` (`e570313`, `a11b5ea`, `5923227`), worktree kept; probe table and root causes in that worktree's `.handover/`; developer decision pending, run log 2026-10-04 O2)
 High pair: yes (a shared IK rule for three arms whose clearance and reach contracts are re-measured, a carrier argument threaded through the weapon-part API, and one engineering constant chosen by a probe with a stop condition)
 Backlog source: docs/backlog/housekeeping.md, "mini features", quoted: "utility-to-weapon-arm weapons shall loose their handling grip and also get a rail, animation shall also move the weapon along the rail and else just tilt the arm back to the middle (from back middle to right shoulder, i.e., first segment moves from pointing diagonally back to pointing diagonally sidewards and second from pointing back to pointing forward up <- rough estimates, but should be like this for the heavy arm too)"
 Developer decisions in the planning session 2026-10-04 (quoted where they decide):
