@@ -1365,8 +1365,7 @@ TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim
             ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
             PlayerState const state = stateWith(suit, weapons, slot, 0.0, 0.0);
             ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
-            Vec3<double> const view = aimDirFromYawPitch(0.0, 0.0);
-            WeaponAim const aim{view, eyePoint(state) + view * k_view_aim_distance_mm};
+            WeaponAim const aim = aimOf(state, 0.0, 0.0);
             WeaponBoxPose const held = firingWeaponPose(state, aim, slot);
             WeaponPart const rail = largeRail(w);
             RailArmPose const expected =
@@ -1399,7 +1398,11 @@ TEST(CarrierLargeArmTest, TheLargeArmIsOnTheRestClawAnchorOfTheHangingGun) {
         if (capacityOf(suit, Category::k_large) == 0) continue;
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
-            if (weapon::category(w) != Category::k_large) continue;
+            if (weapon::category(w) != Category::k_large &&
+                w != weapon::WeaponType::k_disc_launcher_m &&
+                w != weapon::WeaponType::k_chaingun_m) {
+                continue;
+            }
             auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
             ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
             PlayerState const state = stateWith(suit, weapons, InventorySlot::k_melee, 0.0, 0.0);
@@ -1738,6 +1741,70 @@ TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
             }
         }
     }
+}
+
+// The large arm's segment directions between `poses` at consecutive samples.
+double largeArmTurnDeg(CarrierArmPose const& a, CarrierArmPose const& b) {
+    double worst = 0.0;
+    for (std::size_t j = 0; j < 2; ++j) {
+        Vec3<double> const da = normalized(a.joint[j + 1] - a.joint[j]);
+        Vec3<double> const db = normalized(b.joint[j + 1] - b.joint[j]);
+        worst = std::max(worst,
+                         std::acos(std::clamp(dot(da, db), -1.0, 1.0)) * 180.0 / std::numbers::pi);
+    }
+    return worst;
+}
+
+CarrierArmPose largeArmOf(PlayerState const& state, WeaponAim const& aim) {
+    CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
+    return poses.arms[poses.count - 1];
+}
+
+// The no-snap promise of carrierArmPoses: on the heavy, for every k_large weapon and the disc
+// launcher M and chaingun M on the large carrier, except the shuriken launcher L, each large-arm
+// segment turns by at most 10 degrees between consecutive `tau = k/100` samples at pitches
+// -45..+45 (15-degree steps), and at `tau` 1 between consecutive whole-degree pitches.
+TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    ASSERT_GT(capacityOf(suit, Category::k_large), 0);
+    int checked = 0;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        bool const named = weapon::category(w) == Category::k_large ||
+                           w == weapon::WeaponType::k_disc_launcher_m ||
+                           w == weapon::WeaponType::k_chaingun_m;
+        if (!named || w == weapon::WeaponType::k_shuriken_launcher_l) continue;
+        SCOPED_TRACE(std::string(weapon::name(w)));
+        auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
+        ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
+        std::int64_t const duration = toNanos(slotSwitchDuration(suit, weapons, slot));
+        for (int pitch = -45; pitch <= 45; pitch += 15) {
+            std::optional<CarrierArmPose> previous;
+            for (int k = 0; k <= 100; ++k) {
+                PlayerState state = stateWith(suit, weapons, slot, 0.0, pitch);
+                state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_melee);
+                state.slots.switched_at = k_now - (duration * k / 100) * ns;
+                CarrierArmPose const arm = largeArmOf(state, aimOf(state, 0.0, pitch));
+                ASSERT_EQ(arm.carrier, Category::k_large);
+                if (previous.has_value()) {
+                    EXPECT_LE(largeArmTurnDeg(*previous, arm), 10.0)
+                        << "pitch " << pitch << " k " << k;
+                }
+                previous = arm;
+            }
+        }
+        std::optional<CarrierArmPose> previous;
+        for (int pitch = -45; pitch <= 45; ++pitch) {
+            PlayerState const state = stateWith(suit, weapons, slot, 0.0, pitch);
+            CarrierArmPose const arm = largeArmOf(state, aimOf(state, 0.0, pitch));
+            if (previous.has_value()) {
+                EXPECT_LE(largeArmTurnDeg(*previous, arm), 10.0) << "drawn, pitch " << pitch;
+            }
+            previous = arm;
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
 }
 
 }  // namespace
