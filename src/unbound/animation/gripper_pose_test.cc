@@ -20,6 +20,7 @@
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/flag.hpp"
@@ -879,6 +880,88 @@ TEST(GripperSmokeTest, EverySuitThrowsAGrenadeThenSwitchesWeaponsWithDocumentedG
         EXPECT_EQ(agent->slots.current, static_cast<std::uint8_t>(InventorySlot::k_weapon_1));
         EXPECT_GT(counts.pair_ticks, 0);
     }
+}
+
+// PLAN-weapon-arm-rails smoke, through stepWorld: a heavy with the mortar on the large carrier and
+// the chaingun S in the arm slot draws the arm slot. Every tick of the draw the weapon arm is two
+// segments of exact lengths ending in the closed claws on its effector, the arm-held gun's parts
+// end in its rail, and the large arm keeps its claws on the hanging mortar's rail at the rest
+// slide.
+TEST(GripperSmokeTest, AHeavyDrawsTheArmSlotGunOnItsRailBesideTheHangingMortar) {
+    GameMap const map = flatFloor();
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    WorldState world = worldOf(suit);
+    PlayerState& start = world.agents.front();
+    start.arm.item = ArmItem::k_weapon;
+    start.arm.items_ready = 0;
+    Loadout loadout = defaultLoadout(suit);
+    ASSERT_TRUE(weaponFitsLoadout(loadout, InventorySlot::k_arm, weapon::WeaponType::k_chaingun_s));
+    loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+        weapon::WeaponType::k_chaingun_s;
+    start.loadout.weapons = loadout.weapons;
+    std::optional<std::size_t> mortar_slot;
+    for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+        start.slots.magazine_rounds[i] = magazineRounds(start.loadout.weapons[i]);
+        if (start.loadout.weapons[i] == weapon::WeaponType::k_mortar) mortar_slot = i;
+    }
+    ASSERT_TRUE(mortar_slot.has_value());
+    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(suit);
+    WeaponPart const arm_rail = *weaponRail(weapon::WeaponType::k_chaingun_s, Category::k_arm);
+    WeaponPart const mortar_rail = *weaponRail(weapon::WeaponType::k_mortar, Category::k_large);
+
+    PlayerInputState in;
+    in.intents.select_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    bool drawn = false;
+    int mid_draw = 0;
+    for (int t = 0; t < 200 && !drawn; ++t) {
+        in.controls.tick = world.tick + k_physics_tick_ns * ns;
+        WorldInput wi;
+        wi.agent_inputs.push_back(AgentInput(in));
+        world = stepWorld(world, wi, map, nullptr, nullptr);
+        in = PlayerInputState{};
+        PlayerState const* agent = agentIn(world);
+        ASSERT_NE(agent, nullptr);
+        WeaponAim const aim = weaponAimOf(*agent);
+        double const progress = slotSwitchProgress(*agent, world.tick);
+        if (agent->slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
+            progress > 0.0 && progress < 1.0) {
+            ++mid_draw;
+        }
+        drawn = agent->slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
+                progress >= 1.0;
+
+        ArmPose const arm = armPose(*agent, aim, world.tick, world.flags);
+        ASSERT_EQ(arm.segment_count, 2u);
+        EXPECT_NEAR(lengthMm(magnitude(arm.joint[1] - arm.joint[0])) / lengthMm(lengths[0]), 1.0,
+                    1e-9);
+        EXPECT_NEAR(lengthMm(magnitude(arm.joint[2] - arm.joint[1])) / lengthMm(lengths[1]), 1.0,
+                    1e-9);
+        GripperPose const claws = utilityGripperPose(*agent, aim, world.tick, world.flags);
+        EXPECT_EQ(claws.count, 5u);
+        EXPECT_EQ(claws.grip, GripperGrip::k_closed);
+        EXPECT_LT(lengthMm(magnitude(claws.hub_center - arm.joint[2])), k_tol_mm);
+        WeaponPartPoses const parts =
+            weaponPartPoses(armWeaponBoxPose(*agent, aim, world.tick),
+                            weapon::WeaponType::k_chaingun_s, 0.0, 0.0, 0.0, Category::k_arm);
+        ASSERT_GT(parts.count, 0u);
+        EXPECT_LT(lengthMm(magnitude(parts.parts[parts.count - 1].pose.half_extents -
+                                     weaponFrameVec(arm_rail.half_extents))),
+                  1e-9);
+
+        std::optional<WeaponBoxPose> const mortar =
+            weaponBoxPoses(*agent, aim, world.tick)[*mortar_slot];
+        ASSERT_TRUE(mortar.has_value());
+        CarrierArmPoses const carriers = carrierArmPoses(*agent, aim, world.tick);
+        CarrierArmPose const& large = carriers.arms[carriers.count - 1];
+        ASSERT_EQ(large.carrier, Category::k_large);
+        EXPECT_LT(
+            lengthMm(magnitude(large.joint[2] - railClawAnchor(*mortar, mortar_rail,
+                                                               railRestSlide(mortar_rail, -1.0)))),
+            1e-6);
+        if (HasFatalFailure()) return;
+    }
+    EXPECT_TRUE(drawn);
+    EXPECT_GT(mid_draw, 0);
 }
 
 }  // namespace

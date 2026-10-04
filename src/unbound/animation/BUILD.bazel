@@ -406,6 +406,7 @@ cc_test(
         ":gripper",
         ":pose",
         ":rail_arm",
+        ":weapon",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
