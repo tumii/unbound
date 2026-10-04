@@ -1,6 +1,6 @@
 # Run log 2026-10-04: thruster-housings series
 
-Next: D3, O2
+Next: D3, O3
 
 Started on the developer's word ("start orchestrating in unattended mode (one subagent at a time). there should be at least one ready plan atm, at least one other is in the making and should be picked up after."). One subagent at a time. Ready at start: PLAN-thruster-housings (High pair: yes). The second plan gets picked up once it carries `Status: ready`.
 
@@ -12,6 +12,7 @@ Started on the developer's word ("start orchestrating in unattended mode (one su
 ## Open points (O)
 
 - O1 (PLAN-thruster-housings, art S1): under the yoke's fore and aft bosses the light and medium shoulder pods cannot fire within about 65° of backward, so in forward flight they sit dark and the mains tilt only about 40° back. The light at full forward thrust shows one visible flame (`/tmp/unbound_sv/thruster-housings/pods_a/light_1920x1080_forward/side/300.png` against main's `/tmp/unbound_sv/plate-redesign-second-pass/pods/light_1920x1080_forward/side/300.png`). Accept, or write a backlog item (yoke pivot axis or boss shape) for the shoulder pods to trail back.
+- O2 (PLAN-weapon-arm-rails): Design 6's stop condition hit. Over 42 cases, no β ∈ {0, 15, 30, 45, 60} passes A5 (body clearance, worst 2.2–21 mm), A6 (gun clearance, 39 fails, up to 190 mm) and A7 (no snap, 39 fails, 39–95°). Causes: (1) the arm-slot gun rolls about 150° between τ 0.47 and 0.53 of the draw in `armWeaponBoxPose` (grapple launcher similar near τ 0.17), and the bend hint `h = −box.up` follows that roll; the gun path is frozen by D3. (2) Near full reach the arm still turns 9–20° per 1 % step as the slide clamps. (3) Every impaler's rail hangs inside the limb envelope, so A6 as written cannot hold. (4) A8: smaller arm-slot guns are unreached at level aim on every suit. Decisions wanted: may the gun's roll during the draw change (path unchanged); a bend hint that does not roll with the gun; A6 against parts instead of the envelope; the reach range for small arm-slot guns. Steps 1–3 sit green and unmerged on the branch.
 
 ## Plans
 
@@ -29,3 +30,7 @@ MERGED `e38e08b` (High pair, two fix rounds); `tools/run_tests.sh` 327/327 + smo
 - Plan file: deleted (design via `git show e38e08b^2:docs/plans/PLAN-thruster-housings.md`).
 - Worktree and branch: removed (`.claude/worktrees/agent-a11e30c9dcbc34d1b`, `worktree-agent-a11e30c9dcbc34d1b`).
 - Journals: unchanged: none in `.handover/`.
+
+### PLAN-weapon-arm-rails
+
+Stopped at the plan's Design 6 stop condition (O2) after steps 1–3. Branch `worktree-agent-a0e3505b06b369047` is green (327/327 + smoke, unused deps clean) but not merged: the arm headers' promise blocks are false and still hold `<probe>` placeholders. No tester, reviewer or critic ran. The worktree and its `.handover/` probe files stay until the developer decides.
