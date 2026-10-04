@@ -2280,5 +2280,307 @@ TEST(ArmWeaponBoxPoseGrappleTest, MidChargeTheLauncherIsBetweenHangAndFiringPose
     }
 }
 
+// --- the weapon arm on the rail (PLAN-weapon-arm-rails; armPose's k_weapon / k_grapple) ---
+
+// "Every arm-slot gun" of armPose's conditions: the railgun and every side-arm or small weapon but
+// the ball launcher.
+std::vector<weapon::WeaponType> armSlotGuns() {
+    std::vector<weapon::WeaponType> out;
+    for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+        auto const w = static_cast<weapon::WeaponType>(i);
+        weapon::WeaponCategoryType const c = weapon::describe(w).category;
+        bool const listed = w == weapon::WeaponType::k_railgun ||
+                            c == weapon::WeaponCategoryType::k_side_arm ||
+                            c == weapon::WeaponCategoryType::k_small;
+        if (listed && w != weapon::WeaponType::k_ball_launcher) out.push_back(w);
+    }
+    return out;
+}
+
+// The state of armPose's conditions: yaw 0, `pitch_deg`; `w` k_grapple selects the grapple arm.
+PlayerState railArmState(suit::SuitType suit, weapon::WeaponType w, double pitch_deg) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.look.view_yaw = yawToQuantum(0.0);
+    state.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.previous = state.slots.current;
+    if (w == weapon::WeaponType::k_grapple) {
+        state.arm.item = ArmItem::k_grapple;
+    } else {
+        state.arm.item = ArmItem::k_weapon;
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
+    }
+    return state;
+}
+
+// Drives `tau` to k/100: the arm slot's draw by `slots.switched_at`, the grapple's by its charge.
+void driveTau(PlayerState& state, int k) {
+    if (state.arm.item == ArmItem::k_grapple) {
+        state.arm.charge_ns = (toNanos(k_arm_spinup_ns) * k / 100) * ns;
+        return;
+    }
+    std::int64_t const draw =
+        toNanos(slotSwitchDuration(state.suit_type, state.loadout.weapons, InventorySlot::k_arm));
+    state.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    state.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
+    state.slots.switched_at = k_now - (draw * k / 100) * ns;
+}
+
+// The aim of armPose's conditions: the target 10 000 mm out on the view ray.
+WeaponAim railArmAim(PlayerState const& state, double pitch_deg) {
+    Vec3<double> const view = aimDirFromYawPitch(0.0, pitch_deg * std::numbers::pi / 180.0);
+    return weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
+}
+
+// The documented expectation: railArmPose on armWeaponBoxPose with `p = rest + (drawn - rest) *
+// tau`.
+struct RailExpectation {
+    RailArmPose pose;
+    WeaponBoxPose box;
+    WeaponPart rail;
+    Length drawn;
+    double tau;
+};
+
+RailExpectation railExpectation(PlayerState const& state, WeaponAim const& aim) {
+    bool const grapple = state.arm.item == ArmItem::k_grapple;
+    weapon::WeaponType const w =
+        grapple ? weapon::WeaponType::k_grapple
+                : state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
+    WeaponPart const rail = *weaponRail(w, weapon::WeaponCategoryType::k_arm);
+    WeaponBoxPose const box = armWeaponBoxPose(state, aim, k_now);
+    double tau = 0.0;
+    WeaponBoxPose held;
+    if (grapple) {
+        tau = grappleReadyWeight(state);
+        held = detail::grappleLauncherHeldPose(state, aim);
+    } else {
+        if (state.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm)) {
+            tau = slotSwitchProgress(state, k_now);
+        }
+        PlayerState as_current = state;
+        as_current.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        held = firingWeaponPose(as_current, aim, InventorySlot::k_arm);
+    }
+    Length const rest = railRestSlide(rail, 1.0);
+    Length const drawn = railDrawnSlide(state, aim.frame, 1.0, held, rail);
+    Length const p = tau <= 0.0 ? rest : tau >= 1.0 ? drawn : rest + (drawn - rest) * tau;
+    return {railArmPose(state, aim.frame, 1.0, box, rail, p), box, rail, drawn, tau};
+}
+
+// Through the draw (tau 1/4, 1/2, 3/4, 1) the arm is railArmPose on the arm-held box at the
+// documented preferred slide, for an arm-slot gun and the grapple, on every suit.
+TEST(ArmPoseWeaponArmTest, ThroughTheDrawTheArmIsTheRailArmAtThePreferredSlide) {
+    for (suit::SuitType const suit : k_suits) {
+        for (weapon::WeaponType const w :
+             {weapon::WeaponType::k_railgun, weapon::WeaponType::k_chaingun_s,
+              weapon::WeaponType::k_grapple}) {
+            for (int const k : {25, 50, 75, 100}) {
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)) +
+                             " k " + std::to_string(k));
+                PlayerState state = railArmState(suit, w, 0.0);
+                driveTau(state, k);
+                WeaponAim const aim = railArmAim(state, 0.0);
+                RailExpectation const e = railExpectation(state, aim);
+                EXPECT_GT(e.tau, 0.0);
+                ArmPose const arm = armPose(state, aim, k_now, {});
+                ASSERT_EQ(arm.segment_count, 2u);
+                for (std::size_t j = 0; j <= 2; ++j) {
+                    EXPECT_LE(
+                        magnitude(arm.joint[j] - e.pose.chain.joint[j]).numerical_value_in(mm),
+                        1e-9)
+                        << j;
+                }
+            }
+        }
+    }
+}
+
+// Settled (tau 1): the claws sit at railDrawnSlide whenever its anchor lies within the arm's
+// comfortable reach.
+TEST(ArmPoseWeaponArmTest, SettledTheClawsSitAtTheDrawnSlideWhenItIsWithinReach) {
+    int settled = 0;
+    for (suit::SuitType const suit : k_suits) {
+        double const c =
+            (1.0 - k_rail_arm_soft_reach_band) *
+            (detail::weaponArmSegmentLengths(suit)[0] + detail::weaponArmSegmentLengths(suit)[1])
+                .numerical_value_in(mm);
+        std::vector<weapon::WeaponType> guns = armSlotGuns();
+        guns.push_back(weapon::WeaponType::k_grapple);
+        for (weapon::WeaponType const w : guns) {
+            for (int pitch = -45; pitch <= 45; pitch += 15) {
+                SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)) +
+                             " pitch " + std::to_string(pitch));
+                PlayerState state = railArmState(suit, w, pitch);
+                driveTau(state, 100);
+                WeaponAim const aim = railArmAim(state, pitch);
+                RailExpectation const e = railExpectation(state, aim);
+                ASSERT_EQ(e.tau, 1.0);
+                Vec3<Length> const anchor = railClawAnchor(e.box, e.rail, e.drawn);
+                Vec3<Length> const root = weaponArmRoot(state, aim.frame, 1.0);
+                if (magnitude(anchor - root).numerical_value_in(mm) > c - 1e-6) continue;
+                ArmPose const arm = armPose(state, aim, k_now, {});
+                EXPECT_QUANTITY_EQ(e.pose.slide, e.drawn);
+                EXPECT_LE(magnitude(arm.joint[2] - anchor).numerical_value_in(mm), 1e-6);
+                ++settled;
+            }
+        }
+    }
+    EXPECT_GT(settled, 0);
+}
+
+// The rest-reach promise: at pitch 0 and tau 0 the effector is on the claw anchor for every
+// arm-slot gun and the grapple on every suit, except the heavy's impaler S and ex-tip impaler S.
+TEST(ArmPoseWeaponArmTest, AtRestTheClawsHoldTheHangingGunsRail) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<weapon::WeaponType> guns = armSlotGuns();
+        guns.push_back(weapon::WeaponType::k_grapple);
+        for (weapon::WeaponType const w : guns) {
+            if (suit == suit::SuitType::k_heavy &&
+                (w == weapon::WeaponType::k_impaler_s || w == weapon::WeaponType::k_impaler_ex_s)) {
+                continue;
+            }
+            SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)));
+            PlayerState const state = railArmState(suit, w, 0.0);
+            WeaponAim const aim = railArmAim(state, 0.0);
+            RailExpectation const e = railExpectation(state, aim);
+            ASSERT_EQ(e.tau, 0.0);
+            EXPECT_TRUE(e.pose.reached);
+            ArmPose const arm = armPose(state, aim, k_now, {});
+            EXPECT_LE(magnitude(arm.joint[2] - railClawAnchor(e.box, e.rail, e.pose.slide))
+                          .numerical_value_in(mm),
+                      1e-6);
+        }
+    }
+}
+
+double weaponArmTurnDeg(ArmPose const& a, ArmPose const& b) {
+    double worst = 0.0;
+    for (std::size_t j = 0; j < 2; ++j) {
+        Vec3<double> const da = normalized(a.joint[j + 1] - a.joint[j]);
+        Vec3<double> const db = normalized(b.joint[j + 1] - b.joint[j]);
+        worst = std::max(worst,
+                         std::acos(std::clamp(dot(da, db), -1.0, 1.0)) * 180.0 / std::numbers::pi);
+    }
+    return worst;
+}
+
+// The no-snap promise: each segment turns by at most 10 degrees between consecutive `tau = k/100`
+// samples at pitches -45..+45 (15-degree steps), and at tau 1 between consecutive whole-degree
+// pitches, for every arm-slot gun and the grapple on every suit except the heavy's railgun and
+// grapple.
+TEST(ArmPoseWeaponArmTest, TheWeaponArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<weapon::WeaponType> guns = armSlotGuns();
+        guns.push_back(weapon::WeaponType::k_grapple);
+        for (weapon::WeaponType const w : guns) {
+            if (suit == suit::SuitType::k_heavy &&
+                (w == weapon::WeaponType::k_railgun || w == weapon::WeaponType::k_grapple)) {
+                continue;
+            }
+            SCOPED_TRACE(std::string(suit::name(suit)) + " " + std::string(weapon::name(w)));
+            for (int pitch = -45; pitch <= 45; pitch += 15) {
+                std::optional<ArmPose> previous;
+                for (int k = 0; k <= 100; ++k) {
+                    PlayerState state = railArmState(suit, w, pitch);
+                    driveTau(state, k);
+                    ArmPose const arm = armPose(state, railArmAim(state, pitch), k_now, {});
+                    if (previous.has_value()) {
+                        EXPECT_LE(weaponArmTurnDeg(*previous, arm), 10.0)
+                            << "pitch " << pitch << " k " << k;
+                    }
+                    previous = arm;
+                }
+            }
+            std::optional<ArmPose> previous;
+            for (int pitch = -45; pitch <= 45; ++pitch) {
+                PlayerState state = railArmState(suit, w, pitch);
+                driveTau(state, 100);
+                ArmPose const arm = armPose(state, railArmAim(state, pitch), k_now, {});
+                if (previous.has_value()) {
+                    EXPECT_LE(weaponArmTurnDeg(*previous, arm), 10.0) << "drawn, pitch " << pitch;
+                }
+                previous = arm;
+            }
+        }
+    }
+}
+
+// --- detail::rollingWeaponBlend ---
+
+WeaponBoxPose rollBox(Vec3<Length> center, Vec3<double> forward, Vec3<double> right) {
+    return WeaponBoxPose{center, forward, right, cross(right, forward),
+                         Vec3<Length>{20.0 * mm, 30.0 * mm, 200.0 * mm}};
+}
+
+Vec3<double> turnedAbout(Vec3<double> const& v, Vec3<double> const& axis, double angle) {
+    return v * std::cos(angle) + cross(axis, v) * std::sin(angle);
+}
+
+double angleDeg(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::acos(std::clamp(dot(a, b), -1.0, 1.0)) * 180.0 / std::numbers::pi;
+}
+
+// Same forward on both ends: the roll grows linearly with `t`, the shorter way.
+TEST(RollingWeaponBlendTest, APureRollTurnsLinearlyAboutTheForward) {
+    Vec3<double> const f = normalized(Vec3<double>{0.3, 0.4, 0.5});
+    Vec3<double> const r0 = normalized(cross(f, Vec3<double>{0.0, 0.0, 1.0}));
+    double const theta = 70.0 * std::numbers::pi / 180.0;
+    WeaponBoxPose const from = rollBox(Vec3<Length>{}, f, r0);
+    WeaponBoxPose const to =
+        rollBox(Vec3<Length>{100.0 * mm, 0.0 * mm, 0.0 * mm}, f, turnedAbout(r0, f, theta));
+    for (double const t : {0.1, 0.25, 0.5, 0.8}) {
+        WeaponBoxPose const b = detail::rollingWeaponBlend(from, to, t);
+        EXPECT_LT(magnitude(b.right - turnedAbout(r0, f, theta * t)), 1e-9) << t;
+        EXPECT_LT(magnitude(b.up - cross(b.right, b.forward)), 1e-9) << t;
+    }
+}
+
+// A roll of exactly half a turn goes the positive way about `to.forward`.
+TEST(RollingWeaponBlendTest, AHalfTurnRollsThePositiveWay) {
+    Vec3<double> const f{0.0, 1.0, 0.0};
+    Vec3<double> const r0{1.0, 0.0, 0.0};
+    WeaponBoxPose const from = rollBox(Vec3<Length>{}, f, r0);
+    WeaponBoxPose const to = rollBox(Vec3<Length>{}, f, r0 * -1.0);
+    WeaponBoxPose const mid = detail::rollingWeaponBlend(from, to, 0.5);
+    EXPECT_LT(magnitude(mid.right - cross(f, r0)), 1e-9);
+}
+
+// The ends are exactly the plain blend's, and between them the box never flips: from the hanging
+// gun (muzzle down) to a level held gun rolled by most of a turn, `right` turns by a bounded
+// amount between consecutive samples, the axes stay unit and orthogonal, and `up ==
+// cross(right, forward)`.
+TEST(RollingWeaponBlendTest, TheDrawTurnsTheRollSteadilyWithoutAFlip) {
+    WeaponBoxPose const hanging =
+        rollBox(Vec3<Length>{0.0 * mm, 0.0 * mm, 1200.0 * mm}, Vec3<double>{0.0, 0.0, -1.0},
+                Vec3<double>{0.0, 1.0, 0.0});
+    for (double const roll_deg : {0.0, 90.0, 170.0, 180.0, 250.0}) {
+        Vec3<double> const f{1.0, 0.0, 0.0};
+        WeaponBoxPose const held = rollBox(
+            Vec3<Length>{400.0 * mm, -200.0 * mm, 1500.0 * mm}, f,
+            turnedAbout(Vec3<double>{0.0, -1.0, 0.0}, f, roll_deg * std::numbers::pi / 180.0));
+        for (double const t : {0.0, 1.0}) {
+            WeaponBoxPose const b = detail::rollingWeaponBlend(hanging, held, t);
+            WeaponBoxPose const plain = blendWeaponPose(hanging, held, t);
+            EXPECT_LT(magnitude(b.right - plain.right), 1e-12);
+            EXPECT_LT(magnitude(b.up - plain.up), 1e-12);
+        }
+        WeaponBoxPose previous = detail::rollingWeaponBlend(hanging, held, 0.0);
+        for (int k = 1; k <= 100; ++k) {
+            double const t = k / 100.0;
+            WeaponBoxPose const b = detail::rollingWeaponBlend(hanging, held, t);
+            WeaponBoxPose const plain = blendWeaponPose(hanging, held, t);
+            EXPECT_LT(magnitude(b.forward - plain.forward), 1e-12);
+            EXPECT_LT(magnitude(b.center - plain.center).numerical_value_in(mm), 1e-9);
+            EXPECT_NEAR(magnitude(b.right), 1.0, 1e-9);
+            EXPECT_NEAR(dot(b.right, b.forward), 0.0, 1e-9);
+            EXPECT_LT(magnitude(b.up - cross(b.right, b.forward)), 1e-9);
+            EXPECT_LE(angleDeg(previous.right, b.right), 10.0) << "roll " << roll_deg << " t " << t;
+            previous = b;
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
