@@ -1,6 +1,6 @@
 # Run log 2026-10-04: thruster-housings series
 
-Next: D3, O3
+Next: D5, O3
 
 Started on the developer's word ("start orchestrating in unattended mode (one subagent at a time). there should be at least one ready plan atm, at least one other is in the making and should be picked up after."). One subagent at a time. Ready at start: PLAN-thruster-housings (High pair: yes). The second plan gets picked up once it carries `Status: ready`.
 
@@ -8,6 +8,8 @@ Started on the developer's word ("start orchestrating in unattended mode (one su
 
 - D1 (PLAN-thruster-housings): `podKeepOuts` radius is the pod's ball radius `r`, not `k_housing_collar_share * r` (criterion 10, Part D), with a new `podScaleKeepOuts` (√2 r at the lip) for the scale mail and a strip-by-strip tube cut. The plan's value left a dark undersuit band between shin plates and collar (art blocker B1); the critic confirmed the fix closes it.
 - D2 (PLAN-thruster-housings): the shoulder pods going dark in forward flight under the new yoke (art S1) is not sent to a fix round; the plan's Out list makes shoulder-pod clearance a follow-up. Filed as O1.
+- D3 (PLAN-weapon-arm-rails): β = 30 rather than the fewest-failures β = 60 (41 vs 37 failing pairs). At 60 the body-fixed hint comes within 10° of the root-to-claws line on the heavy impaler S, a 28° elbow jump; at 30 the margin is ≥ 39.8°, worst jump 13.1°. reviewer_high recommended accepting it, as no-snap is D3's core.
+- D4 (PLAN-weapon-arm-rails): taken under the developer's "land with honest promises": the heavy arm-slot impaler S / ex S hanging gun not held by the claws at any pitch (new; on main the hanging gun's rear sat on the idle effector), impaler L reached only from +15° (was 0°, from the folded-limb rail), impaler gun clearance counted against the spine only, and A6/A8 coverage gaps. All named in the Doxygen; filed for the modelling redesign pass.
 
 ## Open points (O)
 
