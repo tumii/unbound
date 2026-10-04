@@ -796,12 +796,19 @@ inline constexpr FrameOffsetMm k_weapon_rail_half_section{
 ///   `type` is `k_railgun` or `k_grapple`; `nullopt` otherwise (every type on a carrier other than
 ///   `k_large` and `k_arm`; `k_none`, melee, the shock lance, the throwables, the protector and
 ///   the marker on any carrier). With `g = weaponGripHalfExtents(type)` and `q =
-///   k_weapon_rail_half_section`: `half_extents = (q.right, g.forward, q.up)` (right, forward,
-///   up), `offset = (0, 0, -(g.up + q.up))`, so its top face lies on the grip box's bottom face and
-///   it runs the grip box's whole length; the section is the same for every gun (one claw set fits
-///   all). `spins`, `folds`, `breaks` false, `roll` 0. Not part of `weaponParts`. For every type
-///   and carrier at most one of `weaponTriggerBox` and `weaponRail` is engaged. On a robot carrier
-///   the rail is engaged for every rail gun; on a hand-held carrier the trigger box is engaged for
+///   k_weapon_rail_half_section`: `half_extents = (q.right, f, q.up)` and `offset = (0, c, -(g.up +
+///   q.up))` (right, forward, up), so its top face lies on the grip box's bottom face; the section
+///   is the same for every gun (one claw set fits all). `f`, `c`:
+///   - an impaler or ex-tip impaler (`crossbowLimbCount(type) > 0`; developer 2026-10-04: its rail
+///     is its folded limb): `f = s`, `c = (g.forward * 3 / 5) - s` with `s =
+///     detail::impalerLimbHalfSpan(type)` (integer mm, `/` truncating), the place of the bottom
+///     limb folded back from its hinge (`impalerLimb`: hinge `g.forward * 3 / 5` forward, `g.up +
+///     k_impaler_hinge_standoff` under the spine's axis, a half-limb `2 s` long), widened to the
+///     claws' section; it lies inside the spine's length;
+///   - every other rail gun: `f = g.forward`, `c = 0`, the grip box's whole length.
+///   `spins`, `folds`, `breaks` false, `roll` 0. Not part of `weaponParts`. For every type and
+///   carrier at most one of `weaponTriggerBox` and `weaponRail` is engaged. On a robot carrier the
+///   rail is engaged for every rail gun; on a hand-held carrier the trigger box is engaged for
 ///   every side-arm, small and medium type. Pure, constexpr.
 [[nodiscard]] constexpr std::optional<WeaponPart> weaponRail(weapon::WeaponType type,
                                                              weapon::WeaponCategoryType carrier) {
@@ -812,12 +819,14 @@ inline constexpr FrameOffsetMm k_weapon_rail_half_section{
         type == weapon::WeaponType::k_railgun || type == weapon::WeaponType::k_grapple;
     if (!rail_gun) return std::nullopt;
     FrameOffsetMm const grip = weaponGripHalfExtents(type);
+    bool const impaler = crossbowLimbCount(type) > 0;
+    MilliMeterI32 const limb = detail::impalerLimbHalfSpan(type);
     return WeaponPart{.shape = WeaponPartShape::k_box,
                       .offset = {.right = 0 * mm,
-                                 .forward = 0 * mm,
+                                 .forward = impaler ? (grip.forward * 3 / 5) - limb : 0 * mm,
                                  .up = -(grip.up + k_weapon_rail_half_section.up)},
                       .half_extents = {.right = k_weapon_rail_half_section.right,
-                                       .forward = grip.forward,
+                                       .forward = impaler ? limb : grip.forward,
                                        .up = k_weapon_rail_half_section.up}};
 }
 
