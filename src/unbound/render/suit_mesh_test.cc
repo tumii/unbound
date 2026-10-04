@@ -1301,6 +1301,35 @@ TEST(BuildThrusterHousingTest, TheLeftAndRightShinHousingsMirrorEachOther) {
     }
 }
 
+// Strictly closed: for every suit and bone, every edge (between positions rounded to 1e-3 mm) has
+// exactly two triangles, one along it and one against it.
+TEST(BuildThrusterHousingTest, EveryEdgeHasExactlyTwoOppositelyWoundTriangles) {
+    using Key = std::tuple<long long, long long, long long>;
+    for (suit::SuitType const suit : k_pod_suits) {
+        for (std::size_t b = 0; b < k_bone_count; ++b) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << b);
+            EntityMeshData const m = buildThrusterHousing(suit, static_cast<Bone>(b));
+            auto const key = [&](std::uint32_t i) {
+                V3 const p = pos(m, i);
+                return Key{std::llround(p[0] * 1000.0), std::llround(p[1] * 1000.0),
+                           std::llround(p[2] * 1000.0)};
+            };
+            std::map<std::pair<Key, Key>, int> edges;
+            for (std::size_t t = 0; t < triangleCount(m); ++t) {
+                for (int k = 0; k < 3; ++k) {
+                    ++edges[{key(m.indices[3 * t + k]), key(m.indices[3 * t + (k + 1) % 3])}];
+                }
+            }
+            int bad = 0;
+            for (auto const& [edge, count] : edges) {
+                auto const reverse = edges.find({edge.second, edge.first});
+                if (count != 1 || reverse == edges.end() || reverse->second != 1) ++bad;
+            }
+            EXPECT_EQ(bad, 0);
+        }
+    }
+}
+
 TEST(BuildThrusterHousingTest, IsDeterministic) {
     for (suit::SuitType const suit : k_pod_suits) {
         EntityMeshData const a = buildThrusterHousing(suit, Bone::k_chest);
@@ -1729,6 +1758,69 @@ TEST(PodKeepOutsTest, AnArmBoneOrTheLightsShinHasNone) {
     }
     EXPECT_TRUE(podKeepOuts(suit::SuitType::k_light, Bone::k_left_shin).empty());
     EXPECT_TRUE(podKeepOuts(suit::SuitType::k_light, Bone::k_right_shin).empty());
+}
+
+// Per pod of the bone, in suit order: the sphere of radius sqrt(2) r about the point r out from
+// the pod's centre along its idle axis (the sphere through the orb's lip circle).
+TEST(PodKeepOutsTest, ScaleKeepOutsAreOneLipSpherePerPodOfTheBoneInSuitOrder) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        for (std::size_t b = 0; b < k_bone_count; ++b) {
+            auto const bone = static_cast<Bone>(b);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " bone " << b);
+            V3 const joint = rfu(suitSkeleton(suit).joint[b]);
+            std::vector<KeepOutSphere> expected;
+            for (ThrusterGeometry const& pod : suitThrusters(suit)) {
+                if (thrusterBone(pod) != bone) continue;
+                Vec3<double> const axis = thrusterIdleAxis(pod.role, pod.side);
+                V3 const n = meshAxes(V3{axis.x, axis.y, axis.z});
+                V3 const c = meshAxes(sub(rfu(pod.center), joint));
+                double const r = mmOf(pod.radius);
+                expected.push_back(
+                    sphereAt(V3{c[0] + (r * n[0]), c[1] + (r * n[1]), c[2] + (r * n[2])},
+                             std::numbers::sqrt2 * r));
+            }
+            std::vector<KeepOutSphere> const actual = podScaleKeepOuts(suit, bone);
+            ASSERT_EQ(actual.size(), expected.size());
+            for (std::size_t i = 0; i < actual.size(); ++i) {
+                EXPECT_LT(dist(v3(actual[i].center), v3(expected[i].center)), 1e-3) << i;
+                EXPECT_NEAR(actual[i].radius, expected[i].radius, 1e-3) << i;
+            }
+        }
+    }
+}
+
+// Each scale keep-out holds every point of its orb's exhaust half (sampled on the surface).
+TEST(PodKeepOutsTest, EachScaleKeepOutHoldsItsOrbsWholeExhaustHalf) {
+    for (suit::SuitType const suit : k_pod_suits) {
+        for (Bone const bone : {Bone::k_left_shin, Bone::k_right_shin, Bone::k_chest}) {
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(suit) << " bone " << static_cast<int>(bone));
+            std::vector<KeepOutSphere> const balls = podKeepOuts(suit, bone);
+            std::vector<KeepOutSphere> const scales = podScaleKeepOuts(suit, bone);
+            ASSERT_EQ(balls.size(), scales.size());
+            for (std::size_t i = 0; i < balls.size(); ++i) {
+                V3 const c = v3(balls[i].center);
+                V3 const s = v3(scales[i].center);
+                double const r = balls[i].radius;
+                V3 const n = {(s[0] - c[0]) / r, (s[1] - c[1]) / r, (s[2] - c[2]) / r};
+                // Sample the hemisphere surface {|p - c| = r, (p - c) . n >= 0} on a grid of
+                // directions; the interior lies within it too since the sphere is convex.
+                for (int a = -10; a <= 10; ++a) {
+                    for (int e = -10; e <= 10; ++e) {
+                        for (int f = -10; f <= 10; ++f) {
+                            V3 d = {a / 10.0, e / 10.0, f / 10.0};
+                            double const len = std::sqrt(dot(d, d));
+                            if (len < 1e-9) continue;
+                            if (dot(d, n) < 0.0) continue;
+                            V3 const p = {c[0] + (r * d[0] / len), c[1] + (r * d[1] / len),
+                                          c[2] + (r * d[2] / len)};
+                            EXPECT_LE(dist(p, s), scales[i].radius + 1e-3);
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 BodyPart const& rightPart(suit::SuitType suit, BodyPartKind kind) {
