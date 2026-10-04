@@ -379,10 +379,10 @@ inline constexpr double k_housing_cell_mm = 3.0;
 ///   when no pod rides `bone` (e.g. the light's shins, or any bone but `k_chest`, `k_left_shin`,
 ///   `k_right_shin`).
 /// \pre `suit` valid.
-/// \detail Closed: the grid's boundary lies outside the solid, so the surface is nowhere cut open,
-///   and for every suit and bone every edge has exactly two triangles, one on each side (the
-///   housings' thinnest features are several cells thick, so `buildSurfaceNets`' one-sheet
-///   condition holds); counter-clockwise from outside.
+/// \detail Closed: the grid's boundary lies outside the solid, so no edge is open; for every edge,
+///   as many triangles run along it as against it. Where the solid is thinner than a cell (e.g.
+///   between neighbouring mains' recesses on the medium and heavy pack) surface nets may put four
+///   triangles on one edge, as `buildSurfaceNets` allows. Counter-clockwise from outside.
 ///   Every vertex is at least `k_housing_recess_share * r - 0.5 mm` from every pod centre on
 ///   `bone` (no housing inside an orb) and within `(k_housing_collar_share +
 ///   k_housing_collar_depth_share + k_housing_blend_share) r + 2 k_housing_cell_mm` plus the bridge
