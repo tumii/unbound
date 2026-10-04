@@ -36,9 +36,24 @@ MERGED `e38e08b` (High pair, two fix rounds); `tools/run_tests.sh` 327/327 + smo
 
 ### PLAN-weapon-arm-rails
 
-Stopped at the plan's Design 6 stop condition (O2) after steps 1–3. Branch `worktree-agent-a0e3505b06b369047` is green (327/327 + smoke, unused deps clean) but not merged: the arm headers' promise blocks are false and still hold `<probe>` placeholders. No tester, reviewer or critic ran. The worktree and its `.handover/` probe files stay until the developer decides.
+Every gun on a robot carrier now rides a rail, and one rail-arm rule (body-fixed elbow hint, β 30, soft reach band) moves the utility and large arms; the gun's roll turns steadily over the draw. It hit its Design 6 stop condition twice, because the frozen gun path passes through the arm root, and landed on the developer's "honest promises" decision: the headers split promises from measurements, and the named failures wait for the redesign pass (O2, O3, D3, D4). Two fix rounds plus a header-only round: the heavy scene loadouts and Doxygen, then a `rollingWeaponBlend` jump the tester found. reviewer_high and the art critic found it mergeable.
+
+MERGED `80092c6` (High pair, two fix rounds + one header-only round); `tools/run_tests.sh` 328/328 + smoke 1/1 on main; `unused_deps.py --check` clean (594 targets).
+
+- STATUS: touched: new "Every robot-carried gun rides a rail" paragraph before "Large weapons ride a rail".
+- ISSUES: touched: new "Weapon-arm-rails leftovers"; closed "Large-weapon-rail leftovers" (d) `TheMidDrawTargetLiesOnTheClawAnchorLine`.
+- PLAYTEST: touched: new §HF (1125–1130).
+- KEYS: unchanged: no binding added or changed.
+- MAP: touched: `animation:rail_arm` added; `railClawAnchor` moved from `:carrier_arm`.
+- Plan file: deleted (design via `git show 80092c6^2:docs/plans/PLAN-weapon-arm-rails.md`).
+- Worktree and branch: removed (`.claude/worktrees/agent-a0e3505b06b369047`, `worktree-agent-a0e3505b06b369047`).
+- Journals: folded: the coder's `.handover/PLAN-weapon-arm-rails.*` probe files (gitignored, in the worktree) are summarised in ISSUES; removed with the worktree.
+- Merge note: the developer had an uncommitted edit to `docs/plans/PLAN-deep-heavy-shell.md` on main at merge time; the merge did not touch it and it was left uncommitted.
 
 ## Points of attention
+
+- Arm-rails: the plan froze a gun path that already passed through the arm root, so no arm rule could meet its clearance promise. The stop condition caught it twice before any review, at the cost of two coder runs. A planner probe of the existing geometry before writing A5–A8 would have caught it.
+- Arm-rails: the plan's own scene scripts carried a heavy loadout the game rejects. A planner check of scene loadouts against `weaponFitsLoadout` would help.
 
 - Plans: both High-pair plans carried a numeric claim the code later contradicted. Thruster-housings said only the heavy's ankle pods get a bridge, and its `podKeepOuts` value left a visible gap. Weapon-arm-rails froze the gun's draw path (D3), which already rolls about 150° in about 30 ms, so its own clearance promises could not hold. A planner probe of the existing motion before freezing it would have caught the second one before a coder run.
 - The stop condition in weapon-arm-rails did its job: the coder stopped with a probe table instead of guessing a β.
