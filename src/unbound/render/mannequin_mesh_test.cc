@@ -191,7 +191,6 @@ TEST(BuildMannequinPartMeshTest, EveryNormalIsUnitAndPointsOutOfTheSolid) {
                 double const ny = v.normal[1];
                 double const nz = v.normal[2];
                 EXPECT_NEAR(std::sqrt((nx * nx) + (ny * ny) + (nz * nz)), 1.0, 1e-3);
-                // Local (x, y, z) is body (right, up, forward).
                 V const p = bodyPointOf(v, joint);
                 double const gr =
                     outsideAt(part, {p.r + h, p.f, p.u}) - outsideAt(part, {p.r - h, p.f, p.u});
@@ -280,7 +279,7 @@ struct VertexGrid {
         }
     }
 
-    // The nearest vertex distance from `p` when it is within `cell`, else infinity.
+    /// The nearest vertex distance from `p` when it is within `cell`, else infinity.
     [[nodiscard]] double nearestWithinCell(std::array<float, 3> const& p) const {
         double best = std::numeric_limits<double>::infinity();
         long const bx = bucketOf(p[0], cell);
@@ -329,8 +328,6 @@ TEST(BuildMannequinMeshesTest, ALeftPartsMeshIsItsRightTwinsMirroredWithinOneCel
         }
     }
 }
-
-// --- fix round 1: mannequinCellMm's curvature rule, its clamp and the suit triangle budget ---
 
 double clampedCell(double curvature) {
     return std::clamp(curvature / k_mannequin_cells_per_curvature, k_mannequin_cell_min_mm,
