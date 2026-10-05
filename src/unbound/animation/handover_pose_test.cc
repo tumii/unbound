@@ -1,7 +1,8 @@
 // swingKeyframe of handover_pose.hpp (PLAN-weapon-stow-and-equip): per key and carrier, the
 // documented axes and the face each key puts on its anchor; orthonormal right-handed boxes; the
-// medium carrier's swing keys the small ones mirrored across the mirror plane; heading covariance
-// and pitch invariance. Anchors and landmarks are read from suitGeometry, never assumed.
+// medium carrier's swing keys equal to the small ones but the stow (PLAN-utility-arm-layout D8);
+// heading covariance and pitch invariance. Anchors and landmarks are read from suitGeometry, never
+// assumed.
 
 #include "src/unbound/animation/handover_pose.hpp"
 
@@ -40,9 +41,9 @@ using Category = weapon::WeaponCategoryType;
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
-constexpr std::array<SwingKey, 6> k_keys = {SwingKey::k_stow,      SwingKey::k_hip_down,
-                                            SwingKey::k_hand_over, SwingKey::k_front_turned,
-                                            SwingKey::k_hand_back, SwingKey::k_hip_up};
+constexpr std::array<SwingKey, 5> k_keys = {SwingKey::k_stow, SwingKey::k_hand_over,
+                                            SwingKey::k_front_turned, SwingKey::k_hand_back,
+                                            SwingKey::k_hip_up};
 constexpr Length k_tol = 1e-6 * mm;
 
 double radians(double degrees) { return degrees * std::numbers::pi / 180.0; }
@@ -138,11 +139,6 @@ void expectPoint(Vec3<Length> const& expected, Vec3<Length> const& actual, char 
     EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol) << what;
 }
 
-// `v` mirrored across the vertical plane through the body's axis spanned by `forward` and up.
-Vec3<double> mirrored(Vec3<double> const& v, Vec3<double> const& right) {
-    return v - right * (2.0 * dot(v, right));
-}
-
 std::array<Vec3<double>, 3> const k_aims = {aimDirFromYawPitch(0.0, 0.0),
                                             aimDirFromYawPitch(radians(130.0), radians(-35.0)),
                                             aimDirFromYawPitch(radians(-70.0), radians(40.0))};
@@ -203,21 +199,28 @@ TEST(SwingKeyframeTest, SmallCarrierKeysFollowTheDocumentedAxesAndAnchors) {
                                  k_tol)
                 << "lower side the small pair's radius plus the gap above the pack's bottom";
 
-            WeaponBoxPose const d = key(SwingKey::k_hip_down);
-            expectDir(k_up * -1.0, d.forward, "hip down points down");
-            expectDir(r, d.up, "hip down top face outward");
-            expectDir(f * -1.0, d.right, "hip down right");
-            expectPoint(p(g.swing), d.center - d.up * d.half_extents.y,
-                        "hip down bottom face centre on the swing anchor");
-
             WeaponBoxPose const ho = key(SwingKey::k_hand_over);
-            expectDir(f, ho.forward, "hand-over points ahead");
-            expectDir(k_up, ho.up, "hand-over upright");
-            expectDir(r, ho.right, "hand-over right");
-            expectPoint(p(g.handover), ho.center - ho.right * ho.half_extents.x,
-                        "hand-over inner face centre on the anchor");
+            expectDir(k_up * -1.0, ho.forward, "hand-over muzzle down");
+            expectDir(f, ho.up, "hand-over top face forward (grip back)");
+            expectDir(r, ho.right, "hand-over right face outward");
+            EXPECT_QUANTITY_NEAR(dot(ho.center - ho.right * ho.half_extents.x - origin, r),
+                                 MilliMeterF64{g.handover.right}, k_tol)
+                << "hand-over inner face on the anchor's plane";
+            std::optional<WeaponPart> const trigger = weaponTriggerBox(c.weapon, c.carrier);
+            ASSERT_TRUE(trigger.has_value());
+            Vec3<Length> const trigger_center = ho.center +
+                                                ho.right * MilliMeterF64{trigger->offset.right} +
+                                                ho.up * MilliMeterF64{trigger->offset.up} +
+                                                ho.forward * MilliMeterF64{trigger->offset.forward};
+            EXPECT_QUANTITY_NEAR(dot(trigger_center - origin, f), MilliMeterF64{g.handover.forward},
+                                 k_tol)
+                << "trigger box centre at the anchor's forward";
+            EXPECT_QUANTITY_NEAR(dot(trigger_center - origin, k_up), MilliMeterF64{g.handover.up},
+                                 k_tol)
+                << "trigger box centre at the anchor's height";
 
-            FrameOffsetMm const left_handover = mirroredAcrossRight(g.handover);
+            FrameOffsetMm const left_handover =
+                mirroredAcrossRight(derivedHandBack(g.body_proportions));
             WeaponBoxPose const m = key(SwingKey::k_front_turned);
             expectDir(r * -1.0, m.forward, "front turned points left");
             expectDir(k_up, m.up, "front turned upright");
@@ -273,8 +276,8 @@ TEST(SwingKeyframeTest, MediumStowPointsRightGripInTopSideBelowThePacksTop) {
 }
 
 // Every key but the stow of a gun on the medium carrier is the same gun's small-carrier key
-// mirrored by hand across the mirror plane, `right` negated back to a right-handed box.
-TEST(SwingKeyframeTest, MediumSwingKeysAreTheSmallKeysMirrored) {
+// (PLAN-utility-arm-layout D8: medium guns follow the small-carrier switch rules).
+TEST(SwingKeyframeTest, MediumSwingKeysEqualTheSmallKeys) {
     int compared = 0;
     for (suit::SuitType const suit : k_suits) {
         if (capacityOf(suit, Category::k_small) == 0 || capacityOf(suit, Category::k_medium) == 0) {
@@ -289,8 +292,6 @@ TEST(SwingKeyframeTest, MediumSwingKeysAreTheSmallKeysMirrored) {
             ASSERT_EQ(carrierClass(suit, medium.state.loadout.weapons, medium.slot),
                       Category::k_medium);
             for (Vec3<double> const& aim_dir : k_aims) {
-                detail::HeadingBasis const h = detail::headingBasis(aim_dir);
-                Vec3<Length> const origin = detail::bodyPoint(small.state, h, FrameOffsetMm{});
                 for (SwingKey const key : k_keys) {
                     if (key == SwingKey::k_stow) continue;
                     SCOPED_TRACE(describe(medium) + " key " +
@@ -299,13 +300,10 @@ TEST(SwingKeyframeTest, MediumSwingKeysAreTheSmallKeysMirrored) {
                         swingKeyframe(small.state, along(small.state, aim_dir), small.slot, key);
                     WeaponBoxPose const b =
                         swingKeyframe(medium.state, along(medium.state, aim_dir), medium.slot, key);
-                    expectDir(mirrored(a.forward, h.right), b.forward, "forward");
-                    expectDir(mirrored(a.up, h.right), b.up, "up");
-                    expectDir(mirrored(a.right, h.right) * -1.0, b.right, "right");
-                    Vec3<Length> const rel = a.center - origin;
-                    Vec3<Length> const mirrored_center =
-                        origin + rel - h.right * (2.0 * dot(rel, h.right));
-                    expectPoint(mirrored_center, b.center, "centre");
+                    expectDir(a.forward, b.forward, "forward");
+                    expectDir(a.up, b.up, "up");
+                    expectDir(a.right, b.right, "right");
+                    expectPoint(a.center, b.center, "centre");
                     ++compared;
                 }
             }
@@ -369,9 +367,10 @@ std::optional<InventorySlot> slotOn(PlayerState const& state, Category carrier) 
     return std::nullopt;
 }
 
-// True exactly for the just-left slot of a direct switch between the small and the medium pair,
-// either way; false for the incoming slot, a switch from or to a non-pair slot, and no switch.
-TEST(ReturnsBesideOwnFlankTest, HoldsExactlyForTheOutgoingGunOfADirectPairToPairSwitch) {
+// A direct switch between the small and the medium pair returns neither gun beside its own flank
+// (both incoming classes need the right hand, PLAN-utility-arm-layout D8); no switch, or a switch
+// to the melee slot, neither.
+TEST(ReturnsBesideOwnFlankTest, NeverForADirectPairToPairSwitch) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         PlayerState base;
@@ -390,7 +389,7 @@ TEST(ReturnsBesideOwnFlankTest, HoldsExactlyForTheOutgoingGunOfADirectPairToPair
             SCOPED_TRACE(std::string(suit::name(suit)) + " from " +
                          std::to_string(static_cast<int>(from)));
             PlayerState const s = switched(from, to);
-            EXPECT_TRUE(returnsBesideOwnFlank(s, from));
+            EXPECT_FALSE(returnsBesideOwnFlank(s, from));
             EXPECT_FALSE(returnsBesideOwnFlank(s, to));
             EXPECT_FALSE(returnsBesideOwnFlank(switched(from, InventorySlot::k_melee), from));
             EXPECT_FALSE(returnsBesideOwnFlank(switched(InventorySlot::k_melee, to), to));
@@ -417,8 +416,10 @@ PlayerState fullLoadout(suit::SuitType suit) {
 
 // The hand each current-slot class needs before half its switch, per the Doxygen table.
 bool documentedNeed(Category c, BodySide side) {
-    if (side == BodySide::k_right) return c == Category::k_small || c == Category::k_side_arm;
-    return c == Category::k_medium || c == Category::k_large || c == Category::k_arm;
+    if (side == BodySide::k_right) {
+        return c == Category::k_small || c == Category::k_medium || c == Category::k_side_arm;
+    }
+    return c == Category::k_large || c == Category::k_arm;
 }
 
 TEST(CurrentSlotNeedsHandTest, EachCarrierClassNeedsItsDocumentedHand) {
@@ -446,10 +447,11 @@ TEST(CurrentSlotNeedsHandTest, EachCarrierClassNeedsItsDocumentedHand) {
 }
 
 // For every outgoing pair-carried slot and every other slot as the incoming one: true exactly when
-// the incoming slot needs the left hand (small gun) or the right hand (medium gun); never for the
+// the incoming slot needs the left hand, for a small and a medium gun alike; never for the
 // incoming slot itself or without a switch. Spot checks of the named cases.
-TEST(ReturnsBesideOwnFlankTest, HoldsExactlyWhenTheIncomingSlotNeedsTheHandBackFlanksHand) {
+TEST(ReturnsBesideOwnFlankTest, HoldsExactlyWhenTheIncomingSlotNeedsTheLeftHand) {
     int direct_small_medium = 0;
+    int to_left_hand = 0;
     for (suit::SuitType const suit : k_suits) {
         PlayerState const base = fullLoadout(suit);
         for (std::size_t p = 0; p < k_inventory_slot_count; ++p) {
@@ -468,31 +470,25 @@ TEST(ReturnsBesideOwnFlankTest, HoldsExactlyWhenTheIncomingSlotNeedsTheHandBackF
                     EXPECT_FALSE(returnsBesideOwnFlank(state, from));
                     continue;
                 }
-                bool const expected = out == Category::k_small
-                                          ? documentedNeed(in, BodySide::k_left)
-                                          : documentedNeed(in, BodySide::k_right);
+                bool const expected = documentedNeed(in, BodySide::k_left);
                 EXPECT_EQ(returnsBesideOwnFlank(state, from), expected);
                 EXPECT_FALSE(returnsBesideOwnFlank(state, to));
                 if (in == Category::k_melee) EXPECT_FALSE(returnsBesideOwnFlank(state, from));
                 if ((out == Category::k_small && in == Category::k_medium) ||
                     (out == Category::k_medium && in == Category::k_small)) {
-                    EXPECT_TRUE(returnsBesideOwnFlank(state, from));
+                    EXPECT_FALSE(returnsBesideOwnFlank(state, from));
                     ++direct_small_medium;
                 }
-                if (out == Category::k_medium && in == Category::k_side_arm) {
+                if (in == Category::k_side_arm) EXPECT_FALSE(returnsBesideOwnFlank(state, from));
+                if (in == Category::k_large || in == Category::k_arm) {
                     EXPECT_TRUE(returnsBesideOwnFlank(state, from));
-                }
-                if (out == Category::k_small &&
-                    (in == Category::k_large || in == Category::k_arm)) {
-                    EXPECT_TRUE(returnsBesideOwnFlank(state, from));
-                }
-                if (out == Category::k_small && in == Category::k_side_arm) {
-                    EXPECT_FALSE(returnsBesideOwnFlank(state, from));
+                    ++to_left_hand;
                 }
             }
         }
     }
     EXPECT_GT(direct_small_medium, 0);
+    EXPECT_GT(to_left_hand, 0);
 }
 
 }  // namespace

@@ -17,9 +17,9 @@
 // PLAN-utility-arm-rig, PLAN-weapon-stow-and-equip): the small and medium pairs of thin
 // five-segment arms on the backpack's sides, which hold their guns stowed flat across the back
 // front and aft and swing each gun around the hips into the hands and back, and the heavy's large
-// arm, rooted on the pack's top front edge near the left corner (`derivedCarrierArms`) with the
-// utility arm's first two segment lengths, which clamps the rail of any gun on it in its claws at
-// the rail's front while it hangs and slides it through them as it is drawn, by the rail rule of
+// arm, the utility arm's mirror twin on the pack's top rear edge (`derivedCarrierArms`) with the
+// weapon arm's segment lengths, which clamps the rail of any gun on it in its claws while it
+// hangs muzzle up and slides it through them as it is drawn, by the rail rule of
 // rail_arm.hpp (PLAN-large-weapon-rail, PLAN-weapon-arm-rails). Posed every frame on the drawn
 // weapon boxes of :weapon.
 // Presentation only; no simulation code reads it. Pure, a function of state (plus a
@@ -132,15 +132,23 @@ struct CarrierArmPoses {
 ///     candidate with the smallest (torso depth or width excess, then rest-box depth + 5 mm, both
 ///     floored at 0) is taken, earliest on ties. When `joint[1]` itself lies within 5 mm of the
 ///     inside of such a box no candidate can clear, and candidate 0 is taken without solving the
-///     others. At rest and at the swing keys each holding member meets (equip: `k_hip_down` at
-///     `t = 1/4`, `k_hand_over` at `t = 1/2`; unequip: `k_hand_back` at `t = 1/2`, `k_hip_up` at
-///     `t = 3/4`) its effector is on `T` within `k_arm_chain_target_tolerance_mm` for every weapon
-///     of its reach set but the ball launcher (small pair: side arm and small; medium pair: side
-///     arm, small and medium) on every suit at level aim (the pair lengths are chosen for it,
-///     `k_suit_geometries`). A target beyond `4L` leaves the member folded, except for the
-///     holding member of a side-arm draw: it is solved the same way, so its chain points straight
-///     toward the target (`solveChain` with `d >= 4L`), and `holding` is false while the target is
-///     beyond `4L`.
+///     others. At rest and at the unequip's swing keys each holding member meets (`k_hand_back`
+///     at `t = 1/2`, `k_hip_up` at `t = 3/4`) its effector is on `T` within
+///     `k_arm_chain_target_tolerance_mm` for every weapon of its reach set but the ball launcher
+///     (small pair: side arm and small; medium pair: side arm, small and medium) on every suit at
+///     level aim (the pair lengths are chosen for it, `k_suit_geometries`), except the medium
+///     pair at `k_hip_up` (its front member, the right one, reaches across to the left hip since
+///     the medium gun returns along the small's left-flank path, D8): measured, not promised
+///     (PLAN-utility-arm-layout; step 5): up to 853.9 mm from the waypoint against `4L` = 840 mm
+///     (heavy, thumper). The equip's aft end at the hand-over key beside the right hip (`t =
+///     1/2`; both pairs, PLAN-utility-arm-layout D4, D8): measured, not promised
+///     (PLAN-utility-arm-layout D4; step 5): up to 439, 851 and 986 mm from the waypoint on the
+///     light, medium and heavy (`4L` 400, 720, 840 mm). From `t = 1/2` of a return past the right
+///     hip (`returnsBesideOwnFlank`) the aft member's effector lies up to 916 mm off the gun's
+///     aft end (heavy, medium gun): measured, not promised (D4; step 5). A target beyond `4L`
+///     leaves the member folded, except for the holding member of a side-arm draw: it is solved the
+///     same way, so its chain points straight toward the target (`solveChain` with `d >= 4L`), and
+///     `holding` is false while the target is beyond `4L`.
 ///   Clearance (checked 2026-09-29 at pitches -45..+45 in 15-degree steps for every reach-set
 ///   weapon): at rest, folded and fired, no point of a pair member's segment axes lies strictly
 ///   inside the `k_chest` or `k_abdomen` part of `bodyPartPoses` or inside the drawn `k_backpack`
@@ -155,52 +163,27 @@ struct CarrierArmPoses {
 ///   count): the small pair's root on the pack's bottom side edge and the medium pair's on its top
 ///   side edge (fix round 2) keep their first segments and folds below and above the stows.
 ///
-///   Large arm (the two-segment weapon arm on side -1, `segment_count` 2), its slot `s` occupied
-///   by weapon `w`, `B = boxes[s]`, `rail = *weaponRail(w, k_large)` (every gun on the large
-///   carrier rides a rail, PLAN-weapon-arm-rails): the joints of `railArmPose(state, aim.frame,
-///   -1, B, rail, p, motion).chain` (rail_arm.hpp) with the preferred slide `p = rest + (drawn -
-///   rest) * τ` (exactly `rest` at `τ == 0` and exactly `drawn` at `τ == 1`), `rest =
-///   railRestSlide(rail, -1)` (the rail's front end, which is nearest the arm on the gun hanging
-///   muzzle up), `drawn = railDrawnSlide(state, aim.frame, -1, firingWeaponPose(state, aim, s),
-///   rail)` (the rail point nearest the drawn keyframe's effector) and `τ = t` while `s` is
-///   current (1 once the switch is done), `1 - t` while it is the just-left previous slot (`t <
-///   1`), 0 otherwise. So the claws slide along the rail (clamped to its length and to the arm's
-///   reach, `railArmPose`) and the elbow bends toward `railArmPose`'s body-fixed hint. `holding` is
-///   true exactly when the slot is occupied (and its box exists). Conditions of every statement
-///   below: as on `armPose` (yaw 0, zero motion, the target 10 000 mm out on the view ray, `tau =
-///   k/100` driven by `slots.switched_at`, pitches -45..+45 in 15-degree steps), on the heavy with
-///   every `k_large` weapon and with the disc launcher M or chaingun M on the large carrier.
-///   Promises:
-///   - Rest reach: at pitch 0 and `tau` 0 the effector is on the anchor for every one of them.
-///   - Level drawn reach: measured, not promised (PLAN-thruster-orbs, restored in step 3): before
-///     the slim pack the effector was on the anchor or within the soft band of it (at most
-///     `k_rail_arm_soft_reach_band * (l1 + l2) / e`, 7.36 mm) at pitch 0 and `tau` 1 for every
-///     `k_large` weapon but the impalers L and ex-tip impalers L; now it lies 23.5 (chaingun L),
-///     110.9 (disc launcher L), 113.7 (shuriken launcher L), 64.3 (grenade launcher L) and 0.02
-///     mm (mortar) beyond the band.
-///   - No snap (as on `armPose`): for every one of them except the shuriken launcher L (named
-///     below), the disc launcher L (measured, not promised, PLAN-mannequin-skeleton D2: 10.6
-///     degrees during the draw on the slim pack) and the mortar (measured, not promised,
-///     PLAN-thruster-orbs, restored in step 3: 11.6 degrees).
-///   Measurements (not promises):
-///   - Rest reach holds at every sampled pitch.
-///   - Drawn reach (`tau` 1): on the anchor from -30 up for the mortar, from -15 up for the
-///     chaingun L (as on main d900978 at the same aim: its drawn target, the rail's rear third, lay
-///     408.0 mm from the root at -30; the 2026-10-01 note's -30 was measured with the target on
-///     the view ray at `k_view_aim_distance_mm`, where main reached it at 387.9 mm and this arm
-///     holds the claws within the soft band, nearest anchor 387.6 mm), from 0 up for the chaingun
-///     M, from -15 up for the grenade launcher L (within the soft band at -15, on it from 0), from
-///     0 up for the disc and shuriken launcher L (within the band at 0, on it from +15), from +15
-///     up for the impalers L (narrower than main: their rail is now the folded limb, whose nearest
-///     anchor lies 413.5 mm from the root at pitch 0, where main reached the full-length rail's
-///     rear third at 375.0 mm) and from +30 up for the disc launcher M.
-///   - Gun clearance (counted as on `armPose`, with `weaponPartPoses(B, w, 0, 0, 0, k_large)`):
-///     holds for every one of them except the chaingun M (6.7 mm, pitch -45, `tau` 0.52).
-///   - No snap fails for the shuriken launcher L (10.6 degrees, pitch 0, `tau` 0.97).
-///   - Body clearance (pitch 0, `tau` 0 and 1, as on `armPose`): holds for every one of them.
-///   It never hands over. With the large carrier's slot empty: `armForward(weaponArmRoot(state,
-///   aim.frame, -1, motion), Q, armKeyframeDirections(k_weapon_idle, suit, -1),
-///   detail::weaponArmSegmentLengths(suit), 2)`.
+///   Large arm (the two-segment weapon arm on side -1, the utility arm's mirror twin,
+///   `segment_count` 2), its slot `s` occupied by weapon `w`, `B = boxes[s]`, `rail =
+///   *weaponRail(w, k_large)` (every gun on the large carrier rides a rail): the joints of
+///   `detail::drawnWeaponArm(state, aim.frame, -1, B, firingWeaponPose(state, aim, s), rail,
+///   weaponFrameVec(weaponFoldedHalfExtents(w)), τ, motion)` (rail_arm.hpp) with `τ = t` while `s`
+///   is current (1 once the switch is done), `1 - t` while it is the just-left previous slot (`t <
+///   1`), 0 otherwise. So at `τ == 0` the arm is exactly the hang's forward kinematics (its
+///   effector the hanging gun's claw anchor, `hangingWeaponPose`), at `τ == 1` the claws sit at
+///   the middle of the comfortable reach on the drawn gun's rail (`railReachSlide`) whenever it is
+///   non-empty, and in between the preferred slide moves linearly between the two; the elbow bends
+///   toward the suit's fire hint mirrored (`railArmFireHint` with side -1). `holding` is true
+///   exactly when the slot is occupied (and its box exists). The settled ends are the layout's
+///   poses (animation/arm_layout.hpp); the mid-draw path (gun clearance, no snap, body clearance
+///   while drawing) is measured, not promised (PLAN-utility-arm-layout; restored in
+///   PLAN-arm-weapon-ready): measured 2026-10-06 on the heavy (every gun of `armGunSet(heavy, -1)`
+///   on the large carrier, pitches -45..+45 in 15-degree steps, `tau = k/100`), the arm's segment
+///   axis samples lie up to 215.7 mm inside its gun's box (impaler L, -45) and inside no drawn body
+///   part but the backpack, and turn by up to 72.0 degrees between consecutive `tau` samples. It
+///   never hands over. With the large carrier's slot empty: the same
+///   forward kinematics, `armForward(weaponArmRoot(state, aim.frame, -1, motion), Q,
+///   armKeyframeDirections(k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)`.
 ///
 ///   Consecutive joints are exactly their segment length apart (relative 1e-9). Pure,
 ///   deterministic, stateless: two calls with the same arguments give identical bits.

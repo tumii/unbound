@@ -1240,7 +1240,7 @@ TEST(IdleWeaponPoseTest, BackRestsAreTheStowKeyOrTheLargeArmsHangingPose) {
                 expectNear(extents, pose.half_extents);
                 WeaponBoxPose const expected =
                     c.carrier == weapon::WeaponCategoryType::k_large
-                        ? hangingWeaponPose(state, aim, -1.0, pose.half_extents)
+                        ? hangingWeaponPose(state, aim, -1.0, w)
                         : swingKeyframe(state, along(state, aim), c.slot, SwingKey::k_stow);
                 expectNear(expected.center, pose.center);
                 EXPECT_NEAR(dot(expected.forward, pose.forward), 1.0, 1e-12);
@@ -1414,7 +1414,9 @@ TEST(IdleWeaponPoseTest, TheLargeWeaponHangsFromTheLargeArm) {
                 weapon::WeaponCategoryType::k_large);
             WeaponBoxPose const pose =
                 idleWeaponPose(state, along(state, aim), k_now, InventorySlot::k_weapon_4);
-            WeaponBoxPose const hanging = hangingWeaponPose(state, aim, -1.0, pose.half_extents);
+            WeaponBoxPose const hanging = hangingWeaponPose(
+                state, aim, -1.0,
+                state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)]);
             expectNear(hanging.center, pose.center);
             EXPECT_NEAR(dot(hanging.forward, pose.forward), 1.0, 1e-12) << yaw << " " << pitch;
             EXPECT_NEAR(dot(hanging.up, pose.up), 1.0, 1e-12) << yaw << " " << pitch;
@@ -2046,31 +2048,27 @@ std::array<Vec3<double>, 3> const k_handover_aims = {Vec3<double>{1.0, 0.0, 0.0}
                                                      normalized(Vec3<double>{-0.3, 0.9, 0.5}),
                                                      normalized(Vec3<double>{0.2, -0.7, -0.6})};
 
-// At the hand-over key the gun points ahead, upright, beside the right flank (small carrier) or
-// the left flank (medium carrier, mirrored; `right` negated back to a right-handed box, so it
-// still points right and the inner face is the `+right` one), folded, its inner face on the
-// anchor's plane and its centre at the anchor's depth and height.
-TEST(SwingKeyframeTest, HandOverPointsAheadUprightWithItsInnerFaceOnTheAnchorsPlane) {
+// At the hand-over key the gun hangs muzzle down beside the right hip, its top face forward and its
+// right face outward, folded, its inner face on the anchor's plane and its trigger box centre at
+// the anchor's depth and height, for the small and the medium carrier alike
+// (PLAN-utility-arm-layout D4, D8).
+TEST(SwingKeyframeTest, HandOverHangsMuzzleDownWithItsInnerFaceOnTheAnchorsPlane) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         PlayerState const state = makeState(suit);
         for (InventorySlot const slot : k_numbered) {
             if (!pairCarried(state, slot)) continue;
             weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(slot)];
-            double const sigma =
-                carrierClass(suit, state.loadout.weapons, slot) == CarrierCategory::k_medium ? -1.0
-                                                                                             : 1.0;
+            CarrierCategory const carrier = carrierClass(suit, state.loadout.weapons, slot);
             FrameOffsetMm const handover = suitGeometry(suit).handover;
-            FrameOffsetMm const anchor_offset =
-                sigma > 0.0 ? handover : mirroredAcrossRight(handover);
             for (Vec3<double> const& aim : k_handover_aims) {
                 detail::HeadingBasis const h = detail::headingBasis(aim);
                 WeaponBoxPose const box =
                     swingKeyframe(state, along(state, aim), slot, SwingKey::k_hand_over);
-                Vec3<Length> const anchor = detail::bodyPoint(state, h, anchor_offset);
+                Vec3<Length> const anchor = detail::bodyPoint(state, h, handover);
                 SCOPED_TRACE(::testing::Message() << suit::name(suit) << " " << weapon::name(w));
-                EXPECT_NEAR(dot(box.forward, h.horizontal), 1.0, 1e-12);
-                EXPECT_NEAR(box.up.z, 1.0, 1e-12);
+                EXPECT_NEAR(box.forward.z, -1.0, 1e-12);
+                EXPECT_NEAR(dot(box.up, h.horizontal), 1.0, 1e-12);
                 EXPECT_NEAR(dot(box.right, h.right), 1.0, 1e-12);
                 Vec3<double> const c = cross(box.right, box.forward);
                 EXPECT_NEAR(dot(c, box.up), 1.0, 1e-12);
@@ -2078,11 +2076,16 @@ TEST(SwingKeyframeTest, HandOverPointsAheadUprightWithItsInnerFaceOnTheAnchorsPl
                 EXPECT_QUANTITY_NEAR(folded.x, box.half_extents.x, k_tol);
                 EXPECT_QUANTITY_NEAR(folded.y, box.half_extents.y, k_tol);
                 EXPECT_QUANTITY_NEAR(folded.z, box.half_extents.z, k_tol);
-                Vec3<Length> const inner_face =
-                    box.center - box.right * (box.half_extents.x * sigma);
+                Vec3<Length> const inner_face = box.center - box.right * box.half_extents.x;
                 EXPECT_QUANTITY_NEAR(0.0 * mm, dot(inner_face - anchor, h.right), k_tol);
-                EXPECT_QUANTITY_NEAR(0.0 * mm, dot(box.center - anchor, h.horizontal), k_tol);
-                EXPECT_QUANTITY_NEAR(anchor.z, box.center.z, k_tol);
+                std::optional<WeaponPart> const trigger = weaponTriggerBox(w, carrier);
+                ASSERT_TRUE(trigger.has_value());
+                Vec3<Length> const trigger_center =
+                    box.center + box.right * MilliMeterF64{trigger->offset.right} +
+                    box.up * MilliMeterF64{trigger->offset.up} +
+                    box.forward * MilliMeterF64{trigger->offset.forward};
+                EXPECT_QUANTITY_NEAR(0.0 * mm, dot(trigger_center - anchor, h.horizontal), k_tol);
+                EXPECT_QUANTITY_NEAR(anchor.z, trigger_center.z, k_tol);
             }
         }
     }
@@ -2099,9 +2102,9 @@ PlayerState switching(PlayerState state, InventorySlot from, InventorySlot to, d
     return state;
 }
 
-// Into a pair-carried slot the box goes stow -> hip down -> hand-over over two quarters and then
-// hand-over -> held; out of it, firing -> front turned -> hand back -> hip up -> stow, a quarter
-// each.
+// Into a pair-carried slot the box goes stow -> hand-over over the first half and then
+// hand-over -> held (PLAN-utility-arm-layout D4); out of it, firing -> front turned -> hand back ->
+// hip up -> stow, a quarter each.
 TEST(WeaponBoxPosesTest, APairCarriedGunSwingsThroughTheDocumentedKeysBothWays) {
     int pair_slots = 0;
     for (suit::SuitType const suit :
@@ -2119,17 +2122,14 @@ TEST(WeaponBoxPosesTest, APairCarriedGunSwingsThroughTheDocumentedKeysBothWays) 
                     WeaponAim const aim = along(in, aim_dir);
                     ASSERT_NEAR(slotSwitchProgress(in, k_now), t, 1e-9);
                     WeaponBoxPose const stow = idleWeaponPose(in, aim, k_now, slot);
-                    WeaponBoxPose const down = swingKeyframe(in, aim, slot, SwingKey::k_hip_down);
                     WeaponBoxPose const h = swingKeyframe(in, aim, slot, SwingKey::k_hand_over);
                     WeaponBoxPose const held = heldWeaponPose(in, aim);
-                    WeaponBoxPose const expected_in =
-                        t <= 0.25  ? blendWeaponPose(stow, down, 4.0 * t)
-                        : t <= 0.5 ? blendWeaponPose(down, h, 4.0 * t - 1.0)
-                                   : blendWeaponPose(h, held, 2.0 * t - 1.0);
+                    WeaponBoxPose const expected_in = t <= 0.5
+                                                          ? blendWeaponPose(stow, h, 2.0 * t)
+                                                          : blendWeaponPose(h, held, 2.0 * t - 1.0);
                     std::optional<WeaponBoxPose> const got_in = weaponBoxPoses(in, aim, k_now)[i];
                     ASSERT_TRUE(got_in.has_value());
                     expectSameBox(expected_in, *got_in, k_tol);
-                    if (t == 0.25) expectSameBox(down, *got_in, k_tol);
                     if (t == 0.5) expectSameBox(h, *got_in, k_tol);
 
                     PlayerState const out = switching(base, slot, InventorySlot::k_melee, t);
@@ -2438,10 +2438,11 @@ TEST(FistGripPointTest, MovesWithTheBoxUnderTranslation) {
 
 // --- direct switches between the two pairs (returnsBesideOwnFlank) ---
 
-// In a direct small <-> medium switch, both ways, the outgoing gun runs its equip path backwards
-// (firing -> hand-over -> hip down -> stow), and at every sampled moment of the swing the two guns
-// are on opposite sides of the mirror plane, never on the same anchor.
-TEST(WeaponBoxPosesTest, ADirectPairToPairSwitchReturnsTheOutgoingGunBesideItsOwnFlank) {
+// In a direct small <-> medium switch, both ways, the outgoing gun runs the left-flank unequip path
+// (firing -> front turned -> hand back -> hip up -> stow) while the incoming one comes past the
+// right hip (PLAN-utility-arm-layout D8), and at every sampled moment of the swing the two guns are
+// on opposite sides of the mirror plane, never on the same anchor.
+TEST(WeaponBoxPosesTest, ADirectPairToPairSwitchReturnsTheOutgoingGunBesideTheLeftFlank) {
     int checked = 0;
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -2463,17 +2464,19 @@ TEST(WeaponBoxPosesTest, ADirectPairToPairSwitchReturnsTheOutgoingGunBesideItsOw
                 SCOPED_TRACE(::testing::Message() << suit::name(suit) << " from "
                                                   << static_cast<int>(from) << " t " << t);
                 PlayerState const state = switching(base, from, to, t);
-                ASSERT_TRUE(returnsBesideOwnFlank(state, from));
+                ASSERT_FALSE(returnsBesideOwnFlank(state, from));
                 WeaponAim const aim = along(state, aimDirFromYawPitch(0.7, -0.2));
                 auto const key = [&](SwingKey k) { return swingKeyframe(state, aim, from, k); };
                 WeaponBoxPose const firing = firingWeaponPose(state, aim, from);
-                WeaponBoxPose const h = key(SwingKey::k_hand_over);
-                WeaponBoxPose const d = key(SwingKey::k_hip_down);
+                WeaponBoxPose const m = key(SwingKey::k_front_turned);
+                WeaponBoxPose const b = key(SwingKey::k_hand_back);
+                WeaponBoxPose const v = key(SwingKey::k_hip_up);
                 WeaponBoxPose const stow = key(SwingKey::k_stow);
-                WeaponBoxPose const expected = t <= 0.5 ? blendWeaponPose(firing, h, 2.0 * t)
+                WeaponBoxPose const expected = t <= 0.25  ? blendWeaponPose(firing, m, 4.0 * t)
+                                               : t <= 0.5 ? blendWeaponPose(m, b, 4.0 * t - 1.0)
                                                : t <= 0.75
-                                                   ? blendWeaponPose(h, d, 4.0 * t - 2.0)
-                                                   : blendWeaponPose(d, stow, 4.0 * t - 3.0);
+                                                   ? blendWeaponPose(b, v, 4.0 * t - 2.0)
+                                                   : blendWeaponPose(v, stow, 4.0 * t - 3.0);
                 auto const boxes = weaponBoxPoses(state, aim, k_now);
                 ASSERT_TRUE(boxes[static_cast<std::size_t>(from)].has_value());
                 ASSERT_TRUE(boxes[static_cast<std::size_t>(to)].has_value());
@@ -2590,21 +2593,15 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
                                              state.suit_type, state.loadout.weapons, to))) /
                                          static_cast<double>(toNanos(
                                              suit::describe(state.suit_type).slot_switch_duration));
-                        double const b = (1.0 - a) / 2.0;
-                        expected = t <= a ? blendWeaponPose(g, key(SwingKey::k_hand_over), t / a)
-                                   : t <= a + b
-                                       ? blendWeaponPose(key(SwingKey::k_hand_over),
-                                                         key(SwingKey::k_hip_down), (t - a) / b)
-                                       : blendWeaponPose(key(SwingKey::k_hip_down),
-                                                         key(SwingKey::k_stow), (t - a - b) / b);
+                        expected = t <= a
+                                       ? blendWeaponPose(g, key(SwingKey::k_hand_over), t / a)
+                                       : blendWeaponPose(key(SwingKey::k_hand_over),
+                                                         key(SwingKey::k_stow), (t - a) / (1 - a));
                     } else if (returnsBesideOwnFlank(state, from)) {
                         ++reversed;
                         expected = t <= 0.5 ? blendWeaponPose(g, key(SwingKey::k_hand_over), 2 * t)
-                                   : t <= 0.75
-                                       ? blendWeaponPose(key(SwingKey::k_hand_over),
-                                                         key(SwingKey::k_hip_down), 4 * t - 2)
-                                       : blendWeaponPose(key(SwingKey::k_hip_down),
-                                                         key(SwingKey::k_stow), 4 * t - 3);
+                                            : blendWeaponPose(key(SwingKey::k_hand_over),
+                                                              key(SwingKey::k_stow), 2 * t - 1);
                     } else {
                         ++forward;
                         expected =

@@ -282,9 +282,9 @@ TEST(MotionRelationsTest, EveryStowedPairOrLargeGunRidesOnTheChestAndTheHeldGunD
 // --- swingKeyframe ---
 
 TEST(MotionRelationsTest, TheChestSwingKeysRideOnTheChestAndTheHipKeysOnThePelvis) {
-    constexpr std::array<SwingKey, 6> k_keys = {SwingKey::k_stow,      SwingKey::k_hip_down,
-                                                SwingKey::k_hand_over, SwingKey::k_front_turned,
-                                                SwingKey::k_hand_back, SwingKey::k_hip_up};
+    constexpr std::array<SwingKey, 5> k_keys = {SwingKey::k_stow, SwingKey::k_hand_over,
+                                                SwingKey::k_front_turned, SwingKey::k_hand_back,
+                                                SwingKey::k_hip_up};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = settled(suit, InventorySlot::k_melee);
         for (Vec3<double> const& dir : k_aim_dirs) {
@@ -298,7 +298,7 @@ TEST(MotionRelationsTest, TheChestSwingKeysRideOnTheChestAndTheHipKeysOnThePelvi
                         SCOPED_TRACE(::testing::Message()
                                      << suit::name(suit) << " slot " << idx(slot) << " key "
                                      << static_cast<int>(key));
-                        bool const hip = key == SwingKey::k_hip_down || key == SwingKey::k_hip_up;
+                        bool const hip = key == SwingKey::k_hand_over || key == SwingKey::k_hip_up;
                         RigidMap const& map = hip ? v : c;
                         expectBoxNear(map.box(swingKeyframe(state, aim, slot, key)),
                                       swingKeyframe(state, aim, slot, key, m));
@@ -317,7 +317,7 @@ TEST(MotionRelationsTest, TheHipKeysStayUnderATorsoBendAndMoveUnderARootLean) {
         WeaponAim const aim = along(state, k_aim_dirs[0]);
         for (InventorySlot const slot : k_numbered) {
             if (!occupied(state, slot) || !pairCarried(state, slot)) continue;
-            for (SwingKey const key : {SwingKey::k_hip_down, SwingKey::k_hip_up}) {
+            for (SwingKey const key : {SwingKey::k_hand_over, SwingKey::k_hip_up}) {
                 SCOPED_TRACE(::testing::Message() << suit::name(suit) << " slot " << idx(slot));
                 WeaponBoxPose const rest = swingKeyframe(state, aim, slot, key);
                 WeaponBoxPose const bent =
@@ -334,7 +334,6 @@ TEST(MotionRelationsTest, TheHipKeysStayUnderATorsoBendAndMoveUnderARootLean) {
 // --- weaponArmRoot, hangingWeaponPose ---
 
 TEST(MotionRelationsTest, TheWeaponArmRootAndTheHangingGunRideOnTheChest) {
-    Vec3<Length> const half{60.0 * mm, 80.0 * mm, 400.0 * mm};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = settled(suit, InventorySlot::k_melee);
         for (double const side : {1.0, -1.0}) {
@@ -345,8 +344,10 @@ TEST(MotionRelationsTest, TheWeaponArmRootAndTheHangingGunRideOnTheChest) {
                     RigidMap const c = chestMap(state, dir, m);
                     expectVecNear(c.point(weaponArmRoot(state, dir, side)),
                                   weaponArmRoot(state, dir, side, m), k_point_tol);
-                    expectBoxNear(c.box(hangingWeaponPose(state, dir, side, half)),
-                                  hangingWeaponPose(state, dir, side, half, m));
+                    weapon::WeaponType const gun =
+                        side > 0.0 ? weapon::WeaponType::k_railgun : weapon::WeaponType::k_mortar;
+                    expectBoxNear(c.box(hangingWeaponPose(state, dir, side, gun)),
+                                  hangingWeaponPose(state, dir, side, gun, m));
                 }
             }
         }
