@@ -1011,5 +1011,138 @@ TEST(SuitThrustersTest, EveryRadiusIsTheRowsPositivePodRadius) {
     }
 }
 
+// --- thrusterPlacementRelationsHold ---
+
+BodyProportions bodyOf(suit::SuitType t) {
+    return k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+}
+
+FrameOffsetMm& twinOf(ThrusterLayout& layout, ThrusterRole role) {
+    for (std::size_t q = 0; q < layout.pair_count; ++q) {
+        if (layout.right[q].role == role) return layout.right[q].center;
+    }
+    ADD_FAILURE() << "no twin of the role";
+    return layout.right[0].center;
+}
+
+// The guards below re-check, from the documented clauses, the relations a variant must leave
+// intact, so each variant is known to break only the relation its test names.
+
+// R1's ball clause: the balls of `derivedThrusters(layout)` are pairwise disjoint.
+bool ballsDisjoint(ThrusterLayout const& layout) {
+    std::array<ThrusterGeometry, k_max_thrusters> const t = derivedThrusters(layout);
+    std::size_t const n = thrusterEntries(layout);
+    double const two_r = 2.0 * static_cast<double>(layout.pod_radius.numerical_value_in(mm));
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = i + 1; j < n; ++j) {
+            double const dx = (t[i].center.right - t[j].center.right).numerical_value_in(mm);
+            double const dy = (t[i].center.forward - t[j].center.forward).numerical_value_in(mm);
+            double const dz = (t[i].center.up - t[j].center.up).numerical_value_in(mm);
+            if (std::sqrt((dx * dx) + (dy * dy) + (dz * dz)) < two_r) return false;
+        }
+    }
+    return true;
+}
+
+// R2: the inner mains under the pack's lower edge and spanning it.
+bool innerMainsSeatThePack(BodyProportions const& body, ThrusterLayout layout) {
+    BodyLandmarks const land = bodyLandmarks(body);
+    FrameOffsetMm const lower = twinOf(layout, ThrusterRole::k_main_lower);
+    MilliMeterI32 const r = layout.pod_radius;
+    return lower.up + r == land.backpack_bottom && lower.forward + r <= land.waist_back &&
+           body.backpack_bottom_half_right == lower.right + r;
+}
+
+// R7: the pack's taper and rounding.
+bool packTapers(BodyProportions const& body) {
+    BodyLandmarks const land = bodyLandmarks(body);
+    return 0 * mm < body.backpack_bottom_half_right &&
+           body.backpack_bottom_half_right < body.backpack_top_half_right &&
+           0 * mm <= body.backpack_rounding &&
+           body.backpack_rounding < body.backpack_half_forward &&
+           land.backpack_bottom < land.backpack_top;
+}
+
+void expectOthersIntact(BodyProportions const& body, ThrusterLayout const& layout,
+                        bool check_r2 = true, bool check_r7 = true) {
+    EXPECT_TRUE(ballsDisjoint(layout));
+    if (check_r2) EXPECT_TRUE(innerMainsSeatThePack(body, layout));
+    if (check_r7) EXPECT_TRUE(packTapers(body));
+}
+
+TEST(ThrusterPlacementRelationsTest, HoldForEverySuitRow) {
+    for (suit::SuitType const t : k_suits) {
+        EXPECT_TRUE(thrusterPlacementRelationsHold(t, bodyOf(t), layoutOf(t))) << suit::name(t);
+        expectOthersIntact(bodyOf(t), layoutOf(t));
+    }
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheInnerMainIsLiftedOffThePackEdge) {
+    BodyProportions const body = bodyOf(suit::SuitType::k_medium);
+    ThrusterLayout layout = layoutOf(suit::SuitType::k_medium);
+    twinOf(layout, ThrusterRole::k_main_lower).up += 1 * mm;
+    expectOthersIntact(body, layout, /*check_r2=*/false);
+    EXPECT_FALSE(innerMainsSeatThePack(body, layout));
+    EXPECT_FALSE(thrusterPlacementRelationsHold(suit::SuitType::k_medium, body, layout));
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheUpperMainIsAsFlatAsItIsSteep) {
+    BodyProportions const body = bodyOf(suit::SuitType::k_medium);
+    ThrusterLayout layout = layoutOf(suit::SuitType::k_medium);
+    FrameOffsetMm const lower = twinOf(layout, ThrusterRole::k_main_lower);
+    FrameOffsetMm& upper = twinOf(layout, ThrusterRole::k_main_upper);
+    upper.up = lower.up + (upper.right - lower.right);
+    expectOthersIntact(body, layout);
+    EXPECT_FALSE(thrusterPlacementRelationsHold(suit::SuitType::k_medium, body, layout));
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheShouldersOuterEdgeMovesByMoreThanTheRadius) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const body = bodyOf(t);
+        ThrusterLayout const layout = layoutOf(t);
+        MilliMeterI32 const r = layout.pod_radius;
+        // The shoulder joint's outer edge, which R4 holds the orb's outer edge to within `r`.
+        MilliMeterI32 const edge =
+            body.shoulder_half_width + body.shoulder_joint_radius + body.inflation;
+        ThrusterLayout outward = layout;
+        twinOf(outward, ThrusterRole::k_shoulder).right = edge + 1 * mm;  // outer edge r + 1 out
+        expectOthersIntact(body, outward);
+        EXPECT_FALSE(thrusterPlacementRelationsHold(t, body, outward)) << suit::name(t);
+        ThrusterLayout inward = layout;
+        twinOf(inward, ThrusterRole::k_shoulder).right = edge - (2 * r) - 1 * mm;  // r + 1 in
+        if (ballsDisjoint(inward)) {
+            EXPECT_FALSE(thrusterPlacementRelationsHold(t, body, inward)) << suit::name(t);
+        }
+    }
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheHipIsAboveTheChestJoint) {
+    ThrusterLayout layout = layoutOf(suit::SuitType::k_heavy);
+    BodyProportions const body = bodyOf(suit::SuitType::k_heavy);
+    twinOf(layout, ThrusterRole::k_hip).up = body.chest_joint_up + 1 * mm;
+    expectOthersIntact(body, layout);
+    EXPECT_FALSE(thrusterPlacementRelationsHold(suit::SuitType::k_heavy, body, layout));
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheAnkleOrbsDoNotShareTheirHeight) {
+    BodyProportions const body = bodyOf(suit::SuitType::k_heavy);
+    ThrusterLayout layout = layoutOf(suit::SuitType::k_heavy);
+    twinOf(layout, ThrusterRole::k_ankle_inner).up += 1 * mm;
+    expectOthersIntact(body, layout);
+    EXPECT_FALSE(thrusterPlacementRelationsHold(suit::SuitType::k_heavy, body, layout));
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenThePacksBottomIsWiderThanItsTop) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions body = bodyOf(t);
+        ThrusterLayout const layout = layoutOf(t);
+        // Narrow the top below the bottom; the bottom stays on the inner mains (R2).
+        body.backpack_top_half_right = body.backpack_bottom_half_right - 1 * mm;
+        expectOthersIntact(body, layout, /*check_r2=*/true, /*check_r7=*/false);
+        EXPECT_FALSE(packTapers(body));
+        EXPECT_FALSE(thrusterPlacementRelationsHold(t, body, layout)) << suit::name(t);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

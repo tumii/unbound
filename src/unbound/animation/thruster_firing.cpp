@@ -96,6 +96,27 @@ std::pair<double, double> rangeInside(Bounds const& bounds, Vec3<double> const& 
     return {low, high};
 }
 
+/// \brief Whether the jet direction `g` lies in the closure of `cell`: `g`'s component on the
+///   cell's major axis has the face's sign and the largest magnitude (ties included), and each
+///   other component, divided by it, is in the cell's closed interval `[-1 + 2 i / N, -1 + 2 (i +
+///   1) / N]`. Exact: every component of `g` is -1, 0 or 1.
+bool jetInCellClosure(JetDirection const& g, std::size_t cell) {
+    std::array<I64, 3> const c{g.out, g.forward, g.up};
+    std::size_t const face = cell / k_cells_per_face;
+    std::size_t const within = cell % k_cells_per_face;
+    std::size_t const major = face / 2;
+    I64 const sign = face % 2 == 0 ? 1 : -1;
+    I64 const top = c[major] * sign;
+    if (top <= 0) return false;
+    auto const n = static_cast<I64>(k_thruster_clearance_cells_per_edge);
+    auto const inside = [&](I64 value, std::size_t index) {
+        auto const i = static_cast<I64>(index);
+        return top * ((2 * i) - n) <= n * value && n * value <= top * ((2 * (i + 1)) - n);
+    };
+    return inside(c[major == 0 ? 1 : 0], within / k_thruster_clearance_cells_per_edge) &&
+           inside(c[major == 2 ? 1 : 2], within % k_thruster_clearance_cells_per_edge);
+}
+
 }  // namespace
 
 std::size_t thrusterClearanceCell(Vec3<double> const& d) {
@@ -176,9 +197,9 @@ bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> cons
 
 Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell) {
     for (JetDirection const& g : k_jet_directions) {
-        Vec3<double> const d = normalized(Vec3<double>{
-            static_cast<double>(g.out), static_cast<double>(g.forward), static_cast<double>(g.up)});
-        if (thrusterClearanceCell(d) == cell) return d;
+        if (!jetInCellClosure(g, cell)) continue;
+        return normalized(Vec3<double>{static_cast<double>(g.out), static_cast<double>(g.forward),
+                                       static_cast<double>(g.up)});
     }
     return thrusterClearanceCellCenter(cell);
 }

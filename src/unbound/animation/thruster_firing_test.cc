@@ -618,12 +618,22 @@ TEST(ThrusterFieldViolationsTest, TheSuitFormIsTheSpanFormSortedAndDeterministic
 
 // --- thrusterClearanceCellRepresentative ---
 
-TEST(ThrusterClearanceCellRepresentativeTest, AJetDirectionsCellMapsBackToItOtherCellsToTheCentre) {
+TEST(ThrusterClearanceCellRepresentativeTest,
+     EveryCellAJetDirectionTouchesMapsBackToItOthersToTheCentre) {
     std::vector<bool> jet_cell(k_thruster_clearance_cells, false);
     for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-        std::size_t const c = thrusterClearanceCell(jetUnit(k));
-        jet_cell[c] = true;
-        expectDirNear(jetUnit(k), thrusterClearanceCellRepresentative(c), 1e-12);
+        Vec3<double> const g = jetUnit(k);
+        std::array<double, 3> const c{g.x, g.y, g.z};
+        double const top = std::max({std::fabs(g.x), std::fabs(g.y), std::fabs(g.z)});
+        for (std::size_t axis = 0; axis < 3; ++axis) {
+            if (std::fabs(c[axis]) < top - 1e-12) continue;
+            std::array<double, 3> nudged = c;
+            nudged[axis] *= 1.0 + 1e-9;
+            std::size_t const cell =
+                thrusterClearanceCell(Vec3<double>{nudged[0], nudged[1], nudged[2]});
+            jet_cell[cell] = true;
+            expectDirNear(g, thrusterClearanceCellRepresentative(cell), 1e-12);
+        }
     }
     for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
         if (jet_cell[c]) continue;
