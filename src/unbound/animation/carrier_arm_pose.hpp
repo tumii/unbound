@@ -177,7 +177,11 @@ struct CarrierArmPoses {
 ///   exactly when the slot is occupied (and its box exists). The settled ends are the layout's
 ///   poses (animation/arm_layout.hpp); the mid-draw path (gun clearance, no snap, body clearance
 ///   while drawing) is measured, not promised (PLAN-utility-arm-layout; restored in
-///   PLAN-arm-weapon-ready). It never hands over. With the large carrier's slot empty: the same
+///   PLAN-arm-weapon-ready): measured 2026-10-06 on the heavy (every gun of `armGunSet(heavy, -1)`
+///   on the large carrier, pitches -45..+45 in 15-degree steps, `tau = k/100`), the arm's segment
+///   axis samples lie up to 198.4 mm inside its gun's box (impaler L, -45) and inside no drawn body
+///   part but the backpack, and turn by up to 86.5 degrees between consecutive `tau` samples. It
+///   never hands over. With the large carrier's slot empty: the same
 ///   forward kinematics, `armForward(weaponArmRoot(state, aim.frame, -1, motion), Q,
 ///   armKeyframeDirections(k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)`.
 
