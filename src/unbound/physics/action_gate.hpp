@@ -88,12 +88,12 @@ struct FireGateInputs {
                                           Vec3Point<ExactLength> aim_target,
                                           std::uint64_t first_projectile_id);
 
-/// \brief As `fireLaunchBasis` for a thrown arm projectile: `origin` = `throwSpawnPoint(author,
+/// \brief As `fireLaunchBasis` for a thrown arm projectile: `origin` = `throwOrigin(author,
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis).
 [[nodiscard]] LaunchBasis throwLaunchBasis(PlayerState const& author,
                                            Vec3Point<ExactLength> aim_target);
 
-/// \brief The basis a flag throw of `author` leaves from: `origin` = `throwSpawnPoint(author,
+/// \brief The basis a flag throw of `author` leaves from: `origin` = `throwOrigin(author,
 ///   aim.frame)` rounded to mm (aim as in fireLaunchBasis), `aim_target`, `shooter_velocity` the
 ///   author's velocity, `yaw`/`pitch` the author's view.
 [[nodiscard]] LaunchBasis flagThrowLaunchBasis(PlayerState const& author,

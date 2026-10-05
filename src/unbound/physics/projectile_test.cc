@@ -2239,8 +2239,8 @@ Vec3<Length> documentedMuzzle(PlayerState const& state, PlayerInputState const& 
     return muzzlePoint(state, documentedAim(state, input), state.projectiles_spawned);
 }
 
-// The spawn position is exactly weapon_pose.hpp's throwSpawnPoint(state, aim.frame), where aim is
-// the documented weaponAim toward the input's aim point -- reproduced here from the public building
+// The spawn position is exactly weapon_pose.hpp's throwOrigin(state, aim.frame), where aim is the
+// documented weaponAim toward the input's aim point -- reproduced here from the public building
 // blocks rather than by calling spawnFiredProjectile (which spawns at the held box's muzzle).
 void expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType suit) {
     PlayerState state = freshAgent();
@@ -2254,7 +2254,7 @@ void expectThrownSpawnMatchesThrowOriginForSuit(suit::SuitType suit) {
 
     ProjectileState const thrown = spawnThrownProjectile(state, input, k_spawn_tick);
 
-    Vec3<Length> const expected = throwSpawnPoint(state, documentedAim(state, input).frame);
+    Vec3<Length> const expected = throwOrigin(state, documentedAim(state, input).frame);
 
     EXPECT_NEAR(static_cast<double>(toMillimeters(thrown.position.x)),
                 expected.x.numerical_value_in(mm), 1.0);
