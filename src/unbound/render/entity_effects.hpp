@@ -522,8 +522,9 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (the fourteen-box hand of animation/hand_pose.hpp is not drawn, PLAN-mannequin-skeleton D5).
 ///   Both `k_mesh` and `k_body` then draw the four eye orbs of `eyeOrbPosesOn(state,
 ///   posedSkeleton(state, aim, now, motion))` (animation/body_pose.hpp), each `addSphere(center,
-///   radius, body_color, glowForAlpha(k_glow_suit_optics, 1))`, then the wrist laser box
-///   `wristLaserBox(state, aim, now, motion)` (animation/human_arm_pose.hpp) as one
+///   radius, eyeOrbColor(body_color), glowForAlpha(k_glow_suit_optics, 1))` (the player colour
+///   in a dark shade, so the glow keeps its hue, entity_visual_tuning.hpp), then the wrist laser
+///   box `wristLaserBox(state, aim, now, motion)` (animation/human_arm_pose.hpp) as one
 ///   `addOrientedBox` in `effect_color`. `armor_color` and `meshes` are not read for `k_capsule`;
 ///   `effect_color` is read for `k_mesh` and the laser box. `k_capsule` draws no orb and no box
 ///   (and ignores `motion`: the capsule is the collision shape).

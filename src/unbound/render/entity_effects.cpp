@@ -90,15 +90,16 @@ void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
 }
 
 /// \brief The four glowing eye orbs of `state`'s suit on the head bone of `pose`
-///   (`eyeOrbPosesOn`), each `addSphere(center, radius, body_color,
+///   (`eyeOrbPosesOn`), each `addSphere(center, radius, eyeOrbColor(body_color),
 ///   glowForAlpha(k_glow_suit_optics, 1))`.
 void addEyeOrbs(unbound::render3d::EntityRenderer& entity_renderer,
                 unbound::PlayerState const& state, unbound::SkeletonPose const& pose,
                 SDL_FColor body_color) {
     float const glow = glowForAlpha(k_glow_suit_optics, 1.0f);
+    SDL_FColor const color = eyeOrbColor(body_color);
     for (unbound::EyeOrbPose const& orb : unbound::eyeOrbPosesOn(state, pose)) {
         entity_renderer.addSphere(toRenderVec3(orb.center),
-                                  orb.radius.numerical_value_in(unbound::mm), body_color, glow);
+                                  orb.radius.numerical_value_in(unbound::mm), color, glow);
     }
 }
 

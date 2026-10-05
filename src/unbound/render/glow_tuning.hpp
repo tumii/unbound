@@ -76,10 +76,11 @@ inline constexpr GlowLevel k_glow_ski_dish = GlowLevel::k_faint;
 /// The emissive-tone faces of the generated suit meshes (PLAN-plate-redesign-first-pass): the
 /// chevron lips and the pack slits glow faintly in the player's colour.
 inline constexpr GlowLevel k_glow_suit_seam = GlowLevel::k_faint;
-/// The suit's optics (the eye orbs, PLAN-mannequin-skeleton): "Bright emissives are the eyes".
-/// Faint, not bright: the orbs are drawn in the player's `body_color`, and the bright peak (twice
-/// the colour) clipped every channel to white; at the faint peak the orbs glow in that colour
-/// (art critic, PLAN-mannequin-skeleton fix round 2).
+/// The suit's optics (the eye orbs, PLAN-mannequin-skeleton). Faint: a small halo in the player's
+/// colour around each orb. The orb's core keeps that colour because it is drawn in a dark shade
+/// of it (`eyeOrbColor`, entity_visual_tuning.hpp), not because of this level: drawn in the full
+/// colour, the lit colour plus any glow clipped every channel to white (art critic,
+/// PLAN-mannequin-skeleton fix rounds 2 and 3).
 inline constexpr GlowLevel k_glow_suit_optics = GlowLevel::k_faint;
 
 }  // namespace unbound::render
