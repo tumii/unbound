@@ -724,7 +724,7 @@ inline constexpr std::array
                              {.role = ThrusterRole::k_main_lower,
                               .center = {.right = 50 * mm, .forward = -165 * mm, .up = 1055 * mm}},
                              {.role = ThrusterRole::k_shoulder,
-                              .center = {.right = 185 * mm, .forward = -190 * mm, .up = 1570 * mm}},
+                              .center = {.right = 215 * mm, .forward = -190 * mm, .up = 1570 * mm}},
                          }},
                          .pair_count = 2},
                     .firing = {{
@@ -902,7 +902,7 @@ inline constexpr std::array
                              {.role = ThrusterRole::k_shoulder,
                               .center = {.right = 350 * mm, .forward = -425 * mm, .up = 1910 * mm}},
                              {.role = ThrusterRole::k_hip,
-                              .center = {.right = 265 * mm, .forward = -360 * mm, .up = 1355 * mm}},
+                              .center = {.right = 245 * mm, .forward = -490 * mm, .up = 1375 * mm}},
                              {.role = ThrusterRole::k_ankle_outer,
                               .center = {.right = 300 * mm, .forward = -160 * mm, .up = 140 * mm}},
                              {.role = ThrusterRole::k_ankle_inner,
@@ -1075,7 +1075,12 @@ inline constexpr std::array
 ///   chest's top and bottom half widths, its rounding `backpack_half_forward - 3`
 ///   (the orb positions are PLAN-thruster-layout's searched rows, `//tools/thruster_layout:search`
 ///   from that first pass, `searchThrusterLayout`; the pack's two bottom fields follow its inner
-///   mains); the utility-arm root is derived from the pack
+///   mains), with two hand edits (developer 2026-10-05, PLAN-thruster-layout B1): the heavy's hip
+///   twin at (245, -490, 1375), where the descent stalled with the lower outer mains' flame along
+///   (-1,-1,-1) crossing the hip orbs (a single-twin grid probe's cheapest zero-violation layout);
+///   the light's shoulder twin back at the first pass's `right = 215`, accepting its 22 mm poke
+///   outside the capsule, so hovering while pitched forward fires at least two orbs); the
+///   utility-arm root is derived from the pack
 ///   (`derivedArmRoot`); the utility arm's segments and
 ///   radius are the same on every suit (`k_utility_arm_segment_lengths`,
 ///   `k_utility_arm_segment_radius`); `idle_tilt_back` follows the rule on

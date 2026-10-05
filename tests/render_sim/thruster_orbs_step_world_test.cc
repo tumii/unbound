@@ -34,8 +34,8 @@
 
 // PLAN-thruster-orbs: the stepWorld smoke of thrusterPodPoses (one jetting agent per suit for 2 s
 // with changing directions); PLAN-thruster-layout B2 (strict fields) and B3 (coverage) as
-// assertions, with the stop-condition cases logged. Lives outside //src so no render target
-// depends on the simulation kernel.
+// assertions, with the one accepted light coverage case logged. Lives outside //src so no render
+// target depends on the simulation kernel.
 namespace unbound {
 namespace {
 
@@ -156,13 +156,8 @@ char const* roleName(ThrusterRole role) {
     return "?";
 }
 
-/// \brief Whether `suit`'s strict fields are only measured, not asserted (PLAN-thruster-layout
-///   stop condition 1: the heavy's best searched layout keeps two violations).
-bool strictFieldMeasuredOnly(suit::SuitType suit) { return suit == suit::SuitType::k_heavy; }
-
 /// \brief B2 (PLAN-thruster-layout): no orb's flame along a jet direction its role allows meets
-///   the body (arms excluded), the pack or another orb, at rest. Suits under stop condition 1
-///   are logged instead.
+///   the body (arms excluded), the pack or another orb, at rest.
 TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<FieldViolation> const v = suitThrusterFieldViolations(suit, k_flame);
@@ -176,11 +171,7 @@ TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit
                 << (pods[f.pod].side == ThrusterSide::k_left ? " left" : " right") << " dir ("
                 << int{g.out} << "," << int{g.forward} << "," << int{g.up} << ") "
                 << (f.kind == FieldObstacleKind::k_body_part ? "part " : "orb ") << f.obstacle;
-            if (strictFieldMeasuredOnly(suit)) {
-                std::printf("[measured] %s\n", out.str().c_str());
-            } else {
-                ADD_FAILURE() << out.str();
-            }
+            ADD_FAILURE() << out.str();
         }
     }
 }
@@ -212,12 +203,11 @@ std::vector<CoveragePose> coveragePoses() {
 }
 
 /// \brief Whether `(suit, pose, exhaust)` is a known coverage failure, logged instead of asserted
-///   (PLAN-thruster-layout stop condition 2, reported to the developer): the light with no orb
-///   firing straight down while pitched forward and straight forward while pitched back.
+///   (PLAN-thruster-layout stop condition 2, kept logged by the developer 2026-10-05): the light
+///   with no orb firing straight forward while pitched back.
 bool coverageMeasuredOnly(suit::SuitType suit, std::string const& pose, JetDirection g) {
-    if (suit != suit::SuitType::k_light) return false;
-    return (pose == "root_pitch+" && g == JetDirection{.out = 0, .forward = 0, .up = -1}) ||
-           (pose == "root_pitch-" && g == JetDirection{.out = 0, .forward = 1, .up = 0});
+    return suit == suit::SuitType::k_light && pose == "root_pitch-" &&
+           g == JetDirection{.out = 0, .forward = 1, .up = 0};
 }
 
 /// \brief B3 (PLAN-thruster-layout): every world exhaust of the 26 jet directions fires at least

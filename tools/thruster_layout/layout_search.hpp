@@ -10,7 +10,10 @@
 // PLAN-thruster-layout: the deterministic greedy descent that moves a suit's thruster orbs from
 // PLAN-thruster-orbs' first-pass rows until every orb's field of fire is strictly clear
 // (`thrusterFieldViolations`), keeping the placement relations R1 to R7. A tool library: nothing
-// in the game links it; its output is pasted into `k_suit_geometry_inputs`.
+// in the game links it; its output is pasted into `k_suit_geometry_inputs`. The rows deviate from
+// it where PLAN-thruster-layout B1 logs a hand edit (the heavy's hip twin, the light's shoulder
+// twin; documented on `k_suit_geometry_inputs`), so `searchThrusterLayout` need not return the
+// rows.
 namespace unbound::tools {
 
 /// \brief A searched layout and its pack-adjusted body proportions, with its remaining strict-
