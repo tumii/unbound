@@ -125,14 +125,26 @@ struct FieldViolation {
 };
 
 /// \brief The direction a cell's table bit is evaluated along: the normalised jet direction
-///   `(out, forward, up)` of `k_jet_directions` read as `(x, y, z)` whose `thrusterClearanceCell`
-///   is `cell`, if one is (at most one is), else `thrusterClearanceCellCenter(cell)`. Unit.
+///   `g = (out, forward, up)` of `k_jet_directions` read as `(x, y, z)` that lies in the closure
+///   of `cell`, if one does (at most one does), else `thrusterClearanceCellCenter(cell)`. Unit.
 /// \pre `cell < k_thruster_clearance_cells`.
+/// \detail `g` lies in the closure of cell `(f, i, j)` (face `f = 2 m + s`) iff its component on
+///   axis `m` has the face's sign and the largest magnitude, ties included, and its other two
+///   components divided by it lie in the closed intervals `[-1 + 2 i / N, -1 + 2 (i + 1) / N]`
+///   and likewise for `j`. So a jet direction on a face edge or corner (a major-axis tie, 20 of
+///   the 26) is the representative of every cell it touches: of its own cell
+///   (`thrusterClearanceCell(g)`, ties to the earlier axis) and of the tied cells on the
+///   neighbouring faces. A direction a few degrees off `g` that a non-identity bone frame sends
+///   into a neighbouring face's cell therefore still reads `g`'s exact clearance.
 [[nodiscard]] Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell);
 
 /// \brief The body table of `suit`: `pods = suitThrusters(suit).size()`; bit `c` of `clear[i]` set
 ///   iff `exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), length)`; entries at
-///   or past `pods` have no bit set. So at rest a jet direction's bit is its exact clearance.
+///   or past `pods` have no bit set. So every cell whose closure contains a jet direction (each
+///   tied edge and corner cell included, `thrusterClearanceCellRepresentative`) holds that jet
+///   direction's exact clearance: a lookup `thrusterClearanceCell(b)` of any `b` in such a cell,
+///   e.g. a jet direction expressed in a leaning bone's axes with rounding on a face boundary,
+///   reads the jet direction's bit.
 /// \pre `suit` valid; `length >= 0`.
 /// \detail Mirror symmetry: for a mirror pair (entries `2q`, `2q + 1`), bit `c` of `clear[2q]`
 ///   equals bit `c'` of `clear[2q + 1]` with `c' = thrusterClearanceCell` of cell `c`'s

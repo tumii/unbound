@@ -587,3 +587,11 @@ render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh
 render:surface_nets -> render:entity_vertex
+
+# PLAN-thruster-layout: the thruster layout search tool (tools sit above every module): it reads
+# the suit rows and relations (modelling, common), the strict-field check (animation) and the
+# render's flame length (render:entity_visual_tuning). Never linked into a shipped binary.
+tools/thruster_layout -> animation
+tools/thruster_layout -> common
+tools/thruster_layout -> modelling
+tools/thruster_layout -> render:entity_visual_tuning
