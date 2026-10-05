@@ -591,9 +591,8 @@ TEST(ThrusterPodPosesTest, EveryPodRidesItsPartRigidlyForAnyAimMotionAndDemand) 
     }
 }
 
-// Criterion 3: the documented composition (the pre-plan addThrusters rule with the yaw replaced by
-// the aim's heading), at the zero motion.
-TEST(ThrusterPodPosesTest, AtZeroMotionEachPodIsThePrePlanCompositionOnTheTorso) {
+// The documented composition, at the zero motion.
+TEST(ThrusterPodPosesTest, AtZeroMotionEachPodIsTheDocumentedCompositionOnTheTorso) {
     for (suit::SuitType const suit : k_pod_suits) {
         SCOPED_TRACE(suit::name(suit));
         ThrusterClearance const table = buildThrusterClearance(suit, 3000.0 * mm);
@@ -618,13 +617,10 @@ TEST(ThrusterPodPosesTest, AtZeroMotionEachPodIsThePrePlanCompositionOnTheTorso)
                     Vec3<double> const w = demand.exhaust;
                     Vec3<double> const wanted =
                         normalized(Vec3<double>{dot(f.right, w), dot(f.forward, w), dot(f.up, w)});
-                    ThrusterAim const a = thrusterAim(table, suit, i, wanted);
                     bool const firing =
-                        demand.lit && a.fires &&
-                        (!demand.exact_only || table.clear[i].test(thrusterClearanceCell(wanted)));
+                        demand.lit && table.clear[i].test(thrusterClearanceCell(wanted));
                     EXPECT_EQ(poses.pods[i].firing, firing);
-                    Vec3<double> const axis = boneDirection(
-                        f, firing ? a.exhaust : thrusterIdleAxis(specs[i].role, specs[i].side));
+                    Vec3<double> const axis = firing ? w : boneDirection(f, k_thruster_idle_axis);
                     EXPECT_NEAR(poses.pods[i].axis.x, axis.x, 1e-9);
                     EXPECT_NEAR(poses.pods[i].axis.y, axis.y, 1e-9);
                     EXPECT_NEAR(poses.pods[i].axis.z, axis.z, 1e-9);

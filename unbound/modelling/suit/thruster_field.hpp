@@ -62,12 +62,6 @@ namespace detail {
             return d.up == 1 || opposite_side || (d.forward == 1 && d.out == -1);
         case ThrusterRole::k_ankle_inner:
             return d.up == 1 || d.forward == 1 || (d.forward == 0 && d.up == 0);
-        case ThrusterRole::k_main:
-        case ThrusterRole::k_shoulder_top:
-        case ThrusterRole::k_shoulder_flank:
-        case ThrusterRole::k_boot_shin:
-        case ThrusterRole::k_boot_ankle:
-            return false;
     }
     return false;
 }

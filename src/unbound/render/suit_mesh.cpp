@@ -1644,7 +1644,7 @@ std::vector<KeepOutSphere> podScaleKeepOuts(suit::SuitType suit, Bone bone) {
     for (ThrusterGeometry const& pod : suitThrusters(suit)) {
         if (thrusterBone(pod) != bone) continue;
         double const r = static_cast<double>(pod.radius.numerical_value_in(mm));
-        unbound::Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
+        unbound::Vec3<double> const idle = k_thruster_idle_axis;
         P3 const center = localPoint(pod.center, joint) + (P3{idle.x, idle.z, idle.y} * r);
         spheres.push_back(KeepOutSphere{.center = toFloat3(center),
                                         .radius = static_cast<float>(std::numbers::sqrt2 * r)});

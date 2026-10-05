@@ -46,10 +46,11 @@ struct TorsoBlock {
 ///   `pelvis` the torso blocks; `*_joint_radius` the joint balls; `upper_arm_radius` ..
 ///   `shin_radius` the limb capsules; `hand_half` the hand ellipsoid's semi-axes; `foot_half` the
 ///   foot box (centre `foot_forward` forward, edges rounded by `foot_rounding`).
-///   `backpack_half` is the backpack's box: `right` its TOP face's half width (the widest),
-///   `forward` half its depth, `up` half its height; `backpack_bottom_half_right` its bottom face's
-///   half width (`<= backpack_half.right`): the pack is a trapezoid in the back view, narrowing
-///   linearly from top to bottom, never inflated.
+///   The backpack (PLAN-thruster-orbs) is a slim rounded slab, a trapezoid in the back view,
+///   never inflated: its bottom face at `backpack_bottom_up` (on the inner mains), its top face at
+///   `yoke_bottom_up`; `backpack_top_half_right` its top face's half width (the widest),
+///   `backpack_bottom_half_right` its bottom face's (narrower), `backpack_half_forward` half its
+///   depth and `backpack_rounding` its edge radius (`< backpack_half_forward`).
 struct BodyProportions {
     MilliMeterI32 inflation;
     MilliMeterI32 stature;
@@ -99,8 +100,11 @@ struct BodyProportions {
     FrameOffsetMm foot_half;
     MilliMeterI32 foot_forward;
     MilliMeterI32 foot_rounding;
-    FrameOffsetMm backpack_half;
+    MilliMeterI32 backpack_bottom_up;
     MilliMeterI32 backpack_bottom_half_right;
+    MilliMeterI32 backpack_half_forward;
+    MilliMeterI32 backpack_top_half_right;
+    MilliMeterI32 backpack_rounding;
 };
 
 /// \brief Heights and offsets derived from `BodyProportions` that the body and its attachments
@@ -112,9 +116,11 @@ struct BodyLandmarks {
     FrameOffsetMm head_center;
     MilliMeterI32 head_reach;
     MilliMeterI32 head_front;
+    MilliMeterI32 waist_back;
     MilliMeterI32 backpack_forward;
     MilliMeterI32 backpack_bottom;
     MilliMeterI32 backpack_top;
+    MilliMeterI32 backpack_center_up;
     MilliMeterI32 backpack_rear;
 };
 
@@ -124,17 +130,22 @@ struct BodyLandmarks {
 ///   drawn chest's front, which grows by half of it, `drawnInflation`); `head_center = (0,
 ///   helmet_forward, inflation + stature - helmet_half.up)`; `head_reach = max(helmet_half.right,
 ///   helmet_half.forward, helmet_half.up) + inflation`; `head_front = helmet_forward +
-///   helmet_half.forward + inflation` (the drawn helmet, fully inflated); `backpack_forward =
-///   -(chest_front + backpack_half.forward - 20)` (the backpack centre, its front face 20 mm into
-///   the envelope's back face, so `20 - inflation / 2` mm into the drawn chest's back face, a gap
-///   when negative); `backpack_bottom`/`backpack_top =
-///   chest_center_up -/+ backpack_half.up`; `backpack_rear = backpack_forward -
-///   backpack_half.forward` (the backpack's rear face plane). Pure integer arithmetic (`/`
-///   truncates toward zero).
+///   helmet_half.forward + inflation` (the drawn helmet, fully inflated); `waist_back =
+///   -(max(abdomen.half_forward, pelvis.half_forward) + inflation / 2)` (the drawn lower back: the
+///   abdomen and pelvis grow by half the `inflation`, `drawnInflation`); `backpack_bottom =
+///   backpack_bottom_up`; `backpack_top = yoke_bottom_up`; `backpack_center_up = backpack_bottom +
+///   (backpack_top - backpack_bottom) / 2`; `backpack_forward = waist_back -
+///   backpack_half_forward` (the backpack's depth centre, its front face on the drawn lower back);
+///   `backpack_rear = backpack_forward - backpack_half_forward` (the backpack's rear face plane).
+///   Pure integer arithmetic (`/` truncates toward zero).
 [[nodiscard]] constexpr BodyLandmarks bodyLandmarks(BodyProportions const& p) {
     MilliMeterI32 const chest_center_up = (p.chest_joint_up + p.shoulder_up) / 2;
     MilliMeterI32 const chest_front = p.chest.half_forward + p.inflation;
-    MilliMeterI32 const backpack_forward = -(chest_front + p.backpack_half.forward - 20 * mm);
+    MilliMeterI32 const waist_back =
+        -(std::max(p.abdomen.half_forward, p.pelvis.half_forward) + (p.inflation / 2));
+    MilliMeterI32 const backpack_bottom = p.backpack_bottom_up;
+    MilliMeterI32 const backpack_top = p.yoke_bottom_up;
+    MilliMeterI32 const backpack_forward = waist_back - p.backpack_half_forward;
     return BodyLandmarks{
         .chest_center_up = chest_center_up,
         .hip_up = p.hip_up,
@@ -145,28 +156,32 @@ struct BodyLandmarks {
         .head_reach =
             std::max({p.helmet_half.right, p.helmet_half.forward, p.helmet_half.up}) + p.inflation,
         .head_front = p.helmet_forward + p.helmet_half.forward + p.inflation,
+        .waist_back = waist_back,
         .backpack_forward = backpack_forward,
-        .backpack_bottom = chest_center_up - p.backpack_half.up,
-        .backpack_top = chest_center_up + p.backpack_half.up,
-        .backpack_rear = backpack_forward - p.backpack_half.forward,
+        .backpack_bottom = backpack_bottom,
+        .backpack_top = backpack_top,
+        .backpack_center_up = backpack_bottom + ((backpack_top - backpack_bottom) / 2),
+        .backpack_rear = backpack_forward - p.backpack_half_forward,
     };
 }
 
 /// \brief The drawn backpack's half width at height `up` (body frame, above the feet):
-///   `bottom + (top - bottom) * (clamp(up, L.backpack_bottom, L.backpack_top) - L.backpack_bottom)
-///   / (2 * backpack_half.up)` with `top = backpack_half.right`, `bottom =
-///   backpack_bottom_half_right`, `L = bodyLandmarks(p)`. So `bottom` at and below the bottom face,
-///   `top` at and above the top face, linear in between, never outside [bottom, top]. Pure integer
-///   arithmetic (`/` truncates toward zero).
-/// \pre `backpack_half.up > 0`; `backpack_bottom_half_right <= backpack_half.right`.
+///   `backpack_bottom_half_right` at `L.backpack_bottom`, `backpack_top_half_right` at
+///   `L.backpack_top` (`L = bodyLandmarks(p)`), linear between: `bottom + (top - bottom) *
+///   (clamp(up, L.backpack_bottom, L.backpack_top) - L.backpack_bottom) / (L.backpack_top -
+///   L.backpack_bottom)` with `top = backpack_top_half_right`, `bottom =
+///   backpack_bottom_half_right`. So `bottom` at and below the bottom face, `top` at and above the
+///   top face, never outside [bottom, top]. Pure integer arithmetic (`/` truncates toward zero).
+/// \pre `L.backpack_bottom < L.backpack_top`.
 [[nodiscard]] constexpr MilliMeterI32 backpackHalfRightAt(BodyProportions const& p,
                                                           MilliMeterI32 up) {
     BodyLandmarks const land = bodyLandmarks(p);
     MilliMeterI32 const clamped = std::clamp(up, land.backpack_bottom, land.backpack_top);
     I32 const height_above_bottom = (clamped - land.backpack_bottom).numerical_value_in(mm);
-    I32 const full_height = (2 * p.backpack_half.up).numerical_value_in(mm);
-    return p.backpack_bottom_half_right + (p.backpack_half.right - p.backpack_bottom_half_right) *
-                                              height_above_bottom / full_height;
+    I32 const full_height = (land.backpack_top - land.backpack_bottom).numerical_value_in(mm);
+    return p.backpack_bottom_half_right +
+           (p.backpack_top_half_right - p.backpack_bottom_half_right) * height_above_bottom /
+               full_height;
 }
 
 }  // namespace modelling

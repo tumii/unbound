@@ -302,16 +302,12 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
         unbound::Vec3<double> const wanted = unbound::normalized(unbound::Vec3<double>{
             unbound::dot(frame.right, demand.exhaust), unbound::dot(frame.forward, demand.exhaust),
             unbound::dot(frame.up, demand.exhaust)});
-        unbound::ThrusterAim const pod_aim =
-            unbound::thrusterAim(clearance, state.suit_type, index, wanted);
-        bool const exact_allowed =
-            !demand.exact_only ||
-            clearance.clear[index].test(unbound::thrusterClearanceCell(wanted));
-        bool const firing = demand.lit && pod_aim.fires && exact_allowed;
+        bool const firing =
+            demand.lit && clearance.clear[index].test(unbound::thrusterClearanceCell(wanted));
         poses.pods[index] = {
             .center_mm = {center_render.x, center_render.y, center_render.z},
-            .axis = unbound::boneDirection(
-                frame, firing ? pod_aim.exhaust : unbound::thrusterIdleAxis(spec.role, spec.side)),
+            .axis = firing ? demand.exhaust
+                           : unbound::boneDirection(frame, unbound::k_thruster_idle_axis),
             .firing = firing,
         };
     }
