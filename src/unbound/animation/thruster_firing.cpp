@@ -87,7 +87,8 @@ Bounds partBounds(BodyPart const& part, double grow) {
         }
         case BodyPartShape::k_ellipsoid:
         case BodyPartShape::k_box: {
-            Vec3<double> const half = pointOf(part.half_extents) + Vec3<double>{grow, grow, grow};
+            Vec3<double> half = pointOf(part.half_extents) + Vec3<double>{grow, grow, grow};
+            half.x = std::max(half.x, mmOf(part.taper_bottom_half_right) + grow);
             return {a - half, a + half};
         }
     }
