@@ -16,6 +16,32 @@
 // into `k_suit_geometry_inputs`. It prints its progress (per start, per root candidate) to stderr.
 namespace unbound::tools {
 
+/// \brief The fixed anchors of the search (PLAN-utility-arm-layout review M2, orchestrator decision
+///   D18): the developer-approved right-shoulder offsets of main before the plan (2026-09-27
+///   table), indexed by `SuitType`: light (250, 400, 100), medium (300, 450, 110), heavy (350, 500,
+///   120). The firing window and `firingScore` are taken around them, never around the table the
+///   search writes, so the search has a fixed point.
+inline constexpr std::array<FrameOffsetMm, 3> k_right_shoulder_anchors{{
+    {.right = 250 * mm, .forward = 400 * mm, .up = 100 * mm},
+    {.right = 300 * mm, .forward = 450 * mm, .up = 110 * mm},
+    {.right = 350 * mm, .forward = 500 * mm, .up = 120 * mm},
+}};
+
+/// \brief The reference pack top half widths the search starts from, indexed by `SuitType`: the
+///   rows of main before the plan (light 145, medium 167, heavy 207 mm); only the heavy's root may
+///   widen it (`searchArmLayout`).
+inline constexpr std::array<MilliMeterI32, 3> k_reference_backpack_top_half_right{
+    {145 * mm, 167 * mm, 207 * mm}};
+
+/// \brief How far (mm) each right-shoulder component may move from its anchor (engineering: the
+///   plan's 200, widened to 400 by orchestrator decision D16).
+inline constexpr I64 k_firing_window_mm = 400;
+
+/// \brief `k_right_shoulder_anchors[type]`. \pre `type` valid.
+[[nodiscard]] constexpr FrameOffsetMm rightShoulderAnchor(suit::SuitType type) {
+    return k_right_shoulder_anchors[static_cast<std::size_t>(type)];
+}
+
 /// \brief A searched layout with its five firing offsets (indexed by `FiringMount`; `k_throw` is
 ///   `{}`, as in the input rows) and its remaining violation counts and scores.
 struct ArmSearchResult {
@@ -31,8 +57,8 @@ struct ArmSearchResult {
 
 /// \brief The firing score of `layout` for suit `type` (PLAN-utility-arm-layout Design §5, L5),
 ///   integer mm: `4 * |2 l - (upper_arm_length + forearm_length)| + 2 * |right_shoulder -
-///   row|_1`, with `l = layout.segment_length`, the arm lengths of `layout.body` and `row =
-///   firingOffset(type, k_right_shoulder)` (the L1 norm over right, forward, up). Pure.
+///   anchor|_1`, with `l = layout.segment_length`, the arm lengths of `layout.body` and `anchor =
+///   rightShoulderAnchor(type)` (the L1 norm over right, forward, up). Pure.
 /// \pre `type` valid.
 [[nodiscard]] I64 firingScore(suit::SuitType type, ArmLayout const& layout);
 
@@ -54,23 +80,26 @@ struct ArmSearchResult {
 ///   previous suit's).
 ///   - Roots: on a suit with a large carrier the candidates `g = g0 + {0, -10, +10, -20, +20, -40,
 ///     +40}` mm (`g0` half the right `k_shoulder` orb's `right`, rounded to 5 mm), each with the
-///     pack's `backpack_top_half_right = max(row, g + k_utility_arm_segment_radius)` and admissible
+///     pack's `backpack_top_half_right = max(k_reference_backpack_top_half_right[type], g +
+///     k_utility_arm_segment_radius)` and admissible
 ///     only when `thrusterFieldViolations(buildBody(body), suitThrusters(type), 3000 mm)` is empty;
-///     otherwise the row's root (`right` 0).
+///     otherwise the root `right` 0 on the reference pack. Every other body field and every input
+///     the layout model reads (orbs, stows, eye, shoulder) are the table's, which the search never
+///     writes.
 ///   - Firing descent per root, state `(l, right_shoulder, fire_hint)`: objective
 ///   `(armFiringViolations
 ///     size, firingScore)` lexicographic; moves in this order: `l` -10, +10, -20, +20, -40, +40;
 ///     each right-shoulder component (right, forward, up) -5, +5, -10, +10, -20, +20, -40, +40;
 ///     the hint's polar, then azimuth, -5, +5, -15, +15 degrees. A move is admissible iff `l` is
 ///     in [150, 450], the offset keeps `up > 0`, `forward > 0` and `|right| <
-///     describe(type).radius`, every component lies within 400 mm of the row's (the plan's 200,
-///     widened by orchestrator decision D16) and has a magnitude at least the previous suit's, and
-///     the hint's polar is in [0, 180] and its azimuth in [-180, 180]. Every admissible move is
-///     evaluated, the best (earliest on ties) is applied only when strictly better, until none
-///     improves. Four starts, each with `l0 = round10((upper_arm_length
-///     + forearm_length) / 2)` and the row's offset (each component's magnitude raised to the
-///     previous suit's where it is below it): hints (45, 90), (0, 0), (90, 90), (45, 0); the best
-///     final by (count, score, start order) is kept.
+///     describe(type).radius`, every component lies within `k_firing_window_mm` (400 mm) of its
+///     anchor (the plan's 200, widened by orchestrator decision D16) and has a magnitude at least
+///     the previous suit's, and the hint's polar is in [0, 180] and its azimuth in [-180, 180].
+///     Every admissible move is evaluated, the best (earliest on ties) is applied only when
+///     strictly better, until none improves. Four starts, each with `l0 = round10((upper_arm_length
+///     + forearm_length) / 2)` and the anchor `rightShoulderAnchor(type)` (each component's
+///     magnitude raised to the previous suit's where it is below it): hints (45, 90), (0, 0), (90,
+///     90), (45, 0); the best final by (count, score, start order) is kept.
 ///   - Hang grid at that `l`: every `(a1, a2)` in {0, 5, ..., 180}^2 whose arm alone is clear (no
 ///     `k_arm_body`, `k_arm_orb` or `k_arm_stow` among `armHangViolations` on either side), with
 ///     every `rear_drop` in {-200, -190, ..., 1000}, ordered by `hangScore` then `(a1, a2,
@@ -93,6 +122,14 @@ struct ArmSearchResult {
 ///   the recounts of `armFiringViolations`, `armHangViolations`, `idleTiltViolations` and
 ///   `handMountViolations` on the result; `score_f = firingScore(type, layout)`, `score_h =
 ///   hangScore(type, layout)`.
+///   Reproducibility (PLAN-utility-arm-layout L1, review M2): for each suit the table row is this
+///   search's output: `k_suit_geometry_inputs[type]` has `arm_root_right == layout.root.right`,
+///   `weapon_arm_segment_length == layout.segment_length`, `arm_hang == layout.hang`,
+///   `arm_fire_hint == layout.fire_hint`, `idle_tilt_back == layout.idle_tilt_back`,
+///   `body_proportions.backpack_top_half_right == layout.body.backpack_top_half_right`, and its
+///   `firing` equals `firing` entry by entry (its `k_throw` entry `{}` as well). Since every anchor
+///   is a constant of this header, re-running the search on its own pasted rows gives the same
+///   result.
 [[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
 
 }  // namespace unbound::tools

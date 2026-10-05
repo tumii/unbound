@@ -32,10 +32,6 @@ using Firing = std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k
 ///   B2).
 constexpr MilliMeterF64 k_pack_check_flame_mm = 3000.0 * mm;
 
-/// \brief How far (mm) each right-shoulder component may move from the row's (engineering;
-///   200 in the plan, widened to 400 by orchestrator decision D16).
-constexpr I64 k_firing_window_mm = 400;
-
 /// \brief The hang grid's engineering cap on evaluated candidates (2000 in the plan, raised by
 ///   orchestrator decision D16 so every arm-clear candidate is scanned).
 constexpr std::size_t k_hang_candidate_cap = 200000;
@@ -136,7 +132,7 @@ ArmLayout withState(ArmLayout layout, FiringState const& s) {
 FiringState firingDescent(suit::SuitType type, ArmLayout const& base,
                           std::optional<FrameOffsetMm> floor) {
     BodyProportions const& p = base.body;
-    FrameOffsetMm const row = firingOffset(type, FiringMount::k_right_shoulder);
+    FrameOffsetMm const row = rightShoulderAnchor(type);
     MilliMeterI32 const radius = suit::describe(type).radius;
     auto const admissible = [&](FiringState const& s) {
         I64 const l = mmOf(s.l);
@@ -345,7 +341,7 @@ std::pair<FrameOffsetMm, FrameOffsetMm> handMounts(suit::SuitType type, BodyProp
 I64 firingScore(suit::SuitType type, ArmLayout const& layout) {
     I64 const reach = mmOf(layout.body.upper_arm_length + layout.body.forearm_length);
     return (4 * std::abs((2 * mmOf(layout.segment_length)) - reach)) +
-           (2 * l1(layout.right_shoulder, firingOffset(type, FiringMount::k_right_shoulder)));
+           (2 * l1(layout.right_shoulder, rightShoulderAnchor(type)));
 }
 
 I64 hangScore(suit::SuitType type, ArmLayout const& layout) {
@@ -391,7 +387,9 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
         previous.has_value()
             ? std::optional{(*previous)[toUnderlying(FiringMount::k_right_shoulder)]}
             : std::nullopt;
-    ArmLayout const row = suitArmLayout(type);
+    ArmLayout row = suitArmLayout(type);
+    row.body.backpack_top_half_right = k_reference_backpack_top_half_right[toUnderlying(type)];
+    row.root = derivedArmRoot(row.body, 0 * mm);
     std::optional<ArmCandidate> best;
     if (suit::describe(type).capacity.large > 0) {
         std::span<ThrusterGeometry const> const orbs = suitThrusters(type);
