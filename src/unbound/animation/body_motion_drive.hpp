@@ -45,10 +45,10 @@
 //      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
 //      reach contract too). On the PLAN-mannequin-skeleton body D (and the reach half of E) is
 //      measured, not promised (PLAN-mannequin-skeleton D2): standing (A, also attached and for
-//      walkers at every pitch) the right hand falls short on every suit, by up to 37.7 mm
-//      (light), 21.6 mm (medium) and 25.1 mm (heavy), the side-arm thumper around +70 degrees;
+//      walkers at every pitch) the right hand falls short on every suit, by up to 38.0 mm
+//      (light), 22.0 mm (medium) and 25.2 mm (heavy), the side-arm thumper around +70 degrees;
 //      skiing (B, also attached), airborne (C) and walking (E) it holds on the medium and the
-//      heavy and the light falls short by up to 9.1, 2.8 and 12.0 mm. A, B, C and E's clearance
+//      heavy and the light falls short by up to 9.3, 3.0 and 12.2 mm. A, B, C and E's clearance
 //      still hold on every suit.
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and

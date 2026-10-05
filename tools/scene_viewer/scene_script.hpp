@@ -368,9 +368,10 @@ struct SceneScript {
 ///   keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v` pairs)/
 ///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
-///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule|mesh`,
-///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
-///   `SceneScript::death_debris`), `--glow-percent N` (see
+///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule|mesh`
+///   (repeatable: a later occurrence replaces an earlier one, so the last one wins and a script
+///   can override a wrapper's default), `--body-motion on|off` (see `SceneScript::body_motion`),
+///   `--death-debris on|off` (see `SceneScript::death_debris`), `--glow-percent N` (see
 ///   `SceneScript::glow_percent`), `--tilt-percent N` (see `SceneScript::tilt_percent`),
 ///   `--third-port <1|2|3>` (see `SceneScript::third_port`),
 ///   `--flag-ahead <mm>` (a positive number, else `"invalid
