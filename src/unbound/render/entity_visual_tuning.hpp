@@ -63,6 +63,9 @@ constexpr SDL_FColor k_overcharge_shell_color{
 // since this names the thrust direction rather than the exhaust one).
 constexpr double k_thruster_min_thrust_mm_per_s2 = 1.0;
 
+// RGB scale of a dark orb's dish colour (the effect colour; alpha kept): with
+// `k_glow_peak_thruster_dish_idle` a faint tint (art critic, PLAN-thruster-orbs).
+constexpr float k_thruster_dish_idle_scale = 0.35f;
 // Lerp-toward-white fraction for a firing orb's dish colour.
 constexpr float k_thruster_outlet_firing_whiten = 0.4f;
 

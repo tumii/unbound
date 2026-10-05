@@ -34,8 +34,11 @@ inline constexpr int k_glow_percent_default = 100;
 /// Maximum of the graphics key `glow_percent` (developer decision 2026-09-29).
 inline constexpr int k_glow_percent_max = 200;
 
-/// A thruster outlet while its thruster is idle ("slightly glowing when inactive").
-inline constexpr GlowLevel k_glow_thruster_outlet_idle = GlowLevel::k_faint;
+/// The emissive peak of a thruster orb's dish while the orb is dark ("slightly glowing when
+/// inactive"; art critic, PLAN-thruster-orbs): well below `k_bloom_threshold`, so an idle dish (its
+/// colour dimmed by `k_thruster_dish_idle_scale`, render/entity_visual_tuning.hpp) is a faint
+/// self-lit tint with no halo, clearly below a firing dish (`k_glow_thruster_outlet_firing`).
+inline constexpr float k_glow_peak_thruster_dish_idle = 0.3f;
 /// A thruster outlet while its thruster fires ("brightly when active").
 inline constexpr GlowLevel k_glow_thruster_outlet_firing = GlowLevel::k_bright;
 /// A thruster flame cone.

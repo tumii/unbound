@@ -183,9 +183,10 @@ struct ThrusterPodPoses {
 ///   meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb` of the suit's orb radius) with
 ///   forward `axis`, in the model's palette (`k_body`, `k_capsule`: `mannequinPalette(armor_color,
 ///   body_color)`; `k_mesh`: `suitMeshPalette(armor_color, body_color, effect_color)`) with its
-///   `k_emissive` entry `effect_color` while dark and `lerpToWhite(effect_color,
-///   k_thruster_outlet_firing_whiten)` while firing, glowing at `glowForAlpha(
-///   k_glow_thruster_outlet_idle, 1)` or `glowForAlpha(k_glow_thruster_outlet_firing, 1)`. No
+///   `k_emissive` entry `scaledRgb(effect_color, k_thruster_dish_idle_scale)` while dark and
+///   `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing, glowing at
+///   `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or `glowForAlpha(
+///   k_glow_thruster_outlet_firing, 1)` while firing. No
 ///   housing, nozzle disc or outlet sphere. A firing orb draws exactly one flame cone along the
 ///   axis: its base on the dish floor (`thrusterPodOutlet` along the axis) with radius
 ///   `thrusterFlameRadiusMm(orb radius, 0, k_thruster_flame_length_mm)` (`k_pod_outlet_radius_share
