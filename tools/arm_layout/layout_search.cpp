@@ -32,8 +32,13 @@ using Firing = std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k
 ///   B2).
 constexpr MilliMeterF64 k_pack_check_flame_mm = 3000.0 * mm;
 
-/// \brief The hang grid's engineering cap on evaluated candidates.
-constexpr std::size_t k_hang_candidate_cap = 2000;
+/// \brief How far (mm) each right-shoulder component may move from the row's (engineering;
+///   200 in the plan, widened to 400 by orchestrator decision D16).
+constexpr I64 k_firing_window_mm = 400;
+
+/// \brief The hang grid's engineering cap on evaluated candidates (2000 in the plan, raised by
+///   orchestrator decision D16 so every arm-clear candidate is scanned).
+constexpr std::size_t k_hang_candidate_cap = 200000;
 
 I64 mmOf(MilliMeterI32 v) { return v.numerical_value_in(mm); }
 
@@ -139,10 +144,11 @@ FiringState firingDescent(suit::SuitType type, ArmLayout const& base,
         I32 const polar = s.hint.polar.numerical_value_in(deg);
         I32 const azimuth = s.hint.azimuth.numerical_value_in(deg);
         return l >= 150 && l <= 450 && o.up > 0 * mm && o.forward > 0 * mm &&
-               magnitudeOf(o.right) < mmOf(radius) && std::abs(mmOf(o.right - row.right)) <= 200 &&
-               std::abs(mmOf(o.forward - row.forward)) <= 200 &&
-               std::abs(mmOf(o.up - row.up)) <= 200 && grows(o, floor) && polar >= 0 &&
-               polar <= 180 && azimuth >= -180 && azimuth <= 180;
+               magnitudeOf(o.right) < mmOf(radius) &&
+               std::abs(mmOf(o.right - row.right)) <= k_firing_window_mm &&
+               std::abs(mmOf(o.forward - row.forward)) <= k_firing_window_mm &&
+               std::abs(mmOf(o.up - row.up)) <= k_firing_window_mm && grows(o, floor) &&
+               polar >= 0 && polar <= 180 && azimuth >= -180 && azimuth <= 180;
     };
     auto const evaluate = [&](FiringState const& s) {
         ArmLayout const layout = withState(base, s);

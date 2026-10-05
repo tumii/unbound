@@ -63,18 +63,20 @@ struct ArmSearchResult {
 ///     each right-shoulder component (right, forward, up) -5, +5, -10, +10, -20, +20, -40, +40;
 ///     the hint's polar, then azimuth, -5, +5, -15, +15 degrees. A move is admissible iff `l` is
 ///     in [150, 450], the offset keeps `up > 0`, `forward > 0` and `|right| <
-///     describe(type).radius`, every component lies within 200 mm of the row's and has a magnitude
-///     at least the previous suit's, and the hint's polar is in [0, 180] and its azimuth in [-180,
-///     180]. Every admissible move is evaluated, the best (earliest on ties) is applied only when
-///     strictly better, until none improves. Four starts, each with `l0 = round10((upper_arm_length
+///     describe(type).radius`, every component lies within 400 mm of the row's (the plan's 200,
+///     widened by orchestrator decision D16) and has a magnitude at least the previous suit's, and
+///     the hint's polar is in [0, 180] and its azimuth in [-180, 180]. Every admissible move is
+///     evaluated, the best (earliest on ties) is applied only when strictly better, until none
+///     improves. Four starts, each with `l0 = round10((upper_arm_length
 ///     + forearm_length) / 2)` and the row's offset (each component's magnitude raised to the
 ///     previous suit's where it is below it): hints (45, 90), (0, 0), (90, 90), (45, 0); the best
 ///     final by (count, score, start order) is kept.
 ///   - Hang grid at that `l`: every `(a1, a2)` in {0, 5, ..., 180}^2 whose arm alone is clear (no
 ///     `k_arm_body`, `k_arm_orb` or `k_arm_stow` among `armHangViolations` on either side), with
 ///     every `rear_drop` in {-200, -190, ..., 1000}, ordered by `hangScore` then `(a1, a2,
-///     rear_drop)`; the first with no `armHangViolations` wins; with none among the first 2000, the
-///     one with the fewest violations among them (earliest on ties).
+///     rear_drop)`; the first with no `armHangViolations` wins (every candidate is scanned up to a
+///     cap of 200000, the plan's 2000 raised by D16); with none, the one with the fewest violations
+///     among them (earliest on ties).
 ///   - Idle tilt: the smallest multiple of 5 in [0, 45] with no `idleTiltViolations`; with none,
 ///     the one with the fewest (smallest on ties).
 ///   - The best root by (firing + hang + idle violations, `score_f + score_h + 2 |g - g0|`,
