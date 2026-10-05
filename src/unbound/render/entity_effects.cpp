@@ -277,8 +277,7 @@ ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
     }
     if (state.body.ski_lock_assisting) {
         return ThrusterDemand{.exhaust = unbound::Vec3<double>{board_up.x, board_up.y, -board_up.z},
-                              .lit = true,
-                              .exact_only = true};
+                              .lit = true};
     }
     return ThrusterDemand{.exhaust = unbound::Vec3<double>{0.0, 0.0, -1.0}, .lit = false};
 }
@@ -293,23 +292,27 @@ ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.suit_type);
     poses.count = thrusters.size();
+    std::array<unbound::ThrusterPodInput, unbound::k_max_thrusters> inputs{};
     for (std::size_t index = 0; index < thrusters.size(); ++index) {
-        unbound::ThrusterGeometry const& spec = thrusters[index];
-        unbound::Bone const bone = unbound::thrusterBone(spec);
-        unbound::render3d::Vec3 const center_render =
-            toRenderVec3(unbound::restPointOn(state.suit_type, poses.torso, bone, spec.center));
+        unbound::Bone const bone = unbound::thrusterBone(thrusters[index]);
+        unbound::render3d::Vec3 const center_render = toRenderVec3(
+            unbound::restPointOn(state.suit_type, poses.torso, bone, thrusters[index].center));
         unbound::BoneFrame const& frame = poses.torso.bones[unbound::toUnderlying(bone)];
-        unbound::Vec3<double> const wanted = unbound::normalized(unbound::Vec3<double>{
-            unbound::dot(frame.right, demand.exhaust), unbound::dot(frame.forward, demand.exhaust),
-            unbound::dot(frame.up, demand.exhaust)});
-        bool const firing =
-            demand.lit && clearance.clear[index].test(unbound::thrusterClearanceCell(wanted));
-        poses.pods[index] = {
-            .center_mm = {center_render.x, center_render.y, center_render.z},
-            .axis = firing ? demand.exhaust
-                           : unbound::boneDirection(frame, unbound::k_thruster_idle_axis),
-            .firing = firing,
-        };
+        inputs[index] = {.center_mm = {center_render.x, center_render.y, center_render.z},
+                         .right = frame.right,
+                         .forward = frame.forward,
+                         .up = frame.up};
+    }
+    std::array<unbound::ThrusterFire, unbound::k_max_thrusters> const fires =
+        unbound::thrusterFiring(
+            state.suit_type, clearance,
+            std::span<unbound::ThrusterPodInput const>(inputs.data(), thrusters.size()),
+            unbound::detail::headingBasis(aim.frame).horizontal, demand.exhaust, demand.lit,
+            k_thruster_flame_length_mm * unbound::mm);
+    for (std::size_t index = 0; index < thrusters.size(); ++index) {
+        poses.pods[index] = {.center_mm = inputs[index].center_mm,
+                             .axis = fires[index].axis,
+                             .firing = fires[index].firing};
     }
     return poses;
 }

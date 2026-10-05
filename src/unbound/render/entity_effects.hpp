@@ -119,10 +119,6 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
 struct ThrusterDemand {
     unbound::Vec3<double> exhaust;  ///< unit, world
     bool lit = false;
-    /// Whether a pod may fire only exactly along `exhaust` (its `thrusterAim` case 1: the wanted
-    /// cell is clear), never along a nearby clear cell. True for the steadying jets, so every lit
-    /// steadying flame is parallel to the steadying exhaust and none turns into the face.
-    bool exact_only = false;
 };
 
 /// \brief The thruster demand of `state`, whose drawn board (feet) faces `board_up`.
@@ -130,12 +126,12 @@ struct ThrusterDemand {
 /// \detail By case, first match:
 ///   - `state.body.jetting`: lit; exhaust `-normalized(debug.thrust_accel)` when its magnitude
 ///     exceeds `k_thruster_min_thrust_mm_per_s2`, else `(0, 0, -1)` (today's rule).
-///   - `state.body.ski_lock_assisting` (the steadying jets of a ski lock): lit, `exact_only`;
-///     exhaust `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the
+///   - `state.body.ski_lock_assisting` (the steadying jets of a ski lock): lit; exhaust
+///   `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the
 ///     board's sole faces the wall, so its up points away from it), so the reaction pushes the
 ///     suit up and onto the face. With a level `board_up` of (0, 0, 1) the exhaust is (0, 0, -1).
 ///   - otherwise: not lit; exhaust `(0, 0, -1)`.
-///   `exact_only` is false in the other two cases. With `FrameScene::body_motion` off the
+///   With `FrameScene::body_motion` off the
 ///   renderer poses the feet unrolled, so the `board_up` it passes is world up and the steadying
 ///   exhaust is straight down. Pure.
 [[nodiscard]] ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
@@ -157,24 +153,24 @@ struct ThrusterPodPoses {
     std::size_t count = 0;
 };
 
-/// \brief The pods of `state` posed on the torso the body is drawn on (PLAN-thruster-housings).
+/// \brief The orbs of `state` posed on the drawn torso, with the firing rule's decision
+///   (PLAN-thruster-orbs).
 /// \pre `aim.frame` unit; every field of `motion` finite; `debug` is `state`'s force breakdown of
 ///   the current tick; `clearance` is `buildThrusterClearance(state.suit_type, ...)`.
 /// \detail `torso = torsoSkeletonPose(state, aim.frame, motion)`, the torso `posedBodyPartPoses(
 ///   state, aim, now, motion)` places every non-arm part on, so a pod rides its bone exactly as
 ///   the pack (on `k_chest`) and the shins do; only the heading of `aim.frame` matters, as for
-///   `torsoSkeletonPose`. `count = suitThrusters(state.suit_type).size()`. Pod `i` (`spec`, bone
-///   `B = thrusterBone(spec)`, frame `F = torso.bones[B]`):
-///   - `center_mm = restPointOn(state.suit_type, torso, B, spec.center)` in mm;
-///   - the wanted world exhaust `w = thrusterDemand(state, debug, torso.bones[k_right_foot].up)
-///     .exhaust` (the foot's up is the board's), one for every pod, mapped into `F`'s axes:
-///     `wanted = normalized(dot(F.right, w), dot(F.forward, w), dot(F.up, w))`;
-///   - `firing = demand.lit && clearance.clear[i].test(thrusterClearanceCell(wanted))`;
-///   - `axis = firing ? w : boneDirection(F, k_thruster_idle_axis)`.
-///   Consequence: each chest pod's centre, expressed in
+///   `torsoSkeletonPose`. `count = suitThrusters(state.suit_type).size()`; orb `i` (`spec`, bone
+///   `B = thrusterBone(spec)`, frame `F = torso.bones[B]`) has `center_mm = restPointOn(
+///   state.suit_type, torso, B, spec.center)` in mm and input axes `F.right, F.forward, F.up`;
+///   with `D = thrusterDemand(state, debug, torso.bones[k_right_foot].up)` (the foot's up is the
+///   board's) and `fires = thrusterFiring(state.suit_type, clearance, inputs,
+///   detail::headingBasis(aim.frame).horizontal, D.exhaust, D.lit, k_thruster_flame_length_mm)`,
+///   `pods[i] = {center_mm, fires[i].axis, fires[i].firing}`.
+///   Consequence: each chest orb's centre, expressed in
 ///   the posed `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`,
 ///   `frame_up` of `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm);
-///   each shin pod's likewise in its `k_shin` part's frame. Pure.
+///   each ankle orb's likewise in its `k_shin` part's frame. Pure.
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                                                 unbound::PlayerDebugInfo const& debug,
                                                 unbound::WeaponAim const& aim,

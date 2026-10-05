@@ -428,17 +428,15 @@ TEST(ThrusterDemandTest, ALockAssistExhaustsTheBoardUpWithItsVerticalNegatedAway
     expectDirNear(d.exhaust, Vec3<double>{board.x, board.y, -board.z});
     EXPECT_LT(d.exhaust.z, 0.0);
     EXPECT_GT(dot(d.exhaust, state.body.ski_normal), 0.0);
-    EXPECT_TRUE(d.exact_only);
 }
 
-TEST(ThrusterDemandTest, AWorldUpBoardGivesAStraightDownExactOnlySteadyingExhaust) {
+TEST(ThrusterDemandTest, AWorldUpBoardGivesAStraightDownSteadyingExhaust) {
     // body_motion off: the renderer passes world up as the board's up.
     PlayerState state;
     state.body.ski_locked = true;
     state.body.ski_lock_assisting = true;
     ThrusterDemand const d = thrusterDemand(state, PlayerDebugInfo{}, k_level_board);
     EXPECT_TRUE(d.lit);
-    EXPECT_TRUE(d.exact_only);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
 
@@ -452,15 +450,6 @@ TEST(ThrusterDemandTest, JettingTakesPrecedenceOverTheAssist) {
     ThrusterDemand const d = thrusterDemand(state, debug, Vec3<double>{0.0, s2, s2});
     EXPECT_TRUE(d.lit);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
-    EXPECT_FALSE(d.exact_only);
-}
-
-TEST(ThrusterDemandTest, PlainJettingIsNotExactOnly) {
-    PlayerState state;
-    state.body.jetting = true;
-    PlayerDebugInfo debug;
-    debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
-    EXPECT_FALSE(thrusterDemand(state, debug, k_level_board).exact_only);
 }
 
 TEST(ThrusterDemandTest, NeitherJettingNorAssistingIsUnlit) {
@@ -470,7 +459,6 @@ TEST(ThrusterDemandTest, NeitherJettingNorAssistingIsUnlit) {
     debug.thrust_accel = Vec3d{0.0, 0.0, 5000.0};
     ThrusterDemand const d = thrusterDemand(state, debug, Vec3<double>{0.0, 1.0, 0.0});
     EXPECT_FALSE(d.lit);
-    EXPECT_FALSE(d.exact_only);
     expectDirNear(d.exhaust, Vec3<double>{0.0, 0.0, -1.0});
 }
 
@@ -605,25 +593,28 @@ TEST(ThrusterPodPosesTest, AtZeroMotionEachPodIsTheDocumentedCompositionOnTheTor
                 SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, BodyMotion{});
                 ThrusterDemand const demand =
                     thrusterDemand(state, debug, torso.bones[toUnderlying(Bone::k_right_foot)].up);
+                std::vector<ThrusterPodInput> inputs;
                 for (std::size_t i = 0; i < specs.size(); ++i) {
-                    SCOPED_TRACE(i);
                     Bone const bone = thrusterBone(specs[i]);
                     BoneFrame const& f = torso.bones[toUnderlying(bone)];
-                    Vec3<double> const centre =
-                        mmPoint(restPointOn(suit, torso, bone, specs[i].center));
-                    EXPECT_NEAR(poses.pods[i].center_mm.x, centre.x, 1e-6);
-                    EXPECT_NEAR(poses.pods[i].center_mm.y, centre.y, 1e-6);
-                    EXPECT_NEAR(poses.pods[i].center_mm.z, centre.z, 1e-6);
-                    Vec3<double> const w = demand.exhaust;
-                    Vec3<double> const wanted =
-                        normalized(Vec3<double>{dot(f.right, w), dot(f.forward, w), dot(f.up, w)});
-                    bool const firing =
-                        demand.lit && table.clear[i].test(thrusterClearanceCell(wanted));
-                    EXPECT_EQ(poses.pods[i].firing, firing);
-                    Vec3<double> const axis = firing ? w : boneDirection(f, k_thruster_idle_axis);
-                    EXPECT_NEAR(poses.pods[i].axis.x, axis.x, 1e-9);
-                    EXPECT_NEAR(poses.pods[i].axis.y, axis.y, 1e-9);
-                    EXPECT_NEAR(poses.pods[i].axis.z, axis.z, 1e-9);
+                    inputs.push_back(
+                        {.center_mm = mmPoint(restPointOn(suit, torso, bone, specs[i].center)),
+                         .right = f.right,
+                         .forward = f.forward,
+                         .up = f.up});
+                }
+                std::array<ThrusterFire, k_max_thrusters> const fires =
+                    thrusterFiring(suit, table, inputs, detail::headingBasis(aim.frame).horizontal,
+                                   demand.exhaust, demand.lit, k_thruster_flame_length_mm * mm);
+                for (std::size_t i = 0; i < specs.size(); ++i) {
+                    SCOPED_TRACE(i);
+                    EXPECT_NEAR(poses.pods[i].center_mm.x, inputs[i].center_mm.x, 1e-6);
+                    EXPECT_NEAR(poses.pods[i].center_mm.y, inputs[i].center_mm.y, 1e-6);
+                    EXPECT_NEAR(poses.pods[i].center_mm.z, inputs[i].center_mm.z, 1e-6);
+                    EXPECT_EQ(poses.pods[i].firing, fires[i].firing);
+                    EXPECT_NEAR(poses.pods[i].axis.x, fires[i].axis.x, 1e-9);
+                    EXPECT_NEAR(poses.pods[i].axis.y, fires[i].axis.y, 1e-9);
+                    EXPECT_NEAR(poses.pods[i].axis.z, fires[i].axis.z, 1e-9);
                 }
             }
         }

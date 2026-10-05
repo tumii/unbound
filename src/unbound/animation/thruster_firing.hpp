@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <numbers>
@@ -17,10 +18,13 @@
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_field.hpp"
 
-// The rest-pose check that a thruster orb's flame stays out of the suit, and the per-orb table of
-// clear exhaust directions built from it, over the thruster table in //unbound/modelling:suit
-// (`suitThrusters`, PLAN-thruster-orbs). Pure; never read by the simulation.
+// The rest-pose check that a thruster orb's flame stays out of the suit, the per-orb table of clear
+// exhaust directions built from it, and the firing rule (`thrusterFiring`: which orbs fire along
+// the wanted exhaust, the dark ones following it, a split fallback) over the thruster table in
+// //unbound/modelling:suit (`suitThrusters`, PLAN-thruster-orbs). Pure; never read by the
+// simulation.
 namespace unbound {
 
 /// \brief The extra clearance (mm) a flame keeps from every obstacle (`flameObstaclePart`).
@@ -105,20 +109,93 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 [[nodiscard]] bool exhaustClearsBody(suit::SuitType suit, std::size_t index,
                                      Vec3<double> const& exhaust, MilliMeterF64 length);
 
-/// \brief The clear-direction table of `suit` for flames of `length`: `pods =
-///   suitThrusters(suit).size()`; bit `c` of `clear[i]` set iff `exhaustClearsBody(suit, i,
-///   thrusterClearanceCellCenter(c), length)`; `nearest[i][c]` the clear cell `n` of pod `i`
-///   with the largest `dot(centre(n), centre(c))`, `c` itself when
-///   `c` is clear, `k_thruster_no_clear_cell` when pod `i` has no clear cell. Entries at or past
-///   `pods` have no bit set and every `nearest` value `k_thruster_no_clear_cell`.
+/// \brief The direction a cell's table bit is evaluated along: the normalised jet direction
+///   `(out, forward, up)` of `k_jet_directions` read as `(x, y, z)` whose `thrusterClearanceCell`
+///   is `cell`, if one is (at most one is), else `thrusterClearanceCellCenter(cell)`. Unit.
+/// \pre `cell < k_thruster_clearance_cells`.
+[[nodiscard]] Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell);
+
+/// \brief The body table of `suit`: `pods = suitThrusters(suit).size()`; bit `c` of `clear[i]` set
+///   iff `exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), length)`; entries at
+///   or past `pods` have no bit set. So at rest a jet direction's bit is its exact clearance.
 /// \pre `suit` valid; `length >= 0`.
-/// \detail Cell centres only. Mirror symmetry of `clear`: for a mirror pair (entries `2q`, `2q +
-///   1`), bit `c` of `clear[2q]` equals bit `c'` of `clear[2q + 1]` with `c' =
-///   thrusterClearanceCell` of cell `c`'s centre with `x` negated, and `nearest` mirrors alike:
-///   `nearest[2q][c]` is the mirror cell of `nearest[2q + 1][c']`. Ties in the dot (exact) go
-///   first to the larger `sigma * centre(n).x` (`sigma` +1 for a right pod, -1 for a left one:
-///   the outboard side), then to the lowest index of `n` for a right pod and of `n`'s mirror cell
-///   for a left pod. Built once per suit at start-up (the 3D backend); deterministic.
+/// \detail Mirror symmetry: for a mirror pair (entries `2q`, `2q + 1`), bit `c` of `clear[2q]`
+///   equals bit `c'` of `clear[2q + 1]` with `c' = thrusterClearanceCell` of cell `c`'s
+///   representative with `x` negated. Built once per suit at start-up (the 3D backend);
+///   deterministic.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length);
+
+/// \brief The fewest orbs that must fire along the exact wanted exhaust before the fallback
+///   split is skipped (developer: "none or single thrusters firing" is no solution).
+inline constexpr std::size_t k_thruster_min_firing = 2;
+
+/// \brief A heading-frame component of the wanted exhaust takes part in the fallback split when
+///   its magnitude is at least this (engineering: about 14.5 degrees).
+inline constexpr double k_thruster_split_min_share = 0.25;
+
+/// \brief The unit direction of jet direction `k` for an orb on `side`, in its bone's axes
+///   `(x, y, z) = (right, forward, up)`: `normalized(σ out, forward, up)` of
+///   `k_jet_directions[k]`, `σ = +1` for `k_right`, `-1` for `k_left`. \pre `k < 26`.
+[[nodiscard]] Vec3<double> thrusterJetDirection(std::size_t k, ThrusterSide side);
+
+/// \brief Whether exhaust `d` (bone axes, non-zero, any length) is forbidden for an orb of
+///   `role` on `side`: true iff the angle between `normalized(d)` and
+///   `thrusterJetDirection(k, side)` is strictly below `k_thruster_forbidden_cone` for some bit
+///   `k` of `thrusterForbiddenMask(role)`. Mirror rule: `thrusterForbidden(role, k_left, d)`
+///   equals `thrusterForbidden(role, k_right, d with x negated)`. Scale-invariant. \pre `d != 0`.
+[[nodiscard]] bool thrusterForbidden(ThrusterRole role, ThrusterSide side, Vec3<double> const& d);
+
+/// \brief Whether an orb's flame clears another orb: true iff the distance from `orb_center` to
+///   the segment from `center + axis * (k_pod_outlet_depth_share * r)` to `center + axis *
+///   (k_pod_outlet_depth_share * r + length)` (`r = radius`) is at least `orb_radius +
+///   k_pod_outlet_radius_share * r + k_thruster_clearance_margin_mm` (the full outlet width
+///   along the whole flame). Equality clears. Pure. \pre `axis` unit; `length >= 0`.
+[[nodiscard]] bool flameClearsOrb(Vec3<double> const& center, MilliMeterI32 radius,
+                                  Vec3<double> const& axis, MilliMeterF64 length,
+                                  Vec3<double> const& orb_center, MilliMeterI32 orb_radius);
+
+/// \brief One orb as posed: centre (world, mm) and its carrying bone's axes (world).
+struct ThrusterPodInput {
+    Vec3<double> center_mm;
+    Vec3<double> right;
+    Vec3<double> forward;
+    Vec3<double> up;
+};
+
+/// \brief One orb's decision: the unit world axis its cut-out faces, and whether it fires.
+struct ThrusterFire {
+    Vec3<double> axis;
+    bool firing = false;
+};
+
+/// \brief Whether orb `index` may fire along world direction `v`: `!thrusterForbidden(role,
+///   side, b)`, `clearance.clear[index].test(thrusterClearanceCell(b))` with `b = (dot(right, v),
+///   dot(forward, v), dot(up, v))` of `pods[index]`, and `flameClearsOrb(pods[index].center_mm,
+///   r, v, length, pods[j].center_mm, r_j)` for every `j != index` (role, side, radii from
+///   `suitThrusters(suit)`). \pre as `thrusterFiring`; `index < pods.size()`; `v` unit.
+[[nodiscard]] bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
+                                     std::span<ThrusterPodInput const> pods, std::size_t index,
+                                     Vec3<double> const& v, MilliMeterF64 length);
+
+/// \brief Every orb's axis and firing for the wanted world exhaust `exhaust` (developer D3 to D5).
+/// \pre `suit` valid; `clearance` is `buildThrusterClearance(suit, length)`; `pods.size() ==
+///   suitThrusters(suit).size()`; each pod's axes orthonormal; `heading_forward` unit with zero z;
+///   `exhaust` unit; `length >= 0`. Entries at or past `pods.size()` are value-initialised.
+/// \detail With `ok_i(v) = thrusterPodAllows(suit, clearance, pods, i, v, length)`:
+///   1. `!lit`: every orb `{F_i(k_thruster_idle_axis), false}` (`F_i(a) = a.x right_i + a.y
+///      forward_i + a.z up_i`).
+///   2. `E = {i : ok_i(exhaust)}`; `|E| >= k_thruster_min_firing`: `i ∈ E` `{exhaust, true}`,
+///      every other `{exhaust, false}` (dark orbs follow).
+///   3. Otherwise: `h_r = (heading_forward.y, -heading_forward.x, 0)`, `h_f = heading_forward`,
+///      `h_u = (0, 0, 1)`, `c_a = dot(exhaust, h_a)`; members `m_a = sign(c_a) h_a` for every `a`
+///      with `|c_a| >= k_thruster_split_min_share`; `cov(m) = |{j : ok_j(m)}|`. Orb `i ∈ E`:
+///      `{exhaust, true}`. Other orb `i`: candidates `{m_a : ok_i(m_a)}`; none: `{exhaust,
+///      false}`; else `{m*, true}` with `m*` the candidate of least `cov`, then largest `|c_a|`,
+///      then first of right, forward, up.
+///   Every firing orb's axis is `exhaust` or one member. Pure, deterministic.
+[[nodiscard]] std::array<ThrusterFire, k_max_thrusters> thrusterFiring(
+    suit::SuitType suit, ThrusterClearance const& clearance, std::span<ThrusterPodInput const> pods,
+    Vec3<double> const& heading_forward, Vec3<double> const& exhaust, bool lit,
+    MilliMeterF64 length);
 
 }  // namespace unbound

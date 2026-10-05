@@ -210,18 +210,18 @@ TEST(BuildThrusterClearanceTest, CoversExactlyTheSuitsPods) {
         EXPECT_EQ(t.pods, suitThrusters(suit).size());
         for (std::size_t i = t.pods; i < k_max_thrusters; ++i) {
             EXPECT_TRUE(t.clear[i].none()) << i;
-            for (std::uint16_t const n : t.nearest[i]) EXPECT_EQ(n, k_thruster_no_clear_cell);
         }
     }
 }
 
-TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAtTheCellCentre) {
+TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAtTheCellsRepresentative) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = tableOf(suit);
         for (std::size_t i = 0; i < t.pods; ++i) {
             for (std::size_t c = i % 7; c < k_thruster_clearance_cells; c += 9) {
-                EXPECT_EQ(t.clear[i].test(c),
-                          exhaustClearsBody(suit, i, thrusterClearanceCellCenter(c), k_long))
+                EXPECT_EQ(
+                    t.clear[i].test(c),
+                    exhaustClearsBody(suit, i, thrusterClearanceCellRepresentative(c), k_long))
                     << suit::name(suit) << " pod " << i << " cell " << c;
             }
         }
@@ -233,8 +233,8 @@ TEST(BuildThrusterClearanceTest, MirrorPairsHaveMirroredClearBits) {
         ThrusterClearance const& t = tableOf(suit);
         for (std::size_t q = 0; (2 * q) + 1 < t.pods; ++q) {
             for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
-                Vec3<double> const centre = thrusterClearanceCellCenter(c);
-                std::size_t const m = thrusterClearanceCell({-centre.x, centre.y, centre.z});
+                Vec3<double> const r = thrusterClearanceCellRepresentative(c);
+                std::size_t const m = thrusterClearanceCell({-r.x, r.y, r.z});
                 EXPECT_EQ(t.clear[2 * q].test(c), t.clear[(2 * q) + 1].test(m))
                     << suit::name(suit) << " pair " << q << " cell " << c;
             }
@@ -247,7 +247,6 @@ TEST(BuildThrusterClearanceTest, IsDeterministic) {
     ThrusterClearance const& first = tableOf(suit::SuitType::k_light);
     EXPECT_EQ(again.pods, first.pods);
     EXPECT_EQ(again.clear, first.clear);
-    EXPECT_EQ(again.nearest, first.nearest);
 }
 
 }  // namespace
