@@ -701,8 +701,8 @@ TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
                 }
                 ASSERT_NE(head, nullptr);
                 WeaponPartPoses const parts =
-                    weaponPartPoses(*box, type, 0.0, weaponOpenFraction(state, k_now, h.slot), 0.0,
-                                    weapon::describe(type).category);
+                    weaponPartPoses(*box, type, 0.0, 1.0 - weaponOpenFraction(state, k_now, h.slot),
+                                    0.0, weapon::describe(type).category);
                 for (std::size_t k = 0; k < parts.count; ++k) {
                     for (P3 const& p : samples(parts.parts[k])) {
                         nearest =
