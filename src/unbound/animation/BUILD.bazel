@@ -230,6 +230,21 @@ cc_library(
     ],
 )
 
+# PLAN-joint-limits: the joint-limit table (ranges, domains, file format, limbAllowed,
+# withinJointLimits, clampToJointLimits).
+cc_library(
+    name = "joint_limits",
+    srcs = ["joint_limits.cpp"],
+    hdrs = ["joint_limits.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":joint_angles",
+        ":skeleton_frame",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+    ],
+)
+
 # The swap and melee swing progress (PLAN-held-weapon-poses: split out of weapon_motion.hpp so
 # :human_arm reads them without :weapon).
 cc_library(
