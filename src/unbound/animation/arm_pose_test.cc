@@ -2444,6 +2444,7 @@ TEST(ArmPoseWeaponArmTest, SettledTheClawsSitAtTheReachMidpointWhenTheRailIsWith
     }
     std::printf("[measured] settled rail claws within comfortable reach: %d cases, %d not\n",
                 settled, unreached);
+    EXPECT_GT(settled, 0);
 }
 
 // The rest promise (PLAN-utility-arm-layout Design §3): at tau 0 the arm is exactly the hang's

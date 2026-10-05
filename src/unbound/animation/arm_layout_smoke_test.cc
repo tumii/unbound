@@ -88,6 +88,8 @@ struct Checked {
     int frames = 0;
     int settled_arm = 0;
     int settled_large = 0;
+    int reached_arm = 0;
+    int reached_large = 0;
 };
 
 void checkLengths(std::span<Vec3<Length> const> joints, std::size_t count, double length_mm,
@@ -98,18 +100,20 @@ void checkLengths(std::span<Vec3<Length> const> joints, std::size_t count, doubl
     }
 }
 
-// The settled weapon arm on `side` holds `held`'s rail at the middle of its comfortable reach.
-void checkSettled(PlayerState const& s, WeaponAim const& aim, double side,
+/// \brief The settled weapon arm on `side` holds `held`'s rail at the middle of its comfortable
+///   reach; returns whether that reach is non-empty (the frames the claim covers).
+bool checkSettled(PlayerState const& s, WeaponAim const& aim, double side,
                   WeaponBoxPose const& held, weapon::WeaponType w, Vec3<Length> const& effector,
                   std::string const& what) {
     WeaponPart const rail = *weaponRail(w, side > 0.0 ? Category::k_arm : Category::k_large);
-    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(s.suit_type);
-    Length const comfort = (l[0] + l[1]) * (1.0 - k_rail_arm_soft_reach_band);
+    Length const l = MilliMeterF64{suitGeometry(s.suit_type).arm.segment_lengths[0]};
+    Length const comfort = l * 2.0 * (1.0 - k_rail_arm_soft_reach_band);
     Vec3<Length> const root = weaponArmRoot(s, aim.frame, side);
-    if (!railReachInterval(root, comfort, held, rail).has_value()) return;
+    if (!railReachInterval(root, comfort, held, rail).has_value()) return false;
     Vec3<Length> const anchor =
         railClawAnchor(held, rail, railReachSlide(root, comfort, held, rail));
     EXPECT_LT(lengthMm(magnitude(effector - anchor)), 1e-6) << what;
+    return true;
 }
 
 void checkFrame(PlayerState const& s, TickPoint now, Checked& checked, std::string const& what) {
@@ -149,21 +153,22 @@ void checkFrame(PlayerState const& s, TickPoint now, Checked& checked, std::stri
     auto const current = static_cast<InventorySlot>(s.slots.current);
     if (settled && current == InventorySlot::k_arm) {
         ++checked.settled_arm;
-        checkSettled(s, aim, 1.0, firingWeaponPose(s, aim, InventorySlot::k_arm),
-                     s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
-                     arm.joint[2], what + " utility arm settled");
+        checked.reached_arm +=
+            checkSettled(s, aim, 1.0, firingWeaponPose(s, aim, InventorySlot::k_arm),
+                         s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+                         arm.joint[2], what + " utility arm settled");
     }
     std::optional<InventorySlot> const large = largeSlot(s);
     if (settled && large.has_value() && current == *large) {
         ++checked.settled_large;
         ASSERT_TRUE(large_effector.has_value()) << what;
-        checkSettled(s, aim, -1.0, firingWeaponPose(s, aim, *large),
-                     s.loadout.weapons[static_cast<std::size_t>(*large)], *large_effector,
-                     what + " large arm settled");
+        checked.reached_large += checkSettled(s, aim, -1.0, firingWeaponPose(s, aim, *large),
+                                              s.loadout.weapons[static_cast<std::size_t>(*large)],
+                                              *large_effector, what + " large arm settled");
     }
 }
 
-// Draws `slot`, sweeps the view pitch from -89 to +89 degrees over 2 s, then draws `back`.
+/// \brief Draws `slot`, sweeps the view pitch from -89 to +89 degrees over 2 s, then draws `back`.
 void drawSweepAndStow(WorldState& world, GameMap const& map, InventorySlot slot, InventorySlot back,
                       Checked& checked, std::string const& what) {
     constexpr int k_sweep_ticks = 200;
@@ -198,12 +203,14 @@ TEST(ArmLayoutSmokeTest, EverySuitDrawsSweepsAndStowsItsArmGunsWithTheClawsOnThe
         drawSweepAndStow(world, map, InventorySlot::k_arm, InventorySlot::k_weapon_1, checked,
                          name + " arm slot");
         EXPECT_GT(checked.settled_arm, 0) << name;
+        EXPECT_GT(checked.reached_arm, 0) << name;
         std::optional<InventorySlot> const large = largeSlot(armed(suit));
         if (suit::describe(suit).capacity.large > 0) {
             ASSERT_TRUE(large.has_value()) << name;
             drawSweepAndStow(world, map, *large, InventorySlot::k_weapon_1, checked,
                              name + " large slot");
             EXPECT_GT(checked.settled_large, 0) << name;
+            EXPECT_GT(checked.reached_large, 0) << name;
         }
     }
 }

@@ -12,6 +12,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#include <string>
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/core/units.hpp"
@@ -56,10 +57,11 @@ TEST(FiringScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
     }
 }
 
+/// \brief From a length 60 mm below half the arm, so `2 l` stays below the arm length after
+///   every move.
 TEST(FiringScoreTest, AnOffsetMoveCostsTwiceItsSizeAndALengthMoveEightTimes) {
     ArmLayout base = suitArmLayout(k_light);
     I64 const arm = mmOf(base.body.upper_arm_length) + mmOf(base.body.forearm_length);
-    // A length well below half the arm, so 2 l stays below the arm length after the move.
     base.segment_length = MilliMeterI32{(arm / 2 - 60) * mm};
     I64 const s0 = firingScore(k_light, base);
     for (I32 const delta : {-40, -5, 10, 40}) {
@@ -115,18 +117,15 @@ TEST(HangScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
                   .segment1_back = 45 * deg, .segment2_back = 150 * deg, .rear_drop = 600 * mm}}) {
             layout.hang = hang;
             double const want = expectedHangScore(type, layout);
-            // Rounded to the nearest integer; allow for the corner sum's own rounding.
             EXPECT_LE(std::abs(static_cast<double>(hangScore(type, layout)) - want), 0.5 + 1e-6)
                 << suit::name(type);
         }
     }
 }
 
-// The light run (the plan requires it in the test; medium and heavy are covered by A3 to A5 on
-// the rows).
+/// \brief The light run, searched once for the whole suite (the plan requires it in the test).
 class LightSearchTest : public ::testing::Test {
    protected:
-    // Searched once for the whole suite.
     static ArmSearchResult const& result() {
         static ArmSearchResult const k_searched = searchArmLayout(k_light);
         return k_searched;
@@ -181,13 +180,13 @@ TEST_F(LightSearchTest, ResultIsAdmissible) {
     EXPECT_GE(l, 150);
     EXPECT_LE(l, 450);
     FrameOffsetMm const o = r.layout.right_shoulder;
-    FrameOffsetMm const o_row = firingOffset(k_light, FiringMount::k_right_shoulder);
+    FrameOffsetMm const o_row = rightShoulderAnchor(k_light);
     EXPECT_GT(o.up, 0 * mm);
     EXPECT_GT(o.forward, 0 * mm);
     EXPECT_LT(std::llabs(mmOf(o.right)), radius);
-    EXPECT_LE(std::llabs(mmOf(o.right - o_row.right)), 400);
-    EXPECT_LE(std::llabs(mmOf(o.forward - o_row.forward)), 400);
-    EXPECT_LE(std::llabs(mmOf(o.up - o_row.up)), 400);
+    EXPECT_LE(std::llabs(mmOf(o.right - o_row.right)), k_firing_window_mm);
+    EXPECT_LE(std::llabs(mmOf(o.forward - o_row.forward)), k_firing_window_mm);
+    EXPECT_LE(std::llabs(mmOf(o.up - o_row.up)), k_firing_window_mm);
     I32 const polar = r.layout.fire_hint.polar.numerical_value_in(deg);
     I32 const azimuth = r.layout.fire_hint.azimuth.numerical_value_in(deg);
     EXPECT_GE(polar, 0);
@@ -210,25 +209,30 @@ TEST_F(LightSearchTest, ResultIsAdmissible) {
     EXPECT_LT(std::llabs(mmOf(sidearm.right)), radius);
 }
 
-// The search never ends worse than the row's own layout it can start from.
-TEST_F(LightSearchTest, CountsAreNotAboveTheRowsOwnLayouts) {
-    ArmSearchResult const& r = result();
-    ArmLayout const row = suitArmLayout(k_light);
-    EXPECT_LE(r.firing_violations + r.hang_violations + r.idle_violations,
-              armFiringViolations(row, k_light).size() + armHangViolations(row, k_light).size() +
-                  idleTiltViolations(row, k_light).size());
-    EXPECT_LE(r.hand_violations,
-              handMountViolations(k_light, row.body, firingOffset(k_light, FiringMount::k_hand),
-                                  firingOffset(k_light, FiringMount::k_sidearm))
-                  .size());
-    std::printf("[measured] light search: firing %zu, hang %zu, idle %zu, hand %zu\n",
+void expectReproducesTheRow(suit::SuitType type, ArmSearchResult const& r) {
+    SuitGeometryInputs const& row = k_suit_geometry_inputs[static_cast<std::size_t>(type)];
+    std::string const n(suit::name(type));
+    EXPECT_EQ(r.layout.root.right, row.arm_root_right) << n;
+    EXPECT_EQ(r.layout.segment_length, row.weapon_arm_segment_length) << n;
+    EXPECT_EQ(r.layout.hang, row.arm_hang) << n;
+    EXPECT_EQ(r.layout.fire_hint, row.arm_fire_hint) << n;
+    EXPECT_EQ(r.layout.idle_tilt_back, row.idle_tilt_back) << n;
+    EXPECT_EQ(r.layout.body.backpack_top_half_right, row.body_proportions.backpack_top_half_right)
+        << n;
+    for (std::size_t m = 0; m < r.firing.size(); ++m)
+        EXPECT_EQ(r.firing[m], row.firing[m]) << n << " " << m;
+    std::printf("[measured] %s search: firing %zu, hang %zu, idle %zu, hand %zu\n", n.c_str(),
                 r.firing_violations, r.hang_violations, r.idle_violations, r.hand_violations);
-    bool const same_as_row = r.layout.segment_length == row.segment_length &&
-                             r.layout.fire_hint == row.fire_hint && r.layout.hang == row.hang &&
-                             r.layout.idle_tilt_back == row.idle_tilt_back &&
-                             r.layout.right_shoulder == row.right_shoulder;
-    std::printf("[measured] light search result equals the row's layout: %s\n",
-                same_as_row ? "yes" : "no");
+}
+
+/// \brief Reproducibility: the light row is the search's output.
+TEST_F(LightSearchTest, ReproducesTheLightRow) { expectReproducesTheRow(k_light, result()); }
+
+/// \brief Reproducibility: the medium and heavy rows are the search's output.
+TEST(SearchReproducibilityTest, ReproducesTheMediumAndHeavyRows) {
+    for (suit::SuitType const type : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        expectReproducesTheRow(type, searchArmLayout(type));
+    }
 }
 
 }  // namespace
