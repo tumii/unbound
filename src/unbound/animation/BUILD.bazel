@@ -610,6 +610,30 @@ cc_test(
     ],
 )
 
+# PLAN-mannequin-skeleton A6 (asserted) and A7 (measured): the no-clip check over the driven set.
+cc_test(
+    name = "body_no_clip_test",
+    size = "large",
+    srcs = ["body_no_clip_test.cc"],
+    deps = [
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":body_overlap",
+        ":skeleton",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-movable-rig: bonePoint, boneDirection, restPointOn.
 cc_test(
     name = "skeleton_frame_test",
