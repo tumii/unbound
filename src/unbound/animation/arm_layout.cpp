@@ -62,6 +62,7 @@ Vec3<Length> pointOf(FrameOffsetMm o) {
     return Vec3<Length>{MilliMeterF64{o.right}, MilliMeterF64{o.forward}, MilliMeterF64{o.up}};
 }
 
+/// \brief `|v|`.
 double lengthOf(P const& v) { return std::sqrt(dot(v, v)); }
 
 /// \brief The identity chest: the model frame's axes.
@@ -74,14 +75,15 @@ BoneFrame identityChest() {
 ///   and a bounding radius.
 struct Part {
     WeaponPartShape shape;
-    P c;
-    P f;
-    P r;
-    P u;
-    P h;
+    P center;
+    P forward;
+    P right;
+    P up;
+    P half;
     double bound;
 };
 
+/// \brief `pose` as a `Part` in untyped mm, with its bounding radius.
 Part partOf(WeaponPartPose const& pose) {
     P const h = mmOf(pose.pose.half_extents);
     double const radial =
@@ -94,20 +96,20 @@ Part partOf(WeaponPartPose const& pose) {
 /// \brief The signed distance (mm, negative inside) of `p` to `part`: a box's exact distance, a
 ///   cylinder's exact distance, a frustum as the cylinder of its larger radius.
 double partDistanceMm(Part const& part, P const& p) {
-    P const d = p - part.c;
-    double const z = dot(d, part.f);
+    P const d = p - part.center;
+    double const z = dot(d, part.forward);
     double qx = 0.0;
     double qy = 0.0;
     if (part.shape == WeaponPartShape::k_box) {
-        qx = std::abs(dot(d, part.r)) - part.h.x;
-        qy = std::abs(dot(d, part.u)) - part.h.y;
+        qx = std::abs(dot(d, part.right)) - part.half.x;
+        qy = std::abs(dot(d, part.up)) - part.half.y;
     } else {
-        double const radius = std::max(part.h.x, part.h.y);
-        P const radial = d - part.f * z;
+        double const radius = std::max(part.half.x, part.half.y);
+        P const radial = d - part.forward * z;
         qx = lengthOf(radial) - radius;
         qy = qx;
     }
-    double const qz = std::abs(z) - part.h.z;
+    double const qz = std::abs(z) - part.half.z;
     double const ox = std::max(qx, 0.0);
     double const oy = part.shape == WeaponPartShape::k_box ? std::max(qy, 0.0) : 0.0;
     double const oz = std::max(qz, 0.0);
@@ -122,8 +124,8 @@ std::vector<P> partSamples(Part const& part) {
     std::vector<P> points;
     if (part.shape == WeaponPartShape::k_box) {
         points.reserve(6 * k_face_grid * k_face_grid);
-        std::array<P, 3> const axes = {part.r, part.u, part.f};
-        std::array<double, 3> const half = {part.h.x, part.h.y, part.h.z};
+        std::array<P, 3> const axes = {part.right, part.up, part.forward};
+        std::array<double, 3> const half = {part.half.x, part.half.y, part.half.z};
         for (std::size_t normal = 0; normal < 3; ++normal) {
             std::size_t const a = (normal + 1) % 3;
             std::size_t const b = (normal + 2) % 3;
@@ -132,7 +134,7 @@ std::vector<P> partSamples(Part const& part) {
                     for (int j = 0; j < k_face_grid; ++j) {
                         double const sa = -half[a] + (2.0 * half[a] * i / (k_face_grid - 1));
                         double const sb = -half[b] + (2.0 * half[b] * j / (k_face_grid - 1));
-                        points.push_back(part.c + axes[normal] * (sign * half[normal]) +
+                        points.push_back(part.center + axes[normal] * (sign * half[normal]) +
                                          axes[a] * sa + axes[b] * sb);
                     }
                 }
@@ -141,20 +143,21 @@ std::vector<P> partSamples(Part const& part) {
         return points;
     }
     points.reserve((k_mantle_around * k_mantle_along) + 2);
-    double const front = part.h.x;
-    double const rear = part.shape == WeaponPartShape::k_frustum ? part.h.y : part.h.x;
+    double const front = part.half.x;
+    double const rear = part.shape == WeaponPartShape::k_frustum ? part.half.y : part.half.x;
     for (int k = 0; k < k_mantle_along; ++k) {
         double const share = static_cast<double>(k) / (k_mantle_along - 1);
-        double const z = -part.h.z + (2.0 * part.h.z * share);
+        double const z = -part.half.z + (2.0 * part.half.z * share);
         double const radius = rear + ((front - rear) * share);
         for (int i = 0; i < k_mantle_around; ++i) {
             double const angle = 2.0 * std::numbers::pi * i / k_mantle_around;
-            points.push_back(part.c + part.f * z + part.r * (radius * std::cos(angle)) +
-                             part.u * (radius * std::sin(angle)));
+            points.push_back(part.center + part.forward * z +
+                             part.right * (radius * std::cos(angle)) +
+                             part.up * (radius * std::sin(angle)));
         }
     }
-    points.push_back(part.c + part.f * part.h.z);
-    points.push_back(part.c - part.f * part.h.z);
+    points.push_back(part.center + part.forward * part.half.z);
+    points.push_back(part.center - part.forward * part.half.z);
     return points;
 }
 
@@ -164,6 +167,7 @@ struct Gun {
     std::vector<std::vector<P>> samples;
 };
 
+/// \brief The parts of `poses` and their surface samples.
 Gun gunOf(WeaponPartPoses const& poses) {
     Gun gun;
     for (std::size_t i = 0; i < poses.count; ++i) {
@@ -177,7 +181,8 @@ Gun gunOf(WeaponPartPoses const& poses) {
 bool gunInsideGun(Gun const& gun, Gun const& other) {
     for (std::size_t i = 0; i < gun.parts.size(); ++i) {
         for (Part const& part : other.parts) {
-            if (lengthOf(gun.parts[i].c - part.c) >= gun.parts[i].bound + part.bound) continue;
+            if (lengthOf(gun.parts[i].center - part.center) >= gun.parts[i].bound + part.bound)
+                continue;
             for (P const& p : gun.samples[i]) {
                 if (partDistanceMm(part, p) < 0.0) return true;
             }
@@ -193,7 +198,7 @@ bool nearGun(std::span<P const> points, Gun const& gun, double margin, P const& 
     for (P const& p : points) {
         if (lengthOf(p - ignore_center) < ignore_radius) continue;
         for (Part const& part : gun.parts) {
-            if (lengthOf(p - part.c) >= part.bound + margin) continue;
+            if (lengthOf(p - part.center) >= part.bound + margin) continue;
             if (partDistanceMm(part, p) < margin) return true;
         }
     }
@@ -208,12 +213,15 @@ struct BodySolid {
     std::size_t index;
 };
 
+/// \brief The body-frame offset `o` as an untyped mm point.
 P pointMm(FrameOffsetMm o) {
     return P{static_cast<double>(o.right.numerical_value_in(mm)),
              static_cast<double>(o.forward.numerical_value_in(mm)),
              static_cast<double>(o.up.numerical_value_in(mm))};
 }
 
+/// \brief `part` (index `index`) with a bounding sphere: a sphere's own, a capsule's around its
+///   axis' midpoint, an ellipsoid's or box's around its centre.
 BodySolid solidOf(BodyPart const& part, std::size_t index) {
     double const radius = static_cast<double>(part.radius.numerical_value_in(mm));
     P const a = pointMm(part.a);
@@ -237,6 +245,8 @@ BodySolid solidOf(BodyPart const& part, std::size_t index) {
     return {part, a, radius, index};
 }
 
+/// \brief Whether `kind` is a human arm part (`k_upper_arm`, `k_elbow_joint`, `k_forearm`,
+///   `k_hand`), left out of the layout's body.
 bool isHumanArmKind(BodyPartKind kind) {
     return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
            kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
@@ -252,18 +262,46 @@ std::vector<BodySolid> bodySolids(std::array<BodyPart, k_body_part_max> const& l
     return solids;
 }
 
+/// \brief `bodyPartOutsideMm` of `solid` at `p`.
 double outsideMm(BodySolid const& solid, P const& p) {
     return bodyPartOutsideMm(solid.part, p.x, p.y, p.z);
 }
 
-/// \brief The first solid of `body` (in order, `skip` excepted) that any of `points` lies within
-///   `margin` of (`bodyPartOutsideMm < margin`), as its index.
+/// \brief The arm's mount region: samples within `radius` of `root` do not count against the parts
+///   listed in `parts` (the body parts the root itself lies within the segment radius of).
+struct MountRegion {
+    P root;
+    double radius;
+    std::vector<std::size_t> parts;
+};
+
+/// \brief The mount region of an arm rooted at `root` with segment radius `r`: radius `2 r`, the
+///   parts of `body` other than `k_backpack` whose `bodyPartOutsideMm` at `root` is below `r`.
+MountRegion mountRegionOf(std::vector<BodySolid> const& body, P const& root, double r) {
+    MountRegion region{.root = root, .radius = 2.0 * r, .parts = {}};
+    for (BodySolid const& solid : body) {
+        if (solid.part.kind == BodyPartKind::k_backpack) continue;
+        if (outsideMm(solid, root) < r) region.parts.push_back(solid.index);
+    }
+    return region;
+}
+
+/// \brief Whether `p` is a sample `region` exempts from `solid`.
+bool exempt(MountRegion const& region, BodySolid const& solid, P const& p) {
+    return lengthOf(p - region.root) < region.radius &&
+           std::find(region.parts.begin(), region.parts.end(), solid.index) != region.parts.end();
+}
+
+/// \brief The first solid of `body` (in order, `k_backpack` excepted) that any of `points` lies
+///   within `margin` of (`bodyPartOutsideMm < margin`), samples `region` exempts excepted, as its
+///   index.
 std::optional<std::size_t> firstBodyNear(std::vector<BodySolid> const& body,
                                          std::span<P const> points, double margin,
-                                         std::optional<BodyPartKind> skip = std::nullopt) {
+                                         MountRegion const& region) {
     for (BodySolid const& solid : body) {
-        if (skip.has_value() && solid.part.kind == *skip) continue;
+        if (solid.part.kind == BodyPartKind::k_backpack) continue;
         for (P const& p : points) {
+            if (exempt(region, solid, p)) continue;
             if (lengthOf(p - solid.center) >= solid.bound + margin) continue;
             if (outsideMm(solid, p) < margin) return solid.index;
         }
@@ -271,18 +309,19 @@ std::optional<std::size_t> firstBodyNear(std::vector<BodySolid> const& body,
     return std::nullopt;
 }
 
-/// \brief The indices of every solid of `body` (`skip` excepted) that any of `points` lies within
-///   `margin` of; `head_margin` applies instead to `k_head` and `k_jaw` when larger.
+/// \brief The indices of every solid of `body` (`k_backpack` excepted) that any of `points` lies
+///   within `margin` of, samples `region` exempts excepted; `head_margin` applies instead to
+///   `k_head` and `k_jaw` when larger.
 std::vector<std::size_t> bodiesNear(std::vector<BodySolid> const& body, std::span<P const> points,
-                                    double margin, double head_margin,
-                                    std::optional<BodyPartKind> skip) {
+                                    double margin, double head_margin, MountRegion const& region) {
     std::vector<std::size_t> hits;
     for (BodySolid const& solid : body) {
-        if (skip.has_value() && solid.part.kind == *skip) continue;
+        if (solid.part.kind == BodyPartKind::k_backpack) continue;
         bool const head =
             solid.part.kind == BodyPartKind::k_head || solid.part.kind == BodyPartKind::k_jaw;
         double const reach = head ? std::max(margin, head_margin) : margin;
         for (P const& p : points) {
+            if (exempt(region, solid, p)) continue;
             if (lengthOf(p - solid.center) >= solid.bound + reach) continue;
             if (outsideMm(solid, p) < reach) {
                 hits.push_back(solid.index);
@@ -300,7 +339,7 @@ std::vector<std::size_t> bodiesHitByGun(std::vector<BodySolid> const& body, Gun 
     for (BodySolid const& solid : body) {
         bool hit = false;
         for (std::size_t i = 0; i < gun.parts.size() && !hit; ++i) {
-            if (lengthOf(gun.parts[i].c - solid.center) >= gun.parts[i].bound + solid.bound) {
+            if (lengthOf(gun.parts[i].center - solid.center) >= gun.parts[i].bound + solid.bound) {
                 continue;
             }
             for (P const& p : gun.samples[i]) {
@@ -318,11 +357,13 @@ std::vector<std::size_t> bodiesHitByGun(std::vector<BodySolid> const& body, Gun 
     return hits;
 }
 
+/// \brief One thruster orb: centre and radius, mm.
 struct Orb {
     P center;
     double radius;
 };
 
+/// \brief The orbs of `suitThrusters(suit)` in order.
 std::vector<Orb> orbsOf(suit::SuitType suit) {
     std::vector<Orb> orbs;
     for (ThrusterGeometry const& orb : suitThrusters(suit)) {
@@ -348,13 +389,16 @@ std::vector<std::size_t> orbsNear(std::vector<Orb> const& orbs, std::span<P cons
     return hits;
 }
 
+/// \brief The indices of every orb a sample of `gun` lies strictly inside (only the first when
+///   `first_only`).
 std::vector<std::size_t> orbsHitByGun(std::vector<Orb> const& orbs, Gun const& gun,
                                       bool first_only) {
     std::vector<std::size_t> hits;
     for (std::size_t k = 0; k < orbs.size(); ++k) {
         bool hit = false;
         for (std::size_t i = 0; i < gun.parts.size() && !hit; ++i) {
-            if (lengthOf(gun.parts[i].c - orbs[k].center) >= gun.parts[i].bound + orbs[k].radius) {
+            if (lengthOf(gun.parts[i].center - orbs[k].center) >=
+                gun.parts[i].bound + orbs[k].radius) {
                 continue;
             }
             for (P const& p : gun.samples[i]) {
@@ -384,15 +428,6 @@ std::vector<P> segmentSamples(std::span<Vec3<Length> const> joints) {
     return points;
 }
 
-/// \brief `points` without those within `radius` of `center` (the arm's mount region at its root).
-std::vector<P> awayFrom(std::vector<P> const& points, P const& center, double radius) {
-    std::vector<P> kept;
-    for (P const& p : points) {
-        if (lengthOf(p - center) >= radius) kept.push_back(p);
-    }
-    return kept;
-}
-
 /// \brief The stow solids of `stows` as gun parts (boxes), per stow.
 std::vector<Gun> stowGuns(std::vector<ArmLayoutStow> const& stows) {
     std::vector<Gun> guns;
@@ -407,12 +442,16 @@ std::vector<Gun> stowGuns(std::vector<ArmLayoutStow> const& stows) {
     return guns;
 }
 
+/// \brief The carrier of the weapon arm on `side`: `k_arm` (+1) or `k_large` (-1).
 Category carrierFor(double side) { return side > 0.0 ? Category::k_arm : Category::k_large; }
 
+/// \brief `o` on `side`: itself for +1, `mirroredAcrossRight(o)` for -1.
 FrameOffsetMm sided(FrameOffsetMm o, double side) {
     return side > 0.0 ? o : mirroredAcrossRight(o);
 }
 
+/// \brief The hanging half extents of `w`: the launcher's for `k_grapple`, else the folded
+///   envelope.
 Vec3<Length> hangHalfExtents(weapon::WeaponType w) {
     return weaponFrameVec(w == weapon::WeaponType::k_grapple ? k_grapple_launcher_half_extents
                                                              : weaponFoldedHalfExtents(w));
@@ -426,6 +465,8 @@ struct GunSets {
     std::array<std::size_t, 6> counts{};
 };
 
+/// \brief The arm-gun set of every suit and side as `armGunSet` documents, index `2 suit + (side
+///   < 0)`.
 constexpr GunSets buildGunSets() {
     GunSets sets{};
     for (std::size_t s = 0; s < 3; ++s) {
@@ -445,13 +486,16 @@ constexpr GunSets buildGunSets() {
     return sets;
 }
 
+/// \brief The arm-gun sets, built at compile time.
 constexpr GunSets k_gun_sets = buildGunSets();
 
+/// \brief `violations` sorted, duplicates removed.
 void sortUnique(std::vector<ArmViolation>& violations) {
     std::sort(violations.begin(), violations.end());
     violations.erase(std::unique(violations.begin(), violations.end()), violations.end());
 }
 
+/// \brief `side` as +1 or -1.
 I32 sideOf(double side) { return side > 0.0 ? 1 : -1; }
 
 }  // namespace
@@ -591,8 +635,8 @@ std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout, suit::Sui
                 std::array<Vec3<Length>, 3> const joints = {
                     drawn.arm.chain.joint[0], drawn.arm.chain.joint[1], drawn.arm.chain.joint[2]};
                 std::vector<P> const arm = segmentSamples(joints);
-                if (std::optional<std::size_t> const hit = firstBodyNear(
-                        body, awayFrom(arm, mmOf(root), 2.0 * r), r, BodyPartKind::k_backpack)) {
+                if (std::optional<std::size_t> const hit =
+                        firstBodyNear(body, arm, r, mountRegionOf(body, mmOf(root), r))) {
                     add(ArmViolationKind::k_arm_body, *hit);
                 }
                 std::vector<std::size_t> const orb_hits = orbsNear(orbs, arm, r, true);
@@ -636,8 +680,8 @@ std::vector<ArmViolation> armHangViolations(ArmLayout const& layout, suit::SuitT
         std::span<weapon::WeaponType const> const set = armGunSet(suit, side);
         if (set.empty()) continue;
         std::vector<std::size_t> const arm_body =
-            bodiesNear(body, awayFrom(arms[s], mmOf(hangs[s].front().joint[0]), 2.0 * r), r,
-                       r + k_head_margin_mm, BodyPartKind::k_backpack);
+            bodiesNear(body, arms[s], r, r + k_head_margin_mm,
+                       mountRegionOf(body, mmOf(hangs[s].front().joint[0]), r));
         std::vector<std::size_t> const arm_orbs = orbsNear(orbs, arms[s], r, false);
         std::vector<std::size_t> arm_stows;
         for (std::size_t k = 0; k < stows.size(); ++k) {

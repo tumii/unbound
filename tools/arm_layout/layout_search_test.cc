@@ -38,7 +38,7 @@ I64 l1(FrameOffsetMm a, FrameOffsetMm b) {
 I64 expectedFiringScore(suit::SuitType type, ArmLayout const& layout) {
     I64 const arm = mmOf(layout.body.upper_arm_length) + mmOf(layout.body.forearm_length);
     return (4 * std::llabs((2 * mmOf(layout.segment_length)) - arm)) +
-           (2 * l1(layout.right_shoulder, firingOffset(type, FiringMount::k_right_shoulder)));
+           (2 * l1(layout.right_shoulder, tools::rightShoulderAnchor(type)));
 }
 
 TEST(FiringScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
