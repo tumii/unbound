@@ -2,10 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -17,6 +20,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_field.hpp"
 
 namespace unbound {
 namespace {
@@ -247,6 +251,564 @@ TEST(BuildThrusterClearanceTest, IsDeterministic) {
     ThrusterClearance const& first = tableOf(suit::SuitType::k_light);
     EXPECT_EQ(again.pods, first.pods);
     EXPECT_EQ(again.clear, first.clear);
+}
+
+// --- PLAN-thruster-orbs test contract ---
+
+constexpr std::array<ThrusterRole, 8> k_roles = {
+    ThrusterRole::k_main_lower,       ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
+    ThrusterRole::k_main_upper_outer, ThrusterRole::k_shoulder,   ThrusterRole::k_hip,
+    ThrusterRole::k_ankle_outer,      ThrusterRole::k_ankle_inner};
+
+Vec3<double> jetUnit(std::size_t k) {
+    JetDirection const g = k_jet_directions[k];
+    return normalized(Vec3<double>{static_cast<double>(g.out), static_cast<double>(g.forward),
+                                   static_cast<double>(g.up)});
+}
+
+std::size_t jetIndex(int o, int f, int u) {
+    for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+        JetDirection const g = k_jet_directions[k];
+        if (g.out == o && g.forward == f && g.up == u) return k;
+    }
+    ADD_FAILURE() << "no jet direction " << o << f << u;
+    return 0;
+}
+
+bool forbiddenBit(ThrusterRole role, std::size_t k) {
+    return ((thrusterForbiddenMask(role) >> k) & 1U) != 0;
+}
+
+double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
+    return std::acos(std::clamp(dot(normalized(a), normalized(b)), -1.0, 1.0));
+}
+
+constexpr double k_degree = std::numbers::pi / 180.0;
+
+Vec3<double> mirrored(Vec3<double> const& v) { return {-v.x, v.y, v.z}; }
+
+Vec3<double> yawed(Vec3<double> const& v, double angle) {
+    double const c = std::cos(angle);
+    double const s = std::sin(angle);
+    return {(c * v.x) - (s * v.y), (s * v.x) + (c * v.y), v.z};
+}
+
+Vec3<double> centreOf(ThrusterGeometry const& g) {
+    return {static_cast<double>(g.center.right.numerical_value_in(mm)),
+            static_cast<double>(g.center.forward.numerical_value_in(mm)),
+            static_cast<double>(g.center.up.numerical_value_in(mm))};
+}
+
+// --- thrusterJetDirection ---
+
+TEST(ThrusterJetDirectionTest, IsUnitTheNormalisedTripleOnTheRightAndXNegatedOnTheLeft) {
+    for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+        SCOPED_TRACE(k);
+        Vec3<double> const right = thrusterJetDirection(k, ThrusterSide::k_right);
+        Vec3<double> const left = thrusterJetDirection(k, ThrusterSide::k_left);
+        EXPECT_NEAR(magnitude(right), 1.0, 1e-12);
+        EXPECT_NEAR(magnitude(left), 1.0, 1e-12);
+        expectDirNear(jetUnit(k), right, 1e-12);
+        expectDirNear(mirrored(jetUnit(k)), left, 1e-12);
+    }
+}
+
+// --- thrusterForbidden ---
+
+TEST(ThrusterForbiddenTest, ExactlyAForbiddenJetDirectionIsForbiddenAndEveryAllowedOneIsNot) {
+    for (ThrusterRole const role : k_roles) {
+        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                EXPECT_EQ(thrusterForbidden(role, side, thrusterJetDirection(k, side)),
+                          forbiddenBit(role, k))
+                    << static_cast<int>(role) << " side " << static_cast<int>(side) << " k " << k;
+            }
+        }
+    }
+}
+
+TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowedOneIsForbidden) {
+    for (ThrusterRole const role : k_roles) {
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            if (!forbiddenBit(role, k)) continue;
+            Vec3<double> const u = thrusterJetDirection(k, ThrusterSide::k_right);
+            for (std::size_t a = 0; a < k_jet_direction_count; ++a) {
+                if (forbiddenBit(role, a)) continue;
+                Vec3<double> const toward = thrusterJetDirection(a, ThrusterSide::k_right);
+                if (dot(u, toward) < -0.99) continue;
+                Vec3<double> const w = normalized(toward - (u * dot(u, toward)));
+                Vec3<double> const d =
+                    (u * std::cos(19.0 * k_degree)) + (w * std::sin(19.0 * k_degree));
+                EXPECT_TRUE(thrusterForbidden(role, ThrusterSide::k_right, d))
+                    << static_cast<int>(role) << " k " << k << " toward " << a;
+            }
+        }
+    }
+}
+
+// Directions on a 9^3 lattice: at least 21 degrees from every forbidden jet direction means
+// allowed; under 19 degrees from one means forbidden.
+TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsForbidden) {
+    int far = 0;
+    int near = 0;
+    for (ThrusterRole const role : k_roles) {
+        for (int x = -4; x <= 4; ++x) {
+            for (int y = -4; y <= 4; ++y) {
+                for (int z = -4; z <= 4; ++z) {
+                    if (x == 0 && y == 0 && z == 0) continue;
+                    Vec3<double> const d{static_cast<double>(x), static_cast<double>(y),
+                                         static_cast<double>(z)};
+                    double closest = 10.0;
+                    for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                        if (!forbiddenBit(role, k)) continue;
+                        closest = std::min(closest, angleBetween(d, thrusterJetDirection(
+                                                                        k, ThrusterSide::k_right)));
+                    }
+                    bool const got = thrusterForbidden(role, ThrusterSide::k_right, d);
+                    if (closest >= 21.0 * k_degree) {
+                        ++far;
+                        EXPECT_FALSE(got) << static_cast<int>(role) << " " << x << y << z;
+                    } else if (closest <= 19.0 * k_degree) {
+                        ++near;
+                        EXPECT_TRUE(got) << static_cast<int>(role) << " " << x << y << z;
+                    }
+                }
+            }
+        }
+    }
+    EXPECT_GT(far, 0);
+    EXPECT_GT(near, 0);
+}
+
+TEST(ThrusterForbiddenTest, TheLeftSideIsTheRightSideWithXNegated) {
+    for (ThrusterRole const role : k_roles) {
+        for (Vec3<double> const& d : latticeDirections()) {
+            EXPECT_EQ(thrusterForbidden(role, ThrusterSide::k_left, d),
+                      thrusterForbidden(role, ThrusterSide::k_right, mirrored(d)))
+                << static_cast<int>(role) << " " << d.x << " " << d.y << " " << d.z;
+        }
+    }
+}
+
+TEST(ThrusterForbiddenTest, IsScaleInvariant) {
+    for (ThrusterRole const role : k_roles) {
+        for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+            for (Vec3<double> const& d : latticeDirections()) {
+                bool const unit = thrusterForbidden(role, side, d);
+                EXPECT_EQ(thrusterForbidden(role, side, d * 0.5), unit);
+                EXPECT_EQ(thrusterForbidden(role, side, d * 3.0), unit);
+            }
+        }
+    }
+}
+
+// --- isThrusterObstacle ---
+
+TEST(IsThrusterObstacleTest, TheFourArmKindsAreNotObstaclesEveryOtherKindIs) {
+    for (int k = 0; k <= static_cast<int>(BodyPartKind::k_foot); ++k) {
+        auto const kind = static_cast<BodyPartKind>(k);
+        bool const arm = kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
+                         kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
+        EXPECT_EQ(isThrusterObstacle(kind), !arm) << k;
+    }
+}
+
+// --- flameObstaclePart ---
+
+BodyPart sphereAt(BodyPartKind kind, int right, int forward, int up, int radius) {
+    return BodyPart{.kind = kind,
+                    .side = BodySide::k_center,
+                    .shape = BodyPartShape::k_sphere,
+                    .a = {.right = right * mm, .forward = forward * mm, .up = up * mm},
+                    .b = {},
+                    .radius = radius * mm};
+}
+
+constexpr int k_orb_r = 40;
+Vec3<double> const k_origin{0.0, 0.0, 0.0};
+Vec3<double> const k_down{0.0, 0.0, -1.0};
+MilliMeterF64 const k_flame = 400.0 * mm;
+
+TEST(FlameObstaclePartTest, AnEmptySpanClears) {
+    EXPECT_FALSE(flameObstaclePart({}, k_origin, k_orb_r * mm, k_down, k_flame).has_value());
+}
+
+TEST(FlameObstaclePartTest, ASphereOnTheAxisIsHitAndTheSameSphereBehindTheOrbIsNot) {
+    std::array<BodyPart, 1> const ahead{sphereAt(BodyPartKind::k_chest, 0, 0, -200, 30)};
+    std::array<BodyPart, 1> const behind{sphereAt(BodyPartKind::k_chest, 0, 0, 200, 30)};
+    EXPECT_EQ(flameObstaclePart(ahead, k_origin, k_orb_r * mm, k_down, k_flame),
+              std::optional<std::size_t>{0});
+    EXPECT_FALSE(flameObstaclePart(behind, k_origin, k_orb_r * mm, k_down, k_flame).has_value());
+}
+
+TEST(FlameObstaclePartTest, TwoHitsGiveTheLowerIndexAndAnArmPartIsIgnored) {
+    std::array<BodyPart, 3> const parts{sphereAt(BodyPartKind::k_forearm, 0, 0, -120, 30),
+                                        sphereAt(BodyPartKind::k_pelvis, 0, 0, -300, 30),
+                                        sphereAt(BodyPartKind::k_thigh, 0, 0, -200, 30)};
+    EXPECT_EQ(flameObstaclePart(parts, k_origin, k_orb_r * mm, k_down, k_flame),
+              std::optional<std::size_t>{1});
+    std::array<BodyPart, 1> const arm_only{sphereAt(BodyPartKind::k_hand, 0, 0, -120, 30)};
+    EXPECT_FALSE(flameObstaclePart(arm_only, k_origin, k_orb_r * mm, k_down, k_flame).has_value());
+}
+
+// A sphere beside the outlet sample: its surface f_0 + margin + 1 from it clears, at - 1 it is hit.
+TEST(FlameObstaclePartTest, ASphereBesideTheOutletClearsJustOutsideTheFlameAndMargin) {
+    double const outlet_down = k_pod_outlet_depth_share * k_orb_r;
+    double const f0 = thrusterFlameRadiusMm(k_orb_r * mm, 0.0, k_flame.numerical_value_in(mm));
+    int const sphere_r = 10;
+    // The outlet sample (0, 0, -outlet_down) must sit at an integer height for the sphere centre.
+    ASSERT_DOUBLE_EQ(outlet_down, std::round(outlet_down));
+    ASSERT_DOUBLE_EQ(f0, std::round(f0));
+    int const up = -static_cast<int>(outlet_down);
+    int const reach = static_cast<int>(f0 + k_thruster_clearance_margin_mm) + sphere_r;
+    std::array<BodyPart, 1> const clear{
+        sphereAt(BodyPartKind::k_chest, reach + 1, 0, up, sphere_r)};
+    std::array<BodyPart, 1> const hit{sphereAt(BodyPartKind::k_chest, reach - 1, 0, up, sphere_r)};
+    EXPECT_FALSE(flameObstaclePart(clear, k_origin, k_orb_r * mm, k_down, k_flame).has_value());
+    EXPECT_EQ(flameObstaclePart(hit, k_origin, k_orb_r * mm, k_down, k_flame),
+              std::optional<std::size_t>{0});
+}
+
+TEST(FlameObstaclePartTest, AZeroLengthSamplesOnlyTheOutlet) {
+    std::array<BodyPart, 1> const ahead{sphereAt(BodyPartKind::k_chest, 0, 0, -200, 30)};
+    EXPECT_FALSE(flameObstaclePart(ahead, k_origin, k_orb_r * mm, k_down, 0.0 * mm).has_value());
+    std::array<BodyPart, 1> const at_outlet{sphereAt(BodyPartKind::k_chest, 0, 0, -30, 5)};
+    EXPECT_EQ(flameObstaclePart(at_outlet, k_origin, k_orb_r * mm, k_down, 0.0 * mm),
+              std::optional<std::size_t>{0});
+}
+
+// --- exhaustClearsBody ---
+
+TEST(ExhaustClearsBodyTest, IsTheFlameObstacleCheckOverTheSuitBody) {
+    for (suit::SuitType const suit : k_suits) {
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            std::vector<Vec3<double>> const dirs = latticeDirections();
+            for (std::size_t n = i % 3; n < dirs.size(); n += 3) {
+                EXPECT_EQ(exhaustClearsBody(suit, i, dirs[n], k_long),
+                          !flameObstaclePart(suitBody(suit), centreOf(pods[i]), pods[i].radius,
+                                             dirs[n], k_long)
+                               .has_value())
+                    << suit::name(suit) << " pod " << i << " dir " << n;
+            }
+        }
+    }
+}
+
+TEST(ExhaustClearsBodyTest, AnExhaustAtTheChestCentreDoesNotClear) {
+    for (suit::SuitType const suit : k_suits) {
+        Vec3<double> chest{};
+        bool found = false;
+        for (BodyPart const& p : suitBody(suit)) {
+            if (p.kind != BodyPartKind::k_chest) continue;
+            chest = {static_cast<double>(p.a.right.numerical_value_in(mm)),
+                     static_cast<double>(p.a.forward.numerical_value_in(mm)),
+                     static_cast<double>(p.a.up.numerical_value_in(mm))};
+            found = true;
+        }
+        ASSERT_TRUE(found);
+        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            Vec3<double> const toward = normalized(chest - centreOf(pods[i]));
+            EXPECT_FALSE(exhaustClearsBody(suit, i, toward, k_long))
+                << suit::name(suit) << " pod " << i;
+        }
+    }
+}
+
+// --- flameClearsOrb ---
+
+// The clearance distance for a 40 mm orb's flame past a 30 mm orb.
+double orbClearance() {
+    return 30.0 + (k_pod_outlet_radius_share * k_orb_r) + k_thruster_clearance_margin_mm;
+}
+
+TEST(FlameClearsOrbTest, AnOrbInsideTheSegmentBlocksOneBehindTheStartOrPastTheEndDoesNot) {
+    double const start = k_pod_outlet_depth_share * k_orb_r;
+    double const end = start + k_flame.numerical_value_in(mm);
+    EXPECT_FALSE(
+        flameClearsOrb(k_origin, k_orb_r * mm, k_down, k_flame, {0.0, 0.0, -200.0}, 30 * mm));
+    EXPECT_TRUE(flameClearsOrb(k_origin, k_orb_r * mm, k_down, k_flame,
+                               {0.0, 0.0, -start + orbClearance() + 1.0}, 30 * mm));
+    EXPECT_TRUE(flameClearsOrb(k_origin, k_orb_r * mm, k_down, k_flame,
+                               {0.0, 0.0, -end - orbClearance() - 1.0}, 30 * mm));
+}
+
+TEST(FlameClearsOrbTest, ExactlyAtTheClearanceClearsAndOneMillimetreLessDoesNot) {
+    double const d = orbClearance();
+    EXPECT_TRUE(flameClearsOrb(k_origin, k_orb_r * mm, k_down, k_flame, {d, 0.0, -200.0}, 30 * mm));
+    EXPECT_FALSE(
+        flameClearsOrb(k_origin, k_orb_r * mm, k_down, k_flame, {d - 1.0, 0.0, -200.0}, 30 * mm));
+}
+
+TEST(FlameClearsOrbTest, IsUnchangedByARigidMotionOfAllInputs) {
+    Vec3<double> const shift{250.0, -1300.0, 700.0};
+    // Yaw 37 degrees then pitch about x by 23 degrees, then the shift.
+    auto const move = [](Vec3<double> const& v) {
+        Vec3<double> const y = yawed(v, 37.0 * k_degree);
+        double const c = std::cos(23.0 * k_degree);
+        double const s = std::sin(23.0 * k_degree);
+        return Vec3<double>{y.x, (c * y.y) - (s * y.z), (s * y.y) + (c * y.z)};
+    };
+    Vec3<double> const centre{12.0, -40.0, 900.0};
+    Vec3<double> const axis = normalized(Vec3<double>{0.3, -0.5, -1.0});
+    double const clearance = orbClearance();
+    int checked = 0;
+    for (int a = -6; a <= 6; ++a) {
+        for (int b = -6; b <= 6; ++b) {
+            Vec3<double> const orb = centre + Vec3<double>{a * 37.0, b * 41.0, -a * b * 9.0};
+            // Skip orbs within 1 mm of the clearance distance (the boundary is not rigid-exact).
+            bool const plain = flameClearsOrb(centre, k_orb_r * mm, axis, k_flame, orb, 30 * mm);
+            bool const near_boundary =
+                flameClearsOrb(centre, k_orb_r * mm, axis, k_flame, orb, 31 * mm) != plain ||
+                flameClearsOrb(centre, k_orb_r * mm, axis, k_flame, orb, 29 * mm) != plain;
+            if (near_boundary) continue;
+            ++checked;
+            EXPECT_EQ(flameClearsOrb(move(centre) + shift, k_orb_r * mm, move(axis), k_flame,
+                                     move(orb) + shift, 30 * mm),
+                      plain)
+                << a << " " << b << " clearance " << clearance;
+        }
+    }
+    EXPECT_GT(checked, 100);
+}
+
+// --- thrusterFieldViolations ---
+
+ThrusterGeometry mainAt(int right, int up) {
+    return ThrusterGeometry{.center = {.right = right * mm, .forward = 0 * mm, .up = up * mm},
+                            .radius = k_orb_r * mm,
+                            .side = ThrusterSide::k_right,
+                            .role = ThrusterRole::k_main_lower};
+}
+
+TEST(ThrusterFieldViolationsTest, OnePodAloneInEmptySpaceHasNone) {
+    std::array<ThrusterGeometry, 1> const pods{mainAt(100, 1000)};
+    EXPECT_TRUE(thrusterFieldViolations({}, pods, k_long).empty());
+}
+
+TEST(ThrusterFieldViolationsTest, AnUpperMainFiringDownMeetsTheLowerOneButNotTheReverse) {
+    std::array<ThrusterGeometry, 2> const pods{mainAt(100, 1000), mainAt(100, 0)};
+    std::vector<FieldViolation> const v = thrusterFieldViolations({}, pods, k_long);
+    FieldViolation const down{
+        .pod = 0, .direction = jetIndex(0, 0, -1), .kind = FieldObstacleKind::k_orb, .obstacle = 1};
+    FieldViolation const up{
+        .pod = 1, .direction = jetIndex(0, 0, 1), .kind = FieldObstacleKind::k_orb, .obstacle = 0};
+    EXPECT_NE(std::find(v.begin(), v.end(), down), v.end());
+    EXPECT_EQ(std::find(v.begin(), v.end(), up), v.end());
+}
+
+bool fieldLess(FieldViolation const& a, FieldViolation const& b) {
+    if (a.pod != b.pod) return a.pod < b.pod;
+    if (a.direction != b.direction) return a.direction < b.direction;
+    if (a.kind != b.kind) return a.kind < b.kind;
+    return a.obstacle < b.obstacle;
+}
+
+TEST(ThrusterFieldViolationsTest, TheSuitFormIsTheSpanFormSortedAndDeterministic) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<FieldViolation> const v = suitThrusterFieldViolations(suit, k_long);
+        EXPECT_EQ(v, thrusterFieldViolations(suitBody(suit), suitThrusters(suit), k_long));
+        EXPECT_EQ(v, suitThrusterFieldViolations(suit, k_long));
+        EXPECT_TRUE(std::is_sorted(v.begin(), v.end(), fieldLess));
+        for (FieldViolation const& f : v) {
+            EXPECT_FALSE(forbiddenBit(suitThrusters(suit)[f.pod].role, f.direction));
+        }
+    }
+}
+
+// --- thrusterClearanceCellRepresentative ---
+
+TEST(ThrusterClearanceCellRepresentativeTest, AJetDirectionsCellMapsBackToItOtherCellsToTheCentre) {
+    std::vector<bool> jet_cell(k_thruster_clearance_cells, false);
+    for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+        std::size_t const c = thrusterClearanceCell(jetUnit(k));
+        jet_cell[c] = true;
+        expectDirNear(jetUnit(k), thrusterClearanceCellRepresentative(c), 1e-12);
+    }
+    for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
+        if (jet_cell[c]) continue;
+        expectDirNear(thrusterClearanceCellCenter(c), thrusterClearanceCellRepresentative(c),
+                      1e-12);
+    }
+}
+
+// --- thrusterPodAllows / thrusterFiring at rest ---
+
+std::vector<ThrusterPodInput> restInputs(suit::SuitType suit) {
+    std::vector<ThrusterPodInput> inputs;
+    for (ThrusterGeometry const& g : suitThrusters(suit)) {
+        inputs.push_back({.center_mm = centreOf(g),
+                          .right = {1.0, 0.0, 0.0},
+                          .forward = {0.0, 1.0, 0.0},
+                          .up = {0.0, 0.0, 1.0}});
+    }
+    return inputs;
+}
+
+Vec3<double> const k_heading{0.0, 1.0, 0.0};
+
+TEST(ThrusterPodAllowsTest, IsNotForbiddenClearOfTheBodyAndClearOfEveryOtherOrb) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterPodInput> const pods = restInputs(suit);
+        std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+                Vec3<double> const v = jetUnit(k);
+                bool expected = !thrusterForbidden(specs[i].role, specs[i].side, v) &&
+                                tableOf(suit).clear[i].test(thrusterClearanceCell(v));
+                for (std::size_t j = 0; j < pods.size(); ++j) {
+                    if (j == i) continue;
+                    expected =
+                        expected && flameClearsOrb(pods[i].center_mm, specs[i].radius, v, k_long,
+                                                   pods[j].center_mm, specs[j].radius);
+                }
+                EXPECT_EQ(thrusterPodAllows(suit, tableOf(suit), pods, i, v, k_long), expected)
+                    << suit::name(suit) << " pod " << i << " k " << k;
+            }
+        }
+    }
+}
+
+TEST(ThrusterFiringTest, UnlitEveryOrbIsDarkAlongTheIdleAxis) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterPodInput> const pods = restInputs(suit);
+        auto const fires = thrusterFiring(suit, tableOf(suit), pods, k_heading,
+                                          normalized(Vec3<double>{0.0, 1.0, -1.0}), false, k_long);
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            EXPECT_FALSE(fires[i].firing) << i;
+            expectDirNear(k_thruster_idle_axis, fires[i].axis, 1e-12);
+        }
+    }
+}
+
+// The split members of rule 3 for `exhaust` at the rest heading.
+std::vector<Vec3<double>> splitMembers(Vec3<double> const& exhaust) {
+    std::vector<Vec3<double>> members;
+    for (Vec3<double> const& h :
+         {Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0}, Vec3<double>{0.0, 0.0, 1.0}}) {
+        double const c = dot(exhaust, h);
+        if (std::abs(c) >= k_thruster_split_min_share) members.push_back(h * (c < 0 ? -1.0 : 1.0));
+    }
+    return members;
+}
+
+bool sameDir(Vec3<double> const& a, Vec3<double> const& b) { return magnitude(a - b) < 1e-9; }
+
+TEST(ThrusterFiringTest, LitAlongEachJetDirectionFollowsTheExactOrSplitRule) {
+    int exact = 0;
+    int split = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterPodInput> const pods = restInputs(suit);
+        ThrusterClearance const& table = tableOf(suit);
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " k " << k);
+            Vec3<double> const e = jetUnit(k);
+            auto const fires = thrusterFiring(suit, table, pods, k_heading, e, true, k_long);
+            std::size_t allowing = 0;
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                allowing += thrusterPodAllows(suit, table, pods, i, e, k_long) ? 1 : 0;
+            }
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                SCOPED_TRACE(i);
+                bool const allows = thrusterPodAllows(suit, table, pods, i, e, k_long);
+                if (!fires[i].firing) expectDirNear(e, fires[i].axis, 1e-12);
+                if (allowing >= k_thruster_min_firing) {
+                    EXPECT_EQ(fires[i].firing, allows);
+                    expectDirNear(e, fires[i].axis, 1e-12);
+                    continue;
+                }
+                if (allows) EXPECT_TRUE(fires[i].firing);
+                if (!fires[i].firing) continue;
+                bool member = sameDir(fires[i].axis, e);
+                for (Vec3<double> const& m : splitMembers(e)) {
+                    member = member || sameDir(fires[i].axis, m);
+                }
+                EXPECT_TRUE(member);
+                EXPECT_TRUE(thrusterPodAllows(suit, table, pods, i, fires[i].axis, k_long));
+            }
+            (allowing >= k_thruster_min_firing ? exact : split) += 1;
+        }
+    }
+    EXPECT_GT(exact, 0);
+}
+
+// Acceptance criterion A4.
+TEST(ThrusterFiringTest, TheLightUpAndBackFiresAllFourOrbsShouldersForwardMainsDown) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    std::vector<ThrusterPodInput> const pods = restInputs(suit);
+    std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+    ASSERT_EQ(specs.size(), 4u);
+    auto const fires = thrusterFiring(suit, tableOf(suit), pods, k_heading,
+                                      normalized(Vec3<double>{0.0, 1.0, -1.0}), true, k_long);
+    for (std::size_t i = 0; i < specs.size(); ++i) {
+        SCOPED_TRACE(i);
+        EXPECT_TRUE(fires[i].firing);
+        if (specs[i].role == ThrusterRole::k_shoulder) {
+            expectDirNear({0.0, 1.0, 0.0}, fires[i].axis, 1e-12);
+        } else {
+            EXPECT_EQ(specs[i].role, ThrusterRole::k_main_lower);
+            expectDirNear({0.0, 0.0, -1.0}, fires[i].axis, 1e-12);
+        }
+    }
+}
+
+// Exhausts with distinct component magnitudes, none near a split share or a cell tie.
+std::vector<Vec3<double>> genericExhausts() {
+    std::vector<Vec3<double>> out;
+    for (Vec3<double> const& d :
+         {Vec3<double>{0.11, 0.53, -0.84}, Vec3<double>{-0.62, 0.07, -0.78},
+          Vec3<double>{0.71, -0.41, -0.57}, Vec3<double>{-0.08, -0.93, 0.36},
+          Vec3<double>{0.88, 0.36, 0.31}, Vec3<double>{-0.47, 0.81, 0.13},
+          Vec3<double>{0.03, 0.12, -0.99}, Vec3<double>{-0.91, -0.33, -0.18}}) {
+        out.push_back(normalized(d));
+    }
+    return out;
+}
+
+TEST(ThrusterFiringTest, AYawOfAllInputsRotatesTheAxesAndKeepsTheFiringSet) {
+    double const yaw = 37.0 * k_degree;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterPodInput> const pods = restInputs(suit);
+        std::vector<ThrusterPodInput> turned;
+        for (ThrusterPodInput const& p : pods) {
+            turned.push_back({.center_mm = yawed(p.center_mm, yaw),
+                              .right = yawed(p.right, yaw),
+                              .forward = yawed(p.forward, yaw),
+                              .up = p.up});
+        }
+        for (Vec3<double> const& e : genericExhausts()) {
+            auto const a = thrusterFiring(suit, tableOf(suit), pods, k_heading, e, true, k_long);
+            auto const b = thrusterFiring(suit, tableOf(suit), turned, yawed(k_heading, yaw),
+                                          yawed(e, yaw), true, k_long);
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pod " << i);
+                EXPECT_EQ(a[i].firing, b[i].firing);
+                expectDirNear(yawed(a[i].axis, yaw), b[i].axis, 1e-9);
+            }
+        }
+    }
+}
+
+TEST(ThrusterFiringTest, MirroringTheExhaustSwapsMirrorPairs) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterPodInput> const pods = restInputs(suit);
+        std::vector<Vec3<double>> exhausts = genericExhausts();
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) exhausts.push_back(jetUnit(k));
+        for (Vec3<double> const& e : exhausts) {
+            auto const a = thrusterFiring(suit, tableOf(suit), pods, k_heading, e, true, k_long);
+            auto const b =
+                thrusterFiring(suit, tableOf(suit), pods, k_heading, mirrored(e), true, k_long);
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                std::size_t const twin = i ^ 1U;
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pod " << i << " e "
+                                                  << e.x << " " << e.y << " " << e.z);
+                EXPECT_EQ(b[i].firing, a[twin].firing);
+                expectDirNear(mirrored(a[twin].axis), b[i].axis, 1e-9);
+            }
+        }
+    }
 }
 
 }  // namespace
