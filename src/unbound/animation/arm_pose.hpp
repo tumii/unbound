@@ -582,12 +582,12 @@ struct GrappleLauncherVias {
 ///   drawing) is measured, not promised (PLAN-utility-arm-layout; restored in
 ///   PLAN-arm-weapon-ready). Measured 2026-10-06 on the model state (`armLayoutState`), every
 ///   arm-slot gun of `armGunSet` and the grapple, pitches -45..+45 in 15-degree steps, `tau =
-///   k/100`: segment axis samples (the claws' last tenth of segment 2 excepted) up to 180.4, 173.7
-///   and 136.7 mm inside the arm's own gun box (light, medium, heavy; the impaler S at -45); up to
-///   78.0 mm (light, railgun into the head) and 89.3 mm (medium, chaingun S into the chest) inside
-///   a drawn body part other than the backpack, none on the heavy; the segments turn by up to
-///   12.7, 144.6 and 86.8 degrees between consecutive `tau` samples (the first step leaves the
-///   hang's forward kinematics for the rail solve).
+///   k/100`: segment axis samples (the claws' last tenth of segment 2 excepted) up to 172.3, 151.2
+///   and 126.4 mm inside the arm's own gun box (light, medium, heavy; the impaler S at -45); up to
+///   93.7 mm (light, railgun into the head) and 74.4 mm (medium, chaingun S into the right upper
+///   arm) inside a drawn body part other than the backpack, none on the heavy; the segments turn
+///   by up to 13.1, 97.9 and 90.9 degrees between consecutive `tau` samples (the first step leaves
+///   the hang's forward kinematics for the rail solve).
 
 ///   Every other item, `segment_count 3`, by `armMotion(state)` phase with progress `p`; `blend(A,
 ///   B, t) = blendArmJoints(A, B, lengths, 3, t, Q)`; "placing" is `armPlaces(item,
