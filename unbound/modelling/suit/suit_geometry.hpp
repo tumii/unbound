@@ -580,7 +580,7 @@ inline constexpr std::array
                             .neck_up = 1500 * mm,
                             .shoulder_up = 1460 * mm,
                             .chest_joint_up = 1165 * mm,
-                            .abdomen_joint_up = 1060 * mm,
+                            .abdomen_joint_up = 1059 * mm,
                             .hip_up = 955 * mm,
                             .crotch_up = 860 * mm,
                             .knee_up = 520 * mm,
@@ -613,16 +613,16 @@ inline constexpr std::array
                                        .bottom_half_right = 115 * mm,
                                        .half_forward = 100 * mm,
                                        .rounding = 45 * mm},
-                            .shoulder_joint_radius = 63 * mm,
-                            .elbow_joint_radius = 48 * mm,
-                            .upper_arm_radius = {.start = 41 * mm, .end = 34 * mm},
-                            .forearm_radius = {.start = 34 * mm, .end = 24 * mm},
+                            .shoulder_joint_radius = 54 * mm,
+                            .elbow_joint_radius = 46 * mm,
+                            .upper_arm_radius = {.start = 48 * mm, .end = 40 * mm},
+                            .forearm_radius = {.start = 40 * mm, .end = 28 * mm},
                             .hand_half = {.right = 48 * mm, .forward = 57 * mm, .up = 39 * mm},
-                            .hip_joint_radius = 85 * mm,
-                            .knee_joint_radius = 66 * mm,
-                            .ankle_joint_radius = 46 * mm,
-                            .thigh_radius = {.start = 66 * mm, .end = 47 * mm},
-                            .shin_radius = {.start = 47 * mm, .end = 30 * mm},
+                            .hip_joint_radius = 84 * mm,
+                            .knee_joint_radius = 61 * mm,
+                            .ankle_joint_radius = 41 * mm,
+                            .thigh_radius = {.start = 78 * mm, .end = 55 * mm},
+                            .shin_radius = {.start = 55 * mm, .end = 35 * mm},
                             .foot_half = {.right = 48 * mm, .forward = 135 * mm, .up = 32 * mm},
                             .foot_forward = 80 * mm,
                             .foot_rounding = 20 * mm,
@@ -658,7 +658,7 @@ inline constexpr std::array
                             .neck_up = 1650 * mm,
                             .shoulder_up = 1610 * mm,
                             .chest_joint_up = 1290 * mm,
-                            .abdomen_joint_up = 1180 * mm,
+                            .abdomen_joint_up = 1181 * mm,
                             .hip_up = 1060 * mm,
                             .crotch_up = 940 * mm,
                             .knee_up = 585 * mm,
@@ -691,16 +691,16 @@ inline constexpr std::array
                                        .bottom_half_right = 130 * mm,
                                        .half_forward = 112 * mm,
                                        .rounding = 50 * mm},
-                            .shoulder_joint_radius = 74 * mm,
-                            .elbow_joint_radius = 55 * mm,
-                            .upper_arm_radius = {.start = 49 * mm, .end = 40 * mm},
-                            .forearm_radius = {.start = 40 * mm, .end = 30 * mm},
+                            .shoulder_joint_radius = 63 * mm,
+                            .elbow_joint_radius = 52 * mm,
+                            .upper_arm_radius = {.start = 57 * mm, .end = 46 * mm},
+                            .forearm_radius = {.start = 46 * mm, .end = 32 * mm},
                             .hand_half = {.right = 51 * mm, .forward = 62 * mm, .up = 41 * mm},
-                            .hip_joint_radius = 100 * mm,
-                            .knee_joint_radius = 75 * mm,
-                            .ankle_joint_radius = 51 * mm,
-                            .thigh_radius = {.start = 81 * mm, .end = 53 * mm},
-                            .shin_radius = {.start = 53 * mm, .end = 34 * mm},
+                            .hip_joint_radius = 101 * mm,
+                            .knee_joint_radius = 68 * mm,
+                            .ankle_joint_radius = 46 * mm,
+                            .thigh_radius = {.start = 95 * mm, .end = 62 * mm},
+                            .shin_radius = {.start = 62 * mm, .end = 40 * mm},
                             .foot_half = {.right = 53 * mm, .forward = 145 * mm, .up = 35 * mm},
                             .foot_forward = 90 * mm,
                             .foot_rounding = 22 * mm,
@@ -736,7 +736,7 @@ inline constexpr std::array
                             .neck_up = 1805 * mm,
                             .shoulder_up = 1760 * mm,
                             .chest_joint_up = 1410 * mm,
-                            .abdomen_joint_up = 1305 * mm,
+                            .abdomen_joint_up = 1301 * mm,
                             .hip_up = 1160 * mm,
                             .crotch_up = 1040 * mm,
                             .knee_up = 655 * mm,
@@ -769,16 +769,16 @@ inline constexpr std::array
                                        .bottom_half_right = 165 * mm,
                                        .half_forward = 145 * mm,
                                        .rounding = 60 * mm},
-                            .shoulder_joint_radius = 92 * mm,
-                            .elbow_joint_radius = 66 * mm,
-                            .upper_arm_radius = {.start = 62 * mm, .end = 50 * mm},
-                            .forearm_radius = {.start = 50 * mm, .end = 33 * mm},
+                            .shoulder_joint_radius = 78 * mm,
+                            .elbow_joint_radius = 64 * mm,
+                            .upper_arm_radius = {.start = 72 * mm, .end = 58 * mm},
+                            .forearm_radius = {.start = 58 * mm, .end = 38 * mm},
                             .hand_half = {.right = 59 * mm, .forward = 69 * mm, .up = 48 * mm},
-                            .hip_joint_radius = 125 * mm,
-                            .knee_joint_radius = 92 * mm,
-                            .ankle_joint_radius = 60 * mm,
-                            .thigh_radius = {.start = 98 * mm, .end = 64 * mm},
-                            .shin_radius = {.start = 64 * mm, .end = 41 * mm},
+                            .hip_joint_radius = 121 * mm,
+                            .knee_joint_radius = 81 * mm,
+                            .ankle_joint_radius = 54 * mm,
+                            .thigh_radius = {.start = 115 * mm, .end = 75 * mm},
+                            .shin_radius = {.start = 75 * mm, .end = 48 * mm},
                             .foot_half = {.right = 58 * mm, .forward = 160 * mm, .up = 38 * mm},
                             .foot_forward = 105 * mm,
                             .foot_rounding = 25 * mm,
@@ -877,10 +877,9 @@ inline constexpr std::array
 ///     - Core clearances built into the data: `abdomen_joint_up >= hip_up + hip_joint_radius +
 ///       20`; `2 * (hip_half_width - thigh_radius.start) >= 20`.
 ///     - Every capsule's end radius is at most its start radius (`upper_arm_radius`,
-///       `forearm_radius`, `thigh_radius`, `shin_radius`); every joint ball's radius is at least
-///       the radii of the capsules that end on it (shoulder: `upper_arm_radius.start`; elbow:
-///       `upper_arm_radius.end`, `forearm_radius.start`; hip: `thigh_radius.start`; knee:
-///       `thigh_radius.end`, `shin_radius.start`; ankle: `shin_radius.end`).
+///       `forearm_radius`, `thigh_radius`, `shin_radius`). No relation ties a joint ball's radius
+///       to the capsules that end on it: a ball may be smaller than a limb end (developer decision
+///       2026-10-05, the balls only hint at the player colour).
 ///     - `0 <= rounding <` every half size of its box (jaw, yoke, chest, abdomen, pelvis, foot),
 ///       so every box is well formed for `bodyPartOutsideMm`.
 ///
@@ -1264,14 +1263,6 @@ namespace detail {
     for (TaperedRadius const r :
          {p.upper_arm_radius, p.forearm_radius, p.thigh_radius, p.shin_radius}) {
         if (r.end > r.start) return false;
-    }
-    if (!(p.shoulder_joint_radius >= p.upper_arm_radius.start &&
-          p.elbow_joint_radius >= p.upper_arm_radius.end &&
-          p.elbow_joint_radius >= p.forearm_radius.start &&
-          p.hip_joint_radius >= p.thigh_radius.start && p.knee_joint_radius >= p.thigh_radius.end &&
-          p.knee_joint_radius >= p.shin_radius.start &&
-          p.ankle_joint_radius >= p.shin_radius.end)) {
-        return false;
     }
     auto const block_fits = [](TorsoBlock const& block, MilliMeterI32 half_up) {
         return roundingFits(block.rounding, {block.top_half_right, block.bottom_half_right,
