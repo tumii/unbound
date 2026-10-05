@@ -26,7 +26,14 @@ enum class ThrusterRole : U8 {
     k_shoulder_top,
     k_shoulder_flank,
     k_boot_shin,
-    k_boot_ankle
+    k_boot_ankle,
+    k_main_lower,
+    k_main_upper,
+    k_main_lower_outer,
+    k_main_upper_outer,
+    k_hip,
+    k_ankle_outer,
+    k_ankle_inner
 };
 
 /// \brief One thruster pod: `center` in the body frame (origin at the feet; `right`/`forward`

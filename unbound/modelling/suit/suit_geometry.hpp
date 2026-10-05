@@ -472,6 +472,13 @@ struct ThrusterLayout {
         case ThrusterRole::k_boot_ankle:
             return g.center.right < 0 * mm ? Bone::k_left_shin : Bone::k_right_shin;
         case ThrusterRole::k_main:
+        case ThrusterRole::k_main_lower:
+        case ThrusterRole::k_main_upper:
+        case ThrusterRole::k_main_lower_outer:
+        case ThrusterRole::k_main_upper_outer:
+        case ThrusterRole::k_hip:
+        case ThrusterRole::k_ankle_outer:
+        case ThrusterRole::k_ankle_inner:
         case ThrusterRole::k_shoulder:
         case ThrusterRole::k_shoulder_top:
         case ThrusterRole::k_shoulder_flank:
@@ -1450,6 +1457,13 @@ namespace detail {
 [[nodiscard]] constexpr I32 thrusterRoleRank(ThrusterRole role) {
     switch (role) {
         case ThrusterRole::k_main:
+        case ThrusterRole::k_main_lower:
+        case ThrusterRole::k_main_upper:
+        case ThrusterRole::k_main_lower_outer:
+        case ThrusterRole::k_main_upper_outer:
+        case ThrusterRole::k_hip:
+        case ThrusterRole::k_ankle_outer:
+        case ThrusterRole::k_ankle_inner:
             return 0;
         case ThrusterRole::k_shoulder:
         case ThrusterRole::k_shoulder_top:
