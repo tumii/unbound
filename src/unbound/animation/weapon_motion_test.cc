@@ -1423,7 +1423,7 @@ TEST(IdleWeaponPoseTest, TheLargeWeaponHangsFromTheLargeArm) {
 }
 
 // The documented forearm-rest relation for `slot` (sidearm: right arm; melee: left arm) of
-// `state`: parallel to the posed forearm, centred beside its midpoint, `arm_radius + x + gap` out
+// `state`: parallel to the posed forearm, centred beside its midpoint, `r_f + x + gap` out
 // along the side's outward normal.
 void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, InventorySlot slot) {
     WeaponAim const aim = along(state, aim_dir);
@@ -1444,8 +1444,9 @@ void expectOnItsForearm(PlayerState const& state, Vec3<double> const& aim_dir, I
                                        : arm.wrist + pose.forward * pose.half_extents.z;
     Vec3<Length> const offset = pose.center - mid;
     EXPECT_QUANTITY_NEAR(dot(offset, axis), 0.0 * mm, k_tol);
+    BodyProportions const& proportions = suitGeometry(state.suit_type).body_proportions;
     Length const expected =
-        MilliMeterF64{suitGeometry(state.suit_type).body_proportions.arm_radius} +
+        MilliMeterF64{proportions.forearm_radius.start + proportions.inflation} +
         pose.half_extents.x + k_forearm_rest_gap_mm;
     EXPECT_QUANTITY_NEAR(magnitude(offset), expected, k_tol);
     // Outward: on the arm's own side, and `right` points `s` times that normal.

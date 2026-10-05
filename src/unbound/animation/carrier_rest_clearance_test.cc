@@ -40,6 +40,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
@@ -108,23 +109,53 @@ double depthInBox(WeaponBoxPose const& box, P3 p) {
     return std::min({dx, dy, dz});
 }
 
-double depthInPart(BodyPartPose const& part, P3 p) {
-    double const radius = part.radius.numerical_value_in(mm);
+// How far the world point `(x, y, z)` (mm) lies outside the posed part `part` (<= 0 inside): the
+// part's solid (`bodyPartOutsideMm`, body_solid.hpp) carried by its posed `a`, `b` or `box`.
+double posedPartOutsideMm(BodyPartPose const& part, double x, double y, double z) {
+    auto const in_mm = [](Length v) { return v.numerical_value_in(mm); };
+    double const p[3] = {x, y, z};
+    double const a[3] = {in_mm(part.a.x), in_mm(part.a.y), in_mm(part.a.z)};
     switch (part.shape) {
         case BodyPartShape::k_sphere:
-            return radius - length3(p - mmOf(part.a));
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            P3 const a = mmOf(part.a);
-            P3 const ab = mmOf(part.b) - a;
-            double const len2 = dot3(ab, ab);
-            double const t = len2 > 0.0 ? std::clamp(dot3(p - a, ab) / len2, 0.0, 1.0) : 0.0;
-            return radius - length3(p - (a + ab * t));
+            return std::sqrt(((x - a[0]) * (x - a[0])) + ((y - a[1]) * (y - a[1])) +
+                             ((z - a[2]) * (z - a[2]))) -
+                   in_mm(part.radius);
+        case BodyPartShape::k_capsule: {
+            double const b[3] = {in_mm(part.b.x), in_mm(part.b.y), in_mm(part.b.z)};
+            return detail::roundConeDistanceMm(p, a, b, in_mm(part.radius), in_mm(part.end_radius));
         }
-        case BodyPartShape::k_box:
-            return depthInBox(part.box, p);
+        case BodyPartShape::k_ellipsoid:
+        case BodyPartShape::k_box: {
+            WeaponBoxPose const& box = part.box;
+            double const rel[3] = {x - in_mm(box.center.x), y - in_mm(box.center.y),
+                                   z - in_mm(box.center.z)};
+            auto const along = [&](Vec3<double> const& axis) {
+                return (rel[0] * axis.x) + (rel[1] * axis.y) + (rel[2] * axis.z);
+            };
+            auto const whole = [&](Length v) {
+                return static_cast<std::int32_t>(std::llround(in_mm(v))) * mm;
+            };
+            BodyPart const solid{.kind = part.kind,
+                                 .side = part.side,
+                                 .shape = part.shape,
+                                 .a = {},
+                                 .b = {},
+                                 .radius = 0 * mm,
+                                 .end_radius = 0 * mm,
+                                 .half_extents = {.right = whole(box.half_extents.x),
+                                                  .forward = whole(box.half_extents.z),
+                                                  .up = whole(box.half_extents.y)},
+                                 .taper_bottom_half_right = whole(part.taper_bottom_half_right),
+                                 .rounding = whole(part.rounding)};
+            return bodyPartOutsideMm(solid, along(box.right), along(box.forward), along(box.up));
+        }
     }
     return 0.0;
+}
+
+// How deep `p` lies inside `part` (<= 0 outside or on it).
+double depthInPart(BodyPartPose const& part, P3 p) {
+    return -posedPartOutsideMm(part, p.x, p.y, p.z);
 }
 
 // The deepest sample of `a`'s faces inside `b` or of `b`'s faces inside `a`.
@@ -137,9 +168,10 @@ double overlapDepth(WeaponBoxPose const& a, WeaponBoxPose const& b) {
 
 bool isForearmCarrier(Category c) { return c == Category::k_side_arm || c == Category::k_melee; }
 
-constexpr std::array<char const*, 16> k_part_names = {
-    "head",  "visor",   "neck", "chest", "abdomen", "backpack", "shoulder", "upper_arm",
-    "elbow", "forearm", "hand", "hip",   "thigh",   "knee",     "shin",     "foot"};
+constexpr std::array<char const*, 19> k_part_names = {
+    "head",     "jaw",      "neck",      "yoke",  "chest",   "abdomen", "pelvis",
+    "backpack", "shoulder", "upper_arm", "elbow", "forearm", "hand",    "hip",
+    "thigh",    "knee",     "shin",      "ankle", "foot"};
 constexpr std::array<char const*, 3> k_side_names = {"", "left ", "right "};
 
 std::string partName(BodyPartPose const& part) {
@@ -162,7 +194,7 @@ bool excludedForForearmRest(BodyPartPoses const& body, BodySide own_side,
                             BodyPartPose const& part) {
     bool const own = part.side == own_side;
     if (own && (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_elbow_joint ||
-                part.kind == BodyPartKind::k_wrist_joint)) {
+                part.kind == BodyPartKind::k_hand)) {
         return true;
     }
     if (own && part.kind == BodyPartKind::k_upper_arm) return false;

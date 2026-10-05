@@ -49,12 +49,15 @@ double partGrowth(ArmorLayout const& layout, BodyPartKind kind) {
         case BodyPartKind::k_abdomen:
             return layout.scale_mail ? 4.0 * mmOf(layout.scale_thickness) : 0.0;
         case BodyPartKind::k_head:
-        case BodyPartKind::k_visor:
+        case BodyPartKind::k_jaw:
+        case BodyPartKind::k_yoke:
+        case BodyPartKind::k_pelvis:
         case BodyPartKind::k_backpack:
         case BodyPartKind::k_elbow_joint:
-        case BodyPartKind::k_wrist_joint:
+        case BodyPartKind::k_hand:
         case BodyPartKind::k_hip_joint:
         case BodyPartKind::k_knee_joint:
+        case BodyPartKind::k_ankle_joint:
         case BodyPartKind::k_foot:
             return 0.0;
     }
@@ -75,8 +78,7 @@ Bounds partBounds(BodyPart const& part, double grow) {
             double const reach = mmOf(part.radius) + grow;
             return {a - Vec3<double>{reach, reach, reach}, a + Vec3<double>{reach, reach, reach}};
         }
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
+        case BodyPartShape::k_capsule: {
             Vec3<double> const b = pointOf(part.b);
             double const reach = std::max(mmOf(part.radius), mmOf(part.end_radius)) + grow;
             Vec3<double> const r{reach, reach, reach};

@@ -102,8 +102,7 @@ TEST(BodyPartPosesTest, EveryPartIsItsBodyDataPlacedThroughBodyPoint) {
                     EXPECT_EQ(pose.shape, part.shape) << i;
                     EXPECT_QUANTITY_EQ(Length{MilliMeterF64{part.radius}}, pose.radius);
                     expectVecNear(detail::bodyPoint(state, heading, part.a), pose.a, tol);
-                    bool const segment = part.shape == BodyPartShape::k_capsule ||
-                                         part.shape == BodyPartShape::k_cylinder;
+                    bool const segment = part.shape == BodyPartShape::k_capsule;
                     Vec3<Length> const expected_b =
                         segment ? detail::bodyPoint(state, heading, part.b) : feetOf(state);
                     expectVecNear(expected_b, pose.b, tol);
@@ -130,7 +129,7 @@ TEST(BodyPartPosesTest, ABoxCopiesItsTaperAndEveryOtherShapeHasNone) {
     }
 }
 
-TEST(BodyPartPosesTest, BoxesUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvention) {
+TEST(BodyPartPosesTest, BoxesAndEllipsoidsUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvention) {
     Length const tol = 1e-9 * mm;
     for (suit::SuitType const suit : k_suit_types) {
         std::span<BodyPart const> const body = suitBody(suit);
@@ -140,7 +139,8 @@ TEST(BodyPartPosesTest, BoxesUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvent
                 BodyPartPoses const poses = bodyPartPoses(state, aim);
                 for (std::size_t i = 0; i < poses.count; ++i) {
                     WeaponBoxPose const& box = poses.parts[i].box;
-                    if (body[i].shape != BodyPartShape::k_box) {
+                    if (body[i].shape != BodyPartShape::k_box &&
+                        body[i].shape != BodyPartShape::k_ellipsoid) {
                         expectVecNear(Vec3<Length>{}, box.center, tol);
                         expectVecNear(Vec3<Length>{}, box.half_extents, tol);
                         continue;
@@ -339,8 +339,7 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
         for (std::size_t i = 0; i < poses.count; ++i) {
             expectVecNear(detail::bodyPoint(stepped, heading, body[i].a), poses.parts[i].a,
                           1e-6 * mm);
-            bool const segment = body[i].shape == BodyPartShape::k_capsule ||
-                                 body[i].shape == BodyPartShape::k_cylinder;
+            bool const segment = body[i].shape == BodyPartShape::k_capsule;
             expectVecNear(segment ? detail::bodyPoint(stepped, heading, body[i].b) : feet,
                           poses.parts[i].b, 1e-6 * mm);
             if (body[i].kind == BodyPartKind::k_foot) {

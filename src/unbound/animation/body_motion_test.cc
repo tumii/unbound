@@ -167,8 +167,8 @@ TEST(TorsoSkeletonPoseTest, TorsoPitchBendsAtTheWaistAndMovesOnlyTheUpperBody) {
                     }
                 }
                 double const s = pitch > 0.0 ? 1.0 : -1.0;
-                Length const a = MilliMeterF64{p.abdomen_half.forward} * s;
-                Length const c = MilliMeterF64{p.chest_half.forward} * s;
+                Length const a = MilliMeterF64{p.abdomen.half_forward} * s;
+                Length const c = MilliMeterF64{p.chest.half_forward} * s;
                 BoneFrame const& abdomen = bone(posed, Bone::k_abdomen);
                 BoneFrame const& chest = bone(posed, Bone::k_chest);
                 BoneFrame const& rest_abdomen = bone(rest, Bone::k_abdomen);

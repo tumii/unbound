@@ -46,10 +46,8 @@ BodyBounds partBounds(BodyPart const& part) {
             return boundsAbout(a, {radius, radius, radius});
         case BodyPartShape::k_ellipsoid:
             return boundsAbout(a, bodyPointOf(part.half_extents));
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            double const end =
-                part.shape == BodyPartShape::k_capsule ? mmOf(part.end_radius) : radius;
+        case BodyPartShape::k_capsule: {
+            double const end = mmOf(part.end_radius);
             BodyBounds const start = boundsAbout(a, {radius, radius, radius});
             BodyBounds const finish = boundsAbout(bodyPointOf(part.b), {end, end, end});
             BodyBounds both{};
@@ -73,7 +71,6 @@ BodyBounds partBounds(BodyPart const& part) {
 double smallestDimensionMm(BodyPart const& part) {
     switch (part.shape) {
         case BodyPartShape::k_sphere:
-        case BodyPartShape::k_cylinder:
             return 2.0 * mmOf(part.radius);
         case BodyPartShape::k_capsule:
             return 2.0 * std::min(mmOf(part.radius), mmOf(part.end_radius));

@@ -514,9 +514,8 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_mesh`
 ///   (PLAN-suit-mesh-pipeline): per part `i` of `posedBodyPartPoses`, one
 ///   `addRigidMesh(meshes.part_mesh[suit][i], frame_origin, frame_right, frame_up, frame_forward,
-///   suitMeshPalette(armor_color, body_color, effect_color), glow)` on the part's posed bone
-///   frame, where the `k_visor` part is drawn with `glow = glowForAlpha(k_glow_suit_optics, 1)`,
-///   every other mesh part with `glowForAlpha(k_glow_suit_seam, 1)`. `k_body`
+///   suitMeshPalette(armor_color, body_color, effect_color), glowForAlpha(k_glow_suit_seam, 1))`
+///   on the part's posed bone frame. `k_body`
 ///   (PLAN-mannequin-skeleton): per part `i`, one `addRigidMesh(meshes.mannequin_mesh[suit][i],
 ///   frame_origin, frame_right, frame_up, frame_forward, mannequinPalette(armor_color,
 ///   body_color), 0)` on the part's posed bone frame (no glow). Both `k_mesh` and `k_body` then
@@ -537,10 +536,10 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::BodyMotion const& motion);
 
 /// \brief The first-person arms of `state`, from `posedBodyPartPoses(state, aim, now, motion)`,
-///   both sides. `k_mesh`: the `k_elbow_joint`, `k_forearm` and `k_wrist_joint` parts, each its
+///   both sides. `k_mesh`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts, each its
 ///   mesh from `meshes.part_mesh` on its bone frame in `suitMeshPalette(armor_color, body_color,
 ///   effect_color)` with the glow `addSuitBody` gives the part. Any other model: the arm-side
-///   parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_wrist_joint`),
+///   parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`),
 ///   each its mesh from `meshes.mannequin_mesh` on its bone frame in
 ///   `mannequinPalette(armor_color, body_color)` without glow. Then both hands' fourteen boxes
 ///   (`humanHandPoses`, as `addSuitBody` draws them), then the wrist laser box on the back of the

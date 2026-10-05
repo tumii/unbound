@@ -224,8 +224,8 @@ TEST(DebrisCenterTest, ASphereTurnsAboutItsA) {
     expectLengthVecNear(part.a, debrisCenter(part));
 }
 
-TEST(DebrisCenterTest, ACapsuleAndACylinderTurnAboutTheirMidpoint) {
-    for (BodyPartShape const shape : {BodyPartShape::k_capsule, BodyPartShape::k_cylinder}) {
+TEST(DebrisCenterTest, ACapsuleTurnsAboutItsMidpoint) {
+    for (BodyPartShape const shape : {BodyPartShape::k_capsule}) {
         BodyPartPose part;
         part.shape = shape;
         part.a = Vec3<Length>{100.0 * mm, 200.0 * mm, 300.0 * mm};
@@ -297,7 +297,7 @@ TEST_P(SpawnDebrisTest, ThePiecesAreThePosedPartsInOrderThenTheLeftAndRightPalm)
     for (std::size_t h = 0; h < 2; ++h) {
         SCOPED_TRACE(h);
         BodyPartPose const& a = pieces[k_body_part_max + h].part;
-        EXPECT_EQ(a.kind, BodyPartKind::k_wrist_joint);
+        EXPECT_EQ(a.kind, BodyPartKind::k_hand);
         EXPECT_EQ(a.side, palms[h].side);
         EXPECT_EQ(a.shape, BodyPartShape::k_box);
         expectLengthVecNear(palms[h].box.center, a.box.center);
@@ -341,7 +341,7 @@ TEST_P(SpawnDebrisTest, EveryPieceIsBornNowAwakeWithTheContactRadiusOfItsShape) 
         DebrisPiece const& p = pieces[i];
         EXPECT_EQ(p.born_ns, k_pose_ns);
         EXPECT_FALSE(p.resting);
-        if (p.part.shape == BodyPartShape::k_box) {
+        if (p.part.shape == BodyPartShape::k_box || p.part.shape == BodyPartShape::k_ellipsoid) {
             Vec3<double> const h = mmOf(p.part.box.half_extents);
             EXPECT_NEAR(p.contact_radius_mm, std::min({h.x, h.y, h.z}), 1e-9);
         } else {

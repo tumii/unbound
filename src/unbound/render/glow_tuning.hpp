@@ -76,7 +76,7 @@ inline constexpr GlowLevel k_glow_ski_dish = GlowLevel::k_faint;
 /// The emissive-tone faces of the generated suit meshes (PLAN-plate-redesign-first-pass): the
 /// chevron lips and the pack slits glow faintly in the player's colour.
 inline constexpr GlowLevel k_glow_suit_seam = GlowLevel::k_faint;
-/// The suit's optics (the `k_visor` part's emissive): "Bright emissives are the eyes".
+/// The suit's optics (the eye orbs, PLAN-mannequin-skeleton): "Bright emissives are the eyes".
 inline constexpr GlowLevel k_glow_suit_optics = GlowLevel::k_bright;
 
 }  // namespace unbound::render

@@ -27,10 +27,10 @@ namespace unbound {
 ///   parts of `suitBody` or the core (un-inflated) parts of `suitCoreBody`.
 enum class BodyLayer : U8 { k_drawn, k_core };
 
-/// \brief One body part in world space. Sphere: centre `a`. Capsule/cylinder: axis `a` to `b`.
+/// \brief One body part in world space. Sphere: centre `a`. Capsule: axis `a` to `b`.
 ///   Box and ellipsoid: `box` (centre, the bone frame's axes, `half_extents` the box's half
 ///   extents or the ellipsoid's semi-axes in the `WeaponBoxPose` convention x = right, y = up, z =
-///   forward). `radius`: a sphere's, a capsule's at `a`, a cylinder's; zero for a box or an
+///   forward). `radius`: a sphere's, a capsule's at `a`; zero for a box or an
 ///   ellipsoid. `end_radius`: a capsule's at `b`; zero otherwise. A sphere's, ellipsoid's or box's
 ///   `b` is the feet (`bodyPoint` of the zero offset, see `bodyPartPoses`); `box` is default
 ///   (zero) for every shape but a box or an ellipsoid. `taper_bottom_half_right` and `rounding`:
@@ -84,7 +84,7 @@ namespace detail {
 ///   - `kind`, `side`, `shape`, `radius` and `end_radius` are the part's (as lengths); `index` is
 ///     the part's index in the layer.
 ///   - `a = bonePoint(F, part.a - j[bones.bone])`.
-///   - capsule or cylinder: `b = bonePoint(E, part.b - j[bones.end_bone])`, which is `E.origin`
+///   - capsule: `b = bonePoint(E, part.b - j[bones.end_bone])`, which is `E.origin`
 ///     for every part whose segment ends on its end bone's joint.
 ///   - sphere, ellipsoid or box: `b` is the feet, `state.body.position` (unchanged legacy field).
 ///   - box or ellipsoid: `box.center = a`, `box.right = F.right`, `box.forward = F.forward`,
@@ -111,8 +111,7 @@ namespace detail {
         std::size_t const bone = toUnderlying(bones.bone);
         std::size_t const end_bone = toUnderlying(bones.end_bone);
         BoneFrame const& frame = pose.bones[bone];
-        bool const segment =
-            part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder;
+        bool const segment = part.shape == BodyPartShape::k_capsule;
         BodyPartPose& placed = poses.parts[poses.count];
         placed.kind = part.kind;
         placed.side = part.side;
@@ -173,18 +172,19 @@ namespace detail {
 ///   `bodyPartPosesOn(state, restSkeletonPose(state, aim_dir))`.
 /// \pre `aim_dir` unit; `state.suit_type` valid.
 /// \detail For each `suitBody(state.suit_type)` part, with `heading =
-///   detail::headingBasis(aim_dir)`: every point (`a`, and `b` of a capsule or cylinder) is
+///   detail::headingBasis(aim_dir)`: every point (`a`, and `b` of a capsule) is
 ///   the point `detail::bodyPoint` places at `heading` for the part's body-frame offset (`part.a` /
-///   `part.b`), within 1e-6 mm; for a sphere or box `b` is the feet (`bodyPoint` of the zero
-///   offset, `state.body.position`, exactly). `radius` is the part's own, `kind`/`side`/`shape`
-///   are copied. A box gets `box.center = a`, `box.forward = heading.horizontal`, `box.right =
-///   heading.right`, `box.up = world up (0, 0, 1)`, `box.half_extents =
-///   weaponFrameVec(part.half_extents)` and copies `taper_bottom_half_right`; every other shape
-///   leaves `box` default and `taper_bottom_half_right` zero. `count == k_body_part_max`, in
-///   `suitBody` order. Pitch-invariant (only the heading matters; a near-vertical `aim_dir` takes
-///   `headingBasis`'s fallback and stays finite). Rigid: rotating the heading by an angle rotates
-///   every point about the vertical line through the feet by that angle; translating
-///   `body.position` translates every point.
+///   `part.b`), within 1e-6 mm; for a sphere, ellipsoid or box `b` is the feet (`bodyPoint` of
+///   the zero offset, `state.body.position`, exactly). `radius` and `end_radius` are the part's
+///   own, `kind`/`side`/`shape` are copied. A box or ellipsoid gets `box.center = a`,
+///   `box.forward = heading.horizontal`, `box.right = heading.right`, `box.up = world up (0, 0,
+///   1)`, `box.half_extents = weaponFrameVec(part.half_extents)`; a box also copies
+///   `taper_bottom_half_right` and `rounding`; every other shape leaves `box` default, and every
+///   shape but a box leaves `taper_bottom_half_right` and `rounding` zero. `count ==
+///   k_body_part_max`, in `suitBody` order. Pitch-invariant (only the heading matters; a
+///   near-vertical `aim_dir` takes `headingBasis`'s fallback and stays finite). Rigid: rotating the
+///   heading by an angle rotates every point about the vertical line through the feet by that
+///   angle; translating `body.position` translates every point.
 [[nodiscard]] inline BodyPartPoses bodyPartPoses(PlayerState const& state,
                                                  Vec3<double> const& aim_dir) {
     return bodyPartPosesOn(state, restSkeletonPose(state, aim_dir));
@@ -194,8 +194,9 @@ namespace detail {
 ///   motion)`: `bodyPartPosesOn(state, posedSkeleton(state, aim, now, motion))`. Per side,
 ///   `k_shoulder_joint` is the sphere at the shoulder, `k_upper_arm` the capsule shoulder -> elbow,
 ///   `k_elbow_joint` the sphere at the elbow, `k_forearm` the capsule elbow -> wrist,
-///   `k_wrist_joint` the sphere at the wrist, each exactly `humanArmPoses`' points. Radii, kinds,
-///   sides, order and every other part equal `bodyPartPoses(state, aim.frame)`'s.
+///   `k_hand` the ellipsoid whose centre is `palmCenter(suit, arm)` on the hand bone, each
+///   exactly on `humanArmPoses`' points. Radii, kinds, sides, order and every other part equal
+///   `bodyPartPoses(state, aim.frame)`'s.
 /// \pre as `bodyPartPoses` and `humanArmPoses` (every field of `motion` finite).
 /// \detail When both arms are `k_ready` and `motion` is zero the result equals
 ///   `bodyPartPoses(state, aim.frame)` within 1e-6 mm. A sphere's `b` stays the feet, as in
@@ -203,7 +204,7 @@ namespace detail {
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
 ///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. Every part that is not an arm part (`k_shoulder_joint` .. `k_wrist_joint` of either
+///   motion. Every part that is not an arm part (`k_shoulder_joint` .. `k_hand` of either
 ///   side) is `bodyPartPosesOn(state, torsoSkeletonPose(state, aim.frame, motion))`'s; so
 ///   `head_pitch` moves only the parts on the head bone.
 [[nodiscard]] inline BodyPartPoses posedBodyPartPoses(PlayerState const& state,

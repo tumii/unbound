@@ -84,9 +84,7 @@ inline namespace modelling {
 ///   is at `u = half_extents.up`, the side faces at the top and bottom edges at `|r| = top` and
 ///   `|r| = bottom`, the front and back at `|f| = half_extents.forward`; `bottom` may exceed
 ///   `top`.
-///   `k_cylinder` (transitional; flat ends): `max(radial - radius, -t L, (t - 1) L)` with `L =
-///   |b - a|`, `t` the point's parameter along `a`-`b` and `radial` its distance from that line.
-///   Lower-bound property, every shape but `k_cylinder`: a positive value never exceeds the
+///   Lower-bound property, every shape: a positive value never exceeds the
 ///   Euclidean distance from the point to the solid (for the ellipsoid because the solid scaled
 ///   by `k = |(p - a) / h|` contains the solid grown by `(k - 1) min(h)`). A capsule with `a == b`
 ///   is the sphere of the larger of its two radii (as is any capsule with `|b - a| <= |radius -
@@ -118,24 +116,6 @@ inline namespace modelling {
                                  detail::solidMm(part.b.up)};
             return detail::roundConeDistanceMm(p, a, b, detail::solidMm(part.radius),
                                                detail::solidMm(part.end_radius));
-        }
-        case BodyPartShape::k_cylinder: {
-            double const axis[3] = {detail::solidMm(part.b.right) - a[0],
-                                    detail::solidMm(part.b.forward) - a[1],
-                                    detail::solidMm(part.b.up) - a[2]};
-            double const length_sq =
-                (axis[0] * axis[0]) + (axis[1] * axis[1]) + (axis[2] * axis[2]);
-            double const t =
-                length_sq > 0.0
-                    ? ((rel[0] * axis[0]) + (rel[1] * axis[1]) + (rel[2] * axis[2])) / length_sq
-                    : 0.0;
-            double const off[3] = {rel[0] - (axis[0] * t), rel[1] - (axis[1] * t),
-                                   rel[2] - (axis[2] * t)};
-            double const radial =
-                std::sqrt((off[0] * off[0]) + (off[1] * off[1]) + (off[2] * off[2]));
-            double const length = std::sqrt(length_sq);
-            return std::max(
-                {radial - detail::solidMm(part.radius), -t * length, (t - 1.0) * length});
         }
         case BodyPartShape::k_box: {
             double const rho = detail::solidMm(part.rounding);

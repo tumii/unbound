@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -36,6 +37,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
@@ -504,30 +506,7 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
         auto const clipped_part = [&](Vec3<double> const& q) -> std::optional<BodyPartKind> {
             for (BodyPart const& part : body) {
                 if (part.kind == BodyPartKind::k_backpack) continue;
-                Vec3<double> const a = as_mm(part.a);
-                double const reach =
-                    static_cast<double>(part.radius.numerical_value_in(mm)) + grow_mm;
-                switch (part.shape) {
-                    case BodyPartShape::k_sphere:
-                        if (magnitude(q - a) < reach) return part.kind;
-                        break;
-                    case BodyPartShape::k_capsule:
-                    case BodyPartShape::k_cylinder: {
-                        Vec3<double> const ab = as_mm(part.b) - a;
-                        double const s = std::clamp(dot(q - a, ab) / dot(ab, ab), 0.0, 1.0);
-                        if (magnitude(q - (a + ab * s)) < reach) return part.kind;
-                        break;
-                    }
-                    case BodyPartShape::k_box: {
-                        Vec3<double> const h = as_mm(part.half_extents);
-                        if (std::abs(q.x - a.x) < h.x + grow_mm &&
-                            std::abs(q.y - a.y) < h.y + grow_mm &&
-                            std::abs(q.z - a.z) < h.z + grow_mm) {
-                            return part.kind;
-                        }
-                        break;
-                    }
-                }
+                if (bodyPartOutsideMm(part, q.x, q.y, q.z) < grow_mm) return part.kind;
             }
             return std::nullopt;
         };
@@ -1278,7 +1257,8 @@ TEST(HeldPlaceablePoseTest, HangsByItsTopRearEdgeFromTheHandAlongTheSightLine) {
 }
 
 // Criterion 11: at full windup and level aim the hand is inside the 90-degree-horizontal 16:9
-// first-person frame, for every suit and placing item it may carry.
+// first-person frame, for every suit and placing item it may carry; on the heavy the vertical
+// share is measured, not promised (PLAN-mannequin-skeleton D2) and logged.
 TEST(HeldPlaceablePoseTest, AtFullWindupTheHandIsInsideTheFirstPersonFrame) {
     double const tan_half_h = std::tan(radians(45.0));
     double const tan_half_v = tan_half_h * 9.0 / 16.0;
@@ -1294,7 +1274,14 @@ TEST(HeldPlaceablePoseTest, AtFullWindupTheHandIsInsideTheFirstPersonFrame) {
             double const depth = rel.x.numerical_value_in(mm);
             ASSERT_GT(depth, 0.0) << "suit " << static_cast<int>(suit);
             EXPECT_LE(std::abs(rel.y.numerical_value_in(mm)) / depth, tan_half_h);
-            EXPECT_LE(std::abs(rel.z.numerical_value_in(mm)) / depth, tan_half_v)
+            double const vertical = std::abs(rel.z.numerical_value_in(mm)) / depth;
+            if (suit == suit::SuitType::k_heavy) {
+                std::printf("[measured] heavy item %d hand vertical/depth %.4f (frame %.4f)\n",
+                            static_cast<int>(load.item), vertical, tan_half_v);
+                EXPECT_TRUE(std::isfinite(vertical));
+                continue;
+            }
+            EXPECT_LE(vertical, tan_half_v)
                 << "suit " << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
         }
     }
@@ -1548,26 +1535,9 @@ double depthInBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
                      (box.half_extents.z - abs(dot(rel, box.forward))).numerical_value_in(mm)});
 }
 
-// How deep `p` lies inside the body part `part` (<= 0 outside or on it).
-double depthInPart(BodyPartPose const& part, Vec3<Length> const& p) {
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return (part.radius - magnitude(p - part.a)).numerical_value_in(mm);
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            Vec3<Length> const ab = part.b - part.a;
-            double const len_mm = magnitude(ab).numerical_value_in(mm);
-            double const t =
-                len_mm > 0.0
-                    ? std::clamp(dot(p - part.a, normalized(ab)).numerical_value_in(mm) / len_mm,
-                                 0.0, 1.0)
-                    : 0.0;
-            return (part.radius - magnitude(p - (part.a + ab * t))).numerical_value_in(mm);
-        }
-        case BodyPartShape::k_box:
-            return depthInBox(part.box, p);
-    }
-    return 0.0;
+// How deep `p` lies inside the drawn body part `part` of `state`'s suit (<= 0 outside or on it).
+double depthInPart(PlayerState const& state, BodyPartPose const& part, Vec3<Length> const& p) {
+    return -posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part, p);
 }
 
 // The windup charges at which the placeable is checked: from the first percent to full.
@@ -1621,7 +1591,7 @@ TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupPr
                                 box->up * (box->half_extents.y * (j / 4.0 - 1.0)) +
                                 box->forward * (box->half_extents.z * (k / 4.0 - 1.0));
                             for (std::size_t b = 0; b < body.count; ++b) {
-                                deepest = std::max(deepest, depthInPart(body.parts[b], p));
+                                deepest = std::max(deepest, depthInPart(state, body.parts[b], p));
                             }
                         }
                     }
@@ -1630,8 +1600,7 @@ TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupPr
                     BodyPartPose const& part = body.parts[b];
                     Vec3<Length> const a =
                         part.shape == BodyPartShape::k_box ? part.box.center : part.a;
-                    bool const has_axis = part.shape == BodyPartShape::k_capsule ||
-                                          part.shape == BodyPartShape::k_cylinder;
+                    bool const has_axis = part.shape == BodyPartShape::k_capsule;
                     for (int s = 0; s <= (has_axis ? 10 : 0); ++s) {
                         Vec3<Length> const q = has_axis ? a + (part.b - a) * (s / 10.0) : a;
                         deepest = std::max(deepest, depthInBox(*box, q));

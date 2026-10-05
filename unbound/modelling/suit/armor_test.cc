@@ -108,14 +108,14 @@ TEST(ArmorLayoutTest, TheHeavyEqualsTheMediumButForANotThinnerPlate) {
 
 // --- PLAN-plate-redesign-second-pass: scaleMailCovers / armorReach ---
 
-constexpr BodyPartKind k_all_kinds[] = {BodyPartKind::k_head,           BodyPartKind::k_visor,
-                                        BodyPartKind::k_neck,           BodyPartKind::k_chest,
-                                        BodyPartKind::k_abdomen,        BodyPartKind::k_backpack,
-                                        BodyPartKind::k_shoulder_joint, BodyPartKind::k_upper_arm,
-                                        BodyPartKind::k_elbow_joint,    BodyPartKind::k_forearm,
-                                        BodyPartKind::k_wrist_joint,    BodyPartKind::k_hip_joint,
-                                        BodyPartKind::k_thigh,          BodyPartKind::k_knee_joint,
-                                        BodyPartKind::k_shin,           BodyPartKind::k_foot};
+constexpr BodyPartKind k_all_kinds[] = {
+    BodyPartKind::k_head,       BodyPartKind::k_jaw,         BodyPartKind::k_neck,
+    BodyPartKind::k_yoke,       BodyPartKind::k_chest,       BodyPartKind::k_abdomen,
+    BodyPartKind::k_pelvis,     BodyPartKind::k_backpack,    BodyPartKind::k_shoulder_joint,
+    BodyPartKind::k_upper_arm,  BodyPartKind::k_elbow_joint, BodyPartKind::k_forearm,
+    BodyPartKind::k_hand,       BodyPartKind::k_hip_joint,   BodyPartKind::k_thigh,
+    BodyPartKind::k_knee_joint, BodyPartKind::k_shin,        BodyPartKind::k_ankle_joint,
+    BodyPartKind::k_foot};
 
 bool isScaleKind(BodyPartKind k) {
     return k == BodyPartKind::k_neck || k == BodyPartKind::k_chest ||

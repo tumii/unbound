@@ -96,12 +96,11 @@ double componentDistance(ThrusterHousingComponent const& component, Vec3<double>
                      capsuleDistance(p, base_aft, base_fore, arm)});
 }
 
-/// \brief The point of `part`'s core closest to `p`: its segment for a capsule or cylinder, its
+/// \brief The point of `part`'s core closest to `p`: its segment for a capsule, its
 ///   centre for a sphere, ellipsoid or box.
 Vec3<double> coreClosestTo(BodyPart const& part, Vec3<double> const& p) {
     switch (part.shape) {
         case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder:
             return closestOnSegment(p, pointOf(part.a), pointOf(part.b));
         case BodyPartShape::k_sphere:
         case BodyPartShape::k_ellipsoid:

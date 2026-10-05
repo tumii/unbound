@@ -287,8 +287,8 @@ TEST(BodyMotionTargetTest, StandingTheChestMeetsTheAbdomenWithoutAGapAtEveryPitc
             if (m.torso_pitch == 0.0) continue;
             ++bent;
             double const side = m.torso_pitch > 0.0 ? 1.0 : -1.0;
-            Length const a = MilliMeterF64{p.abdomen_half.forward} * side;
-            Length const c = MilliMeterF64{p.chest_half.forward} * side;
+            Length const a = MilliMeterF64{p.abdomen.half_forward} * side;
+            Length const c = MilliMeterF64{p.chest.half_forward} * side;
             SkeletonPose const pose = torsoSkeletonPose(state, aim.frame, m);
             BoneFrame const& abdomen = pose.bones[toUnderlying(Bone::k_abdomen)];
             BoneFrame const& chest = pose.bones[toUnderlying(Bone::k_chest)];
@@ -303,7 +303,8 @@ TEST(BodyMotionTargetTest, StandingTheChestMeetsTheAbdomenWithoutAGapAtEveryPitc
             Vec3<Length> const rel = (top - abdomen.forward * a) - chest.origin;
             EXPECT_LE(abs(dot(rel, chest.forward)), abs(c) + 1e-6 * mm);
             EXPECT_GE(dot(rel, chest.up), -1e-6 * mm);
-            EXPECT_LE(dot(rel, chest.up), 2.0 * MilliMeterF64{p.chest_half.up} + 1e-6 * mm);
+            EXPECT_LE(dot(rel, chest.up),
+                      MilliMeterF64{p.shoulder_up - p.chest_joint_up} + 1e-6 * mm);
         }
         EXPECT_GT(bent, 0) << suit::name(suit);
     }

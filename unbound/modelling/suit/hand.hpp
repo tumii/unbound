@@ -47,7 +47,7 @@ struct HandGeometry {
 /// \brief The hand of proportions `p`. Pure, constexpr, integer arithmetic (`/` truncates).
 /// \detail With `Lh = forearm_length * 18 / 25` (the hand's length, palm plus fingers), `a = Lh *
 ///   11 / 50`, `b = Lh / 4`, `c = Lh / 12`, `t = Lh / 16`: `palm_half = (a, b, c)`;
-///   `wrist_to_palm = b + arm_radius * 9 / 10` (the palm's rear edge on the far end of the forearm
+///   `wrist_to_palm = b + forearm_radius.end` (the palm's rear edge on the far end of the forearm
 ///   capsule's round cap); `grip_span = a + t`; thumb: knuckle `(-a, 0, 0)`, lengths `Lh / 4` and
 ///   `Lh / 5`, half width `t`; index: knuckle `(-(a * 3 / 4), b, 0)`, lengths `Lh * 3 / 10` and
 ///   `Lh / 5`, half width `a / 4`; mitt: knuckle `(a / 4, b, 0)`, the index's lengths, half width
@@ -65,7 +65,7 @@ struct HandGeometry {
     MilliMeterI32 const finger_proximal = hand_length * 3 / 10;
     MilliMeterI32 const distal = hand_length / 5;
     return HandGeometry{
-        .wrist_to_palm = b + p.arm_radius * 9 / 10,
+        .wrist_to_palm = b + p.forearm_radius.end,
         .palm_half = {.right = a, .forward = b, .up = c},
         .digits = {{
             DigitGeometry{.knuckle = {.right = -a, .forward = 0 * mm, .up = 0 * mm},

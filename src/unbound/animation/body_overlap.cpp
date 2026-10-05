@@ -64,12 +64,8 @@ RestBounds restBounds(BodyPart const& part) {
         case BodyPartShape::k_ellipsoid:
             return about(a, {mmOf(part.half_extents.right), mmOf(part.half_extents.forward),
                              mmOf(part.half_extents.up)});
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            double const end = part.shape == BodyPartShape::k_capsule
-                                   ? std::max(radius, mmOf(part.end_radius))
-                                   : radius;
-            double const reach = std::max(radius, end);
+        case BodyPartShape::k_capsule: {
+            double const reach = std::max(radius, mmOf(part.end_radius));
             std::array<double, 3> const b{mmOf(part.b.right), mmOf(part.b.forward),
                                           mmOf(part.b.up)};
             RestBounds bounds{};

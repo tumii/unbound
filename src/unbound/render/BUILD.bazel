@@ -1103,6 +1103,7 @@ cc_library(
         "//unbound/common:units",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        ":mannequin_mesh",
     ],
 )
 

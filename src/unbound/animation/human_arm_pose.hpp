@@ -229,9 +229,9 @@ struct HandTarget {
 
 /// \brief The ready pose of the arm on `side` carried by `torso` (a `torsoSkeletonPose`): the
 ///   origins of that side's upper arm, forearm and hand bones as shoulder, elbow and wrist (the
-///   `suitBody` `k_shoulder_joint`, `k_elbow_joint` and `k_wrist_joint` centres, which sit on those
-///   joints), hold `k_ready`, grip `k_relaxed`, `hand_forward = unit(wrist - elbow)`, `hand_up =
-///   levelUp(hand_forward, chest.right, chest.up)` with `chest` the torso's chest bone.
+///   `suitBody` `k_shoulder_joint` and `k_elbow_joint` centres and the forearm capsule's end, which
+///   sit on those joints), hold `k_ready`, grip `k_relaxed`, `hand_forward = unit(wrist - elbow)`,
+///   `hand_up = levelUp(hand_forward, chest.right, chest.up)` with `chest` the torso's chest bone.
 /// \pre `side` is `k_left` or `k_right`.
 [[nodiscard]] inline HumanArmPose readyArmPose(SkeletonPose const& torso, BodySide side) {
     bool const left = side == BodySide::k_left;
@@ -605,21 +605,24 @@ namespace detail {
 ///   detail::innerReachForward(shoulder, P, f, o, r_in)`: `f` turned in the plane of `f` and `P -
 ///   shoulder`, away from the shoulder, by the least angle that puts the wrist `P - f' * o` at
 ///   exactly `r_in` from the shoulder. The palm stays on `P` (on the grip). Everywhere else `f' =
-///   f`, so every table value below stands. Promise: for every suit, carrier and pitch in
-///   [-45, 45] degrees the angle between `f'` and `f` is at most 15.5 degrees. Measurement, not a
-///   promise (throwaway probe of 2026-09-30 on that day's suit and hand tables, which are first
-///   values to be retuned; every suit, its default loadout plus the railgun in the arm slot,
-///   every pair of outgoing and incoming slots, pitch -45..45 in 5-degree steps, switch progress
-///   in steps of 1/96, laser on and off, every reload and melee progress of the settled slots):
-///   the turn happened only on a `k_grip` hand during a switch (`0 < t < 1`) at pitches of 30
-///   degrees and more, never at a settled hold, in a reload or in a melee swing; the largest angle
-///   was 15.49 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch 45,
-///   `t` about 0.094), 2.94 on the medium and 0 on the light. Per hold:
+///   f`, so every table value below stands. Promise: for the light and the heavy suit, every
+///   carrier and pitch in [-45, 45] degrees the angle between `f'` and `f` is at most 15.5
+///   degrees; on the medium it is measured, not promised (PLAN-mannequin-skeleton D2: up to 18.6
+///   degrees, a hand holding the default loadout's outgoing slot-3 gun during the switch to slot
+///   2 at pitch 45).
+///   Measurement, not a promise (throwaway probe of 2026-09-30 on that day's suit and hand tables,
+///   which are first values to be retuned; every suit, its default loadout plus the railgun in the
+///   arm slot, every pair of outgoing and incoming slots, pitch -45..45 in 5-degree steps, switch
+///   progress in steps of 1/96, laser on and off, every reload and melee progress of the settled
+///   slots): the turn happened only on a `k_grip` hand during a switch (`0 < t < 1`) at pitches of
+///   30 degrees and more, never at a settled hold, in a reload or in a melee swing; the largest
+///   angle was 15.49 degrees (the heavy's right hand holding its outgoing disc launcher M at pitch
+///   45, `t` about 0.094), 2.94 on the medium and 0 on the light. Per hold:
 ///   - `k_ready`: `P = ready wrist + f * o`, `f = unit(ready wrist - ready elbow)`, `u` = `K.up`
 ///     made orthogonal to `f` and normalised (`K.right` when shorter than 1e-6; `levelUp(f,
 ///     heading.right)` with the zero motion), `k_relaxed`. A `k_ready` arm is exactly the ready
 ///     pose: `shoulder`/`elbow`/`wrist` equal the origins of `T`'s upper arm, forearm and hand
-///     bones (with the zero motion the `k_elbow_joint`/`k_wrist_joint` centres of
+///     bones (with the zero motion the `k_elbow_joint` centres and forearm ends of
 ///     `bodyPartPoses(state, aim.frame)`), with those axes and grip.
 ///   - `k_grip` on a gun pose `X` of weapon `w` (the firing pose `B`, a hand-over key, a blend, an
 ///     unequip pose): `grip(X, w, side)` = `P = gripPalmPoint(X, w, suit, side)`, `f = X.forward`,
@@ -804,7 +807,10 @@ namespace detail {
 ///     chaingun S [-87, 67], chaingun M [-87, 60], grenade launcher S [-87, 72]; every other gun
 ///     [-87, 89].
 ///   (Re-measured in PLAN-body-motion fix round 1 with the waist bend and the 15-degree downward
-///   torso share.)
+///   torso share.) On the PLAN-mannequin-skeleton body these ranges are measured, not promised
+///   (D2): over the ranges above, at whole-degree pitches and two view yaws, the left hand is off
+///   `k_steady` at 14 pitches on the light (first the ball launcher at +49), 146 on the medium and
+///   170 on the heavy (it lets go earlier at steep upward looks).
 ///   Pure.
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {
@@ -1044,7 +1050,8 @@ namespace detail {
 /// \detail With `L = humanArmPoses(state, aim, now, motion).left`,
 ///   `P = palmCenter(state.suit_type, L)`, `f = L.hand_forward`, `u = L.hand_up`, `(a, b, c) =
 ///   suitHand(suit).palm_half`, `t` the hand's digit half thickness (every digit's) and `ar` the
-///   suit's `arm_radius`: `forward = f`, `up = u`, `right = cross(f, u)` (so `up == cross(right,
+///   drawn forearm's radius at the elbow (`forearm_radius.start + inflation` of the suit's body
+///   proportions): `forward = f`, `up = u`, `right = cross(f, u)` (so `up == cross(right,
 ///   forward)`, orthonormal within 1e-9); half extents `(ar * 3/10, ar / 5, ar / 2)` (right, up,
 ///   forward); centre `P + u * (c + ar / 5) + f * (b + t - ar / 2)`. So its bottom face lies on
 ///   the palm's top face (the back of the hand, `u * c` above `P`) and its front face centre is
@@ -1077,7 +1084,8 @@ namespace detail {
     HandGeometry const& hand = suitHand(state.suit_type);
     Vec3<double> const forward = left.hand_forward;
     Vec3<double> const up = left.hand_up;
-    Length const r = MilliMeterF64{suitGeometry(state.suit_type).body_proportions.arm_radius};
+    BodyProportions const& proportions = suitGeometry(state.suit_type).body_proportions;
+    Length const r = MilliMeterF64{proportions.forearm_radius.start + proportions.inflation};
     Length const palm_top = MilliMeterF64{hand.palm_half.up};
     Length const front = MilliMeterF64{hand.palm_half.forward +
                                        hand.digits[toUnderlying(Digit::k_index)].half_thickness};

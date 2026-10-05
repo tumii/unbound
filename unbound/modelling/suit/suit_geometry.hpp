@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <initializer_list>
 #include <span>
 #include <utility>
 
@@ -78,8 +79,10 @@ enum class FiringMount : U8 {
 ///   only has to not overlap a stow solid". Measured 2026-10-01 on the heavy: the hanging rail of
 ///   the chaingun, disc, shuriken and grenade launchers L and the mortar lies about 1.56 mm from
 ///   the chaingun M's medium stow, so it would not clear the stow grown by 10 mm either;
-///   (c) segments 1 and 2 of the idle arm keep `head_radius + segment_radius + 20 mm` from the head
-///   centre.
+///   (c) segments 1 and 2 of the idle arm keep `L.head_reach + segment_radius + 20 mm` from the
+///   head centre `L.head_center` (`L = bodyLandmarks(body_proportions)`; before
+///   PLAN-mannequin-skeleton the sphere head's radius and centre). The value is a literal input
+///   solved on the former body (PLAN-mannequin-skeleton D2 keeps it).
 ///
 ///   The stow layout that makes the rule solvable on every suit (developer 2026-09-29, "first
 ///   segment may be 45 degree back, medium stow may be lowered ... or allow clipping of weapon
@@ -174,7 +177,7 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 ///   `segment_count` `k_carrier_pair_segment_count`, `k_carrier_pair_segment_count`,
 ///   `k_carrier_large_segment_count`; segment lengths `lengths[0]`, `lengths[1]` and, for the large
 ///   arm, `k_utility_arm_segment_lengths[0]` (it is the utility arm's first two segments;
-///   `lengths[2]` is ignored); radii `arm_radius/4`, `arm_radius*3/10`,
+///   `lengths[2]` is ignored); radii `upper_arm_radius.start/4`, `upper_arm_radius.start*3/10`,
 ///   `k_utility_arm_segment_radius`. A carrier whose capacity (`small`, `medium`, `large`) is 0
 ///   keeps its root and has `segment_count`, `segment_length` and `segment_radius` 0. Pure
 ///   integer arithmetic (`/` truncates toward zero).
@@ -198,16 +201,18 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
     MilliMeterI32 const small_up = land.backpack_bottom;
     MilliMeterI32 const medium_up = land.backpack_top;
     return CarrierArms{
-        .small_pair = carrier(capacity.small,
-                              {.right = backpackHalfRightAt(p, small_up),
-                               .forward = land.backpack_forward,
-                               .up = small_up},
-                              k_carrier_pair_segment_count, lengths[0], p.arm_radius / 4),
-        .medium_pair = carrier(capacity.medium,
-                               {.right = backpackHalfRightAt(p, medium_up),
-                                .forward = land.backpack_forward,
-                                .up = medium_up},
-                               k_carrier_pair_segment_count, lengths[1], p.arm_radius * 3 / 10),
+        .small_pair =
+            carrier(capacity.small,
+                    {.right = backpackHalfRightAt(p, small_up),
+                     .forward = land.backpack_forward,
+                     .up = small_up},
+                    k_carrier_pair_segment_count, lengths[0], p.upper_arm_radius.start / 4),
+        .medium_pair =
+            carrier(capacity.medium,
+                    {.right = backpackHalfRightAt(p, medium_up),
+                     .forward = land.backpack_forward,
+                     .up = medium_up},
+                    k_carrier_pair_segment_count, lengths[1], p.upper_arm_radius.start * 3 / 10),
         .large_arm = carrier(capacity.large,
                              {.right = -(p.backpack_half.right * 4 / 5),
                               .forward = land.backpack_forward + p.backpack_half.forward,
@@ -217,10 +222,12 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
     };
 }
 
-/// \brief The hand-over anchor of `p`: `(shoulder_half_width + 2 * (arm_radius * 6 / 5),
+/// \brief The hand-over anchor of `p`: `(shoulder_half_width + 2 * (upper_arm_radius.start * 6 /
+/// 5),
 ///   bodyLandmarks(p).backpack_forward / 2, bodyLandmarks(p).chest_center_up)` -- the inner face
 ///   of a gun the small pair hands to the right hand (and, mirrored, the medium pair to the left
-///   hand), beside the right flank `2 * (arm_radius * 6 / 5)` outside the shoulder joint, half-way
+///   hand), beside the right flank `2 * (upper_arm_radius.start * 6 / 5)` outside the shoulder
+///   joint, half-way
 ///   between the backpack's depth centre and the body's centre plane, at chest height. Pure integer
 ///   arithmetic (`/` truncates).
 /// \detail PLAN-weapon-stow-and-equip (developer 2026-09-29, "move H"): the smallest move of the
@@ -236,16 +243,17 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 ///   medium, heavy; the grenade launcher S), measured with a throwaway probe on 2026-09-30.
 [[nodiscard]] constexpr FrameOffsetMm derivedHandover(BodyProportions const& p) {
     BodyLandmarks const land = bodyLandmarks(p);
-    return {.right = p.shoulder_half_width + 2 * (p.arm_radius * 6 / 5),
+    return {.right = p.shoulder_half_width + 2 * (p.upper_arm_radius.start * 6 / 5),
             .forward = land.backpack_forward / 2,
             .up = land.chest_center_up};
 }
 
 /// \brief The swing anchor beside the right hip: `(hip_half_width + hip_joint_radius +
-///   k_stow_gap, 0, bodyLandmarks(p).hip_up)` -- the plane a gun swung down past the right hip
-///   keeps its top face on, at the hip joints' height. Pure integer arithmetic.
+///   inflation + k_stow_gap, 0, bodyLandmarks(p).hip_up)` -- the plane a gun swung down past the
+///   right hip keeps its top face on (the drawn hip ball's side plus the gap), at the hip joints'
+///   height. Pure integer arithmetic.
 [[nodiscard]] constexpr FrameOffsetMm derivedSwing(BodyProportions const& p) {
-    return {.right = p.hip_half_width + p.hip_joint_radius + k_stow_gap,
+    return {.right = p.hip_half_width + p.hip_joint_radius + p.inflation + k_stow_gap,
             .forward = 0 * mm,
             .up = bodyLandmarks(p).hip_up};
 }
@@ -265,13 +273,14 @@ struct SteepStandoff {
 /// \brief The standoff of a mount with firing offset `offset` on a body `p` whose eye is
 ///   `eye_height` above the feet, for a held gun whose envelope is `held_half_up` high (half
 ///   extent). Pure, integer arithmetic.
-/// \detail `clear = held_half_up + 2 * k_weapon_trigger_half_extents.up + k_steep_aim_margin`;
-///   `lift = offset.up + eye_height - p.shoulder_up`; `down = max(0, p.chest_half.forward + clear -
-///   lift)`; `up = max(0, max(p.chest_half.forward, p.head_radius) + clear + lift)`.
-///   So at straight down the barrel line is `max(lift, p.chest_half.forward + clear)` in front of
-///   the shoulder line, and at straight up `max(-lift, max(p.chest_half.forward, p.head_radius) +
-///   clear)`. Only `offset.up` of `offset` and only `shoulder_up`, `chest_half.forward` and
-///   `head_radius` of `p` are read. Both results are `>= 0` for every input.
+/// \detail With `L = bodyLandmarks(p)`: `clear = held_half_up + 2 *
+///   k_weapon_trigger_half_extents.up + k_steep_aim_margin`; `lift = offset.up + eye_height -
+///   p.shoulder_up`; `down = max(0, L.chest_front + clear - lift)`; `up = max(0, max(L.chest_front,
+///   L.head_front) + clear + lift)`. So at straight down the barrel line is `max(lift,
+///   L.chest_front + clear)` in front of the shoulder line, and at straight up `max(-lift,
+///   max(L.chest_front, L.head_front) + clear)`. Only `offset.up` of `offset` and only
+///   `shoulder_up`, `L.chest_front` and `L.head_front` of `p` are read. Both results are `>= 0`
+///   for every input.
 /// \pre `held_half_up >= 0` (a negative value is undefined).
 [[nodiscard]] constexpr SteepStandoff derivedSteepStandoff(BodyProportions const& p,
                                                            MilliMeterI32 eye_height,
@@ -280,9 +289,10 @@ struct SteepStandoff {
     MilliMeterI32 const clear =
         held_half_up + 2 * k_weapon_trigger_half_extents.up + k_steep_aim_margin;
     MilliMeterI32 const lift = offset.up + eye_height - p.shoulder_up;
-    MilliMeterI32 const front_up = std::max(p.chest_half.forward, p.head_radius);
+    BodyLandmarks const land = bodyLandmarks(p);
+    MilliMeterI32 const front_up = std::max(land.chest_front, land.head_front);
     return {.up = std::max(0 * mm, front_up + clear + lift),
-            .down = std::max(0 * mm, p.chest_half.forward + clear - lift)};
+            .down = std::max(0 * mm, land.chest_front + clear - lift)};
 }
 
 /// \brief The steep standoffs of every firing mount of a suit with proportions `p`, eye height
@@ -314,17 +324,18 @@ derivedSteepStandoffs(
 inline constexpr std::size_t k_max_thrusters = 16;
 
 /// \brief Every geometric fact of one suit. `eye_height` is the eye's height above the feet on
-///   the capsule axis. `thrusters` holds `thruster_entries` thruster pods in mirror pairs (mains,
-///   then shoulder pods, then boot pods; see `derivedThrusters`), centres in the body frame; the
-///   entries past `thruster_entries` are zero. `arm` is the utility arm. `firing[m]` is
-///   the point the round leaves from for mount `m`, in the aim frame (origin at the eye,
-///   `forward` the aim direction). `steep[m]` is mount `m`'s steep-aim standoff
+///   the capsule axis (`body_proportions.eye_up`). `thrusters` holds `thruster_entries` thruster
+///   pods in mirror pairs (mains, then shoulder pods, then boot pods; see `derivedThrusters`),
+///   centres in the body frame; the entries past `thruster_entries` are zero. `arm` is the utility
+///   arm. `firing[m]` is the point the round leaves from for mount `m`, in the aim frame (origin at
+///   the eye, `forward` the aim direction). `steep[m]` is mount `m`'s steep-aim standoff
 ///   (`derivedSteepStandoffs`; see `firingSteepStandoff`). `body_proportions` are the body's
 ///   integer proportions and `body` its parts
-///   (`buildBody(body_proportions, eye_height)`), in the body frame; `core_body` the un-inflated
-///   layer of the same parts (PLAN-mannequin-skeleton). `skeleton` is its rest
-///   skeleton (`buildSkeleton(body_proportions, eye_height)`), in the body frame. `carriers` are
-///   the weapon carrier arms, in the body frame. `handover` is the hand-over anchor
+///   (`buildBody(body_proportions)`, the drawn mannequin), in the body frame; `core_body` the
+///   un-inflated layer of the same parts (`buildCoreBody(body_proportions)`); `eyes` the glowing
+///   eye orbs on the head bone (`buildEyeOrbs(body_proportions)`; PLAN-mannequin-skeleton).
+///   `skeleton` is its rest skeleton (`buildSkeleton(body_proportions)`), in the body frame.
+///   `carriers` are the weapon carrier arms, in the body frame. `handover` is the hand-over anchor
 ///   (`derivedHandover(body_proportions)`) and `swing` the swing anchor beside the right hip
 ///   (`derivedSwing(body_proportions)`), both in the body frame. `hand` is the human right hand
 ///   (`buildHand(body_proportions)`), in the hand frame (hand.hpp).
@@ -339,6 +350,7 @@ struct SuitGeometry {
     BodyProportions body_proportions;
     std::array<BodyPart, k_body_part_max> body;
     std::array<BodyPart, k_body_part_max> core_body;
+    std::array<EyeOrb, k_eye_orb_count> eyes;
     Skeleton skeleton;
     CarrierArms carriers;
     FrameOffsetMm handover;
@@ -382,9 +394,10 @@ struct ThrusterLayout {
 ///     (outboard of the pack's top corner, so its flame clears the pack straight down; developer
 ///     2026-10-02); 2 per side: `k_shoulder_top` at `(W - r, L.backpack_forward, L.backpack_top +
 ///     r / 2)`, then `k_shoulder_flank` at `(W + r, L.backpack_forward, L.backpack_top - r)`.
-///   - Boots: at least 1 per side: `k_boot_shin` at `(hip_half_width, -leg_radius, (knee_up +
-///     ankle_up) / 2)`; 2: then `k_boot_ankle` at `(hip_half_width + max(leg_radius,
-///     foot_half.right) + r / 2, 0, ankle_up + r)`.
+///   - Boots, with `g = shin_radius.start + inflation` (the drawn shin's radius at the knee):
+///     at least 1 per side: `k_boot_shin` at `(hip_half_width, -g, (knee_up + ankle_up) / 2)`; 2:
+///     then `k_boot_ankle` at `(hip_half_width + max(g, foot_half.right + inflation) + r / 2, 0,
+///     ankle_up + r)`.
 ///   Every radius is `r`; every entry past `thrusterEntries(layout)` is `{}`.
 ///   Sources (PLAN-thruster-pods, developer 2026-10-01): the heavy's mains are two staggered V's,
 ///   from the axis outward lower inner, raised inner, lower outer, raised outer, the raised set
@@ -436,12 +449,13 @@ struct ThrusterLayout {
     }
     if (layout.boot_pods_per_side >= 1) {
         add_pair({.right = p.hip_half_width,
-                  .forward = -p.leg_radius,
+                  .forward = -(p.shin_radius.start + p.inflation),
                   .up = (p.knee_up + p.ankle_up) / 2},
                  ThrusterRole::k_boot_shin);
     }
     if (layout.boot_pods_per_side == 2) {
-        add_pair({.right = p.hip_half_width + std::max(p.leg_radius, p.foot_half.right) + (r / 2),
+        add_pair({.right = p.hip_half_width + std::max(p.shin_radius.start, p.foot_half.right) +
+                           p.inflation + (r / 2),
                   .forward = 0 * mm,
                   .up = p.ankle_up + r},
                  ThrusterRole::k_boot_ankle);
@@ -494,7 +508,6 @@ struct ThrusterLayout {
 /// \brief The literal inputs of one `SuitGeometry` row; everything else is derived.
 struct SuitGeometryInputs {
     suit::SuitType type;
-    MilliMeterI32 eye_height;
     BodyProportions body_proportions;
     ThrusterLayout thrusters;
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
@@ -502,29 +515,30 @@ struct SuitGeometryInputs {
     DegreeI32 idle_tilt_back;
 };
 
-/// \brief The row of `in` (`capacity = suit::describe(type).capacity`): `type`, `eye_height`,
-///   `body_proportions` and `firing` copied, except `firing[k_throw] = derivedThrowOffset(arm.root,
-///   eye_height)` (the input entry is ignored); `steep = derivedSteepStandoffs(body_proportions,
-///   eye_height, firing, capacity)` (of the input `firing`; the throw entry plays no part);
-///   `thrusters = derivedThrusters(body_proportions, in.thrusters)` with `thruster_entries =
-///   thrusterEntries(in.thrusters)`; `arm.root =
-///   derivedArmRoot(body_proportions, capacity)`, `arm.segment_lengths =
-///   k_utility_arm_segment_lengths`, `arm.segment_radius = k_utility_arm_segment_radius`,
-///   `arm.idle_tilt_back = idle_tilt_back`; `body = buildBody(body_proportions, eye_height)`;
-///   `core_body = body`;
-///   `skeleton = buildSkeleton(body_proportions, eye_height)`;
-///   `carriers = derivedCarrierArms(body_proportions, capacity, carrier_segment_lengths)`;
-///   `handover = derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`;
-///   `hand = buildHand(body_proportions)`.
+/// \brief The row of `in` (`capacity = suit::describe(type).capacity`, `e =
+///   body_proportions.eye_up`): `type`, `body_proportions` and `firing` copied, except
+///   `firing[k_throw] = derivedThrowOffset(arm.root, e)` (the input entry is ignored);
+///   `eye_height = e`; `steep = derivedSteepStandoffs(body_proportions, e, firing, capacity)` (of
+///   the input `firing`; the throw entry plays no part); `thrusters =
+///   derivedThrusters(body_proportions, in.thrusters)` with `thruster_entries =
+///   thrusterEntries(in.thrusters)`; `arm.root = derivedArmRoot(body_proportions, capacity)`,
+///   `arm.segment_lengths = k_utility_arm_segment_lengths`, `arm.segment_radius =
+///   k_utility_arm_segment_radius`, `arm.idle_tilt_back = idle_tilt_back`; `body =
+///   buildBody(body_proportions)`; `core_body = buildCoreBody(body_proportions)`; `eyes =
+///   buildEyeOrbs(body_proportions)`; `skeleton = buildSkeleton(body_proportions)`; `carriers =
+///   derivedCarrierArms(body_proportions, capacity, carrier_segment_lengths)`; `handover =
+///   derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`; `hand =
+///   buildHand(body_proportions)`.
 /// \pre `in.type` valid (as `suit::describe`).
 [[nodiscard]] constexpr SuitGeometry makeSuitGeometry(SuitGeometryInputs const& in) {
     suit::SuitDescription const& description = suit::describe(in.type);
+    MilliMeterI32 const eye_height = in.body_proportions.eye_up;
     FrameOffsetMm const arm_root = derivedArmRoot(in.body_proportions, description.capacity);
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing = in.firing;
-    firing[toUnderlying(FiringMount::k_throw)] = derivedThrowOffset(arm_root, in.eye_height);
+    firing[toUnderlying(FiringMount::k_throw)] = derivedThrowOffset(arm_root, eye_height);
     return SuitGeometry{
         .type = in.type,
-        .eye_height = in.eye_height,
+        .eye_height = eye_height,
         .thrusters = derivedThrusters(in.body_proportions, in.thrusters),
         .thruster_entries = thrusterEntries(in.thrusters),
         .arm = {.root = arm_root,
@@ -532,12 +546,13 @@ struct SuitGeometryInputs {
                 .segment_radius = k_utility_arm_segment_radius,
                 .idle_tilt_back = in.idle_tilt_back},
         .firing = firing,
-        .steep = derivedSteepStandoffs(in.body_proportions, in.eye_height, in.firing,
-                                       description.capacity),
+        .steep =
+            derivedSteepStandoffs(in.body_proportions, eye_height, in.firing, description.capacity),
         .body_proportions = in.body_proportions,
-        .body = buildBody(in.body_proportions, in.eye_height),
-        .core_body = buildBody(in.body_proportions, in.eye_height),
-        .skeleton = buildSkeleton(in.body_proportions, in.eye_height),
+        .body = buildBody(in.body_proportions),
+        .core_body = buildCoreBody(in.body_proportions),
+        .eyes = buildEyeOrbs(in.body_proportions),
+        .skeleton = buildSkeleton(in.body_proportions),
         .carriers = derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
                                        in.carrier_segment_lengths),
         .handover = derivedHandover(in.body_proportions),
@@ -555,28 +570,62 @@ inline constexpr std::array
             {
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_light,
-                    .eye_height = 1650 * mm,
                     .body_proportions =
                         {
-                            .head_radius = 130 * mm,
-                            .neck_radius = 55 * mm,
-                            .shoulder_up = 1470 * mm,
-                            .shoulder_half_width = 200 * mm,
-                            .shoulder_joint_radius = 60 * mm,
-                            .upper_arm_length = 330 * mm,
-                            .forearm_length = 265 * mm,
-                            .arm_radius = 50 * mm,
-                            .chest_half = {.right = 180 * mm, .forward = 120 * mm, .up = 170 * mm},
-                            .abdomen_half = {.right = 145 * mm,
-                                             .forward = 100 * mm,
-                                             .up = 110 * mm},
-                            .hip_half_width = 100 * mm,
-                            .hip_joint_radius = 70 * mm,
-                            .knee_up = 510 * mm,
+                            .inflation = 20 * mm,
+                            .stature = 1760 * mm,
+                            .eye_up = 1665 * mm,
+                            .chin_up = 1550 * mm,
+                            .head_joint_up = 1590 * mm,
+                            .neck_up = 1500 * mm,
+                            .shoulder_up = 1460 * mm,
+                            .chest_joint_up = 1165 * mm,
+                            .abdomen_joint_up = 1055 * mm,
+                            .hip_up = 955 * mm,
+                            .crotch_up = 860 * mm,
+                            .knee_up = 520 * mm,
                             .ankle_up = 90 * mm,
-                            .leg_radius = 65 * mm,
-                            .foot_half = {.right = 55 * mm, .forward = 120 * mm, .up = 45 * mm},
-                            .foot_forward = 50 * mm,
+                            .shoulder_half_width = 175 * mm,
+                            .hip_half_width = 90 * mm,
+                            .upper_arm_length = 325 * mm,
+                            .forearm_length = 255 * mm,
+                            .helmet_half = {.right = 78 * mm, .forward = 98 * mm, .up = 110 * mm},
+                            .helmet_forward = 10 * mm,
+                            .jaw_half = {.right = 60 * mm, .forward = 45 * mm, .up = 42 * mm},
+                            .jaw_bottom_half_right = 35 * mm,
+                            .jaw_forward = 45 * mm,
+                            .jaw_rounding = 20 * mm,
+                            .neck_radius = 55 * mm,
+                            .yoke_half = {.right = 80 * mm, .forward = 60 * mm, .up = 50 * mm},
+                            .yoke_bottom_half_right = 165 * mm,
+                            .yoke_bottom_up = 1420 * mm,
+                            .yoke_forward = -40 * mm,
+                            .yoke_rounding = 25 * mm,
+                            .chest = {.top_half_right = 165 * mm,
+                                      .bottom_half_right = 125 * mm,
+                                      .half_forward = 110 * mm,
+                                      .rounding = 40 * mm},
+                            .abdomen = {.top_half_right = 125 * mm,
+                                        .bottom_half_right = 125 * mm,
+                                        .half_forward = 100 * mm,
+                                        .rounding = 40 * mm},
+                            .pelvis = {.top_half_right = 140 * mm,
+                                       .bottom_half_right = 115 * mm,
+                                       .half_forward = 100 * mm,
+                                       .rounding = 45 * mm},
+                            .shoulder_joint_radius = 55 * mm,
+                            .elbow_joint_radius = 42 * mm,
+                            .upper_arm_radius = {.start = 48 * mm, .end = 40 * mm},
+                            .forearm_radius = {.start = 40 * mm, .end = 28 * mm},
+                            .hand_half = {.right = 42 * mm, .forward = 50 * mm, .up = 34 * mm},
+                            .hip_joint_radius = 78 * mm,
+                            .knee_joint_radius = 58 * mm,
+                            .ankle_joint_radius = 40 * mm,
+                            .thigh_radius = {.start = 78 * mm, .end = 55 * mm},
+                            .shin_radius = {.start = 55 * mm, .end = 35 * mm},
+                            .foot_half = {.right = 48 * mm, .forward = 135 * mm, .up = 32 * mm},
+                            .foot_forward = 80 * mm,
+                            .foot_rounding = 20 * mm,
                             .backpack_half = {.right = 140 * mm,
                                               .forward = 35 * mm,
                                               .up = 190 * mm},
@@ -599,28 +648,62 @@ inline constexpr std::array
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_medium,
-                    .eye_height = 1850 * mm,
                     .body_proportions =
                         {
-                            .head_radius = 145 * mm,
-                            .neck_radius = 70 * mm,
-                            .shoulder_up = 1620 * mm,
-                            .shoulder_half_width = 250 * mm,
-                            .shoulder_joint_radius = 80 * mm,
-                            .upper_arm_length = 360 * mm,
-                            .forearm_length = 305 * mm,
-                            .arm_radius = 65 * mm,
-                            .chest_half = {.right = 225 * mm, .forward = 150 * mm, .up = 185 * mm},
-                            .abdomen_half = {.right = 180 * mm,
-                                             .forward = 125 * mm,
-                                             .up = 120 * mm},
-                            .hip_half_width = 125 * mm,
-                            .hip_joint_radius = 90 * mm,
-                            .knee_up = 570 * mm,
-                            .ankle_up = 110 * mm,
-                            .leg_radius = 85 * mm,
-                            .foot_half = {.right = 80 * mm, .forward = 150 * mm, .up = 55 * mm},
-                            .foot_forward = 60 * mm,
+                            .inflation = 40 * mm,
+                            .stature = 1920 * mm,
+                            .eye_up = 1840 * mm,
+                            .chin_up = 1720 * mm,
+                            .head_joint_up = 1760 * mm,
+                            .neck_up = 1650 * mm,
+                            .shoulder_up = 1610 * mm,
+                            .chest_joint_up = 1290 * mm,
+                            .abdomen_joint_up = 1175 * mm,
+                            .hip_up = 1060 * mm,
+                            .crotch_up = 940 * mm,
+                            .knee_up = 585 * mm,
+                            .ankle_up = 115 * mm,
+                            .shoulder_half_width = 200 * mm,
+                            .hip_half_width = 105 * mm,
+                            .upper_arm_length = 355 * mm,
+                            .forearm_length = 280 * mm,
+                            .helmet_half = {.right = 80 * mm, .forward = 100 * mm, .up = 115 * mm},
+                            .helmet_forward = 10 * mm,
+                            .jaw_half = {.right = 62 * mm, .forward = 47 * mm, .up = 45 * mm},
+                            .jaw_bottom_half_right = 37 * mm,
+                            .jaw_forward = 47 * mm,
+                            .jaw_rounding = 20 * mm,
+                            .neck_radius = 65 * mm,
+                            .yoke_half = {.right = 95 * mm, .forward = 75 * mm, .up = 50 * mm},
+                            .yoke_bottom_half_right = 190 * mm,
+                            .yoke_bottom_up = 1570 * mm,
+                            .yoke_forward = -50 * mm,
+                            .yoke_rounding = 30 * mm,
+                            .chest = {.top_half_right = 190 * mm,
+                                      .bottom_half_right = 145 * mm,
+                                      .half_forward = 125 * mm,
+                                      .rounding = 45 * mm},
+                            .abdomen = {.top_half_right = 145 * mm,
+                                        .bottom_half_right = 145 * mm,
+                                        .half_forward = 112 * mm,
+                                        .rounding = 45 * mm},
+                            .pelvis = {.top_half_right = 160 * mm,
+                                       .bottom_half_right = 130 * mm,
+                                       .half_forward = 112 * mm,
+                                       .rounding = 50 * mm},
+                            .shoulder_joint_radius = 65 * mm,
+                            .elbow_joint_radius = 48 * mm,
+                            .upper_arm_radius = {.start = 57 * mm, .end = 46 * mm},
+                            .forearm_radius = {.start = 46 * mm, .end = 32 * mm},
+                            .hand_half = {.right = 45 * mm, .forward = 54 * mm, .up = 36 * mm},
+                            .hip_joint_radius = 95 * mm,
+                            .knee_joint_radius = 66 * mm,
+                            .ankle_joint_radius = 45 * mm,
+                            .thigh_radius = {.start = 95 * mm, .end = 62 * mm},
+                            .shin_radius = {.start = 62 * mm, .end = 40 * mm},
+                            .foot_half = {.right = 53 * mm, .forward = 145 * mm, .up = 35 * mm},
+                            .foot_forward = 90 * mm,
+                            .foot_rounding = 22 * mm,
                             .backpack_half = {.right = 215 * mm,
                                               .forward = 50 * mm,
                                               .up = 220 * mm},
@@ -643,28 +726,62 @@ inline constexpr std::array
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_heavy,
-                    .eye_height = 2050 * mm,
                     .body_proportions =
                         {
-                            .head_radius = 150 * mm,
-                            .neck_radius = 90 * mm,
-                            .shoulder_up = 1780 * mm,
-                            .shoulder_half_width = 310 * mm,
-                            .shoulder_joint_radius = 105 * mm,
-                            .upper_arm_length = 400 * mm,
-                            .forearm_length = 325 * mm,
-                            .arm_radius = 85 * mm,
-                            .chest_half = {.right = 280 * mm, .forward = 215 * mm, .up = 200 * mm},
-                            .abdomen_half = {.right = 225 * mm,
-                                             .forward = 180 * mm,
-                                             .up = 135 * mm},
-                            .hip_half_width = 155 * mm,
+                            .inflation = 60 * mm,
+                            .stature = 2080 * mm,
+                            .eye_up = 2015 * mm,
+                            .chin_up = 1890 * mm,
+                            .head_joint_up = 1935 * mm,
+                            .neck_up = 1805 * mm,
+                            .shoulder_up = 1760 * mm,
+                            .chest_joint_up = 1410 * mm,
+                            .abdomen_joint_up = 1300 * mm,
+                            .hip_up = 1160 * mm,
+                            .crotch_up = 1040 * mm,
+                            .knee_up = 655 * mm,
+                            .ankle_up = 140 * mm,
+                            .shoulder_half_width = 240 * mm,
+                            .hip_half_width = 130 * mm,
+                            .upper_arm_length = 385 * mm,
+                            .forearm_length = 305 * mm,
+                            .helmet_half = {.right = 83 * mm, .forward = 103 * mm, .up = 120 * mm},
+                            .helmet_forward = 10 * mm,
+                            .jaw_half = {.right = 65 * mm, .forward = 50 * mm, .up = 47 * mm},
+                            .jaw_bottom_half_right = 40 * mm,
+                            .jaw_forward = 50 * mm,
+                            .jaw_rounding = 22 * mm,
+                            .neck_radius = 85 * mm,
+                            .yoke_half = {.right = 120 * mm, .forward = 95 * mm, .up = 52 * mm},
+                            .yoke_bottom_half_right = 230 * mm,
+                            .yoke_bottom_up = 1720 * mm,
+                            .yoke_forward = -60 * mm,
+                            .yoke_rounding = 35 * mm,
+                            .chest = {.top_half_right = 235 * mm,
+                                      .bottom_half_right = 180 * mm,
+                                      .half_forward = 160 * mm,
+                                      .rounding = 55 * mm},
+                            .abdomen = {.top_half_right = 170 * mm,
+                                        .bottom_half_right = 170 * mm,
+                                        .half_forward = 145 * mm,
+                                        .rounding = 50 * mm},
+                            .pelvis = {.top_half_right = 200 * mm,
+                                       .bottom_half_right = 165 * mm,
+                                       .half_forward = 145 * mm,
+                                       .rounding = 60 * mm},
+                            .shoulder_joint_radius = 85 * mm,
+                            .elbow_joint_radius = 60 * mm,
+                            .upper_arm_radius = {.start = 72 * mm, .end = 58 * mm},
+                            .forearm_radius = {.start = 58 * mm, .end = 38 * mm},
+                            .hand_half = {.right = 52 * mm, .forward = 60 * mm, .up = 42 * mm},
                             .hip_joint_radius = 115 * mm,
-                            .knee_up = 625 * mm,
-                            .ankle_up = 130 * mm,
-                            .leg_radius = 110 * mm,
-                            .foot_half = {.right = 110 * mm, .forward = 180 * mm, .up = 65 * mm},
-                            .foot_forward = 70 * mm,
+                            .knee_joint_radius = 80 * mm,
+                            .ankle_joint_radius = 53 * mm,
+                            .thigh_radius = {.start = 115 * mm, .end = 75 * mm},
+                            .shin_radius = {.start = 75 * mm, .end = 48 * mm},
+                            .foot_half = {.right = 58 * mm, .forward = 160 * mm, .up = 38 * mm},
+                            .foot_forward = 105 * mm,
+                            .foot_rounding = 25 * mm,
                             .backpack_half = {.right = 300 * mm,
                                               .forward = 65 * mm,
                                               .up = 250 * mm},
@@ -690,7 +807,8 @@ inline constexpr std::array
 /// \brief One row per suit, indexed by `SuitType`.
 /// \detail static_asserted invariants, per row:
 ///   - `type` equals the row's index.
-///   - `describe(type).height / 2 < eye_height < describe(type).height`.
+///   - `describe(type).height / 2 < eye_height < describe(type).height`; `eye_height ==
+///     body_proportions.eye_up`.
 ///   - `0 < backpack_bottom_half_right <= backpack_half.right`.
 ///   - Thrusters (the row's input `thrusters` layout): `thruster_entries ==
 ///     thrusterEntries(layout) <= k_max_thrusters`, equal to `2 * describe(type).thruster_count`;
@@ -713,16 +831,18 @@ inline constexpr std::array
 ///   - `firing[k_sidearm]`: `right > 0`, `up < 0`, `forward > firing[k_hand].forward`, `|right| <
 ///     describe(type).radius`.
 ///   - `steep`: the clauses documented on `firingSteepStandoff`.
-///   - Body: `body == buildBody(body_proportions, eye_height)`, so exactly `k_body_part_max`
-///     parts with kinds and sides in the documented order; every left part is
-///     `mirroredAcrossRight` of its right counterpart (`a`, `b`; same shape, radius and half
-///     extents); the foot box bottom is at `up == 0`; the head top `eye_height + head_radius <=
-///     describe(type).height`; every sphere, capsule and cylinder radius is > 0 and every capsule
-///     and cylinder has `a != b`; every part except forearms and wrist joints lies within
+///   - Body: `body == buildBody(body_proportions)`, `core_body ==
+///     buildCoreBody(body_proportions)` and `eyes == buildEyeOrbs(body_proportions)`, so exactly
+///     `k_body_part_max` parts per layer with kinds and sides in the documented order; every left
+///     part is `mirroredAcrossRight` of its right counterpart (`a`, `b`; same shape and sizes);
+///     the drawn foot box's bottom is at `up == 0`; the drawn head top `L.head_center.up +
+///     helmet_half.up + inflation == describe(type).height`; every sphere and capsule radius is >
+///     0 and every capsule has `a != b`; every drawn part except forearms and hands lies within
 ///     `describe(type).radius` of the vertical axis, checked on its axis-aligned bound (for each
-///     of its points, `|right|` plus the radius or half extent and `|forward|` plus the radius or
-///     half extent are both `<= radius`); the elbow is below the shoulder and the wrist forward
-///     of the elbow; the backpack's front face is at or behind the chest's back face plus 20 mm.
+///     of its points, `|right|` plus the radius, half extent or wider box half width and
+///     `|forward|` plus the radius or half extent are both `<= radius`); the elbow is below the
+///     shoulder and the hand forward of the elbow; the backpack's front face is at or behind the
+///     drawn chest's back face plus 20 mm.
 ///   - Skeleton: the clauses documented on `suitSkeleton`.
 ///   - Attachments: `arm.root == (describe(type).capacity.large > 0 ? backpack_half.right * 4 / 5 :
 ///   0,
@@ -741,23 +861,39 @@ inline constexpr std::array
 ///     k_utility_arm_segment_lengths[0]` and `segment_radius == k_utility_arm_segment_radius`.
 ///     Every input row's `carrier_segment_lengths[2]` is 0 (the large arm's length is not an
 ///     input).
-///   - Proportions (PLAN-human-proportions), with `H = describe(type).height`, `L =
-///     bodyLandmarks(body_proportions)`: `H / 2 <= L.hip_up` and `100 * L.hip_up <= 54 * H`; the
-///     thigh `L.hip_up - knee_up` and the shin `knee_up - ankle_up` differ by at most a tenth of
-///     the longer; `forearm_length < upper_arm_length`; `30 * H <= 100 * (upper_arm_length +
-///     forearm_length) <= 36 * H`; `100 * 2 * (shoulder_half_width + shoulder_joint_radius) <= 40
-///     * H`; `hip_half_width < shoulder_half_width`; `abdomen_half.right < chest_half.right <
-///     shoulder_half_width`; `leg_radius <= hip_half_width`.
+///   - Proportions (PLAN-mannequin-skeleton A2), with `S = stature`, `δ = inflation` and heights
+///     taken relative to the core sole (`x - δ`):
+///     - `2δ + S == describe(type).height`.
+///     - Ordering: `δ < ankle_up < knee_up < crotch_up < hip_up < abdomen_joint_up <
+///       chest_joint_up < shoulder_up < neck_up < head_joint_up`, `chin_up < eye_up < δ + S` and
+///       `chin_up < head_joint_up < eye_up`.
+///     - Stature fractions: `0.51 S <= hip_up - δ <= 0.55 S`; `0.27 S <= knee_up - δ <= 0.30 S`;
+///       `0.80 S <= shoulder_up - δ <= 0.84 S`; `0.92 S <= eye_up - δ <= 0.95 S`; `0.31 S <=
+///       upper_arm_length + forearm_length <= 0.35 S`; `forearm_length < upper_arm_length`; the
+///       thigh `hip_up - knee_up` and the shin `knee_up - ankle_up` differ by at most a tenth of
+///       the longer.
+///     - Head and neck: `0.11 S <= (δ + S) - chin_up <= 0.135 S`; `chin_up - neck_up <= S / 20`.
+///     - Core clearances built into the data: `abdomen_joint_up >= hip_up + hip_joint_radius +
+///       20`; `2 * (hip_half_width - thigh_radius.start) >= 20`.
+///     - Every capsule's end radius is at most its start radius (`upper_arm_radius`,
+///       `forearm_radius`, `thigh_radius`, `shin_radius`); every joint ball's radius is at least
+///       the radii of the capsules that end on it (shoulder: `upper_arm_radius.start`; elbow:
+///       `upper_arm_radius.end`, `forearm_radius.start`; hip: `thigh_radius.start`; knee:
+///       `thigh_radius.end`, `shin_radius.start`; ankle: `shin_radius.end`).
+///     - `0 <= rounding <` every half size of its box (jaw, yoke, chest, abdomen, pelvis, foot),
+///       so every box is well formed for `bodyPartOutsideMm`.
 ///
 ///   Across rows, light to medium to heavy: for the hand, the right shoulder and the sidearm every
-///   component's magnitude is non-decreasing; `shoulder_half_width`, `hip_half_width`,
-///   `chest_half.right`, `upper_arm_length` and `forearm_length` are strictly increasing;
-///   `chest_half.forward`, `arm_radius` and `leg_radius` are non-decreasing.
+///   component's magnitude is non-decreasing; `stature`, `inflation`, `shoulder_half_width`,
+///   `hip_half_width`, `chest.top_half_right`, `neck_radius`, `upper_arm_length`,
+///   `forearm_length` and `thigh_radius.start` are strictly increasing; the head share `((δ + S) -
+///   chin_up) / S` is non-increasing (compared as cross products).
 ///
 ///   The body may be narrower than the capsule: no relation ties a body width to
 ///   `describe(type).radius` from below.
 ///
-///   Sources: the eye height is the capsule height minus 150 mm; the hand and right-shoulder
+///   Sources: the eye height is the mannequin's (`eye_up`, PLAN-mannequin-skeleton D3); the hand
+///   and right-shoulder
 ///   firing positions are the developer-approved table (2026-09-27); the left-shoulder (large)
 ///   position is computed (2026-09-29, PLAN-weapon-stow-and-equip, developer: the large arm's fire
 ///   keyframe holds the trigger) with a throwaway probe from this construction: with `E_f` the
@@ -776,23 +912,17 @@ inline constexpr std::array
 ///   because at -340 the impaler L's limbs dipped 1.7 mm into the head at +20 degrees); the throw
 ///   position is derived
 ///   (`derivedThrowOffset`: the utility arm's fling-end tip, `k_arm_release_offset` from its root,
-///   PLAN-utility-arm-rig); the body proportions are those of a person of the suit's height
-///   (PLAN-human-proportions, developer-approved table 2026-09-30, "Human frame, pack kept"; the
-///   body is narrower than the capsule by decision, "Keep capsule, narrow body"): shoulder half
-///   width 200, 250, 310 and shoulder joint radius 60, 80, 105; upper arm 330, 360, 400 and
-///   forearm 265, 305, 325 (together about 33 % of the height; the medium's split is 360/305
-///   instead of the table's 365/295 because the left hand passes an outgoing medium gun 59 mm from
-///   its shoulder, which `upper_arm_length - forearm_length` must stay below); arm radius 50, 65,
-///   85; chest half width 180, 225, 280 and half depth 120, 150, 215 (the light keeps 120 so the
-///   utility arm root stays 170 mm behind the head centre, `k_utility_arm_segment_radius`; the
-///   heavy is 215 instead of the table's 190 because the pulled-in flag's pole and the drawn large
-///   weapon need the pack that far back to clear the capsule and the head); chest half height 170,
-///   185, 200 and abdomen half height 110, 120, 135, which put the hip at 52 % of the height (940,
-///   1040, 1140); abdomen half width 145, 180, 225 (four fifths of the chest's) and half depth
-///   100, 125, 180 (five sixths of the chest's, rounded to 5); hip half width 100, 125, 155; hip
-///   joint radius 70, 90, 115 (`leg_radius + 5`); knee height 510, 570, 625 (about 28.4 %); leg
-///   radius 65, 85, 110; head, neck, shoulder height, ankle and feet as PLAN-suit-body-model chose
-///   them; the backpack's by developer decision (2026-09-29,
+///   PLAN-utility-arm-rig); the body proportions are PLAN-mannequin-skeleton's (developer-approved
+///   first pass D7, 2026-10-05): heights from the stature fractions of Drillis and Contini (eye
+///   0.936 S, shoulder 0.818 S, hip 0.530 S, knee 0.285 S, ankle 0.039 S, upper arm 0.186 S,
+///   forearm 0.146 S) of a 176, 192 and 208 cm athlete (lean decathlete, muscular sprinter, robust
+///   linebacker), each plus `inflation` (20, 40, 60 mm, so the drawn suit is the 1.8, 2.0 and 2.2
+///   m capsule); a near-absolute head of 230, 240 and 250 mm vertex to chin; widths and radii
+///   chosen per stature type so the core clears itself at rest; the firing literals, pod layouts
+///   and radii, the backpack sizes, the carrier segment lengths and `idle_tilt_back` stay the
+///   values solved for the former (PLAN-human-proportions) body (D2), and every attachment rule
+///   below that fails on the mannequin is measured, not promised (PLAN-mannequin-skeleton D2);
+///   the backpack's by developer decision (2026-09-29,
 ///   PLAN-suit-pack-and-arms: the depth halved, the top half width 5/4 of the former half width
 ///   rounded to 5 mm, the bottom half width the former one); thrusters and the utility-arm root are
 ///   derived from them (`derivedThrusters`, `derivedArmRoot`); the thruster layouts are
@@ -827,8 +957,11 @@ inline constexpr std::array
 ///   `k_hip_down` and `k_hand_over` keys; the unequip's front end at the `k_hand_back` and
 ///   `k_hip_up` keys; mirrored for the medium pair) lies within 9/10 of four segments from the
 ///   holding member's waypoint `joint[1]` at level aim, the medium pair's length at least the
-///   small pair's (draft "the minimum length necessary"). The large arm is the utility arm's
-///   first two segments (`k_utility_arm_segment_lengths[0]`).
+///   small pair's (draft "the minimum length necessary"). On the PLAN-mannequin-skeleton body
+///   the lengths still hold every target, but their minimality is measured, not promised (D2): 10
+///   mm shorter would hold too on the medium (small pair by 21.7 mm, medium pair by 3.1 mm) and
+///   the heavy (25.4 mm, 1.4 mm). The large arm is the utility arm's first two segments
+///   (`k_utility_arm_segment_lengths[0]`).
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
     makeSuitGeometry(k_suit_geometry_inputs[1]),
@@ -856,13 +989,13 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     return std::span<ThrusterGeometry const>(geometry.thrusters.data(), geometry.thruster_entries);
 }
 
-/// \brief `suitGeometry(t).body`: the 26 body parts of `t`, in `buildBody` order.
+/// \brief `suitGeometry(t).body`: the 30 drawn (inflated) mannequin parts of `t`, in `buildBody`
+///   order.
 /// \pre as `suitGeometry`.
 /// \detail Beyond `buildBody`'s own guarantees, per suit (static_asserted on
 ///   `k_suit_geometries`):
-///   - the head top (`eye_height + head_radius`) is at most `describe(t).height`;
-///   - every part except forearms and wrist joints lies within `describe(t).radius` of the vertical
-///     axis;
+///   - the drawn head top is exactly `describe(t).height` and the drawn foot bottom at `up == 0`;
+///   - every part except forearms and hands lies within `describe(t).radius` of the vertical axis;
 ///   - the backpack lies behind the chest.
 ///   The suit's thrusters, utility-arm root, carrier arms and swing anchors are derived from the
 ///   same proportions: the mains under the backpack's bottom face (the heavy's raised set on its
@@ -876,26 +1009,33 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     return std::span<BodyPart const>(suitGeometry(t).body);
 }
 
-/// \brief `suitGeometry(t).core_body`: the un-inflated mannequin of `t`, in `suitBody` order
-///   (PLAN-mannequin-skeleton).
+/// \brief `suitGeometry(t).core_body`: `buildCoreBody(body_proportions)` of `t`, the un-inflated
+///   mannequin in `suitBody` order (PLAN-mannequin-skeleton); `suitBody(t)` is it inflated by
+///   `body_proportions.inflation`, all but the backpack.
 /// \pre as `suitGeometry`.
 [[nodiscard]] constexpr std::span<BodyPart const> suitCoreBody(suit::SuitType t) {
     return std::span<BodyPart const>(suitGeometry(t).core_body);
 }
 
-/// \brief `suitGeometry(t).skeleton`: `buildSkeleton(body_proportions, eye_height)` of `t`.
+/// \brief `suitGeometry(t).eyes`: `buildEyeOrbs(body_proportions)` of `t`, on the head bone.
+/// \pre as `suitGeometry`.
+[[nodiscard]] constexpr std::span<EyeOrb const> suitEyeOrbs(suit::SuitType t) {
+    return std::span<EyeOrb const>(suitGeometry(t).eyes);
+}
+
+/// \brief `suitGeometry(t).skeleton`: `buildSkeleton(body_proportions)` of `t`.
 /// \pre as `suitGeometry`.
 /// \detail Per suit (static_asserted on `k_suit_geometries`), with `body = suitBody(t)` and
 ///   `bones = bodyPartBones(part.kind, part.side)` for each part:
-///   - every capsule and cylinder part has `a == joint[bones.bone]` and `b ==
-///     joint[bones.end_bone]`;
-///   - every `k_shoulder_joint`, `k_elbow_joint`, `k_wrist_joint`, `k_hip_joint` and
-///     `k_knee_joint` part has `a == joint[bones.bone]`;
+///   - every capsule part has `a == joint[bones.bone]` and `b == joint[bones.end_bone]`;
+///   - every `k_shoulder_joint`, `k_elbow_joint`, `k_hip_joint`, `k_knee_joint` and
+///     `k_ankle_joint` part has `a == joint[bones.bone]`;
 ///   - every left joint is `mirroredAcrossRight` of its `mirroredBone` twin;
 ///   - every joint's `up` is in `[0, describe(t).height]`;
-///   - the joints' `up` increase strictly along `k_abdomen`, `k_chest`, `k_neck`, `k_head`, and
-///     decrease strictly along thigh, shin, foot on each side. This is a property of the suit
-///     table, not of `buildSkeleton` for arbitrary proportions.
+///   - the joints' `up` increase strictly along `k_pelvis`, `k_abdomen`, `k_chest`, `k_neck`,
+///     `k_head`, and decrease strictly along thigh, shin, foot on each side. This is a property of
+///     the suit table, not of `buildSkeleton` for arbitrary proportions.
+///   Both layers (`suitBody`, `suitCoreBody`) keep the first two clauses.
 [[nodiscard]] constexpr Skeleton const& suitSkeleton(suit::SuitType t) {
     return suitGeometry(t).skeleton;
 }
@@ -1017,26 +1157,35 @@ namespace detail {
 /// \brief Whether `kind` is a part that sits on its bone's joint: a `k_*_joint` sphere.
 [[nodiscard]] constexpr bool isJointCenteredKind(BodyPartKind kind) {
     return kind == BodyPartKind::k_shoulder_joint || kind == BodyPartKind::k_elbow_joint ||
-           kind == BodyPartKind::k_wrist_joint || kind == BodyPartKind::k_hip_joint ||
-           kind == BodyPartKind::k_knee_joint;
+           kind == BodyPartKind::k_hip_joint || kind == BodyPartKind::k_knee_joint ||
+           kind == BodyPartKind::k_ankle_joint;
+}
+
+/// \brief Whether every part of `layer` sits on `skeleton` as `suitSkeleton` documents: capsule
+///   ends on its bones' joints, joint balls on their bone's joint.
+[[nodiscard]] constexpr bool partsOnJoints(std::array<BodyPart, k_body_part_max> const& layer,
+                                           Skeleton const& skeleton) {
+    for (BodyPart const& part : layer) {
+        BodyPartBones const bones = bodyPartBones(part.kind, part.side);
+        if (part.shape == BodyPartShape::k_capsule &&
+            (part.a != skeleton.joint[toUnderlying(bones.bone)] ||
+             part.b != skeleton.joint[toUnderlying(bones.end_bone)])) {
+            return false;
+        }
+        if (isJointCenteredKind(part.kind) && part.a != skeleton.joint[toUnderlying(bones.bone)]) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /// \brief Whether `row.skeleton` keeps every clause documented on `suitSkeleton`, and equals
-///   `buildSkeleton(row.body_proportions, row.eye_height)`.
+///   `buildSkeleton(row.body_proportions)`.
 [[nodiscard]] constexpr bool skeletonHolds(SuitGeometry const& row) {
     std::array<FrameOffsetMm, k_bone_count> const& joint = row.skeleton.joint;
-    if (row.skeleton != buildSkeleton(row.body_proportions, row.eye_height)) return false;
-    for (BodyPart const& part : row.body) {
-        BodyPartBones const bones = bodyPartBones(part.kind, part.side);
-        bool const segment =
-            part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder;
-        if (segment && (part.a != joint[toUnderlying(bones.bone)] ||
-                        part.b != joint[toUnderlying(bones.end_bone)])) {
-            return false;
-        }
-        if (isJointCenteredKind(part.kind) && part.a != joint[toUnderlying(bones.bone)]) {
-            return false;
-        }
+    if (row.skeleton != buildSkeleton(row.body_proportions)) return false;
+    if (!partsOnJoints(row.body, row.skeleton) || !partsOnJoints(row.core_body, row.skeleton)) {
+        return false;
     }
     MilliMeterI32 const height = suit::describe(row.type).height;
     for (std::size_t i = 0; i < k_bone_count; ++i) {
@@ -1048,7 +1197,8 @@ namespace detail {
         if (joint[i].up < 0 * mm || joint[i].up > height) return false;
     }
     auto const up_of = [&](Bone bone) { return joint[toUnderlying(bone)].up; };
-    if (!(up_of(Bone::k_abdomen) < up_of(Bone::k_chest) &&
+    if (!(up_of(Bone::k_pelvis) < up_of(Bone::k_abdomen) &&
+          up_of(Bone::k_abdomen) < up_of(Bone::k_chest) &&
           up_of(Bone::k_chest) < up_of(Bone::k_neck) &&
           up_of(Bone::k_neck) < up_of(Bone::k_head))) {
         return false;
@@ -1061,50 +1211,126 @@ namespace detail {
     return true;
 }
 
+/// \brief Whether `low * total <= 100 * part <= high * total`: `part` is between `low` and
+///   `high` percent of `total`.
+[[nodiscard]] constexpr bool withinPercent(MilliMeterI32 part, MilliMeterI32 total, I32 low,
+                                           I32 high) {
+    return low * total <= 100 * part && 100 * part <= high * total;
+}
+
+/// \brief Whether `rounding` is in `[0, size)` for every `size` of `sizes`.
+[[nodiscard]] constexpr bool roundingFits(MilliMeterI32 rounding,
+                                          std::initializer_list<MilliMeterI32> sizes) {
+    if (rounding < 0 * mm) return false;
+    return std::ranges::all_of(sizes, [rounding](MilliMeterI32 size) { return rounding < size; });
+}
+
 /// \brief Whether `row.body_proportions` keeps every per-row clause of the "Proportions"
-///   paragraph documented on `k_suit_geometries`.
+///   paragraph documented on `k_suit_geometries` (PLAN-mannequin-skeleton A2).
 [[nodiscard]] constexpr bool proportionsHold(SuitGeometry const& row) {
-    MilliMeterI32 const height = suit::describe(row.type).height;
     BodyProportions const& p = row.body_proportions;
-    MilliMeterI32 const hip_up = bodyLandmarks(p).hip_up;
-    if (!(height <= 2 * hip_up && 100 * hip_up <= 54 * height)) return false;
-    MilliMeterI32 const thigh = hip_up - p.knee_up;
+    MilliMeterI32 const d = p.inflation;
+    MilliMeterI32 const s = p.stature;
+    if (2 * d + s != suit::describe(row.type).height) return false;
+    if (!(d < p.ankle_up && p.ankle_up < p.knee_up && p.knee_up < p.crotch_up &&
+          p.crotch_up < p.hip_up && p.hip_up < p.abdomen_joint_up &&
+          p.abdomen_joint_up < p.chest_joint_up && p.chest_joint_up < p.shoulder_up &&
+          p.shoulder_up < p.neck_up && p.neck_up < p.head_joint_up)) {
+        return false;
+    }
+    if (!(p.chin_up < p.eye_up && p.eye_up < d + s && p.chin_up < p.head_joint_up &&
+          p.head_joint_up < p.eye_up)) {
+        return false;
+    }
+    if (!(withinPercent(p.hip_up - d, s, 51, 55) && withinPercent(p.knee_up - d, s, 27, 30) &&
+          withinPercent(p.shoulder_up - d, s, 80, 84) && withinPercent(p.eye_up - d, s, 92, 95) &&
+          withinPercent(p.upper_arm_length + p.forearm_length, s, 31, 35))) {
+        return false;
+    }
+    if (!(p.forearm_length < p.upper_arm_length)) return false;
+    MilliMeterI32 const thigh = p.hip_up - p.knee_up;
     MilliMeterI32 const shin = p.knee_up - p.ankle_up;
     if (!(10 * magnitudeMm(thigh - shin) <= std::max(thigh, shin))) return false;
-    if (!(p.forearm_length < p.upper_arm_length)) return false;
-    MilliMeterI32 const arm = p.upper_arm_length + p.forearm_length;
-    if (!(30 * height <= 100 * arm && 100 * arm <= 36 * height)) return false;
-    if (!(100 * 2 * (p.shoulder_half_width + p.shoulder_joint_radius) <= 40 * height)) {
+    if (!(110 * s <= 1000 * (d + s - p.chin_up) && 1000 * (d + s - p.chin_up) <= 135 * s)) {
         return false;
     }
-    if (!(p.hip_half_width < p.shoulder_half_width && p.abdomen_half.right < p.chest_half.right &&
-          p.chest_half.right < p.shoulder_half_width)) {
+    if (!(20 * (p.chin_up - p.neck_up) <= s)) return false;
+    if (!(p.abdomen_joint_up >= p.hip_up + p.hip_joint_radius + 20 * mm &&
+          2 * (p.hip_half_width - p.thigh_radius.start) >= 20 * mm)) {
         return false;
     }
-    return p.leg_radius <= p.hip_half_width;
+    for (TaperedRadius const r :
+         {p.upper_arm_radius, p.forearm_radius, p.thigh_radius, p.shin_radius}) {
+        if (r.end > r.start) return false;
+    }
+    if (!(p.shoulder_joint_radius >= p.upper_arm_radius.start &&
+          p.elbow_joint_radius >= p.upper_arm_radius.end &&
+          p.elbow_joint_radius >= p.forearm_radius.start &&
+          p.hip_joint_radius >= p.thigh_radius.start && p.knee_joint_radius >= p.thigh_radius.end &&
+          p.knee_joint_radius >= p.shin_radius.start &&
+          p.ankle_joint_radius >= p.shin_radius.end)) {
+        return false;
+    }
+    auto const block_fits = [](TorsoBlock const& block, MilliMeterI32 half_up) {
+        return roundingFits(block.rounding, {block.top_half_right, block.bottom_half_right,
+                                             block.half_forward, half_up});
+    };
+    return roundingFits(p.jaw_rounding, {p.jaw_half.right, p.jaw_half.forward, p.jaw_half.up,
+                                         p.jaw_bottom_half_right}) &&
+           roundingFits(p.yoke_rounding, {p.yoke_half.right, p.yoke_half.forward, p.yoke_half.up,
+                                          p.yoke_bottom_half_right}) &&
+           roundingFits(p.foot_rounding,
+                        {p.foot_half.right, p.foot_half.forward, p.foot_half.up}) &&
+           block_fits(p.chest, (p.shoulder_up - p.chest_joint_up) / 2) &&
+           block_fits(p.abdomen, (p.chest_joint_up - p.abdomen_joint_up) / 2) &&
+           block_fits(p.pelvis, (p.abdomen_joint_up - p.crotch_up) / 2);
 }
 
 /// \brief Whether the proportions keep the across-row clause documented on `k_suit_geometries`
-///   from `smaller` to `larger`: `shoulder_half_width`, `hip_half_width`, `chest_half.right`,
-///   `upper_arm_length` and `forearm_length` strictly increasing; `chest_half.forward`,
-///   `arm_radius` and `leg_radius` non-decreasing.
+///   from `smaller` to `larger`: `stature`, `inflation`, `shoulder_half_width`, `hip_half_width`,
+///   `chest.top_half_right`, `neck_radius`, `upper_arm_length`, `forearm_length` and
+///   `thigh_radius.start` strictly increasing; the head share `((δ + S) - chin_up) / S`
+///   non-increasing.
 [[nodiscard]] constexpr bool proportionsGrowWithSuit(SuitGeometry const& smaller,
                                                      SuitGeometry const& larger) {
     BodyProportions const& a = smaller.body_proportions;
     BodyProportions const& b = larger.body_proportions;
-    return a.shoulder_half_width < b.shoulder_half_width && a.hip_half_width < b.hip_half_width &&
-           a.chest_half.right < b.chest_half.right && a.upper_arm_length < b.upper_arm_length &&
-           a.forearm_length < b.forearm_length && a.chest_half.forward <= b.chest_half.forward &&
-           a.arm_radius <= b.arm_radius && a.leg_radius <= b.leg_radius;
+    I64 const head_a = (a.inflation + a.stature - a.chin_up).numerical_value_in(mm);
+    I64 const head_b = (b.inflation + b.stature - b.chin_up).numerical_value_in(mm);
+    return a.stature < b.stature && a.inflation < b.inflation &&
+           a.shoulder_half_width < b.shoulder_half_width && a.hip_half_width < b.hip_half_width &&
+           a.chest.top_half_right < b.chest.top_half_right && a.neck_radius < b.neck_radius &&
+           a.upper_arm_length < b.upper_arm_length && a.forearm_length < b.forearm_length &&
+           a.thigh_radius.start < b.thigh_radius.start &&
+           head_b * a.stature.numerical_value_in(mm) <= head_a * b.stature.numerical_value_in(mm);
 }
 
-/// \brief Whether `row.body` keeps every body clause documented on `k_suit_geometries`, the
+/// \brief The half extents of `part`'s axis-aligned bound about `a` along `right` and `forward`
+///   (a capsule's at `a`: `radius`; at `b`: `end_radius`, see `bodyHolds`).
+[[nodiscard]] constexpr std::pair<MilliMeterI32, MilliMeterI32> horizontalExtent(
+    BodyPart const& part) {
+    switch (part.shape) {
+        case BodyPartShape::k_sphere:
+        case BodyPartShape::k_capsule:
+            return {part.radius, part.radius};
+        case BodyPartShape::k_ellipsoid:
+            return {part.half_extents.right, part.half_extents.forward};
+        case BodyPartShape::k_box:
+            return {std::max(part.half_extents.right, part.taper_bottom_half_right),
+                    part.half_extents.forward};
+    }
+    return {part.radius, part.radius};
+}
+
+/// \brief Whether `row`'s layers keep every body clause documented on `k_suit_geometries`, the
 ///   skeleton clauses (`skeletonHolds`) and the proportion clauses (`proportionsHold`) included.
 [[nodiscard]] constexpr bool bodyHolds(SuitGeometry const& row) {
     suit::SuitDescription const& suit_row = suit::describe(row.type);
     BodyProportions const& p = row.body_proportions;
     std::array<BodyPart, k_body_part_max> const& body = row.body;
-    if (body != buildBody(p, row.eye_height)) return false;
+    if (body != buildBody(p) || row.core_body != buildCoreBody(p) || row.eyes != buildEyeOrbs(p)) {
+        return false;
+    }
     if (!skeletonHolds(row)) return false;
     if (!proportionsHold(row)) return false;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -1112,18 +1338,16 @@ namespace detail {
         if (part.kind != documentedBodyPartKind(i) || part.side != documentedBodySide(i)) {
             return false;
         }
-        bool const segment =
-            part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder;
-        if (part.shape != BodyPartShape::k_box && !(part.radius > 0 * mm)) return false;
-        if (segment && part.a == part.b) return false;
-        if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_wrist_joint)
-            continue;
-        MilliMeterI32 const extent_right =
-            part.shape == BodyPartShape::k_box ? part.half_extents.right : part.radius;
-        MilliMeterI32 const extent_forward =
-            part.shape == BodyPartShape::k_box ? part.half_extents.forward : part.radius;
+        bool const capsule = part.shape == BodyPartShape::k_capsule;
+        bool const round =
+            part.shape == BodyPartShape::k_sphere || part.shape == BodyPartShape::k_capsule;
+        if (round && !(part.radius > 0 * mm)) return false;
+        if (capsule && (!(part.end_radius > 0 * mm) || part.a == part.b)) return false;
+        if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_hand) continue;
+        auto const [extent_right, extent_forward] = horizontalExtent(part);
         if (!withinAxisBound(part.a, extent_right, extent_forward, suit_row.radius)) return false;
-        if (segment && !withinAxisBound(part.b, extent_right, extent_forward, suit_row.radius)) {
+        if (capsule &&
+            !withinAxisBound(part.b, part.end_radius, part.end_radius, suit_row.radius)) {
             return false;
         }
     }
@@ -1131,23 +1355,25 @@ namespace detail {
     std::size_t const right = k_body_center_part_count + k_body_side_part_count;
     for (std::size_t i = 0; i < k_body_side_part_count; ++i) {
         BodyPart const& l = body[left + i];
-        BodyPart const& r = body[right + i];
-        if (l.a != mirroredAcrossRight(r.a) || l.b != mirroredAcrossRight(r.b) ||
-            l.shape != r.shape || l.radius != r.radius || l.half_extents != r.half_extents) {
-            return false;
-        }
+        BodyPart r = body[right + i];
+        r.side = BodySide::k_left;
+        r.a = mirroredAcrossRight(r.a);
+        r.b = mirroredAcrossRight(r.b);
+        if (l != r) return false;
     }
     auto const part_of = [&](BodyPartKind kind) -> BodyPart const& {
         return body[right + toUnderlying(kind) - toUnderlying(BodyPartKind::k_shoulder_joint)];
     };
     BodyPart const& foot = part_of(BodyPartKind::k_foot);
     if (foot.a.up != foot.half_extents.up) return false;
-    if (row.eye_height + p.head_radius > suit_row.height) return false;
+    if (bodyLandmarks(p).head_center.up + p.helmet_half.up + p.inflation != suit_row.height) {
+        return false;
+    }
     if (!(part_of(BodyPartKind::k_elbow_joint).a.up <
           part_of(BodyPartKind::k_shoulder_joint).a.up)) {
         return false;
     }
-    if (!(part_of(BodyPartKind::k_wrist_joint).a.forward >
+    if (!(part_of(BodyPartKind::k_hand).a.forward >
           part_of(BodyPartKind::k_elbow_joint).a.forward)) {
         return false;
     }
@@ -1316,6 +1542,7 @@ namespace detail {
     MilliMeterI32 const radius = suit_row.radius;
     if (toUnderlying(row.type) != index) return false;
     if (!(suit_row.height < 2 * row.eye_height && row.eye_height < suit_row.height)) return false;
+    if (row.eye_height != row.body_proportions.eye_up) return false;
 
     BodyProportions const& p = row.body_proportions;
     if (!(p.backpack_bottom_half_right > 0 * mm) ||

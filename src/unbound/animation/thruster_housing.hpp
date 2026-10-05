@@ -56,8 +56,8 @@ struct ThrusterHousingSolid {
 ///   `M` the part of `suitBody(suit)` on the pod's bone (`bodyPartBones(kind, side).bone ==
 ///   thrusterBone(pod)`) with the smallest `bodyPartOutsideMm(part, c)` (the first in body order
 ///   on a tie); when `o > 0`, `bridge_end = c + u * min(|q - c|, o + k_housing_mount_overlap_share
-///   * r)` with `q` the point of `M`'s core closest to `c` (its segment `a`-`b` for a capsule or
-///   cylinder, its centre `a` for a sphere, ellipsoid or box) and `u` the unit direction from `c`
+///   * r)` with `q` the point of `M`'s core closest to `c` (its segment `a`-`b` for a capsule, its
+///   centre `a` for a sphere, ellipsoid or box) and `u` the unit direction from `c`
 ///   to `q` (no bridge when `q == c`). The box: the union of each component's box (the collar's end
 ///   points `c` and `c - k_housing_collar_depth_share r n` grown by `k_housing_collar_share r`; the
 ///   bridge's end points grown by `k_housing_bridge_share r`; the yoke's bosses and base points
