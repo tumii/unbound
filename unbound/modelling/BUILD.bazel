@@ -107,6 +107,19 @@ cc_test(
     ],
 )
 
+# PLAN-mannequin-skeleton: bodyPartOutsideMm, the one solid definition of a body part.
+cc_test(
+    name = "body_solid_test",
+    srcs = ["suit/body_solid_test.cc"],
+    deps = [
+        ":body_solid",
+        ":frame_offset",
+        ":suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-skeleton-joint-tree: the bone tree, the rest joints and bodyPartBones.
 cc_test(
     name = "skeleton_test",
