@@ -34,6 +34,7 @@ cc_test(
     srcs = ["layout_search_test.cc"],
     deps = [
         ":layout_search",
+        "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
