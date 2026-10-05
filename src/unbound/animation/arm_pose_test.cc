@@ -484,7 +484,9 @@ TEST(ArmPoseTest, SegmentRadiusIsTheModellingArmSegmentRadius) {
 // backpack (the arm's own mount) -- spheres, capsules, cylinders taken as capsules, and boxes --
 // each grown by `segment_radius`, on every suit. A relation off the suit's own body data, never a
 // pinned distance. Measured, not promised on the slim pack (PLAN-thruster-orbs, restored in step
-// 3): the deepest intrusion per part is logged.
+// 3) for the yoke and chest on every suit, the head on the light and medium and the heavy's right
+// shoulder joint:
+// their deepest intrusion is logged; every other part keeps the assertion.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndCardinalAim) {
     std::vector<double> fractions;
     for (int i = 0; i <= 100; ++i) fractions.push_back(static_cast<double>(i) / 100.0);
@@ -559,7 +561,17 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
                 }
             }
         }
+        bool const heavy = suit == suit::SuitType::k_heavy;
         for (std::size_t j = 0; j < body.size(); ++j) {
+            BodyPartKind const kind = body[j].kind;
+            bool const demoted = kind == BodyPartKind::k_yoke || kind == BodyPartKind::k_chest ||
+                                 (heavy ? (kind == BodyPartKind::k_shoulder_joint &&
+                                           body[j].side == BodySide::k_right)
+                                        : kind == BodyPartKind::k_head);
+            if (!demoted) {
+                EXPECT_LE(deepest[j], 0.0) << suit::name(suit) << " part " << j;
+                continue;
+            }
             if (deepest[j] <= 0.0) continue;
             std::printf("[measured] %s utility arm %.2f mm into part %zu (kind %d)\n",
                         std::string(suit::name(suit)).c_str(), deepest[j], j,
