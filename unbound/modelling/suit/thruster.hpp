@@ -4,34 +4,40 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// Data leaf: one suit thruster pod. The per-suit table is in suit_geometry.hpp; the aim rule
-// (`thrusterAim`) is presentation and lives in animation/thruster_firing.hpp.
+// Data leaf: one suit thruster orb. The per-suit table is in suit_geometry.hpp, the forbidden jet
+// directions per role in thruster_field.hpp; the firing rule (`thrusterFiring`) is presentation and
+// lives in animation/thruster_firing.hpp.
 namespace unbound {
 inline namespace modelling {
 
 /// \brief The side of the suit's mirror plane a thruster sits on: in a suit's table
-/// (`suitThrusters`)
-///   `k_left` has `center.right < 0` and `k_right` has `center.right > 0`. The zero entries past a
-///   table's used count (`ThrusterGeometry{}`) carry `k_left` with `center.right == 0`.
+///   (`suitThrusters`) `k_left` has `center.right < 0` and `k_right` has `center.right > 0`. The
+///   zero entries past a table's used count (`ThrusterGeometry{}`) carry `k_left` with
+///   `center.right == 0`.
 enum class ThrusterSide : U8 { k_left, k_right };
 
-/// \brief What a thruster is, which sets where it sits (`derivedThrusters`) and its rest axis
-///   (`thrusterIdleAxis`, animation/thruster_firing.hpp): a main on the pack's bottom; a
-///   shoulder pod outboard of the pack's top corner (light, medium); the heavy's top pod over the
-///   pack's top corner and its flank pod outboard of it; a boot pod on the shin's rear or on the
-///   outer ankle.
+/// \brief What a thruster orb is; it sets the orb's forbidden jet directions
+///   (`thrusterForbiddenMask`, thruster_field.hpp) and its carrying bone (`thrusterBone`). Mains
+///   sit behind the lower back: `k_main_lower` the inner pair (every suit), `k_main_upper` steep
+///   up-outward of it (medium, heavy), `k_main_lower_outer` flat up-outward of the lower pair and
+///   `k_main_upper_outer` flat up-outward of the upper pair (heavy). `k_shoulder` over and behind
+///   the shoulders; `k_hip` at waist height inward of the shoulders (heavy); `k_ankle_outer`
+///   backward-outward of the ankle (medium, heavy), `k_ankle_inner` its twin on the inner side
+///   (heavy).
 enum class ThrusterRole : U8 {
-    k_main,
+    k_main_lower,
+    k_main_upper,
+    k_main_lower_outer,
+    k_main_upper_outer,
     k_shoulder,
-    k_shoulder_top,
-    k_shoulder_flank,
-    k_boot_shin,
-    k_boot_ankle
+    k_hip,
+    k_ankle_outer,
+    k_ankle_inner
 };
 
-/// \brief One thruster pod: `center` in the body frame (origin at the feet; `right`/`forward`
-///   along the horizontal heading, `up` world up), ball `radius`, `side`, `role`. Every pod
-///   draws one flame.
+/// \brief One thruster orb: `center` in the body frame (origin at the feet; `right`/`forward`
+///   along the horizontal heading, `up` world up), ball `radius`, `side`, `role`. Every orb
+///   draws at most one flame.
 struct ThrusterGeometry {
     FrameOffsetMm center;
     MilliMeterI32 radius;
@@ -40,47 +46,36 @@ struct ThrusterGeometry {
     constexpr bool operator==(ThrusterGeometry const&) const = default;
 };
 
-/// \brief A pod's glowing cut-out as shares of its ball radius `r`, in the pod frame (`+z` the
-///   exhaust, origin the ball centre): the cut-out's flat floor is the disc of radius
-///   `k_pod_outlet_radius_share * r` about `(0, 0, k_pod_outlet_depth_share * r)`; its wall is the
-///   cylinder of that radius from the floor up to where it meets the ball (`z = 0.8 r`, since
-///   `0.6^2 + 0.8^2 = 1`). The flame leaves the floor at the floor's radius. Read by
-///   render/suit_mesh.hpp (`buildThrusterPod`, `thrusterPodOutlet`) and
-///   animation/thruster_firing.hpp (`thrusterFlameRadiusMm`, `exhaustClearsBody`).
+/// \brief An orb's glowing cut-out as shares of its ball radius `r`, in the orb frame (`+z` the
+///   exhaust, origin the ball centre): the rim is the circle of radius `k_pod_outlet_radius_share *
+///   r` on the ball, and the deepest point of the spherical dish, where the flame leaves at the
+///   rim's radius, is `(0, 0, k_pod_outlet_depth_share * r)` (the outlet). Read by
+///   render/suit_mesh.hpp (`buildThrusterOrb`, `thrusterPodOutlet`) and
+///   animation/thruster_firing.hpp (`thrusterFlameRadiusMm`, `flameObstaclePart`,
+///   `flameClearsOrb`).
 inline constexpr double k_pod_outlet_radius_share = 0.6;
 inline constexpr double k_pod_outlet_depth_share = 0.55;
-/// \brief A pod's housing (PLAN-thruster-housings; animation/thruster_housing.hpp
-///   `thrusterHousingDistance`), as shares of the pod's ball radius `r`. The recess: the ball of
-///   radius `k_housing_recess_share * r` about the pod centre that every housing leaves empty (the
-///   gap between orb and housing).
-inline constexpr double k_housing_recess_share = 1.05;
-/// \brief An embedded pod's collar radius (share of `r`) about its housing axis; the lip ring is
-///   `(k_housing_collar_share - 1) * r` wide around the half-sunk orb.
-inline constexpr double k_housing_collar_share = 1.5;
-/// \brief How deep (share of `r`) an embedded pod's collar reaches behind its lip plane (the
-///   plane through the pod centre normal to the housing axis), enclosing the recess with a wall.
-inline constexpr double k_housing_collar_depth_share = 1.3;
-/// \brief The radius (share of `r`) of the bridge capsule from an embedded pod whose centre lies
-///   outside its mount part into that part.
-inline constexpr double k_housing_bridge_share = 0.9;
-/// \brief How far (share of `r`) a bridge reaches past the mount part's surface into the part.
-inline constexpr double k_housing_mount_overlap_share = 0.3;
-/// \brief The width (share of `r`) of the smooth union that fuses neighbouring housings (the
-///   mains' collars into one pan).
-inline constexpr double k_housing_blend_share = 0.25;
-/// \brief A holder pod's yoke: each boss centre lies this far (share of `r`) from the pod centre
-///   along the pivot axis, body forward.
-inline constexpr double k_yoke_reach_share = 1.15;
-/// \brief A yoke boss's radius (share of `r`).
-inline constexpr double k_yoke_boss_share = 0.35;
-/// \brief The radius (share of `r`) of a yoke's two arms and its base bar.
-inline constexpr double k_yoke_arm_share = 0.3;
-/// \brief How far (share of `r`) the yoke's base lies behind the bosses, against the pod's idle
-///   axis (inside the pack).
-inline constexpr double k_yoke_base_share = 1.2;
-/// \brief The angular half width of a yoke's base seen from the pod centre about the direction
-///   opposite the idle axis (engineering: `atan(1.15 / 1.2)` plus the arm).
-inline constexpr DegreeI32 k_yoke_base_half_angle = 45 * deg;
+
+/// \brief The orb's cut-out rim height (share of the ball radius `r`): the rim circle of radius
+///   `k_pod_outlet_radius_share * r` lies on the ball at `z = k_pod_rim_height_share * r`
+///   (static_asserted: the two squares sum to 1 within 1e-12).
+inline constexpr double k_pod_rim_height_share = 0.8;
+static_assert((k_pod_outlet_radius_share * k_pod_outlet_radius_share) +
+                          (k_pod_rim_height_share * k_pod_rim_height_share) - 1.0 <
+                      1e-12 &&
+                  1.0 - (k_pod_outlet_radius_share * k_pod_outlet_radius_share) -
+                          (k_pod_rim_height_share * k_pod_rim_height_share) <
+                      1e-12,
+              "the rim lies on the ball");
+
+/// \brief The cut sphere's centre height and radius (shares of `r`): the sphere through the rim
+///   whose lowest point is the outlet floor `(0, 0, k_pod_outlet_depth_share * r)`;
+///   `(1 - p²) / (2 (h - p))` and that minus `p`, with `p = k_pod_outlet_depth_share`,
+///   `h = k_pod_rim_height_share`.
+inline constexpr double k_pod_cut_center_share =
+    (1.0 - (k_pod_outlet_depth_share * k_pod_outlet_depth_share)) /
+    (2.0 * (k_pod_rim_height_share - k_pod_outlet_depth_share));
+inline constexpr double k_pod_cut_radius_share = k_pod_cut_center_share - k_pod_outlet_depth_share;
 
 }  // namespace modelling
 }  // namespace unbound

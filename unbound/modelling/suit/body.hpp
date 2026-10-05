@@ -414,8 +414,9 @@ inline namespace modelling {
 ///     `abdomen_joint_up`: centre `(0, 0, (bottom + top) / 2)`, half `(top_half_right,
 ///     half_forward, (top - bottom + 1) / 2)` (rounded up: neighbouring blocks meet or overlap by 1
 ///     mm, never leave a gap), bottom half width `bottom_half_right`, its rounding.
-///   - backpack: box at `(0, L.backpack_forward, L.chest_center_up)` (`L = bodyLandmarks(p)`),
-///     half `backpack_half`, bottom half width `backpack_bottom_half_right`, rounding 0.
+///   - backpack: box at `(0, L.backpack_forward, L.backpack_center_up)` (`L = bodyLandmarks(p)`),
+///     half `(backpack_top_half_right, backpack_half_forward, (L.backpack_top - L.backpack_bottom)
+///     / 2)`, bottom half width `backpack_bottom_half_right`, rounding `backpack_rounding`.
 ///   - shoulder joint: sphere at `j[upper arm]`, `shoulder_joint_radius`; upper arm: capsule
 ///     `j[upper arm]` to `j[forearm]`, `upper_arm_radius.start` to `.end`; elbow joint: sphere at
 ///     `j[forearm]`, `elbow_joint_radius`; forearm: capsule `j[forearm]` to `j[hand]`,
@@ -453,8 +454,11 @@ inline namespace modelling {
     body[6] = detail::torsoBox(BodyPartKind::k_pelvis, p.pelvis, p.crotch_up, p.abdomen_joint_up);
     body[7] = detail::bodyBox(
         BodyPartKind::k_backpack, c,
-        {.right = 0 * mm, .forward = land.backpack_forward, .up = land.chest_center_up},
-        p.backpack_half, p.backpack_bottom_half_right, 0 * mm);
+        {.right = 0 * mm, .forward = land.backpack_forward, .up = land.backpack_center_up},
+        {.right = p.backpack_top_half_right,
+         .forward = p.backpack_half_forward,
+         .up = (land.backpack_top - land.backpack_bottom) / 2},
+        p.backpack_bottom_half_right, p.backpack_rounding);
     std::array<BodyPart, k_body_side_part_count> const right = detail::rightSideParts(p, skeleton);
     for (std::size_t i = 0; i < k_body_side_part_count; ++i) {
         body[k_body_center_part_count + i] = detail::mirroredToLeft(right[i]);
@@ -470,7 +474,7 @@ inline namespace modelling {
 ///   constexpr.
 /// \detail The drawn body is therefore not "core + inflation" everywhere: that rule holds only for
 ///   the helmet and the feet. Consumers that keep something outside the body (`bodyLandmarks`'s
-///   `chest_front`, `head_front`, `head_reach`, the stow plane, the boot pods, the wrist laser box,
+///   `chest_front`, `head_front`, `head_reach`, the stow plane, the wrist laser box,
 ///   the forearm rest offset, the swing anchor, the steep standoff) keep reading core sizes plus
 ///   the full `inflation`, an envelope at least as large as every drawn part (`envelopePart`).
 [[nodiscard]] constexpr std::array<BodyPart, k_body_part_max> buildBody(BodyProportions const& p) {

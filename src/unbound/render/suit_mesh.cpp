@@ -9,10 +9,8 @@
 #include <utility>
 
 #include "src/unbound/animation/thruster_firing.hpp"
-#include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
-#include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -1646,7 +1644,7 @@ std::vector<KeepOutSphere> podScaleKeepOuts(suit::SuitType suit, Bone bone) {
     for (ThrusterGeometry const& pod : suitThrusters(suit)) {
         if (thrusterBone(pod) != bone) continue;
         double const r = static_cast<double>(pod.radius.numerical_value_in(mm));
-        unbound::Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
+        unbound::Vec3<double> const idle = k_thruster_idle_axis;
         P3 const center = localPoint(pod.center, joint) + (P3{idle.x, idle.z, idle.y} * r);
         spheres.push_back(KeepOutSphere{.center = toFloat3(center),
                                         .radius = static_cast<float>(std::numbers::sqrt2 * r)});
@@ -1670,10 +1668,6 @@ float armorOvershoot(suit::SuitType suit, BodyPartKind kind) {
 
 namespace {
 
-/// \brief The polar angle (from `+z`) of the edge of a pod's cut-out on its ball: where the
-///   cut-out's wall of radius `k_pod_outlet_radius_share * r` meets the ball (`z = 0.8 r`).
-double podCutPolarAngle() { return std::asin(k_pod_outlet_radius_share); }
-
 /// \brief The point at polar angle `polar` from the unit `axis` and azimuth `azimuth` (from
 ///   `first` toward `second`, the unit pair orthogonal to `axis`) on the sphere of `radius` about
 ///   `center`.
@@ -1685,76 +1679,87 @@ P3 spherePoint(P3 const& center, double radius, P3 const& axis, P3 const& first,
 
 }  // namespace
 
-EntityMeshData buildThrusterPod(float radius) {
+EntityMeshData buildThrusterOrb(float radius) {
     if (!(radius > 0.0f)) return {};
     double const r = radius;
-    double const cut = podCutPolarAngle();
+    double const rim_polar = std::acos(k_pod_rim_height_share);
     P3 const up{0.0, 0.0, 1.0};
     P3 const first{1.0, 0.0, 0.0};
     P3 const second{0.0, 1.0, 0.0};
+    auto const azimuth = [](int j) { return 2.0 * std::numbers::pi * j / k_pod_segments; };
     EntityMeshData mesh;
-    auto const ball_point = [&](int ring, int j) {
-        return spherePoint(P3{}, r, up, first, second,
-                           cut + ((std::numbers::pi - cut) * ring / k_pod_rings),
-                           2.0 * std::numbers::pi * j / k_pod_segments);
+    auto const add_vertex = [&](P3 const& p, P3 const& normal, MeshTone tone) {
+        mesh.vertices.push_back(EntityVertex{.position = toFloat3(p),
+                                             .normal = toFloat3(unitOrZero(normal)),
+                                             .tone = static_cast<std::uint32_t>(tone)});
     };
+    std::vector<P3> rim;
     for (int ring = 0; ring < k_pod_rings; ++ring) {
         for (int j = 0; j < k_pod_segments; ++j) {
-            P3 const p = ball_point(ring, j);
-            mesh.vertices.push_back(
-                EntityVertex{.position = toFloat3(p),
-                             .normal = toFloat3(unitOrZero(p)),
-                             .tone = static_cast<std::uint32_t>(MeshTone::k_undersuit)});
+            P3 const p = spherePoint(
+                P3{}, r, up, first, second,
+                rim_polar + ((std::numbers::pi - rim_polar) * ring / k_pod_rings), azimuth(j));
+            if (ring == 0) rim.push_back(p);
+            add_vertex(p, p, MeshTone::k_undersuit);
         }
     }
-    mesh.vertices.push_back(
-        EntityVertex{.position = {0.0f, 0.0f, -radius},
-                     .normal = {0.0f, 0.0f, -1.0f},
-                     .tone = static_cast<std::uint32_t>(MeshTone::k_undersuit)});
-    auto const at = [](int ring, int j) {
+    add_vertex(P3{0.0, 0.0, -r}, P3{0.0, 0.0, -1.0}, MeshTone::k_undersuit);
+    auto const ball = [](int ring, int j) {
         return static_cast<std::uint32_t>((ring * k_pod_segments) + (j % k_pod_segments));
     };
-    auto const pole = static_cast<std::uint32_t>(k_pod_rings * k_pod_segments);
+    auto const ball_pole = static_cast<std::uint32_t>(k_pod_rings * k_pod_segments);
+    std::vector<std::array<std::uint32_t, 3>> triangles;
     for (int ring = 0; ring + 1 < k_pod_rings; ++ring) {
         for (int j = 0; j < k_pod_segments; ++j) {
-            for (std::uint32_t const index : {at(ring, j), at(ring + 1, j), at(ring + 1, j + 1),
-                                              at(ring, j), at(ring + 1, j + 1), at(ring, j + 1)}) {
-                mesh.indices.push_back(index);
-            }
+            triangles.push_back({ball(ring, j), ball(ring + 1, j), ball(ring + 1, j + 1)});
+            triangles.push_back({ball(ring, j), ball(ring + 1, j + 1), ball(ring, j + 1)});
         }
     }
     for (int j = 0; j < k_pod_segments; ++j) {
-        for (std::uint32_t const index :
-             {at(k_pod_rings - 1, j), pole, at(k_pod_rings - 1, j + 1)}) {
-            mesh.indices.push_back(index);
+        triangles.push_back({ball(k_pod_rings - 1, j), ball_pole, ball(k_pod_rings - 1, j + 1)});
+    }
+    P3 const cut_center{0.0, 0.0, k_pod_cut_center_share * r};
+    double const cut_radius = k_pod_cut_radius_share * r;
+    double const rim_angle =
+        std::atan2(k_pod_outlet_radius_share, k_pod_cut_center_share - k_pod_rim_height_share);
+    auto const dish_base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (int ring = 0; ring < k_pod_dish_rings; ++ring) {
+        for (int j = 0; j < k_pod_segments; ++j) {
+            P3 const p =
+                ring == 0 ? rim[static_cast<std::size_t>(j)]
+                          : spherePoint(cut_center, cut_radius, P3{0.0, 0.0, -1.0}, first, second,
+                                        rim_angle * (k_pod_dish_rings - ring) / k_pod_dish_rings,
+                                        azimuth(j));
+            add_vertex(p, cut_center - p, MeshTone::k_emissive);
         }
     }
-    double const floor_z = k_pod_outlet_depth_share * r;
-    std::vector<FacetedFace> recess;
-    std::vector<std::array<float, 3>> floor;
+    P3 const floor{0.0, 0.0, k_pod_outlet_depth_share * r};
+    add_vertex(floor, cut_center - floor, MeshTone::k_emissive);
+    auto const dish = [dish_base](int ring, int j) {
+        return dish_base +
+               static_cast<std::uint32_t>((ring * k_pod_segments) + (j % k_pod_segments));
+    };
+    auto const dish_floor = static_cast<std::uint32_t>(mesh.vertices.size() - 1);
+    for (int ring = 0; ring + 1 < k_pod_dish_rings; ++ring) {
+        for (int j = 0; j < k_pod_segments; ++j) {
+            triangles.push_back({dish(ring, j), dish(ring + 1, j), dish(ring + 1, j + 1)});
+            triangles.push_back({dish(ring, j), dish(ring + 1, j + 1), dish(ring, j + 1)});
+        }
+    }
     for (int j = 0; j < k_pod_segments; ++j) {
-        P3 const rim0 = ball_point(0, j);
-        P3 const rim1 = ball_point(0, j + 1);
-        P3 const low0{rim0.x, rim0.y, floor_z};
-        P3 const low1{rim1.x, rim1.y, floor_z};
-        recess.push_back(
-            FacetedFace{.corners = {toFloat3(rim0), toFloat3(low0), toFloat3(low1), toFloat3(rim1)},
-                        .tone = MeshTone::k_primary});
-        floor.push_back(toFloat3(low0));
+        triangles.push_back(
+            {dish(k_pod_dish_rings - 1, j), dish_floor, dish(k_pod_dish_rings - 1, j + 1)});
     }
-    for (FacetedFace& face : recess) {
-        P3 const middle = (toP3(face.corners[0]) + toP3(face.corners[2])) * 0.5;
-        P3 newell{};
-        for (std::size_t i = 0; i < face.corners.size(); ++i) {
-            newell = newell + crossP(toP3(face.corners[i]),
-                                     toP3(face.corners[(i + 1) % face.corners.size()]));
-        }
-        if (dotP(newell, P3{middle.x, middle.y, 0.0}) > 0.0) {
-            std::reverse(face.corners.begin(), face.corners.end());
-        }
+    for (std::array<std::uint32_t, 3> triangle : triangles) {
+        P3 const a = toP3(mesh.vertices[triangle[0]].position);
+        P3 const b = toP3(mesh.vertices[triangle[1]].position);
+        P3 const c = toP3(mesh.vertices[triangle[2]].position);
+        P3 const normal = toP3(mesh.vertices[triangle[0]].normal) +
+                          toP3(mesh.vertices[triangle[1]].normal) +
+                          toP3(mesh.vertices[triangle[2]].normal);
+        if (dotP(crossP(b - a, c - a), normal) < 0.0) std::swap(triangle[1], triangle[2]);
+        mesh.indices.insert(mesh.indices.end(), triangle.begin(), triangle.end());
     }
-    recess.push_back(FacetedFace{.corners = floor, .tone = MeshTone::k_secondary});
-    appendMesh(mesh, buildFacetedSolid(recess));
     return mesh;
 }
 
@@ -1762,32 +1767,6 @@ NozzleOutlet thrusterPodOutlet(float radius) {
     return NozzleOutlet{
         .center = {0.0f, 0.0f, static_cast<float>(k_pod_outlet_depth_share * radius)},
         .radius = static_cast<float>(k_pod_outlet_radius_share * radius)};
-}
-
-EntityMeshData buildThrusterHousing(suit::SuitType suit, Bone bone) {
-    ThrusterHousingSolid const solid = thrusterHousingSolid(suit, bone);
-    if (solid.components.empty()) return {};
-    FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(bone)];
-    P3 const origin =
-        P3{} - localPoint(FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm}, joint);
-    P3 const low = P3{solid.low.x, solid.low.z, solid.low.y} - origin;
-    P3 const high = P3{solid.high.x, solid.high.z, solid.high.y} - origin;
-    std::array<double, 3> const low_axes{low.x, low.y, low.z};
-    std::array<double, 3> const high_axes{high.x, high.y, high.z};
-    SurfaceNetsGrid grid{.min_mm = {}, .cell_mm = k_housing_cell_mm, .cells = {}};
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-        double const extent = high_axes[axis] - low_axes[axis] + (4.0 * k_housing_cell_mm);
-        int const cells = static_cast<int>(std::ceil(extent / k_housing_cell_mm));
-        double const middle = (low_axes[axis] + high_axes[axis]) * 0.5;
-        grid.cells[axis] = cells;
-        grid.min_mm[axis] = middle - (0.5 * k_housing_cell_mm * cells);
-    }
-    auto const distance = [&](std::array<double, 3> const& mesh_point) {
-        return thrusterHousingDistance(
-            solid, unbound::Vec3<double>{mesh_point[0] + origin.x, mesh_point[2] + origin.z,
-                                         mesh_point[1] + origin.y});
-    };
-    return buildSurfaceNets(distance, grid, MeshTone::k_primary);
 }
 
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {

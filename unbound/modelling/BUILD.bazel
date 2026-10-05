@@ -44,6 +44,7 @@ cc_library(
         "suit/skeleton.hpp",
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
+        "suit/thruster_field.hpp",
     ],
     deps = [
         ":frame_offset",
@@ -183,6 +184,18 @@ cc_test(
         ":suit",
         "//unbound/common:suit",
         "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-thruster-orbs: the 26 jet directions and thrusterForbiddenMask.
+cc_test(
+    name = "thruster_field_test",
+    srcs = ["suit/thruster_field_test.cc"],
+    deps = [
+        ":suit",
+        "//unbound/common:fundamental_types",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

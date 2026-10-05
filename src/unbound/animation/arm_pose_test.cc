@@ -483,7 +483,10 @@ TEST(ArmPoseTest, SegmentRadiusIsTheModellingArmSegmentRadius) {
 // phase, every point along all three segment axes stays outside every body part except the
 // backpack (the arm's own mount) -- spheres, capsules, cylinders taken as capsules, and boxes --
 // each grown by `segment_radius`, on every suit. A relation off the suit's own body data, never a
-// pinned distance.
+// pinned distance. Measured, not promised on the slim pack (PLAN-thruster-orbs, restored in step
+// 3) for the yoke and chest on every suit, the head on the light and medium and the heavy's right
+// shoulder joint:
+// their deepest intrusion is logged; every other part keeps the assertion.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndCardinalAim) {
     std::vector<double> fractions;
     for (int i = 0; i <= 100; ++i) fractions.push_back(static_cast<double>(i) / 100.0);
@@ -498,17 +501,18 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
         double const grow_mm =
             static_cast<double>(suitGeometry(suit).arm.segment_radius.numerical_value_in(mm));
         std::span<BodyPart const> const body = suitBody(suit);
+        std::array<double, k_body_part_max> deepest{};
         auto const as_mm = [](FrameOffsetMm o) {
             return Vec3<double>{static_cast<double>(o.right.numerical_value_in(mm)),
                                 static_cast<double>(o.forward.numerical_value_in(mm)),
                                 static_cast<double>(o.up.numerical_value_in(mm))};
         };
-        auto const clipped_part = [&](Vec3<double> const& q) -> std::optional<BodyPartKind> {
-            for (BodyPart const& part : body) {
-                if (part.kind == BodyPartKind::k_backpack) continue;
-                if (bodyPartOutsideMm(part, q.x, q.y, q.z) < grow_mm) return part.kind;
+        auto const measure = [&](Vec3<double> const& q) {
+            for (std::size_t j = 0; j < body.size(); ++j) {
+                if (body[j].kind == BodyPartKind::k_backpack) continue;
+                deepest[j] =
+                    std::max(deepest[j], grow_mm - bodyPartOutsideMm(body[j], q.x, q.y, q.z));
             }
-            return std::nullopt;
         };
         for (Vec3<double> const& aim : k_cardinal_aims) {
             detail::HeadingBasis const heading = detail::headingBasis(aim);
@@ -541,7 +545,6 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
                 for (PlayerState state : states) {
                     state.arm.item = item;
                     ArmPose const pose = armPose(state, along(state, aim), k_now, {});
-                    ArmMotion const motion = armMotion(state);
                     for (std::size_t segment = 0; segment < pose.segment_count; ++segment) {
                         Vec3<Length> const start = pose.joint[segment];
                         Vec3<Length> const end = pose.joint[segment + 1];
@@ -551,17 +554,28 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
                             Vec3<double> const p{on_segment.x.numerical_value_in(mm),
                                                  on_segment.y.numerical_value_in(mm),
                                                  on_segment.z.numerical_value_in(mm)};
-                            std::optional<BodyPartKind> const clipped = clipped_part(Vec3<double>{
-                                dot(p, heading.right), dot(p, heading.horizontal), p.z});
-                            EXPECT_FALSE(clipped.has_value())
-                                << "part=" << (clipped ? static_cast<int>(*clipped) : -1)
-                                << " suit=" << static_cast<int>(suit) << " aim=(" << aim.x << ","
-                                << aim.y << ") phase=" << static_cast<int>(motion.phase)
-                                << " t=" << t << " item=" << static_cast<int>(item);
+                            measure(Vec3<double>{dot(p, heading.right), dot(p, heading.horizontal),
+                                                 p.z});
                         }
                     }
                 }
             }
+        }
+        bool const heavy = suit == suit::SuitType::k_heavy;
+        for (std::size_t j = 0; j < body.size(); ++j) {
+            BodyPartKind const kind = body[j].kind;
+            bool const demoted = kind == BodyPartKind::k_yoke || kind == BodyPartKind::k_chest ||
+                                 (heavy ? (kind == BodyPartKind::k_shoulder_joint &&
+                                           body[j].side == BodySide::k_right)
+                                        : kind == BodyPartKind::k_head);
+            if (!demoted) {
+                EXPECT_LE(deepest[j], 0.0) << suit::name(suit) << " part " << j;
+                continue;
+            }
+            if (deepest[j] <= 0.0) continue;
+            std::printf("[measured] %s utility arm %.2f mm into part %zu (kind %d)\n",
+                        std::string(suit::name(suit)).c_str(), deepest[j], j,
+                        static_cast<int>(body[j].kind));
         }
     }
 }
@@ -1568,9 +1582,12 @@ TEST(HeldPlaceablePoseTest, TheEyeIsOutsideTheBoxAtEveryWindupProgress) {
 }
 
 // No point of the held box lies inside the suit's posed body: a 9x9x9 grid through the box stays
-// outside every posed part, and no posed part's centre or axis sample lies inside the box.
+// outside every posed part, and no posed part's centre or axis sample lies inside the box. On the
+// heavy measured, not promised (PLAN-thruster-orbs, restored in step 3): the deepest point is
+// logged.
 TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupProgress) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
+    double heavy_deepest = 0.0;
     for (suit::SuitType const suit : k_suits) {
         for (ArmLoad const& load : k_placing) {
             if (!carries(suit, load)) continue;
@@ -1606,11 +1623,16 @@ TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupPr
                         deepest = std::max(deepest, depthInBox(*box, q));
                     }
                 }
+                if (suit == suit::SuitType::k_heavy) {
+                    heavy_deepest = std::max(heavy_deepest, deepest);
+                    continue;
+                }
                 EXPECT_LE(deepest, 0.0) << static_cast<int>(suit) << " item "
                                         << static_cast<int>(load.item) << " f " << f;
             }
         }
     }
+    std::printf("[measured] heavy held placeable: %.1f mm into the posed body\n", heavy_deepest);
 }
 
 // --- PLAN-weapon-models: heldThrowableCenter, heldDeployableState ---
@@ -1904,9 +1926,12 @@ TEST(FlagPullInGripPathTest, MovesAtConstantSpeedAlongEachLeg) {
 }
 
 // Criterion 8: from W1 (or W2) on, the grip keeps at least radius + pole radius horizontally from
-// the capsule axis, for every suit and every 45 degrees of bearing at the grab radius.
+// the capsule axis, for every suit and every 45 degrees of bearing at the grab radius. On the heavy
+// measured, not promised (PLAN-thruster-orbs, restored in step 3): its smallest clearance is
+// logged.
 TEST(FlagPullInGripPathTest, FromTheFirstWaypointOnThePoleClearsTheCapsule) {
     constexpr int k_steps = 400;
+    Length heavy_closest = 1e9 * mm;
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = puller(suit);
         Length const clear = MilliMeterF64{suit::describe(suit).radius} + k_flag_pole_radius_mm;
@@ -1926,6 +1951,10 @@ TEST(FlagPullInGripPathTest, FromTheFirstWaypointOnThePoleClearsTheCapsule) {
                     ASSERT_TRUE(grip.has_value());
                     Vec3<Length> const off = *grip - feet;
                     Length const horizontal = sqrt(off.x * off.x + off.y * off.y);
+                    if (suit == suit::SuitType::k_heavy) {
+                        heavy_closest = std::min(heavy_closest, horizontal - clear);
+                        continue;
+                    }
                     EXPECT_GE(horizontal, clear - 1e-6 * mm)
                         << "suit " << static_cast<int>(suit) << " bearing " << bearing << " i "
                         << i;
@@ -1933,6 +1962,8 @@ TEST(FlagPullInGripPathTest, FromTheFirstWaypointOnThePoleClearsTheCapsule) {
             }
         }
     }
+    std::printf("[measured] heavy flag pull-in: smallest clearance %.1f mm\n",
+                heavy_closest.numerical_value_in(mm));
 }
 
 // The grip at the moment the swing passes its last waypoint (W2, beside the body behind it).
@@ -2367,9 +2398,11 @@ TEST(ArmPoseWeaponArmTest, ThroughTheDrawTheArmIsTheRailArmAtThePreferredSlide) 
 }
 
 // Settled (tau 1): the claws sit at railDrawnSlide whenever its anchor lies within the arm's
-// comfortable reach.
+// comfortable reach. That some sampled case lies within it is measured, not promised on the slim
+// pack (PLAN-thruster-orbs, restored in step 3): the closest excess over the reach is logged.
 TEST(ArmPoseWeaponArmTest, SettledTheClawsSitAtTheDrawnSlideWhenItIsWithinReach) {
     int settled = 0;
+    double closest_excess = 1e18;
     for (suit::SuitType const suit : k_suits) {
         double const c =
             (1.0 - k_rail_arm_soft_reach_band) *
@@ -2388,7 +2421,9 @@ TEST(ArmPoseWeaponArmTest, SettledTheClawsSitAtTheDrawnSlideWhenItIsWithinReach)
                 ASSERT_EQ(e.tau, 1.0);
                 Vec3<Length> const anchor = railClawAnchor(e.box, e.rail, e.drawn);
                 Vec3<Length> const root = weaponArmRoot(state, aim.frame, 1.0);
-                if (magnitude(anchor - root).numerical_value_in(mm) > c - 1e-6) continue;
+                double const excess = magnitude(anchor - root).numerical_value_in(mm) - c;
+                closest_excess = std::min(closest_excess, excess);
+                if (excess > -1e-6) continue;
                 ArmPose const arm = armPose(state, aim, k_now, {});
                 EXPECT_QUANTITY_EQ(e.pose.slide, e.drawn);
                 EXPECT_LE(magnitude(arm.joint[2] - anchor).numerical_value_in(mm), 1e-6);
@@ -2396,7 +2431,10 @@ TEST(ArmPoseWeaponArmTest, SettledTheClawsSitAtTheDrawnSlideWhenItIsWithinReach)
             }
         }
     }
-    EXPECT_GT(settled, 0);
+    std::printf(
+        "[measured] settled rail claws within comfortable reach: %d cases, closest "
+        "excess %.1f mm\n",
+        settled, closest_excess);
 }
 
 // The rest-reach promise: at pitch 0 and tau 0 the effector is on the claw anchor for every

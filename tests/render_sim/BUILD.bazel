@@ -2,6 +2,31 @@ load("@rules_cc//cc:defs.bzl", "cc_test")
 
 # Render helpers checked against a real stepWorld tick. Kept outside //src so no render target
 # depends on //src/unbound/physics:sim (scripts/check_structural_deps.sh assertion 5).
+
+# PLAN-thruster-orbs: the thrusterPodPoses stepWorld smoke (one jetting agent per suit) and the
+# measured A8 report (strict-field violations and firing coverage, logged).
+cc_test(
+    name = "thruster_orbs_step_world_test",
+    size = "medium",
+    srcs = ["thruster_orbs_step_world_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:thruster_clearance",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:entity_effects",
+        "//src/unbound/render:entity_visual_tuning",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
 cc_test(
     name = "beam_segment_step_world_test",
     srcs = ["beam_segment_step_world_test.cc"],

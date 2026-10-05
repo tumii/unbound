@@ -93,8 +93,10 @@ double mannequinCellMm(BodyPart const& part) {
             break;
         }
     }
-    return std::clamp(curvature / k_mannequin_cells_per_curvature, k_mannequin_cell_min_mm,
-                      k_mannequin_cell_max_mm);
+    double const cell = std::clamp(curvature / k_mannequin_cells_per_curvature,
+                                   k_mannequin_cell_min_mm, k_mannequin_cell_max_mm);
+    return part.kind == BodyPartKind::k_backpack ? std::max(cell, k_mannequin_pack_cell_min_mm)
+                                                 : cell;
 }
 
 EntityMeshData buildMannequinPartMesh(BodyPart const& part, FrameOffsetMm bone_joint) {
