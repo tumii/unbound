@@ -351,5 +351,141 @@ TEST(HangingWeaponPoseTest, IsTheHangingBoxOnTheIdleWeaponArmsEffectorMuzzleUp) 
     }
 }
 
+// --- railHangSlide, hangingWeaponBox (PLAN-utility-arm-layout) ---
+
+WeaponPart const k_railgun_rail =
+    *weaponRail(weapon::WeaponType::k_railgun, weapon::WeaponCategoryType::k_arm);
+Vec3<Length> const k_railgun_hang_half =
+    weaponFrameVec(weaponFoldedHalfExtents(weapon::WeaponType::k_railgun));
+
+TEST(RailHangSlideTest, IsTheDocumentedFormulaUnclampedAndClampsAtBothLimits) {
+    Length const limit = railSlideLimit(k_railgun_rail);
+    Length const free_slide = 0.0 * mm;
+    // The drop that puts the unclamped slide at 0, then drops on either side within the limit.
+    Length const zero_drop =
+        free_slide + k_railgun_hang_half.z + weaponFrameVec(k_railgun_rail.offset).z;
+    for (double const delta : {-0.5, 0.0, 0.5}) {
+        auto const drop =
+            static_cast<I32>(std::lround((zero_drop + limit * delta).numerical_value_in(mm)));
+        Length const want = MilliMeterF64{drop * mm} - k_railgun_hang_half.z -
+                            weaponFrameVec(k_railgun_rail.offset).z;
+        EXPECT_QUANTITY_NEAR(railHangSlide(k_railgun_rail, k_railgun_hang_half, drop * mm), want,
+                             1e-9 * mm)
+            << delta;
+    }
+    EXPECT_QUANTITY_EQ(railHangSlide(k_railgun_rail, k_railgun_hang_half, 100'000 * mm), limit);
+    EXPECT_QUANTITY_EQ(railHangSlide(k_railgun_rail, k_railgun_hang_half, -100'000 * mm), -limit);
+}
+
+// Unclamped, the hanging gun's rear face lies `rear_drop` below the effector along chest up.
+TEST(RailHangSlideTest, UnclampedTheHangingGunsRearFaceIsRearDropBelowTheEffector) {
+    Vec3<Length> const effector{300.0 * mm, -150.0 * mm, 1650.0 * mm};
+    BoneFrame const chest = headingChest(k_aims[2]);
+    Length const zero_drop = k_railgun_hang_half.z + weaponFrameVec(k_railgun_rail.offset).z;
+    for (double const delta_mm : {-60.0, 0.0, 80.0}) {
+        auto const drop =
+            static_cast<I32>(std::lround(zero_drop.numerical_value_in(mm) + delta_mm));
+        Length const slide = railHangSlide(k_railgun_rail, k_railgun_hang_half, drop * mm);
+        ASSERT_LT(abs(slide), railSlideLimit(k_railgun_rail));
+        WeaponBoxPose const box =
+            hangingWeaponBox(effector, chest, k_railgun_hang_half, k_railgun_rail, slide);
+        Vec3<Length> const rear = box.center - box.forward * box.half_extents.z;
+        EXPECT_QUANTITY_NEAR(dot(effector - rear, chest.up), MilliMeterF64{drop * mm}, 1e-9 * mm);
+    }
+}
+
+TEST(HangingWeaponBoxTest, AnchorIsOnTheEffectorAndAxesAreTheDocumentedRightHandedOnes) {
+    Vec3<Length> const effector{-80.0 * mm, 420.0 * mm, 1400.0 * mm};
+    for (Vec3<double> const& aim : k_aims) {
+        BoneFrame const chest = headingChest(aim);
+        for (double const slide_mm : {-100.0, 0.0, 55.0}) {
+            WeaponBoxPose const box = hangingWeaponBox(effector, chest, k_railgun_hang_half,
+                                                       k_railgun_rail, slide_mm * mm);
+            expectNearPoint(effector, railClawAnchor(box, k_railgun_rail, slide_mm * mm),
+                            1e-9 * mm);
+            EXPECT_LT(magnitude(box.forward - chest.up), 1e-12);
+            EXPECT_LT(magnitude(box.up + chest.forward), 1e-12);
+            EXPECT_LT(magnitude(box.right - chest.right), 1e-12);
+            EXPECT_NEAR(magnitude(box.forward), 1.0, 1e-12);
+            EXPECT_NEAR(magnitude(box.right), 1.0, 1e-12);
+            EXPECT_NEAR(magnitude(box.up), 1.0, 1e-12);
+            EXPECT_LT(magnitude(box.up - cross(box.right, box.forward)), 1e-12);
+            expectNearPoint(k_railgun_hang_half, box.half_extents, 0.0 * mm);
+        }
+    }
+}
+
+// Rotating the chest and the effector together rotates the box with them.
+TEST(HangingWeaponBoxTest, IsRigidUnderARotatedChest) {
+    BoneFrame const chest = headingChest(k_aims[0]);
+    Vec3<Length> const pivot{0.0 * mm, 0.0 * mm, 1200.0 * mm};
+    Vec3<Length> const effector{-50.0 * mm, -180.0 * mm, 1750.0 * mm};
+    // A rotation by 0.6 rad about a tilted axis, applied to directions and to points about `pivot`.
+    Vec3<double> const axis = normalized(Vec3<double>{0.3, -0.5, 0.8});
+    double const a = 0.6;
+    auto const turn = [&](Vec3<double> const& v) {
+        return v * std::cos(a) + cross(axis, v) * std::sin(a) +
+               axis * (dot(axis, v) * (1 - std::cos(a)));
+    };
+    auto const turn_point = [&](Vec3<Length> const& p) {
+        Vec3<Length> const d = p - pivot;
+        return pivot + d * std::cos(a) + cross(axis, d) * std::sin(a) +
+               axis * (dot(axis, d) * (1 - std::cos(a)));
+    };
+    BoneFrame const turned{.origin = turn_point(chest.origin),
+                           .right = turn(chest.right),
+                           .forward = turn(chest.forward),
+                           .up = turn(chest.up)};
+    WeaponBoxPose const box =
+        hangingWeaponBox(effector, chest, k_railgun_hang_half, k_railgun_rail, 20.0 * mm);
+    WeaponBoxPose const moved = hangingWeaponBox(turn_point(effector), turned, k_railgun_hang_half,
+                                                 k_railgun_rail, 20.0 * mm);
+    expectNearPoint(turn_point(box.center), moved.center, 1e-9 * mm);
+    EXPECT_LT(magnitude(turn(box.forward) - moved.forward), 1e-12);
+    EXPECT_LT(magnitude(turn(box.right) - moved.right), 1e-12);
+    EXPECT_LT(magnitude(turn(box.up) - moved.up), 1e-12);
+}
+
+// The grapple hangs with the launcher's extents; the whole box rides on the chest under motion.
+TEST(HangingWeaponPoseTest, TheGrappleUsesTheLauncherExtentsAndTheBoxRidesTheChest) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = stateOf(suit);
+        WeaponBoxPose const grapple =
+            hangingWeaponPose(state, k_aims[1], 1.0, weapon::WeaponType::k_grapple);
+        expectNearPoint(weaponFrameVec(k_grapple_launcher_half_extents), grapple.half_extents,
+                        0.0 * mm);
+
+        BodyMotion motion{};
+        motion.root_pitch = 0.2;
+        motion.root_roll = -0.1;
+        motion.torso_pitch = 0.15;
+        motion.drop = 40.0 * mm;
+        for (double const side : {1.0, sideFor(suit)}) {
+            weapon::WeaponType const w =
+                side > 0.0 ? weapon::WeaponType::k_railgun : weapon::WeaponType::k_mortar;
+            Vec3<double> const aim = k_aims[2];
+            BoneFrame const q0 =
+                torsoSkeletonPose(state, aim, BodyMotion{}).bones[toUnderlying(Bone::k_chest)];
+            BoneFrame const q1 =
+                torsoSkeletonPose(state, aim, motion).bones[toUnderlying(Bone::k_chest)];
+            auto const map_dir = [&](Vec3<double> const& v) {
+                return q1.right * dot(v, q0.right) + q1.forward * dot(v, q0.forward) +
+                       q1.up * dot(v, q0.up);
+            };
+            auto const map_point = [&](Vec3<Length> const& p) {
+                Vec3<Length> const d = p - q0.origin;
+                return q1.origin + q1.right * dot(d, q0.right) + q1.forward * dot(d, q0.forward) +
+                       q1.up * dot(d, q0.up);
+            };
+            WeaponBoxPose const rest = hangingWeaponPose(state, aim, side, w);
+            WeaponBoxPose const moved = hangingWeaponPose(state, aim, side, w, motion);
+            expectNearPoint(map_point(rest.center), moved.center, 1e-6 * mm);
+            EXPECT_LT(magnitude(map_dir(rest.forward) - moved.forward), 1e-9);
+            EXPECT_LT(magnitude(map_dir(rest.up) - moved.up), 1e-9);
+            EXPECT_NEAR(rest.forward.z, 1.0, 1e-12) << "muzzle up at rest";
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
