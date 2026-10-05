@@ -518,14 +518,15 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   on the part's posed bone frame. `k_body`
 ///   (PLAN-mannequin-skeleton): per part `i`, one `addRigidMesh(meshes.mannequin_mesh[suit][i],
 ///   frame_origin, frame_right, frame_up, frame_forward, mannequinPalette(armor_color,
-///   body_color), 0)` on the part's posed bone frame (no glow). Both `k_mesh` and `k_body` then
-///   draw the fourteen boxes of `humanHandPoses(state, aim, now, motion)` (animation/hand_pose.hpp;
-///   the left hand's seven, then the right hand's), each one `addOrientedBox` in `body_color`,
-///   then the wrist laser box `wristLaserBox(state, aim, now, motion)`
-///   (animation/human_arm_pose.hpp) as one `addOrientedBox` in `effect_color`. `armor_color` and
-///   `meshes` are not read for `k_capsule`; `effect_color` is read for `k_mesh` and the laser box.
-///   `k_capsule` draws no hand and no box (and ignores `motion`: the capsule is the collision
-///   shape).
+///   body_color), 0)` on the part's posed bone frame (no glow); the hands are the `k_hand` parts
+///   (the fourteen-box hand of animation/hand_pose.hpp is not drawn, PLAN-mannequin-skeleton D5).
+///   Both `k_mesh` and `k_body` then draw the four eye orbs of `eyeOrbPosesOn(state,
+///   posedSkeleton(state, aim, now, motion))` (animation/body_pose.hpp), each `addSphere(center,
+///   radius, body_color, glowForAlpha(k_glow_suit_optics, 1))`, then the wrist laser box
+///   `wristLaserBox(state, aim, now, motion)` (animation/human_arm_pose.hpp) as one
+///   `addOrientedBox` in `effect_color`. `armor_color` and `meshes` are not read for `k_capsule`;
+///   `effect_color` is read for `k_mesh` and the laser box. `k_capsule` draws no orb and no box
+///   (and ignores `motion`: the capsule is the collision shape).
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
@@ -541,10 +542,10 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   effect_color)` with the glow `addSuitBody` gives the part. Any other model: the arm-side
 ///   parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`),
 ///   each its mesh from `meshes.mannequin_mesh` on its bone frame in
-///   `mannequinPalette(armor_color, body_color)` without glow. Then both hands' fourteen boxes
-///   (`humanHandPoses`, as `addSuitBody` draws them), then the wrist laser box on the back of the
-///   left hand (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with `motion`. The
-///   3D backend does not call it for `k_capsule`.
+///   `mannequinPalette(armor_color, body_color)` without glow. Then the wrist laser box on the back
+///   of the left hand (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with
+///   `motion`. No eye orb and no fourteen-box hand. The 3D backend does not call it for
+///   `k_capsule`.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
@@ -562,9 +563,7 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `glowForAlpha(k_glow_suit_seam, 1)`; with any other model (PLAN-mannequin-skeleton)
 ///   `meshes.mannequin_mesh[suit_type][part_index]` in its `body_palette` without glow;
 ///   `addRigidMesh` while the alpha is 1, `addTranslucentRigidMesh` with that alpha below 1. A
-///   palm piece (`part_index == k_body_part_max`) is its `part.box` in its `color`:
-///   `addOrientedBox` at alpha 1, `addTranslucentOrientedBox` with the colour's alpha scaled by
-///   the piece's alpha below 1.
+///   piece with `part_index >= k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
                SuitMeshTable const& meshes);

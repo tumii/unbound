@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <functional>
 #include <numbers>
 #include <optional>
 #include <span>
@@ -16,9 +15,9 @@
 #include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/grapple_pose.hpp"
 #include "src/unbound/animation/gripper_pose.hpp"
-#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
@@ -90,20 +89,16 @@ void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                                    toRenderDir(box.up), color);
 }
 
-/// \brief Both hands of `humanHandPoses(state, aim, now, motion)`, the left hand's seven boxes then
-///   the right hand's, each one `addOrientedBox` in `color`.
-/// \pre as `humanArmPoses` (`aim.frame` unit).
-void addHands(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
-              unbound::WeaponAim const& aim, unbound::TickPoint now, SDL_FColor color,
-              unbound::BodyMotion const& motion) {
-    unbound::HumanHandPoses const hands = unbound::humanHandPoses(state, aim, now, motion);
-    for (std::reference_wrapper<unbound::HandPose const> const hand :
-         {std::cref(hands.left), std::cref(hands.right)}) {
-        for (unbound::WeaponBoxPose const& box : hand.get().parts) {
-            entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
-                                           toRenderDir(box.forward), toRenderDir(box.right),
-                                           toRenderDir(box.up), color);
-        }
+/// \brief The four glowing eye orbs of `state`'s suit on the head bone of `pose`
+///   (`eyeOrbPosesOn`), each `addSphere(center, radius, body_color,
+///   glowForAlpha(k_glow_suit_optics, 1))`.
+void addEyeOrbs(unbound::render3d::EntityRenderer& entity_renderer,
+                unbound::PlayerState const& state, unbound::SkeletonPose const& pose,
+                SDL_FColor body_color) {
+    float const glow = glowForAlpha(k_glow_suit_optics, 1.0f);
+    for (unbound::EyeOrbPose const& orb : unbound::eyeOrbPosesOn(state, pose)) {
+        entity_renderer.addSphere(toRenderVec3(orb.center),
+                                  orb.radius.numerical_value_in(unbound::mm), body_color, glow);
     }
 }
 
@@ -902,7 +897,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                                    toRenderVec3(state.body.position), body_color);
         return;
     }
-    unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now, motion);
+    unbound::SkeletonPose const skeleton = unbound::posedSkeleton(state, aim, now, motion);
+    unbound::BodyPartPoses const poses = unbound::bodyPartPosesOn(state, skeleton);
     if (model == SuitModel::k_mesh) {
         std::array<SDL_FColor, 4> const palette =
             suitMeshPalette(armor_color, body_color, effect_color);
@@ -919,7 +915,7 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
             addMannequinPart(entity_renderer, part_meshes[i], poses.parts[i], palette);
         }
     }
-    addHands(entity_renderer, state, aim, now, body_color, motion);
+    addEyeOrbs(entity_renderer, state, skeleton, body_color);
     addWristLaserBox(entity_renderer, state, aim, now, effect_color, motion);
 }
 
@@ -950,7 +946,6 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
         if (!isArmSidePart(part.kind)) continue;
         addMannequinPart(entity_renderer, part_meshes[i], part, palette);
     }
-    addHands(entity_renderer, state, aim, now, body_color, motion);
     addWristLaserBox(entity_renderer, state, aim, now, effect_color, motion);
 }
 
@@ -960,23 +955,7 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
     for (DebrisPiece const& piece : pieces) {
         float const alpha = debrisAlpha(pose_ns - piece.born_ns);
         if (alpha <= 0.0f) continue;
-        if (piece.part_index >= unbound::k_body_part_max) {
-            unbound::BodyPartPose const& part = piece.part;
-            SDL_FColor color{piece.color.r, piece.color.g, piece.color.b, piece.color.a};
-            if (alpha >= 1.0f) {
-                entity_renderer.addOrientedBox(
-                    toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
-                    toRenderDir(part.box.forward), toRenderDir(part.box.right),
-                    toRenderDir(part.box.up), color);
-                continue;
-            }
-            color.a *= alpha;
-            entity_renderer.addTranslucentOrientedBox(
-                toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
-                toRenderDir(part.box.forward), toRenderDir(part.box.right),
-                toRenderDir(part.box.up), color);
-            continue;
-        }
+        if (piece.part_index >= unbound::k_body_part_max) continue;
         bool const mesh_model = model == SuitModel::k_mesh;
         std::size_t const mesh_index =
             mesh_model ? partMeshesOf(meshes, piece.suit_type)[piece.part_index]
