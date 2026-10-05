@@ -31,14 +31,17 @@ struct AngleRange {
 ///   rounded outward to whole degrees, plus 1 (PLAN-joint-limits J5).
 inline constexpr AngleRange k_torso_pitch_range{-13.0, 16.0};
 
-/// \brief The head pitch range (degrees, `BodyMotion::head_pitch`): `k_head_look_limit` plus 1.
-inline constexpr AngleRange k_head_pitch_range{-51.0, 51.0};
+/// \brief The head pitch range (degrees, `BodyMotion::head_pitch`): the driven head pitch is
+///   `clamp(theta * k_head_look_share, ±k_head_look_limit) + torso_pitch + root_pitch`, about 62
+///   degrees at a +89 degree look; developer decision 2026-10-05 (PLAN-joint-limits J5 constant
+///   edit), widened from `k_head_look_limit` plus 1.
+inline constexpr AngleRange k_head_pitch_range{-63.0, 63.0};
 
 /// \brief The anatomy domain of a limb kind (PLAN-joint-limits Design §Anatomy domains, AAOS
 ///   normal range of motion), degrees: `theta_u`, `alpha_u` the upper segment's coordinates
 ///   (`LimbDirections`; `alpha_u` may run past 180, meaning the same direction as 360 less); `bend`
 ///   the range of `LimbBend::phi`; the roll window is `[psi_rest - roll_half_window.min, psi_rest +
-///   roll_half_window.max]` (cyclic) and applies only when `phi >= k_roll_rule_min_bend`.
+///   roll_half_window.max]` (cyclic) and applies only when `phi >= rollRuleMinBend(kind)`.
 struct LimbDomain {
     AngleRange theta_u;
     AngleRange alpha_u;
@@ -52,8 +55,14 @@ inline constexpr LimbDomain k_arm_domain{{0.0, 150.0}, {-60.0, 200.0}, {0.0, 145
 /// \brief The leg's anatomy domain.
 inline constexpr LimbDomain k_leg_domain{{45.0, 120.0}, {-30.0, 120.0}, {0.0, 140.0}, {45.0, 45.0}};
 
-/// \brief Below this bend (degrees) the roll window does not apply (a nearly straight limb).
+/// \brief Below this bend (degrees) an arm's roll window does not apply (a nearly straight arm).
 inline constexpr double k_roll_rule_min_bend = 5.0;
+
+/// \brief Below this knee bend (degrees) a leg's roll window does not apply: a nearly straight leg
+///   rolls freely. Developer decision 2026-10-05 (PLAN-joint-limits): the rest knee bends only 4.5
+///   to 5.3 degrees, and at 5 degrees a depth-2 leg cell (about 4.4 degrees of bend spread) cannot
+///   prove its roll, so standing legs were never allowed.
+inline constexpr double k_leg_roll_rule_min_bend = 12.0;
 
 /// \brief The deepest level a baked tree splits to (roots are depth 0).
 inline constexpr int k_max_depth = 2;
@@ -81,6 +90,12 @@ enum class LimbKind : U8 { k_arm, k_leg };
 /// \brief The anatomy domain of `kind`: `k_arm_domain` or `k_leg_domain`. Pure.
 [[nodiscard]] constexpr LimbDomain const& limbDomain(LimbKind kind) {
     return kind == LimbKind::k_arm ? k_arm_domain : k_leg_domain;
+}
+
+/// \brief The bend (degrees) from which `kind`'s roll window applies: `k_roll_rule_min_bend` for
+///   the arm, `k_leg_roll_rule_min_bend` for the leg. Pure.
+[[nodiscard]] constexpr double rollRuleMinBend(LimbKind kind) {
+    return kind == LimbKind::k_arm ? k_roll_rule_min_bend : k_leg_roll_rule_min_bend;
 }
 
 /// \brief The state of one tree node: a blocked leaf, an allowed leaf, or split into 16 children.
