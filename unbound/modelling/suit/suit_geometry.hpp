@@ -223,25 +223,40 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
     };
 }
 
-/// \brief The hand-over anchor of `p`: `(shoulder_half_width + 2 * (upper_arm_radius.start * 6 /
-///   5), bodyLandmarks(p).backpack_forward / 2, bodyLandmarks(p).chest_center_up)` -- the inner
-///   face of a gun the small pair hands to the right hand (and, mirrored, the medium pair to the
-///   left hand), beside the right flank `2 * (upper_arm_radius.start * 6 / 5)` outside the
-///   shoulder joint, half-way between the backpack's depth centre and the body's centre plane, at
-///   chest height. Pure integer arithmetic (`/` truncates).
-/// \detail PLAN-weapon-stow-and-equip (developer 2026-09-29, "move H"): the smallest move of the
-///   former anchor (backpack depth centre, abdomen height) among the landmark heights and depths
-///   tried for which the right fist (`fistGripPoint`) on every small-carrier gun (ball launcher
-///   included) at the hand-over key lies within `upper_arm_length + forearm_length` of the right
-///   shoulder joint on every suit (margins then 95, 63 and 18 mm for the ball launcher on the
-///   light, medium and heavy; with the PLAN-human-proportions bodies the smallest margins are 203,
-///   220 and 207 mm, the grenade launcher S); the former anchor left it 77..336 mm out of reach.
-///   Since PLAN-human-hands the rule reads on the right wrist of that grip (the palm on
-///   animation's `gripPalmPoint`, the wrist `hand.wrist_to_palm` behind it along the gun's
-///   `forward`); the anchor still keeps it, the smallest margins 138.0, 157.6 and 161.4 mm (light,
-///   medium, heavy; the grenade launcher S, level aim), re-measured with a throwaway probe on
-///   2026-10-05 on the PLAN-thruster-orbs pack (140, 149 and 132 mm on 2026-09-30).
+/// \brief How far ahead of the hip joints' plane the hand-over key holds the grip (engineering,
+///   draft "slighly before body", PLAN-utility-arm-layout D4: the grip just ahead of the hip
+///   joints' plane).
+inline constexpr MilliMeterI32 k_handover_lead = 50 * mm;
+
+/// \brief The hand-over anchor of `p`: `(hip_half_width + hip_joint_radius + inflation +
+///   k_stow_gap, k_handover_lead, bodyLandmarks(p).hip_up)`, body frame: the plane the hand-over
+///   gun's inner face lies on (`derivedSwing`'s, outside the hip ball grown by the full
+///   `inflation`, so outside the drawn hip ball) and, on it, where its trigger box centre sits:
+///   `k_handover_lead` ahead of the hip joints at their height, beside the right hip, where the
+///   right hand takes a small- or medium-carrier gun (PLAN-utility-arm-layout D4, developer draft:
+///   "muzzle down, grip back, right of right hip, slighly before body"). Pure integer arithmetic.
+/// \detail The left-flank return keys (`k_front_turned`, `k_hand_back`) do not read it; they keep
+///   the former anchor (`derivedHandBack`) until step 5. The right hand's reach to the gun at this
+///   key and the carrier pairs' reach to it are measured, not promised (PLAN-utility-arm-layout D4;
+///   step 5).
 [[nodiscard]] constexpr FrameOffsetMm derivedHandover(BodyProportions const& p) {
+    return {.right = p.hip_half_width + p.hip_joint_radius + p.inflation + k_stow_gap,
+            .forward = k_handover_lead,
+            .up = bodyLandmarks(p).hip_up};
+}
+
+/// \brief The hand-back anchor of `p`, right twin: `(shoulder_half_width + 2 *
+///   (upper_arm_radius.start * 6 / 5), bodyLandmarks(p).backpack_forward / 2,
+///   bodyLandmarks(p).chest_center_up)`, body frame; the left-flank return keys (`k_front_turned`,
+///   `k_hand_back` of animation/handover_pose.hpp) sit on its mirror image beside the left flank,
+///   `2 * (upper_arm_radius.start * 6 / 5)` outside the shoulder joint, half-way between the
+///   backpack's depth centre and the body's centre plane, at chest height. Pure integer arithmetic
+///   (`/` truncates).
+/// \detail The former hand-over anchor (PLAN-weapon-stow-and-equip, developer 2026-09-29, "move
+///   H"), kept unchanged for the left-flank return until step 5 (PLAN-utility-arm-layout D4: "the
+///   left-side return keys stay until step 5"), where the right-hand hand-over moved to the right
+///   hip (`derivedHandover`).
+[[nodiscard]] constexpr FrameOffsetMm derivedHandBack(BodyProportions const& p) {
     BodyLandmarks const land = bodyLandmarks(p);
     return {.right = p.shoulder_half_width + 2 * (p.upper_arm_radius.start * 6 / 5),
             .forward = land.backpack_forward / 2,
@@ -1109,17 +1124,19 @@ inline constexpr std::array
 ///   pair: side arm and small; medium pair: side arm, small and medium), every target the pair
 ///   holds
 ///   (`carrierArmPoses`: the stow's front and aft ends at rest; the equip's aft end at the
-///   `k_hip_down` and `k_hand_over` keys; the unequip's front end at the `k_hand_back` and
-///   `k_hip_up` keys; mirrored for the medium pair) lies within 9/10 of four segments from the
+///   then `k_hip_down` and `k_hand_over` keys; the unequip's front end at the `k_hand_back` and
+///   `k_hip_up` keys; mirrored for the medium pair) lay within 9/10 of four segments from the
 ///   holding member's waypoint `joint[1]` at level aim, the medium pair's length at least the
-///   small pair's (draft "the minimum length necessary"). Their minimality is measured, not
-///   promised (PLAN-mannequin-skeleton D2): on the PLAN-thruster-orbs pack 10 mm shorter would
-///   still hold the medium pair's targets on the medium (by 94.6 mm) and the heavy (by 114.0 mm),
-///   not the small pair's. On the PLAN-thruster-orbs slim pack the 9/10 margin is measured, not
-///   promised (PLAN-thruster-orbs, restored in step 3): every target stays within four segments,
-///   but the small pair's hand-over and hand-back targets of the disc and shuriken launchers S lie
-///   up to 372.6 mm (light, of 360) and 407.0 mm (medium, of 396) from the waypoint. The large arm
-///   is the utility arm's first two segments
+///   small pair's (draft "the minimum length necessary"). Since PLAN-utility-arm-layout (D4, D8)
+///   the hand-over key sits beside the right hip for both pairs and `k_hip_down` is gone; the
+///   pairs' reach to the new key is measured, not promised (PLAN-utility-arm-layout D4; step 5).
+///   Their minimality is measured, not promised (PLAN-mannequin-skeleton D2): on the
+///   PLAN-thruster-orbs pack 10 mm shorter would still hold the medium pair's targets on the medium
+///   (by 94.6 mm) and the heavy (by 114.0 mm), not the small pair's. On the PLAN-thruster-orbs slim
+///   pack the 9/10 margin is measured, not promised (PLAN-thruster-orbs, restored in step 3): every
+///   target stays within four segments, but the small pair's hand-over and hand-back targets of the
+///   disc and shuriken launchers S lie up to 372.6 mm (light, of 360) and 407.0 mm (medium, of 396)
+///   from the waypoint. The large arm is the utility arm's first two segments
 ///   (`k_utility_arm_segment_lengths[0]`).
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
@@ -1161,7 +1178,7 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///   proportions: the arm root on the backpack's top rear edge (right of centre on a suit
 ///   with a large carrier), the small carrier pair on the backpack's bottom side edges and the
 ///   medium pair on its top side edges, the large arm on its top front edge near the left corner,
-///   the hand-over anchor beside the right flank and the swing anchor beside the right hip.
+///   the hand-over and swing anchors beside the right hip.
 [[nodiscard]] constexpr std::span<BodyPart const> suitBody(suit::SuitType t) {
     return std::span<BodyPart const>(suitGeometry(t).body);
 }

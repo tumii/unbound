@@ -509,13 +509,13 @@ TEST(DerivedHandoverTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsHandover
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
         BodyProportions const& p = g.body_proportions;
-        BodyLandmarks const land = bodyLandmarks(p);
         FrameOffsetMm const expected{
-            .right = p.shoulder_half_width + 2 * (p.upper_arm_radius.start * 6 / 5),
-            .forward = land.backpack_forward / 2,
-            .up = land.chest_center_up};
+            .right = p.hip_half_width + p.hip_joint_radius + p.inflation + k_stow_gap,
+            .forward = k_handover_lead,
+            .up = bodyLandmarks(p).hip_up};
         EXPECT_EQ(derivedHandover(p), expected) << suit::name(t);
         EXPECT_EQ(g.handover, expected) << suit::name(t);
+        EXPECT_EQ(derivedHandover(p).right, derivedSwing(p).right) << suit::name(t);
     }
 }
 
