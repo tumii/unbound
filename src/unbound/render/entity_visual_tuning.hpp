@@ -149,6 +149,27 @@ constexpr double k_armor_value = 0.75;
             body_color};
 }
 
+/// \brief The share of the player colour an eye orb is drawn in (`eyeOrbColor`): dark, so the
+///   orb's lit colour stays small under its glow (art critic, PLAN-mannequin-skeleton fix round 3;
+///   engineering).
+constexpr double k_eye_orb_core_shade = 0.1;
+
+/// \brief The colour an eye orb is drawn in: `body_color` (the player colour) with RGB scaled by
+///   `k_eye_orb_core_shade`, alpha kept. Pure. A black `body_color` stays black (and then glows
+///   not at all).
+/// \detail The entity shader (render/entity_renderer.hpp) adds `color.rgb / max(color.rgb) *
+///   glow` to the lit colour (capped at 1). That emissive term is the hue at the glow's peak
+///   whatever the colour's brightness, while the lit term scales with it. Drawn in the full
+///   player colour the two add to about twice the colour, which clips every channel of a light
+///   colour to white; in this dark shade the orb's core is about `body_color / max(body_color) *
+///   (glow + k_eye_orb_core_shade * max(body_color))`, so it keeps the player's hue below the clip
+///   and only its brightest channel blooms.
+[[nodiscard]] constexpr SDL_FColor eyeOrbColor(SDL_FColor body_color) {
+    return SDL_FColor{static_cast<float>(body_color.r * k_eye_orb_core_shade),
+                      static_cast<float>(body_color.g * k_eye_orb_core_shade),
+                      static_cast<float>(body_color.b * k_eye_orb_core_shade), body_color.a};
+}
+
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept
 // blade slabs behind the swing (the melee wedge's fan-of-spheres this replaced is gone). Segment
 // count and thickness are seeds; the window (400ms) is deliberately > the swing (250ms) so the
