@@ -1,0 +1,789 @@
+#include "src/unbound/animation/arm_layout.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <numbers>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/handover_pose.hpp"
+#include "src/unbound/animation/rail_arm.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/weapon_motion.hpp"
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
+
+namespace unbound {
+namespace {
+
+using Category = weapon::WeaponCategoryType;
+using P = Vec3<double>;
+
+/// \brief Samples per segment axis, ends included.
+constexpr int k_segment_samples = 41;
+
+/// \brief Grid points per edge of a box face.
+constexpr int k_face_grid = 5;
+
+/// \brief Mantle samples of a round part: around and along.
+constexpr int k_mantle_around = 16;
+constexpr int k_mantle_along = 9;
+
+/// \brief The head and jaw margin of the hang's arm (`ArmGeometry` clause (c)'s 20 mm).
+constexpr double k_head_margin_mm = 20.0;
+
+/// \brief The idle tilt rule's two 10 mm margins together.
+constexpr double k_idle_margin_mm = 20.0;
+
+/// \brief `v` in untyped mm.
+P mmOf(Vec3<Length> const& v) {
+    return P{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
+}
+
+/// \brief The body-frame offset `o` as a model-frame point.
+Vec3<Length> pointOf(FrameOffsetMm o) {
+    return Vec3<Length>{MilliMeterF64{o.right}, MilliMeterF64{o.forward}, MilliMeterF64{o.up}};
+}
+
+double lengthOf(P const& v) { return std::sqrt(dot(v, v)); }
+
+/// \brief The identity chest: the model frame's axes.
+BoneFrame identityChest() {
+    return BoneFrame{
+        .origin = {}, .right = {1.0, 0.0, 0.0}, .forward = {0.0, 1.0, 0.0}, .up = {0.0, 0.0, 1.0}};
+}
+
+/// \brief One posed gun part in untyped mm: centre, axes, half extents (x right, y up, z forward)
+///   and a bounding radius.
+struct Part {
+    WeaponPartShape shape;
+    P c;
+    P f;
+    P r;
+    P u;
+    P h;
+    double bound;
+};
+
+Part partOf(WeaponPartPose const& pose) {
+    P const h = mmOf(pose.pose.half_extents);
+    double const radial =
+        pose.shape == WeaponPartShape::k_box ? std::hypot(h.x, h.y) : std::max(h.x, h.y);
+    return Part{
+        pose.shape, mmOf(pose.pose.center), pose.pose.forward, pose.pose.right, pose.pose.up,
+        h,          std::hypot(radial, h.z)};
+}
+
+/// \brief The signed distance (mm, negative inside) of `p` to `part`: a box's exact distance, a
+///   cylinder's exact distance, a frustum as the cylinder of its larger radius.
+double partDistanceMm(Part const& part, P const& p) {
+    P const d = p - part.c;
+    double const z = dot(d, part.f);
+    double qx = 0.0;
+    double qy = 0.0;
+    if (part.shape == WeaponPartShape::k_box) {
+        qx = std::abs(dot(d, part.r)) - part.h.x;
+        qy = std::abs(dot(d, part.u)) - part.h.y;
+    } else {
+        double const radius = std::max(part.h.x, part.h.y);
+        P const radial = d - part.f * z;
+        qx = lengthOf(radial) - radius;
+        qy = qx;
+    }
+    double const qz = std::abs(z) - part.h.z;
+    double const ox = std::max(qx, 0.0);
+    double const oy = part.shape == WeaponPartShape::k_box ? std::max(qy, 0.0) : 0.0;
+    double const oz = std::max(qz, 0.0);
+    double const outside = std::sqrt((ox * ox) + (oy * oy) + (oz * oz));
+    double const inside = std::min(std::max({qx, qy, qz}), 0.0);
+    return outside + inside;
+}
+
+/// \brief The surface samples of `part`: a box on a 5 x 5 grid per face (edges included); a
+///   cylinder or frustum 16 around x 9 along its mantle plus each cap's centre.
+std::vector<P> partSamples(Part const& part) {
+    std::vector<P> points;
+    if (part.shape == WeaponPartShape::k_box) {
+        points.reserve(6 * k_face_grid * k_face_grid);
+        std::array<P, 3> const axes = {part.r, part.u, part.f};
+        std::array<double, 3> const half = {part.h.x, part.h.y, part.h.z};
+        for (std::size_t normal = 0; normal < 3; ++normal) {
+            std::size_t const a = (normal + 1) % 3;
+            std::size_t const b = (normal + 2) % 3;
+            for (double const sign : {-1.0, 1.0}) {
+                for (int i = 0; i < k_face_grid; ++i) {
+                    for (int j = 0; j < k_face_grid; ++j) {
+                        double const sa = -half[a] + (2.0 * half[a] * i / (k_face_grid - 1));
+                        double const sb = -half[b] + (2.0 * half[b] * j / (k_face_grid - 1));
+                        points.push_back(part.c + axes[normal] * (sign * half[normal]) +
+                                         axes[a] * sa + axes[b] * sb);
+                    }
+                }
+            }
+        }
+        return points;
+    }
+    points.reserve((k_mantle_around * k_mantle_along) + 2);
+    double const front = part.h.x;
+    double const rear = part.shape == WeaponPartShape::k_frustum ? part.h.y : part.h.x;
+    for (int k = 0; k < k_mantle_along; ++k) {
+        double const share = static_cast<double>(k) / (k_mantle_along - 1);
+        double const z = -part.h.z + (2.0 * part.h.z * share);
+        double const radius = rear + ((front - rear) * share);
+        for (int i = 0; i < k_mantle_around; ++i) {
+            double const angle = 2.0 * std::numbers::pi * i / k_mantle_around;
+            points.push_back(part.c + part.f * z + part.r * (radius * std::cos(angle)) +
+                             part.u * (radius * std::sin(angle)));
+        }
+    }
+    points.push_back(part.c + part.f * part.h.z);
+    points.push_back(part.c - part.f * part.h.z);
+    return points;
+}
+
+/// \brief The posed parts of a gun and their samples.
+struct Gun {
+    std::vector<Part> parts;
+    std::vector<std::vector<P>> samples;
+};
+
+Gun gunOf(WeaponPartPoses const& poses) {
+    Gun gun;
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        gun.parts.push_back(partOf(poses.parts[i]));
+        gun.samples.push_back(partSamples(gun.parts.back()));
+    }
+    return gun;
+}
+
+/// \brief Whether any sample of `gun` lies strictly inside a part of `other`.
+bool gunInsideGun(Gun const& gun, Gun const& other) {
+    for (std::size_t i = 0; i < gun.parts.size(); ++i) {
+        for (Part const& part : other.parts) {
+            if (lengthOf(gun.parts[i].c - part.c) >= gun.parts[i].bound + part.bound) continue;
+            for (P const& p : gun.samples[i]) {
+                if (partDistanceMm(part, p) < 0.0) return true;
+            }
+        }
+    }
+    return false;
+}
+
+/// \brief Whether any of `points` lies within `margin` of a part of `gun`, ignoring points within
+///   `ignore_radius` of `ignore_center`.
+bool nearGun(std::span<P const> points, Gun const& gun, double margin, P const& ignore_center,
+             double ignore_radius) {
+    for (P const& p : points) {
+        if (lengthOf(p - ignore_center) < ignore_radius) continue;
+        for (Part const& part : gun.parts) {
+            if (lengthOf(p - part.c) >= part.bound + margin) continue;
+            if (partDistanceMm(part, p) < margin) return true;
+        }
+    }
+    return false;
+}
+
+/// \brief One body part with its bounding sphere and its index in `buildBody` order.
+struct BodySolid {
+    BodyPart part;
+    P center;
+    double bound;
+    std::size_t index;
+};
+
+P pointMm(FrameOffsetMm o) {
+    return P{static_cast<double>(o.right.numerical_value_in(mm)),
+             static_cast<double>(o.forward.numerical_value_in(mm)),
+             static_cast<double>(o.up.numerical_value_in(mm))};
+}
+
+BodySolid solidOf(BodyPart const& part, std::size_t index) {
+    double const radius = static_cast<double>(part.radius.numerical_value_in(mm));
+    P const a = pointMm(part.a);
+    switch (part.shape) {
+        case BodyPartShape::k_sphere:
+            return {part, a, radius, index};
+        case BodyPartShape::k_capsule: {
+            P const b = pointMm(part.b);
+            double const reach =
+                std::max(radius, static_cast<double>(part.end_radius.numerical_value_in(mm)));
+            return {part, (a + b) * 0.5, (lengthOf(b - a) * 0.5) + reach, index};
+        }
+        case BodyPartShape::k_ellipsoid:
+        case BodyPartShape::k_box: {
+            P h = pointMm(part.half_extents);
+            h.x = std::max(
+                h.x, static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm)));
+            return {part, a, lengthOf(h), index};
+        }
+    }
+    return {part, a, radius, index};
+}
+
+bool isHumanArmKind(BodyPartKind kind) {
+    return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
+}
+
+/// \brief The parts of `layer` without the human arm kinds, in order, with their indices.
+std::vector<BodySolid> bodySolids(std::array<BodyPart, k_body_part_max> const& layer) {
+    std::vector<BodySolid> solids;
+    for (std::size_t i = 0; i < layer.size(); ++i) {
+        if (isHumanArmKind(layer[i].kind)) continue;
+        solids.push_back(solidOf(layer[i], i));
+    }
+    return solids;
+}
+
+double outsideMm(BodySolid const& solid, P const& p) {
+    return bodyPartOutsideMm(solid.part, p.x, p.y, p.z);
+}
+
+/// \brief The first solid of `body` (in order, `skip` excepted) that any of `points` lies within
+///   `margin` of (`bodyPartOutsideMm < margin`), as its index.
+std::optional<std::size_t> firstBodyNear(std::vector<BodySolid> const& body,
+                                         std::span<P const> points, double margin,
+                                         std::optional<BodyPartKind> skip = std::nullopt) {
+    for (BodySolid const& solid : body) {
+        if (skip.has_value() && solid.part.kind == *skip) continue;
+        for (P const& p : points) {
+            if (lengthOf(p - solid.center) >= solid.bound + margin) continue;
+            if (outsideMm(solid, p) < margin) return solid.index;
+        }
+    }
+    return std::nullopt;
+}
+
+/// \brief The indices of every solid of `body` (`skip` excepted) that any of `points` lies within
+///   `margin` of; `head_margin` applies instead to `k_head` and `k_jaw` when larger.
+std::vector<std::size_t> bodiesNear(std::vector<BodySolid> const& body, std::span<P const> points,
+                                    double margin, double head_margin,
+                                    std::optional<BodyPartKind> skip) {
+    std::vector<std::size_t> hits;
+    for (BodySolid const& solid : body) {
+        if (skip.has_value() && solid.part.kind == *skip) continue;
+        bool const head =
+            solid.part.kind == BodyPartKind::k_head || solid.part.kind == BodyPartKind::k_jaw;
+        double const reach = head ? std::max(margin, head_margin) : margin;
+        for (P const& p : points) {
+            if (lengthOf(p - solid.center) >= solid.bound + reach) continue;
+            if (outsideMm(solid, p) < reach) {
+                hits.push_back(solid.index);
+                break;
+            }
+        }
+    }
+    return hits;
+}
+
+/// \brief The indices of every solid of `body` a sample of `gun` lies strictly inside.
+std::vector<std::size_t> bodiesHitByGun(std::vector<BodySolid> const& body, Gun const& gun,
+                                        bool first_only) {
+    std::vector<std::size_t> hits;
+    for (BodySolid const& solid : body) {
+        bool hit = false;
+        for (std::size_t i = 0; i < gun.parts.size() && !hit; ++i) {
+            if (lengthOf(gun.parts[i].c - solid.center) >= gun.parts[i].bound + solid.bound) {
+                continue;
+            }
+            for (P const& p : gun.samples[i]) {
+                if (lengthOf(p - solid.center) >= solid.bound) continue;
+                if (outsideMm(solid, p) < 0.0) {
+                    hit = true;
+                    break;
+                }
+            }
+        }
+        if (!hit) continue;
+        hits.push_back(solid.index);
+        if (first_only) break;
+    }
+    return hits;
+}
+
+struct Orb {
+    P center;
+    double radius;
+};
+
+std::vector<Orb> orbsOf(suit::SuitType suit) {
+    std::vector<Orb> orbs;
+    for (ThrusterGeometry const& orb : suitThrusters(suit)) {
+        orbs.push_back(
+            {pointMm(orb.center), static_cast<double>(orb.radius.numerical_value_in(mm))});
+    }
+    return orbs;
+}
+
+/// \brief The indices of every orb any of `points` lies within `margin + radius` of.
+std::vector<std::size_t> orbsNear(std::vector<Orb> const& orbs, std::span<P const> points,
+                                  double margin, bool first_only) {
+    std::vector<std::size_t> hits;
+    for (std::size_t k = 0; k < orbs.size(); ++k) {
+        for (P const& p : points) {
+            if (lengthOf(p - orbs[k].center) < orbs[k].radius + margin) {
+                hits.push_back(k);
+                break;
+            }
+        }
+        if (first_only && !hits.empty()) break;
+    }
+    return hits;
+}
+
+std::vector<std::size_t> orbsHitByGun(std::vector<Orb> const& orbs, Gun const& gun,
+                                      bool first_only) {
+    std::vector<std::size_t> hits;
+    for (std::size_t k = 0; k < orbs.size(); ++k) {
+        bool hit = false;
+        for (std::size_t i = 0; i < gun.parts.size() && !hit; ++i) {
+            if (lengthOf(gun.parts[i].c - orbs[k].center) >= gun.parts[i].bound + orbs[k].radius) {
+                continue;
+            }
+            for (P const& p : gun.samples[i]) {
+                if (lengthOf(p - orbs[k].center) < orbs[k].radius) {
+                    hit = true;
+                    break;
+                }
+            }
+        }
+        if (!hit) continue;
+        hits.push_back(k);
+        if (first_only) break;
+    }
+    return hits;
+}
+
+/// \brief 41 samples along each segment of `joints` (consecutive pairs), mm.
+std::vector<P> segmentSamples(std::span<Vec3<Length> const> joints) {
+    std::vector<P> points;
+    for (std::size_t s = 0; s + 1 < joints.size(); ++s) {
+        P const a = mmOf(joints[s]);
+        P const b = mmOf(joints[s + 1]);
+        for (int k = 0; k < k_segment_samples; ++k) {
+            points.push_back(a + (b - a) * (static_cast<double>(k) / (k_segment_samples - 1)));
+        }
+    }
+    return points;
+}
+
+/// \brief `points` without those within `radius` of `center` (the arm's mount region at its root).
+std::vector<P> awayFrom(std::vector<P> const& points, P const& center, double radius) {
+    std::vector<P> kept;
+    for (P const& p : points) {
+        if (lengthOf(p - center) >= radius) kept.push_back(p);
+    }
+    return kept;
+}
+
+/// \brief The stow solids of `stows` as gun parts (boxes), per stow.
+std::vector<Gun> stowGuns(std::vector<ArmLayoutStow> const& stows) {
+    std::vector<Gun> guns;
+    for (ArmLayoutStow const& stow : stows) {
+        Gun gun;
+        for (std::size_t i = 0; i < stow.solid_count; ++i) {
+            gun.parts.push_back(partOf(WeaponPartPose{WeaponPartShape::k_box, stow.solids[i]}));
+            gun.samples.push_back(partSamples(gun.parts.back()));
+        }
+        guns.push_back(gun);
+    }
+    return guns;
+}
+
+Category carrierFor(double side) { return side > 0.0 ? Category::k_arm : Category::k_large; }
+
+FrameOffsetMm sided(FrameOffsetMm o, double side) {
+    return side > 0.0 ? o : mirroredAcrossRight(o);
+}
+
+Vec3<Length> hangHalfExtents(weapon::WeaponType w) {
+    return weaponFrameVec(w == weapon::WeaponType::k_grapple ? k_grapple_launcher_half_extents
+                                                             : weaponFoldedHalfExtents(w));
+}
+
+/// \brief The arm-gun sets of every suit and side, built once.
+struct GunSets {
+    std::array<
+        std::array<weapon::WeaponType, static_cast<std::size_t>(weapon::WeaponType::k_count)>, 6>
+        types{};
+    std::array<std::size_t, 6> counts{};
+};
+
+constexpr GunSets buildGunSets() {
+    GunSets sets{};
+    for (std::size_t s = 0; s < 3; ++s) {
+        auto const suit = static_cast<suit::SuitType>(s);
+        bool const large = suit::describe(suit).capacity.large > 0;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            Category const c = weapon::category(w);
+            bool const plus = w == weapon::WeaponType::k_railgun ||
+                              w == weapon::WeaponType::k_grapple ||
+                              (c == Category::k_small && w != weapon::WeaponType::k_ball_launcher);
+            if (plus) sets.types[2 * s][sets.counts[2 * s]++] = w;
+            bool const minus = large && (c == Category::k_large || c == Category::k_medium);
+            if (minus) sets.types[(2 * s) + 1][sets.counts[(2 * s) + 1]++] = w;
+        }
+    }
+    return sets;
+}
+
+constexpr GunSets k_gun_sets = buildGunSets();
+
+void sortUnique(std::vector<ArmViolation>& violations) {
+    std::sort(violations.begin(), violations.end());
+    violations.erase(std::unique(violations.begin(), violations.end()), violations.end());
+}
+
+I32 sideOf(double side) { return side > 0.0 ? 1 : -1; }
+
+}  // namespace
+
+ArmLayout suitArmLayout(suit::SuitType suit) {
+    SuitGeometry const& g = suitGeometry(suit);
+    return ArmLayout{.body = g.body_proportions,
+                     .root = g.arm.root,
+                     .segment_length = g.arm.segment_lengths[0],
+                     .fire_hint = g.arm.fire_hint,
+                     .hang = g.arm.hang,
+                     .idle_tilt_back = g.arm.idle_tilt_back,
+                     .right_shoulder = firingOffset(suit, FiringMount::k_right_shoulder)};
+}
+
+PlayerState armLayoutState(suit::SuitType suit, double pitch_deg) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.look.view_yaw = yawToQuantum(std::numbers::pi / 2.0);
+    state.look.view_pitch = pitchToQuantum(pitch_deg * std::numbers::pi / 180.0);
+    return state;
+}
+
+WeaponAim armLayoutAim(suit::SuitType suit, double pitch_deg) {
+    double const p = pitch_deg * std::numbers::pi / 180.0;
+    Vec3<double> const view{0.0, std::cos(p), std::sin(p)};
+    Vec3<Length> const eye{0.0 * mm, 0.0 * mm, MilliMeterF64{suitGeometry(suit).eye_height}};
+    return WeaponAim{view, eye + view * k_arm_layout_target_mm};
+}
+
+std::span<weapon::WeaponType const> armGunSet(suit::SuitType suit, double side) {
+    std::size_t const index = (2 * toUnderlying(suit)) + (side > 0.0 ? 0 : 1);
+    return {k_gun_sets.types[index].data(), k_gun_sets.counts[index]};
+}
+
+std::vector<ArmLayoutStow> armLayoutStows(suit::SuitType suit) {
+    PlayerState const state = armLayoutState(suit, 0.0);
+    WeaponAim const aim = armLayoutAim(suit, 0.0);
+    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, BodyMotion{});
+    suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
+    std::vector<ArmLayoutStow> stows;
+    auto const add_carrier = [&](Category carrier, std::initializer_list<Category> classes) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            if (w == weapon::WeaponType::k_ball_launcher) continue;
+            Category const c = weapon::category(w);
+            if (std::find(classes.begin(), classes.end(), c) == classes.end()) continue;
+            WeaponBoxPose const box =
+                detail::swingKeyframeFor(state, torso, w, carrier, SwingKey::k_stow);
+            ArmLayoutStow stow{
+                .weapon = w, .carrier = carrier, .solids = {box, box}, .solid_count = 1};
+            if (std::optional<WeaponPart> const trigger = weaponTriggerBox(w, carrier)) {
+                Vec3<Length> const o = weaponFrameVec(trigger->offset);
+                stow.solids[1] = WeaponBoxPose{
+                    box.center + box.right * o.x + box.up * o.y + box.forward * o.z, box.forward,
+                    box.right, box.up, weaponFrameVec(trigger->half_extents)};
+                stow.solid_count = 2;
+            }
+            stows.push_back(stow);
+        }
+    };
+    if (capacity.small > 0)
+        add_carrier(Category::k_small, {Category::k_side_arm, Category::k_small});
+    if (capacity.medium > 0) {
+        add_carrier(Category::k_medium,
+                    {Category::k_side_arm, Category::k_small, Category::k_medium});
+    }
+    return stows;
+}
+
+ArmLayoutDrawn armLayoutDrawn(ArmLayout const& layout, suit::SuitType suit, weapon::WeaponType w,
+                              double side, double pitch_deg) {
+    WeaponAim const aim = armLayoutAim(suit, pitch_deg);
+    Vec3<Length> const firing = detail::mountPoint(
+        Vec3<Length>{}, aim.frame, sided(layout.right_shoulder, side),
+        MilliMeterF64{layout.body.eye_up}, MilliMeterF64{layout.body.shoulder_up}, SteepStandoff{});
+    WeaponBoxPose const held = w == weapon::WeaponType::k_grapple
+                                   ? detail::grappleBoxAt(firing, aim)
+                                   : detail::weaponPoseAt(firing, aim, w);
+    WeaponPart const rail = *weaponRail(w, carrierFor(side));
+    Vec3<Length> const root = pointOf(sided(layout.root, side));
+    Length const l = MilliMeterF64{layout.segment_length};
+    Length const comfort = (l + l) * (1.0 - k_rail_arm_soft_reach_band);
+    Length const slide = railReachSlide(root, comfort, held, rail);
+    Vec3<double> const hint = railArmFireHint(identityChest(), layout.fire_hint, side);
+    return ArmLayoutDrawn{
+        .held = held, .arm = railArmSolve(root, l, l, hint, held, rail, slide), .hint = hint};
+}
+
+ArmLayoutHang armLayoutHang(ArmLayout const& layout, [[maybe_unused]] suit::SuitType suit,
+                            weapon::WeaponType w, double side) {
+    Vec3<Length> const root = pointOf(sided(layout.root, side));
+    Length const l = MilliMeterF64{layout.segment_length};
+    auto const along = [](DegreeI32 back_deg) {
+        double const a =
+            static_cast<double>(back_deg.numerical_value_in(deg)) * std::numbers::pi / 180.0;
+        return Vec3<double>{0.0, -std::sin(a), std::cos(a)};
+    };
+    Vec3<Length> const elbow = root + along(layout.hang.segment1_back) * l;
+    Vec3<Length> const effector = elbow + along(layout.hang.segment2_back) * l;
+    Vec3<Length> const half = hangHalfExtents(w);
+    WeaponPart const rail = *weaponRail(w, carrierFor(side));
+    return ArmLayoutHang{.joint = {root, elbow, effector},
+                         .gun = hangingWeaponBox(effector, identityChest(), half, rail,
+                                                 railHangSlide(rail, half, layout.hang.rear_drop))};
+}
+
+std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout, suit::SuitType suit) {
+    std::vector<BodySolid> const body = bodySolids(buildBody(layout.body));
+    std::vector<Orb> const orbs = orbsOf(suit);
+    double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
+    Length const l = MilliMeterF64{layout.segment_length};
+    Length const comfort = (l + l) * (1.0 - k_rail_arm_soft_reach_band);
+    std::vector<ArmViolation> violations;
+    for (double const side : {1.0, -1.0}) {
+        Vec3<Length> const root = pointOf(sided(layout.root, side));
+        for (weapon::WeaponType const w : armGunSet(suit, side)) {
+            WeaponPart const rail = *weaponRail(w, carrierFor(side));
+            for (I32 const pitch : k_arm_layout_pitches) {
+                ArmLayoutDrawn const drawn = armLayoutDrawn(layout, suit, w, side, pitch);
+                auto const add = [&](ArmViolationKind kind, std::size_t obstacle) {
+                    violations.push_back({sideOf(side), w, pitch, kind, obstacle});
+                };
+                if (!railReachInterval(root, comfort, drawn.held, rail).has_value()) {
+                    add(ArmViolationKind::k_unreached, 0);
+                }
+                Vec3<Length> const target = railClawAnchor(drawn.held, rail, drawn.arm.slide);
+                P const chord = mmOf(target - root);
+                double const chord_length = lengthOf(chord);
+                if (chord_length > 0.0) {
+                    double const cosine =
+                        std::clamp(dot(drawn.hint, chord) / chord_length, -1.0, 1.0);
+                    if (std::acos(cosine) * 180.0 / std::numbers::pi < k_arm_hint_chord_min_deg) {
+                        add(ArmViolationKind::k_hint_chord, 0);
+                    }
+                }
+                std::array<Vec3<Length>, 3> const joints = {
+                    drawn.arm.chain.joint[0], drawn.arm.chain.joint[1], drawn.arm.chain.joint[2]};
+                std::vector<P> const arm = segmentSamples(joints);
+                if (std::optional<std::size_t> const hit = firstBodyNear(
+                        body, awayFrom(arm, mmOf(root), 2.0 * r), r, BodyPartKind::k_backpack)) {
+                    add(ArmViolationKind::k_arm_body, *hit);
+                }
+                std::vector<std::size_t> const orb_hits = orbsNear(orbs, arm, r, true);
+                if (!orb_hits.empty()) add(ArmViolationKind::k_arm_orb, orb_hits.front());
+                Gun const gun =
+                    gunOf(weaponPartPoses(drawn.held, w, 0.0, 0.0, 0.0, carrierFor(side)));
+                if (nearGun(arm, gun, r, mmOf(joints[2]), 2.0 * r)) {
+                    add(ArmViolationKind::k_arm_gun, 0);
+                }
+                std::vector<std::size_t> const gun_body = bodiesHitByGun(body, gun, true);
+                if (!gun_body.empty()) add(ArmViolationKind::k_gun_body, gun_body.front());
+                std::vector<std::size_t> const gun_orbs = orbsHitByGun(orbs, gun, true);
+                if (!gun_orbs.empty()) add(ArmViolationKind::k_gun_orb, gun_orbs.front());
+            }
+        }
+    }
+    sortUnique(violations);
+    return violations;
+}
+
+std::vector<ArmViolation> armHangViolations(ArmLayout const& layout, suit::SuitType suit) {
+    std::vector<BodySolid> const body = bodySolids(buildBody(layout.body));
+    std::vector<Orb> const orbs = orbsOf(suit);
+    std::vector<Gun> const stows = stowGuns(armLayoutStows(suit));
+    double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
+    std::array<std::vector<ArmLayoutHang>, 2> hangs;
+    std::array<std::vector<Gun>, 2> guns;
+    std::array<std::vector<P>, 2> arms;
+    for (std::size_t s = 0; s < 2; ++s) {
+        double const side = s == 0 ? 1.0 : -1.0;
+        for (weapon::WeaponType const w : armGunSet(suit, side)) {
+            hangs[s].push_back(armLayoutHang(layout, suit, w, side));
+            guns[s].push_back(
+                gunOf(weaponPartPoses(hangs[s].back().gun, w, 0.0, 1.0, 0.0, carrierFor(side))));
+        }
+        if (!hangs[s].empty()) arms[s] = segmentSamples(hangs[s].front().joint);
+    }
+    std::vector<ArmViolation> violations;
+    for (std::size_t s = 0; s < 2; ++s) {
+        double const side = s == 0 ? 1.0 : -1.0;
+        std::span<weapon::WeaponType const> const set = armGunSet(suit, side);
+        if (set.empty()) continue;
+        std::vector<std::size_t> const arm_body =
+            bodiesNear(body, awayFrom(arms[s], mmOf(hangs[s].front().joint[0]), 2.0 * r), r,
+                       r + k_head_margin_mm, BodyPartKind::k_backpack);
+        std::vector<std::size_t> const arm_orbs = orbsNear(orbs, arms[s], r, false);
+        std::vector<std::size_t> arm_stows;
+        for (std::size_t k = 0; k < stows.size(); ++k) {
+            if (nearGun(arms[s], stows[k], r, P{}, -1.0)) arm_stows.push_back(k);
+        }
+        std::size_t const other = 1 - s;
+        std::vector<std::size_t> arm_other;
+        for (std::size_t k = 0; k < guns[other].size(); ++k) {
+            if (nearGun(arms[s], guns[other][k], r, P{}, -1.0)) arm_other.push_back(k);
+        }
+        for (std::size_t g = 0; g < set.size(); ++g) {
+            weapon::WeaponType const w = set[g];
+            auto const add = [&](ArmViolationKind kind, std::size_t obstacle,
+                                 weapon::WeaponType weapon) {
+                violations.push_back({sideOf(side), weapon, 0, kind, obstacle});
+            };
+            for (std::size_t const k : arm_body) add(ArmViolationKind::k_arm_body, k, w);
+            for (std::size_t const k : arm_orbs) add(ArmViolationKind::k_arm_orb, k, w);
+            for (std::size_t const k : arm_stows) add(ArmViolationKind::k_arm_stow, k, w);
+            for (std::size_t const k : arm_other) {
+                add(ArmViolationKind::k_arm_other, k, armGunSet(suit, -side)[k]);
+            }
+            Gun const& gun = guns[s][g];
+            if (nearGun(arms[s], gun, r, mmOf(hangs[s][g].joint[2]), 2.0 * r)) {
+                add(ArmViolationKind::k_arm_gun, 0, w);
+            }
+            for (std::size_t const k : bodiesHitByGun(body, gun, false)) {
+                add(ArmViolationKind::k_gun_body, k, w);
+            }
+            for (std::size_t const k : orbsHitByGun(orbs, gun, false)) {
+                add(ArmViolationKind::k_gun_orb, k, w);
+            }
+            for (std::size_t k = 0; k < stows.size(); ++k) {
+                if (gunInsideGun(gun, stows[k])) add(ArmViolationKind::k_gun_stow, k, w);
+            }
+            if (s == 0) {
+                for (std::size_t k = 0; k < guns[1].size(); ++k) {
+                    if (gunInsideGun(gun, guns[1][k])) add(ArmViolationKind::k_gun_gun, k, w);
+                }
+            }
+        }
+    }
+    sortUnique(violations);
+    return violations;
+}
+
+std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout, suit::SuitType suit) {
+    double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
+    double const tilt = static_cast<double>(layout.idle_tilt_back.numerical_value_in(deg)) *
+                        std::numbers::pi / 180.0;
+    Length const l = MilliMeterF64{layout.segment_length};
+    Vec3<Length> const root = pointOf(layout.root);
+    std::array<Vec3<Length>, 4> const joints = [&] {
+        std::array<Vec3<Length>, 4> j{};
+        j[0] = root;
+        j[1] = j[0] + Vec3<double>{0.0, -std::sin(tilt), std::cos(tilt)} * l;
+        j[2] = j[1] + Vec3<double>{0.0, -1.0, 0.0} * l;
+        j[3] =
+            j[2] + Vec3<double>{0.0, 0.0, -1.0} * MilliMeterF64{k_utility_arm_hand_segment_length};
+        return j;
+    }();
+    std::vector<P> const arm = segmentSamples(joints);
+    std::vector<ArmViolation> violations;
+    std::vector<ArmLayoutStow> const stow_list = armLayoutStows(suit);
+    std::vector<Gun> const stows = stowGuns(stow_list);
+    for (std::size_t k = 0; k < stows.size(); ++k) {
+        if (nearGun(arm, stows[k], r + k_idle_margin_mm, P{}, -1.0)) {
+            violations.push_back({1, stow_list[k].weapon, 0, ArmViolationKind::k_idle, k});
+        }
+    }
+    std::span<weapon::WeaponType const> const left = armGunSet(suit, -1.0);
+    for (std::size_t k = 0; k < left.size(); ++k) {
+        ArmLayoutHang const hang = armLayoutHang(layout, suit, left[k], -1.0);
+        Gun const gun = gunOf(weaponPartPoses(hang.gun, left[k], 0.0, 1.0, 0.0, Category::k_large));
+        if (nearGun(arm, gun, r + k_idle_margin_mm, P{}, -1.0)) {
+            violations.push_back({-1, left[k], 0, ArmViolationKind::k_idle, k});
+        }
+    }
+    BodyLandmarks const land = bodyLandmarks(layout.body);
+    P const head = pointMm(land.head_center);
+    double const keep =
+        static_cast<double>(land.head_reach.numerical_value_in(mm)) + r + k_head_margin_mm;
+    std::vector<P> const upper = segmentSamples(std::span<Vec3<Length> const>(joints.data(), 3));
+    for (P const& p : upper) {
+        if (lengthOf(p - head) < keep) {
+            violations.push_back({1, weapon::WeaponType::k_none, 0, ArmViolationKind::k_idle, 0});
+            break;
+        }
+    }
+    sortUnique(violations);
+    return violations;
+}
+
+std::vector<HandMountViolation> handMountViolations(suit::SuitType suit,
+                                                    BodyProportions const& body, FrameOffsetMm hand,
+                                                    FrameOffsetMm sidearm) {
+    std::vector<BodySolid> const core = bodySolids(buildCoreBody(body));
+    suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
+    std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing =
+        suitGeometry(suit).firing;
+    firing[toUnderlying(FiringMount::k_hand)] = hand;
+    firing[toUnderlying(FiringMount::k_sidearm)] = sidearm;
+    std::array<SteepStandoff, static_cast<std::size_t>(FiringMount::k_count)> const steep =
+        derivedSteepStandoffs(body, body.eye_up, firing, capacity);
+    std::vector<HandMountViolation> violations;
+    for (Category const carrier : {Category::k_side_arm, Category::k_small, Category::k_medium}) {
+        U8 const count = carrier == Category::k_side_arm ? capacity.sidearm
+                         : carrier == Category::k_small  ? capacity.small
+                                                         : capacity.medium;
+        if (count == 0) continue;
+        FiringMount const mount = firingMount(carrier);
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            Category const own = weapon::category(w);
+            if (own != Category::k_side_arm && own != Category::k_small &&
+                own != Category::k_medium) {
+                continue;
+            }
+            if (static_cast<int>(own) > static_cast<int>(carrier)) continue;
+            int spinning = 0;
+            for (WeaponPart const& part : weaponParts(w)) spinning += part.spins ? 1 : 0;
+            std::vector<double> spins = {0.0};
+            if (spinning > 0) spins.push_back(std::numbers::pi / spinning);
+            bool const trigger = weaponTriggerBox(w, carrier).has_value();
+            for (I32 const pitch : k_arm_layout_pitches) {
+                WeaponAim const aim = armLayoutAim(suit, pitch);
+                Vec3<Length> const point =
+                    detail::mountPoint(Vec3<Length>{}, aim.frame, firing[toUnderlying(mount)],
+                                       MilliMeterF64{body.eye_up}, MilliMeterF64{body.shoulder_up},
+                                       steep[toUnderlying(mount)]);
+                WeaponBoxPose const box = detail::weaponPoseAt(point, aim, w);
+                bool clash = false;
+                for (double const spin : spins) {
+                    WeaponPartPoses poses = weaponPartPoses(box, w, spin, 0.0, 0.0, carrier);
+                    if (trigger) --poses.count;
+                    if (!bodiesHitByGun(core, gunOf(poses), true).empty()) {
+                        clash = true;
+                        break;
+                    }
+                }
+                if (clash) violations.push_back({carrier, w, pitch});
+            }
+        }
+    }
+    std::sort(violations.begin(), violations.end());
+    return violations;
+}
+
+}  // namespace unbound

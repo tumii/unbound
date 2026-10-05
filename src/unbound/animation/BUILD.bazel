@@ -428,6 +428,35 @@ cc_library(
     ],
 )
 
+# PLAN-utility-arm-layout: the weapon-arm layout model (ArmLayout, armGunSet, the drawn and hanging
+# poses in the body frame, the firing, hang, idle-tilt and hand-mount violation predicates) that
+# tools/arm_layout searches and the tests assert.
+cc_library(
+    name = "arm_layout",
+    srcs = ["arm_layout.cpp"],
+    hdrs = ["arm_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_rig",
+        ":body_motion",
+        ":handover",
+        ":rail_arm",
+        ":skeleton_frame",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 cc_library(
     name = "pose",
     hdrs = [
