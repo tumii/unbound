@@ -1211,3 +1211,24 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-joint-limits: the table format, limbAllowed, withinJointLimits, clampToJointLimits (A6) on
+# hand-built trees, and the round trip of the baked tables.
+cc_test(
+    name = "joint_limits_test",
+    srcs = ["joint_limits_test.cc"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":body_motion",
+        ":joint_angles",
+        ":joint_limits",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
