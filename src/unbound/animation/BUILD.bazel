@@ -212,6 +212,24 @@ cc_library(
     ],
 )
 
+# PLAN-joint-limits: the joint-angle model (jointAngles, limbJointsFrom, limbBend).
+cc_library(
+    name = "joint_angles",
+    srcs = ["joint_angles.cpp"],
+    hdrs = ["joint_angles.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The swap and melee swing progress (PLAN-held-weapon-poses: split out of weapon_motion.hpp so
 # :human_arm reads them without :weapon).
 cc_library(
