@@ -575,6 +575,9 @@ cc_test(
     deps = [
         ":body",
         ":body_frame",
+        ":body_motion",
+        ":skeleton_frame",
+        "//unbound/modelling:body_solid",
         ":weapon_parts",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
