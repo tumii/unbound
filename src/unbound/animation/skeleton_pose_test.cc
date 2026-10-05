@@ -692,9 +692,7 @@ TEST(PosedSkeletonTest, TurningAimViewAndSwingYawTogetherRotatesTheSkeletonAbout
 
 // --- bodyPartPosesOn ---
 
-bool isSegment(BodyPartShape shape) {
-    return shape == BodyPartShape::k_capsule || shape == BodyPartShape::k_cylinder;
-}
+bool isSegment(BodyPartShape shape) { return shape == BodyPartShape::k_capsule; }
 
 void expectSamePartPose(BodyPartPose const& expected, BodyPartPose const& actual) {
     EXPECT_EQ(expected.kind, actual.kind);
@@ -975,8 +973,8 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
                         expectVecEq(arm.elbow, p.a);
                         expectVecEq(arm.wrist, p.b);
                         break;
-                    case BodyPartKind::k_wrist_joint:
-                        expectVecEq(arm.wrist, p.a);
+                    case BodyPartKind::k_hand:
+                        expectVecNear(palmCenter(author->suit_type, arm), p.a, 1e-6 * mm);
                         break;
                     default:
                         break;

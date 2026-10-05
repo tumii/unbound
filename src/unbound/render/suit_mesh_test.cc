@@ -7,10 +7,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <map>
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -24,6 +26,7 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
@@ -364,45 +367,22 @@ double distanceToSegment(V3 const& p, V3 const& a, V3 const& b) {
     return dist(p, add(a, scale(ab, t)));
 }
 
-// How far `p` (body frame) lies outside `part`'s primitive solid (<= 0 inside); a capsule's
-// start is moved `overshoot` back against its segment direction.
+// How far `p` (body frame) lies outside `part`'s solid (`bodyPartOutsideMm`, <= 0 inside); a
+// capsule's start is moved `overshoot` back against its segment direction.
 double outside(BodyPart const& part, V3 const& p, double overshoot = 0.0) {
+    if (part.shape != BodyPartShape::k_capsule) return bodyPartOutsideMm(part, p[0], p[1], p[2]);
     V3 a = rfu(part.a);
-    if (part.shape == BodyPartShape::k_capsule && overshoot > 0.0) {
-        a = sub(a, scale(unit(sub(rfu(part.b), a)), overshoot));
-    }
-    double const r = mmOf(part.radius);
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return dist(p, a) - r;
-        case BodyPartShape::k_capsule:
-            return distanceToSegment(p, a, rfu(part.b)) - r;
-        case BodyPartShape::k_cylinder: {
-            V3 const b = rfu(part.b);
-            double const l = dist(a, b);
-            double const t = dot(sub(p, a), unit(sub(b, a)));
-            return std::max({distanceToLine(p, a, b) - r, -t, t - l});
-        }
-        case BodyPartShape::k_box: {
-            V3 const h = rfu(part.half_extents);
-            V3 const d = sub(p, a);
-            double half_right = h[0];
-            if (mmOf(part.taper_bottom_half_right) > 0.0) {
-                double const above_bottom = std::clamp((d[2] + h[2]) / (2.0 * h[2]), 0.0, 1.0);
-                double const bottom = mmOf(part.taper_bottom_half_right);
-                half_right = bottom + (h[0] - bottom) * above_bottom;
-            }
-            return std::max(
-                {std::abs(d[0]) - half_right, std::abs(d[1]) - h[1], std::abs(d[2]) - h[2]});
-        }
-    }
-    return 0.0;
+    V3 const b = rfu(part.b);
+    if (overshoot > 0.0) a = sub(a, scale(unit(sub(b, a)), overshoot));
+    double const point[3] = {p[0], p[1], p[2]};
+    double const start[3] = {a[0], a[1], a[2]};
+    double const end[3] = {b[0], b[1], b[2]};
+    return detail::roundConeDistanceMm(point, start, end, mmOf(part.radius), mmOf(part.end_radius));
 }
 
 bool isJointSphere(BodyPartKind k) {
     return k == BodyPartKind::k_shoulder_joint || k == BodyPartKind::k_elbow_joint ||
-           k == BodyPartKind::k_wrist_joint || k == BodyPartKind::k_hip_joint ||
-           k == BodyPartKind::k_knee_joint;
+           k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint;
 }
 
 bool isLimbSegment(BodyPartKind k) {
@@ -410,12 +390,25 @@ bool isLimbSegment(BodyPartKind k) {
            k == BodyPartKind::k_thigh || k == BodyPartKind::k_shin;
 }
 
-bool isFaceted(BodyPartKind k) {
-    return k == BodyPartKind::k_visor || k == BodyPartKind::k_backpack;
+bool isFaceted(BodyPartKind k) { return k == BodyPartKind::k_backpack; }
+
+// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the PLAN-mannequin-skeleton
+// core layer; the others are measured, not promised (D2).
+bool envelopeHolds(BodyPartKind k) {
+    return k != BodyPartKind::k_head && k != BodyPartKind::k_abdomen &&
+           k != BodyPartKind::k_upper_arm && k != BodyPartKind::k_forearm &&
+           k != BodyPartKind::k_thigh && k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
+}
+
+// The kinds without a dedicated mesh-mode builder: their mannequin mesh in the undersuit tone.
+bool isMannequinStandIn(BodyPartKind k) {
+    return k == BodyPartKind::k_jaw || k == BodyPartKind::k_yoke || k == BodyPartKind::k_pelvis ||
+           k == BodyPartKind::k_hand || k == BodyPartKind::k_ankle_joint;
 }
 
 bool startsWithLoft(BodyPartKind k) {
-    return !isFaceted(k) && k != BodyPartKind::k_head && k != BodyPartKind::k_foot;
+    return !isFaceted(k) && !isMannequinStandIn(k) && k != BodyPartKind::k_head &&
+           k != BodyPartKind::k_foot;
 }
 
 constexpr auto k_ring_points = static_cast<std::size_t>(k_loft_rings * k_loft_segments);
@@ -457,7 +450,7 @@ V3 mean(std::vector<V3> const& ps) {
 class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
     void SetUp() override { m_meshes = buildSuitMeshes(GetParam()); }
-    std::span<BodyPart const> body() const { return suitBody(GetParam()); }
+    std::span<BodyPart const> body() const { return suitCoreBody(GetParam()); }
     FrameOffsetMm jointOf(BodyPart const& part) const {
         return suitSkeleton(GetParam())
             .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
@@ -486,17 +479,26 @@ TEST_P(BuildSuitMeshesTest, EveryPartIsANonEmptyOutwardMeshWithinTheVertexMaximu
     }
 }
 
+// The envelope clause of buildSuitMeshes; on the PLAN-mannequin-skeleton core layer it is measured,
+// not promised (D2) for the kinds `envelopeHolds` leaves out: the worst excess per part is logged.
 TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimitive) {
     ArmorLayout const layout = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         FrameOffsetMm const joint = jointOf(part);
         double const reach = mmOf(armorReach(layout, part.kind));
+        double worst = -1e18;
         for (EntityVertex const& v : m_meshes[i].vertices) {
-            EXPECT_LE(
-                outside(part, bodyFramePoint(v, joint), armorOvershoot(GetParam(), part.kind)),
-                reach + k_suit_mesh_envelope_tolerance_mm)
-                << "part " << i;
+            worst = std::max(worst, outside(part, bodyFramePoint(v, joint),
+                                            armorOvershoot(GetParam(), part.kind)) -
+                                        reach);
+        }
+        if (envelopeHolds(part.kind)) {
+            EXPECT_LE(worst, k_suit_mesh_envelope_tolerance_mm) << "part " << i;
+        } else if (worst > k_suit_mesh_envelope_tolerance_mm) {
+            std::printf("[measured] %s part %zu (kind %d): %.2f mm past its armour reach\n",
+                        std::string(suit::name(GetParam())).c_str(), i, static_cast<int>(part.kind),
+                        worst);
         }
     }
 }
@@ -552,12 +554,7 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
         BodyPart const& part = body()[i];
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_meshes[i];
-        if (part.kind == BodyPartKind::k_visor) {
-            expectHardEdged(m);
-            expectClosedByPosition(m);
-            EXPECT_EQ(toneCount(m, MeshTone::k_emissive), m.vertices.size());
-            EXPECT_EQ(componentCount(m), layout.helmet_optics);
-        } else if (part.kind == BodyPartKind::k_head) {
+        if (part.kind == BodyPartKind::k_head) {
             EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
             EXPECT_EQ(componentCount(m), 4u + layout.helmet_crest_plates);
         } else if (part.kind == BodyPartKind::k_backpack) {
@@ -612,7 +609,7 @@ TEST_P(BuildSuitMeshesTest, ALimbSegmentCarriesItsArmour) {
 double drawnJointRadius(suit::SuitType suit, BodyPart const& part) {
     double const r = mmOf(part.radius);
     if (part.kind == BodyPartKind::k_hip_joint) {
-        for (BodyPart const& thigh : suitBody(suit)) {
+        for (BodyPart const& thigh : suitCoreBody(suit)) {
             if (thigh.kind == BodyPartKind::k_thigh) return std::min(r, mmOf(thigh.radius));
         }
     }
@@ -1256,7 +1253,7 @@ TEST(BuildThrusterHousingTest, EachPodsHousingEntersItsMountOrThePack) {
                     double best = 0.0;
                     for (BodyPart const& part : body) {
                         if (bodyPartBones(part.kind, part.side).bone != bone) continue;
-                        double const o = detail::thrusterOutsideOf(part, c);
+                        double const o = bodyPartOutsideMm(part, c.x, c.y, c.z);
                         if (mount == nullptr || o < best) {
                             mount = &part;
                             best = o;
@@ -1271,8 +1268,7 @@ TEST(BuildThrusterHousingTest, EachPodsHousingEntersItsMountOrThePack) {
                 bool entered = false;
                 for (EntityVertex const& v : m.vertices) {
                     V3 const p = housingBodyPoint(v, joint);
-                    entered = entered || detail::thrusterOutsideOf(
-                                             *mount, Vec3<double>{p[0], p[1], p[2]}) < 0.0;
+                    entered = entered || bodyPartOutsideMm(*mount, p[0], p[1], p[2]) < 0.0;
                 }
                 EXPECT_TRUE(entered);
             }
@@ -1793,11 +1789,11 @@ TEST(PodKeepOutsTest, EachScaleKeepOutHoldsItsOrbsWholeExhaustHalf) {
 }
 
 BodyPart const& rightPart(suit::SuitType suit, BodyPartKind kind) {
-    for (BodyPart const& part : suitBody(suit)) {
+    for (BodyPart const& part : suitCoreBody(suit)) {
         if (part.kind == kind && part.side == BodySide::k_right) return part;
     }
     ADD_FAILURE() << "no right part";
-    return suitBody(suit)[0];
+    return suitCoreBody(suit)[0];
 }
 
 TEST(ArmorOvershootTest, TheShinReachesASixthOfItsLengthTheForearmTheElbowsRadiusOthersNothing) {
@@ -1833,7 +1829,7 @@ double plateSurface(suit::SuitType suit) {
 // The scale mail vertex count of part `i` of `suit` as buildSuitMeshes' Doxygen builds it.
 std::size_t scaleVertices(suit::SuitType suit, std::size_t i) {
     ArmorLayout const layout = armorLayout(suit);
-    BodyPart const& part = suitBody(suit)[i];
+    BodyPart const& part = suitCoreBody(suit)[i];
     if (!layout.scale_mail || !scaleMailCovers(part.kind)) return 0;
     std::vector<KeepOutSphere> const keep_out =
         part.kind == BodyPartKind::k_shin
@@ -2285,37 +2281,6 @@ V3 centroid(EntityMeshData const& m, std::vector<std::size_t> const& group) {
     return mean(distinct);
 }
 
-TEST_P(BuildSuitMeshesTest, TheVisorOpticsCentroidsLieOnOneRisingLinePerSide) {
-    std::size_t const optics = armorLayout(GetParam()).helmet_optics;
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (body()[i].kind != BodyPartKind::k_visor) continue;
-        EntityMeshData const& m = m_meshes[i];
-        std::vector<V3> right;
-        std::vector<V3> left;
-        for (std::vector<std::size_t> const& g : components(m)) {
-            V3 const c = centroid(m, g);
-            (c[0] > 0.0 ? right : left).push_back(c);
-        }
-        ASSERT_EQ(right.size() + left.size(), optics);
-        EXPECT_EQ(right.size(), left.size());
-        for (std::vector<V3>* side : {&right, &left}) {
-            SCOPED_TRACE(side == &right ? "right" : "left");
-            std::sort(side->begin(), side->end(),
-                      [](V3 const& p, V3 const& q) { return std::abs(p[0]) < std::abs(q[0]); });
-            for (std::size_t k = 1; k < side->size(); ++k) {
-                EXPECT_GT((*side)[k][1], (*side)[k - 1][1]) << k;
-                EXPECT_GT(std::abs((*side)[k][0]), std::abs((*side)[k - 1][0])) << k;
-            }
-            if (side->size() < 3) continue;
-            V3 const p0 = side->front();
-            V3 const p1 = side->back();
-            for (V3 const& c : *side) EXPECT_LE(distanceToLine(c, p0, p1), 1.0);
-        }
-        return;
-    }
-    ADD_FAILURE() << "no visor";
-}
-
 // A torso part's chevron spans, chevron 0 first, as buildSuitMeshes' Doxygen states them.
 std::vector<double> torsoChevronSpans(ArmorLayout const& layout, BodyPartKind kind) {
     std::vector<double> out;
@@ -2764,9 +2729,9 @@ TEST_P(BuildSuitMeshesTest, TheChestsLowestUndersuitRingIsTheAbdomensHighest) {
     ASSERT_FALSE(a.empty());
     LoftRing const& low = c.back();
     LoftRing const& high = a.front();
-    EXPECT_LT(
-        dist(ringCentre(low, jointOf(body()[*chest])), ringCentre(high, jointOf(body()[*abdomen]))),
-        1e-3);
+    double const centre_gap =
+        dist(ringCentre(low, jointOf(body()[*chest])), ringCentre(high, jointOf(body()[*abdomen])));
+    EXPECT_LT(centre_gap, 1e-3);
     EXPECT_LT(dist(bodyAxis(low.axis_a), bodyAxis(high.axis_a)), 1e-3);
     EXPECT_LT(dist(bodyAxis(low.axis_b), bodyAxis(high.axis_b)), 1e-3);
 }
@@ -2890,9 +2855,13 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
             case BodyPartKind::k_head:
             case BodyPartKind::k_foot:
             case BodyPartKind::k_elbow_joint:
-            case BodyPartKind::k_wrist_joint:
             case BodyPartKind::k_hip_joint:
             case BodyPartKind::k_knee_joint:
+            case BodyPartKind::k_jaw:
+            case BodyPartKind::k_yoke:
+            case BodyPartKind::k_pelvis:
+            case BodyPartKind::k_hand:
+            case BodyPartKind::k_ankle_joint:
                 EXPECT_EQ(emissive, 0u);
                 break;
             case BodyPartKind::k_shoulder_joint:

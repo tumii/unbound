@@ -402,8 +402,8 @@ namespace detail {
 ///   At the vertical aim `(0, 0, -1)` the point lies `lift + T.down` in front of the capsule axis
 ///   along `h.horizontal`, and at `(0, 0, 1)` `T.up - lift`, with `lift = o.up + e - s` (the
 ///   heading being `headingBasis`'s fallback, world +x, there); for the hand and sidearm mounts
-///   that is at least `chest_half.forward + clear` and `max(chest_half.forward, head_radius) +
-///   clear` (`derivedSteepStandoff`'s `clear`).
+///   that is at least `L.chest_front + clear` and `max(L.chest_front, L.head_front) + clear`
+///   (`derivedSteepStandoff`'s `clear`, `L = bodyLandmarks(body_proportions)`).
 ///   Translating `state.body.position` translates the result by the same vector. `b.right` is
 ///   horizontal and the heading's right for every aim with a horizontal part (including aims
 ///   steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point turns with the
@@ -456,8 +456,8 @@ namespace detail {
 ///   at any `spin`, except its trigger box when engaged (the last part when `weaponTriggerBox(w,
 ///   c)` is engaged; it sits in the fist), lies strictly inside any part of `bodyPartPoses(state,
 ///   aim.frame)` other than the arm parts that hold the weapon (the kinds `k_upper_arm`,
-///   `k_elbow_joint`, `k_forearm` and the wrist-end part `k_wrist_joint`) -- spheres; capsules,
-///   with cylinders taken as capsules of the same radius; boxes as oriented boxes. For `c =
+///   `k_elbow_joint`, `k_forearm` and `k_hand`) -- each part's solid as `bodyPartOutsideMm`
+///   (modelling/suit/body_solid.hpp) defines it. For `c =
 ///   k_large` (where the suit has it, every `k_large` weapon) and `c = k_arm` (the railgun) the
 ///   same holds at view pitches in [0, +45] degrees, as before; there the gun's rail
 ///   (`weaponRail(w, c)`, the last part) is not excepted and clears the body like every other
@@ -472,12 +472,14 @@ namespace detail {
 ///   hand's wrist-to-palm distance) lies within `upper_arm_length + forearm_length` of the right
 ///   shoulder of the body posed by the animation package's standing body motion (`bodyMotionTarget`
 ///   of a grounded state, whose torso bends toward an upward look), so the right hand holds the
-///   grip, at every view pitch in [-89, +89] degrees. On the upright body (the zero motion, the
-///   `body_motion = off` graphics setting: the right `k_shoulder_joint` centre of
-///   `bodyPartPoses(state, aim.frame)`) the same holds except for the light suit's thumper on its
-///   side-arm carrier from +53 degrees up (at most 35.4 mm short, at +71) and the heavy suit's
-///   chaingun M on its medium carrier from +80 to +83 degrees (0.4 mm), measured at whole degrees;
-///   there the right arm stretches toward the grip as the clamped two-bone solve gives.
+///   grip, at every view pitch in [-89, +89] degrees, and on the upright body (the zero motion,
+///   the `body_motion = off` graphics setting: the right `k_shoulder_joint` centre of
+///   `bodyPartPoses(state, aim.frame)`) likewise; where the grip is out of reach the right arm
+///   stretches toward it as the clamped two-bone solve gives. Measured, not promised
+///   (PLAN-mannequin-skeleton D2): on the mannequin body, at whole-degree pitches and four view
+///   yaws, the wrist target lies up to 37.7 mm (light), 21.7 mm (medium) and 25.8 mm (heavy)
+///   beyond reach under the standing motion and up to 66.8, 54.1 and 59.8 mm on the upright body,
+///   in both cases the side-arm thumper around +70 degrees.
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];

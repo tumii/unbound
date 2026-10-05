@@ -78,40 +78,6 @@ void expectColorEq(SDL_FColor expected, SDL_FColor actual, char const* what) {
     EXPECT_FLOAT_EQ(expected.a, actual.a) << what;
 }
 
-TEST(BodyPartToneTest, VisorTakesTheEffectColour) {
-    SDL_FColor const body{0.5F, 0.4F, 0.3F, 0.9F};
-    SDL_FColor const effect{0.1F, 0.8F, 1.0F, 1.0F};
-    expectColorEq(effect, bodyPartTone(BodyPartKind::k_visor, body, effect), "visor");
-}
-
-TEST(BodyPartToneTest, JointsWristJointsAndBackpackAreTheBodyColourDarkenedWithAlphaKept) {
-    SDL_FColor const body{0.5F, 0.4F, 0.3F, 0.9F};
-    SDL_FColor const effect{0.1F, 0.8F, 1.0F, 1.0F};
-    SDL_FColor const darkened{static_cast<float>(body.r * k_arm_darken_scale),
-                              static_cast<float>(body.g * k_arm_darken_scale),
-                              static_cast<float>(body.b * k_arm_darken_scale), body.a};
-    for (BodyPartKind const kind :
-         {BodyPartKind::k_shoulder_joint, BodyPartKind::k_elbow_joint, BodyPartKind::k_hip_joint,
-          BodyPartKind::k_knee_joint, BodyPartKind::k_wrist_joint, BodyPartKind::k_backpack}) {
-        SDL_FColor const tone = bodyPartTone(kind, body, effect);
-        expectColorEq(darkened, tone, "darkened kind");
-        EXPECT_LE(tone.r, body.r);
-        EXPECT_LE(tone.g, body.g);
-        EXPECT_LE(tone.b, body.b);
-    }
-}
-
-TEST(BodyPartToneTest, EveryOtherKindIsTheBodyColour) {
-    SDL_FColor const body{0.5F, 0.4F, 0.3F, 0.9F};
-    SDL_FColor const effect{0.1F, 0.8F, 1.0F, 1.0F};
-    for (BodyPartKind const kind :
-         {BodyPartKind::k_head, BodyPartKind::k_neck, BodyPartKind::k_chest,
-          BodyPartKind::k_abdomen, BodyPartKind::k_upper_arm, BodyPartKind::k_forearm,
-          BodyPartKind::k_thigh, BodyPartKind::k_shin, BodyPartKind::k_foot}) {
-        expectColorEq(body, bodyPartTone(kind, body, effect), "body kind");
-    }
-}
-
 // PLAN-plate-redesign-first-pass: the dulled armour colour, the team plate colour and the
 // three-colour palette, as relations to the named constants (no colour value pinned).
 
@@ -175,5 +141,56 @@ TEST(SuitMeshPaletteTest, EachToneIsItsDocumentedColour) {
     EXPECT_FLOAT_EQ(under.a, armor.a);
 }
 
+// PLAN-mannequin-skeleton: the mid-detail mannequin palette, in MeshTone order.
+TEST(MannequinPaletteTest, MapsTheTonesAsDocumented) {
+    SDL_FColor const armor{0.6F, 0.3F, 0.2F, 0.8F};
+    SDL_FColor const body{0.1F, 0.7F, 0.9F, 1.0F};
+    std::array<SDL_FColor, 4> const p = mannequinPalette(armor, body);
+    expectColorEq(armor, p[static_cast<std::size_t>(render3d::MeshTone::k_primary)], "primary");
+    expectColorEq(body, p[static_cast<std::size_t>(render3d::MeshTone::k_secondary)], "secondary");
+    expectColorEq(body, p[static_cast<std::size_t>(render3d::MeshTone::k_emissive)], "emissive");
+    SDL_FColor const under = p[static_cast<std::size_t>(render3d::MeshTone::k_undersuit)];
+    EXPECT_NEAR(under.r, armor.r * k_undersuit_tone_scale, 1e-6);
+    EXPECT_NEAR(under.g, armor.g * k_undersuit_tone_scale, 1e-6);
+    EXPECT_NEAR(under.b, armor.b * k_undersuit_tone_scale, 1e-6);
+    EXPECT_FLOAT_EQ(under.a, armor.a);
+}
+
+TEST(MannequinPaletteTest, TheUndersuitIsTheSuitMeshPalettesUndersuit) {
+    SDL_FColor const armor{0.25F, 0.5F, 0.75F, 0.5F};
+    SDL_FColor const body{0.9F, 0.1F, 0.4F, 1.0F};
+    SDL_FColor const effect{0.2F, 0.2F, 0.2F, 1.0F};
+    auto const under = static_cast<std::size_t>(render3d::MeshTone::k_undersuit);
+    expectColorEq(suitMeshPalette(armor, body, effect)[under], mannequinPalette(armor, body)[under],
+                  "undersuit");
+}
+
 }  // namespace
+TEST(EyeOrbColorTest, ScalesRgbByTheCoreShadeAndKeepsAlpha) {
+    SDL_FColor const body{0.9f, 0.4f, 0.1f, 0.75f};
+    SDL_FColor const eye = eyeOrbColor(body);
+    EXPECT_FLOAT_EQ(eye.r, static_cast<float>(body.r * k_eye_orb_core_shade));
+    EXPECT_FLOAT_EQ(eye.g, static_cast<float>(body.g * k_eye_orb_core_shade));
+    EXPECT_FLOAT_EQ(eye.b, static_cast<float>(body.b * k_eye_orb_core_shade));
+    EXPECT_FLOAT_EQ(eye.a, body.a);
+}
+
+TEST(EyeOrbColorTest, IsDarkerThanThePlayerColourAndKeepsItsHueOrder) {
+    SDL_FColor const body{0.2f, 1.0f, 0.6f, 1.0f};
+    SDL_FColor const eye = eyeOrbColor(body);
+    EXPECT_LT(eye.r, body.r);
+    EXPECT_LT(eye.g, body.g);
+    EXPECT_LT(eye.b, body.b);
+    EXPECT_GT(eye.g, eye.b);
+    EXPECT_GT(eye.b, eye.r);
+}
+
+TEST(EyeOrbColorTest, BlackStaysBlack) {
+    SDL_FColor const eye = eyeOrbColor(SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f});
+    EXPECT_FLOAT_EQ(eye.r, 0.0f);
+    EXPECT_FLOAT_EQ(eye.g, 0.0f);
+    EXPECT_FLOAT_EQ(eye.b, 0.0f);
+    EXPECT_FLOAT_EQ(eye.a, 1.0f);
+}
+
 }  // namespace unbound::render

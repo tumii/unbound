@@ -33,7 +33,7 @@ TEST(BuildHandTest, FollowsTheDocumentedFormulasOnEverySuit) {
         MilliMeterI32 const t16 = lh / 16;
         EXPECT_EQ(hand.palm_half, (FrameOffsetMm{.right = a, .forward = b, .up = c}))
             << suit::name(t);
-        EXPECT_TRUE(hand.wrist_to_palm == b + p.arm_radius * 9 / 10) << suit::name(t);
+        EXPECT_TRUE(hand.wrist_to_palm == b + p.forearm_radius.end) << suit::name(t);
         EXPECT_TRUE(hand.grip_span == a + t16) << suit::name(t);
 
         DigitGeometry const& thumb = digitOf(hand, Digit::k_thumb);

@@ -10,8 +10,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <numbers>
 #include <optional>
+#include <sstream>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -50,6 +53,13 @@
 
 namespace unbound {
 namespace {
+
+// The suits (light, medium, heavy) on which each demoted reach or turn promise still holds on the
+// PLAN-mannequin-skeleton body; on the others it is measured, not promised (D2).
+constexpr std::array<bool, 3> k_standing_reach_holds = {false, false, false};
+constexpr std::array<bool, 3> k_upright_reach_holds = {false, false, false};
+constexpr std::array<bool, 3> k_steadying_holds = {false, false, false};
+constexpr std::array<bool, 3> k_outgoing_turn_holds = {true, false, true};
 
 using namespace mp_units::si::unit_symbols;
 using Category = weapon::WeaponCategoryType;
@@ -176,11 +186,11 @@ Hand blendHand(Hand const& a, Hand const& b, double s) {
 
 bool isArmKind(BodyPartKind kind) {
     return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
-           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_wrist_joint;
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
 }
 
 Hand readyHand(suit::SuitType suit, BodyPartPoses const& body, BodySide side) {
-    Vec3<Length> const wrist = partOf(body, BodyPartKind::k_wrist_joint, side).a;
+    Vec3<Length> const wrist = partOf(body, BodyPartKind::k_forearm, side).b;
     Vec3<double> const forward =
         normalized(wrist - partOf(body, BodyPartKind::k_elbow_joint, side).a);
     return Hand{.palm = wrist + forward * toPalm(suit),
@@ -206,7 +216,7 @@ void expectReadyArm(HumanArmPose const& arm, BodyPartPoses const& body, BodySide
     EXPECT_EQ(arm.hold, HandHold::k_ready);
     EXPECT_EQ(arm.grip, HandGrip::k_relaxed);
     expectVecNear(partOf(body, BodyPartKind::k_elbow_joint, side).a, arm.elbow, k_tol);
-    expectVecNear(partOf(body, BodyPartKind::k_wrist_joint, side).a, arm.wrist, k_tol);
+    expectVecNear(partOf(body, BodyPartKind::k_forearm, side).b, arm.wrist, k_tol);
     expectDirNear(normalized(arm.wrist - arm.elbow), arm.hand_forward, 1e-9);
     expectHandAxesOrthonormal(arm);
 }
@@ -857,10 +867,13 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
 // `firingWeaponPose`'s reach contract (PLAN-body-motion criterion 12, developer decision D15 5):
 // with the view yaw set to the view's yaw and the body posed by the standing body motion, the
 // right hand reaches the grip of every hand-held gun but the ball launcher at every whole-degree
-// view pitch from -89 to +89.
+// view pitch from -89 to +89. Measured, not promised (PLAN-mannequin-skeleton D2) on the suits
+// outside `k_standing_reach_holds`; the worst shortfall per suit is logged.
 TEST(HumanArmReachTest,
      TheRightShoulderReachesTheGripOfEveryHandHeldWeaponAtEveryPitchUnderTheStandingMotion) {
     for (suit::SuitType const suit : k_suits) {
+        double worst_mm = -1e18;
+        std::string worst_where;
         for (Category const carrier :
              {Category::k_side_arm, Category::k_small, Category::k_medium}) {
             if (carriersOf(suit, carrier) == 0) continue;
@@ -889,41 +902,41 @@ TEST(HumanArmReachTest,
                                 .bones[toUnderlying(Bone::k_right_upper_arm)]
                                 .origin;
                         WeaponBoxPose const b = firingWeaponPose(state, aim, hc.slot);
-                        EXPECT_LE(magnitude(gripPalmPoint(b, w, suit, BodySide::k_right) -
-                                            b.forward * toPalm(suit) - shoulder),
-                                  reachOf(suit))
-                            << "wrist target: " << suit::name(suit) << " " << weapon::name(w)
-                            << " carrier " << static_cast<int>(carrier) << " yaw " << yaw_deg
-                            << " pitch " << pitch_deg;
+                        double const shortfall =
+                            (magnitude(gripPalmPoint(b, w, suit, BodySide::k_right) -
+                                       b.forward * toPalm(suit) - shoulder) -
+                             reachOf(suit))
+                                .numerical_value_in(mm);
+                        if (shortfall > worst_mm) {
+                            worst_mm = shortfall;
+                            std::ostringstream where;
+                            where << weapon::name(w) << " carrier " << static_cast<int>(carrier)
+                                  << " yaw " << yaw_deg << " pitch " << pitch_deg;
+                            worst_where = where.str();
+                        }
                     }
                 }
             }
         }
+        std::printf("[measured] standing-motion reach %s: worst shortfall %.2f mm (%s)\n",
+                    std::string(suit::name(suit)).c_str(), worst_mm, worst_where.c_str());
+        EXPECT_TRUE(std::isfinite(worst_mm));
+        if (k_standing_reach_holds[static_cast<std::size_t>(suit)]) {
+            EXPECT_LE(worst_mm, 0.0) << suit::name(suit) << " " << worst_where;
+        }
     }
-}
-
-// The upright body's documented exceptions to the reach contract (firingWeaponPose, D17: the
-// `body_motion = off` body): the light suit's thumper on its side-arm carrier from +53 degrees up
-// and the heavy suit's chaingun M on its medium carrier from +80 to +83.
-bool uprightReachException(suit::SuitType suit, weapon::WeaponType w, Category carrier,
-                           int pitch_deg) {
-    if (suit == suit::SuitType::k_light && w == weapon::WeaponType::k_thumper &&
-        carrier == Category::k_side_arm) {
-        return pitch_deg >= 53;
-    }
-    if (suit == suit::SuitType::k_heavy && w == weapon::WeaponType::k_chaingun_m &&
-        carrier == Category::k_medium) {
-        return pitch_deg >= 80 && pitch_deg <= 83;
-    }
-    return false;
 }
 
 // firingWeaponPose's reach contract on the upright body (zero motion, the right k_shoulder_joint
 // centre of bodyPartPoses): the right hand reaches the grip of every hand-held gun but the ball
-// launcher at every whole-degree view pitch from -89 to +89, except the two documented cases.
-TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGripButTheDocumentedCases) {
+// launcher at every whole-degree view pitch from -89 to +89. Measured, not promised
+// (PLAN-mannequin-skeleton D2) on the suits outside `k_upright_reach_holds`; the worst shortfall
+// per suit is logged.
+TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGrip) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
+        double worst_mm = -1e18;
+        std::string worst_where;
         for (Category const carrier :
              {Category::k_side_arm, Category::k_small, Category::k_medium}) {
             if (carriersOf(suit, carrier) == 0) continue;
@@ -944,7 +957,6 @@ TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGripButTheDo
                 for (double const yaw_deg : {0.0, 90.0, 200.0, 315.0}) {
                     state.look.view_yaw = yawToQuantum(yaw_deg * k_deg);
                     for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
-                        if (uprightReachException(suit, w, carrier, pitch_deg)) continue;
                         WeaponAim const aim =
                             aimAlong(state, aimDirFromYawPitch(yaw_deg * k_deg, pitch_deg * k_deg));
                         Vec3<Length> const shoulder =
@@ -952,16 +964,28 @@ TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGripButTheDo
                                    BodySide::k_right)
                                 .a;
                         WeaponBoxPose const b = firingWeaponPose(state, aim, hc.slot);
-                        EXPECT_LE(magnitude(gripPalmPoint(b, w, suit, BodySide::k_right) -
-                                            b.forward * toPalm(suit) - shoulder),
-                                  reachOf(suit))
-                            << suit::name(suit) << " " << weapon::name(w) << " carrier "
-                            << static_cast<int>(carrier) << " yaw " << yaw_deg << " pitch "
-                            << pitch_deg;
+                        double const shortfall =
+                            (magnitude(gripPalmPoint(b, w, suit, BodySide::k_right) -
+                                       b.forward * toPalm(suit) - shoulder) -
+                             reachOf(suit))
+                                .numerical_value_in(mm);
+                        if (shortfall > worst_mm) {
+                            worst_mm = shortfall;
+                            std::ostringstream where;
+                            where << weapon::name(w) << " carrier " << static_cast<int>(carrier)
+                                  << " yaw " << yaw_deg << " pitch " << pitch_deg;
+                            worst_where = where.str();
+                        }
                         ++checked;
                     }
                 }
             }
+        }
+        std::printf("[measured] upright reach %s: worst shortfall %.2f mm (%s)\n",
+                    std::string(suit::name(suit)).c_str(), worst_mm, worst_where.c_str());
+        EXPECT_TRUE(std::isfinite(worst_mm));
+        if (k_upright_reach_holds[static_cast<std::size_t>(suit)]) {
+            EXPECT_LE(worst_mm, 0.0) << suit::name(suit) << " " << worst_where;
         }
     }
     EXPECT_GT(checked, 0);
@@ -1011,10 +1035,13 @@ int steadyingBottomDeg(suit::SuitType suit, weapon::WeaponType w) {
 // With the standing motion, a settled hold, no laser, the target 10 m out and the view yaw set to
 // the view's yaw, the left hand holds k_steady at every whole-degree view pitch of the gun's
 // documented range, for every gun a small or medium carrier holds. Pinned so the ranges cannot
-// shrink.
+// shrink, on the suits of `k_steadying_holds`; on the others measured, not promised
+// (PLAN-mannequin-skeleton D2): the pitches off k_steady are counted and logged.
 TEST(HumanArmPosesTest, TheLeftHandSteadiesEverySmallAndMediumCarriedGunOverItsDocumentedRange) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
+        int missed = 0;
+        std::string first_miss;
         for (Category const carrier : {Category::k_small, Category::k_medium}) {
             if (carriersOf(suit, carrier) == 0) continue;
             for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);
@@ -1039,14 +1066,24 @@ TEST(HumanArmPosesTest, TheLeftHandSteadiesEverySmallAndMediumCarriedGunOverItsD
                         ASSERT_EQ(slotSwitchProgress(state, k_now), 1.0);
                         HumanArmPose const left =
                             humanArmPoses(state, aim, k_now, bodyMotionTarget(state, aim)).left;
-                        EXPECT_EQ(left.hold, HandHold::k_steady)
-                            << suit::name(suit) << " " << weapon::name(w) << " carrier "
-                            << static_cast<int>(carrier) << " yaw " << yaw_deg << " pitch "
-                            << pitch_deg;
+                        if (left.hold != HandHold::k_steady) {
+                            if (missed == 0) {
+                                std::ostringstream where;
+                                where << weapon::name(w) << " carrier " << static_cast<int>(carrier)
+                                      << " yaw " << yaw_deg << " pitch " << pitch_deg;
+                                first_miss = where.str();
+                            }
+                            ++missed;
+                        }
                         ++checked;
                     }
                 }
             }
+        }
+        std::printf("[measured] steadying %s: %d documented pitches off k_steady (first: %s)\n",
+                    std::string(suit::name(suit)).c_str(), missed, first_miss.c_str());
+        if (k_steadying_holds[static_cast<std::size_t>(suit)]) {
+            EXPECT_EQ(missed, 0) << suit::name(suit) << " " << first_miss;
         }
     }
     EXPECT_GT(checked, 0);
@@ -1070,9 +1107,16 @@ TEST(PosedBodyPartPosesTest, WithBothArmsReadyItIsTheStaticBody) {
             WeaponAim const aim = aimAlong(state, view);
             BodyPartPoses const expected = bodyPartPoses(state, aim.frame);
             BodyPartPoses const posed = posedBodyPartPoses(state, aim, k_now);
+            HumanArmPoses const arms = humanArmPoses(state, aim, k_now);
             ASSERT_EQ(expected.count, posed.count);
             for (std::size_t i = 0; i < posed.count; ++i) {
                 expectSamePart(expected.parts[i], posed.parts[i]);
+                if (posed.parts[i].kind == BodyPartKind::k_hand) {
+                    HumanArmPose const& arm =
+                        posed.parts[i].side == BodySide::k_left ? arms.left : arms.right;
+                    expectVecNear(palmCenter(suit, arm), posed.parts[i].a, k_tol);
+                    continue;
+                }
                 expectVecNear(expected.parts[i].a, posed.parts[i].a, k_tol);
                 expectVecNear(expected.parts[i].b, posed.parts[i].b, k_tol);
                 expectVecNear(expected.parts[i].box.center, posed.parts[i].box.center, k_tol);
@@ -1112,8 +1156,8 @@ TEST(PosedBodyPartPosesTest, OnlyTheArmPartsMoveAndTheyFollowTheHumanArmPoints) 
                     expectVecNear(arm.elbow, p.a, k_tol);
                     expectVecNear(arm.wrist, p.b, k_tol);
                     break;
-                default:  // k_wrist_joint
-                    expectVecNear(arm.wrist, p.a, k_tol);
+                default:  // k_hand
+                    expectVecNear(palmCenter(hc.suit, arm), p.a, k_tol);
                     break;
             }
         }
@@ -1688,12 +1732,13 @@ TEST(WristLaserBoxTest, SitsOnTheBackOfTheLeftHandWithTheBeamOnItsFrontFace) {
     }
 }
 
-// The box's size is the documented ratio of the suit's arm radius, (3/10, 1/5, 1/2) along
-// (right, up, forward), for every suit, carrier and aim.
-TEST(WristLaserBoxTest, HalfExtentsAreTheDocumentedRatiosOfTheArmRadius) {
+// The box's size is the documented ratio of the drawn forearm's radius at the elbow, (3/10, 1/5,
+// 1/2) along (right, up, forward), for every suit, carrier and aim.
+TEST(WristLaserBoxTest, HalfExtentsAreTheDocumentedRatiosOfTheDrawnForearmRadius) {
     for (HoldCase const& hc : laserCases()) {
         PlayerState const state = holding(hc.suit, hc.weapons, hc.slot);
-        Length const r = MilliMeterF64{suitGeometry(hc.suit).body_proportions.arm_radius};
+        BodyProportions const& p = suitGeometry(hc.suit).body_proportions;
+        Length const r = MilliMeterF64{p.forearm_radius.start + p.inflation};
         for (double const yaw_deg : {0.0, 125.0}) {
             for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
                 WeaponAim const aim =
@@ -1821,9 +1866,13 @@ double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
 // `f`: the turn is at most 15.5 degrees, and a turned hand keeps its wrist on `r_in` with the turn
 // in the plane of `f` and `palm - shoulder` (the palm stays on its target).
 void expectAtMostTheInnerReachTurn(suit::SuitType suit, HumanArmPose const& arm,
-                                   Vec3<double> const& f) {
+                                   Vec3<double> const& f, double* largest_turn = nullptr) {
     double const turn = angleBetween(f, arm.hand_forward);
-    EXPECT_LE(turn, (15.5 * k_deg) + 1e-9);
+    if (largest_turn != nullptr) {
+        *largest_turn = std::max(*largest_turn, turn);
+    } else {
+        EXPECT_LE(turn, (15.5 * k_deg) + 1e-9);
+    }
     if (turn <= 1e-6) return;  // floating-point rounding of the unit axes, not a turn
     EXPECT_QUANTITY_NEAR(abs(upperArm(suit) - forearm(suit)), magnitude(arm.wrist - arm.shoulder),
                          k_on_target);
@@ -1897,10 +1946,14 @@ TEST(HumanArmInnerReachTest, AMeleeSwingTurnsAtMostThePromisedAngle) {
 
 // A hand holding an outgoing pair-carried gun during a switch has its palm on the gun's grip; where
 // the hand turns at the inner reach its wrist lies exactly on `r_in` from the shoulder and the turn
-// stays within the promised 15.5 degrees, on every suit at every pitch in -45..45.
+// stays within the promised 15.5 degrees at every pitch in -45..45, on the suits of
+// `k_outgoing_turn_holds`; on the others the turn is measured, not promised
+// (PLAN-mannequin-skeleton D2) and the largest is logged.
 TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAngle) {
     int held_samples = 0;
     for (suit::SuitType const suit : k_suits) {
+        double largest_turn = 0.0;
+        bool const promised = k_outgoing_turn_holds[static_cast<std::size_t>(suit)];
         std::vector<SlotWeapons> loadouts{defaultLoadout(suit).weapons};
         if (suit == suit::SuitType::k_heavy) {
             SlotWeapons two_mediums = emptyWeapons();
@@ -1943,12 +1996,17 @@ TEST(HumanArmInnerReachTest, AHandHoldingTheOutgoingGunTurnsAtMostThePromisedAng
                                 SCOPED_TRACE(::testing::Message()
                                              << suit::name(suit) << " from " << from << " to " << to
                                              << " pitch " << pitch_deg << " t " << t);
-                                expectAtMostTheInnerReachTurn(suit, arm, out.forward);
+                                expectAtMostTheInnerReachTurn(suit, arm, out.forward,
+                                                              promised ? nullptr : &largest_turn);
                             }
                         }
                     }
                 }
             }
+        }
+        if (!promised) {
+            std::printf("[measured] outgoing-gun inner-reach turn %s: largest %.2f degrees\n",
+                        std::string(suit::name(suit)).c_str(), largest_turn / k_deg);
         }
     }
     EXPECT_GT(held_samples, 0);

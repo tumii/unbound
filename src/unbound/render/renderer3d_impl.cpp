@@ -44,6 +44,7 @@
 #include "src/unbound/render/hud_common.hpp"
 #include "src/unbound/render/hud_overlay_tuning.hpp"
 #include "src/unbound/render/hud_overlays_3d.hpp"
+#include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/shield_flash.hpp"
@@ -150,9 +151,10 @@ struct SuitMeshUpload {
 };
 
 /// \brief Per suit (light, medium, heavy, in that order) `buildSuitMeshes` appended part by part,
-///   then its `buildThrusterPod` (the radius of its first pod) and its `buildThrusterHousing` of
-///   `k_chest`, `k_left_shin` and `k_right_shin`: `table.part_mesh[s][i]`, `table.pod_mesh[s]`
-///   and `table.housing_mesh[s][j]` are their indices in `meshes`; `table.clearance[s]` is
+///   then its `buildMannequinMeshes` part by part, then its `buildThrusterPod` (the radius of its
+///   first pod) and its `buildThrusterHousing` of `k_chest`, `k_left_shin` and `k_right_shin`:
+///   `table.part_mesh[s][i]`, `table.mannequin_mesh[s][i]`, `table.pod_mesh[s]` and
+///   `table.housing_mesh[s][j]` are their indices in `meshes`; `table.clearance[s]` is
 ///   `buildThrusterClearance(suit, k_thruster_flame_length_mm)`.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
@@ -164,6 +166,12 @@ struct SuitMeshUpload {
         for (std::size_t i = 0; i < parts.size(); ++i) {
             upload.table.part_mesh[s][i] = upload.meshes.size();
             upload.meshes.push_back(std::move(parts[i]));
+        }
+        std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
+            render3d::buildMannequinMeshes(suit);
+        for (std::size_t i = 0; i < mannequin.size(); ++i) {
+            upload.table.mannequin_mesh[s][i] = upload.meshes.size();
+            upload.meshes.push_back(std::move(mannequin[i]));
         }
         upload.table.clearance[s] =
             buildThrusterClearance(suit, render::k_thruster_flame_length_mm * mm);

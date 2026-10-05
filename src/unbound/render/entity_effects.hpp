@@ -72,7 +72,9 @@ inline constexpr double k_protector_barrel_half_length_mm =
 
 /// \brief Which `EntityRenderer` extra mesh draws each body part with `SuitModel::k_mesh`
 ///   (PLAN-suit-mesh-pipeline): `part_mesh[s][i]` for part `i` of `suitBody(suit)`, `s` the
-///   suit's `SuitType` value; `pod_mesh[s]` the `buildThrusterPod` of suit `s`'s pod radius;
+///   suit's `SuitType` value; `mannequin_mesh[s][i]` the mid-detail mannequin mesh of that part
+///   (`buildMannequinMeshes`, render/mannequin_mesh.hpp; PLAN-mannequin-skeleton), drawn with
+///   `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterPod` of suit `s`'s pod radius;
 ///   `housing_mesh[s]` the `buildThrusterHousing` of `k_chest`, `k_left_shin`, `k_right_shin`, in
 ///   that order (PLAN-thruster-housings); `clearance[s]`, `buildThrusterClearance(s,
 ///   k_thruster_flame_length_mm)` (animation/thruster_firing.hpp,
@@ -83,6 +85,7 @@ struct SuitMeshTable {
     static constexpr std::size_t k_suits =
         static_cast<std::size_t>(unbound::suit::SuitType::k_count);
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> part_mesh{};
+    std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> mannequin_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
     std::array<std::array<std::size_t, 3>, k_suits> housing_mesh{};
     std::array<unbound::ThrusterClearance, k_suits> clearance{};
@@ -511,25 +514,20 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_mesh`
 ///   (PLAN-suit-mesh-pipeline): per part `i` of `posedBodyPartPoses`, one
 ///   `addRigidMesh(meshes.part_mesh[suit][i], frame_origin, frame_right, frame_up, frame_forward,
-///   suitMeshPalette(armor_color, body_color, effect_color), glow)` on the part's posed bone
-///   frame, where the `k_visor` part is drawn with `glow = glowForAlpha(k_glow_suit_optics, 1)`,
-///   every other mesh part with `glowForAlpha(k_glow_suit_seam, 1)`; then the hands and the wrist
-///   laser box exactly as `k_body` draws them. `armor_color` is read only for `k_mesh`.
-///   `meshes` is read only for `k_mesh`. `k_body`:
-///   every `posedBodyPartPoses` part: a sphere as `addSphere(a, radius)`; a capsule as
-///   `addOrientedCylinder` from `a` to `b` plus an `addSphere` at each end; a cylinder as
-///   `addOrientedCylinder` only; a box as `addOrientedBox` on its `box` pose, except a box with
-///   `taper_bottom_half_right > 0`, drawn as a central box of that half width plus a wedge
-///   (`addOrientedWedge`) on each side filling the taper. Tone: `effect_color` for the visor;
-///   `body_color * k_arm_darken_scale` (RGB) for the shoulder, elbow, wrist, hip and knee joints
-///   and the backpack; `body_color` otherwise. A capsule or cylinder part of zero length draws
-///   only its end spheres (capsule) or nothing (cylinder). After the body parts `k_body` draws the
-///   fourteen boxes of `humanHandPoses(state, aim, now, motion)` (animation/hand_pose.hpp; the
-///   left hand's seven, then the right hand's), each one `addOrientedBox` in the tone
-///   `bodyPartTone` gives `k_wrist_joint`, then the wrist laser box `wristLaserBox(state, aim,
-///   now, motion)` (animation/human_arm_pose.hpp) as one `addOrientedBox` in `effect_color`.
-///   `k_capsule` draws no hand and no box (and ignores `motion`: the capsule is the collision
-///   shape).
+///   suitMeshPalette(armor_color, body_color, effect_color), glowForAlpha(k_glow_suit_seam, 1))`
+///   on the part's posed bone frame. `k_body`
+///   (PLAN-mannequin-skeleton): per part `i`, one `addRigidMesh(meshes.mannequin_mesh[suit][i],
+///   frame_origin, frame_right, frame_up, frame_forward, mannequinPalette(armor_color,
+///   body_color), 0)` on the part's posed bone frame (no glow); the hands are the `k_hand` parts
+///   (the fourteen-box hand of animation/hand_pose.hpp is not drawn, PLAN-mannequin-skeleton D5).
+///   Both `k_mesh` and `k_body` then draw the four eye orbs of `eyeOrbPosesOn(state,
+///   posedSkeleton(state, aim, now, motion))` (animation/body_pose.hpp), each `addSphere(center,
+///   radius, eyeOrbColor(body_color), glowForAlpha(k_glow_suit_optics, 1))` (the player colour
+///   in a dark shade, so the glow keeps its hue, entity_visual_tuning.hpp), then the wrist laser
+///   box `wristLaserBox(state, aim, now, motion)` (animation/human_arm_pose.hpp) as one
+///   `addOrientedBox` in `effect_color`. `armor_color` and `meshes` are not read for `k_capsule`;
+///   `effect_color` is read for `k_mesh` and the laser box. `k_capsule` draws no orb and no box
+///   (and ignores `motion`: the capsule is the collision shape).
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
@@ -539,14 +537,16 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
                  unbound::BodyMotion const& motion);
 
-/// \brief The first-person arms of `state`: the `k_elbow_joint`, `k_forearm` and `k_wrist_joint`
-///   parts of `posedBodyPartPoses(state, aim, now, motion)`, both sides, drawn as `addSuitBody`
-///   draws them with `model` (`k_mesh`: each part's mesh from `meshes` on its bone frame in
-///   `suitMeshPalette(armor_color, body_color, effect_color)` and the glow `addSuitBody` gives the
-///   part; any other model: the primitive shapes in `bodyPartTone`), then both hands'
-///   fourteen boxes (`humanHandPoses`, as `addSuitBody` draws them), then the wrist laser box on
-///   the back of the left hand (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with
-///   `motion`. The 3D backend does not call it for `k_capsule`.
+/// \brief The first-person arms of `state`, from `posedBodyPartPoses(state, aim, now, motion)`,
+///   both sides. `k_mesh`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts, each its
+///   mesh from `meshes.part_mesh` on its bone frame in `suitMeshPalette(armor_color, body_color,
+///   effect_color)` with the glow `addSuitBody` gives the part. Any other model: the arm-side
+///   parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`),
+///   each its mesh from `meshes.mannequin_mesh` on its bone frame in
+///   `mannequinPalette(armor_color, body_color)` without glow. Then the wrist laser box on the back
+///   of the left hand (`wristLaserBox`, one `addOrientedBox` in `effect_color`), all with
+///   `motion`. No eye orb and no fourteen-box hand. The 3D backend does not call it for
+///   `k_capsule`.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
@@ -557,17 +557,14 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::BodyMotion const& motion);
 
 /// \brief Draws every piece of `pieces` (render/debris.hpp, PLAN-death-debris) at pose time
-///   `pose_ns`: its `part` in its `color`, as `addSuitBody` draws a part (sphere, capsule,
-///   cylinder, box; a tapered box with its wedges) while `debrisAlpha(pose_ns - born_ns)` is 1;
-///   below 1 and above 0 through the translucent calls with that alpha (a sphere as
-///   `addTranslucentSphere`, a capsule as two translucent end spheres and a translucent cylinder,
-///   a cylinder as `addTranslucentOrientedCylinder`, a box, tapered or not, as
-///   `addTranslucentOrientedBox` of its full half extents); a piece at alpha 0 draws nothing.
-///   With `model == k_mesh` (PLAN-suit-mesh-pipeline) every piece with `part_index <
-///   k_body_part_max` instead draws `meshes.part_mesh[suit_type][part_index]` on its frame
-///   (`frame_origin`, `frame_right`, `frame_up`, `frame_forward`) in its `palette` with
-///   `glowForAlpha(k_glow_suit_seam, 1)`: `addRigidMesh` while the alpha is 1,
-///   `addTranslucentRigidMesh` with that alpha below 1; the two palm pieces stay boxes as above.
+///   `pose_ns` while `debrisAlpha(pose_ns - born_ns)` is above 0 (a piece at alpha 0 draws
+///   nothing). A piece with `part_index < k_body_part_max` draws one mesh on its frame
+///   (`frame_origin`, `frame_right`, `frame_up`, `frame_forward`): with `model == k_mesh`
+///   (PLAN-suit-mesh-pipeline) `meshes.part_mesh[suit_type][part_index]` in its `palette` with
+///   `glowForAlpha(k_glow_suit_seam, 1)`; with any other model (PLAN-mannequin-skeleton)
+///   `meshes.mannequin_mesh[suit_type][part_index]` in its `body_palette` without glow;
+///   `addRigidMesh` while the alpha is 1, `addTranslucentRigidMesh` with that alpha below 1. A
+///   piece with `part_index >= k_body_part_max` draws nothing.
 void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
                std::span<DebrisPiece const> pieces, std::int64_t pose_ns, SuitModel model,
                SuitMeshTable const& meshes);

@@ -1025,14 +1025,16 @@ TEST(WeaponTriggerBoxTest, IsNotOneOfTheWeaponsParts) {
     }
 }
 
-TEST(WeaponTriggerBoxTest, EverySuitsHandSphereContainsIt) {
+TEST(WeaponTriggerBoxTest, EverySuitsDrawnHandEllipsoidsInnerSphereContainsIt) {
     double const x = asMm(k_weapon_trigger_half_extents.right);
     double const y = asMm(k_weapon_trigger_half_extents.forward);
     double const z = asMm(k_weapon_trigger_half_extents.up);
     double const half_diagonal = std::sqrt((x * x) + (y * y) + (z * z));
     for (SuitGeometry const& row : k_suit_geometries) {
-        // body.hpp: the hand is a sphere of arm_radius * 6 / 5.
-        double const hand = asMm(row.body_proportions.arm_radius * 6 / 5);
+        // body.hpp: the drawn hand is an ellipsoid of semi-axes hand_half + inflation.
+        BodyProportions const& p = row.body_proportions;
+        double const hand =
+            asMm(std::min({p.hand_half.right, p.hand_half.forward, p.hand_half.up}) + p.inflation);
         EXPECT_LT(half_diagonal, hand) << suit::name(row.type);
     }
 }

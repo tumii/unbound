@@ -119,7 +119,8 @@ void fireStraight(suit::SuitType suit, double vertical_mm) {
 
             Vec3<double> const heading = detail::headingBasis(aim.frame).horizontal;
             Vec3<Length> const from_feet = origin - asLength(author->body.position);
-            MilliMeterF64 const chest{suitGeometry(suit).body_proportions.chest_half.forward};
+            MilliMeterF64 const chest{
+                bodyLandmarks(suitGeometry(suit).body_proportions).chest_front};
             EXPECT_GT(dot(from_feet, heading), chest)
                 << suit::name(suit) << " vertical " << vertical_mm;
 

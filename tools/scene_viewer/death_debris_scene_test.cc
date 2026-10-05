@@ -67,7 +67,7 @@ TEST(DeathDebrisSceneTest, ShotOnlyFramesGainTheVictimsPiecesAfterItLeavesAndHol
         }
         if (!first_frame_after_ms) first_frame_after_ms = shot_ms;
         if (shot_ms - *first_frame_after_ms < unbound::render::k_debris_hold_ns / k_ns_per_ms) {
-            EXPECT_EQ(field.pieces.size(), unbound::k_body_part_max + 2) << shot_ms;
+            EXPECT_EQ(field.pieces.size(), unbound::k_body_part_max) << shot_ms;
         }
     }
     ASSERT_TRUE(left_ms.has_value()) << "the victim never left the world";

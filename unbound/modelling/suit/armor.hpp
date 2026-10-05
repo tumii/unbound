@@ -22,7 +22,10 @@ inline namespace modelling {
 ///   `strap_band_rows`: rows of the breast band the straps run into (0: no band). Spans are the
 ///   percentage of a torso part's half width at which a chevron's wing ends.
 ///   `chevron_overlap_percent`: how far a torso or shoulder chevron laps over the next, as a
-///   percentage of its pitch.
+///   percentage of its pitch. `helmet_optics`: reserved for the high-detail helmet refit
+///   (player-model redesign step 4); no builder reads it since PLAN-mannequin-skeleton removed the
+///   visor (the eye orbs, `buildEyeOrbs`, stand in for the optics), and it is kept so step 4 can
+///   reuse the per-suit count.
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
     MilliMeterI32 scale_thickness;
@@ -123,8 +126,9 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
 
 /// \brief Whether a part of `kind` wears scale mail on a suit whose layout has `scale_mail`: true
 ///   for `k_neck`, `k_chest`, `k_abdomen`, `k_upper_arm`, `k_forearm`, `k_thigh`, `k_shin`; false
-///   for every other kind (head, visor, pack, joints, feet: developer 2026-10-02 "everywhere
-///   except the hands, feet and helmet"; joints stay bare undersuit).
+///   for every other kind (head, jaw, yoke, pelvis, pack, joints, hands, feet: developer
+///   2026-10-02 "everywhere except the hands, feet and helmet"; joints stay bare undersuit; the
+///   PLAN-mannequin-skeleton kinds jaw, yoke, pelvis, hand and ankle joint carry no armour).
 [[nodiscard]] constexpr bool scaleMailCovers(BodyPartKind kind) {
     switch (kind) {
         case BodyPartKind::k_neck:
@@ -136,13 +140,16 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
         case BodyPartKind::k_shin:
             return true;
         case BodyPartKind::k_head:
-        case BodyPartKind::k_visor:
+        case BodyPartKind::k_jaw:
+        case BodyPartKind::k_yoke:
+        case BodyPartKind::k_pelvis:
         case BodyPartKind::k_backpack:
         case BodyPartKind::k_shoulder_joint:
         case BodyPartKind::k_elbow_joint:
-        case BodyPartKind::k_wrist_joint:
+        case BodyPartKind::k_hand:
         case BodyPartKind::k_hip_joint:
         case BodyPartKind::k_knee_joint:
+        case BodyPartKind::k_ankle_joint:
         case BodyPartKind::k_foot:
             return false;
     }
@@ -179,15 +186,18 @@ inline constexpr std::array<ArmorLayout, static_cast<std::size_t>(suit::SuitType
         case BodyPartKind::k_forearm:
             return scale_layer + layout.plate_thickness;
         case BodyPartKind::k_head:
-        case BodyPartKind::k_visor:
+        case BodyPartKind::k_jaw:
         case BodyPartKind::k_neck:
+        case BodyPartKind::k_yoke:
+        case BodyPartKind::k_pelvis:
         case BodyPartKind::k_backpack:
         case BodyPartKind::k_upper_arm:
         case BodyPartKind::k_elbow_joint:
-        case BodyPartKind::k_wrist_joint:
+        case BodyPartKind::k_hand:
         case BodyPartKind::k_hip_joint:
         case BodyPartKind::k_thigh:
         case BodyPartKind::k_knee_joint:
+        case BodyPartKind::k_ankle_joint:
         case BodyPartKind::k_foot:
             return scale_layer;
     }

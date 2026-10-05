@@ -578,3 +578,15 @@ render:suit_mesh -> animation
 render:backend_3d -> render:suit_mesh
 # PLAN-deep-plates, PLAN-thruster-pods: addThrusters places the pod outlets (thrusterPodOutlet).
 render:entity_effects -> render:suit_mesh
+# PLAN-mannequin-skeleton: the mid-detail mannequin's part meshes (surface nets of the modelling
+# part solid), built once by the 3D backend; mesh mode draws its stand-in kinds with them.
+render:mannequin_mesh -> common
+render:mannequin_mesh -> modelling
+render:mannequin_mesh -> render:entity_vertex
+render:mannequin_mesh -> render:surface_nets
+render:backend_3d -> render:mannequin_mesh
+render:suit_mesh -> render:mannequin_mesh
+# PLAN-thruster-housings: surface nets mesh the thruster housings (render:suit_mesh) into entity
+# meshes.
+render:suit_mesh -> render:surface_nets
+render:surface_nets -> render:entity_vertex

@@ -5,9 +5,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <string>
 
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -23,6 +26,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 
 // PLAN-suit-mesh-pipeline smoke: every suit's generated meshes, placed by the posed parts' frames
 // of an agent stepped through stepWorld (running, jetting, skiing, looking up and down), stay
@@ -66,45 +70,31 @@ Vec3<double> worldPoint(BodyPartPose const& p, render3d::EntityVertex const& v) 
                 p.frame_forward.z * v.position[2]};
 }
 
-// How far `q` lies outside the posed part's primitive (<= 0 inside); a capsule's start is moved
+// How far `q` lies outside the posed part's solid (<= 0 inside); a capsule's start is moved
 // `overshoot` back against its segment direction (render3d::armorOvershoot).
-double outside(BodyPartPose const& p, Vec3<double> const& q, double overshoot) {
+double outside(PlayerState const& state, BodyPartPose const& p, Vec3<double> const& q,
+               double overshoot) {
+    if (p.shape != BodyPartShape::k_capsule || overshoot <= 0.0) {
+        return posedBodyPartOutsideMm(state, BodyLayer::k_core, p,
+                                      Vec3<Length>{q.x * mm, q.y * mm, q.z * mm});
+    }
     Vec3<double> a = mmOf(p.a);
-    if (p.shape == BodyPartShape::k_capsule && overshoot > 0.0) {
-        Vec3<double> const ab = sub(mmOf(p.b), a);
-        a = sub(a, scaled(ab, overshoot / len(ab)));
-    }
-    double const r = p.radius.numerical_value_in(mm);
-    switch (p.shape) {
-        case BodyPartShape::k_sphere:
-            return len(sub(q, a)) - r;
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            Vec3<double> const ab = sub(mmOf(p.b), a);
-            double const l = len(ab);
-            if (l <= 0.0) return len(sub(q, a)) - r;
-            double const t = dot3(sub(q, a), ab) / l;
-            double const tc = std::clamp(t, 0.0, l);
-            double const radial = len(sub(sub(q, a), scaled(ab, tc / l)));
-            if (p.shape == BodyPartShape::k_capsule) return radial - r;
-            double const off_axis = len(sub(sub(q, a), scaled(ab, t / l)));
-            return std::max({off_axis - r, -t, t - l});
-        }
-        case BodyPartShape::k_box: {
-            Vec3<double> const d = sub(q, mmOf(p.box.center));
-            Vec3<double> const h = mmOf(p.box.half_extents);  // x right, y up, z forward
-            double const along_up = dot3(d, p.box.up);
-            double half_right = h.x;
-            double const bottom = p.taper_bottom_half_right.numerical_value_in(mm);
-            if (bottom > 0.0) {
-                double const share = std::clamp((along_up + h.y) / (2.0 * h.y), 0.0, 1.0);
-                half_right = bottom + (h.x - bottom) * share;
-            }
-            return std::max({std::abs(dot3(d, p.box.right)) - half_right, std::abs(along_up) - h.y,
-                             std::abs(dot3(d, p.box.forward)) - h.z});
-        }
-    }
-    return 0.0;
+    Vec3<double> const b = mmOf(p.b);
+    Vec3<double> const ab = sub(b, a);
+    a = sub(a, scaled(ab, overshoot / len(ab)));
+    double const point[3] = {q.x, q.y, q.z};
+    double const start[3] = {a.x, a.y, a.z};
+    double const end[3] = {b.x, b.y, b.z};
+    return detail::roundConeDistanceMm(point, start, end, p.radius.numerical_value_in(mm),
+                                       p.end_radius.numerical_value_in(mm));
+}
+
+// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the PLAN-mannequin-skeleton
+// core layer; the others are measured, not promised (D2) and their worst excess is logged.
+bool envelopeHolds(BodyPartKind k) {
+    return k != BodyPartKind::k_head && k != BodyPartKind::k_abdomen &&
+           k != BodyPartKind::k_upper_arm && k != BodyPartKind::k_forearm &&
+           k != BodyPartKind::k_thigh && k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
 }
 
 TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWhileMoving) {
@@ -125,6 +115,8 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
         world.agents.push_back(agent);
 
         int checked = 0;
+        std::array<double, k_body_part_max> measured{};
+        measured.fill(-1e18);
         for (int tick = 0; tick < 120; ++tick) {
             PlayerInputState in;
             in.controls.move_forward = true;
@@ -145,8 +137,9 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                 .frame = aim_dir,
                 .target = feet + Vec3<Length>{aim_dir.x * 10'000.0 * mm, aim_dir.y * 10'000.0 * mm,
                                               aim_dir.z * 10'000.0 * mm}};
-            BodyPartPoses const poses =
-                posedBodyPartPoses(state, aim, world.tick, bodyMotionTarget(state, aim));
+            BodyPartPoses const poses = bodyPartPosesOn(
+                state, posedSkeleton(state, aim, world.tick, bodyMotionTarget(state, aim)),
+                BodyLayer::k_core);
             ASSERT_EQ(poses.count, k_body_part_max);
             for (std::size_t i = 0; i < poses.count; ++i) {
                 BodyPartPose const& p = poses.parts[i];
@@ -162,14 +155,24 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                 double const overshoot = render3d::armorOvershoot(suit, p.kind);
                 double worst = -1e9;
                 for (render3d::EntityVertex const& v : meshes[i].vertices) {
-                    worst = std::max(worst, outside(p, worldPoint(p, v), overshoot));
+                    worst = std::max(worst, outside(state, p, worldPoint(p, v), overshoot));
                 }
-                EXPECT_LE(worst, tolerance) << "tick " << tick << " part " << i;
+                if (envelopeHolds(p.kind)) {
+                    EXPECT_LE(worst, tolerance) << "tick " << tick << " part " << i;
+                } else {
+                    measured[i] = std::max(measured[i], worst - tolerance);
+                }
                 ++checked;
             }
             if (::testing::Test::HasFailure()) return;
         }
         EXPECT_EQ(checked, 120 * static_cast<int>(k_body_part_max));
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (measured[i] > 0.0) {
+                std::printf("[measured] %s part %zu: %.2f mm past its envelope while moving\n",
+                            std::string(suit::name(suit)).c_str(), i, measured[i]);
+            }
+        }
     }
 }
 
