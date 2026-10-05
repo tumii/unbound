@@ -639,5 +639,12 @@ TEST(ThrusterPodPosesTest, AJettingAgentFiresSomePodAndAnIdleOneNone) {
     }
 }
 
+/// \brief A dark orb's dish colour is the effect colour dimmed: `k_thruster_dish_idle_scale` lies
+///   strictly between 0 and 1 (addThrusters, entity_visual_tuning.hpp).
+TEST(ThrusterDishTuningTest, TheIdleDishScaleDimsWithoutBlackingOut) {
+    EXPECT_GT(k_thruster_dish_idle_scale, 0.0f);
+    EXPECT_LT(k_thruster_dish_idle_scale, 1.0f);
+}
+
 }  // namespace
 }  // namespace unbound::render

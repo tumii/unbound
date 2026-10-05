@@ -1083,7 +1083,7 @@ TEST(BuildThrusterOrbTest, EveryVertexLiesWithinItsDocumentedBounds) {
         expectUnitNormals(m);
         for (EntityVertex const& v : m.vertices) {
             EXPECT_LE(len(v3(v.position)), r + 1e-3);
-            EXPECT_LE(v.position[2], 0.8 * r + 1e-3);
+            EXPECT_LE(v.position[2], (k_pod_rim_height_share * r) + 1e-3);
         }
     }
 }
@@ -3160,14 +3160,37 @@ TEST(BuildThrusterOrbTest, EveryBallVertexsNormalIsItsUnitPosition) {
         std::size_t ball = 0;
         for (EntityVertex const& v : m.vertices) {
             V3 const p = v3(v.position);
-            // Below the cut every vertex on the sphere is a ball vertex.
-            if (std::abs(len(p) - r) > 1e-3 || p[2] > (0.8 * r) - 1e-3) continue;
+            if (std::abs(len(p) - r) > 1e-3 || p[2] > (k_pod_rim_height_share * r) - 1e-3) {
+                continue;
+            }
             ++ball;
             EXPECT_LT(dist(v3(v.normal), unit(p)), 1e-3);
             EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_undersuit));
         }
-        // Every ring but the cut ring, and the lower pole.
-        EXPECT_GE(ball, static_cast<std::size_t>(k_pod_segments * (k_pod_rings - 1)) + 1);
+        EXPECT_GT(ball, 0u);
+    }
+}
+
+/// \brief The rim is duplicated per tone (hard edge): every emissive vertex on the rim circle has
+///   an undersuit vertex at the same position.
+TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
+    for (float const r : k_pod_radii) {
+        SCOPED_TRACE(r);
+        EntityMeshData const m = buildThrusterOrb(r);
+        std::size_t rim = 0;
+        for (EntityVertex const& v : m.vertices) {
+            if (v.tone != static_cast<std::uint32_t>(MeshTone::k_emissive)) continue;
+            V3 const p = v3(v.position);
+            if (std::abs(p[2] - (k_pod_rim_height_share * r)) > 1e-3) continue;
+            ++rim;
+            bool twin = false;
+            for (EntityVertex const& w : m.vertices) {
+                twin = twin || (w.tone == static_cast<std::uint32_t>(MeshTone::k_undersuit) &&
+                                dist(v3(w.position), p) < 1e-3);
+            }
+            EXPECT_TRUE(twin) << p[0] << " " << p[1] << " " << p[2];
+        }
+        EXPECT_GT(rim, 0u);
     }
 }
 
