@@ -43,6 +43,29 @@ cc_test(
     ],
 )
 
+# PLAN-mannequin-skeleton smoke: three suits stepped by stepWorld through a walk, a ski and steep
+# looks; the posed mannequin and its eye orbs stay finite and the core does not clip itself.
+cc_test(
+    name = "mannequin_step_world_test",
+    srcs = ["mannequin_step_world_test.cc"],
+    deps = [
+        "//src/unbound/animation:body",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:body_motion_drive",
+        "//src/unbound/animation:body_overlap",
+        "//src/unbound/animation:skeleton",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-suit-shading smoke: the contact shadow under an agent stepped by stepWorld jetting above the
 # shadow range and landing.
 cc_test(
