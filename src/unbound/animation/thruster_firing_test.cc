@@ -17,7 +17,6 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
-#include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -251,57 +250,6 @@ Vec3<double> tiltedFrom(Vec3<double> const& axis, double angle_rad, double spin_
     Vec3<double> const q = cross(axis, p);
     Vec3<double> const side = (p * std::cos(spin_rad)) + (q * std::sin(spin_rad));
     return normalized((axis * std::cos(angle_rad)) + (side * std::sin(angle_rad)));
-}
-
-// The embedded pods' tilt limit off the housing axis (the outlet disc stays in front of the lip
-// plane) and the holder pods' base cone about -idle (PLAN-thruster-housings Part C).
-double embeddedTiltLimitRad() {
-    return std::atan(k_pod_outlet_depth_share / k_pod_outlet_radius_share);
-}
-
-double holderBaseLimitRad() {
-    return radiansOf(k_yoke_base_half_angle) +
-           std::asin(k_pod_outlet_radius_share / k_housing_recess_share);
-}
-
-double holderBossLimitRad() {
-    return std::atan(k_pod_outlet_radius_share / k_pod_outlet_depth_share) +
-           std::asin(k_yoke_boss_share / k_yoke_reach_share);
-}
-
-// An exhaust the pod's own housing blocks never clears: an embedded pod's exhaust more than the
-// tilt limit off its idle axis, a holder pod's exhaust inside the base cone about -idle or inside
-// a boss cone about +-forward.
-TEST(ExhaustClearsBodyTest, AnExhaustIntoThePodsOwnHousingNeverClears) {
-    for (suit::SuitType const suit : k_suits) {
-        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-        for (std::size_t i = 0; i < pods.size(); ++i) {
-            Vec3<double> const idle = thrusterIdleAxis(pods[i].role, pods[i].side);
-            for (double const spin : {0.0, 1.0, 2.5, 4.0}) {
-                if (thrusterHousingKind(pods[i].role) == ThrusterHousingKind::k_embedded) {
-                    for (double const off :
-                         {embeddedTiltLimitRad() + radiansOf(1 * deg), 1.2, k_pi / 2.0, k_pi}) {
-                        EXPECT_FALSE(
-                            exhaustClearsBody(suit, i, tiltedFrom(idle, off, spin), k_long))
-                            << suit::name(suit) << " " << i << " " << off;
-                    }
-                    continue;
-                }
-                for (double const below : {0.0, 0.5, holderBaseLimitRad() - radiansOf(1 * deg)}) {
-                    EXPECT_FALSE(exhaustClearsBody(suit, i, tiltedFrom(-idle, below, spin), k_long))
-                        << suit::name(suit) << " " << i << " " << below;
-                }
-                for (Vec3<double> const pivot :
-                     {Vec3<double>{0.0, 1.0, 0.0}, Vec3<double>{0.0, -1.0, 0.0}}) {
-                    for (double const below : {0.0, holderBossLimitRad() - radiansOf(1 * deg)}) {
-                        EXPECT_FALSE(
-                            exhaustClearsBody(suit, i, tiltedFrom(pivot, below, spin), k_long))
-                            << suit::name(suit) << " " << i << " " << below;
-                    }
-                }
-            }
-        }
-    }
 }
 
 TEST(ExhaustClearsBodyTest, TheLightsRightShoulderPodClearsDownAndOutboard) {
@@ -820,8 +768,6 @@ TEST(ThrusterAimSmokeTest, ExhaustingDownAndForwardFiresEveryMainAndShoulderPod)
     }
 }
 
-// --- PLAN-thruster-housings: exhaustClearsBody's own-housing gate and housing obstacles ---
-
 // The right main with the smallest |center.right| (the innermost pair's right twin).
 std::size_t innermostRightMain(suit::SuitType suit) {
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -870,95 +816,6 @@ TEST(ThrusterAimSmokeTest, TheInnermostMainPairFiresExactlyStraightDown) {
         }
         EXPECT_GE(checked, 2);
     }
-}
-
-// An embedded pod's exhaust inside the tilt limit can clear: the innermost main straight down,
-// at 40 degrees outward and 1 degree inside the limit outward.
-TEST(ExhaustClearsBodyTest, TheInnermostMainClearsInsideItsTiltLimit) {
-    for (suit::SuitType const suit : k_suits) {
-        SCOPED_TRACE(suit::name(suit));
-        std::size_t const i = innermostRightMain(suit);
-        ASSERT_LT(i, suitThrusters(suit).size());
-        bool const down_clears = exhaustClearsBody(suit, i, {0.0, 0.0, -1.0}, k_long);
-        if (suit != suit::SuitType::k_light) {
-            EXPECT_TRUE(down_clears);
-        } else {
-            std::printf("[measured] %s innermost main %zu straight down clears: %d\n",
-                        std::string(suit::name(suit)).c_str(), i, down_clears ? 1 : 0);
-        }
-        for (double const tilt :
-             {radiansOf(40 * deg), embeddedTiltLimitRad() - radiansOf(1 * deg)}) {
-            Vec3<double> const outward{std::sin(tilt), 0.0, -std::cos(tilt)};
-            EXPECT_TRUE(exhaustClearsBody(suit, i, outward, k_long)) << tilt;
-        }
-    }
-}
-
-// Straight down passes a holder pod's own-housing gate: every k_shoulder and k_shoulder_flank
-// pod fires for it.
-TEST(ExhaustClearsBodyTest, StraightDownPassesEveryShoulderAndFlankPodsOwnHousing) {
-    int checked = 0;
-    for (suit::SuitType const suit : k_suits) {
-        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-        for (std::size_t i = 0; i < pods.size(); ++i) {
-            if (pods[i].role != ThrusterRole::k_shoulder &&
-                pods[i].role != ThrusterRole::k_shoulder_flank) {
-                continue;
-            }
-            ++checked;
-            EXPECT_TRUE(thrusterAim(tableOf(suit), suit, i, {0.0, 0.0, -1.0}).fires)
-                << suit::name(suit) << " " << i;
-        }
-    }
-    EXPECT_GT(checked, 0);
-}
-
-// A flame whose axis ends inside another pod's housing collar does not clear, though it is
-// within its own tilt limit and its end point is clear of every pod ball.
-TEST(ExhaustClearsBodyTest, AFlameEndingInsideANeighboursCollarDoesNotClear) {
-    double const m = k_thruster_clearance_margin_mm;
-    int checked = 0;
-    for (suit::SuitType const suit : k_suits) {
-        std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-        for (std::size_t i = 0; i < pods.size(); ++i) {
-            if (thrusterHousingKind(pods[i].role) != ThrusterHousingKind::k_embedded) continue;
-            Vec3<double> const ci = pointOf(pods[i].center);
-            double const ri = static_cast<double>(pods[i].radius.numerical_value_in(mm));
-            Vec3<double> const ni = thrusterIdleAxis(pods[i].role, pods[i].side);
-            for (std::size_t j = 0; j < pods.size(); ++j) {
-                if (j == i ||
-                    thrusterHousingKind(pods[j].role) != ThrusterHousingKind::k_embedded) {
-                    continue;
-                }
-                Vec3<double> const cj = pointOf(pods[j].center);
-                double const rj = static_cast<double>(pods[j].radius.numerical_value_in(mm));
-                Vec3<double> const nj = thrusterIdleAxis(pods[j].role, pods[j].side);
-                for (double const spin : {0.0, 1.5, 3.0, 4.5}) {
-                    // A point in the collar wall: behind the lip plane, between ball and rim.
-                    Vec3<double> const u = tiltedFrom(nj, k_pi / 2.0, spin);
-                    Vec3<double> const p = cj - (nj * (0.5 * rj)) + (u * (1.35 * rj));
-                    if (thrusterHousingDistance(suit, p, std::nullopt) >= -1.0) continue;
-                    bool near_a_ball = false;
-                    for (ThrusterGeometry const& other : pods) {
-                        double const ro = static_cast<double>(other.radius.numerical_value_in(mm));
-                        near_a_ball = near_a_ball || magnitude(p - pointOf(other.center)) < ro + m;
-                    }
-                    if (near_a_ball) continue;
-                    Vec3<double> const e = normalized(p - ci);
-                    if (std::acos(std::clamp(dot(e, ni), -1.0, 1.0)) >
-                        embeddedTiltLimitRad() - radiansOf(1 * deg)) {
-                        continue;
-                    }
-                    double const length = magnitude(p - ci) - (k_pod_outlet_depth_share * ri);
-                    if (length <= 0.0) continue;
-                    ++checked;
-                    EXPECT_FALSE(exhaustClearsBody(suit, i, e, length * mm))
-                        << suit::name(suit) << " " << i << " into " << j;
-                }
-            }
-        }
-    }
-    EXPECT_GT(checked, 0);
 }
 
 }  // namespace

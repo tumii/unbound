@@ -9,10 +9,8 @@
 #include <utility>
 
 #include "src/unbound/animation/thruster_firing.hpp"
-#include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
-#include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -1762,32 +1760,6 @@ NozzleOutlet thrusterPodOutlet(float radius) {
     return NozzleOutlet{
         .center = {0.0f, 0.0f, static_cast<float>(k_pod_outlet_depth_share * radius)},
         .radius = static_cast<float>(k_pod_outlet_radius_share * radius)};
-}
-
-EntityMeshData buildThrusterHousing(suit::SuitType suit, Bone bone) {
-    ThrusterHousingSolid const solid = thrusterHousingSolid(suit, bone);
-    if (solid.components.empty()) return {};
-    FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(bone)];
-    P3 const origin =
-        P3{} - localPoint(FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = 0 * mm}, joint);
-    P3 const low = P3{solid.low.x, solid.low.z, solid.low.y} - origin;
-    P3 const high = P3{solid.high.x, solid.high.z, solid.high.y} - origin;
-    std::array<double, 3> const low_axes{low.x, low.y, low.z};
-    std::array<double, 3> const high_axes{high.x, high.y, high.z};
-    SurfaceNetsGrid grid{.min_mm = {}, .cell_mm = k_housing_cell_mm, .cells = {}};
-    for (std::size_t axis = 0; axis < 3; ++axis) {
-        double const extent = high_axes[axis] - low_axes[axis] + (4.0 * k_housing_cell_mm);
-        int const cells = static_cast<int>(std::ceil(extent / k_housing_cell_mm));
-        double const middle = (low_axes[axis] + high_axes[axis]) * 0.5;
-        grid.cells[axis] = cells;
-        grid.min_mm[axis] = middle - (0.5 * k_housing_cell_mm * cells);
-    }
-    auto const distance = [&](std::array<double, 3> const& mesh_point) {
-        return thrusterHousingDistance(
-            solid, unbound::Vec3<double>{mesh_point[0] + origin.x, mesh_point[2] + origin.z,
-                                         mesh_point[1] + origin.y});
-    };
-    return buildSurfaceNets(distance, grid, MeshTone::k_primary);
 }
 
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {
