@@ -2,19 +2,163 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
+#include <cstring>
+
+#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound::tools {
 namespace {
 
-TEST(SearchThrusterLayoutTest, LightFindsAZeroViolationLayoutThatKeepsTheRelations) {
-    SearchResult const result = searchThrusterLayout(suit::SuitType::k_light);
+constexpr std::array<suit::SuitType, 3> k_suit_types = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+BodyProportions rowBody(suit::SuitType t) {
+    return k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+}
+
+I64 mmOf(MilliMeterI32 v) { return v.numerical_value_in(mm); }
+
+// BodyProportions has no operator==; it is a plain aggregate of integer millimetre fields.
+bool sameBody(BodyProportions const& a, BodyProportions const& b) {
+    return std::memcmp(&a, &b, sizeof(BodyProportions)) == 0;
+}
+
+// The documented horizontal poke term of one twin centre.
+I64 pokeTerm(suit::SuitType t, ThrusterLayout const& layout, FrameOffsetMm const& c) {
+    double const h =
+        std::hypot(static_cast<double>(mmOf(c.right)), static_cast<double>(mmOf(c.forward)));
+    I64 const out =
+        static_cast<I64>(std::ceil(h)) + mmOf(layout.pod_radius) - mmOf(suit::describe(t).radius);
+    return out > 0 ? 4 * out : 0;
+}
+
+// --- firstPassThrusterLayout ---
+
+TEST(FirstPassThrusterLayoutTest, KeepsTheRelationsWithTheRowBody) {
+    for (suit::SuitType const t : k_suit_types) {
+        ThrusterLayout const first = firstPassThrusterLayout(t);
+        EXPECT_TRUE(
+            thrusterPlacementRelationsHold(t, packFollowingInnerMains(rowBody(t), first), first))
+            << suit::name(t);
+    }
+}
+
+// --- layoutScore ---
+
+TEST(LayoutScoreTest, TheFirstPassScoresOnlyItsPokeTerms) {
+    for (suit::SuitType const t : k_suit_types) {
+        ThrusterLayout const first = firstPassThrusterLayout(t);
+        I64 poke = 0;
+        for (std::size_t q = 0; q < first.pair_count; ++q) {
+            poke += pokeTerm(t, first, first.right[q].center);
+        }
+        EXPECT_EQ(layoutScore(t, first), poke) << suit::name(t);
+    }
+    EXPECT_EQ(
+        layoutScore(suit::SuitType::k_medium, firstPassThrusterLayout(suit::SuitType::k_medium)),
+        0);
+    EXPECT_EQ(
+        layoutScore(suit::SuitType::k_heavy, firstPassThrusterLayout(suit::SuitType::k_heavy)), 0);
+}
+
+TEST(LayoutScoreTest, MovingATwinBackCostsTwiceItsDistanceAndEveryOtherWayOnce) {
+    suit::SuitType const t = suit::SuitType::k_medium;
+    ThrusterLayout const first = firstPassThrusterLayout(t);
+    I64 const base = layoutScore(t, first);
+    auto moved = [&](auto change) {
+        ThrusterLayout layout = first;
+        change(layout.right[0].center);
+        // The move must keep the twin inside the capsule for the documented step costs.
+        EXPECT_EQ(pokeTerm(t, layout, layout.right[0].center), 0);
+        return layoutScore(t, layout) - base;
+    };
+    EXPECT_EQ(moved([](FrameOffsetMm& c) { c.forward -= 10 * mm; }), 20);
+    EXPECT_EQ(moved([](FrameOffsetMm& c) { c.forward += 10 * mm; }), 10);
+    EXPECT_EQ(moved([](FrameOffsetMm& c) { c.up += 10 * mm; }), 10);
+    EXPECT_EQ(moved([](FrameOffsetMm& c) { c.up -= 10 * mm; }), 10);
+    EXPECT_EQ(moved([](FrameOffsetMm& c) { c.right += 10 * mm; }), 10);
+}
+
+TEST(LayoutScoreTest, ATwinPushedOutsideTheCapsuleAddsFourTimesItsPoke) {
+    suit::SuitType const t = suit::SuitType::k_medium;
+    ThrusterLayout const first = firstPassThrusterLayout(t);
+    ThrusterLayout layout = first;
+    FrameOffsetMm& c = layout.right[0].center;
+    MilliMeterI32 const e = 25 * mm;
+    // The ball's horizontal edge `e` past the capsule, straight out along right.
+    c.forward = 0 * mm;
+    c.right = suit::describe(t).radius - layout.pod_radius + e;
+    FrameOffsetMm const& was = first.right[0].center;
+    I64 const travel = std::llabs(mmOf(c.right - was.right)) +
+                       std::llabs(mmOf(was.forward)) * (mmOf(was.forward) > 0 ? 2 : 1);
+    EXPECT_EQ(layoutScore(t, layout) - layoutScore(t, first), travel + (4 * mmOf(e)));
+}
+
+// --- packFollowingInnerMains ---
+
+TEST(PackFollowingInnerMainsTest, SeatsThePackOnTheInnerMainsAndKeepsEveryOtherField) {
+    suit::SuitType const t = suit::SuitType::k_heavy;
+    ThrusterLayout layout = firstPassThrusterLayout(t);
+    layout.right[0].center.up += 30 * mm;
+    layout.right[0].center.right += 7 * mm;
+    BodyProportions const body = rowBody(t);
+    BodyProportions const packed = packFollowingInnerMains(body, layout);
+    EXPECT_EQ(packed.backpack_bottom_up, layout.right[0].center.up + layout.pod_radius);
+    EXPECT_EQ(packed.backpack_bottom_half_right, layout.right[0].center.right + layout.pod_radius);
+    BodyProportions rest = packed;
+    rest.backpack_bottom_up = body.backpack_bottom_up;
+    rest.backpack_bottom_half_right = body.backpack_bottom_half_right;
+    EXPECT_TRUE(sameBody(rest, body));
+}
+
+// --- searchThrusterLayout (light only: the medium and heavy runs are too slow for the suite) ---
+
+class LightSearchTest : public ::testing::Test {
+   protected:
+    static void SetUpTestSuite() { result = searchThrusterLayout(suit::SuitType::k_light); }
+    static SearchResult result;
+};
+
+SearchResult LightSearchTest::result{};
+
+TEST_F(LightSearchTest, FindsAZeroViolationLayoutThatKeepsTheRelations) {
     EXPECT_EQ(result.violations, 0U);
     EXPECT_TRUE(
         thrusterPlacementRelationsHold(suit::SuitType::k_light, result.body, result.layout));
+}
+
+TEST_F(LightSearchTest, ReportsTheRecountedViolationsAndItsOwnScore) {
     EXPECT_EQ(result.violations, layoutViolationCount(result.body, result.layout));
     EXPECT_EQ(result.score, layoutScore(suit::SuitType::k_light, result.layout));
+}
+
+TEST_F(LightSearchTest, HasNoMoreViolationsThanTheFirstPass) {
+    ThrusterLayout const first = firstPassThrusterLayout(suit::SuitType::k_light);
+    EXPECT_LE(result.violations,
+              layoutViolationCount(packFollowingInnerMains(rowBody(suit::SuitType::k_light), first),
+                                   first));
+}
+
+TEST_F(LightSearchTest, ChangesTheRowBodyOnlyInTheTwoPackFields) {
+    EXPECT_TRUE(sameBody(packFollowingInnerMains(rowBody(suit::SuitType::k_light), result.layout),
+                         result.body));
+}
+
+TEST_F(LightSearchTest, IsDeterministic) {
+    SearchResult const again = searchThrusterLayout(suit::SuitType::k_light);
+    EXPECT_EQ(again.violations, result.violations);
+    EXPECT_EQ(again.score, result.score);
+    EXPECT_EQ(again.layout.pod_radius, result.layout.pod_radius);
+    EXPECT_EQ(again.layout.pair_count, result.layout.pair_count);
+    EXPECT_EQ(again.layout.right, result.layout.right);
+    EXPECT_TRUE(sameBody(again.body, result.body));
 }
 
 }  // namespace
