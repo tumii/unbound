@@ -774,7 +774,7 @@ inline constexpr std::array
                             .upper_arm_radius = {.start = 72 * mm, .end = 58 * mm},
                             .forearm_radius = {.start = 58 * mm, .end = 38 * mm},
                             .hand_half = {.right = 59 * mm, .forward = 69 * mm, .up = 48 * mm},
-                            .hip_joint_radius = 121 * mm,
+                            .hip_joint_radius = 118 * mm,
                             .knee_joint_radius = 81 * mm,
                             .ankle_joint_radius = 54 * mm,
                             .thigh_radius = {.start = 115 * mm, .end = 75 * mm},
@@ -879,7 +879,10 @@ inline constexpr std::array
 ///     - Every capsule's end radius is at most its start radius (`upper_arm_radius`,
 ///       `forearm_radius`, `thigh_radius`, `shin_radius`). No relation ties a joint ball's radius
 ///       to the capsules that end on it: a ball may be smaller than a limb end (developer decision
-///       2026-10-05, the balls only hint at the player colour).
+///       2026-10-05, the balls only hint at the player colour), with one exception:
+///       `elbow_joint_radius == max(upper_arm_radius.end, forearm_radius.start) + 6` (developer
+///       decision 2026-10-05, PLAN-joint-limits and its art review: a player-colour ring
+///       around the elbow with no surface coplanar to a capsule, clean on every suit's mesh).
 ///     - `0 <= rounding <` every half size of its box (jaw, yoke, chest, abdomen, pelvis, foot),
 ///       so every box is well formed for `bodyPartOutsideMm`.
 ///
@@ -892,7 +895,10 @@ inline constexpr std::array
 ///   The body may be narrower than the capsule: no relation ties a body width to
 ///   `describe(type).radius` from below.
 ///
-///   Sources: the eye height is the mannequin's (`eye_up`, PLAN-mannequin-skeleton D3); the hand
+///   Sources: the heavy suit's `hip_joint_radius` of 118 mm is its `thigh_radius.start` plus 3
+///   (developer decision 2026-10-05, PLAN-joint-limits: the hip ball clears the abdomen over the
+///   whole torso-pitch range); the eye height is the mannequin's (`eye_up`, PLAN-mannequin-skeleton
+///   D3); the hand
 ///   and right-shoulder
 ///   firing positions are the developer-approved table (2026-09-27); the left-shoulder (large)
 ///   position is computed (2026-09-29, PLAN-weapon-stow-and-equip, developer: the large arm's fire
@@ -1263,6 +1269,9 @@ namespace detail {
     for (TaperedRadius const r :
          {p.upper_arm_radius, p.forearm_radius, p.thigh_radius, p.shin_radius}) {
         if (r.end > r.start) return false;
+    }
+    if (p.elbow_joint_radius != std::max(p.upper_arm_radius.end, p.forearm_radius.start) + 6 * mm) {
+        return false;
     }
     auto const block_fits = [](TorsoBlock const& block, MilliMeterI32 half_up) {
         return roundingFits(block.rounding, {block.top_half_right, block.bottom_half_right,

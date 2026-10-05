@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Animation: how drawn things move between the positions the simulation and `//unbound/modelling`
 # define (poses, keyframes, blends, inverse kinematics). No simulation code reads it. Depends on
@@ -210,6 +210,114 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:suit",
     ],
+)
+
+# PLAN-joint-limits: the joint-angle model (jointAngles, limbJointsFrom, limbBend).
+cc_library(
+    name = "joint_angles",
+    srcs = ["joint_angles.cpp"],
+    hdrs = ["joint_angles.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-joint-limits: the joint-limit table (ranges, domains, file format, limbAllowed,
+# withinJointLimits, clampToJointLimits).
+cc_library(
+    name = "joint_limits",
+    srcs = ["joint_limits.cpp"],
+    hdrs = ["joint_limits.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":joint_angles",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-joint-limits: the table generator library (envelope field, movement bound, tree builder).
+# Linked by :joint_limit_gen and tests only.
+cc_library(
+    name = "joint_limit_build",
+    srcs = ["joint_limit_build.cpp"],
+    hdrs = ["joint_limit_build.hpp"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":body_motion",
+        ":joint_angles",
+        ":joint_limits",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-joint-limits: `joint_limit_gen <suit> <out.jlt>` bakes one suit's joint-limit table; the
+# genrules below run it for every suit.
+cc_binary(
+    name = "joint_limit_gen",
+    srcs = ["joint_limit_gen.cpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":joint_limit_build",
+        ":joint_limits",
+        "//unbound/common:suit",
+    ],
+)
+
+# The baked joint-limit tables, one per suit: build products like maps/*.fpsmap. Tests list
+# :joint_limit_tables in `data` and open "src/unbound/animation/joint_limits_<suit>.jlt".
+genrule(
+    name = "joint_limits_light_gen",
+    outs = ["joint_limits_light.jlt"],
+    cmd = "$(location :joint_limit_gen) light $@",
+    tools = [":joint_limit_gen"],
+)
+
+genrule(
+    name = "joint_limits_medium_gen",
+    outs = ["joint_limits_medium.jlt"],
+    cmd = "$(location :joint_limit_gen) medium $@",
+    tools = [":joint_limit_gen"],
+)
+
+genrule(
+    name = "joint_limits_heavy_gen",
+    outs = ["joint_limits_heavy.jlt"],
+    cmd = "$(location :joint_limit_gen) heavy $@",
+    tools = [":joint_limit_gen"],
+)
+
+filegroup(
+    name = "joint_limit_tables",
+    srcs = [
+        ":joint_limits_heavy.jlt",
+        ":joint_limits_light.jlt",
+        ":joint_limits_medium.jlt",
+    ],
+    visibility = ["//visibility:public"],
 )
 
 # The swap and melee swing progress (PLAN-held-weapon-poses: split out of weapon_motion.hpp so
@@ -1074,6 +1182,128 @@ cc_test(
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-joint-limits: lateralDirection, jointAngles, limbBend, limbJointsFrom (A3).
+cc_test(
+    name = "joint_angles_test",
+    srcs = ["joint_angles_test.cc"],
+    deps = [
+        ":body_motion",
+        ":joint_angles",
+        ":skeleton",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-joint-limits: the table format, limbAllowed, withinJointLimits, clampToJointLimits (A6) on
+# hand-built trees, and the round trip of the baked tables.
+cc_test(
+    name = "joint_limits_test",
+    srcs = ["joint_limits_test.cc"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":body_motion",
+        ":joint_angles",
+        ":joint_limits",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-joint-limits: the generator library (movement bound and envelope field falsification,
+# reduced-depth trees).
+cc_test(
+    name = "joint_limit_build_test",
+    size = "medium",
+    srcs = ["joint_limit_build_test.cc"],
+    deps = [
+        ":body",
+        ":body_motion",
+        ":joint_angles",
+        ":joint_limit_build",
+        ":joint_limits",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-joint-limits A4: the asserted rigor on the baked tables (2 mm lattice, 20,000 leaves per suit
+# and limb kind), sharded.
+cc_test(
+    name = "joint_limits_rigor_test",
+    size = "large",
+    srcs = ["joint_limits_rigor_test.cc"],
+    data = [":joint_limit_tables"],
+    shard_count = 16,
+    deps = [
+        ":body",
+        ":body_motion",
+        ":body_overlap",
+        ":joint_angles",
+        ":joint_limits",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-joint-limits A1, A5, A6 on the baked tables, the A7 report (measured) and the stepWorld
+# smoke.
+cc_test(
+    name = "joint_limits_scenarios_test",
+    size = "medium",
+    srcs = ["joint_limits_scenarios_test.cc"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":joint_angles",
+        ":joint_limit_build",
+        ":joint_limits",
+        ":skeleton",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",

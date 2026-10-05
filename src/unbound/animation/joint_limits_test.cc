@@ -1,0 +1,718 @@
+// PLAN-joint-limits test contract, the table: the node encoding, parseJointLimitTable and
+// serializeJointLimitTable (round trip on a hand-built table and on each baked table, every
+// documented rejection), limitRootBox, limitChildBox and limitLeaves, limbAllowed on a hand-built
+// two-level tree, withinJointLimits, and clampToJointLimits (A6) on hand-built trees.
+#include "src/unbound/animation/joint_limits.hpp"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <numbers>
+#include <optional>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/joint_angles.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+
+constexpr double k_deg = std::numbers::pi / 180.0;
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+constexpr std::array<Limb, 4> k_limbs = {Limb::k_left_arm, Limb::k_right_arm, Limb::k_left_leg,
+                                         Limb::k_right_leg};
+
+constexpr LimitNodeState k_b = LimitNodeState::k_blocked;
+constexpr LimitNodeState k_a = LimitNodeState::k_allowed;
+constexpr LimitNodeState k_s = LimitNodeState::k_split;
+
+double cyclicGap(double a, double b) {
+    double d = std::fmod(a - b, 360.0);
+    if (d < 0.0) d += 360.0;
+    return std::min(d, 360.0 - d);
+}
+
+// --- hand-built trees ---
+
+// One root per cell of a `theta_u` x `alpha_u` x full `v` grid, every root `state`.
+LimbLimitTree uniformTree(AngleRange theta_u, AngleRange alpha_u, LimitNodeState state,
+                          double roll_rest) {
+    return LimbLimitTree{
+        .theta_u = theta_u,
+        .alpha_u = alpha_u,
+        .root_counts = {1, 1, 1, 1},
+        .root_cell_deg = {theta_u.max - theta_u.min, alpha_u.max - alpha_u.min, 180.0, 360.0},
+        .max_depth = 0,
+        .nodes = {limitNode(state, 0)},
+        .roll_rest = roll_rest};
+}
+
+// The two-level arm tree of the tests: `theta_u` [0, 30] in three roots of 10 (allowed, blocked,
+// split), `alpha_u` [0, 20] one cell, the full `v` sphere one cell. Root 2's 16 children (index
+// 3 + c) are allowed iff bit 3 (the upper `alpha_v` half, [0, 180]) of `c` is clear.
+LimbLimitTree twoLevelTree() {
+    LimbLimitTree t{.theta_u = {0.0, 30.0},
+                    .alpha_u = {0.0, 20.0},
+                    .root_counts = {3, 1, 1, 1},
+                    .root_cell_deg = {10.0, 20.0, 180.0, 360.0},
+                    .max_depth = 1,
+                    .nodes = {limitNode(k_a, 0), limitNode(k_b, 0), limitNode(k_s, 3)},
+                    .roll_rest = 12.5};
+    for (std::uint32_t c = 0; c < k_limit_child_count; ++c) {
+        t.nodes.push_back(limitNode((c & 8U) == 0 ? k_a : k_b, 0));
+    }
+    return t;
+}
+
+JointLimitTable handTable() {
+    return JointLimitTable{
+        .suit = suit::SuitType::k_medium,
+        .arm = twoLevelTree(),
+        .leg = uniformTree({45.0, 120.0}, {-30.0, 120.0}, k_a, -3.0),
+        .torso_pitch = k_torso_pitch_range,
+        .head_pitch = k_head_pitch_range,
+    };
+}
+
+// The offset of arm node `i` in the serialized hand table (layout of parseJointLimitTable):
+// header 8, the arm's domain 32, root counts 8, cell sizes 32, max depth 1, node count 4.
+constexpr std::size_t k_arm_depth_offset = 8 + 32 + 8 + 32;
+constexpr std::size_t k_arm_nodes_offset = k_arm_depth_offset + 1 + 4;
+
+void putU32(std::vector<std::byte>& bytes, std::size_t at, std::uint32_t v) {
+    for (std::size_t i = 0; i < 4; ++i)
+        bytes[at + i] = static_cast<std::byte>((v >> (8 * i)) & 255U);
+}
+
+void putF64(std::vector<std::byte>& bytes, std::size_t at, double v) {
+    std::uint64_t u = 0;
+    std::memcpy(&u, &v, sizeof u);
+    for (std::size_t i = 0; i < 8; ++i)
+        bytes[at + i] = static_cast<std::byte>((u >> (8 * i)) & 255U);
+}
+
+std::optional<JointLimitTable> parse(std::vector<std::byte> const& bytes) {
+    return parseJointLimitTable(std::span<std::byte const>(bytes));
+}
+
+std::vector<std::byte> readBaked(suit::SuitType suit) {
+    std::string const path =
+        "src/unbound/animation/joint_limits_" + std::string(suit::name(suit)) + ".jlt";
+    std::ifstream in(path, std::ios::binary);
+    EXPECT_TRUE(in.good()) << path;
+    std::vector<char> chars((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<std::byte> bytes(chars.size());
+    std::memcpy(bytes.data(), chars.data(), chars.size());
+    return bytes;
+}
+
+// --- encoding ---
+
+TEST(LimitNodeTest, EncodesStateAndFirstChildAndDecodesThemBack) {
+    for (LimitNodeState const s : {k_b, k_a, k_s}) {
+        for (std::uint32_t const child : {0U, 1U, 17U, (1U << 30U) - 1U}) {
+            std::uint32_t const n = limitNode(s, child);
+            EXPECT_EQ(limitNodeState(n), s);
+            EXPECT_EQ(limitNodeStateBits(n), static_cast<std::uint32_t>(s));
+            EXPECT_EQ(limitNodeFirstChild(n), child);
+        }
+    }
+    EXPECT_EQ(limitNodeStateBits(3U), 3U);
+}
+
+TEST(LimbKindTest, ArmsAndLegsMapToTheirDomainTreeAndRollThreshold) {
+    EXPECT_EQ(limbKind(Limb::k_left_arm), LimbKind::k_arm);
+    EXPECT_EQ(limbKind(Limb::k_right_arm), LimbKind::k_arm);
+    EXPECT_EQ(limbKind(Limb::k_left_leg), LimbKind::k_leg);
+    EXPECT_EQ(limbKind(Limb::k_right_leg), LimbKind::k_leg);
+    EXPECT_EQ(&limbDomain(LimbKind::k_arm), &k_arm_domain);
+    EXPECT_EQ(&limbDomain(LimbKind::k_leg), &k_leg_domain);
+    EXPECT_EQ(rollRuleMinBend(LimbKind::k_arm), k_roll_rule_min_bend);
+    EXPECT_EQ(rollRuleMinBend(LimbKind::k_leg), k_leg_roll_rule_min_bend);
+    JointLimitTable const t = handTable();
+    EXPECT_EQ(&limbTree(t, LimbKind::k_arm), &t.arm);
+    EXPECT_EQ(&limbTree(t, LimbKind::k_leg), &t.leg);
+}
+
+// --- parse / serialize ---
+
+TEST(JointLimitTableFileTest, AHandBuiltTableRoundTrips) {
+    JointLimitTable const t = handTable();
+    std::vector<std::byte> const bytes = serializeJointLimitTable(t);
+    std::optional<JointLimitTable> const back = parse(bytes);
+    ASSERT_TRUE(back.has_value());
+    EXPECT_EQ(*back, t);
+    EXPECT_EQ(serializeJointLimitTable(*back), bytes);
+}
+
+TEST(JointLimitTableFileTest, TheHeaderIsMagicSuitAndThreeZeroBytes) {
+    std::vector<std::byte> const bytes = serializeJointLimitTable(handTable());
+    ASSERT_GE(bytes.size(), 8u);
+    EXPECT_EQ(static_cast<char>(bytes[0]), 'U');
+    EXPECT_EQ(static_cast<char>(bytes[1]), 'B');
+    EXPECT_EQ(static_cast<char>(bytes[2]), 'J');
+    EXPECT_EQ(static_cast<char>(bytes[3]), 'L');
+    EXPECT_EQ(static_cast<std::uint8_t>(bytes[4]), toUnderlying(suit::SuitType::k_medium));
+    EXPECT_EQ(bytes[5], std::byte{0});
+    EXPECT_EQ(bytes[6], std::byte{0});
+    EXPECT_EQ(bytes[7], std::byte{0});
+}
+
+TEST(JointLimitTableFileTest, EachBakedTableRoundTripsAndIsBuiltForItsSuit) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<std::byte> const bytes = readBaked(suit);
+        std::optional<JointLimitTable> const t = parse(bytes);
+        ASSERT_TRUE(t.has_value());
+        EXPECT_EQ(serializeJointLimitTable(*t), bytes);
+        EXPECT_EQ(t->suit, suit);
+        EXPECT_EQ(t->torso_pitch, k_torso_pitch_range);
+        EXPECT_EQ(t->head_pitch, k_head_pitch_range);
+        for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+            LimbLimitTree const& tree = limbTree(*t, kind);
+            EXPECT_EQ(tree.theta_u, limbDomain(kind).theta_u);
+            EXPECT_EQ(tree.alpha_u, limbDomain(kind).alpha_u);
+            EXPECT_EQ(tree.max_depth, k_max_depth);
+            EXPECT_TRUE(std::isfinite(tree.roll_rest));
+        }
+    }
+}
+
+struct Corruption {
+    char const* what;
+    void (*apply)(std::vector<std::byte>&);
+};
+
+TEST(JointLimitTableFileTest, RejectsEveryDocumentedMalformation) {
+    std::vector<Corruption> const corruptions = {
+        {"wrong magic", [](std::vector<std::byte>& b) { b[0] = std::byte{'X'}; }},
+        {"unknown suit",
+         [](std::vector<std::byte>& b) {
+             b[4] = static_cast<std::byte>(toUnderlying(suit::SuitType::k_count));
+         }},
+        {"nonzero reserved byte", [](std::vector<std::byte>& b) { b[6] = std::byte{1}; }},
+        {"truncated by one byte", [](std::vector<std::byte>& b) { b.pop_back(); }},
+        {"one extra byte", [](std::vector<std::byte>& b) { b.push_back(std::byte{0}); }},
+        {"max depth 9", [](std::vector<std::byte>& b) { b[k_arm_depth_offset] = std::byte{9}; }},
+        {"max depth 0 under a split root",
+         [](std::vector<std::byte>& b) { b[k_arm_depth_offset] = std::byte{0}; }},
+        {"state 3", [](std::vector<std::byte>& b) { putU32(b, k_arm_nodes_offset, 3U); }},
+        {"child index past the end",
+         [](std::vector<std::byte>& b) { putU32(b, k_arm_nodes_offset + 8, limitNode(k_s, 4)); }},
+        {"child index pointing backward",
+         [](std::vector<std::byte>& b) { putU32(b, k_arm_nodes_offset + 8, limitNode(k_s, 1)); }},
+        {"child index on an allowed node",
+         [](std::vector<std::byte>& b) { putU32(b, k_arm_nodes_offset, limitNode(k_a, 3)); }},
+        {"child index on a blocked node",
+         [](std::vector<std::byte>& b) { putU32(b, k_arm_nodes_offset + 4, limitNode(k_b, 3)); }},
+        {"non-finite theta_u",
+         [](std::vector<std::byte>& b) { putF64(b, 8, std::numeric_limits<double>::quiet_NaN()); }},
+        {"theta_u min >= max", [](std::vector<std::byte>& b) { putF64(b, 8, 30.0); }},
+        {"theta_u above 180", [](std::vector<std::byte>& b) { putF64(b, 16, 190.0); }},
+        {"zero root count",
+         [](std::vector<std::byte>& b) {
+             b[40] = std::byte{0};
+             b[41] = std::byte{0};
+         }},
+        {"cell size times count off the domain",
+         [](std::vector<std::byte>& b) { putF64(b, 48, 11.0); }},
+        {"non-positive cell size", [](std::vector<std::byte>& b) { putF64(b, 56, -20.0); }},
+        {"v cell size off the sphere", [](std::vector<std::byte>& b) { putF64(b, 64, 90.0); }},
+        {"trunk range min > max",
+         [](std::vector<std::byte>& b) {
+             // The trailer: torso min, max, head min, max, arm roll, leg roll.
+             putF64(b, b.size() - 48, 50.0);
+         }},
+        {"non-finite roll",
+         [](std::vector<std::byte>& b) {
+             putF64(b, b.size() - 8, std::numeric_limits<double>::infinity());
+         }},
+    };
+    std::vector<std::byte> const good = serializeJointLimitTable(handTable());
+    ASSERT_TRUE(parse(good).has_value());
+    for (Corruption const& c : corruptions) {
+        std::vector<std::byte> bytes = good;
+        c.apply(bytes);
+        EXPECT_FALSE(parse(bytes).has_value()) << c.what;
+    }
+}
+
+TEST(JointLimitTableFileTest, RejectsFewerNodesThanRoots) {
+    JointLimitTable t = handTable();
+    t.leg.root_counts = {1, 1, 1, 2};
+    t.leg.root_cell_deg[3] = 180.0;
+    EXPECT_FALSE(parse(serializeJointLimitTable(t)).has_value());
+}
+
+TEST(JointLimitTableFileTest, RejectsAnAlphaUDomainWiderThan360) {
+    JointLimitTable t = handTable();
+    t.leg = uniformTree({45.0, 120.0}, {-100.0, 270.0}, k_a, 0.0);
+    EXPECT_FALSE(parse(serializeJointLimitTable(t)).has_value());
+}
+
+TEST(JointLimitTableFileTest, RejectsASplitBelowTheDeclaredDepth) {
+    // A child of root 2 split again in a depth-1 tree.
+    JointLimitTable t = handTable();
+    t.arm.nodes[3] = limitNode(k_s, 19);
+    for (std::uint32_t c = 0; c < k_limit_child_count; ++c)
+        t.arm.nodes.push_back(limitNode(k_a, 0));
+    EXPECT_FALSE(parse(serializeJointLimitTable(t)).has_value());
+    t.arm.max_depth = 2;
+    EXPECT_TRUE(parse(serializeJointLimitTable(t)).has_value());
+}
+
+TEST(JointLimitTableFileTest, NoPrefixOfAGoodTableParsesAndNoneCrashes) {
+    std::vector<std::byte> const good = serializeJointLimitTable(handTable());
+    for (std::size_t n = 0; n < good.size(); ++n) {
+        std::vector<std::byte> const prefix(good.begin(), good.begin() + static_cast<long>(n));
+        EXPECT_FALSE(parse(prefix).has_value()) << n;
+    }
+}
+
+// --- boxes and leaves ---
+
+TEST(LimitBoxTest, RootBoxesAreRowMajorWithThetaUSlowest) {
+    LimbLimitTree t = twoLevelTree();
+    t.root_counts = {3, 2, 1, 2};
+    t.root_cell_deg = {10.0, 10.0, 180.0, 180.0};
+    // Root 7: indices (i0, i1, i2, i3) = (1, 1, 0, 1).
+    LimitNodeBox const b = limitRootBox(t, 7);
+    EXPECT_EQ(b.range[0], (AngleRange{10.0, 20.0}));
+    EXPECT_EQ(b.range[1], (AngleRange{10.0, 20.0}));
+    EXPECT_EQ(b.range[2], (AngleRange{0.0, 180.0}));
+    EXPECT_EQ(b.range[3], (AngleRange{0.0, 180.0}));
+    LimitNodeBox const first = limitRootBox(t, 0);
+    EXPECT_EQ(first.range[0], (AngleRange{0.0, 10.0}));
+    EXPECT_EQ(first.range[3], (AngleRange{-180.0, 0.0}));
+}
+
+TEST(LimitBoxTest, ChildBoxBitKTakesTheUpperHalfOfDimensionK) {
+    LimitNodeBox const box{{AngleRange{20.0, 30.0}, AngleRange{0.0, 20.0}, AngleRange{0.0, 180.0},
+                            AngleRange{-180.0, 180.0}}};
+    for (std::uint32_t c = 0; c < k_limit_child_count; ++c) {
+        LimitNodeBox const child = limitChildBox(box, c);
+        for (std::size_t k = 0; k < 4; ++k) {
+            double const mid = box.range[k].min + 0.5 * (box.range[k].max - box.range[k].min);
+            AngleRange const expected = ((c >> k) & 1U) != 0 ? AngleRange{mid, box.range[k].max}
+                                                             : AngleRange{box.range[k].min, mid};
+            EXPECT_EQ(child.range[k], expected) << c << " " << k;
+        }
+    }
+}
+
+TEST(LimitLeavesTest, WalksRootsInOrderAndChildrenDepthFirst) {
+    LimbLimitTree const t = twoLevelTree();
+    std::vector<LimitLeaf> const leaves = limitLeaves(t);
+    ASSERT_EQ(leaves.size(), 2u + k_limit_child_count);
+    EXPECT_EQ(leaves[0].index, 0u);
+    EXPECT_EQ(leaves[0].state, k_a);
+    EXPECT_EQ(leaves[0].depth, 0);
+    EXPECT_EQ(leaves[0].box, limitRootBox(t, 0));
+    EXPECT_EQ(leaves[1].index, 1u);
+    EXPECT_EQ(leaves[1].state, k_b);
+    for (std::uint32_t c = 0; c < k_limit_child_count; ++c) {
+        LimitLeaf const& l = leaves[2 + c];
+        EXPECT_EQ(l.index, 3u + c);
+        EXPECT_EQ(l.depth, 1);
+        EXPECT_EQ(l.state, (c & 8U) == 0 ? k_a : k_b);
+        EXPECT_EQ(l.box, limitChildBox(limitRootBox(t, 2), c));
+    }
+}
+
+// --- limbAllowed ---
+
+LimbDirections dirs(double tu, double au, double tv, double av) { return {tu, au, tv, av}; }
+
+TEST(LimbAllowedTest, InsideAnAllowedRootABlockedRootAndEachKindOfChild) {
+    LimbLimitTree const t = twoLevelTree();
+    EXPECT_TRUE(limbAllowed(t, dirs(5.0, 10.0, 90.0, 100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(15.0, 10.0, 90.0, -100.0)));
+    EXPECT_TRUE(limbAllowed(t, dirs(25.0, 10.0, 90.0, -100.0)));  // lower alpha_v child
+    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 100.0)));  // upper alpha_v child
+    EXPECT_TRUE(limbAllowed(t, dirs(21.0, 19.0, 170.0, -1.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(29.0, 1.0, 10.0, 1.0)));
+}
+
+TEST(LimbAllowedTest, ACellBoundaryBelongsToTheUpperCell) {
+    LimbLimitTree const t = twoLevelTree();
+    EXPECT_FALSE(limbAllowed(t, dirs(10.0, 10.0, 90.0, -100.0)));  // root 1, not root 0
+    EXPECT_TRUE(limbAllowed(t, dirs(20.0, 10.0, 90.0, -100.0)));   // root 2, not root 1
+    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 0.0)));     // the upper alpha_v child
+    EXPECT_TRUE(limbAllowed(t, dirs(25.0, 10.0, 90.0, -1e-9)));
+}
+
+TEST(LimbAllowedTest, TheDomainsUpperEndIsIncludedAndOutsideIsFalse) {
+    LimbLimitTree const t = twoLevelTree();
+    EXPECT_TRUE(limbAllowed(t, dirs(30.0, 10.0, 90.0, -100.0)));
+    EXPECT_TRUE(limbAllowed(t, dirs(25.0, 20.0, 180.0, -100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(30.001, 10.0, 90.0, -100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(5.0, 20.001, 90.0, 100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(5.0, 10.0, 180.001, 100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(5.0, 10.0, -0.001, 100.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(5.0, 10.0, 90.0, std::nan(""))));
+    EXPECT_FALSE(limbAllowed(t, dirs(std::numeric_limits<double>::infinity(), 10.0, 90.0, 0.0)));
+}
+
+TEST(LimbAllowedTest, AzimuthsWrapModulo360) {
+    LimbLimitTree const t = twoLevelTree();
+    // alpha_v 190 is -170 (lower half, allowed); 170 is the upper half (blocked).
+    EXPECT_TRUE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 190.0)));
+    EXPECT_FALSE(limbAllowed(t, dirs(25.0, 10.0, 90.0, 170.0)));
+    EXPECT_EQ(limbAllowed(t, dirs(25.0, 10.0, 90.0, 190.0)),
+              limbAllowed(t, dirs(25.0, 10.0, 90.0, -170.0)));
+    // alpha_u -350 is 10, inside [0, 20].
+    EXPECT_TRUE(limbAllowed(t, dirs(5.0, -350.0, 90.0, 0.0)));
+}
+
+// --- poses for withinJointLimits and clampToJointLimits ---
+
+PlayerState stateOf(suit::SuitType suit) {
+    PlayerState state;
+    state.suit_type = suit;
+    state.body.position = Vec3Point<ExactLength>{400 * mm, 900 * mm, -100 * mm};
+    state.body.prev_position = state.body.position;
+    state.body.grounded = true;
+    return state;
+}
+
+SkeletonPose trunkPose(suit::SuitType suit, double torso_deg, double head_deg) {
+    return torsoSkeletonPose(
+        stateOf(suit), aimDirFromYawPitch(0.6, 0.0),
+        BodyMotion{.torso_pitch = torso_deg * k_deg, .head_pitch = head_deg * k_deg});
+}
+
+// `pose` with `limb`'s elbow and wrist (knee and ankle) moved to directions `d`.
+SkeletonPose withLimb(suit::SuitType suit, SkeletonPose pose, Limb limb, LimbDirections const& d) {
+    LimbBones const b = limbBones(limb);
+    std::array<Vec3<Length>, 2> const j =
+        limbJointsFrom(suit, limb, pose.bones[toUnderlying(b.parent)], d);
+    pose.bones[toUnderlying(b.second)].origin = j[0];
+    pose.bones[toUnderlying(b.end)].origin = j[1];
+    return pose;
+}
+
+Vec3<double> rotatedAbout(Vec3<double> const& v, Vec3<double> const& axis, double angle) {
+    return v * std::cos(angle) + cross(axis, v) * std::sin(angle) +
+           axis * (dot(axis, v) * (1.0 - std::cos(angle)));
+}
+
+bool sameBone(BoneFrame const& a, BoneFrame const& b) {
+    auto const eq = [](Vec3<double> const& x, Vec3<double> const& y) {
+        return x.x == y.x && x.y == y.y && x.z == y.z;
+    };
+    return a.origin.x == b.origin.x && a.origin.y == b.origin.y && a.origin.z == b.origin.z &&
+           eq(a.right, b.right) && eq(a.forward, b.forward) && eq(a.up, b.up);
+}
+
+bool samePose(SkeletonPose const& a, SkeletonPose const& b) {
+    for (std::size_t i = 0; i < k_bone_count; ++i) {
+        if (!sameBone(a.bones[i], b.bones[i])) return false;
+    }
+    return true;
+}
+
+// A table that admits every limb direction.
+JointLimitTable openTable(suit::SuitType suit) {
+    return JointLimitTable{.suit = suit,
+                           .arm = uniformTree({0.0, 180.0}, {-180.0, 180.0}, k_a, 0.0),
+                           .leg = uniformTree({0.0, 180.0}, {-180.0, 180.0}, k_a, 0.0),
+                           .torso_pitch = k_torso_pitch_range,
+                           .head_pitch = k_head_pitch_range};
+}
+
+// --- withinJointLimits ---
+
+TEST(WithinJointLimitsTest, TrunkAnglesOneDegreeOutOfRangeFailTheTrunkOnly) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    JointLimitTable const t = openTable(suit);
+    double const tmid = 0.5 * (k_torso_pitch_range.min + k_torso_pitch_range.max);
+    double const hmid = 0.5 * (k_head_pitch_range.min + k_head_pitch_range.max);
+    JointLimitCheck const in = withinJointLimits(t, trunkPose(suit, tmid, hmid));
+    EXPECT_TRUE(in.trunk_ok);
+    EXPECT_TRUE(in.all_ok);
+    for (auto const& [torso, head] : {std::array{k_torso_pitch_range.max + 1.0, hmid},
+                                      std::array{k_torso_pitch_range.min - 1.0, hmid},
+                                      std::array{tmid, k_head_pitch_range.max + 1.0},
+                                      std::array{tmid, k_head_pitch_range.min - 1.0}}) {
+        JointLimitCheck const c = withinJointLimits(t, trunkPose(suit, torso, head));
+        EXPECT_FALSE(c.trunk_ok) << torso << " " << head;
+        EXPECT_FALSE(c.all_ok);
+        for (bool const ok : c.limb_ok) EXPECT_TRUE(ok);
+    }
+    for (auto const& [torso, head] :
+         {std::array{k_torso_pitch_range.max - 0.01, k_head_pitch_range.min + 0.01},
+          std::array{k_torso_pitch_range.min + 0.01, k_head_pitch_range.max - 0.01}}) {
+        EXPECT_TRUE(withinJointLimits(t, trunkPose(suit, torso, head)).trunk_ok);
+    }
+}
+
+TEST(WithinJointLimitsTest, AnInconsistentTrunkFails) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    SkeletonPose pose = trunkPose(suit, 0.0, 0.0);
+    BoneFrame& head = pose.bones[toUnderlying(Bone::k_head)];
+    Vec3<double> const axis = head.up;
+    head.right = rotatedAbout(head.right, axis, 0.2);
+    head.forward = rotatedAbout(head.forward, axis, 0.2);
+    JointLimitCheck const c = withinJointLimits(openTable(suit), pose);
+    EXPECT_FALSE(c.trunk_ok);
+    EXPECT_FALSE(c.all_ok);
+}
+
+TEST(WithinJointLimitsTest, ABlockedLimbFailsOnlyAtItsIndex) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    // Arm tree: theta_u [0, 90) allowed, [90, 180] blocked; legs open.
+    JointLimitTable t = openTable(suit);
+    t.arm.root_counts = {2, 1, 1, 1};
+    t.arm.root_cell_deg[0] = 90.0;
+    t.arm.nodes = {limitNode(k_a, 0), limitNode(k_b, 0)};
+    SkeletonPose pose = trunkPose(suit, 0.0, 0.0);
+    pose = withLimb(suit, pose, Limb::k_left_arm, dirs(60.0, 10.0, 90.0, 90.0));
+    pose = withLimb(suit, pose, Limb::k_right_arm, dirs(120.0, 10.0, 90.0, 90.0));
+    JointLimitCheck const c = withinJointLimits(t, pose);
+    EXPECT_TRUE(c.trunk_ok);
+    EXPECT_TRUE(c.limb_ok[toUnderlying(Limb::k_left_arm)]);
+    EXPECT_FALSE(c.limb_ok[toUnderlying(Limb::k_right_arm)]);
+    EXPECT_TRUE(c.limb_ok[toUnderlying(Limb::k_left_leg)]);
+    EXPECT_TRUE(c.limb_ok[toUnderlying(Limb::k_right_leg)]);
+    EXPECT_FALSE(c.all_ok);
+
+    pose = withLimb(suit, pose, Limb::k_left_arm, dirs(120.0, 10.0, 90.0, 90.0));
+    pose = withLimb(suit, pose, Limb::k_right_arm, dirs(60.0, 10.0, 90.0, 90.0));
+    JointLimitCheck const swapped = withinJointLimits(t, pose);
+    EXPECT_FALSE(swapped.limb_ok[toUnderlying(Limb::k_left_arm)]);
+    EXPECT_TRUE(swapped.limb_ok[toUnderlying(Limb::k_right_arm)]);
+}
+
+// --- clampToJointLimits ---
+
+// The arm directions of `pose` for `limb`.
+LimbDirections directionsOf(suit::SuitType suit, SkeletonPose const& pose, Limb limb) {
+    return jointAngles(suit, pose).limbs[toUnderlying(limb)];
+}
+
+TEST(ClampToJointLimitsTest, AnAllowedPoseIsReturnedBitForBit) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    SkeletonPose const pose = trunkPose(suit, 5.0, -20.0);
+    EXPECT_TRUE(samePose(clampToJointLimits(openTable(suit), pose), pose));
+}
+
+// The tie rule (lower index) cannot be reached through a pose: the extracted coordinates carry
+// rounding, so an exact tie never survives the joints. This pins the nearest leaf on either side.
+TEST(ClampToJointLimitsTest, AMovedLimbGoesToTheNearestAllowedLeafInsetFromItsBox) {
+    // Arm tree: theta_u [0, 30] in roots allowed [0, 10], blocked [10, 20], allowed [20, 30].
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    JointLimitTable t = openTable(suit);
+    t.arm = LimbLimitTree{.theta_u = {0.0, 30.0},
+                          .alpha_u = {-180.0, 180.0},
+                          .root_counts = {3, 1, 1, 1},
+                          .root_cell_deg = {10.0, 360.0, 180.0, 360.0},
+                          .max_depth = 0,
+                          .nodes = {limitNode(k_a, 0), limitNode(k_b, 0), limitNode(k_a, 0)},
+                          .roll_rest = 0.0};
+    SkeletonPose pose = trunkPose(suit, 0.0, 0.0);
+    pose = withLimb(suit, pose, Limb::k_left_arm, dirs(14.0, 30.0, 90.0, 90.0));
+    pose = withLimb(suit, pose, Limb::k_right_arm, dirs(16.0, 30.0, 90.0, 90.0));
+    SkeletonPose const out = clampToJointLimits(t, pose);
+    LimbDirections const left = directionsOf(suit, out, Limb::k_left_arm);
+    LimbDirections const right = directionsOf(suit, out, Limb::k_right_arm);
+    EXPECT_NEAR(left.theta_u, 10.0 - k_clamp_inset_deg, 1e-6);
+    EXPECT_NEAR(right.theta_u, 20.0 + k_clamp_inset_deg, 1e-6);
+    // The other coordinates lie inside the leaf already and are kept.
+    EXPECT_NEAR(left.alpha_u, 30.0, 1e-6);
+    EXPECT_NEAR(left.theta_v, 90.0, 1e-6);
+    EXPECT_NEAR(left.alpha_v, 90.0, 1e-6);
+    EXPECT_TRUE(withinJointLimits(t, out).all_ok);
+}
+
+TEST(ClampToJointLimitsTest, TheAlphaVGapIsTakenTheShortWayRound) {
+    // Arm tree: alpha_v in four roots of 90: [-180, -90] allowed, [-90, 0] allowed, [0, 90]
+    // blocked, [90, 180] blocked. From 170 the nearest allowed leaf is [-180, -90] across the
+    // wrap (10 degrees), not [-90, 0] (90 degrees).
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    JointLimitTable t = openTable(suit);
+    t.arm = LimbLimitTree{
+        .theta_u = {0.0, 180.0},
+        .alpha_u = {-180.0, 180.0},
+        .root_counts = {1, 1, 1, 4},
+        .root_cell_deg = {180.0, 360.0, 180.0, 90.0},
+        .max_depth = 0,
+        .nodes = {limitNode(k_a, 0), limitNode(k_a, 0), limitNode(k_b, 0), limitNode(k_b, 0)},
+        .roll_rest = 0.0};
+    SkeletonPose pose = trunkPose(suit, 0.0, 0.0);
+    pose = withLimb(suit, pose, Limb::k_right_arm, dirs(80.0, 20.0, 90.0, 170.0));
+    pose = withLimb(suit, pose, Limb::k_left_arm, dirs(80.0, 20.0, 90.0, -45.0));
+    SkeletonPose const out = clampToJointLimits(t, pose);
+    LimbDirections const right = directionsOf(suit, out, Limb::k_right_arm);
+    EXPECT_NEAR(cyclicGap(right.alpha_v, -180.0 + k_clamp_inset_deg), 0.0, 1e-6);
+    EXPECT_NEAR(right.theta_u, 80.0, 1e-6);
+    EXPECT_NEAR(right.theta_v, 90.0, 1e-6);
+    EXPECT_TRUE(withinJointLimits(t, out).all_ok);
+}
+
+TEST(ClampToJointLimitsTest, AnAlphaUPastEitherEndOfAPartialDomainGoesToTheNearerEnd) {
+    // One allowed root over alpha_u [-60, 200] (the arm domain's width, 100 degrees short of the
+    // circle). 230 is 30 past the upper end and 70 short of the lower one the short way round;
+    // -90 is 30 past the lower end and 70 short of the upper one.
+    suit::SuitType const suit = suit::SuitType::k_light;
+    JointLimitTable t = openTable(suit);
+    t.arm = uniformTree({0.0, 180.0}, {-60.0, 200.0}, k_a, 0.0);
+    SkeletonPose pose = trunkPose(suit, 0.0, 0.0);
+    pose = withLimb(suit, pose, Limb::k_right_arm, dirs(80.0, 230.0, 90.0, 90.0));
+    pose = withLimb(suit, pose, Limb::k_left_arm, dirs(80.0, -90.0, 90.0, 90.0));
+    SkeletonPose const out = clampToJointLimits(t, pose);
+    LimbDirections const right = directionsOf(suit, out, Limb::k_right_arm);
+    LimbDirections const left = directionsOf(suit, out, Limb::k_left_arm);
+    EXPECT_NEAR(cyclicGap(right.alpha_u, 200.0 - k_clamp_inset_deg), 0.0, 1e-6);
+    EXPECT_NEAR(cyclicGap(left.alpha_u, -60.0 + k_clamp_inset_deg), 0.0, 1e-6);
+    EXPECT_NEAR(right.theta_u, 80.0, 1e-6);
+    EXPECT_NEAR(left.theta_u, 80.0, 1e-6);
+    EXPECT_TRUE(withinJointLimits(t, out).all_ok);
+}
+
+TEST(ClampToJointLimitsTest, AnOutOfRangeTrunkIsClampedInsetAndTheArmsRideTheChest) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        JointLimitTable const t = openTable(suit);
+        SkeletonPose const pose =
+            trunkPose(suit, k_torso_pitch_range.max + 15.0, k_head_pitch_range.min - 20.0);
+        SkeletonPose const out = clampToJointLimits(t, pose);
+        JointAngles const before = jointAngles(suit, pose);
+        JointAngles const after = jointAngles(suit, out);
+        EXPECT_TRUE(after.trunk_consistent);
+        EXPECT_NEAR(after.trunk.torso_pitch / k_deg, k_torso_pitch_range.max - k_clamp_inset_deg,
+                    1e-6);
+        EXPECT_NEAR(after.trunk.head_pitch / k_deg, k_head_pitch_range.min + k_clamp_inset_deg,
+                    1e-6);
+        EXPECT_TRUE(sameBone(out.bones[toUnderlying(Bone::k_pelvis)],
+                             pose.bones[toUnderlying(Bone::k_pelvis)]));
+        for (Limb const limb : k_limbs) {
+            LimbDirections const& b = before.limbs[toUnderlying(limb)];
+            LimbDirections const& a = after.limbs[toUnderlying(limb)];
+            EXPECT_NEAR(a.theta_u, b.theta_u, 1e-9);
+            EXPECT_LE(cyclicGap(a.alpha_u, b.alpha_u), 1e-9);
+            EXPECT_NEAR(a.theta_v, b.theta_v, 1e-9);
+            EXPECT_LE(cyclicGap(a.alpha_v, b.alpha_v), 1e-9);
+        }
+        for (Bone const leg : {Bone::k_left_thigh, Bone::k_left_shin, Bone::k_left_foot,
+                               Bone::k_right_thigh, Bone::k_right_shin, Bone::k_right_foot}) {
+            EXPECT_TRUE(sameBone(out.bones[toUnderlying(leg)], pose.bones[toUnderlying(leg)]));
+        }
+        EXPECT_TRUE(withinJointLimits(t, out).all_ok);
+    }
+}
+
+TEST(ClampToJointLimitsTest, AnInconsistentTrunkIsRebuiltConsistent) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    SkeletonPose pose = trunkPose(suit, 3.0, 10.0);
+    BoneFrame& head = pose.bones[toUnderlying(Bone::k_head)];
+    Vec3<double> const axis = head.up;
+    head.right = rotatedAbout(head.right, axis, 0.3);
+    head.forward = rotatedAbout(head.forward, axis, 0.3);
+    SkeletonPose const out = clampToJointLimits(openTable(suit), pose);
+    JointLimitCheck const c = withinJointLimits(openTable(suit), out);
+    EXPECT_TRUE(c.trunk_ok);
+    EXPECT_TRUE(c.all_ok);
+}
+
+TEST(ClampToJointLimitsTest, ATreeWithoutAnAllowedLeafLeavesItsLimbsUnchanged) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    JointLimitTable t = openTable(suit);
+    t.leg = uniformTree({0.0, 180.0}, {-180.0, 180.0}, k_b, 0.0);
+    SkeletonPose const pose = trunkPose(suit, 2.0, 2.0);
+    SkeletonPose const out = clampToJointLimits(t, pose);
+    EXPECT_TRUE(samePose(out, pose));
+}
+
+// A6 on a hand-built tree with a pseudo-random pattern of allowed and blocked roots: every
+// clamped pose is all_ok, allowed limbs and in-range trunks keep their bones bit for bit, and the
+// clamp is idempotent.
+JointLimitTable patchyTable(suit::SuitType suit) {
+    auto const tree = [](std::uint32_t seed) {
+        LimbLimitTree t{.theta_u = {0.0, 180.0},
+                        .alpha_u = {-180.0, 180.0},
+                        .root_counts = {3, 4, 3, 6},
+                        .root_cell_deg = {60.0, 90.0, 60.0, 60.0},
+                        .max_depth = 0,
+                        .nodes = {},
+                        .roll_rest = 0.0};
+        std::mt19937 rng(seed);
+        for (int i = 0; i < 3 * 4 * 3 * 6; ++i) {
+            t.nodes.push_back(limitNode((rng() % 3U) == 0 ? k_a : k_b, 0));
+        }
+        return t;
+    };
+    return JointLimitTable{.suit = suit,
+                           .arm = tree(11),
+                           .leg = tree(29),
+                           .torso_pitch = k_torso_pitch_range,
+                           .head_pitch = k_head_pitch_range};
+}
+
+TEST(ClampToJointLimitsTest, RandomPosesClampToAllOkIdempotentlyAndKeepWhatIsAllowed) {
+    std::mt19937 rng(20261005);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    auto const uniform = [&](double lo, double hi) { return lo + (hi - lo) * unit(rng); };
+    int clamped_limbs = 0;
+    int kept_limbs = 0;
+    for (suit::SuitType const suit : k_suits) {
+        JointLimitTable const t = patchyTable(suit);
+        for (int n = 0; n < 60; ++n) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pose " << n);
+            SkeletonPose pose = trunkPose(suit, uniform(-30.0, 30.0), uniform(-80.0, 80.0));
+            for (Limb const limb : k_limbs) {
+                pose = withLimb(suit, pose, limb,
+                                dirs(uniform(1.0, 179.0), uniform(-180.0, 180.0),
+                                     uniform(1.0, 179.0), uniform(-180.0, 180.0)));
+            }
+            JointLimitCheck const before = withinJointLimits(t, pose);
+            SkeletonPose const out = clampToJointLimits(t, pose);
+            JointLimitCheck const after = withinJointLimits(t, out);
+            EXPECT_TRUE(after.all_ok);
+            EXPECT_TRUE(samePose(clampToJointLimits(t, out), out));
+            if (before.trunk_ok) {
+                for (Bone const b :
+                     {Bone::k_pelvis, Bone::k_abdomen, Bone::k_chest, Bone::k_neck, Bone::k_head}) {
+                    EXPECT_TRUE(sameBone(out.bones[toUnderlying(b)], pose.bones[toUnderlying(b)]));
+                }
+                for (Limb const limb : k_limbs) {
+                    if (!before.limb_ok[toUnderlying(limb)]) {
+                        ++clamped_limbs;
+                        continue;
+                    }
+                    ++kept_limbs;
+                    LimbBones const lb = limbBones(limb);
+                    for (Bone const b : {lb.first, lb.second, lb.end}) {
+                        EXPECT_TRUE(
+                            sameBone(out.bones[toUnderlying(b)], pose.bones[toUnderlying(b)]));
+                    }
+                }
+            }
+        }
+    }
+    // Both classes were exercised.
+    EXPECT_GT(clamped_limbs, 0);
+    EXPECT_GT(kept_limbs, 0);
+}
+
+}  // namespace
+}  // namespace unbound
