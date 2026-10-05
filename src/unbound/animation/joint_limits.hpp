@@ -214,10 +214,50 @@ struct JointLimitCheck {
 ///   guarantee (PLAN-joint-limits Design §Occupancy; `buildJointLimitTable`): when `all_ok`, no
 ///   core limb solid of an arm or leg overlaps a core trunk solid it is not adjacent to
 ///   (`partsAdjacent`), for a pose whose shoulders and hips sit at their rest offsets on the chest
-///   and the pelvis. Limb-vs-limb pairs, including a hand against its own shoulder ball, are not
-///   covered (check `bodySelfOverlaps`). Pure.
+///   and the pelvis and whose limb segments have the rest lengths or, for an arm, the body
+///   proportions' `upper_arm_length` and `forearm_length` (`limbLengthSlackMm`): every
+///   `torsoSkeletonPose` and `posedSkeleton` pose. Limb-vs-limb pairs, including a hand against
+///   its own shoulder ball, are not covered (check `bodySelfOverlaps`). Pure.
 /// \pre as `jointAngles`; `table` well formed and built for the pose's suit.
 [[nodiscard]] JointLimitCheck withinJointLimits(JointLimitTable const& table,
                                                 SkeletonPose const& pose);
+
+/// \brief How far inside its leaf's box or trunk range `clampToJointLimits` puts a moved coordinate
+///   (degrees), so that rounding on the way to joints and back cannot carry it out again.
+inline constexpr double k_clamp_inset_deg = 1e-3;
+
+/// \brief `pose` moved into the limits. Pure, deterministic.
+/// \pre as `withinJointLimits`.
+/// \detail With `a = jointAngles(table.suit, pose)`:
+///   - Trunk. When `a` is `trunk_consistent` and both angles lie in the table's ranges, the trunk
+///     bones are `pose`'s, bit for bit. Otherwise the angles (degrees) are clamped into the ranges
+///     shrunk by `k_clamp_inset_deg` at each end (a range narrower than twice that is taken at its
+///     middle), and the abdomen, chest, neck and head are those of `torsoSkeletonPose` for a state
+///     of the suit at the origin facing `(1, 0, 0)` with that torso and head pitch (every other
+///     motion field zero), carried rigidly by the transform that takes that pose's pelvis frame
+///     onto `pose`'s pelvis frame (so an inconsistent trunk is rebuilt from its extracted angles);
+///     the pelvis is `pose`'s. The arm bones (upper arm, forearm, hand of both sides) are then
+///     carried rigidly by the transform that takes `pose`'s chest frame onto the new chest frame,
+///     so the arms keep their directions relative to the chest; the leg bones are `pose`'s.
+///   - Limbs, each on the pose after the trunk step, with `d` its directions there: a limb that
+///     `limbAllowed` admits keeps its bones (bit for bit when the trunk was unchanged). Any other
+///     limb moves to the allowed leaf of its tree nearest in `D² = (L_u gθu)² + (L_u sin θu gαu)²
+///     + (L_l gθv)² + (L_l sin θv gαv)²` (`[L_u, L_l] = limbRestLengthsMm`, `sin` of `d`'s own
+///     `theta_u`, `theta_v`; `g` the gap from `d`'s coordinate to the leaf's interval per
+///     dimension, zero inside, with `alpha_u` taken into `[alpha_u.min, alpha_u.min + 360)` first
+///     and the `alpha_v` gap measured the short way round the circle), ties to the lower node
+///     index. Its coordinates are clamped into that leaf's box shrunk by `k_clamp_inset_deg` on
+///     every side (`alpha_v` to the nearer end the short way round); the elbow and wrist (knee and
+///     ankle) are `limbJointsFrom` of the clamped directions, the first bone's origin the
+///     shoulder (hip) at its rest offset on the parent; the two bones are `detail::limbFrames`
+///     with the parent's axes and the limb's rest joints carried by the parent; the hand (foot)
+///     keeps its orientation relative to the forearm (shin): its axes are turned by the rotation
+///     that takes the old forearm (shin) axes onto the new ones, its origin the new wrist (ankle).
+///     A tree without an allowed leaf leaves its limbs unchanged.
+///   Result: `withinJointLimits(table, result).all_ok` whenever both trees have an allowed leaf;
+///   limb-limb pairs are not considered. `clampToJointLimits(table, clampToJointLimits(table, p))`
+///   equals `clampToJointLimits(table, p)`.
+[[nodiscard]] SkeletonPose clampToJointLimits(JointLimitTable const& table,
+                                              SkeletonPose const& pose);
 
 }  // namespace unbound
