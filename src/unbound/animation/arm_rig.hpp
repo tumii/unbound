@@ -56,7 +56,9 @@ struct ArmDirections {
 ///   developer 2026-09-28 had 20 degrees with 250/250/500): with `k_arm_release_lean_deg` the
 ///   smallest 5-degree tilt, over 20..40, for which the throw swing and return keep every arm
 ///   segment (grown by its radius) off the body on every suit and the release point
-///   (`k_arm_release_offset`) lies outside the thrower's capsule for level and steep upward aims.
+///   (then `k_arm_release_offset`, now `derivedArmReleaseOffset(l)` of modelling's
+///   suit_geometry.hpp, which hard-codes these two angles) lies outside the thrower's capsule for
+///   level and steep upward aims.
 inline constexpr double k_arm_throw_tilt_deg = 35.0;
 
 /// \brief How far segments 1 and 2 of `k_release_level` lean forward (toward the aim) out of

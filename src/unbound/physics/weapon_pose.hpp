@@ -575,7 +575,7 @@ namespace detail {
 }
 
 /// \brief Where a thrown item or flag spawns: `firingPoint(state, aim_dir, FiringMount::k_throw)`
-///   (the utility arm's fling-end tip: at level aim `k_arm_release_offset` from the arm root,
+///   (the utility arm's fling-end tip: at level aim `derivedArmReleaseOffset(l)` from the arm root,
 ///   above and to the right of the head, PLAN-utility-arm-rig). At least
 ///   `firingOffset(suit, k_throw).right` from the capsule axis for every aim, the
 ///   straight-up/-down aims included (the eye is on the axis and the aim basis' `right` is always

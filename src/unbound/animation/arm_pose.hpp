@@ -582,13 +582,13 @@ struct GrappleLauncherVias {
 ///   drawing) is measured, not promised (PLAN-utility-arm-layout; restored in
 ///   PLAN-arm-weapon-ready). Measured 2026-10-06 on the model state (`armLayoutState`), every
 ///   arm-slot gun of `armGunSet` and the grapple, pitches -45..+45 in 15-degree steps, `tau =
-///   k/100`: segment axis samples (the claws' last tenth of segment 2 excepted) up to 172.3, 151.2
-///   and 126.4 mm inside the arm's own gun box (light, medium, heavy; the impaler S at -45); up to
-///   93.7 mm (light, railgun into the head) and 74.4 mm (medium, chaingun S into the right upper
-///   arm) inside a drawn body part other than the backpack, none on the heavy; the segments turn
-///   by up to 13.1, 97.9 and 90.9 degrees between consecutive `tau` samples (the first step leaves
+///   k/100`: segment axis samples (the claws' last tenth of segment 2 excepted) up to 184.3, 173.7
+///   and 144.7 mm inside the arm's own gun box (light, medium, heavy; the impaler S at -45); up to
+///   54.7 mm (light, grenade launcher S) and 89.3 mm (medium, chaingun S) into the chest, both at
+///   -45, inside a drawn body part other than the backpack, none on the heavy; the segments turn
+///   by up to 12.2, 144.6 and 72.5 degrees between consecutive `tau` samples (the first step leaves
 ///   the hang's forward kinematics for the rail solve).
-
+///
 ///   Every other item, `segment_count 3`, by `armMotion(state)` phase with progress `p`; `blend(A,
 ///   B, t) = blendArmJoints(A, B, lengths, 3, t, Q)`; "placing" is `armPlaces(item,
 ///   state.arm.weapon)`; `reach(G, hint) = detail::armReachJoints(R, G, lengths, hint)` (segments 1
@@ -614,12 +614,12 @@ struct GrappleLauncherVias {
 ///     on `throwOrigin` within 1e-6 mm (`throwOrigin` is `eye` plus `firingOffset(suit, k_throw)`
 ///     turned rigidly with the aim, whose pitch turns it about the heading's `right`, which the
 ///     body frame shares; so with `o = firingOffset(suit, k_throw)` and `r = R - eye` in the body
-///     frame, the `right` components differ by `k_arm_release_offset.right` (229 mm) at every aim
-///     and by the triangle inequality in the `forward`-`up` plane `|throwOrigin - R| <= sqrt(229^2
-///     + (|o_fu| + |r_fu|)^2)` with `o_fu`, `r_fu` the `forward`-`up` parts: about sqrt(229^2 +
-///     (346 + 214)^2) = 605 mm on the light, sqrt(229^2 + (277 + 283)^2) = 605 mm on the medium
-///     and sqrt(229^2 + (187 + 377)^2) = 609 mm on the heavy (PLAN-human-proportions bodies),
-///     under `l1 + l2 + l3` (800 mm) for every aim); at level aim it equals
+///     frame, the `right` components differ by `x = derivedArmReleaseOffset(l).right` at every aim
+///     and by the triangle inequality in the `forward`-`up` plane `|throwOrigin - R| <= sqrt(x^2 +
+///     (|o_fu| + |r_fu|)^2)` with `o_fu`, `r_fu` the `forward`-`up` parts: about sqrt(356^2 + (428
+///     + 284)^2) = 796 mm on the light, sqrt(516^2 + (578 + 320)^2) = 1036 mm on the medium and
+///     sqrt(516^2 + (530 + 367)^2) = 1035 mm on the heavy (PLAN-utility-arm-layout rows), under `l1
+///     + l2 + l3` (1020, 1300 and 1300 mm) for every aim); at level aim it equals
 ///     `FK(k_release_level)` within 0.5 mm per joint (the release offset is rounded to whole mm).
 ///     `follow`: release's first two segments, the third with the same horizontal direction as
 ///     release's (`h.horizontal` if release's is vertical within 1e-9) and an elevation 30

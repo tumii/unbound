@@ -220,7 +220,15 @@ namespace detail {
 ///     and the trigger box face back, its right face outward; its inner (`-right`) face lies on
 ///     the plane `right = A.right` (`derivedSwing`'s, outside the drawn hip ball) and the centre of
 ///     its trigger box (`weaponTriggerBox(weapon, c)`) lies at `forward = A.forward`
-///     (`k_handover_lead` ahead of the hip joints), `up = A.up` (their height).
+///     (`k_handover_lead` ahead of the hip joints), `up = A.up` (their height). Rest clearance
+///     (PLAN-utility-arm-layout A10): at rest (zero motion, level aim) no point of any part of
+///     `weaponPartPoses(K(k_hand_over), w, 0, 1, 0, c)` (folded, its trigger box included) lies
+///     inside a part of `bodyPartPoses(state, aim.frame)` other than the human arm kinds
+///     (`k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`), for every gun `w` of the stow set
+///     (`armLayoutStows` of animation/arm_layout.hpp: side arm and small on the small carrier,
+///     side arm, small and medium on the medium carrier, the ball launcher excepted) on every
+///     suit; measured 2026-10-06 on a 9 x 9 x 9 grid per part, the nearest part is the drawn right
+///     hip ball, 24.4, 34.3 and 44.3 mm clear on the light, medium and heavy (the pistol).
 ///   - `k_front_turned`: `{-R, U, F; P(K) - R*z}` with `K = mirroredAcrossRight(derivedHandBack(
 ///     G.body_proportions))` (the former hand-over anchor beside the left flank, kept until step
 ///     5): turned to point left, its rear face at `K`.
