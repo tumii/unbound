@@ -56,6 +56,18 @@ cc_library(
     ],
 )
 
+# PLAN-mannequin-skeleton: the one solid definition of a body part (bodyPartOutsideMm), read by
+# the mannequin meshes, the thruster clearance and the no-clip check.
+cc_library(
+    name = "body_solid",
+    hdrs = ["suit/body_solid.hpp"],
+    deps = [
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:units",
+    ],
+)
+
 cc_test(
     name = "round_size_test",
     srcs = ["weapon/round_size_test.cc"],

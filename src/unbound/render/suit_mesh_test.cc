@@ -24,6 +24,7 @@
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
@@ -1256,7 +1257,7 @@ TEST(BuildThrusterHousingTest, EachPodsHousingEntersItsMountOrThePack) {
                     double best = 0.0;
                     for (BodyPart const& part : body) {
                         if (bodyPartBones(part.kind, part.side).bone != bone) continue;
-                        double const o = detail::thrusterOutsideOf(part, c);
+                        double const o = bodyPartOutsideMm(part, c.x, c.y, c.z);
                         if (mount == nullptr || o < best) {
                             mount = &part;
                             best = o;
@@ -1271,8 +1272,7 @@ TEST(BuildThrusterHousingTest, EachPodsHousingEntersItsMountOrThePack) {
                 bool entered = false;
                 for (EntityVertex const& v : m.vertices) {
                     V3 const p = housingBodyPoint(v, joint);
-                    entered = entered || detail::thrusterOutsideOf(
-                                             *mount, Vec3<double>{p[0], p[1], p[2]}) < 0.0;
+                    entered = entered || bodyPartOutsideMm(*mount, p[0], p[1], p[2]) < 0.0;
                 }
                 EXPECT_TRUE(entered);
             }

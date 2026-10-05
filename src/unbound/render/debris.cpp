@@ -69,7 +69,9 @@ Spin debrisSpin(std::uint64_t agent_id, std::size_t index) {
 }
 
 double contactRadiusMm(BodyPartPose const& part) {
-    if (part.shape != BodyPartShape::k_box) return part.radius.numerical_value_in(mm);
+    if (part.shape != BodyPartShape::k_box && part.shape != BodyPartShape::k_ellipsoid) {
+        return part.radius.numerical_value_in(mm);
+    }
     Vec3<double> const half = toMm(part.box.half_extents);
     return std::min({std::fabs(half.x), std::fabs(half.y), std::fabs(half.z)});
 }
@@ -97,7 +99,7 @@ void rotatePiece(DebrisPiece& piece, Vec3<double> const& center_mm, Vec3<double>
     };
     part.a = turn(part.a);
     part.b = turn(part.b);
-    if (part.shape == BodyPartShape::k_box) {
+    if (part.shape == BodyPartShape::k_box || part.shape == BodyPartShape::k_ellipsoid) {
         part.box.center = turn(part.box.center);
         part.box.forward = rotated(part.box.forward, axis, angle);
         part.box.right = rotated(part.box.right, axis, angle);
@@ -191,6 +193,7 @@ Vec3<Length> debrisCenter(BodyPartPose const& part) {
     switch (part.shape) {
         case BodyPartShape::k_sphere:
             return part.a;
+        case BodyPartShape::k_ellipsoid:
         case BodyPartShape::k_box:
             return part.box.center;
         case BodyPartShape::k_capsule:

@@ -260,6 +260,7 @@ void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
         case unbound::BodyPartShape::k_sphere:
             entity_renderer.addSphere(a, radius_mm, color);
             return;
+        case unbound::BodyPartShape::k_ellipsoid:
         case unbound::BodyPartShape::k_box:
             if (part.taper_bottom_half_right > unbound::MilliMeterF64{}) {
                 addTaperedBox(entity_renderer, part, color);
@@ -1030,6 +1031,7 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
             case unbound::BodyPartShape::k_sphere:
                 entity_renderer.addTranslucentSphere(a, radius_mm, color);
                 continue;
+            case unbound::BodyPartShape::k_ellipsoid:
             case unbound::BodyPartShape::k_box:
                 entity_renderer.addTranslucentOrientedBox(
                     toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),

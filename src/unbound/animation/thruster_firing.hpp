@@ -12,6 +12,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
@@ -64,50 +65,6 @@ namespace detail {
 /// \brief `+1` for `k_right`, `-1` for `k_left`.
 [[nodiscard]] constexpr double thrusterSideSign(ThrusterSide side) {
     return side == ThrusterSide::k_left ? -1.0 : 1.0;
-}
-
-/// \brief How far (mm) `p` (body frame, `(right, forward, up)`) lies outside `part`'s solid;
-///   negative inside. The box is axis-aligned about `a`; with `taper_bottom_half_right > 0` its
-///   `right` half width at `p`'s height is the linear taper from `taper_bottom_half_right` at the
-///   bottom face to `half_extents.right` at the top face, clamped to that range.
-[[nodiscard]] inline double thrusterOutsideOf(BodyPart const& part, Vec3<double> const& p) {
-    auto const mm_of = [](MilliMeterI32 v) {
-        return static_cast<double>(v.numerical_value_in(mm));
-    };
-    auto const point_of = [&](FrameOffsetMm const& o) {
-        return Vec3<double>{mm_of(o.right), mm_of(o.forward), mm_of(o.up)};
-    };
-    Vec3<double> const a = point_of(part.a);
-    double const radius = mm_of(part.radius);
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return magnitude(p - a) - radius;
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            Vec3<double> const segment = point_of(part.b) - a;
-            double const length_sq = dot(segment, segment);
-            double const along = length_sq > 0.0 ? dot(p - a, segment) / length_sq : 0.0;
-            if (part.shape == BodyPartShape::k_capsule) {
-                return magnitude(p - (a + (segment * std::clamp(along, 0.0, 1.0)))) - radius;
-            }
-            double const length = std::sqrt(length_sq);
-            double const radial = magnitude(p - (a + (segment * along)));
-            return std::max({radial - radius, -along * length, (along - 1.0) * length});
-        }
-        case BodyPartShape::k_box: {
-            Vec3<double> const half = point_of(part.half_extents);
-            Vec3<double> const d = p - a;
-            double half_width = half.x;
-            double const bottom = mm_of(part.taper_bottom_half_right);
-            if (bottom > 0.0) {
-                double const above = std::clamp((d.z + half.z) / (2.0 * half.z), 0.0, 1.0);
-                half_width = bottom + ((half.x - bottom) * above);
-            }
-            return std::max(
-                {std::fabs(d.x) - half_width, std::fabs(d.y) - half.y, std::fabs(d.z) - half.z});
-        }
-    }
-    return 0.0;
 }
 
 /// \brief The step (mm) between `exhaustClearsBody`'s sample points.
@@ -175,11 +132,11 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 ///   length`, points `p_k = c + exhaust * (k_pod_outlet_depth_share * r + a_k)`, flame radius
 ///   `f_k = thrusterFlameRadiusMm(r, a_k, length)`, `m = k_thruster_clearance_margin_mm`; false
 ///   iff some `p_k` lies too close to an obstacle:
-///   - a part of `suitBody(suit)` that is the pod's mount (`thrusterOutsideOf(part, c) < r`: the
-///     pod's ball touches its primitive, e.g. the pack under a main, the shin behind a boot pod):
-///     `thrusterOutsideOf(part, p_k) < m` (the flame's axis only: a flame may brush its own
-///     mount's armour);
-///   - any other part: `thrusterOutsideOf(part, p_k) < g(part) + f_k + m`, with `A =
+///   - a part of `suitBody(suit)` that is the pod's mount (`bodyPartOutsideMm(part, c) < r`
+///     (body_solid.hpp): the pod's ball touches its primitive, e.g. the pack under a main, the
+///     shin behind a boot pod): `bodyPartOutsideMm(part, p_k) < m` (the flame's axis only: a
+///     flame may brush its own mount's armour);
+///   - any other part: `bodyPartOutsideMm(part, p_k) < g(part) + f_k + m`, with `A =
 ///     armorLayout(suit)`, `g = armorReach(A, kind)` for `k_neck`, `k_upper_arm`, `k_forearm`,
 ///     `k_thigh`, `k_shin`, `k_shoulder_joint`; `4 * scale_thickness` for `k_chest` and
 ///     `k_abdomen` when `A.scale_mail` (their plates are on the front, away from every pod), else

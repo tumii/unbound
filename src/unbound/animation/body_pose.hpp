@@ -35,8 +35,10 @@ struct BodyPartPose {
     Vec3<Length> a{};
     Vec3<Length> b{};
     Length radius{};
+    Length end_radius{};
     WeaponBoxPose box{};
     Length taper_bottom_half_right{};
+    Length rounding{};
     /// The posed frame of the part's bone (`bodyPartBones(kind, side).bone`): its joint and its
     /// unit, orthogonal axes. A part's mesh is rigid in this frame.
     Vec3<Length> frame_origin{};
@@ -102,10 +104,14 @@ namespace detail {
                                        detail::offsetFrom(part.b, skeleton.joint[end_bone]))
                            : feet;
         placed.radius = MilliMeterF64{part.radius};
-        if (part.shape == BodyPartShape::k_box) {
+        placed.end_radius = MilliMeterF64{part.end_radius};
+        if (part.shape == BodyPartShape::k_box || part.shape == BodyPartShape::k_ellipsoid) {
             placed.box = WeaponBoxPose{placed.a, frame.forward, frame.right, frame.up,
                                        weaponFrameVec(part.half_extents)};
+        }
+        if (part.shape == BodyPartShape::k_box) {
             placed.taper_bottom_half_right = MilliMeterF64{part.taper_bottom_half_right};
+            placed.rounding = MilliMeterF64{part.rounding};
         }
         placed.frame_origin = frame.origin;
         placed.frame_right = frame.right;
