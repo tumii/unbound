@@ -370,7 +370,8 @@ struct GrappleLauncherVias {
 ///   chord `W2 -> G1` clears `radius + k_flag_pole_radius_mm` for a level aim on every suit
 ///   (criterion 8: the carry grip is behind the back; smallest measured margin 6.3 mm, on the
 ///   heavy, with the PLAN-human-proportions bodies; on the PLAN-thruster-orbs slim pack measured,
-///   not promised on the heavy, restored in step 3: the grip comes 100.0 mm inside it); for a
+///   not promised on the heavy, still after PLAN-utility-arm-layout: the grip comes 90.1 mm inside
+///   it); for a
 ///   pitched aim
 ///   `G1` follows the carry keyframe and the chord is not guaranteed to clear. The first leg (from
 ///   where the flag stood) and any `|σ| < 1` path (the blend band) carry no clearance promise.
@@ -636,11 +637,11 @@ struct GrappleLauncherVias {
 ///   phase): for grenade, protector and flag arms with `flags` empty, at yaws 0/90/180/270 degrees
 ///   and pitch 0, every point of every segment axis stays outside every `suitBody` part except the
 ///   backpack (the arm's mount), each grown by `segment_radius`, on every suit, except these parts,
-///   measured, not promised on the slim pack (PLAN-thruster-orbs, restored in step 3: the root on
-///   its top rear edge sits lower and closer to the back): the yoke and the chest on every suit
-///   (up to 26.05 and 14.97 mm deep on the light, 33.56 and 11.29 mm on the medium, 48.03 and 23.54
-///   mm on the heavy), the head on the light and medium (5.10 and 10.37 mm) and the heavy's right
-///   shoulder joint (3.36 mm).
+///   measured, not promised on the slim pack (PLAN-thruster-orbs; still after
+///   PLAN-utility-arm-layout: the root on the pack's top rear edge lies within `segment_radius` of
+///   the chest on every suit): the yoke and the chest on every suit (up to 26.05 and 14.98 mm deep
+///   on the light, 33.64 and 10.95 mm on the medium, 26.44 and 9.29 mm on the heavy, measured
+///   2026-10-06 on the PLAN-utility-arm-layout rows) and the head on the light (5.09 mm).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
@@ -812,15 +813,12 @@ struct GrappleLauncherVias {
 ///   or above the eye, `e` exceeds 90 degrees and the box extends from the hand away from the eye
 ///   (backward and up), out of the first-person view. Pure.
 /// \detail View frame (PLAN-utility-arm-rig criterion 11, checked 2026-09-29 at level aim and full
-///   windup): the hand projects inside the 90 x 16:9 first-person frame, near its top edge (26 to
-///   27 degrees above the eye line on the light and medium, about 25 on the heavy, re-derived
-///   2026-09-30 for its off-centre utility root; on the PLAN-mannequin-skeleton body the
-///   heavy's is measured, not promised (D2): vertical/depth 0.567 against the frame's 0.5625, just
-///   above its top edge); at every windup progress the eye is outside the
-///   box and no point of the box lies inside the suit's posed body (`posedBodyPartPoses`, at least
-///   180 mm clear), for the protector, the marker and the ground mine on every suit (on the heavy
-///   measured, not promised on the PLAN-thruster-orbs slim pack, restored in step 3: up to 88.4
-///   mm into the posed body). The ground
+///   windup): the hand projects inside the 90 x 16:9 first-person frame on every suit
+///   (vertical/depth about 0.31, 0.50 and 0.42 on the light, medium and heavy against 0.5625;
+///   measured 2026-10-06 on the PLAN-utility-arm-layout arms, `k_arm_hold_in_view_polar_deg`
+///   re-derived for them); at every windup progress the eye is outside the box and no point of the
+///   box lies inside the suit's posed body (`posedBodyPartPoses`), for the protector, the marker
+///   and the ground mine on every suit (the heavy restored by PLAN-utility-arm-layout). The ground
 ///   mine then covers at most about a fifth of the frame; the 1 m protector covers most of it
 ///   (accepted by the plan).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow

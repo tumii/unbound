@@ -608,11 +608,10 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   at the middle of its draw and put-away (`largeDrawBow`). Engineering (fix round 1,
 ///   2026-09-29): the smallest 20 mm step for which every large weapon's posed parts keep at
 ///   least 20 mm from the heavy's head sphere through the whole draw at pitches -45..+45 (a
-///   straight blend cut up to 38 mm into the back of the head around 40 % of the draw). On the
-///   PLAN-thruster-orbs slim pack the 20 mm is measured, not promised below level aim and for the
-///   mortar (restored in step 3): down to -22.6 mm (disc launcher L, pitch -45), -21.6 mm (mortar,
-///   -45), -8.0 mm (chaingun L, -45), -3.0 mm (shuriken launcher L, -45), 15.0 mm (mortar, 0) and
-///   16.1 mm (impalers L, -45).
+///   straight blend cut up to 38 mm into the back of the head around 40 % of the draw). Holds again
+///   at every pitch -45..+45 for every large weapon on the PLAN-utility-arm-layout heavy (its
+///   twin mount right of the head; measured, not promised on the PLAN-thruster-orbs slim pack
+///   before it).
 inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 
 /// \brief The large weapon's draw bow at draw progress `t` in [0, 1] for the chest frame `chest`:

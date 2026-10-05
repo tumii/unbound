@@ -1093,24 +1093,16 @@ inline constexpr std::array
 ///   Sources: the heavy suit's `hip_joint_radius` of 118 mm is its `thigh_radius.start` plus 3
 ///   (developer decision 2026-10-05, PLAN-joint-limits: the hip ball clears the abdomen over the
 ///   whole torso-pitch range); the eye height is the mannequin's (`eye_up`, PLAN-mannequin-skeleton
-///   D3); the hand
-///   and right-shoulder
-///   firing positions are the developer-approved table (2026-09-27); the left-shoulder (large)
-///   position is computed (2026-09-29, PLAN-weapon-stow-and-equip, developer: the large arm's fire
-///   keyframe holds the trigger) with a throwaway probe from this construction: with `E_f` the
-///   effector of `armForward(large root, level yaw-0 aim, armKeyframeDirections(k_weapon_fire,
-///   suit, -1), lengths, 2)` in the body frame and `(x_L, y_L, z_L) =
-///   weaponClassTarget(k_large)`, `firing[k_left_shoulder] = E_f + F * (z_L + z_L * 2/3) + U *
-///   (y_L + k_weapon_trigger_half_extents.up) - (0, 0, eye_height)`, rounded to 5 mm per
-///   component on the light and medium: the muzzle anchor of a class-target large box whose
-///   trigger centre sits on `E_f` at level aim. The point is rigid to the large arm's root and
-///   the keyframe's directions do not depend on the proportions, so PLAN-human-proportions
-///   (2026-09-30) moved the probe's values by the root's move (`forward` by the decrease of
-///   `chest_half.forward`: 0, 30, 35 mm; `up` by the rise of `chest_center_up`: 0, 15, 30 mm):
-///   light (-211.7, 400.0, 303.9) -> (-210, 400, 305), medium (-271.7, 370.0, 268.9) -> (-270,
-///   370, 270); the heavy (-339.7, 305.0, 243.9) is set to (-344, 305, 245), its `right` kept 4.3
-///   mm outward of the construction and still within the 5 mm trigger relation (chosen 2026-09-29
-///   because at -340 the impaler L's limbs dipped 1.7 mm into the head at +20 degrees); the throw
+///   D3); the hand firing position is the developer-approved table (2026-09-27), kept by
+///   `//tools/arm_layout:search`'s hand-mount descent (PLAN-utility-arm-layout: no hand-held gun
+///   clips the core body at any pitch of `k_arm_layout_pitches`, `handMountViolations`); the
+///   right-shoulder (arm-gun) position is that search's output (PLAN-utility-arm-layout L1,
+///   2026-10-06: light (240, 200, 230), medium (360, 380, 250), heavy (550, 380, 250), moved from
+///   the developer-approved table (250, 400, 100), (300, 450, 110), (350, 500, 120)); on the heavy
+///   the left-shoulder (large carrier) position is its mirror (D2: twin arms, twin mounts;
+///   static_asserted); on the light and medium, which have no large carrier and never fire from it,
+///   the left-shoulder entries keep the former probe values (-210, 400, 305) and (-270, 370, 270)
+///   (PLAN-weapon-stow-and-equip, from the since removed `k_weapon_fire` keyframe); the throw
 ///   position is derived
 ///   (`derivedThrowOffset`: the utility arm's fling-end tip, `derivedArmReleaseOffset(l)` from its
 ///   root, PLAN-utility-arm-rig, PLAN-utility-arm-layout); the body proportions are
@@ -1133,7 +1125,9 @@ inline constexpr std::array
 ///   height with their outer edge at the drawn shoulder joint's, the heavy's hip orbs at the waist
 ///   one `K` inward of the shoulder orbs, the ankle orbs behind the drawn heel; the pack is a
 ///   slab `r / 2` thick (`backpack_half_forward`), its top half width the mean of the core
-///   chest's top and bottom half widths, its rounding `backpack_half_forward - 3`
+///   chest's top and bottom half widths (on the heavy widened to 250 mm to carry the utility root
+///   searched at 215 mm right of centre, PLAN-utility-arm-layout D7), its rounding
+///   `backpack_half_forward - 3`
 ///   (the orb positions are PLAN-thruster-layout's searched rows, `//tools/thruster_layout:search`
 ///   from that first pass, `searchThrusterLayout`; the pack's two bottom fields follow its inner
 ///   mains), with two hand edits (developer 2026-10-05, PLAN-thruster-layout B1): the heavy's hip
