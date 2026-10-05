@@ -372,6 +372,65 @@ namespace detail {
     return firingMount(carrierClass(suit, weapons, slot));
 }
 
+namespace detail {
+
+/// \brief The mount point for feet `feet`, aim `aim_dir`, offset `offset` (aim frame), eye height
+///   `eye_height`, shoulder height `shoulder_up` and steep standoff `steep`: `pivot +
+///   b.right*offset.right + b.up*(offset.up + eye_height - shoulder_up) + b.forward*offset.forward
+///   + h.horizontal * S * aim_dir.z^2` with `pivot = feet + (0, 0, shoulder_up)`, `h =
+///   headingBasis(aim_dir)`, `b = aimBasis(aim_dir, h.horizontal)` and `S = steep.up` when
+///   `aim_dir.z >= 0`, else `steep.down`. Exactly `firingPoint`'s non-throw formula (`firingPoint`
+///   calls it, so the two are bit-identical). Pure.
+/// \pre `aim_dir` unit.
+[[nodiscard]] inline Vec3<Length> mountPoint(Vec3<Length> const& feet, Vec3<double> const& aim_dir,
+                                             FrameOffsetMm offset, MilliMeterF64 eye_height,
+                                             MilliMeterF64 shoulder_up, SteepStandoff steep) {
+    HeadingBasis const heading = headingBasis(aim_dir);
+    AimBasis const basis = aimBasis(aim_dir, heading.horizontal);
+    MilliMeterF64 const eye_above_shoulder = eye_height - shoulder_up;
+    Vec3<Length> const pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up};
+    MilliMeterF64 const standoff{aim_dir.z >= 0.0 ? steep.up : steep.down};
+    return pivot + basis.right * MilliMeterF64{offset.right} +
+           basis.up * (MilliMeterF64{offset.up} + eye_above_shoulder) +
+           basis.forward * MilliMeterF64{offset.forward} +
+           heading.horizontal * (standoff * (aim_dir.z * aim_dir.z));
+}
+
+/// \brief The box of weapon `w` whose muzzle anchor sits on `firing` for `aim`: `forward =
+///   roundDirection(firing, aim)`, `right`/`up` those of `aimBasis(forward,
+///   headingBasis(aim.frame).horizontal)`, `half_extents = weaponFrameVec(weaponBoxHalfExtents(w))`
+///   and the centre such that `center + forward * half_extents.z + right * a.right + up * a.up +
+///   forward * a.forward == firing` (`a = weaponMuzzleAnchor(w)`). Exactly `firingWeaponPose`'s
+///   construction after its firing point (it calls this; bit-identical). Pure.
+/// \pre `aim.frame` unit.
+[[nodiscard]] inline WeaponBoxPose weaponPoseAt(Vec3<Length> const& firing, WeaponAim const& aim,
+                                                weapon::WeaponType w) {
+    AimBasis const basis =
+        aimBasis(roundDirection(firing, aim), headingBasis(aim.frame).horizontal);
+    Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(w));
+    FrameOffsetMm const anchor = weaponMuzzleAnchor(w);
+    Vec3<Length> const center =
+        firing - basis.right * MilliMeterF64{anchor.right} - basis.up * MilliMeterF64{anchor.up} -
+        basis.forward * MilliMeterF64{anchor.forward} - basis.forward * half_extents.z;
+    return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
+}
+
+/// \brief The grapple launcher's box with its muzzle end on `firing`: a
+///   `weaponFrameVec(k_grapple_launcher_half_extents)` box, `forward = roundDirection(firing,
+///   aim)`, `right`/`up` those of `aimBasis(forward, headingBasis(aim.frame).horizontal)`, `center
+///   = firing - forward * half_extents.z`. The factored body of animation's
+///   `detail::grappleLauncherHeldPose` (bit-identical). Pure.
+/// \pre `aim.frame` unit.
+[[nodiscard]] inline WeaponBoxPose grappleBoxAt(Vec3<Length> const& firing, WeaponAim const& aim) {
+    Vec3<Length> const half_extents = weaponFrameVec(k_grapple_launcher_half_extents);
+    AimBasis const basis =
+        aimBasis(roundDirection(firing, aim), headingBasis(aim.frame).horizontal);
+    Vec3<Length> const center = firing - basis.forward * half_extents.z;
+    return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
+}
+
+}  // namespace detail
+
 /// \brief The world point a round, cast or throw of `state`'s suit leaves from at `mount`.
 ///   `k_throw`: `eyePoint(state) + b.right*o.right + b.up*o.up + b.forward*o.forward`. Every other
 ///   mount: `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward + h.horizontal *
@@ -412,23 +471,18 @@ namespace detail {
 ///   `headingBasis` fallback heading +x) and the result is finite.
 [[nodiscard]] inline Vec3<Length> firingPoint(PlayerState const& state, Vec3<double> const& aim_dir,
                                               FiringMount mount) {
-    detail::HeadingBasis const heading = detail::headingBasis(aim_dir);
-    detail::AimBasis const basis = detail::aimBasis(aim_dir, heading.horizontal);
     FrameOffsetMm const offset = firingOffset(state.suit_type, mount);
     if (mount == FiringMount::k_throw) {
+        detail::AimBasis const basis =
+            detail::aimBasis(aim_dir, detail::headingBasis(aim_dir).horizontal);
         return eyePoint(state) + basis.right * MilliMeterF64{offset.right} +
                basis.up * MilliMeterF64{offset.up} + basis.forward * MilliMeterF64{offset.forward};
     }
-    MilliMeterF64 const shoulder_up{suitGeometry(state.suit_type).body_proportions.shoulder_up};
-    MilliMeterF64 const eye_above_shoulder = eyeHeightMm(state.suit_type) - shoulder_up;
     Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
-    Vec3<Length> const pivot = feet + Vec3<Length>{0.0 * mm, 0.0 * mm, shoulder_up};
-    SteepStandoff const steep = firingSteepStandoff(state.suit_type, mount);
-    MilliMeterF64 const standoff{aim_dir.z >= 0.0 ? steep.up : steep.down};
-    return pivot + basis.right * MilliMeterF64{offset.right} +
-           basis.up * (MilliMeterF64{offset.up} + eye_above_shoulder) +
-           basis.forward * MilliMeterF64{offset.forward} +
-           heading.horizontal * (standoff * (aim_dir.z * aim_dir.z));
+    return detail::mountPoint(
+        feet, aim_dir, offset, eyeHeightMm(state.suit_type),
+        MilliMeterF64{suitGeometry(state.suit_type).body_proportions.shoulder_up},
+        firingSteepStandoff(state.suit_type, mount));
 }
 
 /// \brief The box of the weapon in `slot` held at its firing position for `aim`.
@@ -485,14 +539,7 @@ namespace detail {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
     Vec3<Length> const firing = firingPoint(
         state, aim.frame, firingMountForSlot(state.suit_type, slot, state.loadout.weapons));
-    detail::AimBasis const basis =
-        detail::aimBasis(roundDirection(firing, aim), detail::headingBasis(aim.frame).horizontal);
-    Vec3<Length> const half_extents = weaponFrameVec(weaponBoxHalfExtents(weapon));
-    FrameOffsetMm const anchor = weaponMuzzleAnchor(weapon);
-    Vec3<Length> const center =
-        firing - basis.right * MilliMeterF64{anchor.right} - basis.up * MilliMeterF64{anchor.up} -
-        basis.forward * MilliMeterF64{anchor.forward} - basis.forward * half_extents.z;
-    return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
+    return detail::weaponPoseAt(firing, aim, weapon);
 }
 
 /// \brief `firingWeaponPose(state, aim, state.slots.current)` -- the equipped weapon at its

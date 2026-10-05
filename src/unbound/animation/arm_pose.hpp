@@ -229,12 +229,7 @@ struct FlagReach {
 /// \pre `aim.frame` unit.
 [[nodiscard]] inline WeaponBoxPose grappleLauncherHeldPose(PlayerState const& state,
                                                            WeaponAim const& aim) {
-    Vec3<Length> const half_extents = weaponFrameVec(k_grapple_launcher_half_extents);
-    Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);
-    AimBasis const basis =
-        aimBasis(roundDirection(muzzle, aim), headingBasis(aim.frame).horizontal);
-    Vec3<Length> const center = muzzle - basis.forward * half_extents.z;
-    return WeaponBoxPose{center, basis.forward, basis.right, basis.up, half_extents};
+    return grappleBoxAt(grappleMuzzlePoint(state, aim.frame), aim);
 }
 
 /// \brief The two via poses of the grapple launcher between its hang and its firing pose.
