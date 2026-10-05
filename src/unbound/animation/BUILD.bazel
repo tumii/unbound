@@ -1323,7 +1323,9 @@ cc_test(
     deps = [
         ":arm_layout",
         ":arm_rig",
+        ":body",
         ":carrier_arm",
+        ":handover",
         ":pose",
         ":rail_arm",
         ":weapon",
@@ -1332,6 +1334,7 @@ cc_test(
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:weapon",
+        "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
