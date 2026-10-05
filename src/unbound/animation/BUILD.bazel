@@ -238,10 +238,16 @@ cc_library(
     hdrs = ["joint_limits.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":body_motion",
         ":joint_angles",
         ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
     ],
 )
 
