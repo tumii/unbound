@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PLAN-utility-arm-layout, art-critic scene: every suit at rest, mid detail (--suit-model body),
-# from behind, the side and the front, 2.5 m away, shot at 100, 1280x720; once with the arm-slot
+# from behind, the side and the front, 2.5 m away, switched to the small gun (slot 2) at 0 so no
+# robot-carried gun is drawn, shot at 1400, 1280x720; once with the arm-slot
 # gun (the railgun) and once with the grapple launcher on the utility arm. Loadouts: light
 # melee,pistol,chaingun_s,none,none,railgun; medium melee,pistol,chaingun_s,disc_launcher_m,none,
 # railgun; heavy melee,shotgun,chaingun_s,disc_launcher_m,mortar,railgun.
@@ -31,7 +32,7 @@ for item in weapon grapple; do
         for camera in back side front; do
             "$V" --out "$out/$item/$suit/$camera" --suit "$suit" --suit-model body \
                 --arm-item "$item" --weapons "$(loadout "$suit")" --camera "$camera" \
-                --distance 2500 --at 100 --size 1280x720 "$@"
+                --distance 2500 --do "switch:2@0" --at 1400 --size 1280x720 "$@"
         done
     done
 done
