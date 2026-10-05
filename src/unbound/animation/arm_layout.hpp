@@ -172,8 +172,8 @@ struct ArmLayoutDrawn {
 ///   railArmFireHint(identity chest, layout.fire_hint, side)` and `arm = railArmSolve(R, l, l,
 ///   hint, held, rail, slide)`. For the table's layout this is `armPose` (side +1) or the large arm
 ///   of `carrierArmPoses` (side -1) and `firingWeaponPose` / `armWeaponBoxPose` of a settled draw
-///   on `armLayoutState(suit, pitch_deg)` with `armLayoutAim`, within 1e-6 mm (once the heavy's
-///   `firing[k_left_shoulder]` is the mirror of its right one, PLAN-utility-arm-layout D2). Pure.
+///   on `armLayoutState(suit, pitch_deg)` with `armLayoutAim`, within 1e-6 mm (the heavy's
+///   `firing[k_left_shoulder]` is the mirror of its right one, static_asserted). Pure.
 /// \pre `suit` valid; `weaponRail(w, side > 0 ? k_arm : k_large)` engaged; `layout.segment_length >
 ///   0`; `side` +1 or -1.
 [[nodiscard]] ArmLayoutDrawn armLayoutDrawn(ArmLayout const& layout, suit::SuitType suit,
@@ -217,10 +217,11 @@ struct ArmLayoutHang {
 ///   - `k_hint_chord`: the angle between `D.hint` and `T - R` (`T` the claw anchor at the drawn
 ///     slide) is below `k_arm_hint_chord_min_deg`;
 ///   - `k_arm_body`: a segment sample lies within `r` of a part of `B` other than `k_backpack`
-///     (`bodyPartOutsideMm < r`), samples within `2 r` of the root ignored (the arm's mount region
-///     on the pack: the root on the pack's top rear edge lies within `r` of the drawn chest on
-///     every suit, 24.0, 27.1 and 30.0 mm on the light, medium and heavy, and of the medium's
-///     yoke, 32.6 mm);
+///     (`bodyPartOutsideMm < r`); the arm's mount region on the pack excepted: a sample within `2
+///     r` of the root `R` does not count against a part `R` itself lies within `r` of (the root on
+///     the pack's top rear edge lies within `r` of the drawn chest on every suit, 24.0, 27.1
+///     and 30.0 mm on the light, medium and heavy, and of the medium's yoke, 32.6 mm), and counts
+///     against every other part (accepted deviation from the plan, orchestrator decision D16);
 ///   - `k_arm_orb`: a segment sample lies within `r + orb radius` of an orb's centre;
 ///   - `k_arm_gun`: a segment sample lies within `r` of a gun part (a box's exact distance, a
 ///     cylinder's exact distance, a frustum as the cylinder of its larger radius), samples within
@@ -229,27 +230,26 @@ struct ArmLayoutHang {
 ///     included;
 ///   - `k_gun_orb`: a gun sample lies strictly inside an orb.
 ///   On the table's layout (`suitArmLayout`) emptiness is measured, not promised on every suit
-///   (PLAN-utility-arm-layout stop condition 1, orchestrator decision D16: the searched rows of
-///   2026-10-06 keep 129, 164 and 72 violations on the light, medium and heavy), grouped as
-///   `(side, kind, obstacle part): guns, pitches`:
-///   - light: (+1, `k_arm_body`, head): every gun at about -80..-25; (+1, `k_arm_body`, neck):
-///     -89..-75; (+1, `k_arm_body`, yoke): single pitches between -45 and -25 and -89;
-///     (+1, `k_arm_gun`): railgun 25..89, chaingun S 60..70, grenade launcher S and impalers S at
-///     -89; (+1, `k_unreached`): every gun at -89, the disc and shuriken launchers S also at -85.
-///   - medium: (+1, `k_arm_body`, yoke): every gun from -89 up to -45..-5 (the railgun also
-///     75..85); (+1, `k_arm_body`, chest): railgun 65..70, grapple 85..89; (+1, `k_arm_gun`): every
-///     gun at -89, chaingun S at 80; (+1, `k_arm_orb`, right upper main): chaingun S 85..89,
-///     grapple 70..80, railgun 55, grenade launcher S 89 (the right shoulder orb at 85); (+1,
-///     `k_hint_chord`): railgun 55..89, grapple 80..89; (+1, `k_unreached`): chaingun S, grenade
-///     launcher S and railgun at -89.
-///   - heavy: on both sides every gun at -89 (`k_unreached`, `k_arm_body` yoke, `k_arm_gun`); the
-///     disc and shuriken launchers S and M into the chest at -85; the mortar into the chest at 89;
-///     the chaingun M `k_arm_gun` at 89; (-1, `k_gun_orb`, left shoulder orb): impalers L and the
-///     mortar at 85.
+///   (PLAN-utility-arm-layout stop condition 1, orchestrator decisions D16, D18: the anchored
+///   search's rows of 2026-10-06 keep 185, 195 and 326 violations on the light, medium and heavy),
+///   grouped as `(side, kind, obstacle part): guns, pitches`:
+///   - light: (+1, `k_arm_body`, head): every gun at about -70..+5; (+1, `k_arm_body`, neck):
+///     -85..-50; (+1, `k_arm_body`, yoke): every gun at -89 and single pitches between -35 and
+///     +10 (chaingun S and grenade launcher S also 89); (+1, `k_arm_gun`): chaingun S 5..50,
+///     grenade launcher S 20..45 and -89; (+1, `k_unreached`): every gun at -89, most also -85.
+///   - medium: (+1, `k_arm_body`, yoke): every gun from -89 up to -30..+20 (the railgun also
+///     75..89, the grapple 89); (+1, `k_arm_body`, chest): railgun 65..70, grapple 80..85; (+1,
+///     `k_arm_gun`): every gun at -89; (+1, `k_arm_orb`, right shoulder orb): chaingun S 89; (+1,
+///     `k_hint_chord`): railgun 60..89; (+1, `k_unreached`): five guns at -89.
+///   - heavy: (+1 and -1, `k_arm_body`, yoke): most guns from -89 up to -60..-10; (+1 and -1,
+///     `k_arm_body`, chest): scattered pitches, -85..-15 and 65..89; (+1 and -1, `k_arm_gun`):
+///     every gun at -89, the chaingun M also 85..89; (-1, `k_gun_orb`, left shoulder orb): chaingun
+///     L 40..89, chaingun M 80..89, mortar 35..40, 60..65 and 80; (+1, `k_gun_orb`, right shoulder
+///     orb): chaingun S 85..89; (+1 and -1, `k_unreached`): most guns at -89.
 ///   The drawn arm's continuity (each segment turning at most 10 degrees per whole pitch degree
-///   from -89 to +89, A6) likewise holds on the heavy (worst 9.88 degrees) and is measured, not
-///   promised on the light (20.07 degrees) and the medium (14.41 degrees), both on the chaingun S
-///   between -88 and -87.
+///   from -89 to +89, A6) is likewise measured, not promised on every suit: worst 12.41 degrees on
+///   the light and 12.38 on the medium (chaingun S, -88..-87), 12.84 on the heavy (mortar, side -1,
+///   -87..-86).
 [[nodiscard]] std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout,
                                                             suit::SuitType suit);
 
@@ -262,8 +262,7 @@ struct ArmLayoutHang {
 ///   (fold 1, the rest's `1 - weaponOpenFraction`) sampled as in `armFiringViolations`, `B`, the
 ///   orbs, `r` as there and the stows `armLayoutStows(suit)` (every solid of each):
 ///   - `k_arm_body`: a segment sample within `r` of a part of `B` other than `k_backpack`, or
-///     within `r + 20 mm` of `k_head` or `k_jaw`, samples within `2 r` of the root ignored (as for
-///     firing);
+///     within `r + 20 mm` of `k_head` or `k_jaw`, with the mount region excepted as for firing;
 ///   - `k_arm_orb`: as for firing;
 ///   - `k_arm_stow`: a segment sample within `r` of a stow solid (exact box distance);
 ///   - `k_arm_gun`: as for firing, against the own hanging gun;
