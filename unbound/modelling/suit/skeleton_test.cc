@@ -357,6 +357,29 @@ double lengthMm(FrameOffsetMm a, FrameOffsetMm b) {
                      (d(a.up, b.up) * d(a.up, b.up)));
 }
 
+// PLAN-joint-limits developer decision: the rest upper arm hangs abducted out from the body, its
+// hanging part turned about the forward axis by the angle whose sine and cosine are
+// k_rest_arm_abduction_{sin,cos}_per_mille (integer mm rounding allowed).
+TEST(BuildSkeletonTest, TheRestUpperArmIsAbductedOutFromTheBody) {
+    double const want = std::atan2(static_cast<double>(k_rest_arm_abduction_sin_per_mille),
+                                   static_cast<double>(k_rest_arm_abduction_cos_per_mille));
+    EXPECT_GT(want, 0.0);
+    for (suit::SuitType const t : k_suit_types) {
+        Skeleton const& skeleton = suitSkeleton(t);
+        for (SideBones const& s : {k_left_bones, k_right_bones}) {
+            FrameOffsetMm const shoulder = jointOf(skeleton, s.upper_arm);
+            FrameOffsetMm const elbow = jointOf(skeleton, s.forearm);
+            double const outward =
+                static_cast<double>((elbow.right - shoulder.right).numerical_value_in(mm)) *
+                (shoulder.right.numerical_value_in(mm) > 0 ? 1.0 : -1.0);
+            double const down =
+                static_cast<double>((shoulder.up - elbow.up).numerical_value_in(mm));
+            EXPECT_GT(outward, 0.0) << suit::name(t);
+            EXPECT_NEAR(std::atan2(outward, down), want, 0.005) << suit::name(t);
+        }
+    }
+}
+
 // The ready pose of buildSkeleton's Doxygen: the elbow `(0, L / 5, -L * 49 / 50)` from the
 // shoulder, the wrist `(-F / 10, F, 0)` from the elbow (L, F the upper arm and forearm lengths).
 TEST(BuildSkeletonTest, TheArmSegmentsHaveTheDocumentedReadyPoseLengths) {
