@@ -707,6 +707,9 @@ the hidden-window fix `0736d71` — PLAYTEST §X)
   screenshot texture (no swapchain acquire, no present). The game's visible-
   window path is unchanged. On the developer's box SDL's x11 backend under
   XWayland would otherwise block forever in `X11_ShowWindow`.
+- **Resolution rule** (developer, 2026-10-05): 3D scenes without HUD are shot
+  and judged at 720p only; it is the restricting case, and everything must
+  read there. 1080p is for HUD and menu readability only.
 - **How the orchestrator uses it**: the sandbox has no display socket, no
   `/dev/dri` and no software Vulkan ICD, so `bazel build //tools/scene_viewer`
   in the sandbox, then run `bazel-bin/tools/scene_viewer/scene_viewer` outside
