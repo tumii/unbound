@@ -952,9 +952,10 @@ TEST(WeaponPartsTest, TheChaingunRearBlockMeetsTheBarrels) {
     }
 }
 
-// weaponBoxHalfExtents' \detail states these values as the contract (unchanged by the plan).
+// weaponBoxHalfExtents' \detail states these values as the contract (the railgun's 80 cm length
+// is the developer's number, PLAN-utility-arm-layout D5).
 TEST(WeaponBoxHalfExtentsTest, RailgunAndMeleeKeepTheirDocumentedBoxes) {
-    FrameOffsetMm const railgun{.right = 60 * mm, .forward = 550 * mm, .up = 60 * mm};
+    FrameOffsetMm const railgun{.right = 60 * mm, .forward = 400 * mm, .up = 60 * mm};
     FrameOffsetMm const blade{.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_railgun), railgun);
     EXPECT_EQ(weaponBoxHalfExtents(weapon::WeaponType::k_melee), blade);
