@@ -164,9 +164,10 @@ struct EnvelopeField {
 ///   `S` (the rest offset of the shoulder or hip on the parent), `S + L_u u`, `+ L_l v` with the
 ///   rest lengths. Trunk solids: `staticTrunkParts`, exact (`bodyPartOutsideMm`), and
 ///   `movingTrunkParts` through `buildEnvelopeField` over `k_torso_pitch_range` and
-///   `k_head_pitch_range`; each limb solid is checked only against trunk solids it is not
-///   `partsAdjacent` to (the end ball as `k_hand` or `k_foot`). The lower bound at a point is the
-///   least of these.
+///   `k_head_pitch_range` (`envelopeLowerBoundMm`; outside the field's grid, where the box bound
+///   is not enough, the exact `bodyPartOutsideMm` at every sub-interval minus its sweep); each limb
+///   solid is checked only against trunk solids it is not `partsAdjacent` to (the end ball as
+///   `k_hand` or `k_foot`). The lower bound at a point is the least of these.
 ///   Movement of a point (mm): `nodeMovementBoundMm` at the point's reach (from `S` for the upper
 ///   solids, from the elbow or knee for the lower ones; `L_l + R_end` for the end ball), plus
 ///   `limbLengthSlackMm`'s upper slack, and for the lower solids its lower slack too.
@@ -185,7 +186,9 @@ struct EnvelopeField {
 ///   centre of a capsule axis sample or a joint ball lies inside a trunk solid (static, or moving
 ///   at trunk angles `(0, 0)`) by more than that point's movement (`-bodyPartOutsideMm` is a lower
 ///   bound on the depth); `k_allowed` when the bend and the roll lie in the domain for every pose
-///   and every moving limb solid clears; else `k_split` below `max_depth`, `k_blocked` at it. When
+///   and every moving limb solid clears; else `k_split` below `max_depth`, `k_blocked` at it. A
+///   split node whose 16 children all end as leaves of one state is stored as a leaf of that state
+///   (every pose of the node lies in one of the children, so `limbAllowed` answers the same). When
 ///   the shoulder (hip) ball does not clear every non-adjacent trunk part over the whole trunk
 ///   range (exact distances at the envelope sub-intervals, minus their sweeps), every root is
 ///   `k_blocked`. `roll_rest` is `limbBend` of the rest limb.
