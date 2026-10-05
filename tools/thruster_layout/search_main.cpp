@@ -89,6 +89,7 @@ int main(int argc, char** argv) {
         if (args[i] == "--verbose") {
             verbose = true;
         } else if (args[i] == "--suit" && i + 1 < args.size()) {
+            if (type.has_value()) return usage();
             std::string_view const name = args[++i];
             if (name == "light") type = suit::SuitType::k_light;
             if (name == "medium") type = suit::SuitType::k_medium;
