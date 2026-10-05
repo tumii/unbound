@@ -189,6 +189,18 @@ cc_test(
     ],
 )
 
+# PLAN-thruster-orbs: the 26 jet directions and thrusterForbiddenMask.
+cc_test(
+    name = "thruster_field_test",
+    srcs = ["suit/thruster_field_test.cc"],
+    deps = [
+        ":suit",
+        "//unbound/common:fundamental_types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "suit_geometry_test",
     srcs = ["suit/suit_geometry_test.cc"],
