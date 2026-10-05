@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D10, O6
+Next: D13, O7
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -8,7 +8,7 @@ Steps handed to the planner:
 - Step 2 → PLAN-thruster-orbs, PLAN-thruster-layout
 - Step 3 → PLAN-utility-arm-layout, PLAN-arm-weapon-ready
 - Step 4 → PLAN-anatomy-mesh, PLAN-utility-arm-mesh, PLAN-pack-mounts, PLAN-armor-refit
-- Step 5 → handed over 2026-10-05; drafts so far PLAN-joint-limits-roll (fixes O5), PLAN-held-arm-reach
+- Step 5 → handed over 2026-10-05; drafts PLAN-joint-limits-roll (fixes O5), PLAN-held-arm-reach, PLAN-arm-actions, PLAN-carrier-pairs, PLAN-link-mesh, PLAN-sidearm-snap, PLAN-weapon-handover
 
 Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p only; 1080p is for HUD only (STATUS "Scene viewer").
 
@@ -23,6 +23,9 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D7 (PLAN-joint-limits): accepted the coder's uniform-children merge in the table (a split whose 16 children end as leaves of one state is stored as one leaf). It changes no `limbAllowed` answer and keeps `k_max_depth` at 2; without it the light came out at 32.0M arm / 13.4M leg nodes, 8x over A2's budget.
 - D8 (PLAN-joint-limits): the rigor test is split. The smoke, A1, A5, A6 and A7 move to a medium target; A4 stays alone in the large target, so a kernel change no longer reruns the ~3,900 s CPU A4 shards. A4 keeps the plan's full sample size.
 - D9 (PLAN-joint-limits, reviewer_high finding 2): the plan's roll reference drifts with hip/shoulder flexion and rejects ordinary bent-knee and bent-elbow poses (skiing all_ok exactly 0.5). The no-clip guarantee is unaffected and nothing uses the tables yet (J4), so this does not block the merge. It is filed as O5, and the planner is told so for step 5.
+- D10 (PLAN-thruster-orbs): accepted the coder's `waist_back = inflation / 2` instead of the plan's full inflation. Since mannequin round 3 the drawn torso is half inflated; with the literal formula the pack would float 10/20/30 mm behind the drawn abdomen, against P6.
+- D11 (PLAN-thruster-orbs): after the developer chose "spawn at the hand" (O6 revised), the restated invariant (clear of the own capsule before the owner grace) did not hold for steep downward throws on any suit; it also fails on main. The orchestrator bounded the promise to pitch >= -60 deg, at the last graced tick (reviewer N1), and filed the steeper cases as pre-existing (ISSUES "Thruster-orbs leftovers" (d), PLAYTEST 1139).
+- D12 (PLAN-thruster-orbs): the art critic's layout and stow findings (buried medium upper mains, a weak back-up jet, an upward ankle flame, the shoulder flame along the gun) and reviewer F1 (cell ties) go to PLAN-thruster-layout and step 3, not to a fix round here. The two kernel-hash commits stay (no history rewrite).
 
 ## Open points (O)
 
@@ -31,6 +34,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O3 (PLAN-mannequin-skeleton): two rounds are spent and two must-fix items remain. Reviewer F1: light `thigh_radius.start` is 66 mm against a 15 % floor of 66.3. Art critic A3: the eye-orb cores still clip to white, because the shader adds the glow on top of the lit colour, so `k_faint` changed only the halo. Taste: the heavy arm reads as beads after the joint retune, and the heavy hip ball dominates the side view. Third round or accept: developer's call. Answered 2026-10-05: third round (coder_high). Head and feet keep the full inflation and every other part gets half. Joints may be smaller than the limbs, so only a hint of the colour shows. The deflation is for looks only. Done and merged.
 - O4 (PLAN-joint-limits, stop condition 3): the rest pose is not `all_ok` on any suit. The core elbow ball is 3-6 mm from the abdomen or pelvis against a needed ~18-21 mm. Nearly straight legs sit on the 5 deg roll-rule threshold. The heavy hip ball touches the abdomen at the torso-pitch ends (0.01 mm). The driven head pitch reaches ~62 deg against a +-51 deg range. Answered 2026-10-05: abduct the rest upper arm ~4 deg with the elbow ball at the capsule end; a leg roll threshold of ~12 deg; heavy hip ball down to the capsule end plus a few mm; head pitch range +-63 deg. Sent back to the coder.
 - O5 (PLAN-joint-limits): the roll reference must keep a lateral hinge at constant psi across flexion (for the leg, e.g. the lateral axis projected onto the plane perpendicular to u; the arm needs its own choice), and the bound term s_u/cos(theta_u_max/2) must be re-derived. This needs a planner/developer amendment before steps 3 and 5 adopt `limbAllowed` or the clamp for bent limbs.
+- O6 (PLAN-thruster-orbs, stop condition 1): P7's arm root on the pack's top rear edge put the heavy's horizontal throw spawn 6.13 mm inside its own capsule (sim invariant). The slim pack's rounding pushed light/medium over the 60k mannequin triangle budget (70.9k / 60.5k), and the mesh-mode pack shell renders inside out. Answered 2026-10-05: the throw spawn is pushed out of the own capsule along the aim (a generic rule, sim change); the pack gets a floor on its mesh cell (~8 mm), with the budget unchanged; the mesh-mode pack shell is demoted until step 4 (PLAN-pack-mounts). Revised the same day: the along-aim push put steep downward throws up to 1.7 m away below the feet, so the developer chose "spawn at the hand" (projectiles already pass through their owner for the grace); see D11.
 
 ## Plans
 
@@ -62,3 +66,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Plan file: deleted (design in `git show b955e4a^2:docs/plans/PLAN-joint-limits.md`).
   - Worktree and branch: removed.
   - Journals: `.handover/PLAN-joint-limits.md` folded into ISSUES and the run log (O4, D7), deleted with the worktree.
+
+### PLAN-thruster-orbs
+
+- Result: free thruster orbs with per-role fields of fire, an exact firing rule, dimmed idle dishes, housings removed, and the slim rounded pack. Stop condition 1 was answered by the developer (O6); the spawn rule was revised to "at the hand", with a bounded invariant (D11). Two fix rounds plus two contract rounds; the arm and stow cases and the mesh-mode pack are demoted until steps 3/4.
+- MERGED `f1f4cc6`, main green: `bazel test //...` 339/339, `//:smoke` 1/1, unused deps clean (610 targets).
+- Write-back:
+  - STATUS: touched (§What works today: a new "Thruster orbs and the slim pack" entry; "Gimballed thruster pods" marked superseded).
+  - ISSUES: touched (new "Thruster-orbs leftovers"; "Thruster-housings leftovers" closed).
+  - PLAYTEST: touched (§HG steps 1136-1139).
+  - KEYS: unchanged (no bindings).
+  - MAP: touched (`:thruster_firing` rewritten, `thruster_housing.hpp` removed, `:thruster_clearance` without `nearest`, modelling `thruster_field.hpp` and the layout API).
+  - Plan file: deleted (design in `git show f1f4cc6^2:docs/plans/PLAN-thruster-orbs.md`).
+  - Worktree and branch: removed.
+  - Journals: none committed; the worktree `.handover/` was folded via the coder's reports and deleted with the worktree.
