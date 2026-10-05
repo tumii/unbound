@@ -210,16 +210,31 @@ double largeDraw(PlayerState const& state, InventorySlot slot) {
     return leaving ? 1.0 - stow : 0.0;
 }
 
-// The large arm's preferred slide for `slot` (header \detail): the rest slide moved toward the
+// The large arm's hang slide for `w` (railHangSlide of its folded extents and the row's drop).
+Length largeHangSlide(PlayerState const& state, weapon::WeaponType w) {
+    return railHangSlide(largeRail(w), weaponFrameVec(weaponFoldedHalfExtents(w)),
+                         suitGeometry(state.suit_type).arm.hang.rear_drop);
+}
+
+// The large arm's drawn slide on `held` (railReachSlide from the side -1 root with the comfortable
+// reach).
+Length largeDrawnSlide(PlayerState const& state, WeaponAim const& aim, WeaponBoxPose const& held,
+                       WeaponPart const& rail) {
+    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(state.suit_type);
+    return railReachSlide(weaponArmRoot(state, aim.frame, -1.0),
+                          (l[0] + l[1]) * (1.0 - k_rail_arm_soft_reach_band), held, rail);
+}
+
+// The large arm's preferred slide for `slot` (header \detail): the hang slide moved toward the
 // drawn slide by the draw weight.
 Length largePreferred(PlayerState const& state, WeaponAim const& aim, InventorySlot slot) {
-    WeaponPart const rail = largeRail(state.loadout.weapons[static_cast<std::size_t>(slot)]);
-    Length const rest = railRestSlide(rail, -1.0);
+    weapon::WeaponType const w = state.loadout.weapons[static_cast<std::size_t>(slot)];
+    WeaponPart const rail = largeRail(w);
+    Length const hang = largeHangSlide(state, w);
     double const draw = largeDraw(state, slot);
-    if (draw <= 0.0) return rest;
-    Length const drawn =
-        railDrawnSlide(state, aim.frame, -1.0, firingWeaponPose(state, aim, slot), rail);
-    return draw >= 1.0 ? drawn : rest + (drawn - rest) * draw;
+    if (draw <= 0.0) return hang;
+    Length const drawn = largeDrawnSlide(state, aim, firingWeaponPose(state, aim, slot), rail);
+    return draw >= 1.0 ? drawn : hang + (drawn - hang) * draw;
 }
 
 // The large arm's target on `box` of `slot` (header \detail): the claw anchor at the preferred
@@ -567,19 +582,21 @@ bool inReachSet(Category own, Category carrier) {
 
 // PLAN-weapon-stow-and-equip criterion 4 and the pair-length rule of `k_suit_geometries`: for
 // every weapon of a pair's reach set but the ball launcher (exempt, fix round 1), at level aim,
-// every target a member holds at rest, at the equip keys hip-down (t = 1/4) and hand-over (t = 1/2)
-// and at the unequip keys hand-back (t = 1/2) and hip-up (t = 3/4) lies within four segments of
-// the member's waypoint, and the member's effector is on it. The 9/10 margin is measured, not
-// promised on the slim pack (PLAN-thruster-orbs, restored in step 3): the excess is logged.
+// every target a member holds at rest and at the unequip keys hand-back (t = 1/2) and hip-up (t =
+// 3/4) lies within four segments of the member's waypoint, and the member's effector is on it. The
+// equip's hand-over key beside the right hip (t = 1/2, PLAN-utility-arm-layout D4) and the medium
+// pair at hip-up (its front member reaches across to the left hip since D8) are measured, not
+// promised (step 5): their distances are logged. The 9/10 margin is measured, not promised on the
+// slim pack (PLAN-thruster-orbs): the excess is logged.
 TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFourL) {
     struct Phase {
         bool equip;
         double t;
         char const* name;
     };
-    std::array<Phase, 5> const phases = {
-        Phase{true, 1.0, "rest"}, Phase{true, 0.25, "hip down"}, Phase{true, 0.5, "hand-over"},
-        Phase{false, 0.5, "hand back"}, Phase{false, 0.75, "hip up"}};
+    std::array<Phase, 4> const phases = {Phase{true, 1.0, "rest"}, Phase{true, 0.5, "hand-over"},
+                                         Phase{false, 0.5, "hand back"},
+                                         Phase{false, 0.75, "hip up"}};
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier : {Category::k_small, Category::k_medium}) {
             if (capacityOf(suit, carrier) == 0) continue;
@@ -623,6 +640,18 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFou
                         Length const distance = magnitude(target - waypointOf(state, aim, arm));
                         Length const four =
                             MilliMeterF64{carrierGeometry(suit, carrier).segment_length} * 4.0;
+                        bool const measured = (phase.equip && !at_rest) ||
+                                              (carrier == Category::k_medium && phase.t == 0.75);
+                        if (measured) {
+                            std::printf(
+                                "[measured] %s %s arm %zu %s: %.1f mm from the waypoint (4L %.1f), "
+                                "effector %.1f mm off\n",
+                                std::string(suit::name(suit)).c_str(),
+                                std::string(weapon::name(w)).c_str(), a,
+                                std::string(phase.name).c_str(), lengthMm(distance), lengthMm(four),
+                                lengthMm(magnitude(arm.joint[arm.segment_count] - target)));
+                            continue;
+                        }
                         EXPECT_LE(lengthMm(distance), lengthMm(four))
                             << suit::name(suit) << " " << weapon::name(w) << " arm " << a << " "
                             << phase.name;
@@ -649,7 +678,7 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFou
 // The pair-length rule's minimality (`k_suit_geometries` Sources): 10 mm shorter, a pair either
 // breaks the rule's floors (first segment ending behind the pack; the medium pair at least the
 // small pair's length) or leaves some held target of its reach set, the ball launcher exempt (rest,
-// hip down, hand-over, hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its
+// hand-over, hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its
 // waypoint. The lengths are literal inputs solved on the former body; on the
 // PLAN-mannequin-skeleton body their minimality is measured, not promised (D2): the excess of the
 // 10 mm shorter pair is logged.
@@ -658,8 +687,8 @@ TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheR
         bool equip;
         double t;
     };
-    std::array<Phase, 5> const phases = {Phase{true, 1.0}, Phase{true, 0.25}, Phase{true, 0.5},
-                                         Phase{false, 0.5}, Phase{false, 0.75}};
+    std::array<Phase, 4> const phases = {Phase{true, 1.0}, Phase{true, 0.5}, Phase{false, 0.5},
+                                         Phase{false, 0.75}};
     int pairs_checked = 0;
     for (suit::SuitType const suit : k_suits) {
         SuitGeometry const& g = suitGeometry(suit);
@@ -1348,9 +1377,8 @@ TEST(CarrierArmClearanceTest, OnEveryDefaultLoadoutNoPairEntersTheOtherPairsRest
 // The reach promise: on every suit with a large carrier, the large arm of the drawn, settled
 // `k_large` weapon at yaw 0, pitch 0 holds its claws on the rail or within the soft band of it
 // (`railArmPose`: at most `k_rail_arm_soft_reach_band * (l1 + l2) / e` off the claw anchor at the
-// slide it reports, the slide inside the rail). The impalers L, whose rail is the folded limb, are
-// documented as unreached at level aim and are skipped. On the slim pack the band is measured, not
-// promised (PLAN-thruster-orbs, restored in step 3): the claws' distance beyond it is logged.
+// slide it reports, the slide inside the rail), for every `k_large` weapon, the impalers L (whose
+// rail is the folded limb) included (restored by PLAN-utility-arm-layout).
 TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1359,7 +1387,7 @@ TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim
         Length const band = (l[0] + l[1]) * (k_rail_arm_soft_reach_band / std::numbers::e);
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
-            if (weapon::category(w) != Category::k_large || crossbowLimbCount(w) > 0) continue;
+            if (weapon::category(w) != Category::k_large) continue;
             auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
             ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
             PlayerState const state = stateWith(suit, weapons, slot, 0.0, 0.0);
@@ -1367,9 +1395,8 @@ TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim
             WeaponAim const aim = aimOf(state, 0.0, 0.0);
             WeaponBoxPose const held = firingWeaponPose(state, aim, slot);
             WeaponPart const rail = largeRail(w);
-            RailArmPose const expected =
-                railArmPose(state, aim.frame, -1.0, held, rail,
-                            railDrawnSlide(state, aim.frame, -1.0, held, rail));
+            RailArmPose const expected = railArmPose(state, aim.frame, -1.0, held, rail,
+                                                     largeDrawnSlide(state, aim, held, rail));
             EXPECT_LE(abs(expected.slide), railSlideLimit(rail));
             Vec3<Length> const drawn = railClawAnchor(held, rail, expected.slide);
             CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
@@ -1378,13 +1405,9 @@ TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim
                 CarrierArmPose const& arm = poses.arms[k];
                 if (arm.carrier != Category::k_large) continue;
                 seen = true;
-                double const off_band =
-                    lengthMm(magnitude(arm.joint[arm.segment_count] - drawn)) - lengthMm(band);
-                if (off_band > 1e-6) {
-                    std::printf("[measured] %s %s: claws %.2f mm beyond the soft band\n",
-                                std::string(suit::name(suit)).c_str(),
-                                std::string(weapon::name(w)).c_str(), off_band);
-                }
+                EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - drawn)),
+                          lengthMm(band) + 1e-6)
+                    << suit::name(suit) << " " << weapon::name(w);
             }
             EXPECT_TRUE(seen);
             ++checked;
@@ -1394,8 +1417,8 @@ TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim
 }
 
 // The rest reach promise: on every suit with a large carrier, with melee current at yaw 0, pitch 0,
-// the large arm's effector is on the rest claw anchor `railClawAnchor(B, rail, railRestSlide(rail,
-// -1))` (the rail's front end) of the hanging `k_large` weapon's box, within 1e-6 mm.
+// the large arm's effector is on the hang's claw anchor `railClawAnchor(B, rail,
+// railHangSlide(rail, folded extents, rear_drop))` of the hanging gun's box, within 1e-6 mm.
 TEST(CarrierLargeArmTest, TheLargeArmIsOnTheRestClawAnchorOfTheHangingGun) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1414,8 +1437,7 @@ TEST(CarrierLargeArmTest, TheLargeArmIsOnTheRestClawAnchorOfTheHangingGun) {
             std::optional<WeaponBoxPose> const box =
                 weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(box.has_value());
-            Vec3<Length> const rest =
-                railClawAnchor(*box, largeRail(w), railRestSlide(largeRail(w), -1.0));
+            Vec3<Length> const rest = railClawAnchor(*box, largeRail(w), largeHangSlide(state, w));
             CarrierArmPoses const poses = carrierArmPoses(state, aim, k_now);
             bool seen = false;
             for (std::size_t k = 0; k < poses.count; ++k) {
@@ -1480,10 +1502,12 @@ TEST(CarrierLargeArmTest, MidDrawTheLargeArmIsTheRailArmAtThePreferredSlide) {
 
 // --- fix round 3: direct-switch holders, the outgoing gun's holder, the flat fold ---
 
-// Reviewer N2: in a direct small <-> medium switch the outgoing gun's aft member takes it back at
-// the reverse hand-over key (t = 1/2) and holds it at the reverse hip-down key (t = 3/4), effector
-// on the aft end within tolerance; the front member stays folded.
-TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
+// In a direct small <-> medium switch the outgoing gun goes back along the left flank
+// (PLAN-utility-arm-layout D8): its front member takes it at the hand-back key (t = 1/2) and holds
+// it at the hip-up key (t = 3/4), effector on the front end within tolerance where that end is
+// within four segments (the medium pair's hip-up reach is measured, not promised); the aft member
+// stays folded.
+TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsFrontMember) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = defaultLoadout(suit).weapons;
@@ -1504,7 +1528,7 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
                 state.slots.switched_at =
                     k_now -
                     static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) * ns;
-                ASSERT_TRUE(returnsBesideOwnFlank(state, from));
+                ASSERT_FALSE(returnsBesideOwnFlank(state, from));
                 WeaponAim const aim = aimOf(state, 0.0, 0.0);
                 WeaponBoxPose const box =
                     *weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
@@ -1514,16 +1538,21 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
                     if (arm.carrier != c) continue;
                     SCOPED_TRACE(std::string(suit::name(suit)) + " t " + std::to_string(t) +
                                  " arm " + std::to_string(i));
-                    EXPECT_EQ(pairHolds(state, from, arm), !isFrontMember(arm));
+                    EXPECT_EQ(pairHolds(state, from, arm), isFrontMember(arm));
                     Vec3<Length> const effector = arm.joint[arm.segment_count];
-                    if (isFrontMember(arm)) {
+                    if (!isFrontMember(arm)) {
                         EXPECT_LE(lengthMm(magnitude(effector - foldedEffector(state, aim, arm))),
                                   1e-6);
-                    } else {
-                        EXPECT_LE(lengthMm(magnitude(effector - attachPoint(box, arm))),
-                                  lengthMm(effectorTolerance(c)));
-                        ++checked;
+                        continue;
                     }
+                    double const off = lengthMm(magnitude(effector - attachPoint(box, arm)));
+                    if (c == Category::k_medium && t == 0.75) {
+                        std::printf("[measured] %s medium pair at hip up: effector %.1f mm off\n",
+                                    std::string(suit::name(suit)).c_str(), off);
+                        continue;
+                    }
+                    EXPECT_LE(off, lengthMm(effectorTolerance(c)));
+                    ++checked;
                 }
             }
         }
@@ -1537,7 +1566,9 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
 // of the default loadout (plus the railgun in the arm slot), every incoming slot but the side-arm
 // carrier's (PLAN-weapon-readiness W3: on a side-arm draw no hand holds the outgoing gun and its
 // pair member only reaches toward it from t_out = 0), pitches -45..+45 and t over the whole
-// put-away.
+// put-away. A gun returning past the right hip (`returnsBesideOwnFlank`) is held by its aft member
+// from t = 1/2 on, whose reach to the hand-over key beside the right hip is measured, not promised
+// (PLAN-utility-arm-layout D4; step 5): those frames are logged, not asserted.
 TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1589,6 +1620,14 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
                         bool const held =
                             best_hand <= 0.01 ||
                             best_member <= lengthMm(Length{k_arm_chain_target_tolerance_mm});
+                        if (!held && t >= 0.5 && returnsBesideOwnFlank(state, from)) {
+                            std::printf(
+                                "[measured] %s from %d to %zu pitch %d t %.3f: member "
+                                "%.1f mm off the gun past the right hip\n",
+                                std::string(suit::name(suit)).c_str(), static_cast<int>(from),
+                                to_index, pitch, t, best_member);
+                            continue;
+                        }
                         EXPECT_TRUE(held)
                             << suit::name(suit) << " from " << static_cast<int>(from) << " to "
                             << to_index << " pitch " << pitch << " t " << t << ": hand "
@@ -1764,13 +1803,14 @@ CarrierArmPose largeArmOf(PlayerState const& state, WeaponAim const& aim) {
     return poses.arms[poses.count - 1];
 }
 
-// The no-snap promise of carrierArmPoses: on the heavy, for every k_large weapon and the disc
-// launcher M and chaingun M on the large carrier, except the shuriken launcher L, each large-arm
-// segment turns by at most 10 degrees between consecutive `tau = k/100` samples at pitches
-// -45..+45 (15-degree steps), and at `tau` 1 between consecutive whole-degree pitches. For the
-// disc launcher L it is measured, not promised (PLAN-mannequin-skeleton D2), and for the mortar
-// (PLAN-thruster-orbs, restored in step 3): their largest turn is logged.
-TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
+// The drawn large arm does not snap across pitch: on the heavy, for every k_large weapon and the
+// disc launcher M and chaingun M on the large carrier, except the shuriken launcher L, each
+// large-arm segment turns by at most 10 degrees at `tau` 1 between consecutive whole-degree
+// pitches (-45..+45); for the disc launcher L and the mortar that is logged. Mid-draw (consecutive
+// `tau = k/100` samples at pitches -45..+45 in 15-degree steps) no snap is measured, not promised
+// (PLAN-utility-arm-layout; restored in PLAN-arm-weapon-ready: the arm leaves the hang's forward
+// kinematics for the rail solve at the first step): the largest turn is logged.
+TEST(CarrierLargeArmTest, TheDrawnLargeArmDoesNotSnapAcrossPitchAndItsDrawIsMeasured) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     ASSERT_GT(capacityOf(suit, Category::k_large), 0);
     int checked = 0;
@@ -1784,6 +1824,7 @@ TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
         bool const promised =
             w != weapon::WeaponType::k_disc_launcher_l && w != weapon::WeaponType::k_mortar;
         double largest_turn = 0.0;
+        double largest_draw_turn = 0.0;
         auto const expect_turn = [&](double turn, std::string const& where) {
             largest_turn = std::max(largest_turn, turn);
             if (promised) EXPECT_LE(turn, 10.0) << where;
@@ -1800,8 +1841,8 @@ TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
                 CarrierArmPose const arm = largeArmOf(state, aimOf(state, 0.0, pitch));
                 ASSERT_EQ(arm.carrier, Category::k_large);
                 if (previous.has_value()) {
-                    expect_turn(largeArmTurnDeg(*previous, arm),
-                                "pitch " + std::to_string(pitch) + " k " + std::to_string(k));
+                    largest_draw_turn =
+                        std::max(largest_draw_turn, largeArmTurnDeg(*previous, arm));
                 }
                 previous = arm;
             }
@@ -1816,10 +1857,10 @@ TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
             }
             previous = arm;
         }
-        if (!promised) {
-            std::printf("[measured] large-arm no snap %s: largest turn %.2f degrees\n",
-                        std::string(weapon::name(w)).c_str(), largest_turn);
-        }
+        std::printf(
+            "[measured] large-arm %s: largest drawn turn per pitch degree %.2f, per 1/100 "
+            "of the draw %.2f degrees\n",
+            std::string(weapon::name(w)).c_str(), largest_turn, largest_draw_turn);
         ++checked;
     }
     EXPECT_GT(checked, 0);

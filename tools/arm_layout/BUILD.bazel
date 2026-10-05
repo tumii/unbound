@@ -1,0 +1,54 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
+
+# PLAN-utility-arm-layout: the deterministic search for every suit's weapon-arm layout (segment
+# length, arm-gun firing offset, fire hint, hang, idle tilt, the heavy's root and pack top width)
+# and its hand-held mounts, against animation:arm_layout. Tool only; nothing in the game links it.
+cc_library(
+    name = "layout_search",
+    srcs = ["layout_search.cpp"],
+    hdrs = ["layout_search.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:thruster_firing",
+        "//src/unbound/core",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_binary(
+    name = "search",
+    srcs = ["search_main.cpp"],
+    deps = [
+        ":layout_search",
+        "//src/unbound/animation:arm_layout",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-utility-arm-layout test contract: the scores' formulas and the light search run
+# (deterministic, recounted, admissible).
+cc_test(
+    name = "layout_search_test",
+    size = "large",
+    srcs = ["layout_search_test.cc"],
+    deps = [
+        ":layout_search",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/core",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -323,7 +323,9 @@ inline namespace modelling {
 ///   tool the developer exempts).
 ///   Impalers and ex-tip impalers (one envelope per size): `forward` the class length, `right ==
 ///   up` the smallest integer mm bounding every crossbow half-limb at every roll around a spine of
-///   that rule (see `weaponParts`), never below the spine. `k_railgun` (60, 550, 60).
+///   that rule (see `weaponParts`), never below the spine. `k_railgun` (60, 400, 60): 80 cm long
+///   (developer 2026-10-05, PLAN-utility-arm-layout D5: "the railgun must be reduced in size
+///   anyway ... shall be 80cm long").
 ///   `k_melee`, `k_shock_lance` (15, 350, 50). Zero on every axis for `k_none` and every other
 ///   `k_arm`-category weapon (throwables, grapple, protector, marker never occupy a drawn slot
 ///   box). Strictly positive on every axis for every other weapon. Within each s/m/l family
@@ -338,7 +340,7 @@ inline namespace modelling {
         case weapon::WeaponType::k_shock_lance:
             return {.right = 15 * mm, .forward = 350 * mm, .up = 50 * mm};
         case weapon::WeaponType::k_railgun:
-            return {.right = 60 * mm, .forward = 550 * mm, .up = 60 * mm};
+            return {.right = 60 * mm, .forward = 400 * mm, .up = 60 * mm};
         case weapon::WeaponType::k_ball_launcher:
             return {.right = k_ball_launcher_muzzle_radius,
                     .forward = k_ball_launcher_half_length,

@@ -31,15 +31,17 @@ cc_library(
         "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
     ],
 )
 
-# PLAN-weapon-arm-rails: the rail every robot-carried gun rides (railSlideLimit, railClawAnchor,
-# railRestSlide, railDrawnSlide) and the two-segment weapon arm that clamps it (railArmPose), shared
-# by the utility arm's weapon and grapple and the heavy's large arm. Downstream of :arm_rig;
-# :pose, :carrier_arm and :gripper build on it.
+# PLAN-weapon-arm-rails, PLAN-utility-arm-layout: the two-segment weapon arm that clamps a rail
+# (railReachInterval, railReachSlide, railArmFireHint, railArmSolve, railArmPose; the rail anchor
+# and the hang are :arm_rig's), shared by the utility arm's weapon and grapple and the heavy's large
+# arm. Downstream of :arm_rig; :pose, :carrier_arm and :gripper build on it.
 cc_library(
     name = "rail_arm",
     hdrs = ["rail_arm.hpp"],
@@ -420,6 +422,35 @@ cc_library(
         "//unbound/common:enum",
         "//unbound/common:weapon",
         "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
+# PLAN-utility-arm-layout: the weapon-arm layout model (ArmLayout, armGunSet, the drawn and hanging
+# poses in the body frame, the firing, hang, idle-tilt and hand-mount violation predicates) that
+# tools/arm_layout searches and the tests assert.
+cc_library(
+    name = "arm_layout",
+    srcs = ["arm_layout.cpp"],
+    hdrs = ["arm_layout.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_rig",
+        ":body_motion",
+        ":handover",
+        ":rail_arm",
+        ":skeleton_frame",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
@@ -1276,6 +1307,63 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-utility-arm-layout: the layout model against the runtime (A7), the row promises (A4, A5,
+# A9), the violation kinds on hand-made breaks, and A3 and A6 measured.
+cc_test(
+    name = "arm_layout_test",
+    size = "large",
+    srcs = ["arm_layout_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":arm_rig",
+        ":body",
+        ":carrier_arm",
+        ":handover",
+        ":pose",
+        ":rail_arm",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-utility-arm-layout smoke: per suit, draw the arm gun (and the heavy's large slot), sweep the
+# pitch and stow through stepWorld; finite poses, exact lengths, claws on the reach midpoint.
+cc_test(
+    name = "arm_layout_smoke_test",
+    size = "medium",
+    srcs = ["arm_layout_smoke_test.cc"],
+    deps = [
+        ":arm_rig",
+        ":carrier_arm",
+        ":pose",
+        ":rail_arm",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
         "@googletest//:gtest",

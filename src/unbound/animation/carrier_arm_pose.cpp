@@ -327,16 +327,12 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
             double const draw = current                                      ? progress
                                 : isLeavingSlot(state, *slot, stow_progress) ? 1.0 - stow_progress
                                                                              : 0.0;
-            WeaponPart const rail = *weaponRail(state.loadout.weapons[*slot], Category::k_large);
-            Length preferred = railRestSlide(rail, -1.0);
-            if (draw > 0.0) {
-                Length const drawn = railDrawnSlide(
-                    state, aim.frame, -1.0,
-                    firingWeaponPose(state, aim, static_cast<InventorySlot>(*slot)), rail);
-                preferred = draw >= 1.0 ? drawn : preferred + (drawn - preferred) * draw;
-            }
-            ChainPosture const posture =
-                railArmPose(state, aim.frame, -1.0, box, rail, preferred, motion).chain;
+            weapon::WeaponType const weapon = state.loadout.weapons[*slot];
+            WeaponPart const rail = *weaponRail(weapon, Category::k_large);
+            ChainPosture const posture = detail::drawnWeaponArm(
+                state, aim.frame, -1.0, box,
+                firingWeaponPose(state, aim, static_cast<InventorySlot>(*slot)), rail,
+                weaponFrameVec(weaponFoldedHalfExtents(weapon)), draw, motion);
             joints = {posture.joint[0], posture.joint[1], posture.joint[2],
                       Vec3<Length>{},   Vec3<Length>{},   Vec3<Length>{}};
         } else {

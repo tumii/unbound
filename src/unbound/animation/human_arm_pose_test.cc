@@ -649,18 +649,6 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
         BodyPartPoses const body = bodyPartPoses(state, aim.frame);
         weapon::WeaponCategoryType const carrier =
             carrierClass(state.suit_type, state.loadout.weapons, hc.slot);
-        // A medium-carried gun is caught by the left hand at the hand-over key at half the
-        // switch; the right arm is still exactly the ready pose.
-        if (carrier == weapon::WeaponCategoryType::k_medium) {
-            EXPECT_EQ(arms.left.hold, HandHold::k_grip);
-            expectReachingFor(
-                hc.suit, arms.left,
-                gripHand(hc.suit, swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over),
-                         hc.weapons[static_cast<std::size_t>(hc.slot)], BodySide::k_left));
-            EXPECT_EQ(arms.right.hold, HandHold::k_ready);
-            expectReadyArm(arms.right, body, BodySide::k_right);
-            continue;
-        }
         for (auto const& [arm, done, side] :
              {std::tuple{arms.left, settled.left, BodySide::k_left},
               std::tuple{arms.right, settled.right, BodySide::k_right}}) {
@@ -682,10 +670,11 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
                 ASSERT_TRUE(steady.has_value());
                 full_target = *steady;
             }
-            // A small-carried gun is caught by the right hand at the hand-over key at half the
-            // switch: the grip target is its grip there, the steadying hand still waits at the
-            // ready wrist.
-            if (carrier == weapon::WeaponCategoryType::k_small) {
+            // A small- or medium-carried gun is caught by the right hand at the hand-over key at
+            // half the switch (PLAN-utility-arm-layout D8): the grip target is its grip there, the
+            // steadying hand still waits at the ready wrist.
+            if (carrier == weapon::WeaponCategoryType::k_small ||
+                carrier == weapon::WeaponCategoryType::k_medium) {
                 if (done.hold == HandHold::k_grip) {
                     expectReachingFor(
                         hc.suit, arm,
@@ -701,11 +690,11 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
     }
 }
 
-// humanArmPoses' \detail for a pair-carried current slot (PLAN-weapon-stow-and-equip): a small
-// gun is caught by the right hand at the hand-over key, a medium gun by the left hand, which
-// carries it until the right hand joins at t = 3/4 and then returns to its own target. Sampled in
-// every phase of the schedule.
-TEST(HumanArmPosesTest, APairCarriedGunIsCaughtAndPassedPerTheCatchSchedule) {
+// humanArmPoses' \detail for a pair-carried current slot: a small or a medium gun is caught by the
+// right hand at the hand-over key beside the right hip (PLAN-utility-arm-layout D8, no left-hand
+// catch); the steadying left hand waits at the ready wrist until half the switch. Sampled in every
+// phase of the schedule.
+TEST(HumanArmPosesTest, APairCarriedGunIsCaughtByTheRightHandPerTheCatchSchedule) {
     int small_seen = 0;
     int medium_seen = 0;
     for (HoldCase const& hc : holdCases()) {
@@ -731,54 +720,23 @@ TEST(HumanArmPosesTest, APairCarriedGunIsCaughtAndPassedPerTheCatchSchedule) {
             WeaponBoxPose const h = swingKeyframe(state, aim, hc.slot, SwingKey::k_hand_over);
             WeaponBoxPose const carried_box =
                 blendWeaponPose(h, gripBox(state, aim, hc.slot), 2.0 * t - 1.0);
-            // The left hand's own settled target: the steady target, else the ready target.
-            std::optional<Hand> left_final;
+            ++(medium ? medium_seen : small_seen);
+            EXPECT_EQ(arms.right.hold, HandHold::k_grip);
+            expectReachingFor(
+                hc.suit, arms.right,
+                t <= 0.5
+                    ? blendHand(ready_right, gripHand(hc.suit, h, w, BodySide::k_right), 2.0 * t)
+                    : gripHand(hc.suit, carried_box, w, BodySide::k_right));
             if (settled.left.hold == HandHold::k_steady) {
-                left_final = steadyHand(state, aim, hc.slot, settled.left.shoulder);
-            } else if (settled.left.hold == HandHold::k_ready) {
-                left_final = ready_left;
-            }
-            if (!medium) {
-                ++small_seen;
-                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-                expectReachingFor(
-                    hc.suit, arms.right,
-                    t <= 0.5 ? blendHand(ready_right, gripHand(hc.suit, h, w, BodySide::k_right),
-                                         2.0 * t)
-                             : gripHand(hc.suit, carried_box, w, BodySide::k_right));
-                if (settled.left.hold == HandHold::k_steady) {
-                    ASSERT_TRUE(left_final.has_value());
-                    expectReachingFor(
-                        hc.suit, arms.left,
-                        t <= 0.5 ? ready_left : blendHand(ready_left, *left_final, 2.0 * t - 1.0));
-                }
-                continue;
-            }
-            ++medium_seen;
-            Hand const left_carried = gripHand(hc.suit, carried_box, w, BodySide::k_left);
-            Hand const right_carried = gripHand(hc.suit, carried_box, w, BodySide::k_right);
-            if (t <= 0.5) {
-                EXPECT_EQ(arms.left.hold, HandHold::k_grip);
+                std::optional<Hand> const left_final =
+                    steadyHand(state, aim, hc.slot, settled.left.shoulder);
+                ASSERT_TRUE(left_final.has_value());
                 expectReachingFor(
                     hc.suit, arms.left,
-                    blendHand(ready_left, gripHand(hc.suit, h, w, BodySide::k_left), 2.0 * t));
-                expectReadyArm(arms.right, body, BodySide::k_right);
-            } else if (t <= 0.75) {
-                EXPECT_EQ(arms.left.hold, HandHold::k_grip);
-                expectReachingFor(hc.suit, arms.left, left_carried);
-                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-                expectReachingFor(hc.suit, arms.right,
-                                  blendHand(ready_right, right_carried, 4.0 * t - 2.0));
-            } else {
-                EXPECT_EQ(arms.right.hold, HandHold::k_grip);
-                expectReachingFor(hc.suit, arms.right, right_carried);
-                if (!left_final.has_value()) continue;  // a laser: not part of the catch clause
-                EXPECT_EQ(arms.left.hold, settled.left.hold == HandHold::k_steady
-                                              ? HandHold::k_steady
-                                              : HandHold::k_grip);
-                expectReachingFor(hc.suit, arms.left,
-                                  blendHand(left_carried, *left_final, 4.0 * t - 3.0));
+                    t <= 0.5 ? ready_left : blendHand(ready_left, *left_final, 2.0 * t - 1.0));
             }
+            if (settled.left.hold == HandHold::k_ready)
+                expectReadyArm(arms.left, body, BodySide::k_left);
         }
     }
     EXPECT_GT(small_seen, 0);
