@@ -127,6 +127,15 @@ static_assert(k_bone_count == toUnderlying(Bone::k_count), "k_bone_count must ma
     return bone;
 }
 
+/// \brief The sine of the rest upper arm's abduction (out from the body about the forward axis),
+///   per mille: about 4 degrees (developer decision 2026-10-05, PLAN-joint-limits: the rest elbow
+///   and forearm clear the abdomen and pelvis by the joint-limit table's depth-2 bound).
+inline constexpr I32 k_rest_arm_abduction_sin_per_mille = 70;
+
+/// \brief The cosine of the rest upper arm's abduction, per mille (pairs with
+///   `k_rest_arm_abduction_sin_per_mille`).
+inline constexpr I32 k_rest_arm_abduction_cos_per_mille = 998;
+
 /// \brief A suit's rest skeleton: `joint[b]` is the pivot of bone `b` in the body frame (origin at
 ///   the feet, `right`/`forward` along the horizontal heading, `up` world up), integer mm. Every
 ///   bone's rest axes are the body frame's.
@@ -140,9 +149,13 @@ struct Skeleton {
 /// \detail With `shw = shoulder_half_width`, `hhw = hip_half_width`, as `(right, forward, up)`:
 ///   - `k_pelvis` `(0, 0, hip_up)`; `k_abdomen` `(0, 0, abdomen_joint_up)`; `k_chest` `(0, 0,
 ///     chest_joint_up)`; `k_neck` `(0, 0, neck_up)`; `k_head` `(0, 0, head_joint_up)`.
-///   - right upper arm (the shoulder): `(shw, 0, shoulder_up)`; right forearm (the elbow): `(shw,
-///     upper_arm_length / 5, shoulder_up - upper_arm_length * 49 / 50)`; right hand (the wrist):
-///     `(shw - forearm_length / 10, elbow.forward + forearm_length, elbow.up)` (the ready pose).
+///   - right upper arm (the shoulder): `(shw, 0, shoulder_up)`; right forearm (the elbow): `(shw +
+///     upper_arm_length * 49 * s / 50000, upper_arm_length / 5, shoulder_up - upper_arm_length * 49
+///     * c / 50000)` with `s = k_rest_arm_abduction_sin_per_mille`, `c =
+///     k_rest_arm_abduction_cos_per_mille` (the hanging part of the upper arm abducted by about 4
+///     degrees about the forward axis); right hand (the wrist): `(elbow.right - forearm_length /
+///     10, elbow.forward + forearm_length, elbow.up)` (the ready pose; the forearm rides the
+///     elbow).
 ///   - right thigh (the hip): `(hhw, 0, hip_up)`; right shin (the knee): `(hhw, 20, knee_up)`;
 ///     right foot (the ankle): `(hhw, 0, ankle_up)`.
 ///   - every left joint is `mirroredAcrossRight` of `joint[mirroredBone(b)]`.
@@ -160,16 +173,17 @@ struct Skeleton {
     joint[toUnderlying(Bone::k_chest)] = centre(p.chest_joint_up);
     joint[toUnderlying(Bone::k_neck)] = centre(p.neck_up);
     joint[toUnderlying(Bone::k_head)] = centre(p.head_joint_up);
-    FrameOffsetMm const elbow{.right = p.shoulder_half_width,
-                              .forward = p.upper_arm_length / 5,
-                              .up = p.shoulder_up - p.upper_arm_length * 49 / 50};
+    FrameOffsetMm const elbow{
+        .right = p.shoulder_half_width +
+                 p.upper_arm_length * 49 * k_rest_arm_abduction_sin_per_mille / 50000,
+        .forward = p.upper_arm_length / 5,
+        .up = p.shoulder_up - p.upper_arm_length * 49 * k_rest_arm_abduction_cos_per_mille / 50000};
     joint[toUnderlying(Bone::k_right_upper_arm)] = {
         .right = p.shoulder_half_width, .forward = 0 * mm, .up = p.shoulder_up};
     joint[toUnderlying(Bone::k_right_forearm)] = elbow;
-    joint[toUnderlying(Bone::k_right_hand)] = {
-        .right = p.shoulder_half_width - p.forearm_length / 10,
-        .forward = elbow.forward + p.forearm_length,
-        .up = elbow.up};
+    joint[toUnderlying(Bone::k_right_hand)] = {.right = elbow.right - p.forearm_length / 10,
+                                               .forward = elbow.forward + p.forearm_length,
+                                               .up = elbow.up};
     joint[toUnderlying(Bone::k_right_thigh)] = {
         .right = p.hip_half_width, .forward = 0 * mm, .up = p.hip_up};
     joint[toUnderlying(Bone::k_right_shin)] = {
