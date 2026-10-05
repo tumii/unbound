@@ -768,7 +768,7 @@ inline constexpr std::array
                     .firing = {{
                         {.right = 150 * mm, .forward = 550 * mm, .up = -150 * mm},
                         {.right = -210 * mm, .forward = 400 * mm, .up = 305 * mm},
-                        {.right = 240 * mm, .forward = 200 * mm, .up = 230 * mm},
+                        {.right = 235 * mm, .forward = 90 * mm, .up = 230 * mm},
                         {},
                         {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
                     }},
@@ -861,7 +861,7 @@ inline constexpr std::array
                     .firing = {{
                         {.right = 170 * mm, .forward = 600 * mm, .up = -170 * mm},
                         {.right = -270 * mm, .forward = 370 * mm, .up = 270 * mm},
-                        {.right = 360 * mm, .forward = 380 * mm, .up = 250 * mm},
+                        {.right = 360 * mm, .forward = 220 * mm, .up = 255 * mm},
                         {},
                         {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
                     }},
@@ -872,7 +872,7 @@ inline constexpr std::array
                     .arm_hang = {.segment1_back = 10 * deg,
                                  .segment2_back = 170 * deg,
                                  .rear_drop = 320 * mm},
-                    .arm_fire_hint = {.polar = 80 * deg, .azimuth = 110 * deg},
+                    .arm_fire_hint = {.polar = 95 * deg, .azimuth = 120 * deg},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_heavy,
@@ -961,8 +961,8 @@ inline constexpr std::array
                          .pair_count = 8},
                     .firing = {{
                         {.right = 200 * mm, .forward = 650 * mm, .up = -200 * mm},
-                        {.right = -550 * mm, .forward = 380 * mm, .up = 250 * mm},
-                        {.right = 550 * mm, .forward = 380 * mm, .up = 250 * mm},
+                        {.right = -550 * mm, .forward = 300 * mm, .up = 255 * mm},
+                        {.right = 550 * mm, .forward = 300 * mm, .up = 255 * mm},
                         {},
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
                     }},
@@ -970,10 +970,10 @@ inline constexpr std::array
                     .idle_tilt_back = 0 * deg,
                     .arm_root_right = 215 * mm,
                     .weapon_arm_segment_length = 450 * mm,
-                    .arm_hang = {.segment1_back = 5 * deg,
+                    .arm_hang = {.segment1_back = 10 * deg,
                                  .segment2_back = 155 * deg,
-                                 .rear_drop = 430 * mm},
-                    .arm_fire_hint = {.polar = 90 * deg, .azimuth = 90 * deg},
+                                 .rear_drop = 420 * mm},
+                    .arm_fire_hint = {.polar = 95 * deg, .azimuth = 95 * deg},
                 },
             });
 
@@ -1097,7 +1097,9 @@ inline constexpr std::array
 ///   `//tools/arm_layout:search`'s hand-mount descent (PLAN-utility-arm-layout: no hand-held gun
 ///   clips the core body at any pitch of `k_arm_layout_pitches`, `handMountViolations`); the
 ///   right-shoulder (arm-gun) position is that search's output (PLAN-utility-arm-layout L1,
-///   2026-10-06: light (240, 200, 230), medium (360, 380, 250), heavy (550, 380, 250), moved from
+///   2026-10-06, second run with the 400 mm window of orchestrator decision D16: light (235, 90,
+///   230), medium (360, 220, 255), heavy (550, 300, 255); first run (240, 200, 230), (360, 380,
+///   250), (550, 380, 250); moved from
 ///   the developer-approved table (250, 400, 100), (300, 450, 110), (350, 500, 120)); on the heavy
 ///   the left-shoulder (large carrier) position is its mirror (D2: twin arms, twin mounts;
 ///   static_asserted); on the light and medium, which have no large carrier and never fire from it,
