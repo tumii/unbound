@@ -41,26 +41,8 @@ FrameOffsetMm jointOf(suit::SuitType suit, BodyPart const& part) {
     return suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
 }
 
-// The cell of `part` by the rule of buildMannequinPartMesh's Doxygen.
-double cellOf(BodyPart const& part) {
-    double smallest = 0.0;
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            smallest = 2.0 * mmOf(part.radius);
-            break;
-        case BodyPartShape::k_capsule:
-            smallest = 2.0 * std::min(mmOf(part.radius), mmOf(part.end_radius));
-            break;
-        case BodyPartShape::k_ellipsoid:
-        case BodyPartShape::k_box:
-            smallest =
-                2.0 * std::min({mmOf(part.half_extents.right), mmOf(part.half_extents.forward),
-                                mmOf(part.half_extents.up)});
-            break;
-    }
-    return smallest < k_mannequin_fine_dimension_mm ? k_mannequin_fine_cell_mm
-                                                    : k_mannequin_cell_mm;
-}
+// The cell of `part` by the rule of buildMannequinPartMesh's Doxygen (`mannequinCellMm`).
+double cellOf(BodyPart const& part) { return mannequinCellMm(part); }
 
 struct V {
     double r;

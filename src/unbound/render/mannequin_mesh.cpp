@@ -66,34 +66,39 @@ BodyBounds partBounds(BodyPart const& part) {
     return boundsAbout(a, {radius, radius, radius});
 }
 
-/// \brief The smallest full dimension of `part`: a sphere's diameter, a capsule's smaller end
-///   diameter, an ellipsoid's or box's smallest full extent.
-double smallestDimensionMm(BodyPart const& part) {
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return 2.0 * mmOf(part.radius);
-        case BodyPartShape::k_capsule:
-            return 2.0 * std::min(mmOf(part.radius), mmOf(part.end_radius));
-        case BodyPartShape::k_ellipsoid:
-        case BodyPartShape::k_box: {
-            double smallest =
-                2.0 * std::min({mmOf(part.half_extents.right), mmOf(part.half_extents.forward),
-                                mmOf(part.half_extents.up)});
-            if (part.shape == BodyPartShape::k_box && part.taper_bottom_half_right > 0 * mm) {
-                smallest = std::min(smallest, 2.0 * mmOf(part.taper_bottom_half_right));
-            }
-            return smallest;
-        }
-    }
-    return 2.0 * mmOf(part.radius);
-}
-
 }  // namespace
 
+double mannequinCellMm(BodyPart const& part) {
+    double curvature = mmOf(part.radius);
+    switch (part.shape) {
+        case BodyPartShape::k_sphere:
+            break;
+        case BodyPartShape::k_capsule:
+            curvature = std::min(mmOf(part.radius), mmOf(part.end_radius));
+            break;
+        case BodyPartShape::k_ellipsoid: {
+            std::array<double, 3> const h = bodyPointOf(part.half_extents);
+            double const smallest = std::min({h[0], h[1], h[2]});
+            curvature = smallest * smallest / std::max({h[0], h[1], h[2]});
+            break;
+        }
+        case BodyPartShape::k_box: {
+            curvature = mmOf(part.rounding);
+            if (curvature > 0.0) break;
+            std::array<double, 3> const h = bodyPointOf(part.half_extents);
+            curvature = std::min({h[0], h[1], h[2]});
+            if (part.taper_bottom_half_right > 0 * mm) {
+                curvature = std::min(curvature, mmOf(part.taper_bottom_half_right));
+            }
+            break;
+        }
+    }
+    return std::clamp(curvature / k_mannequin_cells_per_curvature, k_mannequin_cell_min_mm,
+                      k_mannequin_cell_max_mm);
+}
+
 EntityMeshData buildMannequinPartMesh(BodyPart const& part, FrameOffsetMm bone_joint) {
-    double const cell = smallestDimensionMm(part) < k_mannequin_fine_dimension_mm
-                            ? k_mannequin_fine_cell_mm
-                            : k_mannequin_cell_mm;
+    double const cell = mannequinCellMm(part);
     std::array<double, 3> const joint = bodyPointOf(bone_joint);
     BodyBounds const bounds = partBounds(part);
     std::array<double, 3> const low_local{bounds.low[0] - joint[0], bounds.low[2] - joint[2],
