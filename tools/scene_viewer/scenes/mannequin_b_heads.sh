@@ -8,6 +8,8 @@
 # long or thin neck; the jaw floating off the helmet. Extra arguments after the output directory go
 # to the scene viewer. Run `bazel build //tools/scene_viewer` first; this only runs the
 # already-built binary.
+# The script passes `--suit-model body` itself (the scene viewer defaults to mesh); a later
+# `--suit-model` among the extra arguments overrides it.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -24,6 +26,7 @@ for suit in light medium heavy; do
                 --distance 1500 \
                 --size "$size" \
                 --at 100 \
+                --suit-model body \
                 "$@"
         done
     done

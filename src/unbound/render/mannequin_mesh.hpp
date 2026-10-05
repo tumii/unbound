@@ -17,14 +17,14 @@ namespace unbound::render3d {
 ///   (`mannequinCellMm`).
 inline constexpr double k_mannequin_cells_per_curvature = 3.5;
 
-/// \brief The smallest and the largest surface-nets cell edge (mm) of a mannequin part mesh
-///   (`mannequinCellMm`).
+/// \brief The smallest surface-nets cell edge (mm) of a mannequin part mesh (`mannequinCellMm`).
 inline constexpr double k_mannequin_cell_min_mm = 4.0;
+
+/// \brief The largest surface-nets cell edge (mm) of a mannequin part mesh (`mannequinCellMm`).
 inline constexpr double k_mannequin_cell_max_mm = 32.0;
 
 /// \brief The triangle budget of one suit's mannequin: the 30 meshes of
-/// `buildMannequinMeshes(suit)`
-///   together have at most this many triangles, on every suit.
+///   `buildMannequinMeshes(suit)` together have at most this many triangles, on every suit.
 inline constexpr std::size_t k_mannequin_suit_triangle_max = 60000;
 
 /// \brief The tone of a mannequin part: `k_secondary` (the player colour) for `k_shoulder_joint`,

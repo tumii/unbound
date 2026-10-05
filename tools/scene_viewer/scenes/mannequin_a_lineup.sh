@@ -11,6 +11,8 @@
 # feet sunk in or floating, left and right swapped. Extra arguments after the output directory go
 # to the scene viewer (`--suit-model capsule` or `mesh` for the other models). Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# The script passes `--suit-model body` itself (the scene viewer defaults to mesh); a later
+# `--suit-model` among the extra arguments overrides it.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -36,6 +38,7 @@ for camera in front side back; do
             --distance 9000 \
             --size "$size" \
             --at 100 \
+            --suit-model body \
             "$@"
     done
 done
