@@ -157,6 +157,17 @@ struct ProjectileState {
     std::optional<TickPoint> left_map_at;
 };
 
+/// \brief How long a just-fired round ignores its owner agent (`ProjectileState::owner`): while
+///   its age (`now - spawn_timestamp`) is below this, `resolveProjectileCollisions` skips the
+///   owner's capsule in its direct-hit test (the proximity detonation of a fused round has no
+///   grace), so firing back through or around
+///   yourself (e.g. a disc fired downward while jetting up) does not hit your own capsule before
+///   the round has cleared it. Terrain, other projectiles and every other agent still collide
+///   immediately. The first un-graced step is the one at age `k_owner_collision_grace`; it
+///   sweeps from the round's position at age `k_owner_collision_grace - k_physics_tick_ns`, its
+///   last graced position. 100 ms (10 ticks at 100 Hz).
+inline constexpr NanosecondI64 k_owner_collision_grace = std::int64_t{100'000'000} * ns;
+
 /// \brief How long a round keeps flying after its centre left the map rectangle before it
 ///   expires silently (developer 2026-09-26, "move on for a short while ... let them fade out").
 inline constexpr NanosecondI64 k_out_of_map_fade = std::int64_t{1'000'000'000} * ns;
