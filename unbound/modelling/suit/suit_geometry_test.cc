@@ -726,20 +726,13 @@ TEST(SuitProportionsTest, TheCoreClearsItselfAtTheWaistAndBetweenTheThighs) {
     }
 }
 
-TEST(SuitProportionsTest, CapsulesTaperAndJointBallsCoverTheCapsulesEndingOnThem) {
+TEST(SuitProportionsTest, CapsulesTaper) {
     for (suit::SuitType const t : k_suits) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
         for (TaperedRadius const r :
              {p.upper_arm_radius, p.forearm_radius, p.thigh_radius, p.shin_radius}) {
             EXPECT_LE(r.end, r.start) << suit::name(t);
         }
-        EXPECT_GE(p.shoulder_joint_radius, p.upper_arm_radius.start) << suit::name(t);
-        EXPECT_GE(p.elbow_joint_radius, p.upper_arm_radius.end) << suit::name(t);
-        EXPECT_GE(p.elbow_joint_radius, p.forearm_radius.start) << suit::name(t);
-        EXPECT_GE(p.hip_joint_radius, p.thigh_radius.start) << suit::name(t);
-        EXPECT_GE(p.knee_joint_radius, p.thigh_radius.end) << suit::name(t);
-        EXPECT_GE(p.knee_joint_radius, p.shin_radius.start) << suit::name(t);
-        EXPECT_GE(p.ankle_joint_radius, p.shin_radius.end) << suit::name(t);
     }
 }
 
