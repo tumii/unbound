@@ -434,6 +434,52 @@ TEST(BodyTest, TheDrawnLayerIsTheCoreInflatedByDrawnInflation) {
     }
 }
 
+TEST(DrawnInflationTest, HelmetAndFeetFullBackpackNoneEveryOtherKindHalf) {
+    for (MilliMeterI32 const inflation : {0 * mm, 1 * mm, 7 * mm, 20 * mm}) {
+        for (BodyPart const& part : buildCoreBody(handMadeProportions())) {
+            BodyPartKind const kind = part.kind;
+            MilliMeterI32 const drawn = drawnInflation(kind, inflation);
+            if (kind == BodyPartKind::k_head || kind == BodyPartKind::k_foot) {
+                EXPECT_EQ(drawn, inflation);
+            } else if (kind == BodyPartKind::k_backpack) {
+                EXPECT_EQ(drawn, 0 * mm);
+            } else {
+                EXPECT_EQ(drawn, inflation / 2);
+            }
+            EXPECT_LE(drawn, inflation);
+        }
+    }
+}
+
+TEST(EnvelopePartTest, IsTheFullInflationExceptTheUntouchedBackpack) {
+    for (BodyProportions const& p :
+         {handMadeProportions(), suitGeometry(suit::SuitType::k_heavy).body_proportions}) {
+        for (BodyPart const& part : buildCoreBody(p)) {
+            BodyPart const env = envelopePart(part, p.inflation);
+            EXPECT_EQ(env, part.kind == BodyPartKind::k_backpack ? part
+                                                                 : inflatedPart(part, p.inflation));
+        }
+    }
+}
+
+TEST(EnvelopePartTest, ContainsTheDrawnPart) {
+    for (BodyProportions const& p :
+         {handMadeProportions(), suitGeometry(suit::SuitType::k_light).body_proportions,
+          suitGeometry(suit::SuitType::k_heavy).body_proportions}) {
+        std::array<BodyPart, k_body_part_max> const core = buildCoreBody(p);
+        std::array<BodyPart, k_body_part_max> const drawn = buildBody(p);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            BodyPart const env = envelopePart(core[i], p.inflation);
+            MilliMeterI32 const extra = p.inflation - drawnInflation(core[i].kind, p.inflation);
+            if (core[i].kind == BodyPartKind::k_backpack) {
+                EXPECT_EQ(env, drawn[i]) << i;
+            } else {
+                EXPECT_EQ(env, inflatedPart(drawn[i], extra)) << i;
+            }
+        }
+    }
+}
+
 TEST(SuitBodyTest, IsTheBodyBuiltFromTheRowsProportions) {
     for (suit::SuitType const t : k_suit_types) {
         SuitGeometry const& row = suitGeometry(t);
