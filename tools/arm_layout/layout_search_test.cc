@@ -126,18 +126,12 @@ TEST(HangScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
 // the rows).
 class LightSearchTest : public ::testing::Test {
    protected:
-    static void SetUpTestSuite() { result = new ArmSearchResult(searchArmLayout(k_light)); }
-    static void TearDownTestSuite() {
-        delete result;
-        result = nullptr;
+    // Searched once for the whole suite.
+    static ArmSearchResult const& result() {
+        static ArmSearchResult const k_searched = searchArmLayout(k_light);
+        return k_searched;
     }
-    static ArmSearchResult const& result() { return *result; }
-
-   private:
-    static ArmSearchResult* result;
 };
-
-ArmSearchResult* LightSearchTest::result = nullptr;
 
 TEST_F(LightSearchTest, IsDeterministic) {
     ArmSearchResult const again = searchArmLayout(k_light);
