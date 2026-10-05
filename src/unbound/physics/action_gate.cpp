@@ -216,7 +216,7 @@ bool armThrowGate(PlayerState const& prev, NanosecondI64 next_cooldown) {
 
 LaunchBasis flagThrowLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
     WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
-    return viewBasis(author, throwOrigin(author, aim.frame), aim_target);
+    return viewBasis(author, throwSpawnPoint(author, aim.frame), aim_target);
 }
 
 LaunchBasis grappleLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
