@@ -595,3 +595,10 @@ tools/thruster_layout -> animation
 tools/thruster_layout -> common
 tools/thruster_layout -> modelling
 tools/thruster_layout -> render:entity_visual_tuning
+
+# PLAN-utility-arm-layout: the weapon-arm layout search tool (tools sit above every module): it
+# reads the suit rows (modelling, common), the layout model and the strict-field check
+# (animation). Never linked into a shipped binary.
+tools/arm_layout -> animation
+tools/arm_layout -> common
+tools/arm_layout -> modelling
