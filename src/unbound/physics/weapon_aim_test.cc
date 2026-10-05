@@ -920,5 +920,104 @@ TEST(WeaponAimForLook, TranslatingBodyAndTargetTogetherKeepsTheFrame) {
     }
 }
 
+// --- PLAN-thruster-orbs: throwSpawnPoint and detail::capsuleRayExitMm ---
+
+// Distance (mm) of `p` (relative to the axis' foot) from the vertical segment bottom..top.
+double fromAxisMm(Vec3<double> const& p, double bottom, double top) {
+    double const along = std::clamp(p.z, bottom, top);
+    return std::sqrt((p.x * p.x) + (p.y * p.y) + ((p.z - along) * (p.z - along)));
+}
+
+TEST(CapsuleRayExitTest, APointOnOrOutsideTheCapsuleGivesZero) {
+    EXPECT_EQ(detail::capsuleRayExitMm({300.0, 0.0, 500.0}, {1.0, 0.0, 0.0}, 200.0, 1600.0, 250.0),
+              0.0);
+    EXPECT_EQ(detail::capsuleRayExitMm({250.0, 0.0, 500.0}, {-1.0, 0.0, 0.0}, 200.0, 1600.0, 250.0),
+              0.0);
+    EXPECT_EQ(detail::capsuleRayExitMm({0.0, 0.0, 1900.0}, {0.0, 0.0, -1.0}, 200.0, 1600.0, 250.0),
+              0.0);
+}
+
+TEST(CapsuleRayExitTest, TheExitPointLiesOnTheCapsuleForEveryDirection) {
+    double const bottom = 200.0;
+    double const top = 1600.0;
+    double const radius = 250.0;
+    for (Vec3<double> const& origin :
+         {Vec3<double>{0.0, 0.0, 900.0}, Vec3<double>{120.0, -80.0, 300.0},
+          Vec3<double>{-60.0, 150.0, 1650.0}, Vec3<double>{10.0, 5.0, 0.0}}) {
+        for (Vec3<double> const& d :
+             {Vec3<double>{1, 0, 0}, Vec3<double>{0, -1, 0}, Vec3<double>{0, 0, 1},
+              Vec3<double>{0, 0, -1}, Vec3<double>{1, 1, 1}, Vec3<double>{-2, 1, -3},
+              Vec3<double>{0.2, -0.1, 4}}) {
+            Vec3<double> const u = normalized(d);
+            double const t = detail::capsuleRayExitMm(origin, u, bottom, top, radius);
+            SCOPED_TRACE(::testing::Message()
+                         << origin.z << " " << u.x << " " << u.y << " " << u.z);
+            EXPECT_GT(t, 0.0);
+            EXPECT_NEAR(fromAxisMm(origin + (u * t), bottom, top), radius, 1e-6);
+            // Convex: every point before the exit is inside.
+            EXPECT_LT(fromAxisMm(origin + (u * (t * 0.5)), bottom, top), radius);
+        }
+    }
+}
+
+TEST(ThrowSpawnPointTest, IsTheThrowOriginMovedAlongTheAimOutOfTheGrownCapsule) {
+    int moved = 0;
+    for (suit::SuitType const suit : k_suits) {
+        suit::SuitDescription const& row = suit::describe(suit);
+        double const r = row.radius.numerical_value_in(mm);
+        double const bottom = r;
+        double const top = row.height.numerical_value_in(mm) - r;
+        double const grown = r + k_throw_spawn_capsule_margin_mm.numerical_value_in(mm);
+        for (double const yaw : {0.0, 1.0, 2.5, -2.0}) {
+            for (double const pitch : {-1.4, -0.9, -0.3, 0.0, 0.4, 1.2, k_near_vertical}) {
+                PlayerState const state = agent(suit, yaw, pitch);
+                for (Vec3<double> const& raw :
+                     {Vec3<double>{std::cos(pitch) * std::cos(yaw), std::cos(pitch) * std::sin(yaw),
+                                   std::sin(pitch)},
+                      Vec3<double>{0.0, -1.0, -0.2}, Vec3<double>{-1.0, 0.3, 0.0},
+                      Vec3<double>{0.0, 0.0, -1.0}}) {
+                    Vec3<double> const aim = normalized(raw);
+                    SCOPED_TRACE(::testing::Message()
+                                 << suit::name(suit) << " yaw " << yaw << " pitch " << pitch
+                                 << " aim " << aim.x << " " << aim.y << " " << aim.z);
+                    Vec3<Length> const origin = throwOrigin(state, aim);
+                    Vec3<Length> const spawn = throwSpawnPoint(state, aim);
+                    Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                            state.body.position.z};
+                    auto const rel = [&](Vec3<Length> const& p) {
+                        Vec3<Length> const d = p - feet;
+                        return Vec3<double>{d.x.numerical_value_in(mm), d.y.numerical_value_in(mm),
+                                            d.z.numerical_value_in(mm)};
+                    };
+                    double const origin_off = fromAxisMm(rel(origin), bottom, top);
+                    Vec3<double> const step = rel(spawn) - rel(origin);
+                    double const t = dot(step, aim);
+                    // Never against the aim, and only along it.
+                    EXPECT_GE(t, -1e-9);
+                    EXPECT_NEAR(magnitude(step - (aim * t)), 0.0, 1e-6);
+                    if (origin_off >= grown) {
+                        expectPointNear(origin, spawn);
+                    } else {
+                        ++moved;
+                        EXPECT_NEAR(fromAxisMm(rel(spawn), bottom, top), grown, 1e-6);
+                    }
+                }
+            }
+        }
+    }
+    // Measured, not promised: how many cases started inside the grown capsule.
+    RecordProperty("moved", moved);
+}
+
+TEST(ThrowSpawnPointTest, IsDeterministic) {
+    PlayerState const state = agent(suit::SuitType::k_heavy, 0.7, -0.5);
+    Vec3<double> const aim = normalized(Vec3<double>{0.0, -1.0, -0.3});
+    Vec3<Length> const a = throwSpawnPoint(state, aim);
+    Vec3<Length> const b = throwSpawnPoint(state, aim);
+    EXPECT_EQ(a.x, b.x);
+    EXPECT_EQ(a.y, b.y);
+    EXPECT_EQ(a.z, b.z);
+}
+
 }  // namespace
 }  // namespace unbound
