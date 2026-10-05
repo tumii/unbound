@@ -1,0 +1,96 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+
+#include "src/unbound/animation/arm_layout.hpp"
+#include "unbound/common/fundamental_types.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+// PLAN-utility-arm-layout Design §5: the deterministic search for a suit's weapon-arm layout (the
+// weapon-arm segment length, the arm-gun firing offset, the fire hint, the hang, the idle tilt,
+// the heavy's root and pack top width) and its hand-held mounts, against the layout model of
+// animation/arm_layout.hpp. A tool library: nothing in the game links it; its output is pasted
+// into `k_suit_geometry_inputs`. It prints its progress (per start, per root candidate) to stderr.
+namespace unbound::tools {
+
+/// \brief A searched layout with its five firing offsets (indexed by `FiringMount`; `k_throw` is
+///   `{}`, as in the input rows) and its remaining violation counts and scores.
+struct ArmSearchResult {
+    ArmLayout layout;
+    std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
+    std::size_t firing_violations;
+    std::size_t hang_violations;
+    std::size_t idle_violations;
+    std::size_t hand_violations;
+    I64 score_f;
+    I64 score_h;
+};
+
+/// \brief The firing score of `layout` for suit `type` (PLAN-utility-arm-layout Design §5, L5),
+///   integer mm: `4 * |2 l - (upper_arm_length + forearm_length)| + 2 * |right_shoulder -
+///   row|_1`, with `l = layout.segment_length`, the arm lengths of `layout.body` and `row =
+///   firingOffset(type, k_right_shoulder)` (the L1 norm over right, forward, up). Pure.
+/// \pre `type` valid.
+[[nodiscard]] I64 firingScore(suit::SuitType type, ArmLayout const& layout);
+
+/// \brief The hang score of `layout` for suit `type` (Design §5, "low and compact"), integer mm:
+///   the sum over every gun `w` of `armGunSet(type, +1)` and `armGunSet(type, -1)` of `max(0, top
+///   - L.backpack_top) + 2 * max(0, top - describe(type).height) + max(0, L.backpack_bottom -
+///   bottom) + (L.backpack_rear - rearmost)`, `top`, `bottom` the highest and lowest `up` and
+///   `rearmost` the smallest `forward` over the corners of `armLayoutHang(layout, type, w,
+///   side).gun`, `L = bodyLandmarks(layout.body)`; the sum is taken in double mm and rounded to
+///   the nearest integer. Pure.
+/// \pre `type` valid; `layout.segment_length > 0`.
+[[nodiscard]] I64 hangScore(suit::SuitType type, ArmLayout const& layout);
+
+/// \brief The search of Design §5 for `type`. Deterministic: two calls give equal results.
+/// \pre `type` valid.
+/// \detail The earlier suits (light before medium before heavy) are searched first, each call
+///   from scratch, and the previous suit's result bounds this one from below (the growth relation:
+///   every component's magnitude of the right-shoulder, hand and sidearm offsets at least the
+///   previous suit's).
+///   - Roots: on a suit with a large carrier the candidates `g = g0 + {0, -10, +10, -20, +20, -40,
+///     +40}` mm (`g0` half the right `k_shoulder` orb's `right`, rounded to 5 mm), each with the
+///     pack's `backpack_top_half_right = max(row, g + k_utility_arm_segment_radius)` and admissible
+///     only when `thrusterFieldViolations(buildBody(body), suitThrusters(type), 3000 mm)` is empty;
+///     otherwise the row's root (`right` 0).
+///   - Firing descent per root, state `(l, right_shoulder, fire_hint)`: objective
+///   `(armFiringViolations
+///     size, firingScore)` lexicographic; moves in this order: `l` -10, +10, -20, +20, -40, +40;
+///     each right-shoulder component (right, forward, up) -5, +5, -10, +10, -20, +20, -40, +40;
+///     the hint's polar, then azimuth, -5, +5, -15, +15 degrees. A move is admissible iff `l` is
+///     in [150, 450], the offset keeps `up > 0`, `forward > 0` and `|right| <
+///     describe(type).radius`, every component lies within 200 mm of the row's and has a magnitude
+///     at least the previous suit's, and the hint's polar is in [0, 180] and its azimuth in [-180,
+///     180]. Every admissible move is evaluated, the best (earliest on ties) is applied only when
+///     strictly better, until none improves. Four starts, each with `l0 = round10((upper_arm_length
+///     + forearm_length) / 2)` and the row's offset (each component's magnitude raised to the
+///     previous suit's where it is below it): hints (45, 90), (0, 0), (90, 90), (45, 0); the best
+///     final by (count, score, start order) is kept.
+///   - Hang grid at that `l`: every `(a1, a2)` in {0, 5, ..., 180}^2 whose arm alone is clear (no
+///     `k_arm_body`, `k_arm_orb` or `k_arm_stow` among `armHangViolations` on either side), with
+///     every `rear_drop` in {-200, -190, ..., 1000}, ordered by `hangScore` then `(a1, a2,
+///     rear_drop)`; the first with no `armHangViolations` wins; with none among the first 2000, the
+///     one with the fewest violations among them (earliest on ties).
+///   - Idle tilt: the smallest multiple of 5 in [0, 45] with no `idleTiltViolations`; with none,
+///     the one with the fewest (smallest on ties).
+///   - The best root by (firing + hang + idle violations, `score_f + score_h + 2 |g - g0|`,
+///     candidate order).
+///   - Hand mounts: greedy descent on `firing[k_hand]`, then on `firing[k_sidearm]`, moves -5, +5,
+///     -10, +10, -20, +20, -40, +40 per component (right, forward, up), objective
+///     (`handMountViolations` size, L1 distance from the row), admissible iff `hand.right > 0`,
+///     `hand.up < 0`, `hand.forward > 0`, `|hand.right| < radius`, `sidearm.right > 0`,
+///     `sidearm.up < 0`, `sidearm.forward > hand.forward`, `|sidearm.right| < radius` and the
+///     growth relation; the row is kept when it has no violation.
+///   Result: `layout` (every body field but the heavy's `backpack_top_half_right` the row's),
+///   `firing` the searched hand, right shoulder and sidearm, the left shoulder the mirror of the
+///   right on a suit with a large carrier and the row's otherwise, `k_throw` `{}`; the counts are
+///   the recounts of `armFiringViolations`, `armHangViolations`, `idleTiltViolations` and
+///   `handMountViolations` on the result; `score_f = firingScore(type, layout)`, `score_h =
+///   hangScore(type, layout)`.
+[[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
+
+}  // namespace unbound::tools
