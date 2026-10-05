@@ -3,7 +3,10 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <deque>
+#include <functional>
 #include <limits>
 #include <numbers>
 #include <optional>
@@ -83,13 +86,15 @@ double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(m
 /// \brief `o` as a vector in mm.
 Vec3<double> offsetMm(FrameOffsetMm o) { return {mmOf(o.right), mmOf(o.forward), mmOf(o.up)}; }
 
-/// \brief The core part of `kind` on `side` of `suit`.
+/// \brief The core part of `kind` on `side` of `suit`; aborts with a message when there is none.
 BodyPart const& corePart(suit::SuitType suit, BodyPartKind kind, BodySide side) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
     for (BodyPart const& part : body) {
         if (part.kind == kind && part.side == side) return part;
     }
-    return body.front();
+    std::fprintf(stderr, "joint_limit_build: suit %d has no core part of kind %d on side %d\n",
+                 static_cast<int>(suit), static_cast<int>(kind), static_cast<int>(side));
+    std::abort();
 }
 
 /// \brief The axis-aligned rest bounds of `part`'s solid (body frame, mm), as in
@@ -736,12 +741,12 @@ struct Subtree {
 Subtree layOut(BuiltNode const& root) {
     Subtree subtree{.root_state = root.state, .root_first_child = 0, .body = {}};
     if (root.state != LimitNodeState::k_split) return subtree;
-    std::deque<std::pair<BuiltNode const*, std::size_t>> queue;
+    std::deque<std::pair<std::reference_wrapper<BuiltNode const>, std::size_t>> queue;
     auto const open = [&](BuiltNode const& node) {
         auto const first = static_cast<std::uint32_t>(subtree.body.size());
         for (std::uint32_t c = 0; c < k_limit_child_count; ++c) {
             subtree.body.push_back(0);
-            queue.emplace_back(&node.children[c], first + c);
+            queue.emplace_back(std::cref(node.children[c]), first + c);
         }
         return first;
     };
@@ -750,8 +755,8 @@ Subtree layOut(BuiltNode const& root) {
         auto const [node, slot] = queue.front();
         queue.pop_front();
         std::uint32_t first = 0;
-        if (node->state == LimitNodeState::k_split) first = open(*node);
-        subtree.body[slot] = limitNode(node->state, first);
+        if (node.get().state == LimitNodeState::k_split) first = open(node.get());
+        subtree.body[slot] = limitNode(node.get().state, first);
     }
     return subtree;
 }

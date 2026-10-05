@@ -259,16 +259,16 @@ inline constexpr double k_clamp_inset_deg = 1e-3;
 ///     limb moves to the allowed leaf of its tree nearest in `D² = (L_u gθu)² + (L_u sin θu gαu)²
 ///     + (L_l gθv)² + (L_l sin θv gαv)²` (`[L_u, L_l] = limbRestLengthsMm`, `sin` of `d`'s own
 ///     `theta_u`, `theta_v`; `g` the gap from `d`'s coordinate to the leaf's interval per
-///     dimension, zero inside, with `alpha_u` taken into `[alpha_u.min, alpha_u.min + 360)` first
-///     and the `alpha_v` gap measured the short way round the circle), ties to the lower node
+///     dimension, zero inside, the `alpha_u` and `alpha_v` gaps measured the short way round the
+///     circle), ties to the lower node
 ///     index. Its coordinates are clamped into that leaf's box shrunk by `k_clamp_inset_deg` on
-///     every side (`alpha_v` to the nearer end the short way round); the elbow and wrist (knee and
-///     ankle) are `limbJointsFrom` of the clamped directions, the first bone's origin the
-///     shoulder (hip) at its rest offset on the parent; the two bones are `detail::limbFrames`
-///     with the parent's axes and the limb's rest joints carried by the parent; the hand (foot)
-///     keeps its orientation relative to the forearm (shin): its axes are turned by the rotation
-///     that takes the old forearm (shin) axes onto the new ones, its origin the new wrist (ankle).
-///     A tree without an allowed leaf leaves its limbs unchanged.
+///     every side (`alpha_u` and `alpha_v` to the nearer end the short way round); the elbow and
+///     wrist (knee and ankle) are `limbJointsFrom` of the clamped directions, the first bone's
+///     origin the shoulder (hip) at its rest offset on the parent; the two bones are
+///     `detail::limbFrames` with the parent's axes and the limb's rest joints carried by the
+///     parent; the hand (foot) keeps its orientation relative to the forearm (shin): its axes are
+///     turned by the rotation that takes the old forearm (shin) axes onto the new ones, its origin
+///     the new wrist (ankle). A tree without an allowed leaf leaves its limbs unchanged.
 ///   Result: `withinJointLimits(table, result).all_ok` whenever both trees have an allowed leaf;
 ///   limb-limb pairs are not considered. `clampToJointLimits(table, clampToJointLimits(table, p))`
 ///   equals `clampToJointLimits(table, p)`.

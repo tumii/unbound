@@ -257,7 +257,7 @@ cc_library(
     name = "joint_limit_build",
     srcs = ["joint_limit_build.cpp"],
     hdrs = ["joint_limit_build.hpp"],
-    visibility = ["//visibility:public"],
+    visibility = ["//visibility:private"],
     deps = [
         ":body_motion",
         ":joint_angles",
