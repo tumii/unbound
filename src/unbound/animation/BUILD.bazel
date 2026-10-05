@@ -1313,3 +1313,32 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-utility-arm-layout: the layout model against the runtime (A7), the row promises (A4, A5,
+# A9), the violation kinds on hand-made breaks, and A3 and A6 measured.
+cc_test(
+    name = "arm_layout_test",
+    size = "large",
+    srcs = ["arm_layout_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":arm_rig",
+        ":carrier_arm",
+        ":pose",
+        ":rail_arm",
+        ":weapon",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/game:arm_item",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
