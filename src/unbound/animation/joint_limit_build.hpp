@@ -177,12 +177,12 @@ struct EnvelopeField {
 ///   `R_i / cos β + 2.5`, `R_i` the largest axis radius within 2.5 mm of the sample and `sin β =
 ///   |r_b - r_a| / |b - a|`.
 ///   Anatomy (degrees; `φ`, `ψ` of `limbBend`, `e = s_u + s_v` of the node): the bend interval is
-///   `[φ_c - e, φ_c + e]` clipped to `[0, 180]`; where it reaches `k_roll_rule_min_bend`, `ψ`
+///   `[φ_c - e, φ_c + e]` clipped to `[0, 180]`; where it reaches `rollRuleMinBend(kind)`, `ψ`
 ///   lies within `e_ψ = asin(e / sin φ_min) + s_u / cos(θu_max / 2)` of `ψ_c` (`sin φ_min` the
-///   least `sin φ` over the bend interval from `k_roll_rule_min_bend` up, `θu_max` the node's
+///   least `sin φ` over the bend interval from `rollRuleMinBend(kind)` up, `θu_max` the node's
 ///   largest `θu`; unbounded when `e >= sin φ_min` or the centre is straight).
 ///   Node state, in order: `k_blocked` when every pose's bend exceeds the domain's, or every pose
-///   bends at least `k_roll_rule_min_bend` with a roll outside the window; `k_blocked` when the
+///   bends at least `rollRuleMinBend(kind)` with a roll outside the window; `k_blocked` when the
 ///   centre of a capsule axis sample or a joint ball lies inside a trunk solid (static, or moving
 ///   at trunk angles `(0, 0)`) by more than that point's movement (`-bodyPartOutsideMm` is a lower
 ///   bound on the depth); `k_allowed` when the bend and the roll lie in the domain for every pose

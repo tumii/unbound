@@ -633,8 +633,9 @@ AnatomyVerdict anatomyVerdict(LimbModel const& model, LimitNodeBox const& box) {
     AngleRange const bend_range = model.domain.bend;
     if (phi_low > bend_range.max || phi_high < bend_range.min) return {true, false};
     bool const bend_inside = phi_low >= bend_range.min && phi_high <= bend_range.max;
-    if (phi_high < k_roll_rule_min_bend) return {false, bend_inside};
-    double const rule_low = std::max(phi_low, k_roll_rule_min_bend);
+    double const rule_bend = rollRuleMinBend(model.kind);
+    if (phi_high < rule_bend) return {false, bend_inside};
+    double const rule_low = std::max(phi_low, rule_bend);
     double const sin_min =
         std::min(std::sin(rule_low * k_rad_per_deg), std::sin(phi_high * k_rad_per_deg));
     if (!bend.psi || spread >= sin_min) return {false, false};
@@ -647,7 +648,7 @@ AnatomyVerdict anatomyVerdict(LimbModel const& model, LimitNodeBox const& box) {
     double const window_low = -model.domain.roll_half_window.min;
     double const window_high = model.domain.roll_half_window.max;
     bool const roll_inside = low >= window_low && high <= window_high;
-    if (phi_low >= k_roll_rule_min_bend && cyclicMiss(low, high, window_low, window_high)) {
+    if (phi_low >= rule_bend && cyclicMiss(low, high, window_low, window_high)) {
         return {true, false};
     }
     return {false, bend_inside && roll_inside};
