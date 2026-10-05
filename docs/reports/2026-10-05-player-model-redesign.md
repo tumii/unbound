@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D16, O9
+Next: D19, O11
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -29,6 +29,9 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D13 (PLAN-thruster-layout): the clearance-cell tie defect (reviewer F1 on thruster-orbs) is fixed as step 0 of this plan, before the layout search. It is a lookup correctness fix, not a fire-rule change, and L4's lean coverage depends on it.
 - D14 (PLAN-thruster-layout): the art critic's should-fix is that the heavy hip orbs float behind the waist in profile, caused by the developer's hand edit. It is not sent back. PLAN-pack-mounts (step 4) adds struts from the pack to the shoulder and waist pods, which bridge it. Filed as ISSUES "Thruster-layout leftovers" (a), with PLAYTEST 1140.
 - D15 (run mode): from here on the developer asked for unattended mode (2026-10-05). The orchestrator decides plan stop conditions and third rounds itself and logs each as D, with an O when the developer should review the call. Plans still run one at a time (developer, usage).
+- D16 (PLAN-utility-arm-layout, stops 1 and 2): firing violations remained on every suit (light 160, medium 195, heavy 100; arm into head/neck/yoke at steep pitches; A6 continuity off on light 13.5 and medium 12.4 deg). The heavy has no clean hang (4 large guns graze the left hip orb that the developer moved back, O7). The orchestrator ordered one bounded retry with engineering parameters only (firing window 200 -> 400 mm, hang scan over all candidates instead of the 2000 cap; `l` stays in [150, 450], orbs untouched). After it, the plan's stop-1 procedure applies (paste, A3 measured per failing suit), with no further stop. The coder's deviations are accepted: left-flank return keys on the old anchor (`derivedHandBack`), the `k_arm_body` root-region exclusion within 2r of the root, the medium pair at k_hip_up measured, and the holder invariant logged past the right hip.
+- D17 (PLAN-utility-arm-layout): after D16's retry the rows were pasted on violation count (light 160 -> 129, medium 195 -> 164, heavy 100 -> 72; heavy hang 4 -> 0), although A6 drawn continuity regressed at pitch -88..-87 (light 13.5 -> 20.1, medium 12.4 -> 14.4 deg). A6 is measured on light/medium and asserted on the heavy (9.88).
+- D18 (PLAN-utility-arm-layout, reviewer_high M2): the search anchored on the table it writes, so it had no fixed point. Fix round 1 freezes the anchors to the developer-approved rows from main and pastes the tool's output exactly (a third hash change), with reproducibility over counts. The plan merges with A3 (clip-free firing at every pitch) measured on every suit, per its stop-1 procedure, because steps 3b-5 build on it. This is O10 for the developer.
 
 ## Open points (O)
 
@@ -39,6 +42,8 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O5 (PLAN-joint-limits): the roll reference must keep a lateral hinge at constant psi across flexion (for the leg, e.g. the lateral axis projected onto the plane perpendicular to u; the arm needs its own choice), and the bound term s_u/cos(theta_u_max/2) must be re-derived. This needs a planner/developer amendment before steps 3 and 5 adopt `limbAllowed` or the clamp for bent limbs.
 - O6 (PLAN-thruster-orbs, stop condition 1): P7's arm root on the pack's top rear edge put the heavy's horizontal throw spawn 6.13 mm inside its own capsule (sim invariant). The slim pack's rounding pushed light/medium over the 60k mannequin triangle budget (70.9k / 60.5k), and the mesh-mode pack shell renders inside out. Answered 2026-10-05: the throw spawn is pushed out of the own capsule along the aim (a generic rule, sim change); the pack gets a floor on its mesh cell (~8 mm), with the budget unchanged; the mesh-mode pack shell is demoted until step 4 (PLAN-pack-mounts). Revised the same day: the along-aim push put steep downward throws up to 1.7 m away below the feet, so the developer chose "spawn at the hand" (projectiles already pass through their owner for the grace); see D11.
 - O7 (PLAN-thruster-layout, stop conditions 1 and 2): the searched heavy kept 2 strict violations (the lower outer main's flame into the hip orb at (-1,-1,-1)). The searched light fired no orb when hovering with the body pitched forward (the shoulder twin pulled in from 215 to 185 mm) and when thrusting backward pitched back (already dark on the first pass). Answered 2026-10-05: hand-edit the heavy hip twin to about (245, -490, 1375) (0 violations, logged under B1); the light shoulder twin back to right = 215 (22 mm outside the capsule accepted); the pitched-back light case stays measured.
+- O9 (PLAN-utility-arm-layout): please confirm the `k_arm_body` root-region exclusion. The fixed arm root on the pack's top rear edge sits within the 35 mm segment radius of the drawn chest (24.0 / 27.1 / 30.0 mm) and of the medium's yoke (32.6 mm). Applied literally, every pose would violate and hide head and neck clips from the search. Samples within 2r of the root are ignored, mirroring the plan's claws-region rule. Also review the results of D16's retry when this plan lands.
+- O10 (PLAN-utility-arm-layout): the plan's central goal A3 is met on no suit. The arm clips the head, neck and yoke at steep pitches, plus some gun-arm and unreached cases, with grouped lists on `armFiringViolations`. It was merged as measured (D18), so it needs a design decision: a wider l range than [150, 450] (light and medium sit near the cap), a different arm base, or accepting the clips at extreme pitches. Look first at `/tmp/unbound_sv/utility-arm-layout/extra/light_slot5/pitch80/front/1400.png` (the light's arm through its helmet) and `.../light_slot5/pitch-89` against `pitch-88` (the elbow snap). After re-anchoring (D18) the counts are 185 / 195 / 326, and A6 is measured on every suit.
 
 ## Plans
 
@@ -98,3 +103,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Plan file: deleted (design in `git show 7d3eb97^2:docs/plans/PLAN-thruster-layout.md`).
   - Worktree and branch: removed.
   - Journals: none committed.
+
+### PLAN-utility-arm-layout
+
+- Result: utility-arm layout (length, hang, fire hint, idle tilt, heavy twin roots, right-shoulder mounts) as the reproducible output of `tools/arm_layout`. The hand-over key moved to the right hip with promised clearance, the railgun is 80 cm, and several thruster-orbs demotions are restored. A3 (clip-free firing at every pitch) and A6 (drawn continuity) are measured on every suit, not met (D16-D18, O10). One fix round plus a script fix.
+- MERGED `26420d7`, main green: `bazel test //...` 343/343, `//:smoke` 1/1, unused deps clean (619 targets).
+- Write-back:
+  - STATUS: touched (§What works today, a new "Utility-arm layout" entry).
+  - ISSUES: touched (new "Utility-arm-layout leftovers").
+  - PLAYTEST: touched (new §HH, 1141-1144).
+  - KEYS: unchanged (no bindings).
+  - MAP: touched (animation `:arm_layout`, `:rail_arm` additions and moves; `tools/arm_layout/`).
+  - Plan file: deleted (design in `git show 26420d7^2:docs/plans/PLAN-utility-arm-layout.md`).
+  - Worktree and branch: removed.
+  - Journals: the coder's `.handover/utility-arm-layout.md` (first run only) was folded via its reports and deleted with the worktree.
