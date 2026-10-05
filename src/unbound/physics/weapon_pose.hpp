@@ -602,6 +602,12 @@ namespace detail {
 ///   the aim. Developer decision 2026-10-05 (PLAN-thruster-orbs): with the arm root on the slim
 ///   pack the heavy's throw origin lay up to 6 mm inside its capsule; a generic rule in the spawn
 ///   path, not a per-suit value. Pure, deterministic.
+///   Measured, not promised (throwaway probe 2026-10-05, standing and skiing alike, yaw in
+///   45-degree steps, pitch -89..+89 in whole degrees): no push at or above level aim on any suit;
+///   below it the push grows with the downward pitch, largest at pitch -89: light 1234.3 mm (0 down
+///   to pitch -60, 203.2 mm at -75), medium 1504.0 mm (52.4 at -15, 179.9 at -30, 306.5 at -45,
+///   534.6 at -60, 1228.0 at -75), heavy 1665.2 mm (165.0 at -15, 371.9 at -30, 569.3 at -45, 894.8
+///   at -60, 1493.9 at -75): a steep downward throw starts below the thrower's feet.
 /// \pre `aim_dir` unit; `state.suit_type` valid.
 [[nodiscard]] inline Vec3<Length> throwSpawnPoint(PlayerState const& state,
                                                   Vec3<double> const& aim_dir) {

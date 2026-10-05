@@ -238,8 +238,9 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 ///   220 and 207 mm, the grenade launcher S); the former anchor left it 77..336 mm out of reach.
 ///   Since PLAN-human-hands the rule reads on the right wrist of that grip (the palm on
 ///   animation's `gripPalmPoint`, the wrist `hand.wrist_to_palm` behind it along the gun's
-///   `forward`); the anchor still keeps it, the smallest margins 140, 149 and 132 mm (light,
-///   medium, heavy; the grenade launcher S), measured with a throwaway probe on 2026-09-30.
+///   `forward`); the anchor still keeps it, the smallest margins 138.0, 157.6 and 161.4 mm (light,
+///   medium, heavy; the grenade launcher S, level aim), re-measured with a throwaway probe on
+///   2026-10-05 on the PLAN-thruster-orbs pack (140, 149 and 132 mm on 2026-09-30).
 [[nodiscard]] constexpr FrameOffsetMm derivedHandover(BodyProportions const& p) {
     BodyLandmarks const land = bodyLandmarks(p);
     return {.right = p.shoulder_half_width + 2 * (p.upper_arm_radius.start * 6 / 5),
