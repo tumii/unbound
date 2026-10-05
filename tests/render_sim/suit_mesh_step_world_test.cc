@@ -70,55 +70,13 @@ Vec3<double> worldPoint(BodyPartPose const& p, render3d::EntityVertex const& v) 
                 p.frame_forward.z * v.position[2]};
 }
 
-// How far the world point `(x, y, z)` (mm) lies outside the posed part `part` (<= 0 inside): the
-// part's solid (`bodyPartOutsideMm`, body_solid.hpp) carried by its posed `a`, `b` or `box`.
-double posedPartOutsideMm(BodyPartPose const& part, double x, double y, double z) {
-    auto const in_mm = [](Length v) { return v.numerical_value_in(mm); };
-    double const p[3] = {x, y, z};
-    double const a[3] = {in_mm(part.a.x), in_mm(part.a.y), in_mm(part.a.z)};
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return std::sqrt(((x - a[0]) * (x - a[0])) + ((y - a[1]) * (y - a[1])) +
-                             ((z - a[2]) * (z - a[2]))) -
-                   in_mm(part.radius);
-        case BodyPartShape::k_capsule: {
-            double const b[3] = {in_mm(part.b.x), in_mm(part.b.y), in_mm(part.b.z)};
-            return detail::roundConeDistanceMm(p, a, b, in_mm(part.radius), in_mm(part.end_radius));
-        }
-        case BodyPartShape::k_ellipsoid:
-        case BodyPartShape::k_box: {
-            WeaponBoxPose const& box = part.box;
-            double const rel[3] = {x - in_mm(box.center.x), y - in_mm(box.center.y),
-                                   z - in_mm(box.center.z)};
-            auto const along = [&](Vec3<double> const& axis) {
-                return (rel[0] * axis.x) + (rel[1] * axis.y) + (rel[2] * axis.z);
-            };
-            auto const whole = [&](Length v) {
-                return static_cast<std::int32_t>(std::llround(in_mm(v))) * mm;
-            };
-            BodyPart const solid{.kind = part.kind,
-                                 .side = part.side,
-                                 .shape = part.shape,
-                                 .a = {},
-                                 .b = {},
-                                 .radius = 0 * mm,
-                                 .end_radius = 0 * mm,
-                                 .half_extents = {.right = whole(box.half_extents.x),
-                                                  .forward = whole(box.half_extents.z),
-                                                  .up = whole(box.half_extents.y)},
-                                 .taper_bottom_half_right = whole(part.taper_bottom_half_right),
-                                 .rounding = whole(part.rounding)};
-            return bodyPartOutsideMm(solid, along(box.right), along(box.forward), along(box.up));
-        }
-    }
-    return 0.0;
-}
-
 // How far `q` lies outside the posed part's solid (<= 0 inside); a capsule's start is moved
 // `overshoot` back against its segment direction (render3d::armorOvershoot).
-double outside(BodyPartPose const& p, Vec3<double> const& q, double overshoot) {
+double outside(PlayerState const& state, BodyPartPose const& p, Vec3<double> const& q,
+               double overshoot) {
     if (p.shape != BodyPartShape::k_capsule || overshoot <= 0.0) {
-        return posedPartOutsideMm(p, q.x, q.y, q.z);
+        return posedBodyPartOutsideMm(state, BodyLayer::k_core, p,
+                                      Vec3<Length>{q.x * mm, q.y * mm, q.z * mm});
     }
     Vec3<double> a = mmOf(p.a);
     Vec3<double> const b = mmOf(p.b);
@@ -197,7 +155,7 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                 double const overshoot = render3d::armorOvershoot(suit, p.kind);
                 double worst = -1e9;
                 for (render3d::EntityVertex const& v : meshes[i].vertices) {
-                    worst = std::max(worst, outside(p, worldPoint(p, v), overshoot));
+                    worst = std::max(worst, outside(state, p, worldPoint(p, v), overshoot));
                 }
                 if (envelopeHolds(p.kind)) {
                     EXPECT_LE(worst, tolerance) << "tick " << tick << " part " << i;

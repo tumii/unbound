@@ -120,9 +120,9 @@ std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, I
     for (double const pitch : {-89.0, -60.0, -45.0, -30.0, 0.0, 30.0, 45.0, 60.0, 89.0}) {
         set.push_back(driven(Family::k_standing, make(pitch), pitch, ""));
     }
-    // Walking: the minimum walking speed, 3 m/s and the top run speed, 8 travel directions, every
-    // stride phase in 1/16 steps.
-    for (double const speed_mm_s : {k_walk_min_speed.numerical_value_in(mm / s), 3000.0,
+    // Walking: just above the minimum walking speed (walksOnFoot's gate is strict), 3 m/s and the
+    // top run speed, 8 travel directions, every stride phase in 1/16 steps.
+    for (double const speed_mm_s : {k_walk_min_speed.numerical_value_in(mm / s) + 2.0, 3000.0,
                                     k_run_top_speed.numerical_value_in(mm / s)}) {
         for (int dir = 0; dir < 8; ++dir) {
             for (double const pitch : {-45.0, 0.0, 45.0}) {
