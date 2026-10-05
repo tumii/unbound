@@ -34,17 +34,14 @@ double component(Vec3<double> const& v, std::size_t axis) {
     return axis == 0 ? v.x : (axis == 1 ? v.y : v.z);
 }
 
-/// \brief The parts the exhaust test clears (`exhaustClearsBody`): every part of
-///   `suitCoreBody(suit)` grown by the full `inflation` of the suit's proportions, the backpack
-///   unchanged.
+/// \brief The parts the exhaust test clears (`exhaustClearsBody`): `envelopePart` of every part
+///   of `suitCoreBody(suit)` with the suit's `inflation`.
 std::array<BodyPart, k_body_part_max> clearanceEnvelope(suit::SuitType suit) {
     MilliMeterI32 const inflation = suitGeometry(suit).body_proportions.inflation;
     std::span<BodyPart const> const core = suitCoreBody(suit);
     std::array<BodyPart, k_body_part_max> envelope{};
-    for (std::size_t i = 0; i < envelope.size(); ++i) {
-        envelope[i] =
-            core[i].kind == BodyPartKind::k_backpack ? core[i] : inflatedPart(core[i], inflation);
-    }
+    for (std::size_t i = 0; i < envelope.size(); ++i)
+        envelope[i] = envelopePart(core[i], inflation);
     return envelope;
 }
 

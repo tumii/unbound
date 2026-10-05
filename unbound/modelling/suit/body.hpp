@@ -251,6 +251,15 @@ struct BodyPartBones {
     return inflation / 2;
 }
 
+/// \brief The clearance envelope of the core part `part` (a part of `buildCoreBody`) for a suit
+///   whose `BodyProportions::inflation` is `inflation`: `part` itself for `k_backpack`, else
+///   `inflatedPart(part, inflation)`. At or outside the drawn part (`buildBody` grows it by
+///   `drawnInflation(part.kind, inflation) <= inflation`). Pure.
+/// \pre `inflation >= 0`.
+[[nodiscard]] constexpr BodyPart envelopePart(BodyPart const& part, MilliMeterI32 inflation) {
+    return part.kind == BodyPartKind::k_backpack ? part : inflatedPart(part, inflation);
+}
+
 /// \brief One glowing eye orb in the body frame, carried by the head bone.
 struct EyeOrb {
     FrameOffsetMm center;
@@ -463,7 +472,7 @@ inline namespace modelling {
 ///   the helmet and the feet. Consumers that keep something outside the body (`bodyLandmarks`'s
 ///   `chest_front`, `head_front`, `head_reach`, the stow plane, the boot pods, the wrist laser box,
 ///   the forearm rest offset, the swing anchor, the steep standoff) keep reading core sizes plus
-///   the full `inflation`, an envelope at least as large as every drawn part.
+///   the full `inflation`, an envelope at least as large as every drawn part (`envelopePart`).
 [[nodiscard]] constexpr std::array<BodyPart, k_body_part_max> buildBody(BodyProportions const& p) {
     std::array<BodyPart, k_body_part_max> body = buildCoreBody(p);
     for (BodyPart& part : body) part = inflatedPart(part, drawnInflation(part.kind, p.inflation));
