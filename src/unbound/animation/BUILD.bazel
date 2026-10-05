@@ -1342,3 +1342,32 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-utility-arm-layout smoke: per suit, draw the arm gun (and the heavy's large slot), sweep the
+# pitch and stow through stepWorld; finite poses, exact lengths, claws on the reach midpoint.
+cc_test(
+    name = "arm_layout_smoke_test",
+    size = "medium",
+    srcs = ["arm_layout_smoke_test.cc"],
+    deps = [
+        ":arm_rig",
+        ":carrier_arm",
+        ":pose",
+        ":rail_arm",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:arm_item",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
