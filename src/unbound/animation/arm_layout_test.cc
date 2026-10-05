@@ -188,6 +188,33 @@ TEST(SuitArmLayoutTest, IsTheTablesOwnLayout) {
     }
 }
 
+// PLAN-utility-arm-layout step 2: grappleBoxAt on the cast origin is the launcher's held pose,
+// bit for bit (every suit, pitch of the set, three yaws).
+TEST(GrappleBoxAtTest, IsGrappleLauncherHeldPoseBitForBit) {
+    for (suit::SuitType const suit : k_suits) {
+        for (double const yaw : {0.0, 1.9, -2.6}) {
+            for (I32 const p : k_arm_layout_pitches) {
+                PlayerState state = armLayoutState(suit, p);
+                state.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
+                Vec3<double> const dir = aimDirFromYawPitch(yaw, p * std::numbers::pi / 180.0);
+                WeaponAim const aim{dir, eyePoint(state) + dir * k_arm_layout_target_mm};
+                WeaponBoxPose const a = detail::grappleBoxAt(grappleMuzzlePoint(state, dir), aim);
+                WeaponBoxPose const b = detail::grappleLauncherHeldPose(state, aim);
+                EXPECT_EQ(lengthMm(a.center.x), lengthMm(b.center.x));
+                EXPECT_EQ(lengthMm(a.center.y), lengthMm(b.center.y));
+                EXPECT_EQ(lengthMm(a.center.z), lengthMm(b.center.z));
+                EXPECT_EQ(a.forward.x, b.forward.x);
+                EXPECT_EQ(a.forward.y, b.forward.y);
+                EXPECT_EQ(a.forward.z, b.forward.z);
+                EXPECT_EQ(a.right.x, b.right.x);
+                EXPECT_EQ(a.right.y, b.right.y);
+                EXPECT_EQ(a.right.z, b.right.z);
+                EXPECT_EQ(a.up.z, b.up.z);
+            }
+        }
+    }
+}
+
 // --- drawn and hanging poses: their own documented properties ---
 
 // The drawn slide is the middle of the comfortable reach interval when the arm reaches.

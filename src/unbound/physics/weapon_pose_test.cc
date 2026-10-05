@@ -7,6 +7,7 @@
 #include <cmath>
 #include <numbers>
 #include <string>
+#include <vector>
 
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/physics/collision.hpp"
@@ -1122,6 +1123,77 @@ TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySui
         }
     }
     EXPECT_GE(checked, 9);
+}
+
+// --- PLAN-utility-arm-layout step 2: the factored mount point and boxes ---
+
+void expectSameBits(Vec3<Length> const& a, Vec3<Length> const& b) {
+    EXPECT_EQ(a.x.numerical_value_in(mm), b.x.numerical_value_in(mm));
+    EXPECT_EQ(a.y.numerical_value_in(mm), b.y.numerical_value_in(mm));
+    EXPECT_EQ(a.z.numerical_value_in(mm), b.z.numerical_value_in(mm));
+}
+
+void expectSameBits(Vec3<double> const& a, Vec3<double> const& b) {
+    EXPECT_EQ(a.x, b.x);
+    EXPECT_EQ(a.y, b.y);
+    EXPECT_EQ(a.z, b.z);
+}
+
+void expectSameBox(WeaponBoxPose const& a, WeaponBoxPose const& b) {
+    expectSameBits(a.center, b.center);
+    expectSameBits(a.forward, b.forward);
+    expectSameBits(a.right, b.right);
+    expectSameBits(a.up, b.up);
+    expectSameBits(a.half_extents, b.half_extents);
+}
+
+// The layout's pitch set (-89, -85, -80, ..., 85, 89 degrees).
+std::vector<int> layoutPitches() {
+    std::vector<int> pitches{-89};
+    for (int p = -85; p <= 85; p += 5) pitches.push_back(p);
+    pitches.push_back(89);
+    return pitches;
+}
+
+// mountPoint with a suit's own arguments is firingPoint, and weaponPoseAt on that point is
+// firingWeaponPose, bit for bit: every suit, non-throw mount, pitch of the set and three yaws.
+TEST(MountPointTest, IsFiringPointAndWeaponPoseAtIsFiringWeaponPoseBitForBit) {
+    std::array<double, 3> const yaws = {0.0, 1.9, -2.6};
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{1300 * mm, -450 * mm, 200 * mm};
+        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        for (double const yaw : yaws) {
+            for (int const pitch_deg : layoutPitches()) {
+                Vec3<double> const dir =
+                    aimDirFromYawPitch(yaw, pitch_deg * std::numbers::pi / 180.0);
+                for (FiringMount const mount :
+                     {FiringMount::k_hand, FiringMount::k_left_shoulder,
+                      FiringMount::k_right_shoulder, FiringMount::k_sidearm}) {
+                    expectSameBits(
+                        detail::mountPoint(
+                            feet, dir, firingOffset(suit, mount), eyeHeightMm(suit),
+                            MilliMeterF64{suitGeometry(suit).body_proportions.shoulder_up},
+                            firingSteepStandoff(suit, mount)),
+                        firingPoint(state, dir, mount));
+                }
+                WeaponAim const aim = along(state, dir);
+                for (std::size_t i = 0; i < k_inventory_slot_count; ++i) {
+                    auto const slot = static_cast<InventorySlot>(i);
+                    weapon::WeaponType const w = state.loadout.weapons[i];
+                    if (w == weapon::WeaponType::k_none) continue;
+                    Vec3<Length> const f = firingPoint(
+                        state, aim.frame, firingMountForSlot(suit, slot, state.loadout.weapons));
+                    expectSameBox(detail::weaponPoseAt(f, aim, w),
+                                  firingWeaponPose(state, aim, slot));
+                }
+            }
+        }
+    }
 }
 
 }  // namespace
