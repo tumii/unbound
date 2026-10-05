@@ -45,7 +45,7 @@
 namespace unbound {
 namespace {
 
-constexpr std::uint64_t k_kernel_identity_hash = 0x235852739f71d234ULL;
+constexpr std::uint64_t k_kernel_identity_hash = 0xcc88d4c0bc92183eULL;
 
 constexpr std::uint64_t k_fnv_offset_basis = 0xcbf29ce484222325ULL;
 constexpr std::uint64_t k_fnv_prime = 0x100000001b3ULL;

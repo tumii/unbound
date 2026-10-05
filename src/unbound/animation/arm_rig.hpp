@@ -71,15 +71,18 @@ inline constexpr double k_arm_follow_through_deg = 30.0;
 
 /// \brief `k_hold_in_view`'s three segment directions as (polar angle from straight up, azimuth
 ///   from forward toward right) in degrees, root to hand. Engineering (re-derived 2026-09-29 for
-///   the 200/200/400 arm, PLAN-suit-pack-and-arms, by a throwaway grid search): the arm climbs
-///   right of the head and segment 3 comes forward level past its right side, so on every suit the
-///   placing windup, hold and return keep every segment (grown by its radius) off the body, at
-///   level aim the hand is inside the 90 x 16:9 first-person frame (horizontal/depth about 0.22,
-///   0.29 and vertical/depth about 0.50, 0.48 for light and medium, against 1 and 0.5625; the
-///   heavy, whose root is right of centre, uses `k_arm_hold_in_view_off_centre_azimuth_deg`), and
-///   the held deployable (`heldPlaceablePose`) stays out of the posed body at every windup
-///   progress.
-inline constexpr std::array<double, 3> k_arm_hold_in_view_polar_deg{45.0, 30.0, 90.0};
+///   the 200/200/400 arm, PLAN-suit-pack-and-arms, by a throwaway grid search; segment 2's polar
+///   re-derived 2026-10-06 for the PLAN-utility-arm-layout arms, `l` 310 and 450 mm on the light
+///   and medium, by a throwaway grid probe over the 5-degree polars of segments 1 and 2, segment 3
+///   level and the azimuths kept: of the pairs that keep the hand in the frame on both suits the
+///   smallest change, 30 -> 50 degrees): the arm climbs right of the head and segment 3 comes
+///   forward level past its right side, so at level aim the hand is inside the 90 x 16:9
+///   first-person frame (horizontal/depth about 0.32, 0.43 and vertical/depth about 0.31, 0.50
+///   for light and medium, against 1 and 0.5625; the heavy, whose root is right of centre, uses
+///   `k_arm_hold_in_view_off_centre_azimuth_deg`), and the held deployable (`heldPlaceablePose`)
+///   stays out of the posed body at every windup progress. The segments' body clearance during
+///   the placing windup, hold and return is measured, not promised (`armPose`).
+inline constexpr std::array<double, 3> k_arm_hold_in_view_polar_deg{45.0, 50.0, 90.0};
 
 /// \brief See `k_arm_hold_in_view_polar_deg`: the azimuths of an arm rooted on the body's
 ///   centre plane (`suitGeometry(suit).arm.root.right == 0`).

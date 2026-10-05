@@ -768,18 +768,18 @@ inline constexpr std::array
                     .firing = {{
                         {.right = 150 * mm, .forward = 550 * mm, .up = -150 * mm},
                         {.right = -210 * mm, .forward = 400 * mm, .up = 305 * mm},
-                        {.right = 250 * mm, .forward = 400 * mm, .up = 100 * mm},
+                        {.right = 240 * mm, .forward = 200 * mm, .up = 230 * mm},
                         {},
                         {.right = 105 * mm, .forward = 710 * mm, .up = -115 * mm},
                     }},
                     .carrier_segment_lengths = {{100 * mm, 0 * mm, 0 * mm}},
-                    .idle_tilt_back = 20 * deg,
+                    .idle_tilt_back = 10 * deg,
                     .arm_root_right = 0 * mm,
-                    .weapon_arm_segment_length = 200 * mm,
-                    .arm_hang = {.segment1_back = 20 * deg,
-                                 .segment2_back = 90 * deg,
-                                 .rear_drop = 0 * mm},
-                    .arm_fire_hint = {.polar = 150 * deg, .azimuth = 90 * deg},
+                    .weapon_arm_segment_length = 310 * mm,
+                    .arm_hang = {.segment1_back = 15 * deg,
+                                 .segment2_back = 170 * deg,
+                                 .rear_drop = 290 * mm},
+                    .arm_fire_hint = {.polar = 15 * deg, .azimuth = 135 * deg},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_medium,
@@ -861,18 +861,18 @@ inline constexpr std::array
                     .firing = {{
                         {.right = 170 * mm, .forward = 600 * mm, .up = -170 * mm},
                         {.right = -270 * mm, .forward = 370 * mm, .up = 270 * mm},
-                        {.right = 300 * mm, .forward = 450 * mm, .up = 110 * mm},
+                        {.right = 360 * mm, .forward = 380 * mm, .up = 250 * mm},
                         {},
                         {.right = 165 * mm, .forward = 740 * mm, .up = -165 * mm},
                     }},
                     .carrier_segment_lengths = {{110 * mm, 180 * mm, 0 * mm}},
-                    .idle_tilt_back = 20 * deg,
+                    .idle_tilt_back = 10 * deg,
                     .arm_root_right = 0 * mm,
-                    .weapon_arm_segment_length = 200 * mm,
-                    .arm_hang = {.segment1_back = 20 * deg,
-                                 .segment2_back = 90 * deg,
-                                 .rear_drop = 0 * mm},
-                    .arm_fire_hint = {.polar = 150 * deg, .azimuth = 90 * deg},
+                    .weapon_arm_segment_length = 450 * mm,
+                    .arm_hang = {.segment1_back = 10 * deg,
+                                 .segment2_back = 170 * deg,
+                                 .rear_drop = 320 * mm},
+                    .arm_fire_hint = {.polar = 80 * deg, .azimuth = 110 * deg},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_heavy,
@@ -935,7 +935,7 @@ inline constexpr std::array
                             .backpack_bottom_up = 1345 * mm,
                             .backpack_bottom_half_right = 105 * mm,
                             .backpack_half_forward = 22 * mm,
-                            .backpack_top_half_right = 207 * mm,
+                            .backpack_top_half_right = 250 * mm,
                             .backpack_rounding = 19 * mm,
                         },
                     .thrusters =
@@ -961,19 +961,19 @@ inline constexpr std::array
                          .pair_count = 8},
                     .firing = {{
                         {.right = 200 * mm, .forward = 650 * mm, .up = -200 * mm},
-                        {.right = -344 * mm, .forward = 305 * mm, .up = 245 * mm},
-                        {.right = 350 * mm, .forward = 500 * mm, .up = 120 * mm},
+                        {.right = -550 * mm, .forward = 380 * mm, .up = 250 * mm},
+                        {.right = 550 * mm, .forward = 380 * mm, .up = 250 * mm},
                         {},
                         {.right = 230 * mm, .forward = 770 * mm, .up = -205 * mm},
                     }},
                     .carrier_segment_lengths = {{130 * mm, 210 * mm, 0 * mm}},
-                    .idle_tilt_back = 40 * deg,
-                    .arm_root_right = 165 * mm,
-                    .weapon_arm_segment_length = 200 * mm,
-                    .arm_hang = {.segment1_back = 40 * deg,
-                                 .segment2_back = 90 * deg,
-                                 .rear_drop = 0 * mm},
-                    .arm_fire_hint = {.polar = 150 * deg, .azimuth = 90 * deg},
+                    .idle_tilt_back = 0 * deg,
+                    .arm_root_right = 215 * mm,
+                    .weapon_arm_segment_length = 450 * mm,
+                    .arm_hang = {.segment1_back = 5 * deg,
+                                 .segment2_back = 155 * deg,
+                                 .rear_drop = 430 * mm},
+                    .arm_fire_hint = {.polar = 90 * deg, .azimuth = 90 * deg},
                 },
             });
 
@@ -1017,8 +1017,9 @@ inline constexpr std::array
 ///     of 5 degrees in [0, 180]; `arm.hang.rear_drop` a multiple of 10 mm in [-200, 1000];
 ///     `arm.fire_hint.polar` in [0, 180] and `.azimuth` in [-180, 180], both multiples of 5
 ///     degrees. A suit without a large carrier has `arm.root.right == 0`; one with a large carrier
-///     has `arm.root.right > 0` and `arm.root.right + k_utility_arm_segment_radius <=
-///     backpack_top_half_right` (the base sits on the pack's top, D7).
+///     has `arm.root.right > 0`, `arm.root.right + k_utility_arm_segment_radius <=
+///     backpack_top_half_right` (the base sits on the pack's top, D7) and `firing[k_left_shoulder]
+///     == mirroredAcrossRight(firing[k_right_shoulder])` (D2: twin arms, twin mounts).
 ///   - `arm.root.forward < 0` and `describe(type).height / 2 < arm.root.up < eye_height`.
 ///   - `firing[k_hand]`: `right > 0`, `up < 0`, `forward > 0`. Both shoulders: `up > 0`,
 ///     `forward > 0`. For the hand and both shoulders, `|right| < describe(type).radius`.
@@ -1696,8 +1697,11 @@ namespace detail {
     I32 const drop_mm = arm.hang.rear_drop.numerical_value_in(mm);
     if (drop_mm % 10 != 0 || drop_mm < -200 || drop_mm > 1000) return false;
     if (suit::describe(row.type).capacity.large == 0) return arm.root.right == 0 * mm;
-    return arm.root.right > 0 * mm && arm.root.right + k_utility_arm_segment_radius <=
-                                          row.body_proportions.backpack_top_half_right;
+    return arm.root.right > 0 * mm &&
+           arm.root.right + k_utility_arm_segment_radius <=
+               row.body_proportions.backpack_top_half_right &&
+           row.firing[toUnderlying(FiringMount::k_left_shoulder)] ==
+               mirroredAcrossRight(row.firing[toUnderlying(FiringMount::k_right_shoulder)]);
 }
 
 /// \brief Whether `row` keeps every per-row invariant documented on `k_suit_geometries`.
