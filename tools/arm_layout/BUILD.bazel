@@ -46,7 +46,6 @@ cc_test(
         "//src/unbound/core",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
-        "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
