@@ -1096,53 +1096,18 @@ TEST(CarrierArmHandOverTest, PairsFoldWhenSettledAndHoldMidSwitchBothWays) {
 
 // --- pair clearance and the pack bottom ---
 
-// How far the world point `(x, y, z)` (mm) lies outside the posed part `part` (<= 0 inside): the
-// part's solid (`bodyPartOutsideMm`, body_solid.hpp) carried by its posed `a`, `b` or `box`.
-double posedPartOutsideMm(BodyPartPose const& part, double x, double y, double z) {
-    auto const in_mm = [](Length v) { return v.numerical_value_in(mm); };
-    double const p[3] = {x, y, z};
-    double const a[3] = {in_mm(part.a.x), in_mm(part.a.y), in_mm(part.a.z)};
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return std::sqrt(((x - a[0]) * (x - a[0])) + ((y - a[1]) * (y - a[1])) +
-                             ((z - a[2]) * (z - a[2]))) -
-                   in_mm(part.radius);
-        case BodyPartShape::k_capsule: {
-            double const b[3] = {in_mm(part.b.x), in_mm(part.b.y), in_mm(part.b.z)};
-            return detail::roundConeDistanceMm(p, a, b, in_mm(part.radius), in_mm(part.end_radius));
-        }
-        case BodyPartShape::k_ellipsoid:
-        case BodyPartShape::k_box: {
-            WeaponBoxPose const& box = part.box;
-            double const rel[3] = {x - in_mm(box.center.x), y - in_mm(box.center.y),
-                                   z - in_mm(box.center.z)};
-            auto const along = [&](Vec3<double> const& axis) {
-                return (rel[0] * axis.x) + (rel[1] * axis.y) + (rel[2] * axis.z);
-            };
-            auto const whole = [&](Length v) {
-                return static_cast<std::int32_t>(std::llround(in_mm(v))) * mm;
-            };
-            BodyPart const solid{.kind = part.kind,
-                                 .side = part.side,
-                                 .shape = part.shape,
-                                 .a = {},
-                                 .b = {},
-                                 .radius = 0 * mm,
-                                 .end_radius = 0 * mm,
-                                 .half_extents = {.right = whole(box.half_extents.x),
-                                                  .forward = whole(box.half_extents.z),
-                                                  .up = whole(box.half_extents.y)},
-                                 .taper_bottom_half_right = whole(part.taper_bottom_half_right),
-                                 .rounding = whole(part.rounding)};
-            return bodyPartOutsideMm(solid, along(box.right), along(box.forward), along(box.up));
-        }
-    }
-    return 0.0;
+// How deep (mm) `p` lies strictly inside the drawn posed part `part` of `state`'s suit (<= 0
+// outside or on it): `posedBodyPartOutsideMm`.
+double depthIn(PlayerState const& state, BodyPartPose const& part, Vec3<Length> const& p) {
+    return -posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part, p);
 }
 
-// How deep (mm) `p` lies strictly inside `part` (<= 0 outside or on it).
-double depthIn(BodyPartPose const& part, Vec3<Length> const& p) {
-    return -posedPartOutsideMm(part, lengthMm(p.x), lengthMm(p.y), lengthMm(p.z));
+// How deep (mm) `p` lies strictly inside the oriented box `box` (<= 0 outside or on it).
+double depthInBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
+    Vec3<Length> const rel = p - box.center;
+    return std::min({lengthMm(box.half_extents.x) - std::abs(lengthMm(dot(rel, box.right))),
+                     lengthMm(box.half_extents.y) - std::abs(lengthMm(dot(rel, box.up))),
+                     lengthMm(box.half_extents.z) - std::abs(lengthMm(dot(rel, box.forward)))});
 }
 
 // How deep (mm) `p` lies strictly inside the drawn backpack `part` (<= 0 outside or on it): its
@@ -1183,7 +1148,7 @@ double deepestPairInTorso(PlayerState const& state, WeaponAim const& aim,
                     }
                     double const d = kind == BodyPartKind::k_backpack
                                          ? depthInDrawnBackpack(body.parts[b], p)
-                                         : depthIn(body.parts[b], p);
+                                         : depthIn(state, body.parts[b], p);
                     if (d > deepest) {
                         deepest = d;
                         *where = "arm " + std::to_string(i) + " segment " + std::to_string(j) +
@@ -1309,10 +1274,7 @@ double deepestArmInBox(CarrierArmPose const& arm, WeaponBoxPose const& box) {
     for (std::size_t j = 0; j < arm.segment_count; ++j) {
         for (int k = 0; k <= 40; ++k) {
             Vec3<Length> const p = arm.joint[j] + (arm.joint[j + 1] - arm.joint[j]) * (k / 40.0);
-            BodyPartPose part;
-            part.shape = BodyPartShape::k_box;
-            part.box = box;
-            deepest = std::max(deepest, depthIn(part, p));
+            deepest = std::max(deepest, depthInBox(box, p));
         }
     }
     return deepest;

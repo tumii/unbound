@@ -330,5 +330,99 @@ TEST(BuildMannequinMeshesTest, ALeftPartsMeshIsItsRightTwinsMirroredWithinOneCel
     }
 }
 
+// --- fix round 1: mannequinCellMm's curvature rule, its clamp and the suit triangle budget ---
+
+double clampedCell(double curvature) {
+    return std::clamp(curvature / k_mannequin_cells_per_curvature, k_mannequin_cell_min_mm,
+                      k_mannequin_cell_max_mm);
+}
+
+BodyPart madePart(BodyPartShape shape) {
+    BodyPart part{};
+    part.kind = BodyPartKind::k_chest;
+    part.side = BodySide::k_center;
+    part.shape = shape;
+    return part;
+}
+
+FrameOffsetMm halves(int r, int f, int u) {
+    return {.right = r * mm, .forward = f * mm, .up = u * mm};
+}
+
+TEST(MannequinCellMmTest, ASphereAndACapsuleTakeTheirSmallestRadius) {
+    for (int const radius : {5, 40, 70, 150, 400}) {
+        BodyPart sphere = madePart(BodyPartShape::k_sphere);
+        sphere.radius = radius * mm;
+        EXPECT_DOUBLE_EQ(mannequinCellMm(sphere), clampedCell(radius)) << radius;
+        BodyPart capsule = madePart(BodyPartShape::k_capsule);
+        capsule.b = halves(0, 0, 300);
+        capsule.radius = (radius + 20) * mm;
+        capsule.end_radius = radius * mm;
+        EXPECT_DOUBLE_EQ(mannequinCellMm(capsule), clampedCell(radius)) << radius;
+        capsule.radius = radius * mm;
+        capsule.end_radius = radius * mm;
+        EXPECT_DOUBLE_EQ(mannequinCellMm(capsule), clampedCell(radius)) << radius;
+    }
+}
+
+TEST(MannequinCellMmTest, AnEllipsoidTakesSmallestSquaredOverLargestSemiAxis) {
+    for (FrameOffsetMm const h :
+         {halves(30, 60, 90), halves(120, 100, 140), halves(20, 20, 20), halves(300, 250, 400)}) {
+        BodyPart e = madePart(BodyPartShape::k_ellipsoid);
+        e.half_extents = h;
+        double const lo = std::min({mmOf(h.right), mmOf(h.forward), mmOf(h.up)});
+        double const hi = std::max({mmOf(h.right), mmOf(h.forward), mmOf(h.up)});
+        EXPECT_DOUBLE_EQ(mannequinCellMm(e), clampedCell(lo * lo / hi));
+    }
+}
+
+TEST(MannequinCellMmTest, ARoundedBoxTakesItsRoundingWhateverItsTaper) {
+    for (int const rounding : {3, 20, 40, 200}) {
+        for (int const taper : {0, 30, 300}) {
+            BodyPart b = madePart(BodyPartShape::k_box);
+            b.half_extents = halves(250, 260, 270);
+            b.taper_bottom_half_right = taper * mm;
+            b.rounding = rounding * mm;
+            EXPECT_DOUBLE_EQ(mannequinCellMm(b), clampedCell(rounding)) << rounding << " " << taper;
+        }
+    }
+}
+
+TEST(MannequinCellMmTest, ASharpBoxTakesItsSmallestHalfSizeTaperIncludedWhenPositive) {
+    BodyPart b = madePart(BodyPartShape::k_box);
+    b.half_extents = halves(150, 60, 90);
+    EXPECT_DOUBLE_EQ(mannequinCellMm(b), clampedCell(60));
+    b.taper_bottom_half_right = 30 * mm;
+    EXPECT_DOUBLE_EQ(mannequinCellMm(b), clampedCell(30));
+    b.taper_bottom_half_right = 200 * mm;
+    EXPECT_DOUBLE_EQ(mannequinCellMm(b), clampedCell(60));
+}
+
+TEST(MannequinCellMmTest, IsClampedToTheNamedBounds) {
+    BodyPart tiny = madePart(BodyPartShape::k_sphere);
+    tiny.radius = 1 * mm;
+    EXPECT_DOUBLE_EQ(mannequinCellMm(tiny), k_mannequin_cell_min_mm);
+    BodyPart huge = madePart(BodyPartShape::k_sphere);
+    huge.radius = 100000 * mm;
+    EXPECT_DOUBLE_EQ(mannequinCellMm(huge), k_mannequin_cell_max_mm);
+    for (suit::SuitType const suit : k_suits) {
+        for (BodyPart const& part : suitBody(suit)) {
+            double const cell = mannequinCellMm(part);
+            EXPECT_GE(cell, k_mannequin_cell_min_mm);
+            EXPECT_LE(cell, k_mannequin_cell_max_mm);
+        }
+    }
+}
+
+TEST(BuildMannequinMeshesTest, EverySuitStaysWithinTheTriangleBudget) {
+    for (suit::SuitType const suit : k_suits) {
+        std::size_t triangles = 0;
+        for (EntityMeshData const& m : buildMannequinMeshes(suit))
+            triangles += m.indices.size() / 3;
+        EXPECT_LE(triangles, k_mannequin_suit_triangle_max) << suit::name(suit);
+        EXPECT_GT(triangles, 0u) << suit::name(suit);
+    }
+}
+
 }  // namespace
 }  // namespace unbound::render3d

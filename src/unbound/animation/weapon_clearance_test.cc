@@ -120,53 +120,17 @@ std::vector<P3> samples(WeaponPartPose const& part) {
     return points;
 }
 
-// How far the world point `(x, y, z)` (mm) lies outside the posed part `part` (<= 0 inside): the
-// part's solid (`bodyPartOutsideMm`, body_solid.hpp) carried by its posed `a`, `b` or `box`.
-double posedPartOutsideMm(BodyPartPose const& part, double x, double y, double z) {
-    auto const in_mm = [](Length v) { return v.numerical_value_in(mm); };
-    double const p[3] = {x, y, z};
-    double const a[3] = {in_mm(part.a.x), in_mm(part.a.y), in_mm(part.a.z)};
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return std::sqrt(((x - a[0]) * (x - a[0])) + ((y - a[1]) * (y - a[1])) +
-                             ((z - a[2]) * (z - a[2]))) -
-                   in_mm(part.radius);
-        case BodyPartShape::k_capsule: {
-            double const b[3] = {in_mm(part.b.x), in_mm(part.b.y), in_mm(part.b.z)};
-            return detail::roundConeDistanceMm(p, a, b, in_mm(part.radius), in_mm(part.end_radius));
-        }
-        case BodyPartShape::k_ellipsoid:
-        case BodyPartShape::k_box: {
-            WeaponBoxPose const& box = part.box;
-            double const rel[3] = {x - in_mm(box.center.x), y - in_mm(box.center.y),
-                                   z - in_mm(box.center.z)};
-            auto const along = [&](Vec3<double> const& axis) {
-                return (rel[0] * axis.x) + (rel[1] * axis.y) + (rel[2] * axis.z);
-            };
-            auto const whole = [&](Length v) {
-                return static_cast<std::int32_t>(std::llround(in_mm(v))) * mm;
-            };
-            BodyPart const solid{.kind = part.kind,
-                                 .side = part.side,
-                                 .shape = part.shape,
-                                 .a = {},
-                                 .b = {},
-                                 .radius = 0 * mm,
-                                 .end_radius = 0 * mm,
-                                 .half_extents = {.right = whole(box.half_extents.x),
-                                                  .forward = whole(box.half_extents.z),
-                                                  .up = whole(box.half_extents.y)},
-                                 .taper_bottom_half_right = whole(part.taper_bottom_half_right),
-                                 .rounding = whole(part.rounding)};
-            return bodyPartOutsideMm(solid, along(box.right), along(box.forward), along(box.up));
-        }
-    }
-    return 0.0;
+// How far the world point `(x, y, z)` (mm) lies outside the drawn posed part `part` of `state`'s
+// suit (<= 0 inside): `posedBodyPartOutsideMm`.
+double posedPartOutsideMm(PlayerState const& state, BodyPartPose const& part, double x, double y,
+                          double z) {
+    return posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part,
+                                  Vec3<Length>{x * mm, y * mm, z * mm});
 }
 
 /// Whether `p` lies strictly inside `part`, and how deep (mm) when it does.
-std::optional<double> penetration(BodyPartPose const& part, P3 p) {
-    double const depth = -posedPartOutsideMm(part, p.x, p.y, p.z);
+std::optional<double> penetration(PlayerState const& state, BodyPartPose const& part, P3 p) {
+    double const depth = -posedPartOutsideMm(state, part, p.x, p.y, p.z);
     if (depth > 0.0) return depth;
     return std::nullopt;
 }
@@ -184,8 +148,12 @@ std::pair<P3, double> bound(BodyPartPose const& part) {
             return {(a + b) * 0.5, length3(b - a) * 0.5 + reach};
         }
         case BodyPartShape::k_ellipsoid:
-        case BodyPartShape::k_box:
-            return {mmOf(part.box.center), length3(mmOf(part.box.half_extents))};
+        case BodyPartShape::k_box: {
+            // A tapered box may be wider at its bottom face than its top half extent.
+            P3 h = mmOf(part.box.half_extents);
+            h.x = std::max(h.x, part.taper_bottom_half_right.numerical_value_in(mm));
+            return {mmOf(part.box.center), length3(h)};
+        }
     }
     return {mmOf(part.a), radius};
 }
@@ -202,7 +170,8 @@ enum class ArmParts : std::uint8_t { k_included, k_excluded };
 /// The deepest penetration of any sample of the posed box `pose` of `weapon` (every spin, the
 /// trigger box excepted: it sits in the fist) into any part of `body` (without the holding arm
 /// parts when `arm_parts` is `k_excluded`), with a description of where; nullopt when clear.
-std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& pose,
+std::optional<std::pair<double, std::string>> deepestClash(PlayerState const& state,
+                                                           WeaponBoxPose const& pose,
                                                            weapon::WeaponType weapon,
                                                            BodyPartPoses const& body,
                                                            ArmParts arm_parts) {
@@ -228,7 +197,7 @@ std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& 
                 if (points.empty()) points = samples(part);
                 for (P3 const& p : points) {
                     if (length3(p - body_center) >= body_bound) continue;
-                    std::optional<double> const depth = penetration(body.parts[j], p);
+                    std::optional<double> const depth = penetration(state, body.parts[j], p);
                     if (!depth.has_value() || (deepest.has_value() && *depth <= deepest->first)) {
                         continue;
                     }
@@ -375,7 +344,7 @@ TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtAnyContractPit
                         WeaponBoxPose const pose = firingWeaponPose(state, aim, h.slot);
                         BodyPartPoses const body = bodyPartPoses(state, aim.frame);
                         std::optional<std::pair<double, std::string>> const clash =
-                            deepestClash(pose, h.weapon, body, ArmParts::k_excluded);
+                            deepestClash(state, pose, h.weapon, body, ArmParts::k_excluded);
                         EXPECT_FALSE(clash.has_value())
                             << suit::name(suit) << " " << weapon::name(h.weapon) << " carrier "
                             << static_cast<int>(h.carrier) << " yaw " << yaw_deg << " pitch "
@@ -401,7 +370,7 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherDoesNotEnterItsOwnBodyAtLevel
             WeaponBoxPose const pose = armWeaponBoxPose(state, aim, k_now);
             BodyPartPoses const body = bodyPartPoses(state, aim.frame);
             std::optional<std::pair<double, std::string>> const clash =
-                deepestClash(pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
+                deepestClash(state, pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
             EXPECT_FALSE(clash.has_value()) << suit::name(suit) << " yaw " << yaw_deg << ": "
                                             << clash->second << ", " << clash->first << " mm deep";
         }
@@ -426,8 +395,8 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingNeverEntersItsOwnBody) {
                     weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
                 WeaponBoxPose const pose = armWeaponBoxPose(state, aim, k_now);
                 BodyPartPoses const body = bodyPartPoses(state, aim.frame);
-                std::optional<std::pair<double, std::string>> const clash =
-                    deepestClash(pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
+                std::optional<std::pair<double, std::string>> const clash = deepestClash(
+                    state, pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
                 EXPECT_FALSE(clash.has_value())
                     << suit::name(suit) << " pitch " << pitch_deg << " w " << k / 20.0 << ": "
                     << clash->second << ", " << clash->first << " mm deep";
@@ -632,8 +601,8 @@ TEST(TiltBackClearanceTest, HangingSolidsHaveNoPointInsideTheBody) {
         state.suit_type = suit;
         BodyPartPoses const body = bodyPartPoses(state, aimDirFromYawPitch(0.0, 0.0));
         for (auto const& [name, hanging] : hangingSolids(suit)) {
-            std::optional<std::pair<double, std::string>> const clash =
-                deepestClash(hanging, weapon::WeaponType::k_none, body, ArmParts::k_included);
+            std::optional<std::pair<double, std::string>> const clash = deepestClash(
+                state, hanging, weapon::WeaponType::k_none, body, ArmParts::k_included);
             EXPECT_FALSE(clash.has_value()) << suit::name(suit) << " " << name << ": "
                                             << clash->second << ", " << clash->first << " mm deep";
         }
@@ -770,7 +739,7 @@ std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
                 return "(b) " + name + " vs " + stow_name;
             }
         }
-        if (deepestClash(moved, weapon::WeaponType::k_none, body, ArmParts::k_included)) {
+        if (deepestClash(state, moved, weapon::WeaponType::k_none, body, ArmParts::k_included)) {
             return "(b) " + name + " in the body";
         }
     }
@@ -863,7 +832,8 @@ TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
                                     weapon::describe(type).category);
                 for (std::size_t k = 0; k < parts.count; ++k) {
                     for (P3 const& p : samples(parts.parts[k])) {
-                        nearest = std::min(nearest, posedPartOutsideMm(*head, p.x, p.y, p.z));
+                        nearest =
+                            std::min(nearest, posedPartOutsideMm(state, *head, p.x, p.y, p.z));
                     }
                 }
                 ++checked;
@@ -921,7 +891,7 @@ std::optional<std::pair<double, std::string>> motionClash(PlayerState const& sta
                                                           BodyMotion const& motion) {
     WeaponBoxPose const pose = firingWeaponPose(state, aim, h.slot);
     BodyPartPoses const body = posedBodyPartPoses(state, aim, k_now, motion);
-    return deepestClash(pose, h.weapon, body, ArmParts::k_excluded);
+    return deepestClash(state, pose, h.weapon, body, ArmParts::k_excluded);
 }
 
 // Promise D: how far the right wrist target lies beyond the arm's reach from the right shoulder

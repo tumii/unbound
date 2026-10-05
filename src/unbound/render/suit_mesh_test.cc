@@ -469,14 +469,7 @@ TEST_P(BuildSuitMeshesTest, EveryPartIsANonEmptyOutwardMeshWithinTheVertexMaximu
         EntityMeshData const& m = m_meshes[i];
         ASSERT_FALSE(m.vertices.empty());
         ASSERT_FALSE(m.indices.empty());
-        if (isMannequinStandIn(body()[i].kind) && m.vertices.size() > k_suit_mesh_vertex_max) {
-            std::printf("[measured] %s part %zu (stand-in kind %d): %zu vertices (cap %zu)\n",
-                        std::string(suit::name(GetParam())).c_str(), i,
-                        static_cast<int>(body()[i].kind), m.vertices.size(),
-                        k_suit_mesh_vertex_max);
-        } else {
-            EXPECT_LE(m.vertices.size(), k_suit_mesh_vertex_max);
-        }
+        EXPECT_LE(m.vertices.size(), k_suit_mesh_vertex_max);
         expectIndicesValid(m);
         expectUnitNormals(m);
         expectOutward(m);
@@ -763,10 +756,7 @@ TEST_P(BuildSuitMeshesTest, ALeftPartIsItsRightTwinMirroredInX) {
     EXPECT_EQ(pairs, static_cast<int>(k_body_side_part_count));
 }
 
-// On the PLAN-mannequin-skeleton core layer the chest and the abdomen meet only up to the integer
-// halving of an odd span (measured, not promised, D2: 1 mm apart on the medium).
 TEST_P(BuildSuitMeshesTest, TheChestsLowestRingIsTheAbdomensHighestRing) {
-    bool const promised = GetParam() != suit::SuitType::k_medium;
     auto const rings_of = [&](BodyPartKind kind) {
         for (std::size_t i = 0; i < k_body_part_max; ++i) {
             if (body()[i].kind != kind) continue;
@@ -788,15 +778,8 @@ TEST_P(BuildSuitMeshesTest, TheChestsLowestRingIsTheAbdomensHighestRing) {
     auto const highest =
         *std::max_element(abdomen.begin(), abdomen.end(),
                           [](auto const& x, auto const& y) { return mean(x)[2] < mean(y)[2]; });
-    double widest = 0.0;
     for (std::size_t j = 0; j < lowest.size(); ++j) {
-        widest = std::max(widest, dist(lowest[j], highest[j]));
-        if (promised) EXPECT_LT(dist(lowest[j], highest[j]), k_tol) << j;
-    }
-    if (!promised) {
-        std::printf("[measured] %s chest/abdomen ring gap: %.3f mm\n",
-                    std::string(suit::name(GetParam())).c_str(), widest);
-        EXPECT_TRUE(std::isfinite(widest));
+        EXPECT_LT(dist(lowest[j], highest[j]), k_tol) << j;
     }
 }
 
@@ -2732,9 +2715,7 @@ TEST_P(BuildSuitMeshesTest, LimbAndNeckUndersuitRingsAreFullGirthCirclesOnTheSeg
     }
 }
 
-// Measured, not promised on the medium (PLAN-mannequin-skeleton D2), as the test above.
 TEST_P(BuildSuitMeshesTest, TheChestsLowestUndersuitRingIsTheAbdomensHighest) {
-    bool const promised = GetParam() != suit::SuitType::k_medium;
     std::optional<std::size_t> chest;
     std::optional<std::size_t> abdomen;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -2750,12 +2731,6 @@ TEST_P(BuildSuitMeshesTest, TheChestsLowestUndersuitRingIsTheAbdomensHighest) {
     LoftRing const& high = a.front();
     double const centre_gap =
         dist(ringCentre(low, jointOf(body()[*chest])), ringCentre(high, jointOf(body()[*abdomen])));
-    if (!promised) {
-        std::printf("[measured] %s chest/abdomen undersuit ring centre gap: %.3f mm\n",
-                    std::string(suit::name(GetParam())).c_str(), centre_gap);
-        EXPECT_TRUE(std::isfinite(centre_gap));
-        return;
-    }
     EXPECT_LT(centre_gap, 1e-3);
     EXPECT_LT(dist(bodyAxis(low.axis_a), bodyAxis(high.axis_a)), 1e-3);
     EXPECT_LT(dist(bodyAxis(low.axis_b), bodyAxis(high.axis_b)), 1e-3);

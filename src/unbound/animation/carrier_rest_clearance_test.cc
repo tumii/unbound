@@ -109,53 +109,11 @@ double depthInBox(WeaponBoxPose const& box, P3 p) {
     return std::min({dx, dy, dz});
 }
 
-// How far the world point `(x, y, z)` (mm) lies outside the posed part `part` (<= 0 inside): the
-// part's solid (`bodyPartOutsideMm`, body_solid.hpp) carried by its posed `a`, `b` or `box`.
-double posedPartOutsideMm(BodyPartPose const& part, double x, double y, double z) {
-    auto const in_mm = [](Length v) { return v.numerical_value_in(mm); };
-    double const p[3] = {x, y, z};
-    double const a[3] = {in_mm(part.a.x), in_mm(part.a.y), in_mm(part.a.z)};
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return std::sqrt(((x - a[0]) * (x - a[0])) + ((y - a[1]) * (y - a[1])) +
-                             ((z - a[2]) * (z - a[2]))) -
-                   in_mm(part.radius);
-        case BodyPartShape::k_capsule: {
-            double const b[3] = {in_mm(part.b.x), in_mm(part.b.y), in_mm(part.b.z)};
-            return detail::roundConeDistanceMm(p, a, b, in_mm(part.radius), in_mm(part.end_radius));
-        }
-        case BodyPartShape::k_ellipsoid:
-        case BodyPartShape::k_box: {
-            WeaponBoxPose const& box = part.box;
-            double const rel[3] = {x - in_mm(box.center.x), y - in_mm(box.center.y),
-                                   z - in_mm(box.center.z)};
-            auto const along = [&](Vec3<double> const& axis) {
-                return (rel[0] * axis.x) + (rel[1] * axis.y) + (rel[2] * axis.z);
-            };
-            auto const whole = [&](Length v) {
-                return static_cast<std::int32_t>(std::llround(in_mm(v))) * mm;
-            };
-            BodyPart const solid{.kind = part.kind,
-                                 .side = part.side,
-                                 .shape = part.shape,
-                                 .a = {},
-                                 .b = {},
-                                 .radius = 0 * mm,
-                                 .end_radius = 0 * mm,
-                                 .half_extents = {.right = whole(box.half_extents.x),
-                                                  .forward = whole(box.half_extents.z),
-                                                  .up = whole(box.half_extents.y)},
-                                 .taper_bottom_half_right = whole(part.taper_bottom_half_right),
-                                 .rounding = whole(part.rounding)};
-            return bodyPartOutsideMm(solid, along(box.right), along(box.forward), along(box.up));
-        }
-    }
-    return 0.0;
-}
-
-// How deep `p` lies inside `part` (<= 0 outside or on it).
-double depthInPart(BodyPartPose const& part, P3 p) {
-    return -posedPartOutsideMm(part, p.x, p.y, p.z);
+// How deep `p` lies inside the drawn posed part `part` of `state`'s suit (<= 0 outside or on it):
+// `posedBodyPartOutsideMm`.
+double depthInPart(PlayerState const& state, BodyPartPose const& part, P3 p) {
+    return -posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part,
+                                   Vec3<Length>{p.x * mm, p.y * mm, p.z * mm});
 }
 
 // The deepest sample of `a`'s faces inside `b` or of `b`'s faces inside `a`.
@@ -180,9 +138,9 @@ std::string partName(BodyPartPose const& part) {
 }
 
 // Whether the capsule `a`..`b` of `radius` (mm) enters `part`, on 41 axis samples.
-bool capsuleEnters(P3 a, P3 b, double radius, BodyPartPose const& part) {
+bool capsuleEnters(PlayerState const& state, P3 a, P3 b, double radius, BodyPartPose const& part) {
     for (int i = 0; i <= 40; ++i) {
-        if (depthInPart(part, a + (b - a) * (i / 40.0)) + radius > k_strict_mm) return true;
+        if (depthInPart(state, part, a + (b - a) * (i / 40.0)) + radius > k_strict_mm) return true;
     }
     return false;
 }
@@ -190,7 +148,7 @@ bool capsuleEnters(P3 a, P3 b, double radius, BodyPartPose const& part) {
 // Whether `part` is excluded for a forearm rest on `own_side` (orchestrator decision D2): that
 // side's forearm, elbow and hand, and every part the own forearm capsule enters -- except the own
 // upper arm, which is never excluded.
-bool excludedForForearmRest(BodyPartPoses const& body, BodySide own_side,
+bool excludedForForearmRest(PlayerState const& state, BodyPartPoses const& body, BodySide own_side,
                             BodyPartPose const& part) {
     bool const own = part.side == own_side;
     if (own && (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_elbow_joint ||
@@ -201,7 +159,7 @@ bool excludedForForearmRest(BodyPartPoses const& body, BodySide own_side,
     for (std::size_t k = 0; k < body.count; ++k) {
         BodyPartPose const& forearm = body.parts[k];
         if (forearm.kind != BodyPartKind::k_forearm || forearm.side != own_side) continue;
-        return capsuleEnters(mmOf(forearm.a), mmOf(forearm.b),
+        return capsuleEnters(state, mmOf(forearm.a), mmOf(forearm.b),
                              forearm.radius.numerical_value_in(mm), part);
     }
     return false;
@@ -210,15 +168,15 @@ bool excludedForForearmRest(BodyPartPoses const& body, BodySide own_side,
 // The deepest face sample of `box` inside a part of `body`; for a forearm rest (`own_side` left
 // or right) the parts `excludedForForearmRest` names are skipped. Sets `part_kind` to the index of
 // the part hit.
-double bodyDepth(WeaponBoxPose const& box, BodyPartPoses const& body,
+double bodyDepth(PlayerState const& state, WeaponBoxPose const& box, BodyPartPoses const& body,
                  std::optional<BodySide> own_side, int* part_kind) {
     double deepest = 0.0;
     std::vector<P3> const samples = faceSamples(box);
     for (std::size_t j = 0; j < body.count; ++j) {
         BodyPartPose const& part = body.parts[j];
-        if (own_side.has_value() && excludedForForearmRest(body, *own_side, part)) continue;
+        if (own_side.has_value() && excludedForForearmRest(state, body, *own_side, part)) continue;
         for (P3 const& p : samples) {
-            double const d = depthInPart(part, p);
+            double const d = depthInPart(state, part, p);
             if (d > deepest) {
                 deepest = d;
                 *part_kind = static_cast<int>(j);
@@ -388,7 +346,7 @@ Run runCriterion3() {
                                 BodySide const own = rests[i].carrier == Category::k_side_arm
                                                          ? BodySide::k_right
                                                          : BodySide::k_left;
-                                double const d = bodyDepth(pose(i), *posed, own, &part);
+                                double const d = bodyDepth(state, pose(i), *posed, own, &part);
                                 if (d > k_strict_mm) {
                                     BodyPartPose const* forearm = nullptr;
                                     for (std::size_t k = 0; k < posed->count; ++k) {
@@ -401,7 +359,7 @@ Run runCriterion3() {
                                         posed->parts[static_cast<std::size_t>(part)];
                                     bool const forearm_inside =
                                         forearm != nullptr &&
-                                        capsuleEnters(mmOf(forearm->a), mmOf(forearm->b),
+                                        capsuleEnters(state, mmOf(forearm->a), mmOf(forearm->b),
                                                       forearm->radius.numerical_value_in(mm), hit);
                                     run.forearm_body.add(
                                         key + " into " + partName(hit) +
@@ -414,7 +372,8 @@ Run runCriterion3() {
                                 }
                             } else {
                                 if (!still.has_value()) still = bodyPartPoses(state, aim.frame);
-                                double const d = bodyDepth(pose(i), *still, std::nullopt, &part);
+                                double const d =
+                                    bodyDepth(state, pose(i), *still, std::nullopt, &part);
                                 if (d > k_strict_mm) {
                                     run.back_body.add(
                                         key + " into " +
