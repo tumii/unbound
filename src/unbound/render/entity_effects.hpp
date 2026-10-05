@@ -74,7 +74,7 @@ inline constexpr double k_protector_barrel_half_length_mm =
 ///   (PLAN-suit-mesh-pipeline): `part_mesh[s][i]` for part `i` of `suitBody(suit)`, `s` the
 ///   suit's `SuitType` value; `mannequin_mesh[s][i]` the mid-detail mannequin mesh of that part
 ///   (`buildMannequinMeshes`, render/mannequin_mesh.hpp; PLAN-mannequin-skeleton), drawn with
-///   `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterPod` of suit `s`'s pod radius;
+///   `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterOrb` of suit `s`'s orb radius;
 ///   `clearance[s]`, `buildThrusterClearance(s,
 ///   k_thruster_flame_length_mm)` (animation/thruster_firing.hpp,
 ///   PLAN-plate-redesign-second-pass). The 3D backend fills it when it hands every suit's meshes
@@ -177,30 +177,27 @@ struct ThrusterPodPoses {
                                                 unbound::BodyMotion const& motion,
                                                 unbound::ThrusterClearance const& clearance);
 
-/// \brief Thruster pods (`suitThrusters`, //unbound/modelling:suit; `thrusterAim`,
+/// \brief Thruster orbs (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, debug, aim, motion,
-///   meshes.clearance[suit])` (in every suit model, so `meshes` carries the clearance tables
-///   whatever `model` is). `k_mesh`: per pod the pod mesh (`meshes.pod_mesh`) at `center_mm` with
-///   forward `axis`, `addRigidMesh` with
-///   `suitMeshPalette(armor_color, body_color, effect_color)` and
-///   `glowForAlpha(k_glow_suit_seam, 1)`; an outlet disc at `thrusterPodOutlet` along the axis, a
-///   tenth of its radius thick (opaque, whitened and glowing while firing; translucent at the idle
-///   alpha otherwise). `k_body`, `k_capsule`: the body sphere (`body_color` darkened) and the
-///   outlet sphere (`effect_color`) as before, the outlet offset along the axis. A firing pod
-///   draws exactly one flame cone along the axis: its base on the outlet's centre (`k_mesh`: the
-///   outlet disc's, on the orb's cut-out floor; otherwise the outlet sphere's) with radius
-///   `thrusterFlameRadiusMm(pod radius, 0, k_thruster_flame_length_mm)` (the outlet disc's radius
-///   `k_pod_outlet_radius_share * r`, narrower than the ball), its apex
-///   `k_thruster_flame_length_mm` further along, so its radius shrinks linearly to 0 and is
-///   `thrusterFlameRadiusMm` at every point; during `dashFlashActive(state, now)` the same cone,
-///   opaque and whitened (no wider); and the backfire sphere from `world::clearanceAlong` along the
-///   axis -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast. Lighting:
-///   `setLighting` is never called; every draw keeps the lighting current at the call. The caller
-///   passes the same `aim` and `motion` it passes to `addSuitBody` for that agent, so the pods ride
-///   the drawn torso.
+///   meshes.clearance[suit])`. In every suit model each orb is one `addRigidMesh(
+///   meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb` of the suit's orb radius) with
+///   forward `axis`, in the model's palette (`k_body`, `k_capsule`: `mannequinPalette(armor_color,
+///   body_color)`; `k_mesh`: `suitMeshPalette(armor_color, body_color, effect_color)`) with its
+///   `k_emissive` entry `effect_color` while dark and `lerpToWhite(effect_color,
+///   k_thruster_outlet_firing_whiten)` while firing, glowing at `glowForAlpha(
+///   k_glow_thruster_outlet_idle, 1)` or `glowForAlpha(k_glow_thruster_outlet_firing, 1)`. No
+///   housing, nozzle disc or outlet sphere. A firing orb draws exactly one flame cone along the
+///   axis: its base on the dish floor (`thrusterPodOutlet` along the axis) with radius
+///   `thrusterFlameRadiusMm(orb radius, 0, k_thruster_flame_length_mm)` (`k_pod_outlet_radius_share
+///   * r`, narrower than the ball), its apex `k_thruster_flame_length_mm` further along, so its
+///   radius shrinks linearly to 0 and is `thrusterFlameRadiusMm` at every point; during
+///   `dashFlashActive(state, now)` the same cone, opaque and whitened (no wider); and the backfire
+///   sphere from `world::clearanceAlong` along the axis -- the render-side counterpart of
+///   `physics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
+///   draw keeps the lighting current at the call. The caller passes the same `aim` and `motion`
+///   it passes to `addSuitBody` for that agent, so the orbs ride the drawn torso.
 /// \pre `aim.frame` unit; every field of `motion` finite. `debug` is `state`'s force breakdown
-///   of the current tick. `meshes` filled for the `EntityRenderer` drawn into (its meshes with
-///   `k_mesh`; its `clearance` always).
+///   of the current tick. `meshes` filled for the `EntityRenderer` drawn into.
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,

@@ -468,10 +468,10 @@ cc_library(
     deps = ["//unbound/modelling:suit"],
 )
 
-# Where each thruster pod points and whether it fires, the rest-pose flame clearance and the
-# clear-direction table (thrusterAim, thrusterIdleAxis, exhaustClearsBody, buildThrusterClearance;
-# PLAN-thruster-pods, PLAN-plate-redesign-second-pass). On core and modelling only, so
-# render:suit_mesh reads the idle axes without pulling in :pose.
+# Where each thruster orb points and whether it fires, the rest-pose flame clearance and the
+# clear-direction table (thrusterFiring, k_thruster_idle_axis, exhaustClearsBody,
+# buildThrusterClearance; PLAN-thruster-orbs). On core and modelling only, so render:suit_mesh
+# reads the idle axis without pulling in :pose.
 cc_library(
     name = "thruster_firing",
     srcs = ["thruster_firing.cpp"],

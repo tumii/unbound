@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# PLAN-jetpack-blast Phase B, playtest step 4 shot B: jet straight up. Since PLAN-thruster-pods
-# each pod aims its exhaust within its role's range (thrusterAim): the mains, the light and medium
-# shoulder pods, the heavy's flank pods and the ankle pods fire straight down, the shin pods down
-# and slightly back; the heavy's top pods never exhaust downward, so they stay dark.
+# PLAN-jetpack-blast Phase B, playtest step 4 shot B: jet straight up. Since PLAN-thruster-orbs
+# every orb whose field allows straight down fires exactly down (thrusterFiring); the others stay
+# dark, their dishes turned the same way.
 # Run `bazel build //tools/scene_viewer` first.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"

@@ -1015,7 +1015,7 @@ void expectSameVertex(EntityVertex const& a, EntityVertex const& b) {
 }
 
 TEST(AppendMeshTest, CountsAddAndTheAppendedIndicesAreOffset) {
-    EntityMeshData const first = buildThrusterPod(40.0f);
+    EntityMeshData const first = buildThrusterOrb(40.0f);
     EntityMeshData const second = buildChevron(testChevron(20.0f));
     EntityMeshData into = first;
     appendMesh(into, second);
@@ -1070,14 +1070,14 @@ TEST_P(BuildSuitMeshesTest, ArmouredTrianglesAreHardEdged) {
     }
 }
 
-// --- PLAN-thruster-pods: buildThrusterPod, thrusterPodOutlet ---
+// --- PLAN-thruster-orbs: buildThrusterOrb, thrusterPodOutlet ---
 
 constexpr std::array<float, 3> k_pod_radii = {12.5f, 35.0f, 45.0f};
 
-TEST(BuildThrusterPodTest, EveryVertexLiesWithinItsDocumentedBounds) {
+TEST(BuildThrusterOrbTest, EveryVertexLiesWithinItsDocumentedBounds) {
     for (float const r : k_pod_radii) {
         SCOPED_TRACE(r);
-        EntityMeshData const m = buildThrusterPod(r);
+        EntityMeshData const m = buildThrusterOrb(r);
         ASSERT_FALSE(m.vertices.empty());
         expectIndicesValid(m);
         expectUnitNormals(m);
@@ -1088,40 +1088,51 @@ TEST(BuildThrusterPodTest, EveryVertexLiesWithinItsDocumentedBounds) {
     }
 }
 
-TEST(BuildThrusterPodTest, SecondaryVerticesLieOnlyOnTheCutOutFloor) {
+// The dish: every k_emissive vertex on the cut sphere between the floor and the rim, its normal
+// toward the cut sphere's centre; the deepest one is the floor point; every other vertex is
+// k_undersuit.
+TEST(BuildThrusterOrbTest, EmissiveVerticesFormTheDishOnTheCutSphere) {
     for (float const r : k_pod_radii) {
         SCOPED_TRACE(r);
-        EntityMeshData const m = buildThrusterPod(r);
-        NozzleOutlet const outlet = thrusterPodOutlet(r);
-        std::size_t secondary = 0;
+        EntityMeshData const m = buildThrusterOrb(r);
+        V3 const cut_center{0.0, 0.0, k_pod_cut_center_share * r};
+        std::size_t emissive = 0;
+        double deepest = 1e9;
         for (EntityVertex const& v : m.vertices) {
-            if (v.tone != static_cast<std::uint32_t>(MeshTone::k_secondary)) continue;
-            ++secondary;
-            EXPECT_NEAR(v.position[2], k_pod_outlet_depth_share * r, 1e-3);
-            EXPECT_NEAR(v.normal[2], 1.0f, 1e-3);
-            EXPECT_LE(dist(v3(v.position), v3(outlet.center)), outlet.radius + 1e-3);
+            V3 const p = v3(v.position);
+            if (v.tone != static_cast<std::uint32_t>(MeshTone::k_emissive)) {
+                EXPECT_EQ(v.tone, static_cast<std::uint32_t>(MeshTone::k_undersuit));
+                continue;
+            }
+            ++emissive;
+            EXPECT_NEAR(dist(p, cut_center), k_pod_cut_radius_share * r, 1e-3);
+            EXPECT_GE(p[2], (k_pod_outlet_depth_share * r) - 1e-3);
+            EXPECT_LE(p[2], (k_pod_rim_height_share * r) + 1e-3);
+            EXPECT_LT(dist(v3(v.normal), unit(sub(cut_center, p))), 1e-3);
+            deepest = std::min(deepest, p[2]);
         }
-        EXPECT_GT(secondary, 0u);
+        EXPECT_GT(emissive, 0u);
+        EXPECT_NEAR(deepest, k_pod_outlet_depth_share * r, 1e-3);
     }
 }
 
-TEST(BuildThrusterPodTest, IsClosedAndOutward) {
+TEST(BuildThrusterOrbTest, IsClosedAndOutward) {
     for (float const r : k_pod_radii) {
         SCOPED_TRACE(r);
-        EntityMeshData const m = buildThrusterPod(r);
+        EntityMeshData const m = buildThrusterOrb(r);
         expectClosedByPosition(m);
         expectOutward(m);
     }
 }
 
-TEST(BuildThrusterPodTest, ANonPositiveRadiusGivesAnEmptyMesh) {
-    expectEmpty(buildThrusterPod(0.0f));
-    expectEmpty(buildThrusterPod(-10.0f));
+TEST(BuildThrusterOrbTest, ANonPositiveRadiusGivesAnEmptyMesh) {
+    expectEmpty(buildThrusterOrb(0.0f));
+    expectEmpty(buildThrusterOrb(-10.0f));
 }
 
-TEST(BuildThrusterPodTest, IsDeterministic) {
-    EntityMeshData const a = buildThrusterPod(40.0f);
-    EntityMeshData const b = buildThrusterPod(40.0f);
+TEST(BuildThrusterOrbTest, IsDeterministic) {
+    EntityMeshData const a = buildThrusterOrb(40.0f);
+    EntityMeshData const b = buildThrusterOrb(40.0f);
     ASSERT_EQ(a.vertices.size(), b.vertices.size());
     EXPECT_EQ(a.indices, b.indices);
     for (std::size_t i = 0; i < a.vertices.size(); ++i)
@@ -3142,10 +3153,10 @@ TEST_P(BuildSuitMeshesTest, ThePacksRearSurfaceIsSmoothAndItsRimAndRidgeHardEdge
     ADD_FAILURE() << "no pack";
 }
 
-TEST(BuildThrusterPodTest, EveryBallVertexsNormalIsItsUnitPosition) {
+TEST(BuildThrusterOrbTest, EveryBallVertexsNormalIsItsUnitPosition) {
     for (float const r : k_pod_radii) {
         SCOPED_TRACE(r);
-        EntityMeshData const m = buildThrusterPod(r);
+        EntityMeshData const m = buildThrusterOrb(r);
         std::size_t ball = 0;
         for (EntityVertex const& v : m.vertices) {
             V3 const p = v3(v.position);
