@@ -1580,7 +1580,7 @@ TEST(PodKeepOutsTest, ScaleKeepOutsAreOneLipSpherePerPodOfTheBoneInSuitOrder) {
             std::vector<KeepOutSphere> expected;
             for (ThrusterGeometry const& pod : suitThrusters(suit)) {
                 if (thrusterBone(pod) != bone) continue;
-                Vec3<double> const axis = thrusterIdleAxis(pod.role, pod.side);
+                Vec3<double> const axis = k_thruster_idle_axis;
                 V3 const n = meshAxes(V3{axis.x, axis.y, axis.z});
                 V3 const c = meshAxes(sub(rfu(pod.center), joint));
                 double const r = mmOf(pod.radius);

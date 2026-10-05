@@ -4,41 +4,40 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 
-// Data leaf: one suit thruster pod. The per-suit table is in suit_geometry.hpp; the aim rule
-// (`thrusterAim`) is presentation and lives in animation/thruster_firing.hpp.
+// Data leaf: one suit thruster orb. The per-suit table is in suit_geometry.hpp, the forbidden jet
+// directions per role in thruster_field.hpp; the firing rule (`thrusterFiring`) is presentation and
+// lives in animation/thruster_firing.hpp.
 namespace unbound {
 inline namespace modelling {
 
 /// \brief The side of the suit's mirror plane a thruster sits on: in a suit's table
-/// (`suitThrusters`)
-///   `k_left` has `center.right < 0` and `k_right` has `center.right > 0`. The zero entries past a
-///   table's used count (`ThrusterGeometry{}`) carry `k_left` with `center.right == 0`.
+///   (`suitThrusters`) `k_left` has `center.right < 0` and `k_right` has `center.right > 0`. The
+///   zero entries past a table's used count (`ThrusterGeometry{}`) carry `k_left` with
+///   `center.right == 0`.
 enum class ThrusterSide : U8 { k_left, k_right };
 
-/// \brief What a thruster is, which sets where it sits (`derivedThrusters`) and its rest axis
-///   (`thrusterIdleAxis`, animation/thruster_firing.hpp): a main on the pack's bottom; a
-///   shoulder pod outboard of the pack's top corner (light, medium); the heavy's top pod over the
-///   pack's top corner and its flank pod outboard of it; a boot pod on the shin's rear or on the
-///   outer ankle.
+/// \brief What a thruster orb is; it sets the orb's forbidden jet directions
+///   (`thrusterForbiddenMask`, thruster_field.hpp) and its carrying bone (`thrusterBone`). Mains
+///   sit behind the lower back: `k_main_lower` the inner pair (every suit), `k_main_upper` steep
+///   up-outward of it (medium, heavy), `k_main_lower_outer` flat up-outward of the lower pair and
+///   `k_main_upper_outer` flat up-outward of the upper pair (heavy). `k_shoulder` over and behind
+///   the shoulders; `k_hip` at waist height inward of the shoulders (heavy); `k_ankle_outer`
+///   backward-outward of the ankle (medium, heavy), `k_ankle_inner` its twin on the inner side
+///   (heavy).
 enum class ThrusterRole : U8 {
-    k_main,
-    k_shoulder,
-    k_shoulder_top,
-    k_shoulder_flank,
-    k_boot_shin,
-    k_boot_ankle,
     k_main_lower,
     k_main_upper,
     k_main_lower_outer,
     k_main_upper_outer,
+    k_shoulder,
     k_hip,
     k_ankle_outer,
     k_ankle_inner
 };
 
-/// \brief One thruster pod: `center` in the body frame (origin at the feet; `right`/`forward`
-///   along the horizontal heading, `up` world up), ball `radius`, `side`, `role`. Every pod
-///   draws one flame.
+/// \brief One thruster orb: `center` in the body frame (origin at the feet; `right`/`forward`
+///   along the horizontal heading, `up` world up), ball `radius`, `side`, `role`. Every orb
+///   draws at most one flame.
 struct ThrusterGeometry {
     FrameOffsetMm center;
     MilliMeterI32 radius;

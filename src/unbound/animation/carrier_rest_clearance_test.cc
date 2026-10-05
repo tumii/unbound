@@ -240,10 +240,10 @@ double stowOverlapAllowance(suit::SuitType suit, Rest const& a, Rest const& b) {
     bool const small_medium = (a.carrier == Category::k_small && b.carrier == Category::k_medium) ||
                               (a.carrier == Category::k_medium && b.carrier == Category::k_small);
     if (!small_medium) return 0.0;
-    double const pack =
-        (2 * suitGeometry(suit).body_proportions.backpack_half.up - k_medium_stow_drop -
-         suitGeometry(suit).carriers.small_pair.segment_radius - k_stow_gap)
-            .numerical_value_in(mm);
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
+    double const pack = (land.backpack_top - land.backpack_bottom - k_medium_stow_drop -
+                         suitGeometry(suit).carriers.small_pair.segment_radius - k_stow_gap)
+                            .numerical_value_in(mm);
     double const stacked =
         (2 * weaponFoldedHalfExtents(a.weapon).right + 2 * weaponFoldedHalfExtents(b.weapon).right)
             .numerical_value_in(mm);

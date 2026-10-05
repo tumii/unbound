@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <optional>
+#include <span>
 
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/core/units.hpp"
@@ -16,23 +18,18 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
-// Where each of a suit's thruster pods points and whether it fires for a wanted exhaust, the
-// rest-pose check that a pod's flame stays out of the suit, and the per-pod table of clear exhaust
-// directions built from it: the drawn-only rule over the thruster table in
-// //unbound/modelling:suit (`suitThrusters`, PLAN-thruster-pods, PLAN-plate-redesign-second-pass).
-// Pure; never read by the simulation.
+// The rest-pose check that a thruster orb's flame stays out of the suit, and the per-orb table of
+// clear exhaust directions built from it, over the thruster table in //unbound/modelling:suit
+// (`suitThrusters`, PLAN-thruster-orbs). Pure; never read by the simulation.
 namespace unbound {
 
-/// \brief A shin pod's exhaust leans back from straight down by at least this angle
-///   (engineering: the flame clears the heel).
-inline constexpr DegreeI32 k_boot_shin_back_tilt = 20 * deg;
-/// \brief The extra clearance (mm) a flame keeps from every obstacle in `exhaustClearsBody`.
+/// \brief The extra clearance (mm) a flame keeps from every obstacle (`flameObstaclePart`).
 inline constexpr double k_thruster_clearance_margin_mm = 5.0;
-/// \brief The widest angle between the wanted exhaust and the closest clear direction at which a
-///   pod still fires (developer 2026-10-02, widened from 45 degrees the same day: the drawn suit
-///   tilts with the thrust, and the wanted exhaust is mapped into the posed bone every frame, so a
-///   pod that starts further off swings into line).
-inline constexpr DegreeI32 k_thruster_fire_cone = 60 * deg;
+
+/// \brief The direction every orb rests along when the suit does not jet, in its bone's axes
+///   `(x, y, z) = (right, forward, up)`: down-back, `(0, -1/sqrt 2, -1/sqrt 2)`.
+inline constexpr Vec3<double> k_thruster_idle_axis{0.0, -std::numbers::sqrt2 / 2.0,
+                                                   -std::numbers::sqrt2 / 2.0};
 
 /// \brief The radius (mm) of the flame of a pod of ball radius `pod_radius`, drawn as a cone of
 ///   length `length` (mm) from its outlet, at `along` (mm) past the outlet: `f * pod_radius * (1 -
@@ -48,60 +45,12 @@ inline constexpr DegreeI32 k_thruster_fire_cone = 60 * deg;
     return outlet * std::clamp(1.0 - (along / length), 0.0, 1.0);
 }
 
-/// \brief Where a pod points and whether it fires. `exhaust` is unit, in the carrying bone's
-///   axes `(x, y, z) = (right, forward, up)` (as `boneDirection`).
-struct ThrusterAim {
-    Vec3<double> exhaust;
-    bool fires;
-};
-
 namespace detail {
 
-/// \brief `angle` in radians.
-[[nodiscard]] inline double thrusterAngleRad(DegreeI32 angle) {
-    return static_cast<double>(angle.numerical_value_in(deg)) * std::numbers::pi / 180.0;
-}
-
-/// \brief `+1` for `k_right`, `-1` for `k_left`.
-[[nodiscard]] constexpr double thrusterSideSign(ThrusterSide side) {
-    return side == ThrusterSide::k_left ? -1.0 : 1.0;
-}
-
-/// \brief The step (mm) between `exhaustClearsBody`'s sample points.
+/// \brief The step (mm) between `flameObstaclePart`'s sample points.
 inline constexpr double k_exhaust_sample_step_mm = 10.0;
 
 }  // namespace detail
-
-/// \brief The direction a pod of `role` on `side` points while it does not fire, in its bone's
-///   axes, with `σ = -1` for `k_left` and `+1` for `k_right`: `k_main` and `k_boot_ankle`
-///   `(0, 0, -1)`; `k_shoulder` and `k_shoulder_flank` `(σ, 0, 0)`; `k_shoulder_top`
-///   `(0, 0, 1)`; `k_boot_shin` `(0, -sin γ, -cos γ)` with `γ = k_boot_shin_back_tilt`. Unit.
-///   `thrusterAim` returns it for a pod that does not fire.
-[[nodiscard]] inline Vec3<double> thrusterIdleAxis(ThrusterRole role, ThrusterSide side) {
-    double const sigma = detail::thrusterSideSign(side);
-    switch (role) {
-        case ThrusterRole::k_main:
-        case ThrusterRole::k_main_lower:
-        case ThrusterRole::k_main_upper:
-        case ThrusterRole::k_main_lower_outer:
-        case ThrusterRole::k_main_upper_outer:
-        case ThrusterRole::k_hip:
-        case ThrusterRole::k_ankle_outer:
-        case ThrusterRole::k_ankle_inner:
-        case ThrusterRole::k_boot_ankle:
-            return {0.0, 0.0, -1.0};
-        case ThrusterRole::k_shoulder:
-        case ThrusterRole::k_shoulder_flank:
-            return {sigma, 0.0, 0.0};
-        case ThrusterRole::k_shoulder_top:
-            return {0.0, 0.0, 1.0};
-        case ThrusterRole::k_boot_shin: {
-            double const gamma = detail::thrusterAngleRad(k_boot_shin_back_tilt);
-            return {0.0, -std::sin(gamma), -std::cos(gamma)};
-        }
-    }
-    return {0.0, 0.0, -1.0};
-}
 
 /// \brief The grid cell of the direction `d` (bone axes `(x, y, z) = (right, forward, up)`).
 /// \pre `d` non-zero (it need not be unit). A zero `d` gives an unspecified cell.
@@ -120,29 +69,39 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 /// \pre `cell < k_thruster_clearance_cells`.
 [[nodiscard]] Vec3<double> thrusterClearanceCellCenter(std::size_t cell);
 
-/// \brief Whether pod `index` of `suitThrusters(suit)`, exhausting along `exhaust` (body frame,
-///   rest pose), fires without its flame of length `length` meeting the suit.
-/// \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit; `length >= 0`.
-/// \detail With `c`, `r` the pod's centre and radius, samples `a_k = min(10 k, length)` mm for `k =
-/// 0, 1, ...` up to and including `a_k =
-///   length`, points `p_k = c + exhaust * (k_pod_outlet_depth_share * r + a_k)`, flame radius
-///   `f_k = thrusterFlameRadiusMm(r, a_k, length)`, `m = k_thruster_clearance_margin_mm`; false
-///   iff some `p_k` lies too close to an obstacle:
-///   - a part of the clearance envelope (`envelopePart` of every part of `suitCoreBody(suit)` with
-///     the suit's `inflation`: at or outside the drawn `suitBody`) that is the pod's mount
-///     (`bodyPartOutsideMm(part, c) < r` (body_solid.hpp): the pod's ball touches its primitive,
-///     e.g. the pack under a main, the shin behind a boot pod): `bodyPartOutsideMm(part, p_k) < m`
-///     (the flame's axis only: a flame may brush its own mount's armour);
-///   - any other part: `bodyPartOutsideMm(part, p_k) < g(part) + f_k + m`, with `A =
-///     armorLayout(suit)`, `g = armorReach(A, kind)` for `k_neck`, `k_upper_arm`, `k_forearm`,
-///     `k_thigh`, `k_shin`, `k_shoulder_joint`; `4 * scale_thickness` for `k_chest` and
-///     `k_abdomen` when `A.scale_mail` (their plates are on the front, away from every pod), else
-///     0; 0 for every other kind;
-///   - another pod's ball (centre `c'`, radius `r'`): `|p_k - c'| < r' + f_k + m`.
-///   The test is sampled: a graze shorter than the 10 mm step between samples may pass. An
-///   implementation may stop sampling once every remaining sample provably clears (e.g. the
-///   point has left the bounding box of all grown obstacles and moves away
-///   from it); the result is as if every sample were tested. Pure, deterministic.
+/// \brief False for `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand` (the arms are reworked
+///   in steps 3 and 5 of the player-model redesign); true for every other kind, `k_backpack`
+///   included.
+[[nodiscard]] constexpr bool isThrusterObstacle(BodyPartKind kind) {
+    return kind != BodyPartKind::k_upper_arm && kind != BodyPartKind::k_elbow_joint &&
+           kind != BodyPartKind::k_forearm && kind != BodyPartKind::k_hand;
+}
+
+/// \brief The lowest index in `parts` of an obstacle (`isThrusterObstacle`) that the flame of an
+///   orb at `center` (mm, same frame as `parts`) with ball `radius`, along unit `exhaust`, of
+///   length `length`, comes too close to; `nullopt` when it clears every obstacle (an empty span
+///   included).
+/// \pre `exhaust` unit; `length >= 0`.
+/// \detail Samples `a_k = min(10 k, length)` for `k = 0, 1, ...` up to and including `length`
+///   (so `length == 0` samples only the outlet, `a_0 = 0`), points `p_k = center + exhaust *
+///   (k_pod_outlet_depth_share * r + a_k)` (`r = radius`), flame radius `f_k =
+///   thrusterFlameRadiusMm(radius, a_k, length)`; part `j` is too close iff
+///   `bodyPartOutsideMm(parts[j], p_k) < f_k + k_thruster_clearance_margin_mm` for some `k`.
+///   The implementation only
+///   evaluates the samples inside each part's bounding box grown by the widest flame and the
+///   margin, which cannot change the result: the result is as if every sample were tested. Pure,
+///   deterministic.
+[[nodiscard]] std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
+                                                           Vec3<double> const& center,
+                                                           MilliMeterI32 radius,
+                                                           Vec3<double> const& exhaust,
+                                                           MilliMeterF64 length);
+
+/// \brief `!flameObstaclePart(suitBody(suit), c, r, exhaust, length).has_value()` for pod
+///   `index` of `suitThrusters(suit)` (centre `c`, radius `r`), at rest: the flame clears the
+///   drawn body (arm parts excluded, `isThrusterObstacle`) and the pack. Other orbs are not
+///   obstacles here. \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit;
+///   `length >= 0`.
 [[nodiscard]] bool exhaustClearsBody(suit::SuitType suit, std::size_t index,
                                      Vec3<double> const& exhaust, MilliMeterF64 length);
 
@@ -153,33 +112,13 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 ///   `c` is clear, `k_thruster_no_clear_cell` when pod `i` has no clear cell. Entries at or past
 ///   `pods` have no bit set and every `nearest` value `k_thruster_no_clear_cell`.
 /// \pre `suit` valid; `length >= 0`.
-/// \detail Cell centres only (D7: a flame may brush an edge inside a clear cell). Mirror symmetry
-///   of `clear`: for a mirror pair (entries `2q`, `2q + 1`), bit `c` of `clear[2q]` equals bit
-///   `c'` of `clear[2q + 1]` with `c' = thrusterClearanceCell` of cell `c`'s centre with `x`
-///   negated, and `nearest` mirrors alike: `nearest[2q][c]` is the mirror cell of
-///   `nearest[2q + 1][c']`. Ties in the dot (exact) go first to the larger `sigma *
-///   centre(n).x` (`sigma` +1 for a right pod, -1 for a left one: the outboard side), then to the
-///   lowest index of `n` for a right pod and of `n`'s mirror cell for a left pod. Built once per
-///   suit at start-up
-///   (the 3D backend); deterministic.
+/// \detail Cell centres only. Mirror symmetry of `clear`: for a mirror pair (entries `2q`, `2q +
+///   1`), bit `c` of `clear[2q]` equals bit `c'` of `clear[2q + 1]` with `c' =
+///   thrusterClearanceCell` of cell `c`'s centre with `x` negated, and `nearest` mirrors alike:
+///   `nearest[2q][c]` is the mirror cell of `nearest[2q + 1][c']`. Ties in the dot (exact) go
+///   first to the larger `sigma * centre(n).x` (`sigma` +1 for a right pod, -1 for a left one:
+///   the outboard side), then to the lowest index of `n` for a right pod and of `n`'s mirror cell
+///   for a left pod. Built once per suit at start-up (the 3D backend); deterministic.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length);
-
-/// \brief The aim of pod `index` of `suit` for the wanted exhaust `wanted` (bone axes).
-/// \pre `clearance` is `buildThrusterClearance(suit, ...)`; `index < clearance.pods`; `wanted`
-///   unit (a non-unit, non-zero `wanted` is returned unchanged in case 1 and normalised for the
-///   cone test; zero is unspecified).
-/// \detail With `c = thrusterClearanceCell(wanted)`, `n = clearance.nearest[index][c]`, `idle =
-///   thrusterIdleAxis(role, side)` (role, side of `suitThrusters(suit)[index]`):
-///   1. bit `c` of `clearance.clear[index]` set: `{wanted, true}` (exactly along the wanted
-///      exhaust);
-///   2. else, `n != k_thruster_no_clear_cell` and `dot(thrusterClearanceCellCenter(n),
-///      unit(wanted)) >= cos(k_thruster_fire_cone)`: `{thrusterClearanceCellCenter(n), true}`
-///      (the closest clear direction, which still contributes to the force);
-///   3. else `{idle, false}`.
-///   "Closest" is measured from the centre of `wanted`'s cell, so case 2 may pick a clear cell
-///   up to half a cell farther from `wanted` itself. A firing aim's exhaust is always within
-///   `k_thruster_fire_cone` of `wanted` and in a clear cell. Pure.
-[[nodiscard]] ThrusterAim thrusterAim(ThrusterClearance const& clearance, suit::SuitType suit,
-                                      std::size_t index, Vec3<double> const& wanted);
 
 }  // namespace unbound

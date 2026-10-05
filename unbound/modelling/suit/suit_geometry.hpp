@@ -166,7 +166,8 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 /// \brief The carrier arms of proportions `p` for capacity `capacity` (`L = bodyLandmarks(p)`):
 ///   roots small pair `(backpackHalfRightAt(p, u_s), L.backpack_forward, u_s)` with `u_s =
 ///   L.backpack_bottom`, medium pair the same with `u_m = L.backpack_top`, large arm
-///   `(-(backpack_half.right*4/5), L.backpack_forward + backpack_half.forward, L.backpack_top)`:
+///   `(-(backpack_top_half_right*4/5), L.backpack_forward + backpack_half_forward,
+///   L.backpack_top)`:
 ///   the pairs on the backpack's side edges (the drawn trapezoid's half width), the small pair at
 ///   the bottom edge and the medium pair at the top edge (PLAN-weapon-stow-and-equip fix round 2,
 ///   developer 2026-09-29, "move pair roots": their first segments and folds run below and above
@@ -214,8 +215,8 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
                      .up = medium_up},
                     k_carrier_pair_segment_count, lengths[1], p.upper_arm_radius.start * 3 / 10),
         .large_arm = carrier(capacity.large,
-                             {.right = -(p.backpack_half.right * 4 / 5),
-                              .forward = land.backpack_forward + p.backpack_half.forward,
+                             {.right = -(p.backpack_top_half_right * 4 / 5),
+                              .forward = land.backpack_forward + p.backpack_half_forward,
                               .up = land.backpack_top},
                              k_carrier_large_segment_count, k_utility_arm_segment_lengths[0],
                              k_utility_arm_segment_radius),
@@ -323,8 +324,8 @@ inline constexpr std::size_t k_max_thrusters = 16;
 
 /// \brief Every geometric fact of one suit. `eye_height` is the eye's height above the feet on
 ///   the capsule axis (`body_proportions.eye_up`). `thrusters` holds `thruster_entries` thruster
-///   pods in mirror pairs (mains, then shoulder pods, then boot pods; see `derivedThrusters`),
-///   centres in the body frame; the entries past `thruster_entries` are zero. `arm` is the utility
+///   orbs in mirror pairs in role order (see `derivedThrusters`), centres in the body frame; the
+///   entries past `thruster_entries` are zero. `arm` is the utility
 ///   arm. `firing[m]` is the point the round leaves from for mount `m`, in the aim frame (origin at
 ///   the eye, `forward` the aim direction). `steep[m]` is mount `m`'s steep-aim standoff
 ///   (`derivedSteepStandoffs`; see `firingSteepStandoff`). `body_proportions` are the body's
@@ -357,137 +358,70 @@ struct SuitGeometry {
     HandGeometry hand;
 };
 
-/// \brief The pod layout of one suit (see `derivedThrusters`): `main_pairs_per_set` mirror
-///   pairs of mains per set, a second (raised) set iff `raised_mains`, 1 or 2 shoulder pods
-///   and 0, 1 or 2 boot pods per side, one ball radius for all.
-struct ThrusterLayout {
-    U8 main_pairs_per_set;
-    bool raised_mains;
-    U8 shoulder_pods_per_side;
-    U8 boot_pods_per_side;
-    MilliMeterI32 pod_radius;
+/// \brief One right-twin orb of a layout: its role and centre in the body frame (`right > 0`).
+struct ThrusterPlacement {
+    ThrusterRole role;
+    FrameOffsetMm center;
+    constexpr bool operator==(ThrusterPlacement const&) const = default;
 };
 
-/// \brief Number of pods `layout` gives: `2 * (main_pairs_per_set * (raised_mains ? 2 : 1) +
-///   shoulder_pods_per_side + boot_pods_per_side)`.
-[[nodiscard]] constexpr U8 thrusterEntries(ThrusterLayout layout) {
-    I32 const mains = I32{layout.main_pairs_per_set} * (layout.raised_mains ? 2 : 1);
-    return static_cast<U8>(
-        2 * (mains + I32{layout.shoulder_pods_per_side} + I32{layout.boot_pods_per_side}));
+/// \brief Capacity of `ThrusterLayout::right`: one pair per `ThrusterRole`.
+inline constexpr std::size_t k_max_thruster_pairs = 8;
+
+/// \brief A suit's orbs: one ball radius, `pair_count` right twins in role order.
+struct ThrusterLayout {
+    MilliMeterI32 pod_radius;
+    std::array<ThrusterPlacement, k_max_thruster_pairs> right;
+    U8 pair_count;
+};
+
+/// \brief `2 * layout.pair_count`.
+[[nodiscard]] constexpr U8 thrusterEntries(ThrusterLayout const& layout) {
+    return static_cast<U8>(2 * I32{layout.pair_count});
 }
 
-/// \brief The pods derived from `p` and `layout`, in mirror pairs (entry `2q` the left twin,
-///   `2q + 1` the right; the left is `mirroredAcrossRight` of the right; same role and
-///   radius): mains, then shoulders, then boots. Pure integer arithmetic (`/` truncates).
-/// \pre `main_pairs_per_set >= 1`; `shoulder_pods_per_side` is 1 or 2; `boot_pods_per_side`
-///   is 0, 1 or 2; `pod_radius > 0`; `thrusterEntries(layout) <= k_max_thrusters`. Anything
-///   else is undefined.
-/// \detail With `L = bodyLandmarks(p)`, `r = pod_radius`, `W = backpack_half.right`, the right
-///   twins are:
-///   - Mains (`k_main`), `k = 0 .. m - 1`, `m = main_pairs_per_set * (raised_mains ? 2 : 1)`:
-///     `d = raised_mains ? 4 * r / 3 : 2 * r`, `right = r + k * d`; with `raised_mains` odd `k`
-///     is raised and `j = k / 2`, otherwise every `k` is lower and `j = k`; lower:
-///     `forward = L.backpack_forward`, `up = L.backpack_bottom - (main_pairs_per_set - 1 - j) *
-///     (r / 2)`; raised: `forward = L.backpack_rear`, `up` the lower formula plus `r`.
-///   - Shoulders: 1 per side: `k_shoulder` at `(W + r, L.backpack_forward, L.backpack_top - r)`
-///     (outboard of the pack's top corner, so its flame clears the pack straight down; developer
-///     2026-10-02); 2 per side: `k_shoulder_top` at `(W - r, L.backpack_forward, L.backpack_top +
-///     r / 2)`, then `k_shoulder_flank` at `(W + r, L.backpack_forward, L.backpack_top - r)`.
-///   - Boots, with `g = shin_radius.start + inflation` (the shin's radius at the knee grown by the
-///     full `inflation`, at or outside the drawn shin, which grows by half of it):
-///     at least 1 per side: `k_boot_shin` at `(hip_half_width, -g, (knee_up + ankle_up) / 2)`; 2:
-///     then `k_boot_ankle` at `(hip_half_width + max(g, foot_half.right + inflation) + r / 2, 0,
-///     ankle_up + r)`.
-///   Every radius is `r`; every entry past `thrusterEntries(layout)` is `{}`.
-///   Sources (PLAN-thruster-pods, developer 2026-10-01): the heavy's mains are two staggered V's,
-///   from the axis outward lower inner, raised inner, lower outer, raised outer, the raised set
-///   "raised in both height from the ground and distance from the backpack" (behind the pack's
-///   rear face, superseding the 2026-09-29 "no nozzle reaches behind the rear face" for these);
-///   the medium's are the lower row only, a cut-off V; the heavy's shoulder pods sit diagonally
-///   over the pack's top corner; boot pods ride the shin's rear and (heavy) the outer ankle.
+/// \brief The orbs of `layout` in mirror pairs: entry `2q` is
+/// `{mirroredAcrossRight(right[q].center),
+///   pod_radius, k_left, right[q].role}`, entry `2q + 1` is `{right[q].center, pod_radius,
+///   k_right, right[q].role}`; entries from `thrusterEntries(layout)` on are `{}`. Pure.
+/// \pre `pair_count <= k_max_thruster_pairs`; every `right[q].center.right > 0`.
 [[nodiscard]] constexpr std::array<ThrusterGeometry, k_max_thrusters> derivedThrusters(
-    BodyProportions const& p, ThrusterLayout layout) {
-    BodyLandmarks const land = bodyLandmarks(p);
-    MilliMeterI32 const r = layout.pod_radius;
-    MilliMeterI32 const top_half_width = p.backpack_half.right;
+    ThrusterLayout const& layout) {
     std::array<ThrusterGeometry, k_max_thrusters> thrusters{};
-    std::size_t next = 0;
-    auto const add_pair = [&](FrameOffsetMm right_center, ThrusterRole role) {
-        thrusters[next++] = {.center = mirroredAcrossRight(right_center),
-                             .radius = r,
-                             .side = ThrusterSide::k_left,
-                             .role = role};
-        thrusters[next++] = {
-            .center = right_center, .radius = r, .side = ThrusterSide::k_right, .role = role};
-    };
-    I32 const pairs = layout.main_pairs_per_set;
-    I32 const main_count = pairs * (layout.raised_mains ? 2 : 1);
-    MilliMeterI32 const spacing = layout.raised_mains ? 4 * r / 3 : 2 * r;
-    for (I32 k = 0; k < main_count; ++k) {
-        bool const raised = layout.raised_mains && k % 2 == 1;
-        I32 const j = layout.raised_mains ? k / 2 : k;
-        MilliMeterI32 const lower_up = land.backpack_bottom - ((pairs - 1 - j) * (r / 2));
-        add_pair({.right = r + (k * spacing),
-                  .forward = raised ? land.backpack_rear : land.backpack_forward,
-                  .up = raised ? lower_up + r : lower_up},
-                 ThrusterRole::k_main);
-    }
-    if (layout.shoulder_pods_per_side == 1) {
-        add_pair({.right = top_half_width + r,
-                  .forward = land.backpack_forward,
-                  .up = land.backpack_top - r},
-                 ThrusterRole::k_shoulder);
-    } else {
-        add_pair({.right = top_half_width - r,
-                  .forward = land.backpack_forward,
-                  .up = land.backpack_top + (r / 2)},
-                 ThrusterRole::k_shoulder_top);
-        add_pair({.right = top_half_width + r,
-                  .forward = land.backpack_forward,
-                  .up = land.backpack_top - r},
-                 ThrusterRole::k_shoulder_flank);
-    }
-    if (layout.boot_pods_per_side >= 1) {
-        add_pair({.right = p.hip_half_width,
-                  .forward = -(p.shin_radius.start + p.inflation),
-                  .up = (p.knee_up + p.ankle_up) / 2},
-                 ThrusterRole::k_boot_shin);
-    }
-    if (layout.boot_pods_per_side == 2) {
-        add_pair({.right = p.hip_half_width + std::max(p.shin_radius.start, p.foot_half.right) +
-                           p.inflation + (r / 2),
-                  .forward = 0 * mm,
-                  .up = p.ankle_up + r},
-                 ThrusterRole::k_boot_ankle);
+    for (std::size_t q = 0; q < layout.pair_count; ++q) {
+        ThrusterPlacement const& twin = layout.right[q];
+        thrusters[2 * q] = {.center = mirroredAcrossRight(twin.center),
+                            .radius = layout.pod_radius,
+                            .side = ThrusterSide::k_left,
+                            .role = twin.role};
+        thrusters[(2 * q) + 1] = {.center = twin.center,
+                                  .radius = layout.pod_radius,
+                                  .side = ThrusterSide::k_right,
+                                  .role = twin.role};
     }
     return thrusters;
 }
 
-/// \brief The bone that carries `g`: `k_chest` for `k_main`, `k_shoulder`, `k_shoulder_top`,
-///   `k_shoulder_flank`; for `k_boot_shin` and `k_boot_ankle` `k_left_shin` when
-///   `g.center.right < 0`, else `k_right_shin`.
+/// \brief The bone that carries `g`: `k_left_shin`/`k_right_shin` (by `g.side`) for the ankle
+///   roles (`k_ankle_outer`, `k_ankle_inner`), `k_chest` otherwise (the mains, `k_shoulder`,
+///   `k_hip`, which ride the chest with the pack).
 [[nodiscard]] constexpr Bone thrusterBone(ThrusterGeometry const& g) {
     switch (g.role) {
-        case ThrusterRole::k_boot_shin:
-        case ThrusterRole::k_boot_ankle:
-            return g.center.right < 0 * mm ? Bone::k_left_shin : Bone::k_right_shin;
-        case ThrusterRole::k_main:
+        case ThrusterRole::k_ankle_outer:
+        case ThrusterRole::k_ankle_inner:
+            return g.side == ThrusterSide::k_left ? Bone::k_left_shin : Bone::k_right_shin;
         case ThrusterRole::k_main_lower:
         case ThrusterRole::k_main_upper:
         case ThrusterRole::k_main_lower_outer:
         case ThrusterRole::k_main_upper_outer:
-        case ThrusterRole::k_hip:
-        case ThrusterRole::k_ankle_outer:
-        case ThrusterRole::k_ankle_inner:
         case ThrusterRole::k_shoulder:
-        case ThrusterRole::k_shoulder_top:
-        case ThrusterRole::k_shoulder_flank:
+        case ThrusterRole::k_hip:
             return Bone::k_chest;
     }
     return Bone::k_chest;
 }
 
-/// \brief The utility-arm root of `p`: `(capacity.large > 0 ? backpack_half.right * 4 / 5 : 0,
+/// \brief The utility-arm root of `p`: `(capacity.large > 0 ? backpack_top_half_right * 4 / 5 : 0,
 ///   bodyLandmarks(p).backpack_rear, bodyLandmarks(p).backpack_top)` -- the backpack's top rear
 ///   edge at its centre, or, on a suit with a large carrier, right of centre at the same lateral
 ///   distance from the body centre as the large arm's root on the left (`derivedCarrierArms`),
@@ -496,7 +430,7 @@ struct ThrusterLayout {
 [[nodiscard]] constexpr FrameOffsetMm derivedArmRoot(BodyProportions const& p,
                                                      suit::WeaponCapacity const& capacity) {
     BodyLandmarks const land = bodyLandmarks(p);
-    return {.right = capacity.large > 0 ? p.backpack_half.right * 4 / 5 : 0 * mm,
+    return {.right = capacity.large > 0 ? p.backpack_top_half_right * 4 / 5 : 0 * mm,
             .forward = land.backpack_rear,
             .up = land.backpack_top};
 }
@@ -527,7 +461,7 @@ struct SuitGeometryInputs {
 ///   `firing[k_throw] = derivedThrowOffset(arm.root, e)` (the input entry is ignored);
 ///   `eye_height = e`; `steep = derivedSteepStandoffs(body_proportions, e, firing, capacity)` (of
 ///   the input `firing`; the throw entry plays no part); `thrusters =
-///   derivedThrusters(body_proportions, in.thrusters)` with `thruster_entries =
+///   derivedThrusters(in.thrusters)` with `thruster_entries =
 ///   thrusterEntries(in.thrusters)`; `arm.root = derivedArmRoot(body_proportions, capacity)`,
 ///   `arm.segment_lengths = k_utility_arm_segment_lengths`, `arm.segment_radius =
 ///   k_utility_arm_segment_radius`, `arm.idle_tilt_back = idle_tilt_back`; `body =
@@ -546,7 +480,7 @@ struct SuitGeometryInputs {
     return SuitGeometry{
         .type = in.type,
         .eye_height = eye_height,
-        .thrusters = derivedThrusters(in.body_proportions, in.thrusters),
+        .thrusters = derivedThrusters(in.thrusters),
         .thruster_entries = thrusterEntries(in.thrusters),
         .arm = {.root = arm_root,
                 .segment_lengths = k_utility_arm_segment_lengths,
@@ -633,16 +567,21 @@ inline constexpr std::array
                             .foot_half = {.right = 48 * mm, .forward = 135 * mm, .up = 32 * mm},
                             .foot_forward = 80 * mm,
                             .foot_rounding = 20 * mm,
-                            .backpack_half = {.right = 140 * mm,
-                                              .forward = 35 * mm,
-                                              .up = 190 * mm},
-                            .backpack_bottom_half_right = 110 * mm,
+                            .backpack_bottom_up = 1090 * mm,
+                            .backpack_bottom_half_right = 85 * mm,
+                            .backpack_half_forward = 17 * mm,
+                            .backpack_top_half_right = 145 * mm,
+                            .backpack_rounding = 14 * mm,
                         },
-                    .thrusters = {.main_pairs_per_set = 1,
-                                  .raised_mains = false,
-                                  .shoulder_pods_per_side = 1,
-                                  .boot_pods_per_side = 0,
-                                  .pod_radius = 35 * mm},
+                    .thrusters =
+                        {.pod_radius = 35 * mm,
+                         .right = {{
+                             {.role = ThrusterRole::k_main_lower,
+                              .center = {.right = 50 * mm, .forward = -165 * mm, .up = 1055 * mm}},
+                             {.role = ThrusterRole::k_shoulder,
+                              .center = {.right = 215 * mm, .forward = -190 * mm, .up = 1570 * mm}},
+                         }},
+                         .pair_count = 2},
                     .firing = {{
                         {.right = 150 * mm, .forward = 550 * mm, .up = -150 * mm},
                         {.right = -210 * mm, .forward = 400 * mm, .up = 305 * mm},
@@ -711,16 +650,25 @@ inline constexpr std::array
                             .foot_half = {.right = 53 * mm, .forward = 145 * mm, .up = 35 * mm},
                             .foot_forward = 90 * mm,
                             .foot_rounding = 22 * mm,
-                            .backpack_half = {.right = 215 * mm,
-                                              .forward = 50 * mm,
-                                              .up = 220 * mm},
-                            .backpack_bottom_half_right = 170 * mm,
+                            .backpack_bottom_up = 1215 * mm,
+                            .backpack_bottom_half_right = 95 * mm,
+                            .backpack_half_forward = 20 * mm,
+                            .backpack_top_half_right = 167 * mm,
+                            .backpack_rounding = 17 * mm,
                         },
-                    .thrusters = {.main_pairs_per_set = 2,
-                                  .raised_mains = false,
-                                  .shoulder_pods_per_side = 1,
-                                  .boot_pods_per_side = 1,
-                                  .pod_radius = 40 * mm},
+                    .thrusters =
+                        {.pod_radius = 40 * mm,
+                         .right = {{
+                             {.role = ThrusterRole::k_main_lower,
+                              .center = {.right = 55 * mm, .forward = -202 * mm, .up = 1175 * mm}},
+                             {.role = ThrusterRole::k_main_upper,
+                              .center = {.right = 130 * mm, .forward = -237 * mm, .up = 1350 * mm}},
+                             {.role = ThrusterRole::k_shoulder,
+                              .center = {.right = 265 * mm, .forward = -310 * mm, .up = 1740 * mm}},
+                             {.role = ThrusterRole::k_ankle_outer,
+                              .center = {.right = 240 * mm, .forward = -135 * mm, .up = 115 * mm}},
+                         }},
+                         .pair_count = 4},
                     .firing = {{
                         {.right = 170 * mm, .forward = 600 * mm, .up = -170 * mm},
                         {.right = -270 * mm, .forward = 370 * mm, .up = 270 * mm},
@@ -789,16 +737,33 @@ inline constexpr std::array
                             .foot_half = {.right = 58 * mm, .forward = 160 * mm, .up = 38 * mm},
                             .foot_forward = 105 * mm,
                             .foot_rounding = 25 * mm,
-                            .backpack_half = {.right = 300 * mm,
-                                              .forward = 65 * mm,
-                                              .up = 250 * mm},
-                            .backpack_bottom_half_right = 240 * mm,
+                            .backpack_bottom_up = 1345 * mm,
+                            .backpack_bottom_half_right = 105 * mm,
+                            .backpack_half_forward = 22 * mm,
+                            .backpack_top_half_right = 207 * mm,
+                            .backpack_rounding = 19 * mm,
                         },
-                    .thrusters = {.main_pairs_per_set = 2,
-                                  .raised_mains = true,
-                                  .shoulder_pods_per_side = 2,
-                                  .boot_pods_per_side = 2,
-                                  .pod_radius = 45 * mm},
+                    .thrusters =
+                        {.pod_radius = 45 * mm,
+                         .right = {{
+                             {.role = ThrusterRole::k_main_lower,
+                              .center = {.right = 60 * mm, .forward = -260 * mm, .up = 1300 * mm}},
+                             {.role = ThrusterRole::k_main_upper,
+                              .center = {.right = 140 * mm, .forward = -340 * mm, .up = 1495 * mm}},
+                             {.role = ThrusterRole::k_main_lower_outer,
+                              .center = {.right = 255 * mm, .forward = -260 * mm, .up = 1380 * mm}},
+                             {.role = ThrusterRole::k_main_upper_outer,
+                              .center = {.right = 335 * mm, .forward = -340 * mm, .up = 1575 * mm}},
+                             {.role = ThrusterRole::k_shoulder,
+                              .center = {.right = 340 * mm, .forward = -425 * mm, .up = 1910 * mm}},
+                             {.role = ThrusterRole::k_hip,
+                              .center = {.right = 265 * mm, .forward = -360 * mm, .up = 1355 * mm}},
+                             {.role = ThrusterRole::k_ankle_outer,
+                              .center = {.right = 300 * mm, .forward = -160 * mm, .up = 140 * mm}},
+                             {.role = ThrusterRole::k_ankle_inner,
+                              .center = {.right = 70 * mm, .forward = -160 * mm, .up = 140 * mm}},
+                         }},
+                         .pair_count = 8},
                     .firing = {{
                         {.right = 200 * mm, .forward = 650 * mm, .up = -200 * mm},
                         {.right = -344 * mm, .forward = 305 * mm, .up = 245 * mm},
@@ -816,17 +781,33 @@ inline constexpr std::array
 ///   - `type` equals the row's index.
 ///   - `describe(type).height / 2 < eye_height < describe(type).height`; `eye_height ==
 ///     body_proportions.eye_up`.
-///   - `0 < backpack_bottom_half_right <= backpack_half.right`.
-///   - Thrusters (the row's input `thrusters` layout): `thruster_entries ==
-///     thrusterEntries(layout) <= k_max_thrusters`, equal to `2 * describe(type).thruster_count`;
-///     every entry past it is zero. Entries come in mirror pairs (entry `2q` side `k_left`, `2q +
-///     1` side `k_right` with `right > 0`, the left the `mirroredAcrossRight` of the right, equal
-///     role and radius); every radius equals `pod_radius > 0`. The order is mains, then the
-///     shoulder roles, then the boot roles. Any two entries' centres are at least the sum of
-///     their radii apart. Lower mains have `forward == backpack_forward` and `up <=
-///     backpack_bottom`; raised mains have `forward == backpack_rear`. Every `k_shoulder` and
-///     `k_shoulder_flank` centre has `right >= backpack_half.right + radius` (its sphere outside
-///     the pack's top width). Boot centres have `ankle_up < up < knee_up`.
+///   - Thrusters (the row's input `thrusters` layout; PLAN-thruster-orbs Design §Placement
+///     relations, the draft's words; `L = bodyLandmarks(body_proportions)`, `r = pod_radius`, each
+///     role's right twin by its name):
+///     - R1: the role set is light {`k_main_lower`, `k_shoulder`}, medium {`k_main_lower`,
+///       `k_main_upper`, `k_shoulder`, `k_ankle_outer`}, heavy all eight, in enum order;
+///       `thruster_entries == thrusterEntries(layout) == 2 * describe(type).thruster_count <=
+///       k_max_thrusters` and every entry past it is zero; entries come in mirror pairs (entry
+///       `2q` side `k_left`, `2q + 1` side `k_right` with `right > 0`, the left the
+///       `mirroredAcrossRight` of the right, equal role); every radius equals `r > 0`; any two
+///       balls are disjoint (`|c_i - c_j| >= r_i + r_j`).
+///     - R2, the inner mains (`k_main_lower`): `up + r == L.backpack_bottom`; `forward + r <=
+///       L.waist_back` (behind the lower back); `backpack_bottom_half_right == right + r`.
+///     - R3, the main shapes: `k_main_upper` (M) against `k_main_lower` (L): `M.right > L.right`,
+///       `M.up > L.up`, `M.up - L.up > M.right - L.right` (steep); `k_main_lower_outer` (H1):
+///       `H1.up > L.up`, `H1.right > M.right`, `H1.right - L.right > H1.up - L.up` (flat);
+///       `k_main_upper_outer` (H2): `H2.up > M.up`, `H2.right > H1.right`, `H2.right - M.right >
+///       H2.up - M.up` (flat).
+///     - R4, `k_shoulder`: `|right + r - (shoulder_half_width + shoulder_joint_radius +
+///       inflation)| <= r` (its outer edge at the shoulder joint's); `|up - chin_up| <= 2 r`;
+///       `forward + r < -(chest.half_forward + inflation)` (behind the back).
+///     - R5, `k_hip`: `abdomen_joint_up <= up <= chest_joint_up`; `right < shoulder.right`;
+///       `forward + r < L.waist_back`.
+///     - R6, the ankles: `k_ankle_outer` `right > hip_half_width`; `k_ankle_inner` `0 < right <
+///       hip_half_width`; both `forward < 0` and `|up - ankle_up| <= r`; inner and outer share
+///       `forward` and `up`.
+///   - R7, the pack: `0 < backpack_bottom_half_right < backpack_top_half_right`; `0 <=
+///     backpack_rounding < backpack_half_forward`; `L.backpack_bottom < L.backpack_top`.
 ///   - `arm.segment_lengths == k_utility_arm_segment_lengths` and
 ///     `arm.segment_radius == k_utility_arm_segment_radius`; `arm.idle_tilt_back` is a multiple of
 ///     5 degrees in [0, 45].
@@ -852,10 +833,10 @@ inline constexpr std::array
 ///     shoulder and the hand forward of the elbow; the backpack's front face is at or behind the
 ///     drawn chest's back face plus 20 mm.
 ///   - Skeleton: the clauses documented on `suitSkeleton`.
-///   - Attachments: `arm.root == (describe(type).capacity.large > 0 ? backpack_half.right * 4 / 5 :
-///   0,
-///     backpack_rear, backpack_top)` (`derivedArmRoot`); the large arm's root is
-///     `(-(backpack_half.right*4/5), backpack_forward + backpack_half.forward, backpack_top)`; both
+///   - Attachments: `arm.root == (describe(type).capacity.large > 0 ? backpack_top_half_right * 4 /
+///     5 : 0, backpack_rear, backpack_top)` (`derivedArmRoot`); the large arm's root is
+///     `(-(backpack_top_half_right*4/5), backpack_forward + backpack_half_forward, backpack_top)`;
+///     both
 ///     pair roots have `right == backpackHalfRightAt(body_proportions, root.up)`; `handover ==
 ///     derivedHandover(body_proportions)`; `swing == derivedSwing(body_proportions)`.
 ///   - Carriers: `small_pair`, `medium_pair`, `large_arm` are present (`segment_count` 5, 5, 2)
@@ -863,7 +844,7 @@ inline constexpr std::array
 ///     `segment_count == 0`; a present carrier's radius is > 0 and < its segment length; roots
 ///     `small_pair.root.up < medium_pair.root.up <= arm.root.up` and `small_pair.root.right > 0`;
 ///     a present pair's segment length is a multiple of 10 mm and greater than
-///     `backpack_half.forward + 2 * segment_radius` (its first segment ends behind the backpack);
+///     `backpack_half_forward + 2 * segment_radius` (its first segment ends behind the backpack);
 ///     when both pairs are present, the small pair's segment length is at most the medium pair's
 ///     and its radius strictly smaller; a present large arm has `segment_length ==
 ///     k_utility_arm_segment_lengths[0]` and `segment_radius == k_utility_arm_segment_radius`.
@@ -931,19 +912,23 @@ inline constexpr std::array
 ///   forearm 0.146 S) of a 176, 192 and 208 cm athlete (lean decathlete, muscular sprinter, robust
 ///   linebacker), each plus `inflation` (20, 40, 60 mm, so the drawn suit is the 1.8, 2.0 and 2.2
 ///   m capsule); a near-absolute head of 230, 240 and 250 mm vertex to chin; widths and radii
-///   chosen per stature type so the core clears itself at rest; the firing literals, pod layouts
-///   and radii, the backpack sizes, the carrier segment lengths and `idle_tilt_back` stay the
-///   values solved for the former (PLAN-human-proportions) body (D2), and every attachment rule
-///   below that fails on the mannequin is measured, not promised (PLAN-mannequin-skeleton D2);
-///   the backpack's by developer decision (2026-09-29,
-///   PLAN-suit-pack-and-arms: the depth halved, the top half width 5/4 of the former half width
-///   rounded to 5 mm, the bottom half width the former one); thrusters and the utility-arm root are
-///   derived from them (`derivedThrusters`, `derivedArmRoot`); the thruster layouts are
-///   PLAN-thruster-pods' (developer 2026-10-01, "Keep 2x": the pod count is twice the CSV
-///   `#thrusters`), their pod radii 35, 40, 45 mm one pod model per suit (the light keeps its
-///   former 35; the medium's 40 is the largest multiple of 5 mm that keeps its outer main inside
-///   the bottom face's half width; the heavy's 45 the largest for which its eight mains keep the
-///   pairwise clearance with its pack depth); the utility arm's segments and
+///   chosen per stature type so the core clears itself at rest; the firing literals, the carrier
+///   segment lengths and `idle_tilt_back` stay the values solved for the former
+///   (PLAN-human-proportions) body (D2), and every attachment rule below that fails on the
+///   mannequin is measured, not promised (PLAN-mannequin-skeleton D2); the thruster layouts and
+///   the pack rows are PLAN-thruster-orbs' first pass (developer 2026-10-05, D1 to D9; the orb
+///   count is twice the CSV `#thrusters`, "Keep 2x", PLAN-thruster-pods; the orb radii 35, 40, 45
+///   mm, one orb model per suit, are PLAN-thruster-pods'): a planner's analytic layout in which a
+///   required flame axis keeps `K = 1.6 r + 5` from another orb's centre (orb radius plus the
+///   outlet flame radius `0.6 r` plus 5 mm), steep steps `(K + 5, 2.5 K)` and flat steps `(2.5 K,
+///   K + 5)` rounded up to 5 mm, the inner mains under the pack's bottom (`up + r ==
+///   backpack_bottom_up`, `backpack_bottom_half_right == right + r`), the shoulder orbs at chin
+///   height with their outer edge at the drawn shoulder joint's, the heavy's hip orbs at the waist
+///   one `K` inward of the shoulder orbs, the ankle orbs behind the drawn heel; the pack is a
+///   slab `r / 2` thick (`backpack_half_forward`), its top half width the mean of the core
+///   chest's top and bottom half widths, its rounding `backpack_half_forward - 3`
+///   (PLAN-thruster-layout searches the positions); the utility-arm root is derived from the pack
+///   (`derivedArmRoot`); the utility arm's segments and
 ///   radius are the same on every suit (`k_utility_arm_segment_lengths`,
 ///   `k_utility_arm_segment_radius`); `idle_tilt_back` follows the rule on
 ///   `ArmGeometry::idle_tilt_back` (computed by that rule with a throwaway probe, 2026-09-29,
@@ -961,7 +946,7 @@ inline constexpr std::array
 ///   heavy 130, 210 mm; re-solved by the rule for the PLAN-human-proportions bodies, 2026-09-30,
 ///   with the pair roots on the pack's bottom and top side edges)
 ///   are each the smallest multiple of 10
-///   mm greater than `backpack_half.forward + 2 * segment_radius` (the first segment ends behind
+///   mm greater than `backpack_half_forward + 2 * segment_radius` (the first segment ends behind
 ///   the pack) for which, for every weapon `carrierClass` can put on the pair except the ball
 ///   launcher (a development tool, exempt like its stow, orchestrator decision 2026-09-29; small
 ///   pair: side arm and small; medium pair: side arm, small and medium), every target the pair
@@ -987,16 +972,13 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     return k_suit_geometries[toUnderlying(t)];
 }
 
-/// \brief The first `suitGeometry(t).thruster_entries` pods in `derivedThrusters` order: light
-///   4 (2 mains, 2 shoulder), medium 8 (4 mains, 2 shoulder, 2 shin), heavy 16 (8 mains, 2 top,
-///   2 flank, 2 shin, 2 ankle); always `2 * describe(t).thruster_count`.
+/// \brief The first `suitGeometry(t).thruster_entries` orbs in `derivedThrusters` order: light
+///   4 (`k_main_lower`, `k_shoulder`), medium 8 (`k_main_lower`, `k_main_upper`, `k_shoulder`,
+///   `k_ankle_outer`), heavy 16 (every role), each role a mirror pair, left first; always `2 *
+///   describe(t).thruster_count`.
 /// \pre as `suitGeometry`.
-/// \detail Per suit (static_asserted on `k_suit_geometries`): the size relation above; mirror
-///   pairs; every radius the row's `pod_radius`; any two pods' centres at least the sum of their
-///   radii apart; lower mains at `forward == backpack_forward` and `up <= backpack_bottom`,
-///   raised mains at `forward == backpack_rear`; `k_shoulder` and `k_shoulder_flank` pods at
-///   `|right| >= backpack_half.right + radius`; boot pods strictly between `ankle_up` and
-///   `knee_up`.
+/// \detail Per suit (static_asserted on `k_suit_geometries`): the placement relations R1 to R6
+///   documented on `k_suit_geometries`.
 [[nodiscard]] constexpr std::span<ThrusterGeometry const> suitThrusters(suit::SuitType t) {
     SuitGeometry const& geometry = suitGeometry(t);
     return std::span<ThrusterGeometry const>(geometry.thrusters.data(), geometry.thruster_entries);
@@ -1011,11 +993,10 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///   - the drawn head top is exactly `describe(t).height` and the drawn foot bottom at `up == 0`;
 ///   - every part except forearms and hands lies within `describe(t).radius` of the vertical axis;
 ///   - the backpack lies behind the chest.
-///   The suit's thrusters, utility-arm root, carrier arms and swing anchors are derived from the
-///   same proportions: the mains under the backpack's bottom face (the heavy's raised set on its
-///   rear face), the shoulder pods on its top outer edges (the heavy's diagonally over its top
-///   corners), the boot pods (medium, heavy) on the shins' rear between knee and ankle and (heavy)
-///   on the outer ankles, the arm root on the backpack's top rear edge (right of centre on a suit
+///   The suit's thruster orbs float free of the body (`suitThrusters`: the inner mains under the
+///   backpack's bottom face, the shoulder orbs over and behind the shoulders, the ankle orbs behind
+///   the ankles). The utility-arm root, carrier arms and swing anchors are derived from the same
+///   proportions: the arm root on the backpack's top rear edge (right of centre on a suit
 ///   with a large carrier), the small carrier pair on the backpack's bottom side edges and the
 ///   medium pair on its top side edges, the large arm on its top front edge near the left corner,
 ///   the hand-over anchor beside the right flank and the swing anchor beside the right hip.
@@ -1430,7 +1411,7 @@ namespace detail {
     for (CarrierArmGeometry const& pair : {carriers.small_pair, carriers.medium_pair}) {
         if (pair.segment_count == 0) continue;
         if (pair.segment_length.numerical_value_in(mm) % 10 != 0 ||
-            !(pair.segment_length > p.backpack_half.forward + 2 * pair.segment_radius)) {
+            !(pair.segment_length > p.backpack_half_forward + 2 * pair.segment_radius)) {
             return false;
         }
     }
@@ -1441,8 +1422,8 @@ namespace detail {
     }
     BodyLandmarks const top = bodyLandmarks(row.body_proportions);
     if (carriers.large_arm.root !=
-        FrameOffsetMm{.right = -(row.body_proportions.backpack_half.right * 4 / 5),
-                      .forward = top.backpack_forward + row.body_proportions.backpack_half.forward,
+        FrameOffsetMm{.right = -(row.body_proportions.backpack_top_half_right * 4 / 5),
+                      .forward = top.backpack_forward + row.body_proportions.backpack_half_forward,
                       .up = top.backpack_top}) {
         return false;
     }
@@ -1452,42 +1433,52 @@ namespace detail {
     return true;
 }
 
-/// \brief The order rank of `role` in a suit's thruster table: mains 0, shoulder roles 1, boot
-///   roles 2.
-[[nodiscard]] constexpr I32 thrusterRoleRank(ThrusterRole role) {
-    switch (role) {
-        case ThrusterRole::k_main:
-        case ThrusterRole::k_main_lower:
-        case ThrusterRole::k_main_upper:
-        case ThrusterRole::k_main_lower_outer:
-        case ThrusterRole::k_main_upper_outer:
-        case ThrusterRole::k_hip:
-        case ThrusterRole::k_ankle_outer:
-        case ThrusterRole::k_ankle_inner:
-            return 0;
-        case ThrusterRole::k_shoulder:
-        case ThrusterRole::k_shoulder_top:
-        case ThrusterRole::k_shoulder_flank:
-            return 1;
-        case ThrusterRole::k_boot_shin:
-        case ThrusterRole::k_boot_ankle:
-            return 2;
+/// \brief The roles of `type`'s orbs in table order (R1 on `k_suit_geometries`), and how many.
+[[nodiscard]] constexpr std::pair<std::array<ThrusterRole, k_max_thruster_pairs>, std::size_t>
+documentedThrusterRoles(suit::SuitType type) {
+    using R = ThrusterRole;
+    switch (type) {
+        case suit::SuitType::k_light:
+            return {{R::k_main_lower, R::k_shoulder}, 2};
+        case suit::SuitType::k_medium:
+            return {{R::k_main_lower, R::k_main_upper, R::k_shoulder, R::k_ankle_outer}, 4};
+        default:
+            break;
     }
-    return 0;
+    return {{R::k_main_lower, R::k_main_upper, R::k_main_lower_outer, R::k_main_upper_outer,
+             R::k_shoulder, R::k_hip, R::k_ankle_outer, R::k_ankle_inner},
+            8};
 }
 
-/// \brief Whether `row.thrusters`, built from `layout`, keep the thruster clauses documented on
-///   `k_suit_geometries` (entry count, zero tail, mirror pairs, radius, order, pairwise
-///   clearance, main, outboard shoulder and boot placement).
-[[nodiscard]] constexpr bool thrustersHold(SuitGeometry const& row, ThrusterLayout layout) {
+/// \brief The right twin of `role` in `layout`, or `{}` when `layout` has no such pair.
+[[nodiscard]] constexpr FrameOffsetMm thrusterTwin(ThrusterLayout const& layout,
+                                                   ThrusterRole role) {
+    for (std::size_t q = 0; q < layout.pair_count; ++q) {
+        if (layout.right[q].role == role) return layout.right[q].center;
+    }
+    return {};
+}
+
+/// \brief Whether `row.thrusters`, built from `layout`, keep the thruster relations R1 to R6
+///   documented on `k_suit_geometries`.
+[[nodiscard]] constexpr bool thrustersHold(SuitGeometry const& row, ThrusterLayout const& layout) {
     BodyProportions const& p = row.body_proportions;
     BodyLandmarks const land = bodyLandmarks(p);
+    MilliMeterI32 const r = layout.pod_radius;
     std::size_t const entries = thrusterEntries(layout);
-    if (entries > k_max_thrusters || row.thruster_entries != entries) return false;
+    if (layout.pair_count > k_max_thruster_pairs || entries > k_max_thrusters ||
+        row.thruster_entries != entries) {
+        return false;
+    }
     if (entries != 2 * static_cast<std::size_t>(suit::describe(row.type).thruster_count)) {
         return false;
     }
-    if (!(layout.pod_radius > 0 * mm)) return false;
+    if (!(r > 0 * mm)) return false;
+    auto const [roles, role_count] = documentedThrusterRoles(row.type);
+    if (layout.pair_count != role_count) return false;
+    for (std::size_t q = 0; q < role_count; ++q) {
+        if (layout.right[q].role != roles[q]) return false;
+    }
     std::array<ThrusterGeometry, k_max_thrusters> const& t = row.thrusters;
     for (std::size_t i = entries; i < k_max_thrusters; ++i) {
         if (t[i] != ThrusterGeometry{}) return false;
@@ -1497,13 +1488,9 @@ namespace detail {
         ThrusterGeometry const& right = t[i + 1];
         if (left.side != ThrusterSide::k_left || right.side != ThrusterSide::k_right ||
             !(right.center.right > 0 * mm) || left.center != mirroredAcrossRight(right.center) ||
-            left.role != right.role || left.radius != layout.pod_radius ||
-            right.radius != layout.pod_radius) {
+            left.role != right.role || left.radius != r || right.radius != r) {
             return false;
         }
-    }
-    for (std::size_t i = 1; i < entries; ++i) {
-        if (thrusterRoleRank(t[i].role) < thrusterRoleRank(t[i - 1].role)) return false;
     }
     for (std::size_t i = 0; i < entries; ++i) {
         for (std::size_t k = i + 1; k < entries; ++k) {
@@ -1514,27 +1501,69 @@ namespace detail {
             if ((dr * dr) + (df * df) + (du * du) < reach * reach) return false;
         }
     }
-    for (std::size_t i = 0; i < entries; ++i) {
-        ThrusterGeometry const& pod = t[i];
-        if (pod.role == ThrusterRole::k_main) {
-            bool const raised = layout.raised_mains && (i / 2) % 2 == 1;
-            if (raised && pod.center.forward != land.backpack_rear) return false;
-            if (!raised && (pod.center.forward != land.backpack_forward ||
-                            pod.center.up > land.backpack_bottom)) {
-                return false;
-            }
+    auto const has = [&](ThrusterRole role) {
+        for (std::size_t q = 0; q < role_count; ++q) {
+            if (roles[q] == role) return true;
         }
-        if ((pod.role == ThrusterRole::k_shoulder || pod.role == ThrusterRole::k_shoulder_flank) &&
-            pod.center.right < p.backpack_half.right + pod.radius &&
-            pod.center.right > -(p.backpack_half.right + pod.radius)) {
-            return false;
-        }
-        if ((pod.role == ThrusterRole::k_boot_shin || pod.role == ThrusterRole::k_boot_ankle) &&
-            !(p.ankle_up < pod.center.up && pod.center.up < p.knee_up)) {
-            return false;
-        }
+        return false;
+    };
+    FrameOffsetMm const lower = thrusterTwin(layout, ThrusterRole::k_main_lower);
+    if (!(lower.up + r == land.backpack_bottom && lower.forward + r <= land.waist_back &&
+          p.backpack_bottom_half_right == lower.right + r)) {
+        return false;
     }
-    return true;
+    FrameOffsetMm const upper = thrusterTwin(layout, ThrusterRole::k_main_upper);
+    if (has(ThrusterRole::k_main_upper) && !(upper.right > lower.right && upper.up > lower.up &&
+                                             upper.up - lower.up > upper.right - lower.right)) {
+        return false;
+    }
+    FrameOffsetMm const lower_outer = thrusterTwin(layout, ThrusterRole::k_main_lower_outer);
+    if (has(ThrusterRole::k_main_lower_outer) &&
+        !(lower_outer.up > lower.up && lower_outer.right > upper.right &&
+          lower_outer.right - lower.right > lower_outer.up - lower.up)) {
+        return false;
+    }
+    FrameOffsetMm const upper_outer = thrusterTwin(layout, ThrusterRole::k_main_upper_outer);
+    if (has(ThrusterRole::k_main_upper_outer) &&
+        !(upper_outer.up > upper.up && upper_outer.right > lower_outer.right &&
+          upper_outer.right - upper.right > upper_outer.up - upper.up)) {
+        return false;
+    }
+    FrameOffsetMm const shoulder = thrusterTwin(layout, ThrusterRole::k_shoulder);
+    MilliMeterI32 const shoulder_edge =
+        p.shoulder_half_width + p.shoulder_joint_radius + p.inflation;
+    if (!(magnitudeMm(shoulder.right + r - shoulder_edge) <= r &&
+          magnitudeMm(shoulder.up - p.chin_up) <= 2 * r &&
+          shoulder.forward + r < -(p.chest.half_forward + p.inflation))) {
+        return false;
+    }
+    FrameOffsetMm const hip = thrusterTwin(layout, ThrusterRole::k_hip);
+    if (has(ThrusterRole::k_hip) &&
+        !(p.abdomen_joint_up <= hip.up && hip.up <= p.chest_joint_up &&
+          hip.right < shoulder.right && hip.forward + r < land.waist_back)) {
+        return false;
+    }
+    FrameOffsetMm const outer = thrusterTwin(layout, ThrusterRole::k_ankle_outer);
+    auto const ankle_holds = [&](FrameOffsetMm ankle) {
+        return ankle.forward < 0 * mm && magnitudeMm(ankle.up - p.ankle_up) <= r;
+    };
+    if (has(ThrusterRole::k_ankle_outer) &&
+        !(outer.right > p.hip_half_width && ankle_holds(outer))) {
+        return false;
+    }
+    FrameOffsetMm const inner = thrusterTwin(layout, ThrusterRole::k_ankle_inner);
+    return !has(ThrusterRole::k_ankle_inner) ||
+           (0 * mm < inner.right && inner.right < p.hip_half_width && ankle_holds(inner) &&
+            inner.forward == outer.forward && inner.up == outer.up);
+}
+
+/// \brief Whether the pack rows of `p` keep R7 documented on `k_suit_geometries`.
+[[nodiscard]] constexpr bool packHolds(BodyProportions const& p) {
+    BodyLandmarks const land = bodyLandmarks(p);
+    return 0 * mm < p.backpack_bottom_half_right &&
+           p.backpack_bottom_half_right < p.backpack_top_half_right &&
+           0 * mm <= p.backpack_rounding && p.backpack_rounding < p.backpack_half_forward &&
+           land.backpack_bottom < land.backpack_top;
 }
 
 /// \brief Whether `row.steep` keeps the clauses documented on `firingSteepStandoff`: it equals
@@ -1566,10 +1595,7 @@ namespace detail {
     if (row.eye_height != row.body_proportions.eye_up) return false;
 
     BodyProportions const& p = row.body_proportions;
-    if (!(p.backpack_bottom_half_right > 0 * mm) ||
-        p.backpack_bottom_half_right > p.backpack_half.right) {
-        return false;
-    }
+    if (!packHolds(p)) return false;
     if (!thrustersHold(row, k_suit_geometry_inputs[index].thrusters)) return false;
 
     if (row.arm.segment_lengths != k_utility_arm_segment_lengths ||
@@ -1605,7 +1631,7 @@ namespace detail {
 
     BodyLandmarks const land = bodyLandmarks(p);
     FrameOffsetMm const expected_root{
-        .right = suit_row.capacity.large > 0 ? p.backpack_half.right * 4 / 5 : 0 * mm,
+        .right = suit_row.capacity.large > 0 ? p.backpack_top_half_right * 4 / 5 : 0 * mm,
         .forward = land.backpack_rear,
         .up = land.backpack_top};
     if (row.arm.root != expected_root || row.arm.root != derivedArmRoot(p, suit_row.capacity)) {

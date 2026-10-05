@@ -7,9 +7,9 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
-#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 
 namespace unbound {
@@ -33,55 +33,16 @@ double component(Vec3<double> const& v, std::size_t axis) {
     return axis == 0 ? v.x : (axis == 1 ? v.y : v.z);
 }
 
-/// \brief The parts the exhaust test clears (`exhaustClearsBody`): `envelopePart` of every part
-///   of `suitCoreBody(suit)` with the suit's `inflation`.
-std::array<BodyPart, k_body_part_max> clearanceEnvelope(suit::SuitType suit) {
-    MilliMeterI32 const inflation = suitGeometry(suit).body_proportions.inflation;
-    std::span<BodyPart const> const core = suitCoreBody(suit);
-    std::array<BodyPart, k_body_part_max> envelope{};
-    for (std::size_t i = 0; i < envelope.size(); ++i)
-        envelope[i] = envelopePart(core[i], inflation);
-    return envelope;
-}
-
-/// \brief How far a flame keeps from a non-mount part of `kind` beyond the flame's own radius and
-///   the margin: the armour that part may carry toward the pods (`exhaustClearsBody`'s `g`).
-double partGrowth(ArmorLayout const& layout, BodyPartKind kind) {
-    switch (kind) {
-        case BodyPartKind::k_neck:
-        case BodyPartKind::k_upper_arm:
-        case BodyPartKind::k_forearm:
-        case BodyPartKind::k_thigh:
-        case BodyPartKind::k_shin:
-        case BodyPartKind::k_shoulder_joint:
-            return mmOf(armorReach(layout, kind));
-        case BodyPartKind::k_chest:
-        case BodyPartKind::k_abdomen:
-            return layout.scale_mail ? 4.0 * mmOf(layout.scale_thickness) : 0.0;
-        case BodyPartKind::k_head:
-        case BodyPartKind::k_jaw:
-        case BodyPartKind::k_yoke:
-        case BodyPartKind::k_pelvis:
-        case BodyPartKind::k_backpack:
-        case BodyPartKind::k_elbow_joint:
-        case BodyPartKind::k_hand:
-        case BodyPartKind::k_hip_joint:
-        case BodyPartKind::k_knee_joint:
-        case BodyPartKind::k_ankle_joint:
-        case BodyPartKind::k_foot:
-            return 0.0;
-    }
-    return 0.0;
-}
-
 /// \brief An axis-aligned box in the body frame.
 struct Bounds {
     Vec3<double> low;
     Vec3<double> high;
 };
 
-/// \brief The axis-aligned bounds of `part`'s solid grown by `grow` on every side.
-Bounds partBounds(BodyPart const& part, double grow) {
+/// \brief An axis-aligned box holding every point `p` with `bodyPartOutsideMm(part, p) < grow`:
+///   the solid grown by `grow` for the shapes whose value is the exact distance; for the
+///   ellipsoid, whose value is `(k - 1) min(h)`, the ellipsoid scaled by `1 + grow / min(h)`.
+Bounds solidBounds(BodyPart const& part, double grow) {
     Vec3<double> const a = pointOf(part.a);
     switch (part.shape) {
         case BodyPartShape::k_sphere: {
@@ -95,7 +56,11 @@ Bounds partBounds(BodyPart const& part, double grow) {
             return {Vec3<double>{std::min(a.x, b.x), std::min(a.y, b.y), std::min(a.z, b.z)} - r,
                     Vec3<double>{std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)} + r};
         }
-        case BodyPartShape::k_ellipsoid:
+        case BodyPartShape::k_ellipsoid: {
+            Vec3<double> const h = pointOf(part.half_extents);
+            double const scale = 1.0 + (grow / std::min({h.x, h.y, h.z}));
+            return {a - (h * scale), a + (h * scale)};
+        }
         case BodyPartShape::k_box: {
             Vec3<double> half = pointOf(part.half_extents) + Vec3<double>{grow, grow, grow};
             half.x = std::max(half.x, mmOf(part.taper_bottom_half_right) + grow);
@@ -105,24 +70,27 @@ Bounds partBounds(BodyPart const& part, double grow) {
     return {a, a};
 }
 
-/// \brief `into` grown to cover `more`.
-void cover(Bounds& into, Bounds const& more) {
-    into.low = {std::min(into.low.x, more.low.x), std::min(into.low.y, more.low.y),
-                std::min(into.low.z, more.low.z)};
-    into.high = {std::max(into.high.x, more.high.x), std::max(into.high.y, more.high.y),
-                 std::max(into.high.z, more.high.z)};
-}
-
-/// \brief Whether every point `p + exhaust * s`, `s >= 0`, lies outside `bounds`: `p` is outside
-///   on some axis and `exhaust` does not turn back toward the box on that axis.
-bool leavesForGood(Bounds const& bounds, Vec3<double> const& p, Vec3<double> const& exhaust) {
+/// \brief The range `[low, high]` of `s` in `[0, reach]` for which `origin + direction * s` lies
+///   in `bounds`; `low > high` when there is none.
+std::pair<double, double> rangeInside(Bounds const& bounds, Vec3<double> const& origin,
+                                      Vec3<double> const& direction, double reach) {
+    double low = 0.0;
+    double high = reach;
     for (std::size_t axis = 0; axis < 3; ++axis) {
-        double const at = component(p, axis);
-        double const along = component(exhaust, axis);
-        if (at > component(bounds.high, axis) && along >= 0.0) return true;
-        if (at < component(bounds.low, axis) && along <= 0.0) return true;
+        double const at = component(origin, axis);
+        double const along = component(direction, axis);
+        double const lo = component(bounds.low, axis);
+        double const hi = component(bounds.high, axis);
+        if (std::fabs(along) < 1e-12) {
+            if (at < lo || at > hi) return {1.0, 0.0};
+            continue;
+        }
+        double const first = (lo - at) / along;
+        double const second = (hi - at) / along;
+        low = std::max(low, std::min(first, second));
+        high = std::min(high, std::max(first, second));
     }
-    return false;
+    return {low, high};
 }
 
 }  // namespace
@@ -166,57 +134,41 @@ Vec3<double> thrusterClearanceCellCenter(std::size_t cell) {
     return normalized(Vec3<double>{c[0], c[1], c[2]});
 }
 
+std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
+                                             Vec3<double> const& center, MilliMeterI32 radius,
+                                             Vec3<double> const& exhaust, MilliMeterF64 length) {
+    double const reach = length.numerical_value_in(mm);
+    double const step = detail::k_exhaust_sample_step_mm;
+    double const start = k_pod_outlet_depth_share * mmOf(radius);
+    double const margin = k_thruster_clearance_margin_mm;
+    double const widest = thrusterFlameRadiusMm(radius, 0.0, reach);
+    auto const last = static_cast<std::int64_t>(std::ceil(reach / step));
+    Vec3<double> const outlet = center + (exhaust * start);
+    for (std::size_t j = 0; j < parts.size(); ++j) {
+        BodyPart const& part = parts[j];
+        if (!isThrusterObstacle(part.kind)) continue;
+        Bounds const bounds = solidBounds(part, widest + margin + 1.0);
+        auto const [low, high] = rangeInside(bounds, outlet, exhaust, reach);
+        if (low > high) continue;
+        std::int64_t const first_sample =
+            std::max<std::int64_t>(0, static_cast<std::int64_t>(std::floor(low / step)) - 1);
+        std::int64_t const last_sample =
+            std::min(last, static_cast<std::int64_t>(std::ceil(high / step)) + 1);
+        for (std::int64_t k = first_sample; k <= last_sample; ++k) {
+            double const along = std::min(step * static_cast<double>(k), reach);
+            Vec3<double> const p = outlet + (exhaust * along);
+            double const flame = thrusterFlameRadiusMm(radius, along, reach);
+            if (bodyPartOutsideMm(part, p.x, p.y, p.z) < flame + margin) return j;
+        }
+    }
+    return std::nullopt;
+}
+
 bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> const& exhaust,
                        MilliMeterF64 length) {
-    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    std::array<BodyPart, k_body_part_max> const body = clearanceEnvelope(suit);
-    ArmorLayout const layout = armorLayout(suit);
-    ThrusterGeometry const& pod = pods[index];
-    Vec3<double> const center = pointOf(pod.center);
-    double const radius = mmOf(pod.radius);
-
-    double const reach = length.numerical_value_in(mm);
-    double const widest_flame = thrusterFlameRadiusMm(pod.radius, 0.0, reach);
-    double const margin = k_thruster_clearance_margin_mm;
-    struct Obstacle {
-        BodyPart const* part;
-        double grow;
-        bool mount;
-    };
-    std::vector<Obstacle> obstacles;
-    obstacles.reserve(body.size());
-    Bounds bounds{center, center};
-    for (BodyPart const& part : body) {
-        bool const mount = bodyPartOutsideMm(part, center.x, center.y, center.z) < radius;
-        double const grow = mount ? 0.0 : partGrowth(layout, part.kind);
-        obstacles.push_back({&part, grow, mount});
-        cover(bounds, partBounds(part, grow + (mount ? 0.0 : widest_flame) + margin));
-    }
-    for (std::size_t other = 0; other < pods.size(); ++other) {
-        if (other == index) continue;
-        double const grow = mmOf(pods[other].radius) + widest_flame + margin;
-        Vec3<double> const c = pointOf(pods[other].center);
-        cover(bounds, {c - Vec3<double>{grow, grow, grow}, c + Vec3<double>{grow, grow, grow}});
-    }
-
-    double const start = k_pod_outlet_depth_share * radius;
-    for (int k = 0;; ++k) {
-        double const along = std::min(detail::k_exhaust_sample_step_mm * k, reach);
-        Vec3<double> const p = center + exhaust * (start + along);
-        if (leavesForGood(bounds, p, exhaust)) return true;
-        double const flame = thrusterFlameRadiusMm(pod.radius, along, reach);
-        for (Obstacle const& obstacle : obstacles) {
-            double const outside = bodyPartOutsideMm(*obstacle.part, p.x, p.y, p.z);
-            double const keep = obstacle.mount ? margin : obstacle.grow + flame + margin;
-            if (outside < keep) return false;
-        }
-        for (std::size_t other = 0; other < pods.size(); ++other) {
-            if (other == index) continue;
-            double const keep = mmOf(pods[other].radius) + flame + margin;
-            if (magnitude(p - pointOf(pods[other].center)) < keep) return false;
-        }
-        if (along >= reach) return true;
-    }
+    ThrusterGeometry const& pod = suitThrusters(suit)[index];
+    return !flameObstaclePart(suitBody(suit), pointOf(pod.center), pod.radius, exhaust, length)
+                .has_value();
 }
 
 ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length) {
@@ -264,22 +216,6 @@ ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 leng
         }
     }
     return table;
-}
-
-ThrusterAim thrusterAim(ThrusterClearance const& clearance, suit::SuitType suit, std::size_t index,
-                        Vec3<double> const& wanted) {
-    std::size_t const cell = thrusterClearanceCell(wanted);
-    if (clearance.clear[index].test(cell)) return {.exhaust = wanted, .fires = true};
-    ThrusterGeometry const& pod = suitThrusters(suit)[index];
-    std::uint16_t const nearest = clearance.nearest[index][cell];
-    if (nearest != k_thruster_no_clear_cell) {
-        Vec3<double> const center = thrusterClearanceCellCenter(nearest);
-        if (dot(center, normalized(wanted)) >=
-            std::cos(detail::thrusterAngleRad(k_thruster_fire_cone))) {
-            return {.exhaust = center, .fires = true};
-        }
-    }
-    return {.exhaust = thrusterIdleAxis(pod.role, pod.side), .fires = false};
 }
 
 }  // namespace unbound

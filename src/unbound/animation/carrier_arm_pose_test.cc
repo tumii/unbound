@@ -661,7 +661,7 @@ TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheR
             MilliMeterI32 const shorter = pair.segment_length - 10 * mm;
             SCOPED_TRACE(std::string(suit::name(suit)) + " carrier " +
                          std::to_string(static_cast<int>(carrier)));
-            if (shorter <= g.body_proportions.backpack_half.forward + 2 * pair.segment_radius) {
+            if (shorter <= g.body_proportions.backpack_half_forward + 2 * pair.segment_radius) {
                 continue;  // the floor sets it
             }
             if (carrier == Category::k_medium && capacityOf(suit, Category::k_small) > 0 &&
@@ -1212,13 +1212,13 @@ TEST(CarrierArmClearanceTest, NoPairSegmentEntersTheTorsoAtRestFoldedOrWithItsWe
     }
 }
 
-// Folded every pair joint lies within backpack_half.right + 2 * segment_radius of the mirror plane
-// (the body frame's `right`); at rest within max(backpack_half.right, the stowed gun's half
-// length) + 2 * segment_radius (a gun lying across the back reaches past the pack's side).
+// Folded every pair joint lies within backpack_top_half_right + 2 * segment_radius of the mirror
+// plane (the body frame's `right`); at rest within max(backpack_top_half_right, the stowed gun's
+// half length) + 2 * segment_radius (a gun lying across the back reaches past the pack's side).
 TEST(CarrierArmClearanceTest, RestingAndFoldedPairJointsStayWithinThePacksWidthPlusTwoRadii) {
     for (suit::SuitType const suit : k_suits) {
         Length const half_right =
-            MilliMeterF64{suitGeometry(suit).body_proportions.backpack_half.right};
+            MilliMeterF64{suitGeometry(suit).body_proportions.backpack_top_half_right};
         for (Category const carrier : {Category::k_small, Category::k_medium}) {
             if (capacityOf(suit, carrier) == 0) continue;
             for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count);

@@ -323,8 +323,8 @@ struct TubeShellShape {
 [[nodiscard]] std::vector<KeepOutSphere> podKeepOuts(suit::SuitType suit, Bone bone);
 
 /// \brief The keep-out spheres the scale mail of `bone` leaves out around its pods, in suit order,
-///   in that bone's rest frame (as `podKeepOuts`): per pod (centre `c`, ball radius `r`, `n =
-///   thrusterIdleAxis(role, side)` in mesh axes) the sphere of centre `c + r n` and radius
+///   in that bone's rest frame (as `podKeepOuts`): per pod (centre `c`, ball radius `r`, `n`
+///   `k_thruster_idle_axis` in mesh axes) the sphere of centre `c + r n` and radius
 ///   `sqrt(2) r`, the sphere through the orb's lip circle that holds the orb's whole exhaust half
 ///   `{|p - c| <= r, (p - c) . n >= 0}`, so no scale enters the cut-out of an orb resting along
 ///   `n`; scales on the lip side may reach into the orb, which hides them.

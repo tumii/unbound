@@ -169,13 +169,9 @@ struct ThrusterPodPoses {
 ///   - the wanted world exhaust `w = thrusterDemand(state, debug, torso.bones[k_right_foot].up)
 ///     .exhaust` (the foot's up is the board's), one for every pod, mapped into `F`'s axes:
 ///     `wanted = normalized(dot(F.right, w), dot(F.forward, w), dot(F.up, w))`;
-///   - `aim_i = thrusterAim(clearance, state.suit_type, i, wanted)`;
-///   - `firing = demand.lit && aim_i.fires && (!demand.exact_only ||
-///     clearance.clear[i].test(thrusterClearanceCell(wanted)))` (with `exact_only` a pod fires
-///     only exactly along the wanted exhaust, `thrusterAim`'s case 1);
-///   - `axis = boneDirection(F, firing ? aim_i.exhaust : thrusterIdleAxis(spec.role, spec.side))`.
-///   This is exactly what `addThrusters` decided before PLAN-thruster-housings, with its yaw
-///   replaced by the heading of `aim.frame`. Consequence: each chest pod's centre, expressed in
+///   - `firing = demand.lit && clearance.clear[i].test(thrusterClearanceCell(wanted))`;
+///   - `axis = firing ? w : boneDirection(F, k_thruster_idle_axis)`.
+///   Consequence: each chest pod's centre, expressed in
 ///   the posed `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`,
 ///   `frame_up` of `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm);
 ///   each shin pod's likewise in its `k_shin` part's frame. Pure.

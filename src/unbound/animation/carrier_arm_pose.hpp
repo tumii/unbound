@@ -124,7 +124,7 @@ struct CarrierArmPoses {
 ///     the suit's `inflation`, at or outside the drawn part; its half extents only, placed like
 ///     `bodyPartPosesOn(state, Sk)`), when at rest
 ///     (the pair's slot neither current nor the just-left previous slot) every `joint[1..5]` lies
-///     within `max(backpack_half.right, z) + 2 * segment_radius` of the mirror plane (the plane
+///     within `max(backpack_top_half_right, z) + 2 * segment_radius` of the mirror plane (the plane
 ///     through `Q.origin` normal to `Q.right`; a stowed gun longer
 ///     than the pack is wide reaches past its side), and no sample lies within
 ///     5 mm of the inside of another pair-carried slot's `weaponBoxPoses` box (the other pair's
@@ -146,11 +146,11 @@ struct CarrierArmPoses {
 ///   inside the `k_chest` or `k_abdomen` part of `bodyPartPoses` or inside the drawn `k_backpack`
 ///   (its box narrowed at every height to the `backpackHalfRightAt` half width: the pair roots sit
 ///   on that slanted side, inside the box); folded every pair joint lies within
-///   `backpack_half.right + 2 * segment_radius` of the mirror plane, at rest within `max(
-///   backpack_half.right, z) + 2 * segment_radius` (`z` the stowed gun's half length). Other stows:
-///   on the light, medium and heavy default loadouts, with each slot drawn in turn and settled (so
-///   every other pair-carried slot stowed), at pitches -45..+45 in 15-degree steps, no point of a
-///   pair member's segment axes (every segment, folded members included) lies inside the
+///   `backpack_top_half_right + 2 * segment_radius` of the mirror plane, at rest within `max(
+///   backpack_top_half_right, z) + 2 * segment_radius` (`z` the stowed gun's half length). Other
+///   stows: on the light, medium and heavy default loadouts, with each slot drawn in turn and
+///   settled (so every other pair-carried slot stowed), at pitches -45..+45 in 15-degree steps, no
+///   point of a pair member's segment axes (every segment, folded members included) lies inside the
 ///   `idleWeaponPose` box of a slot the other pair carries (the large weapon's box does not
 ///   count): the small pair's root on the pack's bottom side edge and the medium pair's on its top
 ///   side edge (fix round 2) keep their first segments and folds below and above the stows.
