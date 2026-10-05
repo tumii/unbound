@@ -424,7 +424,7 @@ TEST(BodyPartPosesOnTest, TheDefaultLayerIsTheDrawnLayer) {
 TEST(BodyPartPosesOnTest, TheCoreAndDrawnLayersShareFramesAndCentresAndDifferByTheInflation) {
     for (suit::SuitType const suit : k_suit_types) {
         PlayerState const state = statesFor(suit)[1];
-        Length const inflation{MilliMeterF64{suitGeometry(suit).body_proportions.inflation}};
+        MilliMeterI32 const inflation = suitGeometry(suit).body_proportions.inflation;
         for (SkeletonPose const& pose :
              {movedPose(), restSkeletonPose(state, aimDirFromYawPitch(0.7, 0.2))}) {
             BodyPartPoses const drawn = bodyPartPosesOn(state, pose, BodyLayer::k_drawn);
@@ -446,7 +446,7 @@ TEST(BodyPartPosesOnTest, TheCoreAndDrawnLayersShareFramesAndCentresAndDifferByT
                 expectDirNear(d.frame_right, c.frame_right);
                 expectDirNear(d.frame_forward, c.frame_forward);
                 expectDirNear(d.frame_up, c.frame_up);
-                Length const grow = d.kind == BodyPartKind::k_backpack ? Length{} : inflation;
+                Length const grow{MilliMeterF64{drawnInflation(d.kind, inflation)}};
                 switch (d.shape) {
                     case BodyPartShape::k_sphere:
                         EXPECT_QUANTITY_NEAR(d.radius, c.radius + grow, 1e-9 * mm);

@@ -417,8 +417,9 @@ struct WeaponPartPoses {
     return 0.0;
 }
 
-/// \brief The gap between a strapped sidearm or sword box and the drawn forearm's radius at the
-///   elbow (`forearm_radius.start + inflation`, the forearm capsule's widest end).
+/// \brief The gap between a strapped sidearm or sword box and the forearm's radius at the elbow
+///   grown by the full inflation (`forearm_radius.start + inflation`, the forearm capsule's widest
+///   end; a clearance envelope at or outside the drawn forearm, which grows by half of it).
 inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =

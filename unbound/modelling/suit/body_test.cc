@@ -415,7 +415,7 @@ TEST(BodyTest, BuildBodyFollowsItsProportions) {
               suitGeometry(suit::SuitType::k_light).core_body);
 }
 
-TEST(BodyTest, TheDrawnLayerIsTheCoreInflatedExceptTheBackpack) {
+TEST(BodyTest, TheDrawnLayerIsTheCoreInflatedByDrawnInflation) {
     for (BodyProportions const& p :
          {handMadeProportions(), suitGeometry(suit::SuitType::k_light).body_proportions,
           suitGeometry(suit::SuitType::k_medium).body_proportions,
@@ -426,7 +426,9 @@ TEST(BodyTest, TheDrawnLayerIsTheCoreInflatedExceptTheBackpack) {
             if (core[i].kind == BodyPartKind::k_backpack) {
                 EXPECT_EQ(drawn[i], core[i]) << i;
             } else {
-                EXPECT_EQ(drawn[i], inflatedPart(core[i], p.inflation)) << i;
+                EXPECT_EQ(drawn[i],
+                          inflatedPart(core[i], drawnInflation(core[i].kind, p.inflation)))
+                    << i;
             }
         }
     }

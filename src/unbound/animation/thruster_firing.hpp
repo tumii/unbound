@@ -132,7 +132,10 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 ///   length`, points `p_k = c + exhaust * (k_pod_outlet_depth_share * r + a_k)`, flame radius
 ///   `f_k = thrusterFlameRadiusMm(r, a_k, length)`, `m = k_thruster_clearance_margin_mm`; false
 ///   iff some `p_k` lies too close to an obstacle:
-///   - a part of `suitBody(suit)` that is the pod's mount (`bodyPartOutsideMm(part, c) < r`
+///   - a part of the clearance envelope (every part of `suitCoreBody(suit)` grown by
+///     `inflatedPart(part, inflation)` with the suit's full `inflation`, the backpack unchanged: at
+///     or outside the drawn `suitBody`, whose parts but the helmet and feet grow by half of it,
+///     `drawnInflation`) that is the pod's mount (`bodyPartOutsideMm(part, c) < r`
 ///     (body_solid.hpp): the pod's ball touches its primitive, e.g. the pack under a main, the
 ///     shin behind a boot pod): `bodyPartOutsideMm(part, p_k) < m` (the flame's axis only: a
 ///     flame may brush its own mount's armour);

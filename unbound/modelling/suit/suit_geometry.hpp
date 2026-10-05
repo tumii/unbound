@@ -248,8 +248,8 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 
 /// \brief The swing anchor beside the right hip: `(hip_half_width + hip_joint_radius +
 ///   inflation + k_stow_gap, 0, bodyLandmarks(p).hip_up)` -- the plane a gun swung down past the
-///   right hip keeps its top face on (the drawn hip ball's side plus the gap), at the hip joints'
-///   height. Pure integer arithmetic.
+///   right hip keeps its top face on (the hip ball's side grown by the full `inflation`, at or
+///   outside the drawn hip ball, plus the gap), at the hip joints' height. Pure integer arithmetic.
 [[nodiscard]] constexpr FrameOffsetMm derivedSwing(BodyProportions const& p) {
     return {.right = p.hip_half_width + p.hip_joint_radius + p.inflation + k_stow_gap,
             .forward = 0 * mm,
@@ -329,8 +329,9 @@ inline constexpr std::size_t k_max_thrusters = 16;
 ///   the eye, `forward` the aim direction). `steep[m]` is mount `m`'s steep-aim standoff
 ///   (`derivedSteepStandoffs`; see `firingSteepStandoff`). `body_proportions` are the body's
 ///   integer proportions and `body` its parts
-///   (`buildBody(body_proportions)`, the drawn mannequin), in the body frame; `core_body` the
-///   un-inflated layer of the same parts (`buildCoreBody(body_proportions)`); `eyes` the glowing
+///   (`buildBody(body_proportions)`, the drawn mannequin, grown by `drawnInflation`), in the body
+///   frame; `core_body` the un-inflated layer of the same parts
+///   (`buildCoreBody(body_proportions)`); `eyes` the glowing
 ///   eye orbs on the head bone (`buildEyeOrbs(body_proportions)`; PLAN-mannequin-skeleton).
 ///   `skeleton` is its rest skeleton (`buildSkeleton(body_proportions)`), in the body frame.
 ///   `carriers` are the weapon carrier arms, in the body frame. `handover` is the hand-over anchor
@@ -392,7 +393,8 @@ struct ThrusterLayout {
 ///     (outboard of the pack's top corner, so its flame clears the pack straight down; developer
 ///     2026-10-02); 2 per side: `k_shoulder_top` at `(W - r, L.backpack_forward, L.backpack_top +
 ///     r / 2)`, then `k_shoulder_flank` at `(W + r, L.backpack_forward, L.backpack_top - r)`.
-///   - Boots, with `g = shin_radius.start + inflation` (the drawn shin's radius at the knee):
+///   - Boots, with `g = shin_radius.start + inflation` (the shin's radius at the knee grown by the
+///     full `inflation`, at or outside the drawn shin, which grows by half of it):
 ///     at least 1 per side: `k_boot_shin` at `(hip_half_width, -g, (knee_up + ankle_up) / 2)`; 2:
 ///     then `k_boot_ankle` at `(hip_half_width + max(g, foot_half.right + inflation) + r / 2, 0,
 ///     ankle_up + r)`.
@@ -988,8 +990,9 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     return std::span<ThrusterGeometry const>(geometry.thrusters.data(), geometry.thruster_entries);
 }
 
-/// \brief `suitGeometry(t).body`: the 30 drawn (inflated) mannequin parts of `t`, in `buildBody`
-///   order.
+/// \brief `suitGeometry(t).body`: the 30 drawn mannequin parts of `t` (`buildBody`: the core
+///   grown by `drawnInflation`, the full `inflation` on the helmet and the feet, half of it
+///   elsewhere, none on the backpack), in `buildBody` order.
 /// \pre as `suitGeometry`.
 /// \detail Beyond `buildBody`'s own guarantees, per suit (static_asserted on
 ///   `k_suit_geometries`):
@@ -1009,8 +1012,8 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 }
 
 /// \brief `suitGeometry(t).core_body`: `buildCoreBody(body_proportions)` of `t`, the un-inflated
-///   mannequin in `suitBody` order (PLAN-mannequin-skeleton); `suitBody(t)` is it inflated by
-///   `body_proportions.inflation`, all but the backpack.
+///   mannequin in `suitBody` order (PLAN-mannequin-skeleton); `suitBody(t)` is each of its parts
+///   inflated by `drawnInflation(kind, body_proportions.inflation)`.
 /// \pre as `suitGeometry`.
 [[nodiscard]] constexpr std::span<BodyPart const> suitCoreBody(suit::SuitType t) {
     return std::span<BodyPart const>(suitGeometry(t).core_body);

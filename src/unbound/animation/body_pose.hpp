@@ -23,8 +23,8 @@
 // heading, or with the arms posed. Presentation only; no simulation code reads it.
 namespace unbound {
 
-/// \brief Which layer of the mannequin to pose (PLAN-mannequin-skeleton): the drawn (inflated)
-///   parts of `suitBody` or the core (un-inflated) parts of `suitCoreBody`.
+/// \brief Which layer of the mannequin to pose (PLAN-mannequin-skeleton): the drawn parts of
+///   `suitBody` (inflated by `drawnInflation`) or the core (un-inflated) parts of `suitCoreBody`.
 enum class BodyLayer : U8 { k_drawn, k_core };
 
 /// \brief One body part in world space. Sphere: centre `a`. Capsule: axis `a` to `b`.
@@ -94,7 +94,8 @@ namespace detail {
 ///   - every shape: `frame_origin = F.origin`, `frame_right = F.right`, `frame_forward =
 ///     F.forward`, `frame_up = F.up`.
 ///   `count == k_body_part_max`. The two layers give the same kinds, sides, shapes, indices,
-///   centres and frames; their sizes differ by the suit's `inflation` (every part but the
+///   centres and frames; their sizes differ by `drawnInflation(kind, inflation)` of the suit (the
+///   full `inflation` on the head and the feet, half of it on every other part, none on the
 ///   backpack). The frames of `pose` are used as given and not checked: a frame that is not
 ///   orthonormal gives points and box axes that follow its axes as they are (a sheared or scaled
 ///   body), never an error.

@@ -34,6 +34,20 @@ double component(Vec3<double> const& v, std::size_t axis) {
     return axis == 0 ? v.x : (axis == 1 ? v.y : v.z);
 }
 
+/// \brief The parts the exhaust test clears (`exhaustClearsBody`): every part of
+///   `suitCoreBody(suit)` grown by the full `inflation` of the suit's proportions, the backpack
+///   unchanged.
+std::array<BodyPart, k_body_part_max> clearanceEnvelope(suit::SuitType suit) {
+    MilliMeterI32 const inflation = suitGeometry(suit).body_proportions.inflation;
+    std::span<BodyPart const> const core = suitCoreBody(suit);
+    std::array<BodyPart, k_body_part_max> envelope{};
+    for (std::size_t i = 0; i < envelope.size(); ++i) {
+        envelope[i] =
+            core[i].kind == BodyPartKind::k_backpack ? core[i] : inflatedPart(core[i], inflation);
+    }
+    return envelope;
+}
+
 /// \brief How far a flame keeps from a non-mount part of `kind` beyond the flame's own radius and
 ///   the margin: the armour that part may carry toward the pods (`exhaustClearsBody`'s `g`).
 double partGrowth(ArmorLayout const& layout, BodyPartKind kind) {
@@ -159,7 +173,7 @@ Vec3<double> thrusterClearanceCellCenter(std::size_t cell) {
 bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> const& exhaust,
                        MilliMeterF64 length) {
     std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    std::span<BodyPart const> const body = suitBody(suit);
+    std::array<BodyPart, k_body_part_max> const body = clearanceEnvelope(suit);
     ArmorLayout const layout = armorLayout(suit);
     ThrusterGeometry const& pod = pods[index];
     Vec3<double> const center = pointOf(pod.center);
