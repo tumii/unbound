@@ -84,6 +84,9 @@ struct BodyProportions {
     TorsoBlock abdomen;
     TorsoBlock pelvis;
     MilliMeterI32 shoulder_joint_radius;
+    /// The core elbow ball: the widest capsule end on the elbow plus 3 mm,
+    /// `max(upper_arm_radius.end, forearm_radius.start) + 3` (static_asserted on the suit table;
+    /// PLAN-joint-limits).
     MilliMeterI32 elbow_joint_radius;
     TaperedRadius upper_arm_radius;
     TaperedRadius forearm_radius;

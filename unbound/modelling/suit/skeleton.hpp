@@ -132,9 +132,16 @@ static_assert(k_bone_count == toUnderlying(Bone::k_count), "k_bone_count must ma
 ///   and forearm clear the abdomen and pelvis by the joint-limit table's depth-2 bound).
 inline constexpr I32 k_rest_arm_abduction_sin_per_mille = 70;
 
-/// \brief The cosine of the rest upper arm's abduction, per mille (pairs with
-///   `k_rest_arm_abduction_sin_per_mille`).
-inline constexpr I32 k_rest_arm_abduction_cos_per_mille = 998;
+/// \brief The cosine of the rest upper arm's abduction, per mille, derived from the sine (the one
+///   angle source): `sqrt(1000² - k_rest_arm_abduction_sin_per_mille²)` rounded to the nearest
+///   integer, 998 (so the abducted upper arm keeps its length within the integer rounding).
+inline constexpr I32 k_rest_arm_abduction_cos_per_mille = [] {
+    I32 const square =
+        (1000 * 1000) - (k_rest_arm_abduction_sin_per_mille * k_rest_arm_abduction_sin_per_mille);
+    I32 root = 0;
+    while ((root + 1) * (root + 1) <= square) ++root;
+    return ((root + 1) * (root + 1)) - square < square - (root * root) ? root + 1 : root;
+}();
 
 /// \brief A suit's rest skeleton: `joint[b]` is the pivot of bone `b` in the body frame (origin at
 ///   the feet, `right`/`forward` along the horizontal heading, `up` world up), integer mm. Every

@@ -614,7 +614,7 @@ inline constexpr std::array
                                        .half_forward = 100 * mm,
                                        .rounding = 45 * mm},
                             .shoulder_joint_radius = 54 * mm,
-                            .elbow_joint_radius = 40 * mm,
+                            .elbow_joint_radius = 43 * mm,
                             .upper_arm_radius = {.start = 48 * mm, .end = 40 * mm},
                             .forearm_radius = {.start = 40 * mm, .end = 28 * mm},
                             .hand_half = {.right = 48 * mm, .forward = 57 * mm, .up = 39 * mm},
@@ -692,7 +692,7 @@ inline constexpr std::array
                                        .half_forward = 112 * mm,
                                        .rounding = 50 * mm},
                             .shoulder_joint_radius = 63 * mm,
-                            .elbow_joint_radius = 46 * mm,
+                            .elbow_joint_radius = 49 * mm,
                             .upper_arm_radius = {.start = 57 * mm, .end = 46 * mm},
                             .forearm_radius = {.start = 46 * mm, .end = 32 * mm},
                             .hand_half = {.right = 51 * mm, .forward = 62 * mm, .up = 41 * mm},
@@ -770,7 +770,7 @@ inline constexpr std::array
                                        .half_forward = 145 * mm,
                                        .rounding = 60 * mm},
                             .shoulder_joint_radius = 78 * mm,
-                            .elbow_joint_radius = 58 * mm,
+                            .elbow_joint_radius = 61 * mm,
                             .upper_arm_radius = {.start = 72 * mm, .end = 58 * mm},
                             .forearm_radius = {.start = 58 * mm, .end = 38 * mm},
                             .hand_half = {.right = 59 * mm, .forward = 69 * mm, .up = 48 * mm},
@@ -879,7 +879,10 @@ inline constexpr std::array
 ///     - Every capsule's end radius is at most its start radius (`upper_arm_radius`,
 ///       `forearm_radius`, `thigh_radius`, `shin_radius`). No relation ties a joint ball's radius
 ///       to the capsules that end on it: a ball may be smaller than a limb end (developer decision
-///       2026-10-05, the balls only hint at the player colour).
+///       2026-10-05, the balls only hint at the player colour), with one exception:
+///       `elbow_joint_radius == max(upper_arm_radius.end, forearm_radius.start) + 3` (developer
+///       decision 2026-10-05, PLAN-joint-limits and its art review: a thin player-colour ring
+///       around the elbow with no surface coplanar to a capsule, at 3 mm of the arm's clearance).
 ///     - `0 <= rounding <` every half size of its box (jaw, yoke, chest, abdomen, pelvis, foot),
 ///       so every box is well formed for `bodyPartOutsideMm`.
 ///
@@ -892,7 +895,10 @@ inline constexpr std::array
 ///   The body may be narrower than the capsule: no relation ties a body width to
 ///   `describe(type).radius` from below.
 ///
-///   Sources: the eye height is the mannequin's (`eye_up`, PLAN-mannequin-skeleton D3); the hand
+///   Sources: the heavy suit's `hip_joint_radius` of 118 mm is its `thigh_radius.start` plus 3
+///   (developer decision 2026-10-05, PLAN-joint-limits: the hip ball clears the abdomen over the
+///   whole torso-pitch range); the eye height is the mannequin's (`eye_up`, PLAN-mannequin-skeleton
+///   D3); the hand
 ///   and right-shoulder
 ///   firing positions are the developer-approved table (2026-09-27); the left-shoulder (large)
 ///   position is computed (2026-09-29, PLAN-weapon-stow-and-equip, developer: the large arm's fire
@@ -1263,6 +1269,9 @@ namespace detail {
     for (TaperedRadius const r :
          {p.upper_arm_radius, p.forearm_radius, p.thigh_radius, p.shin_radius}) {
         if (r.end > r.start) return false;
+    }
+    if (p.elbow_joint_radius != std::max(p.upper_arm_radius.end, p.forearm_radius.start) + 3 * mm) {
+        return false;
     }
     auto const block_fits = [](TorsoBlock const& block, MilliMeterI32 half_up) {
         return roundingFits(block.rounding, {block.top_half_right, block.bottom_half_right,
