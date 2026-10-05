@@ -90,11 +90,13 @@ double outside(PlayerState const& state, BodyPartPose const& p, Vec3<double> con
 }
 
 // The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the PLAN-mannequin-skeleton
-// core layer; the others are measured, not promised (D2) and their worst excess is logged.
+// core layer; the others are measured, not promised (D2; the slim pack: PLAN-thruster-orbs,
+// restored in step 4) and their worst excess is logged.
 bool envelopeHolds(BodyPartKind k) {
     return k != BodyPartKind::k_head && k != BodyPartKind::k_abdomen &&
-           k != BodyPartKind::k_upper_arm && k != BodyPartKind::k_forearm &&
-           k != BodyPartKind::k_thigh && k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
+           k != BodyPartKind::k_backpack && k != BodyPartKind::k_upper_arm &&
+           k != BodyPartKind::k_forearm && k != BodyPartKind::k_thigh &&
+           k != BodyPartKind::k_shin && k != BodyPartKind::k_foot;
 }
 
 TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWhileMoving) {

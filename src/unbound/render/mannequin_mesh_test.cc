@@ -413,6 +413,33 @@ TEST(MannequinCellMmTest, IsClampedToTheNamedBounds) {
     }
 }
 
+/// \brief PLAN-thruster-orbs: a `k_backpack` part's cell is at least
+///   the larger of the plain rule's cell and `k_mannequin_pack_cell_min_mm` (shown below on alone
+///   would mesh it finer (the same box as another kind stays below the floor); every suit's pack
+///   keeps the floor.
+TEST(MannequinCellMmTest, APacksCellIsAtLeastThePackFloorEvenWithASmallRounding) {
+    for (int const rounding : {2, 5, 10, 20, 60}) {
+        BodyPart chest = madePart(BodyPartShape::k_box);
+        chest.half_extents = halves(150, 40, 250);
+        chest.taper_bottom_half_right = 100 * mm;
+        chest.rounding = rounding * mm;
+        BodyPart pack = chest;
+        pack.kind = BodyPartKind::k_backpack;
+        EXPECT_DOUBLE_EQ(mannequinCellMm(pack),
+                         std::max(mannequinCellMm(chest), k_mannequin_pack_cell_min_mm))
+            << rounding;
+        if (rounding <= 5) {
+            EXPECT_LT(mannequinCellMm(chest), k_mannequin_pack_cell_min_mm) << rounding;
+        }
+    }
+    for (suit::SuitType const suit : k_suits) {
+        for (BodyPart const& part : suitBody(suit)) {
+            if (part.kind != BodyPartKind::k_backpack) continue;
+            EXPECT_GE(mannequinCellMm(part), k_mannequin_pack_cell_min_mm) << suit::name(suit);
+        }
+    }
+}
+
 TEST(BuildMannequinMeshesTest, EverySuitStaysWithinTheTriangleBudget) {
     for (suit::SuitType const suit : k_suits) {
         std::size_t triangles = 0;

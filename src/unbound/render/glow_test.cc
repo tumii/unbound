@@ -39,7 +39,8 @@ TEST(GlowPeakTest, EveryGlowingLevelIsAboveTheBloomThreshold) {
 }
 
 TEST(GlowPeakTest, IdleThrusterOutletGlowsLessThanAFiringOne) {
-    EXPECT_LT(glowPeak(k_glow_thruster_outlet_idle), glowPeak(k_glow_thruster_outlet_firing));
+    EXPECT_LT(k_glow_peak_thruster_dish_idle, glowPeak(k_glow_thruster_outlet_firing));
+    EXPECT_LT(k_glow_peak_thruster_dish_idle, k_bloom_threshold);
 }
 
 // The shield flash shell and overcharge rim glow with a rim falloff, which EntityRenderer applies

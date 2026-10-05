@@ -74,9 +74,8 @@ inline constexpr double k_protector_barrel_half_length_mm =
 ///   (PLAN-suit-mesh-pipeline): `part_mesh[s][i]` for part `i` of `suitBody(suit)`, `s` the
 ///   suit's `SuitType` value; `mannequin_mesh[s][i]` the mid-detail mannequin mesh of that part
 ///   (`buildMannequinMeshes`, render/mannequin_mesh.hpp; PLAN-mannequin-skeleton), drawn with
-///   `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterPod` of suit `s`'s pod radius;
-///   `housing_mesh[s]` the `buildThrusterHousing` of `k_chest`, `k_left_shin`, `k_right_shin`, in
-///   that order (PLAN-thruster-housings); `clearance[s]`, `buildThrusterClearance(s,
+///   `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterOrb` of suit `s`'s orb radius;
+///   `clearance[s]`, `buildThrusterClearance(s,
 ///   k_thruster_flame_length_mm)` (animation/thruster_firing.hpp,
 ///   PLAN-plate-redesign-second-pass). The 3D backend fills it when it hands every suit's meshes
 ///   (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the clearance tables once beside
@@ -87,7 +86,6 @@ struct SuitMeshTable {
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> part_mesh{};
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> mannequin_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
-    std::array<std::array<std::size_t, 3>, k_suits> housing_mesh{};
     std::array<unbound::ThrusterClearance, k_suits> clearance{};
 };
 
@@ -121,10 +119,6 @@ void addSkiDish(unbound::render3d::EntityRenderer& entity_renderer,
 struct ThrusterDemand {
     unbound::Vec3<double> exhaust;  ///< unit, world
     bool lit = false;
-    /// Whether a pod may fire only exactly along `exhaust` (its `thrusterAim` case 1: the wanted
-    /// cell is clear), never along a nearby clear cell. True for the steadying jets, so every lit
-    /// steadying flame is parallel to the steadying exhaust and none turns into the face.
-    bool exact_only = false;
 };
 
 /// \brief The thruster demand of `state`, whose drawn board (feet) faces `board_up`.
@@ -132,12 +126,12 @@ struct ThrusterDemand {
 /// \detail By case, first match:
 ///   - `state.body.jetting`: lit; exhaust `-normalized(debug.thrust_accel)` when its magnitude
 ///     exceeds `k_thruster_min_thrust_mm_per_s2`, else `(0, 0, -1)` (today's rule).
-///   - `state.body.ski_lock_assisting` (the steadying jets of a ski lock): lit, `exact_only`;
-///     exhaust `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the
+///   - `state.body.ski_lock_assisting` (the steadying jets of a ski lock): lit; exhaust
+///   `(board_up.x, board_up.y, -board_up.z)` -- down and away from the face (the
 ///     board's sole faces the wall, so its up points away from it), so the reaction pushes the
 ///     suit up and onto the face. With a level `board_up` of (0, 0, 1) the exhaust is (0, 0, -1).
 ///   - otherwise: not lit; exhaust `(0, 0, -1)`.
-///   `exact_only` is false in the other two cases. With `FrameScene::body_motion` off the
+///   With `FrameScene::body_motion` off the
 ///   renderer poses the feet unrolled, so the `board_up` it passes is world up and the steadying
 ///   exhaust is straight down. Pure.
 [[nodiscard]] ThrusterDemand thrusterDemand(unbound::PlayerState const& state,
@@ -159,59 +153,52 @@ struct ThrusterPodPoses {
     std::size_t count = 0;
 };
 
-/// \brief The pods of `state` posed on the torso the body is drawn on (PLAN-thruster-housings).
+/// \brief The orbs of `state` posed on the drawn torso, with the firing rule's decision
+///   (PLAN-thruster-orbs).
 /// \pre `aim.frame` unit; every field of `motion` finite; `debug` is `state`'s force breakdown of
 ///   the current tick; `clearance` is `buildThrusterClearance(state.suit_type, ...)`.
 /// \detail `torso = torsoSkeletonPose(state, aim.frame, motion)`, the torso `posedBodyPartPoses(
 ///   state, aim, now, motion)` places every non-arm part on, so a pod rides its bone exactly as
 ///   the pack (on `k_chest`) and the shins do; only the heading of `aim.frame` matters, as for
-///   `torsoSkeletonPose`. `count = suitThrusters(state.suit_type).size()`. Pod `i` (`spec`, bone
-///   `B = thrusterBone(spec)`, frame `F = torso.bones[B]`):
-///   - `center_mm = restPointOn(state.suit_type, torso, B, spec.center)` in mm;
-///   - the wanted world exhaust `w = thrusterDemand(state, debug, torso.bones[k_right_foot].up)
-///     .exhaust` (the foot's up is the board's), one for every pod, mapped into `F`'s axes:
-///     `wanted = normalized(dot(F.right, w), dot(F.forward, w), dot(F.up, w))`;
-///   - `aim_i = thrusterAim(clearance, state.suit_type, i, wanted)`;
-///   - `firing = demand.lit && aim_i.fires && (!demand.exact_only ||
-///     clearance.clear[i].test(thrusterClearanceCell(wanted)))` (with `exact_only` a pod fires
-///     only exactly along the wanted exhaust, `thrusterAim`'s case 1);
-///   - `axis = boneDirection(F, firing ? aim_i.exhaust : thrusterIdleAxis(spec.role, spec.side))`.
-///   This is exactly what `addThrusters` decided before PLAN-thruster-housings, with its yaw
-///   replaced by the heading of `aim.frame`. Consequence: each chest pod's centre, expressed in
+///   `torsoSkeletonPose`. `count = suitThrusters(state.suit_type).size()`; orb `i` (`spec`, bone
+///   `B = thrusterBone(spec)`, frame `F = torso.bones[B]`) has `center_mm = restPointOn(
+///   state.suit_type, torso, B, spec.center)` in mm and input axes `F.right, F.forward, F.up`;
+///   with `D = thrusterDemand(state, debug, torso.bones[k_right_foot].up)` (the foot's up is the
+///   board's) and `fires = thrusterFiring(state.suit_type, clearance, inputs,
+///   detail::headingBasis(aim.frame).horizontal, D.exhaust, D.lit, k_thruster_flame_length_mm)`,
+///   `pods[i] = {center_mm, fires[i].axis, fires[i].firing}`.
+///   Consequence: each chest orb's centre, expressed in
 ///   the posed `k_backpack` part's frame (`frame_origin`, `frame_right`, `frame_forward`,
 ///   `frame_up` of `posedBodyPartPoses`), does not depend on `aim` or `motion` (within 1e-6 mm);
-///   each shin pod's likewise in its `k_shin` part's frame. Pure.
+///   each ankle orb's likewise in its `k_shin` part's frame. Pure.
 [[nodiscard]] ThrusterPodPoses thrusterPodPoses(unbound::PlayerState const& state,
                                                 unbound::PlayerDebugInfo const& debug,
                                                 unbound::WeaponAim const& aim,
                                                 unbound::BodyMotion const& motion,
                                                 unbound::ThrusterClearance const& clearance);
 
-/// \brief Thruster pods (`suitThrusters`, //unbound/modelling:suit; `thrusterAim`,
+/// \brief Thruster orbs (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, debug, aim, motion,
-///   meshes.clearance[suit])` (in every suit model, so `meshes` carries the clearance tables
-///   whatever `model` is). `k_mesh`: each bone's housing (`meshes.housing_mesh[suit][j]`, bones
-///   `k_chest`, `k_left_shin`, `k_right_shin`) once on its posed frame of `P.torso`, and per pod
-///   the pod mesh (`meshes.pod_mesh`) at `center_mm` with forward `axis`, both `addRigidMesh` with
-///   `suitMeshPalette(armor_color, body_color, effect_color)` and
-///   `glowForAlpha(k_glow_suit_seam, 1)`; an outlet disc at `thrusterPodOutlet` along the axis, a
-///   tenth of its radius thick (opaque, whitened and glowing while firing; translucent at the idle
-///   alpha otherwise). `k_body`, `k_capsule`: the body sphere (`body_color` darkened) and the
-///   outlet sphere (`effect_color`) as before, the outlet offset along the axis. A firing pod
-///   draws exactly one flame cone along the axis: its base on the outlet's centre (`k_mesh`: the
-///   outlet disc's, on the orb's cut-out floor; otherwise the outlet sphere's) with radius
-///   `thrusterFlameRadiusMm(pod radius, 0, k_thruster_flame_length_mm)` (the outlet disc's radius
-///   `k_pod_outlet_radius_share * r`, narrower than the ball), its apex
-///   `k_thruster_flame_length_mm` further along, so its radius shrinks linearly to 0 and is
-///   `thrusterFlameRadiusMm` at every point; during `dashFlashActive(state, now)` the same cone,
-///   opaque and whitened (no wider); and the backfire sphere from `world::clearanceAlong` along the
-///   axis -- the render-side counterpart of `physics/jet_ground_effect.hpp`'s own cast. Lighting:
-///   `setLighting` is never called; every draw keeps the lighting current at the call. The caller
-///   passes the same `aim` and `motion` it passes to `addSuitBody` for that agent, so the pods ride
-///   the drawn torso.
+///   meshes.clearance[suit])`. In every suit model each orb is one `addRigidMesh(
+///   meshes.pod_mesh[suit], center_mm, ...)` (the `buildThrusterOrb` of the suit's orb radius) with
+///   forward `axis`, in the model's palette (`k_body`, `k_capsule`: `mannequinPalette(armor_color,
+///   body_color)`; `k_mesh`: `suitMeshPalette(armor_color, body_color, effect_color)`) with its
+///   `k_emissive` entry `scaledRgb(effect_color, k_thruster_dish_idle_scale)` while dark and
+///   `lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)` while firing, glowing at
+///   `k_glow_peak_thruster_dish_idle` while dark (below the bloom threshold) or `glowForAlpha(
+///   k_glow_thruster_outlet_firing, 1)` while firing. No
+///   housing, nozzle disc or outlet sphere. A firing orb draws exactly one flame cone along the
+///   axis: its base on the dish floor (`thrusterPodOutlet` along the axis) with radius
+///   `thrusterFlameRadiusMm(orb radius, 0, k_thruster_flame_length_mm)` (`k_pod_outlet_radius_share
+///   * r`, narrower than the ball), its apex `k_thruster_flame_length_mm` further along, so its
+///   radius shrinks linearly to 0 and is `thrusterFlameRadiusMm` at every point; during
+///   `dashFlashActive(state, now)` the same cone, opaque and whitened (no wider); and the backfire
+///   sphere from `world::clearanceAlong` along the axis -- the render-side counterpart of
+///   `physics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
+///   draw keeps the lighting current at the call. The caller passes the same `aim` and `motion`
+///   it passes to `addSuitBody` for that agent, so the orbs ride the drawn torso.
 /// \pre `aim.frame` unit; every field of `motion` finite. `debug` is `state`'s force breakdown
-///   of the current tick. `meshes` filled for the `EntityRenderer` drawn into (its meshes with
-///   `k_mesh`; its `clearance` always).
+///   of the current tick. `meshes` filled for the `EntityRenderer` drawn into.
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,
                   unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
                   unbound::TickPoint now, unbound::WeaponAim const& aim, SDL_FColor body_color,

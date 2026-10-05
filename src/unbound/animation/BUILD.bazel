@@ -468,21 +468,14 @@ cc_library(
     deps = ["//unbound/modelling:suit"],
 )
 
-# Where each thruster pod points and whether it fires, the rest-pose flame clearance and the
-# clear-direction table (thrusterAim, thrusterIdleAxis, exhaustClearsBody, buildThrusterClearance;
-# thruster_housing.hpp: the housing solid every pod sits in, PLAN-thruster-housings;
-# PLAN-thruster-pods, PLAN-plate-redesign-second-pass). On core and modelling only, so
-# render:suit_mesh reads the idle axes without pulling in :pose.
+# Where each thruster orb points and whether it fires, the rest-pose flame clearance and the
+# clear-direction table (thrusterFiring, k_thruster_idle_axis, exhaustClearsBody,
+# buildThrusterClearance; PLAN-thruster-orbs). On core and modelling only, so render:suit_mesh
+# reads the idle axis without pulling in :pose.
 cc_library(
     name = "thruster_firing",
-    srcs = [
-        "thruster_firing.cpp",
-        "thruster_housing.cpp",
-    ],
-    hdrs = [
-        "thruster_firing.hpp",
-        "thruster_housing.hpp",
-    ],
+    srcs = ["thruster_firing.cpp"],
+    hdrs = ["thruster_firing.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":thruster_clearance",
@@ -1012,43 +1005,21 @@ cc_test(
     ],
 )
 
-# thrusterAim, thrusterIdleAxis, exhaustClearsBody (PLAN-thruster-pods): where each thruster pod
-# points and whether it fires, and the rest-pose flame clearance.
+# exhaustClearsBody, buildThrusterClearance, the cell grid and the flame radius (PLAN-thruster-pods,
+# PLAN-thruster-orbs): the rest-pose flame clearance and the clear-direction table.
 cc_test(
     name = "thruster_firing_test",
     size = "medium",
     srcs = ["thruster_firing_test.cc"],
     deps = [
-        ":body_motion",
-        ":skeleton_frame",
         ":thruster_clearance",
         ":thruster_firing",
         "//src/unbound/core",
-        "//src/unbound/physics:sim",
-        "//src/unbound/physics:types",
-        "//src/unbound/testing:map_fixtures",
-        "//src/unbound/world",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ],
-)
-
-# PLAN-thruster-housings: thrusterHousingKind, thrusterHousingSolid and thrusterHousingDistance's
-# stated consequences, Lipschitz bound, mirror symmetry and bone filter.
-cc_test(
-    name = "thruster_housing_test",
-    srcs = ["thruster_housing_test.cc"],
-    deps = [
-        ":thruster_firing",
-        "//src/unbound/core",
-        "//unbound/common:suit",
-        "//unbound/modelling:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-        "//unbound/modelling:body_solid",
     ],
 )
 

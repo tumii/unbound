@@ -244,11 +244,12 @@ namespace detail {
 ///   behind the pack, its top side `k_medium_stow_drop` below the pack's top; not the small stow's
 ///   mirror image, because only the small stow is rolled grip-back (`ArmGeometry` explains why).
 ///   Both stows lie on the mirror plane (centre `right == 0`). When the two stowed guns are
-///   together taller than the pack less `k_medium_stow_drop` and `s` (`2 x_small + 2 x_medium > 2
-///   backpack_half.up - k_medium_stow_drop - s`) they overlap by the excess: accepted (up to 118
-///   mm for a disc launcher S under a disc launcher M on the medium, 66 mm on the heavy; the ball
-///   launcher, a 310 mm cube, overlaps any medium stow). Axes unit, orthogonal, `up == cross(right,
-///   forward)`. Depends on `aim.frame` through its heading only. Pure.
+///   together taller than the pack less `k_medium_stow_drop` and `s` (`2 x_small + 2 x_medium >
+///   (L.backpack_top - L.backpack_bottom) - k_medium_stow_drop - s`) they overlap by the excess:
+///   accepted (on the PLAN-thruster-orbs slim pack up to 199 mm for a disc launcher S under a disc
+///   launcher M on the medium, 183 mm on the heavy; the ball launcher, a 310 mm cube, overlaps any
+///   medium stow). Axes unit, orthogonal, `up == cross(right, forward)`. Depends on `aim.frame`
+///   through its heading only. Pure.
 /// \pre `aim.frame` unit; `slot` is `k_weapon_1..4`, occupied, and carried by `k_small` or
 ///   `k_medium`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow

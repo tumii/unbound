@@ -374,7 +374,9 @@ struct GrappleLauncherVias {
 ///   (`k_flag_swing_clearance_mm`) outside `radius + k_flag_pole_radius_mm` horizontally. The
 ///   chord `W2 -> G1` clears `radius + k_flag_pole_radius_mm` for a level aim on every suit
 ///   (criterion 8: the carry grip is behind the back; smallest measured margin 6.3 mm, on the
-///   heavy, with the PLAN-human-proportions bodies); for a pitched aim
+///   heavy, with the PLAN-human-proportions bodies; on the PLAN-thruster-orbs slim pack measured,
+///   not promised on the heavy, restored in step 3: the grip comes 100.0 mm inside it); for a
+///   pitched aim
 ///   `G1` follows the carry keyframe and the chord is not guaranteed to clear. The first leg (from
 ///   where the flag stood) and any `|σ| < 1` path (the blend band) carry no clearance promise.
 ///   `motion` (PLAN-body-motion): `G0`, `W1` and `W2` are world-referenced (a path around the
@@ -578,7 +580,9 @@ struct GrappleLauncherVias {
 ///   a point on the gun and takes no motion; the root follows the chest. `railArmPose` holds the
 ///   claws exactly on the rail while the anchor is within its comfortable reach, at most 7.4 mm off
 ///   it (the soft band, `k_rail_arm_soft_reach_band`) while it is within full reach, and short of
-///   it beyond.
+///   it beyond. On the PLAN-thruster-orbs slim pack no sampled arm-slot gun or grapple (every suit,
+///   pitches -45..+45 in 15-degree steps) settles within the comfortable reach (closest 3.1 mm
+///   beyond it): measured, not promised, restored in step 3.
 ///   Conditions of every statement below (PLAN-weapon-arm-rails probe, 2026-10-04): light, medium
 ///   and heavy; yaw 0; zero motion; the aim `weaponAim(state, eyePoint(state) + view * 10 m,
 ///   view)` with `view = aimDirFromYawPitch(0, pitch)` (the target 10 000 mm out on the view ray,
@@ -658,9 +662,9 @@ struct GrappleLauncherVias {
 ///   - `k_return`: placing -> `via(FK(k_hold_in_view), FK(k_idle), p)`; throwing -> with `a =
 ///     k_arm_follow_through_share`, `b = k_arm_return_fling_share`: `blend(release, follow, p / a)`
 ///     for `p < a` (so at `p = 0`, the tick the projectile spawns at `throwOrigin`, the hand is on
-///     it, and at `p = a` the pose is exactly `follow`), `blend(follow, FK(k_fling_ready), (p - a)
-///     / (b - a))` for `a <= p < b`, `blend(FK(k_fling_ready), FK(k_idle), (p - b) / (1 - b))`
-///     from `p = b` on.
+///     it, and at `p = a` the pose is exactly `follow`),
+///     `blend(follow, FK(k_fling_ready), (p - a) / (b - a))` for `a <= p < b`,
+///     `blend(FK(k_fling_ready), FK(k_idle), (p - b) / (1 - b))` from `p = b` on.
 ///   `via(A, B, t)` passes through the fling-ready pose: `blend(A, FK(k_fling_ready), 2t)` for `t <
 ///   1/2`, `blend(FK(k_fling_ready), B, 2t - 1)` from `t = 1/2` on -- the arm swings back over the
 ///   right shoulder between a front pose and the idle, because the direct per-segment slerp sweeps
@@ -675,7 +679,12 @@ struct GrappleLauncherVias {
 ///   Body clearance (PLAN-utility-arm-rig criterion 5, checked 2026-09-29 at every 1 % of every
 ///   phase): for grenade, protector and flag arms with `flags` empty, at yaws 0/90/180/270 degrees
 ///   and pitch 0, every point of every segment axis stays outside every `suitBody` part except the
-///   backpack (the arm's mount), each grown by `segment_radius`, on every suit.
+///   backpack (the arm's mount), each grown by `segment_radius`, on every suit, except these parts,
+///   measured, not promised on the slim pack (PLAN-thruster-orbs, restored in step 3: the root on
+///   its top rear edge sits lower and closer to the back): the yoke and the chest on every suit
+///   (up to 26.05 and 14.97 mm deep on the light, 33.56 and 11.29 mm on the medium, 48.03 and 23.54
+///   mm on the heavy), the head on the light and medium (5.10 and 10.37 mm) and the heavy's right
+///   shoulder joint (3.36 mm).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
@@ -856,7 +865,9 @@ struct GrappleLauncherVias {
 ///   heavy's is measured, not promised (D2): vertical/depth 0.567 against the frame's 0.5625, just
 ///   above its top edge); at every windup progress the eye is outside the
 ///   box and no point of the box lies inside the suit's posed body (`posedBodyPartPoses`, at least
-///   180 mm clear), for the protector, the marker and the ground mine on every suit. The ground
+///   180 mm clear), for the protector, the marker and the ground mine on every suit (on the heavy
+///   measured, not promised on the PLAN-thruster-orbs slim pack, restored in step 3: up to 88.4
+///   mm into the posed body). The ground
 ///   mine then covers at most about a fifth of the frame; the 1 m protector covers most of it
 ///   (accepted by the plan).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow

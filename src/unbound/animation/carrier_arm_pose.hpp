@@ -124,7 +124,7 @@ struct CarrierArmPoses {
 ///     the suit's `inflation`, at or outside the drawn part; its half extents only, placed like
 ///     `bodyPartPosesOn(state, Sk)`), when at rest
 ///     (the pair's slot neither current nor the just-left previous slot) every `joint[1..5]` lies
-///     within `max(backpack_half.right, z) + 2 * segment_radius` of the mirror plane (the plane
+///     within `max(backpack_top_half_right, z) + 2 * segment_radius` of the mirror plane (the plane
 ///     through `Q.origin` normal to `Q.right`; a stowed gun longer
 ///     than the pack is wide reaches past its side), and no sample lies within
 ///     5 mm of the inside of another pair-carried slot's `weaponBoxPoses` box (the other pair's
@@ -146,11 +146,11 @@ struct CarrierArmPoses {
 ///   inside the `k_chest` or `k_abdomen` part of `bodyPartPoses` or inside the drawn `k_backpack`
 ///   (its box narrowed at every height to the `backpackHalfRightAt` half width: the pair roots sit
 ///   on that slanted side, inside the box); folded every pair joint lies within
-///   `backpack_half.right + 2 * segment_radius` of the mirror plane, at rest within `max(
-///   backpack_half.right, z) + 2 * segment_radius` (`z` the stowed gun's half length). Other stows:
-///   on the light, medium and heavy default loadouts, with each slot drawn in turn and settled (so
-///   every other pair-carried slot stowed), at pitches -45..+45 in 15-degree steps, no point of a
-///   pair member's segment axes (every segment, folded members included) lies inside the
+///   `backpack_top_half_right + 2 * segment_radius` of the mirror plane, at rest within `max(
+///   backpack_top_half_right, z) + 2 * segment_radius` (`z` the stowed gun's half length). Other
+///   stows: on the light, medium and heavy default loadouts, with each slot drawn in turn and
+///   settled (so every other pair-carried slot stowed), at pitches -45..+45 in 15-degree steps, no
+///   point of a pair member's segment axes (every segment, folded members included) lies inside the
 ///   `idleWeaponPose` box of a slot the other pair carries (the large weapon's box does not
 ///   count): the small pair's root on the pack's bottom side edge and the medium pair's on its top
 ///   side edge (fix round 2) keep their first segments and folds below and above the stows.
@@ -172,12 +172,16 @@ struct CarrierArmPoses {
 ///   every `k_large` weapon and with the disc launcher M or chaingun M on the large carrier.
 ///   Promises:
 ///   - Rest reach: at pitch 0 and `tau` 0 the effector is on the anchor for every one of them.
-///   - Level drawn reach: at pitch 0 and `tau` 1 the effector is on the anchor or within the soft
-///     band of it (at most `k_rail_arm_soft_reach_band * (l1 + l2) / e`) for every `k_large`
-///     weapon but the impalers L and ex-tip impalers L.
+///   - Level drawn reach: measured, not promised (PLAN-thruster-orbs, restored in step 3): before
+///     the slim pack the effector was on the anchor or within the soft band of it (at most
+///     `k_rail_arm_soft_reach_band * (l1 + l2) / e`, 7.36 mm) at pitch 0 and `tau` 1 for every
+///     `k_large` weapon but the impalers L and ex-tip impalers L; now it lies 23.5 (chaingun L),
+///     110.9 (disc launcher L), 113.7 (shuriken launcher L), 64.3 (grenade launcher L) and 0.02
+///     mm (mortar) beyond the band.
 ///   - No snap (as on `armPose`): for every one of them except the shuriken launcher L (named
-///     below) and the disc launcher L (measured, not promised, PLAN-mannequin-skeleton D2: 10.3
-///     degrees at pitch -15 during the draw).
+///     below), the disc launcher L (measured, not promised, PLAN-mannequin-skeleton D2: 10.6
+///     degrees during the draw on the slim pack) and the mortar (measured, not promised,
+///     PLAN-thruster-orbs, restored in step 3: 11.6 degrees).
 ///   Measurements (not promises):
 ///   - Rest reach holds at every sampled pitch.
 ///   - Drawn reach (`tau` 1): on the anchor from -30 up for the mortar, from -15 up for the

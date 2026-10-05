@@ -573,7 +573,7 @@ render:backend_3d -> render:debris
 render:suit_mesh -> common
 render:suit_mesh -> modelling
 render:suit_mesh -> render:entity_vertex
-# PLAN-thruster-pods: the socket collars point along thrusterIdleAxis (animation:thruster_firing).
+# PLAN-thruster-orbs: the shin scale mail's keep-outs read k_thruster_idle_axis (animation:thruster_firing).
 render:suit_mesh -> animation
 render:backend_3d -> render:suit_mesh
 # PLAN-deep-plates, PLAN-thruster-pods: addThrusters places the pod outlets (thrusterPodOutlet).
@@ -586,7 +586,4 @@ render:mannequin_mesh -> render:entity_vertex
 render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh
-# PLAN-thruster-housings: surface nets mesh the thruster housings (render:suit_mesh) into entity
-# meshes.
-render:suit_mesh -> render:surface_nets
 render:surface_nets -> render:entity_vertex

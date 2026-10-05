@@ -267,7 +267,7 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         double const stow_half_length_mm =
             box.has_value() ? box->half_extents.z.numerical_value_in(mm) : 0.0;
         double const width_bound_mm =
-            std::max(static_cast<double>(p.backpack_half.right.numerical_value_in(mm)),
+            std::max(static_cast<double>(p.backpack_top_half_right.numerical_value_in(mm)),
                      stow_half_length_mm) +
             static_cast<double>((2 * pair.segment_radius).numerical_value_in(mm));
         std::array<WeaponBoxPose, k_inventory_slot_count> rest_boxes{};
