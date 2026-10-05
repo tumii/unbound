@@ -281,6 +281,39 @@ cc_binary(
     ],
 )
 
+# The baked joint-limit tables, one per suit: build products like maps/*.fpsmap. Tests list
+# :joint_limit_tables in `data` and open "src/unbound/animation/joint_limits_<suit>.jlt".
+genrule(
+    name = "joint_limits_light_gen",
+    outs = ["joint_limits_light.jlt"],
+    cmd = "$(location :joint_limit_gen) light $@",
+    tools = [":joint_limit_gen"],
+)
+
+genrule(
+    name = "joint_limits_medium_gen",
+    outs = ["joint_limits_medium.jlt"],
+    cmd = "$(location :joint_limit_gen) medium $@",
+    tools = [":joint_limit_gen"],
+)
+
+genrule(
+    name = "joint_limits_heavy_gen",
+    outs = ["joint_limits_heavy.jlt"],
+    cmd = "$(location :joint_limit_gen) heavy $@",
+    tools = [":joint_limit_gen"],
+)
+
+filegroup(
+    name = "joint_limit_tables",
+    srcs = [
+        ":joint_limits_heavy.jlt",
+        ":joint_limits_light.jlt",
+        ":joint_limits_medium.jlt",
+    ],
+    visibility = ["//visibility:public"],
+)
+
 # The swap and melee swing progress (PLAN-held-weapon-poses: split out of weapon_motion.hpp so
 # :human_arm reads them without :weapon).
 cc_library(
