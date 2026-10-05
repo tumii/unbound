@@ -382,8 +382,8 @@ git history of that plan; PLAYTEST §EE)
   fallback below; PLAN-weapon-models re-derives the mount). Kernel identity hash
   `0x28503c90606133ce`.
 - `pose:body` `bodyPartPoses` places it by heading (ignores pitch); 3D `render::addSuitBody`,
-  2D: capsules only since PLAN-2d-capsule-world (below). Tone: visor in `effect_color`, joints/hands/
-  backpack darkened (`render::bodyPartTone`, one definition).
+  2D: capsules only since PLAN-2d-capsule-world (below).
+- **Mannequin skeleton** (PLAN-mannequin-skeleton merged 2026-10-05 `6b21e70`; High pair; design in `git show 6b21e70^2:docs/plans/PLAN-mannequin-skeleton.md`, amended by the developer's round-3 decisions in run log `docs/reports/2026-10-05-player-model-redesign.md` O3): athletic skeletons of 176/192/208 cm (`BodyProportions`, `buildSkeleton`), 30 rounded primitives per suit (`body_solid.hpp` `bodyPartOutsideMm`) in two layers: core (`buildCoreBody`, un-inflated; the no-clip promise A6 and mesh mode build on it) and drawn (`buildBody`, `drawnInflation`: helmet and feet +20/40/60 mm so the drawn height is the capsule's, other parts half, backpack none). Clearance rules (landmarks, stow plane, boot pods, wrist laser, steep standoff, exhaust, carrier torso boxes) read the full-inflation envelope (`envelopePart`). Body mode draws each part as a surface-nets mesh (`render/mannequin_mesh.hpp`, curvature cell, ~60k triangles per suit) in `mannequinPalette` (trunk team colour, joints as a thin player-colour band) and four eye orbs in the player colour (`eyeOrbColor`). Sim change: eye height 1665/1840/2015 and the shoulder pivot follow the skeleton; thrown items spawn 5-25 mm lower and further back (O1). Self-overlap search `animation/body_overlap.hpp` (`bodySelfOverlaps`). Measured-not-promised figures: ISSUES "Mannequin-skeleton leftovers". PLAYTEST §HG.
 - `graphics` `suit_model = body|capsule` (default body, applies live; scene viewer
   `--suit-model`). Capsule mode draws the old capsule; attachments stay at body positions.
   Hit volume, shields, glows and status bars stay capsule-shaped. Own body hidden in first person.
