@@ -2185,7 +2185,7 @@ TEST(SpawnThrownProjectileTest, MatchesSpawnFiredProjectilesAimAndOwnLaunchSpeed
     // spawns at the held weapon box's muzzle (physics/weapon_pose.hpp's muzzlePoint) while the arm
     // still casts from the capsule surface -- the two are no longer the same formula with a
     // vertical offset. See SpawnMatchesTheShiftedAxisSurfaceCastForEachSuit below for the arm's own
-    // position derivation, and NeverSpawnsInsideTheThrowersOwnCapsuleForEverySuitOrAimDirection for
+    // position derivation, and LeavesTheThrowersCapsuleBeforeTheOwnerGraceEndsAtPitchMinus60Up for
     // its clearance property.
 
     // Only the launch speed matches (the arm's row vs the grenade launcher S's own): each
@@ -2305,7 +2305,7 @@ TEST(SpawnThrownProjectileTest, OriginIsTheThrowOffsetsLengthFromTheEyeForLightA
 // thrown by a thrower standing still 5 m above a flat floor, stepped with stepProjectile tick by
 // tick, has its sphere clear of the thrower's capsule when the owner collision grace ends (100 ms,
 // projectile.cpp's k_owner_collision_grace).
-TEST(SpawnThrownProjectileTest, NeverSpawnsInsideTheThrowersOwnCapsuleForEverySuitOrAimDirection) {
+TEST(SpawnThrownProjectileTest, LeavesTheThrowersCapsuleBeforeTheOwnerGraceEndsAtPitchMinus60Up) {
     GameMap const map = flatFloor();
     constexpr std::int64_t k_grace_ns = 100'000'000;
     constexpr std::int64_t k_tick_ns = 10'000'000;

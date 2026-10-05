@@ -25,7 +25,7 @@ bool isMain(ThrusterRole role) {
            role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_upper_outer;
 }
 
-// The role predicates as the Doxygen of thrusterForbiddenMask states them.
+/// \brief The role predicates as the Doxygen of thrusterForbiddenMask states them.
 bool documentedForbidden(ThrusterRole role, JetDirection d) {
     int const o = d.out;
     int const f = d.forward;
@@ -130,7 +130,8 @@ TEST(ThrusterForbiddenMaskTest, TheInnerAnkleForbidsBothHorizontalSideDirections
     EXPECT_TRUE(bit(mask, indexOf(-1, 0, 0)));
 }
 
-// The documented consequence: no allowed jet direction is ever inside a forbidden one's cone.
+/// \brief The documented consequence: no allowed jet direction is ever inside a forbidden one's
+///   cone.
 TEST(ThrusterForbiddenConeTest, NoOtherJetDirectionLiesInsideAJetDirectionsCone) {
     double const cone = static_cast<double>(k_thruster_forbidden_cone.numerical_value_in(deg)) *
                         std::numbers::pi / 180.0;

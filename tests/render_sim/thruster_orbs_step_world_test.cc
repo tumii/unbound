@@ -160,7 +160,6 @@ TEST(ThrusterOrbsReportTest, LogsTheStrictFieldViolationsPerSuit) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<FieldViolation> const v = suitThrusterFieldViolations(suit, 3000.0 * mm);
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-        // (role, side, direction, kind, obstacle) -> count
         std::map<std::tuple<int, int, std::size_t, int, std::size_t>, int> groups;
         for (FieldViolation const& f : v) {
             ASSERT_LT(f.pod, pods.size());

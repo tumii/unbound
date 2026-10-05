@@ -346,8 +346,8 @@ TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowed
     }
 }
 
-// Directions on a 9^3 lattice: at least 21 degrees from every forbidden jet direction means
-// allowed; under 19 degrees from one means forbidden.
+/// \brief Directions on a 9^3 lattice: at least 21 degrees from every forbidden jet direction
+///   means allowed; under 19 degrees from one means forbidden.
 TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsForbidden) {
     int far = 0;
     int near = 0;
@@ -451,12 +451,12 @@ TEST(FlameObstaclePartTest, TwoHitsGiveTheLowerIndexAndAnArmPartIsIgnored) {
     EXPECT_FALSE(flameObstaclePart(arm_only, k_origin, k_orb_r * mm, k_down, k_flame).has_value());
 }
 
-// A sphere beside the outlet sample: its surface f_0 + margin + 1 from it clears, at - 1 it is hit.
+/// \brief A sphere beside the outlet sample: its surface `f_0 + margin + 1` from it clears, at `-
+///   1` it is hit. The outlet sample and `f_0` must be whole millimetres for the sphere centre.
 TEST(FlameObstaclePartTest, ASphereBesideTheOutletClearsJustOutsideTheFlameAndMargin) {
     double const outlet_down = k_pod_outlet_depth_share * k_orb_r;
     double const f0 = thrusterFlameRadiusMm(k_orb_r * mm, 0.0, k_flame.numerical_value_in(mm));
     int const sphere_r = 10;
-    // The outlet sample (0, 0, -outlet_down) must sit at an integer height for the sphere centre.
     ASSERT_DOUBLE_EQ(outlet_down, std::round(outlet_down));
     ASSERT_DOUBLE_EQ(f0, std::round(f0));
     int const up = -static_cast<int>(outlet_down);
@@ -518,7 +518,7 @@ TEST(ExhaustClearsBodyTest, AnExhaustAtTheChestCentreDoesNotClear) {
 
 // --- flameClearsOrb ---
 
-// The clearance distance for a 40 mm orb's flame past a 30 mm orb.
+/// \brief The clearance distance for a 40 mm orb's flame past a 30 mm orb.
 double orbClearance() {
     return 30.0 + (k_pod_outlet_radius_share * k_orb_r) + k_thruster_clearance_margin_mm;
 }
@@ -543,7 +543,6 @@ TEST(FlameClearsOrbTest, ExactlyAtTheClearanceClearsAndOneMillimetreLessDoesNot)
 
 TEST(FlameClearsOrbTest, IsUnchangedByARigidMotionOfAllInputs) {
     Vec3<double> const shift{250.0, -1300.0, 700.0};
-    // Yaw 37 degrees then pitch about x by 23 degrees, then the shift.
     auto const move = [](Vec3<double> const& v) {
         Vec3<double> const y = yawed(v, 37.0 * k_degree);
         double const c = std::cos(23.0 * k_degree);
@@ -557,7 +556,6 @@ TEST(FlameClearsOrbTest, IsUnchangedByARigidMotionOfAllInputs) {
     for (int a = -6; a <= 6; ++a) {
         for (int b = -6; b <= 6; ++b) {
             Vec3<double> const orb = centre + Vec3<double>{a * 37.0, b * 41.0, -a * b * 9.0};
-            // Skip orbs within 1 mm of the clearance distance (the boundary is not rigid-exact).
             bool const plain = flameClearsOrb(centre, k_orb_r * mm, axis, k_flame, orb, 30 * mm);
             bool const near_boundary =
                 flameClearsOrb(centre, k_orb_r * mm, axis, k_flame, orb, 31 * mm) != plain ||
@@ -683,7 +681,7 @@ TEST(ThrusterFiringTest, UnlitEveryOrbIsDarkAlongTheIdleAxis) {
     }
 }
 
-// The split members of rule 3 for `exhaust` at the rest heading.
+/// \brief The split members of rule 3 for `exhaust` at the rest heading.
 std::vector<Vec3<double>> splitMembers(Vec3<double> const& exhaust) {
     std::vector<Vec3<double>> members;
     for (Vec3<double> const& h :
@@ -734,7 +732,73 @@ TEST(ThrusterFiringTest, LitAlongEachJetDirectionFollowsTheExactOrSplitRule) {
     EXPECT_GT(exact, 0);
 }
 
-// Acceptance criterion A4.
+/// \brief Rule 3 of `thrusterFiring` exactly, at the rest inputs, over the 124 lattice exhausts on
+///   every suit: each non-allowing orb takes the candidate of least coverage, then largest
+///   `|c_a|`, then first of right, forward, up. Some cases tie on coverage and on `|c_a|` (the
+///   lattice has exactly equal shares), so the last tie-break is exercised.
+TEST(ThrusterFiringTest, TheFallbackPicksLeastCoverageThenLargestShareThenRightForwardUp) {
+    int ties = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterPodInput> const pods = restInputs(suit);
+        ThrusterClearance const& table = tableOf(suit);
+        auto const ok = [&](std::size_t i, Vec3<double> const& v) {
+            return thrusterPodAllows(suit, table, pods, i, v, k_long);
+        };
+        for (Vec3<double> const& e : latticeDirections()) {
+            std::size_t allowing = 0;
+            for (std::size_t i = 0; i < pods.size(); ++i) allowing += ok(i, e) ? 1 : 0;
+            if (allowing >= k_thruster_min_firing) continue;
+            struct Member {
+                Vec3<double> m;
+                double share;
+                std::size_t cov;
+            };
+            std::vector<Member> members;
+            for (Vec3<double> const& h : {Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
+                                          Vec3<double>{0.0, 0.0, 1.0}}) {
+                double const c = dot(e, h);
+                if (std::abs(c) < k_thruster_split_min_share) continue;
+                Vec3<double> const m = h * (c < 0 ? -1.0 : 1.0);
+                std::size_t cov = 0;
+                for (std::size_t j = 0; j < pods.size(); ++j) cov += ok(j, m) ? 1 : 0;
+                members.push_back({m, std::abs(c), cov});
+            }
+            auto const fires = thrusterFiring(suit, table, pods, k_heading, e, true, k_long);
+            for (std::size_t i = 0; i < pods.size(); ++i) {
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pod " << i << " e "
+                                                  << e.x << " " << e.y << " " << e.z);
+                if (ok(i, e)) {
+                    EXPECT_TRUE(fires[i].firing);
+                    expectDirNear(e, fires[i].axis, 1e-12);
+                    continue;
+                }
+                Member const* best = nullptr;
+                int tied = 0;
+                for (Member const& m : members) {
+                    if (!ok(i, m.m)) continue;
+                    if (best == nullptr || m.cov < best->cov ||
+                        (m.cov == best->cov && m.share > best->share)) {
+                        best = &m;
+                        tied = 0;
+                    } else if (m.cov == best->cov && m.share == best->share) {
+                        ++tied;
+                    }
+                }
+                if (best == nullptr) {
+                    EXPECT_FALSE(fires[i].firing);
+                    expectDirNear(e, fires[i].axis, 1e-12);
+                    continue;
+                }
+                ties += tied > 0 ? 1 : 0;
+                EXPECT_TRUE(fires[i].firing);
+                expectDirNear(best->m, fires[i].axis, 1e-12);
+            }
+        }
+    }
+    EXPECT_GT(ties, 0);
+}
+
+/// \brief Acceptance criterion A4.
 TEST(ThrusterFiringTest, TheLightUpAndBackFiresAllFourOrbsShouldersForwardMainsDown) {
     suit::SuitType const suit = suit::SuitType::k_light;
     std::vector<ThrusterPodInput> const pods = restInputs(suit);
@@ -754,7 +818,7 @@ TEST(ThrusterFiringTest, TheLightUpAndBackFiresAllFourOrbsShouldersForwardMainsD
     }
 }
 
-// Exhausts with distinct component magnitudes, none near a split share or a cell tie.
+/// \brief Exhausts with distinct component magnitudes, none near a split share or a cell tie.
 std::vector<Vec3<double>> genericExhausts() {
     std::vector<Vec3<double>> out;
     for (Vec3<double> const& d :
