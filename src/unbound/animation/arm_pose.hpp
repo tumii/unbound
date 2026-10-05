@@ -500,7 +500,8 @@ struct GrappleLauncherVias {
 ///   every cast tick, and while the cord is attached) the box is exactly `held`; at weight 0
 ///   (idle, no cord) `hanging` (up to blend rounding). Whether a sample of the launcher lies inside
 ///   the body mid-swing is measured, not promised (PLAN-utility-arm-layout; restored in
-///   PLAN-arm-weapon-ready). Pure.
+///   PLAN-arm-weapon-ready; measured 2026-10-06, yaw 0, pitches -45, 0, +45, `w` every 0.05, every
+///   suit: no sample inside the drawn body). Pure.
 /// \pre `aim.frame` unit; `state.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
@@ -579,7 +580,14 @@ struct GrappleLauncherVias {
 ///   `k_arm_layout_pitches` and the hang are its `armLayoutDrawn` and `armLayoutHang` in the model
 ///   frame). The mid-draw path (gun clearance against the arm, no snap, body clearance while
 ///   drawing) is measured, not promised (PLAN-utility-arm-layout; restored in
-///   PLAN-arm-weapon-ready).
+///   PLAN-arm-weapon-ready). Measured 2026-10-06 on the model state (`armLayoutState`), every
+///   arm-slot gun of `armGunSet` and the grapple, pitches -45..+45 in 15-degree steps, `tau =
+///   k/100`: segment axis samples (the claws' last tenth of segment 2 excepted) up to 180.4, 173.7
+///   and 136.7 mm inside the arm's own gun box (light, medium, heavy; the impaler S at -45); up to
+///   78.0 mm (light, railgun into the head) and 89.3 mm (medium, chaingun S into the chest) inside
+///   a drawn body part other than the backpack, none on the heavy; the segments turn by up to
+///   12.7, 144.6 and 86.8 degrees between consecutive `tau` samples (the first step leaves the
+///   hang's forward kinematics for the rail solve).
 
 ///   Every other item, `segment_count 3`, by `armMotion(state)` phase with progress `p`; `blend(A,
 ///   B, t) = blendArmJoints(A, B, lengths, 3, t, Q)`; "placing" is `armPlaces(item,

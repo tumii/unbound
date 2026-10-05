@@ -89,7 +89,10 @@ inline constexpr MilliMeterF64 k_arm_layout_target_mm = 10'000.0 * mm;
 ///   `k_small` weapon except `k_ball_launcher` (the arm-slot guns; side arms in the arm slot are
 ///   postponed, PLAN-utility-arm-layout L8); -1 (only when `describe(suit).capacity.large > 0`,
 ///   else empty) every `k_large` and every `k_medium` weapon (the large carrier's guns). In
-///   `weapon::WeaponType` order, no duplicates. Never a side arm. Pure.
+///   `weapon::WeaponType` order, no duplicates. Never a side arm: a side arm in the arm slot hangs
+///   and draws by the same rules, but no promise covers it (measured, not promised;
+///   PLAN-utility-arm-layout L8, step 5: on the searched rows its drawn arm is unreached at up to 2
+///   of the 37 pitches, light pistol and shotgun). Pure.
 /// \pre `suit` valid; `side` +1 or -1.
 [[nodiscard]] std::span<weapon::WeaponType const> armGunSet(suit::SuitType suit, double side);
 
