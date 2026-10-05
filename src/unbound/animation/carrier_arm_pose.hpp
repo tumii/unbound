@@ -179,12 +179,12 @@ struct CarrierArmPoses {
 ///   while drawing) is measured, not promised (PLAN-utility-arm-layout; restored in
 ///   PLAN-arm-weapon-ready): measured 2026-10-06 on the heavy (every gun of `armGunSet(heavy, -1)`
 ///   on the large carrier, pitches -45..+45 in 15-degree steps, `tau = k/100`), the arm's segment
-///   axis samples lie up to 178.9 mm inside its gun's box (impaler L, -45) and inside no drawn body
-///   part but the backpack, and turn by up to 90.4 degrees between consecutive `tau` samples. It
+///   axis samples lie up to 215.7 mm inside its gun's box (impaler L, -45) and inside no drawn body
+///   part but the backpack, and turn by up to 72.0 degrees between consecutive `tau` samples. It
 ///   never hands over. With the large carrier's slot empty: the same
 ///   forward kinematics, `armForward(weaponArmRoot(state, aim.frame, -1, motion), Q,
 ///   armKeyframeDirections(k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)`.
-
+///
 ///   Consecutive joints are exactly their segment length apart (relative 1e-9). Pure,
 ///   deterministic, stateless: two calls with the same arguments give identical bits.
 ///
