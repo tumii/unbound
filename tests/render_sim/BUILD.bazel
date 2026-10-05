@@ -4,7 +4,7 @@ load("@rules_cc//cc:defs.bzl", "cc_test")
 # depends on //src/unbound/physics:sim (scripts/check_structural_deps.sh assertion 5).
 
 # PLAN-thruster-orbs: the thrusterPodPoses stepWorld smoke (one jetting agent per suit) and the
-# measured A8 report (strict-field violations and firing coverage, logged).
+# PLAN-thruster-layout B2 (strict fields) and B3 (firing coverage) as assertions.
 cc_test(
     name = "thruster_orbs_step_world_test",
     size = "medium",
