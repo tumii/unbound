@@ -533,6 +533,16 @@ namespace detail {
 ///   `firingOffset(suit, k_throw).right` from the capsule axis for every aim, the
 ///   straight-up/-down aims included (the eye is on the axis and the aim basis' `right` is always
 ///   horizontal); that may be inside the capsule radius.
+/// \detail The spawn is inside the thrower's capsule on some aims; the round passes through its
+///   owner for the owner collision grace (`k_owner_collision_grace`, 100 ms, projectile.cpp).
+///   Invariant (orchestrator decision 2026-10-05, PLAN-thruster-orbs): for every aim pitch >= -60
+///   degrees, every thrown arm item (every arm throwable that is thrown, not placed) leaves the
+///   thrower's capsule before that grace ends, on every suit and yaw (a thrower standing still in
+///   the air, the round's sphere clear of the capsule at grace end). Below -60 degrees it is
+///   measured, not promised: the round is still inside the capsule at grace end for pitches
+///   -89..-78 on the light, -89..-72 on the medium and -89..-63 on the heavy, at worst 221.2,
+///   425.9 and 574.4 mm deep (pitch -81, -81, -80), and may then hit its own thrower once the
+///   grace ends.
 /// \pre `aim_dir` unit.
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {
