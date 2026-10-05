@@ -9,6 +9,8 @@
 # grips are not yet seated inside the hand ellipsoids (steps 3 and 5). Extra arguments after the
 # output directory go to the scene viewer. Run `bazel build //tools/scene_viewer` first; this only
 # runs the already-built binary.
+# The script passes `--suit-model body` itself (the scene viewer defaults to mesh); a later
+# `--suit-model` among the extra arguments overrides it.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
@@ -37,6 +39,7 @@ for suit in light medium heavy; do
                     --size "$size" \
                     --do "switch:${slot}@0" \
                     --at 300 \
+                    --suit-model body \
                     "$@"
             done
         done

@@ -10,6 +10,8 @@
 # the yoke and chest looking down. Known and accepted (PLAN-mannequin-skeleton D2): held guns and
 # the arms holding them may touch the chest at steep looks; thrusters, the pack and the utility
 # arm may clip the new body. Extra arguments after the output directory go to the scene viewer.
+# The script passes `--suit-model body` itself (the scene viewer defaults to mesh); a later
+# `--suit-model` among the extra arguments overrides it.
 # Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -53,6 +55,7 @@ for suit in light medium heavy; do
                 --size "$size" \
                 --do "$actions" \
                 --at "$at" \
+                --suit-model body \
                 "$@"
         done
     done
