@@ -601,5 +601,220 @@ TEST(BackpackHalfRightAtTest, IsConstantForAnUntaperedPack) {
     }
 }
 
+// --- PLAN-mannequin-skeleton: bodyLandmarks, inflatedPart, buildEyeOrbs ---
+
+TEST(BodyLandmarksTest, EveryFieldIsItsDocumentedExpression) {
+    std::vector<BodyProportions> rows = {handMadeProportions()};
+    for (suit::SuitType const t : k_suit_types) rows.push_back(suitGeometry(t).body_proportions);
+    for (BodyProportions const& p : rows) {
+        BodyLandmarks const l = bodyLandmarks(p);
+        EXPECT_EQ(l.chest_center_up, (p.chest_joint_up + p.shoulder_up) / 2);
+        EXPECT_EQ(l.hip_up, p.hip_up);
+        EXPECT_EQ(l.chest_front, p.chest.half_forward + p.inflation);
+        EXPECT_EQ(l.head_center, (FrameOffsetMm{.right = 0 * mm,
+                                                .forward = p.helmet_forward,
+                                                .up = p.inflation + p.stature - p.helmet_half.up}));
+        EXPECT_EQ(
+            l.head_reach,
+            std::max({p.helmet_half.right, p.helmet_half.forward, p.helmet_half.up}) + p.inflation);
+        EXPECT_EQ(l.head_front, p.helmet_forward + p.helmet_half.forward + p.inflation);
+        EXPECT_EQ(l.backpack_forward,
+                  -(p.chest.half_forward + p.inflation + p.backpack_half.forward - 20 * mm));
+        EXPECT_EQ(l.backpack_bottom, l.chest_center_up - p.backpack_half.up);
+        EXPECT_EQ(l.backpack_top, l.chest_center_up + p.backpack_half.up);
+        EXPECT_EQ(l.backpack_rear, l.backpack_forward - p.backpack_half.forward);
+    }
+}
+
+TEST(BodyLandmarksTest, ThePackSitsBehindTheBodyItsRearFurthestBack) {
+    for (suit::SuitType const t : k_suit_types) {
+        BodyLandmarks const l = bodyLandmarks(suitGeometry(t).body_proportions);
+        EXPECT_LT(l.backpack_rear, l.backpack_forward) << suit::name(t);
+        EXPECT_LT(l.backpack_forward, 0 * mm) << suit::name(t);
+    }
+}
+
+// One hand-made part of each shape, with every field the shape reads set to a distinct value.
+std::array<BodyPart, 5> oneOfEachShape() {
+    FrameOffsetMm const a{.right = 11 * mm, .forward = -7 * mm, .up = 900 * mm};
+    FrameOffsetMm const b{.right = 31 * mm, .forward = 5 * mm, .up = 600 * mm};
+    BodyPart const sphere =
+        detail::bodySphere(BodyPartKind::k_knee_joint, BodySide::k_right, a, 45 * mm);
+    BodyPart const ellipsoid =
+        detail::bodyEllipsoid(BodyPartKind::k_hand, BodySide::k_left, a,
+                              {.right = 30 * mm, .forward = 50 * mm, .up = 20 * mm});
+    BodyPart const capsule = detail::bodyCapsule(BodyPartKind::k_thigh, BodySide::k_right, a, b,
+                                                 {.start = 70 * mm, .end = 55 * mm});
+    BodyPart const tapered = detail::bodyBox(
+        BodyPartKind::k_chest, BodySide::k_center, a,
+        {.right = 160 * mm, .forward = 110 * mm, .up = 150 * mm}, 120 * mm, 30 * mm);
+    BodyPart const untapered =
+        detail::bodyBox(BodyPartKind::k_foot, BodySide::k_left, a,
+                        {.right = 50 * mm, .forward = 120 * mm, .up = 40 * mm}, 0 * mm, 15 * mm);
+    return {sphere, ellipsoid, capsule, tapered, untapered};
+}
+
+TEST(InflatedPartTest, EachShapeGrowsExactlyItsDocumentedFields) {
+    MilliMeterI32 const d = 17 * mm;
+    for (BodyPart const& part : oneOfEachShape()) {
+        BodyPart const grown_part = inflatedPart(part, d);
+        BodyPart expected = part;
+        switch (part.shape) {
+            case BodyPartShape::k_sphere:
+                expected.radius = part.radius + d;
+                break;
+            case BodyPartShape::k_ellipsoid:
+                expected.half_extents = grown(part.half_extents, d);
+                break;
+            case BodyPartShape::k_capsule:
+                expected.radius = part.radius + d;
+                expected.end_radius = part.end_radius + d;
+                break;
+            case BodyPartShape::k_box:
+                expected.half_extents = grown(part.half_extents, d);
+                expected.rounding = part.rounding + d;
+                if (part.taper_bottom_half_right > 0 * mm) {
+                    expected.taper_bottom_half_right = part.taper_bottom_half_right + d;
+                }
+                break;
+        }
+        EXPECT_EQ(grown_part, expected) << static_cast<int>(part.shape);
+        EXPECT_EQ(grown_part.a, part.a);
+        EXPECT_EQ(grown_part.b, part.b);
+        EXPECT_EQ(grown_part.kind, part.kind);
+        EXPECT_EQ(grown_part.side, part.side);
+        EXPECT_EQ(grown_part.shape, part.shape);
+    }
+}
+
+TEST(InflatedPartTest, AZeroTaperStaysZero) {
+    BodyPart const untapered = oneOfEachShape()[4];
+    ASSERT_EQ(untapered.taper_bottom_half_right, 0 * mm);
+    EXPECT_EQ(inflatedPart(untapered, 25 * mm).taper_bottom_half_right, 0 * mm);
+}
+
+TEST(InflatedPartTest, AZeroDeltaIsTheIdentity) {
+    for (BodyPart const& part : oneOfEachShape()) {
+        EXPECT_EQ(inflatedPart(part, 0 * mm), part) << static_cast<int>(part.shape);
+    }
+}
+
+TEST(InflatedPartTest, TwoInflationsAddUp) {
+    for (BodyPart const& part : oneOfEachShape()) {
+        EXPECT_EQ(inflatedPart(inflatedPart(part, 7 * mm), 13 * mm), inflatedPart(part, 20 * mm))
+            << static_cast<int>(part.shape);
+    }
+}
+
+struct NamedProportions {
+    std::string name;
+    BodyProportions p;
+};
+
+std::vector<NamedProportions> everyProportions() {
+    std::vector<NamedProportions> rows = {{"hand-made", handMadeProportions()}};
+    for (suit::SuitType const t : k_suit_types) {
+        rows.push_back({std::string(suit::name(t)), suitGeometry(t).body_proportions});
+    }
+    return rows;
+}
+
+TEST(BuildEyeOrbsTest, FollowsTheDocumentedFormula) {
+    for (NamedProportions const& row : everyProportions()) {
+        BodyProportions const& p = row.p;
+        std::array<EyeOrb, k_eye_orb_count> const orbs = buildEyeOrbs(p);
+        MilliMeterI32 const big_a = p.helmet_half.right + p.inflation;
+        MilliMeterI32 const big_b = p.helmet_half.forward + p.inflation;
+        std::array<MilliMeterI32, 4> const rights = {-(big_a * 11 / 20), -(big_a / 5), big_a / 5,
+                                                     big_a * 11 / 20};
+        std::array<int, 4> const shares = {83, 98, 98, 83};
+        for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
+            EXPECT_EQ(orbs[i].center.right, rights[i]) << row.name << " " << i;
+            EXPECT_EQ(orbs[i].center.forward,
+                      p.helmet_forward + big_b * shares[i] / 100 - k_eye_orb_radius / 2)
+                << row.name << " " << i;
+            EXPECT_EQ(orbs[i].center.up, p.eye_up) << row.name << " " << i;
+            EXPECT_EQ(orbs[i].radius, k_eye_orb_radius) << row.name << " " << i;
+        }
+    }
+}
+
+TEST(BuildEyeOrbsTest, FourMirroredOrbsRunLeftToRightAtEyeHeight) {
+    for (NamedProportions const& row : everyProportions()) {
+        std::array<EyeOrb, k_eye_orb_count> const orbs = buildEyeOrbs(row.p);
+        for (std::size_t i = 1; i < k_eye_orb_count; ++i) {
+            EXPECT_LT(orbs[i - 1].center.right, orbs[i].center.right) << row.name << " " << i;
+        }
+        for (std::size_t i = 0; i < k_eye_orb_count / 2; ++i) {
+            EyeOrb const& left = orbs[i];
+            EyeOrb const& right = orbs[k_eye_orb_count - 1 - i];
+            EXPECT_EQ(left.center, mirroredAcrossRight(right.center)) << row.name << " " << i;
+            EXPECT_EQ(left.radius, right.radius) << row.name << " " << i;
+        }
+        for (EyeOrb const& orb : orbs) EXPECT_EQ(orb.center.up, row.p.eye_up) << row.name;
+    }
+}
+
+TEST(BuildEyeOrbsTest, EveryCentreLiesInsideTheDrawnHeadsBoundingBox) {
+    for (NamedProportions const& row : everyProportions()) {
+        BodyPart const head = buildBody(row.p)[toUnderlying(BodyPartKind::k_head)];
+        ASSERT_EQ(head.shape, BodyPartShape::k_ellipsoid) << row.name;
+        for (EyeOrb const& orb : buildEyeOrbs(row.p)) {
+            FrameOffsetMm const rel{.right = orb.center.right - head.a.right,
+                                    .forward = orb.center.forward - head.a.forward,
+                                    .up = orb.center.up - head.a.up};
+            EXPECT_LT(rel.right < 0 * mm ? -rel.right : rel.right, head.half_extents.right)
+                << row.name;
+            EXPECT_LT(rel.forward < 0 * mm ? -rel.forward : rel.forward, head.half_extents.forward)
+                << row.name;
+            EXPECT_LT(rel.up < 0 * mm ? -rel.up : rel.up, head.half_extents.up) << row.name;
+        }
+    }
+}
+
+TEST(SuitEyeOrbsTest, IsBuildEyeOrbsOfTheRowsProportions) {
+    for (suit::SuitType const t : k_suit_types) {
+        std::array<EyeOrb, k_eye_orb_count> const built =
+            buildEyeOrbs(suitGeometry(t).body_proportions);
+        std::span<EyeOrb const> const orbs = suitEyeOrbs(t);
+        ASSERT_EQ(orbs.size(), k_eye_orb_count) << suit::name(t);
+        for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
+            EXPECT_EQ(orbs[i], built[i]) << suit::name(t) << " " << i;
+        }
+    }
+}
+
+TEST(BodyTest, TheHandCentreIsTheWristPlusThePalmOffsetForward) {
+    for (NamedBody const& body : allBodies()) {
+        for (Bone const wrist_bone : {Bone::k_left_hand, Bone::k_right_hand}) {
+            BodyPart const& hand = wrist_bone == Bone::k_right_hand
+                                       ? rightPart(body, BodyPartKind::k_hand)
+                                       : leftPart(body, BodyPartKind::k_hand);
+            FrameOffsetMm const wrist = jointOf(body, wrist_bone);
+            EXPECT_EQ(hand.a.right, wrist.right) << body.name;
+            EXPECT_EQ(hand.a.up, wrist.up) << body.name;
+            EXPECT_EQ(hand.a.forward, wrist.forward + buildHand(body.proportions).wrist_to_palm)
+                << body.name;
+        }
+    }
+}
+
+TEST(BodyTest, EveryJointSphereSitsOnItsBonesJoint) {
+    for (NamedBody const& body : allBodies()) {
+        Skeleton const skeleton = buildSkeleton(body.proportions);
+        for (BodyPart const& part : body.parts) {
+            BodyPartBones const bones = bodyPartBones(part.kind, part.side);
+            if (part.shape == BodyPartShape::k_capsule) {
+                EXPECT_EQ(part.a, skeleton.joint[toUnderlying(bones.bone)]) << body.name;
+                EXPECT_EQ(part.b, skeleton.joint[toUnderlying(bones.end_bone)]) << body.name;
+            }
+            if (part.shape == BodyPartShape::k_sphere) {
+                EXPECT_EQ(part.a, skeleton.joint[toUnderlying(bones.bone)])
+                    << body.name << " kind " << static_cast<int>(part.kind);
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
