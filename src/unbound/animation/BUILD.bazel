@@ -31,15 +31,17 @@ cc_library(
         "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/common:suit",
+        "//unbound/common:weapon",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
     ],
 )
 
-# PLAN-weapon-arm-rails: the rail every robot-carried gun rides (railSlideLimit, railClawAnchor,
-# railRestSlide, railDrawnSlide) and the two-segment weapon arm that clamps it (railArmPose), shared
-# by the utility arm's weapon and grapple and the heavy's large arm. Downstream of :arm_rig;
-# :pose, :carrier_arm and :gripper build on it.
+# PLAN-weapon-arm-rails, PLAN-utility-arm-layout: the two-segment weapon arm that clamps a rail
+# (railReachInterval, railReachSlide, railArmFireHint, railArmSolve, railArmPose; the rail anchor
+# and the hang are :arm_rig's), shared by the utility arm's weapon and grapple and the heavy's large
+# arm. Downstream of :arm_rig; :pose, :carrier_arm and :gripper build on it.
 cc_library(
     name = "rail_arm",
     hdrs = ["rail_arm.hpp"],

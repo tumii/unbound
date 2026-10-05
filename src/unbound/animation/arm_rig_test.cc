@@ -17,8 +17,11 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
 
 // The keyframe rig of arm_rig.hpp (PLAN-utility-arm-rig): keyframe directions, forward
 // kinematics, the per-segment slerp blend and the two-segment weapon-arm helpers. Relations only;
@@ -30,11 +33,11 @@ using namespace mp_units::si::unit_symbols;
 
 std::array<suit::SuitType, 3> const k_suits = {suit::SuitType::k_light, suit::SuitType::k_medium,
                                                suit::SuitType::k_heavy};
-std::array<ArmKeyframe, 8> const k_keyframes = {
+std::array<ArmKeyframe, 7> const k_keyframes = {
     ArmKeyframe::k_idle,          ArmKeyframe::k_fling_ready,
     ArmKeyframe::k_release_level, ArmKeyframe::k_follow_through_level,
     ArmKeyframe::k_flag_carry,    ArmKeyframe::k_hold_in_view,
-    ArmKeyframe::k_weapon_idle,   ArmKeyframe::k_weapon_fire};
+    ArmKeyframe::k_weapon_idle};
 
 double radians(double degrees) { return degrees * std::numbers::pi / 180.0; }
 
@@ -106,10 +109,7 @@ TEST(ArmKeyframeDirectionsTest, SideMinusOneIsTheRightNegatedMirror) {
             for (std::size_t i = 0; i < 3; ++i) {
                 EXPECT_EQ(minus.segment[i].x, -plus.segment[i].x);
                 EXPECT_EQ(minus.segment[i].y, plus.segment[i].y);
-                // k_weapon_idle's third direction is the hanging weapon's axis: down on side +1,
-                // up on side -1 (the large weapon hangs muzzle up).
-                bool const weapon_axis = k == ArmKeyframe::k_weapon_idle && i == 2;
-                EXPECT_EQ(minus.segment[i].z, weapon_axis ? -plus.segment[i].z : plus.segment[i].z);
+                EXPECT_EQ(minus.segment[i].z, plus.segment[i].z);
             }
         }
     }
@@ -163,50 +163,42 @@ TEST(ArmKeyframeDirectionsTest, FollowThroughSharesTheReleaseUpperArmAndDropsThe
 }
 
 // The idle arm leans its first segment back by the suit's idle_tilt_back, points its second
-// straight back and hangs its third straight down; k_weapon_idle's third direction is the hanging
-// weapon's axis: down on side +1, up on side -1.
+// straight back and hangs its third straight down.
 TEST(ArmKeyframeDirectionsTest, IdleLeansTheFirstSegmentBackAndHangsTheThirdStraightDown) {
     Vec3<double> const down{0.0, 0.0, -1.0};
     Vec3<double> const up{0.0, 0.0, 1.0};
     for (suit::SuitType const suit : k_suits) {
         for (double const side : {1.0, -1.0}) {
-            for (ArmKeyframe const k : {ArmKeyframe::k_idle, ArmKeyframe::k_weapon_idle}) {
-                ArmDirections const d = armKeyframeDirections(k, suit, side);
-                EXPECT_NEAR(angleBetween(d.segment[0], up), tiltBackRad(suit), 1e-9);
-                EXPECT_LE(d.segment[0].y, 0.0) << "tilted back, never forward";
-                EXPECT_NEAR(d.segment[0].x, 0.0, 1e-12);
-                EXPECT_NEAR(angleBetween(d.segment[1], Vec3<double>{0.0, -1.0, 0.0}), 0.0, 1e-9);
-                Vec3<double> const third =
-                    k == ArmKeyframe::k_weapon_idle && side < 0.0 ? up : down;
-                EXPECT_NEAR(angleBetween(d.segment[2], third), 0.0, 1e-9)
-                    << static_cast<int>(suit) << " side " << side;
-            }
+            ArmDirections const d = armKeyframeDirections(ArmKeyframe::k_idle, suit, side);
+            EXPECT_NEAR(angleBetween(d.segment[0], up), tiltBackRad(suit), 1e-9);
+            EXPECT_LE(d.segment[0].y, 0.0) << "tilted back, never forward";
+            EXPECT_NEAR(d.segment[0].x, 0.0, 1e-12);
+            EXPECT_NEAR(angleBetween(d.segment[1], Vec3<double>{0.0, -1.0, 0.0}), 0.0, 1e-9);
+            EXPECT_NEAR(angleBetween(d.segment[2], down), 0.0, 1e-9)
+                << static_cast<int>(suit) << " side " << side;
         }
     }
 }
 
-TEST(ArmKeyframeDirectionsTest, WeaponFireRepeatsItsSecondSegment) {
+// PLAN-utility-arm-layout Design §3: the hanging weapon arm's segments are the row's hang angles
+// back from straight up in the vertical plane through the root, the third direction the hanging
+// gun's axis, straight up, on both sides.
+TEST(ArmKeyframeDirectionsTest, WeaponIdleFollowsTheRowsHangAnglesAndPointsTheGunUp) {
     for (suit::SuitType const suit : k_suits) {
-        ArmDirections const d = armKeyframeDirections(ArmKeyframe::k_weapon_fire, suit, 1.0);
-        EXPECT_EQ(d.segment[1].x, d.segment[2].x);
-        EXPECT_EQ(d.segment[1].y, d.segment[2].y);
-        EXPECT_EQ(d.segment[1].z, d.segment[2].z);
-    }
-}
-
-TEST(ArmKeyframeDirectionsTest, WeaponFireIsTheDocumentedElevationFormulaOnBothSides) {
-    double const e = k_arm_weapon_fire_elevation_deg * std::numbers::pi / 180.0;
-    for (suit::SuitType const suit : k_suits) {
+        ArmHang const& hang = suitGeometry(suit).arm.hang;
         for (double const side : {1.0, -1.0}) {
-            ArmDirections const d = armKeyframeDirections(ArmKeyframe::k_weapon_fire, suit, side);
-            EXPECT_NEAR(d.segment[0].x, std::cos(e) * side, 1e-12);
-            EXPECT_NEAR(d.segment[0].y, 0.0, 1e-12);
-            EXPECT_NEAR(d.segment[0].z, std::sin(e), 1e-12);
-            for (std::size_t i : {1u, 2u}) {
-                EXPECT_NEAR(d.segment[i].x, 0.0, 1e-12);
-                EXPECT_NEAR(d.segment[i].y, std::cos(e), 1e-12);
-                EXPECT_NEAR(d.segment[i].z, std::sin(e), 1e-12);
+            ArmDirections const d = armKeyframeDirections(ArmKeyframe::k_weapon_idle, suit, side);
+            std::array<double, 2> const backs = {
+                radians(static_cast<double>(hang.segment1_back.numerical_value_in(deg))),
+                radians(static_cast<double>(hang.segment2_back.numerical_value_in(deg)))};
+            for (std::size_t i = 0; i < 2; ++i) {
+                EXPECT_EQ(d.segment[i].x, 0.0);
+                EXPECT_NEAR(d.segment[i].y, -std::sin(backs[i]), 1e-12);
+                EXPECT_NEAR(d.segment[i].z, std::cos(backs[i]), 1e-12);
             }
+            EXPECT_EQ(d.segment[2].x, 0.0);
+            EXPECT_EQ(d.segment[2].y, 0.0);
+            EXPECT_EQ(d.segment[2].z, 1.0);
         }
     }
 }
@@ -315,47 +307,45 @@ TEST(WeaponArmRootTest, IsTheUtilityRootOnPlusOneAndTheLargeArmRootOnMinusOne) {
     }
 }
 
-Vec3<Length> const k_railish_half{40.0 * mm, 50.0 * mm, 600.0 * mm};
-
 double sideFor(suit::SuitType suit) {
     return suitGeometry(suit).carriers.large_arm.segment_count > 0 ? -1.0 : 1.0;
 }
 
-TEST(HangingWeaponPoseTest, HangsByItsRailEndFromTheIdleWeaponArm) {
+// hangingWeaponPose is hangingWeaponBox of its documented inputs: the k_weapon_idle effector, the
+// folded (or the launcher's) half extents, the carrier's rail and the row's rear drop; muzzle up on
+// both sides.
+TEST(HangingWeaponPoseTest, IsTheHangingBoxOnTheIdleWeaponArmsEffectorMuzzleUp) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = stateOf(suit);
         for (double const side : {1.0, sideFor(suit)}) {
-            for (Vec3<double> const& aim : k_aims) {
-                WeaponBoxPose const box = hangingWeaponPose(state, aim, side, k_railish_half);
-                std::array<Length, 3> const l = detail::armSegmentLengths(suit);
-                Vec3<Length> const effector = armForward(
-                    weaponArmRoot(state, aim, side), headingChest(aim),
-                    armKeyframeDirections(ArmKeyframe::k_weapon_idle, suit, side), l, 2)[2];
-                Length const end = side > 0.0 ? -box.half_extents.z : box.half_extents.z;
-                expectNearPoint(effector, armGripPoint(box, end), 1e-9 * mm);
-                expectNearPoint(k_railish_half, box.half_extents, 0.0 * mm);
-            }
-        }
-    }
-}
-
-TEST(HangingWeaponPoseTest, HangsStraightDownOnPlusOneAndMuzzleUpOnMinusOneTopFaceAwayFromThePack) {
-    Vec3<double> const down{0.0, 0.0, -1.0};
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = stateOf(suit);
-        for (double const side : {1.0, sideFor(suit)}) {
-            for (Vec3<double> const& aim : k_aims) {
-                detail::HeadingBasis const h = detail::headingBasis(aim);
-                WeaponBoxPose const box = hangingWeaponPose(state, aim, side, k_railish_half);
-                EXPECT_NEAR(magnitude(box.forward), 1.0, 1e-12);
-                EXPECT_NEAR(magnitude(box.right), 1.0, 1e-12);
-                EXPECT_NEAR(magnitude(box.up), 1.0, 1e-12);
-                EXPECT_NEAR(dot(box.forward, box.right), 0.0, 1e-12);
-                EXPECT_NEAR(dot(box.forward, box.up), 0.0, 1e-12);
-                EXPECT_NEAR(dot(box.right, box.up), 0.0, 1e-12);
-                EXPECT_NEAR(magnitude(cross(box.right, box.forward) - box.up), 0.0, 1e-12);
-                EXPECT_NEAR(dot(box.forward, down), side > 0.0 ? 1.0 : -1.0, 1e-12);
-                EXPECT_NEAR(dot(box.up, h.horizontal), -1.0, 1e-12);
+            weapon::WeaponCategoryType const carrier = side > 0.0
+                                                           ? weapon::WeaponCategoryType::k_arm
+                                                           : weapon::WeaponCategoryType::k_large;
+            std::array<weapon::WeaponType, 2> const types =
+                side > 0.0
+                    ? std::array{weapon::WeaponType::k_railgun, weapon::WeaponType::k_grapple}
+                    : std::array{weapon::WeaponType::k_mortar, weapon::WeaponType::k_impaler_l};
+            for (weapon::WeaponType const type : types) {
+                for (Vec3<double> const& aim : k_aims) {
+                    WeaponBoxPose const box = hangingWeaponPose(state, aim, side, type);
+                    std::array<Length, 3> const l = detail::armSegmentLengths(suit);
+                    BoneFrame const chest = headingChest(aim);
+                    Vec3<Length> const effector = armForward(
+                        weaponArmRoot(state, aim, side), chest,
+                        armKeyframeDirections(ArmKeyframe::k_weapon_idle, suit, side), l, 2)[2];
+                    Vec3<Length> const half = weaponFrameVec(type == weapon::WeaponType::k_grapple
+                                                                 ? k_grapple_launcher_half_extents
+                                                                 : weaponFoldedHalfExtents(type));
+                    WeaponPart const rail = *weaponRail(type, carrier);
+                    WeaponBoxPose const expected = hangingWeaponBox(
+                        effector, chest, half, rail,
+                        railHangSlide(rail, half, suitGeometry(suit).arm.hang.rear_drop));
+                    expectNearPoint(expected.center, box.center, 1e-9 * mm);
+                    EXPECT_NEAR(magnitude(expected.forward - box.forward), 0.0, 1e-12);
+                    EXPECT_NEAR(magnitude(expected.up - box.up), 0.0, 1e-12);
+                    expectNearPoint(half, box.half_extents, 0.0 * mm);
+                    EXPECT_NEAR(box.forward.z, 1.0, 1e-12) << "muzzle up";
+                }
             }
         }
     }

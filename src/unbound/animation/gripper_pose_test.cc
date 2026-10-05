@@ -955,8 +955,13 @@ TEST(GripperSmokeTest, AHeavyDrawsTheArmSlotGunOnItsRailBesideTheHangingMortar) 
         CarrierArmPose const& large = carriers.arms[carriers.count - 1];
         ASSERT_EQ(large.carrier, Category::k_large);
         EXPECT_LT(
-            lengthMm(magnitude(large.joint[2] - railClawAnchor(*mortar, mortar_rail,
-                                                               railRestSlide(mortar_rail, -1.0)))),
+            lengthMm(magnitude(
+                large.joint[2] -
+                railClawAnchor(*mortar, mortar_rail,
+                               railHangSlide(mortar_rail,
+                                             weaponFrameVec(weaponFoldedHalfExtents(
+                                                 weapon::WeaponType::k_mortar)),
+                                             suitGeometry(agent->suit_type).arm.hang.rear_drop)))),
             1e-6);
         if (HasFatalFailure()) return;
     }

@@ -1240,7 +1240,7 @@ TEST(IdleWeaponPoseTest, BackRestsAreTheStowKeyOrTheLargeArmsHangingPose) {
                 expectNear(extents, pose.half_extents);
                 WeaponBoxPose const expected =
                     c.carrier == weapon::WeaponCategoryType::k_large
-                        ? hangingWeaponPose(state, aim, -1.0, pose.half_extents)
+                        ? hangingWeaponPose(state, aim, -1.0, w)
                         : swingKeyframe(state, along(state, aim), c.slot, SwingKey::k_stow);
                 expectNear(expected.center, pose.center);
                 EXPECT_NEAR(dot(expected.forward, pose.forward), 1.0, 1e-12);
@@ -1414,7 +1414,9 @@ TEST(IdleWeaponPoseTest, TheLargeWeaponHangsFromTheLargeArm) {
                 weapon::WeaponCategoryType::k_large);
             WeaponBoxPose const pose =
                 idleWeaponPose(state, along(state, aim), k_now, InventorySlot::k_weapon_4);
-            WeaponBoxPose const hanging = hangingWeaponPose(state, aim, -1.0, pose.half_extents);
+            WeaponBoxPose const hanging = hangingWeaponPose(
+                state, aim, -1.0,
+                state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_4)]);
             expectNear(hanging.center, pose.center);
             EXPECT_NEAR(dot(hanging.forward, pose.forward), 1.0, 1e-12) << yaw << " " << pitch;
             EXPECT_NEAR(dot(hanging.up, pose.up), 1.0, 1e-12) << yaw << " " << pitch;
