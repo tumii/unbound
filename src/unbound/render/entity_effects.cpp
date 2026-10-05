@@ -332,19 +332,6 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     std::array<SDL_FColor, 4> const palette =
         suitMeshPalette(armor_color, body_color, effect_color);
 
-    if (mesh_model) {
-        std::array<unbound::Bone, 3> const housing_bones{
-            unbound::Bone::k_chest, unbound::Bone::k_left_shin, unbound::Bone::k_right_shin};
-        for (std::size_t j = 0; j < housing_bones.size(); ++j) {
-            unbound::BoneFrame const& frame =
-                poses.torso.bones[unbound::toUnderlying(housing_bones[j])];
-            entity_renderer.addRigidMesh(meshes.housing_mesh[suit_index][j],
-                                         toRenderVec3(frame.origin), toRenderDir(frame.right),
-                                         toRenderDir(frame.up), toRenderDir(frame.forward), palette,
-                                         suitMeshGlow());
-        }
-    }
-
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.suit_type);
     for (std::size_t index = 0; index < poses.count; ++index) {

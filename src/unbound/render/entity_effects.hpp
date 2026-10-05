@@ -75,8 +75,7 @@ inline constexpr double k_protector_barrel_half_length_mm =
 ///   suit's `SuitType` value; `mannequin_mesh[s][i]` the mid-detail mannequin mesh of that part
 ///   (`buildMannequinMeshes`, render/mannequin_mesh.hpp; PLAN-mannequin-skeleton), drawn with
 ///   `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterPod` of suit `s`'s pod radius;
-///   `housing_mesh[s]` the `buildThrusterHousing` of `k_chest`, `k_left_shin`, `k_right_shin`, in
-///   that order (PLAN-thruster-housings); `clearance[s]`, `buildThrusterClearance(s,
+///   `clearance[s]`, `buildThrusterClearance(s,
 ///   k_thruster_flame_length_mm)` (animation/thruster_firing.hpp,
 ///   PLAN-plate-redesign-second-pass). The 3D backend fills it when it hands every suit's meshes
 ///   (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the clearance tables once beside
@@ -87,7 +86,6 @@ struct SuitMeshTable {
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> part_mesh{};
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> mannequin_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
-    std::array<std::array<std::size_t, 3>, k_suits> housing_mesh{};
     std::array<unbound::ThrusterClearance, k_suits> clearance{};
 };
 
@@ -190,9 +188,8 @@ struct ThrusterPodPoses {
 /// \brief Thruster pods (`suitThrusters`, //unbound/modelling:suit; `thrusterAim`,
 ///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, debug, aim, motion,
 ///   meshes.clearance[suit])` (in every suit model, so `meshes` carries the clearance tables
-///   whatever `model` is). `k_mesh`: each bone's housing (`meshes.housing_mesh[suit][j]`, bones
-///   `k_chest`, `k_left_shin`, `k_right_shin`) once on its posed frame of `P.torso`, and per pod
-///   the pod mesh (`meshes.pod_mesh`) at `center_mm` with forward `axis`, both `addRigidMesh` with
+///   whatever `model` is). `k_mesh`: per pod the pod mesh (`meshes.pod_mesh`) at `center_mm` with
+///   forward `axis`, `addRigidMesh` with
 ///   `suitMeshPalette(armor_color, body_color, effect_color)` and
 ///   `glowForAlpha(k_glow_suit_seam, 1)`; an outlet disc at `thrusterPodOutlet` along the axis, a
 ///   tenth of its radius thick (opaque, whitened and glowing while firing; translucent at the idle

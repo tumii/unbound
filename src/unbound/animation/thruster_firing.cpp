@@ -9,7 +9,6 @@
 #include <span>
 #include <vector>
 
-#include "src/unbound/animation/thruster_housing.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 
@@ -175,19 +174,6 @@ bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> cons
     ThrusterGeometry const& pod = pods[index];
     Vec3<double> const center = pointOf(pod.center);
     double const radius = mmOf(pod.radius);
-    Vec3<double> const idle = thrusterIdleAxis(pod.role, pod.side);
-    if (thrusterHousingKind(pod.role) == ThrusterHousingKind::k_embedded) {
-        double const tilt_limit = std::atan(k_pod_outlet_depth_share / k_pod_outlet_radius_share);
-        if (dot(exhaust, idle) < std::cos(tilt_limit)) return false;
-    } else {
-        Vec3<double> const pivot{0.0, 1.0, 0.0};
-        double const boss_block = std::atan(k_pod_outlet_radius_share / k_pod_outlet_depth_share) +
-                                  std::asin(k_yoke_boss_share / k_yoke_reach_share);
-        double const base_block = detail::thrusterAngleRad(k_yoke_base_half_angle) +
-                                  std::asin(k_pod_outlet_radius_share / k_housing_recess_share);
-        if (std::fabs(dot(exhaust, pivot)) > std::cos(boss_block)) return false;
-        if (dot(exhaust, idle * -1.0) > std::cos(base_block)) return false;
-    }
 
     double const reach = length.numerical_value_in(mm);
     double const widest_flame = thrusterFlameRadiusMm(pod.radius, 0.0, reach);
@@ -212,9 +198,6 @@ bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> cons
         Vec3<double> const c = pointOf(pods[other].center);
         cover(bounds, {c - Vec3<double>{grow, grow, grow}, c + Vec3<double>{grow, grow, grow}});
     }
-    ThrusterHousingSolid const housing = thrusterHousingSolid(suit, std::nullopt);
-    cover(bounds, {housing.low - Vec3<double>{margin, margin, margin},
-                   housing.high + Vec3<double>{margin, margin, margin}});
 
     double const start = k_pod_outlet_depth_share * radius;
     for (int k = 0;; ++k) {
@@ -232,7 +215,6 @@ bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> cons
             double const keep = mmOf(pods[other].radius) + flame + margin;
             if (magnitude(p - pointOf(pods[other].center)) < keep) return false;
         }
-        if (thrusterHousingDistance(housing, p) < margin) return false;
         if (along >= reach) return true;
     }
 }

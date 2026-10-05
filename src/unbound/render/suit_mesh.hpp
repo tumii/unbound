@@ -13,7 +13,7 @@
 // Generated suit meshes (PLAN-suit-mesh-pipeline, PLAN-plate-redesign-second-pass): the two mesh
 // builders every suit layer is made of -- a smooth loft through elliptical rings and a hard-edged
 // solid from planar faces --, the armour pieces built from them (chevrons, surface chevrons, scale
-// mail, shells, thruster orbs and their housings), and one mesh per body part of a suit: the
+// mail, shells, thruster orbs), and one mesh per body part of a suit: the
 // full-girth undersuit with the armour on top. Built in code at start-up; no SDL, no file
 // format. Mesh convention (EntityRenderer::addRigidMesh): local axes `(x, y, z) = (right, up,
 // forward)`, millimetres at true size, counter-clockwise winding seen from outside in that
@@ -317,9 +317,8 @@ struct TubeShellShape {
 /// \brief The keep-out spheres of every pod of `suitThrusters(suit)` whose `thrusterBone` is
 ///   `bone`, in suit order, in that bone's rest frame (origin `suitSkeleton(suit).joint[bone]`,
 ///   axes `(right, up, forward)`): centre the pod's centre, radius the pod's ball radius `r`
-///   (PLAN-thruster-housings fix round 1: the shin plates' notch fits the orb; above the orb's lip
-///   plane the housing collar (`buildThrusterHousing`) encloses the plates it meets, so no plate
-///   edge stands off the collar). Empty when no pod rides `bone`.
+///   (PLAN-thruster-housings fix round 1: the shin plates' notch fits the orb). Empty when no pod
+///   rides `bone`.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<KeepOutSphere> podKeepOuts(suit::SuitType suit, Bone bone);
 
@@ -327,8 +326,8 @@ struct TubeShellShape {
 ///   in that bone's rest frame (as `podKeepOuts`): per pod (centre `c`, ball radius `r`, `n =
 ///   thrusterIdleAxis(role, side)` in mesh axes) the sphere of centre `c + r n` and radius
 ///   `sqrt(2) r`, the sphere through the orb's lip circle that holds the orb's whole exhaust half
-///   `{|p - c| <= r, (p - c) . n >= 0}`, so no scale enters the orb's cut-out for any exhaust the
-///   housing allows; scales on the lip side may reach into the orb or the collar, which hide them.
+///   `{|p - c| <= r, (p - c) . n >= 0}`, so no scale enters the cut-out of an orb resting along
+///   `n`; scales on the lip side may reach into the orb, which hides them.
 ///   Empty when no pod rides `bone`.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<KeepOutSphere> podScaleKeepOuts(suit::SuitType suit, Bone bone);
@@ -350,7 +349,7 @@ struct NozzleOutlet {
 /// \pre `radius > 0`; otherwise the mesh is empty.
 /// \detail The ball surface: `k_pod_segments` x `k_pod_rings`, smooth (every ball vertex's normal
 ///   is its unit position, 1e-3), tone `k_undersuit` (the orb reads as a part held by its
-///   `k_primary` housing), missing the cap above `z = 0.8 radius`: ring
+///   `k_primary` armour), missing the cap above `z = 0.8 radius`: ring
 ///   `i` (`i = 0 .. k_pod_rings - 1`) at the polar angle `acos(0.8) + (pi - acos(0.8)) i /
 ///   k_pod_rings` from `+z`, then the lower pole. The cut-out (modelling/suit/thruster.hpp
 ///   `k_pod_outlet_radius_share`, `k_pod_outlet_depth_share`): a hard-edged cylindrical wall
@@ -365,32 +364,6 @@ struct NozzleOutlet {
 /// \brief The glowing outlet of `buildThrusterPod(radius)`: centre `(0, 0,
 ///   k_pod_outlet_depth_share * radius)`, radius `k_pod_outlet_radius_share * radius`.
 [[nodiscard]] NozzleOutlet thrusterPodOutlet(float radius);
-
-/// \brief Mesh resolution (mm) of `buildThrusterHousing` (engineering: about 12 cells per radius
-///   on the light's 35 mm pod).
-inline constexpr double k_housing_cell_mm = 3.0;
-
-/// \brief The housing of every pod of `suitThrusters(suit)` whose `thrusterBone` is `bone`, in
-///   that bone's rest frame (mesh axes `(right, up, forward)`, origin
-///   `suitSkeleton(suit).joint[bone]`): `buildSurfaceNets` (render/surface_nets.hpp) of
-///   `thrusterHousingDistance(thrusterHousingSolid(suit, bone), .)`
-///   (animation/thruster_housing.hpp) at `k_housing_cell_mm`, over the solid's box grown by two
-///   cells on every side (rounded up to whole cells, centred on the box), tone `k_primary`. Empty
-///   when no pod rides `bone` (e.g. the light's shins, or any bone but `k_chest`, `k_left_shin`,
-///   `k_right_shin`).
-/// \pre `suit` valid.
-/// \detail Closed: the grid's boundary lies outside the solid, so no edge is open; for every edge,
-///   as many triangles run along it as against it. Where the solid is thinner than a cell (e.g.
-///   between neighbouring mains' recesses on the medium and heavy pack) surface nets may put four
-///   triangles on one edge, as `buildSurfaceNets` allows. Counter-clockwise from outside.
-///   Every vertex is at least `k_housing_recess_share * r - 0.5 mm` from every pod centre on
-///   `bone` (no housing inside an orb) and within `(k_housing_collar_share +
-///   k_housing_collar_depth_share + k_housing_blend_share) r + 2 k_housing_cell_mm` plus the bridge
-///   length of some pod centre on `bone`. For each embedded pod, at least one vertex lies inside
-///   its mount part (`bodyPartOutsideMm < 0`, the housing enters the suit), and for each holder pod
-///   at least one vertex lies inside the `k_backpack` part. The left and right shin meshes mirror
-///   each other (within floating-point rounding of the grid). Deterministic.
-[[nodiscard]] EntityMeshData buildThrusterHousing(suit::SuitType suit, Bone bone);
 
 /// \brief Appends `mesh` to `into`: its vertices after `into`'s, its indices offset by `into`'s
 ///   former vertex count. Appending to an empty mesh copies `mesh`.

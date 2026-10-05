@@ -586,7 +586,4 @@ render:mannequin_mesh -> render:entity_vertex
 render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh
-# PLAN-thruster-housings: surface nets mesh the thruster housings (render:suit_mesh) into entity
-# meshes.
-render:suit_mesh -> render:surface_nets
 render:surface_nets -> render:entity_vertex

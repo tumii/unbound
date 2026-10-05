@@ -470,24 +470,16 @@ cc_library(
 
 # Where each thruster pod points and whether it fires, the rest-pose flame clearance and the
 # clear-direction table (thrusterAim, thrusterIdleAxis, exhaustClearsBody, buildThrusterClearance;
-# thruster_housing.hpp: the housing solid every pod sits in, PLAN-thruster-housings;
 # PLAN-thruster-pods, PLAN-plate-redesign-second-pass). On core and modelling only, so
 # render:suit_mesh reads the idle axes without pulling in :pose.
 cc_library(
     name = "thruster_firing",
-    srcs = [
-        "thruster_firing.cpp",
-        "thruster_housing.cpp",
-    ],
-    hdrs = [
-        "thruster_firing.hpp",
-        "thruster_housing.hpp",
-    ],
+    srcs = ["thruster_firing.cpp"],
+    hdrs = ["thruster_firing.hpp"],
     visibility = ["//visibility:public"],
     deps = [
         ":thruster_clearance",
         "//src/unbound/core",
-        "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/modelling:body_solid",
@@ -1033,22 +1025,6 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
-    ],
-)
-
-# PLAN-thruster-housings: thrusterHousingKind, thrusterHousingSolid and thrusterHousingDistance's
-# stated consequences, Lipschitz bound, mirror symmetry and bone filter.
-cc_test(
-    name = "thruster_housing_test",
-    srcs = ["thruster_housing_test.cc"],
-    deps = [
-        ":thruster_firing",
-        "//src/unbound/core",
-        "//unbound/common:suit",
-        "//unbound/modelling:suit",
-        "@googletest//:gtest",
-        "@googletest//:gtest_main",
-        "//unbound/modelling:body_solid",
     ],
 )
 
