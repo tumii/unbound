@@ -1232,3 +1232,26 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-joint-limits: the generator library (movement bound and envelope field falsification,
+# reduced-depth trees).
+cc_test(
+    name = "joint_limit_build_test",
+    size = "medium",
+    srcs = ["joint_limit_build_test.cc"],
+    deps = [
+        ":body",
+        ":body_motion",
+        ":joint_angles",
+        ":joint_limit_build",
+        ":joint_limits",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
