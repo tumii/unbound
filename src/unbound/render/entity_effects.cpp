@@ -161,42 +161,12 @@ void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
                                         segment_radius_mm, length_mm * 0.5, color);
 }
 
-/// \brief A pod's glowing outlet disc in world space (mm): its centre, its unit facing axis and
-///   its radius.
-struct NozzleDisc {
-    unbound::Vec3<double> center;
-    unbound::Vec3<double> axis;
-    double radius_mm;
-};
-
-/// \brief The outlet disc's half thickness as a share of its radius (the disc is a tenth of its
-///   radius thick).
-constexpr double k_nozzle_disc_half_thickness_share = 0.05;
-
 /// \brief Any unit vector orthogonal to the unit `axis`.
 unbound::Vec3<double> orthogonalTo(unbound::Vec3<double> const& axis) {
     unbound::Vec3<double> const reference = std::fabs(axis.z) < 0.9
                                                 ? unbound::Vec3<double>{0.0, 0.0, 1.0}
                                                 : unbound::Vec3<double>{1.0, 0.0, 0.0};
     return unbound::normalized(unbound::cross(reference, axis));
-}
-
-/// \brief `disc` as a short cylinder in `effect_color`: opaque, whitened and glowing like the
-///   firing outlet sphere while `firing`, translucent like the idle one otherwise.
-void addNozzleDisc(unbound::render3d::EntityRenderer& entity_renderer, NozzleDisc const& disc,
-                   SDL_FColor effect_color, bool firing) {
-    double const half_thickness_mm = disc.radius_mm * k_nozzle_disc_half_thickness_share;
-    if (firing) {
-        entity_renderer.addOrientedCylinder(
-            toRenderVec3(disc.center), toRenderVec3(disc.axis), disc.radius_mm, half_thickness_mm,
-            lerpToWhite(effect_color, k_thruster_outlet_firing_whiten),
-            glowForAlpha(k_glow_thruster_outlet_firing, 1.0f));
-        return;
-    }
-    entity_renderer.addTranslucentOrientedCylinder(
-        toRenderVec3(disc.center), toRenderVec3(disc.axis), disc.radius_mm, half_thickness_mm,
-        withAlpha(effect_color, k_thruster_outlet_idle_alpha),
-        glowForAlpha(k_glow_thruster_outlet_idle, k_thruster_outlet_idle_alpha));
 }
 
 /// \brief The emissive peak of a generated suit mesh draw: `k_glow_suit_seam` at full alpha.
@@ -326,10 +296,10 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
     ThrusterPodPoses const poses =
         thrusterPodPoses(state, debug, aim, motion, meshes.clearance[suit_index]);
 
-    SDL_FColor const darkened_body_color = scaledRgb(body_color, k_thruster_body_darken_scale);
-    bool const mesh_model = model == SuitModel::k_mesh;
-    std::array<SDL_FColor, 4> const palette =
-        suitMeshPalette(armor_color, body_color, effect_color);
+    std::array<SDL_FColor, 4> const base_palette =
+        model == SuitModel::k_mesh ? suitMeshPalette(armor_color, body_color, effect_color)
+                                   : mannequinPalette(armor_color, body_color);
+    auto const emissive = static_cast<std::size_t>(unbound::render3d::MeshTone::k_emissive);
 
     std::span<unbound::ThrusterGeometry const> const thrusters =
         unbound::suitThrusters(state.suit_type);
@@ -337,45 +307,23 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         unbound::ThrusterGeometry const& spec = thrusters[index];
         ThrusterPodPose const& pod = poses.pods[index];
         unbound::Vec3<double> const thruster_center = pod.center_mm;
-        double const thruster_radius_mm =
-            static_cast<double>(spec.radius.numerical_value_in(unbound::mm));
         bool const firing = pod.firing;
         unbound::Vec3<double> const e = pod.axis;
 
-        unbound::Vec3<double> outlet_center =
-            thruster_center + e * (k_thruster_outlet_offset_scale * thruster_radius_mm);
-        if (mesh_model) {
-            auto const radius = static_cast<float>(thruster_radius_mm);
-            unbound::Vec3<double> const pod_right = orthogonalTo(e);
-            unbound::Vec3<double> const pod_up = unbound::cross(e, pod_right);
-            entity_renderer.addRigidMesh(meshes.pod_mesh[suit_index], toRenderVec3(thruster_center),
-                                         toRenderDir(pod_right), toRenderDir(pod_up),
-                                         toRenderDir(e), palette, suitMeshGlow());
-            unbound::render3d::NozzleOutlet const outlet =
-                unbound::render3d::thrusterPodOutlet(radius);
-            NozzleDisc const disc{
-                .center = thruster_center + e * static_cast<double>(outlet.center[2]),
-                .axis = e,
-                .radius_mm = static_cast<double>(outlet.radius),
-            };
-            outlet_center = disc.center;
-            addNozzleDisc(entity_renderer, disc, effect_color, firing);
-        } else {
-            entity_renderer.addSphere(toRenderVec3(thruster_center), thruster_radius_mm,
-                                      darkened_body_color);
-            double const outlet_radius_mm = k_thruster_outlet_radius_scale * thruster_radius_mm;
-            if (firing) {
-                entity_renderer.addSphere(
-                    toRenderVec3(outlet_center), outlet_radius_mm,
-                    lerpToWhite(effect_color, k_thruster_outlet_firing_whiten),
-                    glowForAlpha(k_glow_thruster_outlet_firing, 1.0f));
-            } else {
-                entity_renderer.addTranslucentSphere(
-                    toRenderVec3(outlet_center), outlet_radius_mm,
-                    withAlpha(effect_color, k_thruster_outlet_idle_alpha),
-                    glowForAlpha(k_glow_thruster_outlet_idle, k_thruster_outlet_idle_alpha));
-            }
-        }
+        std::array<SDL_FColor, 4> palette = base_palette;
+        palette[emissive] =
+            firing ? lerpToWhite(effect_color, k_thruster_outlet_firing_whiten) : effect_color;
+        float const glow = firing ? glowForAlpha(k_glow_thruster_outlet_firing, 1.0f)
+                                  : glowForAlpha(k_glow_thruster_outlet_idle, 1.0f);
+        unbound::Vec3<double> const pod_right = orthogonalTo(e);
+        unbound::Vec3<double> const pod_up = unbound::cross(e, pod_right);
+        entity_renderer.addRigidMesh(meshes.pod_mesh[suit_index], toRenderVec3(thruster_center),
+                                     toRenderDir(pod_right), toRenderDir(pod_up), toRenderDir(e),
+                                     palette, glow);
+        unbound::render3d::NozzleOutlet const outlet = unbound::render3d::thrusterPodOutlet(
+            static_cast<float>(spec.radius.numerical_value_in(unbound::mm)));
+        unbound::Vec3<double> const outlet_center =
+            thruster_center + e * static_cast<double>(outlet.center[2]);
 
         if (!firing) continue;
 

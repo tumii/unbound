@@ -46,15 +46,36 @@ struct ThrusterGeometry {
     constexpr bool operator==(ThrusterGeometry const&) const = default;
 };
 
-/// \brief A pod's glowing cut-out as shares of its ball radius `r`, in the pod frame (`+z` the
-///   exhaust, origin the ball centre): the cut-out's flat floor is the disc of radius
-///   `k_pod_outlet_radius_share * r` about `(0, 0, k_pod_outlet_depth_share * r)`; its wall is the
-///   cylinder of that radius from the floor up to where it meets the ball (`z = 0.8 r`, since
-///   `0.6^2 + 0.8^2 = 1`). The flame leaves the floor at the floor's radius. Read by
-///   render/suit_mesh.hpp (`buildThrusterPod`, `thrusterPodOutlet`) and
-///   animation/thruster_firing.hpp (`thrusterFlameRadiusMm`, `exhaustClearsBody`).
+/// \brief An orb's glowing cut-out as shares of its ball radius `r`, in the orb frame (`+z` the
+///   exhaust, origin the ball centre): the rim is the circle of radius `k_pod_outlet_radius_share *
+///   r` on the ball, and the deepest point of the spherical dish, where the flame leaves at the
+///   rim's radius, is `(0, 0, k_pod_outlet_depth_share * r)` (the outlet). Read by
+///   render/suit_mesh.hpp (`buildThrusterOrb`, `thrusterPodOutlet`) and
+///   animation/thruster_firing.hpp (`thrusterFlameRadiusMm`, `flameObstaclePart`,
+///   `flameClearsOrb`).
 inline constexpr double k_pod_outlet_radius_share = 0.6;
 inline constexpr double k_pod_outlet_depth_share = 0.55;
+
+/// \brief The orb's cut-out rim height (share of the ball radius `r`): the rim circle of radius
+///   `k_pod_outlet_radius_share * r` lies on the ball at `z = k_pod_rim_height_share * r`
+///   (static_asserted: the two squares sum to 1 within 1e-12).
+inline constexpr double k_pod_rim_height_share = 0.8;
+static_assert((k_pod_outlet_radius_share * k_pod_outlet_radius_share) +
+                          (k_pod_rim_height_share * k_pod_rim_height_share) - 1.0 <
+                      1e-12 &&
+                  1.0 - (k_pod_outlet_radius_share * k_pod_outlet_radius_share) -
+                          (k_pod_rim_height_share * k_pod_rim_height_share) <
+                      1e-12,
+              "the rim lies on the ball");
+
+/// \brief The cut sphere's centre height and radius (shares of `r`): the sphere through the rim
+///   whose lowest point is the outlet floor `(0, 0, k_pod_outlet_depth_share * r)`;
+///   `(1 - p²) / (2 (h - p))` and that minus `p`, with `p = k_pod_outlet_depth_share`,
+///   `h = k_pod_rim_height_share`.
+inline constexpr double k_pod_cut_center_share =
+    (1.0 - (k_pod_outlet_depth_share * k_pod_outlet_depth_share)) /
+    (2.0 * (k_pod_rim_height_share - k_pod_outlet_depth_share));
+inline constexpr double k_pod_cut_radius_share = k_pod_cut_center_share - k_pod_outlet_depth_share;
 
 }  // namespace modelling
 }  // namespace unbound

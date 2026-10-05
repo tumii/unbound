@@ -63,15 +63,7 @@ constexpr SDL_FColor k_overcharge_shell_color{
 // since this names the thrust direction rather than the exhaust one).
 constexpr double k_thruster_min_thrust_mm_per_s2 = 1.0;
 
-// Thruster body sphere: the suit's own body colour, darkened by this scale (30% darker).
-constexpr double k_thruster_body_darken_scale = 0.7;
-
-// Outlet ("cut") sphere: radius and along-exhaust offset, both in fractions of the thruster body
-// sphere's own radius.
-constexpr double k_thruster_outlet_radius_scale = 0.7;
-constexpr double k_thruster_outlet_offset_scale = 0.55;
-constexpr float k_thruster_outlet_idle_alpha = 0.35f;
-// Lerp-toward-white fraction for a firing outlet's opaque colour.
+// Lerp-toward-white fraction for a firing orb's dish colour.
 constexpr float k_thruster_outlet_firing_whiten = 0.4f;
 
 // Flame cones: the apex distance from the outlet in mm (draft: "3m" cones); the base radius is

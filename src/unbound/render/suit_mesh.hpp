@@ -26,9 +26,11 @@ inline constexpr int k_loft_segments = 24;
 inline constexpr int k_loft_rings = 6;
 /// \brief Rings pole to pole of every suit joint and gluteal sphere loft.
 inline constexpr int k_suit_sphere_rings = 12;
-/// \brief Segments around and rings of a thruster orb's ball surface (`buildThrusterPod`).
+/// \brief Segments around and rings of a thruster orb's ball surface, and rings of its dish
+///   (`buildThrusterOrb`).
 inline constexpr int k_pod_segments = 24;
 inline constexpr int k_pod_rings = 12;
+inline constexpr int k_pod_dish_rings = 4;
 /// \brief How many equal strips across a `buildTubeShell` facet a keep-out sphere reaches is split
 ///   into, so the notch follows the sphere's outline (engineering: about 5 mm strips on the shin
 ///   tube).
@@ -345,23 +347,22 @@ struct NozzleOutlet {
     float radius = 0.0f;
 };
 
-/// \brief A thruster orb of ball radius `radius` (mm) in its own frame, `+z` the exhaust.
+/// \brief A thruster orb of ball radius `radius` (mm) in its own frame, `+z` the exhaust: the
+///   ball minus the cut sphere (centre `(0, 0, k_pod_cut_center_share r)`, radius
+///   `k_pod_cut_radius_share r`, `r = radius`). Ball surface: `k_pod_segments` x `k_pod_rings`,
+///   ring `i` at polar angle `acos(h) + (pi - acos(h)) i / k_pod_rings` from `+z` (`h =
+///   k_pod_rim_height_share`), then the lower pole; smooth (each normal its unit position, 1e-3);
+///   tone `k_undersuit`. Dish: `k_pod_segments` x `k_pod_dish_rings` on the cut sphere from the
+///   rim (radius `k_pod_outlet_radius_share r` at `z = h r`) to the floor point `(0, 0,
+///   k_pod_outlet_depth_share r)`, each normal the unit vector from the vertex to the cut sphere's
+///   centre, tone `k_emissive`; the rim is duplicated per tone (hard edge). Every vertex within
+///   `r` of the origin (1e-3); every dish vertex on the cut sphere (1e-3) with `p r <= z <= h r`
+///   (`p = k_pod_outlet_depth_share`); no other tones. Closed (every geometric edge has two
+///   faces), counter-clockwise seen from outside, deterministic.
 /// \pre `radius > 0`; otherwise the mesh is empty.
-/// \detail The ball surface: `k_pod_segments` x `k_pod_rings`, smooth (every ball vertex's normal
-///   is its unit position, 1e-3), tone `k_undersuit` (the orb reads as a part held by its
-///   `k_primary` armour), missing the cap above `z = 0.8 radius`: ring
-///   `i` (`i = 0 .. k_pod_rings - 1`) at the polar angle `acos(0.8) + (pi - acos(0.8)) i /
-///   k_pod_rings` from `+z`, then the lower pole. The cut-out (modelling/suit/thruster.hpp
-///   `k_pod_outlet_radius_share`, `k_pod_outlet_depth_share`): a hard-edged cylindrical wall
-///   (`k_pod_segments` flat quads, tone `k_primary`) of radius `k_pod_outlet_radius_share *
-///   radius` from the cut down to the floor disc at `z = k_pod_outlet_depth_share * radius`; the
-///   floor's vertices (`k_pod_segments` of them) tone `k_secondary`, normal `+z`, exactly on that
-///   plane; no other vertex is `k_secondary`. Every vertex within `radius` of the origin (1e-3)
-///   and at `z <= 0.8 radius`; the mesh is closed (every geometric edge has two faces) and
-///   counter-clockwise seen from outside. Deterministic.
-[[nodiscard]] EntityMeshData buildThrusterPod(float radius);
+[[nodiscard]] EntityMeshData buildThrusterOrb(float radius);
 
-/// \brief The glowing outlet of `buildThrusterPod(radius)`: centre `(0, 0,
+/// \brief The glowing outlet of `buildThrusterOrb(radius)` (the dish floor): centre `(0, 0,
 ///   k_pod_outlet_depth_share * radius)`, radius `k_pod_outlet_radius_share * radius`.
 [[nodiscard]] NozzleOutlet thrusterPodOutlet(float radius);
 

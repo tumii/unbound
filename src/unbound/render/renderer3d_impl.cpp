@@ -151,7 +151,7 @@ struct SuitMeshUpload {
 };
 
 /// \brief Per suit (light, medium, heavy, in that order) `buildSuitMeshes` appended part by part,
-///   then its `buildMannequinMeshes` part by part, then its `buildThrusterPod` (the radius of its
+///   then its `buildMannequinMeshes` part by part, then its `buildThrusterOrb` (the radius of its
 ///   first pod): `table.part_mesh[s][i]`, `table.mannequin_mesh[s][i]` and `table.pod_mesh[s]`
 ///   are their indices in `meshes`; `table.clearance[s]` is
 ///   `buildThrusterClearance(suit, k_thruster_flame_length_mm)`.
@@ -175,7 +175,7 @@ struct SuitMeshUpload {
         upload.table.clearance[s] =
             buildThrusterClearance(suit, render::k_thruster_flame_length_mm * mm);
         upload.table.pod_mesh[s] = upload.meshes.size();
-        upload.meshes.push_back(render3d::buildThrusterPod(
+        upload.meshes.push_back(render3d::buildThrusterOrb(
             static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm))));
     }
     return upload;
