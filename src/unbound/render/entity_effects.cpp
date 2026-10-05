@@ -165,28 +165,6 @@ void addArmSegment(unbound::render3d::EntityRenderer& entity_renderer,
                                         segment_radius_mm, length_mm * 0.5, color);
 }
 
-/// \brief A box part with `taper_bottom_half_right > 0`: a central box of that half width plus one
-///   wedge per side filling the slant from the bottom face's half width to the top face's.
-void addTaperedBox(unbound::render3d::EntityRenderer& entity_renderer,
-                   unbound::BodyPartPose const& part, SDL_FColor color) {
-    unbound::render3d::Vec3 const center = toRenderVec3(part.box.center);
-    unbound::render3d::Vec3 const half_extents = toRenderVec3(part.box.half_extents);
-    unbound::render3d::Vec3 const forward = toRenderDir(part.box.forward);
-    unbound::render3d::Vec3 const right = toRenderDir(part.box.right);
-    unbound::render3d::Vec3 const up = toRenderDir(part.box.up);
-    double const taper_mm = part.taper_bottom_half_right.numerical_value_in(unbound::mm);
-    entity_renderer.addOrientedBox(center, {taper_mm, half_extents.y, half_extents.z}, forward,
-                                   right, up, color);
-    double const wedge_half_width_mm = (half_extents.x - taper_mm) * 0.5;
-    unbound::render3d::Vec3 const wedge_half_extents{wedge_half_width_mm, half_extents.y,
-                                                     half_extents.z};
-    double const wedge_offset_mm = taper_mm + wedge_half_width_mm;
-    entity_renderer.addOrientedWedge(center + right * wedge_offset_mm, wedge_half_extents, forward,
-                                     right, up, color);
-    entity_renderer.addOrientedWedge(center - right * wedge_offset_mm, wedge_half_extents, forward,
-                                     right * -1.0, up, color);
-}
-
 /// \brief A pod's glowing outlet disc in world space (mm): its centre, its unit facing axis and
 ///   its radius.
 struct NozzleDisc {
@@ -250,39 +228,27 @@ std::array<std::size_t, unbound::k_body_part_max> const& partMeshesOf(
     return meshes.part_mesh[static_cast<std::size_t>(suit_type)];
 }
 
-/// \brief One posed body part in `color`, by shape (see `addSuitBody`).
-void addBodyPart(unbound::render3d::EntityRenderer& entity_renderer,
-                 unbound::BodyPartPose const& part, SDL_FColor color) {
-    double const radius_mm = part.radius.numerical_value_in(unbound::mm);
-    unbound::render3d::Vec3 const a = toRenderVec3(part.a);
-    unbound::render3d::Vec3 const b = toRenderVec3(part.b);
-    switch (part.shape) {
-        case unbound::BodyPartShape::k_sphere:
-            entity_renderer.addSphere(a, radius_mm, color);
-            return;
-        case unbound::BodyPartShape::k_ellipsoid:
-        case unbound::BodyPartShape::k_box:
-            if (part.taper_bottom_half_right > unbound::MilliMeterF64{}) {
-                addTaperedBox(entity_renderer, part, color);
-                return;
-            }
-            entity_renderer.addOrientedBox(
-                toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
-                toRenderDir(part.box.forward), toRenderDir(part.box.right),
-                toRenderDir(part.box.up), color);
-            return;
-        case unbound::BodyPartShape::k_capsule:
-            entity_renderer.addSphere(a, radius_mm, color);
-            entity_renderer.addSphere(b, radius_mm, color);
-            break;
-        case unbound::BodyPartShape::k_cylinder:
-            break;
-    }
-    unbound::render3d::Vec3 const delta = b - a;
-    double const length_mm = unbound::render3d::length(delta);
-    if (length_mm <= 1e-6) return;
-    entity_renderer.addOrientedCylinder(a + delta * 0.5, delta * (1.0 / length_mm), radius_mm,
-                                        length_mm * 0.5, color);
+/// \brief The mannequin mesh indices of `suit_type`'s parts in `meshes`.
+std::array<std::size_t, unbound::k_body_part_max> const& mannequinMeshesOf(
+    SuitMeshTable const& meshes, unbound::suit::SuitType suit_type) {
+    return meshes.mannequin_mesh[static_cast<std::size_t>(suit_type)];
+}
+
+/// \brief Mannequin mesh `mesh_index` on the posed bone frame of `part` (see `addSuitBody`'s
+///   `k_body`), in `palette`, without glow.
+void addMannequinPart(unbound::render3d::EntityRenderer& entity_renderer, std::size_t mesh_index,
+                      unbound::BodyPartPose const& part, std::array<SDL_FColor, 4> const& palette) {
+    entity_renderer.addRigidMesh(mesh_index, toRenderVec3(part.frame_origin),
+                                 toRenderDir(part.frame_right), toRenderDir(part.frame_up),
+                                 toRenderDir(part.frame_forward), palette, 0.0f);
+}
+
+/// \brief Whether `kind` is an arm-side part (`k_shoulder_joint` through the hand).
+bool isArmSidePart(unbound::BodyPartKind kind) {
+    return kind == unbound::BodyPartKind::k_shoulder_joint ||
+           kind == unbound::BodyPartKind::k_upper_arm ||
+           kind == unbound::BodyPartKind::k_elbow_joint ||
+           kind == unbound::BodyPartKind::k_forearm || kind == unbound::BodyPartKind::k_wrist_joint;
 }
 
 }  // namespace
@@ -953,13 +919,14 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
             addBodyPartMesh(entity_renderer, part_meshes[i], poses.parts[i], palette);
         }
     } else {
+        std::array<SDL_FColor, 4> const palette = mannequinPalette(armor_color, body_color);
+        std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
+            mannequinMeshesOf(meshes, state.suit_type);
         for (std::size_t i = 0; i < poses.count; ++i) {
-            unbound::BodyPartPose const& part = poses.parts[i];
-            addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
+            addMannequinPart(entity_renderer, part_meshes[i], poses.parts[i], palette);
         }
     }
-    addHands(entity_renderer, state, aim, now,
-             bodyPartTone(unbound::BodyPartKind::k_wrist_joint, body_color, effect_color), motion);
+    addHands(entity_renderer, state, aim, now, body_color, motion);
     addWristLaserBox(entity_renderer, state, aim, now, effect_color, motion);
 }
 
@@ -969,25 +936,28 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
                         unbound::BodyMotion const& motion) {
     unbound::BodyPartPoses const poses = unbound::posedBodyPartPoses(state, aim, now, motion);
+    bool const mesh_model = model == SuitModel::k_mesh;
     std::array<SDL_FColor, 4> const palette =
-        suitMeshPalette(armor_color, body_color, effect_color);
+        mesh_model ? suitMeshPalette(armor_color, body_color, effect_color)
+                   : mannequinPalette(armor_color, body_color);
     std::array<std::size_t, unbound::k_body_part_max> const& part_meshes =
-        partMeshesOf(meshes, state.suit_type);
+        mesh_model ? partMeshesOf(meshes, state.suit_type)
+                   : mannequinMeshesOf(meshes, state.suit_type);
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::BodyPartPose const& part = poses.parts[i];
-        if (part.kind != unbound::BodyPartKind::k_elbow_joint &&
-            part.kind != unbound::BodyPartKind::k_forearm &&
-            part.kind != unbound::BodyPartKind::k_wrist_joint) {
+        if (mesh_model) {
+            if (part.kind != unbound::BodyPartKind::k_elbow_joint &&
+                part.kind != unbound::BodyPartKind::k_forearm &&
+                part.kind != unbound::BodyPartKind::k_wrist_joint) {
+                continue;
+            }
+            addBodyPartMesh(entity_renderer, part_meshes[i], part, palette);
             continue;
         }
-        if (model == SuitModel::k_mesh) {
-            addBodyPartMesh(entity_renderer, part_meshes[i], part, palette);
-        } else {
-            addBodyPart(entity_renderer, part, bodyPartTone(part.kind, body_color, effect_color));
-        }
+        if (!isArmSidePart(part.kind)) continue;
+        addMannequinPart(entity_renderer, part_meshes[i], part, palette);
     }
-    addHands(entity_renderer, state, aim, now,
-             bodyPartTone(unbound::BodyPartKind::k_wrist_joint, body_color, effect_color), motion);
+    addHands(entity_renderer, state, aim, now, body_color, motion);
     addWristLaserBox(entity_renderer, state, aim, now, effect_color, motion);
 }
 
@@ -997,59 +967,44 @@ void addDebris(unbound::render3d::EntityRenderer& entity_renderer,
     for (DebrisPiece const& piece : pieces) {
         float const alpha = debrisAlpha(pose_ns - piece.born_ns);
         if (alpha <= 0.0f) continue;
-        if (model == SuitModel::k_mesh && piece.part_index < unbound::k_body_part_max) {
-            std::size_t const mesh_index = partMeshesOf(meshes, piece.suit_type)[piece.part_index];
-            std::array<SDL_FColor, 4> palette{};
-            for (std::size_t tone = 0; tone < palette.size(); ++tone) {
-                palette[tone] = SDL_FColor{piece.palette[tone].r, piece.palette[tone].g,
-                                           piece.palette[tone].b, piece.palette[tone].a};
-            }
-            unbound::render3d::Vec3 const origin = toRenderVec3(piece.frame_origin);
-            unbound::render3d::Vec3 const right = toRenderDir(piece.frame_right);
-            unbound::render3d::Vec3 const up = toRenderDir(piece.frame_up);
-            unbound::render3d::Vec3 const forward = toRenderDir(piece.frame_forward);
+        if (piece.part_index >= unbound::k_body_part_max) {
+            unbound::BodyPartPose const& part = piece.part;
+            SDL_FColor color{piece.color.r, piece.color.g, piece.color.b, piece.color.a};
             if (alpha >= 1.0f) {
-                entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette,
-                                             suitMeshGlow());
-            } else {
-                entity_renderer.addTranslucentRigidMesh(mesh_index, origin, right, up, forward,
-                                                        palette, alpha, suitMeshGlow());
-            }
-            continue;
-        }
-        SDL_FColor color{piece.color.r, piece.color.g, piece.color.b, piece.color.a};
-        unbound::BodyPartPose const& part = piece.part;
-        if (alpha >= 1.0f) {
-            addBodyPart(entity_renderer, part, color);
-            continue;
-        }
-        color.a *= alpha;
-        double const radius_mm = part.radius.numerical_value_in(unbound::mm);
-        unbound::render3d::Vec3 const a = toRenderVec3(part.a);
-        unbound::render3d::Vec3 const b = toRenderVec3(part.b);
-        switch (part.shape) {
-            case unbound::BodyPartShape::k_sphere:
-                entity_renderer.addTranslucentSphere(a, radius_mm, color);
-                continue;
-            case unbound::BodyPartShape::k_ellipsoid:
-            case unbound::BodyPartShape::k_box:
-                entity_renderer.addTranslucentOrientedBox(
+                entity_renderer.addOrientedBox(
                     toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
                     toRenderDir(part.box.forward), toRenderDir(part.box.right),
                     toRenderDir(part.box.up), color);
                 continue;
-            case unbound::BodyPartShape::k_capsule:
-                entity_renderer.addTranslucentSphere(a, radius_mm, color);
-                entity_renderer.addTranslucentSphere(b, radius_mm, color);
-                break;
-            case unbound::BodyPartShape::k_cylinder:
-                break;
+            }
+            color.a *= alpha;
+            entity_renderer.addTranslucentOrientedBox(
+                toRenderVec3(part.box.center), toRenderVec3(part.box.half_extents),
+                toRenderDir(part.box.forward), toRenderDir(part.box.right),
+                toRenderDir(part.box.up), color);
+            continue;
         }
-        unbound::render3d::Vec3 const delta = b - a;
-        double const length_mm = unbound::render3d::length(delta);
-        if (length_mm <= 1e-6) continue;
-        entity_renderer.addTranslucentOrientedCylinder(a + delta * 0.5, delta * (1.0 / length_mm),
-                                                       radius_mm, length_mm * 0.5, color);
+        bool const mesh_model = model == SuitModel::k_mesh;
+        std::size_t const mesh_index =
+            mesh_model ? partMeshesOf(meshes, piece.suit_type)[piece.part_index]
+                       : mannequinMeshesOf(meshes, piece.suit_type)[piece.part_index];
+        std::array<RenderColor, 4> const& stored = mesh_model ? piece.palette : piece.body_palette;
+        std::array<SDL_FColor, 4> palette{};
+        for (std::size_t tone = 0; tone < palette.size(); ++tone) {
+            palette[tone] =
+                SDL_FColor{stored[tone].r, stored[tone].g, stored[tone].b, stored[tone].a};
+        }
+        unbound::render3d::Vec3 const origin = toRenderVec3(piece.frame_origin);
+        unbound::render3d::Vec3 const right = toRenderDir(piece.frame_right);
+        unbound::render3d::Vec3 const up = toRenderDir(piece.frame_up);
+        unbound::render3d::Vec3 const forward = toRenderDir(piece.frame_forward);
+        float const glow = mesh_model ? suitMeshGlow() : 0.0f;
+        if (alpha >= 1.0f) {
+            entity_renderer.addRigidMesh(mesh_index, origin, right, up, forward, palette, glow);
+        } else {
+            entity_renderer.addTranslucentRigidMesh(mesh_index, origin, right, up, forward, palette,
+                                                    alpha, glow);
+        }
     }
 }
 

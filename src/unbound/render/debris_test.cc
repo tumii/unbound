@@ -309,23 +309,27 @@ TEST_P(SpawnDebrisTest, ThePiecesAreThePosedPartsInOrderThenTheLeftAndRightPalm)
     }
 }
 
-TEST_P(SpawnDebrisTest, ColoursFollowBodyPartToneAndThePalmsTakeTheWristTone) {
+TEST_P(SpawnDebrisTest, EveryPieceTakesTheBodyColourAndTheMannequinPalette) {
     DebrisSuit const suit = suitOf(7, 0, 0);
     std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
     ASSERT_EQ(pieces.size(), k_pieces_per_suit);
     SDL_FColor const body{suit.body_color.r, suit.body_color.g, suit.body_color.b,
                           suit.body_color.a};
-    SDL_FColor const effect{suit.effect_color.r, suit.effect_color.g, suit.effect_color.b,
-                            suit.effect_color.a};
+    SDL_FColor const armor{suit.armor_color.r, suit.armor_color.g, suit.armor_color.b,
+                           suit.armor_color.a};
+    std::array<SDL_FColor, 4> const mid = mannequinPalette(armor, body);
     for (std::size_t i = 0; i < pieces.size(); ++i) {
         SCOPED_TRACE(i);
-        BodyPartKind const kind =
-            i < k_body_part_max ? pieces[i].part.kind : BodyPartKind::k_wrist_joint;
-        SDL_FColor const tone = bodyPartTone(kind, body, effect);
-        EXPECT_FLOAT_EQ(pieces[i].color.r, tone.r);
-        EXPECT_FLOAT_EQ(pieces[i].color.g, tone.g);
-        EXPECT_FLOAT_EQ(pieces[i].color.b, tone.b);
-        EXPECT_FLOAT_EQ(pieces[i].color.a, tone.a);
+        EXPECT_FLOAT_EQ(pieces[i].color.r, body.r);
+        EXPECT_FLOAT_EQ(pieces[i].color.g, body.g);
+        EXPECT_FLOAT_EQ(pieces[i].color.b, body.b);
+        EXPECT_FLOAT_EQ(pieces[i].color.a, body.a);
+        for (std::size_t t = 0; t < 4; ++t) {
+            EXPECT_FLOAT_EQ(pieces[i].body_palette[t].r, mid[t].r);
+            EXPECT_FLOAT_EQ(pieces[i].body_palette[t].g, mid[t].g);
+            EXPECT_FLOAT_EQ(pieces[i].body_palette[t].b, mid[t].b);
+            EXPECT_FLOAT_EQ(pieces[i].body_palette[t].a, mid[t].a);
+        }
     }
 }
 

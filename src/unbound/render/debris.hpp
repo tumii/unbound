@@ -21,7 +21,8 @@
 // Death debris (PLAN-death-debris): a suit that leaves the drawn set falls into its body parts,
 // which keep the body's velocity, are thrown by a nearby explosion, fall against the static map,
 // fade and are gone. Presentation only: no simulation, wire or replay code reads it. No SDL
-// runtime; the colour tone comes from `bodyPartTone`, which speaks `SDL_FColor`.
+// runtime; the palettes come from `suitMeshPalette` and `mannequinPalette`, which speak
+// `SDL_FColor`.
 namespace unbound::render {
 
 /// \brief How long a piece lives: it is removed when its age reaches this.
@@ -73,6 +74,8 @@ struct DebrisPiece {
     std::size_t part_index = 0;
     /// The suit's mesh palette (`suitMeshPalette`, in `MeshTone` order).
     std::array<RenderColor, 4> palette{};
+    /// The suit's mid-detail mannequin palette (`mannequinPalette`, in `MeshTone` order).
+    std::array<RenderColor, 4> body_palette{};
 };
 
 /// \brief A suit as a renderer last drew it: what `spawnDebris` needs.
@@ -94,16 +97,18 @@ struct DebrisSuit {
 ///   every field of `suit.motion` finite); every explosion of `explosions` has an explosive
 ///   source weapon (as `explosionRadius`).
 /// \detail `k_body_part_max + 2` pieces: every part of `posedBodyPartPoses(suit.state, suit.aim,
-///   tickFromNanos(pose_ns), suit.motion)` in order, coloured `bodyPartTone(kind, body_color,
-///   effect_color)`, then the left and the right palm box of `humanHandPoses(suit.state, suit.aim,
-///   tickFromNanos(pose_ns), suit.motion)` as box parts (`kind = k_wrist_joint`, `side` the hand's,
-///   `a = b = box.center`, zero `radius` and taper, `frame_origin = box.center` and `frame_right`,
-///   `frame_forward`, `frame_up` the box's axes) in the `k_wrist_joint` tone. For each:
-///   `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's radius (sphere,
-///   capsule, cylinder) or its smallest half extent (box); the frame is the part's `frame_*`
+///   tickFromNanos(pose_ns), suit.motion)` in order, then the left and the right palm box of
+///   `humanHandPoses(suit.state, suit.aim, tickFromNanos(pose_ns), suit.motion)` as box parts
+///   (`kind = k_wrist_joint`, `side` the hand's, `a = b = box.center`, zero `radius` and taper,
+///   `frame_origin = box.center` and `frame_right`, `frame_forward`, `frame_up` the box's axes) in
+///   the `k_wrist_joint` tone. For each: `born_ns = pose_ns`, `resting = false`,
+///   `contact_radius_mm` the part's radius (sphere, capsule, cylinder) or its smallest half extent
+///   (box); the frame is the part's `frame_*`
 ///   (`frame_origin` in mm); `suit_type = suit.state.suit_type`; `part_index` the piece's index
 ///   (`0 .. k_body_part_max - 1`, the part's index in `suitBody`) and `k_body_part_max` for both
-///   palms; `palette = suitMeshPalette(armor_color, body_color, effect_color)`.
+///   palms; `palette = suitMeshPalette(armor_color, body_color, effect_color)`; `body_palette =
+///   mannequinPalette(armor_color, body_color)`; `color = body_color` (the palm pieces are drawn
+///   in it).
 ///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
 ///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
 ///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with

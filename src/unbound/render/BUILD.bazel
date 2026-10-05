@@ -459,7 +459,6 @@ cc_library(
         ":visuals",
         "//third_party/sdl3",
         "//unbound/common:color",
-        "//unbound/modelling:suit",
         "@imgui",
     ],
 )
@@ -474,7 +473,6 @@ cc_test(
         "//unbound/common:color",
         "//unbound/common:weapon",
         ":entity_visual_tuning",
-        "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -1406,6 +1404,7 @@ cc_library(
         "//unbound/modelling:weapon",
         "@imgui",
         "@imgui//:imgui_sdl3",
+        ":mannequin_mesh",
     ],
 )
 
@@ -1605,6 +1604,25 @@ cc_library(
 
 # Surface nets (PLAN-thruster-housings): the zero set of a signed-distance function on a regular
 # grid as an entity mesh. Pure; render:suit_mesh meshes the thruster housings with it.
+# PLAN-mannequin-skeleton: the mid-detail mannequin's part meshes (mannequinTone,
+# buildMannequinPartMesh, buildMannequinMeshes), surface nets of bodyPartOutsideMm. Pure.
+cc_library(
+    name = "mannequin_mesh",
+    srcs = ["mannequin_mesh.cpp"],
+    hdrs = ["mannequin_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":surface_nets",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 cc_library(
     name = "surface_nets",
     srcs = ["surface_nets.cpp"],
