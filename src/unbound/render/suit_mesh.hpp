@@ -410,7 +410,11 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     `k_abdomen` (10.0 mm, light), `k_upper_arm` (up to 2.6 mm), `k_forearm` (up to 18.3 mm),
 ///     `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and `k_foot` (up to 10.4 mm): the
 ///     limb lofts taper by `k_limb_taper` rather than to the conic capsule's end radius, the boot
-///     ignores the box's rounding;
+///     ignores the box's rounding. On the PLAN-thruster-orbs slim pack `k_backpack` is measured,
+///     not promised (PLAN-thruster-orbs, restored in step 4, PLAN-pack-mounts): the cushion's `4 t`
+///     inset reaches past the slab's centre, so the shell is inside out (enclosed volume -3.81,
+///     -7.29 and -12.21 litres on the light, medium and heavy; the cushion corner's normal points
+///     forward) and lies up to 10.2, 12.4 and 13.9 mm past its envelope;
 ///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot, brow, cheek, crest,
 ///     the pack's front face) is hard-edged; the undersuit lofts, joint spheres, gluteals,
 ///     the helmet dome and the pack's cushion are smooth (vertices shared between
