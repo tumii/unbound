@@ -1621,6 +1621,24 @@ cc_library(
     ],
 )
 
+# PLAN-mannequin-skeleton: mannequinTone, buildMannequinPartMesh and buildMannequinMeshes.
+cc_test(
+    name = "mannequin_mesh_test",
+    size = "medium",
+    srcs = ["mannequin_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":mannequin_mesh",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_library(
     name = "surface_nets",
     srcs = ["surface_nets.cpp"],

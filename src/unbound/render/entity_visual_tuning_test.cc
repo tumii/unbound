@@ -141,5 +141,29 @@ TEST(SuitMeshPaletteTest, EachToneIsItsDocumentedColour) {
     EXPECT_FLOAT_EQ(under.a, armor.a);
 }
 
+// PLAN-mannequin-skeleton: the mid-detail mannequin palette, in MeshTone order.
+TEST(MannequinPaletteTest, MapsTheTonesAsDocumented) {
+    SDL_FColor const armor{0.6F, 0.3F, 0.2F, 0.8F};
+    SDL_FColor const body{0.1F, 0.7F, 0.9F, 1.0F};
+    std::array<SDL_FColor, 4> const p = mannequinPalette(armor, body);
+    expectColorEq(armor, p[static_cast<std::size_t>(render3d::MeshTone::k_primary)], "primary");
+    expectColorEq(body, p[static_cast<std::size_t>(render3d::MeshTone::k_secondary)], "secondary");
+    expectColorEq(body, p[static_cast<std::size_t>(render3d::MeshTone::k_emissive)], "emissive");
+    SDL_FColor const under = p[static_cast<std::size_t>(render3d::MeshTone::k_undersuit)];
+    EXPECT_NEAR(under.r, armor.r * k_undersuit_tone_scale, 1e-6);
+    EXPECT_NEAR(under.g, armor.g * k_undersuit_tone_scale, 1e-6);
+    EXPECT_NEAR(under.b, armor.b * k_undersuit_tone_scale, 1e-6);
+    EXPECT_FLOAT_EQ(under.a, armor.a);
+}
+
+TEST(MannequinPaletteTest, TheUndersuitIsTheSuitMeshPalettesUndersuit) {
+    SDL_FColor const armor{0.25F, 0.5F, 0.75F, 0.5F};
+    SDL_FColor const body{0.9F, 0.1F, 0.4F, 1.0F};
+    SDL_FColor const effect{0.2F, 0.2F, 0.2F, 1.0F};
+    auto const under = static_cast<std::size_t>(render3d::MeshTone::k_undersuit);
+    expectColorEq(suitMeshPalette(armor, body, effect)[under], mannequinPalette(armor, body)[under],
+                  "undersuit");
+}
+
 }  // namespace
 }  // namespace unbound::render
