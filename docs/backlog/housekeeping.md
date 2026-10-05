@@ -27,7 +27,12 @@ more human-recorded issues than a plan base, but maybe we can cluster from here:
   * add reload animations for all weapons
 
 * mini features:
- * 
+  * adapt dash balance again (from 80% for all to 50/65/80)
+  * raise chaingun sound a bit, shall be more basedrum like
+  * shapes for maps:
+    * add extrusion tool for map making: you shall be able to extrude a shape from another to, e.g., generate tunnels. Test on dangerous_crossing_t2.
+    * add trapezoid rectangles (i.e., with one face smaller than its opposite), test on same map, towers are 10% smaller on top than on bottom
+  * debug overlay only drawn with F3 (the moveable window with the stat tabs, too)
 
   * add guard to default play script
     -> if no active, assume no config, ask to go tutorial or skip
