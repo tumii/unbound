@@ -120,7 +120,9 @@ struct CarrierArmPoses {
 ///     to the waypoints the former hint, all three inner joints stood off, folded a joint forward
 ///     into the pack). A candidate clears when no sample of its
 ///     segments `joint[1..5]` (41 per segment) lies inside the `k_chest`, `k_abdomen` or
-///     `k_backpack` box of `suitBody` (placed like `bodyPartPosesOn(state, Sk)`), when at rest
+///     `k_backpack` box of the clearance envelope (`envelopePart` of the `suitCoreBody` part with
+///     the suit's `inflation`, at or outside the drawn part; its half extents only, placed like
+///     `bodyPartPosesOn(state, Sk)`), when at rest
 ///     (the pair's slot neither current nor the just-left previous slot) every `joint[1..5]` lies
 ///     within `max(backpack_half.right, z) + 2 * segment_radius` of the mirror plane (the plane
 ///     through `Q.origin` normal to `Q.right`; a stowed gun longer
