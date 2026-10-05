@@ -190,6 +190,26 @@ cc_library(
         "//unbound/common:enum",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:body_solid",
+        "//unbound/common:fundamental_types",
+    ],
+)
+
+# PLAN-mannequin-skeleton: the no-clip check of a posed mannequin (bodySelfOverlaps).
+cc_library(
+    name = "body_overlap",
+    srcs = ["body_overlap.cpp"],
+    hdrs = ["body_overlap.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
     ],
 )
 

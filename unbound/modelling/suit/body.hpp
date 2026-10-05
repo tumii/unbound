@@ -153,6 +153,27 @@ struct BodyPartBones {
                          .end_bone = mirroredBone(right_side.end_bone)};
 }
 
+/// \brief Whether two parts may touch: true iff a bone of the first (`bone` or `end_bone` of
+///   `bodyPartBones(first_kind, first_side)`) equals a bone of the second, or is `boneParent` of
+///   one, or the reverse. Symmetric; true for every part with itself. Siblings (two bones with the
+///   same parent) are not adjacent: the two thighs, a thigh and the abdomen, the head and the
+///   chest are not.
+/// \pre each `(kind, side)` valid as for `bodyPartBones`.
+[[nodiscard]] constexpr bool partsAdjacent(BodyPartKind first_kind, BodySide first_side,
+                                           BodyPartKind second_kind, BodySide second_side) {
+    BodyPartBones const first = bodyPartBones(first_kind, first_side);
+    BodyPartBones const second = bodyPartBones(second_kind, second_side);
+    auto const touch = [](Bone x, Bone y) {
+        return x == y || boneParent(x) == y || boneParent(y) == x;
+    };
+    for (Bone const x : {first.bone, first.end_bone}) {
+        for (Bone const y : {second.bone, second.end_bone}) {
+            if (touch(x, y)) return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace modelling
 
 namespace detail {

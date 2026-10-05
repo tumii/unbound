@@ -321,7 +321,8 @@ inline constexpr std::size_t k_max_thrusters = 16;
 ///   `forward` the aim direction). `steep[m]` is mount `m`'s steep-aim standoff
 ///   (`derivedSteepStandoffs`; see `firingSteepStandoff`). `body_proportions` are the body's
 ///   integer proportions and `body` its parts
-///   (`buildBody(body_proportions, eye_height)`), in the body frame. `skeleton` is its rest
+///   (`buildBody(body_proportions, eye_height)`), in the body frame; `core_body` the un-inflated
+///   layer of the same parts (PLAN-mannequin-skeleton). `skeleton` is its rest
 ///   skeleton (`buildSkeleton(body_proportions, eye_height)`), in the body frame. `carriers` are
 ///   the weapon carrier arms, in the body frame. `handover` is the hand-over anchor
 ///   (`derivedHandover(body_proportions)`) and `swing` the swing anchor beside the right hip
@@ -337,6 +338,7 @@ struct SuitGeometry {
     std::array<SteepStandoff, static_cast<std::size_t>(FiringMount::k_count)> steep;
     BodyProportions body_proportions;
     std::array<BodyPart, k_body_part_max> body;
+    std::array<BodyPart, k_body_part_max> core_body;
     Skeleton skeleton;
     CarrierArms carriers;
     FrameOffsetMm handover;
@@ -509,6 +511,7 @@ struct SuitGeometryInputs {
 ///   derivedArmRoot(body_proportions, capacity)`, `arm.segment_lengths =
 ///   k_utility_arm_segment_lengths`, `arm.segment_radius = k_utility_arm_segment_radius`,
 ///   `arm.idle_tilt_back = idle_tilt_back`; `body = buildBody(body_proportions, eye_height)`;
+///   `core_body = body`;
 ///   `skeleton = buildSkeleton(body_proportions, eye_height)`;
 ///   `carriers = derivedCarrierArms(body_proportions, capacity, carrier_segment_lengths)`;
 ///   `handover = derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`;
@@ -533,6 +536,7 @@ struct SuitGeometryInputs {
                                        description.capacity),
         .body_proportions = in.body_proportions,
         .body = buildBody(in.body_proportions, in.eye_height),
+        .core_body = buildBody(in.body_proportions, in.eye_height),
         .skeleton = buildSkeleton(in.body_proportions, in.eye_height),
         .carriers = derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
                                        in.carrier_segment_lengths),
@@ -870,6 +874,13 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///   the hand-over anchor beside the right flank and the swing anchor beside the right hip.
 [[nodiscard]] constexpr std::span<BodyPart const> suitBody(suit::SuitType t) {
     return std::span<BodyPart const>(suitGeometry(t).body);
+}
+
+/// \brief `suitGeometry(t).core_body`: the un-inflated mannequin of `t`, in `suitBody` order
+///   (PLAN-mannequin-skeleton).
+/// \pre as `suitGeometry`.
+[[nodiscard]] constexpr std::span<BodyPart const> suitCoreBody(suit::SuitType t) {
+    return std::span<BodyPart const>(suitGeometry(t).core_body);
 }
 
 /// \brief `suitGeometry(t).skeleton`: `buildSkeleton(body_proportions, eye_height)` of `t`.
