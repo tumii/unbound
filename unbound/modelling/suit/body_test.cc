@@ -371,27 +371,42 @@ TEST(BodyTest, LegSegmentsStartAndEndAtTheirJoints) {
     }
 }
 
+/// Odd spans included: the hand-made row with the chest joint raised 1 mm makes both the chest's
+/// and the abdomen's spans odd, so a truncated half height would leave a gap.
 TEST(BodyTest, TorsoBlocksSpanTheirJointHeights) {
-    BodyProportions const p = handMadeProportions();
-    BodyLandmarks const land = bodyLandmarks(p);
-    std::array<BodyPart, k_body_part_max> const body = buildCoreBody(p);
-    BodyPart const& chest = body[toUnderlying(BodyPartKind::k_chest)];
-    BodyPart const& abdomen = body[toUnderlying(BodyPartKind::k_abdomen)];
-    BodyPart const& pelvis = body[toUnderlying(BodyPartKind::k_pelvis)];
-    BodyPart const& backpack = body[toUnderlying(BodyPartKind::k_backpack)];
-    auto const spans = [](BodyPart const& part, MilliMeterI32 bottom, MilliMeterI32 top) {
-        EXPECT_LE(part.a.up - part.half_extents.up, bottom + 1 * mm);
-        EXPECT_GE(part.a.up - part.half_extents.up, bottom - 1 * mm);
-        EXPECT_LE(part.a.up + part.half_extents.up, top + 1 * mm);
-        EXPECT_GE(part.a.up + part.half_extents.up, top - 1 * mm);
-    };
-    spans(chest, p.chest_joint_up, p.shoulder_up);
-    spans(abdomen, p.abdomen_joint_up, p.chest_joint_up);
-    spans(pelvis, p.crotch_up, p.abdomen_joint_up);
-    EXPECT_EQ(chest.a.up, land.chest_center_up);
-    EXPECT_EQ(backpack.a.forward, land.backpack_forward);
-    EXPECT_EQ(backpack.a.up - backpack.half_extents.up, land.backpack_bottom);
-    EXPECT_EQ(backpack.a.up + backpack.half_extents.up, land.backpack_top);
+    BodyProportions odd = handMadeProportions();
+    odd.chest_joint_up += 1 * mm;
+    std::vector<BodyProportions> rows = {handMadeProportions(), odd};
+    for (suit::SuitType const t : k_suit_types) rows.push_back(suitGeometry(t).body_proportions);
+    for (BodyProportions const& p : rows) {
+        BodyLandmarks const land = bodyLandmarks(p);
+        std::array<BodyPart, k_body_part_max> const body = buildCoreBody(p);
+        BodyPart const& chest = body[toUnderlying(BodyPartKind::k_chest)];
+        BodyPart const& abdomen = body[toUnderlying(BodyPartKind::k_abdomen)];
+        BodyPart const& pelvis = body[toUnderlying(BodyPartKind::k_pelvis)];
+        BodyPart const& backpack = body[toUnderlying(BodyPartKind::k_backpack)];
+        auto const spans = [](BodyPart const& part, MilliMeterI32 bottom, MilliMeterI32 top) {
+            EXPECT_EQ(part.half_extents.up, (top - bottom + 1 * mm) / 2);
+            EXPECT_EQ(part.a.up, (bottom + top) / 2);
+            EXPECT_EQ(part.a.up + part.half_extents.up, top);
+            EXPECT_LE(part.a.up - part.half_extents.up, bottom);
+        };
+        auto const meet = [](BodyPart const& lower, BodyPart const& upper) {
+            MilliMeterI32 const overlap =
+                (lower.a.up + lower.half_extents.up) - (upper.a.up - upper.half_extents.up);
+            EXPECT_GE(overlap, 0 * mm);
+            EXPECT_LE(overlap, 1 * mm);
+        };
+        spans(chest, p.chest_joint_up, p.shoulder_up);
+        spans(abdomen, p.abdomen_joint_up, p.chest_joint_up);
+        spans(pelvis, p.crotch_up, p.abdomen_joint_up);
+        meet(pelvis, abdomen);
+        meet(abdomen, chest);
+        EXPECT_EQ(chest.a.up, land.chest_center_up);
+        EXPECT_EQ(backpack.a.forward, land.backpack_forward);
+        EXPECT_EQ(backpack.a.up - backpack.half_extents.up, land.backpack_bottom);
+        EXPECT_EQ(backpack.a.up + backpack.half_extents.up, land.backpack_top);
+    }
 }
 
 TEST(BodyTest, BuildBodyFollowsItsProportions) {

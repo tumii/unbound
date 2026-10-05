@@ -106,8 +106,13 @@ Driven driven(Family family, PlayerState const& state, double pitch_deg, std::st
         .where = describe(k_family_names[static_cast<std::size_t>(family)], pitch_deg, rest)};
 }
 
-// The driven set of PLAN-mannequin-skeleton's test contract for `suit`, with the weapons of
-// `weapons` in `slot` (empty for A6).
+/// The driven set of PLAN-mannequin-skeleton's test contract for `suit`, with the weapons of
+/// `weapons` in `slot` (empty for A6): standing at nine pitches; walking just above the minimum
+/// walking speed (`walksOnFoot`'s gate is strict, asserted per sample), at 3 m/s and at the top run
+/// speed, 8 travel directions, every stride phase in 1/16 steps; skiing locked or not with the
+/// normal level or tilted 30 degrees to either side and the foot lift at 0 and at its largest;
+/// airborne at 0, 10, 20 and 40 m/s in 8 directions; the crouch drop at its cap
+/// (`k_crouch_drop_cap_percent` of the suit height).
 std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, InventorySlot slot) {
     auto const make = [&](double pitch_deg) {
         PlayerState state = baseState(suit, pitch_deg);
@@ -116,18 +121,16 @@ std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, I
         return state;
     };
     std::vector<Driven> set;
-    // Standing.
     for (double const pitch : {-89.0, -60.0, -45.0, -30.0, 0.0, 30.0, 45.0, 60.0, 89.0}) {
         set.push_back(driven(Family::k_standing, make(pitch), pitch, ""));
     }
-    // Walking: just above the minimum walking speed (walksOnFoot's gate is strict), 3 m/s and the
-    // top run speed, 8 travel directions, every stride phase in 1/16 steps.
     for (double const speed_mm_s : {k_walk_min_speed.numerical_value_in(mm / s) + 2.0, 3000.0,
                                     k_run_top_speed.numerical_value_in(mm / s)}) {
         for (int dir = 0; dir < 8; ++dir) {
             for (double const pitch : {-45.0, 0.0, 45.0}) {
                 PlayerState state = make(pitch);
                 setVelocity(state, speed_mm_s, dir * std::numbers::pi / 4.0);
+                EXPECT_TRUE(walksOnFoot(state)) << suit::name(suit) << " " << speed_mm_s;
                 for (int phase = 0; phase < 16; ++phase) {
                     std::ostringstream rest;
                     rest << " speed " << speed_mm_s << " mm/s dir " << dir * 45 << " phase "
@@ -139,8 +142,6 @@ std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, I
             }
         }
     }
-    // Skiing: locked or not, the normal level or tilted 30 degrees to either side, the foot lift
-    // at 0 and at its largest.
     double const tilt = 30.0 * k_deg;
     std::array<Vec3<double>, 3> const normals = {
         Vec3<double>{0.0, 0.0, 1.0}, Vec3<double>{0.0, std::sin(tilt), std::cos(tilt)},
@@ -163,7 +164,6 @@ std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, I
             }
         }
     }
-    // Airborne: horizontal speeds 0, 10, 20 and 40 m/s in 8 directions.
     for (double const speed_mm_s : {0.0, 10'000.0, 20'000.0, 40'000.0}) {
         for (int dir = 0; dir < 8; ++dir) {
             for (double const pitch : {-45.0, 0.0, 45.0}) {
@@ -176,7 +176,6 @@ std::vector<Driven> drivenSet(suit::SuitType suit, SlotWeapons const& weapons, I
             }
         }
     }
-    // The crouch drop at its cap (k_crouch_drop_cap_percent of the suit height).
     Length const cap =
         MilliMeterF64{suit::describe(suit).height} * (k_crouch_drop_cap_percent / 100.0);
     for (double const pitch : {-45.0, 0.0, 45.0}) {

@@ -135,7 +135,8 @@ std::optional<double> penetration(PlayerState const& state, BodyPartPose const& 
     return std::nullopt;
 }
 
-/// A sphere bounding `part` (centre, radius, mm).
+/// A sphere bounding `part` (centre, radius, mm); a tapered box may be wider at its bottom face
+/// than its top half extent, so the larger of the two counts.
 std::pair<P3, double> bound(BodyPartPose const& part) {
     double const radius = part.radius.numerical_value_in(mm);
     switch (part.shape) {
@@ -149,7 +150,6 @@ std::pair<P3, double> bound(BodyPartPose const& part) {
         }
         case BodyPartShape::k_ellipsoid:
         case BodyPartShape::k_box: {
-            // A tapered box may be wider at its bottom face than its top half extent.
             P3 h = mmOf(part.box.half_extents);
             h.x = std::max(h.x, part.taper_bottom_half_right.numerical_value_in(mm));
             return {mmOf(part.box.center), length3(h)};
