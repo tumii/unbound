@@ -1,6 +1,7 @@
 # Allowlist for scripts/unused_deps.py --check: one `//target -> //dep  # reason` per line.
 # Every line says why the dep stays although no file of the target includes its headers.
 //src/unbound/animation:joint_limits_scenarios_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
+//src/unbound/animation:arm_layout_smoke_test -> //src/unbound/physics:sim  # link: stepWorld/step and the other kernel functions its :types headers declare are defined in :sim, which also re-exports :types; stepWorld in the smoke test
 //src/unbound/app:config_menu_test -> //src/unbound/config:config  # used without include: FieldSpec at src/unbound/app/config_menu_test.cc:17
 //src/unbound/app:hud_state -> //src/unbound/overview:overview_structures  # used without include: OverviewStructures at src/unbound/app/hud_state.hpp:83
 //src/unbound/app:launch_test -> //src/unbound/serve:serve  # used without include: StartAction at src/unbound/app/launch_test.cc:5
