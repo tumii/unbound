@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D13, O7
+Next: D14, O7
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -26,6 +26,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D10 (PLAN-thruster-orbs): accepted the coder's `waist_back = inflation / 2` instead of the plan's full inflation. Since mannequin round 3 the drawn torso is half inflated; with the literal formula the pack would float 10/20/30 mm behind the drawn abdomen, against P6.
 - D11 (PLAN-thruster-orbs): after the developer chose "spawn at the hand" (O6 revised), the restated invariant (clear of the own capsule before the owner grace) did not hold for steep downward throws on any suit; it also fails on main. The orchestrator bounded the promise to pitch >= -60 deg, at the last graced tick (reviewer N1), and filed the steeper cases as pre-existing (ISSUES "Thruster-orbs leftovers" (d), PLAYTEST 1139).
 - D12 (PLAN-thruster-orbs): the art critic's layout and stow findings (buried medium upper mains, a weak back-up jet, an upward ankle flame, the shoulder flame along the gun) and reviewer F1 (cell ties) go to PLAN-thruster-layout and step 3, not to a fix round here. The two kernel-hash commits stay (no history rewrite).
+- D13 (PLAN-thruster-layout): the clearance-cell tie defect (reviewer F1 on thruster-orbs) is fixed as step 0 of this plan, before the layout search. It is a lookup correctness fix, not a fire-rule change, and L4's lean coverage depends on it.
 
 ## Open points (O)
 
