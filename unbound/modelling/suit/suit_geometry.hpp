@@ -959,8 +959,8 @@ inline constexpr std::array
 ///   holding member's waypoint `joint[1]` at level aim, the medium pair's length at least the
 ///   small pair's (draft "the minimum length necessary"). On the PLAN-mannequin-skeleton body
 ///   the lengths still hold every target, but their minimality is measured, not promised (D2): 10
-///   mm shorter would hold too on the medium (small pair by 21.7 mm, medium pair by 3.1 mm) and
-///   the heavy (25.4 mm, 1.4 mm). The large arm is the utility arm's first two segments
+///   mm shorter would hold too on the medium (small pair by 21.6 mm, medium pair by 2.2 mm) and
+///   the heavy (23.4 mm, 0.8 mm). The large arm is the utility arm's first two segments
 ///   (`k_utility_arm_segment_lengths[0]`).
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
