@@ -142,7 +142,7 @@ Vec3<double> pointOf(FrameOffsetMm const& o) {
 // straight-down flame meets the mannequin's pelvis.
 TEST(ExhaustClearsBodyTest, ALowerMainExhaustingStraightDownClears) {
     for (suit::SuitType const suit : k_suits) {
-        if (suit == suit::SuitType::k_light) continue;
+        bool const promised = suit != suit::SuitType::k_light;
         BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         for (std::size_t i = 0; i < pods.size(); ++i) {
@@ -150,8 +150,13 @@ TEST(ExhaustClearsBodyTest, ALowerMainExhaustingStraightDownClears) {
                 pods[i].center.forward != land.backpack_forward) {
                 continue;
             }
-            EXPECT_TRUE(exhaustClearsBody(suit, i, {0.0, 0.0, -1.0}, k_long))
-                << suit::name(suit) << " " << i;
+            bool const clears = exhaustClearsBody(suit, i, {0.0, 0.0, -1.0}, k_long);
+            if (!promised) {
+                std::printf("[measured] %s lower main %zu straight down clears: %d\n",
+                            std::string(suit::name(suit)).c_str(), i, clears ? 1 : 0);
+                continue;
+            }
+            EXPECT_TRUE(clears) << suit::name(suit) << " " << i;
         }
     }
 }
@@ -671,7 +676,11 @@ TEST(ThrusterAimTest, OnTheRealTablesEveryFiringAimIsInTheConeAndInAClearCell) {
                 EXPECT_TRUE(t.clear[i].test(thrusterClearanceCell(aim.exhaust)))
                     << suit::name(suit) << " " << i;
             }
-            if (mayBeBlocked(suit, i)) continue;
+            if (fired == 0 && mayBeBlocked(suit, i)) {
+                std::printf("[measured] %s pod %zu: fires for no lattice direction\n",
+                            std::string(suit::name(suit)).c_str(), i);
+                continue;
+            }
             EXPECT_GT(fired, 0) << suit::name(suit) << " " << i;
         }
     }
@@ -831,7 +840,7 @@ std::size_t innermostRightMain(suit::SuitType suit) {
 TEST(ThrusterAimSmokeTest, TheInnermostMainPairFiresExactlyStraightDown) {
     Vec3<double> const down{0.0, 0.0, -1.0};
     for (suit::SuitType const suit : k_suits) {
-        if (suit == suit::SuitType::k_light) continue;
+        bool const promised = suit != suit::SuitType::k_light;
         SCOPED_TRACE(suit::name(suit));
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         std::size_t const right = innermostRightMain(suit);
@@ -846,6 +855,14 @@ TEST(ThrusterAimSmokeTest, TheInnermostMainPairFiresExactlyStraightDown) {
             SCOPED_TRACE(i);
             ++checked;
             ThrusterAim const aim = thrusterAim(tableOf(suit), suit, i, down);
+            if (!promised) {
+                std::printf(
+                    "[measured] %s innermost main %zu for straight down: fires %d, "
+                    "exhaust (%.4f, %.4f, %.4f)\n",
+                    std::string(suit::name(suit)).c_str(), i, aim.fires ? 1 : 0, aim.exhaust.x,
+                    aim.exhaust.y, aim.exhaust.z);
+                continue;
+            }
             EXPECT_TRUE(aim.fires);
             EXPECT_EQ(aim.exhaust.x, down.x);
             EXPECT_EQ(aim.exhaust.y, down.y);
@@ -862,8 +879,12 @@ TEST(ExhaustClearsBodyTest, TheInnermostMainClearsInsideItsTiltLimit) {
         SCOPED_TRACE(suit::name(suit));
         std::size_t const i = innermostRightMain(suit);
         ASSERT_LT(i, suitThrusters(suit).size());
+        bool const down_clears = exhaustClearsBody(suit, i, {0.0, 0.0, -1.0}, k_long);
         if (suit != suit::SuitType::k_light) {
-            EXPECT_TRUE(exhaustClearsBody(suit, i, {0.0, 0.0, -1.0}, k_long));
+            EXPECT_TRUE(down_clears);
+        } else {
+            std::printf("[measured] %s innermost main %zu straight down clears: %d\n",
+                        std::string(suit::name(suit)).c_str(), i, down_clears ? 1 : 0);
         }
         for (double const tilt :
              {radiansOf(40 * deg), embeddedTiltLimitRad() - radiansOf(1 * deg)}) {
