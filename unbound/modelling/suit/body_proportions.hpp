@@ -33,7 +33,10 @@ struct TorsoBlock {
 /// \brief The integer-mm proportions a suit's skeleton and mannequin are built from. Every `*_up`
 ///   is a height in the body frame (above the ground, the drawn sole); the core (un-inflated) sole
 ///   is at `inflation` and the core vertex at `inflation + stature`. Sizes are core sizes; the
-///   drawn body adds `inflation` (`inflatedPart`). Half sizes are `(right, forward, up)`.
+///   drawn body adds `drawnInflation` (body.hpp: the full `inflation` on the helmet and the feet,
+///   half of it on every other part but the backpack), while clearance rules (`bodyLandmarks`
+///   and the attachments) add the full `inflation` everywhere. Half sizes are `(right, forward,
+///   up)`.
 ///   `shoulder_half_width` and `hip_half_width` are the joints' distance from the mirror plane.
 ///   `helmet_half` are the helmet ellipsoid's semi-axes and `helmet_forward` its centre's forward
 ///   offset; `jaw_*` the jaw guard box (`jaw_half` with the top face's half width, the bottom
@@ -114,11 +117,14 @@ struct BodyLandmarks {
 
 /// \brief The landmarks of `p`, each exactly this expression: `chest_center_up = (chest_joint_up +
 ///   shoulder_up) / 2`; `hip_up = p.hip_up`; `chest_front = chest.half_forward + inflation` (the
-///   drawn chest's front); `head_center = (0, helmet_forward, inflation + stature -
-///   helmet_half.up)`; `head_reach = max(helmet_half.right, helmet_half.forward, helmet_half.up) +
-///   inflation`; `head_front = helmet_forward + helmet_half.forward + inflation`;
-///   `backpack_forward = -(chest_front + backpack_half.forward - 20)` (the backpack centre, its
-///   front face 20 mm into the drawn chest's back face); `backpack_bottom`/`backpack_top =
+///   chest's front grown by the full `inflation`: the clearance envelope, at or in front of the
+///   drawn chest's front, which grows by half of it, `drawnInflation`); `head_center = (0,
+///   helmet_forward, inflation + stature - helmet_half.up)`; `head_reach = max(helmet_half.right,
+///   helmet_half.forward, helmet_half.up) + inflation`; `head_front = helmet_forward +
+///   helmet_half.forward + inflation` (the drawn helmet, fully inflated); `backpack_forward =
+///   -(chest_front + backpack_half.forward - 20)` (the backpack centre, its front face 20 mm into
+///   the envelope's back face, so `20 - inflation / 2` mm into the drawn chest's back face, a gap
+///   when negative); `backpack_bottom`/`backpack_top =
 ///   chest_center_up -/+ backpack_half.up`; `backpack_rear = backpack_forward -
 ///   backpack_half.forward` (the backpack's rear face plane). Pure integer arithmetic (`/`
 ///   truncates toward zero).

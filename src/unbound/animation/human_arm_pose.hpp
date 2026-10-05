@@ -1050,13 +1050,13 @@ namespace detail {
 /// \detail With `L = humanArmPoses(state, aim, now, motion).left`,
 ///   `P = palmCenter(state.suit_type, L)`, `f = L.hand_forward`, `u = L.hand_up`, `(a, b, c) =
 ///   suitHand(suit).palm_half`, `t` the hand's digit half thickness (every digit's) and `ar` the
-///   drawn forearm's radius at the elbow (`forearm_radius.start + inflation` of the suit's body
-///   proportions): `forward = f`, `up = u`, `right = cross(f, u)` (so `up == cross(right,
-///   forward)`, orthonormal within 1e-9); half extents `(ar * 3/10, ar / 5, ar / 2)` (right, up,
-///   forward); centre `P + u * (c + ar / 5) + f * (b + t - ar / 2)`. So its bottom face lies on
-///   the palm's top face (the back of the hand, `u * c` above `P`) and its front face centre is
-///   `P + u * (c + ar / 5) + f * (b + t)`, in the plane `b + t` ahead of the palm centre, the
-///   closed hand's foremost plane.
+///   forearm's radius at the elbow grown by the full inflation (`forearm_radius.start + inflation`
+///   of the suit's body proportions, a clearance envelope at or outside the drawn forearm):
+///   `forward = f`, `up = u`, `right = cross(f, u)` (so `up == cross(right, forward)`, orthonormal
+///   within 1e-9); half extents `(ar * 3/10, ar / 5, ar / 2)` (right, up, forward); centre `P + u *
+///   (c + ar / 5) + f * (b + t - ar / 2)`. So its bottom face lies on the palm's top face (the back
+///   of the hand, `u * c` above `P`) and its front face centre is `P + u * (c + ar / 5) + f * (b +
+///   t)`, in the plane `b + t` ahead of the palm centre, the closed hand's foremost plane.
 ///   Clearance promise: while the left arm is the pointed laser arm (hold `k_laser` at its final
 ///   target: `slotSwitchProgress(state, now) == 1` and `meleeSwingProgress(state)` not a value
 ///   `< 1`) and `aim.target` is at least 0.5 m from `eyePoint(state)`, the segment from

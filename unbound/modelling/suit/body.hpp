@@ -215,6 +215,42 @@ struct BodyPartBones {
     return part;
 }
 
+/// \brief How much the drawn layer (`buildBody`) grows a core part of `kind`, for a suit whose
+///   `BodyProportions::inflation` is `inflation`: the full `inflation` for `k_head` (the helmet)
+///   and `k_foot`, so the drawn vertex and sole stay on the sim capsule's top and bottom; 0 for
+///   `k_backpack` (never inflated); `inflation / 2` (truncated toward zero) for every other kind.
+///   Pure.
+/// \detail The halved parts are a look only (developer decision 2026-10-05, PLAN-mannequin-skeleton
+///   fix round 3); the clearance rules keep the full `inflation` (see `buildBody`).
+/// \pre `inflation >= 0`.
+[[nodiscard]] constexpr MilliMeterI32 drawnInflation(BodyPartKind kind, MilliMeterI32 inflation) {
+    switch (kind) {
+        case BodyPartKind::k_head:
+        case BodyPartKind::k_foot:
+            return inflation;
+        case BodyPartKind::k_backpack:
+            return 0 * mm;
+        case BodyPartKind::k_jaw:
+        case BodyPartKind::k_neck:
+        case BodyPartKind::k_yoke:
+        case BodyPartKind::k_chest:
+        case BodyPartKind::k_abdomen:
+        case BodyPartKind::k_pelvis:
+        case BodyPartKind::k_shoulder_joint:
+        case BodyPartKind::k_upper_arm:
+        case BodyPartKind::k_elbow_joint:
+        case BodyPartKind::k_forearm:
+        case BodyPartKind::k_hand:
+        case BodyPartKind::k_hip_joint:
+        case BodyPartKind::k_thigh:
+        case BodyPartKind::k_knee_joint:
+        case BodyPartKind::k_shin:
+        case BodyPartKind::k_ankle_joint:
+            break;
+    }
+    return inflation / 2;
+}
+
 /// \brief One glowing eye orb in the body frame, carried by the head bone.
 struct EyeOrb {
     FrameOffsetMm center;
@@ -418,13 +454,19 @@ inline namespace modelling {
     return body;
 }
 
-/// \brief The drawn mannequin: `buildCoreBody(p)` with every part but `k_backpack` passed through
-///   `inflatedPart(part, p.inflation)`; the backpack equals the core's. Pure, constexpr.
+/// \brief The drawn mannequin: every part of `buildCoreBody(p)` passed through
+///   `inflatedPart(part, drawnInflation(part.kind, p.inflation))`: the helmet and the feet by the
+///   full `inflation` (the drawn vertex is at `2 * inflation + stature`, the drawn sole at `up ==
+///   0`), the backpack unchanged (equal to the core's), every other part by half of it. Pure,
+///   constexpr.
+/// \detail The drawn body is therefore not "core + inflation" everywhere: that rule holds only for
+///   the helmet and the feet. Consumers that keep something outside the body (`bodyLandmarks`'s
+///   `chest_front`, `head_front`, `head_reach`, the stow plane, the boot pods, the wrist laser box,
+///   the forearm rest offset, the swing anchor, the steep standoff) keep reading core sizes plus
+///   the full `inflation`, an envelope at least as large as every drawn part.
 [[nodiscard]] constexpr std::array<BodyPart, k_body_part_max> buildBody(BodyProportions const& p) {
     std::array<BodyPart, k_body_part_max> body = buildCoreBody(p);
-    for (BodyPart& part : body) {
-        if (part.kind != BodyPartKind::k_backpack) part = inflatedPart(part, p.inflation);
-    }
+    for (BodyPart& part : body) part = inflatedPart(part, drawnInflation(part.kind, p.inflation));
     return body;
 }
 
