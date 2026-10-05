@@ -36,10 +36,13 @@ constexpr MilliMeterF64 k_pack_check_flame_mm = 3000.0 * mm;
 ///   orchestrator decision D16 so every arm-clear candidate is scanned).
 constexpr std::size_t k_hang_candidate_cap = 200000;
 
+/// \brief `v` in whole mm.
 I64 mmOf(MilliMeterI32 v) { return v.numerical_value_in(mm); }
 
+/// \brief `|v|` in whole mm.
 I64 magnitudeOf(MilliMeterI32 v) { return std::abs(mmOf(v)); }
 
+/// \brief The lower-case name of `type` for the progress lines.
 char const* suitName(suit::SuitType type) {
     switch (type) {
         case suit::SuitType::k_light:
@@ -81,6 +84,7 @@ FrameOffsetMm raisedTo(FrameOffsetMm value, std::optional<FrameOffsetMm> floor) 
             .up = raise(value.up, floor->up)};
 }
 
+/// \brief The L1 distance between `a` and `b`, whole mm.
 I64 l1(FrameOffsetMm a, FrameOffsetMm b) {
     return std::abs(mmOf(a.right - b.right)) + std::abs(mmOf(a.forward - b.forward)) +
            std::abs(mmOf(a.up - b.up));
@@ -121,6 +125,7 @@ struct Evaluation {
     }
 };
 
+/// \brief `layout` with the firing descent state `s` (`l`, right shoulder, hint) in place.
 ArmLayout withState(ArmLayout layout, FiringState const& s) {
     layout.segment_length = s.l;
     layout.right_shoulder = s.right_shoulder;
@@ -209,6 +214,8 @@ FiringState firingDescent(suit::SuitType type, ArmLayout const& base,
     return best->second;
 }
 
+/// \brief Whether `kind` is one of the hang grid's arm-alone kinds (`k_arm_body`, `k_arm_orb`,
+///   `k_arm_stow`).
 bool isArmKind(ArmViolationKind kind) {
     return kind == ArmViolationKind::k_arm_body || kind == ArmViolationKind::k_arm_orb ||
            kind == ArmViolationKind::k_arm_stow;
@@ -278,6 +285,8 @@ struct ArmCandidate {
     I64 cost;
 };
 
+/// \brief The firing descent, hang grid and idle tilt of Design §5 on `base`, with the violation
+///   total and the cost `score_f + score_h + root_cost`.
 ArmCandidate searchArm(suit::SuitType type, ArmLayout base, std::optional<FrameOffsetMm> floor,
                        I64 root_cost) {
     FiringState const firing = firingDescent(type, base, floor);
