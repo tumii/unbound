@@ -2300,50 +2300,56 @@ TEST(SpawnThrownProjectileTest, OriginIsTheThrowOffsetsLengthFromTheEyeForLightA
                 1e-6);
 }
 
-// The shifted-axis cast (see spawnThrownProjectile's own doc comment) must
-// still land the shell outside the thrower's REAL, unshifted capsule --
-// never spawn inside the body that just threw it -- for every suit and for
-// both a mostly-horizontal aim and a steep upward one (the case closest to
-// actually landing inside the real capsule if the fix were wrong).
-void expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType suit,
-                                                  Vec3Point<ExactLength> const& aim_target) {
-    PlayerState state = freshAgent();
-    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 0 * mm};
-    // throwOrigin/eyePoint (weapon_pose.hpp) and the spawn read state.suit_type -- without this,
-    // every call would silently exercise Light's own (smallest) throw offset/eye height against
-    // `suit`'s own (larger) capsule below, never actually testing Medium/Heavy's own throw origin.
-    state.suit_type = suit;
-    state.arm.item = ArmItem::k_grenade;
-
-    PlayerInputState input;
-    input.controls.aim_target = aim_target;
-
-    ProjectileState const thrown = spawnThrownProjectile(state, input, k_spawn_tick);
-
-    Vec3<Length> const capsule_bottom{0 * mm, 0 * mm, suit::describe(suit).radius};
-    Vec3<Length> const capsule_top{0 * mm, 0 * mm,
-                                   suit::describe(suit).height - suit::describe(suit).radius};
-    Vec3<Length> const spawn_point{static_cast<double>(toMillimeters(thrown.position.x)) * mm,
-                                   static_cast<double>(toMillimeters(thrown.position.y)) * mm,
-                                   static_cast<double>(toMillimeters(thrown.position.z)) * mm};
-
-    Vec3<double> normal{};
-    Length penetration{};
-    bool const overlaps = sphereCapsuleOverlap(spawn_point, 0.0 * mm, capsule_bottom, capsule_top,
-                                               suit::describe(suit).radius, &normal, &penetration);
-    EXPECT_FALSE(overlaps);
-}
-
+// weapon_pose.hpp's throwOrigin invariant: for every pitch >= -60 deg, every thrown arm item (every
+// arm throwable that is thrown, not placed), every suit and yaws in 15-degree steps, the round
+// thrown by a thrower standing still 5 m above a flat floor, stepped with stepProjectile tick by
+// tick, has its sphere clear of the thrower's capsule when the owner collision grace ends (100 ms,
+// projectile.cpp's k_owner_collision_grace).
 TEST(SpawnThrownProjectileTest, NeverSpawnsInsideTheThrowersOwnCapsuleForEverySuitOrAimDirection) {
-    Vec3Point<ExactLength> const horizontal_aim{10'000 * mm, 3'000 * mm, 900 * mm};
-    Vec3Point<ExactLength> const steep_upward_aim{500 * mm, 0 * mm, 50'000 * mm};
-
-    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_light, horizontal_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_light, steep_upward_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_medium, horizontal_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_medium, steep_upward_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_heavy, horizontal_aim);
-    expectThrownSpawnNeverOverlapsTheRealCapsule(suit::SuitType::k_heavy, steep_upward_aim);
+    GameMap const map = flatFloor();
+    constexpr std::int64_t k_grace_ns = 100'000'000;
+    constexpr std::int64_t k_tick_ns = 10'000'000;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        double const radius = suit::describe(suit).radius.numerical_value_in(mm);
+        double const bottom = 5000.0 + radius;
+        double const top = 5000.0 + suit::describe(suit).height.numerical_value_in(mm) - radius;
+        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
+            auto const w = static_cast<weapon::WeaponType>(i);
+            if (!weapon::isArmThrowable(w) || armPlaces(ArmItem::k_grenade, w)) continue;
+            for (int pitch = -60; pitch <= 89; ++pitch) {
+                for (int yaw = 0; yaw < 360; yaw += 15) {
+                    PlayerState state = freshAgent();
+                    state.suit_type = suit;
+                    state.arm.item = ArmItem::k_grenade;
+                    state.arm.weapon = w;
+                    state.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, 5000 * mm};
+                    Vec3<double> const d = aimDirFromYawPitch(yaw * std::numbers::pi / 180.0,
+                                                              pitch * std::numbers::pi / 180.0);
+                    Vec3<Length> const target = eyePoint(state) + d * (10'000.0 * mm);
+                    PlayerInputState input;
+                    input.controls.aim_target =
+                        Vec3Point<ExactLength>{std::llround(target.x.numerical_value_in(mm)) * mm,
+                                               std::llround(target.y.numerical_value_in(mm)) * mm,
+                                               std::llround(target.z.numerical_value_in(mm)) * mm};
+                    ProjectileState round = spawnThrownProjectile(state, input, k_spawn_tick);
+                    double const reach =
+                        radius +
+                        weapon::describe(projectileBody(round)).radius.numerical_value_in(mm);
+                    for (std::int64_t t = k_tick_ns; t <= k_grace_ns; t += k_tick_ns) {
+                        round = stepProjectile(round, map, tickFromNanos(t));
+                    }
+                    double const x = toMillimetersF64(round.position.x);
+                    double const y = toMillimetersF64(round.position.y);
+                    double const z = toMillimetersF64(round.position.z);
+                    double const along = std::clamp(z, bottom, top);
+                    EXPECT_GE(std::sqrt((x * x) + (y * y) + ((z - along) * (z - along))), reach)
+                        << suit::name(suit) << " " << weapon::name(w) << " pitch " << pitch
+                        << " yaw " << yaw;
+                }
+            }
+        }
+    }
 }
 
 // Regression: the arm's own state must never leak into the hand-weapon spawn
