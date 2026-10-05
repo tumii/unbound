@@ -1,0 +1,352 @@
+// PLAN-mannequin-skeleton: the mid-detail mannequin meshes (mannequin_mesh.hpp) against their
+// Doxygen. mannequinTone per kind; buildMannequinPartMesh for one part of each shape: closed,
+// outward-wound, every vertex within one cell of the solid's surface with its normal outward, the
+// documented tone, deterministic, a left part the mirror of its right twin; buildMannequinMeshes
+// in part order. No vertex count and no cell size literal is pinned (the resolution is a tuning
+// value); the cell is read from the header's own rule.
+#include "src/unbound/render/mannequin_mesh.hpp"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <span>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "src/unbound/render/entity_vertex.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+namespace unbound::render3d {
+namespace {
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
+
+FrameOffsetMm jointOf(suit::SuitType suit, BodyPart const& part) {
+    return suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+}
+
+// The cell of `part` by the rule of buildMannequinPartMesh's Doxygen.
+double cellOf(BodyPart const& part) {
+    double smallest = 0.0;
+    switch (part.shape) {
+        case BodyPartShape::k_sphere:
+            smallest = 2.0 * mmOf(part.radius);
+            break;
+        case BodyPartShape::k_capsule:
+            smallest = 2.0 * std::min(mmOf(part.radius), mmOf(part.end_radius));
+            break;
+        case BodyPartShape::k_ellipsoid:
+        case BodyPartShape::k_box:
+            smallest =
+                2.0 * std::min({mmOf(part.half_extents.right), mmOf(part.half_extents.forward),
+                                mmOf(part.half_extents.up)});
+            break;
+    }
+    return smallest < k_mannequin_fine_dimension_mm ? k_mannequin_fine_cell_mm
+                                                    : k_mannequin_cell_mm;
+}
+
+struct V {
+    double r;
+    double f;
+    double u;
+};
+
+// A vertex's body-frame point: local (x, y, z) = (right, up, forward) from the bone's joint.
+V bodyPointOf(EntityVertex const& v, FrameOffsetMm joint) {
+    return {v.position[0] + mmOf(joint.right), v.position[2] + mmOf(joint.forward),
+            v.position[1] + mmOf(joint.up)};
+}
+
+double outsideAt(BodyPart const& part, V p) { return bodyPartOutsideMm(part, p.r, p.f, p.u); }
+
+// One drawn part of each shape of `suit`, with the suit's bone joint: the head (ellipsoid), the
+// right hand (a small ellipsoid), the right knee (sphere), the right thigh (capsule), the chest
+// (tapered rounded box) and the backpack (sharp box).
+std::vector<BodyPart> oneOfEachShape(suit::SuitType suit) {
+    std::span<BodyPart const> const body = suitBody(suit);
+    std::vector<BodyPart> parts;
+    for (BodyPart const& part : body) {
+        bool const wanted =
+            part.kind == BodyPartKind::k_head || part.kind == BodyPartKind::k_chest ||
+            part.kind == BodyPartKind::k_backpack ||
+            (part.side == BodySide::k_right &&
+             (part.kind == BodyPartKind::k_hand || part.kind == BodyPartKind::k_knee_joint ||
+              part.kind == BodyPartKind::k_thigh));
+        if (wanted) parts.push_back(part);
+    }
+    return parts;
+}
+
+TEST(MannequinToneTest, EveryKindMapsAsDocumented) {
+    for (std::size_t k = 0; k <= toUnderlying(BodyPartKind::k_foot); ++k) {
+        auto const kind = static_cast<BodyPartKind>(k);
+        MeshTone expected = MeshTone::k_primary;
+        switch (kind) {
+            case BodyPartKind::k_shoulder_joint:
+            case BodyPartKind::k_elbow_joint:
+            case BodyPartKind::k_hand:
+            case BodyPartKind::k_hip_joint:
+            case BodyPartKind::k_knee_joint:
+            case BodyPartKind::k_ankle_joint:
+                expected = MeshTone::k_secondary;
+                break;
+            case BodyPartKind::k_backpack:
+                expected = MeshTone::k_undersuit;
+                break;
+            default:
+                break;
+        }
+        EXPECT_EQ(mannequinTone(kind), expected) << k;
+    }
+}
+
+using PosKey = std::tuple<float, float, float>;
+
+PosKey keyOf(EntityVertex const& v) { return {v.position[0], v.position[1], v.position[2]}; }
+
+// Every geometric edge (vertices identified by position) used by exactly two triangles.
+void expectClosed(EntityMeshData const& m) {
+    std::map<PosKey, std::size_t> ids;
+    auto const id = [&](std::uint32_t i) {
+        return ids.emplace(keyOf(m.vertices[i]), ids.size()).first->second;
+    };
+    std::map<std::pair<std::size_t, std::size_t>, int> edges;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        std::array<std::size_t, 3> const c = {id(m.indices[t]), id(m.indices[t + 1]),
+                                              id(m.indices[t + 2])};
+        for (int e = 0; e < 3; ++e) {
+            std::size_t const a = c[e];
+            std::size_t const b = c[(e + 1) % 3];
+            if (a == b) continue;
+            ++edges[{std::min(a, b), std::max(a, b)}];
+        }
+    }
+    ASSERT_FALSE(edges.empty());
+    int bad = 0;
+    for (auto const& [edge, uses] : edges) {
+        if (uses != 2) ++bad;
+    }
+    EXPECT_EQ(bad, 0) << "of " << edges.size() << " edges";
+}
+
+// Six times the signed volume of the triangle list (positive when wound counter-clockwise seen
+// from outside).
+double signedVolume6(EntityMeshData const& m) {
+    double volume = 0.0;
+    for (std::size_t t = 0; t + 2 < m.indices.size(); t += 3) {
+        auto const& a = m.vertices[m.indices[t]].position;
+        auto const& b = m.vertices[m.indices[t + 1]].position;
+        auto const& c = m.vertices[m.indices[t + 2]].position;
+        volume += (a[0] * ((b[1] * c[2]) - (b[2] * c[1]))) -
+                  (a[1] * ((b[0] * c[2]) - (b[2] * c[0]))) +
+                  (a[2] * ((b[0] * c[1]) - (b[1] * c[0])));
+    }
+    return volume;
+}
+
+TEST(BuildMannequinPartMeshTest, EachShapeGivesAClosedOutwardWoundNonEmptyMesh) {
+    for (suit::SuitType const suit : k_suits) {
+        for (BodyPart const& part : oneOfEachShape(suit)) {
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(suit) << " kind " << static_cast<int>(part.kind));
+            EntityMeshData const m = buildMannequinPartMesh(part, jointOf(suit, part));
+            ASSERT_FALSE(m.vertices.empty());
+            ASSERT_FALSE(m.indices.empty());
+            ASSERT_EQ(m.indices.size() % 3, 0u);
+            for (std::uint32_t const i : m.indices) ASSERT_LT(i, m.vertices.size());
+            expectClosed(m);
+            EXPECT_GT(signedVolume6(m), 0.0);
+        }
+    }
+    EXPECT_EQ(oneOfEachShape(suit::SuitType::k_light).size(), 6u);
+}
+
+TEST(BuildMannequinPartMeshTest, EveryVertexLiesWithinOneCellOfTheSolidsSurface) {
+    for (suit::SuitType const suit : k_suits) {
+        for (BodyPart const& part : oneOfEachShape(suit)) {
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(suit) << " kind " << static_cast<int>(part.kind));
+            FrameOffsetMm const joint = jointOf(suit, part);
+            double const cell = cellOf(part);
+            EntityMeshData const m = buildMannequinPartMesh(part, joint);
+            double worst = 0.0;
+            for (EntityVertex const& v : m.vertices) {
+                worst = std::max(worst, std::abs(outsideAt(part, bodyPointOf(v, joint))));
+            }
+            EXPECT_LE(worst, cell);
+        }
+    }
+}
+
+TEST(BuildMannequinPartMeshTest, EveryNormalIsUnitAndPointsOutOfTheSolid) {
+    double const h = 0.05;
+    for (suit::SuitType const suit : k_suits) {
+        for (BodyPart const& part : oneOfEachShape(suit)) {
+            SCOPED_TRACE(::testing::Message()
+                         << suit::name(suit) << " kind " << static_cast<int>(part.kind));
+            FrameOffsetMm const joint = jointOf(suit, part);
+            EntityMeshData const m = buildMannequinPartMesh(part, joint);
+            int inward = 0;
+            for (EntityVertex const& v : m.vertices) {
+                double const nx = v.normal[0];
+                double const ny = v.normal[1];
+                double const nz = v.normal[2];
+                EXPECT_NEAR(std::sqrt((nx * nx) + (ny * ny) + (nz * nz)), 1.0, 1e-3);
+                // Local (x, y, z) is body (right, up, forward).
+                V const p = bodyPointOf(v, joint);
+                double const gr =
+                    outsideAt(part, {p.r + h, p.f, p.u}) - outsideAt(part, {p.r - h, p.f, p.u});
+                double const gf =
+                    outsideAt(part, {p.r, p.f + h, p.u}) - outsideAt(part, {p.r, p.f - h, p.u});
+                double const gu =
+                    outsideAt(part, {p.r, p.f, p.u + h}) - outsideAt(part, {p.r, p.f, p.u - h});
+                if ((nx * gr) + (ny * gu) + (nz * gf) <= 0.0) ++inward;
+            }
+            EXPECT_EQ(inward, 0);
+        }
+    }
+}
+
+TEST(BuildMannequinPartMeshTest, EveryVertexHasTheKindsTone) {
+    for (suit::SuitType const suit : k_suits) {
+        for (BodyPart const& part : oneOfEachShape(suit)) {
+            EntityMeshData const m = buildMannequinPartMesh(part, jointOf(suit, part));
+            auto const tone = static_cast<std::uint32_t>(mannequinTone(part.kind));
+            for (EntityVertex const& v : m.vertices) {
+                ASSERT_EQ(v.tone, tone)
+                    << suit::name(suit) << " kind " << static_cast<int>(part.kind);
+            }
+        }
+    }
+}
+
+void expectSameMesh(EntityMeshData const& a, EntityMeshData const& b) {
+    ASSERT_EQ(a.vertices.size(), b.vertices.size());
+    EXPECT_EQ(a.indices, b.indices);
+    for (std::size_t i = 0; i < a.vertices.size(); ++i) {
+        EXPECT_EQ(a.vertices[i].position, b.vertices[i].position) << i;
+        EXPECT_EQ(a.vertices[i].normal, b.vertices[i].normal) << i;
+        EXPECT_EQ(a.vertices[i].tone, b.vertices[i].tone) << i;
+    }
+}
+
+TEST(BuildMannequinPartMeshTest, IsDeterministic) {
+    for (BodyPart const& part : oneOfEachShape(suit::SuitType::k_medium)) {
+        FrameOffsetMm const joint = jointOf(suit::SuitType::k_medium, part);
+        expectSameMesh(buildMannequinPartMesh(part, joint), buildMannequinPartMesh(part, joint));
+    }
+}
+
+TEST(BuildMannequinPartMeshTest, MovingTheBoneJointShiftsTheMeshByItsOffset) {
+    BodyPart const part = oneOfEachShape(suit::SuitType::k_heavy).front();
+    FrameOffsetMm const joint = jointOf(suit::SuitType::k_heavy, part);
+    EntityMeshData const at_joint = buildMannequinPartMesh(part, joint);
+    EntityMeshData const at_origin = buildMannequinPartMesh(part, FrameOffsetMm{});
+    ASSERT_EQ(at_joint.vertices.size(), at_origin.vertices.size());
+    for (std::size_t i = 0; i < at_joint.vertices.size(); ++i) {
+        EXPECT_NEAR(at_joint.vertices[i].position[0] + mmOf(joint.right),
+                    at_origin.vertices[i].position[0], 1e-3);
+        EXPECT_NEAR(at_joint.vertices[i].position[1] + mmOf(joint.up),
+                    at_origin.vertices[i].position[1], 1e-3);
+        EXPECT_NEAR(at_joint.vertices[i].position[2] + mmOf(joint.forward),
+                    at_origin.vertices[i].position[2], 1e-3);
+    }
+}
+
+TEST(BuildMannequinMeshesTest, IsEveryDrawnPartsMeshInPartOrder) {
+    for (suit::SuitType const suit : k_suits) {
+        std::array<EntityMeshData, k_body_part_max> const meshes = buildMannequinMeshes(suit);
+        std::span<BodyPart const> const body = suitBody(suit);
+        ASSERT_EQ(body.size(), meshes.size());
+        for (std::size_t i = 0; i < meshes.size(); ++i) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " part " << i);
+            ASSERT_FALSE(meshes[i].vertices.empty());
+            expectSameMesh(buildMannequinPartMesh(body[i], jointOf(suit, body[i])), meshes[i]);
+        }
+    }
+}
+
+// The vertices of a mesh bucketed on a grid of edge `cell` (local mm).
+struct VertexGrid {
+    double cell;
+    std::map<std::tuple<long, long, long>, std::vector<std::array<float, 3>>> buckets;
+
+    static long bucketOf(double x, double cell) { return std::lround(std::floor(x / cell)); }
+
+    VertexGrid(EntityMeshData const& m, double edge) : cell(edge) {
+        for (EntityVertex const& v : m.vertices) {
+            buckets[{bucketOf(v.position[0], cell), bucketOf(v.position[1], cell),
+                     bucketOf(v.position[2], cell)}]
+                .push_back(v.position);
+        }
+    }
+
+    // The nearest vertex distance from `p` when it is within `cell`, else infinity.
+    [[nodiscard]] double nearestWithinCell(std::array<float, 3> const& p) const {
+        double best = std::numeric_limits<double>::infinity();
+        long const bx = bucketOf(p[0], cell);
+        long const by = bucketOf(p[1], cell);
+        long const bz = bucketOf(p[2], cell);
+        for (long dx = -1; dx <= 1; ++dx) {
+            for (long dy = -1; dy <= 1; ++dy) {
+                for (long dz = -1; dz <= 1; ++dz) {
+                    auto const it = buckets.find({bx + dx, by + dy, bz + dz});
+                    if (it == buckets.end()) continue;
+                    for (std::array<float, 3> const& q : it->second) {
+                        double const ex = q[0] - p[0];
+                        double const ey = q[1] - p[1];
+                        double const ez = q[2] - p[2];
+                        best = std::min(best, std::sqrt((ex * ex) + (ey * ey) + (ez * ez)));
+                    }
+                }
+            }
+        }
+        return best <= cell ? best : std::numeric_limits<double>::infinity();
+    }
+};
+
+TEST(BuildMannequinMeshesTest, ALeftPartsMeshIsItsRightTwinsMirroredWithinOneCell) {
+    for (suit::SuitType const suit : k_suits) {
+        std::array<EntityMeshData, k_body_part_max> const meshes = buildMannequinMeshes(suit);
+        std::span<BodyPart const> const body = suitBody(suit);
+        for (std::size_t i = 0; i < k_body_side_part_count; ++i) {
+            std::size_t const l = k_body_center_part_count + i;
+            std::size_t const r = l + k_body_side_part_count;
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " side part " << i);
+            ASSERT_EQ(body[l].kind, body[r].kind);
+            double const cell = cellOf(body[r]);
+            VertexGrid const right_grid(meshes[r], cell);
+            VertexGrid const left_grid(meshes[l], cell);
+            double worst = 0.0;
+            for (EntityVertex const& v : meshes[l].vertices) {
+                worst = std::max(worst, right_grid.nearestWithinCell(
+                                            {-v.position[0], v.position[1], v.position[2]}));
+            }
+            for (EntityVertex const& v : meshes[r].vertices) {
+                worst = std::max(worst, left_grid.nearestWithinCell(
+                                            {-v.position[0], v.position[1], v.position[2]}));
+            }
+            EXPECT_LE(worst, cell);
+        }
+    }
+}
+
+}  // namespace
+}  // namespace unbound::render3d
