@@ -172,12 +172,16 @@ struct CarrierArmPoses {
 ///   every `k_large` weapon and with the disc launcher M or chaingun M on the large carrier.
 ///   Promises:
 ///   - Rest reach: at pitch 0 and `tau` 0 the effector is on the anchor for every one of them.
-///   - Level drawn reach: at pitch 0 and `tau` 1 the effector is on the anchor or within the soft
-///     band of it (at most `k_rail_arm_soft_reach_band * (l1 + l2) / e`) for every `k_large`
-///     weapon but the impalers L and ex-tip impalers L.
+///   - Level drawn reach: measured, not promised (PLAN-thruster-orbs, restored in step 3): before
+///     the slim pack the effector was on the anchor or within the soft band of it (at most
+///     `k_rail_arm_soft_reach_band * (l1 + l2) / e`, 7.36 mm) at pitch 0 and `tau` 1 for every
+///     `k_large` weapon but the impalers L and ex-tip impalers L; now it lies 23.5 (chaingun L),
+///     110.9 (disc launcher L), 113.7 (shuriken launcher L), 64.3 (grenade launcher L) and 0.02
+///     mm (mortar) beyond the band.
 ///   - No snap (as on `armPose`): for every one of them except the shuriken launcher L (named
-///     below) and the disc launcher L (measured, not promised, PLAN-mannequin-skeleton D2: 10.3
-///     degrees at pitch -15 during the draw).
+///     below), the disc launcher L (measured, not promised, PLAN-mannequin-skeleton D2: 10.6
+///     degrees during the draw on the slim pack) and the mortar (measured, not promised,
+///     PLAN-thruster-orbs, restored in step 3: 11.6 degrees).
 ///   Measurements (not promises):
 ///   - Rest reach holds at every sampled pitch.
 ///   - Drawn reach (`tau` 1): on the anchor from -30 up for the mortar, from -15 up for the
