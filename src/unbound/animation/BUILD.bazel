@@ -592,6 +592,24 @@ cc_test(
     ],
 )
 
+# PLAN-mannequin-skeleton: bodySelfOverlaps against its Doxygen.
+cc_test(
+    name = "body_overlap_test",
+    srcs = ["body_overlap_test.cc"],
+    deps = [
+        ":body",
+        ":body_overlap",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-movable-rig: bonePoint, boneDirection, restPointOn.
 cc_test(
     name = "skeleton_frame_test",
