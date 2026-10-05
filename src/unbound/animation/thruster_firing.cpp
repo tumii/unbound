@@ -310,4 +310,41 @@ std::array<ThrusterFire, k_max_thrusters> thrusterFiring(suit::SuitType suit,
     return fires;
 }
 
+std::vector<FieldViolation> thrusterFieldViolations(std::span<BodyPart const> parts,
+                                                    std::span<ThrusterGeometry const> pods,
+                                                    MilliMeterF64 length) {
+    std::vector<FieldViolation> violations;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        U32 const forbidden = thrusterForbiddenMask(pods[i].role);
+        Vec3<double> const center = pointOf(pods[i].center);
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            if ((forbidden & (U32{1} << k)) != 0) continue;
+            Vec3<double> const d = thrusterJetDirection(k, pods[i].side);
+            std::optional<std::size_t> const part =
+                flameObstaclePart(parts, center, pods[i].radius, d, length);
+            if (part.has_value()) {
+                violations.push_back({.pod = i,
+                                      .direction = k,
+                                      .kind = FieldObstacleKind::k_body_part,
+                                      .obstacle = *part});
+            }
+            for (std::size_t j = 0; j < pods.size(); ++j) {
+                if (j == i) continue;
+                if (!flameClearsOrb(center, pods[i].radius, d, length, pointOf(pods[j].center),
+                                    pods[j].radius)) {
+                    violations.push_back({.pod = i,
+                                          .direction = k,
+                                          .kind = FieldObstacleKind::k_orb,
+                                          .obstacle = j});
+                }
+            }
+        }
+    }
+    return violations;
+}
+
+std::vector<FieldViolation> suitThrusterFieldViolations(suit::SuitType suit, MilliMeterF64 length) {
+    return thrusterFieldViolations(suitBody(suit), suitThrusters(suit), length);
+}
+
 }  // namespace unbound

@@ -7,10 +7,12 @@
 #include <numbers>
 #include <optional>
 #include <span>
+#include <vector>
 
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -109,6 +111,19 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 [[nodiscard]] bool exhaustClearsBody(suit::SuitType suit, std::size_t index,
                                      Vec3<double> const& exhaust, MilliMeterF64 length);
 
+/// \brief What blocks a required flame in `thrusterFieldViolations`.
+enum class FieldObstacleKind : U8 { k_body_part, k_orb };
+
+/// \brief Pod `pod`'s flame along allowed jet direction `direction` meets `obstacle` (a part
+///   index or an orb index).
+struct FieldViolation {
+    std::size_t pod;
+    std::size_t direction;
+    FieldObstacleKind kind;
+    std::size_t obstacle;
+    constexpr bool operator==(FieldViolation const&) const = default;
+};
+
 /// \brief The direction a cell's table bit is evaluated along: the normalised jet direction
 ///   `(out, forward, up)` of `k_jet_directions` read as `(x, y, z)` whose `thrusterClearanceCell`
 ///   is `cell`, if one is (at most one is), else `thrusterClearanceCellCenter(cell)`. Unit.
@@ -197,5 +212,21 @@ struct ThrusterFire {
     suit::SuitType suit, ThrusterClearance const& clearance, std::span<ThrusterPodInput const> pods,
     Vec3<double> const& heading_forward, Vec3<double> const& exhaust, bool lit,
     MilliMeterF64 length);
+
+/// \brief Every strict-field failure of `pods` over `parts` at rest (developer D2): for every pod
+///   `i` and every jet direction `k` whose bit is clear in `thrusterForbiddenMask(role_i)`, with
+///   `d = thrusterJetDirection(k, side_i)`: `{i, k, k_body_part, j}` for `j =
+///   flameObstaclePart(parts, c_i, r_i, d, length)` when it has a value, and `{i, k, k_orb, j}`
+///   for every `j != i` with `!flameClearsOrb(c_i, r_i, d, length, c_j, r_j)` (`c` the pod's
+///   centre in mm, `r` its radius). Sorted by `(pod, direction, kind, obstacle)`. Empty means
+///   every orb can fire along every jet direction its role allows. Pure, deterministic.
+/// \pre `length >= 0`; every pod's `radius > 0`.
+[[nodiscard]] std::vector<FieldViolation> thrusterFieldViolations(
+    std::span<BodyPart const> parts, std::span<ThrusterGeometry const> pods, MilliMeterF64 length);
+
+/// \brief `thrusterFieldViolations(suitBody(suit), suitThrusters(suit), length)`. \pre suit valid;
+///   `length >= 0`.
+[[nodiscard]] std::vector<FieldViolation> suitThrusterFieldViolations(suit::SuitType suit,
+                                                                      MilliMeterF64 length);
 
 }  // namespace unbound
