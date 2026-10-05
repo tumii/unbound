@@ -1210,3 +1210,12 @@ Settings: `./play --host`, graphics `body_motion = on` (default), third person (
 1128. **Heavy, chaingun M and disc launcher M.** Equip the one on the large carrier (disc launcher M): it rides the large arm's claws on a rail, no trigger grip. Looking slightly up, the claws close on it; at level aim they stop just short.
 1129. **Grapple, any suit.** Hold F, cast, release. Correct: the launcher swings on its three legs as before but rolls steadily, shows a rail, and the claws ride it without the elbow snapping. Known: the arm cuts into the launcher mid-swing (up to 39 mm on the light); on medium and heavy the drawn launcher is out of reach at level aim.
 1130. **First person.** Each suit with the arm railgun: draw it. The claws and arm cover no more of the view than the old hand gripper did.
+
+## HG. Mannequin skeleton (PLAN-mannequin-skeleton merged 2026-10-05 `6b21e70`; parts, solids, layers, overlap search, eye orbs, mesh cell and budget, a three-suit stepWorld smoke tested; pictures `/tmp/unbound_sv/mannequin-skeleton/r3/` (720p, scene viewer bots in grey); a coloured player in game, first person and a blue/green player colour never photographed)
+
+Settings: `./play --host`, graphics `suit_model = body`, third person (Z). Accepted until step 4 (ISSUES "Mannequin-skeleton leftovers"): helmet and jaw shape, heavy neck, ball hands, mesh-mode eye orbs in front of the helmet.
+
+1131. **Joint colour.** Walk past a medium and a heavy bot at 2-5 m, side and front. Correct: the joints show only a narrow ring of the player colour where the ball meets the limb. Wrong: pink hip and shoulder pads, jagged blotches at the knee in stride. Over-corrected: no player colour anywhere on the body.
+1132. **Eye orbs.** Set a blue, then a green player colour; look at your own suit and a bot at 2 m and at 10 m. Correct: four orbs in the player's hue, a little brighter than the helmet. Wrong: white dots at 10 m. Over-corrected: dark orbs that do not glow.
+1133. **Proportions in play.** Line up the three suits (bots) and walk, ski and look +-89 deg. Correct: lean light, muscular medium, massive heavy; feet on the ground; slimmer limbs than the helmet suggests is fine. Wrong: feet sunk or floating, a limb passing through the body while walking or skiing.
+1134. **Throw spawn (run log O1).** Throw a grenade standing and skiing with each suit. Correct: it leaves from the pack as before. Wrong: it spawns inside the body or visibly lower than the hand.
