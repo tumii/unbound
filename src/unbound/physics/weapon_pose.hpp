@@ -539,6 +539,77 @@ namespace detail {
     return firingPoint(state, aim_dir, FiringMount::k_throw);
 }
 
+/// \brief How far (mm) a thrown item's spawn keeps outside the thrower's own capsule
+///   (`throwSpawnPoint`; engineering: a margin of whole millimetres over the spawn's rounding to
+///   mm).
+inline constexpr MilliMeterF64 k_throw_spawn_capsule_margin_mm = 10.0 * mm;
+
+namespace detail {
+
+/// \brief For a point `origin` strictly inside the vertical capsule of axis `(0, 0, bottom)` to
+///   `(0, 0, top)` and radius `radius` (coordinates relative to the axis' foot), the `t > 0` at
+///   which `origin + direction * t` leaves it; 0 when `origin` is not strictly inside.
+/// \pre `direction` unit; `bottom <= top`; `radius > 0`.
+/// \detail The capsule is convex, so the ray's part inside it is one interval starting at 0; its
+///   end is the largest exit of the two end spheres and of the cylinder between the end planes.
+[[nodiscard]] inline double capsuleRayExitMm(Vec3<double> const& origin,
+                                             Vec3<double> const& direction, double bottom,
+                                             double top, double radius) {
+    double const along = std::clamp(origin.z, bottom, top);
+    Vec3<double> const off_axis{origin.x, origin.y, origin.z - along};
+    if (dot(off_axis, off_axis) >= radius * radius) return 0.0;
+    double exit = 0.0;
+    auto const sphere_exit = [&](double centre_up) {
+        Vec3<double> const rel{origin.x, origin.y, origin.z - centre_up};
+        double const b = dot(rel, direction);
+        double const disc = (b * b) - (dot(rel, rel) - (radius * radius));
+        if (disc >= 0.0) exit = std::max(exit, -b + std::sqrt(disc));
+    };
+    sphere_exit(bottom);
+    sphere_exit(top);
+    double const a = (direction.x * direction.x) + (direction.y * direction.y);
+    double const b = (origin.x * direction.x) + (origin.y * direction.y);
+    double const c = (origin.x * origin.x) + (origin.y * origin.y) - (radius * radius);
+    double const disc = (b * b) - (a * c);
+    if (a > 0.0 && disc >= 0.0 && origin.z >= bottom && origin.z <= top) {
+        double high = (-b + std::sqrt(disc)) / a;
+        if (direction.z > 0.0) high = std::min(high, (top - origin.z) / direction.z);
+        if (direction.z < 0.0) high = std::min(high, (bottom - origin.z) / direction.z);
+        exit = std::max(exit, high);
+    }
+    return exit;
+}
+
+}  // namespace detail
+
+/// \brief Where a thrown item or a thrown flag spawns: `throwOrigin(state, aim_dir)`, moved along
+///   `aim_dir` out of the thrower's own capsule grown by `k_throw_spawn_capsule_margin_mm` when it
+///   lies strictly inside that grown capsule (axis from `feet + (0, 0, radius)` to `feet + (0, 0,
+///   height - radius)`, `feet = state.body.position`, `radius` and `height` of
+///   `suit::describe(state.suit_type)`, grown radius `R = radius +
+///   k_throw_spawn_capsule_margin_mm`): the result is then the point where the ray `throwOrigin +
+///   aim_dir * t`, `t > 0`, leaves the grown capsule (at distance `R` from the axis segment).
+///   Otherwise (on or outside the grown capsule) `throwOrigin` unchanged. It never moves against
+///   the aim. Developer decision 2026-10-05 (PLAN-thruster-orbs): with the arm root on the slim
+///   pack the heavy's throw origin lay up to 6 mm inside its capsule; a generic rule in the spawn
+///   path, not a per-suit value. Pure, deterministic.
+/// \pre `aim_dir` unit; `state.suit_type` valid.
+[[nodiscard]] inline Vec3<Length> throwSpawnPoint(PlayerState const& state,
+                                                  Vec3<double> const& aim_dir) {
+    Vec3<Length> const origin = throwOrigin(state, aim_dir);
+    Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
+    suit::SuitDescription const& suit_row = suit::describe(state.suit_type);
+    Vec3<Length> const rel = origin - feet;
+    double const exit = detail::capsuleRayExitMm(
+        Vec3<double>{rel.x.numerical_value_in(mm), rel.y.numerical_value_in(mm),
+                     rel.z.numerical_value_in(mm)},
+        aim_dir, suit_row.radius.numerical_value_in(mm),
+        (suit_row.height - suit_row.radius).numerical_value_in(mm),
+        suit_row.radius.numerical_value_in(mm) +
+            k_throw_spawn_capsule_margin_mm.numerical_value_in(mm));
+    return origin + aim_dir * MilliMeterF64{exit * mm};
+}
+
 /// \brief The grapple's cast origin and the rope's player end:
 ///   `firingPoint(state, aim_dir, FiringMount::k_right_shoulder)`, whatever the arm slot holds.
 /// \pre `aim_dir` unit.

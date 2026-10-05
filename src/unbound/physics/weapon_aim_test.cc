@@ -771,8 +771,8 @@ struct OriginCase {
 
 TEST(ThrowAndCastLaunchBasisTest, OriginIsTheThrowOrGrappleOriginAtTheAimFrame) {
     std::array<OriginCase, 3> const cases{{
-        {"throw", &throwLaunchBasis, &throwOrigin},
-        {"flag throw", &flagThrowLaunchBasis, &throwOrigin},
+        {"throw", &throwLaunchBasis, &throwSpawnPoint},
+        {"flag throw", &flagThrowLaunchBasis, &throwSpawnPoint},
         {"grapple", &grappleLaunchBasis, &grappleMuzzlePoint},
     }};
     for (OriginCase const& c : cases) {
