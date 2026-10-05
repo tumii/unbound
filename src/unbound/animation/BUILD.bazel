@@ -1189,3 +1189,25 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-joint-limits: lateralDirection, jointAngles, limbBend, limbJointsFrom (A3).
+cc_test(
+    name = "joint_angles_test",
+    srcs = ["joint_angles_test.cc"],
+    deps = [
+        ":body_motion",
+        ":joint_angles",
+        ":skeleton",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
