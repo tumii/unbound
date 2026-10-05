@@ -74,9 +74,11 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
     return mask;
 }
 
-/// \brief A wanted exhaust within this angle of a forbidden jet direction is forbidden (planner:
-///   below half the 35.26° minimum angle between two jet directions, so no allowed jet direction
-///   is ever inside it).
+/// \brief A wanted exhaust within this angle of a forbidden jet direction is forbidden (planner):
+///   below the 35.26° minimum angle between two distinct jet directions, so no allowed jet
+///   direction lies inside any forbidden cone. It is above half that angle, so two cones may
+///   overlap and a direction between an allowed and a forbidden jet direction may be forbidden
+///   though nearer the allowed one.
 inline constexpr DegreeI32 k_thruster_forbidden_cone = 20 * deg;
 
 }  // namespace modelling

@@ -207,7 +207,12 @@ struct ThrusterFire {
 ///      `{exhaust, true}`. Other orb `i`: candidates `{m_a : ok_i(m_a)}`; none: `{exhaust,
 ///      false}`; else `{m*, true}` with `m*` the candidate of least `cov`, then largest `|c_a|`,
 ///      then first of right, forward, up.
-///   Every firing orb's axis is `exhaust` or one member. Pure, deterministic.
+///   Every firing orb's axis is `exhaust` or one member. Lit, every orb is dark exactly when no
+///   orb allows `exhaust` and no orb allows any member (a unit `exhaust` always has at least one
+///   member: three components below `k_thruster_split_min_share` cannot square-sum to 1). With
+///   exactly one orb allowing `exhaust`, that orb fires. Nothing here guarantees a firing orb;
+///   whether every exhaust finds one on a suit is the layout's property (measured, asserted by
+///   PLAN-thruster-layout). Pure, deterministic.
 [[nodiscard]] std::array<ThrusterFire, k_max_thrusters> thrusterFiring(
     suit::SuitType suit, ThrusterClearance const& clearance, std::span<ThrusterPodInput const> pods,
     Vec3<double> const& heading_forward, Vec3<double> const& exhaust, bool lit,
