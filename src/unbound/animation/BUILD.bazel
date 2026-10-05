@@ -1255,8 +1255,8 @@ cc_test(
     ],
 )
 
-# PLAN-joint-limits A1, A4 (asserted rigor on the baked tables), A5, A6, A7 (measured report) and
-# the stepWorld smoke.
+# PLAN-joint-limits A4: the asserted rigor on the baked tables (2 mm lattice, 20,000 leaves per suit
+# and limb kind), sharded.
 cc_test(
     name = "joint_limits_rigor_test",
     size = "large",
@@ -1266,8 +1266,30 @@ cc_test(
     deps = [
         ":body",
         ":body_motion",
-        ":body_motion_drive",
         ":body_overlap",
+        ":joint_angles",
+        ":joint_limits",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-joint-limits A1, A5, A6 on the baked tables, the A7 report (measured) and the stepWorld
+# smoke.
+cc_test(
+    name = "joint_limits_scenarios_test",
+    size = "medium",
+    srcs = ["joint_limits_scenarios_test.cc"],
+    data = [":joint_limit_tables"],
+    deps = [
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
         ":joint_angles",
         ":joint_limit_build",
         ":joint_limits",
@@ -1284,6 +1306,7 @@ cc_test(
         "//unbound/game:loadout",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

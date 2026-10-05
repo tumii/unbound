@@ -879,5 +879,15 @@ TEST(BodyTest, EveryJointSphereSitsOnItsBonesJoint) {
     }
 }
 
+// PLAN-joint-limits: the core elbow ball is the widest capsule end on the elbow plus 3 mm.
+TEST(BodyTest, TheElbowBallIsTheWidestCapsuleEndPlus3Mm) {
+    for (suit::SuitType const t : k_suit_types) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_EQ(p.elbow_joint_radius,
+                  std::max(p.upper_arm_radius.end, p.forearm_radius.start) + 3 * mm)
+            << suit::name(t);
+    }
+}
+
 }  // namespace
 }  // namespace unbound

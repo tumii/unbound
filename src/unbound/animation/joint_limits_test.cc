@@ -569,6 +569,26 @@ TEST(ClampToJointLimitsTest, TheAlphaVGapIsTakenTheShortWayRound) {
     EXPECT_TRUE(withinJointLimits(t, out).all_ok);
 }
 
+TEST(ClampToJointLimitsTest, AnAlphaUPastEitherEndOfAPartialDomainGoesToTheNearerEnd) {
+    // One allowed root over alpha_u [-60, 200] (the arm domain's width, 100 degrees short of the
+    // circle). 230 is 30 past the upper end and 70 short of the lower one the short way round;
+    // -90 is 30 past the lower end and 70 short of the upper one.
+    suit::SuitType const suit = suit::SuitType::k_light;
+    JointLimitTable t = openTable(suit);
+    t.arm = uniformTree({0.0, 180.0}, {-60.0, 200.0}, k_a, 0.0);
+    SkeletonPose pose = trunkPose(suit, 0.0, 0.0);
+    pose = withLimb(suit, pose, Limb::k_right_arm, dirs(80.0, 230.0, 90.0, 90.0));
+    pose = withLimb(suit, pose, Limb::k_left_arm, dirs(80.0, -90.0, 90.0, 90.0));
+    SkeletonPose const out = clampToJointLimits(t, pose);
+    LimbDirections const right = directionsOf(suit, out, Limb::k_right_arm);
+    LimbDirections const left = directionsOf(suit, out, Limb::k_left_arm);
+    EXPECT_NEAR(cyclicGap(right.alpha_u, 200.0 - k_clamp_inset_deg), 0.0, 1e-6);
+    EXPECT_NEAR(cyclicGap(left.alpha_u, -60.0 + k_clamp_inset_deg), 0.0, 1e-6);
+    EXPECT_NEAR(right.theta_u, 80.0, 1e-6);
+    EXPECT_NEAR(left.theta_u, 80.0, 1e-6);
+    EXPECT_TRUE(withinJointLimits(t, out).all_ok);
+}
+
 TEST(ClampToJointLimitsTest, AnOutOfRangeTrunkIsClampedInsetAndTheArmsRideTheChest) {
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
