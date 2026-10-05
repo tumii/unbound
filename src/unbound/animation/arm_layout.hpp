@@ -228,6 +228,28 @@ struct ArmLayoutHang {
 ///   - `k_gun_body`: a gun sample lies inside a part of `B` (`bodyPartOutsideMm < 0`), `k_backpack`
 ///     included;
 ///   - `k_gun_orb`: a gun sample lies strictly inside an orb.
+///   On the table's layout (`suitArmLayout`) emptiness is measured, not promised on every suit
+///   (PLAN-utility-arm-layout stop condition 1, orchestrator decision D16: the searched rows of
+///   2026-10-06 keep 129, 164 and 72 violations on the light, medium and heavy), grouped as
+///   `(side, kind, obstacle part): guns, pitches`:
+///   - light: (+1, `k_arm_body`, head): every gun at about -80..-25; (+1, `k_arm_body`, neck):
+///     -89..-75; (+1, `k_arm_body`, yoke): single pitches between -45 and -25 and -89;
+///     (+1, `k_arm_gun`): railgun 25..89, chaingun S 60..70, grenade launcher S and impalers S at
+///     -89; (+1, `k_unreached`): every gun at -89, the disc and shuriken launchers S also at -85.
+///   - medium: (+1, `k_arm_body`, yoke): every gun from -89 up to -45..-5 (the railgun also
+///     75..85); (+1, `k_arm_body`, chest): railgun 65..70, grapple 85..89; (+1, `k_arm_gun`): every
+///     gun at -89, chaingun S at 80; (+1, `k_arm_orb`, right upper main): chaingun S 85..89,
+///     grapple 70..80, railgun 55, grenade launcher S 89 (the right shoulder orb at 85); (+1,
+///     `k_hint_chord`): railgun 55..89, grapple 80..89; (+1, `k_unreached`): chaingun S, grenade
+///     launcher S and railgun at -89.
+///   - heavy: on both sides every gun at -89 (`k_unreached`, `k_arm_body` yoke, `k_arm_gun`); the
+///     disc and shuriken launchers S and M into the chest at -85; the mortar into the chest at 89;
+///     the chaingun M `k_arm_gun` at 89; (-1, `k_gun_orb`, left shoulder orb): impalers L and the
+///     mortar at 85.
+///   The drawn arm's continuity (each segment turning at most 10 degrees per whole pitch degree
+///   from -89 to +89, A6) likewise holds on the heavy (worst 9.88 degrees) and is measured, not
+///   promised on the light (20.07 degrees) and the medium (14.41 degrees), both on the chaingun S
+///   between -88 and -87.
 [[nodiscard]] std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout,
                                                             suit::SuitType suit);
 
