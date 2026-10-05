@@ -23,6 +23,12 @@ inline constexpr double k_mannequin_cell_min_mm = 4.0;
 /// \brief The largest surface-nets cell edge (mm) of a mannequin part mesh (`mannequinCellMm`).
 inline constexpr double k_mannequin_cell_max_mm = 32.0;
 
+/// \brief The smallest cell edge (mm) of the `k_backpack` mannequin mesh (`mannequinCellMm`):
+///   the slim pack's rounding (PLAN-thruster-orbs) would otherwise mesh it at 4 to 5.4 mm cells and
+///   put the light and medium over `k_mannequin_suit_triangle_max` (developer decision 2026-10-05:
+///   a floor of about 8 mm on the pack only).
+inline constexpr double k_mannequin_pack_cell_min_mm = 8.0;
+
 /// \brief The triangle budget of one suit's mannequin: the 30 meshes of
 ///   `buildMannequinMeshes(suit)` together have at most this many triangles, on every suit.
 inline constexpr std::size_t k_mannequin_suit_triangle_max = 60000;
@@ -65,7 +71,8 @@ inline constexpr std::size_t k_mannequin_suit_triangle_max = 60000;
 ///   largest semi-axis; a box's `rounding`, or, for a box with `rounding == 0` (sharp edges no cell
 ///   resolves), its smallest half size, the bottom half width `taper_bottom_half_right` included
 ///   when positive. A taper otherwise does not count: the faces stay flat, and a rounded box's
-///   curvature is its rounding whatever its taper. Pure, deterministic.
+///   curvature is its rounding whatever its taper. A `k_backpack` part's cell is at least
+///   `k_mannequin_pack_cell_min_mm`. Pure, deterministic.
 /// \pre `part` well formed as `bodyPartOutsideMm` requires.
 [[nodiscard]] double mannequinCellMm(BodyPart const& part);
 
