@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D14, O7
+Next: D16, O9
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -27,6 +27,8 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D11 (PLAN-thruster-orbs): after the developer chose "spawn at the hand" (O6 revised), the restated invariant (clear of the own capsule before the owner grace) did not hold for steep downward throws on any suit; it also fails on main. The orchestrator bounded the promise to pitch >= -60 deg, at the last graced tick (reviewer N1), and filed the steeper cases as pre-existing (ISSUES "Thruster-orbs leftovers" (d), PLAYTEST 1139).
 - D12 (PLAN-thruster-orbs): the art critic's layout and stow findings (buried medium upper mains, a weak back-up jet, an upward ankle flame, the shoulder flame along the gun) and reviewer F1 (cell ties) go to PLAN-thruster-layout and step 3, not to a fix round here. The two kernel-hash commits stay (no history rewrite).
 - D13 (PLAN-thruster-layout): the clearance-cell tie defect (reviewer F1 on thruster-orbs) is fixed as step 0 of this plan, before the layout search. It is a lookup correctness fix, not a fire-rule change, and L4's lean coverage depends on it.
+- D14 (PLAN-thruster-layout): the art critic's should-fix is that the heavy hip orbs float behind the waist in profile, caused by the developer's hand edit. It is not sent back. PLAN-pack-mounts (step 4) adds struts from the pack to the shoulder and waist pods, which bridge it. Filed as ISSUES "Thruster-layout leftovers" (a), with PLAYTEST 1140.
+- D15 (run mode): from here on the developer asked for unattended mode (2026-10-05). The orchestrator decides plan stop conditions and third rounds itself and logs each as D, with an O when the developer should review the call. Plans still run one at a time (developer, usage).
 
 ## Open points (O)
 
@@ -36,6 +38,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O4 (PLAN-joint-limits, stop condition 3): the rest pose is not `all_ok` on any suit. The core elbow ball is 3-6 mm from the abdomen or pelvis against a needed ~18-21 mm. Nearly straight legs sit on the 5 deg roll-rule threshold. The heavy hip ball touches the abdomen at the torso-pitch ends (0.01 mm). The driven head pitch reaches ~62 deg against a +-51 deg range. Answered 2026-10-05: abduct the rest upper arm ~4 deg with the elbow ball at the capsule end; a leg roll threshold of ~12 deg; heavy hip ball down to the capsule end plus a few mm; head pitch range +-63 deg. Sent back to the coder.
 - O5 (PLAN-joint-limits): the roll reference must keep a lateral hinge at constant psi across flexion (for the leg, e.g. the lateral axis projected onto the plane perpendicular to u; the arm needs its own choice), and the bound term s_u/cos(theta_u_max/2) must be re-derived. This needs a planner/developer amendment before steps 3 and 5 adopt `limbAllowed` or the clamp for bent limbs.
 - O6 (PLAN-thruster-orbs, stop condition 1): P7's arm root on the pack's top rear edge put the heavy's horizontal throw spawn 6.13 mm inside its own capsule (sim invariant). The slim pack's rounding pushed light/medium over the 60k mannequin triangle budget (70.9k / 60.5k), and the mesh-mode pack shell renders inside out. Answered 2026-10-05: the throw spawn is pushed out of the own capsule along the aim (a generic rule, sim change); the pack gets a floor on its mesh cell (~8 mm), with the budget unchanged; the mesh-mode pack shell is demoted until step 4 (PLAN-pack-mounts). Revised the same day: the along-aim push put steep downward throws up to 1.7 m away below the feet, so the developer chose "spawn at the hand" (projectiles already pass through their owner for the grace); see D11.
+- O7 (PLAN-thruster-layout, stop conditions 1 and 2): the searched heavy kept 2 strict violations (the lower outer main's flame into the hip orb at (-1,-1,-1)). The searched light fired no orb when hovering with the body pitched forward (the shoulder twin pulled in from 215 to 185 mm) and when thrusting backward pitched back (already dark on the first pass). Answered 2026-10-05: hand-edit the heavy hip twin to about (245, -490, 1375) (0 violations, logged under B1); the light shoulder twin back to right = 215 (22 mm outside the capsule accepted); the pitched-back light case stays measured.
 
 ## Plans
 
@@ -81,3 +84,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Plan file: deleted (design in `git show f1f4cc6^2:docs/plans/PLAN-thruster-orbs.md`).
   - Worktree and branch: removed.
   - Journals: none committed; the worktree `.handover/` was folded via the coder's reports and deleted with the worktree.
+
+### PLAN-thruster-layout
+
+- Result: orb rows searched with every allowed field of fire strictly clear on every suit and at least two firing orbs per exhaust and pose (one light pitched-back case logged). It includes the search tool, the clearance-cell tie fix (D13) and the developer's two hand edits (O7). One fix round.
+- MERGED `7d3eb97`, main green: `bazel test //...` 340/340, `//:smoke` 1/1, unused deps clean (613 targets).
+- Write-back:
+  - STATUS: touched (§What works today, a new "Thruster layout" entry).
+  - ISSUES: touched (new "Thruster-layout leftovers"; "Thruster-orbs leftovers" (a) closed).
+  - PLAYTEST: touched (§HG 1140).
+  - KEYS: unchanged (no bindings).
+  - MAP: touched (`tools/thruster_layout/`).
+  - Plan file: deleted (design in `git show 7d3eb97^2:docs/plans/PLAN-thruster-layout.md`).
+  - Worktree and branch: removed.
+  - Journals: none committed.

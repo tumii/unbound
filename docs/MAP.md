@@ -431,6 +431,7 @@ forbids): `beam_segment_step_world_test`.
   pinned complete by `config/default_config_files_test`); other names are
   personal and gitignored.
 - `csvs/`: the game-design source of truth (human-owned).
+- `tools/thruster_layout/` (PLAN-thruster-layout `7d3eb97`): `layout_search.hpp` (`searchThrusterLayout`, `layoutScore`, `layoutViolationCount`, `firstPassThrusterLayout`, `packFollowingInnerMains`) and the `search` binary that finds orb rows with a strictly clear field; deps animation, common, modelling, render:entity_visual_tuning (tools sit above every module).
 - `tools/scene_viewer/`: the agents' eye — `scene_viewer` (`testonly`
   cc_binary) boots the 3D renderer on a scripted scene and writes screenshots;
   `scene_script.hpp` (pure: CLI → `SceneScript`, N-agent grammar `--agent`,
