@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <optional>
 
@@ -551,7 +552,8 @@ namespace detail {
 ///   which `origin + direction * t` leaves it; 0 when `origin` is not strictly inside.
 /// \pre `direction` unit; `bottom <= top`; `radius > 0`.
 /// \detail The capsule is convex, so the ray's part inside it is one interval starting at 0; its
-///   end is the largest exit of the two end spheres and of the cylinder between the end planes.
+///   end is the largest exit of the two end spheres and of the finite cylinder (the ray's interval
+///   inside the infinite cylinder clipped to the end planes, wherever the ray starts).
 [[nodiscard]] inline double capsuleRayExitMm(Vec3<double> const& origin,
                                              Vec3<double> const& direction, double bottom,
                                              double top, double radius) {
@@ -571,12 +573,19 @@ namespace detail {
     double const b = (origin.x * direction.x) + (origin.y * direction.y);
     double const c = (origin.x * origin.x) + (origin.y * origin.y) - (radius * radius);
     double const disc = (b * b) - (a * c);
-    if (a > 0.0 && disc >= 0.0 && origin.z >= bottom && origin.z <= top) {
-        double high = (-b + std::sqrt(disc)) / a;
-        if (direction.z > 0.0) high = std::min(high, (top - origin.z) / direction.z);
-        if (direction.z < 0.0) high = std::min(high, (bottom - origin.z) / direction.z);
-        exit = std::max(exit, high);
+    if (a > 0.0 && disc < 0.0) return exit;
+    if (a <= 0.0 && c > 0.0) return exit;
+    double low = a > 0.0 ? (-b - std::sqrt(disc)) / a : 0.0;
+    double high = a > 0.0 ? (-b + std::sqrt(disc)) / a : std::numeric_limits<double>::infinity();
+    if (direction.z != 0.0) {
+        double const at_bottom = (bottom - origin.z) / direction.z;
+        double const at_top = (top - origin.z) / direction.z;
+        low = std::max(low, std::min(at_bottom, at_top));
+        high = std::min(high, std::max(at_bottom, at_top));
+    } else if (origin.z < bottom || origin.z > top) {
+        return exit;
     }
+    if (low <= high) exit = std::max(exit, high);
     return exit;
 }
 
