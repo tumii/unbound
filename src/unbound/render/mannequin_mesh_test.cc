@@ -329,6 +329,8 @@ TEST(BuildMannequinMeshesTest, ALeftPartsMeshIsItsRightTwinsMirroredWithinOneCel
     }
 }
 
+/// \brief The mesh cell size the mannequin_mesh header documents for a part of `curvature`:
+///   `curvature / k_mannequin_cells_per_curvature` clamped to the cell band.
 double clampedCell(double curvature) {
     return std::clamp(curvature / k_mannequin_cells_per_curvature, k_mannequin_cell_min_mm,
                       k_mannequin_cell_max_mm);

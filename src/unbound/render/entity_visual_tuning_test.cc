@@ -166,4 +166,31 @@ TEST(MannequinPaletteTest, TheUndersuitIsTheSuitMeshPalettesUndersuit) {
 }
 
 }  // namespace
+TEST(EyeOrbColorTest, ScalesRgbByTheCoreShadeAndKeepsAlpha) {
+    SDL_FColor const body{0.9f, 0.4f, 0.1f, 0.75f};
+    SDL_FColor const eye = eyeOrbColor(body);
+    EXPECT_FLOAT_EQ(eye.r, static_cast<float>(body.r * k_eye_orb_core_shade));
+    EXPECT_FLOAT_EQ(eye.g, static_cast<float>(body.g * k_eye_orb_core_shade));
+    EXPECT_FLOAT_EQ(eye.b, static_cast<float>(body.b * k_eye_orb_core_shade));
+    EXPECT_FLOAT_EQ(eye.a, body.a);
+}
+
+TEST(EyeOrbColorTest, IsDarkerThanThePlayerColourAndKeepsItsHueOrder) {
+    SDL_FColor const body{0.2f, 1.0f, 0.6f, 1.0f};
+    SDL_FColor const eye = eyeOrbColor(body);
+    EXPECT_LT(eye.r, body.r);
+    EXPECT_LT(eye.g, body.g);
+    EXPECT_LT(eye.b, body.b);
+    EXPECT_GT(eye.g, eye.b);
+    EXPECT_GT(eye.b, eye.r);
+}
+
+TEST(EyeOrbColorTest, BlackStaysBlack) {
+    SDL_FColor const eye = eyeOrbColor(SDL_FColor{0.0f, 0.0f, 0.0f, 1.0f});
+    EXPECT_FLOAT_EQ(eye.r, 0.0f);
+    EXPECT_FLOAT_EQ(eye.g, 0.0f);
+    EXPECT_FLOAT_EQ(eye.b, 0.0f);
+    EXPECT_FLOAT_EQ(eye.a, 1.0f);
+}
+
 }  // namespace unbound::render
