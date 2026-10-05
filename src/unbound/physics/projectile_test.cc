@@ -2303,12 +2303,12 @@ TEST(SpawnThrownProjectileTest, OriginIsTheThrowOffsetsLengthFromTheEyeForLightA
 // weapon_pose.hpp's throwOrigin invariant: for every pitch >= -60 deg, every thrown arm item (every
 // arm throwable that is thrown, not placed), every suit and yaws in 15-degree steps, the round
 // thrown by a thrower standing still 5 m above a flat floor, stepped with stepProjectile tick by
-// tick, has its sphere clear of the thrower's capsule when the owner collision grace ends (100 ms,
-// projectile.cpp's k_owner_collision_grace).
+// tick, has its sphere clear of the thrower's capsule at its last graced position (age
+// k_owner_collision_grace - k_physics_tick_ns).
 TEST(SpawnThrownProjectileTest, LeavesTheThrowersCapsuleBeforeTheOwnerGraceEndsAtPitchMinus60Up) {
     GameMap const map = flatFloor();
-    constexpr std::int64_t k_grace_ns = 100'000'000;
-    constexpr std::int64_t k_tick_ns = 10'000'000;
+    std::int64_t const k_tick_ns = k_physics_tick_ns;
+    std::int64_t const k_grace_ns = k_owner_collision_grace.numerical_value_in(ns) - k_tick_ns;
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         double const radius = suit::describe(suit).radius.numerical_value_in(mm);
