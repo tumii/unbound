@@ -132,15 +132,16 @@ struct CarrierArmPoses {
 ///     candidate with the smallest (torso depth or width excess, then rest-box depth + 5 mm, both
 ///     floored at 0) is taken, earliest on ties. When `joint[1]` itself lies within 5 mm of the
 ///     inside of such a box no candidate can clear, and candidate 0 is taken without solving the
-///     others. At rest and at the swing keys each holding member meets (equip: `k_hip_down` at
-///     `t = 1/4`, `k_hand_over` at `t = 1/2`; unequip: `k_hand_back` at `t = 1/2`, `k_hip_up` at
-///     `t = 3/4`) its effector is on `T` within `k_arm_chain_target_tolerance_mm` for every weapon
-///     of its reach set but the ball launcher (small pair: side arm and small; medium pair: side
-///     arm, small and medium) on every suit at level aim (the pair lengths are chosen for it,
-///     `k_suit_geometries`). A target beyond `4L` leaves the member folded, except for the
-///     holding member of a side-arm draw: it is solved the same way, so its chain points straight
-///     toward the target (`solveChain` with `d >= 4L`), and `holding` is false while the target is
-///     beyond `4L`.
+///     others. At rest and at the unequip's swing keys each holding member meets (`k_hand_back`
+///     at `t = 1/2`, `k_hip_up` at `t = 3/4`) its effector is on `T` within
+///     `k_arm_chain_target_tolerance_mm` for every weapon of its reach set but the ball launcher
+///     (small pair: side arm and small; medium pair: side arm, small and medium) on every suit at
+///     level aim (the pair lengths are chosen for it, `k_suit_geometries`). The equip's aft end at
+///     the hand-over key beside the right hip (`t = 1/2`; both pairs, PLAN-utility-arm-layout D4,
+///     D8): measured, not promised (PLAN-utility-arm-layout D4; step 5). A target beyond `4L`
+///     leaves the member folded, except for the holding member of a side-arm draw: it is solved the
+///     same way, so its chain points straight toward the target (`solveChain` with `d >= 4L`), and
+///     `holding` is false while the target is beyond `4L`.
 ///   Clearance (checked 2026-09-29 at pitches -45..+45 in 15-degree steps for every reach-set
 ///   weapon): at rest, folded and fired, no point of a pair member's segment axes lies strictly
 ///   inside the `k_chest` or `k_abdomen` part of `bodyPartPoses` or inside the drawn `k_backpack`

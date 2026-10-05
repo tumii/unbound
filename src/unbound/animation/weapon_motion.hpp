@@ -536,7 +536,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
             break;
     }
     return detail::swingKeyframeFor(
-        state, torsoSkeletonPose(state, aim.frame, motion), half_extents,
+        state, torsoSkeletonPose(state, aim.frame, motion), weapon,
         carrier == Category::k_medium ? Category::k_medium : Category::k_small, SwingKey::k_stow);
 }
 
@@ -643,23 +643,22 @@ inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 ///   `k_large`) has its centre moved by `largeDrawBow(K, t)` as current (`t < 1`) and by
 ///   `largeDrawBow(K, 1 - t_out)` as the just-left previous slot (axes and half extents
 ///   unchanged; `K` the chest bone of `torsoSkeletonPose(state, aim.frame, motion)`).
-///   A pair-carried slot (`carrierClass` `k_small` or `k_medium`) swings around the hips instead,
-///   with `K(key) = swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose;
-///   `D` = `k_hip_down`, `H` = `k_hand_over`, `M` = `k_front_turned`, `B` = `k_hand_back`, `V` =
-///   `k_hip_up`) and `blend = blendWeaponPose`: current (equip, `G = heldWeaponPose(state, aim)`)
-///   -> `blend(S, D, 4t)` for `t <= 1/4`, `blend(D, H, 4t - 1)` for `1/4 < t <= 1/2`, `blend(H, G,
-///   2t - 1)` for `1/2 < t < 1`, exactly `G` from `t = 1`; previous (unequip, `t < 1`, `G' =
-///   firingWeaponPose(state, aim, slot)`) -> `blend(G', M, 4t)` for `t <= 1/4`, `blend(M, B, 4t -
-///   1)` for `1/4 < t <= 1/2`, `blend(B, V, 4t - 2)` for `1/2 < t <= 3/4`, `blend(V, S, 4t - 3)`
-///   after. So the equip box is `D` (pointing straight down) at `t = 1/4` and `H` at `1/2`, the
-///   unequip box `M` at `1/4`, `B` at `1/2` and `V` (pointing straight up) at `3/4`, each up to
+///   A pair-carried slot (`carrierClass` `k_small` or `k_medium`; the same rule for both,
+///   PLAN-utility-arm-layout D8) swings past the right hip instead, with `K(key) =
+///   swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose; `H` =
+///   `k_hand_over`, muzzle down beside the right hip; `M` = `k_front_turned`, `B` = `k_hand_back`,
+///   `V` = `k_hip_up`) and `blend = blendWeaponPose`: current (equip, `G = heldWeaponPose(state,
+///   aim)`) -> `blend(S, H, 2t)` for `t <= 1/2`, `blend(H, G, 2t - 1)` for `1/2 < t < 1`, exactly
+///   `G` from `t = 1`; previous (unequip, `t < 1`, `G' = firingWeaponPose(state, aim, slot)`) ->
+///   `blend(G', M, 4t)` for `t <= 1/4`, `blend(M, B, 4t - 1)` for `1/4 < t <= 1/2`, `blend(B, V, 4t
+///   - 2)` for `1/2 < t <= 3/4`, `blend(V, S, 4t - 3)` after. So the equip box is `H` at `t = 1/2`,
+///   the unequip box `M` at `1/4`, `B` at `1/2` and `V` (pointing straight up) at `3/4`, each up to
 ///   floating-point rounding of the blend (1e-9); at `t = 0` the equip box is `S` and the unequip
-///   box `G'`. When the current slot needs the hand that would carry the gun to its hand-back flank
-///   (`returnsBesideOwnFlank(state, slot)`: every direct small<->medium switch among others) the
-///   unequip runs the equip path backwards instead: `blend(G', H, 2t)` for `t <= 1/2`, `blend(H, D,
-///   4t - 2)` for `1/2 < t <= 3/4`, `blend(D, S, 4t - 3)` after, beside its own flank and hip.
-///   For a switch to the side-arm carrier the same backwards path runs compressed, reaching `H`
-///   at the side-arm draw's share of the stow (`unequipSwingPose`). Every `t` of the unequip
+///   box `G'`. When the current slot needs the left hand (`returnsBesideOwnFlank(state, slot)`: an
+///   incoming large or arm-slot gun) the unequip runs the equip path backwards instead: `blend(G',
+///   H, 2t)` for `t <= 1/2`, `blend(H, S, 2t - 1)` after, beside the right hip. For a switch to
+///   the side-arm carrier the same backwards path runs compressed, reaching `H` at the side-arm
+///   draw's share of the stow (`unequipSwingPose`). Every `t` of the unequip
 ///   (previous) path in this paragraph is `t_out`: the unequip box is `unequipSwingPose(state, aim,
 ///   slot, t_out, motion)` in both cases, so it reaches its stow `S` exactly at `t_out = 1`
 ///   whatever the current slot's draw. When the two durations are equal (every switch except one to
@@ -717,14 +716,10 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                     result[i]->center = result[i]->center + largeDrawBow(chest, progress);
                 }
             } else {
-                WeaponBoxPose const hip_down =
-                    swingKeyframe(state, aim, slot, SwingKey::k_hip_down, motion);
                 WeaponBoxPose const hand_over =
                     swingKeyframe(state, aim, slot, SwingKey::k_hand_over, motion);
-                if (progress <= 0.25) {
-                    result[i] = blendWeaponPose(idle, hip_down, 4.0 * progress);
-                } else if (progress <= 0.5) {
-                    result[i] = blendWeaponPose(hip_down, hand_over, 4.0 * progress - 1.0);
+                if (progress <= 0.5) {
+                    result[i] = blendWeaponPose(idle, hand_over, 2.0 * progress);
                 } else {
                     result[i] = blendWeaponPose(hand_over, held, 2.0 * progress - 1.0);
                 }

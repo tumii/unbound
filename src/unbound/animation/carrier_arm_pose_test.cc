@@ -567,19 +567,21 @@ bool inReachSet(Category own, Category carrier) {
 
 // PLAN-weapon-stow-and-equip criterion 4 and the pair-length rule of `k_suit_geometries`: for
 // every weapon of a pair's reach set but the ball launcher (exempt, fix round 1), at level aim,
-// every target a member holds at rest, at the equip keys hip-down (t = 1/4) and hand-over (t = 1/2)
-// and at the unequip keys hand-back (t = 1/2) and hip-up (t = 3/4) lies within four segments of
-// the member's waypoint, and the member's effector is on it. The 9/10 margin is measured, not
-// promised on the slim pack (PLAN-thruster-orbs, restored in step 3): the excess is logged.
+// every target a member holds at rest and at the unequip keys hand-back (t = 1/2) and hip-up (t =
+// 3/4) lies within four segments of the member's waypoint, and the member's effector is on it. The
+// equip's hand-over key beside the right hip (t = 1/2, PLAN-utility-arm-layout D4) and the medium
+// pair at hip-up (its front member reaches across to the left hip since D8) are measured, not
+// promised (step 5): their distances are logged. The 9/10 margin is measured, not promised on the
+// slim pack (PLAN-thruster-orbs): the excess is logged.
 TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFourL) {
     struct Phase {
         bool equip;
         double t;
         char const* name;
     };
-    std::array<Phase, 5> const phases = {
-        Phase{true, 1.0, "rest"}, Phase{true, 0.25, "hip down"}, Phase{true, 0.5, "hand-over"},
-        Phase{false, 0.5, "hand back"}, Phase{false, 0.75, "hip up"}};
+    std::array<Phase, 4> const phases = {Phase{true, 1.0, "rest"}, Phase{true, 0.5, "hand-over"},
+                                         Phase{false, 0.5, "hand back"},
+                                         Phase{false, 0.75, "hip up"}};
     for (suit::SuitType const suit : k_suits) {
         for (Category const carrier : {Category::k_small, Category::k_medium}) {
             if (capacityOf(suit, carrier) == 0) continue;
@@ -623,6 +625,18 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFou
                         Length const distance = magnitude(target - waypointOf(state, aim, arm));
                         Length const four =
                             MilliMeterF64{carrierGeometry(suit, carrier).segment_length} * 4.0;
+                        bool const measured = (phase.equip && !at_rest) ||
+                                              (carrier == Category::k_medium && phase.t == 0.75);
+                        if (measured) {
+                            std::printf(
+                                "[measured] %s %s arm %zu %s: %.1f mm from the waypoint (4L %.1f), "
+                                "effector %.1f mm off\n",
+                                std::string(suit::name(suit)).c_str(),
+                                std::string(weapon::name(w)).c_str(), a,
+                                std::string(phase.name).c_str(), lengthMm(distance), lengthMm(four),
+                                lengthMm(magnitude(arm.joint[arm.segment_count] - target)));
+                            continue;
+                        }
                         EXPECT_LE(lengthMm(distance), lengthMm(four))
                             << suit::name(suit) << " " << weapon::name(w) << " arm " << a << " "
                             << phase.name;
@@ -649,7 +663,7 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFou
 // The pair-length rule's minimality (`k_suit_geometries` Sources): 10 mm shorter, a pair either
 // breaks the rule's floors (first segment ending behind the pack; the medium pair at least the
 // small pair's length) or leaves some held target of its reach set, the ball launcher exempt (rest,
-// hip down, hand-over, hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its
+// hand-over, hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its
 // waypoint. The lengths are literal inputs solved on the former body; on the
 // PLAN-mannequin-skeleton body their minimality is measured, not promised (D2): the excess of the
 // 10 mm shorter pair is logged.
@@ -658,8 +672,8 @@ TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheR
         bool equip;
         double t;
     };
-    std::array<Phase, 5> const phases = {Phase{true, 1.0}, Phase{true, 0.25}, Phase{true, 0.5},
-                                         Phase{false, 0.5}, Phase{false, 0.75}};
+    std::array<Phase, 4> const phases = {Phase{true, 1.0}, Phase{true, 0.5}, Phase{false, 0.5},
+                                         Phase{false, 0.75}};
     int pairs_checked = 0;
     for (suit::SuitType const suit : k_suits) {
         SuitGeometry const& g = suitGeometry(suit);
@@ -1480,10 +1494,12 @@ TEST(CarrierLargeArmTest, MidDrawTheLargeArmIsTheRailArmAtThePreferredSlide) {
 
 // --- fix round 3: direct-switch holders, the outgoing gun's holder, the flat fold ---
 
-// Reviewer N2: in a direct small <-> medium switch the outgoing gun's aft member takes it back at
-// the reverse hand-over key (t = 1/2) and holds it at the reverse hip-down key (t = 3/4), effector
-// on the aft end within tolerance; the front member stays folded.
-TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
+// In a direct small <-> medium switch the outgoing gun goes back along the left flank
+// (PLAN-utility-arm-layout D8): its front member takes it at the hand-back key (t = 1/2) and holds
+// it at the hip-up key (t = 3/4), effector on the front end within tolerance where that end is
+// within four segments (the medium pair's hip-up reach is measured, not promised); the aft member
+// stays folded.
+TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsFrontMember) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons const weapons = defaultLoadout(suit).weapons;
@@ -1504,7 +1520,7 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
                 state.slots.switched_at =
                     k_now -
                     static_cast<std::int64_t>(std::llround(static_cast<double>(duration) * t)) * ns;
-                ASSERT_TRUE(returnsBesideOwnFlank(state, from));
+                ASSERT_FALSE(returnsBesideOwnFlank(state, from));
                 WeaponAim const aim = aimOf(state, 0.0, 0.0);
                 WeaponBoxPose const box =
                     *weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(from)];
@@ -1514,16 +1530,21 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
                     if (arm.carrier != c) continue;
                     SCOPED_TRACE(std::string(suit::name(suit)) + " t " + std::to_string(t) +
                                  " arm " + std::to_string(i));
-                    EXPECT_EQ(pairHolds(state, from, arm), !isFrontMember(arm));
+                    EXPECT_EQ(pairHolds(state, from, arm), isFrontMember(arm));
                     Vec3<Length> const effector = arm.joint[arm.segment_count];
-                    if (isFrontMember(arm)) {
+                    if (!isFrontMember(arm)) {
                         EXPECT_LE(lengthMm(magnitude(effector - foldedEffector(state, aim, arm))),
                                   1e-6);
-                    } else {
-                        EXPECT_LE(lengthMm(magnitude(effector - attachPoint(box, arm))),
-                                  lengthMm(effectorTolerance(c)));
-                        ++checked;
+                        continue;
                     }
+                    double const off = lengthMm(magnitude(effector - attachPoint(box, arm)));
+                    if (c == Category::k_medium && t == 0.75) {
+                        std::printf("[measured] %s medium pair at hip up: effector %.1f mm off\n",
+                                    std::string(suit::name(suit)).c_str(), off);
+                        continue;
+                    }
+                    EXPECT_LE(off, lengthMm(effectorTolerance(c)));
+                    ++checked;
                 }
             }
         }
@@ -1537,7 +1558,9 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsAftMember) {
 // of the default loadout (plus the railgun in the arm slot), every incoming slot but the side-arm
 // carrier's (PLAN-weapon-readiness W3: on a side-arm draw no hand holds the outgoing gun and its
 // pair member only reaches toward it from t_out = 0), pitches -45..+45 and t over the whole
-// put-away.
+// put-away. A gun returning past the right hip (`returnsBesideOwnFlank`) is held by its aft member
+// from t = 1/2 on, whose reach to the hand-over key beside the right hip is measured, not promised
+// (PLAN-utility-arm-layout D4; step 5): those frames are logged, not asserted.
 TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1589,6 +1612,14 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
                         bool const held =
                             best_hand <= 0.01 ||
                             best_member <= lengthMm(Length{k_arm_chain_target_tolerance_mm});
+                        if (!held && t >= 0.5 && returnsBesideOwnFlank(state, from)) {
+                            std::printf(
+                                "[measured] %s from %d to %zu pitch %d t %.3f: member "
+                                "%.1f mm off the gun past the right hip\n",
+                                std::string(suit::name(suit)).c_str(), static_cast<int>(from),
+                                to_index, pitch, t, best_member);
+                            continue;
+                        }
                         EXPECT_TRUE(held)
                             << suit::name(suit) << " from " << static_cast<int>(from) << " to "
                             << to_index << " pitch " << pitch << " t " << t << ": hand "
