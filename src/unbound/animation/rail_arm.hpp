@@ -15,28 +15,18 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/modelling/frame_offset.hpp"
-#include "unbound/modelling/suit/rail_claw.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
-// The rail every robot-carried gun rides and the two-segment weapon arm that clamps it
-// (PLAN-weapon-arm-rails): the arm slot's gun and the grapple launcher on the utility root (side
-// +1), any gun on the heavy's large arm (side -1). The claws slide along the rail to a comfortably
-// reachable point, the arm eases out near full stretch instead of snapping straight, and the elbow
-// bends toward a body-fixed direction that stays clear of the root-to-claws line, so the elbow does
-// not flip mid-draw. Presentation only; no simulation code reads it. Pure, header-only.
+// The two-segment weapon arm that clamps the rail of every robot-carried gun
+// (PLAN-weapon-arm-rails, PLAN-utility-arm-layout): the arm slot's gun and the grapple launcher on
+// the utility root (side +1), any gun on the heavy's large arm (side -1). The claws slide along the
+// rail to a comfortably reachable point (the drawn slide is the middle of the comfortable reach),
+// the arm eases out near full stretch instead of snapping straight, and the elbow bends toward the
+// suit's body-fixed fire hint. The rail anchor and the hang are arm_rig.hpp's. Presentation only;
+// no simulation code reads it. Pure, header-only.
 namespace unbound {
-
-/// \brief How far the bend hint of `railArmPose` turns from straight down the chest (`-Q.up`)
-///   toward the arm's own side, degrees (PLAN-weapon-arm-rails, Design 6, re-run 2026-10-04 with
-///   the developer's body-fixed hint). Of 0, 15, 30, 45, 60 none keeps every gun-clearance,
-///   no-snap and body-clearance promise of the callers; the failing (case, criterion) pairs over
-///   the 42 probe cases are 48, 42, 41, 41 and 37. 30 is chosen over 60, although 60 has four
-///   failing pairs fewer, because at 60 the hint comes within 10 degrees of the root-to-claws line
-///   (heavy impaler S, a 28-degree step) while at 30 it keeps at least 39.8 degrees from it on
-///   every sampled pose; the measured failures at 30 are listed on `armPose` and `carrierArmPoses`.
-inline constexpr double k_rail_arm_outward_deg = 30.0;
 
 /// \brief The share of the weapon arm's full reach (`l1 + l2`) over which `railArmPose` eases the
 ///   arm out instead of snapping it straight: the claws are held exactly on the rail up to `(1 -
@@ -44,80 +34,6 @@ inline constexpr double k_rail_arm_outward_deg = 30.0;
 ///   + l2) / e` (7.4 mm for the 200/200 arm) while the claw anchor is within full reach.
 ///   Engineering (PLAN-weapon-arm-rails, developer 2026-10-04: a soft reach near full stretch).
 inline constexpr double k_rail_arm_soft_reach_band = 0.05;
-
-namespace detail {
-
-/// \brief The claw set every weapon arm ends in on a rail: `railClaw(k_utility_arm_segment_radius,
-///   k_weapon_rail_half_section)`.
-[[nodiscard]] constexpr RailClawGeometry railArmClaw() {
-    return railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section);
-}
-
-}  // namespace detail
-
-/// \brief How far the claws may slide from the rail's centre: `h.z - c.saddle_half.forward` with
-///   `h = weaponFrameVec(rail.half_extents)` and `c = railClaw(k_utility_arm_segment_radius,
-///   k_weapon_rail_half_section)` (mm as `weaponFrameVec` converts): the largest `|g|` at which
-///   the claws' saddle stays on the rail. Pure.
-/// \pre `rail.half_extents.forward >= c.saddle_half.forward` (static_asserted for every rail
-///   `weaponRail` returns on a robot carrier, `detail::everyRailHoldsTheClaws`).
-[[nodiscard]] inline Length railSlideLimit(WeaponPart const& rail) {
-    return MilliMeterF64{rail.half_extents.forward - detail::railArmClaw().saddle_half.forward};
-}
-
-/// \brief The claw hub centre on the gun posed as `box`, whose rail is `rail`, at slide `g`:
-///   `box.center + box.right * o.x + box.forward * (o.z + clamp(g, -L, L)) + box.up * (o.y - h.y
-///   + c.hub_offset.up)` with `o = weaponFrameVec(rail.offset)`, `h =
-///   weaponFrameVec(rail.half_extents)` (x right, y up, z forward), `L = railSlideLimit(rail)`, `c`
-///   as `railSlideLimit`. So the anchor lies on a line parallel to `box.forward`, under the rail's
-///   bottom-face centre line by `-c.hub_offset.up` (the hub sphere's top touches the rail); it is
-///   affine in `g` on `[-L, L]` and constant beyond; it moves rigidly with `box`. Reads only
-///   `box`'s centre and axes, never `box.half_extents`. For a `k_large` weapon other than the
-///   impalers L and ex-tip impalers L (whose rail is their folded limb since
-///   PLAN-weapon-arm-rails), `railClawAnchor(box, *weaponRail(type, k_large), g)` is the point the
-///   former `(box, type, g)` form returned. Pure.
-/// \pre `box`'s axes unit and orthogonal; `rail` a `weaponRail` result.
-[[nodiscard]] inline Vec3<Length> railClawAnchor(WeaponBoxPose const& box, WeaponPart const& rail,
-                                                 Length g) {
-    Vec3<Length> const o = weaponFrameVec(rail.offset);
-    Vec3<Length> const h = weaponFrameVec(rail.half_extents);
-    Length const limit = railSlideLimit(rail);
-    Length const below = o.y - h.y + MilliMeterF64{detail::railArmClaw().hub_offset.up};
-    return box.center + box.right * o.x + box.forward * (o.z + std::clamp(g, -limit, limit)) +
-           box.up * below;
-}
-
-/// \brief The slide at which the claws hold a hanging gun: `-railSlideLimit(rail)` for `side` +1
-///   (the rail's rear end: the arm-slot gun and the grapple launcher hang muzzle down, rear end
-///   up, `hangingWeaponPose`), `+railSlideLimit(rail)` for `side` -1 (the front end: the large gun
-///   hangs muzzle up). Pure.
-/// \pre `side` is +1 or -1; as `railSlideLimit`.
-[[nodiscard]] inline Length railRestSlide(WeaponPart const& rail, double side) {
-    Length const limit = railSlideLimit(rail);
-    return side > 0.0 ? -limit : limit;
-}
-
-/// \brief The slide at which the claws settle on the drawn gun `held`: `clamp(dot(K - C,
-///   held.forward), -L, L)` with `C = held.center + held.forward * o.z` (the rail's centre along
-///   the gun, `o = weaponFrameVec(rail.offset)`), `L = railSlideLimit(rail)` and `K` the effector
-///   `armForward(weaponArmRoot(state, aim_frame, side), Q, armKeyframeDirections(k_weapon_fire,
-///   suit, side), detail::weaponArmSegmentLengths(suit), 2)[2]`, `Q` the chest bone of
-///   `restSkeletonPose(state, aim_frame)`: the rail point nearest the drawn keyframe's effector of
-///   the upright body. A point on the gun, so it takes no body motion. Reads only `held`'s centre
-///   and `forward`. Pure.
-/// \pre as `weaponArmRoot`; `held.forward` unit; as `railSlideLimit`.
-[[nodiscard]] inline Length railDrawnSlide(PlayerState const& state, Vec3<double> const& aim_frame,
-                                           double side, WeaponBoxPose const& held,
-                                           WeaponPart const& rail) {
-    SkeletonPose const rest = restSkeletonPose(state, aim_frame);
-    std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
-    std::array<Vec3<Length>, 4> const joints = armForward(
-        detail::weaponArmRootOn(state, rest, side), rest.bones[toUnderlying(Bone::k_chest)],
-        armKeyframeDirections(ArmKeyframe::k_weapon_fire, state.suit_type, side), lengths, 2);
-    Vec3<Length> const rail_center = held.center + held.forward * weaponFrameVec(rail.offset).z;
-    Length const limit = railSlideLimit(rail);
-    return std::clamp(dot(joints[2] - rail_center, held.forward), -limit, limit);
-}
 
 /// \brief A weapon arm on a rail: the posed chain (`segment_count` 2), the slide its claws sit at,
 ///   and whether the effector is on the claw anchor (`reached`: the anchor lies within the
@@ -220,22 +136,50 @@ struct RailReach {
     return result;
 }
 
+/// \brief The drawn slide on `rail` of the gun posed as `box` for an arm rooted at `root` with
+///   comfortable reach `comfort`: with `I = railReachInterval(root, comfort, box, rail)`, the
+///   midpoint `(I.low + I.high) / 2` when `I` is engaged; else `clamp(dot(root -
+///   railClawAnchor(box, rail, 0), box.forward), -L, L)` (`L = railSlideLimit(rail)`, the slide
+///   nearest the root). Continuous in `box` and `root` wherever `I` stays engaged (it keeps the arm
+///   off full stretch, PLAN-utility-arm-layout L7). Pure.
+/// \pre as `railReachInterval`.
+[[nodiscard]] inline Length railReachSlide(Vec3<Length> const& root, Length comfort,
+                                           WeaponBoxPose const& box, WeaponPart const& rail) {
+    std::optional<RailReach> const interval = railReachInterval(root, comfort, box, rail);
+    if (interval.has_value()) return (interval->low + interval->high) * 0.5;
+    Length const limit = railSlideLimit(rail);
+    return std::clamp(dot(root - railClawAnchor(box, rail, 0.0 * mm), box.forward), -limit, limit);
+}
+
+/// \brief The suit's drawn elbow hint for `side`: `boneDirection(chest, (side * sin(polar) *
+///   sin(azimuth), sin(polar) * cos(azimuth), cos(polar)))` with the angles of `hint` in degrees:
+///   polar 0 is `chest.up`, (90, 0) `chest.forward`, (90, 90) the arm's own side (`chest.right *
+///   side`). Unit. Pure.
+/// \pre `chest` orthonormal; `side` +1 or -1.
+[[nodiscard]] inline Vec3<double> railArmFireHint(BoneFrame const& chest, ArmFireHint hint,
+                                                  double side) {
+    double const polar =
+        detail::armRadians(static_cast<double>(hint.polar.numerical_value_in(deg)));
+    double const azimuth =
+        detail::armRadians(static_cast<double>(hint.azimuth.numerical_value_in(deg)));
+    return boneDirection(chest, Vec3<double>{side * std::sin(polar) * std::sin(azimuth),
+                                             std::sin(polar) * std::cos(azimuth), std::cos(polar)});
+}
+
 /// \brief The two-segment weapon arm on `side` clamping the rail of the gun posed as `box`,
-///   preferring the slide `preferred`: `railArmSolve(R, l1, l2, h, box, rail, preferred)` with `R =
-///   weaponArmRoot(state, aim_frame, side, motion)`, `(l1, l2) =
-///   detail::weaponArmSegmentLengths(suit)` and the bend hint `h = -Q.up * cos(beta) + Q.right *
-///   (side * sin(beta))`, `beta = k_rail_arm_outward_deg` in radians, `Q` the chest bone of
-///   `torsoSkeletonPose(state, aim_frame, motion)`: body-fixed, down the chest tilted toward the
-///   arm's own side (right for +1, left for -1), so it does not roll with the gun.
+///   preferring the slide `preferred`: `railArmSolve(R, l, l, h, box, rail, preferred)` with `R =
+///   weaponArmRoot(state, aim_frame, side, motion)`, `(l, l) =
+///   detail::weaponArmSegmentLengths(suit)` and `h = railArmFireHint(Q,
+///   suitGeometry(suit).arm.fire_hint, side)`, `Q` the chest bone of `torsoSkeletonPose(state,
+///   aim_frame, motion)`: body-fixed, so the hint does not roll with the gun.
 /// \pre as `weaponArmRoot` (`side` +1, or -1 on a suit with a large carrier; `aim_frame` unit;
 ///   every field of `motion` finite); `box`'s axes unit and orthogonal; `rail` a `weaponRail`
 ///   result. `preferred` may be any finite length.
-/// \detail Every statement of `railArmSolve` holds with these arguments. Consequences: the result
-///   is continuous in `box`, `preferred`, `aim_frame` and `motion` wherever `h` is not parallel to
-///   the root-to-target chord; on every pose sampled for the promises of `armPose` and
-///   `carrierArmPoses` the angle between `h` and the chord is at least 39.8 degrees (measured
-///   2026-10-04). `motion`: the root and `Q` follow `torsoSkeletonPose(state, aim_frame, motion)`;
-///   `box` and `preferred` are the caller's and are not moved by it. Pure, deterministic.
+/// \detail Every statement of `railArmSolve` holds with these arguments: the result is continuous
+///   in `box`, `preferred`, `aim_frame` and `motion` wherever `h` is not parallel to the
+///   root-to-target chord. `motion`: the root and `Q` follow `torsoSkeletonPose(state, aim_frame,
+///   motion)`; `box` and `preferred` are the caller's and are not moved by it. Pure,
+///   deterministic.
 [[nodiscard]] inline RailArmPose railArmPose(PlayerState const& state,
                                              Vec3<double> const& aim_frame, double side,
                                              WeaponBoxPose const& box, WeaponPart const& rail,
@@ -243,11 +187,58 @@ struct RailReach {
     SkeletonPose const torso = torsoSkeletonPose(state, aim_frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     std::array<Length, 2> const lengths = detail::weaponArmSegmentLengths(state.suit_type);
-    double const outward = detail::armRadians(k_rail_arm_outward_deg);
     Vec3<double> const hint =
-        chest.up * -std::cos(outward) + chest.right * (side * std::sin(outward));
+        railArmFireHint(chest, suitGeometry(state.suit_type).arm.fire_hint, side);
     return railArmSolve(detail::weaponArmRootOn(state, torso, side), lengths[0], lengths[1], hint,
                         box, rail, preferred);
 }
+
+namespace detail {
+
+/// \brief The two-segment weapon arm on `side` holding the gun posed as `box` at draw progress
+///   `draw` (`armPose`'s and `carrierArmPoses`' rule, PLAN-utility-arm-layout Design §3), with
+///   `held` the gun's settled drawn pose, `rail` its rail and `hang_half_extents` its hanging half
+///   extents: with `R = weaponArmRoot(state, aim_frame, side, motion)`, `Q` the chest bone of
+///   `torsoSkeletonPose(state, aim_frame, motion)`, `(l, l) = weaponArmSegmentLengths(suit)`, `c =
+///   (1 - k_rail_arm_soft_reach_band) * 2 l`, the hang slide `g_h = railHangSlide(rail,
+///   hang_half_extents, arm.hang.rear_drop)` and the drawn slide `g_d = railReachSlide(R, c, held,
+///   rail)`:
+///   - `draw <= 0`: exactly `armForward(R, Q, armKeyframeDirections(k_weapon_idle, suit, side),
+///     {l, l}, 2)` (the hang's forward kinematics; `joint[2]` is the hanging gun's claw anchor);
+///   - `draw >= 1`: `railArmPose(state, aim_frame, side, box, rail, g_d, motion).chain` (the claws
+///     at the middle of the comfortable reach when it is non-empty);
+///   - in between: the same with the preferred slide `g_h + (g_d - g_h) * draw`.
+///   `segment_count` 2. Pure.
+/// \pre as `railArmPose`; `held`'s axes unit and orthogonal; `hang_half_extents.z > 0`.
+[[nodiscard]] inline ChainPosture drawnWeaponArm(PlayerState const& state,
+                                                 Vec3<double> const& aim_frame, double side,
+                                                 WeaponBoxPose const& box,
+                                                 WeaponBoxPose const& held, WeaponPart const& rail,
+                                                 Vec3<Length> const& hang_half_extents, double draw,
+                                                 BodyMotion const& motion) {
+    SkeletonPose const torso = torsoSkeletonPose(state, aim_frame, motion);
+    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
+    std::array<Length, 2> const lengths = weaponArmSegmentLengths(state.suit_type);
+    Vec3<Length> const root = weaponArmRootOn(state, torso, side);
+    if (draw <= 0.0) {
+        std::array<Vec3<Length>, 4> const joints = armForward(
+            root, chest, armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, side),
+            lengths, 2);
+        ChainPosture chain;
+        chain.segment_count = 2;
+        chain.joint[0] = joints[0];
+        chain.joint[1] = joints[1];
+        chain.joint[2] = joints[2];
+        return chain;
+    }
+    Length const comfort = (lengths[0] + lengths[1]) * (1.0 - k_rail_arm_soft_reach_band);
+    Length const drawn = railReachSlide(root, comfort, held, rail);
+    Length const hang =
+        railHangSlide(rail, hang_half_extents, suitGeometry(state.suit_type).arm.hang.rear_drop);
+    Length const preferred = draw >= 1.0 ? drawn : hang + (drawn - hang) * draw;
+    return railArmPose(state, aim_frame, side, box, rail, preferred, motion).chain;
+}
+
+}  // namespace detail
 
 }  // namespace unbound

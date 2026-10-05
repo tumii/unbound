@@ -429,9 +429,9 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   aim, slot, SwingKey::k_stow, motion)`: the small gun across the lower pack pointing left, grip
 ///   back; the medium gun across the upper pack pointing right, grip toward the pack; they overlap
 ///   when together taller than the pack less `k_medium_stow_drop`, see `swingKeyframe`), `k_large`
-///   hanging muzzle up from the large arm, the front end of its bottom face on the idle arm's
-///   effector (`hangingWeaponPose(state, aim.frame, -1, half_extents, motion)`; a `k_large`
-///   weapon is held there by the claws on its rail's front, `carrierArmPoses`). Any other class
+///   hanging muzzle up from the large arm's claws (`hangingWeaponPose(state, aim.frame, -1,
+///   weapon, motion)`, the claw anchor on the hanging arm's effector, `carrierArmPoses`; the slot's
+///   weapon, medium guns included, PLAN-utility-arm-layout). Any other class
 ///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`.
 ///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
 ///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
@@ -527,7 +527,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
             return WeaponBoxPose{center, forward, right, up, half_extents};
         }
         case Category::k_large:
-            return hangingWeaponPose(state, aim.frame, -1.0, half_extents, motion);
+            return hangingWeaponPose(state, aim.frame, -1.0, weapon, motion);
         case Category::k_small:
         case Category::k_medium:
         case Category::k_arm:

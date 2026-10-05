@@ -17,16 +17,21 @@
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/weapon/weapon_category_type.hpp"
+#include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/rail_claw.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_part.hpp"
 
 // The keyframe rig of the utility arm (PLAN-utility-arm-rig): named keyframes as per-segment unit
 // directions in the chest frame (the heading frame while the body is upright), forward kinematics,
-// the per-segment slerp blend, and the root, lengths and hanging gun of the two-segment weapon arm
-// shared by the utility arm (side +1: the arm-slot gun, the grapple launcher) and the heavy's large
-// carrier arm (side -1, the utility arm's first two segments mirrored on the pack's top left); the
-// arm's rail rule is rail_arm.hpp. Presentation only; no simulation code reads it. Pure,
-// header-only.
+// the per-segment slerp blend, and the root, lengths, rail anchor and hanging gun of the
+// two-segment weapon arm shared by the utility arm (side +1: the arm-slot gun, the grapple
+// launcher) and the heavy's large carrier arm (side -1, the utility arm's mirror twin,
+// PLAN-utility-arm-layout D2); the arm's drawn rail rule is rail_arm.hpp. Presentation only; no
+// simulation code reads it. Pure, header-only.
 namespace unbound {
 
 /// \brief The named utility-arm keyframes (PLAN-utility-arm-rig, Design table).
@@ -38,7 +43,6 @@ enum class ArmKeyframe : std::uint8_t {
     k_flag_carry,
     k_hold_in_view,
     k_weapon_idle,
-    k_weapon_fire,
 };
 
 /// \brief Three unit segment directions in the chest frame (`boneDirection` of the chest bone),
@@ -60,12 +64,6 @@ inline constexpr double k_arm_throw_tilt_deg = 35.0;
 ///   smallest 5-degree lean that, at tilt 35 degrees, keeps the heavy's steep-upward throw point
 ///   outside its capsule.
 inline constexpr double k_arm_release_lean_deg = 10.0;
-
-/// \brief The elevation (degrees) of both segments of `k_weapon_fire`: segment 1 rises this far
-///   toward the arm's own side, segment 2 this far toward the front. Developer estimate
-///   2026-10-04 (PLAN-weapon-arm-rails): "first segment ... pointing diagonally sidewards and
-///   second ... pointing forward up".
-inline constexpr double k_arm_weapon_fire_elevation_deg = 45.0;
 
 /// \brief How far below the release direction segment 3 ends the throw swing (developer
 ///   2026-09-28, "animation goes until" the 30-degree-down pose).
@@ -144,13 +142,11 @@ namespace detail {
 ///     `k_arm_hold_in_view_azimuth_deg[i]` (70°, 10°, -10°) on a suit whose
 ///     `suitGeometry(suit).arm.root.right` is 0, `k_arm_hold_in_view_off_centre_azimuth_deg[i]`
 ///     (30°, 10°, -30°) on a suit whose utility root is right of centre (the heavy).
-///   - `k_weapon_idle`: (0, -sin φ, cos φ), (0, -1, 0), and in `segment[2]` the hanging weapon's
-///     axis: (0, 0, -1) for side +1 (the arm railgun hangs down), (0, 0, 1) for side -1 (the large
-///     weapon's axis points up, muzzle up).
-///   - `k_weapon_fire`: with e = `k_arm_weapon_fire_elevation_deg` (45°): segment 1 `(cos e, 0,
-///     sin e)`, segment 2 `(0, cos e, sin e)`, `segment[2]` = segment 2. After the side flip (every
-///     right component times `side`) segment 1 points up and outward toward the arm's own side
-///     (right for +1, left for -1) and segment 2 points up and forward on both sides.
+///   - `k_weapon_idle` (the hanging weapon arm, PLAN-utility-arm-layout): `(0, -sin a1, cos a1)`,
+///     `(0, -sin a2, cos a2)` with `a1 = suitGeometry(suit).arm.hang.segment1_back`, `a2 =
+///     .segment2_back` (0 straight up, 90 straight back, 180 straight down), and in `segment[2]`
+///     the hanging gun's axis `(0, 0, 1)` (muzzle up) on both sides. Every `x` is 0, so the side
+///     flip changes nothing.
 ///   Every direction is unit. Pure.
 /// \pre `suit` valid; `side` is +1 or -1.
 [[nodiscard]] inline ArmDirections armKeyframeDirections(ArmKeyframe keyframe, suit::SuitType suit,
@@ -158,7 +154,6 @@ namespace detail {
     double const tilt_back = detail::idleTiltBackRad(suit);
     double const tilt = detail::armRadians(k_arm_throw_tilt_deg);
     double const lean = detail::armRadians(k_arm_release_lean_deg);
-    double const fire_elevation = detail::armRadians(k_arm_weapon_fire_elevation_deg);
     double const follow = detail::armRadians(k_arm_follow_through_deg);
     Vec3<double> const up{0.0, 0.0, 1.0};
     Vec3<double> const back{0.0, -1.0, 0.0};
@@ -172,9 +167,16 @@ namespace detail {
         case ArmKeyframe::k_idle:
             directions.segment = {leaning, back, down};
             break;
-        case ArmKeyframe::k_weapon_idle:
-            directions.segment = {leaning, back, side > 0.0 ? down : up};
+        case ArmKeyframe::k_weapon_idle: {
+            ArmHang const& hang = suitGeometry(suit).arm.hang;
+            auto const hanging = [](DegreeI32 back_deg) {
+                double const a =
+                    detail::armRadians(static_cast<double>(back_deg.numerical_value_in(deg)));
+                return Vec3<double>{0.0, -std::sin(a), std::cos(a)};
+            };
+            directions.segment = {hanging(hang.segment1_back), hanging(hang.segment2_back), up};
             break;
+        }
         case ArmKeyframe::k_fling_ready: {
             Vec3<double> const back_right = normalized(Vec3<double>{1.0, -1.0, 1.0});
             directions.segment = {back_right, back, back_right};
@@ -201,12 +203,6 @@ namespace detail {
                     Vec3<double>{std::sin(polar) * std::sin(azimuth),
                                  std::sin(polar) * std::cos(azimuth), std::cos(polar)};
             }
-            break;
-        }
-        case ArmKeyframe::k_weapon_fire: {
-            Vec3<double> const first{std::cos(fire_elevation), 0.0, std::sin(fire_elevation)};
-            Vec3<double> const second{0.0, std::cos(fire_elevation), std::sin(fire_elevation)};
-            directions.segment = {first, second, second};
             break;
         }
     }
@@ -301,35 +297,96 @@ namespace detail {
     return box.center + box.forward * along - box.up * box.half_extents.y;
 }
 
-/// \brief The weapon hanging idle from the two-segment arm on `side`, half extents
-///   `half_extents` (`(x, y, z)`, weapon-box convention): with `T = torsoSkeletonPose(state,
-///   aim_frame, motion)` and `Q` its chest bone, effector `E = armForward(weaponArmRoot(state,
-///   aim_frame, side, motion), Q, armKeyframeDirections(k_weapon_idle, suit, side),
-///   detail::weaponArmSegmentLengths(suit), 2)[2]`; with `U = Q.up` and `F = Q.forward` (world up
-///   and `detail::headingBasis(aim_frame).horizontal` with the zero motion): `up = -F` (the top
-///   face away from the pack, the bottom face toward it), `center = E - U * z - F * y` on both
-///   sides, and
-///   - side +1 (the arm railgun): `forward = -U`, hanging straight down, `right = cross(forward,
-///     up) = -Q.right`; gripped at the rear end of its bottom face: `armGripPoint(result, -z)`
-///     equals `E` (1e-9 mm).
-///   - side -1 (the large weapon): `forward = U`, muzzle up, `right = cross(forward, up) =
-///     Q.right`; the front end of its bottom face (toward the pack) on the effector:
-///     `armGripPoint(result, +z)` equals `E` (1e-9 mm). The gun body hangs behind the effector,
-///     below it. (The weapon arms clamp the hanging gun's rail at its upper end, `railRestSlide`:
-///     the end nearest the arm for every gun but the impalers, whose rail, the folded limb, lies
-///     toward the spine's front.)
-///   Axes unit and orthogonal, `up == cross(right, forward)`. Depends on `aim_frame` through its
-///   heading only. Pure.
-/// \pre as `weaponArmRoot`; `half_extents` all > 0.
+namespace detail {
+
+/// \brief The claw set every weapon arm ends in on a rail: `railClaw(k_utility_arm_segment_radius,
+///   k_weapon_rail_half_section)`.
+[[nodiscard]] constexpr RailClawGeometry railArmClaw() {
+    return railClaw(k_utility_arm_segment_radius, k_weapon_rail_half_section);
+}
+
+}  // namespace detail
+
+/// \brief How far the claws may slide from the rail's centre: `h.z - c.saddle_half.forward` with
+///   `h = weaponFrameVec(rail.half_extents)` and `c = railClaw(k_utility_arm_segment_radius,
+///   k_weapon_rail_half_section)` (mm as `weaponFrameVec` converts): the largest `|g|` at which
+///   the claws' saddle stays on the rail. Pure.
+/// \pre `rail.half_extents.forward >= c.saddle_half.forward` (static_asserted for every rail
+///   `weaponRail` returns on a robot carrier, `detail::everyRailHoldsTheClaws`).
+[[nodiscard]] inline Length railSlideLimit(WeaponPart const& rail) {
+    return MilliMeterF64{rail.half_extents.forward - detail::railArmClaw().saddle_half.forward};
+}
+
+/// \brief The claw hub centre on the gun posed as `box`, whose rail is `rail`, at slide `g`:
+///   `box.center + box.right * o.x + box.forward * (o.z + clamp(g, -L, L)) + box.up * (o.y - h.y
+///   + c.hub_offset.up)` with `o = weaponFrameVec(rail.offset)`, `h =
+///   weaponFrameVec(rail.half_extents)` (x right, y up, z forward), `L = railSlideLimit(rail)`, `c`
+///   as `railSlideLimit`. So the anchor lies on a line parallel to `box.forward`, under the rail's
+///   bottom-face centre line by `-c.hub_offset.up` (the hub sphere's top touches the rail); it is
+///   affine in `g` on `[-L, L]` and constant beyond; it moves rigidly with `box`. Reads only
+///   `box`'s centre and axes, never `box.half_extents`. Pure.
+/// \pre `box`'s axes unit and orthogonal; `rail` a `weaponRail` result.
+[[nodiscard]] inline Vec3<Length> railClawAnchor(WeaponBoxPose const& box, WeaponPart const& rail,
+                                                 Length g) {
+    Vec3<Length> const o = weaponFrameVec(rail.offset);
+    Vec3<Length> const h = weaponFrameVec(rail.half_extents);
+    Length const limit = railSlideLimit(rail);
+    Length const below = o.y - h.y + MilliMeterF64{detail::railArmClaw().hub_offset.up};
+    return box.center + box.right * o.x + box.forward * (o.z + std::clamp(g, -limit, limit)) +
+           box.up * below;
+}
+
+/// \brief The slide at which the claws hold a hanging gun of half extents `half_extents` on `rail`
+///   so that its rear face lies `rear_drop` below the claw anchor: `clamp(rear_drop -
+///   half_extents.z - o.z, -L, L)` (`o = weaponFrameVec(rail.offset)`, `L =
+///   railSlideLimit(rail)`). Unclamped, the gun of `hangingWeaponBox(E, chest, half_extents,
+///   rail, result)` has its rear face exactly `rear_drop` below `E` along `chest.up`. Pure.
+/// \pre as `railSlideLimit`; `half_extents.z > 0`.
+[[nodiscard]] inline Length railHangSlide(WeaponPart const& rail, Vec3<Length> const& half_extents,
+                                          MilliMeterI32 rear_drop) {
+    Length const limit = railSlideLimit(rail);
+    Length const drop = MilliMeterF64{rear_drop};
+    return std::clamp(drop - half_extents.z - weaponFrameVec(rail.offset).z, -limit, limit);
+}
+
+/// \brief The gun hanging muzzle up from claws at `slide`, the claw anchor on `effector`:
+///   `forward = chest.up`, `up = -chest.forward` (the rail and the bottom face toward the pack),
+///   `right = cross(forward, up) = chest.right`, half extents `half_extents`, and the centre such
+///   that `railClawAnchor(result, rail, slide)` equals `effector` within 1e-9 mm. Axes unit,
+///   orthogonal, `up == cross(right, forward)`. Rigid in `chest`: turning `chest` and `effector`
+///   together turns the box with them. Pure.
+/// \pre `chest` axes unit and orthogonal; `half_extents` all > 0; `rail` a `weaponRail` result.
+[[nodiscard]] inline WeaponBoxPose hangingWeaponBox(Vec3<Length> const& effector,
+                                                    BoneFrame const& chest,
+                                                    Vec3<Length> const& half_extents,
+                                                    WeaponPart const& rail, Length slide) {
+    Vec3<double> const forward = chest.up;
+    Vec3<double> const up = chest.forward * -1.0;
+    Vec3<double> const right = cross(forward, up);
+    WeaponBoxPose box{effector, forward, right, up, half_extents};
+    box.center = effector - (railClawAnchor(box, rail, slide) - effector);
+    return box;
+}
+
+/// \brief The gun `type` hanging idle from the two-segment weapon arm on `side`:
+///   `hangingWeaponBox(E, Q, h, rail, railHangSlide(rail, h, arm.hang.rear_drop))` with `Q` the
+///   chest bone of `torsoSkeletonPose(state, aim_frame, motion)`, `E` the effector
+///   `armForward(weaponArmRoot(state, aim_frame, side, motion), Q,
+///   armKeyframeDirections(k_weapon_idle, suit, side), detail::weaponArmSegmentLengths(suit),
+///   2)[2]`, `h = weaponFrameVec(k_grapple_launcher_half_extents)` for `k_grapple`, else
+///   `weaponFrameVec(weaponFoldedHalfExtents(type))`, and `rail = *weaponRail(type, side > 0 ?
+///   k_arm : k_large)`. Muzzle up on both sides (PLAN-utility-arm-layout, Design §3). Depends on
+///   `aim_frame` through its heading only. Pure.
+/// \pre as `weaponArmRoot`; `weaponRail(type, side > 0 ? k_arm : k_large)` engaged; every field
+///   of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim_frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
+///   world-referenced ones do not. Every clearance statement about the hang is for the zero
 ///   motion. The whole box rides on the chest: for every `motion` its centre and axes are `C` of
 ///   its zero-motion result, `C` the rigid map that takes the rest chest frame onto the posed one.
 [[nodiscard]] inline WeaponBoxPose hangingWeaponPose(PlayerState const& state,
                                                      Vec3<double> const& aim_frame, double side,
-                                                     Vec3<Length> const& half_extents,
+                                                     weapon::WeaponType type,
                                                      BodyMotion const& motion = {}) {
     SkeletonPose const torso = torsoSkeletonPose(state, aim_frame, motion);
     BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
@@ -337,12 +394,14 @@ namespace detail {
     std::array<Vec3<Length>, 4> const joints = armForward(
         detail::weaponArmRootOn(state, torso, side), chest,
         armKeyframeDirections(ArmKeyframe::k_weapon_idle, state.suit_type, side), lengths, 2);
-    Vec3<double> const forward = side > 0.0 ? chest.up * -1.0 : chest.up;
-    Vec3<double> const up = chest.forward * -1.0;
-    Vec3<double> const right = cross(forward, up);
-    Vec3<Length> const center =
-        joints[2] - chest.up * half_extents.z - chest.forward * half_extents.y;
-    return WeaponBoxPose{center, forward, right, up, half_extents};
+    Vec3<Length> const half =
+        weaponFrameVec(type == weapon::WeaponType::k_grapple ? k_grapple_launcher_half_extents
+                                                             : weaponFoldedHalfExtents(type));
+    WeaponPart const rail = *weaponRail(
+        type, side > 0.0 ? weapon::WeaponCategoryType::k_arm : weapon::WeaponCategoryType::k_large);
+    return hangingWeaponBox(
+        joints[2], chest, half, rail,
+        railHangSlide(rail, half, suitGeometry(state.suit_type).arm.hang.rear_drop));
 }
 
 }  // namespace unbound

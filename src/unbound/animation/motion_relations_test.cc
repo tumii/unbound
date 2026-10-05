@@ -334,7 +334,6 @@ TEST(MotionRelationsTest, TheHipKeysStayUnderATorsoBendAndMoveUnderARootLean) {
 // --- weaponArmRoot, hangingWeaponPose ---
 
 TEST(MotionRelationsTest, TheWeaponArmRootAndTheHangingGunRideOnTheChest) {
-    Vec3<Length> const half{60.0 * mm, 80.0 * mm, 400.0 * mm};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = settled(suit, InventorySlot::k_melee);
         for (double const side : {1.0, -1.0}) {
@@ -345,8 +344,10 @@ TEST(MotionRelationsTest, TheWeaponArmRootAndTheHangingGunRideOnTheChest) {
                     RigidMap const c = chestMap(state, dir, m);
                     expectVecNear(c.point(weaponArmRoot(state, dir, side)),
                                   weaponArmRoot(state, dir, side, m), k_point_tol);
-                    expectBoxNear(c.box(hangingWeaponPose(state, dir, side, half)),
-                                  hangingWeaponPose(state, dir, side, half, m));
+                    weapon::WeaponType const gun =
+                        side > 0.0 ? weapon::WeaponType::k_railgun : weapon::WeaponType::k_mortar;
+                    expectBoxNear(c.box(hangingWeaponPose(state, dir, side, gun)),
+                                  hangingWeaponPose(state, dir, side, gun, m));
                 }
             }
         }

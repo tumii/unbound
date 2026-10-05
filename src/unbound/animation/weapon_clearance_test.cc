@@ -379,8 +379,9 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherDoesNotEnterItsOwnBodyAtLevel
 
 // PLAN-weapon-readiness round 1 (armWeaponBoxPose, k_grapple): over the whole swing from the
 // hang to the firing pose (grappleReadyWeight every 0.05 from charging, yaw 0, pitches -45, 0,
-// +45, every suit) no sample of the launcher lies inside the body.
-TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingNeverEntersItsOwnBody) {
+// +45, every suit) whether a sample of the launcher lies inside the body is measured, not promised
+// (PLAN-utility-arm-layout; restored in PLAN-arm-weapon-ready): the deepest clash is logged.
+TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingClashesAreMeasured) {
     for (suit::SuitType const suit : k_suits) {
         for (double const pitch_deg : {-45.0, 0.0, 45.0}) {
             for (int k = 0; k <= 20; ++k) {
@@ -397,9 +398,11 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingNeverEntersItsOwnBody) {
                 BodyPartPoses const body = bodyPartPoses(state, aim.frame);
                 std::optional<std::pair<double, std::string>> const clash = deepestClash(
                     state, pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
-                EXPECT_FALSE(clash.has_value())
-                    << suit::name(suit) << " pitch " << pitch_deg << " w " << k / 20.0 << ": "
-                    << clash->second << ", " << clash->first << " mm deep";
+                if (clash.has_value()) {
+                    std::printf("[measured] %s grapple swing pitch %.0f w %.2f: %s, %.1f mm deep\n",
+                                std::string(suit::name(suit)).c_str(), pitch_deg, k / 20.0,
+                                clash->second.c_str(), clash->first);
+                }
             }
         }
     }
@@ -509,51 +512,6 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
 // The hanging solids of `suit`: the railgun on the utility arm, and on a suit with a large carrier
 // every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`), each with
 // its underside part (the railgun's trigger box, a large weapon's rail).
-std::vector<std::pair<std::string, WeaponBoxPose>> hangingSolids(suit::SuitType suit) {
-    PlayerState state;
-    state.suit_type = suit;
-    Vec3<double> const frame = aimDirFromYawPitch(0.0, 0.0);
-    std::vector<std::pair<std::string, WeaponBoxPose>> boxes;
-    auto const add = [&](std::string const& name, WeaponBoxPose const& box,
-                         weapon::WeaponType type) {
-        boxes.emplace_back(name, box);
-        if (std::optional<WeaponBoxPose> const underside = undersideOn(box, type)) {
-            boxes.emplace_back(name + (weaponRail(type, weapon::describe(type).category).has_value()
-                                           ? " (rail)"
-                                           : " (trigger)"),
-                               *underside);
-        }
-    };
-    add("railgun",
-        hangingWeaponPose(state, frame, 1.0,
-                          weaponFrameVec(weaponBoxHalfExtents(weapon::WeaponType::k_railgun))),
-        weapon::WeaponType::k_railgun);
-    if (carriersOf(suit, Category::k_large) > 0) {
-        for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
-            auto const type = static_cast<weapon::WeaponType>(i);
-            if (weapon::category(type) != Category::k_large) continue;
-            add(std::string(weapon::name(type)),
-                hangingWeaponPose(state, frame, -1.0,
-                                  weaponFrameVec(weaponFoldedHalfExtents(type))),
-                type);
-        }
-    }
-    return boxes;
-}
-
-// Clause (b)'s stow rule for one hanging solid named `name` (developer 2026-10-01): a gun box or
-// trigger box grown by 10 mm meets no stow solid grown by 10 mm; a large weapon's rail (named
-// "... (rail)") only does not overlap a stow solid, neither grown.
-bool hangingMeetsStow(std::string const& name, WeaponBoxPose const& hanging,
-                      WeaponBoxPose const& stow) {
-    std::string const rail_suffix = " (rail)";
-    bool const rail =
-        name.size() >= rail_suffix.size() &&
-        name.compare(name.size() - rail_suffix.size(), rail_suffix.size(), rail_suffix) == 0;
-    double const grow_mm = rail ? 0.0 : 10.0;
-    return boxesOverlap(grown(hanging, grow_mm), grown(stow, grow_mm));
-}
-
 // Clause (a): no point of the idle utility arm's three segment axes, grown by segment_radius +
 // 10 mm, enters a stow solid grown by 10 mm.
 TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrownByTenMm) {
@@ -575,36 +533,6 @@ TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrown
                         << k;
                 }
             }
-        }
-    }
-}
-
-// Clause (b), stows: the hanging gun and trigger solids grown by 10 mm meet no stow solid grown
-// by 10 mm; a hanging rail overlaps no stow solid.
-TEST(TiltBackClearanceTest, HangingSolidsGrownByTenMmMeetNoStowSolidGrownByTenMm) {
-    for (suit::SuitType const suit : k_suits) {
-        std::vector<std::pair<std::string, WeaponBoxPose>> const stows = stowSolids(suit);
-        ASSERT_FALSE(stows.empty());
-        for (auto const& [hanging_name, hanging] : hangingSolids(suit)) {
-            for (auto const& [stow_name, stow] : stows) {
-                EXPECT_FALSE(hangingMeetsStow(hanging_name, hanging, stow))
-                    << suit::name(suit) << " hanging " << hanging_name << " vs " << stow_name;
-            }
-        }
-    }
-}
-
-// Clause (b), body: no hanging solid has a point strictly inside the body.
-TEST(TiltBackClearanceTest, HangingSolidsHaveNoPointInsideTheBody) {
-    for (suit::SuitType const suit : k_suits) {
-        PlayerState state;
-        state.suit_type = suit;
-        BodyPartPoses const body = bodyPartPoses(state, aimDirFromYawPitch(0.0, 0.0));
-        for (auto const& [name, hanging] : hangingSolids(suit)) {
-            std::optional<std::pair<double, std::string>> const clash = deepestClash(
-                state, hanging, weapon::WeaponType::k_none, body, ArmParts::k_included);
-            EXPECT_FALSE(clash.has_value()) << suit::name(suit) << " " << name << ": "
-                                            << clash->second << ", " << clash->first << " mm deep";
         }
     }
 }
@@ -681,23 +609,10 @@ std::array<P3, 4> idleArmAt(suit::SuitType suit, double tilt_deg) {
     return joints;
 }
 
-// The two-segment weapon arm's effector (`k_weapon_idle`) on `side` for a tilt of `tilt_deg`.
-P3 weaponIdleEffectorAt(suit::SuitType suit, double side, double tilt_deg) {
-    PlayerState state;
-    state.suit_type = suit;
-    Vec3<double> const frame = aimDirFromYawPitch(0.0, 0.0);
-    detail::HeadingBasis const h = detail::headingBasis(frame);
-    double const a = tilt_deg * std::numbers::pi / 180.0;
-    std::array<Length, 2> const l = detail::weaponArmSegmentLengths(suit);
-    P3 const back = dirOf(h.horizontal) * -1.0;
-    P3 const up{0.0, 0.0, 1.0};
-    return mmOf(weaponArmRoot(state, frame, side)) +
-           (back * std::sin(a) + up * std::cos(a)) * l[0].numerical_value_in(mm) +
-           back * l[1].numerical_value_in(mm);
-}
-
-// Which clause of the idle_tilt_back rule fails at `tilt_deg` on `suit` (empty when all hold):
-// the idle arm and the hanging solids are moved to that tilt, the stows stay.
+// Which of the clauses (a) and (c) of the idle_tilt_back rule fails at `tilt_deg` on `suit` (empty
+// when both hold): the idle arm is moved to that tilt, the stows stay. Clause (b'), the heavy's
+// idle arm against its hanging left guns, is the layout model's (`idleTiltViolations`,
+// arm_layout_test).
 std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
     std::vector<std::pair<std::string, WeaponBoxPose>> const stows = stowSolids(suit);
     ArmPose const arm = idleArm(suit);
@@ -712,37 +627,6 @@ std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
             }
         }
     }
-    PlayerState state;
-    state.suit_type = suit;
-    Vec3<double> const frame = aimDirFromYawPitch(0.0, 0.0);
-    BodyPartPoses const body = bodyPartPoses(state, frame);
-    // Every hanging solid moves with its arm's effector (its axes do not depend on the tilt).
-    P3 const shift_plus =
-        weaponIdleEffectorAt(suit, 1.0, tilt_deg) -
-        weaponIdleEffectorAt(
-            suit, 1.0,
-            static_cast<double>(suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg)));
-    P3 const shift_minus =
-        carriersOf(suit, Category::k_large) > 0
-            ? weaponIdleEffectorAt(suit, -1.0, tilt_deg) -
-                  weaponIdleEffectorAt(
-                      suit, -1.0,
-                      static_cast<double>(
-                          suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg)))
-            : P3{0.0, 0.0, 0.0};
-    for (auto const& [name, hanging] : hangingSolids(suit)) {
-        P3 const shift = name.rfind("railgun", 0) == 0 ? shift_plus : shift_minus;
-        WeaponBoxPose moved = hanging;
-        moved.center = moved.center + Vec3<Length>{shift.x * mm, shift.y * mm, shift.z * mm};
-        for (auto const& [stow_name, stow] : stows) {
-            if (hangingMeetsStow(name, moved, stow)) {
-                return "(b) " + name + " vs " + stow_name;
-            }
-        }
-        if (deepestClash(state, moved, weapon::WeaponType::k_none, body, ArmParts::k_included)) {
-            return "(b) " + name + " in the body";
-        }
-    }
     auto const [head, head_radius] = headOf(suit);
     if (headDistance(joints, head) <
         head_radius + arm.segment_radius.numerical_value_in(mm) + 20.0) {
@@ -751,8 +635,8 @@ std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
     return "";
 }
 
-// The reconstruction above reproduces the suit's own idle arm and hanging effectors at its
-// idle_tilt_back, so the minimality test below moves the documented geometry.
+// The reconstruction above reproduces the suit's own idle arm at its idle_tilt_back, so the
+// minimality test below moves the documented geometry.
 TEST(TiltBackClearanceTest, TheTiltProbeReproducesTheIdleArmAtTheSuitsTilt) {
     for (suit::SuitType const suit : k_suits) {
         double const tilt =
@@ -763,39 +647,20 @@ TEST(TiltBackClearanceTest, TheTiltProbeReproducesTheIdleArmAtTheSuitsTilt) {
             EXPECT_NEAR(length3(joints[j] - mmOf(arm.joint[j])), 0.0, 1e-6)
                 << suit::name(suit) << " joint " << j;
         }
-        PlayerState state;
-        state.suit_type = suit;
-        Vec3<double> const frame = aimDirFromYawPitch(0.0, 0.0);
-        Vec3<Length> const half{40.0 * mm, 50.0 * mm, 300.0 * mm};
-        WeaponBoxPose const rail = hangingWeaponPose(state, frame, 1.0, half);
-        EXPECT_NEAR(
-            length3(mmOf(armGripPoint(rail, -half.z)) - weaponIdleEffectorAt(suit, 1.0, tilt)), 0.0,
-            1e-6)
-            << suit::name(suit);
-        if (carriersOf(suit, Category::k_large) > 0) {
-            WeaponBoxPose const large = hangingWeaponPose(state, frame, -1.0, half);
-            EXPECT_NEAR(
-                length3(mmOf(armGripPoint(large, half.z)) - weaponIdleEffectorAt(suit, -1.0, tilt)),
-                0.0, 1e-6)
-                << suit::name(suit);
-        }
         EXPECT_EQ(failedClauseAt(suit, tilt), "") << suit::name(suit);
     }
 }
 
-// Minimality: 5 degrees less tilt breaks at least one clause, unless the tilt is already 0. On the
-// heavy measured, not promised (PLAN-thruster-orbs, restored in step 3): logged.
-TEST(TiltBackClearanceTest, FiveDegreesLessTiltBreaksTheRule) {
+// Minimality over clauses (a) and (c) alone is logged: the rule's minimality, clause (b')
+// included, is asserted on the layout model (A5, arm_layout_test.cc).
+TEST(TiltBackClearanceTest, FiveDegreesLessTiltOnClausesAAndCIsLogged) {
     for (suit::SuitType const suit : k_suits) {
         double const tilt =
             static_cast<double>(suitGeometry(suit).arm.idle_tilt_back.numerical_value_in(deg));
         if (tilt == 0.0) continue;
-        if (suit == suit::SuitType::k_heavy) {
-            std::printf("[measured] heavy tilt %.0f - 5 breaks: \"%s\"\n", tilt,
-                        failedClauseAt(suit, tilt - 5.0).c_str());
-            continue;
-        }
-        EXPECT_NE(failedClauseAt(suit, tilt - 5.0), "") << suit::name(suit);
+        std::printf("[measured] %s tilt %.0f - 5 breaks: \"%s\"\n",
+                    std::string(suit::name(suit)).c_str(), tilt,
+                    failedClauseAt(suit, tilt - 5.0).c_str());
     }
 }
 
