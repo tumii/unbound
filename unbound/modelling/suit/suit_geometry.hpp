@@ -614,7 +614,7 @@ inline constexpr std::array
                                        .half_forward = 100 * mm,
                                        .rounding = 45 * mm},
                             .shoulder_joint_radius = 54 * mm,
-                            .elbow_joint_radius = 43 * mm,
+                            .elbow_joint_radius = 46 * mm,
                             .upper_arm_radius = {.start = 48 * mm, .end = 40 * mm},
                             .forearm_radius = {.start = 40 * mm, .end = 28 * mm},
                             .hand_half = {.right = 48 * mm, .forward = 57 * mm, .up = 39 * mm},
@@ -692,7 +692,7 @@ inline constexpr std::array
                                        .half_forward = 112 * mm,
                                        .rounding = 50 * mm},
                             .shoulder_joint_radius = 63 * mm,
-                            .elbow_joint_radius = 49 * mm,
+                            .elbow_joint_radius = 52 * mm,
                             .upper_arm_radius = {.start = 57 * mm, .end = 46 * mm},
                             .forearm_radius = {.start = 46 * mm, .end = 32 * mm},
                             .hand_half = {.right = 51 * mm, .forward = 62 * mm, .up = 41 * mm},
@@ -770,7 +770,7 @@ inline constexpr std::array
                                        .half_forward = 145 * mm,
                                        .rounding = 60 * mm},
                             .shoulder_joint_radius = 78 * mm,
-                            .elbow_joint_radius = 61 * mm,
+                            .elbow_joint_radius = 64 * mm,
                             .upper_arm_radius = {.start = 72 * mm, .end = 58 * mm},
                             .forearm_radius = {.start = 58 * mm, .end = 38 * mm},
                             .hand_half = {.right = 59 * mm, .forward = 69 * mm, .up = 48 * mm},
@@ -880,9 +880,9 @@ inline constexpr std::array
 ///       `forearm_radius`, `thigh_radius`, `shin_radius`). No relation ties a joint ball's radius
 ///       to the capsules that end on it: a ball may be smaller than a limb end (developer decision
 ///       2026-10-05, the balls only hint at the player colour), with one exception:
-///       `elbow_joint_radius == max(upper_arm_radius.end, forearm_radius.start) + 3` (developer
-///       decision 2026-10-05, PLAN-joint-limits and its art review: a thin player-colour ring
-///       around the elbow with no surface coplanar to a capsule, at 3 mm of the arm's clearance).
+///       `elbow_joint_radius == max(upper_arm_radius.end, forearm_radius.start) + 6` (developer
+///       decision 2026-10-05, PLAN-joint-limits and its art review: a player-colour ring
+///       around the elbow with no surface coplanar to a capsule, clean on every suit's mesh).
 ///     - `0 <= rounding <` every half size of its box (jaw, yoke, chest, abdomen, pelvis, foot),
 ///       so every box is well formed for `bodyPartOutsideMm`.
 ///
@@ -1270,7 +1270,7 @@ namespace detail {
          {p.upper_arm_radius, p.forearm_radius, p.thigh_radius, p.shin_radius}) {
         if (r.end > r.start) return false;
     }
-    if (p.elbow_joint_radius != std::max(p.upper_arm_radius.end, p.forearm_radius.start) + 3 * mm) {
+    if (p.elbow_joint_radius != std::max(p.upper_arm_radius.end, p.forearm_radius.start) + 6 * mm) {
         return false;
     }
     auto const block_fits = [](TorsoBlock const& block, MilliMeterI32 half_up) {
