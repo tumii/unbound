@@ -118,47 +118,65 @@ TEST(PackFollowingInnerMainsTest, SeatsThePackOnTheInnerMainsAndKeepsEveryOtherF
     EXPECT_TRUE(sameBody(rest, body));
 }
 
-// --- searchThrusterLayout (light only: the medium and heavy runs are too slow for the suite) ---
+// --- searchThrusterLayout ---
 
-class LightSearchTest : public ::testing::Test {
+class SearchTest : public ::testing::Test {
    protected:
-    static void SetUpTestSuite() { result = searchThrusterLayout(suit::SuitType::k_light); }
-    static SearchResult result;
+    static void SetUpTestSuite() {
+        for (suit::SuitType const t : k_suit_types) {
+            results[toUnderlying(t)] = searchThrusterLayout(t);
+        }
+    }
+    static SearchResult const& of(suit::SuitType t) { return results[toUnderlying(t)]; }
+    static std::array<SearchResult, 3> results;
 };
 
-SearchResult LightSearchTest::result{};
+std::array<SearchResult, 3> SearchTest::results{};
 
-TEST_F(LightSearchTest, FindsAZeroViolationLayoutThatKeepsTheRelations) {
-    EXPECT_EQ(result.violations, 0U);
-    EXPECT_TRUE(
-        thrusterPlacementRelationsHold(suit::SuitType::k_light, result.body, result.layout));
+TEST_F(SearchTest, LightFindsAZeroViolationLayout) {
+    EXPECT_EQ(of(suit::SuitType::k_light).violations, 0U);
 }
 
-TEST_F(LightSearchTest, ReportsTheRecountedViolationsAndItsOwnScore) {
-    EXPECT_EQ(result.violations, layoutViolationCount(result.body, result.layout));
-    EXPECT_EQ(result.score, layoutScore(suit::SuitType::k_light, result.layout));
+TEST_F(SearchTest, EveryResultKeepsTheRelations) {
+    for (suit::SuitType const t : k_suit_types) {
+        EXPECT_TRUE(thrusterPlacementRelationsHold(t, of(t).body, of(t).layout)) << suit::name(t);
+    }
 }
 
-TEST_F(LightSearchTest, HasNoMoreViolationsThanTheFirstPass) {
-    ThrusterLayout const first = firstPassThrusterLayout(suit::SuitType::k_light);
-    EXPECT_LE(result.violations,
-              layoutViolationCount(packFollowingInnerMains(rowBody(suit::SuitType::k_light), first),
-                                   first));
+TEST_F(SearchTest, ReportsTheRecountedViolationsAndItsOwnScore) {
+    for (suit::SuitType const t : k_suit_types) {
+        EXPECT_EQ(of(t).violations, layoutViolationCount(of(t).body, of(t).layout))
+            << suit::name(t);
+        EXPECT_EQ(of(t).score, layoutScore(t, of(t).layout)) << suit::name(t);
+    }
 }
 
-TEST_F(LightSearchTest, ChangesTheRowBodyOnlyInTheTwoPackFields) {
-    EXPECT_TRUE(sameBody(packFollowingInnerMains(rowBody(suit::SuitType::k_light), result.layout),
-                         result.body));
+TEST_F(SearchTest, HasNoMoreViolationsThanTheFirstPass) {
+    for (suit::SuitType const t : k_suit_types) {
+        ThrusterLayout const first = firstPassThrusterLayout(t);
+        EXPECT_LE(of(t).violations,
+                  layoutViolationCount(packFollowingInnerMains(rowBody(t), first), first))
+            << suit::name(t);
+    }
 }
 
-TEST_F(LightSearchTest, IsDeterministic) {
-    SearchResult const again = searchThrusterLayout(suit::SuitType::k_light);
-    EXPECT_EQ(again.violations, result.violations);
-    EXPECT_EQ(again.score, result.score);
-    EXPECT_EQ(again.layout.pod_radius, result.layout.pod_radius);
-    EXPECT_EQ(again.layout.pair_count, result.layout.pair_count);
-    EXPECT_EQ(again.layout.right, result.layout.right);
-    EXPECT_TRUE(sameBody(again.body, result.body));
+TEST_F(SearchTest, ChangesTheRowBodyOnlyInTheTwoPackFields) {
+    for (suit::SuitType const t : k_suit_types) {
+        EXPECT_TRUE(sameBody(packFollowingInnerMains(rowBody(t), of(t).layout), of(t).body))
+            << suit::name(t);
+    }
+}
+
+TEST_F(SearchTest, IsDeterministic) {
+    for (suit::SuitType const t : k_suit_types) {
+        SearchResult const again = searchThrusterLayout(t);
+        EXPECT_EQ(again.violations, of(t).violations) << suit::name(t);
+        EXPECT_EQ(again.score, of(t).score) << suit::name(t);
+        EXPECT_EQ(again.layout.pod_radius, of(t).layout.pod_radius) << suit::name(t);
+        EXPECT_EQ(again.layout.pair_count, of(t).layout.pair_count) << suit::name(t);
+        EXPECT_EQ(again.layout.right, of(t).layout.right) << suit::name(t);
+        EXPECT_TRUE(sameBody(again.body, of(t).body)) << suit::name(t);
+    }
 }
 
 }  // namespace
