@@ -116,6 +116,11 @@ struct BodyLandmarks {
     FrameOffsetMm head_center;
     MilliMeterI32 head_reach;
     MilliMeterI32 head_front;
+    /// The drawn lower back: `-(max(abdomen.half_forward, pelvis.half_forward) + inflation / 2)`.
+    /// Unlike the envelope landmarks it adds half the `inflation`, as the drawn torso does
+    /// (`drawnInflation`, PLAN-mannequin-skeleton round 3), so the pack's front face lies on the
+    /// drawn back (PLAN-thruster-orbs; orchestrator-accepted deviation from the plan's full
+    /// `inflation`).
     MilliMeterI32 waist_back;
     MilliMeterI32 backpack_forward;
     MilliMeterI32 backpack_bottom;
