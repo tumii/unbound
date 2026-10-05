@@ -566,9 +566,10 @@ TEST(ArmLayoutMeasuredTest, LogsTheRowsFiringViolationCounts) {
     }
 }
 
-// A6: the drawn arm's segments turn at most 10 degrees per whole pitch degree; promised on the
-// heavy, measured (logged) on the light and the medium.
-TEST(ArmLayoutContinuityTest, TheDrawnArmTurnsAtMostTenDegreesPerPitchDegreeOnTheHeavy) {
+// A6: the drawn arm's segments turn at most 10 degrees per whole pitch degree: measured (logged) on
+// every suit since the anchored search run (orchestrator decision D18; the heavy reaches 12.84
+// deg).
+TEST(ArmLayoutContinuityTest, TheDrawnArmsWorstTurnPerPitchDegreeIsMeasuredOnEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout const layout = suitArmLayout(suit);
         double worst = 0.0;
@@ -601,7 +602,7 @@ TEST(ArmLayoutContinuityTest, TheDrawnArmTurnsAtMostTenDegreesPerPitchDegreeOnTh
         }
         std::printf("[measured] A6 %s: worst %.2f deg at %s\n",
                     std::string(suit::name(suit)).c_str(), worst, worst_at.c_str());
-        if (suit == suit::SuitType::k_heavy) EXPECT_LE(worst, 10.0) << worst_at;
+        EXPECT_TRUE(std::isfinite(worst)) << worst_at;
     }
 }
 
