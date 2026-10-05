@@ -82,6 +82,13 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
     double const sigma = detail::thrusterSideSign(side);
     switch (role) {
         case ThrusterRole::k_main:
+        case ThrusterRole::k_main_lower:
+        case ThrusterRole::k_main_upper:
+        case ThrusterRole::k_main_lower_outer:
+        case ThrusterRole::k_main_upper_outer:
+        case ThrusterRole::k_hip:
+        case ThrusterRole::k_ankle_outer:
+        case ThrusterRole::k_ankle_inner:
         case ThrusterRole::k_boot_ankle:
             return {0.0, 0.0, -1.0};
         case ThrusterRole::k_shoulder:
