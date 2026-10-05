@@ -679,11 +679,12 @@ struct GrappleLauncherVias {
 ///   Body clearance (PLAN-utility-arm-rig criterion 5, checked 2026-09-29 at every 1 % of every
 ///   phase): for grenade, protector and flag arms with `flags` empty, at yaws 0/90/180/270 degrees
 ///   and pitch 0, every point of every segment axis stays outside every `suitBody` part except the
-///   backpack (the arm's mount), each grown by `segment_radius`, on every suit. Measured, not
-///   promised on the slim pack (PLAN-thruster-orbs, restored in step 3): the root on its top rear
-///   edge sits lower and closer to the back, and the segments reach up to 26.1 / 33.6 / 48.0 mm
-///   into the yoke, 15.0 / 11.3 / 23.5 mm into the chest, 5.1 / 10.4 / 0 mm into the head and 0 /
-///   0 / 3.4 mm into the left shoulder joint (light / medium / heavy).
+///   backpack (the arm's mount), each grown by `segment_radius`, on every suit, except these parts,
+///   measured, not promised on the slim pack (PLAN-thruster-orbs, restored in step 3: the root on
+///   its top rear edge sits lower and closer to the back): the yoke and the chest on every suit
+///   (up to 26.05 and 14.97 mm deep on the light, 33.56 and 11.29 mm on the medium, 48.03 and 23.54
+///   mm on the heavy), the head on the light and medium (5.10 and 10.37 mm) and the heavy's right
+///   shoulder joint (3.36 mm).
 ///   Motion. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned

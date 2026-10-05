@@ -534,15 +534,18 @@ namespace detail {
 ///   straight-up/-down aims included (the eye is on the axis and the aim basis' `right` is always
 ///   horizontal); that may be inside the capsule radius.
 /// \detail The spawn is inside the thrower's capsule on some aims; the round passes through its
-///   owner for the owner collision grace (`k_owner_collision_grace`, 100 ms, projectile.cpp).
-///   Invariant (orchestrator decision 2026-10-05, PLAN-thruster-orbs): for every aim pitch >= -60
-///   degrees, every thrown arm item (every arm throwable that is thrown, not placed) leaves the
-///   thrower's capsule before that grace ends, on every suit and yaw (a thrower standing still in
-///   the air, the round's sphere clear of the capsule at grace end). Below -60 degrees it is
-///   measured, not promised: the round is still inside the capsule at grace end for pitches
-///   -89..-78 on the light, -89..-72 on the medium and -89..-63 on the heavy, at worst 221.2,
-///   425.9 and 574.4 mm deep (pitch -81, -81, -80), and may then hit its own thrower once the
-///   grace ends.
+///   owner while its age is below `k_owner_collision_grace` (physics/projectile.hpp). The first
+///   un-graced step sweeps from the round's position at age `k_owner_collision_grace -
+///   k_physics_tick_ns` (its last graced position), and a sweep that starts inside the capsule hits
+///   at once. Invariant (orchestrator decision 2026-10-05, PLAN-thruster-orbs): for every aim pitch
+///   >= -60 degrees, every thrown arm item (every arm throwable that is thrown, not placed; the
+///   thrown flag is not covered: a flying flag passes through every agent, physics/flag_step.hpp)
+///   is clear of the thrower's capsule (its sphere outside it) at that last graced position, on
+///   every suit and yaw, for a thrower standing still in the air. Below -60 degrees it is
+///   measured, not promised (throwaway probe 2026-10-05, yaw in 15-degree steps): the round is
+///   still inside at its last graced position for pitches -89..-78 on the light, -89..-71 on the
+///   medium and -89..-62 on the heavy, at worst 276.2, 487.1 and 593.5 mm deep (pitch -81), and
+///   then hits its own thrower on the first un-graced step.
 /// \pre `aim_dir` unit.
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {

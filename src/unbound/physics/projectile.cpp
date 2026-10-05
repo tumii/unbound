@@ -47,17 +47,6 @@ Vec3<ExactSpeed> toExactSpeedVec(Vec3<Speed> const& v) {
             roundToMm(v.z.numerical_value_in(mm / s)) * (mm / s)};
 }
 
-// A just-fired projectile ignores its OWNER agent (the one that fired it)
-// for this long after spawn, so firing back through/around yourself --
-// e.g. a disc fired downward while jetting up -- doesn't immediately
-// detonate on your own capsule before the projectile has cleared it (the
-// spawn clearance alone isn't enough once the agent is *moving into* the
-// muzzle). Owner-specific: terrain (stepProjectile), other projectiles, and
-// EVERY OTHER agent's capsule still collide/detonate immediately -- only the
-// firer is graced (see resolveProjectileCollisions's owner check against
-// ProjectileState::owner).
-constexpr NanosecondI64 k_owner_collision_grace = 100'000'000 * ns;  // ~0.1s (10 ticks @ 100Hz)
-
 // Bounded-iteration bisection search for where a projectile's swept segment first crosses a
 // ground/ceiling face -- the fix for "Fast projectiles can tunnel past an agent above a ground
 // hit" (ISSUES.md): a slope's height varies with (x, y), so the naive component-wise end-of-tick z
