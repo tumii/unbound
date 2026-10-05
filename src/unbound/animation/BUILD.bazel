@@ -1,4 +1,4 @@
-load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
 # Animation: how drawn things move between the positions the simulation and `//unbound/modelling`
 # define (poses, keyframes, blends, inverse kinematics). No simulation code reads it. Depends on
@@ -241,6 +241,42 @@ cc_library(
         ":joint_angles",
         ":skeleton_frame",
         "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+    ],
+)
+
+# PLAN-joint-limits: the table generator library (envelope field, movement bound, tree builder).
+# Linked by :joint_limit_gen and tests only.
+cc_library(
+    name = "joint_limit_build",
+    srcs = ["joint_limit_build.cpp"],
+    hdrs = ["joint_limit_build.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body_motion",
+        ":joint_angles",
+        ":joint_limits",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-joint-limits: `joint_limit_gen <suit> <out.jlt>` bakes one suit's joint-limit table; the
+# genrules below run it for every suit.
+cc_binary(
+    name = "joint_limit_gen",
+    srcs = ["joint_limit_gen.cpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":joint_limit_build",
+        ":joint_limits",
         "//unbound/common:suit",
     ],
 )
