@@ -931,7 +931,9 @@ inline constexpr std::array
 ///   (`derivedArmRoot`); the utility arm's segments and
 ///   radius are the same on every suit (`k_utility_arm_segment_lengths`,
 ///   `k_utility_arm_segment_radius`); `idle_tilt_back` follows the rule on
-///   `ArmGeometry::idle_tilt_back` (computed by that rule with a throwaway probe, 2026-09-29,
+///   `ArmGeometry::idle_tilt_back` (its minimality on the heavy is measured, not promised on the
+///   PLAN-thruster-orbs slim pack, restored in step 3: 35 degrees keeps the rule too; computed by
+///   that rule with a throwaway probe, 2026-09-29,
 ///   PLAN-weapon-stow-and-equip: light 20, medium 20, heavy 40 degrees, limited then by the rolled
 ///   small stows' trigger boxes against the hanging segment 3 on the light and medium and by the
 ///   medium stows against the hanging large weapons on the heavy; the rule gives the same three
@@ -955,10 +957,14 @@ inline constexpr std::array
 ///   `k_hip_down` and `k_hand_over` keys; the unequip's front end at the `k_hand_back` and
 ///   `k_hip_up` keys; mirrored for the medium pair) lies within 9/10 of four segments from the
 ///   holding member's waypoint `joint[1]` at level aim, the medium pair's length at least the
-///   small pair's (draft "the minimum length necessary"). On the PLAN-mannequin-skeleton body
-///   the lengths still hold every target, but their minimality is measured, not promised (D2): 10
-///   mm shorter would hold too on the medium (small pair by 21.6 mm, medium pair by 2.2 mm) and
-///   the heavy (23.4 mm, 0.8 mm). The large arm is the utility arm's first two segments
+///   small pair's (draft "the minimum length necessary"). Their minimality is measured, not
+///   promised (PLAN-mannequin-skeleton D2): on the PLAN-thruster-orbs pack 10 mm shorter would
+///   still hold the medium pair's targets on the medium (by 94.6 mm) and the heavy (by 114.0 mm),
+///   not the small pair's. On the PLAN-thruster-orbs slim pack the 9/10 margin is measured, not
+///   promised (PLAN-thruster-orbs, restored in step 3): every target stays within four segments,
+///   but the small pair's hand-over and hand-back targets of the disc and shuriken launchers S lie
+///   up to 372.6 mm (light, of 360) and 407.0 mm (medium, of 396) from the waypoint. The large arm
+///   is the utility arm's first two segments
 ///   (`k_utility_arm_segment_lengths[0]`).
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
