@@ -1011,5 +1011,79 @@ TEST(SuitThrustersTest, EveryRadiusIsTheRowsPositivePodRadius) {
     }
 }
 
+// --- thrusterPlacementRelationsHold ---
+
+BodyProportions bodyOf(suit::SuitType t) {
+    return k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+}
+
+FrameOffsetMm& twinOf(ThrusterLayout& layout, ThrusterRole role) {
+    for (std::size_t q = 0; q < layout.pair_count; ++q) {
+        if (layout.right[q].role == role) return layout.right[q].center;
+    }
+    ADD_FAILURE() << "no twin of the role";
+    return layout.right[0].center;
+}
+
+TEST(ThrusterPlacementRelationsTest, HoldForEverySuitRow) {
+    for (suit::SuitType const t : k_suits) {
+        EXPECT_TRUE(thrusterPlacementRelationsHold(t, bodyOf(t), layoutOf(t))) << suit::name(t);
+    }
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheInnerMainIsLiftedOffThePackEdge) {
+    ThrusterLayout layout = layoutOf(suit::SuitType::k_medium);
+    twinOf(layout, ThrusterRole::k_main_lower).up += 1 * mm;
+    EXPECT_FALSE(thrusterPlacementRelationsHold(suit::SuitType::k_medium,
+                                                bodyOf(suit::SuitType::k_medium), layout));
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheUpperMainIsAsFlatAsItIsSteep) {
+    ThrusterLayout layout = layoutOf(suit::SuitType::k_medium);
+    FrameOffsetMm const lower = twinOf(layout, ThrusterRole::k_main_lower);
+    FrameOffsetMm& upper = twinOf(layout, ThrusterRole::k_main_upper);
+    upper.up = lower.up + (upper.right - lower.right);
+    EXPECT_FALSE(thrusterPlacementRelationsHold(suit::SuitType::k_medium,
+                                                bodyOf(suit::SuitType::k_medium), layout));
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheShouldersOuterEdgeMovesByMoreThanTheRadius) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const body = bodyOf(t);
+        ThrusterLayout const layout = layoutOf(t);
+        MilliMeterI32 const r = layout.pod_radius;
+        // The shoulder joint's outer edge, which R4 holds the orb's outer edge to within `r`.
+        MilliMeterI32 const edge =
+            body.shoulder_half_width + body.shoulder_joint_radius + body.inflation;
+        ThrusterLayout outward = layout;
+        twinOf(outward, ThrusterRole::k_shoulder).right = edge + 1 * mm;  // outer edge r + 1 out
+        EXPECT_FALSE(thrusterPlacementRelationsHold(t, body, outward)) << suit::name(t);
+        ThrusterLayout inward = layout;
+        twinOf(inward, ThrusterRole::k_shoulder).right = edge - (2 * r) - 1 * mm;  // r + 1 in
+        EXPECT_FALSE(thrusterPlacementRelationsHold(t, body, inward)) << suit::name(t);
+    }
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheHipIsAboveTheChestJoint) {
+    ThrusterLayout layout = layoutOf(suit::SuitType::k_heavy);
+    BodyProportions const body = bodyOf(suit::SuitType::k_heavy);
+    twinOf(layout, ThrusterRole::k_hip).up = body.chest_joint_up + 1 * mm;
+    EXPECT_FALSE(thrusterPlacementRelationsHold(suit::SuitType::k_heavy, body, layout));
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenTheAnkleOrbsDoNotShareTheirHeight) {
+    ThrusterLayout layout = layoutOf(suit::SuitType::k_heavy);
+    twinOf(layout, ThrusterRole::k_ankle_inner).up += 1 * mm;
+    EXPECT_FALSE(thrusterPlacementRelationsHold(suit::SuitType::k_heavy,
+                                                bodyOf(suit::SuitType::k_heavy), layout));
+}
+
+TEST(ThrusterPlacementRelationsTest, FailWhenThePacksBottomIsWiderThanItsTop) {
+    BodyProportions body = bodyOf(suit::SuitType::k_light);
+    body.backpack_bottom_half_right = body.backpack_top_half_right + 1 * mm;
+    EXPECT_FALSE(thrusterPlacementRelationsHold(suit::SuitType::k_light, body,
+                                                layoutOf(suit::SuitType::k_light)));
+}
+
 }  // namespace
 }  // namespace unbound
