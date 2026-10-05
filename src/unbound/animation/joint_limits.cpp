@@ -270,12 +270,12 @@ std::optional<LimitLeaf> nearestAllowedLeaf(LimbLimitTree const& tree, LimbDirec
     double const sin_v = std::sin(d.theta_v / k_deg_per_rad);
     std::array<double, 4> const weight{lengths[0], lengths[0] * sin_u, lengths[1],
                                        lengths[1] * sin_v};
-    std::array<double, 4> const x{d.theta_u, wrapFrom(d.alpha_u, tree.alpha_u.min), d.theta_v,
-                                  d.alpha_v};
+    std::array<double, 4> const x{d.theta_u, d.alpha_u, d.theta_v, d.alpha_v};
     auto const distance = [&](LimitNodeBox const& box) {
         double sum = 0.0;
         for (std::size_t k = 0; k < 4; ++k) {
-            double const gap = k == 3 ? cyclicGapTo(x[k], box.range[k]) : gapTo(x[k], box.range[k]);
+            double const gap =
+                k == 1 || k == 3 ? cyclicGapTo(x[k], box.range[k]) : gapTo(x[k], box.range[k]);
             sum += (weight[k] * gap) * (weight[k] * gap);
         }
         return sum;
@@ -294,7 +294,7 @@ std::optional<LimitLeaf> nearestAllowedLeaf(LimbLimitTree const& tree, LimbDirec
             double const low =
                 gridOrigin(tree, k) + (static_cast<double>(i) * tree.root_cell_deg[k]);
             AngleRange const range{low, low + tree.root_cell_deg[k]};
-            double const gap = k == 3 ? cyclicGapTo(x[k], range) : gapTo(x[k], range);
+            double const gap = k == 1 || k == 3 ? cyclicGapTo(x[k], range) : gapTo(x[k], range);
             part[k].push_back((weight[k] * gap) * (weight[k] * gap));
         }
     }
@@ -560,11 +560,10 @@ SkeletonPose clampToJointLimits(JointLimitTable const& table, SkeletonPose const
             nearestAllowedLeaf(tree, d, limbRestLengthsMm(table.suit, limb));
         if (!leaf) continue;
         std::array<AngleRange, 4> const& r = leaf->box.range;
-        LimbDirections const clamped{
-            .theta_u = clampInset(d.theta_u, r[0]),
-            .alpha_u = clampInset(wrapFrom(d.alpha_u, tree.alpha_u.min), r[1]),
-            .theta_v = clampInset(d.theta_v, r[2]),
-            .alpha_v = cyclicClampInset(d.alpha_v, r[3])};
+        LimbDirections const clamped{.theta_u = clampInset(d.theta_u, r[0]),
+                                     .alpha_u = cyclicClampInset(d.alpha_u, r[1]),
+                                     .theta_v = clampInset(d.theta_v, r[2]),
+                                     .alpha_v = cyclicClampInset(d.alpha_v, r[3])};
         placeLimb(table.suit, limb, clamped, result);
     }
     return result;
