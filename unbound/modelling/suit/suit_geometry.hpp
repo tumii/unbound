@@ -724,7 +724,7 @@ inline constexpr std::array
                              {.role = ThrusterRole::k_main_lower,
                               .center = {.right = 50 * mm, .forward = -165 * mm, .up = 1055 * mm}},
                              {.role = ThrusterRole::k_shoulder,
-                              .center = {.right = 215 * mm, .forward = -190 * mm, .up = 1570 * mm}},
+                              .center = {.right = 185 * mm, .forward = -190 * mm, .up = 1570 * mm}},
                          }},
                          .pair_count = 2},
                     .firing = {{
@@ -805,11 +805,11 @@ inline constexpr std::array
                         {.pod_radius = 40 * mm,
                          .right = {{
                              {.role = ThrusterRole::k_main_lower,
-                              .center = {.right = 55 * mm, .forward = -202 * mm, .up = 1175 * mm}},
+                              .center = {.right = 55 * mm, .forward = -191 * mm, .up = 1175 * mm}},
                              {.role = ThrusterRole::k_main_upper,
-                              .center = {.right = 130 * mm, .forward = -237 * mm, .up = 1350 * mm}},
+                              .center = {.right = 130 * mm, .forward = -266 * mm, .up = 1350 * mm}},
                              {.role = ThrusterRole::k_shoulder,
-                              .center = {.right = 265 * mm, .forward = -310 * mm, .up = 1740 * mm}},
+                              .center = {.right = 265 * mm, .forward = -339 * mm, .up = 1740 * mm}},
                              {.role = ThrusterRole::k_ankle_outer,
                               .center = {.right = 240 * mm, .forward = -135 * mm, .up = 115 * mm}},
                          }},
@@ -894,13 +894,13 @@ inline constexpr std::array
                              {.role = ThrusterRole::k_main_lower,
                               .center = {.right = 60 * mm, .forward = -260 * mm, .up = 1300 * mm}},
                              {.role = ThrusterRole::k_main_upper,
-                              .center = {.right = 140 * mm, .forward = -340 * mm, .up = 1495 * mm}},
+                              .center = {.right = 158 * mm, .forward = -340 * mm, .up = 1575 * mm}},
                              {.role = ThrusterRole::k_main_lower_outer,
-                              .center = {.right = 255 * mm, .forward = -260 * mm, .up = 1380 * mm}},
+                              .center = {.right = 342 * mm, .forward = -260 * mm, .up = 1440 * mm}},
                              {.role = ThrusterRole::k_main_upper_outer,
-                              .center = {.right = 335 * mm, .forward = -340 * mm, .up = 1575 * mm}},
+                              .center = {.right = 350 * mm, .forward = -340 * mm, .up = 1655 * mm}},
                              {.role = ThrusterRole::k_shoulder,
-                              .center = {.right = 340 * mm, .forward = -425 * mm, .up = 1910 * mm}},
+                              .center = {.right = 350 * mm, .forward = -425 * mm, .up = 1910 * mm}},
                              {.role = ThrusterRole::k_hip,
                               .center = {.right = 265 * mm, .forward = -360 * mm, .up = 1355 * mm}},
                              {.role = ThrusterRole::k_ankle_outer,
@@ -1073,7 +1073,9 @@ inline constexpr std::array
 ///   one `K` inward of the shoulder orbs, the ankle orbs behind the drawn heel; the pack is a
 ///   slab `r / 2` thick (`backpack_half_forward`), its top half width the mean of the core
 ///   chest's top and bottom half widths, its rounding `backpack_half_forward - 3`
-///   (PLAN-thruster-layout searches the positions); the utility-arm root is derived from the pack
+///   (the orb positions are PLAN-thruster-layout's searched rows, `//tools/thruster_layout:search`
+///   from that first pass, `searchThrusterLayout`; the pack's two bottom fields follow its inner
+///   mains); the utility-arm root is derived from the pack
 ///   (`derivedArmRoot`); the utility arm's segments and
 ///   radius are the same on every suit (`k_utility_arm_segment_lengths`,
 ///   `k_utility_arm_segment_radius`); `idle_tilt_back` follows the rule on
