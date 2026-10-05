@@ -1,13 +1,14 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D7, O4
+Next: D10, O6
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
 - Step 1 → PLAN-mannequin-skeleton, PLAN-joint-limits
 - Step 2 → PLAN-thruster-orbs, PLAN-thruster-layout
 - Step 3 → PLAN-utility-arm-layout, PLAN-arm-weapon-ready
-- Step 4 → handed over 2026-10-05 (to planner-recovered, with the step 1 round-3 decisions and the art critic taste points)
+- Step 4 → PLAN-anatomy-mesh, PLAN-utility-arm-mesh, PLAN-pack-mounts, PLAN-armor-refit
+- Step 5 → handed over 2026-10-05; drafts so far PLAN-joint-limits-roll (fixes O5), PLAN-held-arm-reach
 
 Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p only; 1080p is for HUD only (STATUS "Scene viewer").
 
@@ -19,12 +20,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D4 (PLAN-mannequin-skeleton, art critic): in mesh mode the eye orbs float in front of the core helmet. Accepted under the plan's D4 (mesh-mode artifacts) and handed to step 4. Round 2 fixes the joint-ball blocker, the eye-orb hue and the scripts' `--suit-model body`.
 - D5 (PLAN-mannequin-skeleton): the orchestrator session crashed (machine hang) after round 2's coder and tester commits (50421e5, 3b0cadb). The new session started a fresh reviewer and art critic on round 2 and reshot all six scenes into `/tmp/unbound_sv/mannequin-skeleton/r2/`. The earlier findings text, the tester's lists and the coder's Demoted/tuning-knob notes were lost; they are rebuilt from the commit bodies and the HEAD test logs at write-back (reviewer F2).
 - D6 (PLAN-mannequin-skeleton): the round 2 re-review ran on the plain `reviewer` although the plan is a High pair; round 3 was re-reviewed by `reviewer_high` over the whole branch. Clearance consumers keep the full-inflation envelope (`envelopePart`), so the developer's per-part inflation changes only the picture and not the sim. The reviewer_high guideline finding (stale reach figures in `weapon_pose.hpp`'s Doxygen) and the art critic's should-fix items (side-view joint patches, jagged band edges) were filed rather than sent to a fourth round.
+- D7 (PLAN-joint-limits): accepted the coder's uniform-children merge in the table (a split whose 16 children end as leaves of one state is stored as one leaf). It changes no `limbAllowed` answer and keeps `k_max_depth` at 2; without it the light came out at 32.0M arm / 13.4M leg nodes, 8x over A2's budget.
+- D8 (PLAN-joint-limits): the rigor test is split. The smoke, A1, A5, A6 and A7 move to a medium target; A4 stays alone in the large target, so a kernel change no longer reruns the ~3,900 s CPU A4 shards. A4 keeps the plan's full sample size.
+- D9 (PLAN-joint-limits, reviewer_high finding 2): the plan's roll reference drifts with hip/shoulder flexion and rejects ordinary bent-knee and bent-elbow poses (skiing all_ok exactly 0.5). The no-clip guarantee is unaffected and nothing uses the tables yet (J4), so this does not block the merge. It is filed as O5, and the planner is told so for step 5.
 
 ## Open points (O)
 
 - O1 (PLAN-mannequin-skeleton, reviewer G2): the kernel change is larger than the plan's "no other kernel change". Thrown items spawn from `derivedThrowOffset(derivedArmRoot)`, which reads the backpack landmarks and so moved 10 / 15 / 5 mm back and 18 / 15 / 25 mm down (light / medium / heavy). Implied by D2 of the plan; recorded here and in STATUS at write-back.
 - O2 (PLAN-mannequin-skeleton, art critic, taste): the helmet does not read as a helmet. From the side it is a near-sphere and the jaw disappears; from the front the jaw box reads as a snout. The heavy's neck is as wide as its head, the heavy's hands read as boxing gloves, the pelvis underside reads as trunks, and the medium's V-taper is faint. Pictures `/tmp/unbound_sv/mannequin-skeleton/r1/mannequin_b_heads/`. Developer's call: an art round now, or with step 4.
 - O3 (PLAN-mannequin-skeleton): two rounds are spent and two must-fix items remain. Reviewer F1: light `thigh_radius.start` is 66 mm against a 15 % floor of 66.3. Art critic A3: the eye-orb cores still clip to white, because the shader adds the glow on top of the lit colour, so `k_faint` changed only the halo. Taste: the heavy arm reads as beads after the joint retune, and the heavy hip ball dominates the side view. Third round or accept: developer's call. Answered 2026-10-05: third round (coder_high). Head and feet keep the full inflation and every other part gets half. Joints may be smaller than the limbs, so only a hint of the colour shows. The deflation is for looks only. Done and merged.
+- O4 (PLAN-joint-limits, stop condition 3): the rest pose is not `all_ok` on any suit. The core elbow ball is 3-6 mm from the abdomen or pelvis against a needed ~18-21 mm. Nearly straight legs sit on the 5 deg roll-rule threshold. The heavy hip ball touches the abdomen at the torso-pitch ends (0.01 mm). The driven head pitch reaches ~62 deg against a +-51 deg range. Answered 2026-10-05: abduct the rest upper arm ~4 deg with the elbow ball at the capsule end; a leg roll threshold of ~12 deg; heavy hip ball down to the capsule end plus a few mm; head pitch range +-63 deg. Sent back to the coder.
+- O5 (PLAN-joint-limits): the roll reference must keep a lateral hinge at constant psi across flexion (for the leg, e.g. the lateral axis projected onto the plane perpendicular to u; the arm needs its own choice), and the bound term s_u/cos(theta_u_max/2) must be re-derived. This needs a planner/developer amendment before steps 3 and 5 adopt `limbAllowed` or the clamp for bent limbs.
 
 ## Plans
 
@@ -42,3 +48,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Plan file: deleted (design in `git show 6b21e70^2:docs/plans/PLAN-mannequin-skeleton.md`).
   - Worktree and branch: removed.
   - Journals: `.handover/PLAN-mannequin-skeleton.md` folded into ISSUES (f)-(g) and STATUS, deleted with the worktree.
+
+### PLAN-joint-limits
+
+- Result: a joint-angle model and a per-suit joint-limit table baked at build time. An allowed cell is proven clip-free against the trunk, with the clamp to the nearest allowed pose. Stop condition 3 was answered by the developer (O4: rest arm abducted, leg roll threshold, heavy hip ball, head range). Two fix rounds: the clamp wrap, the A7 held set, the rigor split (D8), and the elbow z-fighting, settled at +6 mm. The roll-reference drift (O5) is filed and planned as PLAN-joint-limits-roll.
+- MERGED `b955e4a`, main green: `bazel test //...` 338/338, `//:smoke` 1/1, unused deps clean (610 targets).
+- Write-back:
+  - STATUS: touched (§What works today, a new "Joint limits" entry after "Mannequin skeleton").
+  - ISSUES: touched (new "Joint-limits leftovers"). It closes no entry; O5 is planned, not closed.
+  - PLAYTEST: touched (§HG step 1135, rest arms).
+  - KEYS: unchanged (no bindings).
+  - MAP: touched (animation `:joint_angles`, `:joint_limits`, `:joint_limit_build`, `:joint_limit_gen`, the genrules, `:joint_limit_tables`; modelling headers changed only in data and rules, nothing moved).
+  - Plan file: deleted (design in `git show b955e4a^2:docs/plans/PLAN-joint-limits.md`).
+  - Worktree and branch: removed.
+  - Journals: `.handover/PLAN-joint-limits.md` folded into ISSUES and the run log (O4, D7), deleted with the worktree.
