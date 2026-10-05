@@ -548,7 +548,7 @@ void expectSamePart(BodyPartPose const& expected, BodyPartPose const& actual) {
 bool isArmPart(BodyPartKind kind) {
     return kind == BodyPartKind::k_shoulder_joint || kind == BodyPartKind::k_upper_arm ||
            kind == BodyPartKind::k_elbow_joint || kind == BodyPartKind::k_forearm ||
-           kind == BodyPartKind::k_wrist_joint;
+           kind == BodyPartKind::k_hand;
 }
 
 TEST(MotionRelationsTest, EveryNonArmBodyPartIsPlacedOnTheTorsoSkeleton) {

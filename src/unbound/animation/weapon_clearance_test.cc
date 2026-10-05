@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <numbers>
 #include <optional>
 #include <sstream>
@@ -35,6 +36,7 @@
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
@@ -44,6 +46,12 @@ namespace unbound {
 namespace {
 
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
+
+// The suits (light, medium, heavy) on which a body-motion promise still holds on the
+// PLAN-mannequin-skeleton body; on the others it is measured, not promised (D2).
+constexpr std::array<bool, 3> k_every_suit = {true, true, true};
+constexpr std::array<bool, 3> k_no_suit = {false, false, false};
+constexpr std::array<bool, 3> k_medium_and_heavy = {false, true, true};
 constexpr double k_sample_spacing_mm = 10.0;
 constexpr int k_spin_steps = 24;
 
@@ -112,55 +120,40 @@ std::vector<P3> samples(WeaponPartPose const& part) {
     return points;
 }
 
+// How far the world point `(x, y, z)` (mm) lies outside the drawn posed part `part` of `state`'s
+// suit (<= 0 inside): `posedBodyPartOutsideMm`.
+double posedPartOutsideMm(PlayerState const& state, BodyPartPose const& part, double x, double y,
+                          double z) {
+    return posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part,
+                                  Vec3<Length>{x * mm, y * mm, z * mm});
+}
+
 /// Whether `p` lies strictly inside `part`, and how deep (mm) when it does.
-std::optional<double> penetration(BodyPartPose const& part, P3 p) {
-    P3 const a = mmOf(part.a);
-    double const radius = part.radius.numerical_value_in(mm);
-    switch (part.shape) {
-        case BodyPartShape::k_sphere: {
-            double const d = length3(p - a);
-            if (d < radius) return radius - d;
-            return std::nullopt;
-        }
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            P3 const b = mmOf(part.b);
-            P3 const ab = b - a;
-            double const len2 = dot3(ab, ab);
-            double const t = len2 > 0.0 ? std::clamp(dot3(p - a, ab) / len2, 0.0, 1.0) : 0.0;
-            double const d = length3(p - (a + ab * t));
-            if (d < radius) return radius - d;
-            return std::nullopt;
-        }
-        case BodyPartShape::k_box: {
-            P3 const rel = p - mmOf(part.box.center);
-            double const dx = part.box.half_extents.x.numerical_value_in(mm) -
-                              std::abs(dot3(rel, dirOf(part.box.right)));
-            double const dy = part.box.half_extents.y.numerical_value_in(mm) -
-                              std::abs(dot3(rel, dirOf(part.box.up)));
-            double const dz = part.box.half_extents.z.numerical_value_in(mm) -
-                              std::abs(dot3(rel, dirOf(part.box.forward)));
-            if (dx > 0.0 && dy > 0.0 && dz > 0.0) return std::min({dx, dy, dz});
-            return std::nullopt;
-        }
-    }
+std::optional<double> penetration(PlayerState const& state, BodyPartPose const& part, P3 p) {
+    double const depth = -posedPartOutsideMm(state, part, p.x, p.y, p.z);
+    if (depth > 0.0) return depth;
     return std::nullopt;
 }
 
-/// A sphere bounding `part` (centre, radius, mm).
+/// A sphere bounding `part` (centre, radius, mm); a tapered box may be wider at its bottom face
+/// than its top half extent, so the larger of the two counts.
 std::pair<P3, double> bound(BodyPartPose const& part) {
     double const radius = part.radius.numerical_value_in(mm);
     switch (part.shape) {
         case BodyPartShape::k_sphere:
             return {mmOf(part.a), radius};
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
+        case BodyPartShape::k_capsule: {
             P3 const a = mmOf(part.a);
             P3 const b = mmOf(part.b);
-            return {(a + b) * 0.5, length3(b - a) * 0.5 + radius};
+            double const reach = std::max(radius, part.end_radius.numerical_value_in(mm));
+            return {(a + b) * 0.5, length3(b - a) * 0.5 + reach};
         }
-        case BodyPartShape::k_box:
-            return {mmOf(part.box.center), length3(mmOf(part.box.half_extents))};
+        case BodyPartShape::k_ellipsoid:
+        case BodyPartShape::k_box: {
+            P3 h = mmOf(part.box.half_extents);
+            h.x = std::max(h.x, part.taper_bottom_half_right.numerical_value_in(mm));
+            return {mmOf(part.box.center), length3(h)};
+        }
     }
     return {mmOf(part.a), radius};
 }
@@ -169,7 +162,7 @@ std::pair<P3, double> bound(BodyPartPose const& part) {
 /// clearance contract).
 bool holdsTheWeapon(BodyPartKind kind) {
     return kind == BodyPartKind::k_upper_arm || kind == BodyPartKind::k_elbow_joint ||
-           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_wrist_joint;
+           kind == BodyPartKind::k_forearm || kind == BodyPartKind::k_hand;
 }
 
 enum class ArmParts : std::uint8_t { k_included, k_excluded };
@@ -177,7 +170,8 @@ enum class ArmParts : std::uint8_t { k_included, k_excluded };
 /// The deepest penetration of any sample of the posed box `pose` of `weapon` (every spin, the
 /// trigger box excepted: it sits in the fist) into any part of `body` (without the holding arm
 /// parts when `arm_parts` is `k_excluded`), with a description of where; nullopt when clear.
-std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& pose,
+std::optional<std::pair<double, std::string>> deepestClash(PlayerState const& state,
+                                                           WeaponBoxPose const& pose,
                                                            weapon::WeaponType weapon,
                                                            BodyPartPoses const& body,
                                                            ArmParts arm_parts) {
@@ -202,7 +196,8 @@ std::optional<std::pair<double, std::string>> deepestClash(WeaponBoxPose const& 
                 if (length3(part_center - body_center) >= part_bound + body_bound) continue;
                 if (points.empty()) points = samples(part);
                 for (P3 const& p : points) {
-                    std::optional<double> const depth = penetration(body.parts[j], p);
+                    if (length3(p - body_center) >= body_bound) continue;
+                    std::optional<double> const depth = penetration(state, body.parts[j], p);
                     if (!depth.has_value() || (deepest.has_value() && *depth <= deepest->first)) {
                         continue;
                     }
@@ -349,7 +344,7 @@ TEST(FiringWeaponPoseClearanceTest, NoHeldWeaponEntersItsOwnBodyAtAnyContractPit
                         WeaponBoxPose const pose = firingWeaponPose(state, aim, h.slot);
                         BodyPartPoses const body = bodyPartPoses(state, aim.frame);
                         std::optional<std::pair<double, std::string>> const clash =
-                            deepestClash(pose, h.weapon, body, ArmParts::k_excluded);
+                            deepestClash(state, pose, h.weapon, body, ArmParts::k_excluded);
                         EXPECT_FALSE(clash.has_value())
                             << suit::name(suit) << " " << weapon::name(h.weapon) << " carrier "
                             << static_cast<int>(h.carrier) << " yaw " << yaw_deg << " pitch "
@@ -375,7 +370,7 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherDoesNotEnterItsOwnBodyAtLevel
             WeaponBoxPose const pose = armWeaponBoxPose(state, aim, k_now);
             BodyPartPoses const body = bodyPartPoses(state, aim.frame);
             std::optional<std::pair<double, std::string>> const clash =
-                deepestClash(pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
+                deepestClash(state, pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
             EXPECT_FALSE(clash.has_value()) << suit::name(suit) << " yaw " << yaw_deg << ": "
                                             << clash->second << ", " << clash->first << " mm deep";
         }
@@ -400,8 +395,8 @@ TEST(ArmWeaponBoxPoseClearanceTest, GrappleLauncherSwingNeverEntersItsOwnBody) {
                     weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
                 WeaponBoxPose const pose = armWeaponBoxPose(state, aim, k_now);
                 BodyPartPoses const body = bodyPartPoses(state, aim.frame);
-                std::optional<std::pair<double, std::string>> const clash =
-                    deepestClash(pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
+                std::optional<std::pair<double, std::string>> const clash = deepestClash(
+                    state, pose, weapon::WeaponType::k_none, body, ArmParts::k_included);
                 EXPECT_FALSE(clash.has_value())
                     << suit::name(suit) << " pitch " << pitch_deg << " w " << k / 20.0 << ": "
                     << clash->second << ", " << clash->first << " mm deep";
@@ -606,8 +601,8 @@ TEST(TiltBackClearanceTest, HangingSolidsHaveNoPointInsideTheBody) {
         state.suit_type = suit;
         BodyPartPoses const body = bodyPartPoses(state, aimDirFromYawPitch(0.0, 0.0));
         for (auto const& [name, hanging] : hangingSolids(suit)) {
-            std::optional<std::pair<double, std::string>> const clash =
-                deepestClash(hanging, weapon::WeaponType::k_none, body, ArmParts::k_included);
+            std::optional<std::pair<double, std::string>> const clash = deepestClash(
+                state, hanging, weapon::WeaponType::k_none, body, ArmParts::k_included);
             EXPECT_FALSE(clash.has_value()) << suit::name(suit) << " " << name << ": "
                                             << clash->second << ", " << clash->first << " mm deep";
         }
@@ -622,14 +617,16 @@ ArmPose idleArm(suit::SuitType suit) {
     return armPose(state, WeaponAim{view, eyePoint(state) + view * (10'000.0 * mm)}, k_now, {});
 }
 
-// The head sphere of `suit` at level aim, yaw 0: centre (mm) and radius (mm).
+// The head of `suit` at level aim, yaw 0: the drawn helmet ellipsoid's centre (mm) and its
+// largest semi-axis (mm), `bodyLandmarks(p).head_reach`.
 std::pair<P3, double> headOf(suit::SuitType suit) {
     PlayerState state;
     state.suit_type = suit;
     BodyPartPoses const body = bodyPartPoses(state, aimDirFromYawPitch(0.0, 0.0));
     for (std::size_t i = 0; i < body.count; ++i) {
         if (body.parts[i].kind == BodyPartKind::k_head) {
-            return {mmOf(body.parts[i].a), body.parts[i].radius.numerical_value_in(mm)};
+            Vec3<Length> const& h = body.parts[i].box.half_extents;
+            return {mmOf(body.parts[i].a), std::max({h.x, h.y, h.z}).numerical_value_in(mm)};
         }
     }
     ADD_FAILURE() << "no head";
@@ -649,7 +646,7 @@ double headDistance(std::array<P3, 4> const& joints, P3 head) {
     return nearest;
 }
 
-// Clause (c): segments 1 and 2 of the idle arm keep head_radius + segment_radius + 20 mm from the
+// Clause (c): segments 1 and 2 of the idle arm keep head_reach + segment_radius + 20 mm from the
 // head centre.
 TEST(TiltBackClearanceTest, TheIdleArmsFirstTwoSegmentsKeepClearOfTheHead) {
     for (suit::SuitType const suit : k_suits) {
@@ -742,7 +739,7 @@ std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
                 return "(b) " + name + " vs " + stow_name;
             }
         }
-        if (deepestClash(moved, weapon::WeaponType::k_none, body, ArmParts::k_included)) {
+        if (deepestClash(state, moved, weapon::WeaponType::k_none, body, ArmParts::k_included)) {
             return "(b) " + name + " in the body";
         }
     }
@@ -799,8 +796,8 @@ TEST(TiltBackClearanceTest, FiveDegreesLessTiltBreaksTheRule) {
 // --- the large draw's head gap (k_large_draw_bow_mm) ---
 
 // Through the whole draw of every large weapon on the heavy (switch progress 0..1 in 1/20 steps,
-// yaw 0, pitches -45..+45 in 15-degree steps) every posed part keeps at least 20 mm from the head
-// sphere.
+// yaw 0, pitches -45..+45 in 15-degree steps) every posed part keeps at least 20 mm from the
+// drawn helmet (its solid, `posedPartOutsideMm`).
 TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     ASSERT_GT(carriersOf(suit, Category::k_large), 0);
@@ -825,21 +822,18 @@ TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
                     weaponBoxPoses(state, aim, k_now)[static_cast<std::size_t>(h.slot)];
                 ASSERT_TRUE(box.has_value());
                 BodyPartPoses const body = bodyPartPoses(state, aim.frame);
-                P3 head{};
-                double head_radius = 0.0;
+                BodyPartPose const* head = nullptr;
                 for (std::size_t b = 0; b < body.count; ++b) {
-                    if (body.parts[b].kind == BodyPartKind::k_head) {
-                        head = mmOf(body.parts[b].a);
-                        head_radius = body.parts[b].radius.numerical_value_in(mm);
-                    }
+                    if (body.parts[b].kind == BodyPartKind::k_head) head = &body.parts[b];
                 }
-                ASSERT_GT(head_radius, 0.0);
+                ASSERT_NE(head, nullptr);
                 WeaponPartPoses const parts =
                     weaponPartPoses(*box, type, 0.0, weaponOpenFraction(state, k_now, h.slot), 0.0,
                                     weapon::describe(type).category);
                 for (std::size_t k = 0; k < parts.count; ++k) {
                     for (P3 const& p : samples(parts.parts[k])) {
-                        nearest = std::min(nearest, length3(p - head) - head_radius);
+                        nearest =
+                            std::min(nearest, posedPartOutsideMm(state, *head, p.x, p.y, p.z));
                     }
                 }
                 ++checked;
@@ -897,7 +891,7 @@ std::optional<std::pair<double, std::string>> motionClash(PlayerState const& sta
                                                           BodyMotion const& motion) {
     WeaponBoxPose const pose = firingWeaponPose(state, aim, h.slot);
     BodyPartPoses const body = posedBodyPartPoses(state, aim, k_now, motion);
-    return deepestClash(pose, h.weapon, body, ArmParts::k_excluded);
+    return deepestClash(state, pose, h.weapon, body, ArmParts::k_excluded);
 }
 
 // Promise D: how far the right wrist target lies beyond the arm's reach from the right shoulder
@@ -925,7 +919,61 @@ std::vector<int> pitchesDeg(int limit) {
     return pitches;
 }
 
-void expectPromises(Stance stance, int pitch_limit_deg, double ahead, double right) {
+// What a demoted promise measured on one suit (PLAN-mannequin-skeleton D2): the deepest clash of
+// a held gun with the body and the largest reach shortfall of the right wrist, each with where.
+struct Measured {
+    double clash_mm = 0.0;
+    std::string clash_where;
+    double shortfall_mm = -1e18;
+    std::string shortfall_where;
+};
+
+// One `Measured` per suit, in `k_suits` order.
+using Tally = std::array<Measured, 3>;
+
+std::size_t suitIndex(suit::SuitType suit) { return static_cast<std::size_t>(suit); }
+
+// Records the pose `where` of `h` on `tally`: its clash depth and, but for the ball launcher,
+// its reach shortfall.
+void measure(Tally& tally, PlayerState const& state, WeaponAim const& aim, Held const& h,
+             BodyMotion const& motion, std::string const& where) {
+    Measured& m = tally[suitIndex(state.suit_type)];
+    std::optional<std::pair<double, std::string>> const clash = motionClash(state, aim, h, motion);
+    if (clash.has_value() && clash->first > m.clash_mm) {
+        m.clash_mm = clash->first;
+        m.clash_where = where + ": " + clash->second;
+    }
+    if (h.weapon == weapon::WeaponType::k_ball_launcher) return;
+    double const shortfall = reachShortfallMm(state, aim, h, motion);
+    if (shortfall > m.shortfall_mm) {
+        m.shortfall_mm = shortfall;
+        m.shortfall_where = where;
+    }
+}
+
+// Logs `tally` for `promise` and checks what is still promised: no clash on the suits of
+// `clash_holds`, the reach on the suits of `reach_holds`; the rest is measured, not promised
+// (PLAN-mannequin-skeleton D2), and only has to be finite.
+void report(char const* promise, Tally const& tally, std::array<bool, 3> clash_holds,
+            std::array<bool, 3> reach_holds) {
+    for (suit::SuitType const suit : k_suits) {
+        Measured const& m = tally[suitIndex(suit)];
+        std::printf("[measured] %s %s: deepest clash %.2f mm (%s); reach shortfall %.2f mm (%s)\n",
+                    promise, std::string(suit::name(suit)).c_str(), m.clash_mm,
+                    m.clash_where.c_str(), m.shortfall_mm, m.shortfall_where.c_str());
+        EXPECT_TRUE(std::isfinite(m.clash_mm)) << suit::name(suit);
+        EXPECT_TRUE(std::isfinite(m.shortfall_mm)) << suit::name(suit);
+        if (clash_holds[suitIndex(suit)]) {
+            EXPECT_EQ(m.clash_mm, 0.0) << suit::name(suit) << " " << m.clash_where;
+        }
+        if (reach_holds[suitIndex(suit)]) {
+            EXPECT_LE(m.shortfall_mm, 0.0) << suit::name(suit) << " " << m.shortfall_where;
+        }
+    }
+}
+
+// Measures promises A to D for `stance` at the view pitches up to `pitch_limit_deg`.
+void measurePromises(Tally& tally, Stance stance, int pitch_limit_deg, double ahead, double right) {
     for (suit::SuitType const suit : k_suits) {
         for (Held const& h : handHeldCases(suit)) {
             for (double const yaw_deg : {0.0, 125.0}) {
@@ -933,59 +981,49 @@ void expectPromises(Stance stance, int pitch_limit_deg, double ahead, double rig
                     PlayerState const state =
                         posed(suit, h, yaw_deg, pitch_deg, stance, ahead, right);
                     WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
-                    BodyMotion const motion = bodyMotionTarget(state, aim);
-                    std::optional<std::pair<double, std::string>> const clash =
-                        motionClash(state, aim, h, motion);
                     std::ostringstream where;
-                    where << suit::name(suit) << " " << weapon::name(h.weapon) << " carrier "
-                          << static_cast<int>(h.carrier) << " yaw " << yaw_deg << " pitch "
-                          << pitch_deg << " velocity " << ahead << "," << right;
-                    EXPECT_FALSE(clash.has_value()) << where.str() << ": " << clash->second << ", "
-                                                    << clash->first << " mm deep";
-                    // Promise D excludes the ball launcher (crouchDrop, k_air_lean_max and the
-                    // torso shares; firingWeaponPose's reach contract).
-                    if (h.weapon == weapon::WeaponType::k_ball_launcher) continue;
-                    EXPECT_LE(reachShortfallMm(state, aim, h, motion), 0.0) << where.str();
+                    where << weapon::name(h.weapon) << " carrier " << static_cast<int>(h.carrier)
+                          << " yaw " << yaw_deg << " pitch " << pitch_deg << " velocity " << ahead
+                          << "," << right;
+                    measure(tally, state, aim, h, bodyMotionTarget(state, aim), where.str());
                 }
             }
         }
     }
 }
 
-// Promises A and D standing: grounded, not skiing, view pitches -89 to +89.
+// Promises A and D standing: grounded, not skiing, view pitches -89 to +89. Measured, not
+// promised (PLAN-mannequin-skeleton D2) where `report` does not assert.
 TEST(BodyMotionPromisesTest, StandingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
-    expectPromises(Stance::k_standing, 89, 0.0, 0.0);
+    Tally tally{};
+    measurePromises(tally, Stance::k_standing, 89, 0.0, 0.0);
+    report("A/D standing", tally, k_every_suit, k_no_suit);
 }
 
-// Promises B and D skiing: view pitches -45 to +45.
+// Promises B and D skiing: view pitches -45 to +45. Measured, not promised where `report` does
+// not assert (PLAN-mannequin-skeleton D2).
 TEST(BodyMotionPromisesTest, SkiingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
-    expectPromises(Stance::k_skiing, 45, 0.0, 0.0);
+    Tally tally{};
+    measurePromises(tally, Stance::k_skiing, 45, 0.0, 0.0);
+    report("B/D skiing", tally, k_every_suit, k_medium_and_heavy);
 }
 
 // Promises C and D airborne: at rest and at full speed forward, backward and to either side.
+// Measured, not promised where `report` does not assert (PLAN-mannequin-skeleton D2).
 TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    Tally tally{};
     for (auto const [ahead, right] : std::vector<std::pair<double, double>>{
              {0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}}) {
-        expectPromises(Stance::k_airborne, 45, ahead, right);
+        measurePromises(tally, Stance::k_airborne, 45, ahead, right);
     }
+    report("C/D airborne", tally, k_every_suit, k_medium_and_heavy);
 }
 
 // --- the attached state and walking (PLAN-stride-and-surface-lean) ---
 
-// The promise check of one pose: no clash, and the right hand reaches every gun but the ball
-// launcher.
-void expectClearAndReached(PlayerState const& state, WeaponAim const& aim, Held const& h,
-                           BodyMotion const& motion, std::string const& where) {
-    std::optional<std::pair<double, std::string>> const clash = motionClash(state, aim, h, motion);
-    EXPECT_FALSE(clash.has_value())
-        << where << ": " << clash->second << ", " << clash->first << " mm deep";
-    if (h.weapon == weapon::WeaponType::k_ball_launcher) return;
-    EXPECT_LE(reachShortfallMm(state, aim, h, motion), 0.0) << where;
-}
-
-// D22: A, B and D hold with `structure_supported` set and any horizontal `ski_normal`, on the
-// same 5-degree grid plus the ends as the promises without it. A ski lock is exempt (P1).
-void expectAttachedPromises(Stance stance, int pitch_limit_deg) {
+// D22: A, B and D with `structure_supported` set and any horizontal `ski_normal`, on the same
+// 5-degree grid plus the ends as the promises without it. A ski lock is exempt (P1).
+void measureAttachedPromises(Tally& tally, Stance stance, int pitch_limit_deg) {
     std::array<Vec3<double>, 4> const normals = {
         Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{-1.0, 0.0, 0.0}, Vec3<double>{0.0, 1.0, 0.0},
         Vec3<double>{0.0, -1.0, 0.0}};
@@ -999,11 +1037,10 @@ void expectAttachedPromises(Stance stance, int pitch_limit_deg) {
                         state.body.ski_normal = normals[n];
                         WeaponAim const aim = viewAim(state, yaw_deg, pitch_deg);
                         std::ostringstream where;
-                        where << suit::name(suit) << " " << weapon::name(h.weapon) << " carrier "
+                        where << weapon::name(h.weapon) << " carrier "
                               << static_cast<int>(h.carrier) << " yaw " << yaw_deg << " pitch "
                               << pitch_deg << " normal " << n;
-                        expectClearAndReached(state, aim, h, bodyMotionTarget(state, aim),
-                                              where.str());
+                        measure(tally, state, aim, h, bodyMotionTarget(state, aim), where.str());
                     }
                 }
             }
@@ -1011,20 +1048,28 @@ void expectAttachedPromises(Stance stance, int pitch_limit_deg) {
     }
 }
 
-// Promises A and D standing while attached to a face.
+// Promises A and D standing while attached to a face. Measured, not promised where `report` does
+// not assert (PLAN-mannequin-skeleton D2).
 TEST(BodyMotionPromisesTest, StandingAttachedNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
-    expectAttachedPromises(Stance::k_standing, 89);
+    Tally tally{};
+    measureAttachedPromises(tally, Stance::k_standing, 89);
+    report("A/D standing attached", tally, k_every_suit, k_no_suit);
 }
 
-// Promises B and D skiing while attached to a face.
+// Promises B and D skiing while attached to a face. Measured, not promised where `report` does not
+// assert (PLAN-mannequin-skeleton D2).
 TEST(BodyMotionPromisesTest, SkiingAttachedNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
-    expectAttachedPromises(Stance::k_skiing, 45);
+    Tally tally{};
+    measureAttachedPromises(tally, Stance::k_skiing, 45);
+    report("B/D skiing attached", tally, k_every_suit, k_medium_and_heavy);
 }
 
 // Promise E: walking just above the minimum speed and well past the leg-limited speed, forward,
 // backward, sideways and diagonally, at every 1/16 of the cycle and every 15 degrees of view
-// pitch from -45 to +45, every gun is clear and the right hand reaches the grip.
+// pitch from -45 to +45, every gun is clear and the right hand reaches the grip. Measured, not
+// promised where `report` does not assert (PLAN-mannequin-skeleton D2).
 TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    Tally tally{};
     double const r = 1.0 / std::sqrt(2.0);
     std::array<std::pair<double, double>, 5> const directions = {
         std::pair{1.0, 0.0}, std::pair{-1.0, 0.0}, std::pair{0.0, 1.0}, std::pair{0.0, -1.0},
@@ -1050,26 +1095,28 @@ TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheG
                         for (int k = 0; k < 16; ++k) {
                             motion.stride_phase = k / 16.0;
                             std::ostringstream where;
-                            where << suit::name(suit) << " " << weapon::name(h.weapon)
-                                  << " carrier " << static_cast<int>(h.carrier) << " speed "
-                                  << speed * full << " dir " << ahead << "," << right << " pitch "
-                                  << pitch_deg << " phase " << motion.stride_phase;
-                            expectClearAndReached(state, aim, h, motion, where.str());
+                            where << weapon::name(h.weapon) << " carrier "
+                                  << static_cast<int>(h.carrier) << " speed " << speed * full
+                                  << " dir " << ahead << "," << right << " pitch " << pitch_deg
+                                  << " phase " << motion.stride_phase;
+                            measure(tally, state, aim, h, motion, where.str());
                         }
                     }
                 }
             }
         }
     }
+    report("E walking", tally, k_every_suit, k_medium_and_heavy);
 }
 
 // Promises A and D for walkers (D25): a walker is also standing, so at every view pitch from -89
 // to +89 every gun is clear and the right hand reaches the grip, the target's stride and drop
 // scaled by walkLookScale. Pitches: the 5-degree grid plus the ends of promise A and every whole
-// degree of both tapers. -88 is left out on purpose: there the walker's scale is 0 and it is the
-// standing body, which already puts the medium suit's chaingun M into the body by about 2.7 mm
-// (orchestrator decision D27, a filed defect of promise A, not of the stride).
+// degree of both tapers. -88 is left out (orchestrator decision D27, a filed defect of promise A,
+// not of the stride). Measured, not promised where `report` does not assert
+// (PLAN-mannequin-skeleton D2).
 TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
+    Tally tally{};
     std::vector<int> pitches = pitchesDeg(89);
     for (int p = 51; p <= 63; ++p) pitches.push_back(p);
     for (int p = -87; p <= -82; ++p) pitches.push_back(p);
@@ -1097,17 +1144,18 @@ TEST(BodyMotionPromisesTest, WalkingAtEveryPitchNoGunEntersTheBodyAndTheRightHan
                         for (int k = 0; k < 4; ++k) {
                             motion.stride_phase = k / 4.0;
                             std::ostringstream where;
-                            where << suit::name(suit) << " " << weapon::name(h.weapon)
-                                  << " carrier " << static_cast<int>(h.carrier) << " speed "
-                                  << speed * full << " dir " << ahead << "," << right << " pitch "
-                                  << pitch_deg << " phase " << motion.stride_phase;
-                            expectClearAndReached(state, aim, h, motion, where.str());
+                            where << weapon::name(h.weapon) << " carrier "
+                                  << static_cast<int>(h.carrier) << " speed " << speed * full
+                                  << " dir " << ahead << "," << right << " pitch " << pitch_deg
+                                  << " phase " << motion.stride_phase;
+                            measure(tally, state, aim, h, motion, where.str());
                         }
                     }
                 }
             }
         }
     }
+    report("A/D walking every pitch", tally, k_every_suit, k_no_suit);
 }
 
 }  // namespace

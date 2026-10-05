@@ -11,6 +11,7 @@
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_housing.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
@@ -639,12 +640,6 @@ EntityMeshData shoulderMesh(P3 const& center, double radius, ArmorLayout const& 
     return mesh;
 }
 
-/// \brief The optic line's ends as shares of the visor's half width, and an optic's circumradius
-///   as a share of the spacing between neighbouring optics' centres.
-constexpr double k_optic_inner_share = 1.0 / 5.0;
-constexpr double k_optic_outer_share = 4.0 / 5.0;
-constexpr double k_optic_radius_share = 2.0 / 5.0;
-
 /// \brief The brow chevron's virtual box (half width and half depth as shares of the head
 ///   radius; its half height is the head radius), its span, its point's drop below its ends and
 ///   its height (shares of the head radius), and the gap (share of the head radius) between the
@@ -773,35 +768,6 @@ EntityMeshData helmetMesh(P3 const& center, double radius, double visor_top, dou
     appendMesh(mesh, mirroredInX(cheek));
     appendMesh(mesh, crestPlates(center, radius, layout.helmet_crest_plates,
                                  layout.chevron_overlap_percent / 100.0, thickness));
-    return mesh;
-}
-
-/// \brief The optics in the visor box (centre `center`, half sizes `half`): per side
-///   `layout.helmet_optics / 2` hexagonal prisms of `k_emissive` through the box's full depth,
-///   their centres evenly spaced on the straight line from `(+-half.x / 5, -half.y / 2)` to
-///   `(+-half.x * 4 / 5, +half.y / 2)` of the box (inner low, outer high), circumradius
-///   `min(2/5 * spacing, half.y / 2)`; the right side first; each prism separate from the others.
-EntityMeshData opticsMesh(P3 const& center, P3 const& half, ArmorLayout const& layout) {
-    int const per_side = layout.helmet_optics / 2;
-    P3 const inner{half.x * k_optic_inner_share, -half.y / 2.0, 0.0};
-    P3 const outer{half.x * k_optic_outer_share, half.y / 2.0, 0.0};
-    double const spacing = per_side > 1 ? lengthP(outer - inner) / (per_side - 1) : half.y;
-    double const radius = std::min(spacing * k_optic_radius_share, half.y / 2.0);
-    EntityMeshData right;
-    for (int k = 0; k < per_side; ++k) {
-        double const share = per_side > 1 ? static_cast<double>(k) / (per_side - 1) : 0.0;
-        P3 const middle = inner + ((outer - inner) * share);
-        std::array<P3, 6> hexagon{};
-        for (std::size_t c = 0; c < hexagon.size(); ++c) {
-            double const angle = std::numbers::pi / 3.0 * static_cast<double>(c);
-            hexagon[c] = center + P3{middle.x + (radius * std::cos(angle)),
-                                     middle.y + (radius * std::sin(angle)), half.z};
-        }
-        appendMesh(right, prismMesh(hexagon, P3{0.0, 0.0, -2.0 * half.z}, P3{0.0, 0.0, 1.0},
-                                    MeshTone::k_emissive));
-    }
-    EntityMeshData mesh = right;
-    appendMesh(mesh, mirroredInX(right));
     return mesh;
 }
 
@@ -1107,8 +1073,11 @@ EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double oversh
 }
 
 /// \brief The undersuit rings of `part` (a centre or right-side part) in the frame of its bone,
-///   whose rest joint is `joint` (`undersuitRings`); `abdomen_half` the abdomen box's half sizes.
-std::vector<LoftRing> partRings(BodyPart const& part, FrameOffsetMm joint, P3 const& abdomen_half) {
+///   whose rest joint is `joint` (`undersuitRings`); `abdomen_half` the abdomen box's half sizes;
+///   `waist_y` the chest joint's height in that frame, where the chest's lowest and the abdomen's
+///   highest ring meet.
+std::vector<LoftRing> partRings(BodyPart const& part, FrameOffsetMm joint, P3 const& abdomen_half,
+                                double waist_y) {
     P3 const a = localPoint(part.a, joint);
     P3 const b = localPoint(part.b, joint);
     P3 const half = halfSizes(part.half_extents);
@@ -1123,23 +1092,36 @@ std::vector<LoftRing> partRings(BodyPart const& part, FrameOffsetMm joint, P3 co
             return segmentRings(a, b,
                                 [radius](double along) { return taperedRadius(radius, along); });
         case BodyPartKind::k_chest:
-            return torsoRings(a, half, k_chest_profile, 0,
-                              sharedTorsoRing(a.y - half.y, abdomen_half));
+            return torsoRings(a, half, k_chest_profile, 0, sharedTorsoRing(waist_y, abdomen_half));
         case BodyPartKind::k_abdomen:
             return torsoRings(a, half, k_abdomen_profile, k_abdomen_profile.size() - 1,
-                              sharedTorsoRing(a.y + half.y, abdomen_half));
+                              sharedTorsoRing(waist_y, abdomen_half));
         case BodyPartKind::k_head:
-        case BodyPartKind::k_visor:
+        case BodyPartKind::k_jaw:
+        case BodyPartKind::k_yoke:
+        case BodyPartKind::k_pelvis:
         case BodyPartKind::k_backpack:
         case BodyPartKind::k_shoulder_joint:
         case BodyPartKind::k_elbow_joint:
-        case BodyPartKind::k_wrist_joint:
+        case BodyPartKind::k_hand:
         case BodyPartKind::k_hip_joint:
         case BodyPartKind::k_knee_joint:
+        case BodyPartKind::k_ankle_joint:
         case BodyPartKind::k_foot:
             return {};
     }
     return {};
+}
+
+/// \brief `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) with every vertex
+///   `k_undersuit`: the mesh-mode stand-in of a part kind without a dedicated builder
+///   (PLAN-mannequin-skeleton D4).
+EntityMeshData undersuitMannequinMesh(BodyPart const& part, FrameOffsetMm joint) {
+    EntityMeshData mesh = buildMannequinPartMesh(part, joint);
+    for (EntityVertex& vertex : mesh.vertices) {
+        vertex.tone = static_cast<std::uint32_t>(MeshTone::k_undersuit);
+    }
+    return mesh;
 }
 
 /// \brief The mesh of `part` (a centre or right-side part) in the frame of its bone, whose rest
@@ -1159,9 +1141,14 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint,
     };
     switch (part.kind) {
         case BodyPartKind::k_head:
-            return helmetMesh(a, radius, context.visor_top, context.visor_bottom, layout);
-        case BodyPartKind::k_visor:
-            return opticsMesh(a, half, layout);
+            return helmetMesh(a, std::max({half.x, half.y, half.z}), context.visor_top,
+                              context.visor_bottom, layout);
+        case BodyPartKind::k_jaw:
+        case BodyPartKind::k_yoke:
+        case BodyPartKind::k_pelvis:
+        case BodyPartKind::k_hand:
+        case BodyPartKind::k_ankle_joint:
+            return undersuitMannequinMesh(part, joint);
         case BodyPartKind::k_chest:
         case BodyPartKind::k_abdomen:
             return torsoArmourMesh(part, a, half, rings, context.strap_x, layout);
@@ -1170,7 +1157,6 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint,
         case BodyPartKind::k_shoulder_joint:
             return shoulderMesh(a, radius, layout);
         case BodyPartKind::k_elbow_joint:
-        case BodyPartKind::k_wrist_joint:
         case BodyPartKind::k_knee_joint:
             return sphereMesh(a, radius * k_joint_draw_share);
         case BodyPartKind::k_hip_joint:
@@ -1669,7 +1655,7 @@ std::vector<KeepOutSphere> podScaleKeepOuts(suit::SuitType suit, Bone bone) {
 }
 
 float armorOvershoot(suit::SuitType suit, BodyPartKind kind) {
-    for (BodyPart const& part : suitBody(suit)) {
+    for (BodyPart const& part : suitCoreBody(suit)) {
         if (part.side != BodySide::k_right) continue;
         if (kind == BodyPartKind::k_shin && part.kind == BodyPartKind::k_shin) {
             return static_cast<float>(lengthP(localPoint(part.b, part.a)) /
@@ -1812,12 +1798,14 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh) {
 }
 
 std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index) {
-    std::span<BodyPart const> const body = suitBody(suit);
+    std::span<BodyPart const> const body = suitCoreBody(suit);
     std::size_t const twin = rightTwin(body, part_index);
     BodyPart const& part = body[twin];
+    Skeleton const& skeleton = suitSkeleton(suit);
     FrameOffsetMm const joint =
-        suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
-    std::vector<LoftRing> rings = partRings(part, joint, abdomenHalf(body));
+        skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+    double const waist_y = localPoint(skeleton.joint[toUnderlying(Bone::k_chest)], joint).y;
+    std::vector<LoftRing> rings = partRings(part, joint, abdomenHalf(body), waist_y);
     if (twin != part_index) {
         for (LoftRing& ring : rings) ring = mirroredRing(ring);
     }
@@ -1825,7 +1813,7 @@ std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index
 }
 
 std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
-    std::span<BodyPart const> const body = suitBody(suit);
+    std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
     double thigh_radius = 0.0;
     double neck_radius = 0.0;
@@ -1833,6 +1821,7 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     double visor_top = 0.0;
     double visor_bottom = 0.0;
     FrameOffsetMm const head_joint = skeleton.joint[toUnderlying(Bone::k_head)];
+    BodyProportions const& proportions = suitGeometry(suit).body_proportions;
     for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_thigh && part.side == BodySide::k_right) {
             thigh_radius = radiusMm(part);
@@ -1841,15 +1830,17 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         if (part.kind == BodyPartKind::k_shoulder_joint && part.side == BodySide::k_right) {
             shoulder_x = std::fabs(static_cast<double>(part.a.right.numerical_value_in(mm)));
         }
-        if (part.kind == BodyPartKind::k_visor) {
-            for (BodyPart const& head : body) {
-                if (head.kind != BodyPartKind::k_head) continue;
-                double const offset =
-                    localPoint(part.a, head_joint).y - localPoint(head.a, head_joint).y;
-                double const half_height = halfSizes(part.half_extents).y;
-                visor_top = offset + half_height;
-                visor_bottom = offset - half_height;
-            }
+        if (part.kind == BodyPartKind::k_head) {
+            P3 const half = halfSizes(part.half_extents);
+            double const band = std::max({half.x, half.y, half.z}) / 4.0;
+            double const eye = localPoint(FrameOffsetMm{.right = 0 * mm,
+                                                        .forward = part.a.forward,
+                                                        .up = proportions.eye_up},
+                                          head_joint)
+                                   .y -
+                               localPoint(part.a, head_joint).y;
+            visor_top = eye + band;
+            visor_bottom = eye - band;
         }
     }
     PartContext const context{.layout = armorLayout(suit),

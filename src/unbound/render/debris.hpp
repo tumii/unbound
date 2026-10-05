@@ -21,7 +21,8 @@
 // Death debris (PLAN-death-debris): a suit that leaves the drawn set falls into its body parts,
 // which keep the body's velocity, are thrown by a nearby explosion, fall against the static map,
 // fade and are gone. Presentation only: no simulation, wire or replay code reads it. No SDL
-// runtime; the colour tone comes from `bodyPartTone`, which speaks `SDL_FColor`.
+// runtime; the palettes come from `suitMeshPalette` and `mannequinPalette`, which speak
+// `SDL_FColor`.
 namespace unbound::render {
 
 /// \brief How long a piece lives: it is removed when its age reaches this.
@@ -51,7 +52,7 @@ inline constexpr std::int64_t k_debris_snap_ns = 1'000'000'000;
 inline constexpr std::size_t k_debris_max_pieces = 448;
 
 /// \brief One loose body part: its shape in world space as drawn now, its motion, the sphere it
-///   collides as, its colour, the pose time it was spawned at, whether it has come to rest, and
+///   collides as, the pose time it was spawned at, whether it has come to rest, and
 ///   the frame its generated mesh is drawn in (PLAN-suit-mesh-pipeline: the part's bone frame,
 ///   carried rigidly with the part).
 struct DebrisPiece {
@@ -60,19 +61,20 @@ struct DebrisPiece {
     Vec3<double> spin_axis{0.0, 0.0, 1.0};
     double spin_rate = 0.0;  ///< rad/s
     double contact_radius_mm = 0.0;
-    RenderColor color{};
     std::int64_t born_ns = 0;
     bool resting = false;
     Vec3<double> frame_origin{};  ///< mm
     Vec3<double> frame_right{};
     Vec3<double> frame_forward{};
     Vec3<double> frame_up{};
-    /// The suit the piece came from and the part's index in `suitBody(suit_type)`
-    /// (`k_body_part_max` for a palm, which has no generated mesh): which mesh draws it.
+    /// The suit the piece came from and the part's index in `suitBody(suit_type)`: which mesh
+    /// draws it.
     suit::SuitType suit_type = suit::SuitType::k_light;
     std::size_t part_index = 0;
     /// The suit's mesh palette (`suitMeshPalette`, in `MeshTone` order).
     std::array<RenderColor, 4> palette{};
+    /// The suit's mid-detail mannequin palette (`mannequinPalette`, in `MeshTone` order).
+    std::array<RenderColor, 4> body_palette{};
 };
 
 /// \brief A suit as a renderer last drew it: what `spawnDebris` needs.
@@ -86,24 +88,21 @@ struct DebrisSuit {
 };
 
 /// \brief The centre a piece turns about and collides at: a sphere's `a`, the midpoint of a
-///   capsule's or cylinder's `a` and `b`, a box's `box.center`.
+///   capsule's `a` and `b`, a box's or ellipsoid's `box.center`.
 [[nodiscard]] Vec3<Length> debrisCenter(BodyPartPose const& part);
 
 /// \brief The pieces `suit` falls into at pose time `pose_ns`.
 /// \pre as `posedBodyPartPoses` for `suit.state`, `suit.aim` (`aim.frame` unit, valid suit type,
 ///   every field of `suit.motion` finite); every explosion of `explosions` has an explosive
 ///   source weapon (as `explosionRadius`).
-/// \detail `k_body_part_max + 2` pieces: every part of `posedBodyPartPoses(suit.state, suit.aim,
-///   tickFromNanos(pose_ns), suit.motion)` in order, coloured `bodyPartTone(kind, body_color,
-///   effect_color)`, then the left and the right palm box of `humanHandPoses(suit.state, suit.aim,
-///   tickFromNanos(pose_ns), suit.motion)` as box parts (`kind = k_wrist_joint`, `side` the hand's,
-///   `a = b = box.center`, zero `radius` and taper, `frame_origin = box.center` and `frame_right`,
-///   `frame_forward`, `frame_up` the box's axes) in the `k_wrist_joint` tone. For each:
-///   `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's radius (sphere,
-///   capsule, cylinder) or its smallest half extent (box); the frame is the part's `frame_*`
-///   (`frame_origin` in mm); `suit_type = suit.state.suit_type`; `part_index` the piece's index
-///   (`0 .. k_body_part_max - 1`, the part's index in `suitBody`) and `k_body_part_max` for both
-///   palms; `palette = suitMeshPalette(armor_color, body_color, effect_color)`.
+/// \detail `k_body_part_max` pieces: every part of `posedBodyPartPoses(suit.state, suit.aim,
+///   tickFromNanos(pose_ns), suit.motion)` in order (the hands are its `k_hand` parts;
+///   PLAN-mannequin-skeleton D5). For each: `born_ns = pose_ns`, `resting = false`,
+///   `contact_radius_mm` the part's radius (sphere; a capsule's `radius` at `a`) or its smallest
+///   half extent (box, ellipsoid); the frame is the part's `frame_*` (`frame_origin` in mm);
+///   `suit_type = suit.state.suit_type`; `part_index` the piece's index (the part's index in
+///   `suitBody`); `palette = suitMeshPalette(armor_color, body_color, effect_color)`;
+///   `body_palette = mannequinPalette(armor_color, body_color)`.
 ///   Velocity (mm/s) = the body's velocity + `k_debris_scatter_speed` along the unit vector from
 ///   the body's middle (`body.position + (0, 0, suit::describe(suit_type).height / 2)`) to the
 ///   piece's centre (world up when they coincide within 1 mm) + for every `e` of `explosions` with

@@ -417,9 +417,9 @@ struct WeaponPartPoses {
     return 0.0;
 }
 
-/// \brief The gap between a strapped sidearm or sword box and the arm's `arm_radius` (the upper
-///   arm's and elbow's radius; the forearm capsule's own radius is `arm_radius*9/10`, so the box
-///   sits `arm_radius/10` plus this gap off the forearm's surface).
+/// \brief The gap between a strapped sidearm or sword box and the forearm's radius at the elbow
+///   grown by the full inflation (`forearm_radius.start + inflation`, the forearm capsule's widest
+///   end; a clearance envelope at or outside the drawn forearm, which grows by half of it).
 inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 
 /// \brief The resting box of the weapon in `slot`, by the carrier that holds it (`c =
@@ -457,10 +457,11 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   melee weapon (the blade points back along the forearm, its tip past the elbow; orchestrator
 ///   decision 2026-09-28, so the strapped sword stays out of the chest, the face and the
 ///   first-person view), `right = s*n`, `up = cross(right, forward)`, `center = C +
-///   n*(arm_radius + x + k_forearm_rest_gap_mm)` with `C = (E + W)/2` for the sidearm and `C = W +
+///   n*(r_f + x + k_forearm_rest_gap_mm)` (`r_f = forearm_radius.start + inflation` of the
+///   suit's body proportions) with `C = (E + W)/2` for the sidearm and `C = W +
 ///   forward*z` for the melee weapon (its hilt, the rear face, level with the wrist, so the blade
 ///   runs from the wrist back past the elbow and never reaches forward past the hand toward the
-///   other arm): the box's inner face is 5 mm beyond `arm_radius`
+///   other arm): the box's inner face is 5 mm beyond `r_f`
 ///   from the forearm's axis along `n`, and because `dot(n, u) <= 0` every point of the upper
 ///   arm's axis lies on the far side of the forearm axis along `n`, so the box clears the own
 ///   upper arm and elbow.
@@ -476,7 +477,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///
 ///   Clearance contract of the forearm rests (orchestrator decision 2026-09-28): at view pitches
 ///   -45..+45 deg a sidearm or melee rest box has no point strictly inside any part of
-///   `posedBodyPartPoses(state, aim, now)` except its own forearm, elbow and wrist joint, and
+///   `posedBodyPartPoses(state, aim, now)` except its own forearm, elbow and hand, and
 ///   except every part that the own posed forearm capsule itself enters at that pose; the own upper
 ///   arm is not excluded. The small, medium and large rests depend on `aim.frame` only through its
 ///   heading; the forearm rests follow the posed forearm (a switch that moves the arm moves them).
@@ -516,8 +517,10 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
             Vec3<double> const forward = right_arm ? axis : axis * -1.0;
             Vec3<double> const right = n * side;
             Vec3<double> const up = cross(right, forward);
-            Length const offset = MilliMeterF64{geometry.body_proportions.arm_radius} +
-                                  half_extents.x + k_forearm_rest_gap_mm;
+            BodyProportions const& proportions = geometry.body_proportions;
+            Length const offset =
+                MilliMeterF64{proportions.forearm_radius.start + proportions.inflation} +
+                half_extents.x + k_forearm_rest_gap_mm;
             Vec3<Length> const along_forearm = right_arm ? arm.elbow + (arm.wrist - arm.elbow) * 0.5
                                                          : arm.wrist + forward * half_extents.z;
             Vec3<Length> const center = along_forearm + n * offset;

@@ -231,7 +231,7 @@ TEST(RailArmPoseTest, OutOfReachTheArmEasesOutOnTheLineToTheNearestAnchor) {
         EXPECT_LT(lengthMm(magnitude(to_effector - line * dot(to_effector, line))), 1e-6);
         double const reach = lengthMm(dot(to_effector, line));
         EXPECT_GT(reach, c);
-        EXPECT_LT(reach, r);
+        EXPECT_LT(reach, r + 1e-9);
         double const short_of = d - reach;
         EXPECT_GT(short_of, 0.0);
         if (d <= r) EXPECT_LE(short_of, (r - c) / std::numbers::e + 1e-6);

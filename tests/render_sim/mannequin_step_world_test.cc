@@ -1,0 +1,132 @@
+// PLAN-mannequin-skeleton smoke: three agents, one per suit, stepped by stepWorld through a walk, a
+// ski and looks at +89 and -89 degrees. Every frame the posed mannequin has its 30 finite parts and
+// four finite eye orbs, and the core mannequin under the target motion (arms at rest) does not clip
+// itself (bodySelfOverlaps, the A6 check, on the states the simulation actually produces).
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <sstream>
+#include <vector>
+
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/body_motion_drive.hpp"
+#include "src/unbound/animation/body_overlap.hpp"
+#include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/skeleton_pose.hpp"
+#include "src/unbound/core/angle.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/testing/map_fixtures.hpp"
+#include "src/unbound/world/map_data.hpp"
+#include "unbound/common/suit/suit_type.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/suit/body.hpp"
+
+namespace unbound {
+namespace {
+
+constexpr double k_deg = 3.14159265358979323846 / 180.0;
+constexpr int k_ticks = 150;
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+bool finite(Vec3<Length> const& v) {
+    return std::isfinite(v.x.numerical_value_in(mm)) && std::isfinite(v.y.numerical_value_in(mm)) &&
+           std::isfinite(v.z.numerical_value_in(mm));
+}
+
+// The view pitch (degrees) at `tick`: level, then +89, then -89, then sweeping through both.
+double pitchAt(int tick) {
+    if (tick < 20) return 0.0;
+    if (tick < 40) return 89.0;
+    if (tick < 60) return -89.0;
+    int const cycle = tick % 30;
+    return cycle < 10 ? 89.0 : (cycle < 20 ? -89.0 : 0.0);
+}
+
+TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClipping) {
+    GameMap const map = flatFloor();
+    WorldState world;
+    world.constraint = freeHeading();
+    for (std::size_t i = 0; i < k_suits.size(); ++i) {
+        PlayerState agent;
+        agent.agent_id = i + 1;
+        agent.suit_type = k_suits[i];
+        agent.vitals.energy = suit::describe(k_suits[i]).energy;
+        agent.vitals.armor = suit::describe(k_suits[i]).armor;
+        agent.body.position =
+            Vec3Point<ExactLength>{0 * mm, static_cast<std::int64_t>(4000 * i) * mm, 0 * mm};
+        agent.body.prev_position = agent.body.position;
+        agent.body.grounded = true;
+        world.agents.push_back(agent);
+    }
+    std::array<bool, 3> walked{};
+    std::array<bool, 3> skied{};
+    int frames = 0;
+    for (int tick = 0; tick < k_ticks; ++tick) {
+        WorldInput input;
+        for (std::size_t i = 0; i < k_suits.size(); ++i) {
+            PlayerInputState in;
+            in.controls.move_forward = true;
+            in.controls.ski_held = tick >= 70;
+            in.controls.view_yaw =
+                yawToQuantum((2.0 * tick + 40.0 * static_cast<double>(i)) * k_deg);
+            in.controls.view_pitch = pitchToQuantum(pitchAt(tick) * k_deg);
+            input.agent_inputs.push_back(in);
+        }
+        world = stepWorld(world, input, map);
+        ASSERT_EQ(world.agents.size(), k_suits.size());
+        for (std::size_t i = 0; i < k_suits.size(); ++i) {
+            PlayerState const& state = world.agents[i];
+            SCOPED_TRACE(::testing::Message() << suit::name(state.suit_type) << " tick " << tick);
+            if (walksOnFoot(state)) walked[i] = true;
+            if (state.body.skiing) skied[i] = true;
+            Vec3<double> const aim_dir = aimDirFromViewAngles(state);
+            WeaponAim const aim =
+                weaponAim(state, eyePoint(state) + aim_dir * (10'000.0 * mm), aim_dir);
+            BodyMotion const motion = bodyMotionTarget(state, aim);
+
+            BodyPartPoses const parts = posedBodyPartPoses(state, aim, world.tick, motion);
+            ASSERT_EQ(parts.count, k_body_part_max);
+            for (std::size_t p = 0; p < parts.count; ++p) {
+                EXPECT_TRUE(finite(parts.parts[p].a)) << p;
+                EXPECT_TRUE(finite(parts.parts[p].b)) << p;
+                EXPECT_TRUE(finite(parts.parts[p].frame_origin)) << p;
+            }
+            std::array<EyeOrbPose, k_eye_orb_count> const orbs =
+                eyeOrbPosesOn(state, posedSkeleton(state, aim, world.tick, motion));
+            for (EyeOrbPose const& orb : orbs) {
+                EXPECT_TRUE(finite(orb.center));
+                EXPECT_TRUE(std::isfinite(orb.radius.numerical_value_in(mm)));
+            }
+
+            std::vector<PartOverlap> const overlaps = bodySelfOverlaps(
+                state, torsoSkeletonPose(state, aim.frame, motion), BodyLayer::k_core, 4.0);
+            if (!overlaps.empty()) {
+                std::ostringstream pairs;
+                for (PartOverlap const& o : overlaps) {
+                    pairs << " (" << o.first << ", " << o.second << ", " << o.depth_mm << " mm)";
+                }
+                ADD_FAILURE() << "the core mannequin clips:" << pairs.str();
+            }
+            ++frames;
+        }
+        if (::testing::Test::HasFailure()) return;
+    }
+    EXPECT_EQ(frames, k_ticks * static_cast<int>(k_suits.size()));
+    for (std::size_t i = 0; i < k_suits.size(); ++i) {
+        EXPECT_TRUE(walked[i]) << suit::name(k_suits[i]);
+        EXPECT_TRUE(skied[i]) << suit::name(k_suits[i]);
+    }
+}
+
+}  // namespace
+}  // namespace unbound

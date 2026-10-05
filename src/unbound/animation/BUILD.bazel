@@ -190,6 +190,25 @@ cc_library(
         "//unbound/common:enum",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+        "//unbound/modelling:body_solid",
+        "//unbound/common:fundamental_types",
+    ],
+)
+
+# PLAN-mannequin-skeleton: the no-clip check of a posed mannequin (bodySelfOverlaps).
+cc_library(
+    name = "body_overlap",
+    srcs = ["body_overlap.cpp"],
+    hdrs = ["body_overlap.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":body",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
     ],
 )
 
@@ -363,6 +382,7 @@ cc_library(
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
+        "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
@@ -483,6 +503,7 @@ cc_test(
         "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 
@@ -510,6 +531,7 @@ cc_test(
         "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 
@@ -553,6 +575,9 @@ cc_test(
     deps = [
         ":body",
         ":body_frame",
+        ":body_motion",
+        ":skeleton_frame",
+        "//unbound/modelling:body_solid",
         ":weapon_parts",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
@@ -562,6 +587,48 @@ cc_test(
         "//unbound/common:suit",
         "//src/unbound/world",
         "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-mannequin-skeleton: bodySelfOverlaps against its Doxygen.
+cc_test(
+    name = "body_overlap_test",
+    srcs = ["body_overlap_test.cc"],
+    deps = [
+        ":body",
+        ":body_overlap",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-mannequin-skeleton A6 (asserted) and A7 (measured): the no-clip check over the driven set.
+cc_test(
+    name = "body_no_clip_test",
+    size = "large",
+    srcs = ["body_no_clip_test.cc"],
+    deps = [
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":body_overlap",
+        ":skeleton",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
@@ -873,6 +940,7 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 
@@ -912,6 +980,7 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 
@@ -933,6 +1002,7 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 

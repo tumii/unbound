@@ -10,7 +10,6 @@
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
-#include "unbound/modelling/suit/body.hpp"
 
 // Tuning for the 3D entity pass's per-agent visuals: the neutral bot tint, the
 // translucent shield shell, the modelled thrusters, and
@@ -96,39 +95,6 @@ constexpr float k_thruster_backfire_alpha = 0.18f;
 // thruster).
 constexpr double k_arm_darken_scale = 0.8;
 
-/// \brief The tone of a suit body part of `kind`, shared by both backends (PLAN-suit-body-model):
-///   `effect_color` for the visor (the artwork prompt's secondary colour, "thrusters and
-///   visor/eyes only"); `body_color` with its RGB scaled by `k_arm_darken_scale` (alpha kept) for
-///   the shoulder, elbow, wrist, hip and knee joints and the backpack; `body_color` for every other
-///   kind.
-[[nodiscard]] inline SDL_FColor bodyPartTone(unbound::BodyPartKind kind, SDL_FColor body_color,
-                                             SDL_FColor effect_color) {
-    switch (kind) {
-        case unbound::BodyPartKind::k_visor:
-            return effect_color;
-        case unbound::BodyPartKind::k_shoulder_joint:
-        case unbound::BodyPartKind::k_elbow_joint:
-        case unbound::BodyPartKind::k_hip_joint:
-        case unbound::BodyPartKind::k_knee_joint:
-        case unbound::BodyPartKind::k_wrist_joint:
-        case unbound::BodyPartKind::k_backpack:
-            return {static_cast<float>(body_color.r * k_arm_darken_scale),
-                    static_cast<float>(body_color.g * k_arm_darken_scale),
-                    static_cast<float>(body_color.b * k_arm_darken_scale), body_color.a};
-        case unbound::BodyPartKind::k_head:
-        case unbound::BodyPartKind::k_neck:
-        case unbound::BodyPartKind::k_chest:
-        case unbound::BodyPartKind::k_abdomen:
-        case unbound::BodyPartKind::k_upper_arm:
-        case unbound::BodyPartKind::k_forearm:
-        case unbound::BodyPartKind::k_thigh:
-        case unbound::BodyPartKind::k_shin:
-        case unbound::BodyPartKind::k_foot:
-            break;
-    }
-    return body_color;
-}
-
 /// \brief The undersuit tone of the generated suit meshes (PLAN-suit-mesh-pipeline): the armour
 ///   colour's RGB scaled by this (dark, carrying the plates' hue; engineering).
 constexpr double k_undersuit_tone_scale = 0.5;
@@ -168,6 +134,40 @@ constexpr double k_armor_value = 0.75;
                        static_cast<float>(armor_color.g * k_undersuit_tone_scale),
                        static_cast<float>(armor_color.b * k_undersuit_tone_scale), armor_color.a},
             identity_color};
+}
+
+/// \brief The mid-detail mannequin palette (`MeshTone` order; PLAN-mannequin-skeleton): primary
+///   `armor_color` (the team plate colour, `suitArmorColor`), secondary `body_color` (the player
+///   colour), undersuit `armor_color` with RGB scaled by `k_undersuit_tone_scale` (alpha kept),
+///   emissive `body_color`. Pure.
+[[nodiscard]] constexpr std::array<SDL_FColor, 4> mannequinPalette(SDL_FColor armor_color,
+                                                                   SDL_FColor body_color) {
+    return {armor_color, body_color,
+            SDL_FColor{static_cast<float>(armor_color.r * k_undersuit_tone_scale),
+                       static_cast<float>(armor_color.g * k_undersuit_tone_scale),
+                       static_cast<float>(armor_color.b * k_undersuit_tone_scale), armor_color.a},
+            body_color};
+}
+
+/// \brief The share of the player colour an eye orb is drawn in (`eyeOrbColor`): dark, so the
+///   orb's lit colour stays small under its glow (art critic, PLAN-mannequin-skeleton fix round 3;
+///   engineering).
+constexpr double k_eye_orb_core_shade = 0.1;
+
+/// \brief The colour an eye orb is drawn in: `body_color` (the player colour) with RGB scaled by
+///   `k_eye_orb_core_shade`, alpha kept. Pure. A black `body_color` stays black (and then glows
+///   not at all).
+/// \detail The entity shader (render/entity_renderer.hpp) adds `color.rgb / max(color.rgb) *
+///   glow` to the lit colour (capped at 1). That emissive term is the hue at the glow's peak
+///   whatever the colour's brightness, while the lit term scales with it. Drawn in the full
+///   player colour the two add to about twice the colour, which clips every channel of a light
+///   colour to white; in this dark shade the orb's core is about `body_color / max(body_color) *
+///   (glow + k_eye_orb_core_shade * max(body_color))`, so it keeps the player's hue below the clip
+///   and only its brightest channel blooms.
+[[nodiscard]] constexpr SDL_FColor eyeOrbColor(SDL_FColor body_color) {
+    return SDL_FColor{static_cast<float>(body_color.r * k_eye_orb_core_shade),
+                      static_cast<float>(body_color.g * k_eye_orb_core_shade),
+                      static_cast<float>(body_color.b * k_eye_orb_core_shade), body_color.a};
 }
 
 // Melee trail (render/melee_trail.hpp's buildMeleeTrail, PLAN-weapon-models-2): the fading swept

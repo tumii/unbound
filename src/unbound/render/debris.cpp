@@ -8,11 +8,9 @@
 #include <cstdlib>
 #include <numbers>
 
-#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
-#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
@@ -69,7 +67,9 @@ Spin debrisSpin(std::uint64_t agent_id, std::size_t index) {
 }
 
 double contactRadiusMm(BodyPartPose const& part) {
-    if (part.shape != BodyPartShape::k_box) return part.radius.numerical_value_in(mm);
+    if (part.shape != BodyPartShape::k_box && part.shape != BodyPartShape::k_ellipsoid) {
+        return part.radius.numerical_value_in(mm);
+    }
     Vec3<double> const half = toMm(part.box.half_extents);
     return std::min({std::fabs(half.x), std::fabs(half.y), std::fabs(half.z)});
 }
@@ -97,7 +97,7 @@ void rotatePiece(DebrisPiece& piece, Vec3<double> const& center_mm, Vec3<double>
     };
     part.a = turn(part.a);
     part.b = turn(part.b);
-    if (part.shape == BodyPartShape::k_box) {
+    if (part.shape == BodyPartShape::k_box || part.shape == BodyPartShape::k_ellipsoid) {
         part.box.center = turn(part.box.center);
         part.box.forward = rotated(part.box.forward, axis, angle);
         part.box.right = rotated(part.box.right, axis, angle);
@@ -157,10 +157,9 @@ void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
     }
 }
 
-DebrisPiece makePiece(BodyPartPose const& part, SDL_FColor tone, std::int64_t pose_ns) {
+DebrisPiece makePiece(BodyPartPose const& part, std::int64_t pose_ns) {
     DebrisPiece piece;
     piece.part = part;
-    piece.color = RenderColor{tone.r, tone.g, tone.b, tone.a};
     piece.born_ns = pose_ns;
     piece.contact_radius_mm = contactRadiusMm(part);
     piece.frame_origin = toMm(part.frame_origin);
@@ -170,31 +169,16 @@ DebrisPiece makePiece(BodyPartPose const& part, SDL_FColor tone, std::int64_t po
     return piece;
 }
 
-BodyPartPose palmPart(WeaponBoxPose const& palm, BodySide side) {
-    BodyPartPose part;
-    part.kind = BodyPartKind::k_wrist_joint;
-    part.side = side;
-    part.shape = BodyPartShape::k_box;
-    part.a = palm.center;
-    part.b = palm.center;
-    part.box = palm;
-    part.frame_origin = palm.center;
-    part.frame_right = palm.right;
-    part.frame_forward = palm.forward;
-    part.frame_up = palm.up;
-    return part;
-}
-
 }  // namespace
 
 Vec3<Length> debrisCenter(BodyPartPose const& part) {
     switch (part.shape) {
         case BodyPartShape::k_sphere:
             return part.a;
+        case BodyPartShape::k_ellipsoid:
         case BodyPartShape::k_box:
             return part.box.center;
         case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder:
             break;
     }
     return fromMm((toMm(part.a) + toMm(part.b)) * 0.5);
@@ -208,33 +192,28 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
     SDL_FColor const effect{suit.effect_color.r, suit.effect_color.g, suit.effect_color.b,
                             suit.effect_color.a};
     BodyPartPoses const poses = posedBodyPartPoses(suit.state, suit.aim, now, suit.motion);
-    HumanHandPoses const hands = humanHandPoses(suit.state, suit.aim, now, suit.motion);
     std::vector<DebrisPiece> pieces;
-    pieces.reserve(poses.count + 2);
-    for (std::size_t i = 0; i < poses.count; ++i) {
-        BodyPartPose const& part = poses.parts[i];
-        pieces.push_back(makePiece(part, bodyPartTone(part.kind, body, effect), pose_ns));
-        pieces.back().part_index = i;
-    }
-    SDL_FColor const wrist_tone = bodyPartTone(BodyPartKind::k_wrist_joint, body, effect);
-    std::size_t const palm = toUnderlying(HandPart::k_palm);
-    pieces.push_back(
-        makePiece(palmPart(hands.left.parts[palm], BodySide::k_left), wrist_tone, pose_ns));
-    pieces.push_back(
-        makePiece(palmPart(hands.right.parts[palm], BodySide::k_right), wrist_tone, pose_ns));
-    pieces[pieces.size() - 2].part_index = poses.parts.size();
-    pieces.back().part_index = poses.parts.size();
+    pieces.reserve(poses.count);
     SDL_FColor const armor{suit.armor_color.r, suit.armor_color.g, suit.armor_color.b,
                            suit.armor_color.a};
+    std::array<SDL_FColor, 4> const mid_palette = mannequinPalette(armor, body);
+    for (std::size_t i = 0; i < poses.count; ++i) {
+        pieces.push_back(makePiece(poses.parts[i], pose_ns));
+        pieces.back().part_index = i;
+    }
     std::array<SDL_FColor, 4> const mesh_palette = suitMeshPalette(armor, body, effect);
     std::array<RenderColor, 4> palette{};
+    std::array<RenderColor, 4> body_palette{};
     for (std::size_t tone = 0; tone < palette.size(); ++tone) {
         palette[tone] = RenderColor{mesh_palette[tone].r, mesh_palette[tone].g,
                                     mesh_palette[tone].b, mesh_palette[tone].a};
+        body_palette[tone] = RenderColor{mid_palette[tone].r, mid_palette[tone].g,
+                                         mid_palette[tone].b, mid_palette[tone].a};
     }
     for (DebrisPiece& piece : pieces) {
         piece.suit_type = suit.state.suit_type;
         piece.palette = palette;
+        piece.body_palette = body_palette;
     }
 
     Vec3<double> const body_velocity{

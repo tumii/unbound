@@ -219,7 +219,8 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
     std::size_t torso_count = 0;
     for (BodyPartKind const kind :
          {BodyPartKind::k_chest, BodyPartKind::k_abdomen, BodyPartKind::k_backpack}) {
-        BodyPart const& part = geometry.body[static_cast<std::size_t>(kind)];
+        BodyPart const part =
+            envelopePart(geometry.core_body[static_cast<std::size_t>(kind)], p.inflation);
         Bone const bone = bodyPartBones(kind, BodySide::k_center).bone;
         BoneFrame const& frame = skeleton.bones[toUnderlying(bone)];
         torso_boxes[torso_count++] =

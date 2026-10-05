@@ -336,7 +336,7 @@ struct TubeShellShape {
 /// \brief How far (mm) `kind`'s armour reaches past the part's near joint `a`, against its
 ///   segment direction: `k_shin`: `L / 6` (the shin chevrons over the knee, `L` the shin's
 ///   length `|b - a|`); `k_forearm`: the elbow joint part's primitive radius (the hull's elbow
-///   tip); 0 for every other kind. Read from the right-side parts of `suitBody(suit)`.
+///   tip); 0 for every other kind. Read from the right-side parts of `suitCoreBody(suit)`.
 /// \pre `suit` valid.
 [[nodiscard]] float armorOvershoot(suit::SuitType suit, BodyPartKind kind);
 
@@ -387,7 +387,7 @@ inline constexpr double k_housing_cell_mm = 3.0;
 ///   `bone` (no housing inside an orb) and within `(k_housing_collar_share +
 ///   k_housing_collar_depth_share + k_housing_blend_share) r + 2 k_housing_cell_mm` plus the bridge
 ///   length of some pod centre on `bone`. For each embedded pod, at least one vertex lies inside
-///   its mount part (`thrusterOutsideOf < 0`, the housing enters the suit), and for each holder pod
+///   its mount part (`bodyPartOutsideMm < 0`, the housing enters the suit), and for each holder pod
 ///   at least one vertex lies inside the `k_backpack` part. The left and right shin meshes mirror
 ///   each other (within floating-point rounding of the grid). Deterministic.
 [[nodiscard]] EntityMeshData buildThrusterHousing(suit::SuitType suit, Bone bone);
@@ -396,11 +396,11 @@ inline constexpr double k_housing_cell_mm = 3.0;
 ///   former vertex count. Appending to an empty mesh copies `mesh`.
 void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 
-/// \brief The undersuit loft rings of part `part_index` of `suitBody(suit)` in the frame of its
-///   bone (as `buildSuitMeshes`), ordered by decreasing height at rest (body-frame up); empty for
-///   a part without an undersuit loft (`k_head`, `k_visor`, `k_backpack`, `k_foot`, and the joint
-///   spheres, whose lofts are sphere lofts).
-/// \pre `suit` valid; `part_index < suitBody(suit).size()`.
+/// \brief The undersuit loft rings of part `part_index` of `suitCoreBody(suit)` in the frame of
+///   its bone (as `buildSuitMeshes`), ordered by decreasing height at rest (body-frame up); empty
+///   for a part without an undersuit loft (`k_head`, `k_jaw`, `k_yoke`, `k_pelvis`, `k_backpack`,
+///   `k_hand`, `k_foot`, and the joint spheres, whose lofts are sphere lofts).
+/// \pre `suit` valid; `part_index < suitCoreBody(suit).size()`.
 /// \detail Limb segments and the neck: `k_loft_rings` circles perpendicular to the segment,
 ///   centred on it, ring `i` at `along = i / (k_loft_rings - 1)` from `a` with radius exactly `r
 ///   (1 - (1 - k_limb_taper) along^2)` (limbs) or `r` (neck), never reduced for armour; in that
@@ -408,28 +408,38 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///   ends are equally high (the forearm at rest). Chest and abdomen: the torso profile rings
 ///   (`k_loft_rings`, from the top face down), each symmetric front to back about its centre (its
 ///   forward half axis equals its backward one; no pull-back); the chest's lowest and the
-///   abdomen's highest ring coincide in the body frame. A left part's rings are its right twin's
+///   abdomen's highest ring coincide in the body frame, at the chest joint's height (the waist
+///   where the two torso blocks meet; the blocks' own faces may overlap by 1 mm, `buildCoreBody`).
+///   A left part's rings are its right twin's
 ///   mirrored in `x` (centre and both axes), so `buildLoft` of them is the left mesh's loft.
 ///   Deterministic.
 [[nodiscard]] std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index);
 
-/// \brief One mesh per part of `suitBody(suit)`, in its order, each in the rest frame of the
-///   part's bone (`bodyPartBones(kind, side).bone`): local `(x, y, z) = (right, up, forward)` of
+/// \brief One mesh per part of `suitCoreBody(suit)` (the un-inflated mannequin;
+///   PLAN-mannequin-skeleton D4: the high-detail suit keeps its builders on the new skeleton, with
+///   artifacts accepted until its refit), in its order, each in the rest frame of the part's
+///   bone (`bodyPartBones(kind, side).bone`): local `(x, y, z) = (right, up, forward)` of
 ///   the body frame, origin on `suitSkeleton(suit).joint[bone]`, millimetres.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `ts = A.scale_thickness`, `S =
 ///   A.scale_mail ? 4 ts : 0`, `p_s = A.scale_length (1 - A.scale_overlap_percent / 100)`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part:
-///   - not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone a `MeshTone`
-///     value, counter-clockwise seen from outside (positive enclosed volume);
+///   - not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone a
+///     `MeshTone` value, counter-clockwise seen from outside (positive enclosed volume);
 ///   - envelope: every vertex, moved into the body frame, lies within `armorReach(A, kind) +
 ///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the backpack's box
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
-///     unit direction `a -> b`);
+///     unit direction `a -> b`). On the PLAN-mannequin-skeleton core layer this envelope is
+///     measured, not promised (D2) for `k_head` (the helmet built as a sphere of the ellipsoid's
+///     largest semi-axis: up to 17.3, 18.6 and 20.0 mm past it on the light, medium and heavy),
+///     `k_abdomen` (10.0 mm, light), `k_upper_arm` (up to 2.6 mm), `k_forearm` (up to 18.3 mm),
+///     `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and `k_foot` (up to 10.4 mm): the
+///     limb lofts taper by `k_limb_taper` rather than to the conic capsule's end radius, the boot
+///     ignores the box's rounding;
 ///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot, brow, cheek, crest,
-///     optic, the pack's front face) is hard-edged; the undersuit lofts, joint spheres, gluteals,
+///     the pack's front face) is hard-edged; the undersuit lofts, joint spheres, gluteals,
 ///     the helmet dome and the pack's cushion are smooth (vertices shared between
 ///     neighbouring triangles);
 ///   - a part with `undersuitRings` non-empty starts with `buildLoft(undersuitRings(suit, i),
@@ -439,7 +449,10 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     ts, k_primary}, Q)` with `Q = podKeepOuts(suit, the part's bone)` for `k_shin` and empty
 ///     otherwise (centre and right parts; a left part is its right twin's mirrored, below); then
 ///     the plates below; no scale vertex is `k_emissive`;
-///   - joint spheres (`k_elbow_joint`, `k_wrist_joint`, `k_knee_joint`): only a smooth
+///   - `k_jaw`, `k_yoke`, `k_pelvis`, `k_hand`, `k_ankle_joint` (no dedicated builder):
+///     `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) of the core part with
+///     every vertex `k_undersuit`;
+///   - joint spheres (`k_elbow_joint`, `k_knee_joint`): only a smooth
 ///     `k_undersuit` sphere loft of `k_suit_sphere_rings` rings of `k_loft_segments` points (its
 ///     ring points on the sphere of radius `k_joint_draw_share * r` about the part's centre, the
 ///     end rings 5 degrees from the poles); `k_hip_joint`: the same with radius `min(r, r_thigh)`
@@ -453,22 +466,18 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///     and at most `r / 5` inward of the centre (`x >= -r / 5` on a right part); exactly the lips
 ///     of all but the topmost (first) chevron `k_emissive` (`12 K * (A.shoulder_chevrons - 1)`
 ///     vertices), the rest `k_primary`;
-///   - `k_head` (head sphere radius `h` about the part's centre): only `k_primary` vertices; the
+///   - `k_head` (`h` the head ellipsoid's largest semi-axis, the helmet built as a sphere of radius
+///     `h` about the part's centre; the visor band, which the brow and cheeks frame, is `h / 4`
+///     either side of `body_proportions.eye_up`): only `k_primary` vertices; the
 ///     dome is a smooth `buildLoft` of `k_loft_segments` points through `k_helmet_rings` rings of
 ///     the head ovoid scaled about the centre by `(h - 2 t) / h`; then, hard-edged, the brow
 ///     chevron (`buildChevron`, `lift = 0`, point down on the centre line) across the forehead just
-///     above the visor box, two mirrored cheek plates from the centre line under the visor out to
+///     above the visor band, two mirrored cheek plates from the centre line under the visor out to
 ///     below the optic line's outer end, down to the jaw and in to a downward point at the chin
 ///     centre line (each about 1 mm short of the mirror plane), and `A.helmet_crest_plates`
 ///     elongated hexagonal plates along the sagittal centre line from above the brow over the
 ///     crown toward the back, each lapping over the next toward the back; every vertex within the
 ///     head sphere;
-///   - `k_visor`: only `k_emissive` vertices, in `A.helmet_optics` closed hard-edged solids
-///     (hexagonal prisms through the visor box's depth), half on each side of `x = 0`: per side
-///     their centres evenly spaced on the straight line from `(+-half.x / 5, -half.y / 2)` to
-///     `(+-half.x * 4 / 5, +half.y / 2)` of the box (the right side's first), circumradius
-///     `min(2/5 * spacing, half.y / 2)`; on each side the solids' centroids lie on one straight
-///     line (1 mm) and their height rises strictly with `|x|`;
 ///   - `k_backpack` (`w(y)` the box's half width at height `y`: the continuous linear taper from
 ///     `taper_bottom_half_right` at the bottom face to `half_extents.right` at the top face, as in
 ///     the envelope above; `hy = half.up`; `rear`, `front` the box's rear and front faces; `D =

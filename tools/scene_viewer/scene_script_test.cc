@@ -117,6 +117,13 @@ TEST(ParseSceneArgsTest, SuitModelParsesMesh) {
     EXPECT_EQ(std::get<SceneScript>(mesh).suit_model, unbound::render::SuitModel::k_mesh);
 }
 
+TEST(ParseSceneArgsTest, ARepeatedSuitModelTakesTheLastOccurrence) {
+    std::variant<SceneScript, std::string> const result =
+        parseSceneArgs({"--suit-model", "capsule", "--out", "/tmp/s", "--suit-model", "body"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_EQ(std::get<SceneScript>(result).suit_model, unbound::render::SuitModel::k_body);
+}
+
 TEST(ParseSceneArgsTest, UnknownSuitModelIsAnError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--suit-model", "x"});

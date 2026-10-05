@@ -11,8 +11,8 @@
 #include "unbound/modelling/suit/body_proportions.hpp"
 
 // A suit's skeleton: the bones, their parent tree, and the rest joints built from the body
-// proportions, as integer mm in the body frame. The body parts that hang on the bones are in
-// body.hpp; the per-suit table is in suit_geometry.hpp; the posed frames are
+// proportions (PLAN-mannequin-skeleton), as integer mm in the body frame. The body parts that hang
+// on the bones are in body.hpp; the per-suit table is in suit_geometry.hpp; the posed frames are
 // animation/skeleton_pose.hpp.
 namespace unbound {
 inline namespace modelling {
@@ -135,34 +135,31 @@ struct Skeleton {
     constexpr bool operator==(Skeleton const&) const = default;
 };
 
-/// \brief The rest skeleton of `proportions` for a suit whose eye is `eye_height` above the feet.
-///   Pure, constexpr, integer arithmetic (`/` truncates toward zero).
-/// \detail With `L = bodyLandmarks(proportions)`, `shw = shoulder_half_width`, `hhw =
-///   hip_half_width`, as `(right, forward, up)`:
-///   - `k_pelvis` and `k_abdomen`: `(0, 0, L.hip_up)`.
-///   - `k_chest`: `(0, 0, L.chest_center_up - chest_half.up)` (the chest box's bottom face).
-///   - `k_neck`: `(0, 0, L.chest_top)`. `k_head`: `(0, 0, eye_height - head_radius / 2)`.
+/// \brief The rest skeleton of `p`. Pure, constexpr, integer arithmetic (`/` truncates toward
+///   zero).
+/// \detail With `shw = shoulder_half_width`, `hhw = hip_half_width`, as `(right, forward, up)`:
+///   - `k_pelvis` `(0, 0, hip_up)`; `k_abdomen` `(0, 0, abdomen_joint_up)`; `k_chest` `(0, 0,
+///     chest_joint_up)`; `k_neck` `(0, 0, neck_up)`; `k_head` `(0, 0, head_joint_up)`.
 ///   - right upper arm (the shoulder): `(shw, 0, shoulder_up)`; right forearm (the elbow): `(shw,
 ///     upper_arm_length / 5, shoulder_up - upper_arm_length * 49 / 50)`; right hand (the wrist):
-///     `(shw - forearm_length / 10, elbow.forward + forearm_length, elbow.up)`.
-///   - right thigh (the hip): `(hhw, 0, L.hip_up)`; right shin (the knee): `(hhw, 20, knee_up)`;
+///     `(shw - forearm_length / 10, elbow.forward + forearm_length, elbow.up)` (the ready pose).
+///   - right thigh (the hip): `(hhw, 0, hip_up)`; right shin (the knee): `(hhw, 20, knee_up)`;
 ///     right foot (the ankle): `(hhw, 0, ankle_up)`.
 ///   - every left joint is `mirroredAcrossRight` of `joint[mirroredBone(b)]`.
-///   Every centre bone has `right == 0` and `forward == 0`.
-[[nodiscard]] constexpr Skeleton buildSkeleton(BodyProportions const& proportions,
-                                               MilliMeterI32 eye_height) {
-    BodyProportions const& p = proportions;
-    BodyLandmarks const land = bodyLandmarks(p);
+///   Centre joints have `right == forward == 0`. For proportions whose heights are ordered as the
+///   suit table's (`hip_up < abdomen_joint_up < chest_joint_up < neck_up < head_joint_up`), every
+///   centre joint lies strictly above its parent's.
+[[nodiscard]] constexpr Skeleton buildSkeleton(BodyProportions const& p) {
     Skeleton skeleton{};
     std::array<FrameOffsetMm, k_bone_count>& joint = skeleton.joint;
-    FrameOffsetMm const waist{.right = 0 * mm, .forward = 0 * mm, .up = land.hip_up};
-    joint[toUnderlying(Bone::k_pelvis)] = waist;
-    joint[toUnderlying(Bone::k_abdomen)] = waist;
-    joint[toUnderlying(Bone::k_chest)] = {
-        .right = 0 * mm, .forward = 0 * mm, .up = land.chest_center_up - p.chest_half.up};
-    joint[toUnderlying(Bone::k_neck)] = {.right = 0 * mm, .forward = 0 * mm, .up = land.chest_top};
-    joint[toUnderlying(Bone::k_head)] = {
-        .right = 0 * mm, .forward = 0 * mm, .up = eye_height - p.head_radius / 2};
+    auto const centre = [](MilliMeterI32 up) {
+        return FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = up};
+    };
+    joint[toUnderlying(Bone::k_pelvis)] = centre(p.hip_up);
+    joint[toUnderlying(Bone::k_abdomen)] = centre(p.abdomen_joint_up);
+    joint[toUnderlying(Bone::k_chest)] = centre(p.chest_joint_up);
+    joint[toUnderlying(Bone::k_neck)] = centre(p.neck_up);
+    joint[toUnderlying(Bone::k_head)] = centre(p.head_joint_up);
     FrameOffsetMm const elbow{.right = p.shoulder_half_width,
                               .forward = p.upper_arm_length / 5,
                               .up = p.shoulder_up - p.upper_arm_length * 49 / 50};
@@ -174,7 +171,7 @@ struct Skeleton {
         .forward = elbow.forward + p.forearm_length,
         .up = elbow.up};
     joint[toUnderlying(Bone::k_right_thigh)] = {
-        .right = p.hip_half_width, .forward = 0 * mm, .up = land.hip_up};
+        .right = p.hip_half_width, .forward = 0 * mm, .up = p.hip_up};
     joint[toUnderlying(Bone::k_right_shin)] = {
         .right = p.hip_half_width, .forward = 20 * mm, .up = p.knee_up};
     joint[toUnderlying(Bone::k_right_foot)] = {

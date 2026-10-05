@@ -120,7 +120,9 @@ struct CarrierArmPoses {
 ///     to the waypoints the former hint, all three inner joints stood off, folded a joint forward
 ///     into the pack). A candidate clears when no sample of its
 ///     segments `joint[1..5]` (41 per segment) lies inside the `k_chest`, `k_abdomen` or
-///     `k_backpack` box of `suitBody` (placed like `bodyPartPosesOn(state, Sk)`), when at rest
+///     `k_backpack` box of the clearance envelope (`envelopePart` of the `suitCoreBody` part with
+///     the suit's `inflation`, at or outside the drawn part; its half extents only, placed like
+///     `bodyPartPosesOn(state, Sk)`), when at rest
 ///     (the pair's slot neither current nor the just-left previous slot) every `joint[1..5]` lies
 ///     within `max(backpack_half.right, z) + 2 * segment_radius` of the mirror plane (the plane
 ///     through `Q.origin` normal to `Q.right`; a stowed gun longer
@@ -174,7 +176,8 @@ struct CarrierArmPoses {
 ///     band of it (at most `k_rail_arm_soft_reach_band * (l1 + l2) / e`) for every `k_large`
 ///     weapon but the impalers L and ex-tip impalers L.
 ///   - No snap (as on `armPose`): for every one of them except the shuriken launcher L (named
-///     below).
+///     below) and the disc launcher L (measured, not promised, PLAN-mannequin-skeleton D2: 10.3
+///     degrees at pitch -15 during the draw).
 ///   Measurements (not promises):
 ///   - Rest reach holds at every sampled pitch.
 ///   - Drawn reach (`tau` 1): on the anchor from -30 up for the mortar, from -15 up for the

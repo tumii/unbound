@@ -40,6 +40,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
@@ -108,23 +109,11 @@ double depthInBox(WeaponBoxPose const& box, P3 p) {
     return std::min({dx, dy, dz});
 }
 
-double depthInPart(BodyPartPose const& part, P3 p) {
-    double const radius = part.radius.numerical_value_in(mm);
-    switch (part.shape) {
-        case BodyPartShape::k_sphere:
-            return radius - length3(p - mmOf(part.a));
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            P3 const a = mmOf(part.a);
-            P3 const ab = mmOf(part.b) - a;
-            double const len2 = dot3(ab, ab);
-            double const t = len2 > 0.0 ? std::clamp(dot3(p - a, ab) / len2, 0.0, 1.0) : 0.0;
-            return radius - length3(p - (a + ab * t));
-        }
-        case BodyPartShape::k_box:
-            return depthInBox(part.box, p);
-    }
-    return 0.0;
+// How deep `p` lies inside the drawn posed part `part` of `state`'s suit (<= 0 outside or on it):
+// `posedBodyPartOutsideMm`.
+double depthInPart(PlayerState const& state, BodyPartPose const& part, P3 p) {
+    return -posedBodyPartOutsideMm(state, BodyLayer::k_drawn, part,
+                                   Vec3<Length>{p.x * mm, p.y * mm, p.z * mm});
 }
 
 // The deepest sample of `a`'s faces inside `b` or of `b`'s faces inside `a`.
@@ -137,9 +126,10 @@ double overlapDepth(WeaponBoxPose const& a, WeaponBoxPose const& b) {
 
 bool isForearmCarrier(Category c) { return c == Category::k_side_arm || c == Category::k_melee; }
 
-constexpr std::array<char const*, 16> k_part_names = {
-    "head",  "visor",   "neck", "chest", "abdomen", "backpack", "shoulder", "upper_arm",
-    "elbow", "forearm", "hand", "hip",   "thigh",   "knee",     "shin",     "foot"};
+constexpr std::array<char const*, 19> k_part_names = {
+    "head",     "jaw",      "neck",      "yoke",  "chest",   "abdomen", "pelvis",
+    "backpack", "shoulder", "upper_arm", "elbow", "forearm", "hand",    "hip",
+    "thigh",    "knee",     "shin",      "ankle", "foot"};
 constexpr std::array<char const*, 3> k_side_names = {"", "left ", "right "};
 
 std::string partName(BodyPartPose const& part) {
@@ -148,9 +138,9 @@ std::string partName(BodyPartPose const& part) {
 }
 
 // Whether the capsule `a`..`b` of `radius` (mm) enters `part`, on 41 axis samples.
-bool capsuleEnters(P3 a, P3 b, double radius, BodyPartPose const& part) {
+bool capsuleEnters(PlayerState const& state, P3 a, P3 b, double radius, BodyPartPose const& part) {
     for (int i = 0; i <= 40; ++i) {
-        if (depthInPart(part, a + (b - a) * (i / 40.0)) + radius > k_strict_mm) return true;
+        if (depthInPart(state, part, a + (b - a) * (i / 40.0)) + radius > k_strict_mm) return true;
     }
     return false;
 }
@@ -158,18 +148,18 @@ bool capsuleEnters(P3 a, P3 b, double radius, BodyPartPose const& part) {
 // Whether `part` is excluded for a forearm rest on `own_side` (orchestrator decision D2): that
 // side's forearm, elbow and hand, and every part the own forearm capsule enters -- except the own
 // upper arm, which is never excluded.
-bool excludedForForearmRest(BodyPartPoses const& body, BodySide own_side,
+bool excludedForForearmRest(PlayerState const& state, BodyPartPoses const& body, BodySide own_side,
                             BodyPartPose const& part) {
     bool const own = part.side == own_side;
     if (own && (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_elbow_joint ||
-                part.kind == BodyPartKind::k_wrist_joint)) {
+                part.kind == BodyPartKind::k_hand)) {
         return true;
     }
     if (own && part.kind == BodyPartKind::k_upper_arm) return false;
     for (std::size_t k = 0; k < body.count; ++k) {
         BodyPartPose const& forearm = body.parts[k];
         if (forearm.kind != BodyPartKind::k_forearm || forearm.side != own_side) continue;
-        return capsuleEnters(mmOf(forearm.a), mmOf(forearm.b),
+        return capsuleEnters(state, mmOf(forearm.a), mmOf(forearm.b),
                              forearm.radius.numerical_value_in(mm), part);
     }
     return false;
@@ -178,15 +168,15 @@ bool excludedForForearmRest(BodyPartPoses const& body, BodySide own_side,
 // The deepest face sample of `box` inside a part of `body`; for a forearm rest (`own_side` left
 // or right) the parts `excludedForForearmRest` names are skipped. Sets `part_kind` to the index of
 // the part hit.
-double bodyDepth(WeaponBoxPose const& box, BodyPartPoses const& body,
+double bodyDepth(PlayerState const& state, WeaponBoxPose const& box, BodyPartPoses const& body,
                  std::optional<BodySide> own_side, int* part_kind) {
     double deepest = 0.0;
     std::vector<P3> const samples = faceSamples(box);
     for (std::size_t j = 0; j < body.count; ++j) {
         BodyPartPose const& part = body.parts[j];
-        if (own_side.has_value() && excludedForForearmRest(body, *own_side, part)) continue;
+        if (own_side.has_value() && excludedForForearmRest(state, body, *own_side, part)) continue;
         for (P3 const& p : samples) {
-            double const d = depthInPart(part, p);
+            double const d = depthInPart(state, part, p);
             if (d > deepest) {
                 deepest = d;
                 *part_kind = static_cast<int>(j);
@@ -356,7 +346,7 @@ Run runCriterion3() {
                                 BodySide const own = rests[i].carrier == Category::k_side_arm
                                                          ? BodySide::k_right
                                                          : BodySide::k_left;
-                                double const d = bodyDepth(pose(i), *posed, own, &part);
+                                double const d = bodyDepth(state, pose(i), *posed, own, &part);
                                 if (d > k_strict_mm) {
                                     BodyPartPose const* forearm = nullptr;
                                     for (std::size_t k = 0; k < posed->count; ++k) {
@@ -369,7 +359,7 @@ Run runCriterion3() {
                                         posed->parts[static_cast<std::size_t>(part)];
                                     bool const forearm_inside =
                                         forearm != nullptr &&
-                                        capsuleEnters(mmOf(forearm->a), mmOf(forearm->b),
+                                        capsuleEnters(state, mmOf(forearm->a), mmOf(forearm->b),
                                                       forearm->radius.numerical_value_in(mm), hit);
                                     run.forearm_body.add(
                                         key + " into " + partName(hit) +
@@ -382,7 +372,8 @@ Run runCriterion3() {
                                 }
                             } else {
                                 if (!still.has_value()) still = bodyPartPoses(state, aim.frame);
-                                double const d = bodyDepth(pose(i), *still, std::nullopt, &part);
+                                double const d =
+                                    bodyDepth(state, pose(i), *still, std::nullopt, &part);
                                 if (d > k_strict_mm) {
                                     run.back_body.add(
                                         key + " into " +

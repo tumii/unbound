@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "src/unbound/animation/body_frame.hpp"
+#include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -21,6 +23,8 @@
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
@@ -102,8 +106,7 @@ TEST(BodyPartPosesTest, EveryPartIsItsBodyDataPlacedThroughBodyPoint) {
                     EXPECT_EQ(pose.shape, part.shape) << i;
                     EXPECT_QUANTITY_EQ(Length{MilliMeterF64{part.radius}}, pose.radius);
                     expectVecNear(detail::bodyPoint(state, heading, part.a), pose.a, tol);
-                    bool const segment = part.shape == BodyPartShape::k_capsule ||
-                                         part.shape == BodyPartShape::k_cylinder;
+                    bool const segment = part.shape == BodyPartShape::k_capsule;
                     Vec3<Length> const expected_b =
                         segment ? detail::bodyPoint(state, heading, part.b) : feetOf(state);
                     expectVecNear(expected_b, pose.b, tol);
@@ -130,7 +133,7 @@ TEST(BodyPartPosesTest, ABoxCopiesItsTaperAndEveryOtherShapeHasNone) {
     }
 }
 
-TEST(BodyPartPosesTest, BoxesUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvention) {
+TEST(BodyPartPosesTest, BoxesAndEllipsoidsUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvention) {
     Length const tol = 1e-9 * mm;
     for (suit::SuitType const suit : k_suit_types) {
         std::span<BodyPart const> const body = suitBody(suit);
@@ -140,7 +143,8 @@ TEST(BodyPartPosesTest, BoxesUseTheHeadingBasisAndTheWeaponBoxHalfExtentsConvent
                 BodyPartPoses const poses = bodyPartPoses(state, aim);
                 for (std::size_t i = 0; i < poses.count; ++i) {
                     WeaponBoxPose const& box = poses.parts[i].box;
-                    if (body[i].shape != BodyPartShape::k_box) {
+                    if (body[i].shape != BodyPartShape::k_box &&
+                        body[i].shape != BodyPartShape::k_ellipsoid) {
                         expectVecNear(Vec3<Length>{}, box.center, tol);
                         expectVecNear(Vec3<Length>{}, box.half_extents, tol);
                         continue;
@@ -339,8 +343,7 @@ TEST(BodyPartPosesSmokeTest, BodyFollowsARunningAgentSteppedByStepWorld) {
         for (std::size_t i = 0; i < poses.count; ++i) {
             expectVecNear(detail::bodyPoint(stepped, heading, body[i].a), poses.parts[i].a,
                           1e-6 * mm);
-            bool const segment = body[i].shape == BodyPartShape::k_capsule ||
-                                 body[i].shape == BodyPartShape::k_cylinder;
+            bool const segment = body[i].shape == BodyPartShape::k_capsule;
             expectVecNear(segment ? detail::bodyPoint(stepped, heading, body[i].b) : feet,
                           poses.parts[i].b, 1e-6 * mm);
             if (body[i].kind == BodyPartKind::k_foot) {
@@ -375,6 +378,310 @@ TEST(BodyPartPosesTest, RightSidePartsLandOnTheViewersRight) {
             } else if (poses.parts[i].side == BodySide::k_left) {
                 EXPECT_GT(poses.parts[i].a.y, Length{0.0 * mm}) << suit::name(suit) << " " << i;
             }
+        }
+    }
+}
+
+// --- PLAN-mannequin-skeleton: layers, posedBodyPartOutsideMm, eyeOrbPosesOn ---
+
+// A pose whose every bone has its own origin and orthonormal, turned axes.
+SkeletonPose movedPose() {
+    SkeletonPose pose;
+    for (std::size_t b = 0; b < k_bone_count; ++b) {
+        double const k = static_cast<double>(b);
+        double const yaw = 0.3 * k;
+        double const pitch = 0.1 * k;
+        Vec3<double> const right{std::cos(yaw), std::sin(yaw), 0.0};
+        Vec3<double> const level{-std::sin(yaw), std::cos(yaw), 0.0};
+        Vec3<double> const forward =
+            level * std::cos(pitch) + Vec3<double>{0.0, 0.0, 1.0} * std::sin(pitch);
+        pose.bones[b] = BoneFrame{
+            .origin = Vec3<Length>{100.0 * k * mm, -50.0 * k * mm, (900.0 + 30.0 * k) * mm},
+            .right = right,
+            .forward = forward,
+            .up = cross(right, forward)};
+    }
+    return pose;
+}
+
+TEST(BodyPartPosesOnTest, TheDefaultLayerIsTheDrawnLayer) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        SkeletonPose const pose = movedPose();
+        BodyPartPoses const by_default = bodyPartPosesOn(state, pose);
+        BodyPartPoses const drawn = bodyPartPosesOn(state, pose, BodyLayer::k_drawn);
+        ASSERT_EQ(by_default.count, drawn.count);
+        for (std::size_t i = 0; i < drawn.count; ++i) {
+            EXPECT_QUANTITY_EQ(drawn.parts[i].radius, by_default.parts[i].radius);
+            EXPECT_QUANTITY_EQ(drawn.parts[i].end_radius, by_default.parts[i].end_radius);
+            expectVecNear(drawn.parts[i].box.half_extents, by_default.parts[i].box.half_extents,
+                          0.0 * mm);
+            expectVecNear(drawn.parts[i].a, by_default.parts[i].a, 0.0 * mm);
+        }
+    }
+}
+
+TEST(BodyPartPosesOnTest, TheCoreAndDrawnLayersShareFramesAndCentresAndDifferByTheInflation) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        MilliMeterI32 const inflation = suitGeometry(suit).body_proportions.inflation;
+        for (SkeletonPose const& pose :
+             {movedPose(), restSkeletonPose(state, aimDirFromYawPitch(0.7, 0.2))}) {
+            BodyPartPoses const drawn = bodyPartPosesOn(state, pose, BodyLayer::k_drawn);
+            BodyPartPoses const core = bodyPartPosesOn(state, pose, BodyLayer::k_core);
+            ASSERT_EQ(drawn.count, k_body_part_max);
+            ASSERT_EQ(core.count, k_body_part_max);
+            for (std::size_t i = 0; i < k_body_part_max; ++i) {
+                SCOPED_TRACE(i);
+                BodyPartPose const& d = drawn.parts[i];
+                BodyPartPose const& c = core.parts[i];
+                EXPECT_EQ(d.kind, c.kind);
+                EXPECT_EQ(d.side, c.side);
+                EXPECT_EQ(d.shape, c.shape);
+                EXPECT_EQ(d.index, i);
+                EXPECT_EQ(c.index, i);
+                expectVecNear(d.a, c.a, 1e-9 * mm);
+                expectVecNear(d.b, c.b, 1e-9 * mm);
+                expectVecNear(d.frame_origin, c.frame_origin, 0.0 * mm);
+                expectDirNear(d.frame_right, c.frame_right);
+                expectDirNear(d.frame_forward, c.frame_forward);
+                expectDirNear(d.frame_up, c.frame_up);
+                Length const grow{MilliMeterF64{drawnInflation(d.kind, inflation)}};
+                switch (d.shape) {
+                    case BodyPartShape::k_sphere:
+                        EXPECT_QUANTITY_NEAR(d.radius, c.radius + grow, 1e-9 * mm);
+                        break;
+                    case BodyPartShape::k_capsule:
+                        EXPECT_QUANTITY_NEAR(d.radius, c.radius + grow, 1e-9 * mm);
+                        EXPECT_QUANTITY_NEAR(d.end_radius, c.end_radius + grow, 1e-9 * mm);
+                        break;
+                    case BodyPartShape::k_ellipsoid:
+                    case BodyPartShape::k_box:
+                        expectVecNear(d.box.half_extents,
+                                      c.box.half_extents + Vec3<Length>{grow, grow, grow},
+                                      1e-9 * mm);
+                        break;
+                }
+            }
+        }
+    }
+}
+
+TEST(BodyPartPosesOnTest, AnEllipsoidFillsItsBoxWithTheBoneFramesAxes) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        std::span<BodyPart const> const body = suitBody(suit);
+        BodyPartPoses const poses = bodyPartPosesOn(state, movedPose());
+        int ellipsoids = 0;
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            BodyPartPose const& p = poses.parts[i];
+            if (p.shape != BodyPartShape::k_ellipsoid) continue;
+            ++ellipsoids;
+            expectVecNear(p.a, p.box.center, 0.0 * mm);
+            expectDirNear(p.frame_right, p.box.right);
+            expectDirNear(p.frame_forward, p.box.forward);
+            expectDirNear(p.frame_up, p.box.up);
+            expectVecNear(weaponFrameVec(body[i].half_extents), p.box.half_extents, 1e-9 * mm);
+            EXPECT_QUANTITY_EQ(p.taper_bottom_half_right, 0.0 * mm);
+            EXPECT_QUANTITY_EQ(p.rounding, 0.0 * mm);
+            EXPECT_QUANTITY_EQ(p.radius, 0.0 * mm);
+        }
+        EXPECT_GT(ellipsoids, 0) << suit::name(suit);
+    }
+}
+
+// Body-frame sample points around and inside a part (mm, integers so bodyPoint takes them).
+std::vector<FrameOffsetMm> samplesAround(BodyPart const& part) {
+    std::vector<FrameOffsetMm> points;
+    for (int dr : {-90, -25, 0, 30, 110}) {
+        for (int df : {-70, 0, 45}) {
+            for (int du : {-120, -10, 0, 60}) {
+                points.push_back({.right = part.a.right + dr * mm,
+                                  .forward = part.a.forward + df * mm,
+                                  .up = part.a.up + du * mm});
+            }
+        }
+    }
+    return points;
+}
+
+TEST(PosedBodyPartOutsideMmTest, AtRestItIsTheRestPartsSolidAtTheBodyFramePoint) {
+    for (suit::SuitType const suit : k_suit_types) {
+        for (PlayerState const& state : statesFor(suit)) {
+            for (Vec3<double> const& aim : aimClasses()) {
+                detail::HeadingBasis const heading = detail::headingBasis(aim);
+                SkeletonPose const rest = restSkeletonPose(state, aim);
+                for (BodyLayer const layer : {BodyLayer::k_drawn, BodyLayer::k_core}) {
+                    std::span<BodyPart const> const body =
+                        layer == BodyLayer::k_core ? suitCoreBody(suit) : suitBody(suit);
+                    BodyPartPoses const poses = bodyPartPosesOn(state, rest, layer);
+                    for (std::size_t i = 0; i < poses.count; ++i) {
+                        for (FrameOffsetMm const& q : samplesAround(body[i])) {
+                            double const expected = bodyPartOutsideMm(
+                                body[i], static_cast<double>(q.right.numerical_value_in(mm)),
+                                static_cast<double>(q.forward.numerical_value_in(mm)),
+                                static_cast<double>(q.up.numerical_value_in(mm)));
+                            EXPECT_NEAR(
+                                posedBodyPartOutsideMm(state, layer, poses.parts[i],
+                                                       detail::bodyPoint(state, heading, q)),
+                                expected, 1e-6)
+                                << suit::name(suit) << " part " << i;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// `v` turned by `angle` about the unit `axis` (Rodrigues).
+Vec3<double> turned(Vec3<double> const& v, Vec3<double> const& axis, double angle) {
+    return v * std::cos(angle) + cross(axis, v) * std::sin(angle) +
+           axis * (dot(axis, v) * (1.0 - std::cos(angle)));
+}
+
+Vec3<Length> turnedPoint(Vec3<Length> const& p, Vec3<double> const& axis, double angle,
+                         Vec3<Length> const& shift) {
+    Vec3<double> const raw{p.x.numerical_value_in(mm), p.y.numerical_value_in(mm),
+                           p.z.numerical_value_in(mm)};
+    Vec3<double> const t = turned(raw, axis, angle);
+    return Vec3<Length>{t.x * mm, t.y * mm, t.z * mm} + shift;
+}
+
+TEST(PosedBodyPartOutsideMmTest, IsRigidUnderTurningAndMovingThePoseAndThePointTogether) {
+    Vec3<double> const axis = normalized(Vec3<double>{0.3, -0.5, 0.8});
+    double const angle = 0.9;
+    Vec3<Length> const shift{1500.0 * mm, -320.0 * mm, 75.0 * mm};
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[0];
+        SkeletonPose const pose = movedPose();
+        SkeletonPose moved = pose;
+        for (BoneFrame& bone : moved.bones) {
+            bone.origin = turnedPoint(bone.origin, axis, angle, shift);
+            bone.right = turned(bone.right, axis, angle);
+            bone.forward = turned(bone.forward, axis, angle);
+            bone.up = turned(bone.up, axis, angle);
+        }
+        for (BodyLayer const layer : {BodyLayer::k_drawn, BodyLayer::k_core}) {
+            BodyPartPoses const before = bodyPartPosesOn(state, pose, layer);
+            BodyPartPoses const after = bodyPartPosesOn(state, moved, layer);
+            for (std::size_t i = 0; i < before.count; ++i) {
+                Vec3<Length> const centre = before.parts[i].a;
+                for (Vec3<Length> const offset :
+                     {Vec3<Length>{}, Vec3<Length>{40.0 * mm, -15.0 * mm, 22.0 * mm},
+                      Vec3<Length>{-130.0 * mm, 90.0 * mm, -60.0 * mm},
+                      Vec3<Length>{5.0 * mm, 300.0 * mm, 10.0 * mm}}) {
+                    Vec3<Length> const p = centre + offset;
+                    EXPECT_NEAR(posedBodyPartOutsideMm(state, layer, before.parts[i], p),
+                                posedBodyPartOutsideMm(state, layer, after.parts[i],
+                                                       turnedPoint(p, axis, angle, shift)),
+                                1e-6)
+                        << suit::name(suit) << " part " << i;
+                }
+            }
+        }
+    }
+}
+
+TEST(PosedBodyPartOutsideMmTest, ThePartsOwnCentreIsInsideIt) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        for (BodyLayer const layer : {BodyLayer::k_drawn, BodyLayer::k_core}) {
+            BodyPartPoses const poses = bodyPartPosesOn(state, movedPose(), layer);
+            for (std::size_t i = 0; i < poses.count; ++i) {
+                EXPECT_LT(posedBodyPartOutsideMm(state, layer, poses.parts[i], poses.parts[i].a),
+                          0.0)
+                    << suit::name(suit) << " part " << i;
+            }
+        }
+    }
+}
+
+TEST(EyeOrbPosesOnTest, AtRestEachOrbIsItsBodyFrameCentreAtTheHeading) {
+    for (suit::SuitType const suit : k_suit_types) {
+        std::span<EyeOrb const> const orbs = suitEyeOrbs(suit);
+        ASSERT_EQ(orbs.size(), k_eye_orb_count);
+        for (PlayerState const& state : statesFor(suit)) {
+            for (Vec3<double> const& aim : aimClasses()) {
+                detail::HeadingBasis const heading = detail::headingBasis(aim);
+                std::array<EyeOrbPose, k_eye_orb_count> const placed =
+                    eyeOrbPosesOn(state, restSkeletonPose(state, aim));
+                for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
+                    expectVecNear(detail::bodyPoint(state, heading, orbs[i].center),
+                                  placed[i].center, 1e-6 * mm);
+                    EXPECT_QUANTITY_EQ(Length{MilliMeterF64{orbs[i].radius}}, placed[i].radius);
+                }
+            }
+        }
+    }
+}
+
+// The orb's offset from the head joint, read in the head bone's axes.
+Vec3<double> inHeadFrame(BoneFrame const& head, Vec3<Length> const& p) {
+    Vec3<Length> const rel = p - head.origin;
+    return Vec3<double>{dot(rel, head.right).numerical_value_in(mm),
+                        dot(rel, head.forward).numerical_value_in(mm),
+                        dot(rel, head.up).numerical_value_in(mm)};
+}
+
+std::vector<BodyMotion> someMotions() {
+    std::vector<BodyMotion> motions(6);
+    motions[1].head_pitch = 0.6;
+    motions[2].torso_pitch = 0.25;
+    motions[2].head_pitch = -0.4;
+    motions[3].root_pitch = 0.2;
+    motions[3].root_roll = -0.15;
+    motions[4].drop = 60.0 * mm;
+    motions[4].stride_forward = 120.0 * mm;
+    motions[4].stride_lift = 40.0 * mm;
+    motions[4].stride_phase = 0.3;
+    motions[5].foot_lift = 50.0 * mm;
+    motions[5].head_pitch = -0.8;
+    return motions;
+}
+
+TEST(EyeOrbPosesOnTest, UnderAnyMotionTheOrbsKeepTheirRestOffsetInTheHeadBonesFrame) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(Bone::k_head)];
+        std::span<EyeOrb const> const orbs = suitEyeOrbs(suit);
+        for (Vec3<double> const& aim : aimClasses()) {
+            for (BodyMotion const& motion : someMotions()) {
+                SkeletonPose const pose = torsoSkeletonPose(state, aim, motion);
+                BoneFrame const& head = pose.bones[toUnderlying(Bone::k_head)];
+                std::array<EyeOrbPose, k_eye_orb_count> const placed = eyeOrbPosesOn(state, pose);
+                for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
+                    Vec3<double> const local = inHeadFrame(head, placed[i].center);
+                    EXPECT_NEAR(local.x,
+                                (orbs[i].center.right - joint.right).numerical_value_in(mm), 1e-6);
+                    EXPECT_NEAR(local.y,
+                                (orbs[i].center.forward - joint.forward).numerical_value_in(mm),
+                                1e-6);
+                    EXPECT_NEAR(local.z, (orbs[i].center.up - joint.up).numerical_value_in(mm),
+                                1e-6);
+                }
+            }
+        }
+    }
+}
+
+TEST(EyeOrbPosesOnTest, AHeadPitchTurnsTheOrbsAboutTheHeadJoint) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        Vec3<double> const aim = aimDirFromYawPitch(0.4, 0.0);
+        BodyMotion pitched;
+        pitched.head_pitch = 0.5;
+        SkeletonPose const level_pose = torsoSkeletonPose(state, aim, BodyMotion{});
+        SkeletonPose const pitched_pose = torsoSkeletonPose(state, aim, pitched);
+        Vec3<Length> const joint = level_pose.bones[toUnderlying(Bone::k_head)].origin;
+        expectVecNear(joint, pitched_pose.bones[toUnderlying(Bone::k_head)].origin, 1e-9 * mm);
+        std::array<EyeOrbPose, k_eye_orb_count> const level = eyeOrbPosesOn(state, level_pose);
+        std::array<EyeOrbPose, k_eye_orb_count> const turned_orbs =
+            eyeOrbPosesOn(state, pitched_pose);
+        for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
+            EXPECT_GT(magnitude(level[i].center - turned_orbs[i].center), 1.0 * mm) << i;
+            EXPECT_QUANTITY_NEAR(magnitude(level[i].center - joint),
+                                 magnitude(turned_orbs[i].center - joint), 1e-6 * mm);
         }
     }
 }

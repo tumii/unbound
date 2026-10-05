@@ -18,6 +18,7 @@
 #include "src/unbound/core/vec3.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
@@ -363,7 +364,8 @@ TEST(ThrusterHousingSolidTest, TheHeavyAnklePodsBridgeEndsInsideTheirMount) {
         double inside = std::numeric_limits<double>::infinity();
         for (BodyPart const& part : suitBody(suit)) {
             if (bodyPartBones(part.kind, part.side).bone != thrusterBone(pods[c.pod])) continue;
-            inside = std::min(inside, detail::thrusterOutsideOf(part, *c.bridge_end));
+            inside = std::min(
+                inside, bodyPartOutsideMm(part, c.bridge_end->x, c.bridge_end->y, c.bridge_end->z));
         }
         EXPECT_LT(inside, 0.0) << c.pod;
         ++checked;

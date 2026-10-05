@@ -240,7 +240,6 @@ TEST(SuitAttachmentTest, ArmRootIsOnTheBackpacksTopRearEdgeRightOfCentreOnlyWith
 TEST(MakeSuitGeometryTest, UsesBootPodsOnlyWhenTheLayoutHasThem) {
     SuitGeometry const& light = suitGeometry(suit::SuitType::k_light);
     SuitGeometryInputs in{.type = light.type,
-                          .eye_height = light.eye_height,
                           .body_proportions = light.body_proportions,
                           .thrusters = {.main_pairs_per_set = 1,
                                         .raised_mains = false,
@@ -255,7 +254,9 @@ TEST(MakeSuitGeometryTest, UsesBootPodsOnlyWhenTheLayoutHasThem) {
     EXPECT_EQ(with_boots.thruster_entries, thrusterEntries(in.thrusters));
     EXPECT_EQ(with_boots.thrusters[boots].role, ThrusterRole::k_boot_shin);
     EXPECT_EQ(with_boots.thrusters[boots + 1].role, ThrusterRole::k_boot_shin);
-    EXPECT_EQ(with_boots.body, buildBody(in.body_proportions, in.eye_height));
+    EXPECT_EQ(with_boots.body, buildBody(in.body_proportions));
+    EXPECT_EQ(with_boots.core_body, buildCoreBody(in.body_proportions));
+    EXPECT_EQ(with_boots.eye_height, in.body_proportions.eye_up);
     EXPECT_EQ(with_boots.arm.root,
               derivedArmRoot(in.body_proportions, suit::describe(in.type).capacity));
 }
@@ -339,13 +340,14 @@ TEST(DerivedCarrierArmsTest, RootsFollowTheDocumentedFormulaAndOrder) {
     }
 }
 
-TEST(DerivedCarrierArmsTest, RadiiAreTheDocumentedFractionsOfTheArmRadius) {
+TEST(DerivedCarrierArmsTest, RadiiAreTheDocumentedFractionsOfTheUpperArmRadius) {
     for (suit::SuitType const t : k_suits) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
         CarrierArms const arms = derivedCarrierArms(
             p, {.sidearm = 1, .small = 1, .medium = 1, .large = 1}, k_any_lengths);
-        EXPECT_EQ(arms.small_pair.segment_radius, p.arm_radius / 4) << suit::name(t);
-        EXPECT_EQ(arms.medium_pair.segment_radius, p.arm_radius * 3 / 10) << suit::name(t);
+        EXPECT_EQ(arms.small_pair.segment_radius, p.upper_arm_radius.start / 4) << suit::name(t);
+        EXPECT_EQ(arms.medium_pair.segment_radius, p.upper_arm_radius.start * 3 / 10)
+            << suit::name(t);
         EXPECT_EQ(arms.large_arm.segment_radius, k_utility_arm_segment_radius) << suit::name(t);
         EXPECT_LT(arms.small_pair.segment_radius, arms.medium_pair.segment_radius);
     }
@@ -436,7 +438,7 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndAnchors) {
         .right = 1 * mm, .forward = 2 * mm, .up = 3 * mm};
     SuitGeometry const g = makeSuitGeometry(in);
     EXPECT_EQ(g.firing[toUnderlying(FiringMount::k_throw)],
-              derivedThrowOffset(g.arm.root, in.eye_height));
+              derivedThrowOffset(g.arm.root, in.body_proportions.eye_up));
     EXPECT_EQ(g.carriers, derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
                                              in.carrier_segment_lengths));
     EXPECT_EQ(g.handover, derivedHandover(in.body_proportions));
@@ -486,9 +488,10 @@ TEST(DerivedHandoverTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsHandover
         SuitGeometry const& g = suitGeometry(t);
         BodyProportions const& p = g.body_proportions;
         BodyLandmarks const land = bodyLandmarks(p);
-        FrameOffsetMm const expected{.right = p.shoulder_half_width + 2 * (p.arm_radius * 6 / 5),
-                                     .forward = land.backpack_forward / 2,
-                                     .up = land.chest_center_up};
+        FrameOffsetMm const expected{
+            .right = p.shoulder_half_width + 2 * (p.upper_arm_radius.start * 6 / 5),
+            .forward = land.backpack_forward / 2,
+            .up = land.chest_center_up};
         EXPECT_EQ(derivedHandover(p), expected) << suit::name(t);
         EXPECT_EQ(g.handover, expected) << suit::name(t);
     }
@@ -499,9 +502,10 @@ TEST(DerivedSwingTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsSwing) {
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
         BodyProportions const& p = g.body_proportions;
-        FrameOffsetMm const expected{.right = p.hip_half_width + p.hip_joint_radius + k_stow_gap,
-                                     .forward = 0 * mm,
-                                     .up = bodyLandmarks(p).hip_up};
+        FrameOffsetMm const expected{
+            .right = p.hip_half_width + p.hip_joint_radius + p.inflation + k_stow_gap,
+            .forward = 0 * mm,
+            .up = bodyLandmarks(p).hip_up};
         EXPECT_EQ(derivedSwing(p), expected) << suit::name(t);
         EXPECT_EQ(g.swing, expected) << suit::name(t);
     }
@@ -588,7 +592,7 @@ void expectThrusterRelations(BodyProportions const& p, ThrusterLayout layout,
         ThrusterGeometry const& shin = t[next];
         EXPECT_EQ(shin.role, ThrusterRole::k_boot_shin) << what;
         EXPECT_EQ(shin.center, (FrameOffsetMm{.right = p.hip_half_width,
-                                              .forward = -p.leg_radius,
+                                              .forward = -(p.shin_radius.start + p.inflation),
                                               .up = (p.knee_up + p.ankle_up) / 2}))
             << what;
         next += 2;
@@ -641,21 +645,55 @@ TEST(DerivedThrustersTest, SuitThrustersIsTheRowsDerivedPrefix) {
     }
 }
 
-// --- Proportions (PLAN-human-proportions), the paragraph on k_suit_geometries ---
+// --- Proportions (PLAN-mannequin-skeleton A2), the paragraph on k_suit_geometries ---
 
-TEST(SuitProportionsTest, HipHeightIsBetweenHalfAndFiftyFourPercentOfTheSuitHeight) {
+// `part` is between `low` and `high` percent of `total`.
+bool withinPercent(MilliMeterI32 part, MilliMeterI32 total, int low, int high) {
+    return low * total <= 100 * part && 100 * part <= high * total;
+}
+
+TEST(SuitProportionsTest, TwiceTheInflationPlusTheStatureIsTheSuitHeight) {
     for (suit::SuitType const t : k_suits) {
-        MilliMeterI32 const height = suit::describe(t).height;
-        MilliMeterI32 const hip_up = bodyLandmarks(suitGeometry(t).body_proportions).hip_up;
-        EXPECT_LE(height, 2 * hip_up) << suit::name(t);
-        EXPECT_LE(100 * hip_up, 54 * height) << suit::name(t);
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_EQ(2 * p.inflation + p.stature, suit::describe(t).height) << suit::name(t);
+        EXPECT_GT(p.inflation, 0 * mm) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, JointHeightsRiseFromTheCoreSoleToTheHead) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        std::array<MilliMeterI32, 11> const ordered = {
+            p.inflation, p.ankle_up,         p.knee_up,        p.crotch_up,
+            p.hip_up,    p.abdomen_joint_up, p.chest_joint_up, p.shoulder_up,
+            p.neck_up,   p.head_joint_up,    p.eye_up};
+        for (std::size_t i = 1; i < ordered.size(); ++i) {
+            EXPECT_LT(ordered[i - 1], ordered[i]) << suit::name(t) << " " << i;
+        }
+        EXPECT_LT(p.chin_up, p.head_joint_up) << suit::name(t);
+        EXPECT_LT(p.chin_up, p.eye_up) << suit::name(t);
+        EXPECT_LT(p.eye_up, p.inflation + p.stature) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, HeightsFollowTheAthleticStatureFractions) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        MilliMeterI32 const d = p.inflation;
+        MilliMeterI32 const s = p.stature;
+        EXPECT_TRUE(withinPercent(p.hip_up - d, s, 51, 55)) << suit::name(t);
+        EXPECT_TRUE(withinPercent(p.knee_up - d, s, 27, 30)) << suit::name(t);
+        EXPECT_TRUE(withinPercent(p.shoulder_up - d, s, 80, 84)) << suit::name(t);
+        EXPECT_TRUE(withinPercent(p.eye_up - d, s, 92, 95)) << suit::name(t);
+        EXPECT_TRUE(withinPercent(p.upper_arm_length + p.forearm_length, s, 31, 35))
+            << suit::name(t);
     }
 }
 
 TEST(SuitProportionsTest, ThighAndShinDifferByAtMostATenthOfTheLonger) {
     for (suit::SuitType const t : k_suits) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
-        MilliMeterI32 const thigh = bodyLandmarks(p).hip_up - p.knee_up;
+        MilliMeterI32 const thigh = p.hip_up - p.knee_up;
         MilliMeterI32 const shin = p.knee_up - p.ankle_up;
         EXPECT_GT(thigh, 0 * mm) << suit::name(t);
         EXPECT_GT(shin, 0 * mm) << suit::name(t);
@@ -670,38 +708,31 @@ TEST(SuitProportionsTest, TheForearmIsShorterThanTheUpperArm) {
     }
 }
 
-TEST(SuitProportionsTest, ShoulderToWristIsThirtyToThirtySixPercentOfTheSuitHeight) {
+TEST(SuitProportionsTest, TheHeadIsElevenToThirteenAndAHalfPercentAndTheNeckShort) {
     for (suit::SuitType const t : k_suits) {
-        MilliMeterI32 const height = suit::describe(t).height;
         BodyProportions const& p = suitGeometry(t).body_proportions;
-        MilliMeterI32 const arm = p.upper_arm_length + p.forearm_length;
-        EXPECT_LE(30 * height, 100 * arm) << suit::name(t);
-        EXPECT_LE(100 * arm, 36 * height) << suit::name(t);
+        MilliMeterI32 const head = p.inflation + p.stature - p.chin_up;
+        EXPECT_LE(110 * p.stature, 1000 * head) << suit::name(t);
+        EXPECT_LE(1000 * head, 135 * p.stature) << suit::name(t);
+        EXPECT_LE(20 * (p.chin_up - p.neck_up), p.stature) << suit::name(t);
     }
 }
 
-TEST(SuitProportionsTest, BreadthOverTheShoulderBallsIsAtMostFortyPercentOfTheSuitHeight) {
+TEST(SuitProportionsTest, TheCoreClearsItselfAtTheWaistAndBetweenTheThighs) {
     for (suit::SuitType const t : k_suits) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
-        EXPECT_LE(100 * 2 * (p.shoulder_half_width + p.shoulder_joint_radius),
-                  40 * suit::describe(t).height)
-            << suit::name(t);
+        EXPECT_GE(p.abdomen_joint_up, p.hip_up + p.hip_joint_radius + 20 * mm) << suit::name(t);
+        EXPECT_GE(2 * (p.hip_half_width - p.thigh_radius.start), 20 * mm) << suit::name(t);
     }
 }
 
-TEST(SuitProportionsTest, TheTorsoNarrowsToTheWaistInsideTheShoulders) {
+TEST(SuitProportionsTest, CapsulesTaper) {
     for (suit::SuitType const t : k_suits) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
-        EXPECT_LT(p.hip_half_width, p.shoulder_half_width) << suit::name(t);
-        EXPECT_LT(p.abdomen_half.right, p.chest_half.right) << suit::name(t);
-        EXPECT_LT(p.chest_half.right, p.shoulder_half_width) << suit::name(t);
-    }
-}
-
-TEST(SuitProportionsTest, TheThighsDoNotPassThroughEachOther) {
-    for (suit::SuitType const t : k_suits) {
-        BodyProportions const& p = suitGeometry(t).body_proportions;
-        EXPECT_LE(p.leg_radius, p.hip_half_width) << suit::name(t);
+        for (TaperedRadius const r :
+             {p.upper_arm_radius, p.forearm_radius, p.thigh_radius, p.shin_radius}) {
+            EXPECT_LE(r.end, r.start) << suit::name(t);
+        }
     }
 }
 
@@ -716,14 +747,19 @@ TEST(SuitProportionsTest, BodyMeasuresGrowFromLightToMediumToHeavy) {
         BodyProportions const& a = suitGeometry(k_suits[i - 1]).body_proportions;
         BodyProportions const& b = suitGeometry(k_suits[i]).body_proportions;
         SCOPED_TRACE(suit::name(k_suits[i]));
+        EXPECT_LT(a.stature, b.stature);
+        EXPECT_LT(a.inflation, b.inflation);
         EXPECT_LT(a.shoulder_half_width, b.shoulder_half_width);
         EXPECT_LT(a.hip_half_width, b.hip_half_width);
-        EXPECT_LT(a.chest_half.right, b.chest_half.right);
+        EXPECT_LT(a.chest.top_half_right, b.chest.top_half_right);
+        EXPECT_LT(a.neck_radius, b.neck_radius);
         EXPECT_LT(a.upper_arm_length, b.upper_arm_length);
         EXPECT_LT(a.forearm_length, b.forearm_length);
-        EXPECT_LE(a.chest_half.forward, b.chest_half.forward);
-        EXPECT_LE(a.arm_radius, b.arm_radius);
-        EXPECT_LE(a.leg_radius, b.leg_radius);
+        EXPECT_LT(a.thigh_radius.start, b.thigh_radius.start);
+        MilliMeterI32 const head_a = a.inflation + a.stature - a.chin_up;
+        MilliMeterI32 const head_b = b.inflation + b.stature - b.chin_up;
+        EXPECT_LE(head_b.numerical_value_in(mm) * a.stature.numerical_value_in(mm),
+                  head_a.numerical_value_in(mm) * b.stature.numerical_value_in(mm));
     }
 }
 
@@ -731,10 +767,20 @@ TEST(SuitProportionsTest, ThePredicatesRejectARowThatBreaksARelation) {
     SuitGeometry row = suitGeometry(suit::SuitType::k_medium);
     row.body_proportions.forearm_length = row.body_proportions.upper_arm_length;
     EXPECT_FALSE(detail::proportionsHold(row));
+    SuitGeometry tall = suitGeometry(suit::SuitType::k_medium);
+    tall.body_proportions.stature += 1 * mm;
+    EXPECT_FALSE(detail::proportionsHold(tall));
     EXPECT_TRUE(detail::proportionsGrowWithSuit(suitGeometry(suit::SuitType::k_light),
                                                 suitGeometry(suit::SuitType::k_heavy)));
     EXPECT_FALSE(detail::proportionsGrowWithSuit(suitGeometry(suit::SuitType::k_heavy),
                                                  suitGeometry(suit::SuitType::k_light)));
+}
+
+TEST(SuitGeometryTest, TheEyeHeightIsTheMannequinsEye) {
+    for (suit::SuitType const t : k_suits) {
+        EXPECT_EQ(suitGeometry(t).eye_height, suitGeometry(t).body_proportions.eye_up)
+            << suit::name(t);
+    }
 }
 
 // --- derivedSteepStandoff / derivedSteepStandoffs / firingSteepStandoff ---
@@ -742,12 +788,14 @@ TEST(SuitProportionsTest, ThePredicatesRejectARowThatBreaksARelation) {
 constexpr MilliMeterI32 k_test_eye = 1600 * mm;
 constexpr MilliMeterI32 k_test_held_half_up = 30 * mm;
 
-// A body with only the fields `derivedSteepStandoff` reads set; every other field zero.
-constexpr BodyProportions steepBody(MilliMeterI32 chest_forward, MilliMeterI32 head_radius) {
+// A body with only the fields `derivedSteepStandoff` reads set (no inflation, the helmet centred on
+// the axis, so `L.chest_front` is `chest_front` and `L.head_front` is `head_front`); every other
+// field zero.
+constexpr BodyProportions steepBody(MilliMeterI32 chest_front, MilliMeterI32 head_front) {
     BodyProportions p{};
     p.shoulder_up = 1400 * mm;
-    p.chest_half.forward = chest_forward;
-    p.head_radius = head_radius;
+    p.chest.half_forward = chest_front;
+    p.helmet_half.forward = head_front;
     return p;
 }
 
@@ -767,8 +815,9 @@ SteepStandoff expectedStandoff(BodyProportions const& p, MilliMeterI32 eye, Fram
                                MilliMeterI32 held_half_up) {
     MilliMeterI32 const clear = clearOf(held_half_up);
     MilliMeterI32 const lift = o.up + eye - p.shoulder_up;
-    return {.up = std::max(0 * mm, std::max(p.chest_half.forward, p.head_radius) + clear + lift),
-            .down = std::max(0 * mm, p.chest_half.forward + clear - lift)};
+    BodyLandmarks const land = bodyLandmarks(p);
+    return {.up = std::max(0 * mm, std::max(land.chest_front, land.head_front) + clear + lift),
+            .down = std::max(0 * mm, land.chest_front + clear - lift)};
 }
 
 static_assert(derivedSteepStandoff(steepBody(120 * mm, 100 * mm), k_test_eye,
@@ -799,7 +848,7 @@ TEST(DerivedSteepStandoffTest, RecomputesTheDocumentedFormulasOverAGridOfInputs)
 
 TEST(DerivedSteepStandoffTest, DownIsPositiveBelowTheChestClearanceAndZeroAtAndAboveIt) {
     BodyProportions const p = steepBody(120 * mm, 100 * mm);
-    MilliMeterI32 const edge = p.chest_half.forward + clearOf(k_test_held_half_up);
+    MilliMeterI32 const edge = bodyLandmarks(p).chest_front + clearOf(k_test_held_half_up);
     auto const down = [&](MilliMeterI32 lift) {
         return derivedSteepStandoff(p, k_test_eye, offsetWithLift(p, lift), k_test_held_half_up)
             .down;
@@ -812,7 +861,7 @@ TEST(DerivedSteepStandoffTest, DownIsPositiveBelowTheChestClearanceAndZeroAtAndA
 
 TEST(DerivedSteepStandoffTest, UpClampsToZeroForALiftFarEnoughBelowTheShoulderLine) {
     BodyProportions const p = steepBody(120 * mm, 100 * mm);
-    MilliMeterI32 const front = std::max(p.chest_half.forward, p.head_radius);
+    MilliMeterI32 const front = std::max(bodyLandmarks(p).chest_front, bodyLandmarks(p).head_front);
     MilliMeterI32 const edge = -(front + clearOf(k_test_held_half_up));
     auto const up = [&](MilliMeterI32 lift) {
         return derivedSteepStandoff(p, k_test_eye, offsetWithLift(p, lift), k_test_held_half_up).up;
@@ -840,8 +889,10 @@ TEST(DerivedSteepStandoffTest, ReadsOnlyTheDocumentedFields) {
     SteepStandoff const base = derivedSteepStandoff(p, k_test_eye, o, k_test_held_half_up);
     BodyProportions other = suitGeometry(suit::SuitType::k_heavy).body_proportions;
     other.shoulder_up = p.shoulder_up;
-    other.chest_half.forward = p.chest_half.forward;
-    other.head_radius = p.head_radius;
+    other.inflation = p.inflation;
+    other.chest.half_forward = p.chest.half_forward;
+    other.helmet_forward = p.helmet_forward;
+    other.helmet_half.forward = p.helmet_half.forward;
     FrameOffsetMm const moved{.right = -o.right, .forward = o.forward + 300 * mm, .up = o.up};
     EXPECT_EQ(derivedSteepStandoff(other, k_test_eye, moved, k_test_held_half_up), base);
 }
@@ -979,13 +1030,15 @@ void expectThrusterFormulas(BodyProportions const& p, ThrusterLayout layout,
     }
     if (layout.boot_pods_per_side >= 1) {
         expected.push_back(right_pod({.right = p.hip_half_width,
-                                      .forward = -p.leg_radius,
+                                      .forward = -(p.shin_radius.start + p.inflation),
                                       .up = (p.knee_up + p.ankle_up) / 2},
                                      ThrusterRole::k_boot_shin));
     }
     if (layout.boot_pods_per_side == 2) {
         expected.push_back(right_pod(
-            {.right = p.hip_half_width + std::max(p.leg_radius, p.foot_half.right) + (r / 2),
+            {.right = p.hip_half_width +
+                      std::max(p.shin_radius.start + p.inflation, p.foot_half.right + p.inflation) +
+                      (r / 2),
              .forward = 0 * mm,
              .up = p.ankle_up + r},
             ThrusterRole::k_boot_ankle));
