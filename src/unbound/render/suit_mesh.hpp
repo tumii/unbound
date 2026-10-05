@@ -408,9 +408,9 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///   ends are equally high (the forearm at rest). Chest and abdomen: the torso profile rings
 ///   (`k_loft_rings`, from the top face down), each symmetric front to back about its centre (its
 ///   forward half axis equals its backward one; no pull-back); the chest's lowest and the
-///   abdomen's highest ring coincide in the body frame (measured, not promised on the medium,
-///   PLAN-mannequin-skeleton D2: 1 mm apart, the integer halving of the abdomen's odd span). A
-///   left part's rings are its right twin's
+///   abdomen's highest ring coincide in the body frame, at the chest joint's height (the waist
+///   where the two torso blocks meet; the blocks' own faces may overlap by 1 mm, `buildCoreBody`).
+///   A left part's rings are its right twin's
 ///   mirrored in `x` (centre and both axes), so `buildLoft` of them is the left mesh's loft.
 ///   Deterministic.
 [[nodiscard]] std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index);
@@ -424,10 +424,8 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `ts = A.scale_thickness`, `S =
 ///   A.scale_mail ? 4 ts : 0`, `p_s = A.scale_length (1 - A.scale_overlap_percent / 100)`, `K =
 ///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part:
-///   - not empty, at most `k_suit_mesh_vertex_max` vertices (measured, not promised for the
-///     mannequin stand-ins below, PLAN-mannequin-skeleton D2: the heavy's pelvis has 34234), unit
-///     normals, every tone a `MeshTone`
-///     value, counter-clockwise seen from outside (positive enclosed volume);
+///   - not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone a
+///     `MeshTone` value, counter-clockwise seen from outside (positive enclosed volume);
 ///   - envelope: every vertex, moved into the body frame, lies within `armorReach(A, kind) +
 ///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the backpack's box
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
