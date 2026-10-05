@@ -522,6 +522,21 @@ TEST(UtilityArmGeometryTest, ReleaseOffsetIsTheRoundedTiltedAndLeanedFlingEnd) {
               (FrameOffsetMm{.right = 229 * mm, .forward = 457 * mm, .up = 323 * mm}));
 }
 
+// PLAN-utility-arm-layout test contract: right and up strictly increase with l, forward - 400
+// never decreases.
+TEST(UtilityArmGeometryTest, ReleaseOffsetGrowsWithTheSegmentLength) {
+    for (I32 l_mm = 150; l_mm < 450; l_mm += 10) {
+        FrameOffsetMm const a = derivedArmReleaseOffset(l_mm * mm);
+        FrameOffsetMm const b = derivedArmReleaseOffset((l_mm + 10) * mm);
+        EXPECT_LT(a.right, b.right) << l_mm;
+        EXPECT_LT(a.up, b.up) << l_mm;
+        EXPECT_LE(a.forward - k_utility_arm_hand_segment_length,
+                  b.forward - k_utility_arm_hand_segment_length)
+            << l_mm;
+        EXPECT_GE(a.forward, k_utility_arm_hand_segment_length) << l_mm;
+    }
+}
+
 TEST(UtilityArmGeometryTest, IdleTiltBackIsAMultipleOfFiveDegreesWithinAnEighthTurn) {
     for (suit::SuitType const t : k_suits) {
         auto const theta = suitGeometry(t).arm.idle_tilt_back.numerical_value_in(deg);
