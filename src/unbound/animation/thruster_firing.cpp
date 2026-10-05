@@ -5,12 +5,15 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <optional>
 #include <span>
 #include <utility>
 #include <vector>
 
+#include "unbound/common/fundamental_types.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/thruster_field.hpp"
 
 namespace unbound {
 
@@ -138,7 +141,7 @@ std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
                                              Vec3<double> const& center, MilliMeterI32 radius,
                                              Vec3<double> const& exhaust, MilliMeterF64 length) {
     double const reach = length.numerical_value_in(mm);
-    double const step = detail::k_exhaust_sample_step_mm;
+    double const step = unbound::detail::k_exhaust_sample_step_mm;
     double const start = k_pod_outlet_depth_share * mmOf(radius);
     double const margin = k_thruster_clearance_margin_mm;
     double const widest = thrusterFlameRadiusMm(radius, 0.0, reach);
@@ -171,51 +174,140 @@ bool exhaustClearsBody(suit::SuitType suit, std::size_t index, Vec3<double> cons
                 .has_value();
 }
 
+Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell) {
+    for (JetDirection const& g : k_jet_directions) {
+        Vec3<double> const d = normalized(Vec3<double>{
+            static_cast<double>(g.out), static_cast<double>(g.forward), static_cast<double>(g.up)});
+        if (thrusterClearanceCell(d) == cell) return d;
+    }
+    return thrusterClearanceCellCenter(cell);
+}
+
 ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length) {
     ThrusterClearance table;
-    for (auto& row : table.nearest) row.fill(k_thruster_no_clear_cell);
-    std::array<Vec3<double>, k_thruster_clearance_cells> centers{};
-    std::array<std::size_t, k_thruster_clearance_cells> mirror{};
-    for (std::size_t c = 0; c < centers.size(); ++c) centers[c] = thrusterClearanceCellCenter(c);
-    for (std::size_t c = 0; c < centers.size(); ++c) {
-        mirror[c] = thrusterClearanceCell({-centers[c].x, centers[c].y, centers[c].z});
+    std::array<Vec3<double>, k_thruster_clearance_cells> representatives{};
+    for (std::size_t c = 0; c < representatives.size(); ++c) {
+        representatives[c] = thrusterClearanceCellRepresentative(c);
     }
-    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-    table.pods = pods.size();
+    table.pods = suitThrusters(suit).size();
     for (std::size_t i = 0; i < table.pods; ++i) {
-        bool const left = pods[i].side == ThrusterSide::k_left;
-        double const outboard = left ? -1.0 : 1.0;
-        std::vector<std::size_t> clear_cells;
-        for (std::size_t c = 0; c < centers.size(); ++c) {
-            if (!exhaustClearsBody(suit, i, centers[c], length)) continue;
-            table.clear[i].set(c);
-            clear_cells.push_back(c);
-        }
-        if (clear_cells.empty()) continue;
-        auto const tie_index = [&](std::size_t n) { return left ? mirror[n] : n; };
-        for (std::size_t c = 0; c < centers.size(); ++c) {
-            if (table.clear[i].test(c)) {
-                table.nearest[i][c] = static_cast<std::uint16_t>(c);
-                continue;
-            }
-            std::size_t best = clear_cells.front();
-            for (std::size_t const n : clear_cells) {
-                double const d = dot(centers[n], centers[c]);
-                double const best_dot = dot(centers[best], centers[c]);
-                if (d != best_dot) {
-                    if (d > best_dot) best = n;
-                    continue;
-                }
-                double const side = outboard * centers[n].x;
-                double const best_side = outboard * centers[best].x;
-                if (side > best_side || (side == best_side && tie_index(n) < tie_index(best))) {
-                    best = n;
-                }
-            }
-            table.nearest[i][c] = static_cast<std::uint16_t>(best);
+        for (std::size_t c = 0; c < representatives.size(); ++c) {
+            if (exhaustClearsBody(suit, i, representatives[c], length)) table.clear[i].set(c);
         }
     }
     return table;
+}
+
+Vec3<double> thrusterJetDirection(std::size_t k, ThrusterSide side) {
+    JetDirection const& g = k_jet_directions[k];
+    double const sigma = side == ThrusterSide::k_left ? -1.0 : 1.0;
+    return normalized(Vec3<double>{sigma * static_cast<double>(g.out),
+                                   static_cast<double>(g.forward), static_cast<double>(g.up)});
+}
+
+bool thrusterForbidden(ThrusterRole role, ThrusterSide side, Vec3<double> const& d) {
+    U32 const mask = thrusterForbiddenMask(role);
+    Vec3<double> const unit = normalized(d);
+    double const cone =
+        std::cos(static_cast<double>(k_thruster_forbidden_cone.numerical_value_in(deg)) *
+                 std::numbers::pi / 180.0);
+    for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+        if ((mask & (U32{1} << k)) == 0) continue;
+        if (dot(unit, thrusterJetDirection(k, side)) > cone) return true;
+    }
+    return false;
+}
+
+bool flameClearsOrb(Vec3<double> const& center, MilliMeterI32 radius, Vec3<double> const& axis,
+                    MilliMeterF64 length, Vec3<double> const& orb_center,
+                    MilliMeterI32 orb_radius) {
+    double const r = mmOf(radius);
+    double const start = k_pod_outlet_depth_share * r;
+    double const reach = length.numerical_value_in(mm);
+    Vec3<double> const from = center + (axis * start);
+    double const along = std::clamp(dot(orb_center - from, axis), 0.0, reach);
+    double const distance = magnitude(orb_center - (from + (axis * along)));
+    return distance >=
+           mmOf(orb_radius) + (k_pod_outlet_radius_share * r) + k_thruster_clearance_margin_mm;
+}
+
+bool thrusterPodAllows(suit::SuitType suit, ThrusterClearance const& clearance,
+                       std::span<ThrusterPodInput const> pods, std::size_t index,
+                       Vec3<double> const& v, MilliMeterF64 length) {
+    std::span<ThrusterGeometry const> const specs = suitThrusters(suit);
+    ThrusterPodInput const& pod = pods[index];
+    Vec3<double> const b{dot(pod.right, v), dot(pod.forward, v), dot(pod.up, v)};
+    if (thrusterForbidden(specs[index].role, specs[index].side, b)) return false;
+    if (!clearance.clear[index].test(thrusterClearanceCell(b))) return false;
+    for (std::size_t j = 0; j < pods.size(); ++j) {
+        if (j == index) continue;
+        if (!flameClearsOrb(pod.center_mm, specs[index].radius, v, length, pods[j].center_mm,
+                            specs[j].radius)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::array<ThrusterFire, k_max_thrusters> thrusterFiring(suit::SuitType suit,
+                                                         ThrusterClearance const& clearance,
+                                                         std::span<ThrusterPodInput const> pods,
+                                                         Vec3<double> const& heading_forward,
+                                                         Vec3<double> const& exhaust, bool lit,
+                                                         MilliMeterF64 length) {
+    std::array<ThrusterFire, k_max_thrusters> fires{};
+    if (!lit) {
+        for (std::size_t i = 0; i < pods.size(); ++i) {
+            Vec3<double> const& a = k_thruster_idle_axis;
+            fires[i] = {
+                .axis = (pods[i].right * a.x) + (pods[i].forward * a.y) + (pods[i].up * a.z),
+                .firing = false};
+        }
+        return fires;
+    }
+    auto const ok = [&](std::size_t i, Vec3<double> const& v) {
+        return thrusterPodAllows(suit, clearance, pods, i, v, length);
+    };
+    std::array<bool, k_max_thrusters> exact{};
+    std::size_t exact_count = 0;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        exact[i] = ok(i, exhaust);
+        if (exact[i]) ++exact_count;
+        fires[i] = {.axis = exhaust, .firing = exact[i]};
+    }
+    if (exact_count >= k_thruster_min_firing) return fires;
+    struct Member {
+        Vec3<double> direction;
+        double share;
+        std::size_t coverage;
+    };
+    std::array<Vec3<double>, 3> const axes{Vec3<double>{heading_forward.y, -heading_forward.x, 0.0},
+                                           heading_forward, Vec3<double>{0.0, 0.0, 1.0}};
+    std::vector<Member> members;
+    for (Vec3<double> const& h : axes) {
+        double const c = dot(exhaust, h);
+        if (std::fabs(c) < k_thruster_split_min_share) continue;
+        Member member{
+            .direction = h * (c < 0.0 ? -1.0 : 1.0), .share = std::fabs(c), .coverage = 0};
+        for (std::size_t j = 0; j < pods.size(); ++j) {
+            if (ok(j, member.direction)) ++member.coverage;
+        }
+        members.push_back(member);
+    }
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        if (exact[i]) continue;
+        std::optional<std::size_t> best;
+        for (std::size_t m = 0; m < members.size(); ++m) {
+            if (!ok(i, members[m].direction)) continue;
+            if (!best.has_value() || members[m].coverage < members[*best].coverage ||
+                (members[m].coverage == members[*best].coverage &&
+                 members[m].share > members[*best].share)) {
+                best = m;
+            }
+        }
+        if (best.has_value()) fires[i] = {.axis = members[*best].direction, .firing = true};
+    }
+    return fires;
 }
 
 }  // namespace unbound
