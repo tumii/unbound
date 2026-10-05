@@ -11,8 +11,10 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/enum.hpp"
+#include "unbound/common/fundamental_types.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -21,13 +23,20 @@
 // heading, or with the arms posed. Presentation only; no simulation code reads it.
 namespace unbound {
 
+/// \brief Which layer of the mannequin to pose (PLAN-mannequin-skeleton): the drawn (inflated)
+///   parts of `suitBody` or the core (un-inflated) parts of `suitCoreBody`.
+enum class BodyLayer : U8 { k_drawn, k_core };
+
 /// \brief One body part in world space. Sphere: centre `a`. Capsule/cylinder: axis `a` to `b`.
-///   Box: `box` (centre, heading-frame basis, `half_extents` in the `WeaponBoxPose` convention
-///   x = right, y = up, z = forward). `radius` is zero for a box. A sphere's or box's `b` is the
-///   feet (`bodyPoint` of the zero offset, see `bodyPartPoses`); `box` is default (zero) for every
-///   shape but a box. `taper_bottom_half_right`: the part's own (`BodyPart`), as a length, for a
-///   box; zero otherwise. `frame_*`: the posed frame of the part's bone (PLAN-suit-mesh-pipeline),
-///   in which the part's generated mesh is rigid.
+///   Box and ellipsoid: `box` (centre, the bone frame's axes, `half_extents` the box's half
+///   extents or the ellipsoid's semi-axes in the `WeaponBoxPose` convention x = right, y = up, z =
+///   forward). `radius`: a sphere's, a capsule's at `a`, a cylinder's; zero for a box or an
+///   ellipsoid. `end_radius`: a capsule's at `b`; zero otherwise. A sphere's, ellipsoid's or box's
+///   `b` is the feet (`bodyPoint` of the zero offset, see `bodyPartPoses`); `box` is default
+///   (zero) for every shape but a box or an ellipsoid. `taper_bottom_half_right` and `rounding`:
+///   the part's own (`BodyPart`), as lengths, for a box; zero otherwise. `index`: the part's index
+///   in its layer (`suitBody` or `suitCoreBody`). `frame_*`: the posed frame of the part's bone
+///   (PLAN-suit-mesh-pipeline), in which the part's generated mesh is rigid.
 struct BodyPartPose {
     BodyPartKind kind = BodyPartKind::k_head;
     BodySide side = BodySide::k_center;
@@ -39,6 +48,7 @@ struct BodyPartPose {
     WeaponBoxPose box{};
     Length taper_bottom_half_right{};
     Length rounding{};
+    std::size_t index = 0;
     /// The posed frame of the part's bone (`bodyPartBones(kind, side).bone`): its joint and its
     /// unit, orthogonal axes. A part's mesh is rigid in this frame.
     Vec3<Length> frame_origin{};
@@ -64,27 +74,35 @@ namespace detail {
 
 }  // namespace detail
 
-/// \brief The body parts of `state`'s suit placed on `pose`, in `suitBody` order.
+/// \brief The parts of `state`'s suit in `layer` (`suitBody` for `k_drawn`, `suitCoreBody` for
+///   `k_core`) placed on `pose`, in that layer's order. `bodyPartPosesOn(state, pose)` poses the
+///   drawn layer.
 /// \pre `state.suit_type` valid.
-/// \detail For each part of `suitBody(state.suit_type)`, with `bones = bodyPartBones(part.kind,
-///   part.side)`, `j = suitSkeleton(state.suit_type).joint`, `F = pose.bones[bones.bone]` and `E =
+/// \detail For each part of the layer, with `bones = bodyPartBones(part.kind, part.side)`, `j =
+///   suitSkeleton(state.suit_type).joint`, `F = pose.bones[bones.bone]` and `E =
 ///   pose.bones[bones.end_bone]` (`x - y` of two `FrameOffsetMm` is componentwise):
-///   - `kind`, `side`, `shape` and `radius` are the part's.
+///   - `kind`, `side`, `shape`, `radius` and `end_radius` are the part's (as lengths); `index` is
+///     the part's index in the layer.
 ///   - `a = bonePoint(F, part.a - j[bones.bone])`.
 ///   - capsule or cylinder: `b = bonePoint(E, part.b - j[bones.end_bone])`, which is `E.origin`
-///     for every part of `suitBody` (a segment ends on its end bone's joint).
-///   - sphere or box: `b` is the feet, `state.body.position` (unchanged legacy field).
-///   - box: `box.center = a`, `box.right = F.right`, `box.forward = F.forward`, `box.up = F.up`,
-///     `box.half_extents = weaponFrameVec(part.half_extents)`, `taper_bottom_half_right` the
-///     part's; every other shape leaves `box` default and `taper_bottom_half_right` zero.
+///     for every part whose segment ends on its end bone's joint.
+///   - sphere, ellipsoid or box: `b` is the feet, `state.body.position` (unchanged legacy field).
+///   - box or ellipsoid: `box.center = a`, `box.right = F.right`, `box.forward = F.forward`,
+///     `box.up = F.up`, `box.half_extents = weaponFrameVec(part.half_extents)`; a box also copies
+///     `taper_bottom_half_right` and `rounding`. Every other shape leaves `box` default and both
+///     zero, and so does an ellipsoid for the two box-only fields.
 ///   - every shape: `frame_origin = F.origin`, `frame_right = F.right`, `frame_forward =
 ///     F.forward`, `frame_up = F.up`.
-///   `count == k_body_part_max`. The frames of `pose` are used as given and not checked: a frame
-///   that is not orthonormal gives points and box axes that follow its axes as they are (a
-///   sheared or scaled body), never an error.
+///   `count == k_body_part_max`. The two layers give the same kinds, sides, shapes, indices,
+///   centres and frames; their sizes differ by the suit's `inflation` (every part but the
+///   backpack). The frames of `pose` are used as given and not checked: a frame that is not
+///   orthonormal gives points and box axes that follow its axes as they are (a sheared or scaled
+///   body), never an error.
 [[nodiscard]] inline BodyPartPoses bodyPartPosesOn(PlayerState const& state,
-                                                   SkeletonPose const& pose) {
-    std::span<BodyPart const> const body = suitBody(state.suit_type);
+                                                   SkeletonPose const& pose,
+                                                   BodyLayer layer = BodyLayer::k_drawn) {
+    std::span<BodyPart const> const body =
+        layer == BodyLayer::k_core ? suitCoreBody(state.suit_type) : suitBody(state.suit_type);
     Skeleton const& skeleton = suitSkeleton(state.suit_type);
     Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
     BodyPartPoses poses;
@@ -99,6 +117,7 @@ namespace detail {
         placed.kind = part.kind;
         placed.side = part.side;
         placed.shape = part.shape;
+        placed.index = poses.count;
         placed.a = bonePoint(frame, detail::offsetFrom(part.a, skeleton.joint[bone]));
         placed.b = segment ? bonePoint(pose.bones[end_bone],
                                        detail::offsetFrom(part.b, skeleton.joint[end_bone]))
@@ -120,6 +139,34 @@ namespace detail {
         ++poses.count;
     }
     return poses;
+}
+
+/// \brief How far world point `p` lies outside posed part `part` of `state`'s suit in `layer`:
+///   `bodyPartOutsideMm` (body_solid.hpp) of the rest part (`part.index` of the layer's parts) at
+///   the body-frame point `j[bone] + (dot(p - frame_origin, frame_right), dot(p - frame_origin,
+///   frame_forward), dot(p - frame_origin, frame_up))` (mm), `j[bone]` the rest joint of the
+///   part's bone. Sign as `bodyPartOutsideMm`; with an orthonormal frame the value keeps that
+///   function's exactness and lower-bound property in world space.
+/// \pre `part` from `bodyPartPosesOn(state, ·, layer)`; its frame orthonormal.
+/// \detail Rigid in the start bone: a capsule's far end is the rest offset carried by that bone,
+///   which equals the posed `b` for every pose that keeps bone lengths (all poses the game makes).
+[[nodiscard]] inline double posedBodyPartOutsideMm(PlayerState const& state, BodyLayer layer,
+                                                   BodyPartPose const& part,
+                                                   Vec3<Length> const& p) {
+    std::span<BodyPart const> const body =
+        layer == BodyLayer::k_core ? suitCoreBody(state.suit_type) : suitBody(state.suit_type);
+    BodyPart const& rest = body[part.index];
+    FrameOffsetMm const joint =
+        suitSkeleton(state.suit_type).joint[toUnderlying(bodyPartBones(rest.kind, rest.side).bone)];
+    Vec3<double> const rel{(p.x - part.frame_origin.x).numerical_value_in(mm),
+                           (p.y - part.frame_origin.y).numerical_value_in(mm),
+                           (p.z - part.frame_origin.z).numerical_value_in(mm)};
+    auto const mm_of = [](MilliMeterI32 v) {
+        return static_cast<double>(v.numerical_value_in(mm));
+    };
+    return bodyPartOutsideMm(rest, mm_of(joint.right) + dot(rel, part.frame_right),
+                             mm_of(joint.forward) + dot(rel, part.frame_forward),
+                             mm_of(joint.up) + dot(rel, part.frame_up));
 }
 
 /// \brief `state`'s static body in world space, facing the horizontal heading of `aim_dir`:
