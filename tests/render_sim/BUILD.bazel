@@ -38,6 +38,8 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
+        "//src/unbound/animation:skeleton",
     ],
 )
 

@@ -89,7 +89,7 @@ struct DebrisSuit {
 };
 
 /// \brief The centre a piece turns about and collides at: a sphere's `a`, the midpoint of a
-///   capsule's or cylinder's `a` and `b`, a box's `box.center`.
+///   capsule's `a` and `b`, a box's or ellipsoid's `box.center`.
 [[nodiscard]] Vec3<Length> debrisCenter(BodyPartPose const& part);
 
 /// \brief The pieces `suit` falls into at pose time `pose_ns`.
@@ -99,11 +99,11 @@ struct DebrisSuit {
 /// \detail `k_body_part_max + 2` pieces: every part of `posedBodyPartPoses(suit.state, suit.aim,
 ///   tickFromNanos(pose_ns), suit.motion)` in order, then the left and the right palm box of
 ///   `humanHandPoses(suit.state, suit.aim, tickFromNanos(pose_ns), suit.motion)` as box parts
-///   (`kind = k_wrist_joint`, `side` the hand's, `a = b = box.center`, zero `radius` and taper,
-///   `frame_origin = box.center` and `frame_right`, `frame_forward`, `frame_up` the box's axes) in
-///   the `k_wrist_joint` tone. For each: `born_ns = pose_ns`, `resting = false`,
-///   `contact_radius_mm` the part's radius (sphere, capsule, cylinder) or its smallest half extent
-///   (box); the frame is the part's `frame_*`
+///   (`kind = k_hand`, `side` the hand's, `a = b = box.center`, zero `radius` and taper,
+///   `frame_origin = box.center` and `frame_right`, `frame_forward`, `frame_up` the box's axes).
+///   For each: `born_ns = pose_ns`, `resting = false`, `contact_radius_mm` the part's radius
+///   (sphere; a capsule's `radius` at `a`) or its smallest half extent (box, ellipsoid); the frame
+///   is the part's `frame_*`
 ///   (`frame_origin` in mm); `suit_type = suit.state.suit_type`; `part_index` the piece's index
 ///   (`0 .. k_body_part_max - 1`, the part's index in `suitBody`) and `k_body_part_max` for both
 ///   palms; `palette = suitMeshPalette(armor_color, body_color, effect_color)`; `body_palette =

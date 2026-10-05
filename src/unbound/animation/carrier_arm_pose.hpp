@@ -174,7 +174,8 @@ struct CarrierArmPoses {
 ///     band of it (at most `k_rail_arm_soft_reach_band * (l1 + l2) / e`) for every `k_large`
 ///     weapon but the impalers L and ex-tip impalers L.
 ///   - No snap (as on `armPose`): for every one of them except the shuriken launcher L (named
-///     below).
+///     below) and the disc launcher L (measured, not promised, PLAN-mannequin-skeleton D2: 10.3
+///     degrees at pitch -15 during the draw).
 ///   Measurements (not promises):
 ///   - Rest reach holds at every sampled pitch.
 ///   - Drawn reach (`tau` 1): on the anchor from -30 up for the mortar, from -15 up for the

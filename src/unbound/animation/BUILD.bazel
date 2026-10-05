@@ -504,6 +504,7 @@ cc_test(
         "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 
@@ -531,6 +532,7 @@ cc_test(
         "//unbound/game:loadout",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 
@@ -934,6 +936,7 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 
@@ -955,6 +958,7 @@ cc_test(
         "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 

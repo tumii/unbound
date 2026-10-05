@@ -174,7 +174,7 @@ DebrisPiece makePiece(BodyPartPose const& part, SDL_FColor tone, std::int64_t po
 
 BodyPartPose palmPart(WeaponBoxPose const& palm, BodySide side) {
     BodyPartPose part;
-    part.kind = BodyPartKind::k_wrist_joint;
+    part.kind = BodyPartKind::k_hand;
     part.side = side;
     part.shape = BodyPartShape::k_box;
     part.a = palm.center;
@@ -197,7 +197,6 @@ Vec3<Length> debrisCenter(BodyPartPose const& part) {
         case BodyPartShape::k_box:
             return part.box.center;
         case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder:
             break;
     }
     return fromMm((toMm(part.a) + toMm(part.b)) * 0.5);

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <span>
@@ -11,6 +12,8 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/hand.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
@@ -23,57 +26,101 @@ FrameOffsetMm grown(FrameOffsetMm o, MilliMeterI32 by) {
     return {.right = o.right + by, .forward = o.forward + by, .up = o.up + by};
 }
 
-// A hand-made row: the light suit's proportions with every length 10 mm longer. Running the same
-// relations over it shows buildBody's rules are formulas, not a lookup of the suit table.
+TaperedRadius grown(TaperedRadius r, MilliMeterI32 by) {
+    return {.start = r.start + by, .end = r.end + by};
+}
+
+TorsoBlock grown(TorsoBlock block, MilliMeterI32 by) {
+    return {.top_half_right = block.top_half_right + by,
+            .bottom_half_right = block.bottom_half_right + by,
+            .half_forward = block.half_forward + by,
+            .rounding = block.rounding};
+}
+
+// A hand-made row: the light suit's proportions with every height raised and every size grown by
+// 10 mm (roundings kept). Running the same relations over it shows the builders' rules are
+// formulas, not a lookup of the suit table.
 BodyProportions handMadeProportions() {
     BodyProportions p = suitGeometry(suit::SuitType::k_light).body_proportions;
     MilliMeterI32 const d = 10 * mm;
-    p.head_radius += d;
-    p.neck_radius += d;
-    p.shoulder_up += d;
-    p.shoulder_half_width += d;
-    p.shoulder_joint_radius += d;
-    p.upper_arm_length += d;
-    p.forearm_length += d;
-    p.arm_radius += d;
-    p.chest_half = grown(p.chest_half, d);
-    p.abdomen_half = grown(p.abdomen_half, d);
-    p.hip_half_width += d;
-    p.hip_joint_radius += d;
-    p.knee_up += d;
-    p.ankle_up += d;
-    p.leg_radius += d;
+    for (MilliMeterI32* height : {&p.eye_up,
+                                  &p.chin_up,
+                                  &p.head_joint_up,
+                                  &p.neck_up,
+                                  &p.shoulder_up,
+                                  &p.chest_joint_up,
+                                  &p.abdomen_joint_up,
+                                  &p.hip_up,
+                                  &p.crotch_up,
+                                  &p.knee_up,
+                                  &p.ankle_up,
+                                  &p.stature,
+                                  &p.shoulder_half_width,
+                                  &p.hip_half_width,
+                                  &p.upper_arm_length,
+                                  &p.forearm_length,
+                                  &p.neck_radius,
+                                  &p.shoulder_joint_radius,
+                                  &p.elbow_joint_radius,
+                                  &p.hip_joint_radius,
+                                  &p.knee_joint_radius,
+                                  &p.ankle_joint_radius,
+                                  &p.foot_forward,
+                                  &p.yoke_bottom_up}) {
+        *height += d;
+    }
+    p.helmet_half = grown(p.helmet_half, d);
+    p.jaw_half = grown(p.jaw_half, d);
+    p.yoke_half = grown(p.yoke_half, d);
+    p.chest = grown(p.chest, d);
+    p.abdomen = grown(p.abdomen, d);
+    p.pelvis = grown(p.pelvis, d);
+    p.upper_arm_radius = grown(p.upper_arm_radius, d);
+    p.forearm_radius = grown(p.forearm_radius, d);
+    p.thigh_radius = grown(p.thigh_radius, d);
+    p.shin_radius = grown(p.shin_radius, d);
+    p.hand_half = grown(p.hand_half, d);
     p.foot_half = grown(p.foot_half, d);
-    p.foot_forward += d;
     p.backpack_half = grown(p.backpack_half, d);
     return p;
-}
-
-MilliMeterI32 handMadeEyeHeight() {
-    return suitGeometry(suit::SuitType::k_light).eye_height + 10 * mm;
 }
 
 struct NamedBody {
     std::string name;
     std::array<BodyPart, k_body_part_max> parts;
-    MilliMeterI32 eye_height;
+    BodyProportions proportions;
+    bool drawn;
 };
 
-// Every body the relations below run over: the three suits' suitBody and the hand-made buildBody.
+// Every layer the relations below run over: the three suits' suitBody and suitCoreBody and the
+// hand-made buildBody and buildCoreBody.
 std::vector<NamedBody> allBodies() {
     std::vector<NamedBody> bodies;
+    auto const copy = [](std::span<BodyPart const> body) {
+        std::array<BodyPart, k_body_part_max> parts{};
+        for (std::size_t i = 0; i < body.size() && i < k_body_part_max; ++i) parts[i] = body[i];
+        return parts;
+    };
     for (suit::SuitType const t : k_suit_types) {
-        std::span<BodyPart const> const body = suitBody(t);
-        NamedBody named{.name = std::string(suit::name(t)),
-                        .parts = {},
-                        .eye_height = suitGeometry(t).eye_height};
-        for (std::size_t i = 0; i < body.size() && i < k_body_part_max; ++i)
-            named.parts[i] = body[i];
-        bodies.push_back(named);
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        bodies.push_back({.name = std::string(suit::name(t)) + " drawn",
+                          .parts = copy(suitBody(t)),
+                          .proportions = p,
+                          .drawn = true});
+        bodies.push_back({.name = std::string(suit::name(t)) + " core",
+                          .parts = copy(suitCoreBody(t)),
+                          .proportions = p,
+                          .drawn = false});
     }
-    bodies.push_back({.name = "hand-made",
-                      .parts = buildBody(handMadeProportions(), handMadeEyeHeight()),
-                      .eye_height = handMadeEyeHeight()});
+    BodyProportions const hand_made = handMadeProportions();
+    bodies.push_back({.name = "hand-made drawn",
+                      .parts = buildBody(hand_made),
+                      .proportions = hand_made,
+                      .drawn = true});
+    bodies.push_back({.name = "hand-made core",
+                      .parts = buildCoreBody(hand_made),
+                      .proportions = hand_made,
+                      .drawn = false});
     return bodies;
 }
 
@@ -94,23 +141,28 @@ BodyPart const& leftPart(NamedBody const& body, BodyPartKind kind) {
     return body.parts[k_body_center_part_count + sideIndex(kind)];
 }
 
+FrameOffsetMm jointOf(NamedBody const& body, Bone bone) {
+    return buildSkeleton(body.proportions).joint[toUnderlying(bone)];
+}
+
 TEST(BodyTest, PartCountsAddUp) {
     EXPECT_EQ(k_body_center_part_count + 2 * k_body_side_part_count, k_body_part_max);
     for (suit::SuitType const t : k_suit_types) {
         EXPECT_EQ(suitBody(t).size(), k_body_part_max) << suit::name(t);
+        EXPECT_EQ(suitCoreBody(t).size(), k_body_part_max) << suit::name(t);
     }
 }
 
 TEST(BodyTest, KindsAndSidesFollowTheDocumentedOrder) {
     std::array<BodyPartKind, k_body_center_part_count> const center_kinds = {
-        BodyPartKind::k_head,  BodyPartKind::k_visor,   BodyPartKind::k_neck,
-        BodyPartKind::k_chest, BodyPartKind::k_abdomen, BodyPartKind::k_backpack};
+        BodyPartKind::k_head,   BodyPartKind::k_jaw,     BodyPartKind::k_neck,
+        BodyPartKind::k_yoke,   BodyPartKind::k_chest,   BodyPartKind::k_abdomen,
+        BodyPartKind::k_pelvis, BodyPartKind::k_backpack};
     std::array<BodyPartKind, k_body_side_part_count> const side_kinds = {
-        BodyPartKind::k_shoulder_joint, BodyPartKind::k_upper_arm,
-        BodyPartKind::k_elbow_joint,    BodyPartKind::k_forearm,
-        BodyPartKind::k_wrist_joint,    BodyPartKind::k_hip_joint,
-        BodyPartKind::k_thigh,          BodyPartKind::k_knee_joint,
-        BodyPartKind::k_shin,           BodyPartKind::k_foot};
+        BodyPartKind::k_shoulder_joint, BodyPartKind::k_upper_arm,  BodyPartKind::k_elbow_joint,
+        BodyPartKind::k_forearm,        BodyPartKind::k_hand,       BodyPartKind::k_hip_joint,
+        BodyPartKind::k_thigh,          BodyPartKind::k_knee_joint, BodyPartKind::k_shin,
+        BodyPartKind::k_ankle_joint,    BodyPartKind::k_foot};
     for (NamedBody const& body : allBodies()) {
         for (std::size_t i = 0; i < k_body_center_part_count; ++i) {
             EXPECT_EQ(body.parts[i].kind, center_kinds[i]) << body.name << " " << i;
@@ -128,6 +180,43 @@ TEST(BodyTest, KindsAndSidesFollowTheDocumentedOrder) {
     }
 }
 
+TEST(BodyTest, ShapesFollowTheDocumentedKinds) {
+    for (NamedBody const& body : allBodies()) {
+        for (BodyPart const& part : body.parts) {
+            BodyPartShape expected = BodyPartShape::k_sphere;
+            switch (part.kind) {
+                case BodyPartKind::k_head:
+                case BodyPartKind::k_hand:
+                    expected = BodyPartShape::k_ellipsoid;
+                    break;
+                case BodyPartKind::k_neck:
+                case BodyPartKind::k_upper_arm:
+                case BodyPartKind::k_forearm:
+                case BodyPartKind::k_thigh:
+                case BodyPartKind::k_shin:
+                    expected = BodyPartShape::k_capsule;
+                    break;
+                case BodyPartKind::k_jaw:
+                case BodyPartKind::k_yoke:
+                case BodyPartKind::k_chest:
+                case BodyPartKind::k_abdomen:
+                case BodyPartKind::k_pelvis:
+                case BodyPartKind::k_backpack:
+                case BodyPartKind::k_foot:
+                    expected = BodyPartShape::k_box;
+                    break;
+                case BodyPartKind::k_shoulder_joint:
+                case BodyPartKind::k_elbow_joint:
+                case BodyPartKind::k_hip_joint:
+                case BodyPartKind::k_knee_joint:
+                case BodyPartKind::k_ankle_joint:
+                    break;
+            }
+            EXPECT_EQ(part.shape, expected) << body.name << " kind " << static_cast<int>(part.kind);
+        }
+    }
+}
+
 TEST(BodyTest, LeftPartsMirrorTheirRightCounterparts) {
     for (NamedBody const& body : allBodies()) {
         for (std::size_t i = 0; i < k_body_side_part_count; ++i) {
@@ -138,7 +227,11 @@ TEST(BodyTest, LeftPartsMirrorTheirRightCounterparts) {
             EXPECT_EQ(left.b, mirroredAcrossRight(right.b)) << body.name << " " << i;
             EXPECT_EQ(left.shape, right.shape) << body.name << " " << i;
             EXPECT_EQ(left.radius, right.radius) << body.name << " " << i;
+            EXPECT_EQ(left.end_radius, right.end_radius) << body.name << " " << i;
             EXPECT_EQ(left.half_extents, right.half_extents) << body.name << " " << i;
+            EXPECT_EQ(left.taper_bottom_half_right, right.taper_bottom_half_right)
+                << body.name << " " << i;
+            EXPECT_EQ(left.rounding, right.rounding) << body.name << " " << i;
         }
     }
 }
@@ -152,29 +245,32 @@ TEST(BodyTest, CenterPartsLieOnTheMirrorPlane) {
     }
 }
 
-TEST(BodyTest, FootBoxBottomsRestOnTheFeetPlane) {
+TEST(BodyTest, FootSolesRestOnTheGroundDrawnAndOnTheInflationCore) {
     for (NamedBody const& body : allBodies()) {
+        MilliMeterI32 const sole = body.drawn ? 0 * mm : body.proportions.inflation;
         for (BodyPart const* foot :
              {&leftPart(body, BodyPartKind::k_foot), &rightPart(body, BodyPartKind::k_foot)}) {
             EXPECT_EQ(foot->shape, BodyPartShape::k_box) << body.name;
-            EXPECT_EQ(foot->a.up - foot->half_extents.up, 0 * mm) << body.name;
+            EXPECT_EQ(foot->a.up - foot->half_extents.up, sole) << body.name;
         }
     }
 }
 
-TEST(BodyTest, HeadIsCentredOnTheEye) {
+TEST(BodyTest, TheDrawnHelmetTopIsTheFullStatureAndTheCoreTopTheCoreVertex) {
     for (NamedBody const& body : allBodies()) {
+        BodyProportions const& p = body.proportions;
         BodyPart const& head = center(body, BodyPartKind::k_head);
-        EXPECT_EQ(head.shape, BodyPartShape::k_sphere) << body.name;
-        EXPECT_EQ(head.a.up, body.eye_height) << body.name;
+        EXPECT_EQ(head.shape, BodyPartShape::k_ellipsoid) << body.name;
         EXPECT_EQ(head.a.right, 0 * mm) << body.name;
+        MilliMeterI32 const top = p.inflation + p.stature + (body.drawn ? p.inflation : 0 * mm);
+        EXPECT_EQ(head.a.up + head.half_extents.up, top) << body.name;
     }
 }
 
-TEST(SuitBodyTest, HeadTopStaysWithinTheSuitHeight) {
+TEST(SuitBodyTest, TheDrawnHeadTopIsTheSuitHeight) {
     for (suit::SuitType const t : k_suit_types) {
         BodyPart const& head = suitBody(t)[toUnderlying(BodyPartKind::k_head)];
-        EXPECT_LE(head.a.up + head.radius, suit::describe(t).height) << suit::name(t);
+        EXPECT_EQ(head.a.up + head.half_extents.up, suit::describe(t).height) << suit::name(t);
     }
 }
 
@@ -183,53 +279,82 @@ TEST(BodyTest, EveryPartUsesOnlyItsShapesFields) {
     for (NamedBody const& body : allBodies()) {
         for (std::size_t i = 0; i < k_body_part_max; ++i) {
             BodyPart const& part = body.parts[i];
-            if (part.shape == BodyPartShape::k_box) {
-                EXPECT_EQ(part.radius, 0 * mm) << body.name << " " << i;
-                EXPECT_GT(part.half_extents.right, 0 * mm) << body.name << " " << i;
-                EXPECT_GT(part.half_extents.forward, 0 * mm) << body.name << " " << i;
-                EXPECT_GT(part.half_extents.up, 0 * mm) << body.name << " " << i;
-            } else {
-                EXPECT_EQ(part.half_extents, zero) << body.name << " " << i;
-                EXPECT_GT(part.radius, 0 * mm) << body.name << " " << i;
+            switch (part.shape) {
+                case BodyPartShape::k_sphere:
+                    EXPECT_GT(part.radius, 0 * mm) << body.name << " " << i;
+                    EXPECT_EQ(part.end_radius, 0 * mm) << body.name << " " << i;
+                    EXPECT_EQ(part.half_extents, zero) << body.name << " " << i;
+                    break;
+                case BodyPartShape::k_capsule:
+                    EXPECT_GT(part.radius, 0 * mm) << body.name << " " << i;
+                    EXPECT_GT(part.end_radius, 0 * mm) << body.name << " " << i;
+                    EXPECT_LE(part.end_radius, part.radius) << body.name << " " << i;
+                    EXPECT_EQ(part.half_extents, zero) << body.name << " " << i;
+                    EXPECT_NE(part.a, part.b) << body.name << " " << i;
+                    break;
+                case BodyPartShape::k_ellipsoid:
+                case BodyPartShape::k_box:
+                    EXPECT_EQ(part.radius, 0 * mm) << body.name << " " << i;
+                    EXPECT_EQ(part.end_radius, 0 * mm) << body.name << " " << i;
+                    EXPECT_GT(part.half_extents.right, 0 * mm) << body.name << " " << i;
+                    EXPECT_GT(part.half_extents.forward, 0 * mm) << body.name << " " << i;
+                    EXPECT_GT(part.half_extents.up, 0 * mm) << body.name << " " << i;
+                    break;
             }
-            if (part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder) {
-                EXPECT_NE(part.a, part.b) << body.name << " " << i;
+            if (part.shape != BodyPartShape::k_box) {
+                EXPECT_EQ(part.taper_bottom_half_right, 0 * mm) << body.name << " " << i;
+                EXPECT_EQ(part.rounding, 0 * mm) << body.name << " " << i;
+            }
+            if (part.shape != BodyPartShape::k_capsule) {
+                EXPECT_EQ(part.b, zero) << body.name << " " << i;
             }
         }
     }
 }
 
-TEST(BodyTest, ArmsHoldTheReadyPose) {
+TEST(BodyTest, ArmsHoldTheReadyPoseWithTheHandAheadOfTheWrist) {
     for (NamedBody const& body : allBodies()) {
         BodyPart const& shoulder = rightPart(body, BodyPartKind::k_shoulder_joint);
         BodyPart const& elbow = rightPart(body, BodyPartKind::k_elbow_joint);
-        BodyPart const& hand = rightPart(body, BodyPartKind::k_wrist_joint);
-        EXPECT_LT(elbow.a.up, shoulder.a.up) << body.name;
-        EXPECT_GT(hand.a.forward, elbow.a.forward) << body.name;
-        EXPECT_EQ(hand.a.up, elbow.a.up) << body.name;
         BodyPart const& upper = rightPart(body, BodyPartKind::k_upper_arm);
         BodyPart const& forearm = rightPart(body, BodyPartKind::k_forearm);
+        BodyPart const& hand = rightPart(body, BodyPartKind::k_hand);
+        FrameOffsetMm const wrist = jointOf(body, Bone::k_right_hand);
+        EXPECT_LT(elbow.a.up, shoulder.a.up) << body.name;
+        EXPECT_GT(wrist.forward, elbow.a.forward) << body.name;
+        EXPECT_EQ(wrist.up, elbow.a.up) << body.name;
         EXPECT_EQ(upper.a, shoulder.a) << body.name;
         EXPECT_EQ(upper.b, elbow.a) << body.name;
         EXPECT_EQ(forearm.a, elbow.a) << body.name;
-        EXPECT_EQ(forearm.b, hand.a) << body.name;
+        EXPECT_EQ(forearm.b, wrist) << body.name;
+        FrameOffsetMm const palm{
+            .right = wrist.right,
+            .forward = wrist.forward + buildHand(body.proportions).wrist_to_palm,
+            .up = wrist.up};
+        EXPECT_EQ(hand.a, palm) << body.name;
     }
 }
 
-TEST(BodyTest, NeckRunsFromTheChestTopIntoTheHead) {
+TEST(BodyTest, NeckRunsFromTheNeckJointIntoTheHead) {
     for (NamedBody const& body : allBodies()) {
         BodyPart const& neck = center(body, BodyPartKind::k_neck);
-        BodyPart const& chest = center(body, BodyPartKind::k_chest);
         BodyPart const& head = center(body, BodyPartKind::k_head);
-        EXPECT_EQ(neck.a.up, chest.a.up + chest.half_extents.up) << body.name;
-        MilliMeterI32 const dr = neck.b.right - head.a.right;
-        MilliMeterI32 const df = neck.b.forward - head.a.forward;
-        MilliMeterI32 const du = neck.b.up - head.a.up;
-        EXPECT_LT(dr * dr + df * df + du * du, head.radius * head.radius) << body.name;
+        EXPECT_EQ(neck.a, jointOf(body, Bone::k_neck)) << body.name;
+        EXPECT_EQ(neck.b, jointOf(body, Bone::k_head)) << body.name;
+        EXPECT_EQ(neck.radius, neck.end_radius) << body.name;
+        auto const share = [](MilliMeterI32 offset, MilliMeterI32 half) {
+            double const ratio = static_cast<double>(offset.numerical_value_in(mm)) /
+                                 static_cast<double>(half.numerical_value_in(mm));
+            return ratio * ratio;
+        };
+        double const inside = share(neck.b.right - head.a.right, head.half_extents.right) +
+                              share(neck.b.forward - head.a.forward, head.half_extents.forward) +
+                              share(neck.b.up - head.a.up, head.half_extents.up);
+        EXPECT_LT(inside, 1.0) << body.name;
     }
 }
 
-TEST(BodyTest, LegSegmentsStartAtTheirJoints) {
+TEST(BodyTest, LegSegmentsStartAndEndAtTheirJoints) {
     for (NamedBody const& body : allBodies()) {
         EXPECT_EQ(rightPart(body, BodyPartKind::k_thigh).a,
                   rightPart(body, BodyPartKind::k_hip_joint).a)
@@ -240,60 +365,107 @@ TEST(BodyTest, LegSegmentsStartAtTheirJoints) {
         EXPECT_EQ(rightPart(body, BodyPartKind::k_shin).a,
                   rightPart(body, BodyPartKind::k_knee_joint).a)
             << body.name;
+        EXPECT_EQ(rightPart(body, BodyPartKind::k_shin).b,
+                  rightPart(body, BodyPartKind::k_ankle_joint).a)
+            << body.name;
     }
 }
 
-TEST(BodyTest, LandmarksMatchTheBuiltTorso) {
+TEST(BodyTest, TorsoBlocksSpanTheirJointHeights) {
     BodyProportions const p = handMadeProportions();
     BodyLandmarks const land = bodyLandmarks(p);
-    std::array<BodyPart, k_body_part_max> const body = buildBody(p, handMadeEyeHeight());
+    std::array<BodyPart, k_body_part_max> const body = buildCoreBody(p);
     BodyPart const& chest = body[toUnderlying(BodyPartKind::k_chest)];
     BodyPart const& abdomen = body[toUnderlying(BodyPartKind::k_abdomen)];
+    BodyPart const& pelvis = body[toUnderlying(BodyPartKind::k_pelvis)];
     BodyPart const& backpack = body[toUnderlying(BodyPartKind::k_backpack)];
-    EXPECT_EQ(chest.a.up + chest.half_extents.up, land.chest_top);
+    auto const spans = [](BodyPart const& part, MilliMeterI32 bottom, MilliMeterI32 top) {
+        EXPECT_LE(part.a.up - part.half_extents.up, bottom + 1 * mm);
+        EXPECT_GE(part.a.up - part.half_extents.up, bottom - 1 * mm);
+        EXPECT_LE(part.a.up + part.half_extents.up, top + 1 * mm);
+        EXPECT_GE(part.a.up + part.half_extents.up, top - 1 * mm);
+    };
+    spans(chest, p.chest_joint_up, p.shoulder_up);
+    spans(abdomen, p.abdomen_joint_up, p.chest_joint_up);
+    spans(pelvis, p.crotch_up, p.abdomen_joint_up);
     EXPECT_EQ(chest.a.up, land.chest_center_up);
-    EXPECT_EQ(abdomen.a.up, land.abdomen_center_up);
-    EXPECT_EQ(abdomen.a.up + abdomen.half_extents.up, chest.a.up - chest.half_extents.up);
-    EXPECT_EQ(abdomen.a.up - abdomen.half_extents.up, land.hip_up);
     EXPECT_EQ(backpack.a.forward, land.backpack_forward);
     EXPECT_EQ(backpack.a.up - backpack.half_extents.up, land.backpack_bottom);
     EXPECT_EQ(backpack.a.up + backpack.half_extents.up, land.backpack_top);
 }
 
 TEST(BodyTest, BuildBodyFollowsItsProportions) {
-    EXPECT_NE(buildBody(handMadeProportions(), handMadeEyeHeight()),
-              suitGeometry(suit::SuitType::k_light).body);
+    EXPECT_NE(buildBody(handMadeProportions()), suitGeometry(suit::SuitType::k_light).body);
+    EXPECT_NE(buildCoreBody(handMadeProportions()),
+              suitGeometry(suit::SuitType::k_light).core_body);
+}
+
+TEST(BodyTest, TheDrawnLayerIsTheCoreInflatedExceptTheBackpack) {
+    for (BodyProportions const& p :
+         {handMadeProportions(), suitGeometry(suit::SuitType::k_light).body_proportions,
+          suitGeometry(suit::SuitType::k_medium).body_proportions,
+          suitGeometry(suit::SuitType::k_heavy).body_proportions}) {
+        std::array<BodyPart, k_body_part_max> const core = buildCoreBody(p);
+        std::array<BodyPart, k_body_part_max> const drawn = buildBody(p);
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            if (core[i].kind == BodyPartKind::k_backpack) {
+                EXPECT_EQ(drawn[i], core[i]) << i;
+            } else {
+                EXPECT_EQ(drawn[i], inflatedPart(core[i], p.inflation)) << i;
+            }
+        }
+    }
 }
 
 TEST(SuitBodyTest, IsTheBodyBuiltFromTheRowsProportions) {
     for (suit::SuitType const t : k_suit_types) {
         SuitGeometry const& row = suitGeometry(t);
-        std::array<BodyPart, k_body_part_max> const built =
-            buildBody(row.body_proportions, row.eye_height);
+        std::array<BodyPart, k_body_part_max> const built = buildBody(row.body_proportions);
+        std::array<BodyPart, k_body_part_max> const core = buildCoreBody(row.body_proportions);
         std::span<BodyPart const> const body = suitBody(t);
+        std::span<BodyPart const> const core_body = suitCoreBody(t);
         ASSERT_EQ(body.size(), built.size());
-        for (std::size_t i = 0; i < built.size(); ++i) EXPECT_EQ(body[i], built[i]) << i;
+        ASSERT_EQ(core_body.size(), core.size());
+        for (std::size_t i = 0; i < built.size(); ++i) {
+            EXPECT_EQ(body[i], built[i]) << i;
+            EXPECT_EQ(core_body[i], core[i]) << i;
+        }
     }
 }
 
-TEST(SuitBodyTest, EveryPartExceptForearmsAndWristJointsStaysWithinTheCapsuleRadius) {
+TEST(SuitBodyTest, EveryDrawnPartExceptForearmsAndHandsStaysWithinTheCapsuleRadius) {
     auto const magnitude = [](MilliMeterI32 v) { return v < 0 * mm ? -v : v; };
     for (suit::SuitType const t : k_suit_types) {
         MilliMeterI32 const radius = suit::describe(t).radius;
         for (BodyPart const& part : suitBody(t)) {
-            if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_wrist_joint)
-                continue;
-            bool const box = part.shape == BodyPartShape::k_box;
-            MilliMeterI32 const er = box ? part.half_extents.right : part.radius;
-            MilliMeterI32 const ef = box ? part.half_extents.forward : part.radius;
-            std::vector<FrameOffsetMm> points{part.a};
-            if (part.shape == BodyPartShape::k_capsule || part.shape == BodyPartShape::k_cylinder) {
-                points.push_back(part.b);
+            if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_hand) continue;
+            struct Point {
+                FrameOffsetMm at;
+                MilliMeterI32 right;
+                MilliMeterI32 forward;
+            };
+            std::vector<Point> points;
+            switch (part.shape) {
+                case BodyPartShape::k_sphere:
+                    points.push_back({part.a, part.radius, part.radius});
+                    break;
+                case BodyPartShape::k_capsule:
+                    points.push_back({part.a, part.radius, part.radius});
+                    points.push_back({part.b, part.end_radius, part.end_radius});
+                    break;
+                case BodyPartShape::k_ellipsoid:
+                    points.push_back({part.a, part.half_extents.right, part.half_extents.forward});
+                    break;
+                case BodyPartShape::k_box:
+                    points.push_back(
+                        {part.a, std::max(part.half_extents.right, part.taper_bottom_half_right),
+                         part.half_extents.forward});
+                    break;
             }
-            for (FrameOffsetMm const& point : points) {
-                EXPECT_LE(magnitude(point.right) + er, radius)
+            for (Point const& point : points) {
+                EXPECT_LE(magnitude(point.at.right) + point.right, radius)
                     << suit::name(t) << " kind " << static_cast<int>(part.kind);
-                EXPECT_LE(magnitude(point.forward) + ef, radius)
+                EXPECT_LE(magnitude(point.at.forward) + point.forward, radius)
                     << suit::name(t) << " kind " << static_cast<int>(part.kind);
             }
         }
@@ -312,22 +484,12 @@ TEST(SuitBodyTest, BackpackSitsBehindTheChest) {
     }
 }
 
-TEST(BodyTest, VisorSitsOnTheHeadsForwardSide) {
-    for (NamedBody const& body : allBodies()) {
-        BodyPart const& head = center(body, BodyPartKind::k_head);
-        BodyPart const& visor = center(body, BodyPartKind::k_visor);
-        EXPECT_GT(visor.a.forward, head.a.forward) << body.name;
-        EXPECT_EQ(visor.a.right, head.a.right) << body.name;
-    }
-}
-
 // --- PLAN-suit-pack-and-arms: the tapered backpack ---
 
 TEST(BodyTest, BackpackRearIsTheBackpacksRearFacePlane) {
     BodyProportions const p = handMadeProportions();
     BodyLandmarks const land = bodyLandmarks(p);
-    BodyPart const& backpack =
-        buildBody(p, handMadeEyeHeight())[toUnderlying(BodyPartKind::k_backpack)];
+    BodyPart const& backpack = buildBody(p)[toUnderlying(BodyPartKind::k_backpack)];
     EXPECT_EQ(land.backpack_rear, backpack.a.forward - backpack.half_extents.forward);
     for (suit::SuitType const t : k_suit_types) {
         BodyProportions const& q = suitGeometry(t).body_proportions;
@@ -337,23 +499,16 @@ TEST(BodyTest, BackpackRearIsTheBackpacksRearFacePlane) {
     }
 }
 
-TEST(BodyTest, OnlyTheBackpackIsTaperedAndItsTaperIsTheBottomHalfWidth) {
+TEST(BodyTest, TheBackpackIsTheUnroundedPackTaperedToItsBottomHalfWidth) {
     for (suit::SuitType const t : k_suit_types) {
         BodyProportions const& p = suitGeometry(t).body_proportions;
-        std::span<BodyPart const> const body = suitBody(t);
-        for (BodyPart const& part : body) {
-            if (part.kind == BodyPartKind::k_backpack) {
-                EXPECT_EQ(part.shape, BodyPartShape::k_box) << suit::name(t);
-                EXPECT_EQ(part.half_extents, p.backpack_half) << suit::name(t);
-                EXPECT_EQ(part.taper_bottom_half_right, p.backpack_bottom_half_right)
-                    << suit::name(t);
-                EXPECT_GT(part.taper_bottom_half_right, 0 * mm) << suit::name(t);
-                EXPECT_LE(part.taper_bottom_half_right, part.half_extents.right) << suit::name(t);
-            } else {
-                EXPECT_EQ(part.taper_bottom_half_right, 0 * mm)
-                    << suit::name(t) << " kind " << static_cast<int>(part.kind);
-            }
-        }
+        BodyPart const& part = suitBody(t)[toUnderlying(BodyPartKind::k_backpack)];
+        EXPECT_EQ(part.shape, BodyPartShape::k_box) << suit::name(t);
+        EXPECT_EQ(part.half_extents, p.backpack_half) << suit::name(t);
+        EXPECT_EQ(part.taper_bottom_half_right, p.backpack_bottom_half_right) << suit::name(t);
+        EXPECT_EQ(part.rounding, 0 * mm) << suit::name(t);
+        EXPECT_GT(part.taper_bottom_half_right, 0 * mm) << suit::name(t);
+        EXPECT_LE(part.taper_bottom_half_right, part.half_extents.right) << suit::name(t);
     }
 }
 

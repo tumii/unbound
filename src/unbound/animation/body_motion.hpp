@@ -139,8 +139,8 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///     under `T`, axes `T`'s.
 ///   - `k_chest` when `torso_pitch == 0`: origin `R.chest.origin` under `T`; axes `T`'s.
 ///   - Waist (`p = torso_pitch != 0`; orchestrator decisions D18 and D19): with `s = +1` for `p >
-///     0` and `-1` for `p < 0`, `a = abdomen_half.forward` and `c = chest_half.forward` of the
-///     suit's body proportions, `q = p * k_waist_abdomen_share`:
+///     0` and `-1` for `p < 0`, `a = abdomen.half_forward` and `c = chest.half_forward` (core
+///     sizes) of the suit's body proportions, `q = p * k_waist_abdomen_share`:
 ///     - `k_abdomen`: axes `T`'s pitched by `q` about `T`'s `right`; origin `A + abdomen.forward *
 ///       (s a) - T.forward * (s a)` with `A` its origin under `T` (the middle of the abdomen box's
 ///       bottom face): the box's bottom edge on the side away from the bend (the back edge for `p >
@@ -267,8 +267,8 @@ inline constexpr double k_waist_abdomen_share = 0.45;
     if (motion.torso_pitch != 0.0) {
         BodyProportions const& proportions = suitGeometry(state.suit_type).body_proportions;
         double const side = motion.torso_pitch > 0.0 ? 1.0 : -1.0;
-        Length const abdomen_away = MilliMeterF64{proportions.abdomen_half.forward} * side;
-        Length const chest_away = MilliMeterF64{proportions.chest_half.forward} * side;
+        Length const abdomen_away = MilliMeterF64{proportions.abdomen.half_forward} * side;
+        Length const chest_away = MilliMeterF64{proportions.chest.half_forward} * side;
         std::size_t const abdomen_index = toUnderlying(Bone::k_abdomen);
         BoneFrame abdomen = detail::pitchedFrame(root, motion.torso_pitch * k_waist_abdomen_share);
         abdomen.origin = pose.bones[abdomen_index].origin + abdomen.forward * abdomen_away -

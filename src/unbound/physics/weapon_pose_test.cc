@@ -696,8 +696,9 @@ TEST(FiringPointTest, VerticalAimsStandTheDocumentedDistanceInFrontOfTheAxisAndC
         PlayerState state = makeState(suit);
         state.body.position = Vec3Point<ExactLength>{300 * mm, -900 * mm, 1200 * mm};
         BodyProportions const& p = suitGeometry(suit).body_proportions;
-        MilliMeterF64 const chest{p.chest_half.forward};
-        MilliMeterF64 const front_up{std::max(p.chest_half.forward, p.head_radius)};
+        BodyLandmarks const land = bodyLandmarks(p);
+        MilliMeterF64 const chest{land.chest_front};
+        MilliMeterF64 const front_up{std::max(land.chest_front, land.head_front)};
         for (FiringMount const mount : k_mounts) {
             if (mount == FiringMount::k_throw) continue;
             SteepStandoff const steep = firingSteepStandoff(suit, mount);

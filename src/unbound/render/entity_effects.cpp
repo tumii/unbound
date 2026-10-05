@@ -206,20 +206,13 @@ void addNozzleDisc(unbound::render3d::EntityRenderer& entity_renderer, NozzleDis
 /// \brief The emissive peak of a generated suit mesh draw: `k_glow_suit_seam` at full alpha.
 float suitMeshGlow() { return glowForAlpha(k_glow_suit_seam, 1.0f); }
 
-/// \brief The emissive peak of a generated suit mesh part of `kind`: `k_glow_suit_optics` at full
-///   alpha for the visor (the optics), `suitMeshGlow()` for every other part.
-float suitPartGlow(unbound::BodyPartKind kind) {
-    return kind == unbound::BodyPartKind::k_visor ? glowForAlpha(k_glow_suit_optics, 1.0f)
-                                                  : suitMeshGlow();
-}
-
 /// \brief Extra mesh `mesh_index` on the posed bone frame of `part` (see `addSuitBody`'s
-///   `k_mesh`), glowing at `suitPartGlow(part.kind)`.
+///   `k_mesh`), glowing at `suitMeshGlow()`.
 void addBodyPartMesh(unbound::render3d::EntityRenderer& entity_renderer, std::size_t mesh_index,
                      unbound::BodyPartPose const& part, std::array<SDL_FColor, 4> const& palette) {
     entity_renderer.addRigidMesh(mesh_index, toRenderVec3(part.frame_origin),
                                  toRenderDir(part.frame_right), toRenderDir(part.frame_up),
-                                 toRenderDir(part.frame_forward), palette, suitPartGlow(part.kind));
+                                 toRenderDir(part.frame_forward), palette, suitMeshGlow());
 }
 
 /// \brief The mesh indices of `suit_type`'s parts in `meshes`.
@@ -248,7 +241,7 @@ bool isArmSidePart(unbound::BodyPartKind kind) {
     return kind == unbound::BodyPartKind::k_shoulder_joint ||
            kind == unbound::BodyPartKind::k_upper_arm ||
            kind == unbound::BodyPartKind::k_elbow_joint ||
-           kind == unbound::BodyPartKind::k_forearm || kind == unbound::BodyPartKind::k_wrist_joint;
+           kind == unbound::BodyPartKind::k_forearm || kind == unbound::BodyPartKind::k_hand;
 }
 
 }  // namespace
@@ -948,7 +941,7 @@ void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
         if (mesh_model) {
             if (part.kind != unbound::BodyPartKind::k_elbow_joint &&
                 part.kind != unbound::BodyPartKind::k_forearm &&
-                part.kind != unbound::BodyPartKind::k_wrist_joint) {
+                part.kind != unbound::BodyPartKind::k_hand) {
                 continue;
             }
             addBodyPartMesh(entity_renderer, part_meshes[i], part, palette);

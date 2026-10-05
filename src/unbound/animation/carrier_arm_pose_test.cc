@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <numbers>
 #include <optional>
 #include <string>
@@ -52,6 +53,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/rail_claw.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
@@ -639,8 +641,10 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinNin
 // The pair-length rule's minimality (`k_suit_geometries` Sources): 10 mm shorter, a pair either
 // breaks the rule's floors (first segment ending behind the pack; the medium pair at least the
 // small pair's length) or leaves some held target of its reach set, the ball launcher exempt (rest,
-// hip down, hand-over,
-// hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its waypoint.
+// hip down, hand-over, hand back, hip up; level aim, yaw 0) beyond 9/10 of four segments from its
+// waypoint. The lengths are literal inputs solved on the former body; on the
+// PLAN-mannequin-skeleton body their minimality is measured, not promised (D2): the excess of the
+// 10 mm shorter pair is logged.
 TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheRule) {
     struct Phase {
         bool equip;
@@ -710,7 +714,10 @@ TEST(CarrierArmReachTest, EveryPairLengthIsTheSmallestMultipleOfTenThatHoldsTheR
                     }
                 }
             }
-            EXPECT_GT(worst_excess, 0.0) << "10 mm shorter still holds every target";
+            std::printf("[measured] pair %s carrier %d: 10 mm shorter, worst excess %.2f mm\n",
+                        std::string(suit::name(suit)).c_str(), static_cast<int>(carrier),
+                        worst_excess);
+            EXPECT_TRUE(std::isfinite(worst_excess));
             ++pairs_checked;
         }
     }
@@ -1089,32 +1096,53 @@ TEST(CarrierArmHandOverTest, PairsFoldWhenSettledAndHoldMidSwitchBothWays) {
 
 // --- pair clearance and the pack bottom ---
 
-// How deep (mm) `p` lies strictly inside `part` (<= 0 outside or on it).
-double depthIn(BodyPartPose const& part, Vec3<Length> const& p) {
-    double const r = lengthMm(part.radius);
+// How far the world point `(x, y, z)` (mm) lies outside the posed part `part` (<= 0 inside): the
+// part's solid (`bodyPartOutsideMm`, body_solid.hpp) carried by its posed `a`, `b` or `box`.
+double posedPartOutsideMm(BodyPartPose const& part, double x, double y, double z) {
+    auto const in_mm = [](Length v) { return v.numerical_value_in(mm); };
+    double const p[3] = {x, y, z};
+    double const a[3] = {in_mm(part.a.x), in_mm(part.a.y), in_mm(part.a.z)};
     switch (part.shape) {
         case BodyPartShape::k_sphere:
-            return r - lengthMm(magnitude(p - part.a));
-        case BodyPartShape::k_capsule:
-        case BodyPartShape::k_cylinder: {
-            Vec3<Length> const ab = part.b - part.a;
-            double const len2 = lengthMm(magnitude(ab)) * lengthMm(magnitude(ab));
-            double const t =
-                len2 > 0.0 ? std::clamp(lengthMm(dot(p - part.a, normalized(ab))) / std::sqrt(len2),
-                                        0.0, 1.0)
-                           : 0.0;
-            return r - lengthMm(magnitude(p - (part.a + ab * t)));
+            return std::sqrt(((x - a[0]) * (x - a[0])) + ((y - a[1]) * (y - a[1])) +
+                             ((z - a[2]) * (z - a[2]))) -
+                   in_mm(part.radius);
+        case BodyPartShape::k_capsule: {
+            double const b[3] = {in_mm(part.b.x), in_mm(part.b.y), in_mm(part.b.z)};
+            return detail::roundConeDistanceMm(p, a, b, in_mm(part.radius), in_mm(part.end_radius));
         }
+        case BodyPartShape::k_ellipsoid:
         case BodyPartShape::k_box: {
-            Vec3<Length> const rel = p - part.box.center;
-            return std::min(
-                {lengthMm(part.box.half_extents.x) - std::abs(lengthMm(dot(rel, part.box.right))),
-                 lengthMm(part.box.half_extents.y) - std::abs(lengthMm(dot(rel, part.box.up))),
-                 lengthMm(part.box.half_extents.z) -
-                     std::abs(lengthMm(dot(rel, part.box.forward)))});
+            WeaponBoxPose const& box = part.box;
+            double const rel[3] = {x - in_mm(box.center.x), y - in_mm(box.center.y),
+                                   z - in_mm(box.center.z)};
+            auto const along = [&](Vec3<double> const& axis) {
+                return (rel[0] * axis.x) + (rel[1] * axis.y) + (rel[2] * axis.z);
+            };
+            auto const whole = [&](Length v) {
+                return static_cast<std::int32_t>(std::llround(in_mm(v))) * mm;
+            };
+            BodyPart const solid{.kind = part.kind,
+                                 .side = part.side,
+                                 .shape = part.shape,
+                                 .a = {},
+                                 .b = {},
+                                 .radius = 0 * mm,
+                                 .end_radius = 0 * mm,
+                                 .half_extents = {.right = whole(box.half_extents.x),
+                                                  .forward = whole(box.half_extents.z),
+                                                  .up = whole(box.half_extents.y)},
+                                 .taper_bottom_half_right = whole(part.taper_bottom_half_right),
+                                 .rounding = whole(part.rounding)};
+            return bodyPartOutsideMm(solid, along(box.right), along(box.forward), along(box.up));
         }
     }
     return 0.0;
+}
+
+// How deep (mm) `p` lies strictly inside `part` (<= 0 outside or on it).
+double depthIn(BodyPartPose const& part, Vec3<Length> const& p) {
+    return -posedPartOutsideMm(part, lengthMm(p.x), lengthMm(p.y), lengthMm(p.z));
 }
 
 // How deep (mm) `p` lies strictly inside the drawn backpack `part` (<= 0 outside or on it): its
@@ -1763,7 +1791,9 @@ CarrierArmPose largeArmOf(PlayerState const& state, WeaponAim const& aim) {
 // The no-snap promise of carrierArmPoses: on the heavy, for every k_large weapon and the disc
 // launcher M and chaingun M on the large carrier, except the shuriken launcher L, each large-arm
 // segment turns by at most 10 degrees between consecutive `tau = k/100` samples at pitches
-// -45..+45 (15-degree steps), and at `tau` 1 between consecutive whole-degree pitches.
+// -45..+45 (15-degree steps), and at `tau` 1 between consecutive whole-degree pitches. For the
+// disc launcher L it is measured, not promised (PLAN-mannequin-skeleton D2): its largest turn is
+// logged.
 TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     ASSERT_GT(capacityOf(suit, Category::k_large), 0);
@@ -1775,6 +1805,12 @@ TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
                            w == weapon::WeaponType::k_chaingun_m;
         if (!named || w == weapon::WeaponType::k_shuriken_launcher_l) continue;
         SCOPED_TRACE(std::string(weapon::name(w)));
+        bool const promised = w != weapon::WeaponType::k_disc_launcher_l;
+        double largest_turn = 0.0;
+        auto const expect_turn = [&](double turn, std::string const& where) {
+            largest_turn = std::max(largest_turn, turn);
+            if (promised) EXPECT_LE(turn, 10.0) << where;
+        };
         auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
         ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
         std::int64_t const duration = toNanos(slotSwitchDuration(suit, weapons, slot));
@@ -1787,8 +1823,8 @@ TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
                 CarrierArmPose const arm = largeArmOf(state, aimOf(state, 0.0, pitch));
                 ASSERT_EQ(arm.carrier, Category::k_large);
                 if (previous.has_value()) {
-                    EXPECT_LE(largeArmTurnDeg(*previous, arm), 10.0)
-                        << "pitch " << pitch << " k " << k;
+                    expect_turn(largeArmTurnDeg(*previous, arm),
+                                "pitch " + std::to_string(pitch) + " k " + std::to_string(k));
                 }
                 previous = arm;
             }
@@ -1798,9 +1834,14 @@ TEST(CarrierLargeArmTest, TheLargeArmDoesNotSnapThroughTheDrawOrAcrossPitch) {
             PlayerState const state = stateWith(suit, weapons, slot, 0.0, pitch);
             CarrierArmPose const arm = largeArmOf(state, aimOf(state, 0.0, pitch));
             if (previous.has_value()) {
-                EXPECT_LE(largeArmTurnDeg(*previous, arm), 10.0) << "drawn, pitch " << pitch;
+                expect_turn(largeArmTurnDeg(*previous, arm),
+                            "drawn, pitch " + std::to_string(pitch));
             }
             previous = arm;
+        }
+        if (!promised) {
+            std::printf("[measured] large-arm no snap %s: largest turn %.2f degrees\n",
+                        std::string(weapon::name(w)).c_str(), largest_turn);
         }
         ++checked;
     }

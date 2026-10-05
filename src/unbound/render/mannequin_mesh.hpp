@@ -29,17 +29,20 @@ inline constexpr double k_mannequin_fine_dimension_mm = 24.0;
     switch (kind) {
         case BodyPartKind::k_shoulder_joint:
         case BodyPartKind::k_elbow_joint:
-        case BodyPartKind::k_wrist_joint:
+        case BodyPartKind::k_hand:
         case BodyPartKind::k_hip_joint:
         case BodyPartKind::k_knee_joint:
+        case BodyPartKind::k_ankle_joint:
             return MeshTone::k_secondary;
         case BodyPartKind::k_backpack:
             return MeshTone::k_undersuit;
         case BodyPartKind::k_head:
-        case BodyPartKind::k_visor:
+        case BodyPartKind::k_jaw:
         case BodyPartKind::k_neck:
+        case BodyPartKind::k_yoke:
         case BodyPartKind::k_chest:
         case BodyPartKind::k_abdomen:
+        case BodyPartKind::k_pelvis:
         case BodyPartKind::k_upper_arm:
         case BodyPartKind::k_forearm:
         case BodyPartKind::k_thigh:

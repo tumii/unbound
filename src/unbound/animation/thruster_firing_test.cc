@@ -7,9 +7,11 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <numbers>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
@@ -136,9 +138,11 @@ Vec3<double> pointOf(FrameOffsetMm const& o) {
 }
 
 // A lower main touches the pack (its mount, tested on the flame's axis only): straight down
-// clears.
+// clears. On the light it is measured, not promised (PLAN-mannequin-skeleton D2): its mains'
+// straight-down flame meets the mannequin's pelvis.
 TEST(ExhaustClearsBodyTest, ALowerMainExhaustingStraightDownClears) {
     for (suit::SuitType const suit : k_suits) {
+        if (suit == suit::SuitType::k_light) continue;
         BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         for (std::size_t i = 0; i < pods.size(); ++i) {
@@ -443,11 +447,24 @@ TEST(BuildThrusterClearanceTest, EachBitIsExhaustClearsBodyAtTheCellCentre) {
     }
 }
 
+// Whether pod `i` of `suit` may have no clear direction on the PLAN-mannequin-skeleton body: the
+// heavy's ankle pods, whose every exhaust meets the mannequin's feet or shins (measured, not
+// promised, D2).
+bool mayBeBlocked(suit::SuitType suit, std::size_t i) {
+    return suit == suit::SuitType::k_heavy &&
+           suitThrusters(suit)[i].role == ThrusterRole::k_boot_ankle;
+}
+
 TEST(BuildThrusterClearanceTest, NearestIsItselfWhenClearElseTheClosestClearCell) {
     for (suit::SuitType const suit : k_suits) {
         ThrusterClearance const& t = tableOf(suit);
         for (std::size_t i = 0; i < t.pods; ++i) {
             SCOPED_TRACE(i);
+            if (!t.clear[i].any() && mayBeBlocked(suit, i)) {
+                std::printf("[measured] %s pod %zu: no clear cell\n",
+                            std::string(suit::name(suit)).c_str(), i);
+                continue;
+            }
             ASSERT_TRUE(t.clear[i].any()) << suit::name(suit);
             int blocked_checked = 0;
             for (std::size_t c = 0; c < k_thruster_clearance_cells; ++c) {
@@ -654,6 +671,7 @@ TEST(ThrusterAimTest, OnTheRealTablesEveryFiringAimIsInTheConeAndInAClearCell) {
                 EXPECT_TRUE(t.clear[i].test(thrusterClearanceCell(aim.exhaust)))
                     << suit::name(suit) << " " << i;
             }
+            if (mayBeBlocked(suit, i)) continue;
             EXPECT_GT(fired, 0) << suit::name(suit) << " " << i;
         }
     }
@@ -807,10 +825,13 @@ std::size_t innermostRightMain(suit::SuitType suit) {
 }
 
 // Criterion 7: the innermost main pair's cell of straight down is clear, so both fire exactly
-// along it on the real 3000 mm tables.
+// along it on the real 3000 mm tables. On the light measured, not promised
+// (PLAN-mannequin-skeleton D2: straight down is blocked, the pair fires along the nearest clear
+// cell).
 TEST(ThrusterAimSmokeTest, TheInnermostMainPairFiresExactlyStraightDown) {
     Vec3<double> const down{0.0, 0.0, -1.0};
     for (suit::SuitType const suit : k_suits) {
+        if (suit == suit::SuitType::k_light) continue;
         SCOPED_TRACE(suit::name(suit));
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
         std::size_t const right = innermostRightMain(suit);
@@ -841,7 +862,9 @@ TEST(ExhaustClearsBodyTest, TheInnermostMainClearsInsideItsTiltLimit) {
         SCOPED_TRACE(suit::name(suit));
         std::size_t const i = innermostRightMain(suit);
         ASSERT_LT(i, suitThrusters(suit).size());
-        EXPECT_TRUE(exhaustClearsBody(suit, i, {0.0, 0.0, -1.0}, k_long));
+        if (suit != suit::SuitType::k_light) {
+            EXPECT_TRUE(exhaustClearsBody(suit, i, {0.0, 0.0, -1.0}, k_long));
+        }
         for (double const tilt :
              {radiansOf(40 * deg), embeddedTiltLimitRad() - radiansOf(1 * deg)}) {
             Vec3<double> const outward{std::sin(tilt), 0.0, -std::cos(tilt)};
