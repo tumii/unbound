@@ -1600,8 +1600,6 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 
-# Surface nets (PLAN-thruster-housings): the zero set of a signed-distance function on a regular
-# grid as an entity mesh. Pure; render:suit_mesh meshes the thruster housings with it.
 # PLAN-mannequin-skeleton: the mid-detail mannequin's part meshes (mannequinTone,
 # buildMannequinPartMesh, buildMannequinMeshes), surface nets of bodyPartOutsideMm. Pure.
 cc_library(
@@ -1639,6 +1637,8 @@ cc_test(
     ],
 )
 
+# Surface nets (PLAN-thruster-housings): the zero set of a signed-distance function on a regular
+# grid as an entity mesh. Pure; render:suit_mesh meshes the thruster housings with it.
 cc_library(
     name = "surface_nets",
     srcs = ["surface_nets.cpp"],

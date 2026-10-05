@@ -296,7 +296,8 @@ namespace detail {
 
 /// \brief The torso block `block` spanning the heights `bottom_up` .. `top_up` on the centre
 ///   line: centre `(0, 0, (bottom_up + top_up) / 2)`, half extents `(top_half_right,
-///   half_forward, (top_up - bottom_up) / 2)`, bottom half width `bottom_half_right`, its
+///   half_forward, (top_up - bottom_up + 1) / 2)` (rounded up, so an odd span overlaps its
+///   neighbours by 1 mm instead of leaving a gap), bottom half width `bottom_half_right`, its
 ///   rounding.
 [[nodiscard]] constexpr BodyPart torsoBox(BodyPartKind kind, TorsoBlock const& block,
                                           MilliMeterI32 bottom_up, MilliMeterI32 top_up) {
@@ -304,7 +305,7 @@ namespace detail {
                    {.right = 0 * mm, .forward = 0 * mm, .up = (bottom_up + top_up) / 2},
                    {.right = block.top_half_right,
                     .forward = block.half_forward,
-                    .up = (top_up - bottom_up) / 2},
+                    .up = (top_up - bottom_up + 1 * mm) / 2},
                    block.bottom_half_right, block.rounding);
 }
 
@@ -366,7 +367,8 @@ inline namespace modelling {
 ///   - chest, abdomen, pelvis: the torso block (`chest`, `abdomen`, `pelvis`) spanning
 ///     `chest_joint_up` .. `shoulder_up`, `abdomen_joint_up` .. `chest_joint_up`, `crotch_up` ..
 ///     `abdomen_joint_up`: centre `(0, 0, (bottom + top) / 2)`, half `(top_half_right,
-///     half_forward, (top - bottom) / 2)`, bottom half width `bottom_half_right`, its rounding.
+///     half_forward, (top - bottom + 1) / 2)` (rounded up: neighbouring blocks meet or overlap by 1
+///     mm, never leave a gap), bottom half width `bottom_half_right`, its rounding.
 ///   - backpack: box at `(0, L.backpack_forward, L.chest_center_up)` (`L = bodyLandmarks(p)`),
 ///     half `backpack_half`, bottom half width `backpack_bottom_half_right`, rounding 0.
 ///   - shoulder joint: sphere at `j[upper arm]`, `shoulder_joint_radius`; upper arm: capsule

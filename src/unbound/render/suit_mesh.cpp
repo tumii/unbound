@@ -1073,8 +1073,11 @@ EntityMeshData shinPlates(P3 const& a, P3 const& b, double radius, double oversh
 }
 
 /// \brief The undersuit rings of `part` (a centre or right-side part) in the frame of its bone,
-///   whose rest joint is `joint` (`undersuitRings`); `abdomen_half` the abdomen box's half sizes.
-std::vector<LoftRing> partRings(BodyPart const& part, FrameOffsetMm joint, P3 const& abdomen_half) {
+///   whose rest joint is `joint` (`undersuitRings`); `abdomen_half` the abdomen box's half sizes;
+///   `waist_y` the chest joint's height in that frame, where the chest's lowest and the abdomen's
+///   highest ring meet.
+std::vector<LoftRing> partRings(BodyPart const& part, FrameOffsetMm joint, P3 const& abdomen_half,
+                                double waist_y) {
     P3 const a = localPoint(part.a, joint);
     P3 const b = localPoint(part.b, joint);
     P3 const half = halfSizes(part.half_extents);
@@ -1089,11 +1092,10 @@ std::vector<LoftRing> partRings(BodyPart const& part, FrameOffsetMm joint, P3 co
             return segmentRings(a, b,
                                 [radius](double along) { return taperedRadius(radius, along); });
         case BodyPartKind::k_chest:
-            return torsoRings(a, half, k_chest_profile, 0,
-                              sharedTorsoRing(a.y - half.y, abdomen_half));
+            return torsoRings(a, half, k_chest_profile, 0, sharedTorsoRing(waist_y, abdomen_half));
         case BodyPartKind::k_abdomen:
             return torsoRings(a, half, k_abdomen_profile, k_abdomen_profile.size() - 1,
-                              sharedTorsoRing(a.y + half.y, abdomen_half));
+                              sharedTorsoRing(waist_y, abdomen_half));
         case BodyPartKind::k_head:
         case BodyPartKind::k_jaw:
         case BodyPartKind::k_yoke:
@@ -1799,9 +1801,11 @@ std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index
     std::span<BodyPart const> const body = suitCoreBody(suit);
     std::size_t const twin = rightTwin(body, part_index);
     BodyPart const& part = body[twin];
+    Skeleton const& skeleton = suitSkeleton(suit);
     FrameOffsetMm const joint =
-        suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
-    std::vector<LoftRing> rings = partRings(part, joint, abdomenHalf(body));
+        skeleton.joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)];
+    double const waist_y = localPoint(skeleton.joint[toUnderlying(Bone::k_chest)], joint).y;
+    std::vector<LoftRing> rings = partRings(part, joint, abdomenHalf(body), waist_y);
     if (twin != part_index) {
         for (LoftRing& ring : rings) ring = mirroredRing(ring);
     }

@@ -223,13 +223,11 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 }
 
 /// \brief The hand-over anchor of `p`: `(shoulder_half_width + 2 * (upper_arm_radius.start * 6 /
-/// 5),
-///   bodyLandmarks(p).backpack_forward / 2, bodyLandmarks(p).chest_center_up)` -- the inner face
-///   of a gun the small pair hands to the right hand (and, mirrored, the medium pair to the left
-///   hand), beside the right flank `2 * (upper_arm_radius.start * 6 / 5)` outside the shoulder
-///   joint, half-way
-///   between the backpack's depth centre and the body's centre plane, at chest height. Pure integer
-///   arithmetic (`/` truncates).
+///   5), bodyLandmarks(p).backpack_forward / 2, bodyLandmarks(p).chest_center_up)` -- the inner
+///   face of a gun the small pair hands to the right hand (and, mirrored, the medium pair to the
+///   left hand), beside the right flank `2 * (upper_arm_radius.start * 6 / 5)` outside the
+///   shoulder joint, half-way between the backpack's depth centre and the body's centre plane, at
+///   chest height. Pure integer arithmetic (`/` truncates).
 /// \detail PLAN-weapon-stow-and-equip (developer 2026-09-29, "move H"): the smallest move of the
 ///   former anchor (backpack depth centre, abdomen height) among the landmark heights and depths
 ///   tried for which the right fist (`fistGripPoint`) on every small-carrier gun (ball launcher
@@ -836,10 +834,11 @@ inline constexpr std::array
 ///     `k_body_part_max` parts per layer with kinds and sides in the documented order; every left
 ///     part is `mirroredAcrossRight` of its right counterpart (`a`, `b`; same shape and sizes);
 ///     the drawn foot box's bottom is at `up == 0`; the drawn head top `L.head_center.up +
-///     helmet_half.up + inflation == describe(type).height`; every sphere and capsule radius is >
-///     0 and every capsule has `a != b`; every drawn part except forearms and hands lies within
-///     `describe(type).radius` of the vertical axis, checked on its axis-aligned bound (for each
-///     of its points, `|right|` plus the radius, half extent or wider box half width and
+///     helmet_half.up + inflation == describe(type).height`; every sphere and capsule radius and
+///     every ellipsoid semi-axis is > 0 and every capsule has `a != b`; every drawn part except
+///     forearms and hands lies within `describe(type).radius` of the vertical axis, checked on its
+///     axis-aligned bound (for each of its points, `|right|` plus the radius, half extent or wider
+///     box half width and
 ///     `|forward|` plus the radius or half extent are both `<= radius`); the elbow is below the
 ///     shoulder and the hand forward of the elbow; the backpack's front face is at or behind the
 ///     drawn chest's back face plus 20 mm.
@@ -1281,9 +1280,9 @@ namespace detail {
                                           p.yoke_bottom_half_right}) &&
            roundingFits(p.foot_rounding,
                         {p.foot_half.right, p.foot_half.forward, p.foot_half.up}) &&
-           block_fits(p.chest, (p.shoulder_up - p.chest_joint_up) / 2) &&
-           block_fits(p.abdomen, (p.chest_joint_up - p.abdomen_joint_up) / 2) &&
-           block_fits(p.pelvis, (p.abdomen_joint_up - p.crotch_up) / 2);
+           block_fits(p.chest, (p.shoulder_up - p.chest_joint_up + 1 * mm) / 2) &&
+           block_fits(p.abdomen, (p.chest_joint_up - p.abdomen_joint_up + 1 * mm) / 2) &&
+           block_fits(p.pelvis, (p.abdomen_joint_up - p.crotch_up + 1 * mm) / 2);
 }
 
 /// \brief Whether the proportions keep the across-row clause documented on `k_suit_geometries`
@@ -1342,6 +1341,11 @@ namespace detail {
         bool const round =
             part.shape == BodyPartShape::k_sphere || part.shape == BodyPartShape::k_capsule;
         if (round && !(part.radius > 0 * mm)) return false;
+        if (part.shape == BodyPartShape::k_ellipsoid &&
+            !(part.half_extents.right > 0 * mm && part.half_extents.forward > 0 * mm &&
+              part.half_extents.up > 0 * mm)) {
+            return false;
+        }
         if (capsule && (!(part.end_radius > 0 * mm) || part.a == part.b)) return false;
         if (part.kind == BodyPartKind::k_forearm || part.kind == BodyPartKind::k_hand) continue;
         auto const [extent_right, extent_forward] = horizontalExtent(part);
