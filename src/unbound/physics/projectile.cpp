@@ -1188,7 +1188,7 @@ LaunchBasis fireLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> ai
 
 LaunchBasis throwLaunchBasis(PlayerState const& author, Vec3Point<ExactLength> aim_target) {
     WeaponAim const aim = weaponAim(author, toLength(aim_target), aimDirFromViewAngles(author));
-    return basisAt(author, throwSpawnPoint(author, aim.frame), aim_target);
+    return basisAt(author, throwOrigin(author, aim.frame), aim_target);
 }
 
 ProjectileState spawnFromBasis(PlayerState const& author, AgentAction const& action,

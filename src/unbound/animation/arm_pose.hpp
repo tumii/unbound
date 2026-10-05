@@ -661,10 +661,8 @@ struct GrappleLauncherVias {
 ///     degrees lower (world-referenced: world horizontal and world up, whatever `motion`).
 ///   - `k_return`: placing -> `via(FK(k_hold_in_view), FK(k_idle), p)`; throwing -> with `a =
 ///     k_arm_follow_through_share`, `b = k_arm_return_fling_share`: `blend(release, follow, p / a)`
-///     for `p < a` (so at `p = 0`, the tick the projectile spawns, the hand is on `throwOrigin`;
-///     the round spawns at `throwSpawnPoint` (physics/weapon_pose.hpp), which is `throwOrigin`
-///     unless that lies inside the thrower's grown capsule, when it is pushed along the aim, so the
-///     hand-off may jump by that push distance; and at `p = a` the pose is exactly `follow`),
+///     for `p < a` (so at `p = 0`, the tick the projectile spawns at `throwOrigin`, the hand is on
+///     it, and at `p = a` the pose is exactly `follow`),
 ///     `blend(follow, FK(k_fling_ready), (p - a) / (b - a))` for `a <= p < b`,
 ///     `blend(FK(k_fling_ready), FK(k_idle), (p - b) / (1 - b))` from `p = b` on.
 ///   `via(A, B, t)` passes through the fling-ready pose: `blend(A, FK(k_fling_ready), 2t)` for `t <
@@ -951,9 +949,7 @@ struct GrappleLauncherVias {
 ///   `!armPlaces(state.arm.item, state.arm.weapon)` (a thrown grenade or hover mine, not a ground
 ///   mine) and `armMotion(state).phase` is `k_windup` or `k_throw`; `nullopt` otherwise (idle,
 ///   return, placing, every other item). So the in-hand round ends on the release tick: `k_return`
-///   at progress 0, where the hand is on `throwOrigin` within 1e-6 mm and the live round spawns at
-///   `throwSpawnPoint` (physics/weapon_pose.hpp): on the hand unless `throwOrigin` lies inside the
-///   thrower's grown capsule, when the round appears that push distance further along the aim;
+///   at progress 0, where the hand is on `throwOrigin` within 1e-6 mm and the live round spawns;
 ///   while `k_throw` lasts, the hand (and this centre) approaches that release point as its
 ///   progress approaches 1. Pure.
 /// \pre `aim.frame` unit; every field of `motion` finite.

@@ -829,7 +829,7 @@ ProjectileState spawnFiredProjectile(PlayerState const& state, PlayerInputState 
 ///   `first_projectile_id = (state.agent_id << 32) | state.projectiles_spawned` and basis
 ///   `throwLaunchBasis(author, effectiveAimTarget(author, input.controls.aim_target))`, where
 ///   `author` = `state` taking the input's view angles and aim point.
-/// \detail The spawn position is `throwSpawnPoint(author, aim.frame)` rounded to mm, the launch
+/// \detail The spawn position is `throwOrigin(author, aim.frame)` rounded to mm, the launch
 ///   direction `roundDirection` from it toward the aim point (as spawnFiredProjectile), with the
 ///   launch speed of `weapon::describe(state.arm.weapon)` added to the author's velocity and
 ///   rounded to whole mm/s per axis (the bound in `spawnFromBasis`'s `\detail`) -- the
