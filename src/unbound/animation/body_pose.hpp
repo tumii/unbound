@@ -199,7 +199,9 @@ namespace detail {
 ///   `bodyPartPoses(state, aim.frame)`'s.
 /// \pre as `bodyPartPoses` and `humanArmPoses` (every field of `motion` finite).
 /// \detail When both arms are `k_ready` and `motion` is zero the result equals
-///   `bodyPartPoses(state, aim.frame)` within 1e-6 mm. A sphere's `b` stays the feet, as in
+///   `bodyPartPoses(state, aim.frame)` within 1e-6 mm, except each `k_hand`: it rides the ready
+///   hand's frame (its forward along the ready forearm, so its centre is `palmCenter(suit, arm)`),
+///   while the rest skeleton's hand bone keeps the body axes. A sphere's `b` stays the feet, as in
 ///   `bodyPartPoses`. `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
 ///   world-referenced ones do not. With the zero motion the result is what the function returned
@@ -211,6 +213,33 @@ namespace detail {
                                                       WeaponAim const& aim, TickPoint now,
                                                       BodyMotion const& motion = {}) {
     return bodyPartPosesOn(state, posedSkeleton(state, aim, now, motion));
+}
+
+/// \brief One posed eye orb (PLAN-mannequin-skeleton): its world centre and radius.
+struct EyeOrbPose {
+    Vec3<Length> center{};
+    Length radius{};
+};
+
+/// \brief `suitEyeOrbs(state.suit_type)` placed through the head bone of `pose`, in the same order:
+///   each centre `bonePoint(pose.bones[k_head], orb.center - j[k_head])` (`j =
+///   suitSkeleton(state.suit_type).joint`, the offset componentwise), each radius the orb's as a
+///   length. So the orbs move rigidly with the head bone: a `head_pitch` turns them about the head
+///   joint, and with `restSkeletonPose(state, aim_dir)` each centre is `detail::bodyPoint` of the
+///   orb's body-frame centre at the heading of `aim_dir`.
+/// \pre `state.suit_type` valid.
+[[nodiscard]] inline std::array<EyeOrbPose, k_eye_orb_count> eyeOrbPosesOn(
+    PlayerState const& state, SkeletonPose const& pose) {
+    std::span<EyeOrb const> const orbs = suitEyeOrbs(state.suit_type);
+    std::size_t const head = toUnderlying(Bone::k_head);
+    FrameOffsetMm const joint = suitSkeleton(state.suit_type).joint[head];
+    std::array<EyeOrbPose, k_eye_orb_count> placed{};
+    for (std::size_t i = 0; i < placed.size() && i < orbs.size(); ++i) {
+        placed[i] = EyeOrbPose{
+            .center = bonePoint(pose.bones[head], detail::offsetFrom(orbs[i].center, joint)),
+            .radius = MilliMeterF64{orbs[i].radius}};
+    }
+    return placed;
 }
 
 }  // namespace unbound

@@ -15,7 +15,6 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
-#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/explosion.hpp"
@@ -38,7 +37,7 @@ namespace {
 
 using namespace mp_units::si::unit_symbols;
 
-constexpr std::size_t k_pieces_per_suit = k_body_part_max + 2;
+constexpr std::size_t k_pieces_per_suit = k_body_part_max;
 constexpr std::int64_t k_frame_ns = 16'000'000;
 
 // --- small vector helpers on raw mm / mm-per-second doubles (DebrisPiece::velocity is one) ---
@@ -262,7 +261,7 @@ INSTANTIATE_TEST_SUITE_P(EverySuit, SpawnDebrisTest,
 
 // --- spawnDebris: shape of the result ---
 
-TEST_P(SpawnDebrisTest, ThePiecesAreThePosedPartsInOrderThenTheLeftAndRightPalm) {
+TEST_P(SpawnDebrisTest, ThePiecesAreThePosedPartsInOrder) {
     DebrisSuit const suit = suitOf(7, 1000, -500);
     std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
     ASSERT_EQ(pieces.size(), k_pieces_per_suit);
@@ -284,32 +283,9 @@ TEST_P(SpawnDebrisTest, ThePiecesAreThePosedPartsInOrderThenTheLeftAndRightPalm)
         expectLengthVecNear(e.box.half_extents, a.box.half_extents);
         EXPECT_QUANTITY_NEAR(e.taper_bottom_half_right, a.taper_bottom_half_right, 1e-9 * mm);
     }
-
-    HumanHandPoses const hands =
-        humanHandPoses(suit.state, suit.aim, tickFromNanos(k_pose_ns), suit.motion);
-    auto const palm = static_cast<std::size_t>(HandPart::k_palm);
-    struct Expected {
-        WeaponBoxPose const& box;
-        BodySide side;
-    };
-    std::array<Expected, 2> const palms = {Expected{hands.left.parts[palm], BodySide::k_left},
-                                           Expected{hands.right.parts[palm], BodySide::k_right}};
-    for (std::size_t h = 0; h < 2; ++h) {
-        SCOPED_TRACE(h);
-        BodyPartPose const& a = pieces[k_body_part_max + h].part;
-        EXPECT_EQ(a.kind, BodyPartKind::k_hand);
-        EXPECT_EQ(a.side, palms[h].side);
-        EXPECT_EQ(a.shape, BodyPartShape::k_box);
-        expectLengthVecNear(palms[h].box.center, a.box.center);
-        expectLengthVecNear(palms[h].box.half_extents, a.box.half_extents);
-        expectLengthVecNear(a.box.center, a.a);
-        expectLengthVecNear(a.box.center, a.b);
-        EXPECT_QUANTITY_EQ(a.radius, 0.0 * mm);
-        EXPECT_QUANTITY_EQ(a.taper_bottom_half_right, 0.0 * mm);
-    }
 }
 
-TEST_P(SpawnDebrisTest, EveryPieceTakesTheBodyColourAndTheMannequinPalette) {
+TEST_P(SpawnDebrisTest, EveryPieceCarriesTheMannequinPalette) {
     DebrisSuit const suit = suitOf(7, 0, 0);
     std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
     ASSERT_EQ(pieces.size(), k_pieces_per_suit);
@@ -320,10 +296,6 @@ TEST_P(SpawnDebrisTest, EveryPieceTakesTheBodyColourAndTheMannequinPalette) {
     std::array<SDL_FColor, 4> const mid = mannequinPalette(armor, body);
     for (std::size_t i = 0; i < pieces.size(); ++i) {
         SCOPED_TRACE(i);
-        EXPECT_FLOAT_EQ(pieces[i].color.r, body.r);
-        EXPECT_FLOAT_EQ(pieces[i].color.g, body.g);
-        EXPECT_FLOAT_EQ(pieces[i].color.b, body.b);
-        EXPECT_FLOAT_EQ(pieces[i].color.a, body.a);
         for (std::size_t t = 0; t < 4; ++t) {
             EXPECT_FLOAT_EQ(pieces[i].body_palette[t].r, mid[t].r);
             EXPECT_FLOAT_EQ(pieces[i].body_palette[t].g, mid[t].g);
@@ -567,7 +539,7 @@ void expectOrthonormal(Vec3<double> const& r, Vec3<double> const& f, Vec3<double
     EXPECT_NEAR(dot3(f, u), 0.0, 1e-9);
 }
 
-TEST_P(SpawnDebrisTest, EachPartPieceStartsInItsPartsFrameAndEachPalmInItsBox) {
+TEST_P(SpawnDebrisTest, EachPieceStartsInItsPartsFrame) {
     DebrisSuit const suit = suitOf(7, 1000, -500);
     std::vector<DebrisPiece> const pieces = spawnDebris(suit, {}, k_pose_ns);
     ASSERT_EQ(pieces.size(), k_pieces_per_suit);
@@ -583,15 +555,6 @@ TEST_P(SpawnDebrisTest, EachPartPieceStartsInItsPartsFrameAndEachPalmInItsBox) {
         expectVecNear(e.frame_up, p.frame_up, 1e-12);
         expectLengthVecNear(e.frame_origin, p.part.frame_origin);
         EXPECT_EQ(p.part_index, i);
-    }
-    for (std::size_t h = 0; h < 2; ++h) {
-        SCOPED_TRACE(h);
-        DebrisPiece const& p = pieces[k_body_part_max + h];
-        expectVecNear(mmOf(p.part.box.center), p.frame_origin, 1e-6);
-        expectVecNear(p.part.box.right, p.frame_right, 1e-12);
-        expectVecNear(p.part.box.forward, p.frame_forward, 1e-12);
-        expectVecNear(p.part.box.up, p.frame_up, 1e-12);
-        EXPECT_EQ(p.part_index, k_body_part_max);
     }
 }
 

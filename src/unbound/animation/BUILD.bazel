@@ -208,7 +208,6 @@ cc_library(
         "//src/unbound/physics:types",
         "//unbound/common:enum",
         "//unbound/modelling:body_solid",
-        "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
 )

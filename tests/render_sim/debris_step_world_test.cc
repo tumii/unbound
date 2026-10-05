@@ -30,7 +30,7 @@ namespace {
 
 constexpr std::uint64_t k_shooter_id = 1;
 constexpr std::uint64_t k_victim_id = 2;
-constexpr std::size_t k_pieces_per_suit = k_body_part_max + 2;
+constexpr std::size_t k_pieces_per_suit = k_body_part_max;
 
 PlayerState agentAt(std::uint64_t id, std::int64_t x_mm) {
     PlayerState state;

@@ -8,11 +8,9 @@
 #include <cstdlib>
 #include <numbers>
 
-#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/world/jet_clearance.hpp"
-#include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 
 namespace unbound::render {
@@ -159,10 +157,9 @@ void stepPiece(DebrisPiece& piece, GameMap const& map, double dt) {
     }
 }
 
-DebrisPiece makePiece(BodyPartPose const& part, SDL_FColor tone, std::int64_t pose_ns) {
+DebrisPiece makePiece(BodyPartPose const& part, std::int64_t pose_ns) {
     DebrisPiece piece;
     piece.part = part;
-    piece.color = RenderColor{tone.r, tone.g, tone.b, tone.a};
     piece.born_ns = pose_ns;
     piece.contact_radius_mm = contactRadiusMm(part);
     piece.frame_origin = toMm(part.frame_origin);
@@ -170,21 +167,6 @@ DebrisPiece makePiece(BodyPartPose const& part, SDL_FColor tone, std::int64_t po
     piece.frame_forward = part.frame_forward;
     piece.frame_up = part.frame_up;
     return piece;
-}
-
-BodyPartPose palmPart(WeaponBoxPose const& palm, BodySide side) {
-    BodyPartPose part;
-    part.kind = BodyPartKind::k_hand;
-    part.side = side;
-    part.shape = BodyPartShape::k_box;
-    part.a = palm.center;
-    part.b = palm.center;
-    part.box = palm;
-    part.frame_origin = palm.center;
-    part.frame_right = palm.right;
-    part.frame_forward = palm.forward;
-    part.frame_up = palm.up;
-    return part;
 }
 
 }  // namespace
@@ -210,25 +192,15 @@ std::vector<DebrisPiece> spawnDebris(DebrisSuit const& suit, std::span<Explosion
     SDL_FColor const effect{suit.effect_color.r, suit.effect_color.g, suit.effect_color.b,
                             suit.effect_color.a};
     BodyPartPoses const poses = posedBodyPartPoses(suit.state, suit.aim, now, suit.motion);
-    HumanHandPoses const hands = humanHandPoses(suit.state, suit.aim, now, suit.motion);
     std::vector<DebrisPiece> pieces;
-    pieces.reserve(poses.count + 2);
+    pieces.reserve(poses.count);
     SDL_FColor const armor{suit.armor_color.r, suit.armor_color.g, suit.armor_color.b,
                            suit.armor_color.a};
     std::array<SDL_FColor, 4> const mid_palette = mannequinPalette(armor, body);
     for (std::size_t i = 0; i < poses.count; ++i) {
-        BodyPartPose const& part = poses.parts[i];
-        pieces.push_back(makePiece(part, body, pose_ns));
+        pieces.push_back(makePiece(poses.parts[i], pose_ns));
         pieces.back().part_index = i;
     }
-    SDL_FColor const wrist_tone = body;
-    std::size_t const palm = toUnderlying(HandPart::k_palm);
-    pieces.push_back(
-        makePiece(palmPart(hands.left.parts[palm], BodySide::k_left), wrist_tone, pose_ns));
-    pieces.push_back(
-        makePiece(palmPart(hands.right.parts[palm], BodySide::k_right), wrist_tone, pose_ns));
-    pieces[pieces.size() - 2].part_index = poses.parts.size();
-    pieces.back().part_index = poses.parts.size();
     std::array<SDL_FColor, 4> const mesh_palette = suitMeshPalette(armor, body, effect);
     std::array<RenderColor, 4> palette{};
     std::array<RenderColor, 4> body_palette{};
