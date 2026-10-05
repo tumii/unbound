@@ -311,10 +311,10 @@ void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::G
         unbound::Vec3<double> const e = pod.axis;
 
         std::array<SDL_FColor, 4> palette = base_palette;
-        palette[emissive] =
-            firing ? lerpToWhite(effect_color, k_thruster_outlet_firing_whiten) : effect_color;
+        palette[emissive] = firing ? lerpToWhite(effect_color, k_thruster_outlet_firing_whiten)
+                                   : scaledRgb(effect_color, k_thruster_dish_idle_scale);
         float const glow = firing ? glowForAlpha(k_glow_thruster_outlet_firing, 1.0f)
-                                  : glowForAlpha(k_glow_thruster_outlet_idle, 1.0f);
+                                  : k_glow_peak_thruster_dish_idle;
         unbound::Vec3<double> const pod_right = orthogonalTo(e);
         unbound::Vec3<double> const pod_up = unbound::cross(e, pod_right);
         entity_renderer.addRigidMesh(meshes.pod_mesh[suit_index], toRenderVec3(thruster_center),
