@@ -52,16 +52,16 @@ struct ThrusterHousingSolid {
 ///   rides `bone`.
 /// \pre `suit` valid.
 /// \detail Per pod (centre `c`, radius `r`, `n = thrusterIdleAxis(role, side)`), in suit order:
-///   the kind `thrusterHousingKind(role)`; for `k_embedded`, `o = thrusterOutsideOf(M, c)` with
+///   the kind `thrusterHousingKind(role)`; for `k_embedded`, `o = bodyPartOutsideMm(M, c)` with
 ///   `M` the part of `suitBody(suit)` on the pod's bone (`bodyPartBones(kind, side).bone ==
-///   thrusterBone(pod)`) with the smallest `thrusterOutsideOf(part, c)` (the first in body order
+///   thrusterBone(pod)`) with the smallest `bodyPartOutsideMm(part, c)` (the first in body order
 ///   on a tie); when `o > 0`, `bridge_end = c + u * min(|q - c|, o + k_housing_mount_overlap_share
 ///   * r)` with `q` the point of `M`'s core closest to `c` (its segment `a`-`b` for a capsule or
-///   cylinder, its centre `a` for a sphere or box) and `u` the unit direction from `c` to `q`
-///   (no bridge when `q == c`). The box: the union of each component's box (the collar's
-///   end points `c` and `c - k_housing_collar_depth_share r n` grown by `k_housing_collar_share
-///   r`; the bridge's end points grown by `k_housing_bridge_share r`; the yoke's bosses and base
-///   points grown by `max(k_yoke_boss_share, k_yoke_arm_share) r`), each grown further by
+///   cylinder, its centre `a` for a sphere, ellipsoid or box) and `u` the unit direction from `c`
+///   to `q` (no bridge when `q == c`). The box: the union of each component's box (the collar's end
+///   points `c` and `c - k_housing_collar_depth_share r n` grown by `k_housing_collar_share r`; the
+///   bridge's end points grown by `k_housing_bridge_share r`; the yoke's bosses and base points
+///   grown by `max(k_yoke_boss_share, k_yoke_arm_share) r`), each grown further by
 ///   `k_housing_blend_share r`.
 ///   Pure, deterministic.
 [[nodiscard]] ThrusterHousingSolid thrusterHousingSolid(suit::SuitType suit,

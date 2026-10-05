@@ -10,6 +10,7 @@
 
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound {
@@ -96,13 +97,14 @@ double componentDistance(ThrusterHousingComponent const& component, Vec3<double>
 }
 
 /// \brief The point of `part`'s core closest to `p`: its segment for a capsule or cylinder, its
-///   centre for a sphere or box.
+///   centre for a sphere, ellipsoid or box.
 Vec3<double> coreClosestTo(BodyPart const& part, Vec3<double> const& p) {
     switch (part.shape) {
         case BodyPartShape::k_capsule:
         case BodyPartShape::k_cylinder:
             return closestOnSegment(p, pointOf(part.a), pointOf(part.b));
         case BodyPartShape::k_sphere:
+        case BodyPartShape::k_ellipsoid:
         case BodyPartShape::k_box:
             return pointOf(part.a);
     }
@@ -117,7 +119,7 @@ std::optional<Vec3<double>> bridgeEnd(suit::SuitType suit, Bone bone, Vec3<doubl
     double outside = std::numeric_limits<double>::infinity();
     for (BodyPart const& part : suitBody(suit)) {
         if (bodyPartBones(part.kind, part.side).bone != bone) continue;
-        double const o = detail::thrusterOutsideOf(part, center);
+        double const o = bodyPartOutsideMm(part, center.x, center.y, center.z);
         if (o < outside) {
             outside = o;
             mount = &part;

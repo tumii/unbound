@@ -363,6 +363,7 @@ cc_library(
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "//unbound/common:units",
+        "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
@@ -873,6 +874,7 @@ cc_test(
         "//unbound/modelling:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+        "//unbound/modelling:body_solid",
     ],
 )
 

@@ -387,7 +387,7 @@ inline constexpr double k_housing_cell_mm = 3.0;
 ///   `bone` (no housing inside an orb) and within `(k_housing_collar_share +
 ///   k_housing_collar_depth_share + k_housing_blend_share) r + 2 k_housing_cell_mm` plus the bridge
 ///   length of some pod centre on `bone`. For each embedded pod, at least one vertex lies inside
-///   its mount part (`thrusterOutsideOf < 0`, the housing enters the suit), and for each holder pod
+///   its mount part (`bodyPartOutsideMm < 0`, the housing enters the suit), and for each holder pod
 ///   at least one vertex lies inside the `k_backpack` part. The left and right shin meshes mirror
 ///   each other (within floating-point rounding of the grid). Deterministic.
 [[nodiscard]] EntityMeshData buildThrusterHousing(suit::SuitType suit, Bone bone);
