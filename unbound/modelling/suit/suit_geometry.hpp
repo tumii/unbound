@@ -543,7 +543,10 @@ documentedThrusterRoles(suit::SuitType type) {
 inline namespace modelling {
 
 /// \brief Whether `layout` and the pack fields of `body` satisfy PLAN-thruster-orbs' placement
-///   relations R1 to R7 for suit `type`, each exactly as documented on `k_suit_geometries` (`L =
+///   relations R1 to R7 for suit `type`, as documented on `k_suit_geometries`, on the layout
+///   alone: R1's table properties (zeros past the count, mirror pairs, equal radii) hold by
+///   construction of `derivedThrusters(layout)` and are checked on the rows by `thrustersHold`, not
+///   here (`L =
 ///   bodyLandmarks(body)`, `r = layout.pod_radius`, `t = derivedThrusters(layout)`): R1 the role
 ///   set and order of `type`, `pair_count <= k_max_thruster_pairs`, `2 * pair_count == 2 *
 ///   describe(type).thruster_count <= k_max_thrusters`, every twin's `right > 0`, `r > 0`, and the
@@ -1079,9 +1082,8 @@ inline constexpr std::array
 ///   twin at (245, -490, 1375), where the descent stalled with the lower outer mains' flame along
 ///   (-1,-1,-1) crossing the hip orbs (a single-twin grid probe's cheapest zero-violation layout);
 ///   the light's shoulder twin back at the first pass's `right = 215`, accepting its 22 mm poke
-///   outside the capsule, so hovering while pitched forward fires at least two orbs); the
-///   utility-arm root is derived from the pack
-///   (`derivedArmRoot`); the utility arm's segments and
+///   outside the capsule, so hovering while pitched forward fires at least two orbs; the
+///   utility-arm root is derived from the pack (`derivedArmRoot`); the utility arm's segments and
 ///   radius are the same on every suit (`k_utility_arm_segment_lengths`,
 ///   `k_utility_arm_segment_radius`); `idle_tilt_back` follows the rule on
 ///   `ArmGeometry::idle_tilt_back` (its minimality on the heavy is measured, not promised on the
@@ -1137,8 +1139,8 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
 ///   describe(t).thruster_count`.
 /// \pre as `suitGeometry`.
 /// \detail Per suit (static_asserted on `k_suit_geometries`): the placement relations R1 to R7
-/// (`thrusterPlacementRelationsHold`)
-///   documented on `k_suit_geometries`.
+///   documented on `k_suit_geometries` (`thrusterPlacementRelationsHold` and the table being
+///   `derivedThrusters` of the row's layout).
 [[nodiscard]] constexpr std::span<ThrusterGeometry const> suitThrusters(suit::SuitType t) {
     SuitGeometry const& geometry = suitGeometry(t);
     return std::span<ThrusterGeometry const>(geometry.thrusters.data(), geometry.thruster_entries);
@@ -1589,8 +1591,8 @@ namespace detail {
 }
 
 /// \brief Whether `row`'s thruster table is `derivedThrusters(layout)` with
-/// `thrusterEntries(layout)`
-///   entries and `layout` keeps R1 to R7 (`thrusterPlacementRelationsHold`).
+///   `thrusterEntries(layout)` entries (so R1's table properties hold: zeros past the count,
+///   mirror pairs, equal radii) and `layout` keeps R1 to R7 (`thrusterPlacementRelationsHold`).
 [[nodiscard]] constexpr bool thrustersHold(SuitGeometry const& row, ThrusterLayout const& layout) {
     return row.thrusters == derivedThrusters(layout) &&
            row.thruster_entries == thrusterEntries(layout) &&

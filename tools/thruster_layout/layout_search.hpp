@@ -38,8 +38,8 @@ struct SearchResult {
 ///   the twin's own centre (the horizontal poke outside the suit's capsule). Moving one twin back
 ///   by `d` adds `2 d`, forward by `d` adds `d`, sideways or vertically by `d` adds `d` (while it
 ///   stays inside the capsule). The first-pass layout itself scores only its poke terms: 0 iff
-///   none of its twins pokes outside the capsule (the light's first-pass shoulder does, so its
-///   first-pass score is positive; the medium's and heavy's are 0). Pure.
+///   none of its twins pokes outside the capsule (measured on the current rows, not promised: the
+///   light's first-pass shoulder pokes, the medium's and heavy's twins do not). Pure.
 /// \pre `type` valid; `layout` has the role set of `type` (`layout.pair_count` at most the
 ///   first-pass layout's).
 [[nodiscard]] I64 layoutScore(suit::SuitType type, ThrusterLayout const& layout);
@@ -54,6 +54,7 @@ struct SearchResult {
 /// \brief The strict-field violation count of `layout` on `body`:
 ///   `thrusterFieldViolations(buildBody(body), derivedThrusters(layout), k_thruster_flame_length_mm
 ///   * mm).size()` (render/entity_visual_tuning.hpp). Pure.
+/// \pre `layout.pair_count <= k_max_thruster_pairs`; every twin's `right > 0` and `pod_radius > 0`.
 [[nodiscard]] std::size_t layoutViolationCount(BodyProportions const& body,
                                                ThrusterLayout const& layout);
 

@@ -71,9 +71,10 @@ constexpr bool isMain(ThrusterRole role) {
            role == ThrusterRole::k_main_lower_outer || role == ThrusterRole::k_main_upper_outer;
 }
 
-/// \brief Whether `role` rides the chest (every role but the ankles).
+/// \brief Whether a right twin of `role` rides the chest (`thrusterBone`).
 constexpr bool isChestBorne(ThrusterRole role) {
-    return role != ThrusterRole::k_ankle_outer && role != ThrusterRole::k_ankle_inner;
+    return thrusterBone(ThrusterGeometry{.side = ThrusterSide::k_right, .role = role}) ==
+           Bone::k_chest;
 }
 
 /// \brief A search state and its objective.
