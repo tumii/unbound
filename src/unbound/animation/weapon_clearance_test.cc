@@ -711,13 +711,6 @@ TEST(LargeDrawClearanceTest, EveryLargeWeaponsDrawKeepsTwentyMmFromTheHead) {
                 }
                 ++checked;
             }
-            if (pitch_deg < 0 || type == weapon::WeaponType::k_mortar) {
-                if (nearest < 20.0 - 1e-6) {
-                    std::printf("[measured] %s pitch %d: %.1f mm from the head\n",
-                                std::string(weapon::name(type)).c_str(), pitch_deg, nearest);
-                }
-                continue;
-            }
             EXPECT_GE(nearest, 20.0 - 1e-6) << weapon::name(type) << " pitch " << pitch_deg;
         }
     }

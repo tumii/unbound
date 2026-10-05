@@ -1277,8 +1277,8 @@ TEST(HeldPlaceablePoseTest, HangsByItsTopRearEdgeFromTheHandAlongTheSightLine) {
 }
 
 // Criterion 11: at full windup and level aim the hand is inside the 90-degree-horizontal 16:9
-// first-person frame, for every suit and placing item it may carry; on the heavy the vertical
-// share is measured, not promised (PLAN-mannequin-skeleton D2) and logged.
+// first-person frame, for every suit and placing item it may carry (the heavy restored by
+// PLAN-utility-arm-layout).
 TEST(HeldPlaceablePoseTest, AtFullWindupTheHandIsInsideTheFirstPersonFrame) {
     double const tan_half_h = std::tan(radians(45.0));
     double const tan_half_v = tan_half_h * 9.0 / 16.0;
@@ -1295,12 +1295,6 @@ TEST(HeldPlaceablePoseTest, AtFullWindupTheHandIsInsideTheFirstPersonFrame) {
             ASSERT_GT(depth, 0.0) << "suit " << static_cast<int>(suit);
             EXPECT_LE(std::abs(rel.y.numerical_value_in(mm)) / depth, tan_half_h);
             double const vertical = std::abs(rel.z.numerical_value_in(mm)) / depth;
-            if (suit == suit::SuitType::k_heavy) {
-                std::printf("[measured] heavy item %d hand vertical/depth %.4f (frame %.4f)\n",
-                            static_cast<int>(load.item), vertical, tan_half_v);
-                EXPECT_TRUE(std::isfinite(vertical));
-                continue;
-            }
             EXPECT_LE(vertical, tan_half_v)
                 << "suit " << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
         }
@@ -1588,12 +1582,10 @@ TEST(HeldPlaceablePoseTest, TheEyeIsOutsideTheBoxAtEveryWindupProgress) {
 }
 
 // No point of the held box lies inside the suit's posed body: a 9x9x9 grid through the box stays
-// outside every posed part, and no posed part's centre or axis sample lies inside the box. On the
-// heavy measured, not promised (PLAN-thruster-orbs, restored in step 3): the deepest point is
-// logged.
+// outside every posed part, and no posed part's centre or axis sample lies inside the box, on every
+// suit (the heavy restored by PLAN-utility-arm-layout).
 TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupProgress) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
-    double heavy_deepest = 0.0;
     for (suit::SuitType const suit : k_suits) {
         for (ArmLoad const& load : k_placing) {
             if (!carries(suit, load)) continue;
@@ -1629,16 +1621,11 @@ TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupPr
                         deepest = std::max(deepest, depthInBox(*box, q));
                     }
                 }
-                if (suit == suit::SuitType::k_heavy) {
-                    heavy_deepest = std::max(heavy_deepest, deepest);
-                    continue;
-                }
                 EXPECT_LE(deepest, 0.0) << static_cast<int>(suit) << " item "
                                         << static_cast<int>(load.item) << " f " << f;
             }
         }
     }
-    std::printf("[measured] heavy held placeable: %.1f mm into the posed body\n", heavy_deepest);
 }
 
 // --- PLAN-weapon-models: heldThrowableCenter, heldDeployableState ---
@@ -1933,8 +1920,8 @@ TEST(FlagPullInGripPathTest, MovesAtConstantSpeedAlongEachLeg) {
 
 // Criterion 8: from W1 (or W2) on, the grip keeps at least radius + pole radius horizontally from
 // the capsule axis, for every suit and every 45 degrees of bearing at the grab radius. On the heavy
-// measured, not promised (PLAN-thruster-orbs, restored in step 3): its smallest clearance is
-// logged.
+// measured, not promised (PLAN-thruster-orbs; still after PLAN-utility-arm-layout): its smallest
+// clearance is logged.
 TEST(FlagPullInGripPathTest, FromTheFirstWaypointOnThePoleClearsTheCapsule) {
     constexpr int k_steps = 400;
     Length heavy_closest = 1e9 * mm;

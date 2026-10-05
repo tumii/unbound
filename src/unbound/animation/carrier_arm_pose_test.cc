@@ -1377,9 +1377,8 @@ TEST(CarrierArmClearanceTest, OnEveryDefaultLoadoutNoPairEntersTheOtherPairsRest
 // The reach promise: on every suit with a large carrier, the large arm of the drawn, settled
 // `k_large` weapon at yaw 0, pitch 0 holds its claws on the rail or within the soft band of it
 // (`railArmPose`: at most `k_rail_arm_soft_reach_band * (l1 + l2) / e` off the claw anchor at the
-// slide it reports, the slide inside the rail). The impalers L, whose rail is the folded limb, are
-// documented as unreached at level aim and are skipped. On the slim pack the band is measured, not
-// promised (PLAN-thruster-orbs, restored in step 3): the claws' distance beyond it is logged.
+// slide it reports, the slide inside the rail), for every `k_large` weapon, the impalers L (whose
+// rail is the folded limb) included (restored by PLAN-utility-arm-layout).
 TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1388,7 +1387,7 @@ TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim
         Length const band = (l[0] + l[1]) * (k_rail_arm_soft_reach_band / std::numbers::e);
         for (std::size_t i = 0; i < static_cast<std::size_t>(weapon::WeaponType::k_count); ++i) {
             auto const w = static_cast<weapon::WeaponType>(i);
-            if (weapon::category(w) != Category::k_large || crossbowLimbCount(w) > 0) continue;
+            if (weapon::category(w) != Category::k_large) continue;
             auto const [weapons, slot] = placedOn(suit, w, Category::k_large);
             ASSERT_EQ(carrierClass(suit, weapons, slot), Category::k_large);
             PlayerState const state = stateWith(suit, weapons, slot, 0.0, 0.0);
@@ -1406,13 +1405,9 @@ TEST(CarrierLargeArmTest, TheLargeArmHoldsTheRailOrIsWithinTheSoftBandAtLevelAim
                 CarrierArmPose const& arm = poses.arms[k];
                 if (arm.carrier != Category::k_large) continue;
                 seen = true;
-                double const off_band =
-                    lengthMm(magnitude(arm.joint[arm.segment_count] - drawn)) - lengthMm(band);
-                if (off_band > 1e-6) {
-                    std::printf("[measured] %s %s: claws %.2f mm beyond the soft band\n",
-                                std::string(suit::name(suit)).c_str(),
-                                std::string(weapon::name(w)).c_str(), off_band);
-                }
+                EXPECT_LE(lengthMm(magnitude(arm.joint[arm.segment_count] - drawn)),
+                          lengthMm(band) + 1e-6)
+                    << suit::name(suit) << " " << weapon::name(w);
             }
             EXPECT_TRUE(seen);
             ++checked;
