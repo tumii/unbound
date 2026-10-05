@@ -12,7 +12,6 @@ cc_library(
         "//src/unbound/render:entity_visual_tuning",
         "//unbound/common:fundamental_types",
         "//unbound/common:suit",
-        "//unbound/common:units",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
@@ -26,7 +25,6 @@ cc_binary(
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/render:entity_visual_tuning",
         "//unbound/common:suit",
-        "//unbound/common:units",
         "//unbound/modelling:suit",
     ],
 )
