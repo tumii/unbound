@@ -1255,3 +1255,37 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-joint-limits A1, A4 (asserted rigor on the baked tables), A5, A6, A7 (measured report) and
+# the stepWorld smoke.
+cc_test(
+    name = "joint_limits_rigor_test",
+    size = "large",
+    srcs = ["joint_limits_rigor_test.cc"],
+    data = [":joint_limit_tables"],
+    shard_count = 16,
+    deps = [
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":body_overlap",
+        ":joint_angles",
+        ":joint_limit_build",
+        ":joint_limits",
+        ":skeleton",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
