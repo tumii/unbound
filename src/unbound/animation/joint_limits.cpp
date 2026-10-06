@@ -394,6 +394,16 @@ void placeLimb(suit::SuitType suit, Limb limb, LimbDirections const& d, Skeleton
     pose.bones[toUnderlying(bones.end)] = end;
 }
 
+/// \brief Whether `angles` is `trunk_consistent` and both trunk angles (degrees) lie in `table`'s
+///   closed ranges.
+bool trunkWithinRanges(JointLimitTable const& table, JointAngles const& angles) {
+    double const torso = angles.trunk.torso_pitch * k_deg_per_rad;
+    double const head = angles.trunk.head_pitch * k_deg_per_rad;
+    return angles.trunk_consistent && torso >= table.torso_pitch.min &&
+           torso <= table.torso_pitch.max && head >= table.head_pitch.min &&
+           head <= table.head_pitch.max;
+}
+
 }  // namespace
 
 std::optional<JointLimitTable> parseJointLimitTable(std::span<std::byte const> bytes) {
@@ -531,14 +541,39 @@ bool limbAllowed(LimbLimitTree const& tree, LimbDirections const& d) {
     return limitNodeState(node) == LimitNodeState::k_allowed;
 }
 
+bool limbWithinAnatomy(LimbKind kind, LimbDirections const& d, double roll_rest) {
+    LimbDomain const& domain = limbDomain(kind);
+    auto const inside = [](double x, AngleRange r) { return x >= r.min && x <= r.max; };
+    if (!inside(d.theta_u, domain.theta_u)) return false;
+    double const alpha = d.alpha_u - (360.0 * std::floor((d.alpha_u + 180.0) / 360.0));
+    if (!inside(alpha, domain.alpha_u) && !inside(alpha + 360.0, domain.alpha_u)) return false;
+    LimbBend const bend = limbBend(kind, d);
+    if (!inside(bend.phi, domain.bend)) return false;
+    if (bend.phi < rollRuleMinBend(kind) || !bend.psi) return true;
+    double offset = *bend.psi - roll_rest;
+    offset -= 360.0 * std::floor((offset + 180.0) / 360.0);
+    if (offset <= -180.0) offset += 360.0;
+    return offset >= -domain.roll_half_window.min && offset <= domain.roll_half_window.max;
+}
+
+JointLimitCheck withinAnatomy(JointLimitTable const& table, SkeletonPose const& pose) {
+    JointAngles const angles = jointAngles(table.suit, pose);
+    JointLimitCheck check{};
+    check.trunk_ok = trunkWithinRanges(table, angles);
+    check.all_ok = check.trunk_ok;
+    for (std::size_t i = 0; i < k_limb_count; ++i) {
+        LimbKind const kind = limbKind(static_cast<Limb>(i));
+        check.limb_ok[i] =
+            limbWithinAnatomy(kind, angles.limbs[i], limbTree(table, kind).roll_rest);
+        check.all_ok = check.all_ok && check.limb_ok[i];
+    }
+    return check;
+}
+
 JointLimitCheck withinJointLimits(JointLimitTable const& table, SkeletonPose const& pose) {
     JointAngles const angles = jointAngles(table.suit, pose);
-    double const torso = angles.trunk.torso_pitch * k_deg_per_rad;
-    double const head = angles.trunk.head_pitch * k_deg_per_rad;
     JointLimitCheck check{};
-    check.trunk_ok = angles.trunk_consistent && torso >= table.torso_pitch.min &&
-                     torso <= table.torso_pitch.max && head >= table.head_pitch.min &&
-                     head <= table.head_pitch.max;
+    check.trunk_ok = trunkWithinRanges(table, angles);
     check.all_ok = check.trunk_ok;
     for (std::size_t i = 0; i < k_limb_count; ++i) {
         check.limb_ok[i] =

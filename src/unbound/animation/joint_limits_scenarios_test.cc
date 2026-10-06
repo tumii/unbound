@@ -177,6 +177,7 @@ TEST(JointLimitsRestTest, TheRestPoseOfEverySuitIsAllOk) {
                         << suit::name(suit) << " limb " << static_cast<int>(limb);
                 }
                 EXPECT_TRUE(c.all_ok) << suit::name(suit);
+                EXPECT_TRUE(withinAnatomy(baked(suit), pose).all_ok) << suit::name(suit);
             }
         }
     }
@@ -486,6 +487,8 @@ TEST(JointLimitsSmokeTest, WalkingSkiingAndLookingWithAGunCheckAndClampEveryFram
                 posedSkeleton(*author, aim, world.tick, bodyMotionTarget(*author, aim));
             JointLimitCheck const c = withinJointLimits(table, pose);
             (void)c;
+            JointLimitCheck const anatomy = withinAnatomy(table, pose);
+            EXPECT_EQ(anatomy.trunk_ok, c.trunk_ok) << "tick " << t;
             SkeletonPose const out = clampToJointLimits(table, pose);
             EXPECT_TRUE(finitePose(out)) << "tick " << t;
             EXPECT_TRUE(withinJointLimits(table, out).all_ok) << "tick " << t;

@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
@@ -326,32 +327,38 @@ TEST(JointAnglesTest, DoesNotDependOnTheSuitArgument) {
 // --- limbBend ---
 
 TEST(LimbBendTest, AStraightLimbHasNoRoll) {
-    for (LimbDirections const& d :
-         {LimbDirections{90.0, 0.0, 90.0, 0.0}, LimbDirections{40.0, 120.0, 40.0, 120.0}}) {
-        LimbBend const b = limbBend(d);
-        EXPECT_NEAR(b.phi, 0.0, 1e-5);  // acos near 1 loses half the digits
-        EXPECT_FALSE(b.psi.has_value());
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        for (LimbDirections const& d :
+             {LimbDirections{90.0, 0.0, 90.0, 0.0}, LimbDirections{40.0, 120.0, 40.0, 120.0}}) {
+            LimbBend const b = limbBend(kind, d);
+            EXPECT_NEAR(b.phi, 0.0, 1e-5);  // acos near 1 loses half the digits
+            EXPECT_FALSE(b.psi.has_value());
+        }
     }
 }
 
 TEST(LimbBendTest, ARightAngleBendIs90) {
-    // u straight down, v forward; and u forward, v up.
-    EXPECT_NEAR(limbBend(LimbDirections{90.0, 0.0, 90.0, 90.0}).phi, 90.0, 1e-9);
-    EXPECT_NEAR(limbBend(LimbDirections{90.0, 90.0, 90.0, -180.0}).phi, 90.0, 1e-9);
-    EXPECT_NEAR(limbBend(LimbDirections{90.0, 0.0, 0.0, 0.0}).phi, 90.0, 1e-9);
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        // u straight down, v forward; and u forward, v up.
+        EXPECT_NEAR(limbBend(kind, LimbDirections{90.0, 0.0, 90.0, 90.0}).phi, 90.0, 1e-9);
+        EXPECT_NEAR(limbBend(kind, LimbDirections{90.0, 90.0, 90.0, -180.0}).phi, 90.0, 1e-9);
+        EXPECT_NEAR(limbBend(kind, LimbDirections{90.0, 0.0, 0.0, 0.0}).phi, 90.0, 1e-9);
+    }
 }
 
 TEST(LimbBendTest, PhiAndPsiLieInTheirDocumentedIntervals) {
-    for (double tu = 5.0; tu < 180.0; tu += 35.0) {
-        for (double au = -180.0; au < 180.0; au += 50.0) {
-            for (double tv = 0.0; tv <= 180.0; tv += 30.0) {
-                for (double av = -180.0; av < 180.0; av += 45.0) {
-                    LimbBend const b = limbBend(LimbDirections{tu, au, tv, av});
-                    EXPECT_GE(b.phi, 0.0);
-                    EXPECT_LE(b.phi, 180.0);
-                    if (b.psi) {
-                        EXPECT_GT(*b.psi, -180.0);
-                        EXPECT_LE(*b.psi, 180.0);
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        for (double tu = 5.0; tu < 180.0; tu += 35.0) {
+            for (double au = -180.0; au < 180.0; au += 50.0) {
+                for (double tv = 0.0; tv <= 180.0; tv += 30.0) {
+                    for (double av = -180.0; av < 180.0; av += 45.0) {
+                        LimbBend const b = limbBend(kind, LimbDirections{tu, au, tv, av});
+                        EXPECT_GE(b.phi, 0.0);
+                        EXPECT_LE(b.phi, 180.0);
+                        if (b.psi) {
+                            EXPECT_GT(*b.psi, -180.0);
+                            EXPECT_LE(*b.psi, 180.0);
+                        }
                     }
                 }
             }
@@ -360,19 +367,52 @@ TEST(LimbBendTest, PhiAndPsiLieInTheirDocumentedIntervals) {
 }
 
 TEST(LimbBendTest, ReversingTheBendPlaneChangesRollBy180) {
-    for (LimbDirections const& d :
-         {LimbDirections{90.0, 0.0, 70.0, 60.0}, LimbDirections{30.0, -40.0, 100.0, 150.0},
-          LimbDirections{120.0, 170.0, 60.0, -20.0}, LimbDirections{75.0, 95.0, 20.0, -100.0}}) {
-        Vec3<double> const u = lateralDirection(d.theta_u, d.alpha_u, k_x, k_y, k_z);
-        Vec3<double> const v = lateralDirection(d.theta_v, d.alpha_v, k_x, k_y, k_z);
-        Vec3<double> const mirrored = u * (2.0 * dot(u, v)) - v;
-        std::array<double, 2> const c = lateralCoordinates(normalized(mirrored));
-        LimbBend const a = limbBend(d);
-        LimbBend const b = limbBend(LimbDirections{d.theta_u, d.alpha_u, c[0], c[1]});
-        ASSERT_TRUE(a.psi.has_value());
-        ASSERT_TRUE(b.psi.has_value());
-        EXPECT_NEAR(a.phi, b.phi, 1e-9);
-        EXPECT_NEAR(cyclicGap(*a.psi, *b.psi), 180.0, 1e-9);
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        for (LimbDirections const& d :
+             {LimbDirections{90.0, 0.0, 70.0, 60.0}, LimbDirections{30.0, -40.0, 100.0, 150.0},
+              LimbDirections{120.0, 170.0, 60.0, -20.0},
+              LimbDirections{75.0, 95.0, 20.0, -100.0}}) {
+            Vec3<double> const u = lateralDirection(d.theta_u, d.alpha_u, k_x, k_y, k_z);
+            Vec3<double> const v = lateralDirection(d.theta_v, d.alpha_v, k_x, k_y, k_z);
+            Vec3<double> const mirrored = u * (2.0 * dot(u, v)) - v;
+            std::array<double, 2> const c = lateralCoordinates(normalized(mirrored));
+            LimbBend const a = limbBend(kind, d);
+            LimbBend const b = limbBend(kind, LimbDirections{d.theta_u, d.alpha_u, c[0], c[1]});
+            ASSERT_TRUE(a.psi.has_value());
+            ASSERT_TRUE(b.psi.has_value());
+            EXPECT_NEAR(a.phi, b.phi, 1e-9);
+            EXPECT_NEAR(cyclicGap(*a.psi, *b.psi), 180.0, 1e-9);
+        }
+    }
+}
+
+TEST(LimbBendTest, ASagittalBendHasTheSameRollAtEveryFlexion) {
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        std::vector<double> const alphas = kind == LimbKind::k_arm
+                                               ? std::vector<double>{0, 30, 60, 90, 120, 150, 180}
+                                               : std::vector<double>{-30, 0, 30, 60, 90, 120};
+        for (double const bend : {10.0, 45.0, 90.0, 135.0}) {
+            std::optional<double> first;
+            for (double const a : alphas) {
+                double const av = a + bend;
+                double const wrapped = av - (360.0 * std::floor((av + 180.0) / 360.0));
+                LimbBend const b = limbBend(kind, LimbDirections{90.0, a, 90.0, wrapped});
+                ASSERT_TRUE(b.psi.has_value());
+                if (!first) first = *b.psi;
+                EXPECT_NEAR(cyclicGap(*b.psi, *first), 0.0, 1e-9)
+                    << "kind " << static_cast<int>(kind) << " alpha_u " << a << " bend " << bend;
+            }
+        }
+    }
+}
+
+TEST(LimbBendTest, IsFiniteNextToTheReferencesAntipode) {
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        SphericalDirection const r = rollReference(kind);
+        LimbBend const b =
+            limbBend(kind, LimbDirections{r.theta + 1e-3, r.alpha - 180.0 + 1e-3, 40.0, 10.0});
+        EXPECT_TRUE(std::isfinite(b.phi));
+        if (b.psi) EXPECT_TRUE(std::isfinite(*b.psi));
     }
 }
 
