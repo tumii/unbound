@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D32, O19
+Next: D33, O19
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -45,6 +45,10 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D29 (PLAN-body-proportions, stop 4): the heavy utility arm passes 0.30 mm into the widened right upper arm (part 20). This is downstream arm-layout clearance, re-planned in segment 4, so it is added to that test's demoted set. The plan-family demotions (pelvis armour reach, the step_world pelvis, the heavy hip jet into the abdomen, the carrier hand-back reach) proceed as the plan allows.
 - D30 (2026-10-06, developer): run order PLAN-look-pitch -> PLAN-compact-pods -> PLAN-body-flow -> PLAN-high-base-short-arm, so body-flow runs before the arm plan. Then the refreshed PLAN-armor-refit and the step 5 refresh.
 - D31 (PLAN-look-pitch): the left (steadying) arm also crosses the first-person view ray at steep downward looks (heavy up to 74 mm at -89; medium 29 mm; light at -90 only). The art critic found it pre-existing on main and worse with the eye forward. The orchestrator applied the developer's O18 rule ("arm in view: demote, fix later"): measured in promise H, for PLAN-held-arm-reach and segment 4.
+- D32 (PLAN-look-pitch, reviewer_high F4): two demotions the coder made under O18's consequences are accepted.
+  - The medium's full-windup utility-arm hand is 0.58 against the 0.5625 frame edge since the eye moved forward; D2 (heavy 0.567) is the precedent.
+  - The left steadying hand lets go ten times as often: 254 / 1464 / 1364 pitches against 14 / 150 / 170.
+  Both go to segment 4 and PLAN-held-arm-reach. Reported to the developer: under the O17 limits (neck 49, bend 25) the head follows the look only to -74; below it the eyes still swivel up to 15 deg (documented).
 
 ## Open points (O)
 
