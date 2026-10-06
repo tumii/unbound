@@ -58,7 +58,7 @@ WeaponAim along(PlayerState const& state, Vec3<double> const& dir) {
 }
 
 // The draw into an occupied arm slot in ticks for `suit`: slotSwitchDuration of the arm slot over
-// one tick (the arm slot's draw, k_arm_slot_draw_duration, PLAN-weapon-readiness).
+// one tick (the arm slot's draw, k_robot_arm_draw_duration, PLAN-weapon-readiness).
 int switchTicks(suit::SuitType suit) {
     SlotWeapons weapons{};
     weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
@@ -66,10 +66,8 @@ int switchTicks(suit::SuitType suit) {
                             k_physics_tick_ns);
 }
 
-// The put-away of a just-left slot in ticks for `suit`: its `slot_switch_duration` over one tick.
-int stowTicks(suit::SuitType suit) {
-    return static_cast<int>(toNanos(suit::describe(suit).slot_switch_duration) / k_physics_tick_ns);
-}
+// The put-away of a just-left arm slot in ticks: k_robot_arm_draw_duration over one tick.
+int stowTicks() { return static_cast<int>(toNanos(k_robot_arm_draw_duration) / k_physics_tick_ns); }
 
 // A swap stamp that leaves `ticks_left` ticks of `suit`'s arm-slot draw at `k_now` (0 = finished).
 std::optional<TickPoint> switchStampWithTicksLeft(suit::SuitType suit, int ticks_left) {
@@ -1010,13 +1008,13 @@ TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxFollowsTheBlendsPathWithTheRollingB
         PlayerState out = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
         out.slots.current = static_cast<std::uint8_t>(InventorySlot::k_weapon_1);
         out.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_arm);
-        out.slots.switched_at =
-            k_now - static_cast<std::int64_t>(stowTicks(suit) - stowTicks(suit) / 3) *
-                        k_physics_tick_ns * ns;
+        out.slots.switched_at = k_now - static_cast<std::int64_t>(stowTicks() - stowTicks() / 3) *
+                                            k_physics_tick_ns * ns;
         for (bool const into : {true, false}) {
             PlayerState const& state = into ? in : out;
             WeaponAim const weapon_aim = along(state, aim);
-            double const t = slotSwitchProgress(state, k_now);
+            double const t =
+                into ? slotSwitchProgress(state, k_now) : slotStowProgress(state, k_now);
             WeaponBoxPose const hanging =
                 hangingWeaponPose(state, aim, 1.0, weapon::WeaponType::k_railgun);
             PlayerState as_current = state;

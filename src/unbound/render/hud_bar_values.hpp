@@ -98,8 +98,8 @@ inline constexpr double k_hud_speed_bar_max_kph = 360.0;
 /// \brief How ready the arm is, for the grey overlay on the arm row; nullopt draws none.
 /// \detail In order:
 ///   - `arm.item == k_weapon`, the arm slot current and its draw running (`switched_at` set and
-///     `now - switched_at < k_arm_slot_draw_duration`): `(now - switched_at) /
-///     k_arm_slot_draw_duration`;
+///     `now - switched_at < k_robot_arm_draw_duration`): `(now - switched_at) /
+///     k_robot_arm_draw_duration`;
 ///   - any other item charging (`arm.charge_ns > 0`) with `armSpinupNs(arm.item) > 0` and
 ///     `charge_ns < armSpinupNs(arm.item)`: `charge_ns / armSpinupNs(arm.item)`;
 ///   - otherwise nullopt (idle, charged past the spin-up, `k_weapon` drawn or not current).

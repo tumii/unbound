@@ -469,8 +469,8 @@ struct GrappleLauncherVias {
 }
 
 /// \brief The arm-held weapon box. `k_weapon` (`w` the arm-slot weapon, `t =
-///   slotSwitchProgress(state, now)` (the arm slot's draw, `k_arm_slot_draw_duration`), `t_out =
-///   slotStowProgress(state, now)` (its put-away, the suit's `slot_switch_duration`), `held =
+///   slotSwitchProgress(state, now)` (the arm slot's draw, `k_robot_arm_draw_duration`), `t_out =
+///   slotStowProgress(state, now)` (its put-away, also `k_robot_arm_draw_duration`), `held =
 ///   firingWeaponPose(state, aim, k_arm)`, `hanging = hangingWeaponPose(state, aim.frame, +1, w,
 ///   motion)`, muzzle up from the claws, PLAN-utility-arm-layout): the arm slot current -> `held`
 ///   when `t == 1`, else `detail::rollingWeaponBlend(hanging, held, t)`; the arm slot the just-left

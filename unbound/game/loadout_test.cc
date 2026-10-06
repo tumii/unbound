@@ -1229,8 +1229,8 @@ TEST(SlotSwitchDurationTest, TheSideArmCarriersSlotTakesTheSuitDurationsTenthRou
 }
 
 // Every slot of every default loadout (with an arm weapon): the side-arm carrier's slot is fast,
-// the occupied arm slot takes k_arm_slot_draw_duration, every other carrier (small, medium,
-// large, melee) and every empty slot takes the suit's duration unchanged.
+// the occupied arm slot and the large carrier's slot take k_robot_arm_draw_duration, every other
+// carrier (small, medium, melee) and every empty slot takes the suit's duration unchanged.
 TEST(SlotSwitchDurationTest, EveryOtherCarrierAndEmptySlotTakesTheSuitDuration) {
     std::array<bool, 6> seen{};  // side arm, small, medium, large, melee, arm
     for (suit::SuitType const suit : k_carrier_suits) {
@@ -1247,15 +1247,14 @@ TEST(SlotSwitchDurationTest, EveryOtherCarrierAndEmptySlotTakesTheSuitDuration) 
                 expectIsTheRoundedUpTenth(d, full, what);
                 continue;
             }
-            if (c == Category::k_arm) {
-                seen[5] = true;
-                EXPECT_EQ(d, k_arm_slot_draw_duration) << what;
+            if (c == Category::k_arm || c == Category::k_large) {
+                seen[c == Category::k_arm ? 5 : 3] = true;
+                EXPECT_EQ(d, k_robot_arm_draw_duration) << what;
                 continue;
             }
             EXPECT_EQ(d, full) << what;
             if (c == Category::k_small) seen[1] = true;
             if (c == Category::k_medium) seen[2] = true;
-            if (c == Category::k_large) seen[3] = true;
             if (c == Category::k_melee) seen[4] = true;
         }
         SlotWeapons const empty = emptyWeapons();

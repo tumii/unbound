@@ -1119,9 +1119,9 @@ TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
     }
 }
 
-// A switch from a hand gun to the arm slot (a 500 ms draw) still stows the outgoing gun over the
-// suit's slot_switch_duration: on its way before, its idle pose from then on, while the arm slot's
-// own draw is still running.
+// A switch from a hand gun to the arm slot (a 400 ms draw) still stows the outgoing gun over the
+// suit's slot_switch_duration (the large carrier's gun stows over the robot-arm draw instead): on
+// its way before, its idle pose from then on, while the arm slot's own draw is still running.
 TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDuration) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1134,7 +1134,9 @@ TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDurati
         for (InventorySlot const from : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                          InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
             if (base.loadout.weapons[static_cast<std::size_t>(from)] ==
-                weapon::WeaponType::k_none) {
+                    weapon::WeaponType::k_none ||
+                carrierClass(suit, base.loadout.weapons, from) ==
+                    weapon::WeaponCategoryType::k_large) {
                 continue;
             }
             for (double const t_out : {0.0, 0.5, 0.9, 1.0}) {
@@ -1799,7 +1801,6 @@ TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAnd
         base.arm.item = ArmItem::k_weapon;
         base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
-        NanosecondI64 const stow = suit::describe(suit).slot_switch_duration;
         for (std::size_t to_i = 1; to_i < k_inventory_slot_count; ++to_i) {
             auto const to = static_cast<InventorySlot>(to_i);
             weapon::WeaponCategoryType const to_class =
@@ -1817,6 +1818,10 @@ TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAnd
                 weapon::WeaponCategoryType const c = carrierClass(suit, base.loadout.weapons, from);
                 bool const pair = c == weapon::WeaponCategoryType::k_small ||
                                   c == weapon::WeaponCategoryType::k_medium;
+                bool const large = c == weapon::WeaponCategoryType::k_large;
+                if (large && to_arm) continue;
+                NanosecondI64 const stow =
+                    large ? k_robot_arm_draw_duration : suit::describe(suit).slot_switch_duration;
                 for (double const t_out : {0.25, 0.6}) {
                     PlayerState state = base;
                     state.slots.previous = static_cast<std::uint8_t>(from);
@@ -2095,9 +2100,15 @@ TEST(SwingKeyframeTest, HandOverHangsMuzzleDownWithItsInnerFaceOnTheAnchorsPlane
 PlayerState switching(PlayerState state, InventorySlot from, InventorySlot to, double fraction) {
     state.slots.previous = static_cast<std::uint8_t>(from);
     state.slots.current = static_cast<std::uint8_t>(to);
-    auto const elapsed = static_cast<std::int64_t>(std::llround(
-        static_cast<double>(toNanos(suit::describe(state.suit_type).slot_switch_duration)) *
-        fraction));
+    auto const robot_carried = [&](InventorySlot slot) {
+        CarrierCategory const c = carrierClass(state.suit_type, state.loadout.weapons, slot);
+        return c == CarrierCategory::k_arm || c == CarrierCategory::k_large;
+    };
+    NanosecondI64 const duration = robot_carried(from) || robot_carried(to)
+                                       ? k_robot_arm_draw_duration
+                                       : suit::describe(state.suit_type).slot_switch_duration;
+    auto const elapsed =
+        static_cast<std::int64_t>(std::llround(static_cast<double>(toNanos(duration)) * fraction));
     state.slots.switched_at = k_now - elapsed * ns;
     return state;
 }

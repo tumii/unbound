@@ -733,8 +733,9 @@ TEST(NetSessionTest, HeavyDefaultLoadoutSwitchesToMortarSlotAndFiresExactlyOneMo
     std::uint8_t const mortar_slot = static_cast<std::uint8_t>(InventorySlot::k_weapon_4);
     std::int64_t last_applied = -1;
     int const press_tick =
-        1 +
-        static_cast<int>(toNanos(suit::describe(loadout.suit).slot_switch_duration) / k_tick_ns);
+        1 + static_cast<int>(toNanos(slotSwitchDuration(loadout.suit, loadout.weapons,
+                                                        InventorySlot::k_weapon_4)) /
+                             k_tick_ns);
     for (int t = 1; t <= press_tick + 14; ++t) {
         link.advance();
         for (auto const& [from, dg] : link.client().receive()) {
