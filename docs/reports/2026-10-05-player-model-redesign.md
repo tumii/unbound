@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D22, O12
+Next: D25, O13
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -35,6 +35,9 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D19 (PLAN-arm-weapon-ready, stop 1): the best ready via left 225 / 188 / 298 violations. The coder traced the interior head and yoke hits to the plan's elbow-hint rule (`slerpUnit(h0, h1, s, Q.right)` pushes the light's elbow into the back of the head mid-draw), which no via can fix. The orchestrator amended the rule to a searched mid-path hint (h0 -> via_hint -> h1) for one bounded attempt, accepted `via_level.up` in [0, 3000] mm (the plan's own starts need it), and kept the stop-1 procedure for what remains.
 - D20 (PLAN-arm-weapon-ready, reviewer_high M1 and art critic): the plan's turn rule took theta = atan2 on the wrong branch at steep downward aims, because the held gun leans 1.6-2 deg backward. The gun pitched backward and could snap ~356 deg across about -88. The orchestrator amended it so theta stays in (-90, 270], i.e. forward over the top. The coder also applies the remainder in the hang frame: the merged firing pose rolls ~130 deg about the barrel near -89, and the old code turned that roll into a sideways swing. Re-searched: A3 169/187/232 -> 122/176/215.
 - D21 (PLAN-arm-weapon-ready): the medium's railgun passes through the helmet crown mid-draw at -89 (gun_body 1 -> 22 after D20). It is accepted as part of the measured A3 shortfall rather than spending a second fix round on a re-search that cannot guarantee it, and listed for the developer with O10.
+- D22 (PLAN-anatomy-mesh, stop 3): the documented undersuit cell rule (smallest cell over host and muscles) measured 298k / 388k / 505k triangles against the 60k budget, because the elongated muscle ellipsoids clamp to the 4 mm minimum. The orchestrator chose the host-only rule (`mannequinCellMm(anatomyHost(part))`, 43.9k / 45.5k / 44.4k), kept the D1 budget, and accepted coarser muscle relief for the art round to judge. The render_sim envelope check measures the undersuit against the drawn part, which the plan allows, and the armour against core + reach. The coder's muscle retuning (biceps/triceps/latissimus, because the rest upper arm is not vertical) and rounding order are accepted.
+- D23 (PLAN-anatomy-mesh, round 1): accepted the coder's dark (undersuit-tone) helmet shell, so that the plates read within the 0.5 mm envelope. Reversed by D24.
+- D24 (PLAN-anatomy-mesh, round 2): the art critic found that the dark shell made the helmet a black ball from the side, broke the primary-colour rule and ignored colour overrides. The shell is back to team colour (`k_primary`) and every plate is in the secondary tone (`k_helmet_plate_tone`). The critic then rated it mergeable. The render_sim envelope exception (A12) and the coder's muscle and helmet-constant moves are recorded in ISSUES "Anatomy-mesh leftovers" (c).
 
 ## Open points (O)
 
@@ -48,6 +51,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O9 (PLAN-utility-arm-layout): please confirm the `k_arm_body` root-region exclusion. The fixed arm root on the pack's top rear edge sits within the 35 mm segment radius of the drawn chest (24.0 / 27.1 / 30.0 mm) and of the medium's yoke (32.6 mm). Applied literally, every pose would violate and hide head and neck clips from the search. Samples within 2r of the root are ignored, mirroring the plan's claws-region rule. Also review the results of D16's retry when this plan lands.
 - O10 (PLAN-utility-arm-layout): the plan's central goal A3 is met on no suit. The arm clips the head, neck and yoke at steep pitches, plus some gun-arm and unreached cases, with grouped lists on `armFiringViolations`. It was merged as measured (D18), so it needs a design decision: a wider l range than [150, 450] (light and medium sit near the cap), a different arm base, or accepting the clips at extreme pitches. Look first at `/tmp/unbound_sv/utility-arm-layout/extra/light_slot5/pitch80/front/1400.png` (the light's arm through its helmet) and `.../light_slot5/pitch-89` against `pitch-88` (the elbow snap). After re-anchoring (D18) the counts are 185 / 195 / 326, and A6 is measured on every suit.
 - O11 (PLAN-arm-weapon-ready): (a) The light's hang touches stow 2 with zero margin (A4 allows that), so the first ready motion clips the stow; adding a margin would change PLAN-utility-arm-layout's reproducible rows. (b) The medium and heavy vias sit about 1 m behind the body; judge whether the ready reads as a loop. (c) Review D19's elbow-hint amendment.
+- O12 (PLAN-anatomy-mesh): (a) the colour of the helmet crest and chin plates (secondary tone, outside the strict three-colour rule); (b) the taste list in ISSUES "Anatomy-mesh leftovers" (a): muscles legible only within ~3 m (D22), trunks, V-taper, pear-shaped heavy, waist ring, faint crest.
 
 ## Plans
 
@@ -135,3 +139,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Plan file: deleted (design in `git show 697ffa3^2:docs/plans/PLAN-arm-weapon-ready.md`).
   - Worktree and branch: removed.
   - Journals: the coder's `.handover/arm-weapon-ready.md` was folded via its reports and deleted with the worktree.
+
+### PLAN-anatomy-mesh
+
+- Result: mesh mode in two layers per part (`--mesh-armor`), a muscled undersuit base (host-only cell, D22), a helmet shell with chin guard in team colour and secondary-tone plates (D24), optics on each mode's helmet (6 or 8) and drawn hands. Sim unchanged. Two fix rounds.
+- MERGED `e1c005d`, main green: `bazel test //...` 348/348, `//:smoke` 1/1, unused deps clean (627 targets).
+- Write-back:
+  - STATUS: touched (§What works today, a new "Anatomy mesh" entry).
+  - ISSUES: touched (new "Anatomy-mesh leftovers").
+  - PLAYTEST: touched (§HH 1148-1150).
+  - KEYS: unchanged (`mesh_armor` is a graphics config value and a scene-viewer flag, not a key).
+  - MAP: touched (modelling `:anatomy`, render `:anatomy_mesh`).
+  - Plan file: deleted (design in `git show e1c005d^2:docs/plans/PLAN-anatomy-mesh.md`).
+  - Worktree and branch: removed.
+  - Journals: `.handover/anatomy-mesh.md` was folded via the coder's reports and deleted with the worktree.
