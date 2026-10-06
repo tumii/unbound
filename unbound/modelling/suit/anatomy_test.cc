@@ -468,5 +468,41 @@ TEST(HelmetShellOutsideMmTest, EveryMeshOpticIsSeatedOnTheShell) {
     }
 }
 
+/// \brief The `k_pelvis` host's documented right reference at `anchor_up` percent: its half width
+///   at the anchor's height, linear from the bottom face to the top face (real arithmetic).
+double pelvisRightReference(BodyPart const& host, double anchor_up) {
+    double const top = mmOf(host.half_extents.right);
+    double const bottom = mmOf(host.taper_bottom_half_right);
+    return bottom + ((top - bottom) * (1.0 + (anchor_up / 100.0)) / 2.0);
+}
+
+// PLAN-body-proportions (developer 2026-10-06): a pelvis muscle's right semi-axis and, unless it
+// is seated along right, its centre's right offset scale with the pelvis's half width at the
+// anchor's height, not with its top face.
+TEST(MuscleSolidsTest, PelvisMusclesUseThePelvisHalfWidthAtTheirAnchorHeight) {
+    int checked = 0;
+    for (suit::SuitType const suit : k_suit_types) {
+        SCOPED_TRACE(suit::name(suit));
+        for (MuscleSolid const& s : muscleSolids(suit)) {
+            MuscleSpec const& spec = k_muscle_specs[toUnderlying(s.muscle)];
+            if (spec.host != BodyPartKind::k_pelvis || s.side == BodySide::k_left) continue;
+            SCOPED_TRACE(static_cast<int>(s.muscle));
+            BodyPart const host = anatomyHost(suit, s.host_index);
+            ASSERT_GT(host.taper_bottom_half_right, 0 * mm);
+            double const w = pelvisRightReference(host, spec.anchor_percent[2]);
+            EXPECT_LE(w, mmOf(host.half_extents.right));
+            double const semi = std::max(1.0, spec.semi_percent[0] * w / 100.0);
+            EXPECT_NEAR(mmOf(s.solid.half_extents.right), semi, 0.5 + 1e-9);
+            if (seatAxis(spec.seat) != 0) {
+                double const anchor_right =
+                    mmOf(host.a.right) + (spec.anchor_percent[0] * w / 100.0);
+                EXPECT_NEAR(mmOf(s.solid.a.right), anchor_right, 0.5 + 1e-9);
+            }
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 0);
+}
+
 }  // namespace
 }  // namespace unbound

@@ -490,7 +490,8 @@ TEST(ArmPoseTest, SegmentRadiusIsTheModellingArmSegmentRadius) {
 // each grown by `segment_radius`, on every suit. A relation off the suit's own body data, never a
 // pinned distance. Measured, not promised on the slim pack (PLAN-thruster-orbs, restored in step
 // 3) for the yoke and chest on every suit, the head on the light and medium and the heavy's right
-// shoulder joint:
+// shoulder joint, and since PLAN-body-proportions (orchestrator D29; segment 4 re-plans the arm)
+// the heavy's right upper arm, held to at most 0.5 mm (0.30 mm measured on that body):
 // their deepest intrusion is logged; every other part keeps the assertion.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndCardinalAim) {
     std::vector<double> fractions;
@@ -573,6 +574,17 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
                                  (heavy ? (kind == BodyPartKind::k_shoulder_joint &&
                                            body[j].side == BodySide::k_right)
                                         : kind == BodyPartKind::k_head);
+            bool const d29 =
+                heavy && kind == BodyPartKind::k_upper_arm && body[j].side == BodySide::k_right;
+            if (d29) {
+                EXPECT_LE(deepest[j], 0.5) << suit::name(suit) << " part " << j;
+                if (deepest[j] > 0.0) {
+                    std::printf("[measured] %s utility arm %.2f mm into part %zu (kind %d)\n",
+                                std::string(suit::name(suit)).c_str(), deepest[j], j,
+                                static_cast<int>(kind));
+                }
+                continue;
+            }
             if (!demoted) {
                 EXPECT_LE(deepest[j], 0.0) << suit::name(suit) << " part " << j;
                 continue;
