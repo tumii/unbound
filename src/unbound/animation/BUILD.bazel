@@ -614,6 +614,27 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "thruster_layout_check_test",
+    srcs = ["thruster_layout_check_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":body_motion",
+        ":body_motion_drive",
+        ":thruster_firing",
+        ":thruster_layout_check",
+        ":thruster_mount",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
 # carrierGripperPoses, PLAN-robot-grippers; railClawPose, PLAN-large-weapon-rail). Nothing in this
 # package depends on it.
