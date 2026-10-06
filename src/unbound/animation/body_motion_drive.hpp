@@ -84,6 +84,14 @@
 //      (light, up to 4.7 mm deep), -90..-48 (medium, 4.8 mm) and -90..-48 degrees (heavy, 4.8
 //      mm), the elbow at -90..-81 (medium, 2.9 mm) and between -90 and -66 (heavy, 3.3 mm), the
 //      upper arm at -90 (light, 3.2 mm), -90..-86 (medium, 2.5 mm) and -90..-70 (heavy, 3.6 mm).
+//      The left (steadying) arm likewise (developer O18, "arm in view: demote, fix later"): the
+//      left forearm and the left-hand item cover the crosshair at looks of -60 degrees and below
+//      on the light and the medium (already so on main, worse with the eye forward), and on the
+//      heavy too. Measured standing with the first small and medium class gun, view yaws 0, 37 and
+//      200: light chaingun S at -90 only, 14.4 mm deep (elbow); medium chaingun S -89..-65, 29.2 mm
+//      (forearm); medium chaingun M -88..-79, 5.4 mm; heavy chaingun S -89..-59, 62.7 mm (forearm),
+//      73.7 mm (elbow) at -89; heavy chaingun M -88..-64, 36.9 mm (forearm), 47.7 mm (elbow) at
+//      -89. To be solved by PLAN-held-arm-reach and segment 4 (PLAN-high-base-short-arm).
 // E and A/D for walkers were verified by a throwaway probe in PLAN-stride-and-surface-lean fix
 // round 2: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
 // leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
