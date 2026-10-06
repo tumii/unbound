@@ -1098,7 +1098,9 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:anatomy",
         "//unbound/modelling:suit",
+        ":anatomy_mesh",
         ":mannequin_mesh",
     ],
 )
@@ -1108,6 +1110,7 @@ cc_test(
     name = "suit_mesh_test",
     srcs = ["suit_mesh_test.cc"],
     deps = [
+        ":anatomy_mesh",
         ":entity_vertex",
         ":suit_mesh",
         "//src/unbound/animation:thruster_firing",
@@ -1119,6 +1122,7 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "//unbound/modelling:body_solid",
+        "//unbound/modelling:anatomy",
     ],
 )
 
