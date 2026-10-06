@@ -192,8 +192,12 @@ struct FiredFlameHit {
 ///   - mounts `M = thrusterMounts(suit, c, length)`, each on its pod's bone (`thrusterBone`):
 ///     `k_pan` and `k_connector` of every pod `m` (`mountOutsideMm` of the pan alone and of the
 ///     connector alone; owner `m`, the firing pod's own included, its own connector only where it
-///     lies outside its own ball: `max(connector, r - |x - c_i|)`, since inside the opaque ball
-///     neither the boss nor the flame shows); `k_yoke` of every `k_yoked` pod
+///     lies outside its own ball: `connectorOutsideBallMm(M[i], r, ·)`, the exact distance to the
+///     part of the connector capsule outside the orb's ball, since inside the opaque ball neither
+///     the boss nor the flame shows; a sample lying in the ball, e.g. the outlet sample `j = 0`,
+///     meets the own connector only if that outer part lies within `f_j + m` of it; `max(connector,
+///     r - |x - c_i|)` would be only a lower bound of that distance and would count such samples
+///     against the hidden part); `k_yoke` of every `k_yoked` pod
 ///     `m != i`, the ball of radius `yokeBoundMm` about its centre, and of pod `i` itself when it
 ///     is `k_yoked`, its yoke posed for `yokePivotAxis(s_i, a_b, (0, 0, 1), (1, 0, 0))` with `a_b`
 ///     the fired axis in its bone's axes (`yokeOutsideMm`); `k_chest_base`
