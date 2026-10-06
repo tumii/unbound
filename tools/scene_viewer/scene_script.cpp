@@ -456,6 +456,11 @@ std::variant<SceneScript, std::string> parseSceneArgs(std::vector<std::string_vi
             std::optional<render::SuitModel> const model = render::suitModelFromToken(value);
             if (!model) return "unknown --suit-model '" + std::string(value) + "'";
             script.suit_model = *model;
+        } else if (flag == "--mesh-armor") {
+            if (value != "on" && value != "off") {
+                return "unknown --mesh-armor '" + std::string(value) + "'";
+            }
+            script.mesh_armor = value == "on";
         } else if (flag == "--body-motion") {
             if (value != "on" && value != "off") {
                 return "unknown --body-motion '" + std::string(value) + "'";

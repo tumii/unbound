@@ -99,6 +99,7 @@ cc_test(
     name = "body_test",
     srcs = ["suit/body_test.cc"],
     deps = [
+        ":body_solid",
         ":frame_offset",
         ":suit",
         "//unbound/common:enum",
@@ -213,5 +214,40 @@ cc_test(
         "//unbound/common:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-anatomy-mesh: the host rule, the muscle seat rule, the undersuit and the helmet shell.
+cc_test(
+    name = "anatomy_test",
+    srcs = ["suit/anatomy_test.cc"],
+    deps = [
+        ":anatomy",
+        ":body_solid",
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-anatomy-mesh: the muscle table, the mesh-mode host parts and the undersuit solid.
+cc_library(
+    name = "anatomy",
+    srcs = ["suit/anatomy.cpp"],
+    hdrs = [
+        "suit/anatomy.hpp",
+        "suit/muscle.hpp",
+    ],
+    deps = [
+        ":body_solid",
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
     ],
 )

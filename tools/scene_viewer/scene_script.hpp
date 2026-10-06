@@ -188,6 +188,9 @@ struct SceneScript {
     ///   value is a parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_mesh`, the game's
     ///   default (PLAN-deep-plates).
     render::SuitModel suit_model = render::SuitModel::k_mesh;
+    /// `--mesh-armor on|off` (PLAN-anatomy-mesh): `FrameScene::mesh_armor`; any other value is
+    ///   the parse error `"unknown --mesh-armor '<v>'"`; repeated: the last wins. Default on.
+    bool mesh_armor = true;
     /// `--body-motion on|off` (PLAN-body-motion): `FrameScene::body_motion`; any other value is
     ///   the parse error `"unknown --body-motion '<v>'"`. Defaults to on, the game's default.
     bool body_motion = true;
@@ -370,7 +373,8 @@ struct SceneScript {
 ///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
 ///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule|mesh`
 ///   (repeatable: a later occurrence replaces an earlier one, so the last one wins and a script
-///   can override a wrapper's default), `--body-motion on|off` (see `SceneScript::body_motion`),
+///   can override a wrapper's default), `--mesh-armor on|off` (see `SceneScript::mesh_armor`),
+///   `--body-motion on|off` (see `SceneScript::body_motion`),
 ///   `--death-debris on|off` (see `SceneScript::death_debris`), `--glow-percent N` (see
 ///   `SceneScript::glow_percent`), `--tilt-percent N` (see `SceneScript::tilt_percent`),
 ///   `--third-port <1|2|3>` (see `SceneScript::third_port`),

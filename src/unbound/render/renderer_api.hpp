@@ -225,6 +225,9 @@ struct FrameScene {
     /// Shield, overcharge and spawn shells, the ski dish and status bars are the same in every
     /// mode. 3D only: the 2D backend ignores it and always draws the capsule.
     render::SuitModel suit_model = render::SuitModel::k_body;
+    /// Scene viewer only (`--mesh-armor off`, PLAN-anatomy-mesh): mesh-mode suits skip their
+    /// armour layer. The game never changes it.
+    bool mesh_armor = true;
     /// Whether suit bodies move this frame (`graphics` config `body_motion`, applied live). When
     /// false every suit is posed with the zero `BodyMotion`: the head, torso and legs hold their
     /// rest pose and only the arms move. 3D only: the 2D backend poses every suit with the zero

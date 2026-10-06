@@ -18,6 +18,7 @@
 #include "unbound/common/weapon/weapon_type.hpp"
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/gripper.hpp"
 #include "unbound/modelling/suit/hand.hpp"
@@ -397,8 +398,11 @@ inline constexpr std::size_t k_max_thrusters = 16;
 ///   integer proportions and `body` its parts
 ///   (`buildBody(body_proportions)`, the drawn mannequin, grown by `drawnInflation`), in the body
 ///   frame; `core_body` the un-inflated layer of the same parts
-///   (`buildCoreBody(body_proportions)`); `eyes` the glowing
-///   eye orbs on the head bone (`buildEyeOrbs(body_proportions)`; PLAN-mannequin-skeleton).
+///   (`buildCoreBody(body_proportions)`); `eyes` the mid model's glowing optics on the head bone,
+///   seated on the drawn helmet (`buildEyeOrbs(body_proportions, helmet_optics, inflation)`), and
+///   `optics` the mesh model's, seated on the helmet shell (`buildEyeOrbs(body_proportions,
+///   helmet_optics, inflation - plate_thickness)`), `helmet_optics` and `plate_thickness` of
+///   `armorLayout(type)` (PLAN-anatomy-mesh S5, P4).
 ///   `skeleton` is its rest skeleton (`buildSkeleton(body_proportions)`), in the body frame.
 ///   `carriers` are the weapon carrier arms, in the body frame. `handover` is the hand-over anchor
 ///   (`derivedHandover(body_proportions)`) and `swing` the swing anchor beside the right hip
@@ -415,7 +419,8 @@ struct SuitGeometry {
     BodyProportions body_proportions;
     std::array<BodyPart, k_body_part_max> body;
     std::array<BodyPart, k_body_part_max> core_body;
-    std::array<EyeOrb, k_eye_orb_count> eyes;
+    EyeOrbs eyes;
+    EyeOrbs optics;
     Skeleton skeleton;
     CarrierArms carriers;
     FrameOffsetMm handover;
@@ -530,7 +535,7 @@ struct SuitGeometryInputs {
 ///   `thruster_entries = thrusterEntries(in.thrusters)`; `arm = {derivedArmRoot(body_proportions,
 ///   arm_root_right), {l, l, k_utility_arm_hand_segment_length}, k_utility_arm_segment_radius,
 ///   idle_tilt_back, arm_hang, arm_fire_hint, arm_ready}`; `body = buildBody(body_proportions)`;
-///   `core_body = buildCoreBody(body_proportions)`; `eyes = buildEyeOrbs(body_proportions)`;
+///   `core_body = buildCoreBody(body_proportions)`; `eyes` and `optics` as `SuitGeometry` states;
 ///   `skeleton = buildSkeleton(body_proportions)`; `carriers = derivedCarrierArms(body_proportions,
 ///   capacity, carrier_segment_lengths, arm.root, l)`; `handover =
 ///   derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`; `hand =
@@ -562,7 +567,11 @@ struct SuitGeometryInputs {
         .body_proportions = in.body_proportions,
         .body = buildBody(in.body_proportions),
         .core_body = buildCoreBody(in.body_proportions),
-        .eyes = buildEyeOrbs(in.body_proportions),
+        .eyes = buildEyeOrbs(in.body_proportions, armorLayout(in.type).helmet_optics,
+                             in.body_proportions.inflation),
+        .optics =
+            buildEyeOrbs(in.body_proportions, armorLayout(in.type).helmet_optics,
+                         in.body_proportions.inflation - armorLayout(in.type).plate_thickness),
         .skeleton = buildSkeleton(in.body_proportions),
         .carriers = derivedCarrierArms(in.body_proportions, description.capacity,
                                        in.carrier_segment_lengths, arm_root, l),
@@ -1278,11 +1287,73 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     return std::span<BodyPart const>(suitGeometry(t).core_body);
 }
 
-/// \brief `suitGeometry(t).eyes`: `buildEyeOrbs(body_proportions)` of `t`, on the head bone.
+/// \brief The mid model's eyes: the first `count` of `suitGeometry(t).eyes`
+///   (`armorLayout(t).helmet_optics` optics, seated on the drawn helmet, the core head ellipsoid
+///   grown by `inflation`), on the head bone. Every centre lies within `[-k_eye_orb_radius,
+///   k_eye_orb_radius / 2]` of the drawn head part (`bodyPartOutsideMm`); neighbouring centres are
+///   at least `2 * k_eye_orb_radius` apart (static_asserted).
 /// \pre as `suitGeometry`.
 [[nodiscard]] constexpr std::span<EyeOrb const> suitEyeOrbs(suit::SuitType t) {
-    return std::span<EyeOrb const>(suitGeometry(t).eyes);
+    EyeOrbs const& eyes = suitGeometry(t).eyes;
+    return std::span<EyeOrb const>(eyes.orbs.data(), eyes.count);
 }
+
+/// \brief The mesh model's optics: the first `count` of `suitGeometry(t).optics`, the same count
+///   and `up` per index as `suitEyeOrbs(t)`, `right` the same up to the ratio of the two seats'
+///   widths (same sign per index), seated on the helmet shell (the core head ellipsoid grown by
+///   `inflation - plate_thickness`). Every centre lies within `[-k_eye_orb_radius,
+///   k_eye_orb_radius / 2]` of the helmet shell (`helmetShellOutsideMm`, anatomy.hpp);
+///   neighbouring centres are at least `2 * k_eye_orb_radius` apart (static_asserted).
+/// \pre as `suitGeometry`.
+[[nodiscard]] constexpr std::span<EyeOrb const> suitHelmetOptics(suit::SuitType t) {
+    EyeOrbs const& optics = suitGeometry(t).optics;
+    return std::span<EyeOrb const>(optics.orbs.data(), optics.count);
+}
+
+}  // namespace modelling
+
+namespace detail {
+
+/// \brief Whether `row` holds `count` optics whose neighbouring centres are at least `2 *
+///   k_eye_orb_radius` apart.
+[[nodiscard]] constexpr bool opticsSpaced(EyeOrbs const& row, std::size_t count) {
+    if (row.count != count) return false;
+    I64 const gap = (2 * k_eye_orb_radius).numerical_value_in(mm);
+    for (std::size_t i = 0; i + 1 < row.count; ++i) {
+        I64 const dr =
+            (row.orbs[i + 1].center.right - row.orbs[i].center.right).numerical_value_in(mm);
+        I64 const df =
+            (row.orbs[i + 1].center.forward - row.orbs[i].center.forward).numerical_value_in(mm);
+        if ((dr * dr) + (df * df) < gap * gap || dr <= 0) return false;
+    }
+    return true;
+}
+
+}  // namespace detail
+
+inline namespace modelling {
+
+static_assert(detail::opticsSpaced(suitGeometry(suit::SuitType::k_light).eyes,
+                                   armorLayout(suit::SuitType::k_light).helmet_optics));
+static_assert(detail::opticsSpaced(suitGeometry(suit::SuitType::k_medium).eyes,
+                                   armorLayout(suit::SuitType::k_medium).helmet_optics));
+static_assert(detail::opticsSpaced(suitGeometry(suit::SuitType::k_heavy).eyes,
+                                   armorLayout(suit::SuitType::k_heavy).helmet_optics));
+static_assert(detail::opticsSpaced(suitGeometry(suit::SuitType::k_light).optics,
+                                   armorLayout(suit::SuitType::k_light).helmet_optics));
+static_assert(detail::opticsSpaced(suitGeometry(suit::SuitType::k_medium).optics,
+                                   armorLayout(suit::SuitType::k_medium).helmet_optics));
+static_assert(detail::opticsSpaced(suitGeometry(suit::SuitType::k_heavy).optics,
+                                   armorLayout(suit::SuitType::k_heavy).helmet_optics));
+// PLAN-anatomy-mesh Design §Helmet: the helmet shell (core head grown by `inflation -
+// plate_thickness`) lies strictly outside the core head, so the inflation exceeds the plate
+// thickness on every suit.
+static_assert(suitGeometry(suit::SuitType::k_light).body_proportions.inflation >
+              armorLayout(suit::SuitType::k_light).plate_thickness);
+static_assert(suitGeometry(suit::SuitType::k_medium).body_proportions.inflation >
+              armorLayout(suit::SuitType::k_medium).plate_thickness);
+static_assert(suitGeometry(suit::SuitType::k_heavy).body_proportions.inflation >
+              armorLayout(suit::SuitType::k_heavy).plate_thickness);
 
 /// \brief `suitGeometry(t).skeleton`: `buildSkeleton(body_proportions)` of `t`.
 /// \pre as `suitGeometry`.
@@ -1579,7 +1650,10 @@ namespace detail {
     suit::SuitDescription const& suit_row = suit::describe(row.type);
     BodyProportions const& p = row.body_proportions;
     std::array<BodyPart, k_body_part_max> const& body = row.body;
-    if (body != buildBody(p) || row.core_body != buildCoreBody(p) || row.eyes != buildEyeOrbs(p)) {
+    if (body != buildBody(p) || row.core_body != buildCoreBody(p) ||
+        row.eyes != buildEyeOrbs(p, armorLayout(row.type).helmet_optics, p.inflation) ||
+        row.optics != buildEyeOrbs(p, armorLayout(row.type).helmet_optics,
+                                   p.inflation - armorLayout(row.type).plate_thickness)) {
         return false;
     }
     if (!skeletonHolds(row)) return false;
