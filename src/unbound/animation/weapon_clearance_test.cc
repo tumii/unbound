@@ -52,6 +52,7 @@ constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 constexpr std::array<bool, 3> k_every_suit = {true, true, true};
 constexpr std::array<bool, 3> k_no_suit = {false, false, false};
 constexpr std::array<bool, 3> k_medium_and_heavy = {false, true, true};
+constexpr std::array<bool, 3> k_heavy_only = {false, false, true};
 constexpr double k_sample_spacing_mm = 10.0;
 constexpr int k_spin_steps = 24;
 
@@ -829,14 +830,15 @@ TEST(BodyMotionPromisesTest, SkiingNoGunEntersTheBodyAndTheRightHandReachesTheGr
 }
 
 // Promises C and D airborne: at rest and at full speed forward, backward and to either side.
-// Measured, not promised where `report` does not assert (PLAN-mannequin-skeleton D2).
+// Measured, not promised where `report` does not assert (PLAN-mannequin-skeleton D2; the medium's
+// reach since PLAN-look-pitch, whose steep standoff moves the side-arm thumper out at -45).
 TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     for (auto const [ahead, right] : std::vector<std::pair<double, double>>{
              {0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}}) {
         measurePromises(tally, Stance::k_airborne, 45, ahead, right);
     }
-    report("C/D airborne", tally, k_every_suit, k_medium_and_heavy);
+    report("C/D airborne", tally, k_every_suit, k_heavy_only);
 }
 
 // --- the attached state and walking (PLAN-stride-and-surface-lean) ---

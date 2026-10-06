@@ -11,6 +11,7 @@
 #include "src/unbound/core/types.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/look_rig.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -188,10 +189,29 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
     return cross(aimDirFromYawPitch(yaw_rad, pitch_rad), detail::meleeSwingLeft(yaw_rad));
 }
 
-/// \brief The suit's eye point: `feet + (0, 0, eyeHeightMm(state.suit_type))`.
-[[nodiscard]] inline Vec3<Length> eyePoint(PlayerState const& state) {
+/// \brief The eye point of `state`'s suit for a look of yaw `yaw` and elevation `pitch`
+///   (radians): `feet + h * f + (0, 0, u)`, `h = (cos yaw, sin yaw, 0)`, `(f, u) =
+///   lookEyeOffset(state.suit_type, pitch)` (physics/look_rig.hpp: the eye rigid in the head of
+///   the body bent by `lookPose(pitch)`).
+/// \pre `state.suit_type` valid; `yaw`, `pitch` finite.
+/// \detail At `pitch == 0` exactly `feet + (0, 0, eyeHeightMm(state.suit_type))` (the eye of
+///   before), bit for bit. Only `state.suit_type` and `state.body.position` are read (not
+///   `state.look`). Translating `state.body.position` translates the result; changing `yaw` turns
+///   it about the vertical through the feet. Pure.
+[[nodiscard]] inline Vec3<Length> eyePointForLook(PlayerState const& state, double yaw,
+                                                  double pitch) {
     Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
-    return feet + Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.suit_type)};
+    LookOffset const offset = lookEyeOffset(state.suit_type, pitch);
+    return feet +
+           Vec3<Length>{offset.forward * std::cos(yaw), offset.forward * std::sin(yaw), offset.up};
+}
+
+/// \brief The suit's eye point for its committed look: `eyePointForLook(state,
+///   yawFromQuantum(state.look.view_yaw), pitchFromQuantum(state.look.view_pitch))`.
+/// \pre `state.suit_type` valid.
+[[nodiscard]] inline Vec3<Length> eyePoint(PlayerState const& state) {
+    return eyePointForLook(state, yawFromQuantum(state.look.view_yaw),
+                           pitchFromQuantum(state.look.view_pitch));
 }
 
 /// \brief Below this distance an aim point is too close to the point it is measured from to
@@ -272,8 +292,9 @@ namespace detail {
 ///   `e = atan2(d.z, |d.xy|)`:
 ///   - `|d| <= k_degenerate_aim_from_spawn_mm`: `frame = view_dir` exactly.
 ///   - `|e| <= k_aim_frame_blend_start` (75 deg): `frame = normalize(d)`, bit-identical to the
-///     previous rule; it does not depend on `view_dir` or the view yaw (third person: the mount
-///     follows the target direction, not the camera).
+///     previous rule; it does not depend on `view_dir`, and on the view yaw and pitch only through
+///     the eye `eyePoint(state)` (at a level look not at all; third person: the mount follows the
+///     target direction, not the camera).
 ///   - steeper: with `a_t` the azimuth of `d.xy` (the view yaw when `|d.xy| < 1e-9 mm`), `a_v =
 ///     yawFromQuantum(state.look.view_yaw)` and `w = smoothstep(clamp((|e| - 75 deg) / (85 deg -
 ///     75 deg), 0, 1))` (`smoothstep(x) = 3x^2 - 2x^3`), the azimuth is `a_t + w * wrap(a_v -
@@ -318,27 +339,30 @@ namespace detail {
 
 /// \brief The aim of `state` toward `target` under the look `(heading_yaw_rad, view_pitch_rad)`
 ///   instead of the tick's: `weaponAim(s, target, aimDirFromYawPitch(heading_yaw_rad,
-///   view_pitch_rad))`, where `s` is `state` with `look.view_yaw = yawToQuantum(heading_yaw_rad)`
-///   and every other field as given. Presentation only: the 3D renderer poses the own body in first
-///   and third person with it, from the frame's mouselook angles and a crosshair point picked on
-///   the frame's own camera ray; the simulation never calls it (it aims with `weaponAim` of the
-///   tick's state toward the controls' `aim_target`). Pure.
+///   view_pitch_rad))`, where `s` is `state` with `look.view_yaw = yawToQuantum(heading_yaw_rad)`,
+///   `look.view_pitch = pitchToQuantum(view_pitch_rad)` (so `weaponAim` measures from the eye of
+///   the given look, `eyePoint(s)`) and every other field as given. Presentation only: the 3D
+///   renderer poses the own body in first and third person with it, from the frame's mouselook
+///   angles and a crosshair point picked on the frame's own camera ray; the simulation never calls
+///   it (it aims with `weaponAim` of the tick's state toward the controls' `aim_target`). Pure.
 /// \pre `heading_yaw_rad` finite; `|view_pitch_rad| <= pi/2`.
 /// \detail `state.look` is never read (`view_pitch` and `aim_target` play no part), so two states
 ///   that differ only in `look` give the same result. With `v = aimDirFromYawPitch(heading_yaw_rad,
 ///   view_pitch_rad)`, a target on the view ray from the eye (`target` equal to `e + v * D` with
-///   `e = eyePoint(state)`, rounded to whole mm per axis as `roundedAimPoint` does, `D >= 1 m`)
-///   gives a `frame` within 2e-3 rad of `v` for every `|view_pitch_rad| <=
-///   k_aim_frame_max_elevation`, steep pitches included (the steep band's heading is the given
-///   heading, not the tick's `view_yaw`), whatever `state.look` and `state.body.position` hold. So
-///   a viewmodel drawn from this aim, with the eye and the crosshair point taken from the same
-///   frame, sits still relative to that frame's camera however far the sub-tick blend has moved the
-///   body; only `D` (the distance to what the crosshair is on) and the look angles move it.
-///   Translating `state.body.position` and `target` by the same vector leaves `frame` unchanged (up
-///   to floating-point rounding) and moves `target` by that vector, as for `weaponAim`.
+///   `e = eyePointForLook(state, heading_yaw_rad, view_pitch_rad)`, rounded to whole mm per axis as
+///   `roundedAimPoint` does, `D >= 1 m`) gives a `frame` within 2e-3 rad of `v` for every
+///   `|view_pitch_rad| <= k_aim_frame_max_elevation`, steep pitches included (the steep band's
+///   heading is the given heading, not the tick's `view_yaw`), whatever `state.look` and
+///   `state.body.position` hold. So a viewmodel drawn from this aim, with the eye and the crosshair
+///   point taken from the same frame, sits still relative to that frame's camera however far the
+///   sub-tick blend has moved the body; only `D` (the distance to what the crosshair is on) and the
+///   look angles move it. Translating `state.body.position` and `target` by the same vector leaves
+///   `frame` unchanged (up to floating-point rounding) and moves `target` by that vector, as for
+///   `weaponAim`.
 [[nodiscard]] inline WeaponAim weaponAimForLook(PlayerState state, Vec3<Length> const& target,
                                                 double heading_yaw_rad, double view_pitch_rad) {
     state.look.view_yaw = yawToQuantum(heading_yaw_rad);
+    state.look.view_pitch = pitchToQuantum(view_pitch_rad);
     return weaponAim(state, target, aimDirFromYawPitch(heading_yaw_rad, view_pitch_rad));
 }
 
@@ -435,9 +459,11 @@ namespace detail {
 ///   `k_throw`: `eyePoint(state) + b.right*o.right + b.up*o.up + b.forward*o.forward`. Every other
 ///   mount: `pivot + b.right*o.right + b.up*(o.up + e - s) + b.forward*o.forward + h.horizontal *
 ///   S * aim_dir.z^2` with `pivot = feet + (0, 0, s)`, `h = detail::headingBasis(aim_dir)`, `T =
-///   firingSteepStandoff(state.suit_type, mount)` and `S = T.up` when `aim_dir.z >= 0`, else
-///   `T.down` (mm). Here `b = detail::aimBasis(aim_dir, h.horizontal)`, `o =
-///   firingOffset(state.suit_type, mount)`, `e = eyeHeightMm(state.suit_type)`, `s =
+///   lookSteepStandoff(state.suit_type, mount)` (physics/look_rig.hpp) and `S = T.up` when
+///   `aim_dir.z >= 0`, else `T.down` (mm). `T.down` clears the body bent by `lookPose` at a
+///   vertical downward look (`lookSteepStandoff`). Here `b = detail::aimBasis(aim_dir,
+///   h.horizontal)`, `o = firingOffset(state.suit_type, mount)`, `e =
+///   eyeHeightMm(state.suit_type)`, `s =
 ///   suitGeometry(state.suit_type).body_proportions.shoulder_up`.
 /// \pre `aim_dir` unit; `mount != FiringMount::k_count`; `state.suit_type` valid.
 /// \detail For a level aim (`aim_dir.z == 0`) the standoff term is zero: every mount gives exactly
@@ -462,7 +488,11 @@ namespace detail {
 ///   along `h.horizontal`, and at `(0, 0, 1)` `T.up - lift`, with `lift = o.up + e - s` (the
 ///   heading being `headingBasis`'s fallback, world +x, there); for the hand and sidearm mounts
 ///   that is at least `L.chest_front + clear` and `max(L.chest_front, L.head_front) + clear`
-///   (`derivedSteepStandoff`'s `clear`, `L = bodyLandmarks(body_proportions)`).
+///   (`clear = steepAimClear(h)` of `lookSteepStandoff`, `L = bodyLandmarks(body_proportions)`),
+///   and at `(0, 0, -1)` also at least `max(F_head, F_chest) + clear` (`lookSteepStandoff`'s
+///   forward reach of the bent head and chest). `k_throw` moves with `eyePoint(state)`, which
+///   follows the committed look (`eyePointForLook`); the other mounts read only the rest eye
+///   height `e`.
 ///   Translating `state.body.position` translates the result by the same vector. `b.right` is
 ///   horizontal and the heading's right for every aim with a horizontal part (including aims
 ///   steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point turns with the
@@ -482,7 +512,7 @@ namespace detail {
     return detail::mountPoint(
         feet, aim_dir, offset, eyeHeightMm(state.suit_type),
         MilliMeterF64{suitGeometry(state.suit_type).body_proportions.shoulder_up},
-        firingSteepStandoff(state.suit_type, mount));
+        lookSteepStandoff(state.suit_type, mount));
 }
 
 /// \brief The box of the weapon in `slot` held at its firing position for `aim`.
@@ -531,9 +561,11 @@ namespace detail {
 ///   `bodyPartPoses(state, aim.frame)`) likewise; where the grip is out of reach the right arm
 ///   stretches toward it as the clamped two-bone solve gives. Measured, not promised
 ///   (PLAN-mannequin-skeleton D2): on the mannequin body, at whole-degree pitches and four view
-///   yaws, the wrist target lies up to 37.7 mm (light), 21.7 mm (medium) and 25.8 mm (heavy)
-///   beyond reach under the standing motion and up to 66.8, 54.1 and 59.8 mm on the upright body,
-///   in both cases the side-arm thumper around +70 degrees.
+///   yaws, the wrist target lies up to 164.3 mm (light), 188.9 mm (medium) and 188.4 mm (heavy)
+///   beyond reach under the standing motion and up to 255.5, 287.9 and 297.1 mm on the upright
+///   body, in both cases at -89 degrees (the light's side-arm thumper, the medium's and heavy's
+///   chaingun M), where `lookSteepStandoff` stands the gun clear of the bent head
+///   (PLAN-look-pitch).
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
@@ -577,9 +609,11 @@ namespace detail {
 /// \brief Where a thrown item or flag spawns: `firingPoint(state, aim_dir, FiringMount::k_throw)`
 ///   (the utility arm's fling-end tip: at level aim `derivedArmReleaseOffset(l)` from the arm root,
 ///   above and to the right of the head, PLAN-utility-arm-rig). At least
-///   `firingOffset(suit, k_throw).right` from the capsule axis for every aim, the
-///   straight-up/-down aims included (the eye is on the axis and the aim basis' `right` is always
-///   horizontal); that may be inside the capsule radius.
+///   `firingOffset(suit, k_throw).right` from the vertical line through `eyePoint(state)` for every
+///   aim, the straight-up/-down aims included (the aim basis' `right` is always horizontal); that
+///   may be inside the capsule radius. The eye is on the capsule axis at a level look and
+///   `lookEyeOffset(suit, pitch).forward` from it along the view heading otherwise
+///   (`eyePointForLook`).
 /// \detail The spawn is inside the thrower's capsule on some aims; the round passes through its
 ///   owner while its age is below `k_owner_collision_grace` (physics/projectile.hpp). The first
 ///   un-graced step sweeps from the round's position at age `k_owner_collision_grace -
@@ -589,10 +623,11 @@ namespace detail {
 ///   thrown flag is not covered: a flying flag passes through every agent, physics/flag_step.hpp)
 ///   is clear of the thrower's capsule (its sphere outside it) at that last graced position, on
 ///   every suit and yaw, for a thrower standing still in the air. Below -60 degrees it is
-///   measured, not promised (throwaway probe 2026-10-05, yaw in 15-degree steps): the round is
-///   still inside at its last graced position for pitches -89..-78 on the light, -89..-71 on the
-///   medium and -89..-62 on the heavy, at worst 276.2, 487.1 and 593.5 mm deep (pitch -81), and
-///   then hits its own thrower on the first un-graced step.
+///   measured, not promised (throwaway probe of PLAN-look-pitch, yaw in 15-degree steps, the
+///   thrower's look along the aim so the eye is that look's): the round is still inside at its
+///   last graced position for pitches -89..-81 on the light, -88..-82 on the medium and -89..-80
+///   on the heavy, at worst 114.5, 89.7 and 168.7 mm deep (pitch -83), and then hits its own
+///   thrower on the first un-graced step.
 /// \pre `aim_dir` unit.
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {

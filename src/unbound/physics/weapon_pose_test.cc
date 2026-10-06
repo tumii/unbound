@@ -547,7 +547,7 @@ Vec3<Length> shoulderJointCentre(PlayerState const& state, double yaw_rad, doubl
 /// without its steep standoff term `heading * S * aim.z^2`.
 Vec3<Length> pointWithoutStandoff(PlayerState const& state, Vec3<double> const& aim, double yaw_rad,
                                   FiringMount mount) {
-    SteepStandoff const steep = firingSteepStandoff(state.suit_type, mount);
+    SteepStandoff const steep = lookSteepStandoff(state.suit_type, mount);
     MilliMeterF64 const standoff{aim.z >= 0.0 ? steep.up : steep.down};
     Vec3<double> const heading{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
     return firingPoint(state, aim, mount) - heading * (standoff * (aim.z * aim.z));
@@ -600,7 +600,7 @@ MilliMeterF64 liftOf(suit::SuitType suit, FiringMount mount) {
            MilliMeterF64{suitGeometry(suit).body_proportions.shoulder_up};
 }
 
-// `derivedSteepStandoff`'s `clear` for the class `firingSteepStandoff` documents for `mount`
+// `steepAimClear` for the class `lookSteepStandoff` documents for `mount`
 // (hand or sidearm).
 MilliMeterF64 clearOf(suit::SuitType suit, FiringMount mount) {
     weapon::WeaponCategoryType const c =
@@ -661,7 +661,7 @@ TEST(FiringPointTest, HandHeldMountsStandOutAlongTheHeadingByAtMostTheirStandoff
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
         for (FiringMount const mount : {FiringMount::k_hand, FiringMount::k_sidearm}) {
-            SteepStandoff const steep = firingSteepStandoff(suit, mount);
+            SteepStandoff const steep = lookSteepStandoff(suit, mount);
             for (double const yaw : {0.0, 0.7, -2.1}) {
                 Vec3<double> const heading{std::cos(yaw), std::sin(yaw), 0.0};
                 Length previous_up = 0.0 * mm;
@@ -702,7 +702,7 @@ TEST(FiringPointTest, VerticalAimsStandTheDocumentedDistanceInFrontOfTheAxisAndC
         MilliMeterF64 const front_up{std::max(land.chest_front, land.head_front)};
         for (FiringMount const mount : k_mounts) {
             if (mount == FiringMount::k_throw) continue;
-            SteepStandoff const steep = firingSteepStandoff(suit, mount);
+            SteepStandoff const steep = lookSteepStandoff(suit, mount);
             MilliMeterF64 const lift = liftOf(suit, mount);
             Vec3<Length> const down = firingPoint(state, {0.0, 0.0, -1.0}, mount);
             Vec3<Length> const up = firingPoint(state, {0.0, 0.0, 1.0}, mount);
@@ -733,7 +733,7 @@ TEST(FiringPointTest, AFinePitchSweepHasNoJumpIncludingAcrossLevel) {
         for (FiringMount const mount : k_mounts) {
             if (mount == FiringMount::k_throw) continue;
             FrameOffsetMm const o = firingOffset(suit, mount);
-            SteepStandoff const steep = firingSteepStandoff(suit, mount);
+            SteepStandoff const steep = lookSteepStandoff(suit, mount);
             // The point turns about the pivot with a lever no longer than the sum of its parts, and
             // the standoff term moves no faster than its full standoff per radian.
             MilliMeterF64 const rate = MilliMeterF64{absMm(o.right) + absMm(o.forward)} +
@@ -1178,7 +1178,7 @@ TEST(MountPointTest, IsFiringPointAndWeaponPoseAtIsFiringWeaponPoseBitForBit) {
                         detail::mountPoint(
                             feet, dir, firingOffset(suit, mount), eyeHeightMm(suit),
                             MilliMeterF64{suitGeometry(suit).body_proportions.shoulder_up},
-                            firingSteepStandoff(suit, mount)),
+                            lookSteepStandoff(suit, mount)),
                         firingPoint(state, dir, mount));
                 }
                 WeaponAim const aim = along(state, dir);
