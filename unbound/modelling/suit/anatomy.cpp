@@ -119,7 +119,12 @@ MusclePlacement placementOn(MuscleSpec const& spec, BodyPart const& host) {
                 .semi = semi,
                 .reference = std::max({length, mmOf(host.radius), mmOf(host.end_radius)})};
     }
-    Point const half = pointOf(host.half_extents);
+    Point half = pointOf(host.half_extents);
+    if (host.kind == BodyPartKind::k_pelvis && host.taper_bottom_half_right > 0 * mm) {
+        double const share = (1.0 + (spec.anchor_percent[2] / 100.0)) / 2.0;
+        half[0] = mmOf(host.taper_bottom_half_right) +
+                  ((half[0] - mmOf(host.taper_bottom_half_right)) * share);
+    }
     Point anchor{};
     Point semi{};
     for (std::size_t axis = 0; axis < 3; ++axis) {
