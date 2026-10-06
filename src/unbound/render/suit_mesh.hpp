@@ -52,8 +52,6 @@ inline constexpr double k_limb_taper = 4.0 / 5.0;
 inline constexpr std::size_t k_suit_mesh_vertex_max = 24000;
 /// \brief A joint sphere's drawn radius as a share of its primitive radius.
 inline constexpr float k_joint_draw_share = 3.0f / 5.0f;
-/// \brief Rings of the helmet dome's smooth loft.
-inline constexpr int k_helmet_rings = 10;
 /// \brief How far (mm) a suit mesh vertex may lie outside its part's primitive solid: the float
 ///   rounding of integer-mm solids.
 inline constexpr float k_suit_mesh_envelope_tolerance_mm = 0.5f;

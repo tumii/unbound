@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <vector>
+#include <span>
 
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/surface_nets.hpp"
@@ -11,6 +11,7 @@
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -107,6 +108,32 @@ EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_inde
     };
     return buildSurfaceNets(outside, gridAround(boundsOf(drawn), joint, cell),
                             MeshTone::k_undersuit);
+}
+
+EntityMeshData buildHelmetShellMesh(suit::SuitType suit) {
+    std::span<BodyPart const> const core = suitCoreBody(suit);
+    MilliMeterI32 const grow =
+        suitGeometry(suit).body_proportions.inflation - armorLayout(suit).plate_thickness;
+    BodyPart head{};
+    BodyPart jaw{};
+    for (BodyPart const& part : core) {
+        if (part.kind == BodyPartKind::k_head) head = inflatedPart(part, grow);
+        if (part.kind == BodyPartKind::k_jaw) jaw = inflatedPart(part, grow);
+    }
+    Bounds const head_bounds = boundsOf(head);
+    Bounds const jaw_bounds = boundsOf(jaw);
+    Bounds both{};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        both.low[axis] = std::min(head_bounds.low[axis], jaw_bounds.low[axis]);
+        both.high[axis] = std::max(head_bounds.high[axis], jaw_bounds.high[axis]);
+    }
+    Point const joint = boneJointOf(suit, head);
+    auto const outside = [&](std::array<double, 3> const& local) {
+        return helmetShellOutsideMm(suit, local[0] + joint[0], local[2] + joint[1],
+                                    local[1] + joint[2]);
+    };
+    return buildSurfaceNets(outside, gridAround(both, joint, mannequinCellMm(head)),
+                            MeshTone::k_primary);
 }
 
 }  // namespace unbound::render3d

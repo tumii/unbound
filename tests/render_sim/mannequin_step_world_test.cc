@@ -27,6 +27,7 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 
 namespace unbound {
@@ -101,11 +102,14 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
                 EXPECT_TRUE(finite(parts.parts[p].b)) << p;
                 EXPECT_TRUE(finite(parts.parts[p].frame_origin)) << p;
             }
-            std::array<EyeOrbPose, k_eye_orb_count> const orbs =
-                eyeOrbPosesOn(state, posedSkeleton(state, aim, world.tick, motion));
-            for (EyeOrbPose const& orb : orbs) {
-                EXPECT_TRUE(finite(orb.center));
-                EXPECT_TRUE(std::isfinite(orb.radius.numerical_value_in(mm)));
+            for (EyeSeat const seat : {EyeSeat::k_drawn, EyeSeat::k_mesh}) {
+                EyeOrbPoses const orbs =
+                    eyeOrbPosesOn(state, posedSkeleton(state, aim, world.tick, motion), seat);
+                EXPECT_EQ(orbs.count, armorLayout(state.suit_type).helmet_optics);
+                for (std::size_t i = 0; i < orbs.count; ++i) {
+                    EXPECT_TRUE(finite(orbs.orbs[i].center));
+                    EXPECT_TRUE(std::isfinite(orbs.orbs[i].radius.numerical_value_in(mm)));
+                }
             }
 
             std::vector<PartOverlap> const overlaps = bodySelfOverlaps(

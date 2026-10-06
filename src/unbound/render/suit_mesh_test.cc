@@ -2966,14 +2966,11 @@ constexpr std::size_t loftTriangles(int rings) {
            (2 * static_cast<std::size_t>(k_loft_segments));
 }
 
-TEST_P(BuildSuitMeshesTest, TheHelmetDomeIsSmoothAndTheHelmetPlatesHardEdged) {
+TEST_P(BuildSuitMeshesTest, TheHelmetPlatesAreHardEdged) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (body()[i].kind != BodyPartKind::k_head) continue;
-        EntityMeshData const& m = m_meshes[i];
-        std::size_t const dv = loftVertices(k_helmet_rings);
-        std::size_t const dt = loftTriangles(k_helmet_rings);
-        expectSmooth(m, 0, dv, 0, dt, 3);
-        expectHardEdged(slice(m, dv, m.vertices.size() - dv, dt, triangleCount(m) - dt));
+        ASSERT_FALSE(m_layers[i].armor.vertices.empty());
+        expectHardEdged(m_layers[i].armor);
         return;
     }
     ADD_FAILURE() << "no head";

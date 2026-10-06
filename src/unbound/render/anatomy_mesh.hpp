@@ -37,4 +37,13 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 /// \pre as `undersuitCellMm`.
 [[nodiscard]] EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_index);
 
+/// \brief The helmet shell in the head bone's rest frame (local `(x, y, z) = (right, up, forward)`
+///   minus `suitSkeleton(suit).joint[k_head]`): surface nets of `helmetShellOutsideMm` over the
+///   axis-aligned bounds of the core head ellipsoid and core jaw box, each grown by `inflation -
+///   plate_thickness`, grown by two cells, cell `mannequinCellMm` of the grown head ellipsoid.
+///   Every vertex `k_primary`. Closed, non-empty, deterministic; every vertex within one cell of
+///   the shell's surface (`|helmetShellOutsideMm| <= cell` at it).
+/// \pre `suit` valid.
+[[nodiscard]] EntityMeshData buildHelmetShellMesh(suit::SuitType suit);
+
 }  // namespace unbound::render3d

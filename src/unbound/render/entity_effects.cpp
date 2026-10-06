@@ -89,15 +89,17 @@ void addWristLaserBox(unbound::render3d::EntityRenderer& entity_renderer,
                                    toRenderDir(box.up), color);
 }
 
-/// \brief The four glowing eye orbs of `state`'s suit on the head bone of `pose`
-///   (`eyeOrbPosesOn`), each `addSphere(center, radius, eyeOrbColor(body_color),
+/// \brief The glowing optics of `state`'s suit seated on `seat`'s helmet on the head bone of
+///   `pose` (`eyeOrbPosesOn`), each `addSphere(center, radius, eyeOrbColor(body_color),
 ///   glowForAlpha(k_glow_suit_optics, 1))`.
 void addEyeOrbs(unbound::render3d::EntityRenderer& entity_renderer,
                 unbound::PlayerState const& state, unbound::SkeletonPose const& pose,
-                SDL_FColor body_color) {
+                SDL_FColor body_color, unbound::EyeSeat seat) {
     float const glow = glowForAlpha(k_glow_suit_optics, 1.0f);
     SDL_FColor const color = eyeOrbColor(body_color);
-    for (unbound::EyeOrbPose const& orb : unbound::eyeOrbPosesOn(state, pose)) {
+    unbound::EyeOrbPoses const orbs = unbound::eyeOrbPosesOn(state, pose, seat);
+    for (std::size_t i = 0; i < orbs.count; ++i) {
+        unbound::EyeOrbPose const& orb = orbs.orbs[i];
         entity_renderer.addSphere(toRenderVec3(orb.center),
                                   orb.radius.numerical_value_in(unbound::mm), color, glow);
     }
@@ -878,7 +880,8 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
             addMannequinPart(entity_renderer, part_meshes[i], poses.parts[i], palette);
         }
     }
-    addEyeOrbs(entity_renderer, state, skeleton, body_color);
+    addEyeOrbs(entity_renderer, state, skeleton, body_color,
+               model == SuitModel::k_mesh ? unbound::EyeSeat::k_mesh : unbound::EyeSeat::k_drawn);
     addWristLaserBox(entity_renderer, state, aim, now, effect_color, motion);
 }
 

@@ -87,5 +87,24 @@ struct MuscleSolid {
 [[nodiscard]] double undersuitOutsideMm(suit::SuitType suit, std::size_t part_index, double right,
                                         double forward, double up);
 
+/// \brief How far body-frame point `(right, forward, up)` (mm) lies outside the mesh-mode helmet
+///   shell of `suit`: `smin(E, J, k_h)` (the smooth minimum of `undersuitOutsideMm`) with `E`, `J`
+///   the `bodyPartOutsideMm` of the core head ellipsoid and the core jaw box, each grown by
+///   `inflation - armorLayout(suit).plate_thickness` (`inflatedPart`), and `k_h` the core jaw's
+///   `rounding` (mm): the jaw guard flows out of the dome as a chin guard. Negative inside. Pure.
+/// \detail Every point inside the core head or the core jaw is inside (the grown parts contain
+///   them and `smin <= min`). Every `suitHelmetOptics(suit)` centre has a value in
+///   `[-k_eye_orb_radius, k_eye_orb_radius / 2]` (seated: neither floating nor buried).
+/// \pre `suit` valid.
+[[nodiscard]] double helmetShellOutsideMm(suit::SuitType suit, double right, double forward,
+                                          double up);
+
+/// \brief As `helmetShellOutsideMm` with both parts grown by the full `inflation`: the head's
+///   clearance envelope. Every point inside the shell is inside the envelope; every helmet vertex
+///   of `buildSuitMeshes` (both layers of `k_head`) lies inside or within 0.5 mm of it.
+/// \pre `suit` valid.
+[[nodiscard]] double helmetEnvelopeOutsideMm(suit::SuitType suit, double right, double forward,
+                                             double up);
+
 }  // namespace modelling
 }  // namespace unbound
