@@ -253,6 +253,50 @@ TEST(BuildThrusterClearanceTest, IsDeterministic) {
     EXPECT_EQ(again.clear, first.clear);
 }
 
+// --- buildThrusterClearance(parts, pods, length) (PLAN-compact-pods) ---
+
+TEST(BuildThrusterClearanceOverloadTest, EqualsTheSuitOverloadBitForBit) {
+    for (suit::SuitType const suit : k_suits) {
+        ThrusterClearance const t =
+            buildThrusterClearance(suitBody(suit), suitThrusters(suit), k_long);
+        EXPECT_EQ(t.pods, tableOf(suit).pods) << suit::name(suit);
+        EXPECT_EQ(t.clear, tableOf(suit).clear) << suit::name(suit);
+    }
+}
+
+TEST(BuildThrusterClearanceOverloadTest, MovingOnePodChangesOnlyThatPodsBits) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterGeometry> pods(suitThrusters(suit).begin(), suitThrusters(suit).end());
+        std::size_t const moved = 1;
+        pods[moved].center.right += 60 * mm;
+        pods[moved].center.forward -= 80 * mm;
+        ThrusterClearance const t = buildThrusterClearance(suitBody(suit), pods, k_long);
+        ASSERT_EQ(t.pods, pods.size());
+        for (std::size_t i = 0; i < k_max_thrusters; ++i) {
+            if (i == moved) continue;
+            EXPECT_EQ(t.clear[i], tableOf(suit).clear[i]) << suit::name(suit) << " pod " << i;
+        }
+        for (std::size_t c = 0; c < k_thruster_clearance_cells; c += 5) {
+            Vec3<double> const centre{
+                static_cast<double>(pods[moved].center.right.numerical_value_in(mm)),
+                static_cast<double>(pods[moved].center.forward.numerical_value_in(mm)),
+                static_cast<double>(pods[moved].center.up.numerical_value_in(mm))};
+            bool const clear = !flameObstaclePart(suitBody(suit), centre, pods[moved].radius,
+                                                  thrusterClearanceCellRepresentative(c), k_long)
+                                    .has_value();
+            EXPECT_EQ(t.clear[moved].test(c), clear) << suit::name(suit) << " cell " << c;
+        }
+    }
+}
+
+TEST(BuildThrusterClearanceOverloadTest, CoversOnlyThePassedPods) {
+    std::span<ThrusterGeometry const> const all = suitThrusters(suit::SuitType::k_medium);
+    ThrusterClearance const t =
+        buildThrusterClearance(suitBody(suit::SuitType::k_medium), all.first(2), k_long);
+    EXPECT_EQ(t.pods, 2u);
+    for (std::size_t i = 2; i < k_max_thrusters; ++i) EXPECT_TRUE(t.clear[i].none()) << i;
+}
+
 // --- PLAN-thruster-orbs test contract ---
 
 constexpr std::array<ThrusterRole, 8> k_roles = {
