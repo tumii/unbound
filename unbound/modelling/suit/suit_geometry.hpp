@@ -224,12 +224,14 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 
 /// \brief The carrier arms of proportions `p` for capacity `capacity` (`L = bodyLandmarks(p)`):
 ///   roots small pair `(backpackHalfRightAt(p, u_s), L.backpack_forward, u_s)` with `u_s =
-///   L.backpack_bottom`, medium pair the same with `u_m = L.backpack_top`, large arm
-///   `mirroredAcrossRight(arm_root)`: the pairs on the backpack's side edges (the drawn trapezoid's
-///   half width), the small pair at the bottom edge and the medium pair at the top edge
-///   (PLAN-weapon-stow-and-equip fix round 2, developer 2026-09-29, "move pair roots": their first
-///   segments and folds run below and above the stowed guns), the large arm the utility arm's
-///   mirror twin (PLAN-utility-arm-layout D2). `segment_count` `k_carrier_pair_segment_count`,
+///   stow_floor_up` (the stow floor, `derivedStowFloor`; PLAN-compact-pods C6), medium pair the
+///   same with `u_m = L.backpack_top`, large arm `mirroredAcrossRight(arm_root)`: the pairs on the
+///   backpack's side edges (the drawn trapezoid's half width at that height), the small pair on the
+///   stow floor (the pack's bottom edge when no main orb reaches above it) and the medium pair at
+///   the top edge (PLAN-weapon-stow-and-equip fix round 2, developer 2026-09-29, "move pair roots":
+///   their first segments and folds run below and above the stowed guns), the large arm the
+///   utility arm's mirror twin (PLAN-utility-arm-layout D2). Only the small pair's root reads
+///   `stow_floor_up`. `segment_count` `k_carrier_pair_segment_count`,
 ///   `k_carrier_pair_segment_count`, `k_carrier_large_segment_count`; segment lengths
 ///   `lengths[0]`, `lengths[1]` and, for the large arm, `l` (the weapon arm's segment length;
 ///   `lengths[2]` is ignored); radii `upper_arm_radius.start/4`, `upper_arm_radius.start*3/10`,
@@ -240,7 +242,8 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 [[nodiscard]] constexpr CarrierArms derivedCarrierArms(BodyProportions const& p,
                                                        suit::WeaponCapacity const& capacity,
                                                        std::array<MilliMeterI32, 3> const& lengths,
-                                                       FrameOffsetMm arm_root, MilliMeterI32 l) {
+                                                       FrameOffsetMm arm_root, MilliMeterI32 l,
+                                                       MilliMeterI32 stow_floor_up) {
     BodyLandmarks const land = bodyLandmarks(p);
     auto const carrier = [](U8 count, FrameOffsetMm root, U8 segments, MilliMeterI32 length,
                             MilliMeterI32 radius) {
@@ -255,7 +258,7 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
                                   .segment_length = length,
                                   .segment_radius = radius};
     };
-    MilliMeterI32 const small_up = land.backpack_bottom;
+    MilliMeterI32 const small_up = stow_floor_up;
     MilliMeterI32 const medium_up = land.backpack_top;
     return CarrierArms{
         .small_pair =
@@ -417,7 +420,10 @@ inline constexpr std::size_t k_max_thrusters = 16;
 ///   helmet_optics, inflation - plate_thickness)`), `helmet_optics` and `plate_thickness` of
 ///   `armorLayout(type)` (PLAN-anatomy-mesh S5, P4).
 ///   `skeleton` is its rest skeleton (`buildSkeleton(body_proportions)`), in the body frame.
-///   `carriers` are the weapon carrier arms, in the body frame. `handover` is the hand-over anchor
+///   `carriers` are the weapon carrier arms, in the body frame. `stow_floor_up` is the stow floor
+///   (`derivedStowFloor` of the row's body and thruster layout, body frame `up`): the small carrier
+///   pair's root and the small stow rest on it (PLAN-compact-pods C6). `handover` is the hand-over
+///   anchor
 ///   (`derivedHandover(body_proportions)`) and `swing` the swing anchor beside the right hip
 ///   (`derivedSwing(body_proportions)`), both in the body frame. `hand` is the human right hand
 ///   (`buildHand(body_proportions)`), in the hand frame (hand.hpp).
@@ -436,6 +442,7 @@ struct SuitGeometry {
     EyeOrbs optics;
     Skeleton skeleton;
     CarrierArms carriers;
+    MilliMeterI32 stow_floor_up;
     FrameOffsetMm handover;
     FrameOffsetMm swing;
     HandGeometry hand;
@@ -504,6 +511,28 @@ struct ThrusterLayout {
     return Bone::k_chest;
 }
 
+/// \brief The stow floor (mm, body frame `up`): `max(bodyLandmarks(body).backpack_bottom, max over
+///   twins q < layout.pair_count with a main role (`k_main_lower`, `k_main_upper`,
+///   `k_main_lower_outer`, `k_main_upper_outer`) of right[q].center.up +
+///   layout.pod_radius)`. The small stow and the small carrier root rest on it, so every main orb
+///   lies below the small stow (PLAN-compact-pods C6). Equals `backpack_bottom` when the inner
+///   mains (R2: their top on the pack bottom) are the only mains or the highest; the shoulder, hip
+///   and ankle twins never raise it. Pure, constexpr.
+/// \pre `layout.pair_count <= k_max_thruster_pairs`.
+[[nodiscard]] constexpr MilliMeterI32 derivedStowFloor(BodyProportions const& body,
+                                                       ThrusterLayout const& layout) {
+    MilliMeterI32 floor = bodyLandmarks(body).backpack_bottom;
+    for (std::size_t q = 0; q < layout.pair_count; ++q) {
+        ThrusterRole const role = layout.right[q].role;
+        if (role != ThrusterRole::k_main_lower && role != ThrusterRole::k_main_upper &&
+            role != ThrusterRole::k_main_lower_outer && role != ThrusterRole::k_main_upper_outer) {
+            continue;
+        }
+        floor = std::max(floor, layout.right[q].center.up + layout.pod_radius);
+    }
+    return floor;
+}
+
 /// \brief The utility-arm root of `p`: `(root_right, bodyLandmarks(p).backpack_rear,
 ///   bodyLandmarks(p).backpack_top)`, the pack's top rear edge (draft: "the top center of the
 ///   backpack directly behind the player neck"), `root_right` right of centre (0 on the light and
@@ -551,15 +580,18 @@ struct SuitGeometryInputs {
 ///   k_utility_arm_hand_segment_length}, k_utility_arm_segment_radius, idle_tilt_back, arm_hang,
 ///   arm_fire_hint, arm_ready}`; `body = buildBody(body_proportions)`; `core_body =
 ///   buildCoreBody(body_proportions)`; `eyes` and `optics` as `SuitGeometry` states; `skeleton =
-///   buildSkeleton(body_proportions)`; `carriers = derivedCarrierArms(body_proportions, capacity,
-///   carrier_segment_lengths, arm.root, l)`; `handover = derivedHandover(body_proportions)`; `swing
-///   = derivedSwing(body_proportions)`; `hand = buildHand(body_proportions)`.
+///   buildSkeleton(body_proportions)`; `stow_floor_up = derivedStowFloor(body_proportions,
+///   in.thrusters)`; `carriers = derivedCarrierArms(body_proportions, capacity,
+///   carrier_segment_lengths, arm.root, l, stow_floor_up)`; `handover =
+///   derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`; `hand =
+///   buildHand(body_proportions)`.
 /// \pre `in.type` valid (as `suit::describe`); `l > 0`.
 [[nodiscard]] constexpr SuitGeometry makeSuitGeometry(SuitGeometryInputs const& in) {
     suit::SuitDescription const& description = suit::describe(in.type);
     MilliMeterI32 const eye_height = in.body_proportions.eye_up;
     MilliMeterI32 const l = in.weapon_arm_segment_length;
     FrameOffsetMm const arm_root = derivedArmRoot(in.body_proportions, in.arm_root_right);
+    MilliMeterI32 const stow_floor_up = derivedStowFloor(in.body_proportions, in.thrusters);
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing = in.firing;
     firing[toUnderlying(FiringMount::k_throw)] =
         derivedThrowOffset(arm_root, derivedArmReleaseOffset(l), eyeRestPoint(in.body_proportions));
@@ -588,7 +620,8 @@ struct SuitGeometryInputs {
                          in.body_proportions.inflation - armorLayout(in.type).plate_thickness),
         .skeleton = buildSkeleton(in.body_proportions),
         .carriers = derivedCarrierArms(in.body_proportions, description.capacity,
-                                       in.carrier_segment_lengths, arm_root, l),
+                                       in.carrier_segment_lengths, arm_root, l, stow_floor_up),
+        .stow_floor_up = stow_floor_up,
         .handover = derivedHandover(in.body_proportions),
         .swing = derivedSwing(in.body_proportions),
         .hand = buildHand(in.body_proportions),
@@ -741,6 +774,13 @@ inline namespace modelling {
            (0 * mm < inner.right && inner.right < p.hip_half_width && ankle_holds(inner) &&
             inner.forward == outer.forward && inner.up == outer.up);
 }
+
+/// \brief The highest a suit's pack bottom may sit (mm, `backpack_bottom_up`), indexed by
+///   `SuitType`: the rows' values before PLAN-compact-pods (light 1090, medium 1215, heavy 1345;
+///   developer C6, "never up in z"). Static_asserted per row: `body_proportions.backpack_bottom_up
+///   <= k_pack_bottom_up_cap[type]`.
+inline constexpr std::array<MilliMeterI32, static_cast<std::size_t>(suit::SuitType::k_count)>
+    k_pack_bottom_up_cap{{1090 * mm, 1215 * mm, 1345 * mm}};
 
 /// \brief The literal inputs of every `SuitGeometry` row, indexed by `SuitType`. Every
 ///   `firing[k_throw]` entry is `{}` (static_asserted): `makeSuitGeometry` writes the derived
@@ -1117,7 +1157,10 @@ inline constexpr std::array
 ///   - Skeleton: the clauses documented on `suitSkeleton`.
 ///   - Attachments: `arm.root == (arm.root.right, backpack_rear, backpack_top)`
 ///     (`derivedArmRoot`); the large arm's root is `mirroredAcrossRight(arm.root)` (the twin, D2);
-///     both pair roots have `right == backpackHalfRightAt(body_proportions, root.up)`; `handover ==
+///     both pair roots have `right == backpackHalfRightAt(body_proportions, root.up)`; the small
+///     pair's root and the small stow rest on `stow_floor_up == derivedStowFloor(body_proportions,
+///     layout)` (PLAN-compact-pods C6); `body_proportions.backpack_bottom_up <=
+///     k_pack_bottom_up_cap[type]` (the pack never moves up); `handover ==
 ///     derivedHandover(body_proportions)`; `swing == derivedSwing(body_proportions)`.
 ///   - Carriers: `small_pair`, `medium_pair`, `large_arm` are present (`segment_count` 5, 5, 2)
 ///     exactly when `describe(type).capacity.small`, `.medium`, `.large` is non-zero, else
@@ -2103,6 +2146,17 @@ static_assert(
         return true;
     }(),
     "the large arm's length is the utility arm's: every input row leaves it 0");
+static_assert(
+    [] {
+        for (SuitGeometryInputs const& in : k_suit_geometry_inputs) {
+            if (in.body_proportions.backpack_bottom_up >
+                k_pack_bottom_up_cap[toUnderlying(in.type)]) {
+                return false;
+            }
+        }
+        return true;
+    }(),
+    "the pack never moves up: every row's backpack_bottom_up is at most k_pack_bottom_up_cap");
 static_assert(
     [] {
         for (std::size_t i = 0; i < k_suit_geometries.size(); ++i) {

@@ -193,11 +193,11 @@ TEST(SwingKeyframeTest, SmallCarrierKeysFollowTheDocumentedAxesAndAnchors) {
             EXPECT_QUANTITY_NEAR(dot(s.center + s.up * s.half_extents.y - origin, f),
                                  MilliMeterF64{land.backpack_rear - k_stow_gap}, k_tol)
                 << "top face on the gap plane behind the pack";
-            EXPECT_QUANTITY_NEAR(dot(s.center + s.right * s.half_extents.x - origin, k_up),
-                                 MilliMeterF64{land.backpack_bottom +
-                                               g.carriers.small_pair.segment_radius + k_stow_gap},
-                                 k_tol)
-                << "lower side the small pair's radius plus the gap above the pack's bottom";
+            EXPECT_QUANTITY_NEAR(
+                dot(s.center + s.right * s.half_extents.x - origin, k_up),
+                MilliMeterF64{g.stow_floor_up + g.carriers.small_pair.segment_radius + k_stow_gap},
+                k_tol)
+                << "lower side the small pair's radius plus the gap above the stow floor";
 
             WeaponBoxPose const ho = key(SwingKey::k_hand_over);
             expectDir(k_up * -1.0, ho.forward, "hand-over muzzle down");
