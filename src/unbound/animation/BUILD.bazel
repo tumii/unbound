@@ -1428,3 +1428,28 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-arm-weapon-ready: armLayoutReady against its formula and the runtime (A5), the ready
+# violation kinds on hand-made breaks, the early-stop count, and A3 measured.
+cc_test(
+    name = "arm_ready_layout_test",
+    size = "medium",
+    srcs = ["arm_ready_layout_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":arm_ready",
+        ":arm_rig",
+        ":rail_arm",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
