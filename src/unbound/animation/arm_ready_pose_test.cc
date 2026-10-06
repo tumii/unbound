@@ -20,10 +20,13 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/arm_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
+#include "src/unbound/animation/carrier_arm_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -328,10 +331,11 @@ TEST(ArmReadySolveTest, TheElbowHintRunsThroughTheViaHintInTwoLegs) {
     }
 }
 
+// Also with a via out of reach.
 TEST(ArmReadySolveTest, SegmentLengthsAreExactlyLAtEveryProgress) {
     Fixture f;
     Fixture far;
-    far.via = pointMm(0.0, -2500.0, 2500.0);  // a via out of reach
+    far.via = pointMm(0.0, -2500.0, 2500.0);
     for (Fixture const* x : {&f, &far}) {
         for (int k = -2; k <= 42; ++k) {
             ArmReadyPose const p = x->at(k / 40.0);
@@ -618,6 +622,200 @@ TEST(ArmReadyPoseTest, AtZeroItIsTheHangWhateverTheSlotsHold) {
         WeaponBoxPose const hanging = hangingWeaponPose(s, aim.frame, 1.0, WeaponType::k_railgun);
         EXPECT_LT(distanceMm(p.gun.center, hanging.center), 1e-9) << suit::name(suit);
         EXPECT_LT(magnitude(p.gun.forward - hanging.forward), 1e-12) << suit::name(suit);
+    }
+}
+
+// --- D20: the pitch turns forward over the top; the remainder is a roll in the hang's frame ---
+
+double thetaDeg(Vec3<double> const& held_forward, BoneFrame const& chest) {
+    double t = std::atan2(dot(held_forward, chest.forward), dot(held_forward, chest.up)) * 180.0 /
+               std::numbers::pi;
+    if (t <= -90.0) t += 360.0;
+    return t;
+}
+
+// theta in (-90, 270]: a held barrel pitched from the hang by any angle in that range (including
+// past straight down and on toward the back) is reached by pitching exactly that much, eased.
+TEST(ArmReadySolveTest, ThePitchIsTakenInMinus90To270Degrees) {
+    for (double const pitch_deg : {-80.0, 182.0, 200.0, 260.0, 270.0}) {
+        Fixture const f(pitch_deg);
+        EXPECT_NEAR(thetaDeg(f.held.forward, f.chest), pitch_deg, 1e-9);
+        Vec3<double> const axis = f.chest.right * -1.0;
+        for (double const tau : {0.25, 0.5, 0.75}) {
+            double const phi = pitch_deg * std::numbers::pi / 180.0 * armReadyEase(tau);
+            WeaponBoxPose const gun = f.at(tau).gun;
+            EXPECT_LT(magnitude(gun.forward - rotated(f.hang_box.forward, axis, phi)), 1e-9)
+                << pitch_deg << " " << tau;
+            EXPECT_LT(magnitude(gun.up - rotated(f.hang_box.up, axis, phi)), 1e-9)
+                << pitch_deg << " " << tau;
+        }
+    }
+}
+
+// A held barrel leaning two degrees backward past straight down (plain atan2 about -178) turns
+// forward over the top: half way it points forward, not back over the head.
+TEST(ArmReadySolveTest, AHeldGunLeaningBackPastStraightDownTurnsForwardOverTheTop) {
+    Fixture const f(182.0);
+    WeaponBoxPose const mid = f.at(0.5).gun;
+    EXPECT_GT(dot(mid.forward, f.chest.forward), 0.99);
+}
+
+// Continuous across the old crossover: sweeping the held pitch from 170 to 195 degrees (through
+// straight down) moves the half-way barrel by at most about the eased half of each step.
+TEST(ArmReadySolveTest, IsContinuousInTheHeldPitchAcrossStraightDown) {
+    WeaponBoxPose previous = Fixture(170.0).at(0.5).gun;
+    for (int k = 1; k <= 50; ++k) {
+        double const pitch = 170.0 + (0.5 * k);
+        WeaponBoxPose const gun = Fixture(pitch).at(0.5).gun;
+        double const turn = std::acos(std::clamp(dot(previous.forward, gun.forward), -1.0, 1.0)) *
+                            180.0 / std::numbers::pi;
+        EXPECT_LT(turn, 1.0) << pitch;
+        previous = gun;
+    }
+}
+
+// A held gun pitched by `pitch_deg` from the hang and then rolled by `roll_deg` about its own
+// barrel: the remainder is a pure roll.
+Fixture rolledFixture(double pitch_deg, double roll_deg) {
+    Fixture f(pitch_deg);
+    double const r = roll_deg * std::numbers::pi / 180.0;
+    f.held.right = rotated(f.held.right, f.held.forward, r);
+    f.held.up = rotated(f.held.up, f.held.forward, r);
+    return f;
+}
+
+// Mid-ready the barrel stays in the plane of the hang barrel and the held barrel (the chest's
+// up-forward plane here): it is exactly the eased pitch of the hang barrel, the roll only turning
+// the gun about it; no sideways swing.
+TEST(ArmReadySolveTest, APureRollRemainderKeepsTheBarrelInThePitchPlane) {
+    for (double const pitch_deg : {90.0, 150.0, 182.0}) {
+        for (double const roll_deg : {30.0, -75.0, 170.0}) {
+            Fixture const f = rolledFixture(pitch_deg, roll_deg);
+            Vec3<double> const axis = f.chest.right * -1.0;
+            for (double const tau : {0.2, 0.5, 0.8}) {
+                double const phi = pitch_deg * std::numbers::pi / 180.0 * armReadyEase(tau);
+                WeaponBoxPose const gun = f.at(tau).gun;
+                std::string const what = std::to_string(pitch_deg) + " roll " +
+                                         std::to_string(roll_deg) + " tau " + std::to_string(tau);
+                EXPECT_NEAR(dot(gun.forward, f.chest.right), 0.0, 1e-9) << what;
+                EXPECT_LT(magnitude(gun.forward - rotated(f.hang_box.forward, axis, phi)), 1e-9)
+                    << what;
+                expectOrthonormal(gun, what);
+            }
+        }
+    }
+}
+
+TEST(ArmReadySolveTest, WithARemainderTauOneIsStillExactlyTheHeldPose) {
+    for (double const pitch_deg : {90.0, 182.0, -60.0}) {
+        Fixture f = rolledFixture(pitch_deg, 40.0);
+        Vec3<double> const yaw{0.0, 0.0, 1.0};
+        f.held.forward = rotated(f.held.forward, yaw, 0.3);
+        f.held.right = rotated(f.held.right, yaw, 0.3);
+        f.held.up = rotated(f.held.up, yaw, 0.3);
+        expectSameBits(f.at(1.0).gun, f.held, "pitch " + std::to_string(pitch_deg));
+    }
+}
+
+// Runtime: at a steep downward aim every suit's arm gun turns forward over the top (half way it
+// points along the heading), and the half-way barrel moves continuously with the aim from -89 to
+// -80 degrees (the old crossover near -87).
+TEST(ArmReadyPoseTest, AtASteepDownAimTheGunTurnsForwardOverTheTopContinuously) {
+    for (suit::SuitType const suit : k_suits) {
+        double const yaw = 0.8;
+        std::optional<Vec3<double>> previous;
+        for (int k = 0; k <= 36; ++k) {
+            double const pitch = -89.0 + (0.25 * k);
+            PlayerState s = placed(suit, yaw, pitch);
+            equip(s, WeaponType::k_railgun, 1.0);
+            WeaponAim const aim = aimOf(s, yaw, pitch);
+            BoneFrame const chest =
+                torsoSkeletonPose(s, aim.frame, {}).bones[toUnderlying(Bone::k_chest)];
+            Vec3<double> const f =
+                armReadyPose(s, aim, 1.0, WeaponType::k_railgun, 0.5).gun.forward;
+            std::string const what =
+                std::string(suit::name(suit)) + " pitch " + std::to_string(pitch);
+            EXPECT_GT(dot(f, chest.forward), 0.5) << what;
+            if (previous.has_value()) {
+                double const turn =
+                    std::acos(std::clamp(dot(*previous, f), -1.0, 1.0)) * 180.0 / std::numbers::pi;
+                EXPECT_LT(turn, 2.0) << what;
+            }
+            previous = f;
+        }
+    }
+}
+
+// --- wiring (A6): the posed arms and boxes are the documented armReadyPose call ---
+
+constexpr TickPoint k_now = tickFromNanos(5'000'000'000);
+
+TEST(ArmReadyWiringTest, TheGrappleLauncherAtAMidWeightIsTheReadyPoseAtThatWeight) {
+    for (suit::SuitType const suit : k_suits) {
+        double const yaw = 1.3;
+        PlayerState s = placed(suit, yaw, 25.0);
+        equip(s, WeaponType::k_grapple, 1.0);
+        s.arm.charge_ns = armSpinupNs(ArmItem::k_grapple) / 2;
+        double const w = grappleReadyWeight(s);
+        ASSERT_GT(w, 0.0);
+        ASSERT_LT(w, 1.0);
+        WeaponAim const aim = aimOf(s, yaw, 25.0);
+        ArmReadyPose const want = armReadyPose(s, aim, 1.0, WeaponType::k_grapple, w);
+        expectSameBits(armWeaponBoxPose(s, aim, k_now), want.gun, suit::name(suit).data());
+        ArmPose const arm = armPose(s, aim, k_now, {});
+        ASSERT_EQ(arm.segment_count, 2u);
+        for (std::size_t j = 0; j < 3; ++j) {
+            EXPECT_LT(distanceMm(arm.joint[j], want.joint[j]), 1e-9) << suit::name(suit);
+        }
+    }
+}
+
+TEST(ArmReadyWiringTest, TheJustLeftArmSlotsArmIsTheReadyPoseAtOneMinusTheStow) {
+    for (suit::SuitType const suit : k_suits) {
+        double const yaw = -2.0;
+        PlayerState s = placed(suit, yaw, -30.0);
+        equip(s, WeaponType::k_railgun, 1.0);
+        s.slots.previous = static_cast<std::uint8_t>(InventorySlot::k_arm);
+        s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        s.slots.switched_at = k_now - k_robot_arm_draw_duration / 3;
+        double const tau = 1.0 - slotStowProgress(s, k_now);
+        ASSERT_GT(tau, 0.0);
+        ASSERT_LT(tau, 1.0);
+        WeaponAim const aim = aimOf(s, yaw, -30.0);
+        ArmReadyPose const want = armReadyPose(s, aim, 1.0, WeaponType::k_railgun, tau);
+        ArmPose const arm = armPose(s, aim, k_now, {});
+        ASSERT_EQ(arm.segment_count, 2u);
+        for (std::size_t j = 0; j < 3; ++j) {
+            EXPECT_LT(distanceMm(arm.joint[j], want.joint[j]), 1e-9) << suit::name(suit);
+        }
+    }
+}
+
+TEST(ArmReadyWiringTest, TheJustLeftLargeSlotsArmIsTheReadyPoseAtOneMinusTheStow) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    for (WeaponType const w : {WeaponType::k_chaingun_l, WeaponType::k_chaingun_m}) {
+        double const yaw = 0.2;
+        PlayerState s = placed(suit, yaw, 40.0);
+        InventorySlot const slot = equip(s, w, -1.0);
+        s.slots.previous = static_cast<std::uint8_t>(slot);
+        s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+        s.slots.switched_at = k_now - k_robot_arm_draw_duration / 4;
+        double const tau = 1.0 - slotStowProgress(s, k_now);
+        ASSERT_GT(tau, 0.0);
+        ASSERT_LT(tau, 1.0);
+        WeaponAim const aim = aimOf(s, yaw, 40.0);
+        ArmReadyPose const want = armReadyPose(s, aim, -1.0, w, tau);
+        CarrierArmPoses const poses = carrierArmPoses(s, aim, k_now);
+        bool found = false;
+        for (std::size_t a = 0; a < poses.count; ++a) {
+            if (poses.arms[a].carrier != Category::k_large) continue;
+            found = true;
+            for (std::size_t j = 0; j < 3; ++j) {
+                EXPECT_LT(distanceMm(poses.arms[a].joint[j], want.joint[j]), 1e-9)
+                    << weapon::name(w);
+            }
+        }
+        EXPECT_TRUE(found) << weapon::name(w);
     }
 }
 
