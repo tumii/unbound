@@ -15,11 +15,13 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/movement_constraint.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
+#include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
@@ -29,6 +31,7 @@
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/muscle.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 // PLAN-suit-mesh-pipeline smoke: every suit's generated meshes, placed by the posed parts' frames
 // of an agent stepped through stepWorld (running, jetting, skiing, looking up and down), stay
@@ -194,6 +197,80 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                             std::string(suit::name(suit)).c_str(), i, measured[i]);
             }
         }
+    }
+}
+
+// PLAN-body-proportions smoke: a standing medium and heavy agent stepped through stepWorld for one
+// second; the body-mode (buildMannequinMeshes) and mesh-mode (buildSuitMeshes base) torso meshes
+// are non-empty, and the telescoped abdomen is drawn: placed by the posed abdomen's frame and read
+// in the posed chest's frame, its highest vertex reaches the abdomen's top face,
+// `chest_joint_up + abdomen.rounding`, within one mesh cell.
+TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileStanding) {
+    GameMap const map = flatFloor();
+    constexpr std::size_t k_chest_index = 4;
+    constexpr std::size_t k_abdomen_index = 5;
+    constexpr std::size_t k_pelvis_index = 6;
+    int const ticks = static_cast<int>(1'000'000'000LL / k_physics_tick_ns);
+    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        SCOPED_TRACE(suit::name(suit));
+        ASSERT_EQ(suitCoreBody(suit)[k_chest_index].kind, BodyPartKind::k_chest);
+        ASSERT_EQ(suitCoreBody(suit)[k_abdomen_index].kind, BodyPartKind::k_abdomen);
+        ASSERT_EQ(suitCoreBody(suit)[k_pelvis_index].kind, BodyPartKind::k_pelvis);
+        WorldState world;
+        world.constraint = freeHeading();
+        PlayerState agent;
+        agent.suit_type = suit;
+        agent.vitals.energy = suit::describe(suit).energy;
+        agent.vitals.armor = suit::describe(suit).armor;
+        agent.body.grounded = true;
+        world.agents.push_back(agent);
+        for (int tick = 0; tick < ticks; ++tick) {
+            WorldInput input;
+            input.agent_inputs.push_back(PlayerInputState{});
+            world = stepWorld(world, input, map);
+        }
+        ASSERT_EQ(world.agents.size(), 1u);
+        PlayerState const& state = world.agents.front();
+        Vec3<double> const aim_dir = aimDirFromViewAngles(state);
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        WeaponAim const aim{
+            .frame = aim_dir,
+            .target = feet + Vec3<Length>{aim_dir.x * 10'000.0 * mm, aim_dir.y * 10'000.0 * mm,
+                                          aim_dir.z * 10'000.0 * mm}};
+        BodyPartPoses const poses = bodyPartPosesOn(
+            state, posedSkeleton(state, aim, world.tick, bodyMotionTarget(state, aim)),
+            BodyLayer::k_core);
+        ASSERT_EQ(poses.count, k_body_part_max);
+        BodyProportions const& p = suitGeometry(suit).body_proportions;
+        BodyPartPose const& chest = poses.parts[k_chest_index];
+        BodyPartPose const& abdomen = poses.parts[k_abdomen_index];
+        double const top =
+            static_cast<double>((p.chest_joint_up + p.abdomen.rounding).numerical_value_in(mm));
+        auto const highest = [&](render3d::EntityMeshData const& mesh) {
+            double best = -1e18;
+            for (render3d::EntityVertex const& v : mesh.vertices) {
+                Vec3<double> const q = worldPoint(abdomen, v);
+                best = std::max(best, static_cast<double>(p.chest_joint_up.numerical_value_in(mm)) +
+                                          dot3(sub(q, mmOf(chest.frame_origin)), chest.frame_up));
+            }
+            return best;
+        };
+
+        std::array<render3d::EntityMeshData, k_body_part_max> const body_mode =
+            render3d::buildMannequinMeshes(suit);
+        std::array<render3d::SuitPartMeshes, k_body_part_max> const mesh_mode =
+            render3d::buildSuitMeshes(suit);
+        for (std::size_t i : {k_chest_index, k_abdomen_index, k_pelvis_index}) {
+            EXPECT_FALSE(body_mode[i].vertices.empty()) << i;
+            EXPECT_FALSE(body_mode[i].indices.empty()) << i;
+            EXPECT_FALSE(mesh_mode[i].base.vertices.empty()) << i;
+            EXPECT_FALSE(mesh_mode[i].base.indices.empty()) << i;
+        }
+        double const body_cell = render3d::mannequinCellMm(suitBody(suit)[k_abdomen_index]);
+        double const mesh_cell = render3d::undersuitCellMm(suit, k_abdomen_index);
+        EXPECT_GE(highest(body_mode[k_abdomen_index]), top - body_cell);
+        EXPECT_GE(highest(mesh_mode[k_abdomen_index].base), top - mesh_cell);
     }
 }
 
