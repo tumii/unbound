@@ -10,6 +10,7 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/look_rig.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -29,9 +30,10 @@ namespace unbound {
 ///   around its `right` axis, positive leaning forward. `root_roll`: the whole body about the
 ///   shoulder point around its pitched `forward` axis, positive leaning right. `torso_pitch`: the
 ///   upper body bent at the waist around the body's `right` axis, positive bending forward: the
-///   abdomen takes `k_waist_abdomen_share` of it and the chest, with everything on it, the rest on
-///   top of the abdomen, each turning about its box's bottom edge on the side away from the bend
-///   (`torsoSkeletonPose`), so neither lifts off the part below it there. `head_pitch`: the head
+///   abdomen takes `k_waist_abdomen_share` (physics/look_rig.hpp) of it and the chest, with
+///   everything on it, the rest on top of the abdomen, each turning about its box's bottom edge on
+///   the side away from the bend (`torsoSkeletonPose`), so neither lifts off the part below it
+///   there. `head_pitch`: the head
 ///   about the head joint around the chest's `right` axis, positive looking up. `drop`: how far the
 ///   body above the legs is lowered along its own up axis, the feet staying planted and the knees
 ///   bending forward; zero at rest. The four stride fields step the feet (PLAN-stride-and-surface-
@@ -101,16 +103,6 @@ namespace detail {
 
 }  // namespace detail
 
-/// \brief The share of `BodyMotion::torso_pitch` the abdomen takes when the upper body bends at the
-///   waist; the chest adds the rest on top of it (`torsoSkeletonPose`; orchestrator decisions D18
-///   and D19, PLAN-body-motion fix round 1). Found by search with the shares of
-///   animation/body_motion_drive.hpp (15 degrees of bend at a straight-down look, 12 at a
-///   straight-up one) against its promises: at 0.5 the heavy suit's chaingun M on its medium
-///   carrier enters the chest by 1.2 mm at a -89 degree look (promise A); at 0.4 the right hand
-///   keeps 0.7 mm of reach to the grip of the light suit's side-arm thumper around +71 degrees
-///   (promise D), at 0.45 2.1 mm, with no gun in the body at 1-degree steps. A first value.
-inline constexpr double k_waist_abdomen_share = 0.45;
-
 /// \brief The rest distance from `suit`'s hip to its ankle (thigh joint to foot joint).
 /// \pre `suit` valid.
 [[nodiscard]] inline Length restLegLength(suit::SuitType suit) {
@@ -138,9 +130,11 @@ inline constexpr double k_waist_abdomen_share = 0.45;
 ///   - `k_pelvis`, thighs, shins, feet, and `k_abdomen` when `torso_pitch == 0`: `R`'s origin
 ///     under `T`, axes `T`'s.
 ///   - `k_chest` when `torso_pitch == 0`: origin `R.chest.origin` under `T`; axes `T`'s.
-///   - Waist (`p = torso_pitch != 0`; orchestrator decisions D18 and D19): with `s = +1` for `p >
-///     0` and `-1` for `p < 0`, `a = abdomen.half_forward` and `c = chest.half_forward` (core
-///     sizes) of the suit's body proportions, `q = p * k_waist_abdomen_share`:
+///   - Waist (`p = torso_pitch != 0`; orchestrator decisions D18 and D19; physics/look_rig.hpp's
+///     `lookPointOffset` restates this rule in the sagittal plane for the simulation's eye): with
+///     `s = +1` for `p > 0` and `-1` for `p < 0`, `a = abdomen.half_forward` and `c =
+///     chest.half_forward` (core sizes) of the suit's body proportions, `q = p *
+///     k_waist_abdomen_share`:
 ///     - `k_abdomen`: axes `T`'s pitched by `q` about `T`'s `right`; origin `A + abdomen.forward *
 ///       (s a) - T.forward * (s a)` with `A` its origin under `T` (the middle of the abdomen box's
 ///       bottom face): the box's bottom edge on the side away from the bend (the back edge for `p >
