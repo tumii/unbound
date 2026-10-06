@@ -79,9 +79,6 @@ inline constexpr AngleRange k_theta_v_domain{0.0, 180.0};
 /// \brief The `alpha_v` interval every tree covers (degrees; cyclic, `[-180, 180)`).
 inline constexpr AngleRange k_alpha_v_domain{-180.0, 180.0};
 
-/// \brief The two kinds of limb; each has one tree per suit.
-enum class LimbKind : U8 { k_arm, k_leg };
-
 /// \brief The kind of `limb`. Pure.
 [[nodiscard]] constexpr LimbKind limbKind(Limb limb) {
     return isArm(limb) ? LimbKind::k_arm : LimbKind::k_leg;
