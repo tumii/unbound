@@ -595,12 +595,9 @@ std::vector<std::string> flamesNearMounts(PlayerState const& state, PlayerDebugI
                 Vec3<double> const x = restPoint(suit, p.torso, thrusterBone(pods[m]), world);
                 ThrusterMount pan = mounts[m];
                 pan.connector.reset();
-                double connector = capsuleMm(mounts[m], x);
-                if (m == i) {
-                    Vec3<double> const c{mounts[m].center[0], mounts[m].center[1],
-                                         mounts[m].center[2]};
-                    connector = std::max(connector, r - magnitude(x - c));
-                }
+                double const connector = m == i
+                                             ? connectorOutsideBallMm(mounts[m], r, x.x, x.y, x.z)
+                                             : capsuleMm(mounts[m], x);
                 if (mountOutsideMm(pan, x.x, x.y, x.z) < near) met[m] |= k_pan_bit;
                 if (connector < near) met[m] |= k_connector_bit;
                 if (pivots[m] && yokeOutsideMm(mounts[m], *pivots[m], x.x, x.y, x.z) < near) {

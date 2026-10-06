@@ -692,8 +692,6 @@ ConnectorJudgement judgeConnectorHits(suit::SuitType suit, ThrusterCandidate con
                 for (std::size_t m = 0; m < n; ++m) {
                     if ((m == i) != own || !mounts[m].connector) continue;
                     Bone const bone = thrusterBone(pods[m]);
-                    Vec3<double> const centre{mounts[m].center[0], mounts[m].center[1],
-                                              mounts[m].center[2]};
                     double slack = std::numeric_limits<double>::infinity();
                     std::size_t worst = 0;
                     for (std::size_t j = 0;; ++j) {
@@ -702,8 +700,8 @@ ConnectorJudgement judgeConnectorHits(suit::SuitType suit, ThrusterCandidate con
                             suit, scene.torso, bone,
                             f.centers[i] +
                                 (f.fires[i].axis * ((k_pod_outlet_depth_share * r) + a_j)));
-                        double d = connectorMm(mounts[m], x);
-                        if (own) d = std::max(d, r - magnitude(x - centre));
+                        double const d = own ? connectorOutsideBallMm(mounts[m], r, x.x, x.y, x.z)
+                                             : connectorMm(mounts[m], x);
                         double const s_j =
                             d - (thrusterFlameRadiusMm(c.layout.pod_radius, a_j, length) +
                                  k_thruster_clearance_margin_mm);
@@ -771,8 +769,8 @@ TEST(ThrusterFiredFlameHitsTest, AFlameCrossingAnotherPodsConnectorNamesItsOwner
     EXPECT_GT(hits, 0u) << "no constructed flame crossed another pod's connector";
 }
 
-// The firing pod's own connector counts only outside its own ball, by the documented
-// `max(connector, r - |x - c_i|)` at every sample, on the rows.
+// The firing pod's own connector counts only where it lies outside its own ball, by the
+// documented `connectorOutsideBallMm(M[i], r, ·)` at every sample, on the rows.
 TEST(ThrusterFiredFlameHitsTest, AFlameMeetsItsOwnConnectorByTheOwnBallRule) {
     for (suit::SuitType const suit : k_suits) {
         ConnectorJudgement const j = judgeConnectorHits(suit, suitThrusterCandidate(suit), true);
