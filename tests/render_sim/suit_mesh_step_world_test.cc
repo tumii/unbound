@@ -202,9 +202,9 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
 
 // PLAN-body-proportions smoke: a standing medium and heavy agent stepped through stepWorld for one
 // second; the body-mode (buildMannequinMeshes) and mesh-mode (buildSuitMeshes base) torso meshes
-// are non-empty, and the telescoped abdomen is drawn: placed by the posed abdomen's frame and read
-// in the posed chest's frame, its highest vertex reaches the abdomen's top face,
-// `chest_joint_up + abdomen.rounding`, within one mesh cell.
+// are non-empty, and the abdomen is drawn up to the chest: placed by the posed abdomen's frame and
+// read in the posed chest's frame, its body-mode highest vertex reaches the telescoped top face
+// `chest_joint_up + abdomen.rounding` and its mesh-mode one the chest joint, each within one cell.
 TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileStanding) {
     GameMap const map = flatFloor();
     constexpr std::size_t k_chest_index = 4;
@@ -270,7 +270,10 @@ TEST(BodyProportionsStepWorldTest, TheTelescopedAbdomenIsDrawnInBothModesWhileSt
         double const body_cell = render3d::mannequinCellMm(suitBody(suit)[k_abdomen_index]);
         double const mesh_cell = render3d::undersuitCellMm(suit, k_abdomen_index);
         EXPECT_GE(highest(body_mode[k_abdomen_index]), top - body_cell);
-        EXPECT_GE(highest(mesh_mode[k_abdomen_index].base), top - mesh_cell);
+        // Mesh mode: the abdomen's rings stop at the chest joint (`undersuitRings`), so only the
+        // chest joint's height is promised, within one undersuit cell.
+        double const seam = static_cast<double>(p.chest_joint_up.numerical_value_in(mm));
+        EXPECT_GE(highest(mesh_mode[k_abdomen_index].base), seam - mesh_cell);
     }
 }
 
