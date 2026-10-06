@@ -95,7 +95,15 @@ void printTriple(char const* name, FrameOffsetMm o, char const* tail) {
 int printReady(suit::SuitType type, bool verbose) {
     tools::ArmReadySearchResult const result = tools::searchArmReady(type);
     printTriple("                    .arm_ready = {.via_level = ", result.ready.via_level, ",");
-    printTriple("                                  .via_pitch = ", result.ready.via_pitch, "},");
+    printTriple("                                  .via_pitch = ", result.ready.via_pitch, ",");
+    std::printf(
+        "                                  .via_hint = {.polar = %lld * deg, .azimuth = %lld * "
+        "deg},\n",
+        degOf(result.ready.via_hint.polar), degOf(result.ready.via_hint.azimuth));
+    std::printf(
+        "                                  .large_via_hint = {.polar = %lld * deg, .azimuth = %lld "
+        "* deg}},\n",
+        degOf(result.ready.large_via_hint.polar), degOf(result.ready.large_via_hint.azimuth));
     std::printf("ready %zu score_r %lld\n", result.violations,
                 static_cast<long long>(result.score_r));
     if (verbose) {
