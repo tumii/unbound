@@ -377,8 +377,9 @@ TEST(BodyTest, LegSegmentsStartAndEndAtTheirJoints) {
     }
 }
 
-/// Odd spans included: the hand-made row with the chest joint raised 1 mm makes both the chest's
-/// and the abdomen's spans odd, so a truncated half height would leave a gap.
+/// Odd spans included: the hand-made row with the chest joint raised 1 mm changes the parity of
+/// the chest's and the abdomen's spans. The abdomen and the pelvis reach their rounding into the
+/// block above (the telescoping torso, PLAN-body-proportions).
 TEST(BodyTest, TorsoBlocksSpanTheirJointHeights) {
     BodyProportions odd = handMadeProportions();
     odd.chest_joint_up += 1 * mm;
@@ -397,17 +398,18 @@ TEST(BodyTest, TorsoBlocksSpanTheirJointHeights) {
             EXPECT_EQ(part.a.up + part.half_extents.up, top);
             EXPECT_LE(part.a.up - part.half_extents.up, bottom);
         };
-        auto const meet = [](BodyPart const& lower, BodyPart const& upper) {
+        auto const meet = [](BodyPart const& lower, BodyPart const& upper,
+                             MilliMeterI32 extension) {
             MilliMeterI32 const overlap =
                 (lower.a.up + lower.half_extents.up) - (upper.a.up - upper.half_extents.up);
-            EXPECT_GE(overlap, 0 * mm);
-            EXPECT_LE(overlap, 1 * mm);
+            EXPECT_GE(overlap, extension);
+            EXPECT_LE(overlap, extension + 1 * mm);
         };
         spans(chest, p.chest_joint_up, p.shoulder_up);
-        spans(abdomen, p.abdomen_joint_up, p.chest_joint_up);
-        spans(pelvis, p.crotch_up, p.abdomen_joint_up);
-        meet(pelvis, abdomen);
-        meet(abdomen, chest);
+        spans(abdomen, p.abdomen_joint_up, p.chest_joint_up + p.abdomen.rounding);
+        spans(pelvis, p.crotch_up, p.abdomen_joint_up + p.pelvis.rounding);
+        meet(pelvis, abdomen, p.pelvis.rounding);
+        meet(abdomen, chest, p.abdomen.rounding);
         EXPECT_EQ(chest.a.up, land.chest_center_up);
         EXPECT_EQ(backpack.a.forward, land.backpack_forward);
         EXPECT_EQ(backpack.a.up - backpack.half_extents.up, land.backpack_bottom);
