@@ -10,6 +10,8 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/weapon/weapon_type.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_part.hpp"
 
 // The ready and stow of every robot-carried gun (PLAN-arm-weapon-ready): the arm drives the gun.
@@ -32,11 +34,13 @@ namespace unbound {
 }
 
 /// \brief A weapon arm and its gun along the ready path: `gun` the gun's box, `joint` root, elbow,
-///   effector, and `slide` the claws' slide on the gun's rail.
+///   effector, `slide` the claws' slide on the gun's rail, and `hint` the elbow hint the arm bends
+///   toward (unit).
 struct ArmReadyPose {
     WeaponBoxPose gun;
     std::array<Vec3<Length>, 3> joint;
     Length slide{};
+    Vec3<double> hint{};
 };
 
 /// \brief The ready pose at progress `tau` (PLAN-arm-weapon-ready Design §2 "Pure core").
@@ -48,10 +52,12 @@ struct ArmReadyPose {
 ///   `weaponRail` result.
 /// \detail With `E0 = hang_joints[2]`, `T1 = railClawAnchor(held, rail, drawn_slide)` and `c = (1 -
 ///   k_rail_arm_soft_reach_band) * 2 l`:
-///   - `tau <= 0`: exactly the hang: `joint = hang_joints`, `gun = hang_box`, `slide = hang_slide`.
+///   - `tau <= 0`: exactly the hang: `joint = hang_joints`, `gun = hang_box`, `slide = hang_slide`,
+///     `hint = h0` (below).
 ///   - `tau >= 1`: exactly the drawn pose: `joint` the chain of `railArmSolve(root, l, l,
 ///     fire_hint, held, rail, drawn_slide)` (which is `solveTwoBone(root, T1, l, l, fire_hint)`
-///     whenever `T1` lies within `c` of `root`), `gun = held`, `slide = drawn_slide`.
+///     whenever `T1` lies within `c` of `root`), `gun = held`, `slide = drawn_slide`, `hint =
+///     fire_hint`.
 ///   - Otherwise, with `s = armReadyEase(tau)`:
 ///     - effector target `P = (1 - s)^2 E0 + 2 s (1 - s) via + s^2 T1` (quadratic Bezier);
 ///     - `slide = hang_slide + (drawn_slide - hang_slide) * s`;
@@ -70,7 +76,8 @@ struct ArmReadyPose {
 ///       rail, slide) == P` within 1e-9 mm;
 ///     - elbow hint `h = slerpUnit(h0, fire_hint, s, chest.right)` with `h0` the unit part of
 ///       `hang_joints[1] - root` orthogonal to `E0 - root`;
-///     - `joint = solveTwoBone(root, P, l, l, h)`, so the effector is on `P` whenever `|P - root|
+///     - `hint = h`, `joint = solveTwoBone(root, P, l, l, h)`, so the effector is on `P` whenever
+///     `|P - root|
 ///       <= 2 l` (otherwise the arm points straight at `P` and the claws are off the rail).
 ///   Continuous in `tau` on [0, 1]: at `tau -> 0` the two-bone solve toward `E0` bending toward
 ///   `h0` is `hang_joints` and the gun tends to `hang_box`'s centre and axes (only `half_extents`
@@ -85,12 +92,24 @@ struct ArmReadyPose {
                                          WeaponPart const& rail, Vec3<Length> const& via,
                                          Vec3<double> const& fire_hint, double tau);
 
+namespace detail {
+
+/// \brief The body-frame offset of the ready path's via for `ready` at aim elevation
+///   `elevation_deg` on `side` (Design §2): with `e = clamp(elevation_deg, -89, 89)`, each
+///   component of `ready.via_level + ready.via_pitch * (e / 89)` rounded to whole mm (half away
+///   from zero, `std::round`), mirrored (`mirroredAcrossRight`) for side -1. Pure.
+/// \pre `elevation_deg` finite; `side` +1 or -1.
+[[nodiscard]] FrameOffsetMm armReadyViaOffset(ArmReadyPath const& ready, double elevation_deg,
+                                              double side);
+
+}  // namespace detail
+
 /// \brief The world via of the ready path of `state`'s suit on `side` for `aim` (Design §2): with
-///   `e` the aim frame's elevation in degrees (`asin(aim.frame.z)`) clamped to [-89, 89], `r =
-///   suitGeometry(suit).arm.ready` and `o` each component of `r.via_level + r.via_pitch * (e / 89)`
-///   rounded to whole mm (half away from zero), mirrored (`mirroredAcrossRight`) for side -1: the
-///   point `restPointOn(suit, torsoSkeletonPose(state, aim.frame, motion), k_chest, o)`. Body-
-///   attached: it rides on the chest under `motion`. Pure.
+///   `e` the aim frame's elevation in degrees (`asin(aim.frame.z)`) and `o =
+///   detail::armReadyViaOffset(suitGeometry(suit).arm.ready, e, side)` (the components of
+///   `via_level + via_pitch * (e / 89)` with `e` clamped to [-89, 89], rounded to whole mm half
+///   away from zero, mirrored for side -1): the point `restPointOn(suit, torsoSkeletonPose(state,
+///   aim.frame, motion), k_chest, o)`. Body- attached: it rides on the chest under `motion`. Pure.
 /// \pre `aim.frame` unit; `side` +1, or -1 on a suit with a large carrier; every field of `motion`
 ///   finite.
 [[nodiscard]] Vec3<Length> armReadyVia(PlayerState const& state, WeaponAim const& aim, double side,

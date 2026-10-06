@@ -6,6 +6,7 @@
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -36,8 +37,9 @@ namespace unbound {
 ///   suit's proportions (only `backpack_top_half_right` may differ from the row), `root` the
 ///   utility arm's base (side +1; side -1 is `mirroredAcrossRight(root)`), `segment_length` the
 ///   weapon arm's `l` (both segments), `fire_hint`, `hang`, `idle_tilt_back`, and `right_shoulder`
-///   the `firing[k_right_shoulder]` offset (aim frame; side -1 uses its mirror). Every other
-///   input is read from the suit table.
+///   the `firing[k_right_shoulder]` offset (aim frame; side -1 uses its mirror), and `ready` the
+///   ready path's via (PLAN-arm-weapon-ready; side -1 uses its mirror). Every other input is read
+///   from the suit table.
 struct ArmLayout {
     BodyProportions body;
     FrameOffsetMm root;
@@ -46,11 +48,12 @@ struct ArmLayout {
     ArmHang hang;
     DegreeI32 idle_tilt_back;
     FrameOffsetMm right_shoulder;
+    ArmReadyPath ready;
 };
 
 /// \brief The table's own layout of `suit`: `{body_proportions, arm.root, arm.segment_lengths[0],
-///   arm.fire_hint, arm.hang, arm.idle_tilt_back, firingOffset(suit, k_right_shoulder)}` of
-///   `suitGeometry(suit)`. Pure.
+///   arm.fire_hint, arm.hang, arm.idle_tilt_back, firingOffset(suit, k_right_shoulder),
+///   arm.ready}` of `suitGeometry(suit)`. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] ArmLayout suitArmLayout(suit::SuitType suit);
 
@@ -63,6 +66,11 @@ inline constexpr std::array<I32, 37> k_arm_layout_pitches = [] {
     pitches[36] = 89;
     return pitches;
 }();
+
+/// \brief The pitches (degrees) every ready promise quantifies over (PLAN-arm-weapon-ready Design
+///   §3): -89, -75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75, 89 (13 values, ascending).
+inline constexpr std::array<I32, 13> k_arm_ready_pitches{-89, -75, -60, -45, -30, -15, 0,
+                                                         15,  30,  45,  60,  75,  89};
 
 /// \brief The smallest angle (degrees) the drawn arm's elbow hint keeps from its root-to-target
 ///   chord (engineering, PLAN-utility-arm-layout: keeps the elbow from flipping).
@@ -100,7 +108,9 @@ inline constexpr MilliMeterF64 k_arm_layout_target_mm = 10'000.0 * mm;
 ///   (`k_unreached`), its hint too close to its chord (`k_hint_chord`), an arm segment too close to
 ///   the body, an orb, its own gun, a stow or the other side's hanging gun (`k_arm_*`), a gun
 ///   sample inside the body, an orb, a stow or the other hanging gun (`k_gun_*`), or a clause of
-///   the idle tilt rule (`k_idle`).
+///   the idle tilt rule (`k_idle`); and for the ready path (PLAN-arm-weapon-ready Design §3) the
+///   heavy's two guns touching during a lockstep switch (`k_gun_gun_moving`), a step faster than
+///   twice its path's average (`k_uneven`) and a detour (`k_long`).
 enum class ArmViolationKind : U8 {
     k_unreached,
     k_hint_chord,
@@ -113,7 +123,10 @@ enum class ArmViolationKind : U8 {
     k_gun_orb,
     k_gun_stow,
     k_gun_gun,
-    k_idle
+    k_idle,
+    k_gun_gun_moving,
+    k_uneven,
+    k_long
 };
 
 /// \brief One violation: `side` (+1/-1), `weapon`, `pitch_deg` (0 for the rest checks), `kind`,
@@ -199,6 +212,23 @@ struct ArmLayoutHang {
 [[nodiscard]] ArmLayoutHang armLayoutHang(ArmLayout const& layout, suit::SuitType suit,
                                           weapon::WeaponType w, double side);
 
+/// \brief The model-frame ready pose of gun `w` on `side` of `layout` at view pitch `pitch_deg`
+///   and progress `tau` (PLAN-arm-weapon-ready Design §3): with `H = armLayoutHang(layout, suit, w,
+///   side)`, `D = armLayoutDrawn(layout, suit, w, side, pitch_deg)`, `rail = *weaponRail(w, side >
+///   0 ? k_arm : k_large)`, `R` the root (`layout.root`, mirrored for side -1), `l =
+///   layout.segment_length`, the hang slide `g0 = railHangSlide(rail, h, layout.hang.rear_drop)`
+///   (`h` the hang half extents as `armLayoutHang`), the drawn slide `g1 = railReachSlide(R, (1 -
+///   k_rail_arm_soft_reach_band) * 2 l, D.held, rail)`, the via `V` the point of
+///   `detail::armReadyViaOffset(layout.ready, e, side)` (`e` the elevation of
+///   `armLayoutAim(suit, pitch_deg).frame` in degrees, `asin` of its `z`) and `h1 = D.hint`:
+///   `armReadySolve(identity chest, R, l, H.joint, H.gun, g0, D.held, g1, rail, V, h1, tau)`. For
+///   the table's layout this is `armReadyPose(armLayoutState(suit, pitch_deg), armLayoutAim(suit,
+///   pitch_deg), side, w, tau)` within 1e-6 mm (A5). Pure.
+/// \pre as `armLayoutDrawn`.
+[[nodiscard]] ArmReadyPose armLayoutReady(ArmLayout const& layout, suit::SuitType suit,
+                                          weapon::WeaponType w, double side, double pitch_deg,
+                                          double tau);
+
 /// \brief Every firing violation of `layout` over both sides' gun sets and
 ///   `k_arm_layout_pitches`, one per `(side, gun, pitch, kind)` with the first obstacle in solid
 ///   order, sorted. Empty means every covered arm gun has a clip-free, reached firing pose at
@@ -277,6 +307,62 @@ struct ArmLayoutHang {
 ///     arm's side with `weapon` the other side's gun and `obstacle` its index in that set.
 [[nodiscard]] std::vector<ArmViolation> armHangViolations(ArmLayout const& layout,
                                                           suit::SuitType suit);
+
+/// \brief Every ready violation of `layout` (PLAN-arm-weapon-ready Design §3), one per `(side, gun,
+///   pitch, kind)` with the first obstacle, sorted. Empty means every covered arm gun readies and
+///   stows (the same path backwards) clip-free, on its rail, evenly and without a detour at every
+///   pitch of `k_arm_ready_pitches`, and on a suit with a large carrier the lockstep switch between
+///   the two sides is clip-free (A3). Pure, deterministic.
+/// \pre `suit` valid; `layout.segment_length > 0`.
+/// \detail For every side with a gun set (`armGunSet(suit, side)`), every gun `w` of it and every
+///   pitch `p` of `k_arm_ready_pitches`, with `Y(tau) = armLayoutReady(layout, suit, w, side, p,
+///   tau)`, `R`, `rail` as there, `c = (1 - k_rail_arm_soft_reach_band) * 2 l`, `r =
+///   k_utility_arm_segment_radius`, the effector target `P(tau) = railClawAnchor(Y.gun, rail,
+///   Y.slide)`, the gun's parts `weaponPartPoses(Y.gun, w, 0, 1 - tau, 0, k_arm or k_large)` (open
+///   by `tau`, as `weaponOpenFraction` of a non-pair carrier without a reload) sampled as in
+///   `armFiringViolations`, the arm's two segment axes sampled at 41 points each, and the body,
+///   orbs and stows of `armFiringViolations` and `armHangViolations`:
+///   - at the clip samples `tau = k/40`, `k = 1..39` (the ends are the hang's and the drawn pose's
+///     own promises), the first sample at which a kind occurs records it with that sample's first
+///     obstacle (in solid order):
+///     - `k_unreached`: `|P - R| > c` (the claws would leave the rail);
+///     - `k_hint_chord`: the angle between `Y.hint` and `P - R` is below
+///       `k_arm_hint_chord_min_deg`;
+///     - `k_arm_body`, `k_arm_orb`, `k_arm_gun`, `k_gun_body`, `k_gun_orb`: as in
+///       `armFiringViolations` (the mount region excepted for `k_arm_body`; samples within `2 r` of
+///       the effector ignored for `k_arm_gun`);
+///     - `k_arm_stow`, `k_gun_stow`: as in `armHangViolations`;
+///     - on a suit with both sides: `k_gun_gun` when a gun sample lies strictly inside a part of
+///       the other side's hanging gun `k` (`armLayoutHang`, fold 1) or within `r` of the other
+///       side's resting arm (its two segment axes), and `k_arm_other` when a segment sample lies
+///       within `r` of a part of the other side's hanging gun `k` or within `2 r` of the other
+///       side's resting arm, for every gun `k` of the other side's set in order (`obstacle` its
+///       index);
+///   - `k_gun_gun_moving` (both sides present, pitches -89, 0 and 89 only): for every pair (side +1
+///     gun `a`, side -1 gun `b`) and every clip sample `tau`, `a` at `tau` with `b` at `1 - tau`
+///     (recorded on side +1, `weapon` `a`, `obstacle` `b`'s index) and `b` at `tau` with `a` at `1
+///     - tau` (side -1, `weapon` `b`, `obstacle` `a`'s index): a sample of either gun strictly
+///     inside a part of the other, or a segment sample of either arm within `r` of a part of the
+///     other gun or of a segment sample of the other arm (PLAN-arm-weapon-ready R6);
+///   - `k_uneven` (R5): over `tau_k = k/100`, `k = 0..100`, for the quantities, in order, segment
+///     1's direction, segment 2's direction, the gun's `forward`, the gun's `up` (each step the
+///     angle in degrees between consecutive samples), the gun's centre and the effector `joint[2]`
+///     (each step the distance in mm): with `total` the sum of a quantity's 100 steps, a step above
+///     `2 * total / 100 + f` (`f` 0.5 degrees for directions, 1 mm for points); `obstacle` the
+///     first such quantity's index;
+///   - `k_long`: the gun centre's path (the sum of its 100 steps) longer than `2 * |D.held.center -
+///     H.gun.center| + 200 mm` (`obstacle` 0), else the effector's path longer than `2 * |T1 - E0|
+///     + 200 mm` (`obstacle` 1; `E0 = H.joint[2]`, `T1 = P(1)`).
+///   Ordering and duplicates as `armFiringViolations`.
+[[nodiscard]] std::vector<ArmViolation> armReadyViolations(ArmLayout const& layout,
+                                                           suit::SuitType suit);
+
+/// \brief `min(armReadyViolations(layout, suit).size(), limit + 1)`, stopping the evaluation once
+///   the count exceeds `limit` (the search's early stop, PLAN-arm-weapon-ready Design §4). Pure,
+///   deterministic.
+/// \pre as `armReadyViolations`.
+[[nodiscard]] std::size_t armReadyViolationCount(ArmLayout const& layout, suit::SuitType suit,
+                                                 std::size_t limit);
 
 /// \brief The idle three-segment utility arm's violations of `ArmGeometry`'s clauses (a), (b'),
 ///   (c) at `layout.idle_tilt_back`, kind `k_idle`, pitch 0, sorted. Pure,

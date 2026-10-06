@@ -464,6 +464,7 @@ cc_library(
     hdrs = ["arm_layout.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_ready",
         ":arm_rig",
         ":body_motion",
         ":handover",
