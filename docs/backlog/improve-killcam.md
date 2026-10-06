@@ -1,0 +1,1 @@
+  * auto slow mo the killcam, start 1 seconds before fatal shot to slow down step by step to the moment it is fired, there we are at 25%, after it hit, rapidly speed up to normal. This is default behavior with the existing time bounds (so it is possible you do not see the whole segment with short respawn timer and direct clicking)
