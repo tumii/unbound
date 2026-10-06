@@ -1375,14 +1375,14 @@ class Renderer3d final : public Renderer {
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
                                         motion);
                 render::addArm(*m_entity, agent.state, remote_aim, frame_tick, s.flags, color,
-                               effect, motion);
+                               effect, motion, s.suit_model, m_suit_meshes, armor);
                 endSuitLighting();
                 render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick, motion);
                 render::addHeldThrowable(*m_entity, agent.state, remote_aim, frame_tick,
                                          colorForProjectile, motion);
                 beginSuitLighting(s.suit_model);
                 render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color,
-                                       motion);
+                                       motion, s.suit_model, m_suit_meshes, armor, effect);
                 endSuitLighting();
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
@@ -1450,14 +1450,16 @@ class Renderer3d final : public Renderer {
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
                                         ego_motion);
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, s.flags, player_color,
-                               player_effect_color, ego_motion);
+                               player_effect_color, ego_motion, s.suit_model, m_suit_meshes,
+                               player_armor_color);
                 endSuitLighting();
                 render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion);
                 render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile,
                                          ego_motion);
                 beginSuitLighting(s.suit_model);
                 render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color,
-                                       ego_motion);
+                                       ego_motion, s.suit_model, m_suit_meshes, player_armor_color,
+                                       player_effect_color);
                 endSuitLighting();
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
