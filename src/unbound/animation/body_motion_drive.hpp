@@ -11,6 +11,8 @@
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/constants.hpp"
+#include "src/unbound/physics/look_rig.hpp"
+#include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -43,13 +45,16 @@
 //   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and C the
 //   right hand reaches the grip of every gun but the ball launcher (a
 //      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
-//      reach contract too). On the PLAN-mannequin-skeleton body D (and the reach half of E) is
-//      measured, not promised (PLAN-mannequin-skeleton D2): standing (A, also attached and for
-//      walkers at every pitch) the right hand falls short on every suit, by up to 38.0 mm
-//      (light), 22.0 mm (medium) and 25.2 mm (heavy), the side-arm thumper around +70 degrees;
-//      skiing (B, also attached), airborne (C) and walking (E) it holds on the medium and the
-//      heavy and the light falls short by up to 9.3, 3.0 and 12.2 mm. A, B, C and E's clearance
-//      still hold on every suit.
+//      reach contract too). D (and the reach half of E) is measured, not promised, on every suit
+//      (PLAN-mannequin-skeleton D2; on every suit since PLAN-look-pitch, run log O17: the torso no
+//      longer bends forward looking up and the hand-held guns stand further out at steep downward
+//      looks, `lookSteepStandoff`; to be re-solved by PLAN-held-arm-reach). Measured at the
+//      promises' pitches (5-degree grid and the ends, view yaws 0 and 125): standing (A, also
+//      attached and for walkers at every pitch) the right hand falls short by up to 113.7 mm
+//      (light), 110.4 mm (medium), both the side-arm thumper at +85, and 129.0 mm (heavy, the
+//      chaingun M at +85); skiing (B, also attached) by up to 31.9, 22.9 and 12.7 mm, airborne (C)
+//      by 26.5, 12.7 and 4.3 mm, walking (E) by 34.6, 12.7 and 5.4 mm, each the side-arm thumper
+//      at +45. A, B, C and E's clearance still hold on every suit.
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and
 //      the right hand reaches the grip of every gun but the ball launcher
@@ -68,6 +73,27 @@
 //      `describe(suit)`): the sole origin, which the body leaning away moves toward the face by
 //      the first term, plus the board's wall-side half width stay within the ski layer distance
 //      the capsule rides at.
+//   H. The view ray clears the drawn body (PLAN-look-pitch A4): standing, every hand-held gun,
+//      view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter turns, the target
+//      10 m and 1 km out, the ray from `eyePoint(state)` along the view sampled every 5 mm to 3 m
+//      lies outside every part of `posedBodyPartPoses` but `k_head` (the helmet the eye sits in):
+//      since the eye rests in the helmet's front (developer decision O18) it is outside the neck
+//      and the jaw on every suit, and the backpack and feet stay out of the view. Measured, not
+//      promised (O18, to be solved by PLAN-held-arm-reach and segment 4, PLAN-high-base-short-arm):
+//      the holding right arm crosses the ray at steep downward looks, the forearm at -90..-52
+//      (light, up to 4.7 mm deep), -90..-48 (medium, 4.8 mm) and -90..-48 degrees (heavy, 4.8
+//      mm), the elbow at -90..-81 (medium, 2.9 mm) and between -90 and -66 (heavy, 3.3 mm), the
+//      upper arm at -90 (light, 3.2 mm), -90..-86 (medium, 2.5 mm) and -90..-70 (heavy, 3.6 mm).
+//      The shoulder joints count as arm parts here too (measured, not promised, with the rest of
+//      the arm); the ray did not enter them in the measurement.
+//      The left (steadying) arm likewise (developer O18, "arm in view: demote, fix later"): the
+//      left forearm and the left-hand item cover the crosshair at looks of -60 degrees and below
+//      on the light and the medium (already so on main, worse with the eye forward), and on the
+//      heavy too. Measured standing with the first small and medium class gun, view yaws 0, 37 and
+//      200: light chaingun S at -90 only, 14.4 mm deep (elbow); medium chaingun S -89..-65, 29.2 mm
+//      (forearm); medium chaingun M -88..-79, 5.4 mm; heavy chaingun S -89..-59, 62.7 mm (forearm),
+//      73.7 mm (elbow) at -89; heavy chaingun M -88..-64, 36.9 mm (forearm), 47.7 mm (elbow) at
+//      -89. To be solved by PLAN-held-arm-reach and segment 4 (PLAN-high-base-short-arm).
 // E and A/D for walkers were verified by a throwaway probe in PLAN-stride-and-surface-lean fix
 // round 2: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
 // leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
@@ -92,28 +118,6 @@ namespace unbound {
 
 /// \brief One degree in radians.
 inline constexpr double k_body_motion_degree = std::numbers::pi / 180.0;
-
-/// \brief The share of the look's pitch the head takes (the eyes do the rest). Engineering.
-inline constexpr double k_head_look_share = 2.0 / 3.0;
-
-/// \brief The largest world pitch of the head either way, in radians (50 degrees, a helmeted
-///   neck's range). Engineering.
-inline constexpr double k_head_look_limit = 50.0 * k_body_motion_degree;
-
-/// \brief The torso's forward bend per radian of downward look: 15 degrees of bend at a
-///   straight-down look. Set by intent, not by search (developer decision D15 1: the torso leans
-///   toward the look both ways; orchestrator decision D18, fix round 1: the 30 degrees of D16
-///   read as a hunch, 15 degrees at a -45 degree look reads as aiming). Promises A to D (file
-///   comment) hold with it. A first value, to be judged in play.
-inline constexpr double k_torso_look_down_share = 15.0 / 90.0;
-
-/// \brief The torso's forward bend per radian of upward look (developer decision D15 1): 12
-///   degrees of bend at a straight-up look, the smallest whole degree that keeps promises A to D
-///   (file comment), found by search with the waist bend of `torsoSkeletonPose` (orchestrator
-///   decisions D18 and D19): at 11 the right hand misses the grip of the light suit's thumper on
-///   its side-arm carrier by 0.4 mm around a 71-degree look (promise D); at 12 it keeps 2.1 mm,
-///   the thinnest right-hand margin of every suit and gun. A first value, to be judged in play.
-inline constexpr double k_torso_look_up_share = 12.0 / 90.0;
 
 /// \brief The largest lean of the whole body into its flight, in radians (15 degrees).
 ///   Engineering; bounded by promise C (file comment), which holds with it (so does D, the
@@ -322,14 +326,35 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
            std::sqrt(1.0 + 3.0 * across * across);
 }
 
+/// \brief `motion` with its look fields set for elevation `view_pitch`: with `P =
+///   lookPose(view_pitch)` (physics/look_rig.hpp), `torso_pitch = P.torso_pitch` and `head_pitch
+///   = clamp(clamp(view_pitch, -C, C) + P.torso_pitch + motion.root_pitch, -D, U)` (`C =
+///   k_aim_frame_max_elevation`, `D = k_look_neck_down_limit`, `U = k_look_neck_up_limit`); every
+///   other field unchanged, bit for bit.
+/// \pre every field of `motion` finite; `view_pitch` finite.
+/// \detail With `motion.root_pitch == 0` the result's look fields are exactly `lookPose`'s. A
+///   positive `root_pitch` (a forward lean) raises `head_pitch` by that much until the clamp, so
+///   the head keeps its world pitch under the lean; `-D <= head_pitch <= U` always. With
+///   `root_roll == 0` and the clamp inactive, the head bone's `forward` of `torsoSkeletonPose` has
+///   world pitch `clamp(view_pitch, -C, C)`; with `root_pitch == root_roll == 0` that holds on
+///   `lookPose`'s follow range `[-(D + B), F]` (`B = k_look_bend_down_max`, `F` as `lookPose`
+///   defines it; currently [-74, 65.4] degrees), and for every `view_pitch` the head carries
+///   the eye onto `lookEyeOffset`'s point. Pure.
+[[nodiscard]] inline BodyMotion applyLookPose(BodyMotion motion, double view_pitch) {
+    LookPose const pose = lookPose(view_pitch);
+    double const theta =
+        std::clamp(view_pitch, -k_aim_frame_max_elevation, k_aim_frame_max_elevation);
+    motion.torso_pitch = pose.torso_pitch;
+    motion.head_pitch = std::clamp(theta + pose.torso_pitch + motion.root_pitch,
+                                   -k_look_neck_down_limit, k_look_neck_up_limit);
+    return motion;
+}
+
 /// \brief The body motion `state` calls for when it aims along `aim`, before smoothing.
 /// \pre `aim.frame` unit; `state.suit_type` valid.
 /// \detail With `theta = asin(clamp(aim.frame.z, -1, 1))`, `h =
 ///   detail::headingBasis(aim.frame)`, `v = state.body.velocity` (mm/s) and "airborne" meaning none
 ///   of `body.grounded`, `body.structure_supported` is set:
-///   - `torso_pitch = |theta| * k_torso_look_down_share` for `theta < 0` and `theta *
-///     k_torso_look_up_share` for `theta >= 0` (never negative: the torso bends forward toward the
-///     look, zero at a level look, strictly growing with `|theta|` on each side).
 ///   - `root_pitch = k_air_lean_max * clamp(dot(v, h.horizontal) / k_air_lean_full_speed, -1, 1)`
 ///     when airborne, else 0 (also when standing on a structure: the body does not lean onto a
 ///     face); `root_roll` the same with `h.right`. Vertical velocity has no effect. This is the
@@ -355,10 +380,10 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   - `drop = crouchDrop(state.suit_type)` when `body.skiing` or `body.ski_preparing`,
 ///     `walkDrop(state.suit_type) *
 ///     walkLookScale(theta)` when walking (below), else 0.
-///   - `head_pitch = clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
-///     torso_pitch + root_pitch`, so the head bone's `forward` of `torsoSkeletonPose(state,
-///     aim.frame, result)` has the world pitch `clamp(theta * k_head_look_share, ...)` whenever
-///     `root_roll == 0`.
+///   - `torso_pitch` and `head_pitch`: `applyLookPose(m, theta)` applied last, `m` the motion of
+///     the other rules (so `head_pitch` sees the lean's `root_pitch`): the torso bends and the
+///     head pitches as physics/look_rig.hpp's `lookPose` schedules, the head's world pitch being
+///     `theta` on the follow range (`applyLookPose`).
 ///   - Walking (`walksOnFoot(state)` and `k = walkLookScale(theta) > 0`: on foot on terrain or on
 ///     a walkable structure top, never riding a steep structure face or a shaft wall, orchestrator
 ///     decisions D25 and D31): with `leg = restLegLength(state.suit_type)`, `s = |(v.x, v.y)|`, `d`
@@ -400,8 +425,6 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
                           -1.0, 1.0);
     };
     BodyMotion motion;
-    motion.torso_pitch =
-        theta < 0.0 ? -theta * k_torso_look_down_share : theta * k_torso_look_up_share;
     std::optional<Vec3<double>> const body_up = skiLockLeanUp(state, k_ski_lock_body_lean);
     std::optional<Vec3<double>> const board_up = skiLockLeanUp(state, k_ski_lock_foot_lean);
     if (body_up && board_up) {
@@ -437,10 +460,7 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
         motion.stride_lift = std::min(leg * k_step_lift_leg_share * look_scale, half_step / 2.0);
         motion.drop = walkDrop(state.suit_type) * look_scale;
     }
-    motion.head_pitch =
-        std::clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit) +
-        motion.torso_pitch + motion.root_pitch;
-    return motion;
+    return applyLookPose(motion, theta);
 }
 
 /// \brief `current` moved toward `target` over `elapsed_ns` of presentation time: every field `f`

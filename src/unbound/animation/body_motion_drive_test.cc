@@ -114,24 +114,27 @@ TEST(BodyMotionTargetTest, ALevelAimOnTheGroundWithoutSkisIsTheZeroMotion) {
     }
 }
 
-TEST(BodyMotionTargetTest, TheTorsoIsUprightAtALevelLookAndBendsMoreTheFurtherItLooksEitherWay) {
+// The look fields are `applyLookPose` of the aim's pitch applied to the other rules' motion, on
+// the ground and leaning in the air.
+TEST(BodyMotionTargetTest, TheLookFieldsAreApplyLookPoseOfTheAimsPitch) {
     for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = grounded(suit);
-        EXPECT_EQ(bodyMotionTarget(state, aimAt(0.0)).torso_pitch, 0.0);
-        for (double const sign : {-1.0, 1.0}) {
-            double previous = 0.0;
-            for (double pitch_deg = 5.0; pitch_deg <= 90.0; pitch_deg += 5.0) {
-                double const torso = bodyMotionTarget(state, aimAt(sign * pitch_deg)).torso_pitch;
-                EXPECT_GT(torso, previous) << suit::name(suit) << " pitch " << sign * pitch_deg;
-                previous = torso;
+        for (PlayerState const& state :
+             {grounded(suit),
+              airborne(suit, k_air_lean_full_speed.numerical_value_in(mm / s) / 2.0, 0.0)}) {
+            for (double pitch_deg = -89.0; pitch_deg <= 89.0; pitch_deg += 1.0) {
+                WeaponAim const aim = aimAt(pitch_deg);
+                BodyMotion const motion = bodyMotionTarget(state, aim);
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+                expectSameMotion(applyLookPose(motion, std::asin(aim.frame.z)), motion);
             }
         }
     }
 }
 
-// The head bone's world pitch is the look's pitch times the head share, clamped to the head
-// limit, whether the torso bends or the body leans forward (root_roll zero).
-TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheClampedShareOfTheLook) {
+// The head bone's world pitch is the look's pitch wherever the neck limit does not clamp, whether
+// the torso bends or the body leans forward (root_roll zero); standing that is the whole
+// documented follow range [-74, +65] degrees.
+TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheLooksPitchWhereTheNeckDoesNotClamp) {
     for (suit::SuitType const suit : k_suits) {
         for (PlayerState const& state :
              {grounded(suit),
@@ -141,37 +144,62 @@ TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheClampedShareOfTheLook) {
                 BodyMotion const motion = bodyMotionTarget(state, aim);
                 ASSERT_EQ(motion.root_roll, 0.0);
                 double const theta = std::asin(aim.frame.z);
-                double const expected =
-                    std::clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit);
-                EXPECT_NEAR(headWorldPitch(state, aim, motion), expected, 1e-9)
+                double const unclamped = theta + motion.torso_pitch + motion.root_pitch;
+                if (unclamped < -k_look_neck_down_limit || unclamped > k_look_neck_up_limit) {
+                    continue;
+                }
+                EXPECT_NEAR(headWorldPitch(state, aim, motion), theta, 1e-9)
                     << suit::name(suit) << " pitch " << pitch_deg;
             }
+        }
+        PlayerState const standing = grounded(suit);
+        // lookPose's follow range [-(D + B), F] (physics/look_rig.hpp), whole degrees inside it.
+        double const lean_rate =
+            k_look_lean_back_max / (k_aim_frame_max_elevation - k_look_bend_knee);
+        double const low_deg = -(k_look_neck_down_limit + k_look_bend_down_max) / k_deg;
+        double const high_deg =
+            ((k_look_neck_up_limit - k_look_bend_knee * lean_rate) / (1.0 - lean_rate)) / k_deg;
+        for (double pitch_deg = std::ceil(low_deg - 1e-9); pitch_deg <= high_deg;
+             pitch_deg += 1.0) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            EXPECT_NEAR(headWorldPitch(standing, aim, bodyMotionTarget(standing, aim)),
+                        std::asin(aim.frame.z), 1e-9)
+                << suit::name(suit) << " standing, pitch " << pitch_deg;
         }
     }
 }
 
-// Either side of the pitch where the head clamp starts: below it the head follows the look, past
-// it the head holds the limit.
-TEST(BodyMotionTargetTest, PastTheClampPitchTheHeadHoldsItsLimitOnBothSides) {
-    double const clamp_theta = k_head_look_limit / k_head_look_share;
-    ASSERT_LT(clamp_theta, std::numbers::pi / 2.0);
+// Standing, where a neck limit clamps (outside the follow range), the head holds that limit and
+// its world pitch stays on the level side of the look's (within rounding), never moving against it.
+TEST(BodyMotionTargetTest, PastTheFollowRangeTheHeadHoldsTheNeckLimit) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = grounded(suit);
-        for (double const sign : {-1.0, 1.0}) {
-            auto const head = [&](double theta) {
-                WeaponAim const aim = aimAt(sign * theta / k_deg);
-                return headWorldPitch(state, aim, bodyMotionTarget(state, aim));
-            };
-            double const below = head(clamp_theta - 2.0 * k_deg);
-            double const at = head(clamp_theta);
-            double const beyond = head(clamp_theta + 2.0 * k_deg);
-            double const further = head(std::numbers::pi / 2.0 - 1.0 * k_deg);
-            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " sign " << sign);
-            EXPECT_LT(std::abs(below), std::abs(at));
-            EXPECT_NEAR(at, sign * k_head_look_limit, 1e-9);
-            EXPECT_NEAR(beyond, sign * k_head_look_limit, 1e-9);
-            EXPECT_NEAR(further, sign * k_head_look_limit, 1e-9);
+        double previous = -std::numbers::pi;
+        int clamped_up = 0;
+        int clamped_down = 0;
+        for (double pitch_deg = -89.0; pitch_deg <= 89.0; pitch_deg += 1.0) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            BodyMotion const motion = bodyMotionTarget(state, aim);
+            double const theta = std::asin(aim.frame.z);
+            double const world = headWorldPitch(state, aim, motion);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+            EXPECT_GE(motion.head_pitch, -k_look_neck_down_limit);
+            EXPECT_LE(motion.head_pitch, k_look_neck_up_limit);
+            EXPECT_GE(world, previous - 1e-12);
+            previous = world;
+            double const unclamped = theta + motion.torso_pitch;
+            if (unclamped > k_look_neck_up_limit) {
+                ++clamped_up;
+                EXPECT_EQ(motion.head_pitch, k_look_neck_up_limit);
+                EXPECT_LT(world, theta + 1e-12);
+            } else if (unclamped < -k_look_neck_down_limit) {
+                ++clamped_down;
+                EXPECT_EQ(motion.head_pitch, -k_look_neck_down_limit);
+                EXPECT_GT(world, theta - 1e-12);
+            }
         }
+        EXPECT_GT(clamped_up, 0) << suit::name(suit);
+        EXPECT_GT(clamped_down, 0) << suit::name(suit);
     }
 }
 
@@ -1131,6 +1159,128 @@ TEST(BodyMotionHoldStrideTest, AtASteadyWalkAStanceFootStaysPutInTheWorld) {
             }
             EXPECT_EQ(stances, 2);
             EXPECT_LT(widest, 5.0 * mm);
+        }
+    }
+}
+
+// --- applyLookPose ---
+
+TEST(ApplyLookPoseTest, WithoutARootPitchTheLookFieldsAreLookPosesExactly) {
+    for (int pitch_deg = -95; pitch_deg <= 95; ++pitch_deg) {
+        double const theta = pitch_deg * k_deg;
+        BodyMotion const m = applyLookPose(BodyMotion{}, theta);
+        LookPose const pose = lookPose(theta);
+        EXPECT_EQ(m.torso_pitch, pose.torso_pitch) << pitch_deg;
+        EXPECT_EQ(m.head_pitch, pose.head_pitch) << pitch_deg;
+    }
+}
+
+TEST(ApplyLookPoseTest, EveryOtherFieldIsCopiedBitForBit) {
+    BodyMotion const in{.root_pitch = 0.11,
+                        .root_roll = -0.07,
+                        .torso_pitch = 0.9,
+                        .head_pitch = -0.9,
+                        .drop = 37.5 * mm,
+                        .stride_phase = 0.3,
+                        .stride_forward = 120.25 * mm,
+                        .stride_right = -40.5 * mm,
+                        .stride_lift = 30.0 * mm,
+                        .foot_pitch = 0.05,
+                        .foot_roll = -0.02,
+                        .board_roll = 0.13,
+                        .foot_lift = 12.0 * mm};
+    for (double const pitch_deg : {-89.0, -30.0, 0.0, 45.0, 89.0}) {
+        BodyMotion out = applyLookPose(in, pitch_deg * k_deg);
+        out.torso_pitch = in.torso_pitch;
+        out.head_pitch = in.head_pitch;
+        EXPECT_EQ(out, in) << pitch_deg;
+    }
+}
+
+TEST(ApplyLookPoseTest, AForwardRootPitchRaisesTheHeadByAsMuchUntilTheClamp) {
+    double const lean = k_air_lean_max;
+    int followed = 0;
+    for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
+        double const theta = pitch_deg * k_deg;
+        BodyMotion const level = applyLookPose(BodyMotion{}, theta);
+        BodyMotion const leaning = applyLookPose(BodyMotion{.root_pitch = lean}, theta);
+        EXPECT_EQ(leaning.torso_pitch, level.torso_pitch) << pitch_deg;
+        EXPECT_GE(leaning.head_pitch, level.head_pitch) << pitch_deg;
+        double const unclamped = theta + level.torso_pitch + lean;
+        if (level.head_pitch > -k_look_neck_down_limit && unclamped < k_look_neck_up_limit) {
+            EXPECT_NEAR(leaning.head_pitch - level.head_pitch, lean, 1e-12) << pitch_deg;
+            ++followed;
+        }
+    }
+    EXPECT_GT(followed, 0);
+}
+
+TEST(ApplyLookPoseTest, TheNeckLimitsHoldForAFullLeanEitherWayAtEveryPitch) {
+    for (double const lean : {-k_air_lean_max, k_air_lean_max}) {
+        for (double pitch_deg = -95.0; pitch_deg <= 95.0; pitch_deg += 0.5) {
+            double const head =
+                applyLookPose(BodyMotion{.root_pitch = lean}, pitch_deg * k_deg).head_pitch;
+            EXPECT_GE(head, -k_look_neck_down_limit) << lean << " " << pitch_deg;
+            EXPECT_LE(head, k_look_neck_up_limit) << lean << " " << pitch_deg;
+        }
+    }
+}
+
+// A3: the drawn head of the upright body bent by applyLookPose carries the rest eye onto the
+// look rig's eye point, at every look.
+TEST(ApplyLookPoseTest, TheDrawnHeadCarriesTheRestEyeOntoTheLookEyeOffset) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = grounded(suit);
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        FrameOffsetMm const eye = eyeRestPoint(suitGeometry(suit).body_proportions);
+        for (int pitch_deg = -89; pitch_deg <= 89; ++pitch_deg) {
+            double const theta = pitch_deg * k_deg;
+            SkeletonPose const pose = torsoSkeletonPose(state, Vec3<double>{1.0, 0.0, 0.0},
+                                                        applyLookPose(BodyMotion{}, theta));
+            Vec3<Length> const drawn = restPointOn(suit, pose, Bone::k_head, eye) - feet;
+            LookOffset const sim = lookEyeOffset(suit, theta);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+            EXPECT_QUANTITY_NEAR(sim.forward, drawn.x, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(0.0 * mm, drawn.y, 1e-6 * mm);
+            EXPECT_QUANTITY_NEAR(sim.up, drawn.z, 1e-6 * mm);
+        }
+    }
+}
+
+// The tie between physics' sagittal lookPointOffset and torsoSkeletonPose, for torso and head
+// pitches on a grid over the joint-limit ranges, either carrier, every suit (yaw 0: forward +x).
+TEST(LookPointOffsetTieTest, MatchesTorsoSkeletonPoseOnTheChestAndTheHead) {
+    std::array<FrameOffsetMm, 3> const points = {
+        FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = 1500 * mm},
+        FrameOffsetMm{.right = 0 * mm, .forward = 180 * mm, .up = 1750 * mm},
+        FrameOffsetMm{.right = 0 * mm, .forward = -90 * mm, .up = 1300 * mm}};
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState const state = grounded(suit);
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        for (double torso_deg = -k_look_lean_back_max_deg; torso_deg <= k_look_bend_down_max_deg;
+             torso_deg += 2.0) {
+            for (double head_deg = -k_look_neck_down_limit_deg;
+                 head_deg <= k_look_neck_up_limit_deg; head_deg += 7.0) {
+                LookPose const look{.torso_pitch = torso_deg * k_deg,
+                                    .head_pitch = head_deg * k_deg};
+                SkeletonPose const pose = torsoSkeletonPose(
+                    state, Vec3<double>{1.0, 0.0, 0.0},
+                    BodyMotion{.torso_pitch = look.torso_pitch, .head_pitch = look.head_pitch});
+                for (auto const [carrier, bone] : {std::pair{LookCarrier::k_chest, Bone::k_chest},
+                                                   std::pair{LookCarrier::k_head, Bone::k_head}}) {
+                    for (FrameOffsetMm const& r : points) {
+                        Vec3<Length> const drawn = restPointOn(suit, pose, bone, r) - feet;
+                        LookOffset const sim = lookPointOffset(suit, look, carrier, r);
+                        SCOPED_TRACE(::testing::Message()
+                                     << suit::name(suit) << " torso " << torso_deg << " head "
+                                     << head_deg << " bone " << toUnderlying(bone));
+                        EXPECT_QUANTITY_NEAR(sim.forward, drawn.x, 1e-6 * mm);
+                        EXPECT_QUANTITY_NEAR(sim.up, drawn.z, 1e-6 * mm);
+                    }
+                }
+            }
         }
     }
 }

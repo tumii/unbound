@@ -204,12 +204,14 @@ double headingOf(Vec3<double> const& dir) { return std::atan2(dir.y, dir.x); }
 
 TEST(WeaponAimSteepTest, AModerateTargetOffTheViewRayAimsAtTheTargetNotTheYaw) {
     // Third-person parallax: targets off the view yaw, up to the band start, aim straight at the
-    // target bit for bit, independent of the view yaw and view_dir.
+    // target from the eye bit for bit, independent of view_dir; the view yaw and pitch enter only
+    // through the eye: a turned state aims from its own eye point.
     PlayerState state = agent(suit::SuitType::k_medium, 0.7, -0.2);
+    PlayerState turned = state;
+    turned.look.view_yaw = yawToQuantum(yawFromQuantum(state.look.view_yaw) + 2.0);
+    turned.look.view_pitch = pitchToQuantum(0.3);
     double const a_v = yawFromQuantum(state.look.view_yaw);
     Vec3<double> const view = aimDirFromViewAngles(state);
-    PlayerState turned = state;
-    turned.look.view_yaw = yawToQuantum(a_v + 2.0);
     std::vector<double> elevations{k_aim_frame_blend_start - 1e-6,
                                    -(k_aim_frame_blend_start - 1e-6)};
     for (double e = -74.5; e <= 74.5; e += 7.45) elevations.push_back(e * k_deg);
@@ -219,7 +221,13 @@ TEST(WeaponAimSteepTest, AModerateTargetOffTheViewRayAimsAtTheTargetNotTheYaw) {
             WeaponAim const aim = weaponAim(state, target, view);
             SCOPED_TRACE(std::to_string(el) + " " + std::to_string(off_deg));
             expectDirEq(normalized(target - eyePoint(state)), aim.frame);
-            expectDirEq(aim.frame, weaponAim(turned, target, Vec3<double>{0.0, 1.0, 0.0}).frame);
+            expectDirEq(aim.frame, weaponAim(state, target, Vec3<double>{0.0, 1.0, 0.0}).frame);
+            // From the turned eye the target must still lie below the band start.
+            Vec3<double> const from_turned = normalized(target - eyePoint(turned));
+            if (std::abs(std::asin(from_turned.z)) < k_aim_frame_blend_start) {
+                expectDirEq(from_turned,
+                            weaponAim(turned, target, Vec3<double>{0.0, 1.0, 0.0}).frame);
+            }
         }
     }
 }
@@ -808,8 +816,9 @@ double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
 }
 
 // The crosshair point D mm along the view ray from the eye, rounded as roundedAimPoint does.
-Vec3<Length> viewRayTarget(PlayerState const& state, Vec3<double> const& view, double d_mm) {
-    Vec3<Length> const eye = eyePoint(state);
+Vec3<Length> viewRayTarget(PlayerState const& state, double heading, double pitch, double d_mm) {
+    Vec3<double> const view = aimDirFromYawPitch(heading, pitch);
+    Vec3<Length> const eye = eyePointForLook(state, heading, pitch);
     return roundedAimPoint(Vec3d{eye.x.numerical_value_in(mm) + view.x * d_mm,
                                  eye.y.numerical_value_in(mm) + view.y * d_mm,
                                  eye.z.numerical_value_in(mm) + view.z * d_mm});
@@ -846,7 +855,7 @@ TEST(WeaponAimForLook, FrameFollowsViewRayAtEveryPitchWhateverTheTickLook) {
                         PlayerState state = agent(suit, 0.0, 0.0);
                         scrambleLook(state, heading + tick[0], tick[1]);
                         WeaponAim const aim = weaponAimForLook(
-                            state, viewRayTarget(state, view, d_mm), heading, pitch);
+                            state, viewRayTarget(state, heading, pitch, d_mm), heading, pitch);
                         EXPECT_LE(angleBetween(aim.frame, view), 2e-3)
                             << "heading " << heading << " pitch " << pitch << " D " << d_mm
                             << " tick yaw offset " << tick[0];
@@ -870,8 +879,8 @@ TEST(WeaponAimForLook, FrameFollowsViewRayWhereverTheBodyIs) {
             Vec3<double> const view = aimDirFromYawPitch(heading, pitch);
             PlayerState state = agent(suit::SuitType::k_medium, -100.0 * deg, 10.0 * deg);
             state.body.position = body;
-            WeaponAim const aim =
-                weaponAimForLook(state, viewRayTarget(state, view, 1'000.0), heading, pitch);
+            WeaponAim const aim = weaponAimForLook(
+                state, viewRayTarget(state, heading, pitch, 1'000.0), heading, pitch);
             EXPECT_LE(angleBetween(aim.frame, view), 2e-3) << "pitch " << pitch;
         }
     }
@@ -901,10 +910,9 @@ TEST(WeaponAimForLook, TranslatingBodyAndTargetTogetherKeepsTheFrame) {
     Vec3<Length> const shift{31'415.0 * mm, -27'182.0 * mm, 1'618.0 * mm};
     for (double const heading : {0.0, 120.0 * deg, -170.0 * deg}) {
         for (double const pitch : lookPitches()) {
-            Vec3<double> const view = aimDirFromYawPitch(heading, pitch);
             PlayerState state = agent(suit::SuitType::k_heavy, heading + 1.0, 0.0);
             // A target off the view ray, so the frame is not trivially the view direction.
-            Vec3<Length> const target = viewRayTarget(state, view, 6'000.0) +
+            Vec3<Length> const target = viewRayTarget(state, heading, pitch, 6'000.0) +
                                         Vec3<Length>{400.0 * mm, -250.0 * mm, 0.0 * mm};
             PlayerState moved = state;
             moved.body.position = Vec3Point<ExactLength>{state.body.position.x + 31'415 * mm,

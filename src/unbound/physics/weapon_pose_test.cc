@@ -98,6 +98,13 @@ TEST(AimDirFromViewAnglesTest, MatchesYawPitchOfTheStatesOwnQuantizedFields) {
 
 // --- heldWeaponPose / muzzlePoint ---
 
+// The point the non-throw firing offsets are laid out from (firingPoint's level-aim clause): the
+// rest eye height on the capsule axis above the feet.
+Vec3<Length> restEyeOnAxis(PlayerState const& state) {
+    return Vec3<Length>{state.body.position.x, state.body.position.y, state.body.position.z} +
+           Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.suit_type)};
+}
+
 // Light at the origin aiming +x with the default loadout, sidearm equipped: the sidearm carrier
 // fires from the stretched-arm sidearm position, and for a level +x aim the firing point is
 // `eye + (o.forward, -o.right, o.up)` (firingPoint's own level +x identity).
@@ -114,7 +121,7 @@ TEST(WeaponPoseTest, HeldSidearmMuzzleForLightAtOriginAimingPositiveXIsTheSidear
 
     FrameOffsetMm const o = firingOffset(suit::SuitType::k_light, FiringMount::k_sidearm);
     Vec3<Length> const muzzle = muzzlePoint(state, along(state, aim_dir), 0);
-    Vec3<Length> const eye = eyePoint(state);
+    Vec3<Length> const eye = restEyeOnAxis(state);
     EXPECT_QUANTITY_NEAR(eye.x + MilliMeterF64{o.forward}, muzzle.x, k_tol);
     EXPECT_QUANTITY_NEAR(eye.y - MilliMeterF64{o.right}, muzzle.y, k_tol);
     EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, muzzle.z, k_tol);
@@ -130,7 +137,7 @@ TEST(WeaponPoseTest, HeldMortarMuzzleForHeavyAtOriginAimingPositiveXIsAheadLeftA
 
     FrameOffsetMm const o = firingOffset(suit::SuitType::k_heavy, FiringMount::k_left_shoulder);
     Vec3<Length> const muzzle = muzzlePoint(state, along(state, aim_dir), 0);
-    Vec3<Length> const eye = eyePoint(state);
+    Vec3<Length> const eye = restEyeOnAxis(state);
     EXPECT_QUANTITY_NEAR(eye.x + MilliMeterF64{o.forward}, muzzle.x, k_tol);
     EXPECT_QUANTITY_NEAR(eye.y - MilliMeterF64{o.right}, muzzle.y, k_tol);
     EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, muzzle.z, k_tol);
@@ -506,12 +513,16 @@ void expectPointNear(Vec3<Length> const& expected, Vec3<Length> const& actual) {
     EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
 }
 
-TEST(EyePointTest, IsTheFeetRaisedByTheSuitsEyeHeightInsideTheUpperHalf) {
+TEST(EyePointTest, AtALevelLookIsTheEyeRestPointAboveTheFeetInsideTheUpperHalf) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
         state.body.position = Vec3Point<ExactLength>{1500 * mm, -2000 * mm, 3000 * mm};
+        ASSERT_EQ(state.look.view_pitch, 0);
+        ASSERT_EQ(state.look.view_yaw, 0);
         Vec3<Length> const eye = eyePoint(state);
-        EXPECT_QUANTITY_NEAR(1500.0 * mm, eye.x, k_tol);
+        MilliMeterF64 const ahead{eyeRestPoint(suitGeometry(suit).body_proportions).forward};
+        EXPECT_GT(ahead, 0.0 * mm);
+        EXPECT_QUANTITY_NEAR(1500.0 * mm + ahead, eye.x, k_tol);
         EXPECT_QUANTITY_NEAR(-2000.0 * mm, eye.y, k_tol);
         EXPECT_QUANTITY_NEAR(3000.0 * mm + eyeHeightMm(suit), eye.z, k_tol);
         MilliMeterF64 const height{suit::describe(suit).height};
@@ -547,7 +558,7 @@ Vec3<Length> shoulderJointCentre(PlayerState const& state, double yaw_rad, doubl
 /// without its steep standoff term `heading * S * aim.z^2`.
 Vec3<Length> pointWithoutStandoff(PlayerState const& state, Vec3<double> const& aim, double yaw_rad,
                                   FiringMount mount) {
-    SteepStandoff const steep = firingSteepStandoff(state.suit_type, mount);
+    SteepStandoff const steep = lookSteepStandoff(state.suit_type, mount);
     MilliMeterF64 const standoff{aim.z >= 0.0 ? steep.up : steep.down};
     Vec3<double> const heading{std::cos(yaw_rad), std::sin(yaw_rad), 0.0};
     return firingPoint(state, aim, mount) - heading * (standoff * (aim.z * aim.z));
@@ -600,7 +611,7 @@ MilliMeterF64 liftOf(suit::SuitType suit, FiringMount mount) {
            MilliMeterF64{suitGeometry(suit).body_proportions.shoulder_up};
 }
 
-// `derivedSteepStandoff`'s `clear` for the class `firingSteepStandoff` documents for `mount`
+// `steepAimClear` for the class `lookSteepStandoff` documents for `mount`
 // (hand or sidearm).
 MilliMeterF64 clearOf(suit::SuitType suit, FiringMount mount) {
     weapon::WeaponCategoryType const c =
@@ -661,7 +672,7 @@ TEST(FiringPointTest, HandHeldMountsStandOutAlongTheHeadingByAtMostTheirStandoff
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
         for (FiringMount const mount : {FiringMount::k_hand, FiringMount::k_sidearm}) {
-            SteepStandoff const steep = firingSteepStandoff(suit, mount);
+            SteepStandoff const steep = lookSteepStandoff(suit, mount);
             for (double const yaw : {0.0, 0.7, -2.1}) {
                 Vec3<double> const heading{std::cos(yaw), std::sin(yaw), 0.0};
                 Length previous_up = 0.0 * mm;
@@ -702,7 +713,7 @@ TEST(FiringPointTest, VerticalAimsStandTheDocumentedDistanceInFrontOfTheAxisAndC
         MilliMeterF64 const front_up{std::max(land.chest_front, land.head_front)};
         for (FiringMount const mount : k_mounts) {
             if (mount == FiringMount::k_throw) continue;
-            SteepStandoff const steep = firingSteepStandoff(suit, mount);
+            SteepStandoff const steep = lookSteepStandoff(suit, mount);
             MilliMeterF64 const lift = liftOf(suit, mount);
             Vec3<Length> const down = firingPoint(state, {0.0, 0.0, -1.0}, mount);
             Vec3<Length> const up = firingPoint(state, {0.0, 0.0, 1.0}, mount);
@@ -733,7 +744,7 @@ TEST(FiringPointTest, AFinePitchSweepHasNoJumpIncludingAcrossLevel) {
         for (FiringMount const mount : k_mounts) {
             if (mount == FiringMount::k_throw) continue;
             FrameOffsetMm const o = firingOffset(suit, mount);
-            SteepStandoff const steep = firingSteepStandoff(suit, mount);
+            SteepStandoff const steep = lookSteepStandoff(suit, mount);
             // The point turns about the pivot with a lever no longer than the sum of its parts, and
             // the standoff term moves no faster than its full standoff per radian.
             MilliMeterF64 const rate = MilliMeterF64{absMm(o.right) + absMm(o.forward)} +
@@ -812,9 +823,10 @@ TEST(FiringPointTest, LevelPlusXAimIsEyePlusForwardMinusRightPlusUp) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
-        Vec3<Length> const eye = eyePoint(state);
         for (FiringMount const mount : k_mounts) {
             FrameOffsetMm const o = firingOffset(suit, mount);
+            Vec3<Length> const eye =
+                mount == FiringMount::k_throw ? eyePoint(state) : restEyeOnAxis(state);
             expectPointNear(eye + Vec3<Length>{o.forward, -o.right, o.up},
                             firingPoint(state, aim, mount));
         }
@@ -1178,7 +1190,7 @@ TEST(MountPointTest, IsFiringPointAndWeaponPoseAtIsFiringWeaponPoseBitForBit) {
                         detail::mountPoint(
                             feet, dir, firingOffset(suit, mount), eyeHeightMm(suit),
                             MilliMeterF64{suitGeometry(suit).body_proportions.shoulder_up},
-                            firingSteepStandoff(suit, mount)),
+                            lookSteepStandoff(suit, mount)),
                         firingPoint(state, dir, mount));
                 }
                 WeaponAim const aim = along(state, dir);
@@ -1191,6 +1203,77 @@ TEST(MountPointTest, IsFiringPointAndWeaponPoseAtIsFiringWeaponPoseBitForBit) {
                     expectSameBox(detail::weaponPoseAt(f, aim, w),
                                   firingWeaponPose(state, aim, slot));
                 }
+            }
+        }
+    }
+}
+
+// --- eyePointForLook / eyePoint (PLAN-look-pitch) ---
+
+TEST(EyePointForLookTest, IsTheFeetPlusTheLookEyeOffsetAlongTheYaw) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{-700 * mm, 2300 * mm, 410 * mm};
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        for (double const yaw : {0.0, 0.9, -2.6}) {
+            for (double const pitch_deg : {-89.0, -60.0, -20.0, 0.0, 40.0, 89.0}) {
+                double const pitch = pitch_deg * std::numbers::pi / 180.0;
+                LookOffset const o = lookEyeOffset(suit, pitch);
+                Vec3<Length> const expected =
+                    feet + Vec3<Length>{o.forward * std::cos(yaw), o.forward * std::sin(yaw), o.up};
+                expectPointNear(expected, eyePointForLook(state, yaw, pitch));
+            }
+        }
+    }
+}
+
+TEST(EyePointForLookTest, TurningTheYawTurnsTheEyeAboutTheVerticalThroughTheFeet) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{900 * mm, -400 * mm, 120 * mm};
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        for (double const pitch : {-1.4, 0.0, 0.7}) {
+            Vec3<Length> const a = eyePointForLook(state, 0.0, pitch) - feet;
+            for (double const yaw : {0.5, 2.0, -1.3}) {
+                Vec3<Length> const b = eyePointForLook(state, yaw, pitch) - feet;
+                EXPECT_QUANTITY_NEAR(a.x * std::cos(yaw) - a.y * std::sin(yaw), b.x, 1e-9 * mm);
+                EXPECT_QUANTITY_NEAR(a.x * std::sin(yaw) + a.y * std::cos(yaw), b.y, 1e-9 * mm);
+                EXPECT_QUANTITY_NEAR(a.z, b.z, 1e-9 * mm);
+            }
+        }
+    }
+}
+
+TEST(EyePointForLookTest, TranslatesWithTheBodyAndIgnoresTheCommittedLook) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        PlayerState moved = state;
+        moved.body.position = Vec3Point<ExactLength>{31'415 * mm, -27'182 * mm, 1'618 * mm};
+        moved.look.view_yaw = yawToQuantum(2.0);
+        moved.look.view_pitch = pitchToQuantum(-1.0);
+        Vec3<Length> const shift{31'415.0 * mm, -27'182.0 * mm, 1'618.0 * mm};
+        expectPointNear(eyePointForLook(state, 0.4, -0.8) + shift,
+                        eyePointForLook(moved, 0.4, -0.8));
+    }
+}
+
+TEST(EyePointTest, IsEyePointForLookOfTheCommittedLookExactly) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{123 * mm, 456 * mm, 789 * mm};
+        for (double const yaw : {0.0, 1.0, -2.5}) {
+            for (double const pitch : {-1.5, -0.3, 0.0, 0.9, 1.5}) {
+                state.look.view_yaw = yawToQuantum(yaw);
+                state.look.view_pitch = pitchToQuantum(pitch);
+                Vec3<Length> const expected =
+                    eyePointForLook(state, yawFromQuantum(state.look.view_yaw),
+                                    pitchFromQuantum(state.look.view_pitch));
+                Vec3<Length> const eye = eyePoint(state);
+                EXPECT_QUANTITY_EQ(expected.x, eye.x);
+                EXPECT_QUANTITY_EQ(expected.y, eye.y);
+                EXPECT_QUANTITY_EQ(expected.z, eye.z);
             }
         }
     }

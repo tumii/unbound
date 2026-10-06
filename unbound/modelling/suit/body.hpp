@@ -285,6 +285,26 @@ inline constexpr MilliMeterI32 k_eye_orb_radius = 10 * mm;
 ///   outer optics wrap about 45 degrees around the visor).
 inline constexpr I32 k_eye_spread_percent = 70;
 
+/// \brief How far forward of the helmet's centre the eye sits, in percent of the helmet's forward
+///   semi-axis (developer decision 2026-10-06, run log O18: the eye at its anatomical place, just
+///   behind the optics row near the front of the head, not mid-head on the capsule axis). Three
+///   quarters: a quarter of the semi-axis behind the helmet's front, inside the helmet.
+inline constexpr I32 k_eye_forward_percent = 75;
+
+/// \brief The eye's rest point in the body frame of proportions `p`: `(0, helmet_forward +
+///   helmet_half.forward * k_eye_forward_percent / 100, eye_up)` -- on the mirror plane, at the
+///   optics' height (`buildEyeOrbs` seats the optics at `up == eye_up`), behind the centre optic.
+///   Pure, constexpr, integer arithmetic (`/` truncates toward zero). Reads only `helmet_forward`,
+///   `helmet_half.forward` and `eye_up`.
+/// \detail For every suit of the table the point lies strictly inside the helmet ellipsoid
+///   (static_asserted in suit_geometry.hpp).
+[[nodiscard]] constexpr FrameOffsetMm eyeRestPoint(BodyProportions const& p) {
+    return FrameOffsetMm{
+        .right = 0 * mm,
+        .forward = p.helmet_forward + (p.helmet_half.forward * k_eye_forward_percent / 100),
+        .up = p.eye_up};
+}
+
 /// \brief Up to `k_eye_orb_max` optics, the first `count` valid, left to right; the rest
 ///   value-initialised.
 struct EyeOrbs {

@@ -478,8 +478,11 @@ struct FlagReach {
 ///     (|o_fu| + |r_fu|)^2)` with `o_fu`, `r_fu` the `forward`-`up` parts: about sqrt(356^2 + (428
 ///     + 284)^2) = 796 mm on the light, sqrt(516^2 + (578 + 320)^2) = 1036 mm on the medium and
 ///     sqrt(516^2 + (530 + 367)^2) = 1035 mm on the heavy (PLAN-utility-arm-layout rows), under `l1
-///     + l2 + l3` (1020, 1300 and 1300 mm) for every aim); at level aim it equals
-///     `FK(k_release_level)` within 0.5 mm per joint (the release offset is rounded to whole mm).
+///     + l2 + l3` (1020, 1300 and 1300 mm) for every aim; measured with the eye on the capsule
+///     axis, before the eye moved into the helmet's front, developer decision O18, which adds its
+///     83 to 87 mm to `r`); at a level aim whose heading is the view yaw (the eye then lies on the
+///     aim's vertical plane, `eyePointForLook`) it equals `FK(k_release_level)` within 0.5 mm per
+///     joint (the release offset is rounded to whole mm).
 ///     `follow`: release's first two segments, the third with the same horizontal direction as
 ///     release's (`h.horizontal` if release's is vertical within 1e-9) and an elevation 30
 ///     degrees lower (world-referenced: world horizontal and world up, whatever `motion`).
@@ -664,19 +667,20 @@ struct FlagReach {
 ///   or above the eye, `e` exceeds 90 degrees and the box extends from the hand away from the eye
 ///   (backward and up), out of the first-person view. Pure.
 /// \detail View frame (PLAN-utility-arm-rig criterion 11, checked 2026-09-29 at level aim and full
-///   windup): the hand projects inside the 90 x 16:9 first-person frame on every suit
-///   (vertical/depth about 0.31, 0.50 and 0.42 on the light, medium and heavy against 0.5625;
-///   measured 2026-10-06 on the PLAN-utility-arm-layout arms, `k_arm_hold_in_view_polar_deg`
-///   re-derived for them); at every windup progress the eye is outside the box and no point of the
-///   box lies inside the suit's posed body (`posedBodyPartPoses`), for the protector, the marker
-///   and the ground mine on every suit (the heavy restored by PLAN-utility-arm-layout). The ground
-///   mine then covers at most about a fifth of the frame; the 1 m protector covers most of it
-///   (accepted by the plan).
-///   Motion. `motion`: the body's motion; body-attached points and directions follow
-///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. The sight line from the eye, `h` and world up are world-referenced, so the result
+///   windup): the hand projects inside the 90 x 16:9 first-person frame on the light and heavy
+///   (vertical/depth about 0.37 and 0.48 against 0.5625, measured with the eye at its rest point
+///   in the helmet's front, PLAN-look-pitch, developer decision O18). On the medium this is
+///   measured, not promised: the hand sits just above the frame (vertical/depth 0.58 against
+///   0.5625) since the eye moved forward; segment 4 (PLAN-high-base-short-arm) re-lays the arm.
+///   At every windup progress the eye is outside the box and no point
+///   of the box lies inside the suit's posed body (`posedBodyPartPoses`), for the protector, the
+///   marker and the ground mine on every suit (the heavy restored by PLAN-utility-arm-layout). The
+///   ground mine then covers at most about a fifth of the frame; the 1 m protector covers most of
+///   it (accepted by the plan). Motion. `motion`: the body's motion; body-attached points and
+///   directions follow `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip
+///   keys), world-referenced ones do not. With the zero motion the result is what the function
+///   returned before this parameter existed; every reach and clearance statement above is for the
+///   zero motion. The sight line from the eye, `h` and world up are world-referenced, so the result
 ///   differs from its zero-motion result only through the hand of `armPose` it reads.
 /// \pre `aim.frame` unit; every field of `motion` finite.
 [[nodiscard]] inline std::optional<WeaponBoxPose> heldPlaceablePose(PlayerState const& state,

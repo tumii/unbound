@@ -798,8 +798,10 @@ namespace detail {
 ///   (Re-measured in PLAN-body-motion fix round 1 with the waist bend and the 15-degree downward
 ///   torso share.) On the PLAN-mannequin-skeleton body these ranges are measured, not promised
 ///   (D2): over the ranges above, at whole-degree pitches and two view yaws, the left hand is off
-///   `k_steady` at 14 pitches on the light (first the ball launcher at +49), 150 on the medium and
-///   170 on the heavy (it lets go earlier at steep upward looks).
+///   `k_steady` at 254 pitches on the light, 1464 on the medium and 1364 on the heavy, first the
+///   pistol at +74, +57 and -87 (since PLAN-look-pitch the torso leans back looking up and the
+///   hand-held guns stand out further at steep downward looks, `lookSteepStandoff`, and the left
+///   hand lets go there).
 ///   Pure.
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {

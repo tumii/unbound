@@ -2,19 +2,25 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <numbers>
 #include <string>
 #include <tuple>
 #include <utility>
 
 #include "src/unbound/config/game_config.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/render/camera3d.hpp"
 #include "src/unbound/render/map_view.hpp"
 #include "src/unbound/render/view_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
 
 namespace unbound::render {
 
@@ -153,7 +159,8 @@ TEST(UpdateThirdPersonCameraTest, LeavesVerticalFovUntouched) {
 TEST(UpdateFirstPersonCameraTest, LeavesVerticalFovUntouched) {
     render3d::Camera3D camera;
     camera.vertical_fov = 0.123;
-    updateFirstPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 1700.0, 0.2, -0.1);
+    updateFirstPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, suit::SuitType::k_light, 0.2,
+                            -0.1);
     EXPECT_DOUBLE_EQ(camera.vertical_fov, 0.123);
 }
 
@@ -473,8 +480,62 @@ TEST(FirstPersonTiltRadTest, GrowsWithThePercent) {
 TEST(UpdateFirstPersonCameraTest, PlacesTheCameraRollFree) {
     unbound::render3d::Camera3D cam;
     cam.roll = 0.4;
-    updateFirstPersonCamera(&cam, unbound::render3d::Vec3{100.0, 200.0, 0.0}, 1600.0, 0.3, 0.1);
+    updateFirstPersonCamera(&cam, unbound::render3d::Vec3{100.0, 200.0, 0.0},
+                            unbound::suit::SuitType::k_medium, 0.3, 0.1);
     EXPECT_EQ(cam.roll, 0.0);
+}
+
+// --- firstPersonEyeOffsetMm (PLAN-look-pitch) ---
+
+constexpr std::array<suit::SuitType, 3> k_eye_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+TEST(FirstPersonEyeOffsetMmTest, AtALevelLookIsTheRestEyeAlongTheHeading) {
+    using namespace mp_units::si::unit_symbols;
+    for (suit::SuitType const suit : k_eye_suits) {
+        FrameOffsetMm const e = eyeRestPoint(suitGeometry(suit).body_proportions);
+        double const f = static_cast<double>(e.forward.numerical_value_in(mm));
+        for (double const yaw : {0.0, 0.8, -2.4}) {
+            render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, yaw, 0.0);
+            EXPECT_NEAR(o.x, f * std::cos(yaw), 1e-9);
+            EXPECT_NEAR(o.y, f * std::sin(yaw), 1e-9);
+            EXPECT_NEAR(o.z, eyeHeightMm(suit).numerical_value_in(mm), 1e-9);
+        }
+    }
+}
+
+TEST(FirstPersonEyeOffsetMmTest, IsTheSimulationsEyePointForTheSameLookRelativeToTheFeet) {
+    using namespace mp_units::si::unit_symbols;
+    for (suit::SuitType const suit : k_eye_suits) {
+        PlayerState state;
+        state.suit_type = suit;
+        for (double const yaw : {0.0, 1.1, -2.9}) {
+            for (double pitch_deg = -89.0; pitch_deg <= 89.0; pitch_deg += 8.9) {
+                double const pitch = pitch_deg * std::numbers::pi / 180.0;
+                render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, yaw, pitch);
+                Vec3<Length> const eye = eyePointForLook(state, yaw, pitch);
+                EXPECT_NEAR(o.x, eye.x.numerical_value_in(mm), 1e-6) << yaw << " " << pitch_deg;
+                EXPECT_NEAR(o.y, eye.y.numerical_value_in(mm), 1e-6) << yaw << " " << pitch_deg;
+                EXPECT_NEAR(o.z, eye.z.numerical_value_in(mm), 1e-6) << yaw << " " << pitch_deg;
+            }
+        }
+    }
+}
+
+TEST(UpdateFirstPersonCameraTest, SitsAtTheFeetPlusTheEyeOffsetLookingAlongTheLook) {
+    render3d::Vec3 const feet{1200.0, -3400.0, 250.0};
+    for (suit::SuitType const suit : k_eye_suits) {
+        render3d::Camera3D cam;
+        cam.roll = 0.3;
+        updateFirstPersonCamera(&cam, feet, suit, 0.6, -1.2);
+        render3d::Vec3 const o = firstPersonEyeOffsetMm(suit, 0.6, -1.2);
+        EXPECT_NEAR(cam.position.x, feet.x + o.x, 1e-9);
+        EXPECT_NEAR(cam.position.y, feet.y + o.y, 1e-9);
+        EXPECT_NEAR(cam.position.z, feet.z + o.z, 1e-9);
+        EXPECT_DOUBLE_EQ(cam.yaw, 0.6);
+        EXPECT_DOUBLE_EQ(cam.pitch, -1.2);
+        EXPECT_EQ(cam.roll, 0.0);
+    }
 }
 
 }  // namespace unbound::render

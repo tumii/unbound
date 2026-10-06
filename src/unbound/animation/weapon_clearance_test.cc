@@ -48,10 +48,11 @@ namespace {
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 
 // The suits (light, medium, heavy) on which a body-motion promise still holds on the
-// PLAN-mannequin-skeleton body; on the others it is measured, not promised (D2).
+// PLAN-mannequin-skeleton body; on the others it is measured, not promised (D2). Since
+// PLAN-look-pitch (run log O17) the reach half of promise D is measured on every suit, to be
+// re-solved by PLAN-held-arm-reach; the clearance halves still hold on every suit.
 constexpr std::array<bool, 3> k_every_suit = {true, true, true};
 constexpr std::array<bool, 3> k_no_suit = {false, false, false};
-constexpr std::array<bool, 3> k_medium_and_heavy = {false, true, true};
 constexpr double k_sample_spacing_mm = 10.0;
 constexpr int k_spin_steps = 24;
 
@@ -825,18 +826,19 @@ TEST(BodyMotionPromisesTest, StandingNoGunEntersTheBodyAndTheRightHandReachesThe
 TEST(BodyMotionPromisesTest, SkiingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measurePromises(tally, Stance::k_skiing, 45, 0.0, 0.0);
-    report("B/D skiing", tally, k_every_suit, k_medium_and_heavy);
+    report("B/D skiing", tally, k_every_suit, k_no_suit);
 }
 
 // Promises C and D airborne: at rest and at full speed forward, backward and to either side.
-// Measured, not promised where `report` does not assert (PLAN-mannequin-skeleton D2).
+// Measured, not promised where `report` does not assert (PLAN-mannequin-skeleton D2; the reach on
+// every suit since PLAN-look-pitch, run log O17, to be re-solved by PLAN-held-arm-reach).
 TEST(BodyMotionPromisesTest, AirborneNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     for (auto const [ahead, right] : std::vector<std::pair<double, double>>{
              {0.0, 0.0}, {1.0, 0.0}, {-1.0, 0.0}, {0.0, 1.0}, {0.0, -1.0}}) {
         measurePromises(tally, Stance::k_airborne, 45, ahead, right);
     }
-    report("C/D airborne", tally, k_every_suit, k_medium_and_heavy);
+    report("C/D airborne", tally, k_every_suit, k_no_suit);
 }
 
 // --- the attached state and walking (PLAN-stride-and-surface-lean) ---
@@ -881,7 +883,7 @@ TEST(BodyMotionPromisesTest, StandingAttachedNoGunEntersTheBodyAndTheRightHandRe
 TEST(BodyMotionPromisesTest, SkiingAttachedNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measureAttachedPromises(tally, Stance::k_skiing, 45);
-    report("B/D skiing attached", tally, k_every_suit, k_medium_and_heavy);
+    report("B/D skiing attached", tally, k_every_suit, k_no_suit);
 }
 
 // Promise E: walking just above the minimum speed and well past the leg-limited speed, forward,
@@ -926,7 +928,7 @@ TEST(BodyMotionPromisesTest, WalkingNoGunEntersTheBodyAndTheRightHandReachesTheG
             }
         }
     }
-    report("E walking", tally, k_every_suit, k_medium_and_heavy);
+    report("E walking", tally, k_every_suit, k_no_suit);
 }
 
 // Promises A and D for walkers (D25): a walker is also standing, so at every view pitch from -89

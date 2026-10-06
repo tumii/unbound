@@ -148,7 +148,7 @@ inline constexpr double k_patch_projection_near_mm = 1.0;
 ///   posture, and this function has no way to tell the difference); `eye_mm` =
 ///   `physics/weapon_pose.hpp`'s `eyePoint(holder)` (the SAME eye
 ///   both renderers place the first-person camera at, `render/view_cameras.hpp`'s own
-///   `firstPersonEyeHeightMm` shares `eyePoint`'s `eyeHeightMm` source); `yaw_rad`/`pitch_rad` =
+///   `firstPersonEyeOffsetMm` shares `eyePoint`'s `lookEyeOffset` source); `yaw_rad`/`pitch_rad` =
 ///   the holder's own view angles (`yawFromQuantum(holder.view_yaw)` /
 ///   `pitchFromQuantum(holder.view_pitch)`), NOT `aim_dir` itself (`aim_dir` only drives
 ///   `heldFlagPose`'s own arm/heading placement -- see that function's own doc -- it need not be
