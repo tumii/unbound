@@ -1208,5 +1208,76 @@ TEST(MountPointTest, IsFiringPointAndWeaponPoseAtIsFiringWeaponPoseBitForBit) {
     }
 }
 
+// --- eyePointForLook / eyePoint (PLAN-look-pitch) ---
+
+TEST(EyePointForLookTest, IsTheFeetPlusTheLookEyeOffsetAlongTheYaw) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{-700 * mm, 2300 * mm, 410 * mm};
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        for (double const yaw : {0.0, 0.9, -2.6}) {
+            for (double const pitch_deg : {-89.0, -60.0, -20.0, 0.0, 40.0, 89.0}) {
+                double const pitch = pitch_deg * std::numbers::pi / 180.0;
+                LookOffset const o = lookEyeOffset(suit, pitch);
+                Vec3<Length> const expected =
+                    feet + Vec3<Length>{o.forward * std::cos(yaw), o.forward * std::sin(yaw), o.up};
+                expectPointNear(expected, eyePointForLook(state, yaw, pitch));
+            }
+        }
+    }
+}
+
+TEST(EyePointForLookTest, TurningTheYawTurnsTheEyeAboutTheVerticalThroughTheFeet) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{900 * mm, -400 * mm, 120 * mm};
+        Vec3<Length> const feet{state.body.position.x, state.body.position.y,
+                                state.body.position.z};
+        for (double const pitch : {-1.4, 0.0, 0.7}) {
+            Vec3<Length> const a = eyePointForLook(state, 0.0, pitch) - feet;
+            for (double const yaw : {0.5, 2.0, -1.3}) {
+                Vec3<Length> const b = eyePointForLook(state, yaw, pitch) - feet;
+                EXPECT_QUANTITY_NEAR(a.x * std::cos(yaw) - a.y * std::sin(yaw), b.x, 1e-9 * mm);
+                EXPECT_QUANTITY_NEAR(a.x * std::sin(yaw) + a.y * std::cos(yaw), b.y, 1e-9 * mm);
+                EXPECT_QUANTITY_NEAR(a.z, b.z, 1e-9 * mm);
+            }
+        }
+    }
+}
+
+TEST(EyePointForLookTest, TranslatesWithTheBodyAndIgnoresTheCommittedLook) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        PlayerState moved = state;
+        moved.body.position = Vec3Point<ExactLength>{31'415 * mm, -27'182 * mm, 1'618 * mm};
+        moved.look.view_yaw = yawToQuantum(2.0);
+        moved.look.view_pitch = pitchToQuantum(-1.0);
+        Vec3<Length> const shift{31'415.0 * mm, -27'182.0 * mm, 1'618.0 * mm};
+        expectPointNear(eyePointForLook(state, 0.4, -0.8) + shift,
+                        eyePointForLook(moved, 0.4, -0.8));
+    }
+}
+
+TEST(EyePointTest, IsEyePointForLookOfTheCommittedLookExactly) {
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState state = makeState(suit);
+        state.body.position = Vec3Point<ExactLength>{123 * mm, 456 * mm, 789 * mm};
+        for (double const yaw : {0.0, 1.0, -2.5}) {
+            for (double const pitch : {-1.5, -0.3, 0.0, 0.9, 1.5}) {
+                state.look.view_yaw = yawToQuantum(yaw);
+                state.look.view_pitch = pitchToQuantum(pitch);
+                Vec3<Length> const expected =
+                    eyePointForLook(state, yawFromQuantum(state.look.view_yaw),
+                                    pitchFromQuantum(state.look.view_pitch));
+                Vec3<Length> const eye = eyePoint(state);
+                EXPECT_QUANTITY_EQ(expected.x, eye.x);
+                EXPECT_QUANTITY_EQ(expected.y, eye.y);
+                EXPECT_QUANTITY_EQ(expected.z, eye.z);
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
