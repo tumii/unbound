@@ -1,7 +1,8 @@
 // PLAN-mannequin-skeleton smoke: three agents, one per suit, stepped by stepWorld through a walk, a
 // ski and looks at +89 and -89 degrees. Every frame the posed mannequin has its 30 finite parts and
-// four finite eye orbs, and the core mannequin under the target motion (arms at rest) does not clip
-// itself (bodySelfOverlaps, the A6 check, on the states the simulation actually produces).
+// its finite eye orbs on both seats, the mesh-mode draws have their documented count and finite
+// frames (PLAN-anatomy-mesh), and the core mannequin under the target motion (arms at rest) does
+// not clip itself (bodySelfOverlaps, the A6 check, on the states the simulation actually produces).
 #include <gtest/gtest.h>
 
 #include <array>
@@ -15,6 +16,7 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_overlap.hpp"
 #include "src/unbound/animation/body_pose.hpp"
+#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -23,6 +25,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/entity_effects.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -42,6 +45,26 @@ constexpr std::array<suit::SuitType, 3> k_suits = {
 bool finite(Vec3<Length> const& v) {
     return std::isfinite(v.x.numerical_value_in(mm)) && std::isfinite(v.y.numerical_value_in(mm)) &&
            std::isfinite(v.z.numerical_value_in(mm));
+}
+
+bool finite(Vec3<double> const& v) {
+    return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+}
+
+// Distinct made-up mesh indices: base 1000 s + i, armour 1000 s + 100 + i on every other part,
+// hands 1000 s + 200 + p (no GPU).
+render::SuitMeshTable madeUpSuitMeshTable() {
+    render::SuitMeshTable table;
+    for (std::size_t s = 0; s < render::SuitMeshTable::k_suits; ++s) {
+        for (std::size_t i = 0; i < k_body_part_max; ++i) {
+            table.base_mesh[s][i] = (1000 * s) + i;
+            if (i % 2 == 0) table.armor_mesh[s][i] = (1000 * s) + 100 + i;
+        }
+        for (std::size_t p = 0; p < k_hand_part_count; ++p) {
+            table.hand_mesh[s][p] = (1000 * s) + 200 + p;
+        }
+    }
+    return table;
 }
 
 // The view pitch (degrees) at `tick`: level, then +89, then -89, then sweeping through both.
@@ -69,6 +92,7 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
         agent.body.grounded = true;
         world.agents.push_back(agent);
     }
+    render::SuitMeshTable const meshes = madeUpSuitMeshTable();
     std::array<bool, 3> walked{};
     std::array<bool, 3> skied{};
     int frames = 0;
@@ -87,6 +111,12 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
         ASSERT_EQ(world.agents.size(), k_suits.size());
         for (std::size_t i = 0; i < k_suits.size(); ++i) {
             PlayerState const& state = world.agents[i];
+            auto const s = static_cast<std::size_t>(state.suit_type);
+            std::size_t armour_meshes = 0;
+            for (std::size_t p = 0; p < k_body_part_max; ++p) {
+                bool const hand = suitBody(state.suit_type)[p].kind == BodyPartKind::k_hand;
+                if (!hand && meshes.armor_mesh[s][p]) ++armour_meshes;
+            }
             SCOPED_TRACE(::testing::Message() << suit::name(state.suit_type) << " tick " << tick);
             if (walksOnFoot(state)) walked[i] = true;
             if (state.body.skiing) skied[i] = true;
@@ -110,6 +140,17 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
                     EXPECT_TRUE(finite(orbs.orbs[i].center));
                     EXPECT_TRUE(std::isfinite(orbs.orbs[i].radius.numerical_value_in(mm)));
                 }
+            }
+
+            // PLAN-anatomy-mesh smoke: the mesh-mode draws, armour on, have the documented
+            // count (28 part bases, one per armour mesh, 14 hand boxes) and finite frames.
+            std::vector<render::SuitMeshDraw> const draws = render::suitMeshDraws(
+                state, aim, world.tick, motion, meshes, render::SuitMeshScope::k_whole, true);
+            EXPECT_EQ(draws.size(),
+                      (k_body_part_max - 2) + armour_meshes + (2 * k_hand_part_count));
+            for (render::SuitMeshDraw const& draw : draws) {
+                EXPECT_TRUE(finite(draw.origin));
+                EXPECT_TRUE(finite(draw.right) && finite(draw.up) && finite(draw.forward));
             }
 
             std::vector<PartOverlap> const overlaps = bodySelfOverlaps(
