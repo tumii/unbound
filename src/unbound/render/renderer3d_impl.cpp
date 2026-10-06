@@ -27,6 +27,7 @@
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
@@ -155,6 +156,7 @@ struct SuitMeshUpload {
 /// \brief Per suit (light, medium, heavy, in that order) the base layers of `buildSuitMeshes` in
 ///   part order, then its non-empty armour layers in part order, then its seven
 ///   `buildHandPartMesh` boxes in `HandPart` order (`table.hand_mesh[s][p]`), then its
+///   `armMeshSet` segments, balls and blocks in order (`table.arm[s]`, keyed as the set), then its
 ///   `buildMannequinMeshes`
 ///   part by part, then its `buildThrusterOrb` (the radius of its first pod):
 ///   `table.base_mesh[s][i]`, `table.armor_mesh[s][i]` (empty for a part without armour),
@@ -179,6 +181,19 @@ struct SuitMeshUpload {
         for (std::size_t p = 0; p < k_hand_part_count; ++p) {
             upload.table.hand_mesh[s][p] = upload.meshes.size();
             upload.meshes.push_back(render3d::buildHandPartMesh(suit, static_cast<HandPart>(p)));
+        }
+        render3d::ArmMeshSet arm = render3d::armMeshSet(suit);
+        for (render3d::ArmSegmentMesh& segment : arm.segments) {
+            upload.table.arm[s].segments.emplace_back(segment.length_mm, upload.meshes.size());
+            upload.meshes.push_back(std::move(segment.mesh));
+        }
+        for (render3d::ArmBallMesh& ball : arm.balls) {
+            upload.table.arm[s].balls.emplace_back(ball.radius_mm, upload.meshes.size());
+            upload.meshes.push_back(std::move(ball.mesh));
+        }
+        for (render3d::ArmBlockMesh& block : arm.blocks) {
+            upload.table.arm[s].blocks.emplace_back(block.half_mm, upload.meshes.size());
+            upload.meshes.push_back(std::move(block.mesh));
         }
         std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
             render3d::buildMannequinMeshes(suit);
@@ -1360,14 +1375,14 @@ class Renderer3d final : public Renderer {
                 render::addArmWeaponBox(*m_entity, agent.state, remote_aim, frame_tick, weaponColor,
                                         motion);
                 render::addArm(*m_entity, agent.state, remote_aim, frame_tick, s.flags, color,
-                               effect, motion);
+                               effect, motion, s.suit_model, m_suit_meshes, armor);
                 endSuitLighting();
                 render::addHeldPlaceable(*m_entity, agent.state, remote_aim, frame_tick, motion);
                 render::addHeldThrowable(*m_entity, agent.state, remote_aim, frame_tick,
                                          colorForProjectile, motion);
                 beginSuitLighting(s.suit_model);
                 render::addCarrierArms(*m_entity, agent.state, remote_aim, frame_tick, color,
-                                       motion);
+                                       motion, s.suit_model, m_suit_meshes, armor, effect);
                 endSuitLighting();
                 render::addGrappleLine(*m_entity, agent.state, remote_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);
@@ -1435,14 +1450,16 @@ class Renderer3d final : public Renderer {
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
                                         ego_motion);
                 render::addArm(*m_entity, s.ego, ego_aim, frame_tick, s.flags, player_color,
-                               player_effect_color, ego_motion);
+                               player_effect_color, ego_motion, s.suit_model, m_suit_meshes,
+                               player_armor_color);
                 endSuitLighting();
                 render::addHeldPlaceable(*m_entity, s.ego, ego_aim, frame_tick, ego_motion);
                 render::addHeldThrowable(*m_entity, s.ego, ego_aim, frame_tick, colorForProjectile,
                                          ego_motion);
                 beginSuitLighting(s.suit_model);
                 render::addCarrierArms(*m_entity, s.ego, ego_aim, frame_tick, player_color,
-                                       ego_motion);
+                                       ego_motion, s.suit_model, m_suit_meshes, player_armor_color,
+                                       player_effect_color);
                 endSuitLighting();
                 render::addGrappleLine(*m_entity, s.ego, ego_aim, cam.position,
                                        grapple_line_viewport_px_per_radian);

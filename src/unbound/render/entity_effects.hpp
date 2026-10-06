@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
@@ -73,6 +74,16 @@ inline constexpr double k_protector_barrel_offset_mm =
 inline constexpr double k_protector_barrel_half_length_mm =
     (k_protector_barrel_end_mm - k_protector_barrel_start_mm) * 0.5;
 
+/// \brief Where one suit's arm meshes (`armMeshSet`, render/arm_mesh.hpp,
+///   PLAN-utility-arm-mesh) sit among the `EntityRenderer` extra meshes: `segments` pairs a drawn
+///   segment length (mm) with its mesh index, `balls` a ball radius (mm), `blocks` a block's half
+///   extents (mm, x right, y up, z forward).
+struct ArmMeshIndices {
+    std::vector<std::pair<double, std::size_t>> segments;
+    std::vector<std::pair<double, std::size_t>> balls;
+    std::vector<std::pair<std::array<double, 3>, std::size_t>> blocks;
+};
+
 /// \brief Which `EntityRenderer` extra mesh draws each body part with `SuitModel::k_mesh`
 ///   (PLAN-suit-mesh-pipeline, PLAN-anatomy-mesh): `base_mesh[s][i]` the base layer of part `i`
 ///   of `suitBody(suit)` (`buildSuitMeshes`, render/suit_mesh.hpp), `s` the suit's `SuitType`
@@ -85,7 +96,7 @@ inline constexpr double k_protector_barrel_half_length_mm =
 ///   k_thruster_flame_length_mm)` (animation/thruster_firing.hpp,
 ///   PLAN-plate-redesign-second-pass). The 3D backend fills it when it hands every suit's meshes
 ///   (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the clearance tables once beside
-///   them.
+///   them. `arm[s]` finds suit `s`'s arm meshes (`armMeshSet`, render/arm_mesh.hpp).
 struct SuitMeshTable {
     static constexpr std::size_t k_suits =
         static_cast<std::size_t>(unbound::suit::SuitType::k_count);
@@ -96,6 +107,7 @@ struct SuitMeshTable {
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> mannequin_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
     std::array<unbound::ThrusterClearance, k_suits> clearance{};
+    std::array<ArmMeshIndices, k_suits> arm{};
 };
 
 /// \brief One rigid mesh draw of a mesh-mode suit: uploaded mesh `mesh` on the world frame
@@ -127,6 +139,58 @@ enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms };
                                                       unbound::BodyMotion const& motion,
                                                       SuitMeshTable const& meshes,
                                                       SuitMeshScope scope, bool armor);
+
+/// \brief Which robot arm `armMeshDraws` draws: the utility arm or the large carrier arm.
+enum class RobotArm : std::uint8_t { k_utility, k_large };
+
+/// \brief An arm segment mesh mode could not match, drawn as today's cylinder of `radius` from
+///   `start` to `end`.
+struct ArmFallbackSegment {
+    unbound::Vec3<unbound::Length> start{};
+    unbound::Vec3<unbound::Length> end{};
+    unbound::Length radius{};
+};
+
+/// \brief A joint or hub ball mesh mode could not match, drawn as today's sphere.
+struct ArmFallbackBall {
+    unbound::Vec3<unbound::Length> center{};
+    unbound::Length radius{};
+};
+
+/// \brief The mesh-mode draws of one robot arm, plus what fell back to primitives.
+struct ArmMeshDraws {
+    std::vector<SuitMeshDraw> draws;
+    std::vector<ArmFallbackSegment> fallback_segments;
+    std::vector<ArmFallbackBall> fallback_balls;
+    std::vector<unbound::WeaponBoxPose> fallback_boxes;
+};
+
+/// \brief The mesh-mode draws of `arm` of `state`, in draw order (PLAN-utility-arm-mesh). Pure.
+/// \pre as `armPose` (`k_utility`) or `carrierArmPoses` (`k_large`); `meshes.arm` filled for
+///   `state.suit_type`.
+/// \detail `k_utility`: `A = armPose(state, aim, now, flags, motion)`, `G =
+///   utilityGripperPose(state, aim, now, flags, motion)`. `k_large`: `A` the
+///   `carrierArmPoses(state, aim, now, motion)` entry with `carrier == k_large` and `G` the
+///   `carrierGripperPoses` entry of the same index; all lists empty when there is none (light,
+///   medium). With `n = A.segment_count`, `r = A.segment_radius`, in order: the ball at
+///   `A.joint[i]` of radius `r * k_arm_elbow_joint_radius_scale` for every `i < n`; then segment
+///   `i < n` from `A.joint[i]` to `A.joint[i + 1]` (the last to `G.hub_center`), skipped (no draw,
+///   no fallback) when shorter than 1e-6 mm; then the ball at `G.hub_center` of `G.hub_radius`;
+///   then `G.parts[0 .. G.count)`. Each element is matched in `meshes.arm[state.suit_type]`: a
+///   segment by its length `|end - start|`, a ball by its radius, a block by its `half_extents`
+///   per axis, each within `k_arm_mesh_match_mm` (0.5 mm; the first entry in table order that
+///   matches wins), and becomes a `SuitMeshDraw` of that mesh on its frame. Segment frame:
+///   `origin` the start, `forward` the unit direction to the end, `right = unit(cross(forward,
+///   ref))`, `up = cross(right, forward)`, `ref` world `(0, 0, 1)` unless `|forward.z| >= 0.9`,
+///   then `(1, 0, 0)`. Ball frame: its centre, `right (1, 0, 0)`, `up (0, 0, 1)`, `forward (0, 1,
+///   0)`. Block frame: the part's `center`, `right`, `up`, `forward`. An unmatched element goes to
+///   `fallback_segments` (start, end, `r`), `fallback_balls` (centre, radius) or `fallback_boxes`
+///   (the part) instead, in draw order; `draws` keeps the order of the matched elements.
+[[nodiscard]] ArmMeshDraws armMeshDraws(unbound::PlayerState const& state,
+                                        unbound::WeaponAim const& aim, unbound::TickPoint now,
+                                        std::span<unbound::FlagState const> flags,
+                                        unbound::BodyMotion const& motion,
+                                        SuitMeshTable const& meshes, RobotArm arm);
 
 /// \brief The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design).
 struct HoverMineDiscAxes {
@@ -332,11 +396,19 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   phase. From state alone, so a joined client draws a remote throw identically.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
-/// \pre `aim.frame` is a unit vector.
+///   The above is the draw of every `model` but `k_mesh`; `meshes` and `armor_color` are not read
+///   then. `k_mesh` (PLAN-utility-arm-mesh): one `addRigidMesh(draw.mesh, draw.origin,
+///   draw.right, draw.up, draw.forward, suitMeshPalette(armor_color, body_color, effect_color),
+///   glowForAlpha(k_glow_suit_seam, 1))` per entry of `armMeshDraws(state, aim, now, flags,
+///   motion, meshes, RobotArm::k_utility).draws`, in order, then its fallbacks as the primitives
+///   above in the darkened body colour (each fallback segment a cylinder from its start to its
+///   end, each fallback ball a sphere, each fallback box an oriented box); no hold cue.
+/// \pre `aim.frame` is a unit vector; for `k_mesh`, `meshes.arm` filled for the suit.
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::WeaponAim const& aim, unbound::TickPoint now,
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
-            SDL_FColor effect_color, unbound::BodyMotion const& motion);
+            SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
+            SuitMeshTable const& meshes, SDL_FColor armor_color);
 
 /// \brief An axis-aligned-in-yaw box: centre and half extents (right, forward, up order of the
 ///   deployable's own `half_extents` x, y, z), in mm.
@@ -430,11 +502,19 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `k_arm_darken_scale`. From state alone, so a joined client draws the same.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
-/// \pre `aim.frame` is a unit vector; as `carrierArmPoses`.
+///   The above is the draw of every `model` but `k_mesh`; `meshes`, `armor_color` and
+///   `effect_color` are not read then. `k_mesh` (PLAN-utility-arm-mesh): the large arm (`carrier
+///   == k_large`) draws as `addArm`'s `k_mesh` branch with `armMeshDraws(state, aim, now, {},
+///   motion, meshes, RobotArm::k_large)` (meshes in `suitMeshPalette(armor_color, body_color,
+///   effect_color)`, fallbacks as primitives in the darkened body colour); every other carrier arm
+///   (the small and medium pairs) exactly as above.
+/// \pre `aim.frame` is a unit vector; as `carrierArmPoses`; for `k_mesh`, `meshes.arm` filled
+///   for the suit.
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
-                    unbound::BodyMotion const& motion);
+                    unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
+                    SDL_FColor armor_color, SDL_FColor effect_color);
 
 /// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
 ///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws

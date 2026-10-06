@@ -585,6 +585,29 @@ cc_test(
     ],
 )
 
+# PLAN-utility-arm-mesh: armMeshDraws' order, matching, frames, fallbacks and A3's pose set.
+cc_test(
+    name = "arm_mesh_draws_test",
+    srcs = ["arm_mesh_draws_test.cc"],
+    deps = [
+        ":arm_mesh",
+        ":entity_effects",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:carrier_arm",
+        "//src/unbound/animation:gripper",
+        "//src/unbound/animation:pose",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "entity_effects_test",
     srcs = ["entity_effects_test.cc"],
@@ -1358,6 +1381,7 @@ cc_library(
     deps = [
         "//unbound/game:deployable",
         ":anatomy_mesh",
+        ":arm_mesh",
         "//src/unbound/animation:hand",
         ":ski_dish",
         ":debris",
@@ -1645,6 +1669,41 @@ cc_library(
     ],
 )
 
+# PLAN-utility-arm-mesh: the mesh-mode arm segments, balls and chamfered blocks, per suit. Pure.
+cc_library(
+    name = "arm_mesh",
+    srcs = ["arm_mesh.cpp"],
+    hdrs = ["arm_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":suit_mesh",
+        "//src/unbound/animation:weapon_parts",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
+# PLAN-utility-arm-mesh: the arm mesh builders and the per-suit arm mesh set.
+cc_test(
+    name = "arm_mesh_test",
+    srcs = ["arm_mesh_test.cc"],
+    deps = [
+        ":arm_mesh",
+        ":entity_vertex",
+        ":suit_mesh",
+        "//src/unbound/animation:weapon_parts",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-anatomy-mesh: the undersuit, helmet shell and hand meshes.
 cc_test(
     name = "anatomy_mesh_test",
@@ -1900,6 +1959,7 @@ cc_library(
     hdrs = ["entity_effects.hpp"],
     deps = [
         ":api",
+        ":arm_mesh",
         ":debris",
         ":hover_mine_pose",
         "//unbound/common:extension",
