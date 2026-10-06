@@ -71,25 +71,37 @@ inline constexpr std::array<double, 3> k_socket_depth_share{1.1, 0.65, 0.3};
 inline constexpr std::array<double, 3> k_socket_radius_share{0.6, 0.85, 0.954};
 inline constexpr std::array<double, 3> k_socket_radius_extra_mm{0.0, 0.0, 3.0};
 
-/// \brief A suit's pan sizes, pasted from `tools/thruster_layout`: `pan_deg[q]` the angular radius
-///   (whole degrees) of right-twin pair `q`'s pan and its mirror's; 0 means no pan.
+/// \brief The steepest a shoulder strut may run down from horizontal inward, in the body's back
+/// view
+///   (developer 2026-10-06: down and inward at about 45 degrees, raised toward horizontal inward
+///   until no fired shoulder flame meets it).
+inline constexpr U8 k_shoulder_strut_max_deg = 45;
+
+/// \brief A suit's mount sizes, pasted from `tools/thruster_layout`: `pan_deg[q]` the angular
+/// radius
+///   (whole degrees) of right-twin pair `q`'s pan and its mirror's (0: no pan); `strut_deg[q]` for
+///   a `k_shoulder` pair the strut's angle below horizontal inward in the back view (whole degrees,
+///   animation/thruster_mount.hpp `thrusterMounts`), 0 for every other pair.
 struct ThrusterMountRow {
     std::array<U8, k_max_thruster_pairs> pan_deg{};
+    std::array<U8, k_max_thruster_pairs> strut_deg{};
     constexpr bool operator==(ThrusterMountRow const&) const = default;
 };
 
 /// \brief The pasted rows, indexed by `SuitType` (`tools/thruster_layout` output).
 inline constexpr std::array<ThrusterMountRow, static_cast<std::size_t>(suit::SuitType::k_count)>
     k_thruster_mount_rows{{
-        {.pan_deg = {0, 0, 0, 0, 0, 0, 0, 0}},
-        {.pan_deg = {0, 0, 0, 0, 0, 0, 0, 0}},
-        {.pan_deg = {0, 0, 0, 0, 0, 0, 0, 0}},
+        {.pan_deg = {0, 0, 0, 0, 0, 0, 0, 0}, .strut_deg = {0, 0, 0, 0, 0, 0, 0, 0}},
+        {.pan_deg = {0, 0, 0, 0, 0, 0, 0, 0}, .strut_deg = {0, 0, 0, 0, 0, 0, 0, 0}},
+        {.pan_deg = {0, 0, 0, 0, 0, 0, 0, 0}, .strut_deg = {0, 0, 0, 0, 0, 0, 0, 0}},
     }};
 
 /// \brief True iff for each pair `q < pair_count` of `suit` (the role of `suitThrusters(suit)[2 q +
 ///   1]`): `pan_deg[q] == 0` when the pair is `k_yoked`, and `pan_deg[q] == 0` or in
-///   `[k_pan_min_deg, k_pan_max_deg]` when `k_pan_only`; and every entry from `pair_count` on is 0
-///   (`pair_count = suitThrusters(suit).size() / 2`). Static_asserted per suit. Pure.
+///   `[k_pan_min_deg, k_pan_max_deg]` when `k_pan_only`; `strut_deg[q] <= k_shoulder_strut_max_deg`
+///   for a `k_shoulder` pair and 0 for every other; and every entry of both arrays from
+///   `pair_count` on is 0 (`pair_count = suitThrusters(suit).size() / 2`). Static_asserted per
+///   suit. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] constexpr bool thrusterMountRowHolds(ThrusterMountRow const& row,
                                                    suit::SuitType suit) {
@@ -97,11 +109,16 @@ inline constexpr std::array<ThrusterMountRow, static_cast<std::size_t>(suit::Sui
     std::size_t const pairs = pods.size() / 2;
     for (std::size_t q = 0; q < row.pan_deg.size(); ++q) {
         U8 const deg = row.pan_deg[q];
+        U8 const strut = row.strut_deg[q];
         if (q >= pairs) {
-            if (deg != 0) return false;
+            if (deg != 0 || strut != 0) return false;
             continue;
         }
-        if (thrusterMountKind(pods[(2 * q) + 1].role) == ThrusterMountKind::k_yoked) {
+        ThrusterRole const role = pods[(2 * q) + 1].role;
+        if (role == ThrusterRole::k_shoulder ? strut > k_shoulder_strut_max_deg : strut != 0) {
+            return false;
+        }
+        if (thrusterMountKind(role) == ThrusterMountKind::k_yoked) {
             if (deg != 0) return false;
             continue;
         }

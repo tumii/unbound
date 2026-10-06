@@ -50,6 +50,20 @@ namespace unbound {
 ///   radius, so the turning fork never enters the body). Pure.
 [[nodiscard]] double thrusterOrbGapMinMm(ThrusterRole role);
 
+/// \brief The largest gap (mm) C1 allows a shoulder orb (developer 2026-10-06: the shoulder's bound
+///   loosened, R4 kept): the smallest shoulder gap R4 allows is 50.3 mm on the medium and 65.8 mm
+///   on the heavy (a 2 mm scan of the R4 box), so 70 mm, with a little margin.
+inline constexpr double k_shoulder_orb_gap_max_mm = 70.0;
+
+/// \brief The upper gap bound of C1 (mm): `k_shoulder_orb_gap_max_mm` for `k_shoulder`, `radius`
+///   (the orb radius) for every other role. Pure.
+[[nodiscard]] double thrusterOrbGapMaxMm(ThrusterRole role, MilliMeterI32 radius);
+
+/// \brief Whether `suit`'s stow fit is deferred: true for the heavy only (developer 2026-10-06: the
+///   heavy's stows wait for PLAN-high-base-short-arm; its stow fit is measured, not in the
+///   excess). Pure.
+[[nodiscard]] bool stowFitDeferred(suit::SuitType suit);
+
 /// \brief How far (whole mm, >= 0) `pod` pokes horizontally outside `suit`'s hit capsule:
 ///   `max(0, ceil(sqrt(right² + forward²)) + radius - describe(suit).radius)` of its centre. Pure.
 /// \pre `suit` valid.
@@ -184,6 +198,17 @@ struct FiredFlameHit {
                                                                 ThrusterCandidate const& c,
                                                                 MilliMeterF64 length);
 
+/// \brief `c.mounts` with the strut angle of every `k_shoulder` pair `q` set to the steepest whole
+///   `strut_deg[q]` in `[0, k_shoulder_strut_max_deg]` (tried from the top down) for which no flame
+///   `thrusterFiredFlameHits`' firings fire from that pair's two orbs, over the 9 poses and 26
+///   exhausts, meets the orb's own strut (counted outside its own ball, as there) or its own yoke
+///   posed for that flame; 0 when no angle clears (developer 2026-10-06). Every other entry as
+///   `c.mounts`. Pure, deterministic.
+/// \pre as `thrusterMounts`; `length > 0`.
+[[nodiscard]] ThrusterMountRow thrusterShoulderStrutRow(suit::SuitType suit,
+                                                        ThrusterCandidate const& c,
+                                                        MilliMeterF64 length);
+
 /// \brief The stow fit depth of `c` (mm, >= 0): 0 on a suit without both small and medium carriers
 ///   (`describe(suit).capacity`); otherwise the sum over every pair of a small-carrier stow solid
 ///   and a medium-carrier stow solid of `armLayoutStowsAt(suit, derivedStowFloor(c.body,
@@ -211,7 +236,8 @@ struct ThrusterLayoutKeys {
 ///   rounded up): over the right twins, with `gap = thrusterOrbGapMm(buildBody(c.body), orb)`, `r`
 ///   the radius and `M = thrusterMounts(suit, c, length)`, the stows `S = armLayoutStowsAt(suit,
 ///   derivedStowFloor(c.body, c.layout))`:
-///   - `max(0, gap - r)` and `max(0, thrusterOrbGapMinMm(role) - gap)` (C1);
+///   - `max(0, gap - thrusterOrbGapMaxMm(role, r))` and `max(0, thrusterOrbGapMinMm(role) - gap)`
+///     (C1);
 ///   - `thrusterCapsulePokeMm`;
 ///   - `max(0, ρ - min over solids of S of weaponBoxOutsideMm(solid, centre))` with `ρ = r`
 ///     (`k_pan_only`) or `yokeBoundMm` (`k_yoked`) (C5);
@@ -224,20 +250,21 @@ struct ThrusterLayoutKeys {
 ///     `connector[0]` to `connector[1]` with `w` the connector radius, and when it has a pan the
 ///     mid-shell sphere of radius `pan_inner + pan_thickness / 2` at polar angles 0, 3, 6, ... up
 ///     to `pan_deg` degrees from its axis and 120 azimuths each, with `w = pan_thickness / 2`;
-///   and once per candidate `max(0, c.body.backpack_bottom_up - k_pack_bottom_up_cap[suit])` and
-///   `stowFitDepthMm(suit, c)` (C6). Pure.
+///   and once per candidate `max(0, c.body.backpack_bottom_up - k_pack_bottom_up_cap[suit])` and,
+///   unless `stowFitDeferred(suit)`, `stowFitDepthMm(suit, c)` (C6). Pure.
 /// \pre as `thrusterMounts`.
 [[nodiscard]] I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c,
                                        MilliMeterF64 length);
 
 /// \brief The keys of candidate `c` on `suit` (Design §Keys): `excess = thrusterLayoutExcess(suit,
 ///   c, length)`, which is 0 iff every right twin meets C1 (`thrusterOrbGapMinMm(role) <=
-///   thrusterOrbGapMm <= radius`, poke 0), C5 holds (ball or yoke bound clear of every stow solid,
-///   every connector and pan sample clear of every stow by its radius), C6 holds
-///   (`backpack_bottom_up <= k_pack_bottom_up_cap[suit]`, `stowFitDepthMm == 0`) and the strut
-///   clause holds; `mount_hits` the number of `thrusterFiredFlameHits(suit, c, length)` entries of
-///   a mount kind (`isMountObstacle`); `field_hits` the number of its `k_body_part` and `k_stow`
-///   entries plus `thrusterFieldViolations(buildBody(c.body), derivedThrusters(c.layout) (its first
+///   thrusterOrbGapMm <= thrusterOrbGapMaxMm`, poke 0), C5 holds (ball or yoke bound clear of every
+///   stow solid, every connector and pan sample clear of every stow by its radius), C6 holds
+///   (`backpack_bottom_up <= k_pack_bottom_up_cap[suit]`, `stowFitDepthMm == 0` unless
+///   `stowFitDeferred`) and the strut clause holds; `mount_hits` the number of
+///   `thrusterFiredFlameHits(suit, c, length)` entries of a mount kind (`isMountObstacle`);
+///   `field_hits` the number of its `k_body_part` and `k_stow` entries plus
+///   `thrusterFieldViolations(buildBody(c.body), derivedThrusters(c.layout) (its first
 ///   thrusterEntries), length).size()`; `score` the sum over right twins of `ceil(max(0, gap))`.
 ///   Pure, deterministic.
 /// \pre as `thrusterFiredFlameHits`.

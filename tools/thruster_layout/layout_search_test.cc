@@ -51,16 +51,15 @@ class LightSearchTest : public ::testing::Test {
 
 SearchResult LightSearchTest::result{};
 
-// PLAN-compact-pods promises `excess == 0` and `mount_hits == 0` on the light. The search stopped
-// on its stop conditions 1 and 2 (the shoulder orbs' own struts and yokes in their downward flames;
-// on the 5 mm lattice the shoulder ends 0.6 mm past its gap bound): measured, not asserted, until
-// the developer decides (handover in .handover/compact-pods.md).
+// PLAN-compact-pods promises `excess == 0` and `mount_hits == 0` on the light. The excess is
+// asserted; the mount hits are measured: no shoulder strut angle clears the shoulder's own fired
+// flames (stop condition 2, handover in .handover/compact-pods.md).
 TEST_F(LightSearchTest, ReachesNoExcessAndNoMountHit) {
     std::printf(
         "[measured] light search keys: excess %lld mount_hits %zu field_hits %zu score %lld\n",
         static_cast<long long>(result.keys.excess), result.keys.mount_hits, result.keys.field_hits,
         static_cast<long long>(result.keys.score));
-    EXPECT_GE(result.keys.excess, 0);
+    EXPECT_EQ(result.keys.excess, 0);
 }
 
 TEST_F(LightSearchTest, KeepsTheRelationsWithThePackFollowingTheInnerMains) {

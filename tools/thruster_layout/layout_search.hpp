@@ -48,7 +48,9 @@ struct SearchResult {
 ///     iff the moved layout with the pack following keeps `thrusterPlacementRelationsHold` and the
 ///     twin's `right > 0`; the pack cap is a key term, not a condition), takes the smallest keys
 ///     (ties to the earliest move) and applies it iff strictly smaller than the current keys; it
-///     ends when none is.
+///     ends when none is. Every candidate's shoulder struts are `thrusterShoulderStrutRow` of it.
+///     A final descent then repeats this with the steps 1, 5, 10, 20, 40, 80 mm (developer
+///     2026-10-06).
 ///   - Pan growth: for each `k_pan_only` pair in table order, the largest whole `β` in
 ///     `[k_pan_min_deg, k_pan_max_deg]` such that, with the pans found so far, `mount_hits` stays
 ///     0 and the excess does not grow (the mount-stow depth stays 0), else 0; repeated until a pass

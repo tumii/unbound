@@ -93,7 +93,14 @@ struct ThrusterMount {
 ///     angle(unit(P_k - c_i), d)` (the strut points as far from every firing jet as the edge
 ///     allows); ties within 1e-9 rad go to the smaller `|P_k - c_i|`, then the smaller `k`; an
 ///     empty `J_i` takes the `P_k` nearest `c_i` (ties to the smaller `k`). `w_s =
-///     k_mount_strut_share * r`; `anchor = P - w_s n_H(P)`; `axis = unit(anchor - c_i)`; `R_f = r +
+///     k_mount_strut_share * r`; `anchor = P - w_s n_H(P)`. A `k_shoulder` orb instead (developer
+///     2026-10-06: down and inward, raised toward horizontal inward until no fired shoulder flame
+///     meets it) runs along `d_k = unit(-cos φ, 0.05 k, -sin φ)`, `φ = c.mounts.strut_deg[q]`
+///     degrees below horizontal inward in the back view, for the smallest `k = 0..80` whose ray
+///     from `c_i` (1 mm steps up to 600 mm) meets the pack, the chest or the yoke of
+///     `buildBody(c.body)` (`bodyPartOutsideMm <= 0`); with `P` that first point, `anchor = P + w_s
+///     d_k` (one strut radius into the host); when no `k` meets one it takes the edge rule above.
+///     Either way `axis = unit(anchor - c_i)`; `R_f = r +
 ///     g1 + w_f`; the strut from the fork apex `c_i + axis (R_f + w_f)` (`connector[0]`) to
 ///     `anchor` (`connector[1]`), radius `w_s`; `fork_radius_mm = R_f`, `fork_tube_mm = w_f`.
 ///   - `k_pan_only`: `H` the pack part for the main roles, the drawn `k_shin` of the pod's side for
