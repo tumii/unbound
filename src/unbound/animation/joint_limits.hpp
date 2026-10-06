@@ -234,6 +234,32 @@ struct JointLimitCheck {
 [[nodiscard]] JointLimitCheck withinJointLimits(JointLimitTable const& table,
                                                 SkeletonPose const& pose);
 
+/// \brief Whether directions `d` of a `kind` limb lie inside its anatomy (PLAN-joint-limits Design
+///   §Anatomy domains, PLAN-joint-limits-roll Design §3). Says nothing about clearance. Pure.
+/// \pre every field of `d` finite; `roll_rest` in `(-180, 180]`.
+/// \detail With `D = limbDomain(kind)` and `b = limbBend(kind, d)`, true iff all hold:
+///   - `theta_u` in `D.theta_u` (closed);
+///   - `alpha_u`, taken modulo 360 into `[-180, 180)`, or that value plus 360, lies in
+///     `D.alpha_u` (closed; so for the arm 190 and -170 are both inside);
+///   - `b.phi` in `D.bend` (closed);
+///   - when `b.phi >= rollRuleMinBend(kind)` and `b.psi` exists: `psi - roll_rest`, taken into
+///     `(-180, 180]`, lies in `[-D.roll_half_window.min, D.roll_half_window.max]` (the window is
+///     cyclic and closed: with `roll_rest` 179, a `psi` of -179 is 2 degrees off). Below the
+///     threshold, or for a straight limb (`psi` absent), the roll is free.
+///   `theta_v` and `alpha_v` enter only through `b`. The tree generator's anatomy test calls this
+///   function at a node's centre (an allowed node's centre always passes it).
+[[nodiscard]] bool limbWithinAnatomy(LimbKind kind, LimbDirections const& d, double roll_rest);
+
+/// \brief The anatomy verdict for one pose: `trunk_ok` exactly as `withinJointLimits`'s;
+///   `limb_ok[i]` iff `limbWithinAnatomy` of limb `i`'s kind (`limbKind`), its directions
+///   (`jointAngles(table.suit, pose).limbs[i]`) and the `roll_rest` of that kind's tree in
+///   `table`; `all_ok` iff all five. Anatomy only: a limb may be `limb_ok` here and still clip the
+///   trunk (use `withinJointLimits` or `bodySelfOverlaps` for clearance). For a limb whose
+///   directions lie in an allowed leaf of its tree, `withinJointLimits(t, p).limb_ok[i]` implies
+///   `withinAnatomy(t, p).limb_ok[i]` (the generator proves anatomy over every allowed leaf). Pure.
+/// \pre as `withinJointLimits`.
+[[nodiscard]] JointLimitCheck withinAnatomy(JointLimitTable const& table, SkeletonPose const& pose);
+
 /// \brief How far inside its leaf's box or trunk range `clampToJointLimits` puts a moved coordinate
 ///   (degrees), so that rounding on the way to joints and back cannot carry it out again.
 inline constexpr double k_clamp_inset_deg = 1e-3;

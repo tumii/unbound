@@ -206,8 +206,10 @@ inline constexpr double k_roll_bound_cutoff_deg = 179.0;
 ///   bends at least `rollRuleMinBend(kind)` with a roll outside the window; `k_blocked` when the
 ///   centre of a capsule axis sample or a joint ball lies inside a trunk solid (static, or moving
 ///   at trunk angles `(0, 0)`) by more than that point's movement (`-bodyPartOutsideMm` is a lower
-///   bound on the depth); `k_allowed` when the bend and the roll lie in the domain for every pose
-///   and every moving limb solid clears; else `k_split` below `max_depth`, `k_blocked` at it. A
+///   bound on the depth); `k_allowed` when the bend and the roll lie in the domain for every pose,
+///   the centre passes `limbWithinAnatomy(kind, centre, roll_rest)` (implied by the former; the
+///   one definition of the anatomy) and every moving limb solid clears; else `k_split` below
+///   `max_depth`, `k_blocked` at it. A
 ///   split node whose 16 children all end as leaves of one state is stored as a leaf of that state
 ///   (every pose of the node lies in one of the children, so `limbAllowed` answers the same). When
 ///   the shoulder (hip) ball does not clear every non-adjacent trunk part over the whole trunk

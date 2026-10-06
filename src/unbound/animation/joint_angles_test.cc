@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <numbers>
+#include <optional>
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
@@ -382,6 +383,36 @@ TEST(LimbBendTest, ReversingTheBendPlaneChangesRollBy180) {
             EXPECT_NEAR(a.phi, b.phi, 1e-9);
             EXPECT_NEAR(cyclicGap(*a.psi, *b.psi), 180.0, 1e-9);
         }
+    }
+}
+
+TEST(LimbBendTest, ASagittalBendHasTheSameRollAtEveryFlexion) {
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        std::vector<double> const alphas = kind == LimbKind::k_arm
+                                               ? std::vector<double>{0, 30, 60, 90, 120, 150, 180}
+                                               : std::vector<double>{-30, 0, 30, 60, 90, 120};
+        for (double const bend : {10.0, 45.0, 90.0, 135.0}) {
+            std::optional<double> first;
+            for (double const a : alphas) {
+                double const av = a + bend;
+                double const wrapped = av - (360.0 * std::floor((av + 180.0) / 360.0));
+                LimbBend const b = limbBend(kind, LimbDirections{90.0, a, 90.0, wrapped});
+                ASSERT_TRUE(b.psi.has_value());
+                if (!first) first = *b.psi;
+                EXPECT_NEAR(cyclicGap(*b.psi, *first), 0.0, 1e-9)
+                    << "kind " << static_cast<int>(kind) << " alpha_u " << a << " bend " << bend;
+            }
+        }
+    }
+}
+
+TEST(LimbBendTest, IsFiniteNextToTheReferencesAntipode) {
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        SphericalDirection const r = rollReference(kind);
+        LimbBend const b =
+            limbBend(kind, LimbDirections{r.theta + 1e-3, r.alpha - 180.0 + 1e-3, 40.0, 10.0});
+        EXPECT_TRUE(std::isfinite(b.phi));
+        if (b.psi) EXPECT_TRUE(std::isfinite(*b.psi));
     }
 }
 

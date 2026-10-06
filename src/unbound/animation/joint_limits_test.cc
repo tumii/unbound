@@ -714,5 +714,96 @@ TEST(ClampToJointLimitsTest, RandomPosesClampToAllOkIdempotentlyAndKeepWhatIsAll
     EXPECT_GT(kept_limbs, 0);
 }
 
+// --- rollReference, limbWithinAnatomy, withinAnatomy (PLAN-joint-limits-roll) ---
+
+TEST(RollReferenceTest, ReturnsTheConstantsWhoseAntipodesLieOutsideTheAlphaUDomain) {
+    EXPECT_EQ(rollReference(LimbKind::k_arm), k_arm_roll_reference);
+    EXPECT_EQ(rollReference(LimbKind::k_leg), k_leg_roll_reference);
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        SphericalDirection const r = rollReference(kind);
+        EXPECT_EQ(r.theta, 90.0);
+        double const antipode = r.alpha - 180.0;
+        AngleRange const a = limbDomain(kind).alpha_u;
+        EXPECT_TRUE(antipode < a.min && antipode + 360.0 > a.max);
+    }
+}
+
+// A sagittal limb: `u` at azimuth `alpha_u`, `v` at `alpha_u + bend` (toward forward for an arm)
+// or `alpha_u - bend` (a knee bending backward).
+LimbDirections sagittal(LimbKind kind, double alpha_u, double bend) {
+    double const av = kind == LimbKind::k_arm ? alpha_u + bend : alpha_u - bend;
+    double const wrapped = av - (360.0 * std::floor((av + 180.0) / 360.0));
+    return LimbDirections{90.0, alpha_u, 90.0, wrapped};
+}
+
+TEST(LimbWithinAnatomyTest, RaisedArmsAndFlexedLegsWithSagittalBendsAreAnatomical) {
+    for (suit::SuitType const suit : k_suits) {
+        std::optional<JointLimitTable> const t = parse(readBaked(suit));
+        ASSERT_TRUE(t.has_value());
+        for (double const a : {90.0, 120.0, 150.0}) {
+            EXPECT_TRUE(limbWithinAnatomy(LimbKind::k_arm, sagittal(LimbKind::k_arm, a, 90.0),
+                                          t->arm.roll_rest))
+                << suit::name(suit) << " arm alpha_u " << a;
+        }
+        for (double const a : {30.0, 60.0, 90.0}) {
+            for (double const knee : {30.0, 60.0, 90.0}) {
+                EXPECT_TRUE(limbWithinAnatomy(LimbKind::k_leg, sagittal(LimbKind::k_leg, a, knee),
+                                              t->leg.roll_rest))
+                    << suit::name(suit) << " leg alpha_u " << a << " knee " << knee;
+            }
+        }
+    }
+}
+
+TEST(LimbWithinAnatomyTest, DomainBendAndRollClasses) {
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        LimbDomain const& dom = limbDomain(kind);
+        LimbDirections const in = sagittal(kind, 30.0, 45.0);
+        double const rest = *limbBend(kind, in).psi;
+        EXPECT_TRUE(limbWithinAnatomy(kind, in, rest));
+        LimbDirections d = in;
+        for (double const t : {dom.theta_u.min - 0.01, dom.theta_u.max + 0.01}) {
+            if (t < 0.0 || t > 180.0) continue;
+            d = in;
+            d.theta_u = t;
+            EXPECT_FALSE(limbWithinAnatomy(kind, d, rest)) << "theta_u " << t;
+        }
+        for (double const a : {dom.alpha_u.min - 0.01, dom.alpha_u.max + 0.01}) {
+            d = in;
+            d.alpha_u = a > 180.0 ? a - 360.0 : a;
+            EXPECT_FALSE(limbWithinAnatomy(kind, d, rest)) << "alpha_u " << a;
+        }
+        LimbDirections const folded = sagittal(kind, 30.0, dom.bend.max + 1.0);
+        EXPECT_FALSE(limbWithinAnatomy(kind, folded, *limbBend(kind, folded).psi));
+        double const half = dom.roll_half_window.max;
+        EXPECT_TRUE(limbWithinAnatomy(kind, in, rest + half - 0.01));
+        EXPECT_FALSE(limbWithinAnatomy(kind, in, rest + half + 0.01));
+        LimbDirections const slight = sagittal(kind, 30.0, rollRuleMinBend(kind) - 1.0);
+        EXPECT_TRUE(limbWithinAnatomy(kind, slight, *limbBend(kind, slight).psi + 170.0));
+    }
+}
+
+TEST(LimbWithinAnatomyTest, TheRollWindowIsCyclic) {
+    // A backward elbow bend in the sagittal plane has its hinge on -right: psi is 180.
+    LimbDirections const back = sagittal(LimbKind::k_arm, 30.0, -45.0);
+    ASSERT_NEAR(*limbBend(LimbKind::k_arm, back).psi, 180.0, 1e-9);
+    EXPECT_TRUE(limbWithinAnatomy(LimbKind::k_arm, back, -170.0));
+    EXPECT_TRUE(limbWithinAnatomy(LimbKind::k_arm, back, 179.0));
+    EXPECT_FALSE(limbWithinAnatomy(LimbKind::k_arm, back, 0.0));
+}
+
+TEST(WithinAnatomyTest, RestIsAllOkAndTheTrunkVerdictIsWithinJointLimitsOwn) {
+    for (suit::SuitType const suit : k_suits) {
+        std::optional<JointLimitTable> const t = parse(readBaked(suit));
+        ASSERT_TRUE(t.has_value());
+        for (double const torso : {0.0, 20.0}) {
+            SkeletonPose const pose = trunkPose(suit, torso, 0.0);
+            JointLimitCheck const a = withinAnatomy(*t, pose);
+            EXPECT_EQ(a.trunk_ok, withinJointLimits(*t, pose).trunk_ok);
+            if (torso == 0.0) EXPECT_TRUE(a.all_ok) << suit::name(suit);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
