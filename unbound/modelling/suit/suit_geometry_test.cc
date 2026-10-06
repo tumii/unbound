@@ -9,6 +9,7 @@
 #include <numbers>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "unbound/common/enum.hpp"
@@ -1289,6 +1290,112 @@ TEST(SuitProportionsTest, EveryTorsoRoundingIsBelowEachHalfSizeOfItsBuiltBlock) 
             EXPECT_LT(part.rounding, part.half_extents.up) << suit::name(t);
             EXPECT_LT(part.rounding, part.taper_bottom_half_right) << suit::name(t);
         }
+    }
+}
+
+// --- PLAN-compact-pods C6: the stow floor ---
+
+/// \brief A one-pair layout of `role` whose right twin's top lies at `top_up` (mm).
+ThrusterLayout onePair(ThrusterLayout const& row, ThrusterRole role, MilliMeterI32 top_up) {
+    ThrusterLayout layout = row;
+    layout.pair_count = 1;
+    layout.right[0] = {
+        .role = role,
+        .center = {.right = 100 * mm, .forward = -200 * mm, .up = top_up - row.pod_radius}};
+    return layout;
+}
+
+TEST(DerivedStowFloorTest, IsThePackBottomWhenNoMainReachesAboveIt) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+        MilliMeterI32 const bottom = bodyLandmarks(p).backpack_bottom;
+        ThrusterLayout const row = layoutOf(t);
+        EXPECT_EQ(derivedStowFloor(p, onePair(row, ThrusterRole::k_main_lower, bottom)), bottom)
+            << suit::name(t);
+        EXPECT_EQ(derivedStowFloor(p, onePair(row, ThrusterRole::k_main_upper, bottom - (40 * mm))),
+                  bottom)
+            << suit::name(t);
+    }
+}
+
+TEST(DerivedStowFloorTest, IsTheTopOfTheHighestMainWhenThatIsHigher) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        MilliMeterI32 const top =
+            land.backpack_bottom + ((land.backpack_top - land.backpack_bottom) / 2);
+        for (ThrusterRole const role :
+             {ThrusterRole::k_main_lower, ThrusterRole::k_main_upper,
+              ThrusterRole::k_main_lower_outer, ThrusterRole::k_main_upper_outer}) {
+            ThrusterLayout layout = onePair(layoutOf(t), role, top);
+            EXPECT_EQ(derivedStowFloor(p, layout), top) << suit::name(t);
+            // A second, lower main does not lower it.
+            layout.pair_count = 2;
+            layout.right[1] = layout.right[0];
+            layout.right[1].center.up -= 30 * mm;
+            EXPECT_EQ(derivedStowFloor(p, layout), top) << suit::name(t);
+        }
+    }
+}
+
+TEST(DerivedStowFloorTest, ShoulderHipAndAnkleTwinsNeverRaiseIt) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        MilliMeterI32 const high = land.backpack_top - (20 * mm);
+        for (ThrusterRole const role : {ThrusterRole::k_shoulder, ThrusterRole::k_hip,
+                                        ThrusterRole::k_ankle_outer, ThrusterRole::k_ankle_inner}) {
+            EXPECT_EQ(derivedStowFloor(p, onePair(layoutOf(t), role, high)), land.backpack_bottom)
+                << suit::name(t);
+        }
+    }
+}
+
+TEST(DerivedStowFloorTest, IsCappedBelowThePackTop) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = k_suit_geometry_inputs[toUnderlying(t)].body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        ThrusterLayout const layout =
+            onePair(layoutOf(t), ThrusterRole::k_main_upper, land.backpack_top + (50 * mm));
+        EXPECT_EQ(derivedStowFloor(p, layout), land.backpack_top - (1 * mm)) << suit::name(t);
+    }
+}
+
+TEST(SuitStowFloorTest, EachRowsStowFloorIsDerivedFromItsBodyAndLayout) {
+    for (suit::SuitType const t : k_suits) {
+        SuitGeometryInputs const& in = k_suit_geometry_inputs[toUnderlying(t)];
+        EXPECT_EQ(suitGeometry(t).stow_floor_up,
+                  derivedStowFloor(in.body_proportions, in.thrusters))
+            << suit::name(t);
+    }
+}
+
+// A12: on the light the stow floor is the pack bottom, so its stows and carriers move only with it.
+TEST(SuitStowFloorTest, OnTheLightTheStowFloorIsThePackBottom) {
+    SuitGeometry const& g = suitGeometry(suit::SuitType::k_light);
+    EXPECT_EQ(g.stow_floor_up, bodyLandmarks(g.body_proportions).backpack_bottom);
+}
+
+TEST(DerivedCarrierArmsTest, OnlyTheSmallPairRootFollowsTheStowFloor) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        BodyLandmarks const land = bodyLandmarks(p);
+        suit::WeaponCapacity const all{.sidearm = 1, .small = 1, .medium = 1, .large = 1};
+        MilliMeterI32 const low = land.backpack_bottom;
+        MilliMeterI32 const high = land.backpack_bottom + ((land.backpack_top - low) / 2);
+        CarrierArms const a =
+            derivedCarrierArms(p, all, k_any_lengths, k_any_arm_root, k_any_l, low);
+        CarrierArms const b =
+            derivedCarrierArms(p, all, k_any_lengths, k_any_arm_root, k_any_l, high);
+        for (auto const& [arms, floor] : {std::pair{a, low}, std::pair{b, high}}) {
+            EXPECT_EQ(arms.small_pair.root.up, floor) << suit::name(t);
+            EXPECT_EQ(arms.small_pair.root.right, backpackHalfRightAt(p, floor)) << suit::name(t);
+            EXPECT_EQ(arms.small_pair.root.forward, land.backpack_forward) << suit::name(t);
+        }
+        EXPECT_EQ(a.small_pair.segment_count, b.small_pair.segment_count) << suit::name(t);
+        EXPECT_EQ(a.small_pair.segment_radius, b.small_pair.segment_radius) << suit::name(t);
+        EXPECT_EQ(a.medium_pair, b.medium_pair) << suit::name(t);
+        EXPECT_EQ(a.large_arm, b.large_arm) << suit::name(t);
     }
 }
 
