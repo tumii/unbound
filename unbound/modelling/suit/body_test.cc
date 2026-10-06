@@ -1042,5 +1042,126 @@ TEST(BodyTest, TheElbowBallIsTheWidestCapsuleEndPlus6Mm) {
     }
 }
 
+BodySilhouette expectedSilhouette(BodyProportions const& p) {
+    MilliMeterI32 const h = p.inflation / 2;
+    return {.shoulder = p.shoulder_half_width +
+                        std::max(p.shoulder_joint_radius, p.upper_arm_radius.start) + h,
+            .chest = p.chest.top_half_right + h,
+            .waist = p.abdomen.bottom_half_right + h,
+            .hip = p.hip_half_width + std::max(p.hip_joint_radius, p.thigh_radius.start) + h};
+}
+
+TEST(BodySilhouetteTest, EachSuitsSilhouetteIsTheDocumentedExpression) {
+    for (suit::SuitType const t : k_suit_types) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_EQ(bodySilhouette(p), expectedSilhouette(p)) << suit::name(t);
+    }
+}
+
+TEST(BodySilhouetteTest, TheShoulderTakesTheLargerOfTheJointAndTheUpperArmRadius) {
+    BodyProportions joint_wider = handMadeProportions();
+    joint_wider.shoulder_joint_radius = joint_wider.upper_arm_radius.start + 7 * mm;
+    BodyProportions arm_wider = handMadeProportions();
+    arm_wider.shoulder_joint_radius = arm_wider.upper_arm_radius.start - 7 * mm;
+    EXPECT_EQ(bodySilhouette(joint_wider).shoulder, joint_wider.shoulder_half_width +
+                                                        joint_wider.shoulder_joint_radius +
+                                                        joint_wider.inflation / 2);
+    EXPECT_EQ(
+        bodySilhouette(arm_wider).shoulder,
+        arm_wider.shoulder_half_width + arm_wider.upper_arm_radius.start + arm_wider.inflation / 2);
+}
+
+TEST(BodySilhouetteTest, TheHipTakesTheLargerOfTheJointAndTheThighRadius) {
+    BodyProportions joint_wider = handMadeProportions();
+    joint_wider.hip_joint_radius = joint_wider.thigh_radius.start + 7 * mm;
+    BodyProportions thigh_wider = handMadeProportions();
+    thigh_wider.hip_joint_radius = thigh_wider.thigh_radius.start - 7 * mm;
+    EXPECT_EQ(
+        bodySilhouette(joint_wider).hip,
+        joint_wider.hip_half_width + joint_wider.hip_joint_radius + joint_wider.inflation / 2);
+    EXPECT_EQ(
+        bodySilhouette(thigh_wider).hip,
+        thigh_wider.hip_half_width + thigh_wider.thigh_radius.start + thigh_wider.inflation / 2);
+}
+
+TEST(BodySilhouetteTest, AnOddInflationAddsItsTruncatedHalf) {
+    BodyProportions odd = handMadeProportions();
+    odd.inflation = (2 * (odd.inflation / 2)) + (1 * mm);
+    BodyProportions even = odd;
+    even.inflation -= 1 * mm;
+    EXPECT_EQ(bodySilhouette(odd), bodySilhouette(even));
+    EXPECT_EQ(bodySilhouette(odd), expectedSilhouette(odd));
+}
+
+TEST(BodySilhouetteTest, AZeroInflationIsTheCoreSilhouette) {
+    BodyProportions p = handMadeProportions();
+    p.inflation = 0 * mm;
+    BodySilhouette const s = bodySilhouette(p);
+    EXPECT_EQ(s.chest, p.chest.top_half_right);
+    EXPECT_EQ(s.waist, p.abdomen.bottom_half_right);
+    EXPECT_EQ(s.shoulder,
+              p.shoulder_half_width + std::max(p.shoulder_joint_radius, p.upper_arm_radius.start));
+    EXPECT_EQ(s.hip, p.hip_half_width + std::max(p.hip_joint_radius, p.thigh_radius.start));
+}
+
+TEST(BodySilhouetteTest, FieldsTheFormulaDoesNotReadLeaveItUnchanged) {
+    BodyProportions const p = handMadeProportions();
+    BodyProportions q = p;
+    q.stature += 50 * mm;
+    q.chest_joint_up += 20 * mm;
+    q.chest.half_forward += 15 * mm;
+    q.chest.bottom_half_right -= 5 * mm;
+    q.abdomen.top_half_right -= 3 * mm;
+    q.pelvis.top_half_right -= 4 * mm;
+    q.neck_radius += 6 * mm;
+    q.forearm_radius.start += 2 * mm;
+    q.thigh_radius.end += 3 * mm;
+    EXPECT_EQ(bodySilhouette(q), bodySilhouette(p));
+}
+
+// A5: at each torso seam every sampled point of the lower block's cross-section lies inside the
+// upper or the lower block, on both layers of every suit.
+TEST(SuitBodyTest, NoGrooveOpensAtEitherTorsoSeam) {
+    struct Seam {
+        BodyPartKind upper;
+        BodyPartKind lower;
+        MilliMeterI32 up;
+    };
+    for (suit::SuitType const t : k_suit_types) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        for (bool const drawn : {false, true}) {
+            std::span<BodyPart const> const body = drawn ? suitBody(t) : suitCoreBody(t);
+            for (Seam const& seam : {Seam{.upper = BodyPartKind::k_chest,
+                                          .lower = BodyPartKind::k_abdomen,
+                                          .up = p.chest_joint_up},
+                                     Seam{.upper = BodyPartKind::k_abdomen,
+                                          .lower = BodyPartKind::k_pelvis,
+                                          .up = p.abdomen_joint_up}}) {
+                BodyPart const& upper = body[toUnderlying(seam.upper)];
+                BodyPart const& lower = body[toUnderlying(seam.lower)];
+                double const top = lower.half_extents.right.numerical_value_in(mm);
+                double const bottom = lower.taper_bottom_half_right > 0 * mm
+                                          ? lower.taper_bottom_half_right.numerical_value_in(mm)
+                                          : top;
+                double const lo = (lower.a.up - lower.half_extents.up).numerical_value_in(mm);
+                double const hi = (lower.a.up + lower.half_extents.up).numerical_value_in(mm);
+                double const z = seam.up.numerical_value_in(mm);
+                double const w = std::floor(bottom + ((top - bottom) * (z - lo) / (hi - lo)));
+                double const d = lower.half_extents.forward.numerical_value_in(mm);
+                std::vector<std::pair<double, double>> samples;
+                for (double const x : {0.0, std::floor(w / 2), w - 1}) samples.emplace_back(x, 0.0);
+                for (double const y : {0.0, std::floor(d / 2), d - 1}) samples.emplace_back(0.0, y);
+                for (auto const& [x, y] : samples) {
+                    double const outside = std::min(bodyPartOutsideMm(upper, x, y, z),
+                                                    bodyPartOutsideMm(lower, x, y, z));
+                    EXPECT_LE(outside, 0.0)
+                        << suit::name(t) << (drawn ? " drawn " : " core ")
+                        << static_cast<int>(seam.lower) << " x=" << x << " y=" << y;
+                }
+            }
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound
