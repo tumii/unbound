@@ -153,7 +153,14 @@ TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheLooksPitchWhereTheNeckDoesNotC
             }
         }
         PlayerState const standing = grounded(suit);
-        for (double pitch_deg = -74.0; pitch_deg <= 65.0; pitch_deg += 1.0) {
+        // lookPose's follow range [-(D + B), F] (physics/look_rig.hpp), whole degrees inside it.
+        double const lean_rate =
+            k_look_lean_back_max / (k_aim_frame_max_elevation - k_look_bend_knee);
+        double const low_deg = -(k_look_neck_down_limit + k_look_bend_down_max) / k_deg;
+        double const high_deg =
+            ((k_look_neck_up_limit - k_look_bend_knee * lean_rate) / (1.0 - lean_rate)) / k_deg;
+        for (double pitch_deg = std::ceil(low_deg - 1e-9); pitch_deg <= high_deg;
+             pitch_deg += 1.0) {
             WeaponAim const aim = aimAt(pitch_deg);
             EXPECT_NEAR(headWorldPitch(standing, aim, bodyMotionTarget(standing, aim)),
                         std::asin(aim.frame.z), 1e-9)

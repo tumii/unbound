@@ -1303,9 +1303,13 @@ TEST(HeldPlaceablePoseTest, AtFullWindupTheHandIsInsideTheFirstPersonFrame) {
             ASSERT_GT(depth, 0.0) << "suit " << static_cast<int>(suit);
             EXPECT_LE(std::abs(rel.y.numerical_value_in(mm)) / depth, tan_half_h);
             double const vertical = std::abs(rel.z.numerical_value_in(mm)) / depth;
-            std::printf("[measured] hold in view suit %d item %d: vertical/depth %.3f\n",
-                        static_cast<int>(suit), static_cast<int>(load.item), vertical);
-            if (suit == suit::SuitType::k_medium) continue;
+            if (suit == suit::SuitType::k_medium) {
+                ::testing::Test::RecordProperty("hold_in_view_medium_item_" +
+                                                    std::to_string(static_cast<int>(load.item)) +
+                                                    "_vertical_per_depth",
+                                                std::to_string(vertical));
+                continue;
+            }
             EXPECT_LE(vertical, tan_half_v)
                 << "suit " << static_cast<int>(suit) << " item " << static_cast<int>(load.item);
         }
