@@ -1,6 +1,6 @@
 # PLAN-armor-refit: gapless scale mail on the muscled undersuit, one delicate frontal chevron stack, every plate inside the armour envelope, the pack ridge re-laid
 
-Status: ready
+Status: ready (waits for PLAN-pack-mounts, which is blocked since 2026-10-06, D25)
 High pair: yes (the scale-mail generator is rewritten from loft rings to the anatomy surface with a coverage proof; every plate builder is re-seated under a hard envelope; the pack ridge must clear stows and flames)
 Backlog source: docs/backlog/remodelling-prompt.md, "Step 4: Revisit the high model", item 4b (plan 4 of 4 of step 4; after PLAN-pack-mounts)
 Concept sources: `csvs/unbound - armors - public summary.csv` row ",differences,""silhouette of light/medium/heavy armor is distinct, notable difference in size ..."""; the draft, quoted below.
