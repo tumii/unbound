@@ -1645,6 +1645,27 @@ cc_library(
 )
 
 # PLAN-mannequin-skeleton: mannequinTone, buildMannequinPartMesh and buildMannequinMeshes.
+# PLAN-anatomy-mesh: the undersuit, helmet shell and hand meshes.
+cc_test(
+    name = "anatomy_mesh_test",
+    size = "medium",
+    srcs = ["anatomy_mesh_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":mannequin_mesh",
+        "//src/unbound/animation:hand",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "mannequin_mesh_test",
     size = "medium",
