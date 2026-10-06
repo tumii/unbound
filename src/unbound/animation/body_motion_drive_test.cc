@@ -114,24 +114,27 @@ TEST(BodyMotionTargetTest, ALevelAimOnTheGroundWithoutSkisIsTheZeroMotion) {
     }
 }
 
-TEST(BodyMotionTargetTest, TheTorsoIsUprightAtALevelLookAndBendsMoreTheFurtherItLooksEitherWay) {
+// The look fields are `applyLookPose` of the aim's pitch applied to the other rules' motion, on
+// the ground and leaning in the air.
+TEST(BodyMotionTargetTest, TheLookFieldsAreApplyLookPoseOfTheAimsPitch) {
     for (suit::SuitType const suit : k_suits) {
-        PlayerState const state = grounded(suit);
-        EXPECT_EQ(bodyMotionTarget(state, aimAt(0.0)).torso_pitch, 0.0);
-        for (double const sign : {-1.0, 1.0}) {
-            double previous = 0.0;
-            for (double pitch_deg = 5.0; pitch_deg <= 90.0; pitch_deg += 5.0) {
-                double const torso = bodyMotionTarget(state, aimAt(sign * pitch_deg)).torso_pitch;
-                EXPECT_GT(torso, previous) << suit::name(suit) << " pitch " << sign * pitch_deg;
-                previous = torso;
+        for (PlayerState const& state :
+             {grounded(suit),
+              airborne(suit, k_air_lean_full_speed.numerical_value_in(mm / s) / 2.0, 0.0)}) {
+            for (double pitch_deg = -89.0; pitch_deg <= 89.0; pitch_deg += 1.0) {
+                WeaponAim const aim = aimAt(pitch_deg);
+                BodyMotion const motion = bodyMotionTarget(state, aim);
+                SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+                expectSameMotion(applyLookPose(motion, std::asin(aim.frame.z)), motion);
             }
         }
     }
 }
 
-// The head bone's world pitch is the look's pitch times the head share, clamped to the head
-// limit, whether the torso bends or the body leans forward (root_roll zero).
-TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheClampedShareOfTheLook) {
+// The head bone's world pitch is the look's pitch wherever the neck limit does not clamp, whether
+// the torso bends or the body leans forward (root_roll zero); standing that is the whole
+// documented follow range [-74, +65] degrees.
+TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheLooksPitchWhereTheNeckDoesNotClamp) {
     for (suit::SuitType const suit : k_suits) {
         for (PlayerState const& state :
              {grounded(suit),
@@ -141,37 +144,55 @@ TEST(BodyMotionTargetTest, TheHeadsWorldPitchIsTheClampedShareOfTheLook) {
                 BodyMotion const motion = bodyMotionTarget(state, aim);
                 ASSERT_EQ(motion.root_roll, 0.0);
                 double const theta = std::asin(aim.frame.z);
-                double const expected =
-                    std::clamp(theta * k_head_look_share, -k_head_look_limit, k_head_look_limit);
-                EXPECT_NEAR(headWorldPitch(state, aim, motion), expected, 1e-9)
+                double const unclamped = theta + motion.torso_pitch + motion.root_pitch;
+                if (unclamped < -k_look_neck_down_limit || unclamped > k_look_neck_up_limit) {
+                    continue;
+                }
+                EXPECT_NEAR(headWorldPitch(state, aim, motion), theta, 1e-9)
                     << suit::name(suit) << " pitch " << pitch_deg;
             }
+        }
+        PlayerState const standing = grounded(suit);
+        for (double pitch_deg = -74.0; pitch_deg <= 65.0; pitch_deg += 1.0) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            EXPECT_NEAR(headWorldPitch(standing, aim, bodyMotionTarget(standing, aim)),
+                        std::asin(aim.frame.z), 1e-9)
+                << suit::name(suit) << " standing, pitch " << pitch_deg;
         }
     }
 }
 
-// Either side of the pitch where the head clamp starts: below it the head follows the look, past
-// it the head holds the limit.
-TEST(BodyMotionTargetTest, PastTheClampPitchTheHeadHoldsItsLimitOnBothSides) {
-    double const clamp_theta = k_head_look_limit / k_head_look_share;
-    ASSERT_LT(clamp_theta, std::numbers::pi / 2.0);
+// Standing, where a neck limit clamps (outside the follow range), the head holds that limit and
+// its world pitch stays on the level side of the look's (within rounding), never moving against it.
+TEST(BodyMotionTargetTest, PastTheFollowRangeTheHeadHoldsTheNeckLimit) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = grounded(suit);
-        for (double const sign : {-1.0, 1.0}) {
-            auto const head = [&](double theta) {
-                WeaponAim const aim = aimAt(sign * theta / k_deg);
-                return headWorldPitch(state, aim, bodyMotionTarget(state, aim));
-            };
-            double const below = head(clamp_theta - 2.0 * k_deg);
-            double const at = head(clamp_theta);
-            double const beyond = head(clamp_theta + 2.0 * k_deg);
-            double const further = head(std::numbers::pi / 2.0 - 1.0 * k_deg);
-            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " sign " << sign);
-            EXPECT_LT(std::abs(below), std::abs(at));
-            EXPECT_NEAR(at, sign * k_head_look_limit, 1e-9);
-            EXPECT_NEAR(beyond, sign * k_head_look_limit, 1e-9);
-            EXPECT_NEAR(further, sign * k_head_look_limit, 1e-9);
+        double previous = -std::numbers::pi;
+        int clamped_up = 0;
+        int clamped_down = 0;
+        for (double pitch_deg = -89.0; pitch_deg <= 89.0; pitch_deg += 1.0) {
+            WeaponAim const aim = aimAt(pitch_deg);
+            BodyMotion const motion = bodyMotionTarget(state, aim);
+            double const theta = std::asin(aim.frame.z);
+            double const world = headWorldPitch(state, aim, motion);
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pitch " << pitch_deg);
+            EXPECT_GE(motion.head_pitch, -k_look_neck_down_limit);
+            EXPECT_LE(motion.head_pitch, k_look_neck_up_limit);
+            EXPECT_GE(world, previous - 1e-12);
+            previous = world;
+            double const unclamped = theta + motion.torso_pitch;
+            if (unclamped > k_look_neck_up_limit) {
+                ++clamped_up;
+                EXPECT_EQ(motion.head_pitch, k_look_neck_up_limit);
+                EXPECT_LT(world, theta + 1e-12);
+            } else if (unclamped < -k_look_neck_down_limit) {
+                ++clamped_down;
+                EXPECT_EQ(motion.head_pitch, -k_look_neck_down_limit);
+                EXPECT_GT(world, theta - 1e-12);
+            }
         }
+        EXPECT_GT(clamped_up, 0) << suit::name(suit);
+        EXPECT_GT(clamped_down, 0) << suit::name(suit);
     }
 }
 
