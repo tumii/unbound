@@ -354,6 +354,29 @@ struct ArmLayoutHang {
 ///     H.gun.center| + 200 mm` (`obstacle` 0), else the effector's path longer than `2 * |T1 - E0|
 ///     + 200 mm` (`obstacle` 1; `E0 = H.joint[2]`, `T1 = P(1)`).
 ///   Ordering and duplicates as `armFiringViolations`.
+///   On the table's layout (`suitArmLayout`) emptiness is measured, not promised on every suit
+///   (PLAN-arm-weapon-ready stop condition 1; the rows' vias are `search --ready`'s output of
+///   2026-10-06): 225, 188 and 298 violations on the light, medium and heavy, grouped as `(side,
+///   kind, obstacle): guns, pitches`:
+///   - light: (+1, `k_arm_body`, head or yoke): every gun at every pitch (the elbow swings forward
+///     into the back of the head while the effector rises behind the root); (+1, `k_gun_stow`,
+///     stow 2 or 3): five guns at every pitch, the grapple at 11 of 13, the impalers at -89; (+1,
+///     `k_arm_gun`): every gun at -89, chaingun S and grenade launcher S up to 45; (+1,
+///     `k_gun_body`, `k_unreached`, `k_uneven`): every gun at -89 (the railgun's `k_uneven` also to
+///     30); (+1, `k_gun_orb`, orb 3): four guns at -89.
+///   - medium: (+1, `k_arm_body`, yoke): every gun at every pitch; (+1, `k_arm_orb`, orb 5): every
+///     gun from -89 up to -89..-30 (chaingun S also 89); (+1, `k_arm_stow`): every gun at 75..89
+///     (railgun 30..60, chaingun S and grapple 60..89); (+1, `k_gun_stow`): chaingun S at every
+///     pitch, four guns at -89; (+1, `k_unreached`, `k_arm_gun`): most guns at -89; (+1,
+///     `k_hint_chord`): railgun 60..89; one `k_long` (chaingun S, -75), one `k_uneven` (chaingun
+///     S, -89), one `k_gun_body` (grenade launcher S, -89).
+///   - heavy: (both sides, `k_arm_body`, yoke or chest): most guns from -89 up to -60..-15 (the
+///     railgun, chaingun L, grenade launcher L and mortar also 89); (both sides, `k_uneven`): most
+///     guns from -89 up to -60..-15; (-1, `k_arm_gun`): the four impalers M/L at every pitch (their
+///     limbs open into the arm), every other gun at -89; (-1, `k_gun_orb`, orbs 8 and 10): the
+///     chainguns, impaler L, impaler EX L and mortar across the range, the rest at -89; (+1,
+///     `k_arm_gun`, `k_unreached`): every gun at -89; (-1, `k_unreached`): nine guns at -89;
+///     (both sides, `k_gun_gun_moving`): railgun with mortar at -89.
 [[nodiscard]] std::vector<ArmViolation> armReadyViolations(ArmLayout const& layout,
                                                            suit::SuitType suit);
 

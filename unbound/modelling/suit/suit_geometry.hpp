@@ -72,12 +72,6 @@ struct ArmFireHint {
     constexpr bool operator==(ArmFireHint const&) const = default;
 };
 
-/// \brief The searched via of a weapon arm's ready path (PLAN-arm-weapon-ready R4), body frame,
-///   side +1 (side -1 uses `mirroredAcrossRight` of each): the via is `via_level + via_pitch * e /
-///   89` for an aim of elevation `e` degrees (animation's `armReadyVia`). Every component a
-///   multiple of 10 mm; `via_level.up` (a height above the feet) in [0, 3000] mm, every other
-///   component in [-1500, 1500] mm (static_asserted, `k_arm_ready_via_limit_mm` and
-///   `k_arm_ready_via_height_limit_mm`).
 /// \brief The largest magnitude (mm) of an `ArmReadyPath` component other than `via_level.up`
 ///   (PLAN-arm-weapon-ready Design §2). Engineering.
 inline constexpr I32 k_arm_ready_via_limit_mm = 1500;
@@ -87,6 +81,12 @@ inline constexpr I32 k_arm_ready_via_limit_mm = 1500;
 ///   up to 200 mm), so the height has its own range. Engineering.
 inline constexpr I32 k_arm_ready_via_height_limit_mm = 3000;
 
+/// \brief The searched via of a weapon arm's ready path (PLAN-arm-weapon-ready R4), body frame,
+///   side +1 (side -1 uses `mirroredAcrossRight` of each): the via is `via_level + via_pitch * e /
+///   89` for an aim of elevation `e` degrees (animation's `armReadyVia`). Every component a
+///   multiple of 10 mm; `via_level.up` (a height above the feet) in [0, 3000] mm, every other
+///   component in [-1500, 1500] mm (static_asserted, `k_arm_ready_via_limit_mm` and
+///   `k_arm_ready_via_height_limit_mm`).
 struct ArmReadyPath {
     FrameOffsetMm via_level;
     FrameOffsetMm via_pitch;
@@ -130,7 +130,8 @@ struct ArmReadyPath {
 ///
 ///   Sources: `segment_lengths[0..1]`, `hang`, `fire_hint`, `idle_tilt_back` and the heavy's root
 ///   `right` are searched by `//tools/arm_layout:search` (PLAN-utility-arm-layout), which also
-///   checks the rule above (`idleTiltViolations`).
+///   checks the rule above (`idleTiltViolations`); `ready` by its `--ready` stage on the row's
+///   other fields (PLAN-arm-weapon-ready, `searchArmReady`).
 struct ArmGeometry {
     FrameOffsetMm root;
     std::array<MilliMeterI32, 3> segment_lengths;
@@ -807,8 +808,8 @@ inline constexpr std::array
                                  .rear_drop = 290 * mm},
                     .arm_fire_hint = {.polar = 15 * deg, .azimuth = 150 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 0 * mm, .forward = -140 * mm, .up = 2000 * mm},
-                         .via_pitch = {}},
+                        {.via_level = {.right = 220 * mm, .forward = -300 * mm, .up = 1980 * mm},
+                         .via_pitch = {.right = -80 * mm, .forward = 20 * mm, .up = -240 * mm}},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_medium,
@@ -903,8 +904,8 @@ inline constexpr std::array
                                  .rear_drop = 320 * mm},
                     .arm_fire_hint = {.polar = 80 * deg, .azimuth = 110 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 0 * mm, .forward = -170 * mm, .up = 2200 * mm},
-                         .via_pitch = {}},
+                        {.via_level = {.right = 160 * mm, .forward = -1000 * mm, .up = 2280 * mm},
+                         .via_pitch = {.right = 10 * mm, .forward = -60 * mm, .up = -560 * mm}},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_heavy,
@@ -1007,8 +1008,8 @@ inline constexpr std::array
                                  .rear_drop = 420 * mm},
                     .arm_fire_hint = {.polar = 75 * deg, .azimuth = 95 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 220 * mm, .forward = -220 * mm, .up = 2400 * mm},
-                         .via_pitch = {}},
+                        {.via_level = {.right = 310 * mm, .forward = -950 * mm, .up = 2490 * mm},
+                         .via_pitch = {.right = -80 * mm, .forward = 130 * mm, .up = -370 * mm}},
                 },
             });
 
@@ -1179,7 +1180,9 @@ inline constexpr std::array
 ///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the weapon-arm segment
 ///   length `l`, `arm_root_right`, `arm_hang`, `arm_fire_hint` and `idle_tilt_back` are
 ///   `//tools/arm_layout:search`'s output (PLAN-utility-arm-layout L1), `idle_tilt_back` by the
-///   rule on `ArmGeometry`; the sidearm position is a planner
+///   rule on `ArmGeometry`; `arm_ready` is `search --suit <suit> --ready`'s output
+///   (PLAN-arm-weapon-ready, run 2026-10-06 on these rows; it leaves 225, 188 and 298
+///   `armReadyViolations` on the light, medium and heavy); the sidearm position is a planner
 ///   computation (2026-09-28, PLAN-held-weapon-poses) for the proportions of that day: the
 ///   pistol's grip at 80 % of the then `upper_arm_length + forearm_length` from the right shoulder
 ///   joint, half the then `shoulder_half_width` right of the axis, 30 mm above the shoulder,
