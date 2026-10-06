@@ -1417,6 +1417,7 @@ cc_test(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],

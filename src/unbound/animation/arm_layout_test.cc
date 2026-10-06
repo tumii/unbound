@@ -33,6 +33,7 @@
 #include "src/unbound/physics/grapple_state.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapons.hpp"
@@ -776,6 +777,66 @@ TEST(ArmLayoutContinuityTest, TheDrawnArmsWorstTurnPerPitchDegreeIsMeasuredOnEve
         std::printf("[measured] A6 %s: worst %.2f deg at %s\n",
                     std::string(suit::name(suit)).c_str(), worst, worst_at.c_str());
         EXPECT_TRUE(std::isfinite(worst)) << worst_at;
+    }
+}
+
+// --- armLayoutStowsAt (PLAN-compact-pods: the stows of a candidate thruster layout) ---
+
+void expectSameBox(WeaponBoxPose const& a, WeaponBoxPose const& b, Length dz, char const* what) {
+    Length const tol = 1e-9 * mm;
+    EXPECT_QUANTITY_NEAR(a.center.x, b.center.x, tol) << what;
+    EXPECT_QUANTITY_NEAR(a.center.y, b.center.y, tol) << what;
+    EXPECT_QUANTITY_NEAR(a.center.z + dz, b.center.z, tol) << what;
+    EXPECT_EQ(a.forward.x, b.forward.x) << what;
+    EXPECT_EQ(a.forward.y, b.forward.y) << what;
+    EXPECT_EQ(a.forward.z, b.forward.z) << what;
+    EXPECT_EQ(a.right.x, b.right.x) << what;
+    EXPECT_EQ(a.right.y, b.right.y) << what;
+    EXPECT_EQ(a.right.z, b.right.z) << what;
+    EXPECT_EQ(a.up.x, b.up.x) << what;
+    EXPECT_EQ(a.up.y, b.up.y) << what;
+    EXPECT_EQ(a.up.z, b.up.z) << what;
+    EXPECT_QUANTITY_EQ(a.half_extents.x, b.half_extents.x) << what;
+    EXPECT_QUANTITY_EQ(a.half_extents.y, b.half_extents.y) << what;
+    EXPECT_QUANTITY_EQ(a.half_extents.z, b.half_extents.z) << what;
+}
+
+TEST(ArmLayoutStowsAtTest, AtTheTablesFloorEqualsArmLayoutStows) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<ArmLayoutStow> const table = armLayoutStows(suit);
+        std::vector<ArmLayoutStow> const at =
+            armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up);
+        ASSERT_EQ(at.size(), table.size());
+        for (std::size_t k = 0; k < at.size(); ++k) {
+            EXPECT_EQ(at[k].weapon, table[k].weapon);
+            EXPECT_EQ(at[k].carrier, table[k].carrier);
+            ASSERT_EQ(at[k].solid_count, table[k].solid_count);
+            for (std::size_t j = 0; j < at[k].solid_count; ++j) {
+                expectSameBox(table[k].solids[j], at[k].solids[j], 0.0 * mm, "same box");
+            }
+        }
+    }
+}
+
+TEST(ArmLayoutStowsAtTest, OnlyTheSmallCarrierStowsTranslateByTheFloorDifference) {
+    for (suit::SuitType const suit : k_suits) {
+        SCOPED_TRACE(suit::name(suit));
+        std::vector<ArmLayoutStow> const table = armLayoutStows(suit);
+        for (MilliMeterI32 const d : {-30 * mm, 45 * mm}) {
+            std::vector<ArmLayoutStow> const at =
+                armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up + d);
+            ASSERT_EQ(at.size(), table.size());
+            for (std::size_t k = 0; k < at.size(); ++k) {
+                EXPECT_EQ(at[k].weapon, table[k].weapon);
+                ASSERT_EQ(at[k].carrier, table[k].carrier);
+                ASSERT_EQ(at[k].solid_count, table[k].solid_count);
+                Length const dz = at[k].carrier == Category::k_small ? MilliMeterF64{d} : 0.0 * mm;
+                for (std::size_t j = 0; j < at[k].solid_count; ++j) {
+                    expectSameBox(table[k].solids[j], at[k].solids[j], dz, "translated box");
+                }
+            }
+        }
     }
 }
 
