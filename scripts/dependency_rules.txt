@@ -587,6 +587,14 @@ render:mannequin_mesh -> render:surface_nets
 render:backend_3d -> render:mannequin_mesh
 render:suit_mesh -> render:mannequin_mesh
 render:surface_nets -> render:entity_vertex
+# PLAN-anatomy-mesh: the high-detail suit's anatomy undersuit meshes (surface nets of the modelling
+# undersuit solid); buildSuitMeshes builds its bases with them.
+render:anatomy_mesh -> common
+render:anatomy_mesh -> modelling
+render:anatomy_mesh -> render:entity_vertex
+render:anatomy_mesh -> render:mannequin_mesh
+render:anatomy_mesh -> render:surface_nets
+render:suit_mesh -> render:anatomy_mesh
 
 # PLAN-thruster-layout: the thruster layout search tool (tools sit above every module): it reads
 # the suit rows and relations (modelling, common), the strict-field check (animation) and the

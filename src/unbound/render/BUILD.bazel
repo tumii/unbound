@@ -1618,6 +1618,25 @@ cc_library(
     ],
 )
 
+# PLAN-anatomy-mesh: the high-detail suit's anatomy undersuit meshes.
+cc_library(
+    name = "anatomy_mesh",
+    srcs = ["anatomy_mesh.cpp"],
+    hdrs = ["anatomy_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":mannequin_mesh",
+        ":surface_nets",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # PLAN-mannequin-skeleton: mannequinTone, buildMannequinPartMesh and buildMannequinMeshes.
 cc_test(
     name = "mannequin_mesh_test",
