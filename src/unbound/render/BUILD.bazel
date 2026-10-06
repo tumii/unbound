@@ -1137,6 +1137,23 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "mount_mesh_test",
+    srcs = ["mount_mesh_test.cc"],
+    deps = [
+        ":entity_vertex",
+        ":mount_mesh",
+        "//src/unbound/animation:thruster_mount",
+        "//src/unbound/core",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # Generated suit meshes (PLAN-suit-mesh-pipeline): the faceted-solid builder and one mesh per body
 # part of a suit (lofts from :loft_mesh). Pure, no SDL.
 cc_library(
