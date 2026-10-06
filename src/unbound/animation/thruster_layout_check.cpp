@@ -294,60 +294,6 @@ double strutBodyDepth(ThrusterMount const& mount, std::span<BodyPart const> part
     return depth;
 }
 
-/// \brief The distance (mm; 0 inside) from `x` to the part of `mount`'s connector outside the
-///   ball of radius `ball` about the mount's centre: the connector's axis runs along `mount.axis`
-///   through the centre, so in the half plane `(u, v)` (along the axis, off it) the region is the
-///   connector's stadium less the disc of radius `ball`, and its nearest point is the stadium's
-///   nearest boundary point when that lies outside the ball, the radial projection onto the circle
-///   when that lies in the stadium, or a point where the circle crosses the stadium's boundary.
-double connectorOutsideBallMm(ThrusterMount const& mount, double ball, V const& x) {
-    if (!mount.connector.has_value()) return std::numeric_limits<double>::infinity();
-    V const c = toV(mount.center);
-    V const s = toV(mount.axis);
-    V const rel = x - c;
-    double const u = dot(rel, s);
-    double const v = std::sqrt(std::max(0.0, dot(rel, rel) - (u * u)));
-    double const u0 = dot(toV((*mount.connector)[0]) - c, s);
-    double const u1 = dot(toV((*mount.connector)[1]) - c, s);
-    double const w = mount.connector_radius_mm;
-    double const along = std::clamp(u, u0, u1);
-    double const axis_distance = std::hypot(u - along, v);
-    double const radial = std::hypot(u, v);
-    if (axis_distance <= w && radial >= ball) return 0.0;
-    auto const in_stadium = [&](double pu, double pv) {
-        return std::hypot(pu - std::clamp(pu, u0, u1), pv) <= w + 1e-9;
-    };
-    double best = std::numeric_limits<double>::infinity();
-    if (axis_distance > w) {
-        double const scale = w / axis_distance;
-        double const pu = along + ((u - along) * scale);
-        double const pv = v * scale;
-        if (std::hypot(pu, pv) >= ball) best = axis_distance - w;
-    }
-    if (radial > 0.0) {
-        double const pu = u * ball / radial;
-        double const pv = v * ball / radial;
-        if (in_stadium(pu, pv)) best = std::min(best, std::fabs(radial - ball));
-    }
-    std::vector<std::array<double, 2>> crossings;
-    if (w < ball) {
-        double const cu = std::sqrt((ball * ball) - (w * w));
-        if (cu >= u0 && cu <= u1) crossings.push_back({cu, w});
-    }
-    for (double const end : {u0, u1}) {
-        if (end <= 0.0) continue;
-        double const cu = ((ball * ball) - (w * w) + (end * end)) / (2.0 * end);
-        double const cv_sq = (ball * ball) - (cu * cu);
-        if (cv_sq < 0.0) continue;
-        bool const outer_side = end == u0 ? cu <= u0 : cu >= u1;
-        if (outer_side) crossings.push_back({cu, std::sqrt(cv_sq)});
-    }
-    for (std::array<double, 2> const& p : crossings) {
-        best = std::min(best, std::hypot(u - p[0], v - p[1]));
-    }
-    return best;
-}
-
 /// \brief The obstacles of the fired-flame check for candidate `c` (Design §Fired flames).
 std::vector<Obstacle> checkObstacles(suit::SuitType suit, ThrusterCandidate const& c,
                                      std::span<BodyPart const> body,
@@ -619,12 +565,12 @@ std::vector<FiredFlameHit> thrusterFiredFlameHits(suit::SuitType suit, ThrusterC
                     if (o.skip_pod == i) continue;
                     bool const own_connector =
                         o.kind == FiredObstacle::k_connector && o.obstacle == i;
-                    bool const met =
-                        own_connector ? meets(o.bone, o.center, o.bound,
-                                              [&own, own_radius](V const& x) {
-                                                  return connectorOutsideBallMm(own, own_radius, x);
-                                              })
-                                      : meets(o.bone, o.center, o.bound, o.outside);
+                    bool const met = own_connector ? meets(o.bone, o.center, o.bound,
+                                                           [&own, own_radius](V const& x) {
+                                                               return connectorOutsideBallMm(
+                                                                   own, own_radius, x.x, x.y, x.z);
+                                                           })
+                                                   : meets(o.bone, o.center, o.bound, o.outside);
                     if (met) hits.push_back({p, e, i, o.kind, o.obstacle});
                 }
                 if (own.kind != ThrusterMountKind::k_yoked) continue;
@@ -693,7 +639,7 @@ ThrusterMountRow thrusterShoulderStrutRow(suit::SuitType suit, ThrusterCandidate
                     flameMeets(flame.outlet, flame.axis, radius, reach, (toV(a) + toV(b)) * 0.5,
                                (magnitude(toV(b) - toV(a)) / 2.0) + own.connector_radius_mm,
                                [&own, own_radius](V const& x) {
-                                   return connectorOutsideBallMm(own, own_radius, x);
+                                   return connectorOutsideBallMm(own, own_radius, x.x, x.y, x.z);
                                });
                 V const pivot =
                     yokePivotAxis(toV(own.axis), flame.axis, V{0.0, 0.0, 1.0}, V{1.0, 0.0, 0.0});
