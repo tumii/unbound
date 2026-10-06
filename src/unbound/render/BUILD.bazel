@@ -1664,6 +1664,25 @@ cc_library(
     ],
 )
 
+# PLAN-utility-arm-mesh: the arm mesh builders and the per-suit arm mesh set.
+cc_test(
+    name = "arm_mesh_test",
+    srcs = ["arm_mesh_test.cc"],
+    deps = [
+        ":arm_mesh",
+        ":entity_vertex",
+        ":suit_mesh",
+        "//src/unbound/animation:weapon_parts",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-anatomy-mesh: the undersuit, helmet shell and hand meshes.
 cc_test(
     name = "anatomy_mesh_test",
