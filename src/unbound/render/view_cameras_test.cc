@@ -153,7 +153,8 @@ TEST(UpdateThirdPersonCameraTest, LeavesVerticalFovUntouched) {
 TEST(UpdateFirstPersonCameraTest, LeavesVerticalFovUntouched) {
     render3d::Camera3D camera;
     camera.vertical_fov = 0.123;
-    updateFirstPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, 1700.0, 0.2, -0.1);
+    updateFirstPersonCamera(&camera, render3d::Vec3{0.0, 0.0, 0.0}, suit::SuitType::k_light, 0.2,
+                            -0.1);
     EXPECT_DOUBLE_EQ(camera.vertical_fov, 0.123);
 }
 
@@ -473,7 +474,8 @@ TEST(FirstPersonTiltRadTest, GrowsWithThePercent) {
 TEST(UpdateFirstPersonCameraTest, PlacesTheCameraRollFree) {
     unbound::render3d::Camera3D cam;
     cam.roll = 0.4;
-    updateFirstPersonCamera(&cam, unbound::render3d::Vec3{100.0, 200.0, 0.0}, 1600.0, 0.3, 0.1);
+    updateFirstPersonCamera(&cam, unbound::render3d::Vec3{100.0, 200.0, 0.0},
+                            unbound::suit::SuitType::k_medium, 0.3, 0.1);
     EXPECT_EQ(cam.roll, 0.0);
 }
 

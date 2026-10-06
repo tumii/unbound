@@ -5,8 +5,8 @@
 #include <limits>
 
 #include "src/unbound/core/units.hpp"
+#include "src/unbound/physics/look_rig.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
-#include "src/unbound/physics/suit.hpp"
 #include "src/unbound/render/camera_arm.hpp"
 #include "src/unbound/render/heightfield_pick.hpp"
 #include "src/unbound/render/view_tuning.hpp"
@@ -62,10 +62,20 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
     camera->far_mm = k_chase_far_mm;
 }
 
+unbound::render3d::Vec3 firstPersonEyeOffsetMm(unbound::suit::SuitType suit_type,
+                                               double heading_yaw, double view_pitch) {
+    unbound::LookOffset const offset = unbound::lookEyeOffset(suit_type, view_pitch);
+    double const forward_mm = unbound::toMillimetersF64(offset.forward);
+    return unbound::render3d::Vec3{forward_mm * std::cos(heading_yaw),
+                                   forward_mm * std::sin(heading_yaw),
+                                   unbound::toMillimetersF64(offset.up)};
+}
+
 void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
-                             unbound::render3d::Vec3 const& ego_pos, double eye_height_mm,
-                             double heading_yaw, double view_pitch) {
-    camera->position = ego_pos + unbound::render3d::Vec3{0.0, 0.0, eye_height_mm};
+                             unbound::render3d::Vec3 const& ego_pos,
+                             unbound::suit::SuitType suit_type, double heading_yaw,
+                             double view_pitch) {
+    camera->position = ego_pos + firstPersonEyeOffsetMm(suit_type, heading_yaw, view_pitch);
     camera->yaw = heading_yaw;
     camera->pitch = view_pitch;
     camera->near_mm = k_chase_near_mm;
@@ -75,10 +85,6 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
 
 double firstPersonTiltRad(double board_roll_rad, int tilt_percent) {
     return board_roll_rad * static_cast<double>(std::clamp(tilt_percent, 0, 100)) / 100.0;
-}
-
-double firstPersonEyeHeightMm(unbound::suit::SuitType suit_type) {
-    return unbound::toMillimetersF64(unbound::eyeHeightMm(suit_type));
 }
 
 double orthoHalfHeightMmToFit(double map_width_m, double map_depth_m, double usable_width_px,
