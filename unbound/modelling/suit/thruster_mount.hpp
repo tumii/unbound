@@ -76,6 +76,12 @@ inline constexpr std::array<double, 3> k_socket_radius_extra_mm{0.0, 0.0, 3.0};
 ///   inward until no fired shoulder flame meets it).
 inline constexpr U8 k_shoulder_strut_max_deg = 45;
 
+/// \brief How far (mm) an arm socket's axis lies forward of its arm root, into the pack
+/// (engineering
+///   knob): the root sits on the pack's rear face, so the cup's bottom lies this far inside the
+///   integrated pack.
+inline constexpr double k_socket_sink_mm = 2.0;
+
 /// \brief A suit's mount sizes, pasted from `tools/thruster_layout`: `pan_deg[q]` the angular
 ///   radius (whole degrees) of right-twin pair `q`'s pan and its mirror's (0: no pan);
 ///   `strut_deg[q]` for a `k_shoulder` pair the strut's angle below horizontal inward in the back

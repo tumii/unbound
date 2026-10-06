@@ -49,7 +49,9 @@ struct ThrusterCandidate {
 ///   centre is inside it, then `connector_radius_mm` is 0), and for `k_yoked` the fork radius
 ///   `fork_radius_mm` (`R_f`) and tube radius `fork_tube_mm` (`w_f`), both 0 for `k_pan_only`;
 ///   `host_kind` the body part the anchor sits in (the pack, the chest or the yoke for a strut, the
-///   pack or the shin for a pan-only orb).
+///   pack or the shin for a pan-only orb): on every row the anchor, which is the connector's host
+///   end `connector[1]`, lies strictly inside that part of `buildBody(c.body)` (the shin of the
+///   pod's side), `bodyPartOutsideMm < 0`.
 struct ThrusterMount {
     ThrusterMountKind kind = ThrusterMountKind::k_pan_only;
     std::size_t pod = 0;
@@ -138,6 +140,20 @@ struct ThrusterMount {
 /// \pre `mount` from `thrusterMounts`.
 [[nodiscard]] double mountOutsideMm(ThrusterMount const& mount, double r, double f, double u);
 
+/// \brief The exact Euclidean distance (mm) from body-frame point `(r, f, up)` to the part of
+///   `mount`'s connector capsule that lies outside the ball of radius `ball` about `mount.center`
+///   (the closed set `{x in the capsule : |x - center| >= ball}`): 0 at or inside that set,
+///   +infinity without a connector. The connector's axis runs along `mount.axis` through the
+///   centre (every connector of `thrusterMounts` does), so the set is a solid of revolution whose
+///   half profile is the capsule's stadium less the disc of radius `ball`; its nearest point to a
+///   point outside it is the stadium's nearest boundary point when that lies outside the ball, the
+///   radial projection onto the ball's circle when that lies in the stadium, or a point where the
+///   circle crosses the stadium's boundary, whichever is nearest. Used for a firing orb's own
+///   connector with `ball` its orb radius (`thrusterFiredFlameHits`). Mirror-invariant. Pure.
+/// \pre `mount` from `thrusterMounts`; `ball > 0`.
+[[nodiscard]] double connectorOutsideBallMm(ThrusterMount const& mount, double ball, double r,
+                                            double f, double up);
+
 /// \brief The pivot axis of a yoke for orb axis `orb_axis`: `unit(cross(axis, orb_axis))`; when
 ///   that cross product is shorter than `sin 5°`, `unit(cross(axis, bone_up))`, or
 ///   `unit(cross(axis, bone_right))` when `axis` is within 5° of `bone_up` or of `-bone_up`. Unit
@@ -177,7 +193,9 @@ struct ArmSocket {
 [[nodiscard]] std::vector<ArmSocket> armSockets(suit::SuitType suit);
 
 /// \brief How far body-frame point `(r, f, u)` lies outside the cup under `socket`: the solid of
-///   revolution about the vertical line through `socket.root` whose profile is the polygon through
+///   revolution about the vertical line through `socket.root` moved `k_socket_sink_mm` forward
+///   (into the pack; so on every row the cup's bottom, the axis point below, lies strictly inside
+///   `integratedPackPart(suit)`) whose profile is the polygon through
 ///   the axis point `k_socket_depth_share[0] j` below the root, the circles `k` (`k = 0, 1, 2`)
 ///   `k_socket_depth_share[k] j` below the root of radius `k_socket_radius_share[k] j +
 ///   k_socket_radius_extra_mm[k]`, and the axis point `k_socket_depth_share[2] j` below the root

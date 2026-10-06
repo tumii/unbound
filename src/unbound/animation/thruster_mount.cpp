@@ -355,6 +355,56 @@ double mountOutsideMm(ThrusterMount const& mount, double r, double f, double u) 
     return std::min(panOutside(mount, p), connectorOutside(mount, p));
 }
 
+double connectorOutsideBallMm(ThrusterMount const& mount, double ball, double r, double f,
+                              double up) {
+    V const x{r, f, up};
+    if (!mount.connector.has_value()) return std::numeric_limits<double>::infinity();
+    V const c = toV(mount.center);
+    V const s = toV(mount.axis);
+    V const rel = x - c;
+    double const u = dot(rel, s);
+    double const v = std::sqrt(std::max(0.0, dot(rel, rel) - (u * u)));
+    double const u0 = dot(toV((*mount.connector)[0]) - c, s);
+    double const u1 = dot(toV((*mount.connector)[1]) - c, s);
+    double const w = mount.connector_radius_mm;
+    double const along = std::clamp(u, u0, u1);
+    double const axis_distance = std::hypot(u - along, v);
+    double const radial = std::hypot(u, v);
+    if (axis_distance <= w && radial >= ball) return 0.0;
+    auto const in_stadium = [&](double pu, double pv) {
+        return std::hypot(pu - std::clamp(pu, u0, u1), pv) <= w + 1e-9;
+    };
+    double best = std::numeric_limits<double>::infinity();
+    if (axis_distance > w) {
+        double const scale = w / axis_distance;
+        double const pu = along + ((u - along) * scale);
+        double const pv = v * scale;
+        if (std::hypot(pu, pv) >= ball) best = axis_distance - w;
+    }
+    if (radial > 0.0) {
+        double const pu = u * ball / radial;
+        double const pv = v * ball / radial;
+        if (in_stadium(pu, pv)) best = std::min(best, std::fabs(radial - ball));
+    }
+    std::vector<std::array<double, 2>> crossings;
+    if (w < ball) {
+        double const cu = std::sqrt((ball * ball) - (w * w));
+        if (cu >= u0 && cu <= u1) crossings.push_back({cu, w});
+    }
+    for (double const end : {u0, u1}) {
+        if (end <= 0.0) continue;
+        double const cu = ((ball * ball) - (w * w) + (end * end)) / (2.0 * end);
+        double const cv_sq = (ball * ball) - (cu * cu);
+        if (cv_sq < 0.0) continue;
+        bool const outer_side = end == u0 ? cu <= u0 : cu >= u1;
+        if (outer_side) crossings.push_back({cu, std::sqrt(cv_sq)});
+    }
+    for (std::array<double, 2> const& p : crossings) {
+        best = std::min(best, std::hypot(u - p[0], v - p[1]));
+    }
+    return best;
+}
+
 Vec3<double> yokePivotAxis(Vec3<double> const& axis, Vec3<double> const& orb_axis,
                            Vec3<double> const& bone_up, Vec3<double> const& bone_right) {
     V const across = cross(axis, orb_axis);
@@ -418,7 +468,7 @@ double armSocketOutsideMm(ArmSocket const& socket, double r, double f, double u)
         {radius(2), depth(2)},
         {0.0, depth(2)},
     }};
-    double const radial = std::hypot(r - socket.root[0], f - socket.root[1]);
+    double const radial = std::hypot(r - socket.root[0], f - (socket.root[1] + k_socket_sink_mm));
     return polygonDistance(profile, {radial, u - socket.root[2]});
 }
 
