@@ -47,7 +47,9 @@ struct ThrusterCandidate {
 ///   `k_yoked`, a boss for `k_pan_only`, from `connector[0]` to `connector[1]`, radius
 ///   `connector_radius_mm`; absent only for a pan-only orb whose pan reaches its host or whose
 ///   centre is inside it, then `connector_radius_mm` is 0), and for `k_yoked` the fork radius
-///   `fork_radius_mm` (`R_f`) and tube radius `fork_tube_mm` (`w_f`), both 0 for `k_pan_only`.
+///   `fork_radius_mm` (`R_f`) and tube radius `fork_tube_mm` (`w_f`), both 0 for `k_pan_only`;
+///   `host_kind` the body part the anchor sits in (the pack, the chest or the yoke for a strut, the
+///   pack or the shin for a pan-only orb).
 struct ThrusterMount {
     ThrusterMountKind kind = ThrusterMountKind::k_pan_only;
     std::size_t pod = 0;
@@ -61,6 +63,7 @@ struct ThrusterMount {
     double connector_radius_mm = 0.0;
     double fork_radius_mm = 0.0;
     double fork_tube_mm = 0.0;
+    BodyPartKind host_kind = BodyPartKind::k_backpack;
 };
 
 /// \brief The firing jet directions `J_i` of pod `index` at rest, unit, in its bone's axes
@@ -86,32 +89,36 @@ struct ThrusterMount {
 ///   at `x` (central difference, step 0.5 mm) and `J_i = thrusterFiringJetDirections(
 ///   buildBody(c.body), derivedThrusters(c.layout) (its first thrusterEntries), i, length)`:
 ///   - `k_yoked` (`thrusterMountKind(role)`): no pan (`pan_deg`, `pan_inner_mm`,
-///     `pan_thickness_mm` 0). `H` the pack part (`k_backpack` of `buildBody(c.body)`). `E` the
-///     pack's right side edge, the segment from `(backpack_bottom_half_right, L.backpack_forward,
-///     L.backpack_bottom)` to `(backpack_top_half_right, L.backpack_forward, L.backpack_top)`;
-///     samples `P_k = E(k / 64)`, `k = 0..64`. The chosen `P` maximises `min over d in J_i of
-///     angle(unit(P_k - c_i), d)` (the strut points as far from every firing jet as the edge
-///     allows); ties within 1e-9 rad go to the smaller `|P_k - c_i|`, then the smaller `k`; an
-///     empty `J_i` takes the `P_k` nearest `c_i` (ties to the smaller `k`). `w_s =
-///     k_mount_strut_share * r`; `anchor = P - w_s n_H(P)`. A `k_shoulder` orb instead (developer
-///     2026-10-06: down and inward, raised toward horizontal inward until no fired shoulder flame
-///     meets it) runs along `d_k = unit(-cos φ, 0.05 k, -sin φ)`, `φ = c.mounts.strut_deg[q]`
-///     degrees below horizontal inward in the back view, for the smallest `k = 0..80` whose ray
-///     from `c_i` (1 mm steps up to 600 mm) meets the pack, the chest or the yoke of
-///     `buildBody(c.body)` (`bodyPartOutsideMm <= 0`); with `P` that first point, `anchor = P + w_s
-///     d_k` (one strut radius into the host); when no `k` meets one it takes the edge rule above.
-///     Either way `axis = unit(anchor - c_i)`; `R_f = r +
-///     g1 + w_f`; the strut from the fork apex `c_i + axis (R_f + w_f)` (`connector[0]`) to
-///     `anchor` (`connector[1]`), radius `w_s`; `fork_radius_mm = R_f`, `fork_tube_mm = w_f`.
+///     `pan_thickness_mm` 0); `R_f = r + g1 + w_f`, `w_s = k_mount_strut_share * r`.
+///     - `k_shoulder` (developer 2026-10-06: down and inward, raised toward horizontal inward until
+///       no fired shoulder flame meets it): the ray from `c_i` along `d_k = unit(-cos φ, 0.05 k,
+///       -sin φ)`, `φ = c.mounts.strut_deg[q]` degrees below horizontal inward in the back view,
+///       sampled every 1 mm from `R_f + w_f` (the fork apex, so the anchor never sits on the
+///       centre) up to 600 mm, for the smallest `k = 0..80` that meets the pack, the chest or the
+///       yoke of `buildBody(c.body)` (`bodyPartOutsideMm <= 0`); with `P` that first point and
+///       `H` the part it met, `anchor = P + w_s d_k` (one strut radius into the host). When no ray
+///       meets one (not the case on any row) the shoulder takes the edge rule below.
+///     - `k_hip` (and a shoulder whose rays all miss), the edge rule: `H` the pack part
+///       (`k_backpack` of `buildBody(c.body)`); `E` the pack's right side edge, the segment from
+///       `(backpack_bottom_half_right, L.backpack_forward, L.backpack_bottom)` to
+///       `(backpack_top_half_right, L.backpack_forward, L.backpack_top)`; samples `P_k = E(k /
+///       64)`, `k = 0..64`; the chosen `P` maximises `min over d in J_i of angle(unit(P_k - c_i),
+///       d)`; ties within 1e-9 rad go to the smaller `|P_k - c_i|`, then the smaller `k`; an empty
+///       `J_i` takes the `P_k` nearest `c_i` (ties to the smaller `k`); `anchor = P - w_s n_H(P)`.
+///     Either way `axis = unit(anchor - c_i)`; the strut from the fork apex `c_i + axis (R_f +
+///     w_f)` (`connector[0]`) to `anchor` (`connector[1]`), radius `w_s`; `fork_radius_mm = R_f`,
+///     `fork_tube_mm = w_f`; `host_kind` the kind of `H`.
 ///   - `k_pan_only`: `H` the pack part for the main roles, the drawn `k_shin` of the pod's side for
 ///     the ankle roles; `d = bodyPartOutsideMm(H, c_i)`; `axis = -n_H(c_i)`; `anchor = c_i + axis
 ///     (d + 2)`; `pan_inner_mm = R_p = r + k_mount_pan_only_gap_mm`, `pan_thickness_mm = t`,
 ///     `pan_deg = c.mounts.pan_deg[q]`. Boss (radius `k_mount_boss_share * r`), none when `d <= 0`;
 ///     else with a pan (`pan_deg > 0`) from `c_i + axis (R_p + t / 2)` to `anchor` exactly when
-///     `|anchor - c_i| > R_p + t - 2`; without a pan always, from `c_i + axis r / 2` to `anchor`.
+///     `|anchor - c_i| > R_p + t - 2`; without a pan always, from `c_i + axis r / 2` to `anchor`;
+///     `host_kind` the kind of `H`.
 ///   A left pod's mount is its right twin's with `pod` its own index and every point and the axis
-///   mirrored across `right == 0`. Contracts: `axis` unit; a `k_yoked` anchor within
-///   `connector_radius_mm` (1e-6) of the chosen `E` point; a pan-only anchor 2 mm inside its host
+///   mirrored across `right == 0`. Contracts: `axis` unit; an edge-rule anchor within
+///   `connector_radius_mm` (1e-6) of the chosen `E` point; a shoulder anchor `w_s` past the ray's
+///   first point in its host; a pan-only anchor 2 mm inside its host
 ///   along its nearest-point direction (1e-3). Pure, deterministic.
 [[nodiscard]] std::vector<ThrusterMount> thrusterMounts(suit::SuitType suit,
                                                         ThrusterCandidate const& c,

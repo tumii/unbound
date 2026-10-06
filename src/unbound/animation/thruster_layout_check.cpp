@@ -52,6 +52,7 @@ V mmOf(Vec3<Length> const& v) {
     return {v.x.numerical_value_in(mm), v.y.numerical_value_in(mm), v.z.numerical_value_in(mm)};
 }
 
+/// \brief `a` as a vector.
 V toV(std::array<double, 3> const& a) { return {a[0], a[1], a[2]}; }
 
 /// \brief `ceil(max(0, x))` as whole millimetres.
@@ -64,6 +65,7 @@ struct Pods {
     [[nodiscard]] std::span<ThrusterGeometry const> span() const { return {all.data(), count}; }
 };
 
+/// \brief The pods of `layout` (`derivedThrusters`, `thrusterEntries` of them).
 Pods podsOf(ThrusterLayout const& layout) {
     return Pods{.all = derivedThrusters(layout), .count = thrusterEntries(layout)};
 }
@@ -282,7 +284,10 @@ double strutBodyDepth(ThrusterMount const& mount, std::span<BodyPart const> part
     for (double s = 0.0; s <= end + 1e-9; s += k_axis_sample_step_mm) {
         V const x = a + (b - a) * (s / length);
         for (BodyPart const& part : parts) {
-            if (!isThrusterObstacle(part.kind) || part.kind == BodyPartKind::k_backpack) continue;
+            if (!isThrusterObstacle(part.kind) || part.kind == BodyPartKind::k_backpack ||
+                part.kind == mount.host_kind) {
+                continue;
+            }
             depth = std::max(depth, w - bodyPartOutsideMm(part, x.x, x.y, x.z));
         }
     }
@@ -758,16 +763,28 @@ std::size_t thrusterCoverageDeficit(suit::SuitType suit, ThrusterCandidate const
     return deficit;
 }
 
-I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c, MilliMeterF64 length) {
+I64 ThrusterExcessTerms::total() const {
+    I64 sum = pack_cap + stow_fit + coverage;
+    for (ThrusterTwinExcess const& t : twins) {
+        sum += t.gap_high + t.gap_low + t.poke + t.stow_keep_out + t.mount_stow + t.strut_body +
+               t.shoulder_rest + t.main_height;
+    }
+    return sum;
+}
+
+ThrusterExcessTerms thrusterExcessTerms(suit::SuitType suit, ThrusterCandidate const& c,
+                                        MilliMeterF64 length) {
     std::array<BodyPart, k_body_part_max> const body = buildBody(c.body);
     Pods const pods = podsOf(c.layout);
     std::vector<ThrusterMount> const mounts = thrusterMounts(suit, c, length);
     std::vector<ArmLayoutStow> const stows =
         armLayoutStowsAt(suit, derivedStowFloor(c.body, c.layout));
-    I64 excess = ceilPositive(mmOf(c.body.backpack_bottom_up) -
-                              mmOf(k_pack_bottom_up_cap[toUnderlying(suit)])) +
-                 (stowFitDeferred(suit) ? 0 : stowFitDepthMm(suit, c)) +
-                 static_cast<I64>(thrusterCoverageDeficit(suit, c, length));
+    ThrusterExcessTerms terms{
+        .pack_cap = ceilPositive(mmOf(c.body.backpack_bottom_up) -
+                                 mmOf(k_pack_bottom_up_cap[toUnderlying(suit)])),
+        .stow_fit = stowFitDeferred(suit) ? 0 : stowFitDepthMm(suit, c),
+        .coverage = static_cast<I64>(thrusterCoverageDeficit(suit, c, length)),
+        .twins = {}};
     for (std::size_t i = 1; i < pods.count; i += 2) {
         ThrusterGeometry const& pod = pods.all[i];
         ThrusterMount const& mount = mounts[i];
@@ -775,19 +792,31 @@ I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c, MilliM
         double const gap = thrusterOrbGapMm(body, pod);
         bool const yoked = mount.kind == ThrusterMountKind::k_yoked;
         double const rho = yoked ? yokeBoundMm(mount) : r;
-        excess += ceilPositive(gap - thrusterOrbGapMaxMm(pod.role, pod.radius, c.body)) +
-                  ceilPositive(thrusterOrbGapMinMm(pod.role) - gap) +
-                  thrusterCapsulePokeMm(suit, pod) +
-                  ceilPositive(rho - stowDistance(stows, pointOf(pod.center))) +
-                  ceilPositive(mountStowDepth(mount, stows));
-        if (yoked) excess += ceilPositive(strutBodyDepth(mount, body));
+        double const up = mmOf(pod.center.up);
+        ThrusterTwinExcess twin{
+            .role = pod.role,
+            .gap_high = ceilPositive(gap - thrusterOrbGapMaxMm(pod.role, pod.radius, c.body)),
+            .gap_low = ceilPositive(thrusterOrbGapMinMm(pod.role) - gap),
+            .poke = thrusterCapsulePokeMm(suit, pod),
+            .stow_keep_out = ceilPositive(rho - stowDistance(stows, pointOf(pod.center))),
+            .mount_stow = ceilPositive(mountStowDepth(mount, stows)),
+            .strut_body = yoked ? ceilPositive(strutBodyDepth(mount, body)) : 0,
+            .shoulder_rest = 0,
+            .main_height = 0};
         if (pod.role == ThrusterRole::k_shoulder) {
             double const rest = thrusterShoulderRestUpMm(c.body, pod.radius);
-            double const up = mmOf(pod.center.up);
-            excess += ceilPositive(rest - up) + ceilPositive(up - rest - k_shoulder_rest_margin_mm);
+            twin.shoulder_rest =
+                ceilPositive(rest - up) + ceilPositive(up - rest - k_shoulder_rest_margin_mm);
         }
+        MilliMeterI32 const cap = k_main_thruster_up_cap[toUnderlying(suit)][i / 2];
+        if (cap > 0 * mm) twin.main_height = ceilPositive(up - mmOf(cap));
+        terms.twins.push_back(twin);
     }
-    return excess;
+    return terms;
+}
+
+I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c, MilliMeterF64 length) {
+    return thrusterExcessTerms(suit, c, length).total();
 }
 
 ThrusterLayoutKeys thrusterLayoutKeys(suit::SuitType suit, ThrusterCandidate const& c,

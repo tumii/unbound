@@ -33,12 +33,15 @@ namespace unbound::render3d {
                                            FrameOffsetMm bone_joint);
 
 /// \brief The yoke of the `k_yoked` `mount` in its own draw frame (origin the orb centre, `x` along
-///   the pivot axis (the draw's `right`), `z` along the mount axis (its `forward`), `y` its `up`):
-///   the zero set of `yokeOutsideMm` for pivot `x` and axis `z` (the half-ring of
-///   radius `fork_radius_mm` on the `+z` side and its two pivot balls) by surface nets, cell
-///   `fork_tube_mm / 3`, over the cube of half edge `fork_radius_mm + 1.5 fork_tube_mm` plus two
-///   cells. Every vertex `k_undersuit` and within one cell of the yoke; hard-edged as
-///   `buildPanMesh`.
+///   the pivot axis (the draw's `right`), `z` along the mount axis (its `forward`), `y` its `up`),
+///   every vertex `k_undersuit`, smooth: the half-ring tube, a `buildLoft` of 25 circular rings of
+///   12 points of radius `fork_tube_mm` about the arc `{fork_radius_mm (cos θ, 0, sin θ)}` at `θ =
+///   π k / 24` (each ring in the plane normal to the arc, so every ring point lies at exactly
+///   `fork_tube_mm` from the arc), its ends closed by flat fans to the ring centres on the arc;
+///   then the two pivot balls at `(±fork_radius_mm, 0, 0)`, each a `buildLoft` of 10 rings of 12
+///   points on the sphere of radius `1.5 fork_tube_mm` (end rings 5 degrees from the poles, fanned
+///   to their centres). So every vertex lies on the yoke solid of `yokeOutsideMm` (within 1e-3
+///   mm, at or inside its surface).
 /// \pre `mount.kind == k_yoked`.
 [[nodiscard]] EntityMeshData buildYokeMesh(ThrusterMount const& mount);
 

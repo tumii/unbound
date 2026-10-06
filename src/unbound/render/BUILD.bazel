@@ -1128,7 +1128,6 @@ cc_library(
     deps = [
         ":entity_vertex",
         ":loft_mesh",
-        ":surface_nets",
         "//src/unbound/animation:thruster_mount",
         "//src/unbound/core",
         "//unbound/common:units",

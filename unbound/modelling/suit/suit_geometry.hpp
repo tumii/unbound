@@ -785,6 +785,20 @@ inline namespace modelling {
 inline constexpr std::array<MilliMeterI32, static_cast<std::size_t>(suit::SuitType::k_count)>
     k_pack_bottom_up_cap{{1090 * mm, 1215 * mm, 1345 * mm}};
 
+/// \brief The highest each main orb may sit (mm, `right[q].center.up` of a main-role twin `q` of
+///   the row's `.thrusters`), indexed by `SuitType` then by twin: the rows' values before
+///   PLAN-compact-pods (orchestrator D35, from the developer's C6 "let it move but never up in
+///   z": the main cluster may move down, never up); 0 for a non-main twin (no cap). Light
+///   {1055}; medium {1175, 1350}; heavy {1300, 1575, 1440, 1655}. Static_asserted per row: every
+///   main twin's `up <= k_main_thruster_up_cap[type][q]`.
+inline constexpr std::array<std::array<MilliMeterI32, k_max_thruster_pairs>,
+                            static_cast<std::size_t>(suit::SuitType::k_count)>
+    k_main_thruster_up_cap{{
+        {1055 * mm},
+        {1175 * mm, 1350 * mm},
+        {1300 * mm, 1575 * mm, 1440 * mm, 1655 * mm},
+    }};
+
 /// \brief The literal inputs of every `SuitGeometry` row, indexed by `SuitType`. Every
 ///   `firing[k_throw]` entry is `{}` (static_asserted): `makeSuitGeometry` writes the derived
 ///   throw offset there.
@@ -1042,8 +1056,8 @@ inline constexpr std::array
                             .foot_half = {.right = 58 * mm, .forward = 160 * mm, .up = 38 * mm},
                             .foot_forward = 105 * mm,
                             .foot_rounding = 25 * mm,
-                            .backpack_bottom_up = 1304 * mm,
-                            .backpack_bottom_half_right = 147 * mm,
+                            .backpack_bottom_up = 1163 * mm,
+                            .backpack_bottom_half_right = 152 * mm,
                             .backpack_half_forward = 22 * mm,
                             .backpack_top_half_right = 250 * mm,
                             .backpack_rounding = 19 * mm,
@@ -1052,17 +1066,17 @@ inline constexpr std::array
                         {.pod_radius = 45 * mm,
                          .right = {{
                              {.role = ThrusterRole::k_main_lower,
-                              .center = {.right = 102 * mm, .forward = -239 * mm, .up = 1259 * mm}},
+                              .center = {.right = 107 * mm, .forward = -278 * mm, .up = 1118 * mm}},
                              {.role = ThrusterRole::k_main_upper,
-                              .center = {.right = 298 * mm, .forward = -281 * mm, .up = 1716 * mm}},
+                              .center = {.right = 299 * mm, .forward = -201 * mm, .up = 1575 * mm}},
                              {.role = ThrusterRole::k_main_lower_outer,
-                              .center = {.right = 302 * mm, .forward = -180 * mm, .up = 1446 * mm}},
+                              .center = {.right = 302 * mm, .forward = -100 * mm, .up = 1305 * mm}},
                              {.role = ThrusterRole::k_main_upper_outer,
-                              .center = {.right = 348 * mm, .forward = -210 * mm, .up = 1765 * mm}},
+                              .center = {.right = 343 * mm, .forward = -120 * mm, .up = 1609 * mm}},
                              {.role = ThrusterRole::k_shoulder,
-                              .center = {.right = 374 * mm, .forward = -266 * mm, .up = 1920 * mm}},
+                              .center = {.right = 342 * mm, .forward = -266 * mm, .up = 1917 * mm}},
                              {.role = ThrusterRole::k_hip,
-                              .center = {.right = 175 * mm, .forward = -302 * mm, .up = 1350 * mm}},
+                              .center = {.right = 175 * mm, .forward = -303 * mm, .up = 1335 * mm}},
                              {.role = ThrusterRole::k_ankle_outer,
                               .center = {.right = 170 * mm, .forward = -160 * mm, .up = 140 * mm}},
                              {.role = ThrusterRole::k_ankle_inner,
@@ -2165,6 +2179,17 @@ static_assert(
         return true;
     }(),
     "the pack never moves up: every row's backpack_bottom_up is at most k_pack_bottom_up_cap");
+static_assert(
+    [] {
+        for (SuitGeometryInputs const& in : k_suit_geometry_inputs) {
+            for (std::size_t q = 0; q < in.thrusters.pair_count; ++q) {
+                MilliMeterI32 const cap = k_main_thruster_up_cap[toUnderlying(in.type)][q];
+                if (cap > 0 * mm && in.thrusters.right[q].center.up > cap) return false;
+            }
+        }
+        return true;
+    }(),
+    "no main orb moves up: every main twin's up is at most k_main_thruster_up_cap");
 static_assert(
     [] {
         for (std::size_t i = 0; i < k_suit_geometries.size(); ++i) {

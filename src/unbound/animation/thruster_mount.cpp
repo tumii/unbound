@@ -54,8 +54,10 @@ double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(m
 /// \brief `o` as `(right, forward, up)` millimetres.
 V pointOf(FrameOffsetMm const& o) { return {mmOf(o.right), mmOf(o.forward), mmOf(o.up)}; }
 
+/// \brief `a` as a vector.
 V toV(std::array<double, 3> const& a) { return {a[0], a[1], a[2]}; }
 
+/// \brief `v` as an array.
 std::array<double, 3> toArray(V const& v) { return {v.x, v.y, v.z}; }
 
 /// \brief `v` mirrored across `right == 0`.
@@ -139,7 +141,14 @@ constexpr double k_strut_ray_reach_mm = 600.0;
 /// \brief Where the right shoulder orb at `c`'s strut, `angle_deg` below horizontal inward in the
 ///   back view, first meets the pack, the chest or the yoke of `body` (`thrusterMounts`), or
 ///   `nullopt` when no forward share up to `k_strut_forward_max` reaches one.
-std::optional<V> shoulderStrutHit(std::span<BodyPart const> body, V const& c, double angle_deg) {
+struct StrutHit {
+    V point;
+    V direction;
+    BodyPartKind host;
+};
+
+std::optional<StrutHit> shoulderStrutHit(std::span<BodyPart const> body, V const& c,
+                                         double angle_deg, double start_mm) {
     double const angle = angle_deg * std::numbers::pi / 180.0;
     std::array<BodyPart const*, 3> const hosts{
         &body[partIndex(body, BodyPartKind::k_backpack, BodySide::k_center)],
@@ -148,10 +157,12 @@ std::optional<V> shoulderStrutHit(std::span<BodyPart const> body, V const& c, do
     int const steps = static_cast<int>(std::lround(k_strut_forward_max / k_strut_forward_step));
     for (int k = 0; k <= steps; ++k) {
         V const d = normalized(V{-std::cos(angle), k * k_strut_forward_step, -std::sin(angle)});
-        for (double t = 0.0; t <= k_strut_ray_reach_mm; t += k_strut_ray_step_mm) {
+        for (double t = start_mm; t <= k_strut_ray_reach_mm; t += k_strut_ray_step_mm) {
             V const p = c + (d * t);
             for (BodyPart const* host : hosts) {
-                if (partOutside(*host, p) <= 0.0) return p;
+                if (partOutside(*host, p) <= 0.0) {
+                    return StrutHit{.point = p, .direction = d, .host = host->kind};
+                }
             }
         }
     }
@@ -171,20 +182,23 @@ ThrusterMount rightMount(suit::SuitType suit, ThrusterCandidate const& c,
         .kind = thrusterMountKind(pod.role), .pod = index, .center = toArray(center)};
     if (mount.kind == ThrusterMountKind::k_yoked) {
         double const strut = k_mount_strut_share * r;
-        std::optional<V> const hit =
+        double const fork = r + k_mount_orb_gap_mm + k_mount_fork_tube_mm;
+        std::optional<StrutHit> const hit =
             pod.role == ThrusterRole::k_shoulder
-                ? shoulderStrutHit(body, center, static_cast<double>(c.mounts.strut_deg[index / 2]))
+                ? shoulderStrutHit(body, center, static_cast<double>(c.mounts.strut_deg[index / 2]),
+                                   fork + k_mount_fork_tube_mm)
                 : std::nullopt;
         V anchor{};
+        mount.host_kind = BodyPartKind::k_backpack;
         if (hit.has_value()) {
-            anchor = *hit + (normalized(*hit - center) * strut);
+            anchor = hit->point + (hit->direction * strut);
+            mount.host_kind = hit->host;
         } else {
             std::vector<V> const jets = thrusterFiringJetDirections(body, pods, index, length);
             V const edge = strutEdgePoint(c.body, center, jets);
             anchor = edge - (outwardNormal(pack, edge) * strut);
         }
         V const axis = normalized(anchor - center);
-        double const fork = r + k_mount_orb_gap_mm + k_mount_fork_tube_mm;
         mount.axis = toArray(axis);
         mount.anchor = toArray(anchor);
         mount.connector = {
@@ -198,6 +212,7 @@ ThrusterMount rightMount(suit::SuitType suit, ThrusterCandidate const& c,
         pod.role == ThrusterRole::k_ankle_outer || pod.role == ThrusterRole::k_ankle_inner;
     BodyPart const& host =
         ankle ? body[partIndex(body, BodyPartKind::k_shin, BodySide::k_right)] : pack;
+    mount.host_kind = host.kind;
     double const outside = partOutside(host, center);
     V const axis = outwardNormal(host, center) * -1.0;
     V const anchor = center + (axis * (outside + k_anchor_depth_mm));
@@ -356,7 +371,8 @@ double yokeOutsideMm(ThrusterMount const& mount, Vec3<double> const& pivot, doub
     V const rel = V{r, f, u} - c;
     double const x = dot(rel, pivot);
     double const y = dot(rel, s);
-    double const off_plane_sq = std::max(0.0, dot(rel, rel) - (x * x) - (y * y));
+    double const z = dot(rel, cross(pivot, s));
+    double const off_plane_sq = z * z;
     double const fork = mount.fork_radius_mm;
     double arc = 0.0;
     if (y >= 0.0) {
