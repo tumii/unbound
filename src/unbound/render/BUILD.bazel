@@ -1107,8 +1107,20 @@ cc_test(
     ],
 )
 
-# Generated suit meshes (PLAN-suit-mesh-pipeline): the loft and faceted-solid builders and one mesh
-# per body part of a suit. Pure, no SDL.
+# PLAN-compact-pods: the loft builders (LoftRing, buildLoft, buildFacetedLoft), moved out of
+# suit_mesh so the thruster mounts can use them without a cycle.
+cc_library(
+    name = "loft_mesh",
+    srcs = ["loft_mesh.cpp"],
+    hdrs = ["loft_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+    ],
+)
+
+# Generated suit meshes (PLAN-suit-mesh-pipeline): the faceted-solid builder and one mesh per body
+# part of a suit (lofts from :loft_mesh). Pure, no SDL.
 cc_library(
     name = "suit_mesh",
     srcs = ["suit_mesh.cpp"],
@@ -1116,6 +1128,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_vertex",
+        ":loft_mesh",
         "//src/unbound/animation:thruster_firing",
         "//src/unbound/core",
         "//unbound/common:enum",
@@ -1677,6 +1690,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_vertex",
+        ":loft_mesh",
         ":suit_mesh",
         "//src/unbound/animation:weapon_parts",
         "//unbound/common:suit",
