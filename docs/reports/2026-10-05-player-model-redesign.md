@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D30, O18
+Next: D30, O19
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -79,6 +79,10 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - limit head-on-chest pitch to ~-50 and bend the torso more;
   - drop the +1 torso margin (range 26);
   - size the standoff from the actual helmet shape and demote the remaining reach for PLAN-held-arm-reach.
+- O18 [ANSWERED 2026-10-06] (PLAN-look-pitch, stop 3): the view ray at steep downward looks crossed the neck part (the eye sits inside it on medium/heavy), the jaw below -74, and the holding right arm and held gun from about -50. Developer:
+  - move the eye to its actual location at the front of the helmet behind the optics, so looking down sees less of the body and a future first-person body draw works;
+  - demote the arm/gun in view for PLAN-held-arm-reach and segment 4;
+  - standing rule: kernel hashes may be re-pinned freely throughout this redesign (no cross-version playtests in this phase; the version resets before going public).
 
 ## Plans
 
