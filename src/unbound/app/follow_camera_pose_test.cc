@@ -46,8 +46,10 @@ TEST(FollowCameraPoseTest, FracSelectsBetweenPreviousAndCurrentFeet) {
                                 frac)
             .position_mm.x;
     };
-    EXPECT_DOUBLE_EQ(x_at(0.0), -2000.0);
-    EXPECT_DOUBLE_EQ(x_at(1.0), 2000.0);
+    double const eye_x =
+        render::firstPersonEyeOffsetMm(agent.suit_type, look.yaw_rad, look.pitch_rad).x;
+    EXPECT_NEAR(x_at(0.0), -2000.0 + eye_x, 1e-9);
+    EXPECT_NEAR(x_at(1.0), 2000.0 + eye_x, 1e-9);
 }
 
 // On flatFloor nothing solid lies within a short horizontal arm above the agent's head, so the

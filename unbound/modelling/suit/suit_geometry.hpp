@@ -510,13 +510,14 @@ struct ThrusterLayout {
 }
 
 /// \brief The throw release point in the aim frame (origin at the eye) of an arm rooted at `root`
-///   with release offset `release` (both body frame): `root + release - (0, 0, eye_height)`
-///   componentwise. Pure integer arithmetic.
+///   with release offset `release`, for an eye resting at `eye` (all body frame): `root + release
+///   - eye` componentwise, so at a level aim the throw leaves from the arm's fling-end tip wherever
+///   the eye rests (`eyeRestPoint`, developer decision O18). Pure integer arithmetic.
 [[nodiscard]] constexpr FrameOffsetMm derivedThrowOffset(FrameOffsetMm root, FrameOffsetMm release,
-                                                         MilliMeterI32 eye_height) {
-    return {.right = root.right + release.right,
-            .forward = root.forward + release.forward,
-            .up = root.up + release.up - eye_height};
+                                                         FrameOffsetMm eye) {
+    return {.right = root.right + release.right - eye.right,
+            .forward = root.forward + release.forward - eye.forward,
+            .up = root.up + release.up - eye.up};
 }
 
 /// \brief The literal inputs of one `SuitGeometry` row; everything else is derived.
@@ -537,17 +538,17 @@ struct SuitGeometryInputs {
 /// \brief The row of `in` (`capacity = suit::describe(type).capacity`, `e =
 ///   body_proportions.eye_up`, `l = weapon_arm_segment_length`): `type`, `body_proportions` and
 ///   `firing` copied, except `firing[k_throw] = derivedThrowOffset(arm.root,
-///   derivedArmReleaseOffset(l), e)` (the input entry is ignored); `eye_height = e`; `steep =
-///   derivedSteepStandoffs(body_proportions, e, firing, capacity)` (of the input `firing`; the
-///   throw entry plays no part); `thrusters = derivedThrusters(in.thrusters)` with
-///   `thruster_entries = thrusterEntries(in.thrusters)`; `arm = {derivedArmRoot(body_proportions,
-///   arm_root_right), {l, l, k_utility_arm_hand_segment_length}, k_utility_arm_segment_radius,
-///   idle_tilt_back, arm_hang, arm_fire_hint, arm_ready}`; `body = buildBody(body_proportions)`;
-///   `core_body = buildCoreBody(body_proportions)`; `eyes` and `optics` as `SuitGeometry` states;
-///   `skeleton = buildSkeleton(body_proportions)`; `carriers = derivedCarrierArms(body_proportions,
-///   capacity, carrier_segment_lengths, arm.root, l)`; `handover =
-///   derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`; `hand =
-///   buildHand(body_proportions)`.
+///   derivedArmReleaseOffset(l), eyeRestPoint(body_proportions))` (the input entry is ignored);
+///   `eye_height = e`; `steep = derivedSteepStandoffs(body_proportions, e, firing, capacity)` (of
+///   the input `firing`; the throw entry plays no part); `thrusters =
+///   derivedThrusters(in.thrusters)` with `thruster_entries = thrusterEntries(in.thrusters)`; `arm
+///   = {derivedArmRoot(body_proportions, arm_root_right), {l, l,
+///   k_utility_arm_hand_segment_length}, k_utility_arm_segment_radius, idle_tilt_back, arm_hang,
+///   arm_fire_hint, arm_ready}`; `body = buildBody(body_proportions)`; `core_body =
+///   buildCoreBody(body_proportions)`; `eyes` and `optics` as `SuitGeometry` states; `skeleton =
+///   buildSkeleton(body_proportions)`; `carriers = derivedCarrierArms(body_proportions, capacity,
+///   carrier_segment_lengths, arm.root, l)`; `handover = derivedHandover(body_proportions)`; `swing
+///   = derivedSwing(body_proportions)`; `hand = buildHand(body_proportions)`.
 /// \pre `in.type` valid (as `suit::describe`); `l > 0`.
 [[nodiscard]] constexpr SuitGeometry makeSuitGeometry(SuitGeometryInputs const& in) {
     suit::SuitDescription const& description = suit::describe(in.type);
@@ -556,7 +557,7 @@ struct SuitGeometryInputs {
     FrameOffsetMm const arm_root = derivedArmRoot(in.body_proportions, in.arm_root_right);
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing = in.firing;
     firing[toUnderlying(FiringMount::k_throw)] =
-        derivedThrowOffset(arm_root, derivedArmReleaseOffset(l), eye_height);
+        derivedThrowOffset(arm_root, derivedArmReleaseOffset(l), eyeRestPoint(in.body_proportions));
     return SuitGeometry{
         .type = in.type,
         .eye_height = eye_height,
@@ -1091,7 +1092,7 @@ inline constexpr std::array
 ///   - `firing[k_hand]`: `right > 0`, `up < 0`, `forward > 0`. Both shoulders: `up > 0`,
 ///     `forward > 0`. For the hand and both shoulders, `|right| < describe(type).radius`.
 ///   - `firing[k_throw].right > 0` and `firing[k_throw] == derivedThrowOffset(arm.root,
-///     derivedArmReleaseOffset(l), eye_height)`.
+///     derivedArmReleaseOffset(l), eyeRestPoint(body_proportions))`.
 ///   - `firing[k_sidearm]`: `right > 0`, `up < 0`, `forward > firing[k_hand].forward`, `|right| <
 ///     describe(type).radius`.
 ///   - `steep`: the clauses documented on `firingSteepStandoff`.
@@ -1425,6 +1426,22 @@ static_assert(suitGeometry(suit::SuitType::k_medium).body_proportions.inflation 
               armorLayout(suit::SuitType::k_medium).plate_thickness);
 static_assert(suitGeometry(suit::SuitType::k_heavy).body_proportions.inflation >
               armorLayout(suit::SuitType::k_heavy).plate_thickness);
+
+/// \brief Whether `eyeRestPoint(p)` lies strictly inside the helmet ellipsoid of `p` (semi-axes
+///   `helmet_half` about `bodyLandmarks(p).head_center`). Pure, integer arithmetic.
+[[nodiscard]] constexpr bool eyeInsideHelmet(BodyProportions const& p) {
+    FrameOffsetMm const eye = eyeRestPoint(p);
+    FrameOffsetMm const centre = bodyLandmarks(p).head_center;
+    I64 const f = (eye.forward - centre.forward).numerical_value_in(mm);
+    I64 const u = (eye.up - centre.up).numerical_value_in(mm);
+    I64 const a = p.helmet_half.forward.numerical_value_in(mm);
+    I64 const c = p.helmet_half.up.numerical_value_in(mm);
+    return (f * c * f * c) + (u * a * u * a) < (a * c * a * c);
+}
+
+static_assert(eyeInsideHelmet(suitGeometry(suit::SuitType::k_light).body_proportions));
+static_assert(eyeInsideHelmet(suitGeometry(suit::SuitType::k_medium).body_proportions));
+static_assert(eyeInsideHelmet(suitGeometry(suit::SuitType::k_heavy).body_proportions));
 
 /// \brief `suitGeometry(t).skeleton`: `buildSkeleton(body_proportions)` of `t`.
 /// \pre as `suitGeometry`.
@@ -2011,7 +2028,7 @@ namespace detail {
     if (row.arm.root != derivedArmRoot(p, row.arm.root.right)) return false;
     if (thrown != derivedThrowOffset(row.arm.root,
                                      derivedArmReleaseOffset(row.arm.segment_lengths[0]),
-                                     row.eye_height)) {
+                                     eyeRestPoint(p))) {
         return false;
     }
     if (row.handover != derivedHandover(p) || row.swing != derivedSwing(p)) return false;

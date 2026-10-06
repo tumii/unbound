@@ -228,17 +228,20 @@ struct LookVector {
 }
 
 /// \brief The eye's offset from the feet of `suit` looking at elevation `view_pitch`:
-///   `lookPointOffset(suit, lookPose(view_pitch), k_head, (0, 0, eyeHeightMm(suit)))`.
+///   `lookPointOffset(suit, lookPose(view_pitch), k_head, e)` with `e =
+///   eyeRestPoint(suitGeometry(suit).body_proportions)` (modelling/suit/body.hpp: the eye in the
+///   helmet just behind the optics row, developer decision O18, not on the capsule axis).
 /// \pre `suit` valid; `view_pitch` finite.
-/// \detail Exactly `(0, eyeHeightMm(suit))` at `view_pitch == 0`. Continuous in `view_pitch`;
+/// \detail Exactly `(e.forward, e.up)` at `view_pitch == 0` (`e.up == eyeHeightMm(suit)`,
+/// `e.forward
+///   > 0`). Continuous in `view_pitch`;
 ///   constant beyond `±k_aim_frame_max_elevation`. Looking down the eye moves forward and down: at
 ///   `-k_aim_frame_max_elevation` `forward` is larger and `up` smaller than at 0. For every suit
 ///   and every `view_pitch`, `|forward|` is below `describe(suit).radius` (the eye stays inside
 ///   the hit capsule). Pure.
 [[nodiscard]] inline LookOffset lookEyeOffset(suit::SuitType suit, double view_pitch) {
-    return lookPointOffset(
-        suit, lookPose(view_pitch), LookCarrier::k_head,
-        FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = suitGeometry(suit).eye_height});
+    return lookPointOffset(suit, lookPose(view_pitch), LookCarrier::k_head,
+                           eyeRestPoint(suitGeometry(suit).body_proportions));
 }
 
 /// \brief How many points `lookHeadFrontMm` samples on each head part's sagittal outline.

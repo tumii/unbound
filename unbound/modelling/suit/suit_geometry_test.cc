@@ -456,16 +456,18 @@ TEST(SuitGeometryTest, UtilityArmRootAndRadiusAreDerivedPerSuit) {
 TEST(DerivedThrowOffsetTest, RecomputesFromTheDocumentedFormulaAndIsTheRowsThrowEntry) {
     FrameOffsetMm const root{.right = 10 * mm, .forward = -200 * mm, .up = 1500 * mm};
     FrameOffsetMm const release{.right = 229 * mm, .forward = 457 * mm, .up = 323 * mm};
-    EXPECT_EQ(derivedThrowOffset(root, release, 1700 * mm),
-              (FrameOffsetMm{.right = 239 * mm, .forward = 257 * mm, .up = 123 * mm}));
+    FrameOffsetMm const eye{.right = 0 * mm, .forward = 80 * mm, .up = 1700 * mm};
+    EXPECT_EQ(derivedThrowOffset(root, release, eye),
+              (FrameOffsetMm{.right = 239 * mm, .forward = 177 * mm, .up = 123 * mm}));
     for (suit::SuitType const t : k_suits) {
         SuitGeometry const& g = suitGeometry(t);
         FrameOffsetMm const release_of_row = derivedArmReleaseOffset(g.arm.segment_lengths[0]);
-        FrameOffsetMm const expected{.right = g.arm.root.right + release_of_row.right,
-                                     .forward = g.arm.root.forward + release_of_row.forward,
-                                     .up = g.arm.root.up + release_of_row.up - g.eye_height};
-        EXPECT_EQ(derivedThrowOffset(g.arm.root, release_of_row, g.eye_height), expected)
-            << suit::name(t);
+        FrameOffsetMm const eye = eyeRestPoint(g.body_proportions);
+        FrameOffsetMm const expected{
+            .right = g.arm.root.right + release_of_row.right - eye.right,
+            .forward = g.arm.root.forward + release_of_row.forward - eye.forward,
+            .up = g.arm.root.up + release_of_row.up - eye.up};
+        EXPECT_EQ(derivedThrowOffset(g.arm.root, release_of_row, eye), expected) << suit::name(t);
         EXPECT_EQ(firingOffset(t, FiringMount::k_throw), expected) << suit::name(t);
     }
 }
@@ -477,7 +479,7 @@ TEST(MakeSuitGeometryTest, IgnoresTheThrowInputAndDerivesCarriersAndAnchors) {
     SuitGeometry const g = makeSuitGeometry(in);
     EXPECT_EQ(g.firing[toUnderlying(FiringMount::k_throw)],
               derivedThrowOffset(g.arm.root, derivedArmReleaseOffset(in.weapon_arm_segment_length),
-                                 in.body_proportions.eye_up));
+                                 eyeRestPoint(in.body_proportions)));
     EXPECT_EQ(g.carriers, derivedCarrierArms(in.body_proportions, suit::describe(in.type).capacity,
                                              in.carrier_segment_lengths, g.arm.root,
                                              in.weapon_arm_segment_length));
