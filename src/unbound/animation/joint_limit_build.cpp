@@ -468,8 +468,9 @@ LimbModel limbModel(suit::SuitType suit, LimbKind kind) {
     model.slack = limbLengthSlackMm(suit, kind);
     std::array<double, 2> const u = lateralCoordinates(normalized(second - first));
     std::array<double, 2> const v = lateralCoordinates(normalized(end - second));
-    model.roll_rest = limbBend({.theta_u = u[0], .alpha_u = u[1], .theta_v = v[0], .alpha_v = v[1]})
-                          .psi.value_or(0.0);
+    model.roll_rest =
+        limbBend(kind, {.theta_u = u[0], .alpha_u = u[1], .theta_v = v[0], .alpha_v = v[1]})
+            .psi.value_or(0.0);
     for (BodyPartKind const trunk_kind : staticTrunkParts(kind)) {
         StaticPart part{};
         part.part = corePart(suit, trunk_kind, BodySide::k_center);
@@ -623,16 +624,30 @@ bool cyclicMiss(double low, double high, double window_low, double window_high) 
     return true;
 }
 
+/// \brief `beta_max` of `buildLimbLimitTree`'s roll bound (radians): `min(pi, angle(u0, u_c) +
+///   s_u)` with `u0` the roll reference of `kind` and `u_c` the upper direction of `centre`.
+double referenceAngleMax(LimbKind kind, LimbDirections const& centre, double s_u) {
+    Vec3<double> const right{1.0, 0.0, 0.0};
+    Vec3<double> const forward{0.0, 1.0, 0.0};
+    Vec3<double> const up{0.0, 0.0, 1.0};
+    SphericalDirection const reference = rollReference(kind);
+    Vec3<double> const u0 = lateralDirection(reference.theta, reference.alpha, right, forward, up);
+    Vec3<double> const u_c = lateralDirection(centre.theta_u, centre.alpha_u, right, forward, up);
+    double const angle = std::acos(std::clamp(dot(u0, u_c), -1.0, 1.0));
+    return std::min(std::numbers::pi, angle + s_u);
+}
+
 /// \brief The anatomy verdict for `box`.
 AnatomyVerdict anatomyVerdict(LimbModel const& model, LimitNodeBox const& box) {
     double const s_u = directionSpread(box.range[0], box.range[1]);
     double const s_v = directionSpread(box.range[2], box.range[3]);
     double const spread = s_u + s_v;
     double const spread_deg = spread / k_rad_per_deg;
-    LimbBend const bend = limbBend({.theta_u = centreOf(box.range[0]),
-                                    .alpha_u = centreOf(box.range[1]),
-                                    .theta_v = centreOf(box.range[2]),
-                                    .alpha_v = centreOf(box.range[3])});
+    LimbDirections const centre{.theta_u = centreOf(box.range[0]),
+                                .alpha_u = centreOf(box.range[1]),
+                                .theta_v = centreOf(box.range[2]),
+                                .alpha_v = centreOf(box.range[3])};
+    LimbBend const bend = limbBend(model.kind, centre);
     double const phi_low = std::max(0.0, bend.phi - spread_deg);
     double const phi_high = std::min(180.0, bend.phi + spread_deg);
     AngleRange const bend_range = model.domain.bend;
@@ -644,9 +659,10 @@ AnatomyVerdict anatomyVerdict(LimbModel const& model, LimitNodeBox const& box) {
     double const sin_min =
         std::min(std::sin(rule_low * k_rad_per_deg), std::sin(phi_high * k_rad_per_deg));
     if (!bend.psi || spread >= sin_min) return {false, false};
-    double const theta_max = box.range[0].max * k_rad_per_deg;
+    double const beta_max = referenceAngleMax(model.kind, centre, s_u);
+    if (beta_max >= k_roll_bound_cutoff_deg * k_rad_per_deg) return {false, false};
     double const roll_spread =
-        (std::asin(spread / sin_min) + (s_u / std::cos(0.5 * theta_max))) / k_rad_per_deg;
+        (std::asin(spread / sin_min) + (s_u / std::cos(0.5 * beta_max))) / k_rad_per_deg;
     double const offset = wrapSigned(*bend.psi - model.roll_rest);
     double const low = offset - roll_spread;
     double const high = offset + roll_spread;

@@ -148,6 +148,68 @@ TEST(NodeMovementBoundTest, NoAxisPointOfARandomNodeMovesFartherThanTheBound) {
     }
 }
 
+// --- buildLimbLimitTree's roll bound, falsification (PLAN-joint-limits-roll A4) ---
+
+double cyclicDistance(double a, double b) {
+    double const d = std::fmod(std::fabs(a - b), 360.0);
+    return std::min(d, 360.0 - d);
+}
+
+// `e_psi` of buildLimbLimitTree's Doxygen for `b` (degrees), or nullopt where it is unbounded.
+std::optional<double> rollBoundDeg(LimbKind kind, LimitNodeBox const& b, LimbBend const& c) {
+    double const s_u = nodeMovementBoundMm(b, LimbSolidLevel::k_upper, 1.0, 0.0);
+    double const s_v = nodeMovementBoundMm(b, LimbSolidLevel::k_lower, 1.0, 0.0);
+    double const e = s_u + s_v;
+    double const phi_low = std::max(0.0, c.phi - (e / k_deg));
+    double const phi_high = std::min(180.0, c.phi + (e / k_deg));
+    double const rule_low = std::max(phi_low, rollRuleMinBend(kind));
+    double const sin_min = std::min(std::sin(rule_low * k_deg), std::sin(phi_high * k_deg));
+    SphericalDirection const r = rollReference(kind);
+    Vec3<double> const u0 = lateralDirection(r.theta, r.alpha, k_x, k_y, k_z);
+    Vec3<double> const uc = lateralDirection(centre(b.range[0]), centre(b.range[1]), k_x, k_y, k_z);
+    double const beta_max =
+        std::min(std::numbers::pi, std::acos(std::clamp(dot(u0, uc), -1.0, 1.0)) + s_u);
+    if (!c.psi || e >= sin_min || beta_max >= k_roll_bound_cutoff_deg * k_deg) return std::nullopt;
+    return (std::asin(e / sin_min) + (s_u / std::cos(0.5 * beta_max))) / k_deg;
+}
+
+TEST(RollBoundTest, NoSampleOfARandomNodeRollsFartherFromTheCentreThanTheBound) {
+    std::mt19937 rng(11);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    for (LimbKind const kind : k_kinds) {
+        for (int depth = 0; depth <= k_max_depth; ++depth) {
+            double worst_ratio = 0.0;
+            int tested = 0;
+            while (tested < 10'000) {
+                LimitNodeBox const b = randomNode(kind, depth, rng);
+                LimbDirections const cd{centre(b.range[0]), centre(b.range[1]), centre(b.range[2]),
+                                        centre(b.range[3])};
+                LimbBend const c = limbBend(kind, cd);
+                std::optional<double> const bound = rollBoundDeg(kind, b, c);
+                if (!bound) continue;
+                ++tested;
+                if (c.phi < rollRuleMinBend(kind)) continue;
+                for (int p = 0; p < 100; ++p) {
+                    auto const in = [&](std::size_t k) {
+                        return b.range[k].min + (b.range[k].max - b.range[k].min) * unit(rng);
+                    };
+                    LimbBend const s = limbBend(kind, LimbDirections{in(0), in(1), in(2), in(3)});
+                    if (s.phi < rollRuleMinBend(kind) || !s.psi) continue;
+                    double const gap = cyclicDistance(*s.psi, *c.psi);
+                    ASSERT_LE(gap, *bound + 1e-9)
+                        << "kind " << static_cast<int>(kind) << " depth " << depth << " box ["
+                        << b.range[0].min << "," << b.range[0].max << "]x[" << b.range[1].min << ","
+                        << b.range[1].max << "]x[" << b.range[2].min << "," << b.range[2].max
+                        << "]x[" << b.range[3].min << "," << b.range[3].max << "]";
+                    worst_ratio = std::max(worst_ratio, gap / *bound);
+                }
+            }
+            std::printf("[measured] roll bound kind %d depth %d: worst gap/bound %.3f\n",
+                        static_cast<int>(kind), depth, worst_ratio);
+        }
+    }
+}
+
 // --- trunk parts, end radius, length slack ---
 
 bool contains(std::span<BodyPartKind const> parts, BodyPartKind k) {
