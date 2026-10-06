@@ -1138,9 +1138,12 @@ inline constexpr std::array
 ///       decision 2026-10-05, PLAN-joint-limits and its art review: a player-colour ring
 ///       around the elbow with no surface coplanar to a capsule, clean on every suit's mesh).
 ///     - `0 <= rounding <` every half size of its box (jaw, yoke, chest, abdomen, pelvis, foot),
-///       so every box is well formed for `bodyPartOutsideMm`; the torso blocks' half heights are
-///       those of their `buildCoreBody` spans: chest `(shoulder_up - chest_joint_up + 1) / 2`,
-///       abdomen `(chest_joint_up + abdomen.rounding - abdomen_joint_up + 1) / 2`, pelvis
+///       the tapered boxes' bottom half width (`jaw_bottom_half_right`, `yoke_bottom_half_right`,
+///       each torso block's `bottom_half_right`, which becomes its part's
+///       `taper_bottom_half_right`) included, so every box is well formed for `bodyPartOutsideMm`;
+///       the torso blocks' half heights are those of their `buildCoreBody` spans: chest
+///       `(shoulder_up - chest_joint_up + 1) / 2`, abdomen `(chest_joint_up + abdomen.rounding -
+///       abdomen_joint_up + 1) / 2`, pelvis
 ///       `(abdomen_joint_up + pelvis.rounding - crotch_up + 1) / 2`.
 ///     - P1, the torso narrows downward (PLAN-body-proportions): `chest.top_half_right >
 ///       chest.bottom_half_right >= abdomen.top_half_right >= abdomen.bottom_half_right >=
@@ -1166,10 +1169,11 @@ inline constexpr std::array
 ///   The body may be narrower than the capsule: no relation ties a body width to
 ///   `describe(type).radius` from below.
 ///
-///   Sources: the heavy suit's `hip_joint_radius` of 108 mm is its `thigh_radius.start` plus 3
-///   (developer decision 2026-10-05, PLAN-joint-limits: the hip ball clears the abdomen over the
-///   whole torso-pitch range); the eye height is the mannequin's (`eye_up`, PLAN-mannequin-skeleton
-///   D3); the hand firing position is the developer-approved table (2026-09-27), kept by
+///   Sources: the heavy suit's `hip_joint_radius` of 108 mm is PLAN-body-proportions' value, its
+///   `thigh_radius.start` plus 3 under the rule of the developer decision 2026-10-05
+///   (PLAN-joint-limits: the hip ball clears the abdomen over the whole torso-pitch range); the eye
+///   height is the mannequin's (`eye_up`, PLAN-mannequin-skeleton D3); the hand firing position is
+///   the developer-approved table (2026-09-27), kept by
 ///   `//tools/arm_layout:search`'s hand-mount descent (PLAN-utility-arm-layout: no hand-held gun
 ///   clips the core body at any pitch of `k_arm_layout_pitches`, `handMountViolations`); the
 ///   right-shoulder (arm-gun) position is that search's output (PLAN-utility-arm-layout L1,
@@ -1223,18 +1227,19 @@ inline constexpr std::array
 ///   `arm_root_right`); the utility arm's radius and hand segment are the same on every suit
 ///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the weapon-arm segment
 ///   length `l`, `arm_root_right`, `arm_hang`, `arm_fire_hint` and `idle_tilt_back` are
-///   `//tools/arm_layout:search`'s output (PLAN-utility-arm-layout L1), `idle_tilt_back` by the
+///   `//tools/arm_layout:search`'s output (PLAN-utility-arm-layout L1), searched on the
+///   pre-PLAN-body-proportions body and re-searched in segments 3-4, `idle_tilt_back` by the
 ///   rule on `ArmGeometry`; `arm_ready` is `search --suit <suit> --ready`'s output
 ///   (PLAN-arm-weapon-ready, run 2026-10-06 on the PLAN-mannequin-skeleton rows, re-searched in
 ///   segments 3-4 of PLAN-body-proportions, with the via hints of orchestrator decision D19 and the
-///   forward pitch branch of D20; it leaves 122, 176 and 215 `armReadyViolations` on the light,
-///   medium and heavy); the sidearm position is a planner computation (2026-09-28,
-///   PLAN-held-weapon-poses) for the proportions of that day: the pistol's grip at 80 % of the then
-///   `upper_arm_length + forearm_length` from the right shoulder joint, half the then
-///   `shoulder_half_width` right of the axis, 30 mm above the shoulder, rounded to 5 mm;
-///   PLAN-human-proportions kept the hand, right-shoulder and sidearm positions (points in front of
-///   the eye, within the right arm's reach of the new bodies). The carrier roots and the hand-over
-///   and swing anchors are derived
+///   forward pitch branch of D20; on the pre-PLAN-body-proportions body it left 122, 176 and 215
+///   `armReadyViolations` on the light, medium and heavy; re-searched in segments 3-4); the sidearm
+///   position is a planner computation (2026-09-28, PLAN-held-weapon-poses) for the proportions of
+///   that day: the pistol's grip at 80 % of the then `upper_arm_length + forearm_length` from the
+///   right shoulder joint, half the then `shoulder_half_width` right of the axis, 30 mm above the
+///   shoulder, rounded to 5 mm; PLAN-human-proportions kept the hand, right-shoulder and sidearm
+///   positions (points in front of the eye, within the right arm's reach of the new bodies). The
+///   carrier roots and the hand-over and swing anchors are derived
 ///   (`derivedCarrierArms`, `derivedHandover`, `derivedSwing`); the pair segment lengths (light
 ///   100; medium 110, 180; heavy 130, 210 mm; re-solved by the rule for the PLAN-human-proportions
 ///   bodies, 2026-09-30, with the pair roots on the pack's bottom and top side edges) are each the
