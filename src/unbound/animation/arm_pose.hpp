@@ -398,8 +398,8 @@ struct FlagReach {
 ///   `detail::aimBasis(forward, detail::headingBasis(aim.frame).horizontal)`, its muzzle end on
 ///   `grappleMuzzlePoint(state, aim.frame)`; at weight 1, on every cast tick and while the cord is
 ///   attached, the box is exactly it). In between the gun pitches over and slides through the
-///   claws as `armReadySolve` documents; the promises over that path (no clip, on the rail, no
-///   snap, no detour) are `armReadyViolations` of animation/arm_layout.hpp. Pure.
+///   claws as `armReadySolve` documents; clearance, rail contact, evenness and detour over that
+///   path are measured, not met; see `armReadyViolations` of animation/arm_layout.hpp. Pure.
 /// \pre `aim.frame` unit; `state.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
@@ -445,8 +445,8 @@ struct FlagReach {
 ///   `railReachSlide`, the elbow toward the suit's body-fixed fire hint), and in between the
 ///   effector follows the eased Bezier through the suit's via with the claws on the gun's rail
 ///   (`armReadySolve`). The settled ends are the layout's poses (animation/arm_layout.hpp:
-///   `armLayoutDrawn` and `armLayoutHang` in the model frame); the promises over the path are
-///   `armReadyViolations`.
+///   `armLayoutDrawn` and `armLayoutHang` in the model frame); the path's clearance is measured,
+///   not met; see `armReadyViolations`.
 ///
 ///   Every other item, `segment_count 3`, by `armMotion(state)` phase with progress `p`; `blend(A,
 ///   B, t) = blendArmJoints(A, B, lengths, 3, t, Q)`; "placing" is `armPlaces(item,
