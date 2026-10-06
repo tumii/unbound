@@ -168,7 +168,9 @@ struct FiredFlameHit {
 ///     c.layout))` on `k_chest`, measured with `weaponBoxOutsideMm`;
 ///   - mounts `M = thrusterMounts(suit, c, length)`, each on its pod's bone (`thrusterBone`):
 ///     `k_pan` and `k_connector` of every pod `m` (`mountOutsideMm` of the pan alone and of the
-///     connector alone; owner `m`, the firing pod's own included); `k_yoke` of every `k_yoked` pod
+///     connector alone; owner `m`, the firing pod's own included, its own connector only where it
+///     lies outside its own ball: `max(connector, r - |x - c_i|)`, since inside the opaque ball
+///     neither the boss nor the flame shows); `k_yoke` of every `k_yoked` pod
 ///     `m != i`, the ball of radius `yokeBoundMm` about its centre, and of pod `i` itself when it
 ///     is `k_yoked`, its yoke posed for `yokePivotAxis(s_i, a_b, (0, 0, 1), (1, 0, 0))` with `a_b`
 ///     the fired axis in its bone's axes (`yokeOutsideMm`); `k_chest_base`
@@ -185,9 +187,14 @@ struct FiredFlameHit {
 /// \brief The stow fit depth of `c` (mm, >= 0): 0 on a suit without both small and medium carriers
 ///   (`describe(suit).capacity`); otherwise the sum over every pair of a small-carrier stow solid
 ///   and a medium-carrier stow solid of `armLayoutStowsAt(suit, derivedStowFloor(c.body,
-///   c.layout))` of `ceil` of the smallest translation of the first along body `up` (upward or
-///   downward) that makes the two oriented boxes disjoint (separating-axis test over the 15 axes;
-///   0 when they already are; touching is disjoint). Pure.
+///   c.layout))` of `ceil` of how far the small solid must move down along body `up` to lie below
+///   the medium solid: the translations along `up` at which the two oriented boxes overlap form an
+///   interval `(low, high)` (separating-axis test over the 15 axes; touching is disjoint), and the
+///   pair's depth is `max(0, -low)`, 0 when the interval is empty (the boxes never meet moving
+///   along `up`, e.g. they lie side by side). So it is 0 exactly when every small stow solid lies
+///   below or beside every medium stow solid (the small stow under the medium stow, the main
+///   cluster under both, PLAN-compact-pods C6), and positive when a small solid enters a medium one
+///   or lies above it. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] I64 stowFitDepthMm(suit::SuitType suit, ThrusterCandidate const& c);
 

@@ -177,9 +177,12 @@ double projectedRadius(WeaponBoxPose const& box, V const& n) {
            (std::fabs(dot(box.forward, n)) * h.z);
 }
 
-/// \brief The smallest `|t|` such that `a` moved by `t` along `(0, 0, 1)` and `b` are disjoint (0
-///   when they already are).
-double upSeparation(WeaponBoxPose const& a, WeaponBoxPose const& b) {
+/// \brief How far (mm, >= 0) `a` must move down along `(0, 0, 1)` to lie below `b`: the moves `t`
+///   along up for which the two boxes overlap form an interval `(low, high)` (the intersection of
+///   the 15 separating axes' overlap intervals; empty when an axis without an up component already
+///   separates them), and the result is `max(0, -low)` (0 for an empty interval). So it is 0 when
+///   `a` already lies below `b` or beside it, and positive when it overlaps `b` or lies above it.
+double downSeparation(WeaponBoxPose const& a, WeaponBoxPose const& b) {
     std::array<V, 3> const axes_a{a.right, a.up, a.forward};
     std::array<V, 3> const axes_b{b.right, b.up, b.forward};
     std::vector<V> axes(axes_a.begin(), axes_a.end());
@@ -193,20 +196,25 @@ double upSeparation(WeaponBoxPose const& a, WeaponBoxPose const& b) {
     V const up{0.0, 0.0, 1.0};
     V const ca = mmOf(a.center);
     V const cb = mmOf(b.center);
-    double best = std::numeric_limits<double>::infinity();
+    double low = -std::numeric_limits<double>::infinity();
+    double high = std::numeric_limits<double>::infinity();
     for (V const& n : axes) {
         double const pa = dot(ca, n);
         double const pb = dot(cb, n);
         double const ra = projectedRadius(a, n);
         double const rb = projectedRadius(b, n);
-        if (pa + ra <= pb - rb || pa - ra >= pb + rb) return 0.0;
         double const shift = dot(up, n);
-        if (std::fabs(shift) <= k_axis_degenerate) continue;
-        double const below = ((pb - rb) - (pa + ra)) / shift;
-        double const above = ((pb + rb) - (pa - ra)) / shift;
-        best = std::min({best, std::fabs(below), std::fabs(above)});
+        if (std::fabs(shift) <= k_axis_degenerate) {
+            if (pa + ra <= pb - rb || pa - ra >= pb + rb) return 0.0;
+            continue;
+        }
+        double const first = ((pb - rb) - (pa + ra)) / shift;
+        double const second = ((pb + rb) - (pa - ra)) / shift;
+        low = std::max(low, std::min(first, second));
+        high = std::min(high, std::max(first, second));
     }
-    return best;
+    if (low >= high) return 0.0;
+    return std::max(0.0, -low);
 }
 
 /// \brief The smallest distance from `p` to a solid of `stows`.
@@ -278,6 +286,60 @@ double strutBodyDepth(ThrusterMount const& mount, std::span<BodyPart const> part
         }
     }
     return depth;
+}
+
+/// \brief The distance (mm; 0 inside) from `x` to the part of `mount`'s connector outside the
+///   ball of radius `ball` about the mount's centre: the connector's axis runs along `mount.axis`
+///   through the centre, so in the half plane `(u, v)` (along the axis, off it) the region is the
+///   connector's stadium less the disc of radius `ball`, and its nearest point is the stadium's
+///   nearest boundary point when that lies outside the ball, the radial projection onto the circle
+///   when that lies in the stadium, or a point where the circle crosses the stadium's boundary.
+double connectorOutsideBallMm(ThrusterMount const& mount, double ball, V const& x) {
+    if (!mount.connector.has_value()) return std::numeric_limits<double>::infinity();
+    V const c = toV(mount.center);
+    V const s = toV(mount.axis);
+    V const rel = x - c;
+    double const u = dot(rel, s);
+    double const v = std::sqrt(std::max(0.0, dot(rel, rel) - (u * u)));
+    double const u0 = dot(toV((*mount.connector)[0]) - c, s);
+    double const u1 = dot(toV((*mount.connector)[1]) - c, s);
+    double const w = mount.connector_radius_mm;
+    double const along = std::clamp(u, u0, u1);
+    double const axis_distance = std::hypot(u - along, v);
+    double const radial = std::hypot(u, v);
+    if (axis_distance <= w && radial >= ball) return 0.0;
+    auto const in_stadium = [&](double pu, double pv) {
+        return std::hypot(pu - std::clamp(pu, u0, u1), pv) <= w + 1e-9;
+    };
+    double best = std::numeric_limits<double>::infinity();
+    if (axis_distance > w) {
+        double const scale = w / axis_distance;
+        double const pu = along + ((u - along) * scale);
+        double const pv = v * scale;
+        if (std::hypot(pu, pv) >= ball) best = axis_distance - w;
+    }
+    if (radial > 0.0) {
+        double const pu = u * ball / radial;
+        double const pv = v * ball / radial;
+        if (in_stadium(pu, pv)) best = std::min(best, std::fabs(radial - ball));
+    }
+    std::vector<std::array<double, 2>> crossings;
+    if (w < ball) {
+        double const cu = std::sqrt((ball * ball) - (w * w));
+        if (cu >= u0 && cu <= u1) crossings.push_back({cu, w});
+    }
+    for (double const end : {u0, u1}) {
+        if (end <= 0.0) continue;
+        double const cu = ((ball * ball) - (w * w) + (end * end)) / (2.0 * end);
+        double const cv_sq = (ball * ball) - (cu * cu);
+        if (cv_sq < 0.0) continue;
+        bool const outer_side = end == u0 ? cu <= u0 : cu >= u1;
+        if (outer_side) crossings.push_back({cu, std::sqrt(cv_sq)});
+    }
+    for (std::array<double, 2> const& p : crossings) {
+        best = std::min(best, std::hypot(u - p[0], v - p[1]));
+    }
+    return best;
 }
 
 /// \brief The obstacles of the fired-flame check for candidate `c` (Design §Fired flames).
@@ -532,13 +594,20 @@ std::vector<FiredFlameHit> thrusterFiredFlameHits(suit::SuitType suit, ThrusterC
                                       dirToRest(scene.torso, bone, axis), pod.radius, reach, center,
                                       bound, outside);
                 };
+                ThrusterMount const& own = mounts[i];
+                double const own_radius = mmOf(pod.radius);
                 for (Obstacle const& o : obstacles) {
                     if (o.skip_pod == i) continue;
-                    if (meets(o.bone, o.center, o.bound, o.outside)) {
-                        hits.push_back({p, e, i, o.kind, o.obstacle});
-                    }
+                    bool const own_connector =
+                        o.kind == FiredObstacle::k_connector && o.obstacle == i;
+                    bool const met =
+                        own_connector ? meets(o.bone, o.center, o.bound,
+                                              [&own, own_radius](V const& x) {
+                                                  return connectorOutsideBallMm(own, own_radius, x);
+                                              })
+                                      : meets(o.bone, o.center, o.bound, o.outside);
+                    if (met) hits.push_back({p, e, i, o.kind, o.obstacle});
                 }
-                ThrusterMount const& own = mounts[i];
                 if (own.kind != ThrusterMountKind::k_yoked) continue;
                 Bone const bone = thrusterBone(pod);
                 V const pivot = yokePivotAxis(toV(own.axis), dirToRest(scene.torso, bone, axis),
@@ -568,7 +637,7 @@ I64 stowFitDepthMm(suit::SuitType suit, ThrusterCandidate const& c) {
             if (medium.carrier != weapon::WeaponCategoryType::k_medium) continue;
             for (std::size_t a = 0; a < small.solid_count; ++a) {
                 for (std::size_t b = 0; b < medium.solid_count; ++b) {
-                    depth += ceilPositive(upSeparation(small.solids[a], medium.solids[b]));
+                    depth += ceilPositive(downSeparation(small.solids[a], medium.solids[b]));
                 }
             }
         }
