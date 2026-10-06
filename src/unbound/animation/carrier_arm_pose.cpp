@@ -9,6 +9,7 @@
 #include <span>
 
 #include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
@@ -322,19 +323,14 @@ CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim, 
         std::array<Vec3<Length>, 6> joints{};
         bool const holding = slot.has_value() && boxes[*slot].has_value();
         if (holding) {
-            WeaponBoxPose const& box = *boxes[*slot];
             bool const current = *slot == state.slots.current;
             double const draw = current                                      ? progress
                                 : isLeavingSlot(state, *slot, stow_progress) ? 1.0 - stow_progress
                                                                              : 0.0;
-            weapon::WeaponType const weapon = state.loadout.weapons[*slot];
-            WeaponPart const rail = *weaponRail(weapon, Category::k_large);
-            ChainPosture const posture = detail::drawnWeaponArm(
-                state, aim.frame, -1.0, box,
-                firingWeaponPose(state, aim, static_cast<InventorySlot>(*slot)), rail,
-                weaponFrameVec(weaponFoldedHalfExtents(weapon)), draw, motion);
-            joints = {posture.joint[0], posture.joint[1], posture.joint[2],
-                      Vec3<Length>{},   Vec3<Length>{},   Vec3<Length>{}};
+            ArmReadyPose const ready =
+                armReadyPose(state, aim, -1.0, state.loadout.weapons[*slot], draw, motion);
+            joints = {ready.joint[0], ready.joint[1], ready.joint[2],
+                      Vec3<Length>{}, Vec3<Length>{}, Vec3<Length>{}};
         } else {
             std::array<Vec3<Length>, 4> const idle =
                 armForward(weaponArmRoot(state, aim.frame, -1.0, motion), chest,

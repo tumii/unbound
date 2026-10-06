@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_pose.hpp"
@@ -999,7 +1000,7 @@ TEST(ArmPoseRigTest, TheFollowThroughDropsTheReleaseForearmByTheFollowThroughAng
     }
 }
 
-TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxFollowsTheBlendsPathWithTheRollingBlendsRoll) {
+TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxIsTheReadyPoseAtTheArmSlotsProgress) {
     for (suit::SuitType const suit : k_suits) {
         Vec3<double> const aim{1.0, 0.0, 0.0};
         PlayerState in = makeArmWeaponState(suit, weapon::WeaponType::k_railgun);
@@ -1013,22 +1014,16 @@ TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxFollowsTheBlendsPathWithTheRollingB
         for (bool const into : {true, false}) {
             PlayerState const& state = into ? in : out;
             WeaponAim const weapon_aim = along(state, aim);
-            double const t =
-                into ? slotSwitchProgress(state, k_now) : slotStowProgress(state, k_now);
-            WeaponBoxPose const hanging =
-                hangingWeaponPose(state, aim, 1.0, weapon::WeaponType::k_railgun);
-            PlayerState as_current = state;
-            as_current.slots.current = static_cast<std::uint8_t>(InventorySlot::k_arm);
-            WeaponBoxPose const held =
-                firingWeaponPose(as_current, weapon_aim, InventorySlot::k_arm);
-            WeaponBoxPose const path =
-                into ? blendWeaponPose(hanging, held, t) : blendWeaponPose(held, hanging, t);
-            WeaponBoxPose const rolled = into ? detail::rollingWeaponBlend(hanging, held, t)
-                                              : detail::rollingWeaponBlend(held, hanging, t);
+            double const tau =
+                into ? slotSwitchProgress(state, k_now) : 1.0 - slotStowProgress(state, k_now);
+            ASSERT_GT(tau, 0.0);
+            ASSERT_LT(tau, 1.0);
+            WeaponBoxPose const expected =
+                armReadyPose(state, weapon_aim, 1.0, weapon::WeaponType::k_railgun, tau).gun;
             WeaponBoxPose const box = armWeaponBoxPose(state, weapon_aim, k_now);
-            expectNearPoint(path.center, box.center);
-            EXPECT_NEAR(dot(path.forward, box.forward), 1.0, 1e-9) << "into=" << into;
-            EXPECT_NEAR(dot(rolled.right, box.right), 1.0, 1e-9) << "into=" << into;
+            expectNearPoint(expected.center, box.center);
+            EXPECT_NEAR(dot(expected.forward, box.forward), 1.0, 1e-9) << "into=" << into;
+            EXPECT_NEAR(dot(expected.right, box.right), 1.0, 1e-9) << "into=" << into;
         }
     }
 }
@@ -2324,9 +2319,9 @@ WeaponAim railArmAim(PlayerState const& state, double pitch_deg) {
     return weaponAim(state, eyePoint(state) + view * (10'000.0 * mm), view);
 }
 
-// The documented expectation (PLAN-utility-arm-layout Design §3): at tau 0 the hang's forward
-// kinematics; else railArmPose on armWeaponBoxPose with `p = hang + (drawn - hang) * tau`, `hang`
-// the hang slide and `drawn` the reach midpoint on the settled drawn gun.
+// The documented expectation: at tau 0 the hang's forward kinematics; at tau 1 railArmPose on the
+// held gun at `drawn`, the reach midpoint (PLAN-utility-arm-layout Design §3); in between the
+// ready pose's joints (PLAN-arm-weapon-ready).
 struct RailExpectation {
     ChainPosture chain;
     RailArmPose pose;
@@ -2367,6 +2362,13 @@ RailExpectation railExpectation(PlayerState const& state, WeaponAim const& aim) 
     Length const p = tau >= 1.0 ? drawn : hang + (drawn - hang) * tau;
     RailArmPose const pose = railArmPose(state, aim.frame, 1.0, box, rail, p);
     ChainPosture chain = pose.chain;
+    if (tau > 0.0 && tau < 1.0) {
+        ArmReadyPose const ready = armReadyPose(state, aim, 1.0, w, tau);
+        chain.joint = {};
+        chain.joint[0] = ready.joint[0];
+        chain.joint[1] = ready.joint[1];
+        chain.joint[2] = ready.joint[2];
+    }
     if (tau <= 0.0) {
         std::array<Vec3<Length>, 4> const fk = armForward(
             root,
@@ -2380,9 +2382,9 @@ RailExpectation railExpectation(PlayerState const& state, WeaponAim const& aim) 
     return {chain, pose, box, held, rail, drawn, tau};
 }
 
-// Through the draw (tau 1/4, 1/2, 3/4, 1) the arm is railArmPose on the arm-held box at the
-// documented preferred slide, for an arm-slot gun and the grapple, on every suit.
-TEST(ArmPoseWeaponArmTest, ThroughTheDrawTheArmIsTheRailArmAtThePreferredSlide) {
+// Through the draw (tau 1/4, 1/2, 3/4) the arm is the ready pose's, and at tau 1 railArmPose on the
+// held gun at the reach midpoint, for an arm-slot gun and the grapple, on every suit.
+TEST(ArmPoseWeaponArmTest, ThroughTheDrawTheArmIsTheReadyPoseAndSettlesOnTheRail) {
     for (suit::SuitType const suit : k_suits) {
         for (weapon::WeaponType const w :
              {weapon::WeaponType::k_railgun, weapon::WeaponType::k_chaingun_s,
@@ -2525,105 +2527,6 @@ TEST(ArmPoseWeaponArmTest, TheWeaponArmsTurnsThroughTheDrawAndAcrossPitchAreMeas
             "per drawn pitch degree\n",
             std::string(suit::name(suit)).c_str(), worst_draw, worst_pitch);
         EXPECT_TRUE(std::isfinite(worst_draw));
-    }
-}
-
-// --- detail::rollingWeaponBlend ---
-
-WeaponBoxPose rollBox(Vec3<Length> center, Vec3<double> forward, Vec3<double> right) {
-    return WeaponBoxPose{center, forward, right, cross(right, forward),
-                         Vec3<Length>{20.0 * mm, 30.0 * mm, 200.0 * mm}};
-}
-
-Vec3<double> turnedAbout(Vec3<double> const& v, Vec3<double> const& axis, double angle) {
-    return v * std::cos(angle) + cross(axis, v) * std::sin(angle);
-}
-
-double angleDeg(Vec3<double> const& a, Vec3<double> const& b) {
-    return std::acos(std::clamp(dot(a, b), -1.0, 1.0)) * 180.0 / std::numbers::pi;
-}
-
-// Same forward on both ends: the roll grows linearly with `t`, the shorter way.
-TEST(RollingWeaponBlendTest, APureRollTurnsLinearlyAboutTheForward) {
-    Vec3<double> const f = normalized(Vec3<double>{0.3, 0.4, 0.5});
-    Vec3<double> const r0 = normalized(cross(f, Vec3<double>{0.0, 0.0, 1.0}));
-    double const theta = 70.0 * std::numbers::pi / 180.0;
-    WeaponBoxPose const from = rollBox(Vec3<Length>{}, f, r0);
-    WeaponBoxPose const to =
-        rollBox(Vec3<Length>{100.0 * mm, 0.0 * mm, 0.0 * mm}, f, turnedAbout(r0, f, theta));
-    for (double const t : {0.1, 0.25, 0.5, 0.8}) {
-        WeaponBoxPose const b = detail::rollingWeaponBlend(from, to, t);
-        EXPECT_LT(magnitude(b.right - turnedAbout(r0, f, theta * t)), 1e-9) << t;
-        EXPECT_LT(magnitude(b.up - cross(b.right, b.forward)), 1e-9) << t;
-    }
-}
-
-// A roll of exactly half a turn goes the positive way about `to.forward`.
-TEST(RollingWeaponBlendTest, AHalfTurnRollsThePositiveWay) {
-    Vec3<double> const f{0.0, 1.0, 0.0};
-    Vec3<double> const r0{1.0, 0.0, 0.0};
-    WeaponBoxPose const from = rollBox(Vec3<Length>{}, f, r0);
-    WeaponBoxPose const to = rollBox(Vec3<Length>{}, f, r0 * -1.0);
-    WeaponBoxPose const mid = detail::rollingWeaponBlend(from, to, 0.5);
-    EXPECT_LT(magnitude(mid.right - cross(f, r0)), 1e-9);
-}
-
-// The ends are exactly the plain blend's, and between them the box never flips: from the hanging
-// gun (muzzle down) to a level held gun rolled by most of a turn, `right` turns by a bounded
-// amount between consecutive samples, the axes stay unit and orthogonal, and `up ==
-// cross(right, forward)`.
-TEST(RollingWeaponBlendTest, TheDrawTurnsTheRollSteadilyWithoutAFlip) {
-    WeaponBoxPose const hanging =
-        rollBox(Vec3<Length>{0.0 * mm, 0.0 * mm, 1200.0 * mm}, Vec3<double>{0.0, 0.0, -1.0},
-                Vec3<double>{0.0, 1.0, 0.0});
-    for (double const roll_deg : {0.0, 90.0, 170.0, 180.0, 250.0}) {
-        Vec3<double> const f{1.0, 0.0, 0.0};
-        WeaponBoxPose const held = rollBox(
-            Vec3<Length>{400.0 * mm, -200.0 * mm, 1500.0 * mm}, f,
-            turnedAbout(Vec3<double>{0.0, -1.0, 0.0}, f, roll_deg * std::numbers::pi / 180.0));
-        for (double const t : {0.0, 1.0}) {
-            WeaponBoxPose const b = detail::rollingWeaponBlend(hanging, held, t);
-            WeaponBoxPose const plain = blendWeaponPose(hanging, held, t);
-            EXPECT_LT(magnitude(b.right - plain.right), 1e-12);
-            EXPECT_LT(magnitude(b.up - plain.up), 1e-12);
-        }
-        WeaponBoxPose previous = detail::rollingWeaponBlend(hanging, held, 0.0);
-        for (int k = 1; k <= 100; ++k) {
-            double const t = k / 100.0;
-            WeaponBoxPose const b = detail::rollingWeaponBlend(hanging, held, t);
-            WeaponBoxPose const plain = blendWeaponPose(hanging, held, t);
-            EXPECT_LT(
-                magnitude(b.forward - normalized(hanging.forward * (1.0 - t) + held.forward * t)),
-                1e-12);
-            EXPECT_LE(angleDeg(previous.forward, b.forward), 10.0)
-                << "roll " << roll_deg << " t " << t;
-            EXPECT_LT(magnitude(b.center - plain.center).numerical_value_in(mm), 1e-9);
-            EXPECT_NEAR(magnitude(b.right), 1.0, 1e-9);
-            EXPECT_NEAR(dot(b.right, b.forward), 0.0, 1e-9);
-            EXPECT_LT(magnitude(b.up - cross(b.right, b.forward)), 1e-9);
-            EXPECT_LE(angleDeg(previous.right, b.right), 10.0) << "roll " << roll_deg << " t " << t;
-            previous = b;
-        }
-    }
-}
-
-// Ends whose `right`s are exactly opposite: where the lerped `right`s cancel the plain blend falls
-// back to `to`'s basis, but this blend stays on the lerped forward and turns continuously.
-TEST(RollingWeaponBlendTest, OppositeRightsStayContinuousWhereTheirLerpCancels) {
-    WeaponBoxPose const from =
-        rollBox(Vec3<Length>{}, Vec3<double>{0.0, 0.0, -1.0}, Vec3<double>{0.0, 1.0, 0.0});
-    WeaponBoxPose const to = rollBox(Vec3<Length>{300.0 * mm, 0.0 * mm, 0.0 * mm},
-                                     Vec3<double>{1.0, 0.0, 0.0}, Vec3<double>{0.0, -1.0, 0.0});
-    WeaponBoxPose const mid = detail::rollingWeaponBlend(from, to, 0.5);
-    EXPECT_LT(magnitude(mid.forward - normalized(Vec3<double>{0.5, 0.0, -0.5})), 1e-12);
-    for (double const dt : {1e-3, 1e-6}) {
-        WeaponBoxPose const before = detail::rollingWeaponBlend(from, to, 0.5 - dt);
-        WeaponBoxPose const after = detail::rollingWeaponBlend(from, to, 0.5 + dt);
-        for (WeaponBoxPose const* b : {&before, &after}) {
-            EXPECT_LT(angleDeg(b->forward, mid.forward), 1.0) << dt;
-            EXPECT_LT(angleDeg(b->right, mid.right), 1.0) << dt;
-            EXPECT_LT(angleDeg(b->up, mid.up), 1.0) << dt;
-        }
     }
 }
 
