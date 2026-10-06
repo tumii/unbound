@@ -15,9 +15,14 @@ namespace unbound::render3d {
 ///   `hasAnatomy` together have at most this many triangles, on every suit.
 inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 
-/// \brief The surface-nets cell (mm) of part `part_index`'s undersuit: the minimum of
-///   `mannequinCellMm` (render/mannequin_mesh.hpp) over `anatomyHost(suit, part_index)` and every
-///   muscle solid of `muscleSolids(suit)` whose `host_index == part_index`. Pure.
+/// \brief The surface-nets cell (mm) of part `part_index`'s undersuit: `mannequinCellMm`
+///   (render/mannequin_mesh.hpp) of `anatomyHost(suit, part_index)`. Pure.
+/// \detail The host's curvature alone sets the cell (orchestrator decision D22, PLAN-anatomy-mesh
+///   stop condition (3)): the planned rule, the minimum over the host and its muscle solids,
+///   clamps nearly every part to `k_mannequin_cell_min_mm` (the muscles are elongated ellipsoids)
+///   and measured 297608 / 388428 / 504744 triangles per suit (light, medium, heavy) against
+///   `k_undersuit_suit_triangle_max`; the host-only rule measured 43896 / 45456 / 44408. The
+///   muscles are therefore resolved at the host's cell.
 /// \pre `suit` valid; `hasAnatomy(suitCoreBody(suit)[part_index].kind)`.
 [[nodiscard]] double undersuitCellMm(suit::SuitType suit, std::size_t part_index);
 

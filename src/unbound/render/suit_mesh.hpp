@@ -13,11 +13,11 @@
 // Generated suit meshes (PLAN-suit-mesh-pipeline, PLAN-plate-redesign-second-pass): the two mesh
 // builders every suit layer is made of -- a smooth loft through elliptical rings and a hard-edged
 // solid from planar faces --, the armour pieces built from them (chevrons, surface chevrons, scale
-// mail, shells, thruster orbs), and one mesh per body part of a suit: the
-// full-girth undersuit with the armour on top. Built in code at start-up; no SDL, no file
-// format. Mesh convention (EntityRenderer::addRigidMesh): local axes `(x, y, z) = (right, up,
-// forward)`, millimetres at true size, counter-clockwise winding seen from outside in that
-// coordinate space.
+// mail, shells, thruster orbs), and two layers per body part of a suit (PLAN-anatomy-mesh): the
+// base (anatomy undersuit, joints, helmet shell, boots, pack) and the armour on top. Built in code
+// at start-up; no SDL, no file format. Mesh convention (EntityRenderer::addRigidMesh): local axes
+// `(x, y, z) = (right, up, forward)`, millimetres at true size, counter-clockwise winding seen from
+// outside in that coordinate space.
 namespace unbound::render3d {
 
 /// \brief Points per loft ring of every suit mesh loft (the `body` model's 24 segments).
@@ -396,17 +396,28 @@ struct SuitPartMeshes {
     EntityMeshData armor;
 };
 
-/// \brief Two layers per part of `suitCoreBody(suit)` (the un-inflated mannequin;
-///   PLAN-mannequin-skeleton D4: the high-detail suit keeps its builders on the new skeleton, with
-///   artifacts accepted until its refit), in its order, each in the rest frame of the part's
-///   bone (`bodyPartBones(kind, side).bone`): local `(x, y, z) = (right, up, forward)` of
-///   the body frame, origin on `suitSkeleton(suit).joint[bone]`, millimetres.
+/// \brief The two mesh-mode layers (PLAN-anatomy-mesh P1) of every part of `suitCoreBody(suit)`
+///   (the un-inflated mannequin; PLAN-mannequin-skeleton D4), in its order, each in the rest frame
+///   of the part's bone (`bodyPartBones(kind, side).bone`): local `(x, y, z) = (right, up,
+///   forward)` of the body frame, origin on `suitSkeleton(suit).joint[bone]`, millimetres.
+///   Base: `buildUndersuitPartMesh(suit, i)` (render/anatomy_mesh.hpp) for every `hasAnatomy`
+///   kind (`k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_forearm`,
+///   `k_thigh`, `k_shin`); the joint sphere lofts, the ankle, jaw and hand stand-ins, the helmet
+///   shell or dome, the boot and the pack's cushion and front face as stated per kind below.
+///   Armour: the plates stated per kind below, in that order; empty (no vertices) for `k_jaw`,
+///   `k_yoke`, `k_pelvis`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`,
+///   `k_ankle_joint`, `k_foot`, and for `k_neck`, `k_upper_arm`, `k_thigh` without scale mail. No
+///   base vertex is `k_emissive` or `k_secondary`.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `ts = A.scale_thickness`, `S =
 ///   A.scale_mail ? 4 ts : 0`, `p_s = A.scale_length (1 - A.scale_overlap_percent / 100)`, `K =
-///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part:
-///   - not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone a
+///   k_chevron_facets` (every `buildChevron` below has `facets = K`), for every part ("the mesh"
+///   is the base followed by the armour):
+///   - the mesh not empty, at most `k_suit_mesh_vertex_max` vertices, unit normals, every tone a
 ///     `MeshTone` value, counter-clockwise seen from outside (positive enclosed volume);
+///   - anatomy base (`hasAnatomy` kinds): every vertex lies within `undersuitCellMm(suit, i)` of
+///     the drawn part `suitBody(suit)[i]` (the undersuit fits in the drawn part, PLAN-anatomy-mesh
+///     P2); the envelope clause below holds for the armour only;
 ///   - envelope: every vertex, moved into the body frame, lies within `armorReach(A, kind) +
 ///     k_suit_mesh_envelope_tolerance_mm` of the part's primitive solid (the backpack's box
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
@@ -424,27 +435,26 @@ struct SuitPartMeshes {
 ///     -7.29 and -12.21 litres on the light, medium and heavy; the cushion corner's normal points
 ///     forward) and lies up to 10.2, 12.4 and 13.9 mm past its envelope;
 ///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot, brow, cheek, crest,
-///     the pack's front face) is hard-edged; the undersuit lofts, joint spheres, gluteals,
-///     the helmet dome and the pack's cushion are smooth (vertices shared between
-///     neighbouring triangles);
-///   - a part with `undersuitRings` non-empty starts with `buildLoft(undersuitRings(suit, i),
-///     k_loft_segments, k_undersuit)`, vertex for vertex; then (on the abdomen after its two
-///     gluteals), when `A.scale_mail && scaleMailCovers(kind)`, exactly `buildScaleMail(
+///     the pack's front face) is hard-edged; the joint spheres, the helmet dome and the pack's
+///     cushion are smooth (vertices shared between neighbouring triangles);
+///   - the armour of a part with `undersuitRings` non-empty starts, when `A.scale_mail &&
+///     scaleMailCovers(kind)`, with exactly `buildScaleMail(
 ///     {undersuitRings(suit, i), A.scale_width, A.scale_length, A.scale_overlap_percent / 100,
 ///     ts, k_primary}, Q)` with `Q = podKeepOuts(suit, the part's bone)` for `k_shin` and empty
 ///     otherwise (centre and right parts; a left part is its right twin's mirrored, below); then
 ///     the plates below; no scale vertex is `k_emissive`;
-///   - `k_jaw`, `k_yoke`, `k_pelvis`, `k_hand`, `k_ankle_joint` (no dedicated builder):
+///   - `k_jaw`, `k_hand`, `k_ankle_joint` (no dedicated builder): base
 ///     `buildMannequinPartMesh(part, joint)` (render/mannequin_mesh.hpp) of the core part with
 ///     every vertex `k_undersuit`;
-///   - joint spheres (`k_elbow_joint`, `k_knee_joint`): only a smooth
+///   - joint spheres (`k_elbow_joint`, `k_knee_joint`): base only, a smooth
 ///     `k_undersuit` sphere loft of `k_suit_sphere_rings` rings of `k_loft_segments` points (its
 ///     ring points on the sphere of radius `k_joint_draw_share * r` about the part's centre, the
 ///     end rings 5 degrees from the poles); `k_hip_joint`: the same with radius `min(r, r_thigh)`
-///     (`r_thigh` the thigh part's radius: the hip as thick as the thigh); `k_shoulder_joint`: the
-///     sphere loft of `k_joint_draw_share * r`, then `72 K * A.shoulder_chevrons` chevron vertices,
-///     the pauldron: a cascade of `buildChevron` chevrons of span 0.8, each point `height / 2`
-///     below its ends, lapping by `A.chevron_overlap_percent`, in a virtual box of half extents
+///     (`r_thigh` the thigh part's radius: the hip as thick as the thigh); `k_shoulder_joint`: base
+///     the sphere loft of `k_joint_draw_share * r`, armour `72 K * A.shoulder_chevrons` chevron
+///     vertices, the pauldron: a cascade of `buildChevron` chevrons of span 0.8, each point `height
+///     / 2` below its ends, lapping by `A.chevron_overlap_percent`, in a virtual box of half
+///     extents
 ///     `(3/4, 3/5, 4/5) r` centred on the joint from `2 t` below its top face to its bottom face,
 ///     the box's `+z` turned to `unit(+x + y)`, its `+y` to `unit(y - x)`, `lift = 2 t`, the lower
 ///     chevron outside the one above, every vertex at or above the centre's height minus `r / 5`
@@ -466,7 +476,7 @@ struct SuitPartMeshes {
 ///   - `k_backpack` (`w(y)` the box's half width at height `y`: the continuous linear taper from
 ///     `taper_bottom_half_right` at the bottom face to `half_extents.right` at the top face, as in
 ///     the envelope above; `hy = half.up`; `rear`, `front` the box's rear and front faces; `D =
-///     front - rear - 4 t`): `k_primary` except the ridge lips. First the shell's smooth cushion,
+///     front - rear - 4 t`): `k_primary` except the ridge lips. Base: the shell's smooth cushion,
 ///     `17 x 9` vertices and `256` triangles: grid point `(j, k)` (`j = -8 .. 8`, `k = -4 .. 4`,
 ///     row by row from `k = -4`) at `u = sin(pi j / 16)`, `v = sin(pi k / 8)`, `x = u w(y)`, `y =
 ///     centre.y + v hy`, `z = front - D c(u) c(v)`, `c(s) = (1 - s^4)^(1/4)`: `rear + 4 t` deep on
@@ -474,7 +484,7 @@ struct SuitPartMeshes {
 ///     (no box corner, no top, bottom or side face); every vertex's normal the normalised sum of
 ///     its triangles' unit normals. Then the hard-edged front face on the box's front: one vertex
 ///     per rim point of the cushion (`48`, around the rim) and the point `(centre.x, centre.y,
-///     front)`, all normal `+z`, `48` triangles. Then the dorsal ridge down the cushion's centre
+///     front)`, all normal `+z`, `48` triangles. Armour: the dorsal ridge down the cushion's centre
 ///     line over `v` in `[-4/5, 4/5]`: with `H = max(1.6 hy, A.scale_length)` (a pack shorter than
 ///     one scale still carries one chevron, which then reaches below `v = -4/5`), `m = round((H -
 ///     A.scale_length) / p_s)` (rounded half up), `f = H / (A.scale_length + m p_s)`, `n = m + 1`
@@ -489,7 +499,7 @@ struct SuitPartMeshes {
 ///   - `k_chest` (centre `c`, half sizes `half`; `hx' = half.x + S`, `hz' = half.z + S`, `hy =
 ///     half.y`; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
 ///     the right `k_shoulder_joint` part's centre, in the body frame, `e = sqrt(1 - (x_s
-///     / hx')^2)`): the loft, the scale mail (medium/heavy), then the two straps' surface chevrons
+///     / hx')^2)`): armour the scale mail (medium/heavy), then the two straps' surface chevrons
 ///     (`+x` side first; each `A.scale_width` wide, `A.scale_length` long, `t` thick, `lift = 2
 ///     t`, `point_share = k_run_chevron_point_share`, as the band's below): a top run at `x =
 ///     +-x_s` on the plane `y = hy` from `z = -e hz'` forward, `n_top = max(1, floor((2 e hz' -
@@ -513,22 +523,19 @@ struct SuitPartMeshes {
 ///     `A.chest_chevron_span_percent / 100`, `lift = 2 t`, the lower chevron outside, the lips of
 ///     all but the first (topmost) `k_emissive` (`12 K * (A.chest_chevrons - 1)`); no other
 ///     `k_emissive` vertex; heights relative to `c`;
-///   - `k_abdomen`: the loft, two smooth `k_undersuit` gluteal sphere lofts (`k_suit_sphere_rings`
-///     x `k_loft_segments`) of radius `rho = min(half.x, half.y, half.z) / 2` centred at
-///     `(+-half.x / 2, -half.y + rho, -half.z + rho)` from the box centre (the `+x` one first), the
-///     scale mail (medium/heavy), then `72 K * A.abdomen_chevrons` chevron vertices: a cascade as
+///   - `k_abdomen`: armour the scale mail (medium/heavy), then `72 K * A.abdomen_chevrons` chevron
+///   vertices: a cascade as
 ///     the chest's (on the box grown by `S_c`, `lift = 2 t`) from 13/20 of the half height above
 ///     the centre to `t` above the bottom face, chevron `k` of `n` of span linear from
 ///     `A.abdomen_top_span_percent / 100` (`k = 0`) to `A.abdomen_bottom_span_percent / 100` (`k =
 ///     n - 1`; one chevron takes the top value); lips of all but the first `k_emissive`;
-///   - `k_neck`: the loft, the scale mail (medium/heavy);
-///   - `k_upper_arm`, `k_thigh`: the loft, the scale mail (medium/heavy); nothing else (no plate
-///     band);
-///   - `k_forearm` (`r` its radius, `L = |b - a|`): the loft, the scale mail (medium/heavy), then
+///   - `k_neck`, `k_upper_arm`, `k_thigh`: armour the scale mail (medium/heavy); nothing else (no
+///     plate band);
+///   - `k_forearm` (`r` its radius, `L = |b - a|`): armour the scale mail (medium/heavy), then
 ///     `buildTubeShell({a, b - min(r / 2, L / 3) u, side, r + S + t, 1/2, 6, t, r_elbow,
 ///     k_primary}, {})` with `side = unit(+x - y)` made orthogonal to `u` (`r_elbow` the elbow
 ///     joint part's radius): 144 vertices; its tip vertex lies `r_elbow` behind `a` along `-u`;
-///   - `k_shin` (`R` its radius, `L = |b - a|`, `n = A.shin_chevrons`): the loft, the scale mail
+///   - `k_shin` (`R` its radius, `L = |b - a|`, `n = A.shin_chevrons`): armour the scale mail
 ///     (medium/heavy, cut by `podScaleKeepOuts(suit, shin bone)`), then `72 K n` chevron vertices
 ///     pointing up on the front (`+z` side): a stack running from `L / 6` above `a` (along `-u`) to
 ///     `b` raised from `b` by the smallest whole millimetre for which no chevron vertex lies inside
@@ -543,12 +550,13 @@ struct SuitPartMeshes {
 ///     `buildTubeShell({a + R u, b, rear, R + S + t, 3/4, 8, t, -R, k_primary}, podKeepOuts(suit,
 ///     shin bone))`, `rear` the frame's `-z` made orthogonal to `u`; no shin plate (chevron or
 ///     tube) vertex inside a `podKeepOuts` sphere and no scale vertex inside a `podScaleKeepOuts`
-///     sphere (the undersuit loft is not held out of them); no `k_secondary` vertex;
-///   - `k_foot` (every suit): only `k_primary` vertices, a closed `buildFacetedLoft` boot shell (8
+///     sphere (the anatomy base is not held out of them); no `k_secondary` vertex;
+///   - `k_foot` (every suit): base only, `k_primary` vertices, a closed `buildFacetedLoft` boot
+///   shell (8
 ///     points per ring) through rings running along local `forward` from the box's rear face to
 ///     its front face, its lowest vertices on the box's bottom face (the flat sole);
-///   - a left part's mesh is its right twin's (the same kind on `k_right`) mirrored in `x`: the
-///     same vertices in the same order with `position.x` and `normal.x` negated, and every
+///   - each layer of a left part is its right twin's (the same kind on `k_right`) mirrored in
+///     `x`: the same vertices in the same order with `position.x` and `normal.x` negated, and every
 ///     triangle's second and third index swapped.
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its

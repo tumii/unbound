@@ -18,6 +18,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
 #include "src/unbound/physics/world_state.hpp"
+#include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "src/unbound/testing/map_fixtures.hpp"
@@ -27,13 +28,15 @@
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
+#include "unbound/modelling/suit/muscle.hpp"
 
 // PLAN-suit-mesh-pipeline smoke: every suit's generated meshes, placed by the posed parts' frames
 // of an agent stepped through stepWorld (running, jetting, skiing, looking up and down), stay
 // within the armour's reach (armorReach) of the posed primitives, the shin's and the forearm's
 // capsule extended past their near joint by armorOvershoot (PLAN-plate-redesign-first-pass,
-// PLAN-plate-redesign-second-pass). Lives outside //src so no render target depends on the
-// simulation kernel.
+// PLAN-plate-redesign-second-pass); the anatomy base of a `hasAnatomy` kind is held to the posed
+// drawn part instead, within one surface-nets cell (PLAN-anatomy-mesh P2). Lives outside //src so
+// no render target depends on the simulation kernel.
 namespace unbound {
 namespace {
 
@@ -156,8 +159,22 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                     reach + (isLimbSegment(p.kind) ? k_limb_envelope_mm : k_envelope_mm);
                 double const overshoot = render3d::armorOvershoot(suit, p.kind);
                 double worst = -1e9;
-                for (render3d::EntityMeshData const* layer : {&meshes[i].base, &meshes[i].armor}) {
-                    for (render3d::EntityVertex const& v : layer->vertices) {
+                bool const anatomy = hasAnatomy(p.kind);
+                for (render3d::EntityVertex const& v : meshes[i].armor.vertices) {
+                    worst = std::max(worst, outside(state, p, worldPoint(p, v), overshoot));
+                }
+                if (anatomy) {
+                    double const cell = render3d::undersuitCellMm(suit, i);
+                    for (render3d::EntityVertex const& v : meshes[i].base.vertices) {
+                        Vec3<double> const q = worldPoint(p, v);
+                        EXPECT_LE(
+                            posedBodyPartOutsideMm(state, BodyLayer::k_drawn, p,
+                                                   Vec3<Length>{q.x * mm, q.y * mm, q.z * mm}),
+                            cell + k_envelope_mm)
+                            << "tick " << tick << " part " << i;
+                    }
+                } else {
+                    for (render3d::EntityVertex const& v : meshes[i].base.vertices) {
                         worst = std::max(worst, outside(state, p, worldPoint(p, v), overshoot));
                     }
                 }

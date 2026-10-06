@@ -55,6 +55,7 @@ cc_test(
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
+        "//src/unbound/render:anatomy_mesh",
         "//src/unbound/render:entity_vertex",
         "//src/unbound/render:suit_mesh",
         "//src/unbound/testing:map_fixtures",
@@ -64,6 +65,7 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "//unbound/modelling:body_solid",
+        "//unbound/modelling:anatomy",
         "//src/unbound/animation:skeleton",
     ],
 )

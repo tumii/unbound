@@ -94,11 +94,7 @@ Point boneJointOf(suit::SuitType suit, BodyPart const& part) {
 }  // namespace
 
 double undersuitCellMm(suit::SuitType suit, std::size_t part_index) {
-    double cell = mannequinCellMm(anatomyHost(suit, part_index));
-    for (MuscleSolid const& muscle : muscleSolids(suit)) {
-        if (muscle.host_index == part_index) cell = std::min(cell, mannequinCellMm(muscle.solid));
-    }
-    return cell;
+    return mannequinCellMm(anatomyHost(suit, part_index));
 }
 
 EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_index) {

@@ -10,11 +10,13 @@
 
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/core/vec3.hpp"
+#include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/armor.hpp"
+#include "unbound/modelling/suit/muscle.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -447,9 +449,6 @@ double torsoChevronSpan(ArmorLayout const& layout, bool chest, int k, int count)
     double const bottom = layout.abdomen_bottom_span_percent / 100.0;
     return count > 1 ? top + ((bottom - top) * k / (count - 1)) : top;
 }
-
-/// \brief The radius share of each gluteal sphere: half the abdomen box's least half size.
-constexpr double k_glute_radius_share = 0.5;
 
 /// \brief The scale mail of a part over `rings` for a suit wearing `layout` (nothing without
 ///   `layout.scale_mail`): `buildScaleMail` of scales `scale_width` x `scale_length`, lapping by
@@ -1117,22 +1116,9 @@ EntityMeshData undersuitMannequinMesh(BodyPart const& part, FrameOffsetMm joint)
     return mesh;
 }
 
-/// \brief The two gluteal spheres of the abdomen (centre `center`, half sizes `half`): smooth
-///   `k_undersuit` sphere lofts of radius `min(half) * k_glute_radius_share` at `(+-half.x / 2,
-///   -half.y + rho, -half.z + rho)` from the centre, the `+x` one first.
-EntityMeshData gluteMeshes(P3 const& center, P3 const& half) {
-    EntityMeshData mesh;
-    double const glute = std::min({half.x, half.y, half.z}) * k_glute_radius_share;
-    for (double const side : {1.0, -1.0}) {
-        appendMesh(
-            mesh,
-            sphereMesh(center + P3{side * half.x / 2.0, -half.y + glute, -half.z + glute}, glute));
-    }
-    return mesh;
-}
-
 /// \brief The two layers of `part` (a centre or right-side part) in the frame of its bone, whose
-///   rest joint is `joint`, over its undersuit `rings` (`buildSuitMeshes`).
+///   rest joint is `joint`, over its undersuit `rings` (`buildSuitMeshes`); the base of a
+///   `hasAnatomy` kind is left empty here, `buildSuitMeshes` fills it.
 SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
                         std::vector<LoftRing> const& rings, PartContext const& context) {
     P3 const a = localPoint(part.a, joint);
@@ -1141,9 +1127,6 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
     ArmorLayout const& layout = context.layout;
     double const radius = radiusMm(part);
     double const surface = plateSurface(layout);
-    auto const undersuit = [&]() {
-        return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
-    };
     auto const scales = [&](std::span<KeepOutSphere const> keep_out) {
         return scaleMailCovers(part.kind) ? scaleMailOver(rings, layout, keep_out)
                                           : EntityMeshData{};
@@ -1159,14 +1142,9 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
         case BodyPartKind::k_ankle_joint:
             return {.base = undersuitMannequinMesh(part, joint), .armor = {}};
         case BodyPartKind::k_chest:
-            return {.base = undersuit(),
+        case BodyPartKind::k_abdomen:
+            return {.base = {},
                     .armor = torsoArmourMesh(part, a, half, rings, context.strap_x, layout)};
-        case BodyPartKind::k_abdomen: {
-            EntityMeshData base = undersuit();
-            appendMesh(base, gluteMeshes(a, half));
-            return {.base = std::move(base),
-                    .armor = torsoArmourMesh(part, a, half, rings, context.strap_x, layout)};
-        }
         case BodyPartKind::k_backpack:
             return packMesh(part, a, half, layout);
         case BodyPartKind::k_shoulder_joint:
@@ -1180,17 +1158,17 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
         case BodyPartKind::k_neck:
         case BodyPartKind::k_upper_arm:
         case BodyPartKind::k_thigh:
-            return {.base = undersuit(), .armor = scales({})};
+            return {.base = {}, .armor = scales({})};
         case BodyPartKind::k_forearm: {
             EntityMeshData armor = scales({});
             appendMesh(armor, forearmHull(a, b, radius, context.elbow_radius, surface, layout));
-            return {.base = undersuit(), .armor = std::move(armor)};
+            return {.base = {}, .armor = std::move(armor)};
         }
         case BodyPartKind::k_shin: {
             EntityMeshData armor = scales(context.shin_scale_keep_out);
             appendMesh(armor, shinPlates(a, b, radius, context.shin_overshoot, surface,
                                          context.shin_keep_out, layout));
-            return {.base = undersuit(), .armor = std::move(armor)};
+            return {.base = {}, .armor = std::move(armor)};
         }
         case BodyPartKind::k_foot:
             return {.base = footMesh(a, half), .armor = {}};
@@ -1856,6 +1834,7 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         Bone const bone = bodyPartBones(part.kind, part.side).bone;
         meshes[i] =
             partMesh(part, skeleton.joint[toUnderlying(bone)], undersuitRings(suit, i), context);
+        if (hasAnatomy(part.kind)) meshes[i].base = buildUndersuitPartMesh(suit, i);
     }
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].side != BodySide::k_left) continue;
