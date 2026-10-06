@@ -19,9 +19,11 @@ struct TaperedRadius {
     constexpr bool operator==(TaperedRadius const&) const = default;
 };
 
-/// \brief A torso block's horizontal sizes; its vertical span comes from two joint heights.
+/// \brief A torso block's horizontal sizes and edge radius. Its vertical span comes from two joint
+///   heights and, for the abdomen and the pelvis, its `rounding`: those blocks reach `rounding`
+///   above their upper joint into the block above (the telescoping torso, `buildCoreBody`).
 ///   `top_half_right`/`bottom_half_right`: half widths at the top/bottom face; `half_forward`:
-///   half depth; `rounding`: edge radius.
+///   half depth; `rounding`: edge radius and, for the abdomen and the pelvis, that extension.
 struct TorsoBlock {
     MilliMeterI32 top_half_right;
     MilliMeterI32 bottom_half_right;
