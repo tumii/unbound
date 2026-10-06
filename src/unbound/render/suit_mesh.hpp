@@ -489,16 +489,18 @@ struct SuitPartMeshes {
 ///     (the light, PLAN-compact-pods K1, the H harness) then per side a back run of the same
 ///     surface chevrons at `x = +-x_s` on that ellipse's back point `z = -e hz'` pointing down
 ///     (`normal` the ellipse's there), chevron `k`'s tip at `y = hy - A.scale_length - k p_s`,
-///     ending with the first whose tip lies on the integrated pack (at most 40), lips of all but
-///     the first `k_emissive`; then each band row continued around both flanks past its outermost
-///     front column, columns at the outermost columns' angular spacing on the ellipse of the box's
+///     ending with the first whose tip lies on the integrated pack, lips of all but the first
+///     `k_emissive`; then each band row continued around both flanks past its outermost front
+///     column, columns at the outermost columns' angular spacing on the ellipse of the box's
 ///     tapered half width at the row's height (`hx_y`, from `taper_bottom_half_right + S` at the
 ///     bottom face to `hx'` at the top) and `hz'` (`x = +-hx_y sin ψ`, `z = hz' cos ψ`), ending
-///     with the first column whose tip lies on the integrated pack (or before `ψ = π`), lips as its
-///     row's; a tip lies on the integrated pack when it is at or behind the chest joint and its
-///     back-view projection onto the pack's depth centre lies in `integratedPackPart(suit)` (the
-///     run disappears into the pack where it meets it); no other `k_emissive` vertex; heights
-///     relative to `c`;
+///     with the first column whose tip lies on the integrated pack, lips as its row's; so every
+///     back run and every belt row's wrap ends buried in the pack and no earlier piece of it is
+///     (the cut-offs at 40 pieces and at `ψ = π`, the back's mid line, are guards no run of the
+///     shipped rows reaches); a tip lies on the integrated pack when it is at or behind the chest
+///     joint and its back-view projection onto the pack's depth centre lies in
+///     `integratedPackPart(suit)` (the run disappears into the pack where it meets it); no other
+///     `k_emissive` vertex; heights relative to `c`;
 ///   - `k_abdomen`: armour the scale mail (medium/heavy), then `72 K * A.abdomen_chevrons` chevron
 ///   vertices: a cascade as
 ///     the chest's (on the box grown by `S_c`, `lift = 2 t`) from 13/20 of the half height above

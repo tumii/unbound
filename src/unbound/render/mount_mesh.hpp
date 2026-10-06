@@ -46,8 +46,9 @@ namespace unbound::render3d {
 [[nodiscard]] EntityMeshData buildYokeMesh(ThrusterMount const& mount);
 
 /// \brief The cup under `socket` in the frame of the chest bone (rest joint `chest_joint`): a
-///   closed `k_primary` `buildLoft` about the vertical through `socket.root` of the three circles
-///   of `armSocketOutsideMm`'s profile (bottom first: `k_socket_depth_share[k] j` below the root,
+///   closed `k_primary` `buildLoft` about the vertical through `socket.root` moved
+///   `k_socket_sink_mm` forward (as `armSocketOutsideMm`) of the three circles of
+///   `armSocketOutsideMm`'s profile (bottom first: `k_socket_depth_share[k] j` below the root,
 ///   radius `k_socket_radius_share[k] j + k_socket_radius_extra_mm[k]`, `j` the joint radius), 24
 ///   points each, flat caps; so every vertex lies on the profile's surface (1e-3).
 /// \pre `socket.joint_radius_mm > 0`.
