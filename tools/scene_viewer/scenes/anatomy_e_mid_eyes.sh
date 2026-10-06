@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# PLAN-anatomy-mesh S5: the mid model's optics row matches the high one -- anatomy_b_heads.sh run
+# once with `--suit-model body` and once with `--suit-model mesh`, same cameras. Output:
+# <out>/body/... and <out>/mesh/.... Correct: the same number of optics (6 light, 8 medium and
+# heavy) in the same arrangement in both modes, each half sunk in its own helmet. Wrong: optics
+# sunk into the mid helmet or floating off it; a different count or arrangement. Extra arguments
+# after the output directory go to the scene viewer. Run `bazel build //tools/scene_viewer`
+# first; this only runs the already-built binary.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+
+out="${1:-/tmp/unbound_sv/anatomy/anatomy_e_mid_eyes}"
+shift || true
+for model in body mesh; do
+    tools/scene_viewer/scenes/anatomy_b_heads.sh "$out/$model" --suit-model "$model" "$@"
+done
