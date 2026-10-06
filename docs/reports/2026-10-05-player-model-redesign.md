@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D25, O13
+Next: D26, O14
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -38,6 +38,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D22 (PLAN-anatomy-mesh, stop 3): the documented undersuit cell rule (smallest cell over host and muscles) measured 298k / 388k / 505k triangles against the 60k budget, because the elongated muscle ellipsoids clamp to the 4 mm minimum. The orchestrator chose the host-only rule (`mannequinCellMm(anatomyHost(part))`, 43.9k / 45.5k / 44.4k), kept the D1 budget, and accepted coarser muscle relief for the art round to judge. The render_sim envelope check measures the undersuit against the drawn part, which the plan allows, and the armour against core + reach. The coder's muscle retuning (biceps/triceps/latissimus, because the rest upper arm is not vertical) and rounding order are accepted.
 - D23 (PLAN-anatomy-mesh, round 1): accepted the coder's dark (undersuit-tone) helmet shell, so that the plates read within the 0.5 mm envelope. Reversed by D24.
 - D24 (PLAN-anatomy-mesh, round 2): the art critic found that the dark shell made the helmet a black ball from the side, broke the primary-colour rule and ignored colour overrides. The shell is back to team colour (`k_primary`) and every plate is in the secondary tone (`k_helmet_plate_tone`). The critic then rated it mergeable. The render_sim envelope exception (A12) and the coder's muscle and helmet-constant moves are recorded in ISSUES "Anatomy-mesh leftovers" (c).
+- D25 (PLAN-pack-mounts, stops 1 and 4 at step 2): no mount pair on any suit fits a pan of 30 deg or more. The plan's Q3 (firing directions keep a cone around the mount axis free) does not hold on the step-2 fields, and even bare stems and yokes are hit. The medium and heavy ankle bosses are longer than 2r (82.4 vs 80; 101.4 vs 90, no knob fixes it). Every way out is a redesign, so the orchestrator parked the plan as blocked with its WIP branch kept, held PLAN-armor-refit (it depends on pack-mounts), and continued with step 5 (PLAN-joint-limits-roll onward), which depends on neither.
 
 ## Open points (O)
 
@@ -52,6 +53,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O10 (PLAN-utility-arm-layout): the plan's central goal A3 is met on no suit. The arm clips the head, neck and yoke at steep pitches, plus some gun-arm and unreached cases, with grouped lists on `armFiringViolations`. It was merged as measured (D18), so it needs a design decision: a wider l range than [150, 450] (light and medium sit near the cap), a different arm base, or accepting the clips at extreme pitches. Look first at `/tmp/unbound_sv/utility-arm-layout/extra/light_slot5/pitch80/front/1400.png` (the light's arm through its helmet) and `.../light_slot5/pitch-89` against `pitch-88` (the elbow snap). After re-anchoring (D18) the counts are 185 / 195 / 326, and A6 is measured on every suit.
 - O11 (PLAN-arm-weapon-ready): (a) The light's hang touches stow 2 with zero margin (A4 allows that), so the first ready motion clips the stow; adding a margin would change PLAN-utility-arm-layout's reproducible rows. (b) The medium and heavy vias sit about 1 m behind the body; judge whether the ready reads as a loop. (c) Review D19's elbow-hint amendment.
 - O12 (PLAN-anatomy-mesh): (a) the colour of the helmet crest and chin plates (secondary tone, outside the strict three-colour rule); (b) the taste list in ISSUES "Anatomy-mesh leftovers" (a): muscles legible only within ~3 m (D22), trunks, V-taper, pear-shaped heavy, waist ring, faint crest.
+- O13 (PLAN-pack-mounts, blocked): per right pod, the nearest firing direction to the mount axis / the largest empty cap on the sphere (deg):
+  - light: main 44.3 / 71.8, shoulder 15.6 / 31.3;
+  - medium: main_lower 48.8 / 72.2, main_upper 33.3 / 49.2, shoulder 28.9 / 31.8, ankle 32.1 / 38.9;
+  - heavy: main_lower 43.3 / 65.6, main_upper 28.5 / 50.2, lower_outer 12.4 / 35.1, upper_outer 28.0 / 36.2, shoulder 30.6 / 31.4, hip 19.3 / 31.4, ankle_outer 27.6 / 36.0, ankle_inner 51.0 / 71.2.
+  A pan needs about beta + 37-41 deg. Options from the coder:
+  - (a) mounts as obstacles of the firing rule (changes A3/B2/B3);
+  - (b) clearance only for the 26 jet directions (saves the mains, not shoulders/hips);
+  - (c) another anchor/axis rule (saves at most the lower mains);
+  - (d) accept flames near the pans, or drop the pans and keep struts for the yoked orbs;
+  - (e) move the shoulder/hip/ankle orbs (reopens step 2).
+  Also: the chest base and sockets are hit in corner directions, and the plan asks for a render:mount_mesh <-> render:suit_mesh cycle. Pictures: /tmp/unbound_sv/pack-mounts/r1/free_cones/. Still open from earlier plans: the mesh-mode pack inside out and the heavy's floating hip orbs (D14). PLAN-armor-refit waits on this.
 
 ## Plans
 
