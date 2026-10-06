@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PLAN-thruster-orbs, fields of fire and clipping: every suit from the back, the side and the top,
-# 3 m away, mid detail (--suit-model body), at 1280x720 and 1920x1080. Every action is held 800 ms
+# 3 m away, mid detail (--suit-model body), at 1280x720 (developer rule: 720p only). Every action is held 800 ms
 # from 0 and shot at 300 (idle at 100): idle, up, down, forward, back, left, back_up (the
 # developer's case: on the light the mains fire down and the shoulder orbs forward),
 # forward_left_down, look_down_up (view pitched -60 while jetting up). Leaning bodies, spawned in
@@ -38,7 +38,7 @@ leans=(
 )
 
 for suit in light medium heavy; do
-    for size in 1280x720 1920x1080; do
+    for size in 1280x720; do
         for camera in back side top; do
             common=(--suit "$suit" --suit-model body --camera "$camera" --distance 3000
                 --size "$size")
