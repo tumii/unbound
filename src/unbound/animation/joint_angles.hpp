@@ -42,6 +42,10 @@ struct LimbDirections {
 /// \brief The four limbs, in this order.
 enum class Limb : U8 { k_left_arm, k_right_arm, k_left_leg, k_right_leg };
 
+/// \brief The two limb kinds: arms (parent: the chest) and legs (parent: the pelvis). Each has one
+///   joint-limit tree per suit (`joint_limits.hpp`).
+enum class LimbKind : U8 { k_arm, k_leg };
+
 /// \brief Number of limbs (`Limb` values).
 inline constexpr std::size_t k_limb_count = 4;
 
