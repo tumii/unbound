@@ -399,13 +399,17 @@ struct SuitPartMeshes {
 ///   of the part's bone (`bodyPartBones(kind, side).bone`): local `(x, y, z) = (right, up,
 ///   forward)` of the body frame, origin on `suitSkeleton(suit).joint[bone]`, millimetres.
 ///   Base: `buildUndersuitPartMesh(suit, i)` (render/anatomy_mesh.hpp) for every `hasAnatomy`
-///   kind (`k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`, `k_forearm`,
-///   `k_thigh`, `k_shin`); the joint sphere lofts, the ankle, jaw and hand stand-ins, the helmet
-///   shell or dome, the boot and the pack's cushion and front face as stated per kind below.
-///   Armour: the plates stated per kind below, in that order; empty (no vertices) for `k_jaw`,
-///   `k_yoke`, `k_pelvis`, `k_elbow_joint`, `k_hand`, `k_hip_joint`, `k_knee_joint`,
-///   `k_ankle_joint`, `k_foot`, and for `k_neck`, `k_upper_arm`, `k_thigh` without scale mail. No
-///   base vertex is `k_emissive` or `k_secondary`.
+///   centre or right part (a left part's base is its right twin's mirrored, as every left layer
+///   below; it equals the left part's own `buildUndersuitPartMesh` only up to the surface nets'
+///   sampling) of the kinds `k_neck`, `k_yoke`, `k_chest`, `k_abdomen`, `k_pelvis`, `k_upper_arm`,
+///   `k_forearm`, `k_thigh`, `k_shin`; the joint sphere lofts, the ankle, jaw and hand stand-ins,
+///   the helmet shell, the boot and the pack's cushion and front face as stated per kind below.
+///   Armour: the plates stated per kind below, in that order; empty (no vertices) exactly when
+///   the per-kind rule adds nothing: always for `k_jaw`, `k_yoke`, `k_pelvis`, `k_elbow_joint`,
+///   `k_hand`, `k_hip_joint`, `k_knee_joint`, `k_ankle_joint`, `k_foot`; for `k_neck`,
+///   `k_upper_arm`, `k_thigh` without scale mail; for `k_abdomen` without scale mail and with
+///   `A.abdomen_chevrons == 0` (the light); for `k_shoulder_joint` with `A.shoulder_chevrons == 0`.
+///   No base vertex is `k_emissive` or `k_secondary`.
 /// \pre `suit` valid.
 /// \detail With `A = armorLayout(suit)`, `t = A.plate_thickness`, `ts = A.scale_thickness`, `S =
 ///   A.scale_mail ? 4 ts : 0`, `p_s = A.scale_length (1 - A.scale_overlap_percent / 100)`, `K =
@@ -460,20 +464,26 @@ struct SuitPartMeshes {
 ///     vertices), the rest `k_primary`;
 ///   - `k_head` (PLAN-anatomy-mesh Design §Helmet; `E` the core head ellipsoid grown by `inflation
 ///     - t`, semi-axes `(s_r, s_u, s_f)` about its centre; the visor band, which the brow and
-///     cheeks frame, is `s_u / 4` either side of `body_proportions.eye_up`): only `k_primary`
-///     vertices, and every vertex of both layers has `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp;
-///     the armour-reach envelope above does not apply). Base: `buildHelmetShellMesh(suit)`
-///     (render/anatomy_mesh.hpp, the dome with the chin guard blended in). Armour, hard-edged: the
-///     brow chevron (`buildChevron`, `lift = 0`, point down on the centre line, virtual box half
-///     extents `(0.8 s_r, s_u, 0.85 s_f - t)`) across the forehead just above the visor band; two
-///     mirrored cheek plates from the centre line under the visor out to below the outermost
-///     `suitHelmetOptics` optic, down to the jaw and in to a downward point at the chin centre line
-///     (each about 1 mm short of the mirror plane), their outer face `t / 2` inside `E`; and
-///     `A.helmet_crest_plates` elongated hexagonal plates along the sagittal centre line from above
-///     the brow over the crown toward the back, each lapping over the next toward the back, their
-///     front ends `2 t` and back ends `t` inside `E`. Each point the plates place in a unit
-///     direction `u` (shares of the semi-axes) lies at `E`'s surface point `centre + u * semi`
-///     moved along the direction from the centre by the stated offset;
+///     cheeks frame, is `s_u / 4` either side of `body_proportions.eye_up`): base every vertex
+///     `k_undersuit` (the dark shell), armour every vertex `k_primary` (fix round 1: the plates
+///     read against the shell); every vertex of both layers has `helmetEnvelopeOutsideMm <= 0.5`
+///     (anatomy.hpp; the armour-reach envelope above does not apply). Base:
+///     `buildHelmetShellMesh(suit)` (render/anatomy_mesh.hpp, the dome with the chin guard blended
+///     in). Armour, hard-edged: the brow chevron (`buildChevron`, `lift = 0`, point down on the
+///     centre line, thickness `t`) across the forehead just above the visor band, its virtual box
+///     of half extents `(s_r k - 0.6 t, s_u, s_f k - 0.6 t)` with `k = sqrt(1 - (y_b / s_u)^2)`,
+///     `y_b` the chevron's mean height above the centre (the box's inscribed ellipse is `E`'s
+///     horizontal section at the brow, pulled in by `0.6 t`); two mirrored cheek plates from the
+///     centre line under the visor out to below the outermost `suitHelmetOptics` optic, down to the
+///     jaw and in to a downward point at the chin centre line (each about 1 mm short of the mirror
+///     plane), `t` thick, their outer face `0.8 t` outside the shell; and `A.helmet_crest_plates`
+///     elongated hexagonal plates along the sagittal centre line from above the brow over the crown
+///     toward the back, each lapping over the next toward the back, their front ends `0.2 t` inside
+///     and back ends `0.8 t` outside the shell, extruded `t` inward. Each point the cheek and crest
+///     plates place in a unit direction `u` (shares of the semi-axes) lies on the ray from `E`'s
+///     centre through `centre + u * semi`, at that ray's first point on the shell solid's surface
+///     (`helmetShellOutsideMm == 0`; over the jaw the chin guard) moved along the ray by the stated
+///     offset, so the plates stand on the shell, the cheek plates on the chin guard;
 ///   - `k_backpack` (`w(y)` the box's half width at height `y`: the continuous linear taper from
 ///     `taper_bottom_half_right` at the bottom face to `half_extents.right` at the top face, as in
 ///     the envelope above; `hy = half.up`; `rear`, `front` the box's rear and front faces; `D =

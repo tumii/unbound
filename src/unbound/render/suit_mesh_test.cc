@@ -589,7 +589,10 @@ TEST_P(BuildSuitMeshesTest, TheHelmetOpticsAndPackKeepTheirTones) {
         SCOPED_TRACE(i);
         EntityMeshData const& m = m_meshes[i];
         if (part.kind == BodyPartKind::k_head) {
-            EXPECT_EQ(toneCount(m, MeshTone::k_primary), m.vertices.size());
+            EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_undersuit),
+                      m_layers[i].base.vertices.size());
+            EXPECT_EQ(toneCount(m_layers[i].armor, MeshTone::k_primary),
+                      m_layers[i].armor.vertices.size());
             EXPECT_EQ(componentCount(m), 4u + layout.helmet_crest_plates);
         } else if (part.kind == BodyPartKind::k_backpack) {
             EXPECT_GT(toneCount(m, MeshTone::k_primary), 0u);

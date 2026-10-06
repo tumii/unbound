@@ -15,6 +15,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/muscle.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
@@ -120,6 +121,9 @@ P3 halfSizes(FrameOffsetMm half_extents) {
             static_cast<double>(half_extents.up.numerical_value_in(mm)),
             static_cast<double>(half_extents.forward.numerical_value_in(mm))};
 }
+
+/// \brief `v` in millimetres.
+double mmD(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 
 double radiusMm(BodyPart const& part) {
     return static_cast<double>(part.radius.numerical_value_in(mm));
@@ -608,8 +612,12 @@ EntityMeshData pauldronMesh(P3 const& center, double radius, ArmorLayout const& 
 ///   ellipsoid's right and forward semi-axes; its half height is the up semi-axis), its span, its
 ///   point's drop below its ends and its height (shares of the up semi-axis), and the gap (share of
 ///   the up semi-axis) between the visor band's top and the point's lower edge.
-constexpr double k_brow_half_x_share = 0.8;
-constexpr double k_brow_half_z_share = 0.85;
+constexpr double k_brow_half_x_share = 1.0;
+constexpr double k_brow_half_z_share = 1.0;
+/// \brief How far (in plate thicknesses) the brow's virtual box sits inside the shell's horizontal
+///   section at the brow: the chevron's lifted upper edge, where the section narrows, then stays in
+///   the helmet envelope.
+constexpr double k_brow_sink_share = 0.6;
 constexpr double k_brow_span = 0.8;
 constexpr double k_brow_drop_share = 0.15;
 constexpr double k_brow_height_share = 0.12;
@@ -627,20 +635,44 @@ constexpr double k_cheek_centre_gap_mm = 1.0;
 constexpr double k_crest_front_angle_rad = 0.7;
 constexpr double k_crest_back_angle_rad = -1.2;
 constexpr double k_crest_width_share = 0.24;
+/// \brief How far a helmet plate's outer face stands out of the shell, in plate thicknesses: its
+///   inner face sits `1 - k_plate_stand_share` thicknesses inside, so each plate shows a readable
+///   edge while staying in the helmet envelope (one plate thickness outside the shell).
+constexpr double k_plate_stand_share = 0.8;
 
 /// \brief The helmet shell ellipsoid in the head bone's frame: its centre and its semi-axes
 ///   `(right, up, forward)`.
 struct HelmetShell {
     P3 center;
     P3 semi;
+    suit::SuitType suit;
+    P3 joint;
 };
 
-/// \brief The point of `shell` in the unit-sphere direction `u` (shares of the semi-axes): the
-///   ellipsoid's surface point `center + u * semi` (componentwise), moved `offset` (mm) along the
-///   unit direction from the centre to it (PLAN-anatomy-mesh Design §Helmet).
+/// \brief How far the head-bone-frame point `p` lies outside `shell`'s solid
+///   (`helmetShellOutsideMm`; `joint` is the head joint in the body frame).
+double shellOutside(HelmetShell const& shell, P3 const& p) {
+    return helmetShellOutsideMm(shell.suit, p.x + shell.joint.x, p.z + shell.joint.z,
+                                p.y + shell.joint.y);
+}
+
+/// \brief The point of `shell` in the unit-sphere direction `u` (shares of the semi-axes): along
+///   the ray from the centre through the ellipsoid point `center + u * semi` (componentwise), the
+///   first point on the shell solid's surface (`helmetShellOutsideMm == 0`, bisection to 1e-3 mm;
+///   over the jaw the chin guard, elsewhere the ellipsoid), moved `offset` (mm) along the ray.
 P3 shellPoint(HelmetShell const& shell, P3 const& u, double offset) {
-    P3 const surface{u.x * shell.semi.x, u.y * shell.semi.y, u.z * shell.semi.z};
-    return shell.center + surface + (unitOrZero(surface) * offset);
+    P3 const direction = unitOrZero(P3{u.x * shell.semi.x, u.y * shell.semi.y, u.z * shell.semi.z});
+    double low = 0.0;
+    double high = 4.0 * std::max({shell.semi.x, shell.semi.y, shell.semi.z});
+    while (high - low > 1e-3) {
+        double const middle = (low + high) / 2.0;
+        if (shellOutside(shell, shell.center + (direction * middle)) >= 0.0) {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    return shell.center + (direction * (high + offset));
 }
 
 /// \brief The unit-sphere direction on the front of the head (`z >= 0`) of shares `(x, y)`.
@@ -670,8 +702,8 @@ EntityMeshData cheekPlate(HelmetShell const& shell, double visor_bottom, P3 cons
     }};
     std::array<P3, 8> corner{};
     for (std::size_t bits = 0; bits < corner.size(); ++bits) {
-        double const offset =
-            ((bits & 4U) != 0U) ? -(thickness / 2.0) : -(thickness / 2.0) - thickness;
+        double const offset = ((bits & 4U) != 0U) ? k_plate_stand_share * thickness
+                                                  : (k_plate_stand_share - 1.0) * thickness;
         corner[bits] = shellPoint(shell, frontShare(outline[bits & 3U]), offset);
     }
     return hexahedronTriangleMesh(corner, MeshTone::k_primary);
@@ -693,8 +725,8 @@ EntityMeshData crestPlates(HelmetShell const& shell, int count, double overlap, 
     for (int k = 0; k < count; ++k) {
         double const front_angle = k_crest_front_angle_rad - (k * pitch);
         double const back_angle = front_angle - (pitch * (1.0 + overlap));
-        P3 const front = on_meridian(front_angle, -2.0 * thickness);
-        P3 const back = on_meridian(back_angle, -thickness);
+        P3 const front = on_meridian(front_angle, (k_plate_stand_share - 1.0) * thickness);
+        P3 const back = on_meridian(back_angle, k_plate_stand_share * thickness);
         P3 const along = back - front;
         P3 const lateral{half_width, 0.0, 0.0};
         std::array<P3, 6> const outline{
@@ -718,10 +750,14 @@ EntityMeshData helmetPlates(HelmetShell const& shell, double visor_top, double v
     double const up = shell.semi.y;
     double const drop = up * k_brow_drop_share;
     double const height = up * k_brow_height_share;
+    double const top_y = visor_top + (up * k_brow_gap_share) + drop + height;
+    double const brow_y = (top_y - (height / 2.0) - (drop / 2.0)) / up;
+    double const section = std::sqrt(std::max(0.0, 1.0 - (brow_y * brow_y)));
+    double const sink = k_brow_sink_share * thickness;
     ChevronShape const brow{
-        .half = toFloat3(P3{shell.semi.x * k_brow_half_x_share, up,
-                            (shell.semi.z * k_brow_half_z_share) - thickness}),
-        .top_y = static_cast<float>(visor_top + (up * k_brow_gap_share) + drop + height),
+        .half = toFloat3(P3{(shell.semi.x * section * k_brow_half_x_share) - sink, up,
+                            (shell.semi.z * section * k_brow_half_z_share) - sink}),
+        .top_y = static_cast<float>(top_y),
         .drop = static_cast<float>(drop),
         .height = static_cast<float>(height),
         .thickness = static_cast<float>(thickness),
@@ -927,6 +963,8 @@ struct PartContext {
     double visor_bottom;
     P3 helmet_semi;
     P3 outer_optic;
+    suit::SuitType suit;
+    P3 head_joint;
 };
 
 /// \brief The limb taper: `radius` at `a` (`along` 0) to `k_limb_taper` of it at `b` (`along`
@@ -1115,7 +1153,10 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
     switch (part.kind) {
         case BodyPartKind::k_head:
             return {.base = {},
-                    .armor = helmetPlates(HelmetShell{.center = a, .semi = context.helmet_semi},
+                    .armor = helmetPlates(HelmetShell{.center = a,
+                                                      .semi = context.helmet_semi,
+                                                      .suit = context.suit,
+                                                      .joint = context.head_joint},
                                           context.visor_top, context.visor_bottom,
                                           context.outer_optic, layout)};
         case BodyPartKind::k_jaw:
@@ -1809,17 +1850,20 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             visor_bottom = eye - band;
         }
     }
-    PartContext const context{.layout = layout,
-                              .elbow_radius = armorOvershoot(suit, BodyPartKind::k_forearm),
-                              .thigh_radius = thigh_radius,
-                              .strap_x = (neck_radius + shoulder_x) / 2.0,
-                              .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
-                              .shin_keep_out = podKeepOuts(suit, Bone::k_right_shin),
-                              .shin_scale_keep_out = podScaleKeepOuts(suit, Bone::k_right_shin),
-                              .visor_top = visor_top,
-                              .visor_bottom = visor_bottom,
-                              .helmet_semi = helmet_semi,
-                              .outer_optic = outer_optic};
+    PartContext const context{
+        .layout = layout,
+        .elbow_radius = armorOvershoot(suit, BodyPartKind::k_forearm),
+        .thigh_radius = thigh_radius,
+        .strap_x = (neck_radius + shoulder_x) / 2.0,
+        .shin_overshoot = armorOvershoot(suit, BodyPartKind::k_shin),
+        .shin_keep_out = podKeepOuts(suit, Bone::k_right_shin),
+        .shin_scale_keep_out = podScaleKeepOuts(suit, Bone::k_right_shin),
+        .visor_top = visor_top,
+        .visor_bottom = visor_bottom,
+        .helmet_semi = helmet_semi,
+        .outer_optic = outer_optic,
+        .suit = suit,
+        .head_joint = P3{mmD(head_joint.right), mmD(head_joint.up), mmD(head_joint.forward)}};
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];

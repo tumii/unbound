@@ -53,15 +53,16 @@ struct MuscleSolid {
 ///     100 * r_t` along forward;
 ///   - semi-axes: a box host's semi percent of each half extent; on a capsule host the body axis
 ///     with the largest `|u|` component takes its percent of `L`, the other two theirs of `r_t`;
-///   - `S = Q + n t*`, the smallest `t* >= 0` with `bodyPartOutsideMm(H, S) >= 0`, by bisection to
-///     1e-3 mm on `[0, 2 * the largest reference size]`;
 ///   - `h = proud_percent * muscleReliefPercent(suit) * drawnInflation(host kind, inflation) /
 ///     10000` (mm, real);
+///   - `apex = Q + n t_h`, the smallest `t_h >= 0` with `bodyPartOutsideMm(H, Q + n t_h) >= h`,
+///     by bisection to 1e-5 mm on `[0, 2 * the largest reference size + h]` (where `n` is not the
+///     surface normal the apex therefore stands further along `n` than the surface point plus `h`);
 ///   - the semi-axes are rounded to the nearest mm (half away from zero), each at least 1 mm;
-///     with `s_n` the rounded semi-axis along `n`'s axis, the solid's centre is `S + n (h - s_n)`
+///     with `s_n` the rounded semi-axis along `n`'s axis, the solid's centre is `apex - n s_n`
 ///     rounded to the nearest mm per component (half away from zero), so the solid's extent along
 ///     `n` ends within 0.5 mm of the apex;
-///   - `blend_mm = blend_percent * drawnInflation(host kind, inflation) / 100`; `apex = S + n h`.
+///   - `blend_mm = blend_percent * drawnInflation(host kind, inflation) / 100`.
 ///   So the apex lies outside `H` by `h` within 1e-3 mm (`bodyPartOutsideMm(H, apex)`); the
 ///   solid's centre lies strictly inside `H`; its semi-axis along `n` exceeds `h`. A left solid is
 ///   its right twin with `side = k_left` and its centre `mirroredAcrossRight` (semi-axes equal); a
