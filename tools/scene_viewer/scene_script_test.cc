@@ -156,6 +156,45 @@ TEST(ParseSceneArgsTest, UnknownBodyMotionIsTheDocumentedError) {
     EXPECT_EQ(std::get<std::string>(result), "unknown --body-motion 'x'");
 }
 
+// PLAN-anatomy-mesh: --mesh-armor on|off; the default is on.
+TEST(ParseSceneArgsTest, MeshArmorDefaultsToOn) {
+    std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
+    EXPECT_TRUE(std::get<SceneScript>(result).mesh_armor);
+}
+
+TEST(ParseSceneArgsTest, MeshArmorParsesBothValues) {
+    std::variant<SceneScript, std::string> const off =
+        parseSceneArgs({"--out", "/tmp/s", "--mesh-armor", "off"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(off));
+    EXPECT_FALSE(std::get<SceneScript>(off).mesh_armor);
+    std::variant<SceneScript, std::string> const on =
+        parseSceneArgs({"--out", "/tmp/s", "--mesh-armor", "on"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(on));
+    EXPECT_TRUE(std::get<SceneScript>(on).mesh_armor);
+}
+
+TEST(ParseSceneArgsTest, TheLastMeshArmorWins) {
+    std::variant<SceneScript, std::string> const off =
+        parseSceneArgs({"--out", "/tmp/s", "--mesh-armor", "on", "--mesh-armor", "off"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(off));
+    EXPECT_FALSE(std::get<SceneScript>(off).mesh_armor);
+    std::variant<SceneScript, std::string> const on =
+        parseSceneArgs({"--out", "/tmp/s", "--mesh-armor", "off", "--mesh-armor", "on"});
+    ASSERT_TRUE(std::holds_alternative<SceneScript>(on));
+    EXPECT_TRUE(std::get<SceneScript>(on).mesh_armor);
+}
+
+TEST(ParseSceneArgsTest, UnknownMeshArmorIsTheDocumentedError) {
+    for (std::string_view const value : {"x", "On", "1"}) {
+        std::variant<SceneScript, std::string> const result =
+            parseSceneArgs({"--out", "/tmp/s", "--mesh-armor", value});
+        ASSERT_TRUE(std::holds_alternative<std::string>(result)) << value;
+        EXPECT_EQ(std::get<std::string>(result),
+                  "unknown --mesh-armor '" + std::string(value) + "'");
+    }
+}
+
 // PLAN-death-debris: --death-debris on|off; the game's default is on.
 TEST(ParseSceneArgsTest, DeathDebrisDefaultsToOn) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
