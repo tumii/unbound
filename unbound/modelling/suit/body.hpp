@@ -165,9 +165,14 @@ struct BodyPartBones {
 
 /// \brief Whether two parts may touch: true iff a bone of the first (`bone` or `end_bone` of
 ///   `bodyPartBones(first_kind, first_side)`) equals a bone of the second, or is `boneParent` of
-///   one, or the reverse. Symmetric; true for every part with itself. Siblings (two bones with the
-///   same parent) are not adjacent: the two thighs, a thigh and the abdomen, the head and the
-///   chest are not.
+///   one, or the reverse; and, beyond the bone rule, for `k_chest` with `k_pelvis` (either order).
+///   Symmetric; true for every part with itself. Siblings (two bones with the same parent) are not
+///   adjacent: the two thighs, a thigh and the abdomen, the head and the chest are not.
+/// \detail The chest-pelvis exception is the developer's decision (2026-10-06, run log O15,
+///   PLAN-body-proportions): the telescoped pelvis reaches `pelvis.rounding` into the abdomen's
+///   span (`buildCoreBody`), so at full forward torso pitch the chest's lower edge meets the
+///   pelvis's rounded top (the heavy by 4.4 mm at -89 degrees); that contact is a structural
+///   relation of the torso, on every suit, not a self-clip.
 /// \pre each `(kind, side)` valid as for `bodyPartBones`.
 [[nodiscard]] constexpr bool partsAdjacent(BodyPartKind first_kind, BodySide first_side,
                                            BodyPartKind second_kind, BodySide second_side) {
@@ -181,7 +186,8 @@ struct BodyPartBones {
             if (touch(x, y)) return true;
         }
     }
-    return false;
+    return (first_kind == BodyPartKind::k_chest && second_kind == BodyPartKind::k_pelvis) ||
+           (first_kind == BodyPartKind::k_pelvis && second_kind == BodyPartKind::k_chest);
 }
 
 /// \brief `part` grown by `delta`: sphere `radius + delta`; ellipsoid every semi-axis `+ delta`;

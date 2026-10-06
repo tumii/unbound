@@ -502,6 +502,7 @@ TEST(PartsAdjacentTest, SiblingsAndDistantPartsAreNotAdjacent) {
                                BodySide::k_center));
 }
 
+// The bone rule plus the documented chest-pelvis exception (developer, O15, PLAN-body-proportions).
 TEST(PartsAdjacentTest, IsTheDocumentedBoneRule) {
     auto const linked = [](Bone x, Bone y) {
         return x == y || boneParent(x) == y || boneParent(y) == x;
@@ -511,8 +512,11 @@ TEST(PartsAdjacentTest, IsTheDocumentedBoneRule) {
         BodyPartBones const bx = bodyPartBones(x.kind, x.side);
         for (KindSide const& y : parts) {
             BodyPartBones const by = bodyPartBones(y.kind, y.side);
-            bool const expected = linked(bx.bone, by.bone) || linked(bx.bone, by.end_bone) ||
-                                  linked(bx.end_bone, by.bone) || linked(bx.end_bone, by.end_bone);
+            bool const expected =
+                linked(bx.bone, by.bone) || linked(bx.bone, by.end_bone) ||
+                linked(bx.end_bone, by.bone) || linked(bx.end_bone, by.end_bone) ||
+                (x.kind == BodyPartKind::k_chest && y.kind == BodyPartKind::k_pelvis) ||
+                (x.kind == BodyPartKind::k_pelvis && y.kind == BodyPartKind::k_chest);
             EXPECT_EQ(partsAdjacent(x.kind, x.side, y.kind, y.side), expected)
                 << static_cast<int>(x.kind) << " " << static_cast<int>(y.kind);
         }
