@@ -1,7 +1,8 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# PLAN-thruster-layout: the greedy descent that searches every suit's thruster orb positions
-# until each orb's field of fire is strictly clear. Tool only; nothing in the game links it.
+# PLAN-compact-pods (was PLAN-thruster-layout): the deterministic descent that searches every
+# suit's thruster orb positions under the compactness, stow and mount constraints, then grows the
+# pans. Tool only; nothing in the game links it.
 cc_library(
     name = "layout_search",
     srcs = ["layout_search.cpp"],
@@ -9,9 +10,12 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_layout_check",
+        "//src/unbound/animation:thruster_mount",
         "//src/unbound/render:entity_visual_tuning",
-        "//unbound/common:fundamental_types",
+        "//unbound/common:enum",
         "//unbound/common:suit",
+        "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
     ],
@@ -22,18 +26,26 @@ cc_binary(
     srcs = ["search_main.cpp"],
     deps = [
         ":layout_search",
+        "//src/unbound/animation:arm_layout",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_layout_check",
+        "//src/unbound/animation:thruster_mount",
         "//src/unbound/render:entity_visual_tuning",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
     ],
 )
 
+# The light suit's search runs in the test; the medium and heavy rows are covered by the row
+# assertions (tests/render_sim/thruster_orbs_step_world_test.cc).
 cc_test(
     name = "layout_search_test",
+    size = "large",
     srcs = ["layout_search_test.cc"],
     deps = [
         ":layout_search",
+        "//src/unbound/animation:thruster_layout_check",
+        "//src/unbound/animation:thruster_mount",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/modelling:suit",
