@@ -215,3 +215,22 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-anatomy-mesh: the muscle table, the mesh-mode host parts and the undersuit solid.
+cc_library(
+    name = "anatomy",
+    srcs = ["suit/anatomy.cpp"],
+    hdrs = [
+        "suit/anatomy.hpp",
+        "suit/muscle.hpp",
+    ],
+    deps = [
+        ":body_solid",
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+    ],
+)
