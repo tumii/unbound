@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -9,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -445,23 +447,36 @@ ArmReadySearchResult readyDescent(suit::SuitType type, ArmLayout const& base,
                  suitName(type), start_index + 1, current.count,
                  static_cast<long long>(current.score));
     while (true) {
-        std::optional<std::pair<Evaluation, ArmReadyPath>> best;
+        std::vector<ArmReadyPath> candidates;
         for (std::size_t component = 0; component < 6; ++component) {
             for (int const step : {10, 20, 40, 80}) {
                 for (int const sign : {-1, 1}) {
                     ArmReadyPath candidate = layout.ready;
                     *readyComponents(candidate)[component] += (sign * step) * mm;
-                    if (!readyAdmissible(candidate)) continue;
-                    ArmLayout trial = layout;
-                    trial.ready = candidate;
-                    std::size_t const bound = best.has_value() ? best->first.count : current.count;
-                    std::size_t const count = armReadyViolationCount(trial, type, bound);
-                    if (count > bound) continue;
-                    Evaluation const evaluation{count, readyScore(type, trial)};
-                    if (!best.has_value() || evaluation < best->first) {
-                        best = std::pair{evaluation, candidate};
-                    }
+                    if (readyAdmissible(candidate)) candidates.push_back(candidate);
                 }
+            }
+        }
+        std::vector<std::optional<Evaluation>> evaluations(candidates.size());
+        std::atomic<std::size_t> next{0};
+        auto const work = [&] {
+            for (std::size_t i = next++; i < candidates.size(); i = next++) {
+                ArmLayout trial = layout;
+                trial.ready = candidates[i];
+                std::size_t const count = armReadyViolationCount(trial, type, current.count);
+                if (count > current.count) continue;
+                evaluations[i] = Evaluation{count, readyScore(type, trial)};
+            }
+        };
+        std::vector<std::thread> workers;
+        unsigned const threads = std::max(1U, std::thread::hardware_concurrency());
+        for (unsigned t = 0; t < threads; ++t) workers.emplace_back(work);
+        for (std::thread& worker : workers) worker.join();
+        std::optional<std::pair<Evaluation, ArmReadyPath>> best;
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            if (!evaluations[i].has_value()) continue;
+            if (!best.has_value() || *evaluations[i] < best->first) {
+                best = std::pair{*evaluations[i], candidates[i]};
             }
         }
         if (!best.has_value() || !(best->first < current)) break;
