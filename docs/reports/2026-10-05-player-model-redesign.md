@@ -232,3 +232,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Plan file: deleted (design in `git show 3c97737^2:docs/plans/PLAN-body-proportions.md`).
   - Worktree and branch: removed.
   - Journals: none.
+
+### PLAN-look-pitch (re-plan segment 2)
+
+- Result: the head and body follow the look (neck 49, bend 25, follow range -74..65.4). The eye sits at the front of the helmet, and the sim eye, aim and first-person camera follow it without lag. No first-person view into the body (the developer's defect closed). The arms and guns in the steep-down view and the hand reach are demoted for segment 4 / PLAN-held-arm-reach (O17, O18, D31, D32). Three hash re-pins.
+- MERGED `afcd8e3`, main green: `bazel test //...` 354/354, `//:smoke` 1/1, unused deps clean (633 targets).
+- Write-back:
+  - STATUS: touched (a new "Look pitch" entry).
+  - ISSUES: touched (new "Look-pitch leftovers"; the first-person defect closed).
+  - PLAYTEST: touched (§HH 1153).
+  - KEYS: unchanged.
+  - MAP: touched (physics `look_rig.hpp`).
+  - Plan file: deleted (design in `git show afcd8e3^2:docs/plans/PLAN-look-pitch.md`).
+  - Worktree and branch: removed.
+  - Journals: `.handover/look-pitch*.md` folded via the coder's reports, deleted with the worktree.
