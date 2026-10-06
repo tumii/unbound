@@ -1358,6 +1358,7 @@ cc_library(
     deps = [
         "//unbound/game:deployable",
         ":anatomy_mesh",
+        ":arm_mesh",
         "//src/unbound/animation:hand",
         ":ski_dish",
         ":debris",
@@ -1918,6 +1919,7 @@ cc_library(
     hdrs = ["entity_effects.hpp"],
     deps = [
         ":api",
+        ":arm_mesh",
         ":debris",
         ":hover_mine_pose",
         "//unbound/common:extension",
