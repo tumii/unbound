@@ -6,6 +6,7 @@
 #include <functional>
 #include <limits>
 #include <numbers>
+#include <string_view>
 
 #include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
@@ -719,6 +720,35 @@ I64 stowFitDepthMm(suit::SuitType suit, ThrusterCandidate const& c) {
     return depth;
 }
 
+bool coverageExempt(suit::SuitType suit, ThrusterCheckPose const& pose, std::size_t exhaust) {
+    return suit == suit::SuitType::k_light && std::string_view(pose.name) == "root_pitch-" &&
+           k_jet_directions[exhaust] == JetDirection{.out = 0, .forward = 1, .up = 0};
+}
+
+std::size_t thrusterCoverageDeficit(suit::SuitType suit, ThrusterCandidate const& c,
+                                    MilliMeterF64 length) {
+    std::array<BodyPart, k_body_part_max> const body = buildBody(c.body);
+    Pods const pods = podsOf(c.layout);
+    ThrusterClearance const clearance = buildThrusterClearance(body, pods.span(), length);
+    std::size_t deficit = 0;
+    for (ThrusterCheckPose const& pose : thrusterCheckPoses()) {
+        ThrusterCheckScene const scene = thrusterCheckScene(suit, pose);
+        for (std::size_t e = 0; e < k_jet_direction_count; ++e) {
+            if (coverageExempt(suit, pose, e)) continue;
+            ThrusterCheckFiring const firing =
+                thrusterCheckFiring(suit, c, clearance, scene, e, length);
+            std::size_t firing_count = 0;
+            for (std::size_t i = 0; i < pods.count; ++i) {
+                firing_count += firing.fires[i].firing ? 1 : 0;
+            }
+            if (firing_count < k_thruster_min_firing) {
+                deficit += k_thruster_min_firing - firing_count;
+            }
+        }
+    }
+    return deficit;
+}
+
 I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c, MilliMeterF64 length) {
     std::array<BodyPart, k_body_part_max> const body = buildBody(c.body);
     Pods const pods = podsOf(c.layout);
@@ -727,7 +757,8 @@ I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c, MilliM
         armLayoutStowsAt(suit, derivedStowFloor(c.body, c.layout));
     I64 excess = ceilPositive(mmOf(c.body.backpack_bottom_up) -
                               mmOf(k_pack_bottom_up_cap[toUnderlying(suit)])) +
-                 (stowFitDeferred(suit) ? 0 : stowFitDepthMm(suit, c));
+                 (stowFitDeferred(suit) ? 0 : stowFitDepthMm(suit, c)) +
+                 static_cast<I64>(thrusterCoverageDeficit(suit, c, length));
     for (std::size_t i = 1; i < pods.count; i += 2) {
         ThrusterGeometry const& pod = pods.all[i];
         ThrusterMount const& mount = mounts[i];

@@ -42,7 +42,9 @@ struct SearchResult {
 ///     moved to `c - n (gap - floor(r / 2))` rounded componentwise to whole mm (`n` the outward
 ///     unit gradient, central difference 0.5 mm, of the obstacle part nearest `c`), each move kept
 ///     only when the layout with it still keeps `thrusterPlacementRelationsHold` (with the pack
-///     following) and the twin's `right > 0`. Both descend; the better final keys win (ties to s1).
+///     following) and the twin's `right > 0`; s3 s1 with the shoulder twin moved to the R4
+///     point of least gap (orchestrator D34; `shoulderSeeded` in the source, a 2 mm scan). All
+///     descend; the best final keys win (ties to the earlier start).
 ///   - Descent, with an all-zero pan row: each step evaluates every admissible move (each twin in
 ///     table order, axis right, forward, up, step 5, 10, 20, 40, 80 mm, sign `-` first; admissible
 ///     iff the moved layout with the pack following keeps `thrusterPlacementRelationsHold` and the
