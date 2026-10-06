@@ -122,14 +122,15 @@ struct ArmSearchResult {
 ///   the recounts of `armFiringViolations`, `armHangViolations`, `idleTiltViolations` and
 ///   `handMountViolations` on the result; `score_f = firingScore(type, layout)`, `score_h =
 ///   hangScore(type, layout)`.
-///   Reproducibility (PLAN-utility-arm-layout L1, review M2): for each suit the table row is this
-///   search's output: `k_suit_geometry_inputs[type]` has `arm_root_right == layout.root.right`,
+///   Provenance (PLAN-utility-arm-layout L1, review M2): each suit's table row was this search's
+///   output on the PLAN-thruster-orbs/-mannequin-skeleton body, and is re-searched in segments 3-4
+///   (PLAN-body-proportions); on the current body the row need not equal it. There,
+///   `k_suit_geometry_inputs[type]` had `arm_root_right == layout.root.right`,
 ///   `weapon_arm_segment_length == layout.segment_length`, `arm_hang == layout.hang`,
 ///   `arm_fire_hint == layout.fire_hint`, `idle_tilt_back == layout.idle_tilt_back`,
 ///   `body_proportions.backpack_top_half_right == layout.body.backpack_top_half_right`, and its
-///   `firing` equals `firing` entry by entry (its `k_throw` entry `{}` as well). Since every anchor
-///   is a constant of this header, re-running the search on its own pasted rows gives the same
-///   result.
+///   `firing` equal to `firing` entry by entry (its `k_throw` entry `{}` as well). Every anchor is
+///   a constant of this header, so the search is deterministic.
 [[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
 
 /// \brief A searched ready via (PLAN-arm-weapon-ready Design §4) with its remaining violation
