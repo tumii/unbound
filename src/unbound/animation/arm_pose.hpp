@@ -668,10 +668,11 @@ struct FlagReach {
 ///   (backward and up), out of the first-person view. Pure.
 /// \detail View frame (PLAN-utility-arm-rig criterion 11, checked 2026-09-29 at level aim and full
 ///   windup): the hand projects inside the 90 x 16:9 first-person frame on the light and heavy
-///   (vertical/depth about 0.37 and 0.48 on the light and heavy against 0.5625, measured with
-///   the eye at its rest point in the helmet's front, PLAN-look-pitch, developer decision O18;
-///   on the medium the hand sits just above the frame, 0.58, measured, not promised, until
-///   segment 4 re-lays the arm); at every windup progress the eye is outside the box and no point
+///   (vertical/depth about 0.37 and 0.48 against 0.5625, measured with the eye at its rest point
+///   in the helmet's front, PLAN-look-pitch, developer decision O18). On the medium this is
+///   measured, not promised: the hand sits just above the frame (vertical/depth 0.58 against
+///   0.5625) since the eye moved forward; segment 4 (PLAN-high-base-short-arm) re-lays the arm.
+///   At every windup progress the eye is outside the box and no point
 ///   of the box lies inside the suit's posed body (`posedBodyPartPoses`), for the protector, the
 ///   marker and the ground mine on every suit (the heavy restored by PLAN-utility-arm-layout). The
 ///   ground mine then covers at most about a fifth of the frame; the 1 m protector covers most of

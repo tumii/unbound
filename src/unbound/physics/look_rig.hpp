@@ -177,8 +177,9 @@ struct LookVector {
 ///   - `k_chest`: `C + rot_p(r.forward, r.up - j[k_chest].up)`.
 ///   - `k_head`: with the head joint `H = C + rot_p(0, j[k_head].up - j[k_chest].up)`, `H +
 ///     rot_{p - pose.head_pitch}(r.forward, r.up - j[k_head].up)`.
-///   (`r = rest_point`; `rest_point.right` is ignored.) For `LookPose{}` the result is exactly
-///   `(rest_point.forward, rest_point.up)`. Distances between two points on the same carrier are
+///   (`r = rest_point`; `rest_point.right` is ignored.) For `LookPose{}` the result is
+///   `(rest_point.forward, rest_point.up)` within rounding (`Length` is metres, so the mm values
+///   pass through one unit conversion). Distances between two points on the same carrier are
 ///   preserved; `head_pitch` moves no `k_chest` point and turns a `k_head` point about the head
 ///   joint `H` (`rest_point = j[k_head]` gives `H` itself). Pure.
 [[nodiscard]] inline LookOffset lookPointOffset(suit::SuitType suit, LookPose const& pose,
@@ -232,9 +233,8 @@ struct LookVector {
 ///   eyeRestPoint(suitGeometry(suit).body_proportions)` (modelling/suit/body.hpp: the eye in the
 ///   helmet just behind the optics row, developer decision O18, not on the capsule axis).
 /// \pre `suit` valid; `view_pitch` finite.
-/// \detail Exactly `(e.forward, e.up)` at `view_pitch == 0` (`e.up == eyeHeightMm(suit)`,
-/// `e.forward
-///   > 0`). Continuous in `view_pitch`;
+/// \detail `(e.forward, e.up)` at `view_pitch == 0` within rounding (`Length` is metres)
+///   (`e.up == eyeHeightMm(suit)`, `e.forward > 0`). Continuous in `view_pitch`;
 ///   constant beyond `±k_aim_frame_max_elevation`. Looking down the eye moves forward and down: at
 ///   `-k_aim_frame_max_elevation` `forward` is larger and `up` smaller than at 0. For every suit
 ///   and every `view_pitch`, `|forward|` is below `describe(suit).radius` (the eye stays inside
