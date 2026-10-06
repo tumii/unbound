@@ -186,6 +186,29 @@ void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
+/// \brief Draws `arm`'s meshes in `suitMeshPalette(armor_color, body_color, effect_color)` with
+///   `suitMeshGlow()`, then its fallbacks as primitives in `body_color` darkened by
+///   `k_arm_darken_scale`.
+void addArmMeshDraws(unbound::render3d::EntityRenderer& entity_renderer, ArmMeshDraws const& arm,
+                     SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color) {
+    addSuitMeshDraws(entity_renderer, arm.draws,
+                     suitMeshPalette(armor_color, body_color, effect_color));
+    SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
+    for (ArmFallbackBall const& ball : arm.fallback_balls) {
+        entity_renderer.addSphere(toRenderVec3(ball.center),
+                                  ball.radius.numerical_value_in(unbound::mm), darkened);
+    }
+    for (ArmFallbackSegment const& segment : arm.fallback_segments) {
+        addArmSegment(entity_renderer, toRenderVec3(segment.start), toRenderVec3(segment.end),
+                      segment.radius.numerical_value_in(unbound::mm), darkened);
+    }
+    for (unbound::WeaponBoxPose const& box : arm.fallback_boxes) {
+        entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
+                                       toRenderDir(box.forward), toRenderDir(box.right),
+                                       toRenderDir(box.up), darkened);
+    }
+}
+
 /// \brief Whether `kind` is a part drawn in first person in mesh mode (`suitMeshDraws`'
 ///   `k_first_person_arms`; the hands are drawn as their boxes).
 bool firstPersonMeshPart(unbound::BodyPartKind kind) {
@@ -415,7 +438,14 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::WeaponAim const& aim, unbound::TickPoint now,
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
-            SDL_FColor effect_color, unbound::BodyMotion const& motion) {
+            SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
+            SuitMeshTable const& meshes, SDL_FColor armor_color) {
+    if (model == SuitModel::k_mesh) {
+        addArmMeshDraws(entity_renderer,
+                        armMeshDraws(state, aim, now, flags, motion, meshes, RobotArm::k_utility),
+                        body_color, armor_color, effect_color);
+        return;
+    }
     unbound::ArmPose const pose = unbound::armPose(state, aim, now, flags, motion);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(unbound::mm);
     double const root_joint_radius_mm =
@@ -590,13 +620,21 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
-                    unbound::BodyMotion const& motion) {
+                    unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
+                    SDL_FColor armor_color, SDL_FColor effect_color) {
+    bool const mesh = model == SuitModel::k_mesh;
+    if (mesh) {
+        addArmMeshDraws(entity_renderer,
+                        armMeshDraws(state, aim, now, {}, motion, meshes, RobotArm::k_large),
+                        body_color, armor_color, effect_color);
+    }
     unbound::CarrierArmPoses const poses = unbound::carrierArmPoses(state, aim, now, motion);
     unbound::CarrierGripperPoses const grippers =
         unbound::carrierGripperPoses(state, aim, now, motion);
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::CarrierArmPose const& arm = poses.arms[i];
+        if (mesh && arm.carrier == unbound::weapon::WeaponCategoryType::k_large) continue;
         unbound::GripperPose const& gripper = grippers.grippers[i];
         double const segment_radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
         double const joint_radius_mm =

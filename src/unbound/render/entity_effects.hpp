@@ -396,11 +396,19 @@ void addArmWeaponBox(unbound::render3d::EntityRenderer& entity_renderer,
 ///   phase. From state alone, so a joined client draws a remote throw identically.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
-/// \pre `aim.frame` is a unit vector.
+///   The above is the draw of every `model` but `k_mesh`; `meshes` and `armor_color` are not read
+///   then. `k_mesh` (PLAN-utility-arm-mesh): one `addRigidMesh(draw.mesh, draw.origin,
+///   draw.right, draw.up, draw.forward, suitMeshPalette(armor_color, body_color, effect_color),
+///   glowForAlpha(k_glow_suit_seam, 1))` per entry of `armMeshDraws(state, aim, now, flags,
+///   motion, meshes, RobotArm::k_utility).draws`, in order, then its fallbacks as the primitives
+///   above in the darkened body colour (each fallback segment a cylinder from its start to its
+///   end, each fallback ball a sphere, each fallback box an oriented box); no hold cue.
+/// \pre `aim.frame` is a unit vector; for `k_mesh`, `meshes.arm` filled for the suit.
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::WeaponAim const& aim, unbound::TickPoint now,
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
-            SDL_FColor effect_color, unbound::BodyMotion const& motion);
+            SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
+            SuitMeshTable const& meshes, SDL_FColor armor_color);
 
 /// \brief An axis-aligned-in-yaw box: centre and half extents (right, forward, up order of the
 ///   deployable's own `half_extents` x, y, z), in mm.
@@ -494,11 +502,19 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `k_arm_darken_scale`. From state alone, so a joined client draws the same.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
-/// \pre `aim.frame` is a unit vector; as `carrierArmPoses`.
+///   The above is the draw of every `model` but `k_mesh`; `meshes`, `armor_color` and
+///   `effect_color` are not read then. `k_mesh` (PLAN-utility-arm-mesh): the large arm (`carrier
+///   == k_large`) draws as `addArm`'s `k_mesh` branch with `armMeshDraws(state, aim, now, {},
+///   motion, meshes, RobotArm::k_large)` (meshes in `suitMeshPalette(armor_color, body_color,
+///   effect_color)`, fallbacks as primitives in the darkened body colour); every other carrier arm
+///   (the small and medium pairs) exactly as above.
+/// \pre `aim.frame` is a unit vector; as `carrierArmPoses`; for `k_mesh`, `meshes.arm` filled
+///   for the suit.
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
-                    unbound::BodyMotion const& motion);
+                    unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
+                    SDL_FColor armor_color, SDL_FColor effect_color);
 
 /// \brief The grapple cord (PLAN-arm-alternatives, screen-space width bound added by
 ///   PLAN-grapple-physics, polyline/fade added by PLAN-grapple-rope): draws
