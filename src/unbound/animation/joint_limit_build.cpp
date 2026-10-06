@@ -654,7 +654,9 @@ AnatomyVerdict anatomyVerdict(LimbModel const& model, LimitNodeBox const& box) {
     if (phi_low > bend_range.max || phi_high < bend_range.min) return {true, false};
     bool const bend_inside = phi_low >= bend_range.min && phi_high <= bend_range.max;
     double const rule_bend = rollRuleMinBend(model.kind);
-    if (phi_high < rule_bend) return {false, bend_inside};
+    if (phi_high < rule_bend) {
+        return {false, bend_inside && limbWithinAnatomy(model.kind, centre, model.roll_rest)};
+    }
     double const rule_low = std::max(phi_low, rule_bend);
     double const sin_min =
         std::min(std::sin(rule_low * k_rad_per_deg), std::sin(phi_high * k_rad_per_deg));
@@ -672,7 +674,8 @@ AnatomyVerdict anatomyVerdict(LimbModel const& model, LimitNodeBox const& box) {
     if (phi_low >= rule_bend && cyclicMiss(low, high, window_low, window_high)) {
         return {true, false};
     }
-    return {false, bend_inside && roll_inside};
+    return {false,
+            bend_inside && roll_inside && limbWithinAnatomy(model.kind, centre, model.roll_rest)};
 }
 
 /// \brief The upper-segment verdicts of one root's `u` cell, memoized by depth and position.
