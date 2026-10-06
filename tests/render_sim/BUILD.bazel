@@ -14,6 +14,7 @@ cc_test(
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_layout_check",
         "//src/unbound/core",
         "//src/unbound/physics:sim",
         "//src/unbound/physics:types",
@@ -68,6 +69,7 @@ cc_test(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:anatomy",
         "//src/unbound/animation:skeleton",
+        "//src/unbound/animation:thruster_mount",
     ],
 )
 

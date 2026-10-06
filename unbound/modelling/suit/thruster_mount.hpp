@@ -91,9 +91,9 @@ struct ThrusterMountRow {
 /// \brief The pasted rows, indexed by `SuitType` (`tools/thruster_layout` output).
 inline constexpr std::array<ThrusterMountRow, static_cast<std::size_t>(suit::SuitType::k_count)>
     k_thruster_mount_rows{{
-        {.pan_deg = {0, 0, 0, 0, 0, 0, 0, 0}, .strut_deg = {0, 0, 0, 0, 0, 0, 0, 0}},
-        {.pan_deg = {0, 0, 0, 0, 0, 0, 0, 0}, .strut_deg = {0, 0, 0, 0, 0, 0, 0, 0}},
-        {.pan_deg = {0, 0, 0, 0, 0, 0, 0, 0}, .strut_deg = {0, 0, 0, 0, 0, 0, 0, 0}},
+        {.pan_deg = {38, 0, 0, 0, 0, 0, 0, 0}, .strut_deg = {0, 26, 0, 0, 0, 0, 0, 0}},
+        {.pan_deg = {40, 52, 0, 46, 0, 0, 0, 0}, .strut_deg = {0, 0, 26, 0, 0, 0, 0, 0}},
+        {.pan_deg = {39, 0, 0, 0, 0, 0, 40, 38}, .strut_deg = {0, 0, 0, 0, 29, 0, 0, 0}},
     }};
 
 /// \brief True iff for each pair `q < pair_count` of `suit` (the role of `suitThrusters(suit)[2 q +

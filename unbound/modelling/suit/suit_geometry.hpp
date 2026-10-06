@@ -514,10 +514,13 @@ struct ThrusterLayout {
 /// \brief The stow floor (mm, body frame `up`): `max(bodyLandmarks(body).backpack_bottom, max over
 ///   twins q < layout.pair_count with a main role (`k_main_lower`, `k_main_upper`,
 ///   `k_main_lower_outer`, `k_main_upper_outer`) of right[q].center.up +
-///   layout.pod_radius)`. The small stow and the small carrier root rest on it, so every main orb
-///   lies below the small stow (PLAN-compact-pods C6). Equals `backpack_bottom` when the inner
-///   mains (R2: their top on the pack bottom) are the only mains or the highest; the shoulder, hip
-///   and ankle twins never raise it. Pure, constexpr.
+///   layout.pod_radius)`, capped at `bodyLandmarks(body).backpack_top - 1 mm`. The small stow and
+///   the small carrier root rest on it, so every main orb lies below the small stow
+///   (PLAN-compact-pods C6) unless the main cluster reaches past the pack's top (the heavy, whose
+///   stows wait for PLAN-high-base-short-arm; the cap keeps its small carrier root below the
+///   medium one). Equals `backpack_bottom` when the inner mains (R2: their top on the pack bottom)
+///   are the only mains or the highest; the shoulder, hip and ankle twins never raise it. Pure,
+///   constexpr.
 /// \pre `layout.pair_count <= k_max_thruster_pairs`.
 [[nodiscard]] constexpr MilliMeterI32 derivedStowFloor(BodyProportions const& body,
                                                        ThrusterLayout const& layout) {
@@ -530,7 +533,7 @@ struct ThrusterLayout {
         }
         floor = std::max(floor, layout.right[q].center.up + layout.pod_radius);
     }
-    return floor;
+    return std::min(floor, bodyLandmarks(body).backpack_top - (1 * mm));
 }
 
 /// \brief The utility-arm root of `p`: `(root_right, bodyLandmarks(p).backpack_rear,
@@ -847,8 +850,8 @@ inline constexpr std::array
                             .foot_half = {.right = 48 * mm, .forward = 135 * mm, .up = 32 * mm},
                             .foot_forward = 80 * mm,
                             .foot_rounding = 20 * mm,
-                            .backpack_bottom_up = 1090 * mm,
-                            .backpack_bottom_half_right = 85 * mm,
+                            .backpack_bottom_up = 1010 * mm,
+                            .backpack_bottom_half_right = 140 * mm,
                             .backpack_half_forward = 17 * mm,
                             .backpack_top_half_right = 145 * mm,
                             .backpack_rounding = 14 * mm,
@@ -857,9 +860,9 @@ inline constexpr std::array
                         {.pod_radius = 35 * mm,
                          .right = {{
                              {.role = ThrusterRole::k_main_lower,
-                              .center = {.right = 50 * mm, .forward = -165 * mm, .up = 1055 * mm}},
+                              .center = {.right = 105 * mm, .forward = -159 * mm, .up = 975 * mm}},
                              {.role = ThrusterRole::k_shoulder,
-                              .center = {.right = 215 * mm, .forward = -190 * mm, .up = 1570 * mm}},
+                              .center = {.right = 204 * mm, .forward = -169 * mm, .up = 1560 * mm}},
                          }},
                          .pair_count = 2},
                     .firing = {{
@@ -941,8 +944,8 @@ inline constexpr std::array
                             .foot_half = {.right = 53 * mm, .forward = 145 * mm, .up = 35 * mm},
                             .foot_forward = 90 * mm,
                             .foot_rounding = 22 * mm,
-                            .backpack_bottom_up = 1215 * mm,
-                            .backpack_bottom_half_right = 95 * mm,
+                            .backpack_bottom_up = 915 * mm,
+                            .backpack_bottom_half_right = 140 * mm,
                             .backpack_half_forward = 20 * mm,
                             .backpack_top_half_right = 167 * mm,
                             .backpack_rounding = 17 * mm,
@@ -951,13 +954,13 @@ inline constexpr std::array
                         {.pod_radius = 40 * mm,
                          .right = {{
                              {.role = ThrusterRole::k_main_lower,
-                              .center = {.right = 55 * mm, .forward = -191 * mm, .up = 1175 * mm}},
+                              .center = {.right = 100 * mm, .forward = -205 * mm, .up = 875 * mm}},
                              {.role = ThrusterRole::k_main_upper,
-                              .center = {.right = 130 * mm, .forward = -266 * mm, .up = 1350 * mm}},
+                              .center = {.right = 160 * mm, .forward = -245 * mm, .up = 975 * mm}},
                              {.role = ThrusterRole::k_shoulder,
-                              .center = {.right = 265 * mm, .forward = -339 * mm, .up = 1740 * mm}},
+                              .center = {.right = 280 * mm, .forward = -206 * mm, .up = 1736 * mm}},
                              {.role = ThrusterRole::k_ankle_outer,
-                              .center = {.right = 240 * mm, .forward = -135 * mm, .up = 115 * mm}},
+                              .center = {.right = 120 * mm, .forward = -135 * mm, .up = 75 * mm}},
                          }},
                          .pair_count = 4},
                     .firing = {{
@@ -1039,8 +1042,8 @@ inline constexpr std::array
                             .foot_half = {.right = 58 * mm, .forward = 160 * mm, .up = 38 * mm},
                             .foot_forward = 105 * mm,
                             .foot_rounding = 25 * mm,
-                            .backpack_bottom_up = 1345 * mm,
-                            .backpack_bottom_half_right = 105 * mm,
+                            .backpack_bottom_up = 1304 * mm,
+                            .backpack_bottom_half_right = 147 * mm,
                             .backpack_half_forward = 22 * mm,
                             .backpack_top_half_right = 250 * mm,
                             .backpack_rounding = 19 * mm,
@@ -1049,21 +1052,21 @@ inline constexpr std::array
                         {.pod_radius = 45 * mm,
                          .right = {{
                              {.role = ThrusterRole::k_main_lower,
-                              .center = {.right = 60 * mm, .forward = -260 * mm, .up = 1300 * mm}},
+                              .center = {.right = 102 * mm, .forward = -239 * mm, .up = 1259 * mm}},
                              {.role = ThrusterRole::k_main_upper,
-                              .center = {.right = 158 * mm, .forward = -340 * mm, .up = 1575 * mm}},
+                              .center = {.right = 298 * mm, .forward = -281 * mm, .up = 1716 * mm}},
                              {.role = ThrusterRole::k_main_lower_outer,
-                              .center = {.right = 342 * mm, .forward = -260 * mm, .up = 1440 * mm}},
+                              .center = {.right = 302 * mm, .forward = -180 * mm, .up = 1446 * mm}},
                              {.role = ThrusterRole::k_main_upper_outer,
-                              .center = {.right = 350 * mm, .forward = -340 * mm, .up = 1655 * mm}},
+                              .center = {.right = 348 * mm, .forward = -210 * mm, .up = 1765 * mm}},
                              {.role = ThrusterRole::k_shoulder,
-                              .center = {.right = 350 * mm, .forward = -425 * mm, .up = 1910 * mm}},
+                              .center = {.right = 374 * mm, .forward = -266 * mm, .up = 1920 * mm}},
                              {.role = ThrusterRole::k_hip,
-                              .center = {.right = 245 * mm, .forward = -490 * mm, .up = 1375 * mm}},
+                              .center = {.right = 175 * mm, .forward = -302 * mm, .up = 1350 * mm}},
                              {.role = ThrusterRole::k_ankle_outer,
-                              .center = {.right = 300 * mm, .forward = -160 * mm, .up = 140 * mm}},
+                              .center = {.right = 170 * mm, .forward = -160 * mm, .up = 140 * mm}},
                              {.role = ThrusterRole::k_ankle_inner,
-                              .center = {.right = 70 * mm, .forward = -160 * mm, .up = 140 * mm}},
+                              .center = {.right = 60 * mm, .forward = -160 * mm, .up = 140 * mm}},
                          }},
                          .pair_count = 8},
                     .firing = {{
@@ -1273,13 +1276,18 @@ inline constexpr std::array
 ///   chest's top and bottom half widths of that day (on the heavy widened to 250 mm to carry the
 ///   utility root searched at 215 mm right of centre, PLAN-utility-arm-layout D7), its rounding
 ///   `backpack_half_forward - 3`
-///   (the orb positions are PLAN-thruster-layout's searched rows, `//tools/thruster_layout:search`
-///   from that first pass, `searchThrusterLayout`; the pack's two bottom fields follow its inner
-///   mains), with two hand edits (developer 2026-10-05, PLAN-thruster-layout B1): the heavy's hip
-///   twin at (245, -490, 1375), where the descent stalled with the lower outer mains' flame along
-///   (-1,-1,-1) crossing the hip orbs (a single-twin grid probe's cheapest zero-violation layout);
-///   the light's shoulder twin back at the first pass's `right = 215`, accepting its 22 mm poke
-///   outside the capsule, so hovering while pitched forward fires at least two orbs; the
+///   (the orb positions and the pack's two bottom fields are PLAN-compact-pods' search,
+///   `//tools/thruster_layout:search`, `searchThrusterLayout`, pasted without hand edit; the pack's
+///   two bottom fields follow its inner mains; the search keeps R1 to R7 and the checks of
+///   animation/thruster_layout_check.hpp, which tests assert on these rows as R8 to R10: R8 (C1)
+///   every orb within its gap bounds (`thrusterOrbGapMinMm <= thrusterOrbGapMm <=
+///   thrusterOrbGapMaxMm`; the shoulder orb resting just clear of the drawn shoulder joint,
+///   `thrusterShoulderRestUpMm`) and inside the hit capsule; R9 (C5) every orb ball, yoke bound and
+///   mount clear of the stowed guns; R10 (C6) the pack never above its pre-plan bottom
+///   (`k_pack_bottom_up_cap`, static_asserted) and the small stow under the medium stow on the
+///   medium (the heavy's stows wait for PLAN-high-base-short-arm); the stow floor
+///   (`derivedStowFloor`, `stow_floor_up`) is the top of the highest main orb, capped below the
+///   pack's top); the
 ///   utility-arm root is derived from the pack (`derivedArmRoot`, its `right` the input
 ///   `arm_root_right`); the utility arm's radius and hand segment are the same on every suit
 ///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the weapon-arm segment
