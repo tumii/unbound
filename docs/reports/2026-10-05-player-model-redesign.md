@@ -153,3 +153,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Plan file: deleted (design in `git show e1c005d^2:docs/plans/PLAN-anatomy-mesh.md`).
   - Worktree and branch: removed.
   - Journals: `.handover/anatomy-mesh.md` was folded via the coder's reports and deleted with the worktree.
+
+### PLAN-utility-arm-mesh
+
+- Result: mesh-mode meshes for the utility arm and the heavy's large arm (sleeves with lips, joint balls, chamfered gripper blocks), matched per pose element. No fallback over the asserted pose set. Render only, no fix round.
+- MERGED `74e7ef0`, main green: `bazel test //...` 351/351, `//:smoke` 1/1, unused deps clean (630 targets).
+- Write-back:
+  - STATUS: touched (§What works today, a new "Utility-arm mesh" entry).
+  - ISSUES: touched (new "Utility-arm-mesh leftovers").
+  - PLAYTEST: touched (§HH 1151).
+  - KEYS: unchanged.
+  - MAP: touched (render `:arm_mesh`).
+  - Plan file: deleted (design in `git show 74e7ef0^2:docs/plans/PLAN-utility-arm-mesh.md`).
+  - Worktree and branch: removed (the coder's branch was named `utility-arm-mesh`).
+  - Journals: none.
