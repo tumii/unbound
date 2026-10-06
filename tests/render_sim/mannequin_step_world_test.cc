@@ -136,14 +136,12 @@ TEST(MannequinStepWorldSmokeTest, ThreeSuitsWalkSkiAndLookUpAndDownWithoutClippi
                 EyeOrbPoses const orbs =
                     eyeOrbPosesOn(state, posedSkeleton(state, aim, world.tick, motion), seat);
                 EXPECT_EQ(orbs.count, armorLayout(state.suit_type).helmet_optics);
-                for (std::size_t i = 0; i < orbs.count; ++i) {
-                    EXPECT_TRUE(finite(orbs.orbs[i].center));
-                    EXPECT_TRUE(std::isfinite(orbs.orbs[i].radius.numerical_value_in(mm)));
+                for (std::size_t o = 0; o < orbs.count; ++o) {
+                    EXPECT_TRUE(finite(orbs.orbs[o].center));
+                    EXPECT_TRUE(std::isfinite(orbs.orbs[o].radius.numerical_value_in(mm)));
                 }
             }
 
-            // PLAN-anatomy-mesh smoke: the mesh-mode draws, armour on, have the documented
-            // count (28 part bases, one per armour mesh, 14 hand boxes) and finite frames.
             std::vector<render::SuitMeshDraw> const draws = render::suitMeshDraws(
                 state, aim, world.tick, motion, meshes, render::SuitMeshScope::k_whole, true);
             EXPECT_EQ(draws.size(),

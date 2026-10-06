@@ -915,6 +915,26 @@ TEST(BuildEyeOrbsTest, EveryCountAndSeatGivesAMirroredRowAtEyeHeightThenEmptyEnt
 
 double eyeMm(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 
+bool strictlyIncreasing(EyeOrbs const& eyes) {
+    for (std::size_t i = 1; i < eyes.count; ++i) {
+        if (eyes.orbs[i - 1].center.right >= eyes.orbs[i].center.right) return false;
+    }
+    return true;
+}
+
+TEST(BuildEyeOrbsTest, RightIsStrictlyIncreasingExactlyWhenTwiceTheSpreadCoversTheGaps) {
+    for (std::size_t const count : eyeCountClasses()) {
+        for (int half_right = 1; half_right <= 20; ++half_right) {
+            BodyProportions p = handMadeProportions();
+            p.helmet_half.right = half_right * mm;
+            I64 const w = static_cast<I64>(half_right) * k_eye_spread_percent / 100;
+            bool const covers = 2 * w >= static_cast<I64>(count) - 1;
+            EXPECT_EQ(strictlyIncreasing(buildEyeOrbs(p, count, 0 * mm)), covers)
+                << "count " << count << " half right " << half_right;
+        }
+    }
+}
+
 TEST(BuildEyeOrbsTest, ALargerSeatInflationMovesEveryOpticOutward) {
     for (NamedProportions const& row : everyProportions()) {
         for (std::size_t const count : eyeCountClasses()) {

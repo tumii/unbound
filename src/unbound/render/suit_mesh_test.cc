@@ -3403,8 +3403,6 @@ TEST_P(BuildSuitMeshesTest, ThePacksFrontFaceCoversTheCushionRimFlatOnTheFrontPl
 
 // --- PLAN-anatomy-mesh: the two layers ---
 
-// The kinds whose armour is empty on every suit (buildSuitMeshes), and the kinds whose armour is
-// only their scale mail.
 bool armourAlwaysEmpty(BodyPartKind k) {
     return k == BodyPartKind::k_jaw || k == BodyPartKind::k_yoke || k == BodyPartKind::k_pelvis ||
            k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
@@ -3434,11 +3432,12 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPartKind const kind = body()[i].kind;
         SCOPED_TRACE(i);
-        // The abdomen's armour is its scale mail and `abdomen_chevrons` chevrons (per-kind rule).
         bool const bare_abdomen =
             kind == BodyPartKind::k_abdomen && !mail && layout.abdomen_chevrons == 0;
-        bool const empty =
-            armourAlwaysEmpty(kind) || (armourIsOnlyScaleMail(kind) && !mail) || bare_abdomen;
+        bool const bare_shoulder =
+            kind == BodyPartKind::k_shoulder_joint && layout.shoulder_chevrons == 0;
+        bool const empty = armourAlwaysEmpty(kind) || (armourIsOnlyScaleMail(kind) && !mail) ||
+                           bare_abdomen || bare_shoulder;
         EXPECT_EQ(m_layers[i].armor.vertices.empty(), empty);
         EXPECT_EQ(m_layers[i].armor.indices.empty(), empty);
     }
@@ -3476,6 +3475,21 @@ TEST_P(BuildSuitMeshesTest, BothHeadLayersLieInsideTheHelmetEnvelope) {
             }
             EXPECT_LE(worst, 0.5);
         }
+        return;
+    }
+    ADD_FAILURE() << "no head";
+}
+
+TEST_P(BuildSuitMeshesTest, TheHelmetPlatesStandOutOfTheShell) {
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        if (body()[i].kind != BodyPartKind::k_head) continue;
+        FrameOffsetMm const joint = jointOf(body()[i]);
+        double highest = -1e18;
+        for (EntityVertex const& v : m_layers[i].armor.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            highest = std::max(highest, helmetShellOutsideMm(GetParam(), p[0], p[1], p[2]));
+        }
+        EXPECT_GT(highest, 0.0);
         return;
     }
     ADD_FAILURE() << "no head";
