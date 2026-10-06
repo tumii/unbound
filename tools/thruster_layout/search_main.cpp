@@ -127,7 +127,7 @@ void printDetails(suit::SuitType type, ThrusterCandidate const& c) {
         }
         std::printf("  %s gap %.1f (bounds %.1f..%.1f) poke %lld stow %.1f\n", roleName(pod.role),
                     thrusterOrbGapMm(parts, pod), thrusterOrbGapMinMm(pod.role),
-                    thrusterOrbGapMaxMm(pod.role, pod.radius),
+                    thrusterOrbGapMaxMm(pod.role, pod.radius, c.body),
                     static_cast<long long>(thrusterCapsulePokeMm(type, pod)), stow);
     }
     std::vector<ThrusterCheckPose> const poses = thrusterCheckPoses();
