@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D34, O19
+Next: D34, O20
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -91,6 +91,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - demote the arm/gun in view for PLAN-held-arm-reach and segment 4;
   - standing rule: kernel hashes may be re-pinned freely throughout this redesign (no cross-version playtests in this phase; the version resets before going public).
 
+- O19 [ANSWERED 2026-10-06] (PLAN-compact-pods, stops 1 and 2 after step 5): medium and heavy shoulders cannot meet C1 and R4 together (minimum gap 50.3 / 65.8 mm against r 40 / 45); every suit's shoulder flames hit their own downward strut and yoke; the heavy mains cannot get under the stows (they would need to drop 540 mm); the light ends 0.6 mm past the limit on the 5 mm grid. Developer: loosen C1 for shoulders only (R4 kept); the strut runs down-inward at about 45° in both planes ("fill the capsule"; the orb stays over the shoulder at shoulder width, clear of the stows), and the coder rotates it toward horizontal inward only as far as the fired flames require; the heavy stow fit is deferred to PLAN-high-base-short-arm (directional fit confirmed, no cluster moves); add a 1 mm search step. Coder calls accepted: own connector counted outside its ball, the flame length as a parameter, extra public helpers.
 ## Plans
 
 ### PLAN-mannequin-skeleton
