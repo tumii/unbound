@@ -53,3 +53,20 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# A1 for the medium and heavy: the search reproduces their pasted rows (tens of seconds each).
+cc_test(
+    name = "layout_search_rows_test",
+    size = "large",
+    srcs = ["layout_search_rows_test.cc"],
+    deps = [
+        ":layout_search",
+        "//src/unbound/animation:thruster_layout_check",
+        "//src/unbound/animation:thruster_mount",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
