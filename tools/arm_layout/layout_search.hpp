@@ -159,14 +159,16 @@ struct ArmReadySearchResult {
 ///   readyScore(type, layout))`, lexicographic. Moves, in this order: each component of `x` in
 ///   turn by -10, +10, -20, +20, -40, +40, -80, +80 mm. A move is admissible iff the result keeps
 ///   `ArmReadyPath`'s ranges (`via_level.up` in [0, `k_arm_ready_via_height_limit_mm`], every other
-///   component within `k_arm_ready_via_limit_mm`). Every admissible move is evaluated (its count
-///   through `armReadyViolationCount`, which stops once it exceeds the best count of this round),
-///   the best (earliest on ties) is applied only when strictly better than the current state, until
-///   none improves. Four starts, every one with `via_pitch = (0, 0, 0)` and every component rounded
-///   to the nearest multiple of 10 mm (half away from zero), with `H = describe(type).height`, `m`
-///   the midpoint of the hang effector `E0` and the drawn claw anchor `T1` of the first gun of
-///   `armGunSet(type, +1)` at pitch 0 (body frame), `f = firingOffset(type, k_right_shoulder)` and
-///   `R = base.root`: (s1) `(m.right, m.forward, H)`, (s2) `(f.right, R.forward, H + 100)`, (s3)
+///   component within `k_arm_ready_via_limit_mm`). Every admissible move is evaluated (in parallel
+///   threads; its count through `armReadyViolationCount`, which stops once it exceeds the current
+///   state's count, so such a move is never applied), the best (earliest on ties) is applied only
+///   when strictly better than the current state, until none improves. The result does not
+///   depend on the thread count. Four starts, every one with `via_pitch = (0, 0, 0)` and every
+///   component rounded to the nearest multiple of 10 mm (half away from zero), with `H =
+///   describe(type).height`, `m` the midpoint of the hang effector `E0` and the drawn claw anchor
+///   `T1` of the first gun of `armGunSet(type, +1)` at pitch 0 (body frame), `f =
+///   firingOffset(type, k_right_shoulder)` and `R = base.root`: (s1) `(m.right, m.forward, H)`,
+///   (s2) `(f.right, R.forward, H + 100)`, (s3)
 ///   `(R.right, R.forward, H + 200)`, (s4) `(f.right, 0, H)`. The best final by (count, score,
 ///   start order) is kept. On the heavy the one via serves both sides (side -1 mirrored), so both
 ///   sides' violations count. Result: `ready` that via, `violations ==
