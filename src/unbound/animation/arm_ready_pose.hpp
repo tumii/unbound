@@ -47,7 +47,8 @@ struct ArmReadyPose {
 /// \pre `chest` orthonormal (right-handed: `cross(right, forward) == up`); `l > 0`; `hang_joints`
 ///   an exact two-segment chain from `root` (`hang_joints[0] == root`, both segments `l`, relative
 ///   1e-9) whose elbow is off its chord; `hang_box`'s claw anchor at `hang_slide` on `rail` is
-///   `hang_joints[2]` (as `hangingWeaponBox` places it); `fire_hint` unit; `hang_box`'s and
+///   `hang_joints[2]` (as `hangingWeaponBox` places it); `via_hint` and `fire_hint` unit;
+///   `hang_box`'s and
 ///   `held`'s axes unit, orthogonal and right-handed (`up == cross(right, forward)`); `rail` a
 ///   `weaponRail` result.
 /// \detail With `E0 = hang_joints[2]`, `T1 = railClawAnchor(held, rail, drawn_slide)` and `c = (1 -
@@ -74,8 +75,12 @@ struct ArmReadyPose {
 ///       pitches by exactly that angle eased (no roll);
 ///     - `gun.half_extents = held.half_extents`, and the centre such that `railClawAnchor(gun,
 ///       rail, slide) == P` within 1e-9 mm;
-///     - elbow hint `h = slerpUnit(h0, fire_hint, s, chest.right)` with `h0` the unit part of
-///       `hang_joints[1] - root` orthogonal to `E0 - root`;
+///     - elbow hint (orchestrator amendment D19, replacing the plan's `slerpUnit(h0, fire_hint, s,
+///       chest.right)`: that hint, near up on the light, turned the elbow forward into the back of
+///       the head while the effector rose behind the root) over two legs through `via_hint`: `h =
+///       slerpUnit(h0, via_hint, 2 s, chest.right)` for `s < 1/2`, `h = slerpUnit(via_hint,
+///       fire_hint, 2 s - 1, chest.right)` from `s = 1/2` on (exactly `via_hint` at `s = 1/2`),
+///       with `h0` the unit part of `hang_joints[1] - root` orthogonal to `E0 - root`;
 ///     - `hint = h`, `joint = solveTwoBone(root, P, l, l, h)`, so the effector is on `P` whenever
 ///     `|P - root|
 ///       <= 2 l` (otherwise the arm points straight at `P` and the claws are off the rail).
@@ -90,6 +95,7 @@ struct ArmReadyPose {
                                          WeaponBoxPose const& hang_box, Length hang_slide,
                                          WeaponBoxPose const& held, Length drawn_slide,
                                          WeaponPart const& rail, Vec3<Length> const& via,
+                                         Vec3<double> const& via_hint,
                                          Vec3<double> const& fire_hint, double tau);
 
 namespace detail {
@@ -116,7 +122,7 @@ namespace detail {
                                        BodyMotion const& motion = {});
 
 /// \brief The ready pose of gun `type` on `side` of `state` at `tau` (Design §2 "Runtime"):
-///   `armReadySolve(Q, R, l, J, B0, g0, B1, g1, rail, V, h1, tau)` with, for `T =
+///   `armReadySolve(Q, R, l, J, B0, g0, B1, g1, rail, V, hv, h1, tau)` with, for `T =
 ///   torsoSkeletonPose(state, aim.frame, motion)`: `Q` its chest bone; `R = weaponArmRoot(state,
 ///   aim.frame, side, motion)`; `l` the weapon-arm segment length
 ///   (`detail::weaponArmSegmentLengths`); `J` the hang's forward kinematics `armForward(R, Q,
@@ -129,12 +135,15 @@ namespace detail {
 ///   `firingWeaponPose(state, aim, k_arm)` on side +1 and `firingWeaponPose(state, aim, s)` on side
 ///   -1, `s` the first numbered slot whose `carrierClass` is `k_large`; `g1 = railReachSlide(R, (1
 ///   - k_rail_arm_soft_reach_band) * 2 l, B1, rail)`; `V = armReadyVia(state, aim, side, motion)`;
+///   `hv = railArmFireHint(Q, r.via_hint, side)` on side +1 and `railArmFireHint(Q,
+///   r.large_via_hint, side)` on side -1 (`r = suitGeometry(suit).arm.ready`);
 ///   `h1 = railArmFireHint(Q, suitGeometry(suit).arm.fire_hint, side)`. At `tau <= 0` the held pose
 ///   is not evaluated (the result is the hang whatever the slots hold).
 /// \pre as `hangingWeaponPose` and `firingWeaponPose`; `type` the weapon of that side's slot (the
 ///   arm slot on side +1, the large carrier's slot on side -1), or `k_grapple` on side +1 with
 ///   `state.arm.item == k_grapple`; every field of `motion` finite.
-/// \detail Body motion: `J`, `B0`, `V`, `R` and `Q` follow the chest of `T`; `B1` and `T1` are
+/// \detail Body motion: `J`, `B0`, `V`, `hv`, `R` and `Q` follow the chest of `T`; `B1` and `T1`
+/// are
 ///   world-referenced. So the hang end rides on the chest and the drawn end is the same for every
 ///   `motion`. The promises over the path (no clip, on the rail, no snap, no detour, at every pitch
 ///   of `k_arm_ready_pitches`) are `armReadyViolations` of animation/arm_layout.hpp. Pure.

@@ -133,7 +133,8 @@ ArmReadyPose armReadySolve(BoneFrame const& chest, Vec3<Length> const& root, Len
                            std::array<Vec3<Length>, 3> const& hang_joints,
                            WeaponBoxPose const& hang_box, Length hang_slide,
                            WeaponBoxPose const& held, Length drawn_slide, WeaponPart const& rail,
-                           Vec3<Length> const& via, Vec3<double> const& fire_hint, double tau) {
+                           Vec3<Length> const& via, Vec3<double> const& via_hint,
+                           Vec3<double> const& fire_hint, double tau) {
     Vec3<Length> const start = hang_joints[2];
     P const chord = mmOf(start - root);
     P const bend = mmOf(hang_joints[1] - root);
@@ -160,7 +161,8 @@ ArmReadyPose armReadySolve(BoneFrame const& chest, Vec3<Length> const& root, Len
     WeaponBoxPose gun{effector, axes[1], axes[0], axes[2], held.half_extents};
     gun.center = effector - (railClawAnchor(gun, rail, slide) - effector);
 
-    P const hint = slerpUnit(hang_hint, fire_hint, s, chest.right);
+    P const hint = s < 0.5 ? slerpUnit(hang_hint, via_hint, 2.0 * s, chest.right)
+                           : slerpUnit(via_hint, fire_hint, (2.0 * s) - 1.0, chest.right);
     TwoBonePosture const arm = solveTwoBone(root, effector, l, l, hint);
     return ArmReadyPose{
         .gun = gun, .joint = {arm.root, arm.joint, arm.effector}, .slide = slide, .hint = hint};
@@ -212,10 +214,12 @@ ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double
     Length const hang_slide = railHangSlide(rail, hang_half, geometry.arm.hang.rear_drop);
     WeaponBoxPose const hang_box =
         hangingWeaponBox(hang_joints[2], chest, hang_half, rail, hang_slide);
+    Vec3<double> const fire_hint = railArmFireHint(chest, geometry.arm.fire_hint, side);
+    Vec3<double> const via_hint = railArmFireHint(
+        chest, side > 0.0 ? geometry.arm.ready.via_hint : geometry.arm.ready.large_via_hint, side);
     if (tau <= 0.0) {
         return armReadySolve(chest, root, lengths[0], hang_joints, hang_box, hang_slide, hang_box,
-                             hang_slide, rail, hang_joints[2],
-                             railArmFireHint(chest, geometry.arm.fire_hint, side), tau);
+                             hang_slide, rail, hang_joints[2], via_hint, fire_hint, tau);
     }
 
     WeaponBoxPose const held =
@@ -225,8 +229,8 @@ ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double
     Length const comfort = (lengths[0] + lengths[1]) * (1.0 - k_rail_arm_soft_reach_band);
     Length const drawn_slide = railReachSlide(root, comfort, held, rail);
     return armReadySolve(chest, root, lengths[0], hang_joints, hang_box, hang_slide, held,
-                         drawn_slide, rail, armReadyVia(state, aim, side, motion),
-                         railArmFireHint(chest, geometry.arm.fire_hint, side), tau);
+                         drawn_slide, rail, armReadyVia(state, aim, side, motion), via_hint,
+                         fire_hint, tau);
 }
 
 }  // namespace unbound

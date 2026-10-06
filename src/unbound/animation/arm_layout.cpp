@@ -543,6 +543,7 @@ struct ReadyInputs {
     Length hang_slide;
     Length drawn_slide;
     Vec3<Length> via;
+    Vec3<double> via_hint;
 };
 
 /// \brief The inputs of `armLayoutReady` for gun `w` on `side` at `pitch_deg`.
@@ -565,13 +566,17 @@ ReadyInputs readyInputs(ArmLayout const& layout, suit::SuitType suit, weapon::We
                        .l = l,
                        .hang_slide = railHangSlide(rail, half, layout.hang.rear_drop),
                        .drawn_slide = railReachSlide(root, comfort, drawn.held, rail),
-                       .via = pointOf(via)};
+                       .via = pointOf(via),
+                       .via_hint = railArmFireHint(
+                           identityChest(),
+                           side > 0.0 ? layout.ready.via_hint : layout.ready.large_via_hint, side)};
 }
 
 /// \brief The ready pose of `in` at `tau`.
 ArmReadyPose readyAt(ReadyInputs const& in, double tau) {
     return armReadySolve(identityChest(), in.root, in.l, in.hang.joint, in.hang.gun, in.hang_slide,
-                         in.drawn.held, in.drawn_slide, in.rail, in.via, in.drawn.hint, tau);
+                         in.drawn.held, in.drawn_slide, in.rail, in.via, in.via_hint, in.drawn.hint,
+                         tau);
 }
 
 /// \brief The clip samples of a ready path: `tau = k / k_ready_clip_steps`, `k = 1 ..
