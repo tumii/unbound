@@ -152,9 +152,10 @@ struct EnvelopeField {
 ///   1-Lipschitz and the grid's box holds every moving part grown by the margin. Pure.
 [[nodiscard]] double envelopeLowerBoundMm(EnvelopeField const& field, Vec3<double> const& p_mm);
 
-/// \brief The angle (degrees) between a node's directions and the roll reference `u0` from which
-///   `buildLimbLimitTree` no longer bounds a node's roll: an engineering margin before the
-///   reference's singular antipode at 180 (PLAN-joint-limits-roll Design §2).
+/// \brief The threshold (degrees) on a node's `beta_max = min(180, angle(u0, u_c) + s_u)` (the
+///   angle from the roll reference `u0` to the node's centre `u_c`, plus the node's `u` spread
+///   `s_u`) at or above which `buildLimbLimitTree` does not bound the node's roll: an engineering
+///   margin before the reference's singular antipode at 180 (PLAN-joint-limits-roll Design §2).
 inline constexpr double k_roll_bound_cutoff_deg = 179.0;
 
 /// \brief The tree of `kind` for `suit` with splits down to `max_depth` (`k_max_depth` for the
@@ -192,8 +193,12 @@ inline constexpr double k_roll_bound_cutoff_deg = 179.0;
 ///   centre is straight (`ψ_c` absent) or `β_max >= k_roll_bound_cutoff_deg`.
 ///   Roll bound derivation (PLAN-joint-limits-roll Design §2). `ψ` is the angle about `u` from
 ///   `n_ref(u) = R_{u0->u}(right)` to the hinge `n = unit(cross(u, v))`. Moving from the centre
-///   `(u_c, v_c)` to `(u, v)` in the node: (a) the hinge turns by at most `asin(e / sin φ_min)`,
-///   since `u` and `v` each turn by at most their spread and `|cross(u, v)| >= sin φ_min`; (b)
+///   `(u_c, v_c)` to `(u, v)` in the node: (a) carry `v_c` with `u` by the shortest-arc
+///   rotation from `u_c` to `u` (angle `δ <= s_u`, which keeps the hinge's angle about `u`
+///   relative to the carried reference); the carried `v_c'` is within `δ` of `v_c`, so `v` is
+///   within `s_v + δ <= e` of `v_c'`. The hinge's azimuth about `u` is the azimuth of `v` around
+///   `u`; at the sample's bend `φ >= φ_min` (polar distance from `u`), a displacement of `v` by
+///   at most `e` changes that azimuth by at most `asin(e / sin φ_min)` (for `e < sin φ_min`); (b)
 ///   the reference turns: `R_{u0->u}` is the rotation by `β = angle(u0, u)` about
 ///   `unit(cross(u0, u))`, i.e. parallel transport of the tangent vector `right` (orthogonal to
 ///   `u0`) along the great circle from `u0`; between two directions `u_c`, `u` at most `δ <= s_u`

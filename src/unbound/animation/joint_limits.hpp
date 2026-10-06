@@ -236,7 +236,8 @@ struct JointLimitCheck {
 
 /// \brief Whether directions `d` of a `kind` limb lie inside its anatomy (PLAN-joint-limits Design
 ///   §Anatomy domains, PLAN-joint-limits-roll Design §3). Says nothing about clearance. Pure.
-/// \pre every field of `d` finite; `roll_rest` in `(-180, 180]`.
+/// \pre every field of `d` finite; `roll_rest` finite (any value; the offset `psi - roll_rest` is
+///   wrapped into `(-180, 180]`, so `roll_rest` and `roll_rest + 360` give the same answer).
 /// \detail With `D = limbDomain(kind)` and `b = limbBend(kind, d)`, true iff all hold:
 ///   - `theta_u` in `D.theta_u` (closed);
 ///   - `alpha_u`, taken modulo 360 into `[-180, 180)`, or that value plus 360, lies in
@@ -255,8 +256,10 @@ struct JointLimitCheck {
 ///   (`jointAngles(table.suit, pose).limbs[i]`) and the `roll_rest` of that kind's tree in
 ///   `table`; `all_ok` iff all five. Anatomy only: a limb may be `limb_ok` here and still clip the
 ///   trunk (use `withinJointLimits` or `bodySelfOverlaps` for clearance). For a limb whose
-///   directions lie in an allowed leaf of its tree, `withinJointLimits(t, p).limb_ok[i]` implies
-///   `withinAnatomy(t, p).limb_ok[i]` (the generator proves anatomy over every allowed leaf). Pure.
+///   directions lie strictly inside an allowed leaf of its tree, `withinJointLimits(t,
+///   p).limb_ok[i]` implies `withinAnatomy(t, p).limb_ok[i]` (the generator proves the anatomy
+///   rule over every pose of an allowed leaf); on a leaf's faces rounding may make the two
+///   disagree. Pure.
 /// \pre as `withinJointLimits`.
 [[nodiscard]] JointLimitCheck withinAnatomy(JointLimitTable const& table, SkeletonPose const& pose);
 
