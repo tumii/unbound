@@ -152,6 +152,12 @@ struct EnvelopeField {
 ///   1-Lipschitz and the grid's box holds every moving part grown by the margin. Pure.
 [[nodiscard]] double envelopeLowerBoundMm(EnvelopeField const& field, Vec3<double> const& p_mm);
 
+/// \brief The threshold (degrees) on a node's `beta_max = min(180, angle(u0, u_c) + s_u)` (the
+///   angle from the roll reference `u0` to the node's centre `u_c`, plus the node's `u` spread
+///   `s_u`) at or above which `buildLimbLimitTree` does not bound the node's roll: an engineering
+///   margin before the reference's singular antipode at 180 (PLAN-joint-limits-roll Design §2).
+inline constexpr double k_roll_bound_cutoff_deg = 179.0;
+
 /// \brief The tree of `kind` for `suit` with splits down to `max_depth` (`k_max_depth` for the
 ///   baked tables). Deterministic; uses every hardware thread.
 /// \pre `suit` valid; `0 <= max_depth <= k_max_file_depth`.
@@ -176,22 +182,44 @@ struct EnvelopeField {
 ///   `k_capsule_sample_spacing_mm`, and at each sample the lower bound exceeds the movement plus
 ///   `R_i / cos β + 2.5`, `R_i` the largest axis radius within 2.5 mm of the sample and `sin β =
 ///   |r_b - r_a| / |b - a|`.
-///   Anatomy (degrees; `φ`, `ψ` of `limbBend`, `e = s_u + s_v` of the node): the bend interval is
-///   `[φ_c - e, φ_c + e]` clipped to `[0, 180]`; where it reaches `rollRuleMinBend(kind)`, `ψ`
-///   lies within `e_ψ = asin(e / sin φ_min) + s_u / cos(θu_max / 2)` of `ψ_c` (`sin φ_min` the
-///   least `sin φ` over the bend interval from `rollRuleMinBend(kind)` up, `θu_max` the node's
-///   largest `θu`; unbounded when `e >= sin φ_min` or the centre is straight).
+///   Anatomy (degrees; `φ`, `ψ` of `limbBend(kind, ·)`, `s_u`, `s_v` the node's direction spreads
+///   of `nodeMovementBoundMm`, `e = s_u + s_v`): the bend interval is `[φ_c - e, φ_c + e]`
+///   clipped to `[0, 180]`; where it reaches `rollRuleMinBend(kind)`, `ψ` lies within `e_ψ =
+///   asin(e / sin φ_min) + s_u / cos(β_max / 2)` of `ψ_c` (cyclically), with `sin φ_min` the
+///   least `sin φ` over the bend interval from `rollRuleMinBend(kind)` up and `β_max = min(180,
+///   angle(u0, u_c) + s_u)`, `u0` the direction of `rollReference(kind)` and `u_c` the node's
+///   centre `u`. The roll is unbounded (the roll rule decides nothing: the node is neither blocked
+///   nor allowed by it, so it splits, and is blocked at `max_depth`) when `e >= sin φ_min`, the
+///   centre is straight (`ψ_c` absent) or `β_max >= k_roll_bound_cutoff_deg`.
+///   Roll bound derivation (PLAN-joint-limits-roll Design §2). `ψ` is the angle about `u` from
+///   `n_ref(u) = R_{u0->u}(right)` to the hinge `n = unit(cross(u, v))`. Moving from the centre
+///   `(u_c, v_c)` to `(u, v)` in the node: (a) carry `v_c` with `u` by the shortest-arc
+///   rotation from `u_c` to `u` (angle `δ <= s_u`, which keeps the hinge's angle about `u`
+///   relative to the carried reference); the carried `v_c'` is within `δ` of `v_c`, so `v` is
+///   within `s_v + δ <= e` of `v_c'`. The hinge's azimuth about `u` is the azimuth of `v` around
+///   `u`; at the sample's bend `φ >= φ_min` (polar distance from `u`), a displacement of `v` by
+///   at most `e` changes that azimuth by at most `asin(e / sin φ_min)` (for `e < sin φ_min`); (b)
+///   the reference turns: `R_{u0->u}` is the rotation by `β = angle(u0, u)` about
+///   `unit(cross(u0, u))`, i.e. parallel transport of the tangent vector `right` (orthogonal to
+///   `u0`) along the great circle from `u0`; between two directions `u_c`, `u` at most `δ <= s_u`
+///   apart and both within `β_max` of `u0`, the two transported vectors, compared about `u` after
+///   the shortest-arc carry from `u_c` to `u`, differ by the holonomy of the geodesic triangle
+///   `(u0, u_c, u)`, which is its area, at most `δ tan(β_max / 2) <= δ / cos(β_max / 2)`. The
+///   bound is the old one with `β` measured from `u0` instead of from `+right`; the generator
+///   library's roll-bound falsification test checks it.
 ///   Node state, in order: `k_blocked` when every pose's bend exceeds the domain's, or every pose
 ///   bends at least `rollRuleMinBend(kind)` with a roll outside the window; `k_blocked` when the
 ///   centre of a capsule axis sample or a joint ball lies inside a trunk solid (static, or moving
 ///   at trunk angles `(0, 0)`) by more than that point's movement (`-bodyPartOutsideMm` is a lower
-///   bound on the depth); `k_allowed` when the bend and the roll lie in the domain for every pose
-///   and every moving limb solid clears; else `k_split` below `max_depth`, `k_blocked` at it. A
+///   bound on the depth); `k_allowed` when the bend and the roll lie in the domain for every pose,
+///   the centre passes `limbWithinAnatomy(kind, centre, roll_rest)` (implied by the former; the
+///   one definition of the anatomy) and every moving limb solid clears; else `k_split` below
+///   `max_depth`, `k_blocked` at it. A
 ///   split node whose 16 children all end as leaves of one state is stored as a leaf of that state
 ///   (every pose of the node lies in one of the children, so `limbAllowed` answers the same). When
 ///   the shoulder (hip) ball does not clear every non-adjacent trunk part over the whole trunk
 ///   range (exact distances at the envelope sub-intervals, minus their sweeps), every root is
-///   `k_blocked`. `roll_rest` is `limbBend` of the rest limb.
+///   `k_blocked`. `roll_rest` is `limbBend(kind, ·)` of the rest limb.
 [[nodiscard]] LimbLimitTree buildLimbLimitTree(suit::SuitType suit, LimbKind kind, int max_depth);
 
 /// \brief The suit's table: `buildLimbLimitTree` of the arm and the leg at `k_max_depth`, the

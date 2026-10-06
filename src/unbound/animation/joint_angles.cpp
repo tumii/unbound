@@ -19,6 +19,10 @@ constexpr double k_rad_per_deg = std::numbers::pi / 180.0;
 /// \brief The tolerance of `trunk_consistent` (radians, or a difference of unit axes).
 constexpr double k_trunk_tolerance = 1e-6;
 
+/// \brief The least `1 + dot(u0, u)` `limbBend` divides by, so a `u` at the roll reference's
+///   antipode (outside the precondition) still gives a finite result.
+constexpr double k_reference_floor = 1e-300;
+
 /// \brief `j[to] - j[from]` of `skeleton` as a `FrameOffsetMm`.
 FrameOffsetMm jointOffset(Skeleton const& skeleton, Bone from, Bone to) {
     FrameOffsetMm const a = skeleton.joint[toUnderlying(from)];
@@ -113,7 +117,7 @@ JointAngles jointAngles([[maybe_unused]] suit::SuitType suit, SkeletonPose const
     return angles;
 }
 
-LimbBend limbBend(LimbDirections const& d) {
+LimbBend limbBend(LimbKind kind, LimbDirections const& d) {
     Vec3<double> const right{1.0, 0.0, 0.0};
     Vec3<double> const forward{0.0, 1.0, 0.0};
     Vec3<double> const up{0.0, 0.0, 1.0};
@@ -124,8 +128,12 @@ LimbBend limbBend(LimbDirections const& d) {
     Vec3<double> const normal = cross(u, v);
     if (magnitude(normal) < k_limb_straight_sine) return bend;
     Vec3<double> const n = normalized(normal);
-    double const over = 1.0 + u.x;
-    Vec3<double> const n_ref{-u.y, u.x + (u.z * u.z / over), -u.y * u.z / over};
+    SphericalDirection const reference = rollReference(kind);
+    Vec3<double> const u0 = lateralDirection(reference.theta, reference.alpha, right, forward, up);
+    double const c = dot(u0, u);
+    Vec3<double> const k = cross(u0, u);
+    double const over = std::max(1.0 + c, k_reference_floor);
+    Vec3<double> const n_ref = (right * c) + cross(k, right) + (k * (dot(k, right) / over));
     double psi = std::atan2(dot(u, cross(n_ref, n)), dot(n_ref, n)) / k_rad_per_deg;
     if (psi <= -180.0) psi += 360.0;
     bend.psi = psi;
