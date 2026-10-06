@@ -18,6 +18,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
+#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -25,6 +26,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
@@ -151,7 +153,9 @@ struct SuitMeshUpload {
 };
 
 /// \brief Per suit (light, medium, heavy, in that order) the base layers of `buildSuitMeshes` in
-///   part order, then its non-empty armour layers in part order, then its `buildMannequinMeshes`
+///   part order, then its non-empty armour layers in part order, then its seven
+///   `buildHandPartMesh` boxes in `HandPart` order (`table.hand_mesh[s][p]`), then its
+///   `buildMannequinMeshes`
 ///   part by part, then its `buildThrusterOrb` (the radius of its first pod):
 ///   `table.base_mesh[s][i]`, `table.armor_mesh[s][i]` (empty for a part without armour),
 ///   `table.mannequin_mesh[s][i]` and `table.pod_mesh[s]` are their indices in `meshes`;
@@ -171,6 +175,10 @@ struct SuitMeshUpload {
             if (parts[i].armor.vertices.empty()) continue;
             upload.table.armor_mesh[s][i] = upload.meshes.size();
             upload.meshes.push_back(std::move(parts[i].armor));
+        }
+        for (std::size_t p = 0; p < k_hand_part_count; ++p) {
+            upload.table.hand_mesh[s][p] = upload.meshes.size();
+            upload.meshes.push_back(render3d::buildHandPartMesh(suit, static_cast<HandPart>(p)));
         }
         std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
             render3d::buildMannequinMeshes(suit);

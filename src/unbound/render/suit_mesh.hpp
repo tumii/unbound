@@ -422,16 +422,15 @@ struct SuitPartMeshes {
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
 ///     unit direction `a -> b`). On the PLAN-mannequin-skeleton core layer this envelope is
-///     measured, not promised (D2) for `k_head` (the helmet built as a sphere of the ellipsoid's
-///     largest semi-axis: up to 17.3, 18.6 and 20.0 mm past it on the light, medium and heavy),
-///     `k_abdomen` (10.0 mm, light), `k_upper_arm` (up to 2.6 mm), `k_forearm` (up to 18.3 mm),
-///     `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and `k_foot` (up to 10.4 mm): the
-///     limb lofts taper by `k_limb_taper` rather than to the conic capsule's end radius, the boot
-///     ignores the box's rounding. On the PLAN-thruster-orbs slim pack `k_backpack` is measured,
-///     not promised (PLAN-thruster-orbs, restored in step 4, PLAN-pack-mounts): the cushion's `4 t`
-///     inset reaches past the slab's centre, so the shell is inside out (enclosed volume -3.81,
-///     -7.29 and -12.21 litres on the light, medium and heavy; the cushion corner's normal points
-///     forward) and lies up to 10.2, 12.4 and 13.9 mm past its envelope;
+///     measured, not promised (D2) for `k_abdomen` (10.0 mm, light), `k_upper_arm` (up to 2.6 mm),
+///     `k_forearm` (up to 18.3 mm), `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and `k_foot`
+///     (up to 10.4 mm): the limb lofts taper by `k_limb_taper` rather than to the conic capsule's
+///     end radius, the boot ignores the box's rounding. On the PLAN-thruster-orbs slim pack
+///     `k_backpack` is measured, not promised (PLAN-thruster-orbs, restored in step 4,
+///     PLAN-pack-mounts): the cushion's `4 t` inset reaches past the slab's centre, so the shell is
+///     inside out (enclosed volume -3.81, -7.29 and -12.21 litres on the light, medium and heavy;
+///     the cushion corner's normal points forward) and lies up to 10.2, 12.4 and 13.9 mm past its
+///     envelope;
 ///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot, brow, cheek, crest,
 ///     the pack's front face) is hard-edged; the joint spheres, the helmet dome and the pack's
 ///     cushion are smooth (vertices shared between neighbouring triangles);
@@ -459,18 +458,22 @@ struct SuitPartMeshes {
 ///     and at most `r / 5` inward of the centre (`x >= -r / 5` on a right part); exactly the lips
 ///     of all but the topmost (first) chevron `k_emissive` (`12 K * (A.shoulder_chevrons - 1)`
 ///     vertices), the rest `k_primary`;
-///   - `k_head` (`h` the head ellipsoid's largest semi-axis, the helmet built as a sphere of radius
-///     `h` about the part's centre; the visor band, which the brow and cheeks frame, is `h / 4`
-///     either side of `body_proportions.eye_up`): only `k_primary` vertices; the
-///     dome is a smooth `buildLoft` of `k_loft_segments` points through `k_helmet_rings` rings of
-///     the head ovoid scaled about the centre by `(h - 2 t) / h`; then, hard-edged, the brow
-///     chevron (`buildChevron`, `lift = 0`, point down on the centre line) across the forehead just
-///     above the visor band, two mirrored cheek plates from the centre line under the visor out to
-///     below the optic line's outer end, down to the jaw and in to a downward point at the chin
-///     centre line (each about 1 mm short of the mirror plane), and `A.helmet_crest_plates`
-///     elongated hexagonal plates along the sagittal centre line from above the brow over the
-///     crown toward the back, each lapping over the next toward the back; every vertex within the
-///     head sphere;
+///   - `k_head` (PLAN-anatomy-mesh Design §Helmet; `E` the core head ellipsoid grown by `inflation
+///     - t`, semi-axes `(s_r, s_u, s_f)` about its centre; the visor band, which the brow and
+///     cheeks frame, is `s_u / 4` either side of `body_proportions.eye_up`): only `k_primary`
+///     vertices, and every vertex of both layers has `helmetEnvelopeOutsideMm <= 0.5` (anatomy.hpp;
+///     the armour-reach envelope above does not apply). Base: `buildHelmetShellMesh(suit)`
+///     (render/anatomy_mesh.hpp, the dome with the chin guard blended in). Armour, hard-edged: the
+///     brow chevron (`buildChevron`, `lift = 0`, point down on the centre line, virtual box half
+///     extents `(0.8 s_r, s_u, 0.85 s_f - t)`) across the forehead just above the visor band; two
+///     mirrored cheek plates from the centre line under the visor out to below the outermost
+///     `suitHelmetOptics` optic, down to the jaw and in to a downward point at the chin centre line
+///     (each about 1 mm short of the mirror plane), their outer face `t / 2` inside `E`; and
+///     `A.helmet_crest_plates` elongated hexagonal plates along the sagittal centre line from above
+///     the brow over the crown toward the back, each lapping over the next toward the back, their
+///     front ends `2 t` and back ends `t` inside `E`. Each point the plates place in a unit
+///     direction `u` (shares of the semi-axes) lies at `E`'s surface point `centre + u * semi`
+///     moved along the direction from the centre by the stated offset;
 ///   - `k_backpack` (`w(y)` the box's half width at height `y`: the continuous linear taper from
 ///     `taper_bottom_half_right` at the bottom face to `half_extents.right` at the top face, as in
 ///     the envelope above; `hy = half.up`; `rear`, `front` the box's rear and front faces; `D =
