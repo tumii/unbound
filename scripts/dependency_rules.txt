@@ -597,6 +597,15 @@ render:anatomy_mesh -> render:mannequin_mesh
 render:anatomy_mesh -> render:surface_nets
 render:suit_mesh -> render:anatomy_mesh
 render:backend_3d -> render:anatomy_mesh
+# PLAN-utility-arm-mesh: the mesh-mode utility arm and large arm (segments, balls, chamfered
+# blocks) from the arm and gripper geometry; entity_effects draws them, the 3D backend uploads them.
+render:arm_mesh -> animation
+render:arm_mesh -> common
+render:arm_mesh -> modelling
+render:arm_mesh -> render:entity_vertex
+render:arm_mesh -> render:suit_mesh
+render:backend_3d -> render:arm_mesh
+render:entity_effects -> render:arm_mesh
 
 # PLAN-thruster-layout: the thruster layout search tool (tools sit above every module): it reads
 # the suit rows and relations (modelling, common), the strict-field check (animation) and the

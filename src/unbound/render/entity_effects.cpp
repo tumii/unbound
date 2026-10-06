@@ -23,6 +23,7 @@
 #include "src/unbound/animation/weapon_parts.hpp"
 #include "src/unbound/physics/jet_ground_effect.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
+#include "src/unbound/render/arm_mesh.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/glow.hpp"
 #include "src/unbound/render/glow_tuning.hpp"
@@ -182,6 +183,29 @@ void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
         entity_renderer.addRigidMesh(draw.mesh, toRenderVec3(draw.origin), toRenderDir(draw.right),
                                      toRenderDir(draw.up), toRenderDir(draw.forward), palette,
                                      suitMeshGlow());
+    }
+}
+
+/// \brief Draws `arm`'s meshes in `suitMeshPalette(armor_color, body_color, effect_color)` with
+///   `suitMeshGlow()`, then its fallbacks as primitives in `body_color` darkened by
+///   `k_arm_darken_scale`.
+void addArmMeshDraws(unbound::render3d::EntityRenderer& entity_renderer, ArmMeshDraws const& arm,
+                     SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color) {
+    addSuitMeshDraws(entity_renderer, arm.draws,
+                     suitMeshPalette(armor_color, body_color, effect_color));
+    SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
+    for (ArmFallbackBall const& ball : arm.fallback_balls) {
+        entity_renderer.addSphere(toRenderVec3(ball.center),
+                                  ball.radius.numerical_value_in(unbound::mm), darkened);
+    }
+    for (ArmFallbackSegment const& segment : arm.fallback_segments) {
+        addArmSegment(entity_renderer, toRenderVec3(segment.start), toRenderVec3(segment.end),
+                      segment.radius.numerical_value_in(unbound::mm), darkened);
+    }
+    for (unbound::WeaponBoxPose const& box : arm.fallback_boxes) {
+        entity_renderer.addOrientedBox(toRenderVec3(box.center), toRenderVec3(box.half_extents),
+                                       toRenderDir(box.forward), toRenderDir(box.right),
+                                       toRenderDir(box.up), darkened);
     }
 }
 
@@ -414,7 +438,14 @@ void addWeaponBoxes(unbound::render3d::EntityRenderer& entity_renderer,
 void addArm(unbound::render3d::EntityRenderer& entity_renderer, unbound::PlayerState const& state,
             unbound::WeaponAim const& aim, unbound::TickPoint now,
             std::span<unbound::FlagState const> flags, SDL_FColor body_color,
-            SDL_FColor effect_color, unbound::BodyMotion const& motion) {
+            SDL_FColor effect_color, unbound::BodyMotion const& motion, SuitModel model,
+            SuitMeshTable const& meshes, SDL_FColor armor_color) {
+    if (model == SuitModel::k_mesh) {
+        addArmMeshDraws(entity_renderer,
+                        armMeshDraws(state, aim, now, flags, motion, meshes, RobotArm::k_utility),
+                        body_color, armor_color, effect_color);
+        return;
+    }
     unbound::ArmPose const pose = unbound::armPose(state, aim, now, flags, motion);
     double const segment_radius_mm = pose.segment_radius.numerical_value_in(unbound::mm);
     double const root_joint_radius_mm =
@@ -589,13 +620,21 @@ void addHeldThrowable(unbound::render3d::EntityRenderer& entity_renderer,
 void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
                     unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                     unbound::TickPoint now, SDL_FColor body_color,
-                    unbound::BodyMotion const& motion) {
+                    unbound::BodyMotion const& motion, SuitModel model, SuitMeshTable const& meshes,
+                    SDL_FColor armor_color, SDL_FColor effect_color) {
+    bool const mesh = model == SuitModel::k_mesh;
+    if (mesh) {
+        addArmMeshDraws(entity_renderer,
+                        armMeshDraws(state, aim, now, {}, motion, meshes, RobotArm::k_large),
+                        body_color, armor_color, effect_color);
+    }
     unbound::CarrierArmPoses const poses = unbound::carrierArmPoses(state, aim, now, motion);
     unbound::CarrierGripperPoses const grippers =
         unbound::carrierGripperPoses(state, aim, now, motion);
     SDL_FColor const darkened = scaledRgb(body_color, k_arm_darken_scale);
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::CarrierArmPose const& arm = poses.arms[i];
+        if (mesh && arm.carrier == unbound::weapon::WeaponCategoryType::k_large) continue;
         unbound::GripperPose const& gripper = grippers.grippers[i];
         double const segment_radius_mm = arm.segment_radius.numerical_value_in(unbound::mm);
         double const joint_radius_mm =
@@ -864,6 +903,101 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
         }
     }
     return draws;
+}
+
+ArmMeshDraws armMeshDraws(unbound::PlayerState const& state, unbound::WeaponAim const& aim,
+                          unbound::TickPoint now, std::span<unbound::FlagState const> flags,
+                          unbound::BodyMotion const& motion, SuitMeshTable const& meshes,
+                          RobotArm arm) {
+    ArmMeshDraws out;
+    std::array<unbound::Vec3<unbound::Length>, 6> joints{};
+    std::size_t segment_count = 0;
+    unbound::Length segment_radius{};
+    unbound::GripperPose gripper{};
+    if (arm == RobotArm::k_utility) {
+        unbound::ArmPose const pose = unbound::armPose(state, aim, now, flags, motion);
+        for (std::size_t i = 0; i < pose.joint.size(); ++i) joints[i] = pose.joint[i];
+        segment_count = pose.segment_count;
+        segment_radius = pose.segment_radius;
+        gripper = unbound::utilityGripperPose(state, aim, now, flags, motion);
+    } else {
+        unbound::CarrierArmPoses const poses = unbound::carrierArmPoses(state, aim, now, motion);
+        std::optional<std::size_t> large;
+        for (std::size_t i = 0; i < poses.count; ++i) {
+            if (poses.arms[i].carrier == unbound::weapon::WeaponCategoryType::k_large) large = i;
+        }
+        if (!large.has_value()) return out;
+        unbound::CarrierArmPose const& pose = poses.arms[*large];
+        joints = pose.joint;
+        segment_count = pose.segment_count;
+        segment_radius = pose.segment_radius;
+        gripper = unbound::carrierGripperPoses(state, aim, now, motion).grippers[*large];
+    }
+    ArmMeshIndices const& table = meshes.arm[static_cast<std::size_t>(state.suit_type)];
+    auto const near = [](double a, double b) {
+        return std::fabs(a - b) <= unbound::render3d::k_arm_mesh_match_mm;
+    };
+    auto const add_ball = [&](unbound::Vec3<unbound::Length> const& center,
+                              unbound::Length radius) {
+        double const radius_mm = radius.numerical_value_in(unbound::mm);
+        for (auto const& [key, mesh] : table.balls) {
+            if (!near(key, radius_mm)) continue;
+            out.draws.push_back(SuitMeshDraw{.mesh = mesh,
+                                             .origin = center,
+                                             .right = {1.0, 0.0, 0.0},
+                                             .up = {0.0, 0.0, 1.0},
+                                             .forward = {0.0, 1.0, 0.0}});
+            return;
+        }
+        out.fallback_balls.push_back(ArmFallbackBall{.center = center, .radius = radius});
+    };
+    unbound::Length const joint_radius = segment_radius * unbound::k_arm_elbow_joint_radius_scale;
+    for (std::size_t i = 0; i < segment_count; ++i) add_ball(joints[i], joint_radius);
+    for (std::size_t i = 0; i < segment_count; ++i) {
+        unbound::Vec3<unbound::Length> const& start = joints[i];
+        unbound::Vec3<unbound::Length> const& end =
+            i + 1 == segment_count ? gripper.hub_center : joints[i + 1];
+        unbound::render3d::Vec3 const delta = toRenderVec3(end) - toRenderVec3(start);
+        double const length_mm = unbound::render3d::length(delta);
+        if (length_mm <= 1e-6) continue;
+        unbound::Vec3<double> const forward{delta.x / length_mm, delta.y / length_mm,
+                                            delta.z / length_mm};
+        unbound::Vec3<double> const ref = std::fabs(forward.z) >= 0.9
+                                              ? unbound::Vec3<double>{1.0, 0.0, 0.0}
+                                              : unbound::Vec3<double>{0.0, 0.0, 1.0};
+        unbound::Vec3<double> const right = unbound::normalized(unbound::cross(forward, ref));
+        unbound::Vec3<double> const up = unbound::cross(right, forward);
+        bool matched = false;
+        for (auto const& [key, mesh] : table.segments) {
+            if (!near(key, length_mm)) continue;
+            out.draws.push_back(SuitMeshDraw{
+                .mesh = mesh, .origin = start, .right = right, .up = up, .forward = forward});
+            matched = true;
+            break;
+        }
+        if (!matched) {
+            out.fallback_segments.push_back(
+                ArmFallbackSegment{.start = start, .end = end, .radius = segment_radius});
+        }
+    }
+    add_ball(gripper.hub_center, gripper.hub_radius);
+    for (std::size_t i = 0; i < gripper.count; ++i) {
+        unbound::WeaponBoxPose const& box = gripper.parts[i];
+        unbound::render3d::Vec3 const half = toRenderVec3(box.half_extents);
+        bool matched = false;
+        for (auto const& [key, mesh] : table.blocks) {
+            if (!near(key[0], half.x) || !near(key[1], half.y) || !near(key[2], half.z)) continue;
+            out.draws.push_back(SuitMeshDraw{.mesh = mesh,
+                                             .origin = box.center,
+                                             .right = box.right,
+                                             .up = box.up,
+                                             .forward = box.forward});
+            matched = true;
+            break;
+        }
+        if (!matched) out.fallback_boxes.push_back(box);
+    }
+    return out;
 }
 
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
