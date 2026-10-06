@@ -447,14 +447,29 @@ V3 mean(std::vector<V3> const& ps) {
     return scale(c, 1.0 / static_cast<double>(ps.size()));
 }
 
+// A part's base layer followed by its armour layer (PLAN-anatomy-mesh P1).
+std::array<EntityMeshData, k_body_part_max> combinedLayers(
+    std::array<SuitPartMeshes, k_body_part_max> const& layers) {
+    std::array<EntityMeshData, k_body_part_max> combined{};
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        combined[i] = layers[i].base;
+        appendMesh(combined[i], layers[i].armor);
+    }
+    return combined;
+}
+
 class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
    protected:
-    void SetUp() override { m_meshes = buildSuitMeshes(GetParam()); }
+    void SetUp() override {
+        m_layers = buildSuitMeshes(GetParam());
+        m_meshes = combinedLayers(m_layers);
+    }
     std::span<BodyPart const> body() const { return suitCoreBody(GetParam()); }
     FrameOffsetMm jointOf(BodyPart const& part) const {
         return suitSkeleton(GetParam())
             .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
     }
+    std::array<SuitPartMeshes, k_body_part_max> m_layers;
     std::array<EntityMeshData, k_body_part_max> m_meshes;
 };
 
@@ -789,7 +804,8 @@ TEST_P(BuildSuitMeshesTest, TheChestsLowestRingIsTheAbdomensHighestRing) {
 }
 
 TEST_P(BuildSuitMeshesTest, TwoCallsGiveIdenticalMeshes) {
-    std::array<EntityMeshData, k_body_part_max> const again = buildSuitMeshes(GetParam());
+    std::array<EntityMeshData, k_body_part_max> const again =
+        combinedLayers(buildSuitMeshes(GetParam()));
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         ASSERT_EQ(again[i].vertices.size(), m_meshes[i].vertices.size()) << i;
         EXPECT_EQ(again[i].indices, m_meshes[i].indices) << i;

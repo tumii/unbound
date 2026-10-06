@@ -104,7 +104,7 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
         SCOPED_TRACE(suit::name(suit));
-        std::array<render3d::EntityMeshData, k_body_part_max> const meshes =
+        std::array<render3d::SuitPartMeshes, k_body_part_max> const meshes =
             render3d::buildSuitMeshes(suit);
 
         WorldState world;
@@ -156,8 +156,10 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                     reach + (isLimbSegment(p.kind) ? k_limb_envelope_mm : k_envelope_mm);
                 double const overshoot = render3d::armorOvershoot(suit, p.kind);
                 double worst = -1e9;
-                for (render3d::EntityVertex const& v : meshes[i].vertices) {
-                    worst = std::max(worst, outside(state, p, worldPoint(p, v), overshoot));
+                for (render3d::EntityMeshData const* layer : {&meshes[i].base, &meshes[i].armor}) {
+                    for (render3d::EntityVertex const& v : layer->vertices) {
+                        worst = std::max(worst, outside(state, p, worldPoint(p, v), overshoot));
+                    }
                 }
                 if (envelopeHolds(p.kind)) {
                     EXPECT_LE(worst, tolerance) << "tick " << tick << " part " << i;

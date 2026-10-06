@@ -6,7 +6,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
+#include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
@@ -71,8 +73,10 @@ inline constexpr double k_protector_barrel_half_length_mm =
     (k_protector_barrel_end_mm - k_protector_barrel_start_mm) * 0.5;
 
 /// \brief Which `EntityRenderer` extra mesh draws each body part with `SuitModel::k_mesh`
-///   (PLAN-suit-mesh-pipeline): `part_mesh[s][i]` for part `i` of `suitBody(suit)`, `s` the
-///   suit's `SuitType` value; `mannequin_mesh[s][i]` the mid-detail mannequin mesh of that part
+///   (PLAN-suit-mesh-pipeline, PLAN-anatomy-mesh): `base_mesh[s][i]` the base layer of part `i`
+///   of `suitBody(suit)` (`buildSuitMeshes`, render/suit_mesh.hpp), `s` the suit's `SuitType`
+///   value; `armor_mesh[s][i]` its armour layer, empty when the part has none;
+///   `mannequin_mesh[s][i]` the mid-detail mannequin mesh of that part
 ///   (`buildMannequinMeshes`, render/mannequin_mesh.hpp; PLAN-mannequin-skeleton), drawn with
 ///   `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterOrb` of suit `s`'s orb radius;
 ///   `clearance[s]`, `buildThrusterClearance(s,
@@ -83,11 +87,40 @@ inline constexpr double k_protector_barrel_half_length_mm =
 struct SuitMeshTable {
     static constexpr std::size_t k_suits =
         static_cast<std::size_t>(unbound::suit::SuitType::k_count);
-    std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> part_mesh{};
+    std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> base_mesh{};
+    std::array<std::array<std::optional<std::size_t>, unbound::k_body_part_max>, k_suits>
+        armor_mesh{};
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> mannequin_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
     std::array<unbound::ThrusterClearance, k_suits> clearance{};
 };
+
+/// \brief One rigid mesh draw of a mesh-mode suit: uploaded mesh `mesh` on the world frame
+///   `origin`, `right`, `up`, `forward` (axes unit, orthogonal, `up == cross(right, forward)`).
+struct SuitMeshDraw {
+    std::size_t mesh = 0;
+    unbound::Vec3<unbound::Length> origin{};
+    unbound::Vec3<double> right{};
+    unbound::Vec3<double> up{};
+    unbound::Vec3<double> forward{};
+};
+
+/// \brief Which draws `suitMeshDraws` makes: the whole suit, or the first-person arms.
+enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms };
+
+/// \brief The mesh-mode draws of `state`'s suit, in draw order. `k_whole`: for every part `i` of
+///   `posedBodyPartPoses(state, aim, now, motion)` in part order, `base_mesh[s][i]` on the part's
+///   posed bone frame (`frame_origin`, `frame_right`, `frame_up`, `frame_forward`), then, when
+///   `armor` and `armor_mesh[s][i]` has a value, that mesh on the same frame.
+///   `k_first_person_arms`: the same rule restricted to the `k_elbow_joint`, `k_forearm` and
+///   `k_hand` parts (both sides). `s` is `state.suit_type`. Pure.
+/// \pre as `posedBodyPartPoses`; `meshes` filled for `state.suit_type`.
+[[nodiscard]] std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
+                                                      unbound::WeaponAim const& aim,
+                                                      unbound::TickPoint now,
+                                                      unbound::BodyMotion const& motion,
+                                                      SuitMeshTable const& meshes,
+                                                      SuitMeshScope scope, bool armor);
 
 /// \brief The hover mine's two drawn disc axes (PLAN-night6-hover-mine-model Design).
 struct HoverMineDiscAxes {
@@ -499,10 +532,10 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (animation/body_pose.hpp: the static body facing `aim.frame`'s heading with the human arms
 ///   holding what the current carrier holds). `k_capsule`: the suit's capsule mesh in `body_color`
 ///   (exactly the pre-plan draw, `addCapsule(suitMeshIndex(suit), feet, body_color)`). `k_mesh`
-///   (PLAN-suit-mesh-pipeline): per part `i` of `posedBodyPartPoses`, one
-///   `addRigidMesh(meshes.part_mesh[suit][i], frame_origin, frame_right, frame_up, frame_forward,
-///   suitMeshPalette(armor_color, body_color, effect_color), glowForAlpha(k_glow_suit_seam, 1))`
-///   on the part's posed bone frame. `k_body`
+///   (PLAN-suit-mesh-pipeline, PLAN-anatomy-mesh): per entry of `suitMeshDraws(state, aim, now,
+///   motion, meshes, SuitMeshScope::k_whole, mesh_armor)`, in order, one `addRigidMesh(draw.mesh,
+///   draw.origin, draw.right, draw.up, draw.forward, suitMeshPalette(armor_color, body_color,
+///   effect_color), glowForAlpha(k_glow_suit_seam, 1))`. `k_body`
 ///   (PLAN-mannequin-skeleton): per part `i`, one `addRigidMesh(meshes.mannequin_mesh[suit][i],
 ///   frame_origin, frame_right, frame_up, frame_forward, mannequinPalette(armor_color,
 ///   body_color), 0)` on the part's posed bone frame (no glow); the hands are the `k_hand` parts
@@ -517,17 +550,20 @@ void addMarkerBeam(unbound::render3d::EntityRenderer& entity_renderer,
 ///   (and ignores `motion`: the capsule is the collision shape).
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
+///   `mesh_armor`: whether `k_mesh` draws the armour layer (`FrameScene::mesh_armor`); read by
+///   `k_mesh` only.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
                  unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                  unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
                  SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
-                 unbound::BodyMotion const& motion);
+                 unbound::BodyMotion const& motion, bool mesh_armor);
 
 /// \brief The first-person arms of `state`, from `posedBodyPartPoses(state, aim, now, motion)`,
-///   both sides. `k_mesh`: the `k_elbow_joint`, `k_forearm` and `k_hand` parts, each its
-///   mesh from `meshes.part_mesh` on its bone frame in `suitMeshPalette(armor_color, body_color,
-///   effect_color)` with the glow `addSuitBody` gives the part. Any other model: the arm-side
+///   both sides. `k_mesh`: one `addRigidMesh` per entry of `suitMeshDraws(state, aim, now, motion,
+///   meshes, SuitMeshScope::k_first_person_arms, mesh_armor)`, in order, in
+///   `suitMeshPalette(armor_color, body_color, effect_color)` with `glowForAlpha(k_glow_suit_seam,
+///   1)`. Any other model: the arm-side
 ///   parts (`k_shoulder_joint`, `k_upper_arm`, `k_elbow_joint`, `k_forearm`, `k_hand`),
 ///   each its mesh from `meshes.mannequin_mesh` on its bone frame in
 ///   `mannequinPalette(armor_color, body_color)` without glow. Then the wrist laser box on the back
@@ -536,19 +572,22 @@ void addSuitBody(unbound::render3d::EntityRenderer& entity_renderer,
 ///   `k_capsule`.
 ///   `motion`: the drawn body's motion (`BodyMotion`, the renderer's `heldBodyMotion` of the
 ///   agent, zero with the graphics setting `body_motion` off), passed to every pose call.
+///   `mesh_armor`: as `addSuitBody`'s.
 /// \pre as `posedBodyPartPoses` (`aim.frame` unit).
 void addFirstPersonArms(unbound::render3d::EntityRenderer& entity_renderer,
                         unbound::PlayerState const& state, unbound::WeaponAim const& aim,
                         unbound::TickPoint now, SuitModel model, SuitMeshTable const& meshes,
                         SDL_FColor body_color, SDL_FColor armor_color, SDL_FColor effect_color,
-                        unbound::BodyMotion const& motion);
+                        unbound::BodyMotion const& motion, bool mesh_armor);
 
 /// \brief Draws every piece of `pieces` (render/debris.hpp, PLAN-death-debris) at pose time
 ///   `pose_ns` while `debrisAlpha(pose_ns - born_ns)` is above 0 (a piece at alpha 0 draws
-///   nothing). A piece with `part_index < k_body_part_max` draws one mesh on its frame
-///   (`frame_origin`, `frame_right`, `frame_up`, `frame_forward`): with `model == k_mesh`
-///   (PLAN-suit-mesh-pipeline) `meshes.part_mesh[suit_type][part_index]` in its `palette` with
-///   `glowForAlpha(k_glow_suit_seam, 1)`; with any other model (PLAN-mannequin-skeleton)
+///   nothing). A piece with `part_index < k_body_part_max` draws on its frame (`frame_origin`,
+///   `frame_right`, `frame_up`, `frame_forward`): with `model == k_mesh` (PLAN-suit-mesh-pipeline,
+///   PLAN-anatomy-mesh) `meshes.base_mesh[suit_type][part_index]`, then
+///   `meshes.armor_mesh[suit_type][part_index]` when it has a value (never affected by
+///   `FrameScene::mesh_armor`), each in its `palette` with `glowForAlpha(k_glow_suit_seam, 1)`;
+///   with any other model one mesh, (PLAN-mannequin-skeleton)
 ///   `meshes.mannequin_mesh[suit_type][part_index]` in its `body_palette` without glow;
 ///   `addRigidMesh` while the alpha is 1, `addTranslucentRigidMesh` with that alpha below 1. A
 ///   piece with `part_index >= k_body_part_max` draws nothing.
