@@ -1042,6 +1042,7 @@ TEST(BodyTest, TheElbowBallIsTheWidestCapsuleEndPlus6Mm) {
     }
 }
 
+/// \brief `bodySilhouette`'s documented expression, written out field by field.
 BodySilhouette expectedSilhouette(BodyProportions const& p) {
     MilliMeterI32 const h = p.inflation / 2;
     return {.shoulder = p.shoulder_half_width +

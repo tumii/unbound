@@ -588,9 +588,10 @@ bool inReachSet(Category own, Category carrier) {
 // equip's hand-over key beside the right hip (t = 1/2, PLAN-utility-arm-layout D4) and the medium
 // pair at hip-up (its front member reaches across to the left hip since D8) are measured, not
 // promised (step 5): their distances are logged. The 9/10 margin is measured, not promised on the
-// slim pack (PLAN-thruster-orbs): the excess is logged. The hand-back key (t = 1/2 of the
-// unequip) is measured, not promised, since PLAN-body-proportions (family (d)): its anchor moved
-// out with the wider shoulders; the pair lengths are re-planned in segments 3-4.
+// slim pack (PLAN-thruster-orbs): the excess is logged. A hand-back key (t = 1/2 of the unequip)
+// beyond 4L is measured, not promised, since PLAN-body-proportions (family (d)): its anchor moved
+// out with the wider shoulders (three keys, at most 22 mm over); the pair lengths are re-planned in
+// segments 3-4. Every other hand-back key keeps the assertions.
 TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFourL) {
     struct Phase {
         bool equip;
@@ -644,7 +645,7 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFou
                         Length const four =
                             MilliMeterF64{carrierGeometry(suit, carrier).segment_length} * 4.0;
                         bool const measured = (phase.equip && !at_rest) ||
-                                              (!phase.equip && phase.t == 0.5) ||
+                                              (!phase.equip && phase.t == 0.5 && distance > four) ||
                                               (carrier == Category::k_medium && phase.t == 0.75);
                         if (measured) {
                             std::printf(
@@ -1577,8 +1578,9 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsFrontMember) {
 // pair member only reaches toward it from t_out = 0), pitches -45..+45 and t over the whole
 // put-away. A gun returning past the right hip (`returnsBesideOwnFlank`) is held by its aft member
 // from t = 1/2 on, whose reach to the hand-over key beside the right hip is measured, not promised
-// (PLAN-utility-arm-layout D4; step 5): those frames are logged, not asserted. So are frames from
-// t = 1/2 on where the hand-back reach falls short (PLAN-body-proportions, family (d)).
+// (PLAN-utility-arm-layout D4; step 5): those frames are logged, not asserted. So is the one frame
+// where the hand-back reach falls short (PLAN-body-proportions, family (d)): the heavy, from slot 3
+// to slots 0 and 2, at t = 25/48, just after the hand-back key.
 TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1630,7 +1632,10 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
                         bool const held =
                             best_hand <= 0.01 ||
                             best_member <= lengthMm(Length{k_arm_chain_target_tolerance_mm});
-                        if (!held && t >= 0.5 && !returnsBesideOwnFlank(state, from)) {
+                        bool const hand_back_short =
+                            suit == suit::SuitType::k_heavy && static_cast<int>(from) == 3 &&
+                            (to_index == 0 || to_index == 2) && std::abs(t - (25.0 / 48.0)) < 1e-9;
+                        if (!held && hand_back_short) {
                             std::printf(
                                 "[measured] %s from %d to %zu pitch %d t %.3f: member "
                                 "%.1f mm off the gun after the hand-back key\n",

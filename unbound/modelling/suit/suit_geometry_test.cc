@@ -1187,9 +1187,10 @@ TEST(ThrusterPlacementRelationsTest, FailWhenThePacksBottomIsWiderThanItsTop) {
 
 // PLAN-body-proportions: the silhouette targets and the rows' graded proportions, as relations.
 
+/// \brief `v` in whole millimetres, widened for cross products.
 I64 mmOf(MilliMeterI32 v) { return I64{v.numerical_value_in(mm)}; }
 
-// a_num / a_den < b_num / b_den, as a cross product (positive denominators).
+/// \brief Whether `a_num / a_den < b_num / b_den`, as a cross product (positive denominators).
 bool ratioLess(MilliMeterI32 a_num, MilliMeterI32 a_den, MilliMeterI32 b_num, MilliMeterI32 b_den) {
     return mmOf(a_num) * mmOf(b_den) < mmOf(b_num) * mmOf(a_den);
 }
@@ -1282,6 +1283,7 @@ TEST(SuitProportionsTest, EveryTorsoRoundingIsBelowEachHalfSizeOfItsBuiltBlock) 
             EXPECT_LT(part.rounding, part.half_extents.right) << suit::name(t);
             EXPECT_LT(part.rounding, part.half_extents.forward) << suit::name(t);
             EXPECT_LT(part.rounding, part.half_extents.up) << suit::name(t);
+            EXPECT_LT(part.rounding, part.taper_bottom_half_right) << suit::name(t);
         }
     }
 }
