@@ -638,20 +638,19 @@ TEST(ArmSocketOutsideTest, IsZeroOnItsProfileCirclesNegativeOnItsAxisAndPositive
     for (suit::SuitType const suit : k_suits) {
         for (ArmSocket const& s : armSockets(suit)) {
             double const j = s.joint_radius_mm;
+            V3 const axis = add(s.root, V3{0.0, k_socket_sink_mm, 0.0});
             auto const at = [&](V3 const& p) { return armSocketOutsideMm(s, p[0], p[1], p[2]); };
             for (std::size_t k = 0; k < 3; ++k) {
                 double const radius = (k_socket_radius_share[k] * j) + k_socket_radius_extra_mm[k];
                 double const depth = k_socket_depth_share[k] * j;
                 for (double const t : {0.0, 1.3, 2.9}) {
-                    V3 const p =
-                        add(s.root, V3{radius * std::cos(t), radius * std::sin(t), -depth});
+                    V3 const p = add(axis, V3{radius * std::cos(t), radius * std::sin(t), -depth});
                     EXPECT_NEAR(at(p), 0.0, 1e-9) << suit::name(suit) << " circle " << k;
                 }
             }
-            EXPECT_LT(at(add(s.root, V3{0, 0, -k_socket_depth_share[1] * j})), 0.0);
-            EXPECT_GT(at(add(s.root, V3{0, 0, j})), 0.0);
-            EXPECT_NEAR(at(add(s.root, V3{0, 0, 500.0})), 500.0 + (k_socket_depth_share[2] * j),
-                        1e-9)
+            EXPECT_LT(at(add(axis, V3{0, 0, -k_socket_depth_share[1] * j})), 0.0);
+            EXPECT_GT(at(add(axis, V3{0, 0, j})), 0.0);
+            EXPECT_NEAR(at(add(axis, V3{0, 0, 500.0})), 500.0 + (k_socket_depth_share[2] * j), 1e-9)
                 << "straight above: the distance to the top axis point";
         }
     }
