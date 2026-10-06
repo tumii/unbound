@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "src/unbound/animation/weapon_parts.hpp"
+#include "src/unbound/render/loft_mesh.hpp"
 #include "src/unbound/render/suit_mesh.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/common/weapon/weapon_category_type.hpp"
