@@ -95,6 +95,28 @@ cc_test(
     ],
 )
 
+# PLAN-utility-arm-mesh smoke: every suit draws its arm gun (the heavy also its large slot), looks
+# from -89 to +89 and stows through stepWorld; armMeshDraws never falls back.
+cc_test(
+    name = "arm_mesh_step_world_test",
+    srcs = ["arm_mesh_step_world_test.cc"],
+    deps = [
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:arm_mesh",
+        "//src/unbound/render:entity_effects",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/world",
+        "//unbound/common:suit",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-suit-shading smoke: the contact shadow under an agent stepped by stepWorld jetting above the
 # shadow range and landing.
 cc_test(
