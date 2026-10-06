@@ -836,7 +836,7 @@ cc_test(
     name = "look_rig_test",
     srcs = ["look_rig_test.cc"],
     deps = [
-        ":sim",
+        ":types",
         "//src/unbound/testing:quantity_matchers",
         "//unbound/common:suit",
         "//unbound/modelling:frame_offset",
