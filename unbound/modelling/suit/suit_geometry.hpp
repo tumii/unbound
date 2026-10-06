@@ -1138,13 +1138,18 @@ inline constexpr std::array
 ///       decision 2026-10-05, PLAN-joint-limits and its art review: a player-colour ring
 ///       around the elbow with no surface coplanar to a capsule, clean on every suit's mesh).
 ///     - `0 <= rounding <` every half size of its box (jaw, yoke, chest, abdomen, pelvis, foot),
-///       so every box is well formed for `bodyPartOutsideMm`.
+///       so every box is well formed for `bodyPartOutsideMm`; the torso blocks' half heights are
+///       those of their `buildCoreBody` spans: chest `(shoulder_up - chest_joint_up + 1) / 2`,
+///       abdomen `(chest_joint_up + abdomen.rounding - abdomen_joint_up + 1) / 2`, pelvis
+///       `(abdomen_joint_up + pelvis.rounding - crotch_up + 1) / 2`.
 ///     - P1, the torso narrows downward (PLAN-body-proportions): `chest.top_half_right >
 ///       chest.bottom_half_right >= abdomen.top_half_right >= abdomen.bottom_half_right >=
 ///       pelvis.top_half_right > pelvis.bottom_half_right`, and `chest.half_forward >=
 ///       abdomen.half_forward >= pelvis.half_forward`.
 ///     - P2, the pelvis is a V between the thighs: `pelvis.bottom_half_right <= hip_half_width -
 ///       thigh_radius.start / 2` (`/` truncates).
+///     - P3, the telescoped extensions stay inside their neighbours: `abdomen.rounding <
+///       shoulder_up - chest_joint_up` and `pelvis.rounding < chest_joint_up - abdomen_joint_up`.
 ///     - P4, the silhouette: `bodySilhouette(body_proportions)` meets `silhouetteTarget(type)`:
 ///       `100 * shoulder >= v_taper_min_percent * hip`, `100 * chest >= chest_over_hip_min_percent
 ///       * hip` and `100 * waist <= waist_share_max_percent * chest`.
@@ -1688,6 +1693,10 @@ namespace detail {
     }
     if (!(p.pelvis.bottom_half_right <= p.hip_half_width - p.thigh_radius.start / 2)) return false;
     if (!silhouetteMeets(bodySilhouette(p), silhouetteTarget(row.type))) return false;
+    if (!(p.abdomen.rounding < p.shoulder_up - p.chest_joint_up &&
+          p.pelvis.rounding < p.chest_joint_up - p.abdomen_joint_up)) {
+        return false;
+    }
     auto const block_fits = [](TorsoBlock const& block, MilliMeterI32 half_up) {
         return roundingFits(block.rounding, {block.top_half_right, block.bottom_half_right,
                                              block.half_forward, half_up});
@@ -1699,8 +1708,10 @@ namespace detail {
            roundingFits(p.foot_rounding,
                         {p.foot_half.right, p.foot_half.forward, p.foot_half.up}) &&
            block_fits(p.chest, (p.shoulder_up - p.chest_joint_up + 1 * mm) / 2) &&
-           block_fits(p.abdomen, (p.chest_joint_up - p.abdomen_joint_up + 1 * mm) / 2) &&
-           block_fits(p.pelvis, (p.abdomen_joint_up - p.crotch_up + 1 * mm) / 2);
+           block_fits(p.abdomen,
+                      (p.chest_joint_up + p.abdomen.rounding - p.abdomen_joint_up + 1 * mm) / 2) &&
+           block_fits(p.pelvis,
+                      (p.abdomen_joint_up + p.pelvis.rounding - p.crotch_up + 1 * mm) / 2);
 }
 
 /// \brief Whether the proportions keep the across-row clause documented on `k_suit_geometries`

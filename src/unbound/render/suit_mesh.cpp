@@ -1106,9 +1106,13 @@ std::vector<LoftRing> partRings(BodyPart const& part, FrameOffsetMm joint, P3 co
                                 [radius](double along) { return taperedRadius(radius, along); });
         case BodyPartKind::k_chest:
             return torsoRings(a, half, k_chest_profile, 0, sharedTorsoRing(waist_y, abdomen_half));
-        case BodyPartKind::k_abdomen:
-            return torsoRings(a, half, k_abdomen_profile, k_abdomen_profile.size() - 1,
-                              sharedTorsoRing(waist_y, abdomen_half));
+        case BodyPartKind::k_abdomen: {
+            double const bottom = a.y - half.y;
+            P3 const below_waist_center{a.x, (bottom + waist_y) / 2.0, a.z};
+            P3 const below_waist_half{half.x, (waist_y - bottom) / 2.0, half.z};
+            return torsoRings(below_waist_center, below_waist_half, k_abdomen_profile,
+                              k_abdomen_profile.size() - 1, sharedTorsoRing(waist_y, abdomen_half));
+        }
         case BodyPartKind::k_head:
         case BodyPartKind::k_jaw:
         case BodyPartKind::k_yoke:

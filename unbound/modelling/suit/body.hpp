@@ -372,9 +372,9 @@ namespace detail {
 
 /// \brief The torso block `block` spanning the heights `bottom_up` .. `top_up` on the centre
 ///   line: centre `(0, 0, (bottom_up + top_up) / 2)`, half extents `(top_half_right,
-///   half_forward, (top_up - bottom_up + 1) / 2)` (rounded up, so an odd span overlaps its
-///   neighbours by 1 mm instead of leaving a gap), bottom half width `bottom_half_right`, its
-///   rounding.
+///   half_forward, (top_up - bottom_up + 1) / 2)` (rounded up), bottom half width
+///   `bottom_half_right`, its rounding. `buildCoreBody` passes tops that reach into the block above
+///   (a telescoping torso, PLAN-body-proportions), so neighbouring blocks overlap.
 [[nodiscard]] constexpr BodyPart torsoBox(BodyPartKind kind, TorsoBlock const& block,
                                           MilliMeterI32 bottom_up, MilliMeterI32 top_up) {
     return bodyBox(kind, BodySide::k_center,
@@ -440,11 +440,17 @@ inline namespace modelling {
 ///   - neck: capsule `j[k_neck]` to `j[k_head]`, both radii `neck_radius`.
 ///   - yoke: box at `(0, yoke_forward, yoke_bottom_up + yoke_half.up)`, half `yoke_half`, bottom
 ///     half width `yoke_bottom_half_right` (wider than its top), rounding `yoke_rounding`.
-///   - chest, abdomen, pelvis: the torso block (`chest`, `abdomen`, `pelvis`) spanning
-///     `chest_joint_up` .. `shoulder_up`, `abdomen_joint_up` .. `chest_joint_up`, `crotch_up` ..
-///     `abdomen_joint_up`: centre `(0, 0, (bottom + top) / 2)`, half `(top_half_right,
-///     half_forward, (top - bottom + 1) / 2)` (rounded up: neighbouring blocks meet or overlap by 1
-///     mm, never leave a gap), bottom half width `bottom_half_right`, its rounding.
+///   - chest: the torso block `chest` spanning `chest_joint_up .. shoulder_up`; abdomen: `abdomen`
+///     spanning `abdomen_joint_up .. chest_joint_up + abdomen.rounding`; pelvis: `pelvis` spanning
+///     `crotch_up .. abdomen_joint_up + pelvis.rounding`. Each as `torsoBox`: centre `(0, 0,
+///     (bottom + top) / 2)`, half `(top_half_right, half_forward, (top - bottom + 1) / 2)`, bottom
+///     half width `bottom_half_right`, its rounding. So the abdomen reaches `abdomen.rounding` into
+///     the chest and the pelvis `pelvis.rounding` into the abdomen (a telescoping torso,
+///     PLAN-body-proportions). With the table's clauses P1 and P3 (`k_suit_geometries`), at each
+///     seam height (`chest_joint_up`, `abdomen_joint_up`) every point `(x, y, seam)` with `|x| <= w
+///     - 1` and `|y| <= d - 1` lies inside the union of the two blocks. Here `w` is the lower
+///     block's half width at the seam (its taper interpolated linearly between its bottom and top
+///     faces) and `d` its `half_forward`. No groove opens at a seam.
 ///   - backpack: box at `(0, L.backpack_forward, L.backpack_center_up)` (`L = bodyLandmarks(p)`),
 ///     half `(backpack_top_half_right, backpack_half_forward, (L.backpack_top - L.backpack_bottom)
 ///     / 2)`, bottom half width `backpack_bottom_half_right`, rounding `backpack_rounding`.
@@ -480,9 +486,10 @@ inline namespace modelling {
         {.right = 0 * mm, .forward = p.yoke_forward, .up = p.yoke_bottom_up + p.yoke_half.up},
         p.yoke_half, p.yoke_bottom_half_right, p.yoke_rounding);
     body[4] = detail::torsoBox(BodyPartKind::k_chest, p.chest, p.chest_joint_up, p.shoulder_up);
-    body[5] =
-        detail::torsoBox(BodyPartKind::k_abdomen, p.abdomen, p.abdomen_joint_up, p.chest_joint_up);
-    body[6] = detail::torsoBox(BodyPartKind::k_pelvis, p.pelvis, p.crotch_up, p.abdomen_joint_up);
+    body[5] = detail::torsoBox(BodyPartKind::k_abdomen, p.abdomen, p.abdomen_joint_up,
+                               p.chest_joint_up + p.abdomen.rounding);
+    body[6] = detail::torsoBox(BodyPartKind::k_pelvis, p.pelvis, p.crotch_up,
+                               p.abdomen_joint_up + p.pelvis.rounding);
     body[7] = detail::bodyBox(
         BodyPartKind::k_backpack, c,
         {.right = 0 * mm, .forward = land.backpack_forward, .up = land.backpack_center_up},
