@@ -135,7 +135,7 @@ EntityMeshData buildHelmetShellMesh(suit::SuitType suit) {
                                     local[1] + joint[2]);
     };
     return buildSurfaceNets(outside, gridAround(both, joint, mannequinCellMm(head)),
-                            MeshTone::k_primary);
+                            MeshTone::k_undersuit);
 }
 
 EntityMeshData buildHandPartMesh(suit::SuitType suit, HandPart part) {

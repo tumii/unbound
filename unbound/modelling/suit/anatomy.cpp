@@ -24,7 +24,7 @@ constexpr I32 k_neck_end_numerator = 7;
 constexpr I32 k_neck_end_denominator = 10;
 
 /// \brief The bisection tolerance (mm) of the seat search.
-constexpr double k_seat_tolerance_mm = 1e-3;
+constexpr double k_seat_tolerance_mm = 1e-5;
 
 /// \brief `v` in millimetres as a double.
 double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
@@ -128,14 +128,15 @@ MusclePlacement placementOn(MuscleSpec const& spec, BodyPart const& host) {
     return {.anchor = anchor, .semi = semi, .reference = std::max({half[0], half[1], half[2]})};
 }
 
-/// \brief The smallest `t >= 0` with `outsideAt(host, anchor + n t) >= 0`, by bisection to
-///   `k_seat_tolerance_mm` on `[0, 2 reference]`.
-double seatDistance(BodyPart const& host, Point const& anchor, Point const& n, double reference) {
+/// \brief The smallest `t >= 0` with `outsideAt(host, anchor + n t) >= target`, by bisection to
+///   `k_seat_tolerance_mm` on `[0, 2 reference + target]`.
+double seatDistance(BodyPart const& host, Point const& anchor, Point const& n, double reference,
+                    double target) {
     double low = 0.0;
-    double high = 2.0 * reference;
+    double high = (2.0 * reference) + target;
     while (high - low > k_seat_tolerance_mm) {
         double const middle = (low + high) / 2.0;
-        if (outsideAt(host, along(anchor, n, middle)) >= 0.0) {
+        if (outsideAt(host, along(anchor, n, middle)) >= target) {
             high = middle;
         } else {
             low = middle;
@@ -151,8 +152,6 @@ MuscleSolid seatedSolid(suit::SuitType suit, MuscleSpec const& spec, std::size_t
     BodyPart const host = anatomyHost(suit, host_index);
     MusclePlacement const place = placementOn(spec, host);
     Point const n = seatAxis(spec.seat);
-    double const seat = seatDistance(host, place.anchor, n, place.reference);
-    Point const surface = along(place.anchor, n, seat);
     double const inflation =
         mmOf(drawnInflation(host.kind, suitGeometry(suit).body_proportions.inflation));
     double const proud =
@@ -163,7 +162,9 @@ MuscleSolid seatedSolid(suit::SuitType suit, MuscleSpec const& spec, std::size_t
                              .up = semi_mm(place.semi[2])};
     Point const rounded_semi = pointOf(semi);
     double const semi_n = rounded_semi[seatAxisIndex(spec.seat)];
-    Point const center = along(surface, n, proud - semi_n);
+    Point const apex =
+        along(place.anchor, n, seatDistance(host, place.anchor, n, place.reference, proud));
+    Point const center = along(apex, n, -semi_n);
     return MuscleSolid{.muscle = spec.muscle,
                        .side = side,
                        .host_index = host_index,
@@ -173,7 +174,7 @@ MuscleSolid seatedSolid(suit::SuitType suit, MuscleSpec const& spec, std::size_t
                                                        .up = roundedMm(center[2])},
                                                       semi),
                        .blend_mm = spec.blend_percent * inflation / 100.0,
-                       .apex = along(surface, n, proud)};
+                       .apex = apex};
 }
 
 /// \brief `solid` moved to the left side: its solid's side `k_left` and centre
