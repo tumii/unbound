@@ -228,7 +228,6 @@ cc_test(
         ":suit",
         "//unbound/common:enum",
         "//unbound/common:suit",
-        "//unbound/common:units",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
