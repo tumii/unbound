@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D30, O16
+Next: D30, O17
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -70,6 +70,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   Also: the chest base and sockets are hit in corner directions, and the plan asks for a render:mount_mesh <-> render:suit_mesh cycle. Pictures: /tmp/unbound_sv/pack-mounts/r1/free_cones/. Still open from earlier plans: the mesh-mode pack inside out and the heavy's floating hip orbs (D14). PLAN-armor-refit waits on this.
 - O14 [ANSWERED 2026-10-06] (PLAN-body-proportions, stop 4): the narrower V-pelvis let the glute poke 15-16 mm out of the drawn pelvis on every suit. Developer: seat the pelvis muscles on the pelvis width at the muscle's own height (an anatomy rule change, no muscle numbers moved).
 - O15 [ANSWERED 2026-10-06] (PLAN-body-proportions, stop 2): with the telescoping torso, the heavy's chest clips its pelvis by 4.4 mm at -89 (the pelvis rounding of 55 reaches into the shortened abdomen span). Developer: treat chest and pelvis as adjacent parts (partsAdjacent), not a rounding change.
+- O16 [ANSWERED 2026-10-06] (PLAN-body-proportions, art): the medium V-taper and the heavy's pear shape are fixed. Still open: the pelvis reads as a high-cut leotard/thong; the abdomen shows as a band (a measured 4-6 mm groove remains above the abdomen seam); the heavy's legs read thin. The rectus abdominis and gluteus re-seated 18-42 mm higher on the telescoped boxes. Developer: merge, with these as one follow-up proportions pass judged after PLAN-look-pitch (which also lets the critic see the torso bend).
 
 ## Plans
 
