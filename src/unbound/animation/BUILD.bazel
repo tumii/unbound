@@ -1484,3 +1484,28 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-look-pitch: the drawn head carries the sim eye, the view ray clears the drawn body and the
+# held gun, and the trunk at the look's joint-range corners does not self-overlap.
+cc_test(
+    name = "look_pitch_view_test",
+    size = "medium",
+    srcs = ["look_pitch_view_test.cc"],
+    deps = [
+        ":body",
+        ":body_motion",
+        ":body_motion_drive",
+        ":body_overlap",
+        ":joint_limits",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
