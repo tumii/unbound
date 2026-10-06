@@ -236,7 +236,7 @@ Vec3<double> centreMm(ThrusterGeometry const& g) {
 }
 
 /// \brief A2 C1: every orb of the rows lies within its gap bounds and inside the hit capsule, and
-///   every shoulder orb rests on its joint. The heavy's residual excess is measured (D34).
+///   every shoulder orb rests on its joint, on every suit.
 TEST(CompactPodsRowsTest, EveryOrbIsWithinItsGapBoundsAndInsideTheCapsule) {
     for (suit::SuitType const suit : k_suits) {
         BodyProportions const& body = suitGeometry(suit).body_proportions;
@@ -258,18 +258,12 @@ TEST(CompactPodsRowsTest, EveryOrbIsWithinItsGapBoundsAndInsideTheCapsule) {
                     broken.emplace_back("off its rest height");
                 }
             }
-            for (std::string const& b : broken) {
-                if (suit == suit::SuitType::k_heavy) {
-                    std::printf("[measured] %s: %s (D34)\n", out.str().c_str(), b.c_str());
-                } else {
-                    ADD_FAILURE() << out.str() << ": " << b;
-                }
-            }
+            for (std::string const& b : broken) ADD_FAILURE() << out.str() << ": " << b;
         }
     }
 }
 
-/// \brief A2 C5: no orb ball and no yoke bound enters a stow solid. The heavy is measured (D34).
+/// \brief A2 C5: no orb ball and no yoke bound enters a stow solid, on every suit.
 TEST(CompactPodsRowsTest, NoOrbBallOrYokeBoundEntersAStow) {
     for (suit::SuitType const suit : k_suits) {
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
@@ -287,11 +281,7 @@ TEST(CompactPodsRowsTest, NoOrbBallOrYokeBoundEntersAStow) {
                     out << suit::name(suit) << " " << roleName(pods[i].role) << " "
                         << sideName(pods[i].side) << " enters stow "
                         << static_cast<int>(stow.weapon) << " solid " << j << " by " << -clear;
-                    if (suit == suit::SuitType::k_heavy) {
-                        std::printf("[measured] %s (D34)\n", out.str().c_str());
-                    } else {
-                        ADD_FAILURE() << out.str();
-                    }
+                    ADD_FAILURE() << out.str();
                 }
             }
         }
@@ -323,6 +313,11 @@ TEST(CompactPodsRowsTest, TheMainClusterLiesUnderTheStowFloorOnTheMedium) {
     EXPECT_EQ(
         stowFitDepthMm(suit::SuitType::k_medium, suitThrusterCandidate(suit::SuitType::k_medium)),
         0);
+    ThrusterCandidate const heavy = suitThrusterCandidate(suit::SuitType::k_heavy);
+    std::printf(
+        "[measured] heavy stow fit %lld, excess %lld (deferred stows, D34)\n",
+        static_cast<long long>(stowFitDepthMm(suit::SuitType::k_heavy, heavy)),
+        static_cast<long long>(thrusterLayoutExcess(suit::SuitType::k_heavy, heavy, k_flame)));
 }
 
 char const* obstacleName(FiredObstacle k) {

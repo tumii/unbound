@@ -174,7 +174,10 @@ TEST(BuildTubeMeshTest, EveryConnectorOfTheRowsBuilds) {
 
 // --- buildYokeMesh ---
 
-TEST(BuildYokeMeshTest, EveryVertexIsUndersuitAndWithinOneCellOfTheYoke) {
+// The yoke is a loft along its arc plus two pivot balls: every vertex lies on or inside the yoke
+// solid (`yokeOutsideMm <= 1e-3`), a tube ring vertex at exactly `fork_tube_mm` from the arc and a
+// ball vertex on its ball.
+TEST(BuildYokeMeshTest, EveryVertexIsUndersuitAndOnOrInsideTheYoke) {
     int yokes = 0;
     for (ThrusterMount const& m : allMounts()) {
         if (m.kind != ThrusterMountKind::k_yoked) continue;
@@ -188,11 +191,10 @@ TEST(BuildYokeMeshTest, EveryVertexIsUndersuitAndWithinOneCellOfTheYoke) {
         V3 const x{pivot.x, pivot.y, pivot.z};
         V3 const z = m.axis;
         V3 const y = crossV(x, z);  // the draw's up = cross(right, forward)
-        double const cell = m.fork_tube_mm / 3.0;
         for (EntityVertex const& v : mesh.vertices) {
             V3 const p = add(m.center, add(add(scale(x, v.position[0]), scale(y, v.position[1])),
                                            scale(z, v.position[2])));
-            EXPECT_LE(std::fabs(yokeOutsideMm(m, pivot, p[0], p[1], p[2])), cell + 1e-3);
+            EXPECT_LE(yokeOutsideMm(m, pivot, p[0], p[1], p[2]), 1e-3);
         }
     }
     EXPECT_GT(yokes, 0);
