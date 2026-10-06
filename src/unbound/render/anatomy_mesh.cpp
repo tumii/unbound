@@ -1,0 +1,116 @@
+#include "src/unbound/render/anatomy_mesh.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <vector>
+
+#include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/surface_nets.hpp"
+#include "unbound/common/enum.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/anatomy.hpp"
+#include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/skeleton.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+
+namespace unbound::render3d {
+
+namespace {
+
+using Point = std::array<double, 3>;
+
+/// \brief `v` in millimetres.
+double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
+
+/// \brief `offset` as `(right, forward, up)` millimetres.
+Point pointOf(FrameOffsetMm const& offset) {
+    return {mmOf(offset.right), mmOf(offset.forward), mmOf(offset.up)};
+}
+
+/// \brief An axis-aligned box in the body frame, `(right, forward, up)` mm.
+struct Bounds {
+    Point low;
+    Point high;
+};
+
+/// \brief The axis-aligned bounds of `part`'s solid in the body frame.
+Bounds boundsOf(BodyPart const& part) {
+    Point const a = pointOf(part.a);
+    auto const about = [](Point const& center, Point const& half) {
+        return Bounds{{center[0] - half[0], center[1] - half[1], center[2] - half[2]},
+                      {center[0] + half[0], center[1] + half[1], center[2] + half[2]}};
+    };
+    double const radius = mmOf(part.radius);
+    switch (part.shape) {
+        case BodyPartShape::k_sphere:
+            return about(a, {radius, radius, radius});
+        case BodyPartShape::k_ellipsoid:
+            return about(a, pointOf(part.half_extents));
+        case BodyPartShape::k_capsule: {
+            double const end = mmOf(part.end_radius);
+            Bounds const start = about(a, {radius, radius, radius});
+            Bounds const finish = about(pointOf(part.b), {end, end, end});
+            Bounds both{};
+            for (std::size_t axis = 0; axis < 3; ++axis) {
+                both.low[axis] = std::min(start.low[axis], finish.low[axis]);
+                both.high[axis] = std::max(start.high[axis], finish.high[axis]);
+            }
+            return both;
+        }
+        case BodyPartShape::k_box: {
+            Point half = pointOf(part.half_extents);
+            half[0] = std::max(half[0], mmOf(part.taper_bottom_half_right));
+            return about(a, half);
+        }
+    }
+    return about(a, {radius, radius, radius});
+}
+
+/// \brief The surface-nets grid over `bounds` (body frame) shifted into the frame whose origin is
+///   `joint` (body frame) with local axes `(right, up, forward)`, grown by two cells of `cell` on
+///   every side, rounded up to whole cells and centred on the bounds.
+SurfaceNetsGrid gridAround(Bounds const& bounds, Point const& joint, double cell) {
+    Point const low{bounds.low[0] - joint[0], bounds.low[2] - joint[2], bounds.low[1] - joint[1]};
+    Point const high{bounds.high[0] - joint[0], bounds.high[2] - joint[2],
+                     bounds.high[1] - joint[1]};
+    SurfaceNetsGrid grid{.min_mm = {}, .cell_mm = cell, .cells = {}};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+        double const extent = high[axis] - low[axis] + (4.0 * cell);
+        int const cells = static_cast<int>(std::ceil(extent / cell));
+        grid.cells[axis] = cells;
+        grid.min_mm[axis] = ((low[axis] + high[axis]) * 0.5) - (0.5 * cell * cells);
+    }
+    return grid;
+}
+
+/// \brief The rest joint (body frame) of the bone that carries `part`.
+Point boneJointOf(suit::SuitType suit, BodyPart const& part) {
+    return pointOf(
+        suitSkeleton(suit).joint[toUnderlying(bodyPartBones(part.kind, part.side).bone)]);
+}
+
+}  // namespace
+
+double undersuitCellMm(suit::SuitType suit, std::size_t part_index) {
+    double cell = mannequinCellMm(anatomyHost(suit, part_index));
+    for (MuscleSolid const& muscle : muscleSolids(suit)) {
+        if (muscle.host_index == part_index) cell = std::min(cell, mannequinCellMm(muscle.solid));
+    }
+    return cell;
+}
+
+EntityMeshData buildUndersuitPartMesh(suit::SuitType suit, std::size_t part_index) {
+    BodyPart const& drawn = suitBody(suit)[part_index];
+    Point const joint = boneJointOf(suit, drawn);
+    double const cell = undersuitCellMm(suit, part_index);
+    auto const outside = [&](std::array<double, 3> const& local) {
+        return undersuitOutsideMm(suit, part_index, local[0] + joint[0], local[2] + joint[1],
+                                  local[1] + joint[2]);
+    };
+    return buildSurfaceNets(outside, gridAround(boundsOf(drawn), joint, cell),
+                            MeshTone::k_undersuit);
+}
+
+}  // namespace unbound::render3d
