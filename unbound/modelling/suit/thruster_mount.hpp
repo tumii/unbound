@@ -72,28 +72,28 @@ inline constexpr std::array<double, 3> k_socket_radius_share{0.6, 0.85, 0.954};
 inline constexpr std::array<double, 3> k_socket_radius_extra_mm{0.0, 0.0, 3.0};
 
 /// \brief The steepest a shoulder strut may run down from horizontal inward, in the body's back
-/// view
-///   (developer 2026-10-06: down and inward at about 45 degrees, raised toward horizontal inward
-///   until no fired shoulder flame meets it).
+///   view (developer 2026-10-06: down and inward at about 45 degrees, raised toward horizontal
+///   inward until no fired shoulder flame meets it).
 inline constexpr U8 k_shoulder_strut_max_deg = 45;
 
 /// \brief A suit's mount sizes, pasted from `tools/thruster_layout`: `pan_deg[q]` the angular
-/// radius
-///   (whole degrees) of right-twin pair `q`'s pan and its mirror's (0: no pan); `strut_deg[q]` for
-///   a `k_shoulder` pair the strut's angle below horizontal inward in the back view (whole degrees,
-///   animation/thruster_mount.hpp `thrusterMounts`), 0 for every other pair.
+///   radius (whole degrees) of right-twin pair `q`'s pan and its mirror's (0: no pan);
+///   `strut_deg[q]` for a `k_shoulder` pair the strut's angle below horizontal inward in the back
+///   view (whole degrees, animation/thruster_mount.hpp `thrusterMounts`), 0 for every other pair.
 struct ThrusterMountRow {
     std::array<U8, k_max_thruster_pairs> pan_deg{};
     std::array<U8, k_max_thruster_pairs> strut_deg{};
     constexpr bool operator==(ThrusterMountRow const&) const = default;
 };
 
-/// \brief The pasted rows, indexed by `SuitType` (`tools/thruster_layout` output).
+/// \brief The pasted rows, indexed by `SuitType` (`tools/thruster_layout` output): each row's
+///   `strut_deg` equals `thrusterShoulderStrutRow` (animation/thruster_layout_check.hpp) of the
+///   suit's own candidate, as the search sets it.
 inline constexpr std::array<ThrusterMountRow, static_cast<std::size_t>(suit::SuitType::k_count)>
     k_thruster_mount_rows{{
         {.pan_deg = {38, 0, 0, 0, 0, 0, 0, 0}, .strut_deg = {0, 26, 0, 0, 0, 0, 0, 0}},
         {.pan_deg = {40, 52, 0, 46, 0, 0, 0, 0}, .strut_deg = {0, 0, 26, 0, 0, 0, 0, 0}},
-        {.pan_deg = {39, 0, 0, 0, 0, 0, 40, 38}, .strut_deg = {0, 0, 0, 0, 29, 0, 0, 0}},
+        {.pan_deg = {37, 0, 0, 38, 0, 0, 40, 38}, .strut_deg = {0, 0, 0, 0, 27, 0, 0, 0}},
     }};
 
 /// \brief True iff for each pair `q < pair_count` of `suit` (the role of `suitThrusters(suit)[2 q +

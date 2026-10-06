@@ -8,7 +8,6 @@
 
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/loft_mesh.hpp"
-#include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/thruster_mount.hpp"
 
@@ -22,13 +21,19 @@ using V = Vec3<double>;
 constexpr int k_tube_segments = 16;
 constexpr int k_socket_segments = 24;
 
+/// \brief Rings along a yoke's half-ring (`k + 1` rings at `θ = π k / k_yoke_arc_rings`), points
+///   per ring of its tube and its pivot balls, the balls' rings pole to pole and how far (radians)
+///   their end rings keep from the poles.
+constexpr int k_yoke_arc_rings = 24;
+constexpr int k_yoke_tube_segments = 12;
+constexpr int k_yoke_ball_rings = 10;
+constexpr double k_yoke_ball_pole_rad = std::numbers::pi / 36.0;
+
 /// \brief Rings from the pole to the rim and points per ring of a pan's spherical faces.
 constexpr int k_pan_rings = 8;
 constexpr int k_pan_segments = 24;
 
-/// \brief Cells of margin around a surface-nets solid.
-constexpr int k_margin_cells = 2;
-
+/// \brief `v` in millimetres.
 double mmOf(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
 
 /// \brief Body-frame point `p` (`(right, forward, up)`) in mesh axes relative to `joint`.
@@ -40,42 +45,6 @@ std::array<float, 3> meshPoint(V const& p, FrameOffsetMm joint) {
 /// \brief Body-frame direction `d` in mesh axes.
 std::array<float, 3> meshDirection(V const& d) {
     return {static_cast<float>(d.x), static_cast<float>(d.z), static_cast<float>(d.y)};
-}
-
-/// \brief A cube grid of half edge `half` (mm) about mesh point `center`, cell `cell`, grown by
-///   `k_margin_cells` cells.
-SurfaceNetsGrid cubeGrid(std::array<double, 3> const& center, double half, double cell) {
-    double const reach = half + (k_margin_cells * cell);
-    int const cells = static_cast<int>(std::ceil(2.0 * reach / cell));
-    return SurfaceNetsGrid{.min_mm = {center[0] - reach, center[1] - reach, center[2] - reach},
-                           .cell_mm = cell,
-                           .cells = {cells, cells, cells}};
-}
-
-/// \brief `mesh` hard-edged: every triangle gets its own three vertices (same positions and tones)
-///   with the triangle's unit normal, so no normal points across a thin surface-nets shell's rim.
-EntityMeshData faceted(EntityMeshData const& mesh) {
-    EntityMeshData out;
-    out.vertices.reserve(mesh.indices.size());
-    out.indices.reserve(mesh.indices.size());
-    for (std::size_t k = 0; k + 2 < mesh.indices.size(); k += 3) {
-        std::array<EntityVertex, 3> corners{mesh.vertices[mesh.indices[k]],
-                                            mesh.vertices[mesh.indices[k + 1]],
-                                            mesh.vertices[mesh.indices[k + 2]]};
-        auto const at = [&corners](std::size_t c) {
-            return V{corners[c].position[0], corners[c].position[1], corners[c].position[2]};
-        };
-        V const normal = cross(at(1) - at(0), at(2) - at(0));
-        if (magnitude(normal) <= 0.0) continue;
-        V const n = normalized(normal);
-        for (EntityVertex corner : corners) {
-            corner.normal = {static_cast<float>(n.x), static_cast<float>(n.y),
-                             static_cast<float>(n.z)};
-            out.indices.push_back(static_cast<std::uint32_t>(out.vertices.size()));
-            out.vertices.push_back(corner);
-        }
-    }
-    return out;
 }
 
 }  // namespace
@@ -186,16 +155,39 @@ EntityMeshData buildTubeMesh(std::array<double, 3> const& from, std::array<doubl
 }
 
 EntityMeshData buildYokeMesh(ThrusterMount const& mount) {
-    ThrusterMount local = mount;
-    local.center = {0.0, 0.0, 0.0};
-    local.axis = {0.0, 0.0, 1.0};
-    V const pivot{1.0, 0.0, 0.0};
-    double const cell = mount.fork_tube_mm / 3.0;
-    auto const sdf = [&local, pivot](std::array<double, 3> q) {
-        return yokeOutsideMm(local, pivot, q[0], q[1], q[2]);
-    };
-    return faceted(buildSurfaceNets(sdf, cubeGrid({0.0, 0.0, 0.0}, yokeBoundMm(mount), cell),
-                                    MeshTone::k_undersuit));
+    double const fork = mount.fork_radius_mm;
+    double const tube = mount.fork_tube_mm;
+    std::vector<LoftRing> arc;
+    for (int k = 0; k <= k_yoke_arc_rings; ++k) {
+        double const theta = std::numbers::pi * k / k_yoke_arc_rings;
+        V const radial{std::cos(theta), 0.0, std::sin(theta)};
+        V const center = radial * fork;
+        arc.push_back(
+            LoftRing{.center = {static_cast<float>(center.x), 0.0f, static_cast<float>(center.z)},
+                     .axis_a = {static_cast<float>(radial.x * tube), 0.0f,
+                                static_cast<float>(radial.z * tube)},
+                     .axis_b = {0.0f, static_cast<float>(tube), 0.0f}});
+    }
+    EntityMeshData mesh = buildLoft(arc, k_yoke_tube_segments, MeshTone::k_undersuit);
+    double const ball = 1.5 * tube;
+    for (double const side : {1.0, -1.0}) {
+        std::vector<LoftRing> rings;
+        for (int k = 0; k < k_yoke_ball_rings; ++k) {
+            double const polar =
+                k_yoke_ball_pole_rad +
+                ((std::numbers::pi - (2.0 * k_yoke_ball_pole_rad)) * k / (k_yoke_ball_rings - 1));
+            double const ring = ball * std::sin(polar);
+            rings.push_back(LoftRing{.center = {static_cast<float>(side * fork),
+                                                static_cast<float>(-ball * std::cos(polar)), 0.0f},
+                                     .axis_a = {static_cast<float>(ring), 0.0f, 0.0f},
+                                     .axis_b = {0.0f, 0.0f, static_cast<float>(ring)}});
+        }
+        EntityMeshData const sphere = buildLoft(rings, k_yoke_tube_segments, MeshTone::k_undersuit);
+        auto const base = static_cast<std::uint32_t>(mesh.vertices.size());
+        mesh.vertices.insert(mesh.vertices.end(), sphere.vertices.begin(), sphere.vertices.end());
+        for (std::uint32_t const index : sphere.indices) mesh.indices.push_back(base + index);
+    }
+    return mesh;
 }
 
 EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_joint) {

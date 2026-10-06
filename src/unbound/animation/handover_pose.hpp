@@ -207,9 +207,10 @@ namespace detail {
 ///     across the lower pack pointing left, rolled so its top face lies on the plane `k_stow_gap`
 ///     behind the pack's rear face and its grip and trigger box face back, away from the pack; its
 ///     lower side (the `right` extent is vertical) `s` above the stow floor (`G.stow_floor_up`,
-///     the top of the highest main orb or the pack's bottom, PLAN-compact-pods C6), so the small
-///     pair's first segment, rooted on the stow floor at the pack's side edge, runs under it and
-///     every main orb lies below it. Raising the floor by `d` translates the box by `U*d`.
+///     the top of the highest main orb or the pack's bottom, capped 1 mm below the pack's top,
+///     PLAN-compact-pods C6), so the small pair's first segment, rooted on the stow floor at the
+///     pack's side edge, runs under it and every main orb whose top lies below the cap lies below
+///     it. Raising the floor by `d` translates the box by `U*d`.
 ///   - `k_stow`, medium carrier: `{R, -F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_top -
 ///     k_medium_stow_drop) - F*y - U*x}`: lying across the upper pack pointing right, its bottom
 ///     face (grip and trigger box toward the pack, the trigger inside the pack's wider upper part)

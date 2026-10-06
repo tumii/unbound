@@ -1,5 +1,6 @@
 #include "tools/thruster_layout/layout_search.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -47,6 +48,8 @@ std::optional<ThrusterCandidate> candidateOf(suit::SuitType type, ThrusterLayout
                                              ThrusterMountRow const& mounts) {
     for (std::size_t q = 0; q < layout.pair_count; ++q) {
         if (!(layout.right[q].center.right > 0 * mm)) return std::nullopt;
+        MilliMeterI32 const cap = k_main_thruster_up_cap[toUnderlying(type)][q];
+        if (cap > 0 * mm && layout.right[q].center.up > cap) return std::nullopt;
     }
     BodyProportions const body = packFollowingInnerMains(rowBody(type), layout);
     if (!thrusterPlacementRelationsHold(type, body, layout)) return std::nullopt;
@@ -247,7 +250,17 @@ ThrusterLayoutKeys searchKeys(suit::SuitType type, ThrusterCandidate const& c) {
 }
 
 SearchResult searchThrusterLayout(suit::SuitType type) {
-    ThrusterLayout const s1 = k_suit_geometry_inputs[toUnderlying(type)].thrusters;
+    ThrusterLayout s1 = k_suit_geometry_inputs[toUnderlying(type)].thrusters;
+    MilliMeterI32 overshoot = 0 * mm;
+    for (std::size_t q = 0; q < s1.pair_count; ++q) {
+        MilliMeterI32 const cap = k_main_thruster_up_cap[toUnderlying(type)][q];
+        if (cap > 0 * mm) overshoot = std::max(overshoot, s1.right[q].center.up - cap);
+    }
+    for (std::size_t q = 0; q < s1.pair_count; ++q) {
+        if (k_main_thruster_up_cap[toUnderlying(type)][q] > 0 * mm) {
+            s1.right[q].center.up -= overshoot;
+        }
+    }
     std::optional<State> best;
     for (ThrusterLayout const& start : {s1, pulledIn(type, s1), shoulderSeeded(type, s1)}) {
         std::optional<ThrusterCandidate> const admissible =

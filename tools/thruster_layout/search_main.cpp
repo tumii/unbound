@@ -130,6 +130,19 @@ void printDetails(suit::SuitType type, ThrusterCandidate const& c) {
                     thrusterOrbGapMaxMm(pod.role, pod.radius, c.body),
                     static_cast<long long>(thrusterCapsulePokeMm(type, pod)), stow);
     }
+    ThrusterExcessTerms const terms = thrusterExcessTerms(type, c, length);
+    std::printf("excess terms: pack_cap %lld stow_fit %lld coverage %lld\n",
+                static_cast<long long>(terms.pack_cap), static_cast<long long>(terms.stow_fit),
+                static_cast<long long>(terms.coverage));
+    for (ThrusterTwinExcess const& t : terms.twins) {
+        std::printf(
+            "  %s gap_high %lld gap_low %lld poke %lld stow_keep_out %lld mount_stow %lld "
+            "strut_body %lld shoulder_rest %lld main_height %lld\n",
+            roleName(t.role), static_cast<long long>(t.gap_high), static_cast<long long>(t.gap_low),
+            static_cast<long long>(t.poke), static_cast<long long>(t.stow_keep_out),
+            static_cast<long long>(t.mount_stow), static_cast<long long>(t.strut_body),
+            static_cast<long long>(t.shoulder_rest), static_cast<long long>(t.main_height));
+    }
     std::vector<ThrusterCheckPose> const poses = thrusterCheckPoses();
     for (FiredFlameHit const& hit : thrusterFiredFlameHits(type, c, length)) {
         JetDirection const g = k_jet_directions[hit.exhaust];
