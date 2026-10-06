@@ -147,16 +147,49 @@ struct LimbBend {
     std::optional<double> psi;
 };
 
-/// \brief The bend of `d` (PLAN-joint-limits Design §Frames), computed in the limb's own
-///   (mirrored) parent coordinates `(right, forward, up) = (x, y, z)`: `u`, `v` from
-///   `lateralDirection` with the unit axes; `phi = acos(clamp(dot(u, v), -1, 1))`; when `|cross(u,
-///   v)| >= k_limb_straight_sine`, `n = unit(cross(u, v))`, `n_ref = R(u)(forward)` with `R(u)`
-///   the shortest-arc rotation from `+right` to `u` (`n_ref = (-u.y, u.x + u.z² / (1 + u.x), -u.y
-///   u.z / (1 + u.x))`, unit and orthogonal to `u`), and `psi = atan2(dot(u, cross(n_ref, n)),
-///   dot(n_ref, n))` in degrees, an `atan2` of -180 becoming 180. Reversing the bend plane (`v`
-///   mirrored through the line of `u`) changes `psi` by 180 (mod 360). Pure.
-/// \pre every field finite; `theta_u < 180`.
-[[nodiscard]] LimbBend limbBend(LimbDirections const& d);
+/// \brief A direction as spherical coordinates about the lateral axis (degrees), the convention
+///   of `LimbDirections` and `lateralDirection`: `theta` from `+right`, `alpha` the azimuth.
+struct SphericalDirection {
+    double theta;
+    double alpha;
+    constexpr bool operator==(SphericalDirection const&) const = default;
+};
+
+/// \brief The arm's roll reference direction (forward, 20 degrees below horizontal): the antipode
+///   of the centre of the arm's excluded `alpha_u` band (-160 to -60), so the reference's one
+///   singular direction `(90, -110)` lies outside the arm's anatomy domain (PLAN-joint-limits-roll
+///   Design §1).
+inline constexpr SphericalDirection k_arm_roll_reference{.theta = 90.0, .alpha = 70.0};
+
+/// \brief The leg's roll reference direction (straight down, the leg's rest direction); its
+///   antipode, straight up, lies outside the leg's anatomy domain.
+inline constexpr SphericalDirection k_leg_roll_reference{.theta = 90.0, .alpha = 0.0};
+
+/// \brief `k_arm_roll_reference` for `LimbKind::k_arm`, `k_leg_roll_reference` for
+///   `LimbKind::k_leg`. Pure.
+[[nodiscard]] constexpr SphericalDirection rollReference(LimbKind kind) {
+    return kind == LimbKind::k_arm ? k_arm_roll_reference : k_leg_roll_reference;
+}
+
+/// \brief The bend and roll of a `kind` limb with directions `d` (PLAN-joint-limits Design
+///   §Frames, PLAN-joint-limits-roll Design §1), computed in the limb's own (mirrored) parent
+///   coordinates `(right, forward, up) = (x, y, z)`.
+/// \pre every field of `d` finite; `u` is not the antipode of `rollReference(kind)` (within 1e-9
+///   rad). Outside the precondition the result is still finite, but `psi` is arbitrary.
+/// \detail `u`, `v` from `lateralDirection` with the unit axes; `phi = acos(clamp(dot(u, v), -1,
+///   1))` in degrees, `[0, 180]`. `psi` is `nullopt` when `|cross(u, v)| < k_limb_straight_sine`.
+///   Otherwise `n = unit(cross(u, v))`, `u0 = lateralDirection(rollReference(kind))`, `n_ref =
+///   R_{u0->u}(right)`, the shortest-arc rotation taking `u0` onto `u` applied to `right`
+///   (Rodrigues: with `c = dot(u0, u)`, `k = cross(u0, u)`, `R x = c x + cross(k, x) + k dot(k,
+///   x) / (1 + c)`; unit and orthogonal to `u`), and `psi = atan2(dot(u, cross(n_ref, n)),
+///   dot(n_ref, n))` in degrees, an `atan2` of -180 becoming 180, so `psi` lies in `(-180, 180]`.
+///   Properties: for every `u` with `theta_u = 90` (the sagittal plane) `n_ref = right` (within
+///   rounding), so every bend whose hinge `n` is `+right` has the same `psi` (0) at every
+///   `alpha_u`, and every bend with hinge `-right` has `psi = 180`; reversing the bend plane (`v`
+///   mirrored through the line of `u`) changes `psi` by 180 (mod 360); a left limb's (mirrored)
+///   directions give the same `psi` as the mirror-image right limb's. `phi` does not depend on
+///   `kind`. Pure.
+[[nodiscard]] LimbBend limbBend(LimbKind kind, LimbDirections const& d);
 
 /// \brief The elbow and wrist (or knee and ankle) of limb `limb` for directions `d`, with the
 ///   shoulder (hip) at its rest offset on `parent`: with `B = limbBones(limb)`, `j =
