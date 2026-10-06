@@ -124,8 +124,9 @@ static_assert(dashImpulse(suit::SuitType::k_light, 0.0) <
 }
 
 /// \brief The eye's rest height above `t`'s feet (a level look): `suitGeometry(t).eye_height`.
-///   The eye moves with the look: `lookEyeOffset` (physics/look_rig.hpp), read by `eyePoint` and
-///   the first-person camera.
+///   The eye sits `eyeRestPoint(...).forward` ahead of the capsule axis (modelling/suit/body.hpp)
+///   and moves with the look: `lookEyeOffset` (physics/look_rig.hpp), read by `eyePoint` and the
+///   first-person camera.
 /// \pre `t` valid.
 [[nodiscard]] constexpr MilliMeterF64 eyeHeightMm(suit::SuitType t) {
     return MilliMeterF64{suitGeometry(t).eye_height};

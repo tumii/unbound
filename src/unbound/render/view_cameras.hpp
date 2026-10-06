@@ -53,7 +53,8 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
 ///   lookEyeOffset(suit_type, view_pitch)` (physics/look_rig.hpp) in mm. The same point the
 ///   simulation's `eyePointForLook` gives for that look, relative to the feet.
 /// \pre `suit_type < suit::SuitType::k_count`; angles finite.
-/// \detail At `view_pitch == 0`: `(0, 0, eyeHeightMm(suit_type))`. Pure.
+/// \detail At `view_pitch == 0`: `(e.forward cos heading_yaw, e.forward sin heading_yaw,
+///   eyeHeightMm(suit_type))` with `e = eyeRestPoint` of the suit's body proportions. Pure.
 [[nodiscard]] unbound::render3d::Vec3 firstPersonEyeOffsetMm(unbound::suit::SuitType suit_type,
                                                              double heading_yaw, double view_pitch);
 

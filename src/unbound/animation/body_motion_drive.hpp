@@ -50,10 +50,10 @@
 //      longer bends forward looking up and the hand-held guns stand further out at steep downward
 //      looks, `lookSteepStandoff`; to be re-solved by PLAN-held-arm-reach). Measured at the
 //      promises' pitches (5-degree grid and the ends, view yaws 0 and 125): standing (A, also
-//      attached and for walkers at every pitch) the right hand falls short by up to 114.4 mm
-//      (light), 111.0 mm (medium), both the side-arm thumper at +85, and 129.5 mm (heavy, the
-//      chaingun M at +85); skiing (B, also attached) by up to 32.0, 23.0 and 12.8 mm, airborne (C)
-//      by 26.5, 12.8 and 4.4 mm, walking (E) by 34.6, 12.8 and 5.5 mm, each the side-arm thumper
+//      attached and for walkers at every pitch) the right hand falls short by up to 113.7 mm
+//      (light), 110.4 mm (medium), both the side-arm thumper at +85, and 129.0 mm (heavy, the
+//      chaingun M at +85); skiing (B, also attached) by up to 31.9, 22.9 and 12.7 mm, airborne (C)
+//      by 26.5, 12.7 and 4.3 mm, walking (E) by 34.6, 12.7 and 5.4 mm, each the side-arm thumper
 //      at +45. A, B, C and E's clearance still hold on every suit.
 //   E. Walking (the walking state of `bodyMotionTarget`) at any speed and travel direction, at
 //      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and
@@ -73,6 +73,17 @@
 //      `describe(suit)`): the sole origin, which the body leaning away moves toward the face by
 //      the first term, plus the board's wall-side half width stay within the ski layer distance
 //      the capsule rides at.
+//   H. The view ray clears the drawn body (PLAN-look-pitch A4): standing, every hand-held gun,
+//      view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter turns, the target
+//      10 m and 1 km out, the ray from `eyePoint(state)` along the view sampled every 5 mm to 3 m
+//      lies outside every part of `posedBodyPartPoses` but `k_head` (the helmet the eye sits in):
+//      since the eye rests in the helmet's front (developer decision O18) it is outside the neck
+//      and the jaw on every suit, and the backpack and feet stay out of the view. Measured, not
+//      promised (O18, to be solved by PLAN-held-arm-reach and segment 4, PLAN-high-base-short-arm):
+//      the holding right arm crosses the ray at steep downward looks, the forearm at -90..-52
+//      (light, up to 4.7 mm deep), -90..-48 (medium, 4.8 mm) and -90..-48 degrees (heavy, 4.8
+//      mm), the elbow at -90..-81 (medium, 2.9 mm) and between -90 and -66 (heavy, 3.3 mm), the
+//      upper arm at -90 (light, 3.2 mm), -90..-86 (medium, 2.5 mm) and -90..-70 (heavy, 3.6 mm).
 // E and A/D for walkers were verified by a throwaway probe in PLAN-stride-and-surface-lean fix
 // round 2: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
 // leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at

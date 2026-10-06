@@ -98,6 +98,13 @@ TEST(AimDirFromViewAnglesTest, MatchesYawPitchOfTheStatesOwnQuantizedFields) {
 
 // --- heldWeaponPose / muzzlePoint ---
 
+// The point the non-throw firing offsets are laid out from (firingPoint's level-aim clause): the
+// rest eye height on the capsule axis above the feet.
+Vec3<Length> restEyeOnAxis(PlayerState const& state) {
+    return Vec3<Length>{state.body.position.x, state.body.position.y, state.body.position.z} +
+           Vec3<Length>{0.0 * mm, 0.0 * mm, eyeHeightMm(state.suit_type)};
+}
+
 // Light at the origin aiming +x with the default loadout, sidearm equipped: the sidearm carrier
 // fires from the stretched-arm sidearm position, and for a level +x aim the firing point is
 // `eye + (o.forward, -o.right, o.up)` (firingPoint's own level +x identity).
@@ -114,7 +121,7 @@ TEST(WeaponPoseTest, HeldSidearmMuzzleForLightAtOriginAimingPositiveXIsTheSidear
 
     FrameOffsetMm const o = firingOffset(suit::SuitType::k_light, FiringMount::k_sidearm);
     Vec3<Length> const muzzle = muzzlePoint(state, along(state, aim_dir), 0);
-    Vec3<Length> const eye = eyePoint(state);
+    Vec3<Length> const eye = restEyeOnAxis(state);
     EXPECT_QUANTITY_NEAR(eye.x + MilliMeterF64{o.forward}, muzzle.x, k_tol);
     EXPECT_QUANTITY_NEAR(eye.y - MilliMeterF64{o.right}, muzzle.y, k_tol);
     EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, muzzle.z, k_tol);
@@ -130,7 +137,7 @@ TEST(WeaponPoseTest, HeldMortarMuzzleForHeavyAtOriginAimingPositiveXIsAheadLeftA
 
     FrameOffsetMm const o = firingOffset(suit::SuitType::k_heavy, FiringMount::k_left_shoulder);
     Vec3<Length> const muzzle = muzzlePoint(state, along(state, aim_dir), 0);
-    Vec3<Length> const eye = eyePoint(state);
+    Vec3<Length> const eye = restEyeOnAxis(state);
     EXPECT_QUANTITY_NEAR(eye.x + MilliMeterF64{o.forward}, muzzle.x, k_tol);
     EXPECT_QUANTITY_NEAR(eye.y - MilliMeterF64{o.right}, muzzle.y, k_tol);
     EXPECT_QUANTITY_NEAR(eye.z + MilliMeterF64{o.up}, muzzle.z, k_tol);
@@ -506,12 +513,16 @@ void expectPointNear(Vec3<Length> const& expected, Vec3<Length> const& actual) {
     EXPECT_QUANTITY_NEAR(expected.z, actual.z, k_tol);
 }
 
-TEST(EyePointTest, IsTheFeetRaisedByTheSuitsEyeHeightInsideTheUpperHalf) {
+TEST(EyePointTest, AtALevelLookIsTheEyeRestPointAboveTheFeetInsideTheUpperHalf) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state = makeState(suit);
         state.body.position = Vec3Point<ExactLength>{1500 * mm, -2000 * mm, 3000 * mm};
+        ASSERT_EQ(state.look.view_pitch, 0);
+        ASSERT_EQ(state.look.view_yaw, 0);
         Vec3<Length> const eye = eyePoint(state);
-        EXPECT_QUANTITY_NEAR(1500.0 * mm, eye.x, k_tol);
+        MilliMeterF64 const ahead{eyeRestPoint(suitGeometry(suit).body_proportions).forward};
+        EXPECT_GT(ahead, 0.0 * mm);
+        EXPECT_QUANTITY_NEAR(1500.0 * mm + ahead, eye.x, k_tol);
         EXPECT_QUANTITY_NEAR(-2000.0 * mm, eye.y, k_tol);
         EXPECT_QUANTITY_NEAR(3000.0 * mm + eyeHeightMm(suit), eye.z, k_tol);
         MilliMeterF64 const height{suit::describe(suit).height};
@@ -812,9 +823,10 @@ TEST(FiringPointTest, LevelPlusXAimIsEyePlusForwardMinusRightPlusUp) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     for (suit::SuitType const suit : k_suits) {
         PlayerState const state = makeState(suit);
-        Vec3<Length> const eye = eyePoint(state);
         for (FiringMount const mount : k_mounts) {
             FrameOffsetMm const o = firingOffset(suit, mount);
+            Vec3<Length> const eye =
+                mount == FiringMount::k_throw ? eyePoint(state) : restEyeOnAxis(state);
             expectPointNear(eye + Vec3<Length>{o.forward, -o.right, o.up},
                             firingPoint(state, aim, mount));
         }

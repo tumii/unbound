@@ -194,10 +194,11 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 ///   lookEyeOffset(state.suit_type, pitch)` (physics/look_rig.hpp: the eye rigid in the head of
 ///   the body bent by `lookPose(pitch)`).
 /// \pre `state.suit_type` valid; `yaw`, `pitch` finite.
-/// \detail At `pitch == 0` exactly `feet + (0, 0, eyeHeightMm(state.suit_type))` (the eye of
-///   before), bit for bit. Only `state.suit_type` and `state.body.position` are read (not
-///   `state.look`). Translating `state.body.position` translates the result; changing `yaw` turns
-///   it about the vertical through the feet. Pure.
+/// \detail At `pitch == 0` the eye's rest point: `feet + h * e.forward + (0, 0,
+///   eyeHeightMm(state.suit_type))` with `e = eyeRestPoint(body proportions)` (in the helmet just
+///   behind the optics, developer decision O18). Only `state.suit_type` and `state.body.position`
+///   are read (not `state.look`). Translating `state.body.position` translates the result; changing
+///   `yaw` turns it about the vertical through the feet. Pure.
 [[nodiscard]] inline Vec3<Length> eyePointForLook(PlayerState const& state, double yaw,
                                                   double pitch) {
     Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
@@ -467,7 +468,10 @@ namespace detail {
 ///   suitGeometry(state.suit_type).body_proportions.shoulder_up`.
 /// \pre `aim_dir` unit; `mount != FiringMount::k_count`; `state.suit_type` valid.
 /// \detail For a level aim (`aim_dir.z == 0`) the standoff term is zero: every mount gives exactly
-///   the point it gave without it (for the aim `(1, 0, 0)`: `eye + (o.forward, -o.right, o.up)`).
+///   the point it gave without it (for the aim `(1, 0, 0)`: `feet + (o.forward, -o.right, o.up +
+///   e)`: the non-throw offsets are laid out from the rest eye height on the capsule axis, while
+///   the eye itself rests `eyeRestPoint(...).forward` ahead of it, developer decision O18; the
+///   throw offset is relative to the eye, `derivedThrowOffset`).
 ///   The standoff term (PLAN-steep-aim-standoff, developer 2026-09-30: a hand-held gun swings out
 ///   in front of the body as the aim steepens) is zero with zero slope at level, `S / 4` at 30
 ///   degrees, `S / 2` at 45 degrees and `S` at a vertical aim; the blend factor is the plain square
@@ -561,12 +565,22 @@ namespace detail {
 ///   centre of `bodyPartPoses(state, aim.frame)`) likewise; where the grip is out of reach the
 ///   right arm stretches toward it as the clamped two-bone solve gives. Measured, not promised
 ///   (PLAN-mannequin-skeleton D2): on the mannequin body, at whole-degree pitches and four view
-///   yaws, the wrist target lies up to 109.2 mm (light), 105.6 mm (medium) and 125.5 mm (heavy)
+///   yaws, the wrist target lies up to 106.5 mm (light), 102.6 mm (medium) and 122.5 mm (heavy)
 ///   beyond reach under the standing motion (the side-arm thumper at +82 and +84, the heavy's
-///   chaingun M at +84: the torso leans back looking up, physics/look_rig.hpp) and up to 105.2,
-///   119.9 and 147.5 mm on the upright body (at -89 degrees: the light's side-arm thumper, the
-///   medium's and heavy's chaingun M, which `lookSteepStandoff` stands clear of the bent body).
-///   To be re-solved by PLAN-held-arm-reach (run log O17).
+///   chaingun M at +85: the torso leans back looking up, physics/look_rig.hpp) and up to 64.5 mm
+///   (the light's side-arm thumper at +70), 81.4 and 130.7 mm (the medium's and heavy's chaingun M
+///   at -89, which `lookSteepStandoff` stands clear of the bent body) on the upright body. To be
+///   re-solved by PLAN-held-arm-reach (run log O17).
+///   View ray (PLAN-look-pitch A6; developer decision O18: measured, not promised, to be solved by
+///   PLAN-held-arm-reach and segment 4, PLAN-high-base-short-arm): standing (the drawn body of
+///   `bodyMotionTarget`), view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter
+///   turns, the target 10 m and 1 km out on the view ray, the ray from `eyePoint(state)` along the
+///   view sampled every 5 mm to 3 m: every hand-held gun's box stays off the ray except the
+///   impalers and the ball launcher, whose box the ray crosses over these view pitches: light,
+///   impaler S and EX S on the small carrier -90..+34, ball launcher on the side-arm carrier
+///   -90..+28; medium, impaler S and EX S on the small and medium carriers -90..+27, impaler M and
+///   EX M -90..+37; heavy, impaler M and EX M -89..+29. With the eye on the capsule axis (before
+///   O18) the same guns crossed it over nearly the same bands.
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
@@ -612,9 +626,8 @@ namespace detail {
 ///   above and to the right of the head, PLAN-utility-arm-rig). At least
 ///   `firingOffset(suit, k_throw).right` from the vertical line through `eyePoint(state)` for every
 ///   aim, the straight-up/-down aims included (the aim basis' `right` is always horizontal); that
-///   may be inside the capsule radius. The eye is on the capsule axis at a level look and
-///   `lookEyeOffset(suit, pitch).forward` from it along the view heading otherwise
-///   (`eyePointForLook`).
+///   may be inside the capsule radius. The eye lies `lookEyeOffset(suit, pitch).forward` from the
+///   capsule axis along the view heading (`eyePointForLook`).
 /// \detail The spawn is inside the thrower's capsule on some aims; the round passes through its
 ///   owner while its age is below `k_owner_collision_grace` (physics/projectile.hpp). The first
 ///   un-graced step sweeps from the round's position at age `k_owner_collision_grace -
@@ -626,9 +639,9 @@ namespace detail {
 ///   every suit and yaw, for a thrower standing still in the air. Below -60 degrees it is
 ///   measured, not promised (throwaway probe of PLAN-look-pitch, yaw in 15-degree steps, the
 ///   thrower's look along the aim so the eye is that look's): the round is still inside at its
-///   last graced position for pitches -89..-81 on the light, -88..-82 on the medium and -89..-80
-///   on the heavy, at worst 115.0, 92.3 and 170.3 mm deep (pitch -83), and then hits its own
-///   thrower on the first un-graced step.
+///   last graced position for pitches -87..-82 on the light, -86..-83 on the medium and -89..-81
+///   on the heavy, at worst 47.4 (pitch -83), 18.5 (-84) and 89.5 mm (-83) deep, and then hits its
+///   own thrower on the first un-graced step.
 /// \pre `aim_dir` unit.
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,
                                               Vec3<double> const& aim_dir) {

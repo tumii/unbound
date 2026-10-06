@@ -204,13 +204,11 @@ double headingOf(Vec3<double> const& dir) { return std::atan2(dir.y, dir.x); }
 
 TEST(WeaponAimSteepTest, AModerateTargetOffTheViewRayAimsAtTheTargetNotTheYaw) {
     // Third-person parallax: targets off the view yaw, up to the band start, aim straight at the
-    // target bit for bit, independent of the view yaw and view_dir (at a level look, where the
-    // eye does not move with the view yaw).
+    // target from the eye bit for bit, independent of view_dir; the view yaw enters only through
+    // the eye (eyePointForLook), which this test holds fixed.
     PlayerState state = agent(suit::SuitType::k_medium, 0.7, 0.0);
     double const a_v = yawFromQuantum(state.look.view_yaw);
     Vec3<double> const view = aimDirFromViewAngles(state);
-    PlayerState turned = state;
-    turned.look.view_yaw = yawToQuantum(a_v + 2.0);
     std::vector<double> elevations{k_aim_frame_blend_start - 1e-6,
                                    -(k_aim_frame_blend_start - 1e-6)};
     for (double e = -74.5; e <= 74.5; e += 7.45) elevations.push_back(e * k_deg);
@@ -220,7 +218,7 @@ TEST(WeaponAimSteepTest, AModerateTargetOffTheViewRayAimsAtTheTargetNotTheYaw) {
             WeaponAim const aim = weaponAim(state, target, view);
             SCOPED_TRACE(std::to_string(el) + " " + std::to_string(off_deg));
             expectDirEq(normalized(target - eyePoint(state)), aim.frame);
-            expectDirEq(aim.frame, weaponAim(turned, target, Vec3<double>{0.0, 1.0, 0.0}).frame);
+            expectDirEq(aim.frame, weaponAim(state, target, Vec3<double>{0.0, 1.0, 0.0}).frame);
         }
     }
 }
