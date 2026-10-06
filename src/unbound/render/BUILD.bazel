@@ -585,6 +585,31 @@ cc_test(
     ],
 )
 
+# PLAN-utility-arm-mesh: armMeshDraws' order, matching, frames, fallbacks and A3's pose set.
+cc_test(
+    name = "arm_mesh_draws_test",
+    srcs = ["arm_mesh_draws_test.cc"],
+    deps = [
+        ":arm_mesh",
+        ":entity_effects",
+        "//src/unbound/animation:arm_layout",
+        "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:carrier_arm",
+        "//src/unbound/animation:gripper",
+        "//src/unbound/animation:pose",
+        "//src/unbound/animation:weapon_parts",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "entity_effects_test",
     srcs = ["entity_effects_test.cc"],
