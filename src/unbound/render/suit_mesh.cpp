@@ -570,11 +570,11 @@ EntityMeshData strapMesh(P3 const& center, P3 const& half, double surface, doubl
     return mesh;
 }
 
-/// \brief The chest or abdomen (`part.kind`, centre `center`, half sizes `half`) of a suit wearing
-///   `layout`, over its undersuit `rings`: the loft, the abdomen's two gluteal spheres, the scale
-///   mail, the chest's straps and band, and the chevron cascade on the box grown by `S_c` (the
-///   plate surface plus one plate thickness over scale mail) in `x` and `z` (each lower chevron
-///   outside, lips of all but the first `k_emissive`).
+/// \brief The armour of the chest or abdomen (`part.kind`, centre `center`, half sizes `half`) of
+///   a suit wearing `layout`, over its undersuit `rings`: the scale mail, the chest's straps and
+///   band, and the chevron cascade on the box grown by `S_c` (the plate surface plus one plate
+///   thickness over scale mail) in `x` and `z` (each lower chevron outside, lips of all but the
+///   first `k_emissive`).
 EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const& half,
                                std::vector<LoftRing> const& rings, double strap_x,
                                ArmorLayout const& layout) {
@@ -584,16 +584,7 @@ EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const&
     double const surface = plateSurface(layout);
     double const cascade_surface = layout.scale_mail ? surface + thickness : 0.0;
     auto const span_of = [&](int k) { return torsoChevronSpan(layout, chest, k, count); };
-    EntityMeshData mesh = buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
-    if (!chest) {
-        double const glute = std::min({half.x, half.y, half.z}) * k_glute_radius_share;
-        for (double const side : {1.0, -1.0}) {
-            appendMesh(
-                mesh, sphereMesh(center + P3{side * half.x / 2.0, -half.y + glute, -half.z + glute},
-                                 glute));
-        }
-    }
-    appendMesh(mesh, scaleMailOver(rings, layout, {}));
+    EntityMeshData mesh = scaleMailOver(rings, layout, {});
     if (chest) appendMesh(mesh, strapMesh(center, half, surface, strap_x, layout));
     CascadeShape const cascade{
         .half = half + P3{cascade_surface, 0.0, cascade_surface},
@@ -609,14 +600,14 @@ EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const&
     return mesh;
 }
 
-/// \brief The shoulder joint (centre `center`, radius `radius`): an undersuit sphere of
-///   `k_joint_draw_share * radius`, then with `layout.shoulder_chevrons > 0` the pauldron, a
+/// \brief The shoulder joint's pauldron (centre `center`, radius `radius`): with
+///   `layout.shoulder_chevrons > 0` a
 ///   cascade of that many chevrons in a virtual box of half extents `(3/4, 3/5, 4/5) * radius`
 ///   centred on the joint, from `k_pauldron_top_inset_share` plate thicknesses below its top face
 ///   to its bottom face, turned so that the box's `+z` is `unit(+x + y)` (outward and up), its `+y`
 ///   `unit(y - x)` and its `+x` backward (`-z`; the chevron is symmetric in its `x`).
-EntityMeshData shoulderMesh(P3 const& center, double radius, ArmorLayout const& layout) {
-    EntityMeshData mesh = sphereMesh(center, radius * k_joint_draw_share);
+EntityMeshData pauldronMesh(P3 const& center, double radius, ArmorLayout const& layout) {
+    EntityMeshData mesh;
     if (layout.shoulder_chevrons == 0) return mesh;
     double const thickness = thicknessMm(layout);
     P3 const box{radius * k_pauldron_half_x_share, radius * k_pauldron_half_y_share,
@@ -733,9 +724,9 @@ EntityMeshData crestPlates(P3 const& center, double radius, int count, double ov
 /// \brief The helmet in the head sphere (centre `center`, `radius`; the visor box's top and bottom
 ///   at `visor_top` and `visor_bottom` relative to the centre): the smooth dome (a `buildLoft` of
 ///   `k_loft_segments` points through `k_helmet_rings` rings of the head ovoid, scaled about the
-///   centre by `(radius - 2 t) / radius`), the brow chevron, the two cheek plates and the crest
-///   plates.
-EntityMeshData helmetMesh(P3 const& center, double radius, double visor_top, double visor_bottom,
+///   centre by `(radius - 2 t) / radius`) as the base; the brow chevron, the two cheek plates and
+///   the crest plates as the armour.
+SuitPartMeshes helmetMesh(P3 const& center, double radius, double visor_top, double visor_bottom,
                           ArmorLayout const& layout) {
     double const thickness = thicknessMm(layout);
     double const dome_scale = (radius - (2.0 * thickness)) / radius;
@@ -744,7 +735,9 @@ EntityMeshData helmetMesh(P3 const& center, double radius, double visor_top, dou
         ring = makeRing(center + (toP3(ring.center) * dome_scale), toP3(ring.axis_a) * dome_scale,
                         toP3(ring.axis_b) * dome_scale);
     }
-    EntityMeshData mesh = buildLoft(rings, k_loft_segments, MeshTone::k_primary);
+    SuitPartMeshes layers{.base = buildLoft(rings, k_loft_segments, MeshTone::k_primary),
+                          .armor = {}};
+    EntityMeshData& mesh = layers.armor;
     double const drop = radius * k_brow_drop_share;
     double const height = radius * k_brow_height_share;
     ChevronShape const brow{
@@ -766,7 +759,7 @@ EntityMeshData helmetMesh(P3 const& center, double radius, double visor_top, dou
     appendMesh(mesh, mirroredInX(cheek));
     appendMesh(mesh, crestPlates(center, radius, layout.helmet_crest_plates,
                                  layout.chevron_overlap_percent / 100.0, thickness));
-    return mesh;
+    return layers;
 }
 
 /// \brief The pack shell's cushion grid: columns per side and rows per half, and how far (in
@@ -832,10 +825,11 @@ EntityMeshData smoothGrid(std::vector<P3> const& points, std::size_t rows, std::
 ///   a smooth cushion `4 t` in front of the rear face on the centre line, curving forward on every
 ///   side (`z = front - D c(u) c(v)`, `c` the cushion profile, `x = u w(y)`, `y = centre.y + v
 ///   half.y`, `u`, `v` on a grid denser toward the rim) to meet the flat front face at the box's
-///   front rim; then the dorsal ridge, a run of surface chevrons down the cushion's centre line
-///   over `|v| <= k_ridge_height_share`, laid along the cushion, filling it exactly
+///   front rim (the base); then the dorsal ridge (the armour), a run of surface chevrons down the
+///   cushion's centre line over `|v| <= k_ridge_height_share`, laid along the cushion, filling it
+///   exactly
 ///   (`runLayout`), lips of all but the first `k_emissive`.
-EntityMeshData packMesh(BodyPart const& pack, P3 const& center, P3 const& half,
+SuitPartMeshes packMesh(BodyPart const& pack, P3 const& center, P3 const& half,
                         ArmorLayout const& layout) {
     double const thickness = thicknessMm(layout);
     double const taper = static_cast<double>(pack.taper_bottom_half_right.numerical_value_in(mm));
@@ -896,6 +890,7 @@ EntityMeshData packMesh(BodyPart const& pack, P3 const& center, P3 const& half,
         face.indices.push_back(forward ? next : here);
     }
     appendMesh(mesh, face);
+    SuitPartMeshes layers{.base = std::move(mesh), .armor = {}};
     double const length = static_cast<double>(layout.scale_length.numerical_value_in(mm));
     double const span = 2.0 * k_ridge_height_share * half.y;
     RunLayout const run = runLayout(std::max(span, length), length, scalePitch(layout));
@@ -908,7 +903,7 @@ EntityMeshData packMesh(BodyPart const& pack, P3 const& center, P3 const& half,
         P3 const tip = centre_line(tip_y);
         P3 const tail = centre_line(tip_y + piece);
         P3 const toward = unitOrZero(tip - tail);
-        appendMesh(mesh,
+        appendMesh(layers.armor,
                    buildSurfaceChevron(SurfaceChevron{
                        .tip = toFloat3(tip),
                        .toward = toFloat3(toward),
@@ -922,7 +917,7 @@ EntityMeshData packMesh(BodyPart const& pack, P3 const& center, P3 const& half,
                        .point_share = static_cast<float>(k_run_chevron_point_share),
                    }));
     }
-    return mesh;
+    return layers;
 }
 
 /// \brief How far a limb's scale mail, band or hull stops short of a joint, as a share of the
@@ -1122,9 +1117,23 @@ EntityMeshData undersuitMannequinMesh(BodyPart const& part, FrameOffsetMm joint)
     return mesh;
 }
 
-/// \brief The mesh of `part` (a centre or right-side part) in the frame of its bone, whose rest
-///   joint is `joint`, over its undersuit `rings`.
-EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint,
+/// \brief The two gluteal spheres of the abdomen (centre `center`, half sizes `half`): smooth
+///   `k_undersuit` sphere lofts of radius `min(half) * k_glute_radius_share` at `(+-half.x / 2,
+///   -half.y + rho, -half.z + rho)` from the centre, the `+x` one first.
+EntityMeshData gluteMeshes(P3 const& center, P3 const& half) {
+    EntityMeshData mesh;
+    double const glute = std::min({half.x, half.y, half.z}) * k_glute_radius_share;
+    for (double const side : {1.0, -1.0}) {
+        appendMesh(
+            mesh,
+            sphereMesh(center + P3{side * half.x / 2.0, -half.y + glute, -half.z + glute}, glute));
+    }
+    return mesh;
+}
+
+/// \brief The two layers of `part` (a centre or right-side part) in the frame of its bone, whose
+///   rest joint is `joint`, over its undersuit `rings` (`buildSuitMeshes`).
+SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
                         std::vector<LoftRing> const& rings, PartContext const& context) {
     P3 const a = localPoint(part.a, joint);
     P3 const b = localPoint(part.b, joint);
@@ -1132,10 +1141,12 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint,
     ArmorLayout const& layout = context.layout;
     double const radius = radiusMm(part);
     double const surface = plateSurface(layout);
-    auto const covered = [&](std::span<KeepOutSphere const> keep_out) {
-        EntityMeshData mesh = buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
-        if (scaleMailCovers(part.kind)) appendMesh(mesh, scaleMailOver(rings, layout, keep_out));
-        return mesh;
+    auto const undersuit = [&]() {
+        return buildLoft(rings, k_loft_segments, MeshTone::k_undersuit);
+    };
+    auto const scales = [&](std::span<KeepOutSphere const> keep_out) {
+        return scaleMailCovers(part.kind) ? scaleMailOver(rings, layout, keep_out)
+                                          : EntityMeshData{};
     };
     switch (part.kind) {
         case BodyPartKind::k_head:
@@ -1146,36 +1157,43 @@ EntityMeshData partMesh(BodyPart const& part, FrameOffsetMm joint,
         case BodyPartKind::k_pelvis:
         case BodyPartKind::k_hand:
         case BodyPartKind::k_ankle_joint:
-            return undersuitMannequinMesh(part, joint);
+            return {.base = undersuitMannequinMesh(part, joint), .armor = {}};
         case BodyPartKind::k_chest:
-        case BodyPartKind::k_abdomen:
-            return torsoArmourMesh(part, a, half, rings, context.strap_x, layout);
+            return {.base = undersuit(),
+                    .armor = torsoArmourMesh(part, a, half, rings, context.strap_x, layout)};
+        case BodyPartKind::k_abdomen: {
+            EntityMeshData base = undersuit();
+            appendMesh(base, gluteMeshes(a, half));
+            return {.base = std::move(base),
+                    .armor = torsoArmourMesh(part, a, half, rings, context.strap_x, layout)};
+        }
         case BodyPartKind::k_backpack:
             return packMesh(part, a, half, layout);
         case BodyPartKind::k_shoulder_joint:
-            return shoulderMesh(a, radius, layout);
+            return {.base = sphereMesh(a, radius * k_joint_draw_share),
+                    .armor = pauldronMesh(a, radius, layout)};
         case BodyPartKind::k_elbow_joint:
         case BodyPartKind::k_knee_joint:
-            return sphereMesh(a, radius * k_joint_draw_share);
+            return {.base = sphereMesh(a, radius * k_joint_draw_share), .armor = {}};
         case BodyPartKind::k_hip_joint:
-            return sphereMesh(a, std::min(radius, context.thigh_radius));
+            return {.base = sphereMesh(a, std::min(radius, context.thigh_radius)), .armor = {}};
         case BodyPartKind::k_neck:
         case BodyPartKind::k_upper_arm:
         case BodyPartKind::k_thigh:
-            return covered({});
+            return {.base = undersuit(), .armor = scales({})};
         case BodyPartKind::k_forearm: {
-            EntityMeshData mesh = covered({});
-            appendMesh(mesh, forearmHull(a, b, radius, context.elbow_radius, surface, layout));
-            return mesh;
+            EntityMeshData armor = scales({});
+            appendMesh(armor, forearmHull(a, b, radius, context.elbow_radius, surface, layout));
+            return {.base = undersuit(), .armor = std::move(armor)};
         }
         case BodyPartKind::k_shin: {
-            EntityMeshData mesh = covered(context.shin_scale_keep_out);
-            appendMesh(mesh, shinPlates(a, b, radius, context.shin_overshoot, surface,
-                                        context.shin_keep_out, layout));
-            return mesh;
+            EntityMeshData armor = scales(context.shin_scale_keep_out);
+            appendMesh(armor, shinPlates(a, b, radius, context.shin_overshoot, surface,
+                                         context.shin_keep_out, layout));
+            return {.base = undersuit(), .armor = std::move(armor)};
         }
         case BodyPartKind::k_foot:
-            return footMesh(a, half);
+            return {.base = footMesh(a, half), .armor = {}};
     }
     return {};
 }
@@ -1791,7 +1809,7 @@ std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index
     return rings;
 }
 
-std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
+std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
     double thigh_radius = 0.0;
@@ -1831,7 +1849,7 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
                               .shin_scale_keep_out = podScaleKeepOuts(suit, Bone::k_right_shin),
                               .visor_top = visor_top,
                               .visor_bottom = visor_bottom};
-    std::array<EntityMeshData, k_body_part_max> meshes{};
+    std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
         if (part.side == BodySide::k_left) continue;
@@ -1841,7 +1859,9 @@ std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
     }
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].side != BodySide::k_left) continue;
-        meshes[i] = mirroredInX(meshes[rightTwin(body, i)]);
+        SuitPartMeshes const& twin = meshes[rightTwin(body, i)];
+        meshes[i] =
+            SuitPartMeshes{.base = mirroredInX(twin.base), .armor = mirroredInX(twin.armor)};
     }
     return meshes;
 }

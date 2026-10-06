@@ -389,7 +389,14 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///   Deterministic.
 [[nodiscard]] std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index);
 
-/// \brief One mesh per part of `suitCoreBody(suit)` (the un-inflated mannequin;
+/// \brief One part's two mesh-mode layers (PLAN-anatomy-mesh P1): `base` (never empty) and `armor`
+///   (no vertices when the part has no armour). Both in the part's bone rest frame.
+struct SuitPartMeshes {
+    EntityMeshData base;
+    EntityMeshData armor;
+};
+
+/// \brief Two layers per part of `suitCoreBody(suit)` (the un-inflated mannequin;
 ///   PLAN-mannequin-skeleton D4: the high-detail suit keeps its builders on the new skeleton, with
 ///   artifacts accepted until its refit), in its order, each in the rest frame of the part's
 ///   bone (`bodyPartBones(kind, side).bone`): local `(x, y, z) = (right, up, forward)` of
@@ -546,6 +553,6 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///   In the bone's frame `+x` is the elbow's and knee's hinge axis, which the posed bone keeps on
 ///   the limb's side while the limb is bent (`detail::limbFrames`), so no armour turns around its
 ///   limb. Deterministic: two calls give identical meshes.
-[[nodiscard]] std::array<EntityMeshData, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
+[[nodiscard]] std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit);
 
 }  // namespace unbound::render3d
