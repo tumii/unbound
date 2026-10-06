@@ -264,8 +264,7 @@ class Renderer3d final : public Renderer {
         render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
         render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, 0.0, m_third_distance,
                                         render::k_third_height_mm, 0.0, map);
-        render::updateFirstPersonCamera(
-            &m_first, seed_pos, render::firstPersonEyeHeightMm(suit::SuitType::k_light), 0.0, 0.0);
+        render::updateFirstPersonCamera(&m_first, seed_pos, suit::SuitType::k_light, 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
         m_active = m_chase;
     }
@@ -407,9 +406,8 @@ class Renderer3d final : public Renderer {
         render::updateThirdPersonCamera(&m_third, anchor_pos, third_person_yaw, s.look_view_pitch,
                                         third_person_position_pitch, third_person_distance,
                                         third_person_height, third_person_side, *m_map);
-        render::updateFirstPersonCamera(&m_first, anchor_pos,
-                                        render::firstPersonEyeHeightMm(anchor_suit),
-                                        s.look_heading_yaw, s.look_view_pitch);
+        render::updateFirstPersonCamera(&m_first, anchor_pos, anchor_suit, s.look_heading_yaw,
+                                        s.look_view_pitch);
         m_ego_look_aim =
             s.view_mode == ViewMode::k_side || s.ego_aim_point.has_value() || !s.ego_has_body
                 ? m_last_aim
@@ -666,6 +664,17 @@ class Renderer3d final : public Renderer {
             if (draw.has_value()) motion.foot_lift = Length{draw->lift_mm * mm};
         }
         return motion;
+    }
+
+    /// \brief The motion the ego is drawn with this frame: `motionOf(s.ego.agent_id)`, and in first
+    ///   person with `s.body_motion` on, that with its look fields replaced by `applyLookPose(·,
+    ///   s.look_view_pitch)` (PLAN-look-pitch A11: the frame's own pitch, unsmoothed, so the
+    ///   first-person arms and guns never lag the camera; third person and every remote agent keep
+    ///   the smoothed motion).
+    [[nodiscard]] BodyMotion egoMotion(FrameScene const& s) const {
+        BodyMotion const motion = motionOf(s.ego.agent_id);
+        if (!s.body_motion || s.view_mode != ViewMode::k_first) return motion;
+        return applyLookPose(motion, s.look_view_pitch);
     }
 
     /// \brief `agent_id`'s ski disc of this frame (`m_ski_dish_draws`), or nullopt.
@@ -1398,7 +1407,7 @@ class Renderer3d final : public Renderer {
             // live body (PLAN-spawn-funnel: the body exists in the world from the moment of
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
             WeaponAim const ego_aim = egoAim(s);
-            BodyMotion const ego_motion = motionOf(s.ego.agent_id);
+            BodyMotion const ego_motion = egoMotion(s);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,

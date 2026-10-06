@@ -48,14 +48,26 @@ void updateThirdPersonCamera(unbound::render3d::Camera3D* camera,
                              double view_pitch, double position_pitch_rad, double dolly_distance_mm,
                              double height_mm, double side_mm, unbound::GameMap const& map);
 
-/// \brief Positions the first-person eye-height camera at the ego's feet plus `eye_height_mm`,
-///   looking along the shared mouselook yaw/pitch. No dolly.
-/// \detail Leaves `camera->vertical_fov` untouched, same as updateChaseCamera. Sets
-///   `camera->roll = 0`: this is the frame's roll-free placement; the ego's first-person tilt
-///   (`firstPersonTiltRad`) is applied by the renderer after the body motion resolves.
+/// \brief The first-person eye's offset from the ego's feet (mm) for `suit_type` looking along
+///   (`heading_yaw`, `view_pitch`): `(f cos heading_yaw, f sin heading_yaw, u)` with `(f, u) =
+///   lookEyeOffset(suit_type, view_pitch)` (physics/look_rig.hpp) in mm. The same point the
+///   simulation's `eyePointForLook` gives for that look, relative to the feet.
+/// \pre `suit_type < suit::SuitType::k_count`; angles finite.
+/// \detail At `view_pitch == 0`: `(0, 0, eyeHeightMm(suit_type))`. Pure.
+[[nodiscard]] unbound::render3d::Vec3 firstPersonEyeOffsetMm(unbound::suit::SuitType suit_type,
+                                                             double heading_yaw, double view_pitch);
+
+/// \brief Positions the first-person camera at `ego_pos + firstPersonEyeOffsetMm(suit_type,
+///   heading_yaw, view_pitch)`, looking along (`heading_yaw`, `view_pitch`). No dolly.
+/// \pre as `firstPersonEyeOffsetMm`.
+/// \detail Leaves `camera->vertical_fov` untouched, same as updateChaseCamera. Sets near/far to
+///   k_chase_near_mm / k_chase_far_mm and `camera->roll = 0`: this is the frame's roll-free
+///   placement; the ego's first-person tilt (`firstPersonTiltRad`) is applied by the renderer after
+///   the body motion resolves.
 void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
-                             unbound::render3d::Vec3 const& ego_pos, double eye_height_mm,
-                             double heading_yaw, double view_pitch);
+                             unbound::render3d::Vec3 const& ego_pos,
+                             unbound::suit::SuitType suit_type, double heading_yaw,
+                             double view_pitch);
 
 /// \brief The first-person camera roll for an ego whose smoothed board roll is `board_roll_rad`
 ///   (animation/body_motion.hpp BodyMotion::board_roll):
@@ -63,12 +75,6 @@ void updateFirstPersonCamera(unbound::render3d::Camera3D* camera,
 /// \detail 0 at 0 percent or a zero board roll; equal to `board_roll_rad` at 100; same sign as
 ///   `board_roll_rad`; out-of-range percentages clamp. Pure.
 [[nodiscard]] double firstPersonTiltRad(double board_roll_rad, int tilt_percent);
-
-/// \brief First-person eye height above the ego's feet for a suit: `eyeHeightMm`
-///   (physics/suit.hpp), the modelled eye height (`suitGeometry(t).eye_height`), just below the
-///   head top.
-/// \pre `suit_type` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
-[[nodiscard]] double firstPersonEyeHeightMm(unbound::suit::SuitType suit_type);
 
 /// \brief The ortho half-height (world mm) that guarantees a `map_width_m` x `map_depth_m` map
 ///   fits inside `usable_width_px` x `window_height_px`.
