@@ -493,12 +493,7 @@ TEST_P(BuildSuitMeshesTest, EveryPartIsANonEmptyOutwardMeshWithinTheVertexMaximu
         EXPECT_LE(m.vertices.size(), k_suit_mesh_vertex_max);
         expectIndicesValid(m);
         expectUnitNormals(m);
-        if (body()[i].kind == BodyPartKind::k_backpack) {
-            std::printf("[measured] %s pack mesh enclosed volume %.0f mm^3\n",
-                        std::string(suit::name(GetParam())).c_str(), signedVolume6(m) / 6.0);
-        } else {
-            expectOutward(m);
-        }
+        expectOutward(m);
         for (EntityVertex const& v : m.vertices) {
             EXPECT_LE(v.tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
         }

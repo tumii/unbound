@@ -1367,17 +1367,16 @@ std::vector<RestBoxIntrusion> defaultLoadoutRestBoxIntrusions(suit::SuitType sui
     return found;
 }
 
-// Demoted (PLAN-compact-pods §Demotion (a)): with the small pair and the small stow raised onto the
-// stow floor, each pair entering the other pair's stow is measured, not asserted, until segment 4
-// re-searches the carriers.
+// Demoted (PLAN-compact-pods §Demotion (a)): on the heavy, whose small pair is rooted on the
+// raised stow floor, the small pair entering the medium stow is measured, not asserted, until
+// segment 4 re-searches the carriers.
 TEST(CarrierArmClearanceTest, OnEveryDefaultLoadoutNoPairEntersTheOtherPairsRestBox) {
     for (suit::SuitType const suit : k_suits) {
         for (RestBoxIntrusion const& hit : defaultLoadoutRestBoxIntrusions(suit)) {
-            if (hit.carrier == Category::k_small || hit.carrier == Category::k_medium) {
+            if (suit == suit::SuitType::k_heavy && hit.carrier == Category::k_small) {
                 std::printf(
-                    "[measured] %s: the pair of carrier %d side %d enters the stow of slot "
-                    "%d by %.1f mm\n",
-                    std::string(suit::name(suit)).c_str(), static_cast<int>(hit.carrier),
+                    "[measured] heavy: the small pair side %d enters the stow of slot %d "
+                    "by %.1f mm\n",
                     static_cast<int>(hit.side), static_cast<int>(hit.rest_slot), hit.depth_mm);
                 continue;
             }

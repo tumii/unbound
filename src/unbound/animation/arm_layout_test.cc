@@ -489,17 +489,15 @@ TEST(HandOverRestClearanceTest, NoStowSetGunAtTheHandOverKeyEntersTheDrawnBody) 
 
 // --- the promises on the rows ---
 
-// Whether `v` is a clearance against an orb or a stow, demoted to measured by PLAN-compact-pods
-// §Demotion (a) (the orbs and the small stow moved; segment 4 re-searches the arm): `k_arm_orb`,
-// `k_gun_orb`, `k_arm_stow`, `k_gun_stow`, and the idle rule's clause (a) against a small-carrier
+// Whether `v` is a clearance against a small-carrier stow, demoted to measured by
+// PLAN-compact-pods §Demotion (a) (the small stow moved onto the stow floor; segment 4 re-searches
+// the arm): `k_arm_stow`, `k_gun_stow` and the idle rule's clause (a), each against a small-carrier
 // stow.
 bool demotedByCompactPods(ArmViolation const& v, suit::SuitType suit) {
     switch (v.kind) {
-        case ArmViolationKind::k_arm_orb:
-        case ArmViolationKind::k_gun_orb:
         case ArmViolationKind::k_arm_stow:
         case ArmViolationKind::k_gun_stow:
-            return true;
+            return armLayoutStows(suit)[v.obstacle].carrier == weapon::WeaponCategoryType::k_small;
         case ArmViolationKind::k_idle:
             return v.weapon != weapon::WeaponType::k_none && v.side > 0 &&
                    armLayoutStows(suit)[v.obstacle].carrier == weapon::WeaponCategoryType::k_small;
