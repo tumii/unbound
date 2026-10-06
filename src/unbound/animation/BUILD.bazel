@@ -1400,3 +1400,31 @@ cc_test(
         "@googletest//:gtest_main",
     ],
 )
+
+# PLAN-arm-weapon-ready: the ease, the pure ready solve on hand-made inputs, the via, and
+# armReadyPose against armReadySolve of its documented inputs.
+cc_test(
+    name = "arm_ready_pose_test",
+    size = "small",
+    srcs = ["arm_ready_pose_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":arm_ready",
+        ":arm_rig",
+        ":body_motion",
+        ":rail_arm",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
