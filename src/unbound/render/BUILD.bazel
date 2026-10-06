@@ -1645,6 +1645,24 @@ cc_library(
     ],
 )
 
+# PLAN-utility-arm-mesh: the mesh-mode arm segments, balls and chamfered blocks, per suit. Pure.
+cc_library(
+    name = "arm_mesh",
+    srcs = ["arm_mesh.cpp"],
+    hdrs = ["arm_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":suit_mesh",
+        "//src/unbound/animation:weapon_parts",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/common:weapon",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 # PLAN-anatomy-mesh: the undersuit, helmet shell and hand meshes.
 cc_test(
     name = "anatomy_mesh_test",
