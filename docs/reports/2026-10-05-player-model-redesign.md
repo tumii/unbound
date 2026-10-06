@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D26, O14
+Next: D27, O14
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -39,6 +39,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D23 (PLAN-anatomy-mesh, round 1): accepted the coder's dark (undersuit-tone) helmet shell, so that the plates read within the 0.5 mm envelope. Reversed by D24.
 - D24 (PLAN-anatomy-mesh, round 2): the art critic found that the dark shell made the helmet a black ball from the side, broke the primary-colour rule and ignored colour overrides. The shell is back to team colour (`k_primary`) and every plate is in the secondary tone (`k_helmet_plate_tone`). The critic then rated it mergeable. The render_sim envelope exception (A12) and the coder's muscle and helmet-constant moves are recorded in ISSUES "Anatomy-mesh leftovers" (c).
 - D25 (PLAN-pack-mounts, stops 1 and 4 at step 2): no mount pair on any suit fits a pan of 30 deg or more. The plan's Q3 (firing directions keep a cone around the mount axis free) does not hold on the step-2 fields, and even bare stems and yokes are hit. The medium and heavy ankle bosses are longer than 2r (82.4 vs 80; 101.4 vs 90, no knob fixes it). Every way out is a redesign, so the orchestrator parked the plan as blocked with its WIP branch kept, held PLAN-armor-refit (it depends on pack-mounts), and continued with step 5 (PLAN-joint-limits-roll onward), which depends on neither.
+- D26 (step 5 order): PLAN-held-arm-reach's status assumes PLAN-pack-mounts and PLAN-armor-refit merged, but neither is referenced in any step 5 plan's content (grep), and held-arm reach works on the drawn/core body, not on armour meshes. The orchestrator runs step 5 on the current main; the coder stops if it finds a real dependency.
 
 ## Open points (O)
 
