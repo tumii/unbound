@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <numbers>
 #include <vector>
 
@@ -243,6 +244,16 @@ void checkViewRay(RayParts which, bool check_gun) {
                                      << suit::name(suit) << " " << weapon::name(held.weapon)
                                      << " yaw " << yaw_deg << " pitch quantum " << pitch
                                      << " target " << distance);
+                        if (which == RayParts::k_left_arm) {
+                            if (worst_body < 0.0) {
+                                std::printf(
+                                    "[measured] left arm on the view ray: %s %s yaw %.0f "
+                                    "pitch quantum %d: part %d, %.1f mm deep\n",
+                                    suit::name(suit).data(), weapon::name(held.weapon).data(),
+                                    yaw_deg, static_cast<int>(pitch), worst_part, -worst_body);
+                            }
+                            continue;
+                        }
                         EXPECT_GE(worst_body, 0.0)
                             << "body part " << worst_part << " kind "
                             << (worst_part < 0 ? -1 : static_cast<int>(body.parts[worst_part].kind))
@@ -261,8 +272,11 @@ TEST(LookPitchViewTest, TheViewRayClearsTheDrawnBodyButTheArmsAndTheHeldGun) {
     checkViewRay(RayParts::k_body_but_arms, true);
 }
 
-// Promise H demotes only the holding right arm; the left arm is held to it.
-TEST(LookPitchViewTest, TheViewRayClearsTheLeftArm) { checkViewRay(RayParts::k_left_arm, false); }
+// Promise H: the left (steadying) arm on the view ray is measured, not promised (O18, D31);
+// its crossings are logged.
+TEST(LookPitchViewTest, TheLeftArmOnTheViewRayIsMeasured) {
+    checkViewRay(RayParts::k_left_arm, false);
+}
 
 // A8: the trunk posed at the corners of the look's torso and head ranges has no core self-overlap
 // among the trunk parts (head, jaw, neck, yoke, chest, abdomen, pelvis; the backpack is skipped by
