@@ -101,6 +101,47 @@ ThrusterLayout pulledIn(suit::SuitType type, ThrusterLayout layout) {
     return layout;
 }
 
+/// \brief The scan step (mm) and the backward reach (mm) of start s3's shoulder scan.
+constexpr I32 k_shoulder_scan_step_mm = 2;
+constexpr I32 k_shoulder_scan_back_mm = 300;
+
+/// \brief Start s3 of Design §The search (orchestrator decision D34): `layout` with its shoulder
+///   twin moved to the point of least `thrusterOrbGapMm` that keeps the relations (pack following),
+///   scanned on a 2 mm grid over R4's box (`right + r` within `r` of the shoulder edge, `up` within
+///   `2 r` of `chin_up`, `forward` from just behind the back to 300 mm further back); ties to the
+///   first point in scan order (right, forward, up ascending, forward from the back outward).
+ThrusterLayout shoulderSeeded(suit::SuitType type, ThrusterLayout layout) {
+    BodyProportions const& p = rowBody(type);
+    std::size_t q = 0;
+    while (q < layout.pair_count && layout.right[q].role != ThrusterRole::k_shoulder) ++q;
+    if (q == layout.pair_count) return layout;
+    I32 const r = layout.pod_radius.numerical_value_in(mm);
+    I32 const edge =
+        (p.shoulder_half_width + p.shoulder_joint_radius + p.inflation).numerical_value_in(mm) - r;
+    I32 const back = -(p.chest.half_forward + p.inflation).numerical_value_in(mm) - r - 1;
+    I32 const chin = p.chin_up.numerical_value_in(mm);
+    double best_gap = std::numeric_limits<double>::infinity();
+    ThrusterLayout best = layout;
+    for (I32 x = edge - r; x <= edge + r; x += k_shoulder_scan_step_mm) {
+        for (I32 y = back; y >= back - k_shoulder_scan_back_mm; y -= k_shoulder_scan_step_mm) {
+            for (I32 z = chin - (2 * r); z <= chin + (2 * r); z += k_shoulder_scan_step_mm) {
+                ThrusterLayout moved = layout;
+                moved.right[q].center = {.right = x * mm, .forward = y * mm, .up = z * mm};
+                std::optional<ThrusterCandidate> const c =
+                    candidateOf(type, moved, ThrusterMountRow{});
+                if (!c.has_value()) continue;
+                std::array<BodyPart, k_body_part_max> const parts = buildBody(c->body);
+                double const gap = thrusterOrbGapMm(parts, derivedThrusters(moved)[(2 * q) + 1]);
+                if (gap < best_gap) {
+                    best_gap = gap;
+                    best = moved;
+                }
+            }
+        }
+    }
+    return best;
+}
+
 /// \brief `c` with its shoulder struts set (`thrusterShoulderStrutRow`).
 ThrusterCandidate withStruts(suit::SuitType type, ThrusterCandidate c) {
     c.mounts = thrusterShoulderStrutRow(type, c, flameLength());
@@ -206,7 +247,7 @@ ThrusterLayoutKeys searchKeys(suit::SuitType type, ThrusterCandidate const& c) {
 SearchResult searchThrusterLayout(suit::SuitType type) {
     ThrusterLayout const s1 = k_suit_geometry_inputs[toUnderlying(type)].thrusters;
     std::optional<State> best;
-    for (ThrusterLayout const& start : {s1, pulledIn(type, s1)}) {
+    for (ThrusterLayout const& start : {s1, pulledIn(type, s1), shoulderSeeded(type, s1)}) {
         std::optional<ThrusterCandidate> const admissible =
             candidateOf(type, start, ThrusterMountRow{});
         if (!admissible.has_value()) continue;

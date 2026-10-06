@@ -34,7 +34,9 @@ bool documentedForbidden(ThrusterRole role, JetDirection d) {
     if (isMain(role)) return u == 1 || f == 1 || opposite;
     switch (role) {
         case ThrusterRole::k_shoulder:
-            return opposite || (f == 1 && (u == -1 || o == -1));
+            return opposite || (f == 1 && (u == -1 || o == -1)) ||
+                   (o == -1 && ((f == 0 && u == -1) || (f == -1 && u == -1) ||
+                                (f == -1 && u == 0) || (f == 0 && u == 1)));
         case ThrusterRole::k_hip:
             return opposite || (f == 1 && (u != 0 || o == -1));
         case ThrusterRole::k_ankle_outer:

@@ -98,6 +98,22 @@ void printDetails(suit::SuitType type, ThrusterCandidate const& c) {
                 mmOf(derivedStowFloor(c.body, c.layout)), mmOf(c.body.backpack_bottom_up),
                 mmOf(k_pack_bottom_up_cap[static_cast<std::size_t>(type)]),
                 static_cast<long long>(stowFitDepthMm(type, c)));
+    std::printf("coverage deficit %zu\n", thrusterCoverageDeficit(type, c, length));
+    ThrusterClearance const clearance = buildThrusterClearance(parts, pods, length);
+    for (ThrusterCheckPose const& pose : thrusterCheckPoses()) {
+        ThrusterCheckScene const scene = thrusterCheckScene(type, pose);
+        for (std::size_t e = 0; e < k_jet_direction_count; ++e) {
+            ThrusterCheckFiring const firing =
+                thrusterCheckFiring(type, c, clearance, scene, e, length);
+            std::size_t n = 0;
+            for (std::size_t i = 0; i < firing.count; ++i) n += firing.fires[i].firing ? 1 : 0;
+            if (n >= k_thruster_min_firing) continue;
+            JetDirection const g = k_jet_directions[e];
+            std::printf("coverage %s (%d,%d,%d) fires %zu%s\n", pose.name, int{g.out},
+                        int{g.forward}, int{g.up}, n,
+                        coverageExempt(type, pose, e) ? " (exempt)" : "");
+        }
+    }
     for (std::size_t i = 1; i < pods.size(); i += 2) {
         ThrusterGeometry const& pod = pods[i];
         Vec3<double> const centre{static_cast<double>(mmOf(pod.center.right)),

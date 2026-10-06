@@ -232,6 +232,21 @@ struct ThrusterLayoutKeys {
     auto operator<=>(ThrusterLayoutKeys const&) const = default;
 };
 
+/// \brief Whether `(suit, pose, exhaust)` is the one coverage case logged instead of asserted
+///   (PLAN-thruster-layout stop condition 2, kept by the developer 2026-10-05): the light pitched
+///   back (`root_pitch-`) with the exhaust straight forward `(0, 1, 0)`. Pure.
+[[nodiscard]] bool coverageExempt(suit::SuitType suit, ThrusterCheckPose const& pose,
+                                  std::size_t exhaust);
+
+/// \brief How many firing orbs candidate `c` lacks for A4 (PLAN-compact-pods): over the 9 poses
+///   of `thrusterCheckPoses()` and the 26 world exhausts, except `coverageExempt`, the sum of
+///   `max(0, k_thruster_min_firing - n)` with `n` the firing orbs of `thrusterCheckFiring`
+///   (clearance `buildThrusterClearance(buildBody(c.body), its pods, length)`). 0 iff every exhaust
+///   fires at least `k_thruster_min_firing` orbs in every pose. Pure, deterministic.
+/// \pre as `thrusterMounts`.
+[[nodiscard]] std::size_t thrusterCoverageDeficit(suit::SuitType suit, ThrusterCandidate const& c,
+                                                  MilliMeterF64 length);
+
 /// \brief The excess of candidate `c` on `suit` (Design §Keys; integer mm, each positive real term
 ///   rounded up): over the right twins, with `gap = thrusterOrbGapMm(buildBody(c.body), orb)`, `r`
 ///   the radius and `M = thrusterMounts(suit, c, length)`, the stows `S = armLayoutStowsAt(suit,
@@ -251,7 +266,9 @@ struct ThrusterLayoutKeys {
 ///     mid-shell sphere of radius `pan_inner + pan_thickness / 2` at polar angles 0, 3, 6, ... up
 ///     to `pan_deg` degrees from its axis and 120 azimuths each, with `w = pan_thickness / 2`;
 ///   and once per candidate `max(0, c.body.backpack_bottom_up - k_pack_bottom_up_cap[suit])` and,
-///   unless `stowFitDeferred(suit)`, `stowFitDepthMm(suit, c)` (C6). Pure.
+///   unless `stowFitDeferred(suit)`, `stowFitDepthMm(suit, c)` (C6), and
+///   `thrusterCoverageDeficit(suit, c, length)` (A4 as a search term, coder decision: the
+///   coverage the rows must keep). Pure.
 /// \pre as `thrusterMounts`.
 [[nodiscard]] I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c,
                                        MilliMeterF64 length);
