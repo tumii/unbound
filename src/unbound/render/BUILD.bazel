@@ -1119,6 +1119,24 @@ cc_library(
     ],
 )
 
+# PLAN-compact-pods: the thruster mounts as meshes (pans, tubes, yokes, arm sockets).
+cc_library(
+    name = "mount_mesh",
+    srcs = ["mount_mesh.cpp"],
+    hdrs = ["mount_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":entity_vertex",
+        ":loft_mesh",
+        ":surface_nets",
+        "//src/unbound/animation:thruster_mount",
+        "//src/unbound/core",
+        "//unbound/common:units",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # Generated suit meshes (PLAN-suit-mesh-pipeline): the faceted-solid builder and one mesh per body
 # part of a suit (lofts from :loft_mesh). Pure, no SDL.
 cc_library(
@@ -1128,12 +1146,17 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":entity_vertex",
+        ":entity_visual_tuning",
         ":loft_mesh",
+        ":mount_mesh",
+        ":surface_nets",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_mount",
         "//src/unbound/core",
         "//unbound/common:enum",
         "//unbound/common:suit",
         "//unbound/common:units",
+        "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:anatomy",
         "//unbound/modelling:suit",
@@ -1151,6 +1174,7 @@ cc_test(
         ":entity_vertex",
         ":suit_mesh",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_mount",
         "//src/unbound/core",
         "//unbound/common:suit",
         "//unbound/common:units",
@@ -1433,6 +1457,8 @@ cc_library(
         "//src/unbound/animation:body_motion_drive",
         "//src/unbound/animation:pose",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_mount",
+        ":mount_mesh",
         "//src/unbound/physics:types",
         "//src/unbound/ui:flag_highlight",
         "//src/unbound/ui:projectile_tracer",
@@ -2008,6 +2034,7 @@ cc_library(
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
         "//src/unbound/animation:thruster_firing",
+        "//src/unbound/animation:thruster_mount",
         "//src/unbound/animation:weapon",
         "//src/unbound/animation:weapon_parts",
         "//src/unbound/physics:types",
