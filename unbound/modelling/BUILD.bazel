@@ -99,6 +99,7 @@ cc_test(
     name = "body_test",
     srcs = ["suit/body_test.cc"],
     deps = [
+        ":body_solid",
         ":frame_offset",
         ":suit",
         "//unbound/common:enum",

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <span>
 #include <string>
@@ -14,6 +15,7 @@
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/armor.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -874,6 +876,105 @@ TEST(SuitEyeOrbsTest, IsBuildEyeOrbsOfTheRowsProportionsOnTheDrawnHelmet) {
         for (std::size_t i = 0; i < count; ++i) {
             EXPECT_EQ(orbs[i], built.orbs[i]) << suit::name(t) << " " << i;
         }
+    }
+}
+
+// PLAN-anatomy-mesh: the row's shape for every count class (2, the maximum, the suits' own) and
+// both seat-inflation classes (0 and positive).
+std::vector<std::size_t> eyeCountClasses() {
+    std::vector<std::size_t> counts = {2, k_eye_orb_max};
+    for (suit::SuitType const t : k_suit_types) counts.push_back(armorLayout(t).helmet_optics);
+    return counts;
+}
+
+TEST(BuildEyeOrbsTest, EveryCountAndSeatGivesAMirroredRowAtEyeHeightThenEmptyEntries) {
+    for (NamedProportions const& row : everyProportions()) {
+        for (std::size_t const count : eyeCountClasses()) {
+            for (MilliMeterI32 const seat : {0 * mm, row.p.inflation}) {
+                SCOPED_TRACE(row.name + " count " + std::to_string(count) + " seat " +
+                             std::to_string(seat.numerical_value_in(mm)));
+                EyeOrbs const eyes = buildEyeOrbs(row.p, count, seat);
+                ASSERT_EQ(eyes.count, count);
+                for (std::size_t i = 0; i < count; ++i) {
+                    EXPECT_EQ(eyes.orbs[i].center.up, row.p.eye_up) << i;
+                    EXPECT_EQ(eyes.orbs[i].radius, k_eye_orb_radius) << i;
+                    if (i > 0) {
+                        EXPECT_LT(eyes.orbs[i - 1].center.right, eyes.orbs[i].center.right) << i;
+                    }
+                    EXPECT_EQ(eyes.orbs[i].center,
+                              mirroredAcrossRight(eyes.orbs[count - 1 - i].center))
+                        << i;
+                }
+                for (std::size_t i = count; i < k_eye_orb_max; ++i) {
+                    EXPECT_EQ(eyes.orbs[i], EyeOrb{}) << i;
+                }
+            }
+        }
+    }
+}
+
+double eyeMm(MilliMeterI32 v) { return static_cast<double>(v.numerical_value_in(mm)); }
+
+TEST(BuildEyeOrbsTest, ALargerSeatInflationMovesEveryOpticOutward) {
+    for (NamedProportions const& row : everyProportions()) {
+        for (std::size_t const count : eyeCountClasses()) {
+            SCOPED_TRACE(row.name + " count " + std::to_string(count));
+            EyeOrbs const inner = buildEyeOrbs(row.p, count, 0 * mm);
+            EyeOrbs const outer = buildEyeOrbs(row.p, count, row.p.inflation + 10 * mm);
+            for (std::size_t i = 0; i < count; ++i) {
+                EXPECT_GE(std::abs(eyeMm(outer.orbs[i].center.right)),
+                          std::abs(eyeMm(inner.orbs[i].center.right)))
+                    << i;
+                EXPECT_GT(outer.orbs[i].center.forward, inner.orbs[i].center.forward) << i;
+            }
+        }
+    }
+}
+
+// Neighbouring centres at least two radii apart (body frame, mm).
+void expectSpaced(std::span<EyeOrb const> orbs) {
+    double const gap = 2.0 * eyeMm(k_eye_orb_radius);
+    for (std::size_t i = 1; i < orbs.size(); ++i) {
+        double const dr = eyeMm(orbs[i].center.right - orbs[i - 1].center.right);
+        double const df = eyeMm(orbs[i].center.forward - orbs[i - 1].center.forward);
+        double const du = eyeMm(orbs[i].center.up - orbs[i - 1].center.up);
+        EXPECT_GE(std::sqrt((dr * dr) + (df * df) + (du * du)), gap) << i;
+    }
+}
+
+TEST(SuitEyeOrbsTest, TheMidEyesAreTheSuitsOpticCountSeatedOnTheDrawnHeadAndSpaced) {
+    double const r = eyeMm(k_eye_orb_radius);
+    for (suit::SuitType const t : k_suit_types) {
+        SCOPED_TRACE(suit::name(t));
+        std::span<EyeOrb const> const orbs = suitEyeOrbs(t);
+        ASSERT_EQ(orbs.size(), armorLayout(t).helmet_optics);
+        BodyPart const head = suitBody(t)[toUnderlying(BodyPartKind::k_head)];
+        ASSERT_EQ(head.kind, BodyPartKind::k_head);
+        for (std::size_t i = 0; i < orbs.size(); ++i) {
+            double const v =
+                bodyPartOutsideMm(head, eyeMm(orbs[i].center.right), eyeMm(orbs[i].center.forward),
+                                  eyeMm(orbs[i].center.up));
+            EXPECT_GE(v, -r) << i;
+            EXPECT_LE(v, r / 2.0) << i;
+        }
+        expectSpaced(orbs);
+    }
+}
+
+TEST(SuitHelmetOpticsTest, MatchesTheMidEyesInCountUpAndSideAndIsSpaced) {
+    for (suit::SuitType const t : k_suit_types) {
+        SCOPED_TRACE(suit::name(t));
+        std::span<EyeOrb const> const mesh = suitHelmetOptics(t);
+        std::span<EyeOrb const> const mid = suitEyeOrbs(t);
+        ASSERT_EQ(mesh.size(), armorLayout(t).helmet_optics);
+        ASSERT_EQ(mesh.size(), mid.size());
+        for (std::size_t i = 0; i < mesh.size(); ++i) {
+            EXPECT_EQ(mesh[i].center.up, mid[i].center.up) << i;
+            EXPECT_EQ(mesh[i].center.right > 0 * mm, mid[i].center.right > 0 * mm) << i;
+            EXPECT_EQ(mesh[i].center.right < 0 * mm, mid[i].center.right < 0 * mm) << i;
+            EXPECT_EQ(mesh[i].radius, k_eye_orb_radius) << i;
+        }
+        expectSpaced(mesh);
     }
 }
 
