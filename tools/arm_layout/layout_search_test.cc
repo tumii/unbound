@@ -235,5 +235,109 @@ TEST(SearchReproducibilityTest, ReproducesTheMediumAndHeavyRows) {
     }
 }
 
+// --- the ready stage (PLAN-arm-weapon-ready Design §4) ---
+
+double pathMm(ArmLayout const& layout, suit::SuitType type, weapon::WeaponType w, double side,
+              double pitch, bool gun) {
+    double sum = 0.0;
+    ArmReadyPose previous = armLayoutReady(layout, type, w, side, pitch, 0.0);
+    for (int k = 1; k <= 100; ++k) {
+        ArmReadyPose const next = armLayoutReady(layout, type, w, side, pitch, k / 100.0);
+        Vec3<Length> const d =
+            gun ? next.gun.center - previous.gun.center : next.joint[2] - previous.joint[2];
+        sum += magnitude(d).numerical_value_in(mm);
+        previous = next;
+    }
+    return sum;
+}
+
+I64 expectedReadyScore(suit::SuitType type, ArmLayout const& layout) {
+    I64 sum = 0;
+    for (double const side : {1.0, -1.0}) {
+        for (weapon::WeaponType const w : armGunSet(type, side)) {
+            for (I32 const p : k_arm_ready_pitches) {
+                sum += std::llround(pathMm(layout, type, w, side, p, true));
+                sum += std::llround(pathMm(layout, type, w, side, p, false));
+            }
+        }
+    }
+    return sum;
+}
+
+TEST(ReadyScoreTest, IsTheSumOfTheModelsRoundedPathLengthsOnHandMadeLayouts) {
+    for (suit::SuitType const type :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        ArmLayout layout = suitArmLayout(type);
+        EXPECT_EQ(readyScore(type, layout), expectedReadyScore(type, layout)) << suit::name(type);
+        layout.ready.via_level = {.right = 100 * mm, .forward = -300 * mm, .up = 1700 * mm};
+        layout.ready.via_pitch = {.right = 0 * mm, .forward = 50 * mm, .up = -200 * mm};
+        EXPECT_EQ(readyScore(type, layout), expectedReadyScore(type, layout)) << suit::name(type);
+    }
+}
+
+TEST(ReadyScoreTest, AViaFarOffThePathScoresHigher) {
+    ArmLayout const row = suitArmLayout(k_light);
+    ArmLayout far = row;
+    far.ready.via_level = {.right = 1500 * mm, .forward = -1500 * mm, .up = 3000 * mm};
+    far.ready.via_pitch = {};
+    EXPECT_GT(readyScore(k_light, far), readyScore(k_light, row));
+}
+
+/// \brief The light ready run, searched once for the whole suite (the plan requires it).
+class LightReadySearchTest : public ::testing::Test {
+   protected:
+    static ArmReadySearchResult const& result() {
+        static ArmReadySearchResult const k_searched = searchArmReady(k_light);
+        return k_searched;
+    }
+};
+
+TEST_F(LightReadySearchTest, IsDeterministic) {
+    ArmReadySearchResult const again = searchArmReady(k_light);
+    EXPECT_EQ(again.ready, result().ready);
+    EXPECT_EQ(again.violations, result().violations);
+    EXPECT_EQ(again.score_r, result().score_r);
+}
+
+TEST_F(LightReadySearchTest, CountAndScoreAreTheRecountsOnTheRowWithTheResult) {
+    ArmLayout layout = suitArmLayout(k_light);
+    layout.ready = result().ready;
+    EXPECT_EQ(result().violations, armReadyViolations(layout, k_light).size());
+    EXPECT_EQ(result().score_r, readyScore(k_light, layout));
+}
+
+TEST_F(LightReadySearchTest, ResultIsAdmissible) {
+    ArmReadyPath const& r = result().ready;
+    auto const in = [](MilliMeterI32 v, I64 low, I64 high) {
+        I64 const x = mmOf(v);
+        return x % 10 == 0 && low <= x && x <= high;
+    };
+    I64 const lim = k_arm_ready_via_limit_mm;
+    EXPECT_TRUE(in(r.via_level.right, -lim, lim));
+    EXPECT_TRUE(in(r.via_level.forward, -lim, lim));
+    EXPECT_TRUE(in(r.via_level.up, 0, k_arm_ready_via_height_limit_mm));
+    EXPECT_TRUE(in(r.via_pitch.right, -lim, lim));
+    EXPECT_TRUE(in(r.via_pitch.forward, -lim, lim));
+    EXPECT_TRUE(in(r.via_pitch.up, -lim, lim));
+    for (ArmFireHint const h : {r.via_hint, r.large_via_hint}) {
+        I32 const polar = h.polar.numerical_value_in(deg);
+        I32 const azimuth = h.azimuth.numerical_value_in(deg);
+        EXPECT_EQ(polar % 5, 0);
+        EXPECT_EQ(azimuth % 5, 0);
+        EXPECT_GE(polar, 0);
+        EXPECT_LE(polar, 180);
+        EXPECT_GE(azimuth, -180);
+        EXPECT_LE(azimuth, 180);
+    }
+}
+
+/// \brief Reproducibility (suit_geometry.hpp: the row's `arm_ready` is `search --ready`'s output):
+///   the light row's ready path is the search's result.
+TEST_F(LightReadySearchTest, ReproducesTheLightRowsReadyPath) {
+    EXPECT_EQ(result().ready, suitGeometry(k_light).arm.ready);
+    std::printf("[measured] light ready search: %zu violations, score %lld\n", result().violations,
+                static_cast<long long>(result().score_r));
+}
+
 }  // namespace
 }  // namespace unbound::tools
