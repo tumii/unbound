@@ -1100,6 +1100,50 @@ TEST(SlotStowProgressTest, IsMonotonicOverEveryTick) {
     }
 }
 
+// PLAN-arm-weapon-ready R6: a just-left arm or large-carrier slot puts away over
+// k_robot_arm_draw_duration, every other just-left slot over the suit's duration, whatever the
+// destination; monotone over every tick.
+TEST(SlotStowProgressTest, AJustLeftRobotCarriedSlotStowsOverTheRobotArmDraw) {
+    bool saw_large = false;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base = makeState(suit);
+        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        bool saw_arm = false;
+        for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
+            if (base.loadout.weapons[from] == weapon::WeaponType::k_none) continue;
+            weapon::WeaponCategoryType const c =
+                carrierClass(suit, base.loadout.weapons, static_cast<InventorySlot>(from));
+            bool const robot =
+                c == weapon::WeaponCategoryType::k_arm || c == weapon::WeaponCategoryType::k_large;
+            saw_arm = saw_arm || c == weapon::WeaponCategoryType::k_arm;
+            saw_large = saw_large || c == weapon::WeaponCategoryType::k_large;
+            NanosecondI64 const d =
+                robot ? k_robot_arm_draw_duration : suit::describe(suit).slot_switch_duration;
+            for (std::size_t to = 0; to < k_inventory_slot_count; ++to) {
+                if (to == from) continue;
+                PlayerState state = base;
+                state.slots.previous = static_cast<std::uint8_t>(from);
+                state.slots.current = static_cast<std::uint8_t>(to);
+                state.slots.switched_at = k_now;
+                SCOPED_TRACE(std::string(suit::name(suit)) + " from " + std::to_string(from) +
+                             " to " + std::to_string(to));
+                EXPECT_EQ(slotStowProgress(state, k_now), 0.0);
+                EXPECT_LT(slotStowProgress(state, k_now + d - k_physics_tick_ns * ns), 1.0);
+                EXPECT_EQ(slotStowProgress(state, k_now + d), 1.0);
+                double previous = 0.0;
+                for (std::int64_t tick = 0; tick <= toNanos(d) / k_physics_tick_ns + 5; ++tick) {
+                    double const p = slotStowProgress(state, k_now + tick * k_physics_tick_ns * ns);
+                    EXPECT_GE(p, previous) << tick;
+                    previous = p;
+                }
+            }
+        }
+        EXPECT_TRUE(saw_arm) << suit::name(suit);
+    }
+    EXPECT_TRUE(saw_large);
+}
+
 // Where the current slot's draw is the suit's duration the stow equals the draw progress.
 TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
     for (suit::SuitType const suit : k_suits) {

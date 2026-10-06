@@ -1228,6 +1228,11 @@ TEST(SlotSwitchDurationTest, TheSideArmCarriersSlotTakesTheSuitDurationsTenthRou
     }
 }
 
+// The developer's number (PLAN-arm-weapon-ready D9): the arm and large draws take 400 ms.
+TEST(SlotSwitchDurationTest, TheRobotArmDrawTakesFourHundredMilliseconds) {
+    EXPECT_EQ(k_robot_arm_draw_duration, 400'000'000 * ns);
+}
+
 // Every slot of every default loadout (with an arm weapon): the side-arm carrier's slot is fast,
 // the occupied arm slot and the large carrier's slot take k_robot_arm_draw_duration, every other
 // carrier (small, medium, melee) and every empty slot takes the suit's duration unchanged.
