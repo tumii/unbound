@@ -132,4 +132,54 @@ struct ArmSearchResult {
 ///   result.
 [[nodiscard]] ArmSearchResult searchArmLayout(suit::SuitType type);
 
+/// \brief A searched ready via (PLAN-arm-weapon-ready Design §4) with its remaining violation
+///   count and score.
+struct ArmReadySearchResult {
+    ArmReadyPath ready;
+    std::size_t violations;
+    I64 score_r;
+};
+
+/// \brief The ready score of `layout` for suit `type` (PLAN-arm-weapon-ready Design §4), integer
+/// mm:
+///   the sum over every side, every gun `w` of `armGunSet(type, side)` and every pitch `p` of
+///   `k_arm_ready_pitches` of the gun centre's and the effector's path lengths along the ready
+///   path, each the sum of its 100 steps between `armLayoutReady(layout, type, w, side, p, k/100)`
+///   for `k = 0..100` (the gun's `center`, the effector `joint[2]`), each path rounded to whole mm
+///   (`std::llround`) before summing. Shorter paths score lower. Pure.
+/// \pre `type` valid; `layout.segment_length > 0`.
+[[nodiscard]] I64 readyScore(suit::SuitType type, ArmLayout const& layout);
+
+/// \brief The ready descent of PLAN-arm-weapon-ready Design §4 for `type`. Deterministic: two calls
+///   give equal results.
+/// \pre `type` valid.
+/// \detail On the suit's own row `base = suitArmLayout(type)` (hang, drawn pose and firing offsets
+///   fixed; only `ready` varies), the state `x = (via_level.right, .forward, .up, via_pitch.right,
+///   .forward, .up)` together with the via hints (orchestrator amendment D19: `via_hint` polar and
+///   azimuth, and on a suit with a large carrier `large_via_hint` polar and azimuth) descends on
+///   the objective `(armReadyViolations(layout, type).size(),
+///   readyScore(type, layout))`, lexicographic. Moves, in this order: each component of `x` in
+///   turn by -10, +10, -20, +20, -40, +40, -80, +80 mm, then each hint angle in turn by -5, +5,
+///   -15, +15 degrees. A move is admissible iff the result keeps
+///   `ArmReadyPath`'s ranges (`via_level.up` in [0, `k_arm_ready_via_height_limit_mm`], every other
+///   via component within `k_arm_ready_via_limit_mm`, every hint polar in [0, 180] and azimuth in
+///   [-180, 180]). Every admissible move is evaluated (in parallel
+///   threads; its count through `armReadyViolationCount`, which stops once it exceeds the current
+///   state's count, so such a move is never applied), the best (earliest on ties) is applied only
+///   when strictly better than the current state, until none improves. The result does not
+///   depend on the thread count. Eight starts, every one with `via_pitch = (0, 0, 0)` and every
+///   via component rounded to the nearest multiple of 10 mm (half away from zero), with `H =
+///   describe(type).height`, `m` the midpoint of the hang effector `E0` and the drawn claw anchor
+///   `T1` of the first gun of `armGunSet(type, +1)` at pitch 0 (body frame), `f =
+///   firingOffset(type, k_right_shoulder)` and `R = base.root`: (s1) `(m.right, m.forward, H)`,
+///   (s2) `(f.right, R.forward, H + 100)`, (s3) `(R.right, R.forward, H + 200)`, (s4) `(f.right,
+///   0, H)`, each first with both via hints the suit's `arm.fire_hint` (s1 to s4), then with both
+///   `(90, 90)` (horizontal, toward the arm's own side; s5 to s8). The best final by (count, score,
+///   start order) is kept. On the heavy the one via serves both sides (side -1 mirrored), so both
+///   sides' violations count. Result: `ready` that via, `violations ==
+///   armReadyViolations(layout with ready, type).size()` (not above the best start's count),
+///   `score_r == readyScore(type, layout with ready)`. It prints its progress (per start, per
+///   applied move) to stderr.
+[[nodiscard]] ArmReadySearchResult searchArmReady(suit::SuitType type);
+
 }  // namespace unbound::tools

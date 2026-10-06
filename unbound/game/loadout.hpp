@@ -194,18 +194,20 @@ inline constexpr std::int64_t k_sidearm_switch_divisor = 10;
 ///   (physics pins the equality with a static_assert; `k_physics_tick_ns` itself lives in physics).
 inline constexpr NanosecondI64 k_slot_switch_granularity = 10'000'000 * ns;
 
-/// \brief How long a switch TO the arm slot takes (developer playtest 2026-10-01: "weapon
-///   deployment takes 0.5s"): the utility arm swings the railgun or arm-slot gun from its hang to
-///   the firing pose. A whole multiple of `k_slot_switch_granularity`.
-inline constexpr NanosecondI64 k_arm_slot_draw_duration = 500'000'000 * ns;
-static_assert(toNanos(k_arm_slot_draw_duration) % toNanos(k_slot_switch_granularity) == 0,
-              "the arm-slot draw must be a whole number of switch granules");
+/// \brief How long the utility arm's and the heavy's large arm's draw takes (developer 2026-10-05,
+///   PLAN-arm-weapon-ready D9: "both large draw and arm draw should consolidate at 400ms"): a
+///   switch TO the occupied arm slot or to the slot the large carrier holds. A whole multiple of
+///   `k_slot_switch_granularity`.
+inline constexpr NanosecondI64 k_robot_arm_draw_duration = 400'000'000 * ns;
+static_assert(toNanos(k_robot_arm_draw_duration) % toNanos(k_slot_switch_granularity) == 0,
+              "the robot-arm draw must be a whole number of switch granules");
 
 /// \brief The time a switch TO `slot` takes. `carrierClass(suit, weapons, slot)` decides:
 ///   `k_side_arm` -> `suit::describe(suit).slot_switch_duration / k_sidearm_switch_divisor`
 ///   rounded up to a whole multiple of `k_slot_switch_granularity` (150 ms -> 20 ms); `k_arm`
-///   (the occupied arm slot) -> `k_arm_slot_draw_duration`; every other class (small, medium,
-///   large, melee, an empty slot) -> `suit::describe(suit).slot_switch_duration`.
+///   (the occupied arm slot) and `k_large` (the heavy's large arm) -> `k_robot_arm_draw_duration`;
+///   every other class (small, medium, melee, an empty slot) ->
+///   `suit::describe(suit).slot_switch_duration`.
 /// \detail The carrier decides, never the weapon's own category: a pistol that `carrierClass`
 ///   puts on a small carrier (the suit's side-arm carrier already taken) switches in the full
 ///   suit duration, and only the one slot holding the side-arm carrier is fast. The slot being
@@ -218,7 +220,10 @@ static_assert(toNanos(k_arm_slot_draw_duration) % toNanos(k_slot_switch_granular
                                                          InventorySlot slot) {
     NanosecondI64 const full = suit::describe(suit).slot_switch_duration;
     weapon::WeaponCategoryType const carrier = carrierClass(suit, weapons, slot);
-    if (carrier == weapon::WeaponCategoryType::k_arm) return k_arm_slot_draw_duration;
+    if (carrier == weapon::WeaponCategoryType::k_arm ||
+        carrier == weapon::WeaponCategoryType::k_large) {
+        return k_robot_arm_draw_duration;
+    }
     if (carrier != weapon::WeaponCategoryType::k_side_arm) return full;
     std::int64_t const step_ns = toNanos(k_slot_switch_granularity) * k_sidearm_switch_divisor;
     return (toNanos(full) + step_ns - 1) / step_ns * k_slot_switch_granularity;

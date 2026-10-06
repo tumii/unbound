@@ -26,8 +26,9 @@ long long degOf(DegreeI32 v) { return v.numerical_value_in(deg); }
 /// \brief Prints the usage line and returns the error exit code.
 int usage() {
     std::fprintf(stderr,
-                 "usage: search --suit light|medium|heavy [--verbose]\n"
-                 "Prints the searched arm fields and firing offsets of the row as C++ to paste.\n");
+                 "usage: search --suit light|medium|heavy [--ready] [--verbose]\n"
+                 "Prints the searched arm fields and firing offsets of the row as C++ to paste;\n"
+                 "with --ready the searched ready via (.arm_ready) instead.\n");
     return 2;
 }
 
@@ -58,6 +59,12 @@ char const* kindName(ArmViolationKind kind) {
             return "k_gun_gun";
         case ArmViolationKind::k_idle:
             return "k_idle";
+        case ArmViolationKind::k_gun_gun_moving:
+            return "k_gun_gun_moving";
+        case ArmViolationKind::k_uneven:
+            return "k_uneven";
+        case ArmViolationKind::k_long:
+            return "k_long";
     }
     return "?";
 }
@@ -77,16 +84,50 @@ void printOffset(FrameOffsetMm o) {
         mmOf(o.right), mmOf(o.forward), mmOf(o.up));
 }
 
+/// \brief Prints one ready via component triple.
+void printTriple(char const* name, FrameOffsetMm o, char const* tail) {
+    std::printf("%s{.right = %lld * mm, .forward = %lld * mm, .up = %lld * mm}%s\n", name,
+                mmOf(o.right), mmOf(o.forward), mmOf(o.up), tail);
+}
+
+/// \brief The `--ready` stage (PLAN-arm-weapon-ready Design §4): prints `.arm_ready = {...}` to
+///   paste, the count and the score, and with `verbose` every remaining violation.
+int printReady(suit::SuitType type, bool verbose) {
+    tools::ArmReadySearchResult const result = tools::searchArmReady(type);
+    printTriple("                    .arm_ready = {.via_level = ", result.ready.via_level, ",");
+    printTriple("                                  .via_pitch = ", result.ready.via_pitch, ",");
+    std::printf(
+        "                                  .via_hint = {.polar = %lld * deg, .azimuth = %lld * "
+        "deg},\n",
+        degOf(result.ready.via_hint.polar), degOf(result.ready.via_hint.azimuth));
+    std::printf(
+        "                                  .large_via_hint = {.polar = %lld * deg, .azimuth = %lld "
+        "* deg}},\n",
+        degOf(result.ready.large_via_hint.polar), degOf(result.ready.large_via_hint.azimuth));
+    std::printf("ready %zu score_r %lld\n", result.violations,
+                static_cast<long long>(result.score_r));
+    if (verbose) {
+        ArmLayout layout = suitArmLayout(type);
+        layout.ready = result.ready;
+        printViolations(armReadyViolations(layout, type));
+    }
+    return 0;
+}
+
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--verbose]` (PLAN-utility-arm-layout).
+/// \brief `search --suit light|medium|heavy [--ready] [--verbose]` (PLAN-utility-arm-layout,
+///   PLAN-arm-weapon-ready).
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
     bool verbose = false;
+    bool ready = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
             verbose = true;
+        } else if (args[i] == "--ready") {
+            ready = true;
         } else if (args[i] == "--suit" && i + 1 < args.size()) {
             if (type.has_value()) return usage();
             std::string_view const name = args[++i];
@@ -99,6 +140,7 @@ int main(int argc, char** argv) {
         }
     }
     if (!type.has_value()) return usage();
+    if (ready) return printReady(*type, verbose);
     tools::ArmSearchResult const result = tools::searchArmLayout(*type);
     ArmLayout const& layout = result.layout;
     if (suit::describe(*type).capacity.large > 0) {

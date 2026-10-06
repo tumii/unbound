@@ -60,6 +60,32 @@ cc_library(
     ],
 )
 
+# PLAN-arm-weapon-ready: the ready and stow of every robot-carried gun (the arm drives the gun along
+# an eased Bezier through a searched via). Downstream of :rail_arm; :pose, :weapon, :carrier_arm
+# and :arm_layout build on it, so it must not include their headers.
+cc_library(
+    name = "arm_ready",
+    srcs = ["arm_ready_pose.cpp"],
+    hdrs = ["arm_ready_pose.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_chain",
+        ":arm_rig",
+        ":body_motion",
+        ":rail_arm",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:weapon",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+    ],
+)
+
 # PLAN-weapon-stow-and-equip: the stow and swing keyframes of a pair-carried gun and the box blend
 # every switch path uses, placed on the torso skeleton (PLAN-movable-rig). Depends on no other pose
 # target except :skeleton_frame and :body_motion.
@@ -382,7 +408,7 @@ cc_library(
     hdrs = ["weapon_motion.hpp"],
     visibility = ["//visibility:public"],
     deps = [
-        ":arm_rig",
+        ":arm_ready",
         ":handover",
         ":human_arm",
         ":weapon_parts",
@@ -409,6 +435,7 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         ":arm_chain",
+        ":arm_ready",
         ":arm_rig",
         ":handover",
         ":human_arm",
@@ -437,6 +464,7 @@ cc_library(
     hdrs = ["arm_layout.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        ":arm_ready",
         ":arm_rig",
         ":body_motion",
         ":handover",
@@ -468,13 +496,11 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/modelling:suit",
-        "//unbound/modelling:weapon",
         ":arm_chain",
         ":arm_rig",
-        ":rail_arm",
+        ":arm_ready",
         ":body_frame",
         ":skeleton_frame",
-        ":weapon",
         ":weapon_progress",
         ":body_motion",
         "//src/unbound/core",
@@ -623,6 +649,7 @@ cc_test(
         "//unbound/modelling:weapon",
         ":weapon_parts",
         ":arm_chain",
+        ":arm_ready",
         ":pose",
         ":rail_arm",
         "//src/unbound/physics:types",
@@ -980,6 +1007,8 @@ cc_test(
     name = "weapon_motion_test",
     srcs = ["weapon_motion_test.cc"],
     deps = [
+        ":arm_ready",
+        ":arm_rig",
         ":handover",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
@@ -1064,6 +1093,7 @@ cc_test(
         "//unbound/common:enum",
         ":skeleton_frame",
         ":arm_chain",
+        ":arm_ready",
         ":arm_rig",
         ":body",
         ":body_frame",
@@ -1354,6 +1384,90 @@ cc_test(
         ":carrier_arm",
         ":pose",
         ":rail_arm",
+        ":weapon",
+        ":weapon_progress",
+        "//src/unbound/core",
+        "//src/unbound/physics:sim",
+        "//src/unbound/physics:types",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-arm-weapon-ready: the ease, the pure ready solve on hand-made inputs, the via, and
+# armReadyPose against armReadySolve of its documented inputs.
+cc_test(
+    name = "arm_ready_pose_test",
+    size = "small",
+    srcs = ["arm_ready_pose_test.cc"],
+    deps = [
+        ":arm_chain",
+        ":arm_ready",
+        ":arm_rig",
+        ":carrier_arm",
+        ":pose",
+        ":weapon_progress",
+        ":body_motion",
+        ":rail_arm",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/game:loadout",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-arm-weapon-ready: armLayoutReady against its formula and the runtime (A5), the ready
+# violation kinds on hand-made breaks, the early-stop count, and A3 measured.
+cc_test(
+    name = "arm_ready_layout_test",
+    size = "medium",
+    srcs = ["arm_ready_layout_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":arm_ready",
+        ":arm_rig",
+        ":rail_arm",
+        ":skeleton_frame",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "//unbound/game:arm",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-arm-weapon-ready smoke: per suit, draw the arm gun at -89, 0 and +89 (the heavy also its
+# large slot and a direct large <-> arm switch) through stepWorld; finite poses, exact lengths,
+# claws on the rail, an even draw.
+cc_test(
+    name = "arm_ready_smoke_test",
+    size = "medium",
+    srcs = ["arm_ready_smoke_test.cc"],
+    deps = [
+        ":arm_rig",
+        ":carrier_arm",
+        ":pose",
         ":weapon",
         ":weapon_progress",
         "//src/unbound/core",

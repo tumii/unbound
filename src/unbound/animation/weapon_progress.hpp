@@ -21,9 +21,9 @@ namespace unbound {
 ///   is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with `d = slotSwitchDuration(
 ///   state.suit_type, state.loadout.weapons, state.slots.current)` (game/loadout.hpp): a tenth of
 ///   the suit's `slot_switch_duration`, rounded up to a whole 10 ms tick, when the slot switched TO
-///   holds the side-arm carrier; `k_arm_slot_draw_duration` for the occupied arm slot; the suit's
-///   `slot_switch_duration` otherwise. Monotonically non-decreasing in `now`; 0 at `now ==
-///   switched_at`.
+///   holds the side-arm carrier; `k_robot_arm_draw_duration` for the occupied arm slot and the
+///   large carrier's slot; the suit's `slot_switch_duration` otherwise. Monotonically
+///   non-decreasing in `now`; 0 at `now == switched_at`.
 /// \detail It reaches 1 on exactly the first tick the switch gate (physics `step`,
 ///   `AgentSlots::cooldown_remaining`) admits a fire of the new slot, so the weapon arrives at its
 ///   firing position exactly when it is ready. Only rules that pose the current slot read it; the
@@ -38,19 +38,29 @@ namespace unbound {
 }
 
 /// \brief Fraction of the just-left PREVIOUS slot's put-away elapsed at `now`: 1 when
-///   `state.slots.switched_at` is empty; otherwise `clamp((now - switched_at) /
-///   suit::describe(state.suit_type).slot_switch_duration, 0, 1)`, whatever the two slots
-///   (developer playtest 2026-10-01: "stowing the actual weapon is played with normal speed").
-/// \detail Equals `slotSwitchProgress` whenever `slotSwitchDuration` of the current slot is the
-///   suit's duration; ahead of it for a switch to the arm slot (500 ms draw), behind it for a
-///   switch to the side-arm carrier (20 ms draw). Monotonically non-decreasing in `now`; 0 at `now
-///   == switched_at`. Pure.
-/// \pre `now >= *state.slots.switched_at` when set.
+///   `state.slots.switched_at` is empty; otherwise `clamp((now - switched_at) / d, 0, 1)` with `d =
+///   k_robot_arm_draw_duration` when `carrierClass(state.suit_type, state.loadout.weapons,
+///   slots.previous)` is `k_arm` or `k_large` (a robot-carried gun's stow is its 400 ms ready
+///   played backwards, PLAN-arm-weapon-ready R6), else `d =
+///   suit::describe(state.suit_type).slot_switch_duration` (developer playtest 2026-10-01:
+///   "stowing the actual weapon is played with normal speed"). Presentation only.
+/// \detail Equals `slotSwitchProgress` whenever both slots' durations agree (in particular a
+///   direct switch between the heavy's large slot and the arm slot, which run in lockstep); ahead
+///   of it for a hand-held put-away during a draw to a robot-carried slot, behind it for a switch
+///   to the side-arm carrier (20 ms draw). Monotonically non-decreasing in `now`; 0 at `now ==
+///   switched_at`. Pure.
+/// \pre `now >= *state.slots.switched_at` when set; `state.slots.previous <
+///   k_inventory_slot_count`.
 [[nodiscard]] inline double slotStowProgress(PlayerState const& state, TickPoint now) {
     if (!state.slots.switched_at.has_value()) return 1.0;
     double const elapsed_ns = static_cast<double>(toNanos(now - *state.slots.switched_at));
-    double const duration_ns =
-        static_cast<double>(toNanos(suit::describe(state.suit_type).slot_switch_duration));
+    weapon::WeaponCategoryType const carrier = carrierClass(
+        state.suit_type, state.loadout.weapons, static_cast<InventorySlot>(state.slots.previous));
+    bool const robot_carried = carrier == weapon::WeaponCategoryType::k_arm ||
+                               carrier == weapon::WeaponCategoryType::k_large;
+    double const duration_ns = static_cast<double>(
+        toNanos(robot_carried ? k_robot_arm_draw_duration
+                              : suit::describe(state.suit_type).slot_switch_duration));
     return std::clamp(elapsed_ns / duration_ns, 0.0, 1.0);
 }
 

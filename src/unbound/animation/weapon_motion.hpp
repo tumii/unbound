@@ -8,7 +8,7 @@
 #include <optional>
 #include <span>
 
-#include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
@@ -429,9 +429,10 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   aim, slot, SwingKey::k_stow, motion)`: the small gun across the lower pack pointing left, grip
 ///   back; the medium gun across the upper pack pointing right, grip toward the pack; they overlap
 ///   when together taller than the pack less `k_medium_stow_drop`, see `swingKeyframe`), `k_large`
-///   hanging muzzle up from the large arm's claws (`hangingWeaponPose(state, aim.frame, -1,
+///   hanging muzzle up from the large arm's claws (`armReadyPose(state, aim, -1, weapon, 0,
+///   motion).gun`, the ready path's hang end: exactly `hangingWeaponPose(state, aim.frame, -1,
 ///   weapon, motion)`, the claw anchor on the hanging arm's effector, `carrierArmPoses`; the slot's
-///   weapon, medium guns included, PLAN-utility-arm-layout). Any other class
+///   weapon, medium guns included, PLAN-utility-arm-layout, PLAN-arm-weapon-ready). Any other class
 ///   (`k_arm`, `k_none`, `k_count`: only on a loadout `capacityHolds` rejects) rests as `k_small`.
 ///   `half_extents` are `weaponFoldedHalfExtents` of the slot's weapon (the folded impaler, the 200
 ///   mm strapped melee weapon, every other weapon its `weaponBoxHalfExtents`), and every placement
@@ -527,7 +528,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
             return WeaponBoxPose{center, forward, right, up, half_extents};
         }
         case Category::k_large:
-            return hangingWeaponPose(state, aim.frame, -1.0, weapon, motion);
+            return armReadyPose(state, aim, -1.0, weapon, 0.0, motion).gun;
         case Category::k_small:
         case Category::k_medium:
         case Category::k_arm:
@@ -604,44 +605,27 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
     return pose;
 }
 
-/// \brief How far (mm) the large weapon's centre bows out, up and to the left, away from the head,
-///   at the middle of its draw and put-away (`largeDrawBow`). Engineering (fix round 1,
-///   2026-09-29): the smallest 20 mm step for which every large weapon's posed parts keep at
-///   least 20 mm from the heavy's head sphere through the whole draw at pitches -45..+45 (a
-///   straight blend cut up to 38 mm into the back of the head around 40 % of the draw). Holds again
-///   at every pitch -45..+45 for every large weapon on the PLAN-utility-arm-layout heavy (its
-///   twin mount right of the head; measured, not promised on the PLAN-thruster-orbs slim pack
-///   before it).
-inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
-
-/// \brief The large weapon's draw bow at draw progress `t` in [0, 1] for the chest frame `chest`:
-///   `unit(-chest.right + chest.up) * k_large_draw_bow_mm * sin(pi * t)`: zero at both ends,
-///   largest half-way, up and to the left (the large arm's side), away from the head. Reads only
-///   `chest`'s axes; for the chest of `restSkeletonPose(state, aim.frame)` that is `unit(-h.right
-///   + U)` (`h = detail::headingBasis(aim.frame)`, `U` world up), bit for bit. Pure.
-/// \pre `chest.right` and `chest.up` unit and orthogonal.
-[[nodiscard]] inline Vec3<Length> largeDrawBow(BoneFrame const& chest, double t) {
-    Vec3<double> const out_and_up = normalized(chest.right * -1.0 + chest.up);
-    Length const bow = k_large_draw_bow_mm * std::sin(std::numbers::pi_v<double> * t);
-    return out_and_up * bow;
-}
-
 /// \brief Every box to draw for `state` this frame, indexed by `InventorySlot`; `nullopt` for a
 ///   slot holding `k_none` and, always, for `InventorySlot::k_arm` (PLAN-weapon-presentation: the
 ///   arm-slot weapon's box is `arm_pose.hpp`'s `armWeaponBoxPose`, hand-attached rather than
 ///   mount-based -- callers draw it separately, the same way they draw the arm itself).
 /// \detail Per other occupied slot, with every idle pose `idleWeaponPose(state, aim, now, slot,
 ///   motion)`, `t = slotSwitchProgress(state, now)` (the current slot's draw) and `t_out =
-///   slotStowProgress(state, now)` (the just-left previous slot's put-away, always over the suit's
-///   `slot_switch_duration`): the melee slot -> `meleeBladePose` while `meleeSwingProgress` is
-///   below 1, else its idle pose; the current slot -> exactly `heldWeaponPose(state, aim)` once `t
+///   slotStowProgress(state, now)` (the just-left previous slot's put-away: over
+///   `k_robot_arm_draw_duration` for the large carrier's slot, over the suit's
+///   `slot_switch_duration` otherwise): the melee slot -> `meleeBladePose` while
+///   `meleeSwingProgress` is below 1, else its idle pose; the current slot -> exactly
+///   `heldWeaponPose(state, aim)` once `t
 ///   >= 1` (the settled gun in the hands, every carrier), before that `blendWeaponPose(idle,
 ///   heldWeaponPose(state, aim), t)`; `slots.previous` (when it differs from `slots.current`, is
 ///   occupied and `t_out < 1`) -> `blendWeaponPose(firingWeaponPose(state, aim, previous), idle,
 ///   t_out)`; every other slot -> its idle pose. A slot of the large carrier (`carrierClass`
-///   `k_large`) has its centre moved by `largeDrawBow(K, t)` as current (`t < 1`) and by
-///   `largeDrawBow(K, 1 - t_out)` as the just-left previous slot (axes and half extents
-///   unchanged; `K` the chest bone of `torsoSkeletonPose(state, aim.frame, motion)`).
+///   `k_large`; PLAN-arm-weapon-ready) instead follows the large arm's ready path:
+///   `armReadyPose(state, aim, -1, w, tau, motion).gun` (arm_ready_pose.hpp, `w` the slot's weapon)
+///   with `tau = t` as the current slot (exactly `heldWeaponPose(state, aim)` from `t = 1`), `tau
+///   = 1 - t_out` as the just-left previous slot (`t_out < 1`) and `tau = 0` (its idle pose, the
+///   hang) otherwise; the path's clearance is measured, not met; see `armReadyViolations` of
+///   animation/arm_layout.hpp.
 ///   A pair-carried slot (`carrierClass` `k_small` or `k_medium`; the same rule for both,
 ///   PLAN-utility-arm-layout D8) swings past the right hip instead, with `K(key) =
 ///   swingKeyframe(state, aim, slot, key, motion)` (`S` = `k_stow`, its idle pose; `H` =
@@ -661,7 +645,8 @@ inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 ///   (previous) path in this paragraph is `t_out`: the unequip box is `unequipSwingPose(state, aim,
 ///   slot, t_out, motion)` in both cases, so it reaches its stow `S` exactly at `t_out = 1`
 ///   whatever the current slot's draw. When the two durations are equal (every switch except one to
-///   the side-arm carrier or to the arm slot) `t == t_out`. Colour is the caller's
+///   the side-arm carrier, from a hand-held slot to a robot-carried one, or from the large slot to
+///   a hand-held one) `t == t_out`. Colour is the caller's
 ///   (`weaponColor(state.loadout.weapons[i])`). Pure; both renderers draw exactly this set (plus
 ///   their own separate `armWeaponBoxPose` draw).
 /// \pre `aim.frame` is a unit vector; `state.slots.current`, `state.slots.previous` <
@@ -681,8 +666,6 @@ inline constexpr MilliMeterF64 k_large_draw_bow_mm = 80.0 * mm;
 weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                BodyMotion const& motion = {}) {
     std::array<std::optional<WeaponBoxPose>, k_inventory_slot_count> result{};
-    SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
-    BoneFrame const& chest = torso.bones[toUnderlying(Bone::k_chest)];
     double const progress = slotSwitchProgress(state, now);
     double const stow_progress = slotStowProgress(state, now);
     std::optional<double> const swing = meleeSwingProgress(state);
@@ -704,6 +687,16 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
         bool const pair_carried = carrier == weapon::WeaponCategoryType::k_small ||
                                   carrier == weapon::WeaponCategoryType::k_medium;
 
+        bool const leaving = state.slots.previous != state.slots.current &&
+                             i == state.slots.previous && stow_progress < 1.0;
+        if (carrier == weapon::WeaponCategoryType::k_large) {
+            double const tau = i == state.slots.current ? progress
+                               : leaving                ? 1.0 - stow_progress
+                                                        : 0.0;
+            result[i] = armReadyPose(state, aim, -1.0, state.loadout.weapons[i], tau, motion).gun;
+            continue;
+        }
+
         if (i == state.slots.current) {
             WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot, motion);
             WeaponBoxPose const held = heldWeaponPose(state, aim);
@@ -711,9 +704,6 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                 result[i] = held;
             } else if (!pair_carried) {
                 result[i] = blendWeaponPose(idle, held, progress);
-                if (carrier == weapon::WeaponCategoryType::k_large) {
-                    result[i]->center = result[i]->center + largeDrawBow(chest, progress);
-                }
             } else {
                 WeaponBoxPose const hand_over =
                     swingKeyframe(state, aim, slot, SwingKey::k_hand_over, motion);
@@ -726,16 +716,11 @@ weaponBoxPoses(PlayerState const& state, WeaponAim const& aim, TickPoint now,
             continue;
         }
 
-        if (state.slots.previous != state.slots.current && i == state.slots.previous &&
-            stow_progress < 1.0) {
+        if (leaving) {
             WeaponBoxPose const held_as_if_current = firingWeaponPose(state, aim, slot);
             WeaponBoxPose const idle = idleWeaponPose(state, aim, now, slot, motion);
             if (!pair_carried) {
                 result[i] = blendWeaponPose(held_as_if_current, idle, stow_progress);
-                if (carrier == weapon::WeaponCategoryType::k_large) {
-                    result[i]->center =
-                        result[i]->center + largeDrawBow(chest, 1.0 - stow_progress);
-                }
             } else {
                 result[i] = unequipSwingPose(state, aim, slot, stow_progress, motion);
             }

@@ -131,7 +131,7 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 ///   (developer playtest 2026-10-01: the grapple deploys over 0.5 s; a shorter tap launches when
 ///   the charge reaches it, stepArm); 0 for `k_weapon` (fires through the hand-weapon path, not
 ///   `stepArm`, so this value is unread for it; its deploy is the arm slot's draw,
-///   `k_arm_slot_draw_duration`). Pure, constexpr.
+///   `k_robot_arm_draw_duration`). Pure, constexpr.
 [[nodiscard]] constexpr NanosecondI64 armSpinupNs(ArmItem item) {
     switch (item) {
         case ArmItem::k_grenade:

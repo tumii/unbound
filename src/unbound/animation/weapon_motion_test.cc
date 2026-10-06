@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include "src/unbound/animation/arm_ready_pose.hpp"
+#include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
 #include "src/unbound/animation/human_arm_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
@@ -1098,6 +1100,50 @@ TEST(SlotStowProgressTest, IsMonotonicOverEveryTick) {
     }
 }
 
+// PLAN-arm-weapon-ready R6: a just-left arm or large-carrier slot puts away over
+// k_robot_arm_draw_duration, every other just-left slot over the suit's duration, whatever the
+// destination; monotone over every tick.
+TEST(SlotStowProgressTest, AJustLeftRobotCarriedSlotStowsOverTheRobotArmDraw) {
+    bool saw_large = false;
+    for (suit::SuitType const suit : k_suits) {
+        PlayerState base = makeState(suit);
+        base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
+            weapon::WeaponType::k_railgun;
+        bool saw_arm = false;
+        for (std::size_t from = 0; from < k_inventory_slot_count; ++from) {
+            if (base.loadout.weapons[from] == weapon::WeaponType::k_none) continue;
+            weapon::WeaponCategoryType const c =
+                carrierClass(suit, base.loadout.weapons, static_cast<InventorySlot>(from));
+            bool const robot =
+                c == weapon::WeaponCategoryType::k_arm || c == weapon::WeaponCategoryType::k_large;
+            saw_arm = saw_arm || c == weapon::WeaponCategoryType::k_arm;
+            saw_large = saw_large || c == weapon::WeaponCategoryType::k_large;
+            NanosecondI64 const d =
+                robot ? k_robot_arm_draw_duration : suit::describe(suit).slot_switch_duration;
+            for (std::size_t to = 0; to < k_inventory_slot_count; ++to) {
+                if (to == from) continue;
+                PlayerState state = base;
+                state.slots.previous = static_cast<std::uint8_t>(from);
+                state.slots.current = static_cast<std::uint8_t>(to);
+                state.slots.switched_at = k_now;
+                SCOPED_TRACE(std::string(suit::name(suit)) + " from " + std::to_string(from) +
+                             " to " + std::to_string(to));
+                EXPECT_EQ(slotStowProgress(state, k_now), 0.0);
+                EXPECT_LT(slotStowProgress(state, k_now + d - k_physics_tick_ns * ns), 1.0);
+                EXPECT_EQ(slotStowProgress(state, k_now + d), 1.0);
+                double previous = 0.0;
+                for (std::int64_t tick = 0; tick <= toNanos(d) / k_physics_tick_ns + 5; ++tick) {
+                    double const p = slotStowProgress(state, k_now + tick * k_physics_tick_ns * ns);
+                    EXPECT_GE(p, previous) << tick;
+                    previous = p;
+                }
+            }
+        }
+        EXPECT_TRUE(saw_arm) << suit::name(suit);
+    }
+    EXPECT_TRUE(saw_large);
+}
+
 // Where the current slot's draw is the suit's duration the stow equals the draw progress.
 TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
     for (suit::SuitType const suit : k_suits) {
@@ -1119,9 +1165,9 @@ TEST(SlotStowProgressTest, EqualsSlotSwitchProgressForASuitDurationDraw) {
     }
 }
 
-// A switch from a hand gun to the arm slot (a 500 ms draw) still stows the outgoing gun over the
-// suit's slot_switch_duration: on its way before, its idle pose from then on, while the arm slot's
-// own draw is still running.
+// A switch from a hand gun to the arm slot (a 400 ms draw) still stows the outgoing gun over the
+// suit's slot_switch_duration (the large carrier's gun stows over the robot-arm draw instead): on
+// its way before, its idle pose from then on, while the arm slot's own draw is still running.
 TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDuration) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1134,7 +1180,9 @@ TEST(WeaponBoxPosesTest, ASwitchToTheArmSlotStowsTheOutgoingGunOverTheSuitDurati
         for (InventorySlot const from : {InventorySlot::k_weapon_1, InventorySlot::k_weapon_2,
                                          InventorySlot::k_weapon_3, InventorySlot::k_weapon_4}) {
             if (base.loadout.weapons[static_cast<std::size_t>(from)] ==
-                weapon::WeaponType::k_none) {
+                    weapon::WeaponType::k_none ||
+                carrierClass(suit, base.loadout.weapons, from) ==
+                    weapon::WeaponCategoryType::k_large) {
                 continue;
             }
             for (double const t_out : {0.0, 0.5, 0.9, 1.0}) {
@@ -1799,7 +1847,6 @@ TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAnd
         base.arm.item = ArmItem::k_weapon;
         base.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] =
             weapon::WeaponType::k_railgun;
-        NanosecondI64 const stow = suit::describe(suit).slot_switch_duration;
         for (std::size_t to_i = 1; to_i < k_inventory_slot_count; ++to_i) {
             auto const to = static_cast<InventorySlot>(to_i);
             weapon::WeaponCategoryType const to_class =
@@ -1817,6 +1864,10 @@ TEST(WeaponOpenFractionTest, TheJustLeftSlotClosesOnTheStowProgressForSideArmAnd
                 weapon::WeaponCategoryType const c = carrierClass(suit, base.loadout.weapons, from);
                 bool const pair = c == weapon::WeaponCategoryType::k_small ||
                                   c == weapon::WeaponCategoryType::k_medium;
+                bool const large = c == weapon::WeaponCategoryType::k_large;
+                if (large && to_arm) continue;
+                NanosecondI64 const stow =
+                    large ? k_robot_arm_draw_duration : suit::describe(suit).slot_switch_duration;
                 for (double const t_out : {0.25, 0.6}) {
                     PlayerState state = base;
                     state.slots.previous = static_cast<std::uint8_t>(from);
@@ -2095,9 +2146,15 @@ TEST(SwingKeyframeTest, HandOverHangsMuzzleDownWithItsInnerFaceOnTheAnchorsPlane
 PlayerState switching(PlayerState state, InventorySlot from, InventorySlot to, double fraction) {
     state.slots.previous = static_cast<std::uint8_t>(from);
     state.slots.current = static_cast<std::uint8_t>(to);
-    auto const elapsed = static_cast<std::int64_t>(std::llround(
-        static_cast<double>(toNanos(suit::describe(state.suit_type).slot_switch_duration)) *
-        fraction));
+    auto const robot_carried = [&](InventorySlot slot) {
+        CarrierCategory const c = carrierClass(state.suit_type, state.loadout.weapons, slot);
+        return c == CarrierCategory::k_arm || c == CarrierCategory::k_large;
+    };
+    NanosecondI64 const duration = robot_carried(from) || robot_carried(to)
+                                       ? k_robot_arm_draw_duration
+                                       : suit::describe(state.suit_type).slot_switch_duration;
+    auto const elapsed =
+        static_cast<std::int64_t>(std::llround(static_cast<double>(toNanos(duration)) * fraction));
     state.slots.switched_at = k_now - elapsed * ns;
     return state;
 }
@@ -2202,15 +2259,9 @@ TEST(WeaponBoxPosesTest, APairCarriedSwingStartsAndEndsOnItsPosesAndTurnsDownThe
     EXPECT_GT(pair_slots, 0);
 }
 
-// The chest bone of `state`'s upright body facing `aim`'s heading: what largeDrawBow reads in
-// place of the aim since PLAN-movable-rig.
-BoneFrame restChest(PlayerState const& state, WeaponAim const& aim) {
-    return restSkeletonPose(state, aim.frame).bones[toUnderlying(Bone::k_chest)];
-}
-
-// The non-pair classes keep the single blend idle -> held; the heavy's large slot's centre bows
-// out by `largeDrawBow`.
-TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
+// The large carrier's gun draws along the large arm's ready path (PLAN-arm-weapon-ready): mid-draw
+// it is armReadyPose(state, aim, -1, w, t).gun, and from t = 1 the held pose.
+TEST(WeaponBoxPosesTest, ALargeGunDrawsAlongTheLargeArmsReadyPath) {
     PlayerState const base = makeState(suit::SuitType::k_heavy);
     int checked = 0;
     for (InventorySlot const slot : k_numbered) {
@@ -2218,12 +2269,13 @@ TEST(WeaponBoxPosesTest, ALargeGunKeepsTheSingleBlendIntoTheHands) {
             continue;
         }
         ++checked;
-        for (double const t : {0.25, 0.5, 0.75}) {
+        weapon::WeaponType const w = base.loadout.weapons[static_cast<std::size_t>(slot)];
+        for (double const t : {0.25, 0.5, 0.75, 1.0}) {
             PlayerState const in = switching(base, InventorySlot::k_melee, slot, t);
             WeaponAim const aim = along(in, Vec3<double>{1.0, 0.0, 0.0});
-            WeaponBoxPose expected =
-                blendWeaponPose(idleWeaponPose(in, aim, k_now, slot), heldWeaponPose(in, aim), t);
-            expected.center = expected.center + largeDrawBow(restChest(in, aim), t);
+            WeaponBoxPose const expected =
+                t < 1.0 ? armReadyPose(in, aim, -1.0, w, slotSwitchProgress(in, k_now)).gun
+                        : heldWeaponPose(in, aim);
             std::optional<WeaponBoxPose> const got =
                 weaponBoxPoses(in, aim, k_now)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(got.has_value());
@@ -2500,55 +2552,21 @@ TEST(WeaponBoxPosesTest, ADirectPairToPairSwitchReturnsTheOutgoingGunBesideTheLe
     EXPECT_GT(checked, 0);
 }
 
-// --- largeDrawBow ---
-
-// Zero at both ends, symmetric about half-way where it is largest, k_large_draw_bow_mm * sin(pi t)
-// long, pointing up and to the left of the heading at 45 degrees.
-TEST(LargeDrawBowTest, IsASineBowUpAndLeftOfTheHeading) {
-    PlayerState const state = makeState(suit::SuitType::k_heavy);
-    for (Vec3<double> const& dir : k_handover_aims) {
-        WeaponAim const aim = along(state, dir);
-        detail::HeadingBasis const h = detail::headingBasis(dir);
-        Vec3<double> const out = normalized(h.right * -1.0 + Vec3<double>{0.0, 0.0, 1.0});
-        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(restChest(state, aim), 0.0)), 0.0 * mm,
-                             1e-9 * mm);
-        EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(restChest(state, aim), 1.0)), 0.0 * mm,
-                             1e-9 * mm);
-        double previous = 0.0;
-        for (double const t : {0.1, 0.25, 0.4, 0.5, 0.6, 0.75, 0.9}) {
-            Vec3<Length> const bow = largeDrawBow(restChest(state, aim), t);
-            double const len = magnitude(bow).numerical_value_in(mm);
-            EXPECT_NEAR(len,
-                        k_large_draw_bow_mm.numerical_value_in(mm) * std::sin(std::numbers::pi * t),
-                        1e-9)
-                << t;
-            EXPECT_NEAR(dot(normalized(bow * (1.0 / mm)), out), 1.0, 1e-12) << t;
-            EXPECT_LE(
-                len,
-                magnitude(largeDrawBow(restChest(state, aim), 0.5)).numerical_value_in(mm) + 1e-12);
-            EXPECT_QUANTITY_NEAR(magnitude(largeDrawBow(restChest(state, aim), 1.0 - t)),
-                                 magnitude(bow), 1e-9 * mm);
-            if (t <= 0.5) EXPECT_GE(len, previous) << t;
-            previous = len;
-        }
-    }
-}
-
-// Putting the large gun away bows it by largeDrawBow(chest, 1 - t) off the single blend firing ->
-// idle.
-TEST(WeaponBoxPosesTest, ALargeGunPutAwayBowsByTheMirroredProgress) {
+// Putting the large gun away is its ready path backwards: armReadyPose(state, aim, -1, w, 1 -
+// t_out).gun.
+TEST(WeaponBoxPosesTest, ALargeGunPutAwayIsItsReadyPathBackwards) {
     PlayerState const base = makeState(suit::SuitType::k_heavy);
     int checked = 0;
     for (InventorySlot const slot : k_numbered) {
         if (carrierClass(base.suit_type, base.loadout.weapons, slot) != CarrierCategory::k_large) {
             continue;
         }
+        weapon::WeaponType const w = base.loadout.weapons[static_cast<std::size_t>(slot)];
         for (double const t : {0.25, 0.5, 0.75}) {
             PlayerState const out = switching(base, slot, InventorySlot::k_melee, t);
             WeaponAim const aim = along(out, Vec3<double>{1.0, 0.0, 0.0});
-            WeaponBoxPose expected = blendWeaponPose(firingWeaponPose(out, aim, slot),
-                                                     idleWeaponPose(out, aim, k_now, slot), t);
-            expected.center = expected.center + largeDrawBow(restChest(out, aim), 1.0 - t);
+            WeaponBoxPose const expected =
+                armReadyPose(out, aim, -1.0, w, 1.0 - slotStowProgress(out, k_now)).gun;
             std::optional<WeaponBoxPose> const got =
                 weaponBoxPoses(out, aim, k_now)[static_cast<std::size_t>(slot)];
             ASSERT_TRUE(got.has_value());
