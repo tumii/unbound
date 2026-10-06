@@ -204,9 +204,12 @@ double headingOf(Vec3<double> const& dir) { return std::atan2(dir.y, dir.x); }
 
 TEST(WeaponAimSteepTest, AModerateTargetOffTheViewRayAimsAtTheTargetNotTheYaw) {
     // Third-person parallax: targets off the view yaw, up to the band start, aim straight at the
-    // target from the eye bit for bit, independent of view_dir; the view yaw enters only through
-    // the eye (eyePointForLook), which this test holds fixed.
-    PlayerState state = agent(suit::SuitType::k_medium, 0.7, 0.0);
+    // target from the eye bit for bit, independent of view_dir; the view yaw and pitch enter only
+    // through the eye: a turned state aims from its own eye point.
+    PlayerState state = agent(suit::SuitType::k_medium, 0.7, -0.2);
+    PlayerState turned = state;
+    turned.look.view_yaw = yawToQuantum(yawFromQuantum(state.look.view_yaw) + 2.0);
+    turned.look.view_pitch = pitchToQuantum(0.3);
     double const a_v = yawFromQuantum(state.look.view_yaw);
     Vec3<double> const view = aimDirFromViewAngles(state);
     std::vector<double> elevations{k_aim_frame_blend_start - 1e-6,
@@ -219,6 +222,12 @@ TEST(WeaponAimSteepTest, AModerateTargetOffTheViewRayAimsAtTheTargetNotTheYaw) {
             SCOPED_TRACE(std::to_string(el) + " " + std::to_string(off_deg));
             expectDirEq(normalized(target - eyePoint(state)), aim.frame);
             expectDirEq(aim.frame, weaponAim(state, target, Vec3<double>{0.0, 1.0, 0.0}).frame);
+            // From the turned eye the target must still lie below the band start.
+            Vec3<double> const from_turned = normalized(target - eyePoint(turned));
+            if (std::abs(std::asin(from_turned.z)) < k_aim_frame_blend_start) {
+                expectDirEq(from_turned,
+                            weaponAim(turned, target, Vec3<double>{0.0, 1.0, 0.0}).frame);
+            }
         }
     }
 }

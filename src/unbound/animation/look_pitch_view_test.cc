@@ -10,8 +10,8 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <numbers>
+#include <string>
 #include <vector>
 
 #include "src/unbound/animation/body_motion.hpp"
@@ -202,10 +202,12 @@ TEST(LookPitchViewTest, TheDrawnHeadCarriesTheRestEyeOntoTheSimEye) {
 // A4 (promise H): the view ray clears every drawn part but the helmet, and (A6) the held gun's
 // box, for one gun per hand-held carrier class (the body's parts) and every hand-held gun (the
 // box), at the target 10 m and 1 km out.
-void checkViewRay(RayParts which, bool check_gun) {
+// Returns the deepest a ray sample lay inside the left arm (0 when clear) and counts the checks.
+double checkViewRay(RayParts which, bool check_gun, int& left_arm_checks) {
+    double deepest_left = 0.0;
     for (suit::SuitType const suit : k_suits) {
         std::vector<Held> const cases = handHeldCases(suit);
-        ASSERT_FALSE(cases.empty());
+        EXPECT_FALSE(cases.empty());
         for (Held const& held : cases) {
             bool const body_case = held.weapon == firstWeaponOf(held.carrier);
             bool const gun_case = check_gun && !demotedGun(held.weapon);
@@ -245,13 +247,8 @@ void checkViewRay(RayParts which, bool check_gun) {
                                      << " yaw " << yaw_deg << " pitch quantum " << pitch
                                      << " target " << distance);
                         if (which == RayParts::k_left_arm) {
-                            if (worst_body < 0.0) {
-                                std::printf(
-                                    "[measured] left arm on the view ray: %s %s yaw %.0f "
-                                    "pitch quantum %d: part %d, %.1f mm deep\n",
-                                    suit::name(suit).data(), weapon::name(held.weapon).data(),
-                                    yaw_deg, static_cast<int>(pitch), worst_part, -worst_body);
-                            }
+                            ++left_arm_checks;
+                            if (worst_body < deepest_left) deepest_left = worst_body;
                             continue;
                         }
                         EXPECT_GE(worst_body, 0.0)
@@ -266,16 +263,23 @@ void checkViewRay(RayParts which, bool check_gun) {
             }
         }
     }
+    return deepest_left;
 }
 
 TEST(LookPitchViewTest, TheViewRayClearsTheDrawnBodyButTheArmsAndTheHeldGun) {
-    checkViewRay(RayParts::k_body_but_arms, true);
+    int unused = 0;
+    checkViewRay(RayParts::k_body_but_arms, true, unused);
 }
 
-// Promise H: the left (steadying) arm on the view ray is measured, not promised (O18, D31);
-// its crossings are logged.
+// Promise H: the left (steadying) arm on the view ray, its shoulder joint included (H names the
+// shoulder joints as arm parts), is measured, not promised (O18, D31). The deepest crossing is
+// recorded (A12); the test only checks that the left arm was sampled at all.
 TEST(LookPitchViewTest, TheLeftArmOnTheViewRayIsMeasured) {
-    checkViewRay(RayParts::k_left_arm, false);
+    int checks = 0;
+    double const deepest = checkViewRay(RayParts::k_left_arm, false, checks);
+    EXPECT_GT(checks, 0);
+    EXPECT_LE(deepest, 0.0);
+    RecordProperty("left_arm_on_view_ray_deepest_mm", std::to_string(-deepest));
 }
 
 // A8: the trunk posed at the corners of the look's torso and head ranges has no core self-overlap

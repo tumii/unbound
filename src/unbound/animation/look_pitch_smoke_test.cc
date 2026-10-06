@@ -121,8 +121,10 @@ void sampleWeaponPart(WeaponPartPose const& part, Visit visit) {
         double const z = -hz + 2.0 * hz * k / nz;
         double radius = 0.0;
         if (part.shape == WeaponPartShape::k_cylinder) radius = hx;
+        // A frustum's half extents are (front radius, rear radius, half length), the front at
+        // +forward: the radius runs from the rear one at -hz to the front one at +hz.
         if (part.shape == WeaponPartShape::k_frustum) {
-            radius = hy + (hx - hy) * (z + hz) / (2.0 * hz);  // rear radius to front radius
+            radius = hy + (hx - hy) * (z + hz) / (2.0 * hz);
         }
         for (int i = 0; i <= nx; ++i) {
             double const x = -ex + 2.0 * ex * i / nx;
