@@ -26,6 +26,10 @@ constexpr double k_gradient_step_mm = 0.5;
 /// \brief The descent's step sizes (mm), smallest first.
 constexpr std::array<I32, 5> k_steps{5, 10, 20, 40, 80};
 
+/// \brief The final descent's step sizes (mm): the 1 mm step added (developer 2026-10-06, so a
+///   twin can reach a relation's boundary off the 5 mm lattice of its start).
+constexpr std::array<I32, 6> k_final_steps{1, 5, 10, 20, 40, 80};
+
 /// \brief The flame length every key is evaluated with.
 MilliMeterF64 flameLength() { return render::k_thruster_flame_length_mm * mm; }
 
@@ -97,23 +101,31 @@ ThrusterLayout pulledIn(suit::SuitType type, ThrusterLayout layout) {
     return layout;
 }
 
-/// \brief The greedy descent from `start` (Design §The search), pans all zero.
-State descend(suit::SuitType type, State start) {
+/// \brief `c` with its shoulder struts set (`thrusterShoulderStrutRow`).
+ThrusterCandidate withStruts(suit::SuitType type, ThrusterCandidate c) {
+    c.mounts = thrusterShoulderStrutRow(type, c, flameLength());
+    return c;
+}
+
+/// \brief The greedy descent from `start` over the step sizes `steps` (Design §The search), pans
+///   all zero, shoulder struts set per candidate.
+State descend(suit::SuitType type, State start, std::span<I32 const> steps) {
     State current = start;
     while (true) {
         std::optional<State> best;
         for (std::size_t q = 0; q < current.candidate.layout.pair_count; ++q) {
             for (std::size_t axis = 0; axis < 3; ++axis) {
-                for (I32 const step : k_steps) {
+                for (I32 const step : steps) {
                     for (I32 const sign : {-1, 1}) {
                         ThrusterLayout moved = current.candidate.layout;
                         FrameOffsetMm& c = moved.right[q].center;
                         MilliMeterI32& component =
                             axis == 0 ? c.right : (axis == 1 ? c.forward : c.up);
                         component += sign * step * mm;
-                        std::optional<ThrusterCandidate> const next =
+                        std::optional<ThrusterCandidate> admissible =
                             candidateOf(type, moved, ThrusterMountRow{});
-                        if (!next.has_value()) continue;
+                        if (!admissible.has_value()) continue;
+                        std::optional<ThrusterCandidate> const next = withStruts(type, *admissible);
                         I64 const bar = best.has_value()
                                             ? std::min(best->keys.excess, current.keys.excess)
                                             : current.keys.excess;
@@ -195,10 +207,12 @@ SearchResult searchThrusterLayout(suit::SuitType type) {
     ThrusterLayout const s1 = k_suit_geometry_inputs[toUnderlying(type)].thrusters;
     std::optional<State> best;
     for (ThrusterLayout const& start : {s1, pulledIn(type, s1)}) {
-        std::optional<ThrusterCandidate> const initial =
+        std::optional<ThrusterCandidate> const admissible =
             candidateOf(type, start, ThrusterMountRow{});
-        if (!initial.has_value()) continue;
-        State const final_state = descend(type, State{*initial, searchKeys(type, *initial)});
+        if (!admissible.has_value()) continue;
+        ThrusterCandidate const initial = withStruts(type, *admissible);
+        State const coarse = descend(type, State{initial, searchKeys(type, initial)}, k_steps);
+        State const final_state = descend(type, coarse, k_final_steps);
         if (!best.has_value() || final_state.keys < best->keys) best = final_state;
     }
     State const grown = growPans(type, *best);

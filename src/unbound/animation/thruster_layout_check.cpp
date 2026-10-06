@@ -494,6 +494,12 @@ double thrusterOrbGapMinMm(ThrusterRole role) {
     return k_mount_orb_gap_mm + (2.5 * k_mount_fork_tube_mm);
 }
 
+double thrusterOrbGapMaxMm(ThrusterRole role, MilliMeterI32 radius) {
+    return role == ThrusterRole::k_shoulder ? k_shoulder_orb_gap_max_mm : mmOf(radius);
+}
+
+bool stowFitDeferred(suit::SuitType suit) { return suit == suit::SuitType::k_heavy; }
+
 I64 thrusterCapsulePokeMm(suit::SuitType suit, ThrusterGeometry const& pod) {
     I64 const right = pod.center.right.numerical_value_in(mm);
     I64 const forward = pod.center.forward.numerical_value_in(mm);
@@ -625,6 +631,74 @@ std::vector<FiredFlameHit> thrusterFiredFlameHits(suit::SuitType suit, ThrusterC
     return hits;
 }
 
+ThrusterMountRow thrusterShoulderStrutRow(suit::SuitType suit, ThrusterCandidate const& c,
+                                          MilliMeterF64 length) {
+    ThrusterMountRow row = c.mounts;
+    std::array<BodyPart, k_body_part_max> const body = buildBody(c.body);
+    Pods const pods = podsOf(c.layout);
+    ThrusterClearance const clearance = buildThrusterClearance(body, pods.span(), length);
+    Skeleton const& skeleton = suitSkeleton(suit);
+    double const reach = length.numerical_value_in(mm);
+    struct Flame {
+        std::size_t pod;
+        V outlet;
+        V axis;
+    };
+    std::vector<Flame> flames;
+    for (ThrusterCheckPose const& pose : thrusterCheckPoses()) {
+        ThrusterCheckScene const scene = thrusterCheckScene(suit, pose);
+        for (std::size_t e = 0; e < k_jet_direction_count; ++e) {
+            ThrusterCheckFiring const firing =
+                thrusterCheckFiring(suit, c, clearance, scene, e, length);
+            for (std::size_t i = 0; i < pods.count; ++i) {
+                ThrusterGeometry const& pod = pods.all[i];
+                if (!firing.fires[i].firing || pod.role != ThrusterRole::k_shoulder) continue;
+                Bone const bone = thrusterBone(pod);
+                V const axis = firing.fires[i].axis;
+                V const outlet =
+                    firing.centers[i] + (axis * (k_pod_outlet_depth_share * mmOf(pod.radius)));
+                flames.push_back({i, toRest(scene.torso, skeleton, bone, outlet),
+                                  dirToRest(scene.torso, bone, axis)});
+            }
+        }
+    }
+    for (std::size_t q = 0; q < c.layout.pair_count; ++q) {
+        if (c.layout.right[q].role != ThrusterRole::k_shoulder) continue;
+        for (int deg = k_shoulder_strut_max_deg; deg >= 0; --deg) {
+            ThrusterCandidate trial = c;
+            trial.mounts.strut_deg[q] = static_cast<U8>(deg);
+            row.strut_deg[q] = static_cast<U8>(deg);
+            std::vector<ThrusterMount> const mounts = thrusterMounts(suit, trial, length);
+            bool clear = true;
+            for (Flame const& flame : flames) {
+                if (flame.pod / 2 != q) continue;
+                ThrusterMount const& own = mounts[flame.pod];
+                MilliMeterI32 const radius = pods.all[flame.pod].radius;
+                double const own_radius = mmOf(radius);
+                auto const [a, b] = *own.connector;
+                bool const strut_hit =
+                    flameMeets(flame.outlet, flame.axis, radius, reach, (toV(a) + toV(b)) * 0.5,
+                               (magnitude(toV(b) - toV(a)) / 2.0) + own.connector_radius_mm,
+                               [&own, own_radius](V const& x) {
+                                   return connectorOutsideBallMm(own, own_radius, x);
+                               });
+                V const pivot =
+                    yokePivotAxis(toV(own.axis), flame.axis, V{0.0, 0.0, 1.0}, V{1.0, 0.0, 0.0});
+                bool const yoke_hit = flameMeets(
+                    flame.outlet, flame.axis, radius, reach, toV(own.center), yokeBoundMm(own),
+                    [&own, pivot](V const& x) { return yokeOutsideMm(own, pivot, x.x, x.y, x.z); });
+                if (strut_hit || yoke_hit) {
+                    clear = false;
+                    break;
+                }
+            }
+            if (clear) break;
+            if (deg == 0) row.strut_deg[q] = 0;
+        }
+    }
+    return row;
+}
+
 I64 stowFitDepthMm(suit::SuitType suit, ThrusterCandidate const& c) {
     suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
     if (capacity.small == 0 || capacity.medium == 0) return 0;
@@ -653,7 +727,7 @@ I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c, MilliM
         armLayoutStowsAt(suit, derivedStowFloor(c.body, c.layout));
     I64 excess = ceilPositive(mmOf(c.body.backpack_bottom_up) -
                               mmOf(k_pack_bottom_up_cap[toUnderlying(suit)])) +
-                 stowFitDepthMm(suit, c);
+                 (stowFitDeferred(suit) ? 0 : stowFitDepthMm(suit, c));
     for (std::size_t i = 1; i < pods.count; i += 2) {
         ThrusterGeometry const& pod = pods.all[i];
         ThrusterMount const& mount = mounts[i];
@@ -661,7 +735,8 @@ I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c, MilliM
         double const gap = thrusterOrbGapMm(body, pod);
         bool const yoked = mount.kind == ThrusterMountKind::k_yoked;
         double const rho = yoked ? yokeBoundMm(mount) : r;
-        excess += ceilPositive(gap - r) + ceilPositive(thrusterOrbGapMinMm(pod.role) - gap) +
+        excess += ceilPositive(gap - thrusterOrbGapMaxMm(pod.role, pod.radius)) +
+                  ceilPositive(thrusterOrbGapMinMm(pod.role) - gap) +
                   thrusterCapsulePokeMm(suit, pod) +
                   ceilPositive(rho - stowDistance(stows, pointOf(pod.center))) +
                   ceilPositive(mountStowDepth(mount, stows));

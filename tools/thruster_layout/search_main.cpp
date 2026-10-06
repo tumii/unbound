@@ -109,8 +109,9 @@ void printDetails(suit::SuitType type, ThrusterCandidate const& c) {
                 stow = std::min(stow, weaponBoxOutsideMm(s.solids[k], centre));
             }
         }
-        std::printf("  %s gap %.1f (bounds %.1f..%lld) poke %lld stow %.1f\n", roleName(pod.role),
-                    thrusterOrbGapMm(parts, pod), thrusterOrbGapMinMm(pod.role), mmOf(pod.radius),
+        std::printf("  %s gap %.1f (bounds %.1f..%.1f) poke %lld stow %.1f\n", roleName(pod.role),
+                    thrusterOrbGapMm(parts, pod), thrusterOrbGapMinMm(pod.role),
+                    thrusterOrbGapMaxMm(pod.role, pod.radius),
                     static_cast<long long>(thrusterCapsulePokeMm(type, pod)), stow);
     }
     std::vector<ThrusterCheckPose> const poses = thrusterCheckPoses();
@@ -184,7 +185,13 @@ int main(int argc, char** argv) {
     for (std::size_t q = 0; q < c.mounts.pan_deg.size(); ++q) {
         std::printf("%s%d", q == 0 ? "" : ", ", int{c.mounts.pan_deg[q]});
     }
+    std::printf("}, .strut_deg = {");
+    for (std::size_t q = 0; q < c.mounts.strut_deg.size(); ++q) {
+        std::printf("%s%d", q == 0 ? "" : ", ", int{c.mounts.strut_deg[q]});
+    }
     std::printf("}},\n");
+    std::printf("stow fit %lld%s\n", static_cast<long long>(stowFitDepthMm(*type, c)),
+                stowFitDeferred(*type) ? " (deferred, measured)" : "");
     std::printf("keys excess %lld mount_hits %zu field_hits %zu score %lld\n",
                 static_cast<long long>(result.keys.excess), result.keys.mount_hits,
                 result.keys.field_hits, static_cast<long long>(result.keys.score));

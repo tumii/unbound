@@ -1,9 +1,11 @@
 #include "src/unbound/animation/thruster_mount.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <optional>
 
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/weapon_parts.hpp"
@@ -127,6 +129,35 @@ V strutEdgePoint(BodyProportions const& p, V const& c, std::span<V const> jets) 
     return best;
 }
 
+/// \brief The largest forward share of a shoulder strut's direction, its step, the ray's step and
+///   its longest reach (mm) (`thrusterMounts`' shoulder rule).
+constexpr double k_strut_forward_max = 4.0;
+constexpr double k_strut_forward_step = 0.05;
+constexpr double k_strut_ray_step_mm = 1.0;
+constexpr double k_strut_ray_reach_mm = 600.0;
+
+/// \brief Where the right shoulder orb at `c`'s strut, `angle_deg` below horizontal inward in the
+///   back view, first meets the pack, the chest or the yoke of `body` (`thrusterMounts`), or
+///   `nullopt` when no forward share up to `k_strut_forward_max` reaches one.
+std::optional<V> shoulderStrutHit(std::span<BodyPart const> body, V const& c, double angle_deg) {
+    double const angle = angle_deg * std::numbers::pi / 180.0;
+    std::array<BodyPart const*, 3> const hosts{
+        &body[partIndex(body, BodyPartKind::k_backpack, BodySide::k_center)],
+        &body[partIndex(body, BodyPartKind::k_chest, BodySide::k_center)],
+        &body[partIndex(body, BodyPartKind::k_yoke, BodySide::k_center)]};
+    int const steps = static_cast<int>(std::lround(k_strut_forward_max / k_strut_forward_step));
+    for (int k = 0; k <= steps; ++k) {
+        V const d = normalized(V{-std::cos(angle), k * k_strut_forward_step, -std::sin(angle)});
+        for (double t = 0.0; t <= k_strut_ray_reach_mm; t += k_strut_ray_step_mm) {
+            V const p = c + (d * t);
+            for (BodyPart const* host : hosts) {
+                if (partOutside(*host, p) <= 0.0) return p;
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 /// \brief The mount of right pod `index` of `pods` on `suit` for candidate `c` (parts `body`).
 ThrusterMount rightMount(suit::SuitType suit, ThrusterCandidate const& c,
                          std::span<BodyPart const> body, std::span<ThrusterGeometry const> pods,
@@ -139,10 +170,19 @@ ThrusterMount rightMount(suit::SuitType suit, ThrusterCandidate const& c,
     ThrusterMount mount{
         .kind = thrusterMountKind(pod.role), .pod = index, .center = toArray(center)};
     if (mount.kind == ThrusterMountKind::k_yoked) {
-        std::vector<V> const jets = thrusterFiringJetDirections(body, pods, index, length);
-        V const edge = strutEdgePoint(c.body, center, jets);
         double const strut = k_mount_strut_share * r;
-        V const anchor = edge - (outwardNormal(pack, edge) * strut);
+        std::optional<V> const hit =
+            pod.role == ThrusterRole::k_shoulder
+                ? shoulderStrutHit(body, center, static_cast<double>(c.mounts.strut_deg[index / 2]))
+                : std::nullopt;
+        V anchor{};
+        if (hit.has_value()) {
+            anchor = *hit + (normalized(*hit - center) * strut);
+        } else {
+            std::vector<V> const jets = thrusterFiringJetDirections(body, pods, index, length);
+            V const edge = strutEdgePoint(c.body, center, jets);
+            anchor = edge - (outwardNormal(pack, edge) * strut);
+        }
         V const axis = normalized(anchor - center);
         double const fork = r + k_mount_orb_gap_mm + k_mount_fork_tube_mm;
         mount.axis = toArray(axis);
