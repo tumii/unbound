@@ -568,6 +568,25 @@ cc_library(
     ],
 )
 
+cc_test(
+    name = "thruster_mount_test",
+    srcs = ["thruster_mount_test.cc"],
+    deps = [
+        ":thruster_firing",
+        ":thruster_mount",
+        ":weapon_parts",
+        "//src/unbound/core",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-compact-pods: the checks of a thruster layout (compactness, stow keep-out and fit, the fired
 # flames over the 9-pose set) and the keys tools/thruster_layout minimises.
 cc_library(
