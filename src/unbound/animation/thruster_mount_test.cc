@@ -411,16 +411,18 @@ TEST(ThrusterMountsTest, EveryAnchorAndConnectorEndLiesInsideItsHost) {
     EXPECT_GT(connectors, 0);
 }
 
-// The deepest point of every arm socket's cup (its deepest axis point below the root) lies in the
-// closed integrated pack, its surface included (PLAN-compact-pods A7; on the rows it lies on it).
-TEST(ArmSocketsTest, EverySocketsBottomLiesInsideTheIntegratedPack) {
+// The bottom of every arm socket's cup (its deepest axis point below the root, on the axis moved
+// `k_socket_sink_mm` forward) lies strictly inside the integrated pack (PLAN-compact-pods A7).
+TEST(ArmSocketsTest, EverySocketsBottomLiesStrictlyInsideTheIntegratedPack) {
     double const deepest =
         std::max({k_socket_depth_share[0], k_socket_depth_share[1], k_socket_depth_share[2]});
     for (suit::SuitType const suit : k_suits) {
         BodyPart const pack = integratedPackPart(suit);
         for (ArmSocket const& s : armSockets(suit)) {
-            V3 const bottom = add(s.root, V3{0.0, 0.0, -deepest * s.joint_radius_mm});
-            EXPECT_LE(outside(pack, bottom), 0.0) << suit::name(suit);
+            V3 const bottom = add(s.root, V3{0.0, k_socket_sink_mm, -deepest * s.joint_radius_mm});
+            EXPECT_LT(outside(pack, bottom), 0.0) << suit::name(suit);
+            EXPECT_LT(armSocketOutsideMm(s, bottom[0], bottom[1], bottom[2]), 1e-9)
+                << "the bottom is on the cup";
         }
     }
 }
@@ -529,6 +531,113 @@ TEST(MountOutsideTest, MirroringTheMountAndThePointKeepsTheValue) {
                  {V3{0, 0, 0}, V3{30, -10, 5}, V3{-12, 40, -25}, V3{80, 80, 80}}) {
                 V3 const p = add(r.anchor, offset);
                 EXPECT_NEAR(mountAt(r, p), mountAt(l, mirror(p)), 1e-9)
+                    << suit::name(suit) << " pair " << q;
+            }
+        }
+    }
+}
+
+// --- connectorOutsideBallMm ---
+
+double ballAt(ThrusterMount const& m, double ball, V3 const& p) {
+    return connectorOutsideBallMm(m, ball, p[0], p[1], p[2]);
+}
+
+// Brute force over the half profile: the connector capsule about the axis through the centre is
+// the stadium of radius R about [t0, t1] on the axis; the set is that stadium less the open disc of
+// radius `ball`. The distance from a point at (t, rho) is the 2D distance to that region.
+double bruteBallMm(ThrusterMount const& m, double ball, V3 const& p) {
+    V3 const c = m.center;
+    double const t0 = dotV(sub((*m.connector)[0], c), m.axis);
+    double const t1 = dotV(sub((*m.connector)[1], c), m.axis);
+    double const lo = std::min(t0, t1);
+    double const hi = std::max(t0, t1);
+    double const radius = m.connector_radius_mm;
+    double const t = dotV(sub(p, c), m.axis);
+    double const rho = norm(sub(sub(p, c), scale(m.axis, t)));
+    auto const in_stadium = [&](double a, double b) {
+        double const q = std::clamp(a, lo, hi);
+        return std::hypot(a - q, b) <= radius + 1e-9;
+    };
+    if (in_stadium(t, rho) && std::hypot(t, rho) >= ball) return 0.0;
+    double best = std::numeric_limits<double>::infinity();
+    auto const consider = [&](double a, double b) {
+        if (in_stadium(a, b) && std::hypot(a, b) >= ball - 1e-9) {
+            best = std::min(best, std::hypot(a - t, b - rho));
+        }
+    };
+    int const n = 200000;
+    for (int k = 0; k <= n; ++k) {
+        double const u = static_cast<double>(k) / n;
+        consider(lo + ((hi - lo) * u), radius);  // the stadium's flat side
+        double const th = std::numbers::pi * u;  // its two end caps and the ball's circle
+        consider(hi + (radius * std::sin(th)), radius * std::cos(th));
+        consider(lo - (radius * std::sin(th)), radius * std::cos(th));
+        consider(ball * std::cos(th), ball * std::sin(th));
+    }
+    return best;
+}
+
+TEST(ConnectorOutsideBallTest, IsInfiniteWithoutAConnector) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterMount x : thrusterMounts(suit, k_len)) {
+            x.connector.reset();
+            x.connector_radius_mm = 0.0;
+            EXPECT_TRUE(std::isinf(ballAt(x, 10.0, add(x.center, V3{5, 5, 5}))));
+            EXPECT_GT(ballAt(x, 10.0, x.center), 0.0);
+        }
+    }
+}
+
+TEST(ConnectorOutsideBallTest, IsZeroOnTheConnectorOutsideTheBallAndPositiveInsideTheBall) {
+    int connectors = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterMount const& x : thrusterMounts(suit, k_len)) {
+            if (!x.connector) continue;
+            V3 const host_end = (*x.connector)[1];
+            double const ball = norm(sub(host_end, x.center)) / 2.0;
+            ++connectors;
+            EXPECT_EQ(ballAt(x, ball, host_end), 0.0) << suit::name(suit);
+            V3 const inner = add(x.center, scale(x.axis, ball / 2.0));
+            EXPECT_GT(ballAt(x, ball, inner), 0.0) << suit::name(suit) << " inside the ball";
+        }
+    }
+    EXPECT_GT(connectors, 0);
+}
+
+TEST(ConnectorOutsideBallTest, IsTheExactDistanceToTheConnectorOutsideTheBall) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterMount const& x : thrusterMounts(suit, k_len)) {
+            if (!x.connector) continue;
+            double const reach = norm(sub((*x.connector)[1], x.center));
+            V3 const side = perpendicular(x.axis);
+            for (double const ball : {reach * 0.3, reach * 0.7}) {
+                for (V3 const& p : {x.center, add(x.center, scale(x.axis, ball * 0.5)),
+                                    add(x.center, add(scale(x.axis, ball * 0.9), scale(side, 3.0))),
+                                    add(x.center, scale(side, ball + 20.0)),
+                                    add((*x.connector)[1], scale(x.axis, 30.0)),
+                                    add(x.center, add(scale(x.axis, -20.0), scale(side, 7.0)))}) {
+                    double const got = ballAt(x, ball, p);
+                    EXPECT_NEAR(got, bruteBallMm(x, ball, p), 1e-2)
+                        << suit::name(suit) << " ball " << ball;
+                    EXPECT_GE(got, std::max(0.0, capsuleMm(x, p)) - 1e-9) << "capsule bound";
+                    EXPECT_GE(got, ball - norm(sub(p, x.center)) - 1e-9) << "ball bound";
+                }
+            }
+        }
+    }
+}
+
+TEST(ConnectorOutsideBallTest, MirroringTheMountAndThePointKeepsTheValue) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ThrusterMount> const m = thrusterMounts(suit, k_len);
+        for (std::size_t q = 0; (2 * q) + 1 < m.size(); ++q) {
+            ThrusterMount const& l = m[2 * q];
+            ThrusterMount const& r = m[(2 * q) + 1];
+            if (!r.connector) continue;
+            for (V3 const& offset : {V3{0, 0, 0}, V3{30, -10, 5}, V3{-12, 40, -25}}) {
+                V3 const p = add(r.center, offset);
+                EXPECT_NEAR(ballAt(r, 15.0, p), ballAt(l, 15.0, mirror(p)), 1e-9)
                     << suit::name(suit) << " pair " << q;
             }
         }
