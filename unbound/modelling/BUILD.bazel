@@ -216,6 +216,23 @@ cc_test(
     ],
 )
 
+# PLAN-anatomy-mesh: the host rule, the muscle seat rule, the undersuit and the helmet shell.
+cc_test(
+    name = "anatomy_test",
+    srcs = ["suit/anatomy_test.cc"],
+    deps = [
+        ":anatomy",
+        ":body_solid",
+        ":frame_offset",
+        ":suit",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # PLAN-anatomy-mesh: the muscle table, the mesh-mode host parts and the undersuit solid.
 cc_library(
     name = "anatomy",
