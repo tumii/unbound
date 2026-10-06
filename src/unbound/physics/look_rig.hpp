@@ -42,9 +42,10 @@ inline constexpr double k_look_neck_up_limit_deg = 63.0;
 ///   0.05 mm deep).
 inline constexpr double k_look_neck_down_limit_deg = 49.0;
 
-/// \brief The look pitch, whole degrees, beyond which the upper body leans back looking up: the
-///   developer's knee, "below the 60deg (or similar)", used both ways; looking down the bend takes
-///   over from the neck at the same pitch (`lookPose`).
+/// \brief The look pitch, whole degrees, beyond which the upper body leans back looking up (the
+///   developer's knee, "below the 60deg (or similar)"). Looking up only: looking down the bend
+///   takes over from the neck where the neck reaches its down limit, at `-k_look_neck_down_limit /
+///   (1 - k_torso_look_down_share)` (currently -58.8 degrees, `lookPose`).
 inline constexpr double k_look_bend_knee_deg = 60.0;
 
 /// \brief The torso's largest forward bend, whole degrees: the largest whole degree at which the
@@ -112,18 +113,20 @@ struct LookOffset {
 ///   k_look_bend_knee`, `D = k_look_neck_down_limit`, `U = k_look_neck_up_limit`, `B =
 ///   k_look_bend_down_max`:
 ///   - `torso_pitch`: `0` for `0 <= θ <= K`; for `θ < 0`, `max(-θ * k_torso_look_down_share,
-///     min(B, -θ - D))` (the bend takes 15 per 90 of the look while the neck follows, and from the
-///     pitch where the neck reaches `D`, `-D / (1 - k_torso_look_down_share)` = -58.8 degrees,
-///     the whole rest of the look until it reaches `B`, at `-(D + B)` = -74 degrees); for `θ > K`,
+///     min(B, -θ - D))` (the bend takes `k_torso_look_down_share` of the look while the neck
+///     follows, and from the pitch where the neck reaches `D`, `-D / (1 -
+///     k_torso_look_down_share)` (currently -58.8 degrees), the whole rest of the look until it
+///     reaches `B`, at `-(D + B)` (currently -74 degrees)); for `θ > K`,
 ///     `-(θ - K) * k_look_lean_back_max / (C - K)`.
 ///   - `head_pitch = clamp(θ + torso_pitch, -D, U)`.
 ///   Consequences: both fields are continuous in `view_pitch`; `torso_pitch` is non-increasing in
 ///   `view_pitch`, `0` exactly on `[0, K]`, `B` on `[-C, -(D + B)]`, `-k_look_lean_back_max` at
 ///   `+C`, and constant beyond `±C`; `head_pitch` lies in `[-D, U]`; `lookPose(0)` is `LookPose{}`
 ///   exactly. `head_pitch - torso_pitch` (the head's world pitch) equals `θ` (1e-12) for every `θ`
-///   with `-D <= θ + torso_pitch <= U`, which holds on all of `[-(D + B), 65°]` = [-74, 65]
-///   degrees; below that it is `-(D + B)` (the eyes look the rest of the way down), above it `U -
-///   torso_pitch`, which is increasing and below `θ`. Pure; independent of the suit.
+///   with `-D <= θ + torso_pitch <= U`, which holds on all of `[-(D + B), F]` with `F = (U - K *
+///   k_look_lean_back_max / (C - K)) / (1 - k_look_lean_back_max / (C - K))` (currently [-74,
+///   65.4] degrees); below that it is `-(D + B)` (the eyes look the rest of the way down), above it
+///   `U - torso_pitch`, which is increasing and below `θ`. Pure; independent of the suit.
 [[nodiscard]] inline LookPose lookPose(double view_pitch) {
     double const cap = k_aim_frame_max_elevation;
     double const theta = std::clamp(view_pitch, -cap, cap);
@@ -261,7 +264,9 @@ inline constexpr int k_look_head_outline_samples = 1440;
 ///     `(p.jaw_forward, p.chin_up + p.jaw_half.up)`, offset outward by `i` (rounding ignored).
 ///   Each outline is sampled at `k_look_head_outline_samples` points (the ellipse evenly in its
 ///   parameter; the rectangle's corner arcs evenly in the angle of the outward normal, and each of
-///   its four offset sides at as many evenly spaced points, ends included), each carried by
+///   its four offset sides at as many points `2 / k_look_head_outline_samples` of the side apart,
+///   from one end up to but not including the other, whose end is the corner arc's sample),
+///   each carried by
 ///   `lookPointOffset(suit, pose, k_head, ·)`; the result is the largest `forward` of the samples
 ///   whose `up <= top_up`. Monotone non-decreasing in `top_up`. Never more than `L.head_center`'s
 ///   carried `forward` plus `L.head_reach` (the bounding sphere) for the helmet part.

@@ -84,6 +84,8 @@
 //      (light, up to 4.7 mm deep), -90..-48 (medium, 4.8 mm) and -90..-48 degrees (heavy, 4.8
 //      mm), the elbow at -90..-81 (medium, 2.9 mm) and between -90 and -66 (heavy, 3.3 mm), the
 //      upper arm at -90 (light, 3.2 mm), -90..-86 (medium, 2.5 mm) and -90..-70 (heavy, 3.6 mm).
+//      The shoulder joints count as arm parts here too (measured, not promised, with the rest of
+//      the arm); the ray did not enter them in the measurement.
 //      The left (steadying) arm likewise (developer O18, "arm in view: demote, fix later"): the
 //      left forearm and the left-hand item cover the crosshair at looks of -60 degrees and below
 //      on the light and the medium (already so on main, worse with the eye forward), and on the
@@ -335,7 +337,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///   the head keeps its world pitch under the lean; `-D <= head_pitch <= U` always. With
 ///   `root_roll == 0` and the clamp inactive, the head bone's `forward` of `torsoSkeletonPose` has
 ///   world pitch `clamp(view_pitch, -C, C)`; with `root_pitch == root_roll == 0` that holds on
-///   `lookPose`'s follow range `[-74, 65]` degrees, and for every `view_pitch` the head carries
+///   `lookPose`'s follow range `[-(D + B), F]` (`B = k_look_bend_down_max`, `F` as `lookPose`
+///   defines it; currently [-74, 65.4] degrees), and for every `view_pitch` the head carries
 ///   the eye onto `lookEyeOffset`'s point. Pure.
 [[nodiscard]] inline BodyMotion applyLookPose(BodyMotion motion, double view_pitch) {
     LookPose const pose = lookPose(view_pitch);

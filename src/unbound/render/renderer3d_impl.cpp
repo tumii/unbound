@@ -544,7 +544,7 @@ class Renderer3d final : public Renderer {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame,
-                                        tickFromNanos(s.pose_ns), motionOf(holder->agent_id));
+                                        tickFromNanos(s.pose_ns), agentMotion(s, *holder));
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -750,6 +750,15 @@ class Renderer3d final : public Renderer {
         Vec3 const aim =
             hit.hit ? hit.point : ray.origin + ray.direction * render::k_third_aim_max_distance_mm;
         return Vec3d{aim.x, aim.y, aim.z};
+    }
+
+    /// \brief The motion `agent` is drawn with: `egoMotion(s)` when it is the ego with a body (so
+    /// in
+    ///   first person the ego's look fields are the frame's own, as for every ego draw),
+    ///   `motionOf(agent.agent_id)` for every other agent. Pairs with `agentAim`.
+    [[nodiscard]] BodyMotion agentMotion(FrameScene const& s, PlayerState const& agent) const {
+        if (s.ego_has_body && agent.agent_id == s.ego.agent_id) return egoMotion(s);
+        return motionOf(agent.agent_id);
     }
 
     /// \brief The aim `agent` is drawn with: `egoAim(s)` when it is the ego with a body,
@@ -1288,7 +1297,7 @@ class Renderer3d final : public Renderer {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame, frame_tick,
-                                        motionOf(holder->agent_id));
+                                        agentMotion(s, *holder));
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
