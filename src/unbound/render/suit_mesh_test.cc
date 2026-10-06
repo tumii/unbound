@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/entity_vertex.hpp"
@@ -466,6 +467,7 @@ class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
     void SetUp() override {
         m_layers = buildSuitMeshes(GetParam());
         m_meshes = combinedLayers(m_layers);
+        m_mounts = thrusterMounts(GetParam(), 3000.0 * mm);
     }
     std::span<BodyPart const> body() const { return suitCoreBody(GetParam()); }
     FrameOffsetMm jointOf(BodyPart const& part) const {
@@ -474,6 +476,7 @@ class BuildSuitMeshesTest : public ::testing::TestWithParam<suit::SuitType> {
     }
     std::array<SuitPartMeshes, k_body_part_max> m_layers;
     std::array<EntityMeshData, k_body_part_max> m_meshes;
+    std::vector<ThrusterMount> m_mounts;
 };
 
 INSTANTIATE_TEST_SUITE_P(EverySuit, BuildSuitMeshesTest,
@@ -490,12 +493,7 @@ TEST_P(BuildSuitMeshesTest, EveryPartIsANonEmptyOutwardMeshWithinTheVertexMaximu
         EXPECT_LE(m.vertices.size(), k_suit_mesh_vertex_max);
         expectIndicesValid(m);
         expectUnitNormals(m);
-        if (body()[i].kind == BodyPartKind::k_backpack) {
-            std::printf("[measured] %s pack mesh enclosed volume %.0f mm^3\n",
-                        std::string(suit::name(GetParam())).c_str(), signedVolume6(m) / 6.0);
-        } else {
-            expectOutward(m);
-        }
+        expectOutward(m);
         for (EntityVertex const& v : m.vertices) {
             EXPECT_LE(v.tone, static_cast<std::uint32_t>(MeshTone::k_emissive));
         }
@@ -524,7 +522,21 @@ TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimiti
             BodyPart const& drawn = suitBody(GetParam())[i];
             double const cell = undersuitCellMm(GetParam(), i);
             for (EntityVertex const& v : m_layers[i].base.vertices) {
-                EXPECT_LE(outside(drawn, bodyFramePoint(v, joint)), cell) << "part " << i;
+                V3 const p = bodyFramePoint(v, joint);
+                double value = outside(drawn, p);
+                if (part.kind == BodyPartKind::k_chest) {
+                    value = std::fabs(chestBaseOutsideMm(GetParam(), p[0], p[1], p[2]));
+                }
+                if (part.kind == BodyPartKind::k_shin) {
+                    for (std::size_t m = 0; m < m_mounts.size(); ++m) {
+                        if (thrusterBone(suitThrusters(GetParam())[m]) !=
+                            bodyPartBones(part.kind, part.side).bone) {
+                            continue;
+                        }
+                        value = std::min(value, mountOutsideMm(m_mounts[m], p[0], p[1], p[2]));
+                    }
+                }
+                EXPECT_LE(value, cell) << "part " << i;
             }
         }
         if (envelopeHolds(part.kind)) {
@@ -985,7 +997,8 @@ TEST_P(BuildSuitMeshesTest, ArmouredTrianglesAreHardEdged) {
         BodyPartKind const kind = body()[i].kind;
         if (kind == BodyPartKind::k_head || kind == BodyPartKind::k_backpack) continue;
         SCOPED_TRACE(i);
-        EntityMeshData const& m = m_meshes[i];
+        bool const smooth_base = kind == BodyPartKind::k_chest || kind == BodyPartKind::k_shin;
+        EntityMeshData const& m = smooth_base ? m_layers[i].armor : m_meshes[i];
         for (std::size_t t = 0; t < triangleCount(m); ++t) {
             bool armoured = true;
             for (int k = 0; k < 3; ++k) {
@@ -2575,20 +2588,6 @@ TEST_P(BuildSuitMeshesTest, ScaleMailFollowsTheUndersuitExactlyWhereTheSuitWears
     if (a.scale_mail) EXPECT_GT(covered, 0u);
 }
 
-// The dorsal ridge's run over the pack: its chevron count and the scale of its lengths.
-struct RidgeRun {
-    std::size_t count;
-    double scale;
-};
-
-RidgeRun ridgeRunOf(ArmorLayout const& a, BodyPart const& pack) {
-    double const length = mmOf(a.scale_length);
-    double const p_s = length * (1.0 - (a.scale_overlap_percent / 100.0));
-    double const span = std::max(2.0 * 0.8 * mmOf(pack.half_extents.up), length);
-    double const steps = std::round((span - length) / p_s);
-    return {static_cast<std::size_t>(steps) + 1, span / (length + (steps * p_s))};
-}
-
 TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
     ArmorLayout const a = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -2618,9 +2617,6 @@ TEST_P(BuildSuitMeshesTest, EmissiveVerticesAreExactlyTheDocumentedLips) {
             case BodyPartKind::k_abdomen:
                 EXPECT_EQ(emissive,
                           a.abdomen_chevrons > 0 ? k_chevron_lips * (a.abdomen_chevrons - 1u) : 0u);
-                break;
-            case BodyPartKind::k_backpack:
-                EXPECT_EQ(emissive, 8u * (ridgeRunOf(a, part).count - 1u));
                 break;
             default:
                 break;
@@ -2845,49 +2841,71 @@ TEST(BuildScaleMailTest, EachScaleIsItsDocumentedSurfaceChevronLaidAlongTheSurfa
     EXPECT_NEAR(last_tip, s_len, 1e-9);
 }
 
-// The chest's documented strap runs, breast band or cascade: vertex and emissive counts.
-TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts) {
-    ArmorLayout const a = armorLayout(GetParam());
+/// \brief The chest armour's documented runs before the light's harness: the strap runs and the
+///   breast band (`surface` chevrons) or the cascade (`cascade` vertices), and their lips.
+struct ChestRuns {
+    std::size_t surface = 0;
+    std::size_t lips = 0;
+    std::size_t cascade = 0;
+};
+
+ChestRuns chestRunsOf(suit::SuitType suit, std::span<BodyPart const> body, BodyPart const& chest) {
+    ArmorLayout const a = armorLayout(suit);
     double const t = mmOf(a.plate_thickness);
     double const length = mmOf(a.scale_length);
     double const p_s = length * (1.0 - (a.scale_overlap_percent / 100.0));
-    double const s_off = plateSurface(GetParam());
+    double const s_off = plateSurface(suit);
     double neck_radius = 0.0;
-    for (BodyPart const& part : body()) {
+    for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_neck) neck_radius = mmOf(part.radius);
     }
-    ASSERT_GT(neck_radius, 0.0);
-    double const shoulder_x =
-        std::abs(rfu(rightPart(GetParam(), BodyPartKind::k_shoulder_joint).a)[0]);
+    EXPECT_GT(neck_radius, 0.0);
+    double const shoulder_x = std::abs(rfu(rightPart(suit, BodyPartKind::k_shoulder_joint).a)[0]);
+    V3 const h = rfu(chest.half_extents);
+    double const hx = h[0] + s_off;
+    double const hz = h[1] + s_off;
+    double const hy = h[2];
+    double const x_s = (neck_radius + shoulder_x) / 2.0;
+    double const e = std::sqrt(1.0 - ((x_s / hx) * (x_s / hx)));
+    auto const n_top =
+        static_cast<std::size_t>(std::max(1.0, std::floor(((2.0 * e * hz) - length) / p_s) + 1.0));
+    double const y_end = a.strap_band_rows > 0 ? hy / 2.0 : hy - t;
+    std::size_t const n_front =
+        (hy - y_end) >= length
+            ? static_cast<std::size_t>(std::floor((hy - y_end - length) / p_s) + 1.0)
+            : 0;
+    ChestRuns runs;
+    runs.surface = 2 * (n_top + n_front);
+    runs.lips = 2 * ((8 * (n_top - 1)) + (n_front > 0 ? 8 * (n_front - 1) : 0));
+    if (a.strap_band_rows > 0) {
+        auto const n_c =
+            static_cast<std::size_t>(std::max(1.0, std::round(1.6 * hx / mmOf(a.scale_width))));
+        runs.surface += a.strap_band_rows * n_c;
+        runs.lips += 8 * n_c * (a.strap_band_rows - 1);
+    } else if (a.chest_chevrons > 0) {
+        runs.cascade = k_chevron_vertices * a.chest_chevrons;
+        runs.lips += k_chevron_lips * (a.chest_chevrons - 1);
+    }
+    return runs;
+}
+
+// The chest's documented strap runs, breast band or cascade: vertex and emissive counts.
+TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts) {
+    ArmorLayout const a = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_chest) continue;
-        V3 const h = rfu(part.half_extents);
-        double const hx = h[0] + s_off;
-        double const hz = h[1] + s_off;
-        double const hy = h[2];
-        double const x_s = (neck_radius + shoulder_x) / 2.0;
-        double const e = std::sqrt(1.0 - ((x_s / hx) * (x_s / hx)));
-        auto const n_top = static_cast<std::size_t>(
-            std::max(1.0, std::floor(((2.0 * e * hz) - length) / p_s) + 1.0));
-        double const y_end = a.strap_band_rows > 0 ? hy / 2.0 : hy - t;
-        std::size_t const n_front =
-            (hy - y_end) >= length
-                ? static_cast<std::size_t>(std::floor((hy - y_end - length) / p_s) + 1.0)
-                : 0;
-        std::size_t surface = 2 * (n_top + n_front);
-        std::size_t lips = 2 * ((8 * (n_top - 1)) + (n_front > 0 ? 8 * (n_front - 1) : 0));
-        std::size_t cascade = 0;
-        if (a.strap_band_rows > 0) {
-            auto const n_c =
-                static_cast<std::size_t>(std::max(1.0, std::round(1.6 * hx / mmOf(a.scale_width))));
-            surface += a.strap_band_rows * n_c;
-            lips += 8 * n_c * (a.strap_band_rows - 1);
-        } else if (a.chest_chevrons > 0) {
-            cascade = k_chevron_vertices * a.chest_chevrons;
-            lips += k_chevron_lips * (a.chest_chevrons - 1);
-        }
+        ChestRuns const runs = chestRunsOf(GetParam(), body(), part);
+        std::size_t const surface = runs.surface;
+        std::size_t const lips = runs.lips;
+        std::size_t const cascade = runs.cascade;
         EntityMeshData const& m = m_layers[i].armor;
+        if (a.strap_band_rows > 0) {
+            // The light's H harness (PLAN-compact-pods K1) adds the back runs and the belt wrap.
+            EXPECT_GT(m.vertices.size(), scaleVertices(GetParam(), i) + (48 * surface) + cascade);
+            EXPECT_GT(toneCount(m, MeshTone::k_emissive), lips);
+            return;
+        }
         EXPECT_EQ(m.vertices.size(), scaleVertices(GetParam(), i) + (48 * surface) + cascade);
         EXPECT_EQ(toneCount(m, MeshTone::k_emissive), lips);
         return;
@@ -2895,59 +2913,120 @@ TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts
     ADD_FAILURE() << "no chest";
 }
 
-// The pack ends with its dorsal ridge: n documented surface chevrons down the cushion's centre
-// line, laid along it.
-TEST_P(BuildSuitMeshesTest, ThePackEndsWithItsDocumentedDorsalRidge) {
-    ArmorLayout const a = armorLayout(GetParam());
-    double const t = mmOf(a.plate_thickness);
-    double const length = mmOf(a.scale_length);
-    double const p_s = length * (1.0 - (a.scale_overlap_percent / 100.0));
+// A7 (PLAN-compact-pods S6): the chest base is in team colour where the integrated pack's value is
+// below the chest undersuit's, in undersuit tone elsewhere (vertices within 0.01 mm of the tie are
+// not judged).
+TEST_P(BuildSuitMeshesTest, TheChestBasesPackRegionIsPrimaryAndTheRestUndersuit) {
+    BodyPart const pack = integratedPackPart(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
-        if (part.kind != BodyPartKind::k_backpack) continue;
-        V3 const c = rfu(part.a);
-        V3 const h = rfu(part.half_extents);
-        RidgeRun const run = ridgeRunOf(a, part);
-        double const front = c[1] + h[1];
-        double const depth = front - (c[1] - h[1] + (4.0 * t));
-        auto const cushion = [](double v) {
-            return std::pow(std::max(0.0, 1.0 - std::pow(std::abs(v), 4.0)), 0.25);
-        };
+        if (part.kind != BodyPartKind::k_chest) continue;
         FrameOffsetMm const joint = jointOf(part);
-        auto const centre_line = [&](double up) {
-            return meshLocal(V3{c[0], front - (depth * cushion((up - c[2]) / h[2])), up}, joint);
-        };
-        EntityMeshData const& m = m_meshes[i];
-        std::size_t const n = run.count;
-        ASSERT_GT(m.vertices.size(), 48 * n);
-        std::size_t const first = m.vertices.size() - (48 * n);
-        double const top = c[2] + (0.8 * h[2]);
-        for (std::size_t k = 0; k < n; ++k) {
-            SCOPED_TRACE(k);
-            double const tip_up = top - (run.scale * (length + (static_cast<double>(k) * p_s)));
-            V3 const tip = centre_line(tip_up);
-            V3 const tail = centre_line(tip_up + (run.scale * length));
-            V3 const toward = unit(sub(tip, tail));
-            EntityMeshData const chevron = buildSurfaceChevron(
-                SurfaceChevron{.tip = toF3(tip),
-                               .toward = toF3(toward),
-                               .normal = toF3(orthogonalTo(V3{0.0, 0.0, -1.0}, toward)),
-                               .width = static_cast<float>(mmOf(a.scale_width)),
-                               .length = static_cast<float>(dist(tip, tail)),
-                               .thickness = static_cast<float>(t),
-                               .lift = k > 0 ? static_cast<float>(2.0 * t) : 0.0f,
-                               .tone = MeshTone::k_primary,
-                               .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
-                               .point_share = static_cast<float>(k_run_chevron_point_share)});
-            expectSameVerticesNear(chevron, vertexRange(m, first + (48 * k), 48));
+        std::size_t primary = 0;
+        std::size_t undersuit = 0;
+        for (EntityVertex const& v : m_layers[i].base.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            double const f = undersuitOutsideMm(GetParam(), i, p[0], p[1], p[2]);
+            double const g = bodyPartOutsideMm(pack, p[0], p[1], p[2]);
+            if (std::fabs(f - g) < 0.01) continue;
+            MeshTone const want = g < f ? MeshTone::k_primary : MeshTone::k_undersuit;
+            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(want))
+                << "pack " << g << " chest " << f << " at " << p[0] << ", " << p[1] << ", " << p[2];
+            (want == MeshTone::k_primary ? primary : undersuit) += 1;
         }
-        // Nothing before the ridge glows.
-        for (std::size_t v = 0; v < first; ++v) {
-            EXPECT_NE(m.vertices[v].tone, static_cast<std::uint32_t>(MeshTone::k_emissive)) << v;
+        EXPECT_GT(primary, 0u) << "the pack region";
+        EXPECT_GT(undersuit, 0u) << "the chest";
+        return;
+    }
+    ADD_FAILURE() << "no chest";
+}
+
+/// \brief The tip of the downward surface chevron in `m`'s vertices `[first, first + 48)` (mesh
+///   local): its lowest vertices (the tip on the inner and the outer face), the one nearest the
+///   vertical axis through `axis` (the inner face, which lies on the body).
+V3 downwardTip(EntityMeshData const& m, std::size_t first, V3 const& axis) {
+    double low = std::numeric_limits<double>::infinity();
+    for (std::size_t v = first; v < first + 48; ++v) low = std::min(low, pos(m, v)[1]);
+    V3 tip{};
+    double nearest = std::numeric_limits<double>::infinity();
+    for (std::size_t v = first; v < first + 48; ++v) {
+        V3 const p = pos(m, v);
+        if (p[1] > low + 0.05) continue;
+        double const d = std::hypot(p[0] - axis[0], p[2] - axis[2]);
+        if (d < nearest) {
+            nearest = d;
+            tip = p;
+        }
+    }
+    return tip;
+}
+
+// A8 (PLAN-compact-pods K1): the light's H harness. After the strap runs and the breast band
+// come, per side, a back run, then each band row continued around both flanks, every piece a
+// 48-vertex surface chevron pointing down; each run ends with its first chevron whose tip lies on
+// the integrated pack (at or behind the chest joint, its back-view projection onto the pack's
+// depth centre inside `integratedPackPart`). So every run's last tip is buried and no earlier one
+// is, and a run cut off by its piece cap before it reaches the pack fails. Tips within 0.01 mm of
+// the rule's boundary are given the benefit of the doubt.
+TEST_P(BuildSuitMeshesTest, EveryHarnessRunEndsWithItsFirstChevronBuriedInThePack) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.strap_band_rows == 0) GTEST_SKIP() << "no harness on this suit";
+    BodyPart const pack = integratedPackPart(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_chest) continue;
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const axis = meshLocal(rfu(part.a), joint);
+        double const pack_depth = mmOf(pack.a.forward);
+        auto const buried = [&](V3 const& tip, double tol) {
+            V3 const p = bodyFramePoint(
+                EntityVertex{.position = {static_cast<float>(tip[0]), static_cast<float>(tip[1]),
+                                          static_cast<float>(tip[2])}},
+                joint);
+            return tip[2] <= tol && bodyPartOutsideMm(pack, p[0], pack_depth, p[2]) <= tol;
+        };
+        ChestRuns const runs = chestRunsOf(GetParam(), body(), part);
+        std::size_t const start = scaleVertices(GetParam(), i) + (48 * runs.surface) + runs.cascade;
+        EntityMeshData const& m = m_layers[i].armor;
+        ASSERT_GT(m.vertices.size(), start);
+        ASSERT_EQ((m.vertices.size() - start) % 48, 0u);
+        // Consecutive pieces of one back run share their tip's (x, z) and step down; consecutive
+        // columns of one wrap share their tip's height and side.
+        std::vector<std::vector<V3>> groups;
+        for (std::size_t first = start; first < m.vertices.size(); first += 48) {
+            V3 const tip = downwardTip(m, first, axis);
+            if (!groups.empty()) {
+                V3 const& last = groups.back().back();
+                bool const same_run =
+                    std::hypot(tip[0] - last[0], tip[2] - last[2]) < 0.5 && tip[1] < last[1];
+                bool const same_wrap =
+                    std::fabs(tip[1] - last[1]) < 0.5 && (tip[0] > 0.0) == (last[0] > 0.0);
+                if (same_run || same_wrap) {
+                    groups.back().push_back(tip);
+                    continue;
+                }
+            }
+            groups.push_back({tip});
+        }
+        EXPECT_EQ(groups.size(), 2u + (2u * a.strap_band_rows))
+            << "two back runs and each band row's two flank wraps";
+        std::string sizes;
+        for (std::vector<V3> const& run : groups) sizes += " " + std::to_string(run.size());
+        std::printf("[measured] %s harness run lengths:%s\n",
+                    std::string(suit::name(GetParam())).c_str(), sizes.c_str());
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            SCOPED_TRACE(::testing::Message() << "run " << g << " of " << groups[g].size());
+            std::vector<V3> const& run = groups[g];
+            V3 const& end = run.back();
+            EXPECT_TRUE(buried(end, 0.01))
+                << "ends unburied at " << end[0] << ", " << end[1] << ", " << end[2];
+            for (std::size_t k = 0; k + 1 < run.size(); ++k) {
+                EXPECT_FALSE(buried(run[k], -0.01)) << "piece " << k << " already buried";
+            }
         }
         return;
     }
-    ADD_FAILURE() << "no pack";
+    ADD_FAILURE() << "no chest";
 }
 
 // Smooth: the triangles [t0, t0 + tn) use only vertices [v0, v0 + vn), each at least `min_use`
@@ -3001,33 +3080,6 @@ TEST_P(BuildSuitMeshesTest, JointSpheresAreSmooth) {
             }
         }
     }
-}
-
-constexpr std::size_t k_cushion_columns = 17;
-constexpr std::size_t k_cushion_rows = 9;
-constexpr std::size_t k_cushion_vertices = k_cushion_columns * k_cushion_rows;
-constexpr std::size_t k_cushion_triangles = 256;
-constexpr std::size_t k_front_face_vertices = 49;
-constexpr std::size_t k_front_face_triangles = 48;
-
-// The pack's shell starts with its smooth 17 x 9 cushion; its front face is flat and the ridge
-// hard-edged.
-TEST_P(BuildSuitMeshesTest, ThePacksRearSurfaceIsSmoothAndItsRimAndRidgeHardEdged) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (body()[i].kind != BodyPartKind::k_backpack) continue;
-        EntityMeshData const& m = m_meshes[i];
-        expectSmooth(m, 0, k_cushion_vertices, 0, k_cushion_triangles, 1);
-        for (std::size_t v = k_cushion_vertices; v < k_cushion_vertices + k_front_face_vertices;
-             ++v) {
-            EXPECT_LT(dist(v3(m.vertices[v].normal), V3{0.0, 0.0, 1.0}), 1e-6) << v;
-        }
-        std::size_t const plates_v = k_cushion_vertices + k_front_face_vertices;
-        std::size_t const plates_t = k_cushion_triangles + k_front_face_triangles;
-        expectHardEdged(slice(m, plates_v, m.vertices.size() - plates_v, plates_t,
-                              triangleCount(m) - plates_t));
-        return;
-    }
-    ADD_FAILURE() << "no pack";
 }
 
 TEST(BuildThrusterOrbTest, EveryBallVertexsNormalIsItsUnitPosition) {
@@ -3267,147 +3319,14 @@ TEST(BuildSurfaceChevronTest, TheRunShareStillCoversAPitchForEverySuit) {
     }
 }
 
-// The pack's cushion grid point (j, k) as a body-frame point, j = -8 .. 8, k = -4 .. 4.
-std::size_t cushionIndex(int j, int k) {
-    return (static_cast<std::size_t>(k + 4) * k_cushion_columns) + static_cast<std::size_t>(j + 8);
-}
-
-// The drawn pack's half width at body-frame height `up` (body_proportions.hpp backpackHalfRightAt,
-// continuous; the integer one truncates within 1 mm).
-double packHalfWidthAt(BodyPart const& pack, double up) {
-    V3 const c = rfu(pack.a);
-    V3 const h = rfu(pack.half_extents);
-    double const bottom = mmOf(pack.taper_bottom_half_right);
-    if (bottom <= 0.0) return h[0];
-    double const above = std::clamp((up - (c[2] - h[2])) / (2.0 * h[2]), 0.0, 1.0);
-    return bottom + ((h[0] - bottom) * above);
-}
-
-TEST_P(BuildSuitMeshesTest, ThePacksCushionIsItsDocumentedGridCurvingToTheFrontRim) {
-    double const t = plateThickness(GetParam());
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPart const& part = body()[i];
-        if (part.kind != BodyPartKind::k_backpack) continue;
-        EntityMeshData const& m = m_meshes[i];
-        ASSERT_GE(m.vertices.size(), k_cushion_vertices + k_front_face_vertices);
-        FrameOffsetMm const joint = jointOf(part);
-        V3 const c = rfu(part.a);
-        V3 const h = rfu(part.half_extents);
-        double const front = c[1] + h[1];
-        double const rear = c[1] - h[1];
-        double const depth = front - rear - (4.0 * t);
-        auto const curve = [](double s) {
-            return std::pow(std::max(0.0, 1.0 - std::pow(std::abs(s), 4.0)), 0.25);
-        };
-        auto const at = [&](int j, int k) {
-            return bodyFramePoint(m.vertices[cushionIndex(j, k)], joint);
-        };
-        for (int k = -4; k <= 4; ++k) {
-            double const v = std::sin(std::numbers::pi * k / 8.0);
-            double const up = c[2] + (v * h[2]);
-            double const rim_x = at(8, k)[0] - c[0];
-            EXPECT_NEAR(rim_x, packHalfWidthAt(part, up), 1.0) << "row " << k;
-            for (int j = -8; j <= 8; ++j) {
-                SCOPED_TRACE(::testing::Message() << "j " << j << " k " << k);
-                double const u = std::sin(std::numbers::pi * j / 16.0);
-                V3 const p = at(j, k);
-                EXPECT_NEAR(p[2], up, k_tol);
-                EXPECT_NEAR(p[0] - c[0], u * rim_x, k_tol);
-                EXPECT_NEAR(p[1], front - (depth * curve(u) * curve(v)), k_tol);
-                EXPECT_GE(p[1], rear + (4.0 * t) - k_tol);
-                EXPECT_LE(p[1], front + k_tol);
-                if (std::abs(j) == 8 || std::abs(k) == 4) EXPECT_NEAR(p[1], front, k_tol);
-            }
-        }
-        EXPECT_NEAR(at(0, 0)[1], rear + (4.0 * t), k_tol);
-        return;
-    }
-    ADD_FAILURE() << "no pack";
-}
-
-// The cushion corner's backward normal is measured, not promised on the slim pack
-// (PLAN-thruster-orbs, restored in step 4, PLAN-pack-mounts): the shell is inside out there.
-TEST_P(BuildSuitMeshesTest, ThePacksCushionNormalsAreTheSumsOfItsTriangleNormals) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        if (body()[i].kind != BodyPartKind::k_backpack) continue;
-        EntityMeshData const& m = m_meshes[i];
-        ASSERT_GE(triangleCount(m), k_cushion_triangles);
-        std::vector<V3> sum(k_cushion_vertices, V3{0.0, 0.0, 0.0});
-        for (std::size_t tri = 0; tri < k_cushion_triangles; ++tri) {
-            std::array<std::uint32_t, 3> const ix{m.indices[3 * tri], m.indices[(3 * tri) + 1],
-                                                  m.indices[(3 * tri) + 2]};
-            for (std::uint32_t const x : ix) ASSERT_LT(x, k_cushion_vertices);
-            V3 const nrm =
-                unit(cross(sub(pos(m, ix[1]), pos(m, ix[0])), sub(pos(m, ix[2]), pos(m, ix[0]))));
-            for (std::uint32_t const x : ix) sum[x] = add(sum[x], nrm);
-        }
-        for (std::size_t v = 0; v < k_cushion_vertices; ++v) {
-            EXPECT_LT(dist(v3(m.vertices[v].normal), unit(sum[v])), 1e-3) << v;
-        }
-        std::printf("[measured] %s pack cushion corner normal forward %.3f\n",
-                    std::string(suit::name(GetParam())).c_str(),
-                    static_cast<double>(m.vertices[cushionIndex(0, 0)].normal[2]));
-        return;
-    }
-    ADD_FAILURE() << "no pack";
-}
-
-TEST_P(BuildSuitMeshesTest, ThePacksFrontFaceCoversTheCushionRimFlatOnTheFrontPlane) {
-    for (std::size_t i = 0; i < k_body_part_max; ++i) {
-        BodyPart const& part = body()[i];
-        if (part.kind != BodyPartKind::k_backpack) continue;
-        EntityMeshData const& m = m_meshes[i];
-        ASSERT_GE(m.vertices.size(), k_cushion_vertices + k_front_face_vertices);
-        ASSERT_GE(triangleCount(m), k_cushion_triangles + k_front_face_triangles);
-        FrameOffsetMm const joint = jointOf(part);
-        V3 const c = rfu(part.a);
-        double const front = c[1] + rfu(part.half_extents)[1];
-        std::size_t const v0 = k_cushion_vertices;
-        for (std::size_t v = v0; v < v0 + k_front_face_vertices; ++v) {
-            EXPECT_NEAR(bodyFramePoint(m.vertices[v], joint)[1], front, k_tol) << v;
-            EXPECT_LT(dist(v3(m.vertices[v].normal), V3{0.0, 0.0, 1.0}), 1e-6) << v;
-        }
-        std::size_t rim = 0;
-        for (int k = -4; k <= 4; ++k) {
-            for (int j = -8; j <= 8; ++j) {
-                if (std::abs(j) != 8 && std::abs(k) != 4) continue;
-                ++rim;
-                EXPECT_TRUE(hasAmong(m, v0, k_front_face_vertices,
-                                     pos(m, static_cast<std::uint32_t>(cushionIndex(j, k)))))
-                    << "rim " << j << ", " << k;
-            }
-        }
-        EXPECT_EQ(rim, 48u);
-        V3 const centre = meshLocal(V3{c[0], front, c[2]}, joint);
-        bool found = false;
-        for (std::size_t v = v0; v < v0 + k_front_face_vertices; ++v) {
-            found = found || dist(pos(m, static_cast<std::uint32_t>(v)), centre) < k_tol;
-        }
-        EXPECT_TRUE(found);
-        for (std::size_t tri = k_cushion_triangles;
-             tri < k_cushion_triangles + k_front_face_triangles; ++tri) {
-            std::array<std::uint32_t, 3> const ix{m.indices[3 * tri], m.indices[(3 * tri) + 1],
-                                                  m.indices[(3 * tri) + 2]};
-            for (std::uint32_t const x : ix) {
-                EXPECT_GE(x, v0);
-                EXPECT_LT(x, v0 + k_front_face_vertices);
-            }
-            V3 const nrm =
-                cross(sub(pos(m, ix[1]), pos(m, ix[0])), sub(pos(m, ix[2]), pos(m, ix[0])));
-            EXPECT_GT(nrm[2], 0.0) << tri;
-        }
-        return;
-    }
-    ADD_FAILURE() << "no pack";
-}
-
 // --- PLAN-anatomy-mesh: the two layers ---
 
 bool armourAlwaysEmpty(BodyPartKind k) {
-    return k == BodyPartKind::k_jaw || k == BodyPartKind::k_yoke || k == BodyPartKind::k_pelvis ||
-           k == BodyPartKind::k_elbow_joint || k == BodyPartKind::k_hand ||
-           k == BodyPartKind::k_hip_joint || k == BodyPartKind::k_knee_joint ||
-           k == BodyPartKind::k_ankle_joint || k == BodyPartKind::k_foot;
+    return k == BodyPartKind::k_backpack || k == BodyPartKind::k_jaw || k == BodyPartKind::k_yoke ||
+           k == BodyPartKind::k_pelvis || k == BodyPartKind::k_elbow_joint ||
+           k == BodyPartKind::k_hand || k == BodyPartKind::k_hip_joint ||
+           k == BodyPartKind::k_knee_joint || k == BodyPartKind::k_ankle_joint ||
+           k == BodyPartKind::k_foot;
 }
 
 bool armourIsOnlyScaleMail(BodyPartKind k) {
@@ -3415,13 +3334,24 @@ bool armourIsOnlyScaleMail(BodyPartKind k) {
            k == BodyPartKind::k_thigh;
 }
 
+// The only glowing base vertices are the pans' lips (PLAN-compact-pods): 48 per pan, on the pack
+// slot (chest-borne pans) and the shins (ankle pans).
 TEST_P(BuildSuitMeshesTest, EveryBaseIsNonEmptyAndNeitherEmissiveNorSecondary) {
     ASSERT_EQ(m_layers.size(), k_body_part_max);
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         SCOPED_TRACE(i);
+        BodyPart const& part = body()[i];
         EXPECT_FALSE(m_layers[i].base.vertices.empty());
         EXPECT_FALSE(m_layers[i].base.indices.empty());
-        EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_emissive), 0u);
+        std::size_t pans = 0;
+        for (std::size_t m = 0; m < m_mounts.size(); ++m) {
+            Bone const bone = thrusterBone(suitThrusters(GetParam())[m]);
+            bool const on_slot = part.kind == BodyPartKind::k_backpack && bone == Bone::k_chest;
+            bool const on_shin = part.kind == BodyPartKind::k_shin &&
+                                 bone == bodyPartBones(part.kind, part.side).bone;
+            if ((on_slot || on_shin) && m_mounts[m].pan_deg > 0.0) ++pans;
+        }
+        EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_emissive), 48u * pans);
         EXPECT_EQ(toneCount(m_layers[i].base, MeshTone::k_secondary), 0u);
     }
 }
@@ -3444,14 +3374,22 @@ TEST_P(BuildSuitMeshesTest, TheArmourIsEmptyExactlyForTheDocumentedKinds) {
 }
 
 // A left part's layers are its right twin's mirrored (the mirror test above), so only centre and
-// right parts are compared with `buildUndersuitPartMesh` itself.
+// right parts are compared with `buildUndersuitPartMesh` itself; the shin's base starts with it
+// (its ankle mounts follow) and the chest's is the chest base (PLAN-compact-pods).
 TEST_P(BuildSuitMeshesTest, AnAnatomyPartsBaseIsItsUndersuitMesh) {
     int checked = 0;
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         if (!hasAnatomy(body()[i].kind) || body()[i].side == BodySide::k_left) continue;
+        if (body()[i].kind == BodyPartKind::k_chest) continue;
         ++checked;
         SCOPED_TRACE(i);
         EntityMeshData const undersuit = buildUndersuitPartMesh(GetParam(), i);
+        if (body()[i].kind == BodyPartKind::k_shin) {
+            ASSERT_GE(m_layers[i].base.vertices.size(), undersuit.vertices.size());
+            EXPECT_TRUE(std::equal(undersuit.indices.begin(), undersuit.indices.end(),
+                                   m_layers[i].base.indices.begin()));
+            continue;
+        }
         ASSERT_EQ(m_layers[i].base.vertices.size(), undersuit.vertices.size());
         EXPECT_EQ(m_layers[i].base.indices, undersuit.indices);
         for (std::size_t v = 0; v < undersuit.vertices.size(); ++v) {

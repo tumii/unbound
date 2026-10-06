@@ -234,14 +234,15 @@ struct Rest {
 
 // How far a small stow and a medium stow may overlap (`swingKeyframe`): the excess of their two
 // folded heights (`2 * right` each, the stowed guns lie with their width vertical) over the pack
-// height less `k_medium_stow_drop` and the small stow's lift (small pair radius + `k_stow_gap`); 0
-// for any other pair.
+// height above the stow floor (`SuitGeometry::stow_floor_up`, PLAN-compact-pods) less
+// `k_medium_stow_drop` and the small stow's lift (small pair radius + `k_stow_gap`); 0 for any
+// other pair.
 double stowOverlapAllowance(suit::SuitType suit, Rest const& a, Rest const& b) {
     bool const small_medium = (a.carrier == Category::k_small && b.carrier == Category::k_medium) ||
                               (a.carrier == Category::k_medium && b.carrier == Category::k_small);
     if (!small_medium) return 0.0;
     BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
-    double const pack = (land.backpack_top - land.backpack_bottom - k_medium_stow_drop -
+    double const pack = (land.backpack_top - suitGeometry(suit).stow_floor_up - k_medium_stow_drop -
                          suitGeometry(suit).carriers.small_pair.segment_radius - k_stow_gap)
                             .numerical_value_in(mm);
     double const stacked =

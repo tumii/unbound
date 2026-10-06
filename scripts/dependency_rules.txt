@@ -604,6 +604,21 @@ render:arm_mesh -> common
 render:arm_mesh -> modelling
 render:arm_mesh -> render:entity_vertex
 render:arm_mesh -> render:suit_mesh
+# PLAN-compact-pods: the loft builders moved into their own leaf; suit and arm meshes loft with it.
+render:loft_mesh -> render:entity_vertex
+render:suit_mesh -> render:loft_mesh
+render:arm_mesh -> render:loft_mesh
+# PLAN-compact-pods: the mount meshes from animation's mount solids; the suit meshes and the
+# effects (yoke draws) use them.
+render:mount_mesh -> animation
+render:mount_mesh -> common
+render:mount_mesh -> modelling
+render:mount_mesh -> render:entity_vertex
+render:mount_mesh -> render:loft_mesh
+render:suit_mesh -> render:mount_mesh
+render:suit_mesh -> render:surface_nets
+render:suit_mesh -> render:entity_visual_tuning
+render:backend_3d -> render:mount_mesh
 render:backend_3d -> render:arm_mesh
 render:entity_effects -> render:arm_mesh
 

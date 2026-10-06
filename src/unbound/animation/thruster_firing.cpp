@@ -205,15 +205,25 @@ Vec3<double> thrusterClearanceCellRepresentative(std::size_t cell) {
 }
 
 ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length) {
+    return buildThrusterClearance(suitBody(suit), suitThrusters(suit), length);
+}
+
+ThrusterClearance buildThrusterClearance(std::span<BodyPart const> parts,
+                                         std::span<ThrusterGeometry const> pods,
+                                         MilliMeterF64 length) {
     ThrusterClearance table;
     std::array<Vec3<double>, k_thruster_clearance_cells> representatives{};
     for (std::size_t c = 0; c < representatives.size(); ++c) {
         representatives[c] = thrusterClearanceCellRepresentative(c);
     }
-    table.pods = suitThrusters(suit).size();
+    table.pods = pods.size();
     for (std::size_t i = 0; i < table.pods; ++i) {
+        Vec3<double> const center = pointOf(pods[i].center);
         for (std::size_t c = 0; c < representatives.size(); ++c) {
-            if (exhaustClearsBody(suit, i, representatives[c], length)) table.clear[i].set(c);
+            if (!flameObstaclePart(parts, center, pods[i].radius, representatives[c], length)
+                     .has_value()) {
+                table.clear[i].set(c);
+            }
         }
     }
     return table;

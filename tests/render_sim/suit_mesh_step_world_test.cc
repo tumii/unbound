@@ -6,11 +6,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/body_pose.hpp"
 #include "src/unbound/animation/skeleton_pose.hpp"
+#include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -98,6 +101,50 @@ double outside(PlayerState const& state, BodyPartPose const& p, Vec3<double> con
 // The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the PLAN-mannequin-skeleton
 // core layer; the others are measured, not promised (D2; the slim pack: PLAN-thruster-orbs,
 // restored in step 4) and their worst excess is logged.
+// Whether armour vertex `v` of part `i` lies inside the integrated pack (the light harness's
+// buried ends, PLAN-compact-pods A8: inside the chest envelope or inside the pack).
+bool insideIntegratedPack(suit::SuitType suit, std::size_t i, render3d::EntityVertex const& v) {
+    BodyPart const& part = suitCoreBody(suit)[i];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit)
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    return bodyPartOutsideMm(
+               integratedPackPart(suit),
+               v.position[0] + static_cast<double>(joint.right.numerical_value_in(mm)),
+               v.position[2] + static_cast<double>(joint.forward.numerical_value_in(mm)),
+               v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm))) <= 0.5;
+}
+
+// How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid (PLAN-compact-
+// pods): the chest base off `chestBaseOutsideMm`'s surface; a shin base vertex off the drawn shin
+// or its side's ankle mounts, whichever is nearer; every other anatomy base off the drawn part
+// (`drawn`, its posed value).
+double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,
+                 render3d::EntityVertex const& v, double drawn) {
+    BodyPart const& part = suitCoreBody(suit)[i];
+    FrameOffsetMm const joint =
+        suitSkeleton(suit)
+            .joint[static_cast<std::size_t>(bodyPartBones(part.kind, part.side).bone)];
+    double const r = v.position[0] + static_cast<double>(joint.right.numerical_value_in(mm));
+    double const f = v.position[2] + static_cast<double>(joint.forward.numerical_value_in(mm));
+    double const u = v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm));
+    if (kind == BodyPartKind::k_chest) return std::fabs(chestBaseOutsideMm(suit, r, f, u));
+    if (kind != BodyPartKind::k_shin) return drawn;
+    double best = drawn;
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    static std::array<std::vector<ThrusterMount>, 3> const k_mounts{
+        thrusterMounts(suit::SuitType::k_light, 3000.0 * mm),
+        thrusterMounts(suit::SuitType::k_medium, 3000.0 * mm),
+        thrusterMounts(suit::SuitType::k_heavy, 3000.0 * mm)};
+    std::vector<ThrusterMount> const& mounts = k_mounts[static_cast<std::size_t>(suit)];
+    for (std::size_t m = 0; m < pods.size(); ++m) {
+        Bone const bone = thrusterBone(pods[m]);
+        if (bone != bodyPartBones(part.kind, part.side).bone) continue;
+        best = std::min(best, mountOutsideMm(mounts[m], r, f, u));
+    }
+    return best;
+}
+
 bool envelopeHolds(BodyPartKind k) {
     return k != BodyPartKind::k_head && k != BodyPartKind::k_abdomen &&
            k != BodyPartKind::k_backpack && k != BodyPartKind::k_upper_arm &&
@@ -164,17 +211,20 @@ TEST(SuitMeshStepWorldTest, EveryPlacedMeshStaysWithinItsPosedPartsArmourReachWh
                 double worst = -1e9;
                 bool const anatomy = hasAnatomy(p.kind);
                 for (render3d::EntityVertex const& v : meshes[i].armor.vertices) {
+                    if (p.kind == BodyPartKind::k_chest && insideIntegratedPack(suit, i, v)) {
+                        continue;
+                    }
                     worst = std::max(worst, outside(state, p, worldPoint(p, v), overshoot));
                 }
                 if (anatomy) {
                     double const cell = render3d::undersuitCellMm(suit, i);
                     for (render3d::EntityVertex const& v : meshes[i].base.vertices) {
                         Vec3<double> const q = worldPoint(p, v);
-                        EXPECT_LE(
+                        double const drawn =
                             posedBodyPartOutsideMm(state, BodyLayer::k_drawn, p,
-                                                   Vec3<Length>{q.x * mm, q.y * mm, q.z * mm}),
-                            cell + k_envelope_mm)
-                            << "tick " << tick << " part " << i;
+                                                   Vec3<Length>{q.x * mm, q.y * mm, q.z * mm});
+                        double const value = baseValue(suit, i, p.kind, v, drawn);
+                        EXPECT_LE(value, cell + k_envelope_mm) << "tick " << tick << " part " << i;
                     }
                 } else {
                     for (render3d::EntityVertex const& v : meshes[i].base.vertices) {

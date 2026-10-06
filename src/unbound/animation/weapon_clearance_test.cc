@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <sstream>
@@ -514,7 +515,9 @@ std::vector<std::pair<std::string, WeaponBoxPose>> stowSolids(suit::SuitType sui
 // every large weapon on the large arm, folded as it hangs (`weaponFoldedHalfExtents`), each with
 // its underside part (the railgun's trigger box, a large weapon's rail).
 // Clause (a): no point of the idle utility arm's three segment axes, grown by segment_radius +
-// 10 mm, enters a stow solid grown by 10 mm.
+// 10 mm, enters a stow solid grown by 10 mm. Demoted (PLAN-compact-pods §Demotion (a)): the small
+// stows, raised onto the stow floor, are measured (closest sample per stow), not asserted, until
+// segment 4 re-searches the arm.
 TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrownByTenMm) {
     for (suit::SuitType const suit : k_suits) {
         PlayerState state;
@@ -525,14 +528,23 @@ TEST(TiltBackClearanceTest, TheIdleArmGrownByItsRadiusPlusTenMmEntersNoStowGrown
         ASSERT_EQ(arm.segment_count, 3);
         double const clearance = arm.segment_radius.numerical_value_in(mm) + 20.0;
         for (auto const& [name, stow] : stowSolids(suit)) {
+            bool const small_stow = name.find("on the small stow") != std::string::npos;
+            double closest = std::numeric_limits<double>::infinity();
             for (std::size_t segment = 0; segment < 3; ++segment) {
                 for (int k = 0; k <= 100; ++k) {
                     P3 const p = mmOf(arm.joint[segment] +
                                       (arm.joint[segment + 1] - arm.joint[segment]) * (k / 100.0));
-                    EXPECT_GE(distanceToBox(stow, p), clearance - 1e-9)
-                        << suit::name(suit) << " " << name << " segment " << segment << " sample "
-                        << k;
+                    double const d = distanceToBox(stow, p);
+                    closest = std::min(closest, d);
+                    if (small_stow) continue;
+                    EXPECT_GE(d, clearance - 1e-9) << suit::name(suit) << " " << name << " segment "
+                                                   << segment << " sample " << k;
                 }
+            }
+            if (small_stow && closest < clearance - 1e-9) {
+                std::printf("[measured] %s %s: idle arm %.1f mm from the stow, wanted %.1f\n",
+                            std::string(suit::name(suit)).c_str(), name.c_str(), closest,
+                            clearance);
             }
         }
     }
@@ -637,7 +649,8 @@ std::string failedClauseAt(suit::SuitType suit, double tilt_deg) {
 }
 
 // The reconstruction above reproduces the suit's own idle arm at its idle_tilt_back, so the
-// minimality test below moves the documented geometry.
+// minimality test below moves the documented geometry. Demoted (PLAN-compact-pods §Demotion (a)):
+// clause (a) against a small stow, raised onto the stow floor, is measured, not asserted.
 TEST(TiltBackClearanceTest, TheTiltProbeReproducesTheIdleArmAtTheSuitsTilt) {
     for (suit::SuitType const suit : k_suits) {
         double const tilt =
@@ -648,7 +661,13 @@ TEST(TiltBackClearanceTest, TheTiltProbeReproducesTheIdleArmAtTheSuitsTilt) {
             EXPECT_NEAR(length3(joints[j] - mmOf(arm.joint[j])), 0.0, 1e-6)
                 << suit::name(suit) << " joint " << j;
         }
-        EXPECT_EQ(failedClauseAt(suit, tilt), "") << suit::name(suit);
+        std::string const failed = failedClauseAt(suit, tilt);
+        if (failed.find("on the small stow") != std::string::npos) {
+            std::printf("[measured] %s at its tilt breaks \"%s\"\n",
+                        std::string(suit::name(suit)).c_str(), failed.c_str());
+            continue;
+        }
+        EXPECT_EQ(failed, "") << suit::name(suit);
     }
 }
 

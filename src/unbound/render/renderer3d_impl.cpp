@@ -20,6 +20,7 @@
 #include "src/unbound/animation/flag_pose.hpp"
 #include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/physics/deployable.hpp"
@@ -49,6 +50,7 @@
 #include "src/unbound/render/hud_overlays_3d.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
 #include "src/unbound/render/minimap_layout.hpp"
+#include "src/unbound/render/mount_mesh.hpp"
 #include "src/unbound/render/renderer_api.hpp"
 #include "src/unbound/render/shield_flash.hpp"
 #include "src/unbound/render/ski_dish.hpp"
@@ -161,7 +163,8 @@ struct SuitMeshUpload {
 ///   part by part, then its `buildThrusterOrb` (the radius of its first pod):
 ///   `table.base_mesh[s][i]`, `table.armor_mesh[s][i]` (empty for a part without armour),
 ///   `table.mannequin_mesh[s][i]` and `table.pod_mesh[s]` are their indices in `meshes`;
-///   `table.clearance[s]` is `buildThrusterClearance(suit, k_thruster_flame_length_mm)`.
+///   `table.clearance[s]` is `buildThrusterClearance(suit, k_thruster_flame_length_mm)`; then per
+///   `k_yoked` pair `q` (PLAN-compact-pods) its `buildYokeMesh` (`table.yoke_mesh[s][q]`).
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
     for (suit::SuitType const suit :
@@ -206,6 +209,13 @@ struct SuitMeshUpload {
         upload.table.pod_mesh[s] = upload.meshes.size();
         upload.meshes.push_back(render3d::buildThrusterOrb(
             static_cast<float>(suitThrusters(suit).front().radius.numerical_value_in(mm))));
+        std::vector<ThrusterMount> const mounts =
+            thrusterMounts(suit, render::k_thruster_flame_length_mm * mm);
+        for (std::size_t q = 0; (2 * q) + 1 < mounts.size(); ++q) {
+            if (mounts[(2 * q) + 1].kind != ThrusterMountKind::k_yoked) continue;
+            upload.table.yoke_mesh[s][q] = upload.meshes.size();
+            upload.meshes.push_back(render3d::buildYokeMesh(mounts[(2 * q) + 1]));
+        }
     }
     return upload;
 }

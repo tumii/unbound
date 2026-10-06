@@ -97,6 +97,8 @@ struct ArmMeshIndices {
 ///   PLAN-plate-redesign-second-pass). The 3D backend fills it when it hands every suit's meshes
 ///   (render/suit_mesh.hpp) to its `EntityRenderer`, and builds the clearance tables once beside
 ///   them. `arm[s]` finds suit `s`'s arm meshes (`armMeshSet`, render/arm_mesh.hpp).
+///   `yoke_mesh[s][q]` is the `buildYokeMesh` (render/mount_mesh.hpp) of suit `s`'s pair `q` when
+///   that pair is `k_yoked`, empty otherwise (PLAN-compact-pods).
 struct SuitMeshTable {
     static constexpr std::size_t k_suits =
         static_cast<std::size_t>(unbound::suit::SuitType::k_count);
@@ -108,6 +110,8 @@ struct SuitMeshTable {
     std::array<std::size_t, k_suits> pod_mesh{};
     std::array<unbound::ThrusterClearance, k_suits> clearance{};
     std::array<ArmMeshIndices, k_suits> arm{};
+    std::array<std::array<std::optional<std::size_t>, unbound::k_max_thruster_pairs>, k_suits>
+        yoke_mesh{};
 };
 
 /// \brief One rigid mesh draw of a mesh-mode suit: uploaded mesh `mesh` on the world frame
@@ -280,6 +284,32 @@ struct ThrusterPodPoses {
                                                 unbound::BodyMotion const& motion,
                                                 unbound::ThrusterClearance const& clearance);
 
+/// \brief One yoke draw (PLAN-compact-pods): pod `pod` of `suitThrusters`, its pair's mesh slot
+///   `pair`, the draw frame: `origin_mm` the posed orb centre (mm, world), `right` the pivot axis,
+///   `up = cross(right, forward)`, `forward` the posed mount axis.
+struct ThrusterYokeDraw {
+    std::size_t pod = 0;
+    std::size_t pair = 0;
+    unbound::Vec3<double> origin_mm{};
+    unbound::Vec3<double> right{};
+    unbound::Vec3<double> up{};
+    unbound::Vec3<double> forward{};
+};
+
+/// \brief The yoke draws of `state` (mesh mode), one per `k_yoked` pod in pod order, from `P =
+///   thrusterPodPoses(state, debug, aim, motion, clearance)` and `M = thrusterMounts(suit,
+///   k_thruster_flame_length_mm)` (computed once per suit): for pod `i` with bone `B =
+///   thrusterBone`, frame `F = P.torso.bones[B]`, `forward = F.right s.x + F.forward s.y + F.up
+///   s.z` (`s = M[i].axis`, the mount axis carried by the bone), `right = yokePivotAxis(forward,
+///   P.pods[i].axis, F.up, F.right)` (the drawn orb axis, firing or dark), `up = cross(right,
+///   forward)`, `origin_mm = P.pods[i].center_mm`, `pair = i / 2`. Every frame orthonormal and
+///   finite. Pure (the per-suit mounts are a deterministic cache).
+/// \pre as `thrusterPodPoses`.
+[[nodiscard]] std::vector<ThrusterYokeDraw> thrusterYokeDraws(
+    unbound::PlayerState const& state, unbound::PlayerDebugInfo const& debug,
+    unbound::WeaponAim const& aim, unbound::BodyMotion const& motion,
+    unbound::ThrusterClearance const& clearance);
+
 /// \brief Thruster orbs (`suitThrusters`, //unbound/modelling:suit; `thrusterFiring`,
 ///   animation/thruster_firing.hpp), drawn from `P = thrusterPodPoses(state, debug, aim, motion,
 ///   meshes.clearance[suit])`. In every suit model each orb is one `addRigidMesh(
@@ -299,7 +329,11 @@ struct ThrusterPodPoses {
 ///   sphere from `world::clearanceAlong` along the axis -- the render-side counterpart of
 ///   `physics/jet_ground_effect.hpp`'s own cast. Lighting: `setLighting` is never called; every
 ///   draw keeps the lighting current at the call. The caller passes the same `aim` and `motion`
-///   it passes to `addSuitBody` for that agent, so the orbs ride the drawn torso.
+///   it passes to `addSuitBody` for that agent, so the orbs ride the drawn torso. In `k_mesh`
+///   only, after the orbs, every entry of `thrusterYokeDraws(state, debug, aim, motion,
+///   meshes.clearance[suit])` with a `meshes.yoke_mesh[suit][pair]` is one `addRigidMesh` of that
+///   mesh on the draw's frame, in `suitMeshPalette(armor_color, body_color, effect_color)` with
+///   `glowForAlpha(k_glow_suit_seam, 1)` (PLAN-compact-pods); no other model draws yokes.
 /// \pre `aim.frame` unit; every field of `motion` finite. `debug` is `state`'s force breakdown
 ///   of the current tick. `meshes` filled for the `EntityRenderer` drawn into.
 void addThrusters(unbound::render3d::EntityRenderer& entity_renderer, unbound::GameMap const& map,

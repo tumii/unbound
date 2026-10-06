@@ -3,20 +3,26 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <numbers>
 #include <utility>
 
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/render/anatomy_mesh.hpp"
+#include "src/unbound/render/entity_visual_tuning.hpp"
 #include "src/unbound/render/mannequin_mesh.hpp"
+#include "src/unbound/render/mount_mesh.hpp"
+#include "src/unbound/render/surface_nets.hpp"
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/muscle.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -480,14 +486,26 @@ RunLayout runLayout(double total, double length, double pitch) {
     return {.count = steps + 1, .scale = total / (length + (steps * pitch))};
 }
 
+/// \brief The most chevrons a harness back run or belt wrap row lays before it must be buried.
+constexpr int k_harness_max_pieces = 40;
+
 /// \brief The surface chevrons of the chest's two straps and, with `layout.strap_band_rows > 0`,
 ///   its breast band (centre `center`, half sizes `half`, plates `surface` outside the box in `x`
 ///   and `z`, the straps at `x = +-strap_x`): per side (`+x` first) the top run over the box's top
 ///   face from back to front, then the front run down the front to the band (or to `t` below the
-///   top); then the band's rows. Every lip but the first chevron's of a run (or of row 0) is
-///   `k_emissive`.
-EntityMeshData strapMesh(P3 const& center, P3 const& half, double surface, double strap_x,
-                         ArmorLayout const& layout) {
+///   top); then the band's rows; then, with a band (the light's H harness, PLAN-compact-pods K1),
+///   per side a back run down the back at `x = +-strap_x` on the ellipse's back point, chevron
+///   `k`'s tip at `y = hy - length - k pitch`, ending with the first whose tip `buried` reports
+///   (on the integrated pack, `buildSuitMeshes`), and each band row continued past its outermost
+///   front column
+///   around both flanks at the outermost columns' angular spacing on the ellipse (its half width
+///   the box's tapered half width at the row's height, `bottom_half_x` at the bottom face), ending
+///   with the first buried column. The cut-offs at `k_harness_max_pieces` and at the back's mid
+///   line are guards no run of the shipped rows reaches. Every lip but the first chevron's of a
+///   run (or of row 0) is `k_emissive`; the belt wrap's as its row's.
+EntityMeshData strapMesh(P3 const& center, P3 const& half, double bottom_half_x, double surface,
+                         double strap_x, ArmorLayout const& layout,
+                         std::function<bool(P3 const&)> const& buried) {
     double const thickness = thicknessMm(layout);
     double const length = static_cast<double>(layout.scale_length.numerical_value_in(mm));
     double const width = static_cast<double>(layout.scale_width.numerical_value_in(mm));
@@ -546,6 +564,36 @@ EntityMeshData strapMesh(P3 const& center, P3 const& half, double surface, doubl
                                ellipse_normal(x, z), column_width, row > 0));
         }
     }
+    for (double const side : {1.0, -1.0}) {
+        double const x = side * strap_x;
+        for (int k = 0; k < k_harness_max_pieces; ++k) {
+            P3 const tip{x, hy - length - (k * pitch), -e * hz};
+            appendMesh(mesh,
+                       chevron(tip, P3{0.0, -1.0, 0.0}, ellipse_normal(x, -e * hz), width, k > 0));
+            if (buried(center + tip)) break;
+        }
+    }
+    double const edge_x = (-0.8 * hx) + (0.5 * column_width);
+    double const edge_angle = std::asin(std::clamp(edge_x / hx, -1.0, 1.0));
+    double const next_angle = std::asin(std::clamp((edge_x + column_width) / hx, -1.0, 1.0));
+    double const step = std::fabs(next_angle - edge_angle);
+    for (int row = 0; row < layout.strap_band_rows; ++row) {
+        double const y = (hy / 2.0) - length - (row * pitch);
+        double const share = std::clamp((y + hy) / (2.0 * hy), 0.0, 1.0);
+        double const hx_at = bottom_half_x + surface + ((hx - bottom_half_x - surface) * share);
+        for (double const side : {1.0, -1.0}) {
+            for (int k = 1; k <= k_harness_max_pieces; ++k) {
+                double const angle = std::fabs(edge_angle) + (k * step);
+                if (angle >= std::numbers::pi) break;
+                double const x = side * hx_at * std::sin(angle);
+                double const z = hz * std::cos(angle);
+                P3 const tip{x, y, z};
+                P3 const normal = unitOrZero(P3{x / (hx_at * hx_at), 0.0, z / (hz * hz)});
+                appendMesh(mesh, chevron(tip, P3{0.0, -1.0, 0.0}, normal, column_width, row > 0));
+                if (buried(center + tip)) break;
+            }
+        }
+    }
     return mesh;
 }
 
@@ -556,7 +604,8 @@ EntityMeshData strapMesh(P3 const& center, P3 const& half, double surface, doubl
 ///   first `k_emissive`).
 EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const& half,
                                std::vector<LoftRing> const& rings, double strap_x,
-                               ArmorLayout const& layout) {
+                               ArmorLayout const& layout,
+                               std::function<bool(P3 const&)> const& buried) {
     bool const chest = part.kind == BodyPartKind::k_chest;
     int const count = chest ? layout.chest_chevrons : layout.abdomen_chevrons;
     double const thickness = thicknessMm(layout);
@@ -564,7 +613,12 @@ EntityMeshData torsoArmourMesh(BodyPart const& part, P3 const& center, P3 const&
     double const cascade_surface = layout.scale_mail ? surface + thickness : 0.0;
     auto const span_of = [&](int k) { return torsoChevronSpan(layout, chest, k, count); };
     EntityMeshData mesh = scaleMailOver(rings, layout, {});
-    if (chest) appendMesh(mesh, strapMesh(center, half, surface, strap_x, layout));
+    if (chest) {
+        double const taper =
+            static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm));
+        appendMesh(mesh, strapMesh(center, half, taper > 0.0 ? taper : half.x, surface, strap_x,
+                                   layout, buried));
+    }
     CascadeShape const cascade{
         .half = half + P3{cascade_surface, 0.0, cascade_surface},
         .top = chest ? half.y - thickness : half.y * k_abdomen_chevron_top_share,
@@ -778,164 +832,6 @@ EntityMeshData helmetPlates(HelmetShell const& shell, double visor_top, double v
     return mesh;
 }
 
-/// \brief The pack shell's cushion grid: columns per side and rows per half, and how far (in
-///   plate thicknesses) its rear sits in front of the box's rear face on the centre line.
-constexpr int k_pack_cushion_columns = 8;
-constexpr int k_pack_cushion_rows = 4;
-constexpr double k_pack_rear_inset_share = 4.0;
-/// \brief The cushion profile's exponent: `c(s) = (1 - s^4)^(1/4)`, flat in the middle and
-///   curling to the front at the rim.
-constexpr double k_pack_cushion_power = 4.0;
-/// \brief The share of the pack's half height the dorsal ridge runs over, each side of centre.
-constexpr double k_ridge_height_share = 0.8;
-
-/// \brief The cushion profile `(1 - |s|^4)^(1/4)` (1 in the middle, 0 at `|s| = 1`).
-double cushion(double s) {
-    double const outer = std::pow(std::min(1.0, std::fabs(s)), k_pack_cushion_power);
-    return std::pow(std::max(0.0, 1.0 - outer), 1.0 / k_pack_cushion_power);
-}
-
-/// \brief A smooth surface through a grid of `points` (`rows` rows of `columns` points, row by
-///   row): one vertex per point with the normalised sum of its triangles' unit normals, two
-///   triangles per cell, each wound to face away from `inside`.
-EntityMeshData smoothGrid(std::vector<P3> const& points, std::size_t rows, std::size_t columns,
-                          P3 const& inside, MeshTone tone) {
-    std::vector<std::uint32_t> indices;
-    std::vector<P3> sums(points.size());
-    auto const at = [columns](std::size_t row, std::size_t column) {
-        return static_cast<std::uint32_t>((row * columns) + column);
-    };
-    for (std::size_t row = 0; row + 1 < rows; ++row) {
-        for (std::size_t column = 0; column + 1 < columns; ++column) {
-            std::array<std::array<std::uint32_t, 3>, 2> triangles{{
-                {at(row, column), at(row, column + 1), at(row + 1, column + 1)},
-                {at(row, column), at(row + 1, column + 1), at(row + 1, column)},
-            }};
-            for (std::array<std::uint32_t, 3>& triangle : triangles) {
-                P3 normal = crossP(points[triangle[1]] - points[triangle[0]],
-                                   points[triangle[2]] - points[triangle[0]]);
-                P3 const middle =
-                    (points[triangle[0]] + points[triangle[1]] + points[triangle[2]]) * (1.0 / 3.0);
-                if (dotP(normal, middle - inside) < 0.0) {
-                    std::swap(triangle[1], triangle[2]);
-                    normal = normal * -1.0;
-                }
-                for (std::uint32_t const corner : triangle) {
-                    indices.push_back(corner);
-                    sums[corner] = sums[corner] + unitOrZero(normal);
-                }
-            }
-        }
-    }
-    EntityMeshData mesh;
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        mesh.vertices.push_back(EntityVertex{.position = toFloat3(points[i]),
-                                             .normal = toFloat3(unitOrZero(sums[i])),
-                                             .tone = static_cast<std::uint32_t>(tone)});
-    }
-    mesh.indices = std::move(indices);
-    return mesh;
-}
-
-/// \brief The backpack (centre `center`, half sizes `half`) as one shell inside its tapered box:
-///   a smooth cushion `4 t` in front of the rear face on the centre line, curving forward on every
-///   side (`z = front - D c(u) c(v)`, `c` the cushion profile, `x = u w(y)`, `y = centre.y + v
-///   half.y`, `u`, `v` on a grid denser toward the rim) to meet the flat front face at the box's
-///   front rim (the base); then the dorsal ridge (the armour), a run of surface chevrons down the
-///   cushion's centre line over `|v| <= k_ridge_height_share`, laid along the cushion, filling it
-///   exactly
-///   (`runLayout`), lips of all but the first `k_emissive`.
-SuitPartMeshes packMesh(BodyPart const& pack, P3 const& center, P3 const& half,
-                        ArmorLayout const& layout) {
-    double const thickness = thicknessMm(layout);
-    double const taper = static_cast<double>(pack.taper_bottom_half_right.numerical_value_in(mm));
-    double const bottom_half_width = taper > 0.0 ? taper : half.x;
-    double const front = center.z + half.z;
-    double const rear = center.z - half.z + (k_pack_rear_inset_share * thickness);
-    double const depth = front - rear;
-    auto const half_width_at = [&](double v) {
-        return bottom_half_width + ((half.x - bottom_half_width) * (v + 1.0) / 2.0);
-    };
-    auto const point_at = [&](double u, double v) {
-        return P3{center.x + (u * half_width_at(v)), center.y + (v * half.y),
-                  front - (depth * cushion(u) * cushion(v))};
-    };
-    auto const grid_share = [](int index, int per_side) {
-        return std::sin(std::numbers::pi * index / (2.0 * per_side));
-    };
-    int const columns = (2 * k_pack_cushion_columns) + 1;
-    int const rows = (2 * k_pack_cushion_rows) + 1;
-    std::vector<P3> grid;
-    for (int k = -k_pack_cushion_rows; k <= k_pack_cushion_rows; ++k) {
-        for (int j = -k_pack_cushion_columns; j <= k_pack_cushion_columns; ++j) {
-            grid.push_back(point_at(grid_share(j, k_pack_cushion_columns),
-                                    grid_share(k, k_pack_cushion_rows)));
-        }
-    }
-    EntityMeshData mesh =
-        smoothGrid(grid, static_cast<std::size_t>(rows), static_cast<std::size_t>(columns), center,
-                   MeshTone::k_primary);
-    std::vector<P3> rim;
-    auto const grid_point = [&](int row, int column) {
-        return grid[static_cast<std::size_t>((row * columns) + column)];
-    };
-    for (int column = 0; column < columns - 1; ++column) rim.push_back(grid_point(0, column));
-    for (int row = 0; row < rows - 1; ++row) rim.push_back(grid_point(row, columns - 1));
-    for (int column = columns - 1; column > 0; --column)
-        rim.push_back(grid_point(rows - 1, column));
-    for (int row = rows - 1; row > 0; --row) rim.push_back(grid_point(row, 0));
-    EntityMeshData face;
-    P3 const face_center{center.x, center.y, front};
-    for (P3 const& point : rim) {
-        face.vertices.push_back(
-            EntityVertex{.position = toFloat3(P3{point.x, point.y, front}),
-                         .normal = {0.0f, 0.0f, 1.0f},
-                         .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
-    }
-    face.vertices.push_back(EntityVertex{.position = toFloat3(face_center),
-                                         .normal = {0.0f, 0.0f, 1.0f},
-                                         .tone = static_cast<std::uint32_t>(MeshTone::k_primary)});
-    auto const middle = static_cast<std::uint32_t>(rim.size());
-    for (std::size_t i = 0; i < rim.size(); ++i) {
-        auto const here = static_cast<std::uint32_t>(i);
-        auto const next = static_cast<std::uint32_t>((i + 1) % rim.size());
-        P3 const normal = crossP(rim[here] - face_center, rim[next] - face_center);
-        bool const forward = normal.z >= 0.0;
-        face.indices.push_back(middle);
-        face.indices.push_back(forward ? here : next);
-        face.indices.push_back(forward ? next : here);
-    }
-    appendMesh(mesh, face);
-    SuitPartMeshes layers{.base = std::move(mesh), .armor = {}};
-    double const length = static_cast<double>(layout.scale_length.numerical_value_in(mm));
-    double const span = 2.0 * k_ridge_height_share * half.y;
-    RunLayout const run = runLayout(std::max(span, length), length, scalePitch(layout));
-    double const piece = run.scale * length;
-    double const step = run.scale * scalePitch(layout);
-    double const top = center.y + (k_ridge_height_share * half.y);
-    auto const centre_line = [&](double y) { return point_at(0.0, (y - center.y) / half.y); };
-    for (int k = 0; k < run.count; ++k) {
-        double const tip_y = top - piece - (k * step);
-        P3 const tip = centre_line(tip_y);
-        P3 const tail = centre_line(tip_y + piece);
-        P3 const toward = unitOrZero(tip - tail);
-        appendMesh(layers.armor,
-                   buildSurfaceChevron(SurfaceChevron{
-                       .tip = toFloat3(tip),
-                       .toward = toFloat3(toward),
-                       .normal = toFloat3(orthogonalUnit(P3{0.0, 0.0, -1.0}, toward)),
-                       .width = static_cast<float>(layout.scale_width.numerical_value_in(mm)),
-                       .length = static_cast<float>(lengthP(tip - tail)),
-                       .thickness = static_cast<float>(thickness),
-                       .lift = k > 0 ? static_cast<float>(k_lap_lift_share * thickness) : 0.0f,
-                       .tone = MeshTone::k_primary,
-                       .lip_tone = k > 0 ? MeshTone::k_emissive : MeshTone::k_primary,
-                       .point_share = static_cast<float>(k_run_chevron_point_share),
-                   }));
-    }
-    return layers;
-}
-
 /// \brief How far a limb's scale mail, band or hull stops short of a joint, as a share of the
 ///   segment's radius (at most a third of the segment): the undersuit and the joint show there.
 constexpr double k_band_end_inset_share = 0.5;
@@ -967,6 +863,7 @@ struct PartContext {
     P3 outer_optic;
     suit::SuitType suit;
     P3 head_joint;
+    std::function<bool(P3 const&)> pack_buried;
 };
 
 /// \brief The limb taper: `radius` at `a` (`along` 0) to `k_limb_taper` of it at `b` (`along`
@@ -1175,9 +1072,10 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
         case BodyPartKind::k_chest:
         case BodyPartKind::k_abdomen:
             return {.base = {},
-                    .armor = torsoArmourMesh(part, a, half, rings, context.strap_x, layout)};
+                    .armor = torsoArmourMesh(part, a, half, rings, context.strap_x, layout,
+                                             context.pack_buried)};
         case BodyPartKind::k_backpack:
-            return packMesh(part, a, half, layout);
+            return {.base = {}, .armor = {}};
         case BodyPartKind::k_shoulder_joint:
             return {.base = sphereMesh(a, radius * k_joint_draw_share),
                     .armor = pauldronMesh(a, radius, layout)};
@@ -1237,100 +1135,6 @@ std::size_t rightTwin(std::span<BodyPart const> body, std::size_t index) {
 
 }  // namespace
 
-EntityMeshData buildLoft(std::span<LoftRing const> rings, int segments, MeshTone tone) {
-    if (rings.size() < 2 || segments < 3) return {};
-    for (LoftRing const& ring : rings) {
-        if (lengthP(toP3(ring.axis_a)) == 0.0 || lengthP(toP3(ring.axis_b)) == 0.0) return {};
-    }
-    std::size_t const ring_count = rings.size();
-    auto const segment_count = static_cast<std::size_t>(segments);
-    std::vector<P3> positions;
-    positions.reserve(ring_count * segment_count + 2);
-    for (LoftRing const& ring : rings) {
-        P3 const center = toP3(ring.center);
-        P3 const axis_a = toP3(ring.axis_a);
-        P3 const axis_b = toP3(ring.axis_b);
-        for (std::size_t j = 0; j < segment_count; ++j) {
-            double const t = 2.0 * std::numbers::pi * static_cast<double>(j) /
-                             static_cast<double>(segment_count);
-            positions.push_back(center + axis_a * std::cos(t) + axis_b * std::sin(t));
-        }
-    }
-    positions.push_back(toP3(rings.front().center));
-    positions.push_back(toP3(rings.back().center));
-    auto const first_center = static_cast<std::uint32_t>(ring_count * segment_count);
-    std::uint32_t const last_center = first_center + 1;
-
-    bool const forward_winding = dotP(crossP(toP3(rings[0].axis_a), toP3(rings[0].axis_b)),
-                                      toP3(rings[1].center) - toP3(rings[0].center)) >= 0.0;
-    auto const point = [segment_count](std::size_t ring, std::size_t j) {
-        return static_cast<std::uint32_t>(ring * segment_count + j % segment_count);
-    };
-
-    std::vector<P3> normal_sums(positions.size());
-    std::vector<std::uint32_t> indices;
-    indices.reserve(6 * segment_count * ring_count);
-    auto const add_triangle = [&indices](std::uint32_t i0, std::uint32_t i1, std::uint32_t i2) {
-        indices.push_back(i0);
-        indices.push_back(i1);
-        indices.push_back(i2);
-    };
-    auto const add_face_normal = [&normal_sums](std::initializer_list<std::uint32_t> corners,
-                                                P3 const& normal) {
-        P3 const unit = unitOrZero(normal);
-        for (std::uint32_t const corner : corners) normal_sums[corner] = normal_sums[corner] + unit;
-    };
-
-    for (std::size_t r = 0; r + 1 < ring_count; ++r) {
-        for (std::size_t j = 0; j < segment_count; ++j) {
-            std::uint32_t const p00 = point(r, j);
-            std::uint32_t const p01 = point(r, j + 1);
-            std::uint32_t const p10 = point(r + 1, j);
-            std::uint32_t const p11 = point(r + 1, j + 1);
-            P3 const diagonal_normal =
-                crossP(positions[p11] - positions[p00], positions[p10] - positions[p01]);
-            if (forward_winding) {
-                add_triangle(p00, p01, p11);
-                add_triangle(p00, p11, p10);
-                add_face_normal({p00, p01, p10, p11}, diagonal_normal);
-            } else {
-                add_triangle(p00, p11, p01);
-                add_triangle(p00, p10, p11);
-                add_face_normal({p00, p01, p10, p11}, diagonal_normal * -1.0);
-            }
-        }
-    }
-    std::size_t const last_ring = ring_count - 1;
-    for (std::size_t j = 0; j < segment_count; ++j) {
-        std::uint32_t const first_j = point(0, j);
-        std::uint32_t const first_next = point(0, j + 1);
-        std::uint32_t const last_j = point(last_ring, j);
-        std::uint32_t const last_next = point(last_ring, j + 1);
-        std::array<std::uint32_t, 3> const start_cap =
-            forward_winding ? std::array<std::uint32_t, 3>{first_center, first_next, first_j}
-                            : std::array<std::uint32_t, 3>{first_center, first_j, first_next};
-        std::array<std::uint32_t, 3> const end_cap =
-            forward_winding ? std::array<std::uint32_t, 3>{last_center, last_j, last_next}
-                            : std::array<std::uint32_t, 3>{last_center, last_next, last_j};
-        for (std::array<std::uint32_t, 3> const& cap : {start_cap, end_cap}) {
-            add_triangle(cap[0], cap[1], cap[2]);
-            add_face_normal({cap[0], cap[1], cap[2]},
-                            crossP(positions[cap[1]] - positions[cap[0]],
-                                   positions[cap[2]] - positions[cap[0]]));
-        }
-    }
-
-    EntityMeshData mesh;
-    mesh.vertices.reserve(positions.size());
-    for (std::size_t i = 0; i < positions.size(); ++i) {
-        mesh.vertices.push_back(EntityVertex{.position = toFloat3(positions[i]),
-                                             .normal = toFloat3(unitOrZero(normal_sums[i])),
-                                             .tone = static_cast<std::uint32_t>(tone)});
-    }
-    mesh.indices = std::move(indices);
-    return mesh;
-}
-
 EntityMeshData buildFacetedSolid(std::span<FacetedFace const> faces) {
     EntityMeshData mesh;
     for (FacetedFace const& face : faces) {
@@ -1355,26 +1159,6 @@ EntityMeshData buildFacetedSolid(std::span<FacetedFace const> faces) {
             mesh.indices.push_back(base);
             mesh.indices.push_back(base + static_cast<std::uint32_t>(k));
             mesh.indices.push_back(base + static_cast<std::uint32_t>(k + 1));
-        }
-    }
-    return mesh;
-}
-
-EntityMeshData buildFacetedLoft(std::span<LoftRing const> rings, int segments, MeshTone tone) {
-    EntityMeshData const smooth = buildLoft(rings, segments, tone);
-    EntityMeshData mesh;
-    mesh.vertices.reserve(smooth.indices.size());
-    mesh.indices.reserve(smooth.indices.size());
-    for (std::size_t i = 0; i + 2 < smooth.indices.size(); i += 3) {
-        P3 const p0 = toP3(smooth.vertices[smooth.indices[i]].position);
-        P3 const p1 = toP3(smooth.vertices[smooth.indices[i + 1]].position);
-        P3 const p2 = toP3(smooth.vertices[smooth.indices[i + 2]].position);
-        std::array<float, 3> const normal = toFloat3(unitOrZero(crossP(p1 - p0, p2 - p0)));
-        for (P3 const& corner : {p0, p1, p2}) {
-            mesh.indices.push_back(static_cast<std::uint32_t>(mesh.vertices.size()));
-            mesh.vertices.push_back(EntityVertex{.position = toFloat3(corner),
-                                                 .normal = normal,
-                                                 .tone = static_cast<std::uint32_t>(tone)});
         }
     }
     return mesh;
@@ -1818,6 +1602,64 @@ std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index
     return rings;
 }
 
+namespace {
+
+/// \brief The axis-aligned bounds `(low, high)` of box or sphere part `part` in mesh axes about
+///   `joint`.
+std::pair<P3, P3> partBoundsLocal(BodyPart const& part, FrameOffsetMm joint) {
+    P3 const a = localPoint(part.a, joint);
+    P3 half = halfSizes(part.half_extents);
+    half.x =
+        std::max(half.x, static_cast<double>(part.taper_bottom_half_right.numerical_value_in(mm)));
+    if (part.shape == BodyPartShape::k_sphere) half = P3{1.0, 1.0, 1.0} * radiusMm(part);
+    return {a - half, a + half};
+}
+
+/// \brief The chest base of `suit` (`buildSuitMeshes`' `k_chest` base): surface nets of
+///   `chestBaseOutsideMm` over the union of the drawn chest's and the integrated pack's bounds,
+///   grown by two cells, cell `min(undersuitCellMm(suit, chest_index),
+///   mannequinCellMm(integratedPackPart(suit)))`, in the chest bone's frame; a vertex is
+///   `k_primary` where the pack term is the smaller argument of the smooth minimum, else
+///   `k_undersuit`.
+EntityMeshData chestBaseMesh(suit::SuitType suit, std::size_t chest_index) {
+    FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(Bone::k_chest)];
+    BodyPart const pack = integratedPackPart(suit);
+    BodyPart const& chest = suitBody(suit)[chest_index];
+    double const cell = std::min(undersuitCellMm(suit, chest_index), mannequinCellMm(pack));
+    auto const [chest_low, chest_high] = partBoundsLocal(chest, joint);
+    auto const [pack_low, pack_high] = partBoundsLocal(pack, joint);
+    double const grow = 2.0 * cell;
+    P3 const low{std::min(chest_low.x, pack_low.x) - grow, std::min(chest_low.y, pack_low.y) - grow,
+                 std::min(chest_low.z, pack_low.z) - grow};
+    P3 const high{std::max(chest_high.x, pack_high.x) + grow,
+                  std::max(chest_high.y, pack_high.y) + grow,
+                  std::max(chest_high.z, pack_high.z) + grow};
+    SurfaceNetsGrid const grid{.min_mm = {low.x, low.y, low.z},
+                               .cell_mm = cell,
+                               .cells = {static_cast<int>(std::ceil((high.x - low.x) / cell)),
+                                         static_cast<int>(std::ceil((high.y - low.y) / cell)),
+                                         static_cast<int>(std::ceil((high.z - low.z) / cell))}};
+    double const jr = mmD(joint.right);
+    double const jf = mmD(joint.forward);
+    double const ju = mmD(joint.up);
+    EntityMeshData mesh = buildSurfaceNets(
+        [suit, jr, jf, ju](std::array<double, 3> q) {
+            return chestBaseOutsideMm(suit, q[0] + jr, q[2] + jf, q[1] + ju);
+        },
+        grid, MeshTone::k_undersuit);
+    for (EntityVertex& vertex : mesh.vertices) {
+        double const r = vertex.position[0] + jr;
+        double const f = vertex.position[2] + jf;
+        double const u = vertex.position[1] + ju;
+        double const pack_value = bodyPartOutsideMm(pack, r, f, u);
+        double const chest_value = undersuitOutsideMm(suit, chest_index, r, f, u);
+        if (pack_value < chest_value) vertex.tone = static_cast<std::uint32_t>(MeshTone::k_primary);
+    }
+    return mesh;
+}
+
+}  // namespace
+
 std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit) {
     std::span<BodyPart const> const body = suitCoreBody(suit);
     Skeleton const& skeleton = suitSkeleton(suit);
@@ -1870,7 +1712,14 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
         .helmet_semi = helmet_semi,
         .outer_optic = outer_optic,
         .suit = suit,
-        .head_joint = P3{mmD(head_joint.right), mmD(head_joint.up), mmD(head_joint.forward)}};
+        .head_joint = P3{mmD(head_joint.right), mmD(head_joint.up), mmD(head_joint.forward)},
+        .pack_buried = [pack = integratedPackPart(suit),
+                        chest = skeleton.joint[toUnderlying(Bone::k_chest)]](P3 const& local) {
+            double const forward = local.z + mmD(chest.forward);
+            return forward <= mmD(chest.forward) &&
+                   bodyPartOutsideMm(pack, local.x + mmD(chest.right), mmD(pack.a.forward),
+                                     local.y + mmD(chest.up)) <= 0.0;
+        }};
     std::array<SuitPartMeshes, k_body_part_max> meshes{};
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         BodyPart const& part = body[i];
@@ -1880,6 +1729,42 @@ std::array<SuitPartMeshes, k_body_part_max> buildSuitMeshes(suit::SuitType suit)
             partMesh(part, skeleton.joint[toUnderlying(bone)], undersuitRings(suit, i), context);
         if (hasAnatomy(part.kind)) meshes[i].base = buildUndersuitPartMesh(suit, i);
         if (part.kind == BodyPartKind::k_head) meshes[i].base = buildHelmetShellMesh(suit);
+    }
+    std::vector<ThrusterMount> const mounts =
+        thrusterMounts(suit, render::k_thruster_flame_length_mm * mm);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    auto const mount_mesh = [&](ThrusterMount const& mount, FrameOffsetMm joint) {
+        EntityMeshData mesh;
+        if (mount.pan_deg > 0.0) appendMesh(mesh, buildPanMesh(mount, joint));
+        if (mount.connector.has_value()) {
+            appendMesh(mesh, buildTubeMesh((*mount.connector)[0], (*mount.connector)[1],
+                                           mount.connector_radius_mm, joint));
+        }
+        return mesh;
+    };
+    FrameOffsetMm const chest_joint = skeleton.joint[toUnderlying(Bone::k_chest)];
+    for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
+        BodyPart const& part = body[i];
+        if (part.kind == BodyPartKind::k_chest) meshes[i].base = chestBaseMesh(suit, i);
+        if (part.kind == BodyPartKind::k_backpack) {
+            EntityMeshData slot;
+            for (std::size_t q = 0; (2 * q) + 1 < pods.size(); ++q) {
+                if (thrusterBone(pods[(2 * q) + 1]) != Bone::k_chest) continue;
+                appendMesh(slot, mount_mesh(mounts[(2 * q) + 1], chest_joint));
+                appendMesh(slot, mount_mesh(mounts[2 * q], chest_joint));
+            }
+            for (ArmSocket const& socket : armSockets(suit)) {
+                appendMesh(slot, buildArmSocketMesh(socket, chest_joint));
+            }
+            meshes[i] = SuitPartMeshes{.base = std::move(slot), .armor = {}};
+        }
+        if (part.kind == BodyPartKind::k_shin && part.side == BodySide::k_right) {
+            FrameOffsetMm const shin_joint = skeleton.joint[toUnderlying(Bone::k_right_shin)];
+            for (std::size_t m = 1; m < pods.size(); m += 2) {
+                if (thrusterBone(pods[m]) != Bone::k_right_shin) continue;
+                appendMesh(meshes[i].base, mount_mesh(mounts[m], shin_joint));
+            }
+        }
     }
     for (std::size_t i = 0; i < body.size() && i < meshes.size(); ++i) {
         if (body[i].side != BodySide::k_left) continue;

@@ -546,6 +546,95 @@ cc_library(
     ],
 )
 
+# PLAN-compact-pods: the mesh-mode thruster mounts (struts and Y-yokes, pans and bosses, arm
+# sockets, the chest-and-pack solid) as exact solids at rest, for the table or a candidate layout.
+cc_library(
+    name = "thruster_mount",
+    srcs = ["thruster_mount.cpp"],
+    hdrs = ["thruster_mount.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":thruster_firing",
+        ":weapon_parts",
+        "//src/unbound/core",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "thruster_mount_test",
+    srcs = ["thruster_mount_test.cc"],
+    deps = [
+        ":thruster_firing",
+        ":thruster_mount",
+        ":weapon_parts",
+        "//src/unbound/core",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-compact-pods: the checks of a thruster layout (compactness, stow keep-out and fit, the fired
+# flames over the 9-pose set) and the keys tools/thruster_layout minimises.
+cc_library(
+    name = "thruster_layout_check",
+    srcs = ["thruster_layout_check.cpp"],
+    hdrs = ["thruster_layout_check.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_layout",
+        ":body_motion",
+        ":body_motion_drive",
+        ":skeleton_frame",
+        ":thruster_clearance",
+        ":thruster_firing",
+        ":thruster_mount",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+cc_test(
+    name = "thruster_layout_check_test",
+    srcs = ["thruster_layout_check_test.cc"],
+    deps = [
+        ":arm_layout",
+        ":body_motion",
+        ":body_motion_drive",
+        ":thruster_firing",
+        ":thruster_layout_check",
+        ":thruster_mount",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 # The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
 # carrierGripperPoses, PLAN-robot-grippers; railClawPose, PLAN-large-weapon-rail). Nothing in this
 # package depends on it.
@@ -1368,6 +1457,7 @@ cc_test(
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "//unbound/modelling:weapon",
+        "//src/unbound/testing:quantity_matchers",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
