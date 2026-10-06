@@ -22,10 +22,8 @@ inline namespace modelling {
 ///   `strap_band_rows`: rows of the breast band the straps run into (0: no band). Spans are the
 ///   percentage of a torso part's half width at which a chevron's wing ends.
 ///   `chevron_overlap_percent`: how far a torso or shoulder chevron laps over the next, as a
-///   percentage of its pitch. `helmet_optics`: reserved for the high-detail helmet refit
-///   (player-model redesign step 4); no builder reads it since PLAN-mannequin-skeleton removed the
-///   visor (the eye orbs, `buildEyeOrbs`, stand in for the optics), and it is kept so step 4 can
-///   reuse the per-suit count.
+///   percentage of its pitch. `helmet_optics`: the number of helmet optics in both modes
+///   (`buildEyeOrbs`, PLAN-anatomy-mesh S5).
 struct ArmorLayout {
     MilliMeterI32 plate_thickness;
     MilliMeterI32 scale_thickness;

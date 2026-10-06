@@ -7,6 +7,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -259,6 +260,31 @@ double undersuitOutsideMm(suit::SuitType suit, std::size_t part_index, double ri
             smoothMin(value, bodyPartOutsideMm(muscle.solid, right, forward, up), muscle.blend_mm);
     }
     return value;
+}
+
+namespace {
+
+/// \brief `smin` of the core head and core jaw of `suit`, each grown by `grow`, at the point.
+double helmetOutsideMm(suit::SuitType suit, MilliMeterI32 grow, double right, double forward,
+                       double up) {
+    std::span<BodyPart const> const body = suitCoreBody(suit);
+    BodyPart const& jaw = body[partIndex(body, BodyPartKind::k_jaw, BodySide::k_center)];
+    BodyPart const& head = body[partIndex(body, BodyPartKind::k_head, BodySide::k_center)];
+    return smoothMin(bodyPartOutsideMm(inflatedPart(head, grow), right, forward, up),
+                     bodyPartOutsideMm(inflatedPart(jaw, grow), right, forward, up),
+                     mmOf(jaw.rounding));
+}
+
+}  // namespace
+
+double helmetShellOutsideMm(suit::SuitType suit, double right, double forward, double up) {
+    return helmetOutsideMm(
+        suit, suitGeometry(suit).body_proportions.inflation - armorLayout(suit).plate_thickness,
+        right, forward, up);
+}
+
+double helmetEnvelopeOutsideMm(suit::SuitType suit, double right, double forward, double up) {
+    return helmetOutsideMm(suit, suitGeometry(suit).body_proportions.inflation, right, forward, up);
 }
 
 }  // namespace modelling

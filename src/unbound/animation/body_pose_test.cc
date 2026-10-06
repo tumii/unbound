@@ -597,21 +597,44 @@ TEST(PosedBodyPartOutsideMmTest, ThePartsOwnCentreIsInsideIt) {
     }
 }
 
+// The body-frame optics `eyeOrbPosesOn` places for `seat` (PLAN-anatomy-mesh).
+std::span<EyeOrb const> opticsOf(suit::SuitType suit, EyeSeat seat) {
+    return seat == EyeSeat::k_mesh ? suitHelmetOptics(suit) : suitEyeOrbs(suit);
+}
+
+constexpr std::array<EyeSeat, 2> k_eye_seats = {EyeSeat::k_drawn, EyeSeat::k_mesh};
+
 TEST(EyeOrbPosesOnTest, AtRestEachOrbIsItsBodyFrameCentreAtTheHeading) {
     for (suit::SuitType const suit : k_suit_types) {
-        std::span<EyeOrb const> const orbs = suitEyeOrbs(suit);
-        ASSERT_EQ(orbs.size(), k_eye_orb_count);
-        for (PlayerState const& state : statesFor(suit)) {
-            for (Vec3<double> const& aim : aimClasses()) {
-                detail::HeadingBasis const heading = detail::headingBasis(aim);
-                std::array<EyeOrbPose, k_eye_orb_count> const placed =
-                    eyeOrbPosesOn(state, restSkeletonPose(state, aim));
-                for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
-                    expectVecNear(detail::bodyPoint(state, heading, orbs[i].center),
-                                  placed[i].center, 1e-6 * mm);
-                    EXPECT_QUANTITY_EQ(Length{MilliMeterF64{orbs[i].radius}}, placed[i].radius);
+        for (EyeSeat const seat : k_eye_seats) {
+            std::span<EyeOrb const> const orbs = opticsOf(suit, seat);
+            for (PlayerState const& state : statesFor(suit)) {
+                for (Vec3<double> const& aim : aimClasses()) {
+                    detail::HeadingBasis const heading = detail::headingBasis(aim);
+                    EyeOrbPoses const placed =
+                        eyeOrbPosesOn(state, restSkeletonPose(state, aim), seat);
+                    ASSERT_EQ(placed.count, orbs.size());
+                    for (std::size_t i = 0; i < placed.count; ++i) {
+                        expectVecNear(detail::bodyPoint(state, heading, orbs[i].center),
+                                      placed.orbs[i].center, 1e-6 * mm);
+                        EXPECT_QUANTITY_EQ(Length{MilliMeterF64{orbs[i].radius}},
+                                           placed.orbs[i].radius);
+                    }
                 }
             }
+        }
+    }
+}
+
+TEST(EyeOrbPosesOnTest, TheDefaultSeatIsTheDrawnHelmet) {
+    for (suit::SuitType const suit : k_suit_types) {
+        PlayerState const state = statesFor(suit)[1];
+        SkeletonPose const pose = restSkeletonPose(state, aimDirFromYawPitch(0.3, 0.0));
+        EyeOrbPoses const by_default = eyeOrbPosesOn(state, pose);
+        EyeOrbPoses const drawn = eyeOrbPosesOn(state, pose, EyeSeat::k_drawn);
+        ASSERT_EQ(by_default.count, drawn.count);
+        for (std::size_t i = 0; i < drawn.count; ++i) {
+            expectVecNear(by_default.orbs[i].center, drawn.orbs[i].center, 0.0 * mm);
         }
     }
 }
@@ -644,21 +667,25 @@ TEST(EyeOrbPosesOnTest, UnderAnyMotionTheOrbsKeepTheirRestOffsetInTheHeadBonesFr
     for (suit::SuitType const suit : k_suit_types) {
         PlayerState const state = statesFor(suit)[1];
         FrameOffsetMm const joint = suitSkeleton(suit).joint[toUnderlying(Bone::k_head)];
-        std::span<EyeOrb const> const orbs = suitEyeOrbs(suit);
-        for (Vec3<double> const& aim : aimClasses()) {
-            for (BodyMotion const& motion : someMotions()) {
-                SkeletonPose const pose = torsoSkeletonPose(state, aim, motion);
-                BoneFrame const& head = pose.bones[toUnderlying(Bone::k_head)];
-                std::array<EyeOrbPose, k_eye_orb_count> const placed = eyeOrbPosesOn(state, pose);
-                for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
-                    Vec3<double> const local = inHeadFrame(head, placed[i].center);
-                    EXPECT_NEAR(local.x,
-                                (orbs[i].center.right - joint.right).numerical_value_in(mm), 1e-6);
-                    EXPECT_NEAR(local.y,
-                                (orbs[i].center.forward - joint.forward).numerical_value_in(mm),
-                                1e-6);
-                    EXPECT_NEAR(local.z, (orbs[i].center.up - joint.up).numerical_value_in(mm),
-                                1e-6);
+        for (EyeSeat const seat : k_eye_seats) {
+            std::span<EyeOrb const> const orbs = opticsOf(suit, seat);
+            for (Vec3<double> const& aim : aimClasses()) {
+                for (BodyMotion const& motion : someMotions()) {
+                    SkeletonPose const pose = torsoSkeletonPose(state, aim, motion);
+                    BoneFrame const& head = pose.bones[toUnderlying(Bone::k_head)];
+                    EyeOrbPoses const placed = eyeOrbPosesOn(state, pose, seat);
+                    ASSERT_EQ(placed.count, orbs.size());
+                    for (std::size_t i = 0; i < placed.count; ++i) {
+                        Vec3<double> const local = inHeadFrame(head, placed.orbs[i].center);
+                        EXPECT_NEAR(local.x,
+                                    (orbs[i].center.right - joint.right).numerical_value_in(mm),
+                                    1e-6);
+                        EXPECT_NEAR(local.y,
+                                    (orbs[i].center.forward - joint.forward).numerical_value_in(mm),
+                                    1e-6);
+                        EXPECT_NEAR(local.z, (orbs[i].center.up - joint.up).numerical_value_in(mm),
+                                    1e-6);
+                    }
                 }
             }
         }
@@ -675,13 +702,16 @@ TEST(EyeOrbPosesOnTest, AHeadPitchTurnsTheOrbsAboutTheHeadJoint) {
         SkeletonPose const pitched_pose = torsoSkeletonPose(state, aim, pitched);
         Vec3<Length> const joint = level_pose.bones[toUnderlying(Bone::k_head)].origin;
         expectVecNear(joint, pitched_pose.bones[toUnderlying(Bone::k_head)].origin, 1e-9 * mm);
-        std::array<EyeOrbPose, k_eye_orb_count> const level = eyeOrbPosesOn(state, level_pose);
-        std::array<EyeOrbPose, k_eye_orb_count> const turned_orbs =
-            eyeOrbPosesOn(state, pitched_pose);
-        for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
-            EXPECT_GT(magnitude(level[i].center - turned_orbs[i].center), 1.0 * mm) << i;
-            EXPECT_QUANTITY_NEAR(magnitude(level[i].center - joint),
-                                 magnitude(turned_orbs[i].center - joint), 1e-6 * mm);
+        for (EyeSeat const seat : k_eye_seats) {
+            EyeOrbPoses const level = eyeOrbPosesOn(state, level_pose, seat);
+            EyeOrbPoses const turned_orbs = eyeOrbPosesOn(state, pitched_pose, seat);
+            ASSERT_EQ(level.count, turned_orbs.count);
+            for (std::size_t i = 0; i < level.count; ++i) {
+                EXPECT_GT(magnitude(level.orbs[i].center - turned_orbs.orbs[i].center), 1.0 * mm)
+                    << i;
+                EXPECT_QUANTITY_NEAR(magnitude(level.orbs[i].center - joint),
+                                     magnitude(turned_orbs.orbs[i].center - joint), 1e-6 * mm);
+            }
         }
     }
 }

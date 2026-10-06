@@ -13,6 +13,7 @@
 #include "unbound/common/enum.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
@@ -800,32 +801,43 @@ std::vector<NamedProportions> everyProportions() {
 TEST(BuildEyeOrbsTest, FollowsTheDocumentedFormula) {
     for (NamedProportions const& row : everyProportions()) {
         BodyProportions const& p = row.p;
-        std::array<EyeOrb, k_eye_orb_count> const orbs = buildEyeOrbs(p);
-        MilliMeterI32 const big_a = p.helmet_half.right + p.inflation;
-        MilliMeterI32 const big_b = p.helmet_half.forward + p.inflation;
-        std::array<MilliMeterI32, 4> const rights = {-(big_a * 11 / 20), -(big_a / 5), big_a / 5,
-                                                     big_a * 11 / 20};
-        std::array<int, 4> const shares = {83, 98, 98, 83};
-        for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
-            EXPECT_EQ(orbs[i].center.right, rights[i]) << row.name << " " << i;
-            EXPECT_EQ(orbs[i].center.forward,
-                      p.helmet_forward + big_b * shares[i] / 100 - k_eye_orb_radius / 2)
-                << row.name << " " << i;
-            EXPECT_EQ(orbs[i].center.up, p.eye_up) << row.name << " " << i;
-            EXPECT_EQ(orbs[i].radius, k_eye_orb_radius) << row.name << " " << i;
+        for (std::size_t const count : {std::size_t{6}, k_eye_orb_max}) {
+            EyeOrbs const orbs = buildEyeOrbs(p, count, p.inflation);
+            ASSERT_EQ(orbs.count, count) << row.name;
+            long long const big_a = (p.helmet_half.right + p.inflation).numerical_value_in(mm);
+            long long const big_b = (p.helmet_half.forward + p.inflation).numerical_value_in(mm);
+            long long const w = big_a * k_eye_spread_percent / 100;
+            for (std::size_t i = 0; i < count; ++i) {
+                std::size_t const left = i < count / 2 ? i : count - 1 - i;
+                long long const left_right = -(
+                    w - (static_cast<long long>(left) * 2 * w / static_cast<long long>(count - 1)));
+                long long const right = i < count / 2 ? left_right : -left_right;
+                long long const forward =
+                    big_b * detail::isqrtFloor((big_a * big_a) - (right * right)) / big_a;
+                EXPECT_EQ(orbs.orbs[i].center.right.numerical_value_in(mm), right) << row.name << i;
+                EXPECT_EQ(orbs.orbs[i].center.forward,
+                          p.helmet_forward + static_cast<int>(forward) * mm - k_eye_orb_radius / 2)
+                    << row.name << " " << i;
+                EXPECT_EQ(orbs.orbs[i].center.up, p.eye_up) << row.name << " " << i;
+                EXPECT_EQ(orbs.orbs[i].radius, k_eye_orb_radius) << row.name << " " << i;
+            }
+            for (std::size_t i = count; i < k_eye_orb_max; ++i) {
+                EXPECT_EQ(orbs.orbs[i], EyeOrb{}) << row.name << " " << i;
+            }
         }
     }
 }
 
-TEST(BuildEyeOrbsTest, FourMirroredOrbsRunLeftToRightAtEyeHeight) {
+TEST(BuildEyeOrbsTest, MirroredOrbsRunLeftToRightAtEyeHeight) {
     for (NamedProportions const& row : everyProportions()) {
-        std::array<EyeOrb, k_eye_orb_count> const orbs = buildEyeOrbs(row.p);
-        for (std::size_t i = 1; i < k_eye_orb_count; ++i) {
+        EyeOrbs const eyes = buildEyeOrbs(row.p, k_eye_orb_max, row.p.inflation);
+        std::span<EyeOrb const> const orbs(eyes.orbs.data(), eyes.count);
+        for (std::size_t i = 1; i < orbs.size(); ++i) {
             EXPECT_LT(orbs[i - 1].center.right, orbs[i].center.right) << row.name << " " << i;
         }
-        for (std::size_t i = 0; i < k_eye_orb_count / 2; ++i) {
+        for (std::size_t i = 0; i < orbs.size() / 2; ++i) {
             EyeOrb const& left = orbs[i];
-            EyeOrb const& right = orbs[k_eye_orb_count - 1 - i];
+            EyeOrb const& right = orbs[orbs.size() - 1 - i];
             EXPECT_EQ(left.center, mirroredAcrossRight(right.center)) << row.name << " " << i;
             EXPECT_EQ(left.radius, right.radius) << row.name << " " << i;
         }
@@ -837,7 +849,9 @@ TEST(BuildEyeOrbsTest, EveryCentreLiesInsideTheDrawnHeadsBoundingBox) {
     for (NamedProportions const& row : everyProportions()) {
         BodyPart const head = buildBody(row.p)[toUnderlying(BodyPartKind::k_head)];
         ASSERT_EQ(head.shape, BodyPartShape::k_ellipsoid) << row.name;
-        for (EyeOrb const& orb : buildEyeOrbs(row.p)) {
+        EyeOrbs const eyes = buildEyeOrbs(row.p, k_eye_orb_max, row.p.inflation);
+        for (std::size_t i = 0; i < eyes.count; ++i) {
+            EyeOrb const& orb = eyes.orbs[i];
             FrameOffsetMm const rel{.right = orb.center.right - head.a.right,
                                     .forward = orb.center.forward - head.a.forward,
                                     .up = orb.center.up - head.a.up};
@@ -850,14 +864,15 @@ TEST(BuildEyeOrbsTest, EveryCentreLiesInsideTheDrawnHeadsBoundingBox) {
     }
 }
 
-TEST(SuitEyeOrbsTest, IsBuildEyeOrbsOfTheRowsProportions) {
+TEST(SuitEyeOrbsTest, IsBuildEyeOrbsOfTheRowsProportionsOnTheDrawnHelmet) {
     for (suit::SuitType const t : k_suit_types) {
-        std::array<EyeOrb, k_eye_orb_count> const built =
-            buildEyeOrbs(suitGeometry(t).body_proportions);
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        std::size_t const count = armorLayout(t).helmet_optics;
+        EyeOrbs const built = buildEyeOrbs(p, count, p.inflation);
         std::span<EyeOrb const> const orbs = suitEyeOrbs(t);
-        ASSERT_EQ(orbs.size(), k_eye_orb_count) << suit::name(t);
-        for (std::size_t i = 0; i < k_eye_orb_count; ++i) {
-            EXPECT_EQ(orbs[i], built[i]) << suit::name(t) << " " << i;
+        ASSERT_EQ(orbs.size(), count) << suit::name(t);
+        for (std::size_t i = 0; i < count; ++i) {
+            EXPECT_EQ(orbs[i], built.orbs[i]) << suit::name(t) << " " << i;
         }
     }
 }
