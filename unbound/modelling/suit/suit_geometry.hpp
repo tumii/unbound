@@ -72,6 +72,34 @@ struct ArmFireHint {
     constexpr bool operator==(ArmFireHint const&) const = default;
 };
 
+/// \brief The largest magnitude (mm) of an `ArmReadyPath` component other than `via_level.up`
+///   (PLAN-arm-weapon-ready Design §2). Engineering.
+inline constexpr I32 k_arm_ready_via_limit_mm = 1500;
+
+/// \brief The largest `ArmReadyPath::via_level.up` (mm above the feet; the smallest is 0): the
+///   plan's 1500 mm bound does not reach the starts of its own search (`describe(type).height` +
+///   up to 200 mm), so the height has its own range. Engineering.
+inline constexpr I32 k_arm_ready_via_height_limit_mm = 3000;
+
+/// \brief The searched via of a weapon arm's ready path (PLAN-arm-weapon-ready R4), body frame,
+///   side +1 (side -1 uses `mirroredAcrossRight` of each): the via is `via_level + via_pitch * e /
+///   89` for an aim of elevation `e` degrees (animation's `armReadyVia`). Every component a
+///   multiple of 10 mm; `via_level.up` (a height above the feet) in [0, 3000] mm, every other
+///   component in [-1500, 1500] mm (static_asserted, `k_arm_ready_via_limit_mm` and
+///   `k_arm_ready_via_height_limit_mm`; the height range accepted by orchestrator decision D19).
+///   `via_hint` is the weapon arm's elbow hint at the via (orchestrator amendment D19 to the
+///   plan's R rule; animation's `armReadySolve`), in `ArmFireHint`'s convention (azimuth toward
+///   the arm's own side), for the utility arm (side +1); `large_via_hint` the same for the heavy's
+///   large arm (side -1), read only on a suit with a large carrier. Both angles multiples of 5
+///   degrees, polar in [0, 180], azimuth in [-180, 180] (static_asserted).
+struct ArmReadyPath {
+    FrameOffsetMm via_level;
+    FrameOffsetMm via_pitch;
+    ArmFireHint via_hint;
+    ArmFireHint large_via_hint;
+    constexpr bool operator==(ArmReadyPath const&) const = default;
+};
+
 /// \brief The utility arm, body frame: `root` its base on the pack's top rear edge (side +1; the
 ///   heavy's large arm is its mirror twin, `derivedCarrierArms`); `segment_lengths` root to hand,
 ///   `{l, l, k_utility_arm_hand_segment_length}` (the weapon arm is the first two, `l` each; joint
@@ -80,7 +108,8 @@ struct ArmFireHint {
 ///   straight back and segment 3 straight down, the `k_idle` keyframe of animation/arm_rig.hpp);
 ///   `hang` the hanging weapon arm and its gun's height (`ArmHang`, the `k_weapon_idle` keyframe
 ///   and `hangingWeaponPose`); `fire_hint` the drawn weapon arm's elbow hint (`ArmFireHint`,
-///   `railArmPose`).
+///   `railArmPose`); `ready` the via of the ready path between the hang and the drawn pose
+///   (`ArmReadyPath`, animation's `armReadyPose`; the heavy's large arm uses its mirror).
 /// \detail `idle_tilt_back` is the smallest multiple of 5 degrees in [0, 45] (backlog
 ///   fix-arms-part-deux "45 deg should be enough", PLAN-weapon-stow-and-equip) for which, at level
 ///   aim and yaw 0, with the stows of every weapon `carrierClass` can put on the suit's small
@@ -108,7 +137,8 @@ struct ArmFireHint {
 ///
 ///   Sources: `segment_lengths[0..1]`, `hang`, `fire_hint`, `idle_tilt_back` and the heavy's root
 ///   `right` are searched by `//tools/arm_layout:search` (PLAN-utility-arm-layout), which also
-///   checks the rule above (`idleTiltViolations`).
+///   checks the rule above (`idleTiltViolations`); `ready` by its `--ready` stage on the row's
+///   other fields (PLAN-arm-weapon-ready, `searchArmReady`).
 struct ArmGeometry {
     FrameOffsetMm root;
     std::array<MilliMeterI32, 3> segment_lengths;
@@ -116,6 +146,7 @@ struct ArmGeometry {
     DegreeI32 idle_tilt_back;
     ArmHang hang;
     ArmFireHint fire_hint;
+    ArmReadyPath ready;
 };
 
 /// \brief The utility arm's hand (third) segment, every suit: the former 400 mm
@@ -487,6 +518,7 @@ struct SuitGeometryInputs {
     MilliMeterI32 weapon_arm_segment_length;
     ArmHang arm_hang;
     ArmFireHint arm_fire_hint;
+    ArmReadyPath arm_ready;
 };
 
 /// \brief The row of `in` (`capacity = suit::describe(type).capacity`, `e =
@@ -497,11 +529,12 @@ struct SuitGeometryInputs {
 ///   throw entry plays no part); `thrusters = derivedThrusters(in.thrusters)` with
 ///   `thruster_entries = thrusterEntries(in.thrusters)`; `arm = {derivedArmRoot(body_proportions,
 ///   arm_root_right), {l, l, k_utility_arm_hand_segment_length}, k_utility_arm_segment_radius,
-///   idle_tilt_back, arm_hang, arm_fire_hint}`; `body = buildBody(body_proportions)`; `core_body =
-///   buildCoreBody(body_proportions)`; `eyes = buildEyeOrbs(body_proportions)`; `skeleton =
-///   buildSkeleton(body_proportions)`; `carriers = derivedCarrierArms(body_proportions, capacity,
-///   carrier_segment_lengths, arm.root, l)`; `handover = derivedHandover(body_proportions)`; `swing
-///   = derivedSwing(body_proportions)`; `hand = buildHand(body_proportions)`.
+///   idle_tilt_back, arm_hang, arm_fire_hint, arm_ready}`; `body = buildBody(body_proportions)`;
+///   `core_body = buildCoreBody(body_proportions)`; `eyes = buildEyeOrbs(body_proportions)`;
+///   `skeleton = buildSkeleton(body_proportions)`; `carriers = derivedCarrierArms(body_proportions,
+///   capacity, carrier_segment_lengths, arm.root, l)`; `handover =
+///   derivedHandover(body_proportions)`; `swing = derivedSwing(body_proportions)`; `hand =
+///   buildHand(body_proportions)`.
 /// \pre `in.type` valid (as `suit::describe`); `l > 0`.
 [[nodiscard]] constexpr SuitGeometry makeSuitGeometry(SuitGeometryInputs const& in) {
     suit::SuitDescription const& description = suit::describe(in.type);
@@ -521,7 +554,8 @@ struct SuitGeometryInputs {
                 .segment_radius = k_utility_arm_segment_radius,
                 .idle_tilt_back = in.idle_tilt_back,
                 .hang = in.arm_hang,
-                .fire_hint = in.arm_fire_hint},
+                .fire_hint = in.arm_fire_hint,
+                .ready = in.arm_ready},
         .firing = firing,
         .steep =
             derivedSteepStandoffs(in.body_proportions, eye_height, in.firing, description.capacity),
@@ -780,6 +814,11 @@ inline constexpr std::array
                                  .segment2_back = 170 * deg,
                                  .rear_drop = 290 * mm},
                     .arm_fire_hint = {.polar = 15 * deg, .azimuth = 150 * deg},
+                    .arm_ready =
+                        {.via_level = {.right = 240 * mm, .forward = -770 * mm, .up = 1930 * mm},
+                         .via_pitch = {.right = 0 * mm, .forward = -160 * mm, .up = -380 * mm},
+                         .via_hint = {.polar = 10 * deg, .azimuth = 165 * deg},
+                         .large_via_hint = {.polar = 15 * deg, .azimuth = 150 * deg}},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_medium,
@@ -873,6 +912,11 @@ inline constexpr std::array
                                  .segment2_back = 170 * deg,
                                  .rear_drop = 320 * mm},
                     .arm_fire_hint = {.polar = 80 * deg, .azimuth = 110 * deg},
+                    .arm_ready =
+                        {.via_level = {.right = 100 * mm, .forward = -550 * mm, .up = 2180 * mm},
+                         .via_pitch = {.right = 40 * mm, .forward = -200 * mm, .up = -40 * mm},
+                         .via_hint = {.polar = 65 * deg, .azimuth = 95 * deg},
+                         .large_via_hint = {.polar = 80 * deg, .azimuth = 110 * deg}},
                 },
                 SuitGeometryInputs{
                     .type = suit::SuitType::k_heavy,
@@ -974,6 +1018,11 @@ inline constexpr std::array
                                  .segment2_back = 155 * deg,
                                  .rear_drop = 420 * mm},
                     .arm_fire_hint = {.polar = 75 * deg, .azimuth = 95 * deg},
+                    .arm_ready =
+                        {.via_level = {.right = 300 * mm, .forward = -770 * mm, .up = 2390 * mm},
+                         .via_pitch = {.right = -80 * mm, .forward = -140 * mm, .up = -160 * mm},
+                         .via_hint = {.polar = 95 * deg, .azimuth = 95 * deg},
+                         .large_via_hint = {.polar = 95 * deg, .azimuth = 95 * deg}},
                 },
             });
 
@@ -1016,9 +1065,10 @@ inline constexpr std::array
 ///     multiple of 5 degrees in [0, 45]; `arm.hang.segment1_back` and `.segment2_back` multiples
 ///     of 5 degrees in [0, 180]; `arm.hang.rear_drop` a multiple of 10 mm in [-200, 1000];
 ///     `arm.fire_hint.polar` in [0, 180] and `.azimuth` in [-180, 180], both multiples of 5
-///     degrees. A suit without a large carrier has `arm.root.right == 0`; one with a large carrier
-///     has `arm.root.right > 0`, `arm.root.right + k_utility_arm_segment_radius <=
-///     backpack_top_half_right` (the base sits on the pack's top, D7) and `firing[k_left_shoulder]
+///     degrees; `arm.ready` keeps the steps and ranges documented on `ArmReadyPath`. A suit without
+///     a large carrier has `arm.root.right == 0`; one with a large carrier has `arm.root.right >
+///     0`, `arm.root.right + k_utility_arm_segment_radius <= backpack_top_half_right` (the base
+///     sits on the pack's top, D7) and `firing[k_left_shoulder]
 ///     == mirroredAcrossRight(firing[k_right_shoulder])` (D2: twin arms, twin mounts).
 ///   - `arm.root.forward < 0` and `describe(type).height / 2 < arm.root.up < eye_height`.
 ///   - `firing[k_hand]`: `right > 0`, `up < 0`, `forward > 0`. Both shoulders: `up > 0`,
@@ -1143,22 +1193,24 @@ inline constexpr std::array
 ///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the weapon-arm segment
 ///   length `l`, `arm_root_right`, `arm_hang`, `arm_fire_hint` and `idle_tilt_back` are
 ///   `//tools/arm_layout:search`'s output (PLAN-utility-arm-layout L1), `idle_tilt_back` by the
-///   rule on `ArmGeometry`; the sidearm position is a planner
-///   computation (2026-09-28, PLAN-held-weapon-poses) for the proportions of that day: the
-///   pistol's grip at 80 % of the then `upper_arm_length + forearm_length` from the right shoulder
-///   joint, half the then `shoulder_half_width` right of the axis, 30 mm above the shoulder,
-///   rounded to 5 mm; PLAN-human-proportions kept the hand, right-shoulder and sidearm positions
-///   (points in front of the eye, within the right arm's reach of the new bodies). The carrier
-///   roots and the hand-over and swing anchors are derived (`derivedCarrierArms`,
-///   `derivedHandover`, `derivedSwing`); the pair segment lengths (light 100; medium 110, 180;
-///   heavy 130, 210 mm; re-solved by the rule for the PLAN-human-proportions bodies, 2026-09-30,
-///   with the pair roots on the pack's bottom and top side edges)
-///   are each the smallest multiple of 10
-///   mm greater than `backpack_half_forward + 2 * segment_radius` (the first segment ends behind
-///   the pack) for which, for every weapon `carrierClass` can put on the pair except the ball
-///   launcher (a development tool, exempt like its stow, orchestrator decision 2026-09-29; small
-///   pair: side arm and small; medium pair: side arm, small and medium), every target the pair
-///   holds
+///   rule on `ArmGeometry`; `arm_ready` is `search --suit <suit> --ready`'s output
+///   (PLAN-arm-weapon-ready, run 2026-10-06 on these rows with the via hints of orchestrator
+///   decision D19 and the forward pitch branch of D20; it leaves 122, 176 and 215
+///   `armReadyViolations` on the light, medium and heavy); the sidearm position is a planner
+///   computation (2026-09-28, PLAN-held-weapon-poses) for the proportions of that day: the pistol's
+///   grip at 80 % of the then `upper_arm_length + forearm_length` from the right shoulder joint,
+///   half the then `shoulder_half_width` right of the axis, 30 mm above the shoulder, rounded to 5
+///   mm; PLAN-human-proportions kept the hand, right-shoulder and sidearm positions (points in
+///   front of the eye, within the right arm's reach of the new bodies). The carrier roots and the
+///   hand-over and swing anchors are derived
+///   (`derivedCarrierArms`, `derivedHandover`, `derivedSwing`); the pair segment lengths (light
+///   100; medium 110, 180; heavy 130, 210 mm; re-solved by the rule for the PLAN-human-proportions
+///   bodies, 2026-09-30, with the pair roots on the pack's bottom and top side edges) are each the
+///   smallest multiple of 10 mm greater than `backpack_half_forward + 2 * segment_radius` (the
+///   first segment ends behind the pack) for which, for every weapon `carrierClass` can put on the
+///   pair except the ball launcher (a development tool, exempt like its stow, orchestrator decision
+///   2026-09-29; small pair: side arm and small; medium pair: side arm, small and medium), every
+///   target the pair holds
 ///   (`carrierArmPoses`: the stow's front and aft ends at rest; the equip's aft end at the
 ///   then `k_hip_down` and `k_hand_over` keys; the unequip's front end at the `k_hand_back` and
 ///   `k_hip_up` keys; mirrored for the medium pair) lay within 9/10 of four segments from the
@@ -1671,9 +1723,32 @@ namespace detail {
     return low <= value && value <= high && value % 5 == 0;
 }
 
+/// \brief Whether every via component of `ready` is a multiple of 10 mm within its range
+///   (`ArmReadyPath`: `via_level.up` in [0, k_arm_ready_via_height_limit_mm], every other one in
+///   [-k_arm_ready_via_limit_mm, k_arm_ready_via_limit_mm]) and both via hints' angles are
+///   multiples of 5 degrees, polar in [0, 180], azimuth in [-180, 180].
+[[nodiscard]] constexpr bool armReadyPathHolds(ArmReadyPath const& ready) {
+    auto const in_steps = [](MilliMeterI32 component, I32 low, I32 high) {
+        I32 const value = component.numerical_value_in(mm);
+        return value % 10 == 0 && low <= value && value <= high;
+    };
+    FrameOffsetMm const& level = ready.via_level;
+    FrameOffsetMm const& pitch = ready.via_pitch;
+    return in_steps(level.right, -k_arm_ready_via_limit_mm, k_arm_ready_via_limit_mm) &&
+           in_steps(level.forward, -k_arm_ready_via_limit_mm, k_arm_ready_via_limit_mm) &&
+           in_steps(level.up, 0, k_arm_ready_via_height_limit_mm) &&
+           in_steps(pitch.right, -k_arm_ready_via_limit_mm, k_arm_ready_via_limit_mm) &&
+           in_steps(pitch.forward, -k_arm_ready_via_limit_mm, k_arm_ready_via_limit_mm) &&
+           in_steps(pitch.up, -k_arm_ready_via_limit_mm, k_arm_ready_via_limit_mm) &&
+           fiveDegreeStepIn(ready.via_hint.polar, 0, 180) &&
+           fiveDegreeStepIn(ready.via_hint.azimuth, -180, 180) &&
+           fiveDegreeStepIn(ready.large_via_hint.polar, 0, 180) &&
+           fiveDegreeStepIn(ready.large_via_hint.azimuth, -180, 180);
+}
+
 /// \brief Whether `row.arm` keeps the arm clauses documented on `k_suit_geometries`
 ///   (PLAN-utility-arm-layout Design §2): the segment shape, the angle and length steps and
-///   ranges, and the root's side rule.
+///   ranges, the ready via's steps and range (PLAN-arm-weapon-ready), and the root's side rule.
 [[nodiscard]] constexpr bool armHolds(SuitGeometry const& row) {
     ArmGeometry const& arm = row.arm;
     MilliMeterI32 const l = arm.segment_lengths[0];
@@ -1693,6 +1768,7 @@ namespace detail {
     }
     I32 const drop_mm = arm.hang.rear_drop.numerical_value_in(mm);
     if (drop_mm % 10 != 0 || drop_mm < -200 || drop_mm > 1000) return false;
+    if (!detail::armReadyPathHolds(arm.ready)) return false;
     if (suit::describe(row.type).capacity.large == 0) return arm.root.right == 0 * mm;
     return arm.root.right > 0 * mm &&
            arm.root.right + k_utility_arm_segment_radius <=

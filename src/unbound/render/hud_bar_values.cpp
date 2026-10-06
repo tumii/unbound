@@ -141,7 +141,7 @@ std::optional<float> armRowReadiness(PlayerState const& snap, TickPoint now) {
             return std::nullopt;
         }
         std::int64_t const elapsed = toNanos(now - *snap.slots.switched_at);
-        std::int64_t const draw = toNanos(k_arm_slot_draw_duration);
+        std::int64_t const draw = toNanos(k_robot_arm_draw_duration);
         if (elapsed >= draw) return std::nullopt;
         return std::clamp(static_cast<float>(elapsed) / static_cast<float>(draw), 0.0f, 1.0f);
     }

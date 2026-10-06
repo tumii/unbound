@@ -164,24 +164,20 @@ struct CarrierArmPoses {
 ///   side edge (fix round 2) keep their first segments and folds below and above the stows.
 ///
 ///   Large arm (the two-segment weapon arm on side -1, the utility arm's mirror twin,
-///   `segment_count` 2), its slot `s` occupied by weapon `w`, `B = boxes[s]`, `rail =
-///   *weaponRail(w, k_large)` (every gun on the large carrier rides a rail): the joints of
-///   `detail::drawnWeaponArm(state, aim.frame, -1, B, firingWeaponPose(state, aim, s), rail,
-///   weaponFrameVec(weaponFoldedHalfExtents(w)), τ, motion)` (rail_arm.hpp) with `τ = t` while `s`
-///   is current (1 once the switch is done), `1 - t` while it is the just-left previous slot (`t <
-///   1`), 0 otherwise. So at `τ == 0` the arm is exactly the hang's forward kinematics (its
-///   effector the hanging gun's claw anchor, `hangingWeaponPose`), at `τ == 1` the claws sit at
-///   the middle of the comfortable reach on the drawn gun's rail (`railReachSlide`) whenever it is
-///   non-empty, and in between the preferred slide moves linearly between the two; the elbow bends
-///   toward the suit's fire hint mirrored (`railArmFireHint` with side -1). `holding` is true
-///   exactly when the slot is occupied (and its box exists). The settled ends are the layout's
-///   poses (animation/arm_layout.hpp); the mid-draw path (gun clearance, no snap, body clearance
-///   while drawing) is measured, not promised (PLAN-utility-arm-layout; restored in
-///   PLAN-arm-weapon-ready): measured 2026-10-06 on the heavy (every gun of `armGunSet(heavy, -1)`
-///   on the large carrier, pitches -45..+45 in 15-degree steps, `tau = k/100`), the arm's segment
-///   axis samples lie up to 215.7 mm inside its gun's box (impaler L, -45) and inside no drawn body
-///   part but the backpack, and turn by up to 72.0 degrees between consecutive `tau` samples. It
-///   never hands over. With the large carrier's slot empty: the same
+///   `segment_count` 2), its slot `s` occupied by weapon `w`: the joints of `armReadyPose(state,
+///   aim, -1, w, τ, motion).joint` (arm_ready_pose.hpp, PLAN-arm-weapon-ready) with `τ = t` while
+///   `s` is current (1 once the switch is done), `1 - t_out` while it is the just-left previous
+///   slot (`t_out < 1`), 0 otherwise, so the arm and the large slot's `weaponBoxPoses` gun are one
+///   ready pose. At `τ == 0` the arm is exactly the hang's forward kinematics (its effector the
+///   hanging gun's claw anchor, `hangingWeaponPose`), at `τ == 1` the drawn pose (`railArmSolve` at
+///   the middle of the comfortable reach on the drawn gun's rail, `railReachSlide`, the elbow
+///   toward the suit's fire hint mirrored, `railArmFireHint` with side -1), and in between the
+///   effector follows the eased Bezier through the mirrored via with the claws on the gun's rail
+///   (`armReadySolve`). `holding` is true exactly when the slot is occupied (and its box exists).
+///   The settled ends are the layout's poses (animation/arm_layout.hpp); the path's clearance,
+///   including the lockstep switch with the arm slot, is measured, not met; see
+///   `armReadyViolations`. It never
+///   hands over. With the large carrier's slot empty: the same
 ///   forward kinematics, `armForward(weaponArmRoot(state, aim.frame, -1, motion), Q,
 ///   armKeyframeDirections(k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)`.
 ///

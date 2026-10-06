@@ -5,18 +5,16 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <numbers>
 #include <optional>
 #include <span>
 
 #include "src/unbound/animation/arm_chain.hpp"
+#include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_frame.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/flag_grip.hpp"
-#include "src/unbound/animation/rail_arm.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
-#include "src/unbound/animation/weapon_motion.hpp"
 #include "src/unbound/animation/weapon_progress.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -33,24 +31,21 @@
 #include "unbound/common/weapon/marker.hpp"
 #include "unbound/common/weapon/protector.hpp"
 #include "unbound/common/weapon/slot.hpp"
-#include "unbound/common/weapon/weapon_category_type.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
 #include "unbound/game/arm.hpp"
 #include "unbound/game/arm_item.hpp"
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/flag.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
-#include "unbound/modelling/weapon/weapon_geometry.hpp"
-#include "unbound/modelling/weapon/weapon_part.hpp"
 
 // The utility arm (PLAN-utility-arm-rig): a phase/progress readout from PlayerState alone
 // (armMotion) and the world-space pose that phase implies (armPose), posed from the named
 // keyframes of animation/arm_rig.hpp by forward kinematics and per-segment slerp blends -- idle,
 // the throw's windup, release and follow-through, the flag reach, pull-in and carry, the held
 // deployable -- or, for the arm-slot gun and the grapple launcher, the two-segment weapon arm
-// clamping the gun's rail (rail_arm.hpp). Pure, header-only, a function of state (plus a
-// caller-supplied aim, time and the world's flags) alone, so both renderers and a joined client
-// draw an identical arm.
+// driving the gun along its ready path (arm_ready_pose.hpp). Pure, header-only, a function of state
+// (plus a caller-supplied aim, time and the world's flags) alone, so both renderers and a joined
+// client draw an identical arm.
 namespace unbound {
 
 /// \brief Where the arm is in its throw cycle.
@@ -232,99 +227,18 @@ struct FlagReach {
     return grappleBoxAt(grappleMuzzlePoint(state, aim.frame), aim);
 }
 
-/// \brief The two via poses of the grapple launcher between its hang and its firing pose.
-struct GrappleLauncherVias {
-    WeaponBoxPose behind;
-    WeaponBoxPose front;
-};
-
-/// \brief The grapple launcher's via poses (PLAN-weapon-readiness art round 1: the straight blend
-///   from the hang to the firing pose swept through the backpack, the right shoulder and the
-///   head). With `d = held.center - hanging.center`, `U = chest.up`, the height `h = max(dot(d,
-///   U), dot(head_joint - hanging.center, U))` and the level axes `F = unit(held.forward - U *
-///   dot(held.forward, U))` (`chest.forward` when that is shorter than 1e-9), `R = cross(F, U)`,
-///   `F x R`-up `cross(R, F)`: `behind` has the level axes and its centre `hanging.center +
-///   chest.right * dot(d, chest.right) + U * h` (out at the firing pose's side, raised to `h`, as
-///   far behind the body as the hang); `front` has the level axes and its centre `held.center + U *
-///   (h - dot(d, U))` (the firing pose's centre raised to `h`). Both keep `held.half_extents`.
-///   So the launcher turns level behind the shoulder, moves forward level above it, and only then
-///   tilts to the aim. Pure.
-/// \pre `chest.forward`, `chest.right`, `chest.up` unit and orthogonal; `held.forward` unit.
-[[nodiscard]] inline GrappleLauncherVias grappleLauncherVias(WeaponBoxPose const& hanging,
-                                                             WeaponBoxPose const& held,
-                                                             BoneFrame const& chest,
-                                                             Vec3<Length> const& head_joint) {
-    Vec3<double> const up = chest.up;
-    Vec3<Length> const d = held.center - hanging.center;
-    Length const rise_to_held = dot(d, up);
-    Length const rise = std::max(rise_to_held, dot(head_joint - hanging.center, up));
-    Vec3<double> const flat = held.forward - up * dot(held.forward, up);
-    Vec3<double> const forward = magnitude(flat) < 1e-9 ? chest.forward : normalized(flat);
-    Vec3<double> const right = cross(forward, up);
-    Vec3<double> const level_up = cross(right, forward);
-    WeaponBoxPose const behind{hanging.center + chest.right * dot(d, chest.right) + up * rise,
-                               forward, right, level_up, held.half_extents};
-    WeaponBoxPose const front{held.center + up * (rise - rise_to_held), forward, right, level_up,
-                              held.half_extents};
-    return GrappleLauncherVias{.behind = behind, .front = front};
-}
-
-/// \brief `v` turned by `angle` radians about the unit axis `axis` (right-hand rule, Rodrigues).
-[[nodiscard]] inline Vec3<double> rotatedAbout(Vec3<double> const& v, Vec3<double> const& axis,
-                                               double angle) {
-    return v * std::cos(angle) + cross(axis, v) * std::sin(angle) +
-           axis * (dot(axis, v) * (1.0 - std::cos(angle)));
-}
-
-/// \brief `v` carried by the smallest rotation that takes the unit `from` onto the unit `to`
-///   (about `unit(cross(from, to))` by the angle between them); `v` unchanged when `|cross(from,
-///   to)|` is below 1e-12 (parallel or anti-parallel ends).
-[[nodiscard]] inline Vec3<double> transported(Vec3<double> const& from, Vec3<double> const& to,
-                                              Vec3<double> const& v) {
-    Vec3<double> const axis = cross(from, to);
-    double const sine = magnitude(axis);
-    if (sine < 1e-12) return v;
-    return rotatedAbout(v, axis * (1.0 / sine), std::atan2(sine, dot(from, to)));
-}
-
-/// \brief The arm-held gun between `from` and `to` at `t` with its roll turned at a constant rate
-///   (PLAN-weapon-arm-rails, developer 2026-10-04: some roll during the draw is fine, the flip is
-///   not). `B = blendWeaponPose(from, to, t)` gives the centre and `half_extents`. For `t <= 0`,
-///   `t >= 1`, or when the lerped forwards `f = from.forward * (1 - t) + to.forward * t` are
-///   shorter than 1e-6 the result is exactly `B`. Otherwise `forward = f / |f|`, which is
-///   `B.forward` bit for bit wherever `blendWeaponPose` keeps its lerped basis; where it falls back
-///   to `to`'s whole basis because the lerped `right`s are shorter than 1e-6 (opposite `right`s,
-///   e.g. a hang and a held pose rolled half a turn apart, at the `t` where they cancel), this
-///   blend keeps `f / |f|` and does not copy that jump. With `r0 = transported(from.forward,
-///   forward, from.right)` (`from`'s `right` carried along the turn of the axis, no roll of its
-///   own), `r1 = transported(from.forward, to.forward, from.right)` and `phi` the right-hand angle
-///   about `to.forward` from `r1` to `to.right`, taken in `(-pi/2, 3pi/2]` (the shorter way,
-///   except that a roll near half a turn always goes the positive way, so the arm-slot draw and
-///   the grapple swing roll the same way at every aim): `right = unit(rotatedAbout(r0, forward,
-///   phi * t))`, `up = cross(right, forward)`. So the roll grows linearly from `from`'s to `to`'s,
-///   and the result is continuous in `t` on `[0, 1]` whenever `f` does not vanish on it (it meets
-///   `B` at both ends). With the branch cut at `-pi/2`, a needed roll near -150 degrees goes the
-///   long way (about 210 degrees, positive); since the stow blends from the held pose back to the
-///   hang with its own `phi`, a roll the draw takes the short way can come out the long way in the
-///   stow (or the other way round). Axes unit and orthogonal, `up == cross(right, forward)`. Pure.
-/// \pre `from`'s and `to`'s axes unit and orthogonal.
-[[nodiscard]] inline WeaponBoxPose rollingWeaponBlend(WeaponBoxPose const& from,
-                                                      WeaponBoxPose const& to, double t) {
-    WeaponBoxPose blended = blendWeaponPose(from, to, t);
-    if (t <= 0.0 || t >= 1.0) return blended;
-    Vec3<double> const forward_lerp = from.forward * (1.0 - t) + to.forward * t;
-    double const forward_length = magnitude(forward_lerp);
-    if (forward_length < 1e-6) return blended;
-    Vec3<double> const forward = forward_lerp * (1.0 / forward_length);
-    Vec3<double> const r0 = transported(from.forward, forward, from.right);
-    Vec3<double> const r1 = transported(from.forward, to.forward, from.right);
-    double phi = std::atan2(dot(cross(r1, to.right), to.forward), dot(r1, to.right));
-    if (phi <= -std::numbers::pi_v<double> / 2.0) phi += 2.0 * std::numbers::pi_v<double>;
-    Vec3<double> const right = normalized(rotatedAbout(r0, forward, phi * t));
-    blended.forward = forward;
-    blended.right = right;
-    blended.up = cross(right, forward);
-    return blended;
+/// \brief The arm slot's ready progress at `now` (PLAN-arm-weapon-ready Design §2 "Wiring"):
+///   `slotSwitchProgress(state, now)` while the arm slot is current; `1 - slotStowProgress(state,
+///   now)` while it is the just-left previous slot (`slots.previous == k_arm`, `previous !=
+///   current`) with `slotStowProgress(state, now) < 1`; 0 otherwise. Pure.
+/// \pre `now >= *state.slots.switched_at` when set.
+[[nodiscard]] inline double armSlotReadyProgress(PlayerState const& state, TickPoint now) {
+    auto const arm_slot = static_cast<std::uint8_t>(InventorySlot::k_arm);
+    if (state.slots.current == arm_slot) return slotSwitchProgress(state, now);
+    double const stow_progress = slotStowProgress(state, now);
+    bool const leaving = state.slots.previous == arm_slot &&
+                         state.slots.previous != state.slots.current && stow_progress < 1.0;
+    return leaving ? 1.0 - stow_progress : 0.0;
 }
 
 }  // namespace detail
@@ -468,81 +382,41 @@ struct GrappleLauncherVias {
     return 0.0;
 }
 
-/// \brief The arm-held weapon box. `k_weapon` (`w` the arm-slot weapon, `t =
-///   slotSwitchProgress(state, now)` (the arm slot's draw, `k_arm_slot_draw_duration`), `t_out =
-///   slotStowProgress(state, now)` (its put-away, the suit's `slot_switch_duration`), `held =
-///   firingWeaponPose(state, aim, k_arm)`, `hanging = hangingWeaponPose(state, aim.frame, +1, w,
-///   motion)`, muzzle up from the claws, PLAN-utility-arm-layout): the arm slot current -> `held`
-///   when `t == 1`, else `detail::rollingWeaponBlend(hanging, held, t)`; the arm slot the just-left
-///   previous slot (`slots.previous == k_arm`, `previous != current`, `t_out < 1`) ->
-///   `detail::rollingWeaponBlend(held, hanging, t_out)`; otherwise `hanging`. The centre and
-///   `forward` are those of `blendWeaponPose` on the same arguments (the path of
-///   PLAN-weapon-readiness), except where `blendWeaponPose` falls back for opposite `right`s (see
-///   `detail::rollingWeaponBlend`); only the roll turns steadily (PLAN-weapon-arm-rails: the plain
-///   blend rolled the gun about half a turn within about 6 % of the draw). `k_grapple` (developer
-///   W2, PLAN-weapon-readiness): with `w = grappleReadyWeight(state)`, `L =
-///   weaponFrameVec(k_grapple_launcher_half_extents)`, `hanging = hangingWeaponPose(state,
-///   aim.frame, +1, k_grapple, motion)`, `V = detail::grappleLauncherVias(hanging, held, Q, H)`
-///   (`Q` the chest bone and `H` the head bone's origin of `torsoSkeletonPose(state, aim.frame,
-///   motion)`) and `blend = detail::rollingWeaponBlend` (centres and `forward`s those of
-///   `blendWeaponPose` except where it falls back for opposite `right`s, see
-///   `detail::rollingWeaponBlend`; the roll turning steadily within each leg,
-///   PLAN-weapon-arm-rails): exactly `held` at `w >= 1`, else over three equal legs `blend(hanging,
-///   V.behind, 3w)` for `w < 1/3`, `blend(V.behind, V.front, 3w - 1)` for `w < 2/3`,
-///   `blend(V.front, held, 3w - 2)` after (the launcher turns level behind the shoulder, moves
-///   forward above it and tilts to the aim in front; the straight blend swept through the backpack,
-///   the right shoulder and the head), and `held` the firing pose: an `L` box, `forward =
+/// \brief The arm-held weapon box: `armReadyPose(state, aim, +1, w, tau, motion).gun`
+///   (arm_ready_pose.hpp, PLAN-arm-weapon-ready), the arm driving the gun along the ready path.
+///   `k_weapon`: `w` the arm-slot weapon and `tau = detail::armSlotReadyProgress(state, now)`
+///   (`slotSwitchProgress` while the arm slot is current, `1 - slotStowProgress` while it is the
+///   just-left previous slot with `slotStowProgress < 1`, 0 otherwise; both over
+///   `k_robot_arm_draw_duration`, so the stow is the ready played backwards). `k_grapple`
+///   (developer W2, PLAN-weapon-readiness): `w = k_grapple` and `tau = grappleReadyWeight(state)`.
+///   So the box is exactly the hang (`hangingWeaponPose(state, aim.frame, +1, w, motion)`, muzzle
+///   up from the claws) at `tau == 0` and exactly the held pose at `tau == 1`: `firingWeaponPose(
+///   state, aim, k_arm)` for `k_weapon`, for `k_grapple` the launcher's firing pose
+///   `detail::grappleLauncherHeldPose(state, aim)` (an `L =
+///   weaponFrameVec(k_grapple_launcher_half_extents)` box, `forward =
 ///   roundDirection(grappleMuzzlePoint(state, aim.frame), aim)`, `right`/`up` from
-///   `detail::aimBasis(forward, detail::headingBasis(aim.frame).horizontal)` (the same heading roll
-///   as `firingWeaponPose`, so near vertical the box rolls with the aim frame's heading, not a
-///   world axis), its muzzle end (`center + forward * half_extents.z`) exactly on
-///   `grappleMuzzlePoint(state, aim.frame)`. At weight 1 (a charge at or past the spin-up, so on
-///   every cast tick, and while the cord is attached) the box is exactly `held`; at weight 0
-///   (idle, no cord) `hanging` (up to blend rounding). Whether a sample of the launcher lies inside
-///   the body mid-swing is measured, not promised (PLAN-utility-arm-layout; restored in
-///   PLAN-arm-weapon-ready; measured 2026-10-06, yaw 0, pitches -45, 0, +45, `w` every 0.05, every
-///   suit: no sample inside the drawn body). Pure.
+///   `detail::aimBasis(forward, detail::headingBasis(aim.frame).horizontal)`, its muzzle end on
+///   `grappleMuzzlePoint(state, aim.frame)`; at weight 1, on every cast tick and while the cord is
+///   attached, the box is exactly it). In between the gun pitches over and slides through the
+///   claws as `armReadySolve` documents; clearance, rail contact, evenness and detour over that
+///   path are measured, not met; see `armReadyViolations` of animation/arm_layout.hpp. Pure.
 /// \pre `aim.frame` unit; `state.arm.item` is `k_weapon` (with the arm slot occupied) or
 ///   `k_grapple`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, aim.frame, motion)` (chest, or pelvis for the hip keys),
-///   world-referenced ones do not. With the zero motion the result is what the function returned
-///   before this parameter existed; every reach and clearance statement above is for the zero
-///   motion. The held box, the grapple launcher's held pose and its roll are world-referenced;
-///   only the hanging box follows the chest.
+///   world-referenced ones do not. The hanging box and the via ride on the chest; the held box is
+///   world-referenced.
 [[nodiscard]] inline WeaponBoxPose armWeaponBoxPose(PlayerState const& state, WeaponAim const& aim,
                                                     TickPoint now, BodyMotion const& motion = {}) {
     if (state.arm.item == ArmItem::k_grapple) {
-        WeaponBoxPose const held = detail::grappleLauncherHeldPose(state, aim);
-        double const ready = grappleReadyWeight(state);
-        if (ready >= 1.0) return held;
-        WeaponBoxPose const hanging =
-            hangingWeaponPose(state, aim.frame, 1.0, weapon::WeaponType::k_grapple, motion);
-        SkeletonPose const torso = torsoSkeletonPose(state, aim.frame, motion);
-        detail::GrappleLauncherVias const via =
-            detail::grappleLauncherVias(hanging, held, torso.bones[toUnderlying(Bone::k_chest)],
-                                        torso.bones[toUnderlying(Bone::k_head)].origin);
-        double const leg = 3.0 * ready;
-        if (leg < 1.0) return detail::rollingWeaponBlend(hanging, via.behind, leg);
-        if (leg < 2.0) return detail::rollingWeaponBlend(via.behind, via.front, leg - 1.0);
-        return detail::rollingWeaponBlend(via.front, held, leg - 2.0);
+        return armReadyPose(state, aim, 1.0, weapon::WeaponType::k_grapple,
+                            grappleReadyWeight(state), motion)
+            .gun;
     }
-
-    weapon::WeaponType const weapon =
-        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
-    WeaponBoxPose const held = firingWeaponPose(state, aim, InventorySlot::k_arm);
-    WeaponBoxPose const hanging = hangingWeaponPose(state, aim.frame, 1.0, weapon, motion);
-
-    bool const arm_current = state.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm);
-    if (arm_current) {
-        double const progress = slotSwitchProgress(state, now);
-        return progress >= 1.0 ? held : detail::rollingWeaponBlend(hanging, held, progress);
-    }
-    double const stow_progress = slotStowProgress(state, now);
-    bool const arm_previous =
-        state.slots.previous == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
-        state.slots.previous != state.slots.current && stow_progress < 1.0;
-    return arm_previous ? detail::rollingWeaponBlend(held, hanging, stow_progress) : hanging;
+    return armReadyPose(state, aim, 1.0,
+                        state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+                        detail::armSlotReadyProgress(state, now), motion)
+        .gun;
 }
 
 /// \brief The utility arm of `state` for `aim` at `now`; `flags` is the world's flags (the reach
@@ -560,34 +434,19 @@ struct GrappleLauncherVias {
 ///   armKeyframeDirections(k, suit, +1), lengths, 3)`. Every segment is exactly its length
 ///   (relative 1e-9) in every case.
 ///
-///   `state.arm.item == k_weapon` (arm slot occupied, weapon `w`): with `rail = *weaponRail(w,
-///   k_arm)`, `B = armWeaponBoxPose(state, aim, now, motion)`, `held = firingWeaponPose(state, aim,
-///   k_arm)` and `tau` = `slotSwitchProgress(state, now)` while the arm slot is current, `1 -
-///   slotStowProgress(state, now)` while it is the just-left previous slot (`slots.previous ==
-///   k_arm`, `previous != current`, `t_out < 1`), else 0: `segment_count 2`, the joints of
-///   `detail::drawnWeaponArm(state, aim.frame, +1, B, held, rail,
-///   weaponFrameVec(weaponFoldedHalfExtents(w)), tau, motion)` (rail_arm.hpp). So at `tau == 0` the
-///   arm is exactly the hang's forward kinematics `armForward(R, Q,
-///   armKeyframeDirections(k_weapon_idle, suit, +1), {l, l}, 2)` (its effector the hanging gun's
-///   claw anchor), at `tau == 1` the claws sit at the middle of the arm's comfortable reach on the
-///   drawn gun's rail (`railReachSlide`) whenever that reach is non-empty, and in between the
-///   preferred slide moves linearly from the hang's slide to that one.
-///   `k_grapple`: the same with `w = k_grapple`, `held = detail::grappleLauncherHeldPose(state,
-///   aim)`, the hang half extents `weaponFrameVec(k_grapple_launcher_half_extents)` and `tau =
-///   grappleReadyWeight(state)`.
-///   The elbow bends toward the suit's body-fixed fire hint (`railArmPose`). The settled ends are
-///   the layout's poses (animation/arm_layout.hpp: the drawn arm at every pitch of
-///   `k_arm_layout_pitches` and the hang are its `armLayoutDrawn` and `armLayoutHang` in the model
-///   frame). The mid-draw path (gun clearance against the arm, no snap, body clearance while
-///   drawing) is measured, not promised (PLAN-utility-arm-layout; restored in
-///   PLAN-arm-weapon-ready). Measured 2026-10-06 on the model state (`armLayoutState`), every
-///   arm-slot gun of `armGunSet` and the grapple, pitches -45..+45 in 15-degree steps, `tau =
-///   k/100`: segment axis samples (the claws' last tenth of segment 2 excepted) up to 184.3, 173.7
-///   and 144.7 mm inside the arm's own gun box (light, medium, heavy; the impaler S at -45); up to
-///   54.7 mm (light, grenade launcher S) and 89.3 mm (medium, chaingun S) into the chest, both at
-///   -45, inside a drawn body part other than the backpack, none on the heavy; the segments turn
-///   by up to 12.2, 144.6 and 72.5 degrees between consecutive `tau` samples (the first step leaves
-///   the hang's forward kinematics for the rail solve).
+///   `state.arm.item == k_weapon` (arm slot occupied, weapon `w`) or `k_grapple` (`w =
+///   k_grapple`): `segment_count 2`, the joints of `armReadyPose(state, aim, +1, w, tau,
+///   motion).joint` (arm_ready_pose.hpp, PLAN-arm-weapon-ready), `tau` as on `armWeaponBoxPose`
+///   (`detail::armSlotReadyProgress(state, now)`, or `grappleReadyWeight(state)` for the
+///   grapple), so the arm and `armWeaponBoxPose`'s gun are one ready pose. At `tau == 0` the arm is
+///   exactly the hang's forward kinematics `armForward(R, Q, armKeyframeDirections(k_weapon_idle,
+///   suit, +1), {l, l}, 2)` (its effector the hanging gun's claw anchor), at `tau == 1` the drawn
+///   pose (`railArmSolve` at the middle of the comfortable reach on the held gun's rail,
+///   `railReachSlide`, the elbow toward the suit's body-fixed fire hint), and in between the
+///   effector follows the eased Bezier through the suit's via with the claws on the gun's rail
+///   (`armReadySolve`). The settled ends are the layout's poses (animation/arm_layout.hpp:
+///   `armLayoutDrawn` and `armLayoutHang` in the model frame); the path's clearance is measured,
+///   not met; see `armReadyViolations`.
 ///
 ///   Every other item, `segment_count 3`, by `armMotion(state)` phase with progress `p`; `blend(A,
 ///   B, t) = blendArmJoints(A, B, lengths, 3, t, Q)`; "placing" is `armPlaces(item,
@@ -670,30 +529,14 @@ struct GrappleLauncherVias {
 
     if (state.arm.item == ArmItem::k_weapon || state.arm.item == ArmItem::k_grapple) {
         bool const grapple = state.arm.item == ArmItem::k_grapple;
-        weapon::WeaponType const weapon =
-            grapple ? weapon::WeaponType::k_grapple
-                    : state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)];
-        WeaponPart const rail = *weaponRail(weapon, weapon::WeaponCategoryType::k_arm);
-        WeaponBoxPose const box = armWeaponBoxPose(state, aim, now, motion);
-        double draw = 0.0;
-        if (grapple) {
-            draw = grappleReadyWeight(state);
-        } else if (state.slots.current == static_cast<std::uint8_t>(InventorySlot::k_arm)) {
-            draw = slotSwitchProgress(state, now);
-        } else {
-            double const stow_progress = slotStowProgress(state, now);
-            bool const arm_previous =
-                state.slots.previous == static_cast<std::uint8_t>(InventorySlot::k_arm) &&
-                state.slots.previous != state.slots.current && stow_progress < 1.0;
-            if (arm_previous) draw = 1.0 - stow_progress;
-        }
-        WeaponBoxPose const held = grapple ? detail::grappleLauncherHeldPose(state, aim)
-                                           : firingWeaponPose(state, aim, InventorySlot::k_arm);
-        Vec3<Length> const hang_half_extents = weaponFrameVec(
-            grapple ? k_grapple_launcher_half_extents : weaponFoldedHalfExtents(weapon));
-        ChainPosture const chain = detail::drawnWeaponArm(state, aim.frame, 1.0, box, held, rail,
-                                                          hang_half_extents, draw, motion);
-        return ArmPose{.joint = {chain.joint[0], chain.joint[1], chain.joint[2], Vec3<Length>{}},
+        ArmReadyPose const ready =
+            grapple ? armReadyPose(state, aim, 1.0, weapon::WeaponType::k_grapple,
+                                   grappleReadyWeight(state), motion)
+                    : armReadyPose(
+                          state, aim, 1.0,
+                          state.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)],
+                          detail::armSlotReadyProgress(state, now), motion);
+        return ArmPose{.joint = {ready.joint[0], ready.joint[1], ready.joint[2], Vec3<Length>{}},
                        .segment_count = 2,
                        .segment_radius = segment_radius};
     }

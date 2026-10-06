@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -9,6 +10,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <vector>
 
@@ -385,6 +387,190 @@ I64 hangScore(suit::SuitType type, ArmLayout const& layout) {
         }
     }
     return std::llround(total);
+}
+
+I64 readyScore(suit::SuitType type, ArmLayout const& layout) {
+    I64 total = 0;
+    for (double const side : {1.0, -1.0}) {
+        for (weapon::WeaponType const w : armGunSet(type, side)) {
+            for (I32 const pitch : k_arm_ready_pitches) {
+                double centre_mm = 0.0;
+                double effector_mm = 0.0;
+                ArmReadyPose previous = armLayoutReady(layout, type, w, side, pitch, 0.0);
+                for (int k = 1; k <= 100; ++k) {
+                    ArmReadyPose const pose = armLayoutReady(layout, type, w, side, pitch,
+                                                             static_cast<double>(k) / 100.0);
+                    centre_mm +=
+                        magnitude(pose.gun.center - previous.gun.center).numerical_value_in(mm);
+                    effector_mm +=
+                        magnitude(pose.joint[2] - previous.joint[2]).numerical_value_in(mm);
+                    previous = pose;
+                }
+                total += std::llround(centre_mm) + std::llround(effector_mm);
+            }
+        }
+    }
+    return total;
+}
+
+namespace {
+
+/// \brief `v` rounded to the nearest multiple of 10 mm, half away from zero.
+MilliMeterI32 roundedTen(double v_mm) {
+    return static_cast<I32>(std::round(v_mm / 10.0) * 10.0) * mm;
+}
+
+/// \brief The six components of a ready via in descent order.
+std::array<MilliMeterI32*, 6> readyComponents(ArmReadyPath& ready) {
+    return {&ready.via_level.right, &ready.via_level.forward, &ready.via_level.up,
+            &ready.via_pitch.right, &ready.via_pitch.forward, &ready.via_pitch.up};
+}
+
+/// \brief Whether `ready` keeps `ArmReadyPath`'s ranges.
+bool readyAdmissible(ArmReadyPath const& ready) {
+    auto const within = [](MilliMeterI32 v) {
+        return std::abs(mmOf(v)) <= k_arm_ready_via_limit_mm;
+    };
+    auto const angle_within = [](DegreeI32 v, I64 low, I64 high) {
+        I64 const value = v.numerical_value_in(deg);
+        return low <= value && value <= high;
+    };
+    I64 const up = mmOf(ready.via_level.up);
+    return within(ready.via_level.right) && within(ready.via_level.forward) && up >= 0 &&
+           up <= k_arm_ready_via_height_limit_mm && within(ready.via_pitch.right) &&
+           within(ready.via_pitch.forward) && within(ready.via_pitch.up) &&
+           angle_within(ready.via_hint.polar, 0, 180) &&
+           angle_within(ready.via_hint.azimuth, -180, 180) &&
+           angle_within(ready.large_via_hint.polar, 0, 180) &&
+           angle_within(ready.large_via_hint.azimuth, -180, 180);
+}
+
+/// \brief The via hint angles of `ready` in descent order: `via_hint` polar and azimuth, then
+///   `large_via_hint` polar and azimuth.
+std::array<DegreeI32*, 4> readyHintComponents(ArmReadyPath& ready) {
+    return {&ready.via_hint.polar, &ready.via_hint.azimuth, &ready.large_via_hint.polar,
+            &ready.large_via_hint.azimuth};
+}
+
+/// \brief The ready descent of Design §4 from `start` on `base`.
+ArmReadySearchResult readyDescent(suit::SuitType type, ArmLayout const& base,
+                                  ArmReadyPath const& start, std::size_t start_index) {
+    ArmLayout layout = base;
+    layout.ready = start;
+    Evaluation current{armReadyViolations(layout, type).size(), readyScore(type, layout)};
+    std::fprintf(stderr, "[arm_layout] %s ready start s%zu: %zu violations, score %lld\n",
+                 suitName(type), start_index + 1, current.count,
+                 static_cast<long long>(current.score));
+    while (true) {
+        std::vector<ArmReadyPath> candidates;
+        for (std::size_t component = 0; component < 6; ++component) {
+            for (int const step : {10, 20, 40, 80}) {
+                for (int const sign : {-1, 1}) {
+                    ArmReadyPath candidate = layout.ready;
+                    *readyComponents(candidate)[component] += (sign * step) * mm;
+                    if (readyAdmissible(candidate)) candidates.push_back(candidate);
+                }
+            }
+        }
+        std::size_t const hint_components = suit::describe(type).capacity.large > 0 ? 4 : 2;
+        for (std::size_t component = 0; component < hint_components; ++component) {
+            for (int const step : {5, 15}) {
+                for (int const sign : {-1, 1}) {
+                    ArmReadyPath candidate = layout.ready;
+                    *readyHintComponents(candidate)[component] += (sign * step) * deg;
+                    if (readyAdmissible(candidate)) candidates.push_back(candidate);
+                }
+            }
+        }
+        std::vector<std::optional<Evaluation>> evaluations(candidates.size());
+        std::atomic<std::size_t> next{0};
+        auto const work = [&] {
+            for (std::size_t i = next++; i < candidates.size(); i = next++) {
+                ArmLayout trial = layout;
+                trial.ready = candidates[i];
+                std::size_t const count = armReadyViolationCount(trial, type, current.count);
+                if (count > current.count) continue;
+                evaluations[i] = Evaluation{count, readyScore(type, trial)};
+            }
+        };
+        std::vector<std::thread> workers;
+        unsigned const threads = std::max(1U, std::thread::hardware_concurrency());
+        for (unsigned t = 0; t < threads; ++t) workers.emplace_back(work);
+        for (std::thread& worker : workers) worker.join();
+        std::optional<std::pair<Evaluation, ArmReadyPath>> best;
+        for (std::size_t i = 0; i < candidates.size(); ++i) {
+            if (!evaluations[i].has_value()) continue;
+            if (!best.has_value() || *evaluations[i] < best->first) {
+                best = std::pair{*evaluations[i], candidates[i]};
+            }
+        }
+        if (!best.has_value() || !(best->first < current)) break;
+        current = best->first;
+        layout.ready = best->second;
+        std::fprintf(
+            stderr,
+            "[arm_layout] %s ready s%zu: level (%lld, %lld, %lld) pitch (%lld, %lld, "
+            "%lld) hint (%lld, %lld) large hint (%lld, %lld): %zu violations, score "
+            "%lld\n",
+            suitName(type), start_index + 1,
+            static_cast<long long>(mmOf(layout.ready.via_level.right)),
+            static_cast<long long>(mmOf(layout.ready.via_level.forward)),
+            static_cast<long long>(mmOf(layout.ready.via_level.up)),
+            static_cast<long long>(mmOf(layout.ready.via_pitch.right)),
+            static_cast<long long>(mmOf(layout.ready.via_pitch.forward)),
+            static_cast<long long>(mmOf(layout.ready.via_pitch.up)),
+            static_cast<long long>(layout.ready.via_hint.polar.numerical_value_in(deg)),
+            static_cast<long long>(layout.ready.via_hint.azimuth.numerical_value_in(deg)),
+            static_cast<long long>(layout.ready.large_via_hint.polar.numerical_value_in(deg)),
+            static_cast<long long>(layout.ready.large_via_hint.azimuth.numerical_value_in(deg)),
+            current.count, static_cast<long long>(current.score));
+    }
+    return ArmReadySearchResult{
+        .ready = layout.ready, .violations = current.count, .score_r = current.score};
+}
+
+}  // namespace
+
+ArmReadySearchResult searchArmReady(suit::SuitType type) {
+    ArmLayout const base = suitArmLayout(type);
+    double const height_mm = static_cast<double>(mmOf(suit::describe(type).height));
+    weapon::WeaponType const first = armGunSet(type, 1.0).front();
+    ArmReadyPose const hang = armLayoutReady(base, type, first, 1.0, 0.0, 0.0);
+    ArmReadyPose const drawn = armLayoutReady(base, type, first, 1.0, 0.0, 1.0);
+    WeaponPart const rail = *weaponRail(first, weapon::WeaponCategoryType::k_arm);
+    Vec3<Length> const middle =
+        (hang.joint[2] + railClawAnchor(drawn.gun, rail, drawn.slide)) * 0.5;
+    FrameOffsetMm const shoulder = firingOffset(type, FiringMount::k_right_shoulder);
+    double const shoulder_right = static_cast<double>(mmOf(shoulder.right));
+    double const root_right = static_cast<double>(mmOf(base.root.right));
+    double const root_forward = static_cast<double>(mmOf(base.root.forward));
+    ArmFireHint const fire_hint = suitGeometry(type).arm.fire_hint;
+    ArmFireHint const outward{.polar = 90 * deg, .azimuth = 90 * deg};
+    auto const level = [](double right, double forward, double up, ArmFireHint hint) {
+        return ArmReadyPath{.via_level = {.right = roundedTen(right),
+                                          .forward = roundedTen(forward),
+                                          .up = roundedTen(up)},
+                            .via_pitch = {},
+                            .via_hint = hint,
+                            .large_via_hint = hint};
+    };
+    std::vector<ArmReadyPath> starts;
+    for (ArmFireHint const hint : {fire_hint, outward}) {
+        starts.push_back(level(middle.x.numerical_value_in(mm), middle.y.numerical_value_in(mm),
+                               height_mm, hint));
+        starts.push_back(level(shoulder_right, root_forward, height_mm + 100.0, hint));
+        starts.push_back(level(root_right, root_forward, height_mm + 200.0, hint));
+        starts.push_back(level(shoulder_right, 0.0, height_mm, hint));
+    }
+    std::optional<ArmReadySearchResult> best;
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        ArmReadySearchResult const result = readyDescent(type, base, starts[i], i);
+        if (!best.has_value() || std::tie(result.violations, result.score_r) <
+                                     std::tie(best->violations, best->score_r)) {
+            best = result;
+        }
+    }
+    return *best;
 }
 
 ArmSearchResult searchArmLayout(suit::SuitType type) {
