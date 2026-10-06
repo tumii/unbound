@@ -75,6 +75,25 @@ TEST_F(LightSearchTest, ReportsTheRecountedKeys) {
     EXPECT_EQ(result.keys, searchKeys(suit::SuitType::k_light, result.candidate));
 }
 
+TEST_F(LightSearchTest, EndsNoWorseThanItsFirstStartWithoutPans) {
+    suit::SuitType const t = suit::SuitType::k_light;
+    ThrusterLayout const s1 = k_suit_geometry_inputs[toUnderlying(t)].thrusters;
+    ThrusterCandidate const start{
+        .body = packFollowingInnerMains(rowBody(t), s1), .layout = s1, .mounts = {}};
+    EXPECT_LE(result.keys, searchKeys(t, start));
+}
+
+// A1: the light's pasted rows are the search's output, without hand edit (suit_geometry.hpp).
+TEST_F(LightSearchTest, ReproducesTheLightsPastedRows) {
+    suit::SuitType const t = suit::SuitType::k_light;
+    SuitGeometryInputs const& in = k_suit_geometry_inputs[toUnderlying(t)];
+    EXPECT_EQ(result.candidate.layout.pod_radius, in.thrusters.pod_radius);
+    EXPECT_EQ(result.candidate.layout.pair_count, in.thrusters.pair_count);
+    EXPECT_EQ(result.candidate.layout.right, in.thrusters.right);
+    EXPECT_EQ(result.candidate.mounts, k_thruster_mount_rows[toUnderlying(t)]);
+    EXPECT_TRUE(sameBody(result.candidate.body, in.body_proportions));
+}
+
 TEST_F(LightSearchTest, IsDeterministic) {
     SearchResult const again = searchThrusterLayout(suit::SuitType::k_light);
     EXPECT_EQ(again.keys, result.keys);
