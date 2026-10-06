@@ -45,7 +45,12 @@ struct MuscleSolid {
 ///   host part. Every solid's kind is its host's kind. Count: 31 with `k_muscle_specs`.
 /// \detail Per right (or centre) solid, with `H = anatomyHost(suit, host_index)`, `spec` its row,
 ///   `n` the unit seat direction:
-///   - reference sizes: a box host's `(right, forward, up)` half extents about its centre `a`; a
+///   - reference sizes: a box host's `(right, forward, up)` half extents about its centre `a`,
+///     except that on a `k_pelvis` host with a non-zero `taper_bottom_half_right` the `right`
+///     reference is the box's half width at the anchor's own height, `bottom + (top - bottom) *
+///     (1 + anchor_up / 100) / 2` (`top = half_extents.right`, `bottom =
+///     taper_bottom_half_right`, real arithmetic), so the pelvis muscles follow its taper
+///     (PLAN-body-proportions, developer 2026-10-06); a
 ///     capsule host's length `L = |b - a|`, axis `u = (b - a) / L`, and at `t = anchor_up / 100`
 ///     the axis point `a + u L t` and radius `r_t = radius + (end_radius - radius) t`;
 ///   - anchor `Q`: a box host's centre plus each anchor percent of the matching half extent; a

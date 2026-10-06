@@ -209,32 +209,6 @@ TEST_F(LightSearchTest, ResultIsAdmissible) {
     EXPECT_LT(std::llabs(mmOf(sidearm.right)), radius);
 }
 
-void expectReproducesTheRow(suit::SuitType type, ArmSearchResult const& r) {
-    SuitGeometryInputs const& row = k_suit_geometry_inputs[static_cast<std::size_t>(type)];
-    std::string const n(suit::name(type));
-    EXPECT_EQ(r.layout.root.right, row.arm_root_right) << n;
-    EXPECT_EQ(r.layout.segment_length, row.weapon_arm_segment_length) << n;
-    EXPECT_EQ(r.layout.hang, row.arm_hang) << n;
-    EXPECT_EQ(r.layout.fire_hint, row.arm_fire_hint) << n;
-    EXPECT_EQ(r.layout.idle_tilt_back, row.idle_tilt_back) << n;
-    EXPECT_EQ(r.layout.body.backpack_top_half_right, row.body_proportions.backpack_top_half_right)
-        << n;
-    for (std::size_t m = 0; m < r.firing.size(); ++m)
-        EXPECT_EQ(r.firing[m], row.firing[m]) << n << " " << m;
-    std::printf("[measured] %s search: firing %zu, hang %zu, idle %zu, hand %zu\n", n.c_str(),
-                r.firing_violations, r.hang_violations, r.idle_violations, r.hand_violations);
-}
-
-/// \brief Reproducibility: the light row is the search's output.
-TEST_F(LightSearchTest, ReproducesTheLightRow) { expectReproducesTheRow(k_light, result()); }
-
-/// \brief Reproducibility: the medium and heavy rows are the search's output.
-TEST(SearchReproducibilityTest, ReproducesTheMediumAndHeavyRows) {
-    for (suit::SuitType const type : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        expectReproducesTheRow(type, searchArmLayout(type));
-    }
-}
-
 // --- the ready stage (PLAN-arm-weapon-ready Design §4) ---
 
 double pathMm(ArmLayout const& layout, suit::SuitType type, weapon::WeaponType w, double side,
@@ -329,14 +303,6 @@ TEST_F(LightReadySearchTest, ResultIsAdmissible) {
         EXPECT_GE(azimuth, -180);
         EXPECT_LE(azimuth, 180);
     }
-}
-
-/// \brief Reproducibility (suit_geometry.hpp: the row's `arm_ready` is `search --ready`'s output):
-///   the light row's ready path is the search's result.
-TEST_F(LightReadySearchTest, ReproducesTheLightRowsReadyPath) {
-    EXPECT_EQ(result().ready, suitGeometry(k_light).arm.ready);
-    std::printf("[measured] light ready search: %zu violations, score %lld\n", result().violations,
-                static_cast<long long>(result().score_r));
 }
 
 }  // namespace

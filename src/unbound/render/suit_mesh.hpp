@@ -383,7 +383,9 @@ void appendMesh(EntityMeshData& into, EntityMeshData const& mesh);
 ///   (`k_loft_rings`, from the top face down), each symmetric front to back about its centre (its
 ///   forward half axis equals its backward one; no pull-back); the chest's lowest and the
 ///   abdomen's highest ring coincide in the body frame, at the chest joint's height (the waist
-///   where the two torso blocks meet; the blocks' own faces may overlap by 1 mm, `buildCoreBody`).
+///   where the two torso blocks meet). The abdomen's rings span its block from its bottom face
+///   up to the chest joint's height only: its telescoped extension into the chest
+///   (`buildCoreBody`, PLAN-body-proportions) carries no ring.
 ///   A left part's rings are its right twin's mirrored in `x` (centre and both axes).
 ///   Deterministic.
 [[nodiscard]] std::vector<LoftRing> undersuitRings(suit::SuitType suit, std::size_t part_index);

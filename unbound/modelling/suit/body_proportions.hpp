@@ -19,9 +19,11 @@ struct TaperedRadius {
     constexpr bool operator==(TaperedRadius const&) const = default;
 };
 
-/// \brief A torso block's horizontal sizes; its vertical span comes from two joint heights.
+/// \brief A torso block's horizontal sizes and edge radius. Its vertical span comes from two joint
+///   heights and, for the abdomen and the pelvis, its `rounding`: those blocks reach `rounding`
+///   above their upper joint into the block above (the telescoping torso, `buildCoreBody`).
 ///   `top_half_right`/`bottom_half_right`: half widths at the top/bottom face; `half_forward`:
-///   half depth; `rounding`: edge radius.
+///   half depth; `rounding`: edge radius and, for the abdomen and the pelvis, that extension.
 struct TorsoBlock {
     MilliMeterI32 top_half_right;
     MilliMeterI32 bottom_half_right;
@@ -167,6 +169,35 @@ struct BodyLandmarks {
         .backpack_top = backpack_top,
         .backpack_center_up = backpack_bottom + ((backpack_top - backpack_bottom) / 2),
         .backpack_rear = backpack_forward - p.backpack_half_forward,
+    };
+}
+
+/// \brief The drawn half widths a viewer sees from the front (body frame, mm, from the mirror
+///   plane): the outer edge at the shoulders, the chest's top face, the waist (the abdomen's bottom
+///   face) and the outer edge of the legs at the hip joints.
+struct BodySilhouette {
+    MilliMeterI32 shoulder;
+    MilliMeterI32 chest;
+    MilliMeterI32 waist;
+    MilliMeterI32 hip;
+    constexpr bool operator==(BodySilhouette const&) const = default;
+};
+
+/// \brief The silhouette of `p`'s drawn mannequin, each exactly this expression with
+///   `h = p.inflation / 2` (the `drawnInflation` of every part involved):
+///   `shoulder = shoulder_half_width + max(shoulder_joint_radius, upper_arm_radius.start) + h`;
+///   `chest = chest.top_half_right + h`; `waist = abdomen.bottom_half_right + h`;
+///   `hip = hip_half_width + max(hip_joint_radius, thigh_radius.start) + h`.
+///   Pure integer arithmetic (`/` truncates toward zero). Reads no other field.
+/// \pre `p.inflation >= 0`.
+[[nodiscard]] constexpr BodySilhouette bodySilhouette(BodyProportions const& p) {
+    MilliMeterI32 const h = p.inflation / 2;
+    return BodySilhouette{
+        .shoulder =
+            p.shoulder_half_width + std::max(p.shoulder_joint_radius, p.upper_arm_radius.start) + h,
+        .chest = p.chest.top_half_right + h,
+        .waist = p.abdomen.bottom_half_right + h,
+        .hip = p.hip_half_width + std::max(p.hip_joint_radius, p.thigh_radius.start) + h,
     };
 }
 

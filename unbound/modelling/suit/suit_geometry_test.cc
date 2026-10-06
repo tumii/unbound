@@ -1185,5 +1185,108 @@ TEST(ThrusterPlacementRelationsTest, FailWhenThePacksBottomIsWiderThanItsTop) {
     }
 }
 
+// PLAN-body-proportions: the silhouette targets and the rows' graded proportions, as relations.
+
+/// \brief `v` in whole millimetres, widened for cross products.
+I64 mmOf(MilliMeterI32 v) { return I64{v.numerical_value_in(mm)}; }
+
+/// \brief Whether `a_num / a_den < b_num / b_den`, as a cross product (positive denominators).
+bool ratioLess(MilliMeterI32 a_num, MilliMeterI32 a_den, MilliMeterI32 b_num, MilliMeterI32 b_den) {
+    return mmOf(a_num) * mmOf(b_den) < mmOf(b_num) * mmOf(a_den);
+}
+
+TEST(SilhouetteTargetTest, TheVTaperMinimumOrdersLightHeavyMedium) {
+    EXPECT_LT(silhouetteTarget(suit::SuitType::k_light).v_taper_min_percent,
+              silhouetteTarget(suit::SuitType::k_heavy).v_taper_min_percent);
+    EXPECT_LT(silhouetteTarget(suit::SuitType::k_heavy).v_taper_min_percent,
+              silhouetteTarget(suit::SuitType::k_medium).v_taper_min_percent);
+}
+
+TEST(SilhouetteTargetTest, TheHeavyAllowsTheLargestWaistShare) {
+    I32 const heavy = silhouetteTarget(suit::SuitType::k_heavy).waist_share_max_percent;
+    EXPECT_GT(heavy, silhouetteTarget(suit::SuitType::k_light).waist_share_max_percent);
+    EXPECT_GT(heavy, silhouetteTarget(suit::SuitType::k_medium).waist_share_max_percent);
+}
+
+TEST(SilhouetteTargetTest, EveryFieldIsPositiveAndTheWaistShareBelowTheWholeChest) {
+    for (suit::SuitType const t : k_suits) {
+        SilhouetteTarget const target = silhouetteTarget(t);
+        EXPECT_GT(target.v_taper_min_percent, 0) << suit::name(t);
+        EXPECT_GT(target.chest_over_hip_min_percent, 0) << suit::name(t);
+        EXPECT_GT(target.waist_share_max_percent, 0) << suit::name(t);
+        EXPECT_LT(target.waist_share_max_percent, 100) << suit::name(t);
+        EXPECT_EQ(silhouetteTarget(t), target) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, EachRowsSilhouetteMeetsItsTarget) {
+    for (suit::SuitType const t : k_suits) {
+        BodySilhouette const s = bodySilhouette(suitGeometry(t).body_proportions);
+        SilhouetteTarget const target = silhouetteTarget(t);
+        EXPECT_GE(100 * mmOf(s.shoulder), target.v_taper_min_percent * mmOf(s.hip))
+            << suit::name(t);
+        EXPECT_GE(100 * mmOf(s.chest), target.chest_over_hip_min_percent * mmOf(s.hip))
+            << suit::name(t);
+        EXPECT_LE(100 * mmOf(s.waist), target.waist_share_max_percent * mmOf(s.chest))
+            << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, SilhouettesAreGradedByClass) {
+    BodySilhouette const l = bodySilhouette(suitGeometry(suit::SuitType::k_light).body_proportions);
+    BodySilhouette const m =
+        bodySilhouette(suitGeometry(suit::SuitType::k_medium).body_proportions);
+    BodySilhouette const h = bodySilhouette(suitGeometry(suit::SuitType::k_heavy).body_proportions);
+    EXPECT_TRUE(ratioLess(l.shoulder, l.hip, h.shoulder, h.hip));
+    EXPECT_TRUE(ratioLess(h.shoulder, h.hip, m.shoulder, m.hip));
+    EXPECT_TRUE(ratioLess(l.waist, l.chest, h.waist, h.chest));
+    EXPECT_TRUE(ratioLess(m.waist, m.chest, h.waist, h.chest));
+}
+
+TEST(SuitProportionsTest, P1TheTorsoNarrowsDownward) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_GT(p.chest.top_half_right, p.chest.bottom_half_right) << suit::name(t);
+        EXPECT_GE(p.chest.bottom_half_right, p.abdomen.top_half_right) << suit::name(t);
+        EXPECT_GE(p.abdomen.top_half_right, p.abdomen.bottom_half_right) << suit::name(t);
+        EXPECT_GE(p.abdomen.bottom_half_right, p.pelvis.top_half_right) << suit::name(t);
+        EXPECT_GT(p.pelvis.top_half_right, p.pelvis.bottom_half_right) << suit::name(t);
+        EXPECT_GE(p.chest.half_forward, p.abdomen.half_forward) << suit::name(t);
+        EXPECT_GE(p.abdomen.half_forward, p.pelvis.half_forward) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, P2ThePelvisIsAVBetweenTheThighs) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_LE(p.pelvis.bottom_half_right, p.hip_half_width - (p.thigh_radius.start / 2))
+            << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, P3TheTelescopedExtensionsStayInsideTheirNeighbours) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_LT(p.abdomen.rounding, p.shoulder_up - p.chest_joint_up) << suit::name(t);
+        EXPECT_LT(p.pelvis.rounding, p.chest_joint_up - p.abdomen_joint_up) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, EveryTorsoRoundingIsBelowEachHalfSizeOfItsBuiltBlock) {
+    for (suit::SuitType const t : k_suits) {
+        for (BodyPart const& part : suitCoreBody(t)) {
+            if (part.kind != BodyPartKind::k_chest && part.kind != BodyPartKind::k_abdomen &&
+                part.kind != BodyPartKind::k_pelvis) {
+                continue;
+            }
+            EXPECT_LE(0 * mm, part.rounding);
+            EXPECT_LT(part.rounding, part.half_extents.right) << suit::name(t);
+            EXPECT_LT(part.rounding, part.half_extents.forward) << suit::name(t);
+            EXPECT_LT(part.rounding, part.half_extents.up) << suit::name(t);
+            EXPECT_LT(part.rounding, part.taper_bottom_half_right) << suit::name(t);
+        }
+    }
+}
+
 }  // namespace
 }  // namespace unbound

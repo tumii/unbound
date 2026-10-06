@@ -165,9 +165,14 @@ struct BodyPartBones {
 
 /// \brief Whether two parts may touch: true iff a bone of the first (`bone` or `end_bone` of
 ///   `bodyPartBones(first_kind, first_side)`) equals a bone of the second, or is `boneParent` of
-///   one, or the reverse. Symmetric; true for every part with itself. Siblings (two bones with the
-///   same parent) are not adjacent: the two thighs, a thigh and the abdomen, the head and the
-///   chest are not.
+///   one, or the reverse; and, beyond the bone rule, for `k_chest` with `k_pelvis` (either order).
+///   Symmetric; true for every part with itself. Siblings (two bones with the same parent) are not
+///   adjacent: the two thighs, a thigh and the abdomen, the head and the chest are not.
+/// \detail The chest-pelvis exception is the developer's decision (2026-10-06, run log O15,
+///   PLAN-body-proportions): the telescoped pelvis reaches `pelvis.rounding` into the abdomen's
+///   span (`buildCoreBody`), so at full forward torso pitch the chest's lower edge meets the
+///   pelvis's rounded top; that contact is a structural relation of the torso, on every suit, not
+///   a self-clip, and no bound on its depth is promised.
 /// \pre each `(kind, side)` valid as for `bodyPartBones`.
 [[nodiscard]] constexpr bool partsAdjacent(BodyPartKind first_kind, BodySide first_side,
                                            BodyPartKind second_kind, BodySide second_side) {
@@ -181,7 +186,8 @@ struct BodyPartBones {
             if (touch(x, y)) return true;
         }
     }
-    return false;
+    return (first_kind == BodyPartKind::k_chest && second_kind == BodyPartKind::k_pelvis) ||
+           (first_kind == BodyPartKind::k_pelvis && second_kind == BodyPartKind::k_chest);
 }
 
 /// \brief `part` grown by `delta`: sphere `radius + delta`; ellipsoid every semi-axis `+ delta`;
@@ -372,9 +378,9 @@ namespace detail {
 
 /// \brief The torso block `block` spanning the heights `bottom_up` .. `top_up` on the centre
 ///   line: centre `(0, 0, (bottom_up + top_up) / 2)`, half extents `(top_half_right,
-///   half_forward, (top_up - bottom_up + 1) / 2)` (rounded up, so an odd span overlaps its
-///   neighbours by 1 mm instead of leaving a gap), bottom half width `bottom_half_right`, its
-///   rounding.
+///   half_forward, (top_up - bottom_up + 1) / 2)` (rounded up), bottom half width
+///   `bottom_half_right`, its rounding. `buildCoreBody` passes tops that reach into the block above
+///   (a telescoping torso, PLAN-body-proportions), so neighbouring blocks overlap.
 [[nodiscard]] constexpr BodyPart torsoBox(BodyPartKind kind, TorsoBlock const& block,
                                           MilliMeterI32 bottom_up, MilliMeterI32 top_up) {
     return bodyBox(kind, BodySide::k_center,
@@ -440,11 +446,23 @@ inline namespace modelling {
 ///   - neck: capsule `j[k_neck]` to `j[k_head]`, both radii `neck_radius`.
 ///   - yoke: box at `(0, yoke_forward, yoke_bottom_up + yoke_half.up)`, half `yoke_half`, bottom
 ///     half width `yoke_bottom_half_right` (wider than its top), rounding `yoke_rounding`.
-///   - chest, abdomen, pelvis: the torso block (`chest`, `abdomen`, `pelvis`) spanning
-///     `chest_joint_up` .. `shoulder_up`, `abdomen_joint_up` .. `chest_joint_up`, `crotch_up` ..
-///     `abdomen_joint_up`: centre `(0, 0, (bottom + top) / 2)`, half `(top_half_right,
-///     half_forward, (top - bottom + 1) / 2)` (rounded up: neighbouring blocks meet or overlap by 1
-///     mm, never leave a gap), bottom half width `bottom_half_right`, its rounding.
+///   - chest: the torso block `chest` spanning `chest_joint_up .. shoulder_up`; abdomen: `abdomen`
+///     spanning `abdomen_joint_up .. chest_joint_up + abdomen.rounding`; pelvis: `pelvis` spanning
+///     `crotch_up .. abdomen_joint_up + pelvis.rounding`. Each as `torsoBox`: centre `(0, 0,
+///     (bottom + top) / 2)`, half `(top_half_right, half_forward, (top - bottom + 1) / 2)`, bottom
+///     half width `bottom_half_right`, its rounding. So the abdomen reaches `abdomen.rounding` into
+///     the chest and the pelvis `pelvis.rounding` into the abdomen (a telescoping torso,
+///     PLAN-body-proportions). With the table's clauses P1 and P3 (`k_suit_geometries`), at each
+///     seam height (`chest_joint_up`, `abdomen_joint_up`) every point on the two horizontal axes,
+///     `(x, 0, seam)` with `|x| <= w - 1` and `(0, y, seam)` with `|y| <= d - 1`, lies inside the
+///     union of the two blocks. Here `w` is the lower block's half width at the seam (its taper
+///     interpolated linearly between its bottom and top faces) and `d` its `half_forward`. Off the
+///     axes the blocks' rounded vertical edges cut the corners: `(w - 1, d - 1, seam)` is not
+///     promised (it lies 15 to 34 mm outside on the shipped rows). The seam is not groove-free
+///     either: the lower block's straight wall ends at the seam, where its own rounded top edge
+///     begins, so just above the seam the union's front and back fall back by a measured residual
+///     (core 1.5 to 2.3 mm at the chest seam, 5.4 to 6.0 mm at the abdomen seam; drawn 0 to 0.6 and
+///     3.7 to 4.2 mm; none across the width), measured, not promised.
 ///   - backpack: box at `(0, L.backpack_forward, L.backpack_center_up)` (`L = bodyLandmarks(p)`),
 ///     half `(backpack_top_half_right, backpack_half_forward, (L.backpack_top - L.backpack_bottom)
 ///     / 2)`, bottom half width `backpack_bottom_half_right`, rounding `backpack_rounding`.
@@ -480,9 +498,10 @@ inline namespace modelling {
         {.right = 0 * mm, .forward = p.yoke_forward, .up = p.yoke_bottom_up + p.yoke_half.up},
         p.yoke_half, p.yoke_bottom_half_right, p.yoke_rounding);
     body[4] = detail::torsoBox(BodyPartKind::k_chest, p.chest, p.chest_joint_up, p.shoulder_up);
-    body[5] =
-        detail::torsoBox(BodyPartKind::k_abdomen, p.abdomen, p.abdomen_joint_up, p.chest_joint_up);
-    body[6] = detail::torsoBox(BodyPartKind::k_pelvis, p.pelvis, p.crotch_up, p.abdomen_joint_up);
+    body[5] = detail::torsoBox(BodyPartKind::k_abdomen, p.abdomen, p.abdomen_joint_up,
+                               p.chest_joint_up + p.abdomen.rounding);
+    body[6] = detail::torsoBox(BodyPartKind::k_pelvis, p.pelvis, p.crotch_up,
+                               p.abdomen_joint_up + p.pelvis.rounding);
     body[7] = detail::bodyBox(
         BodyPartKind::k_backpack, c,
         {.right = 0 * mm, .forward = land.backpack_forward, .up = land.backpack_center_up},
