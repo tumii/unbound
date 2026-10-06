@@ -555,17 +555,18 @@ namespace detail {
 ///   right hand's grip (the palm point on the grip, moved back along `pose.forward` by the suit
 ///   hand's wrist-to-palm distance) lies within `upper_arm_length + forearm_length` of the right
 ///   shoulder of the body posed by the animation package's standing body motion (`bodyMotionTarget`
-///   of a grounded state, whose torso bends toward an upward look), so the right hand holds the
-///   grip, at every view pitch in [-89, +89] degrees, and on the upright body (the zero motion,
-///   the `body_motion = off` graphics setting: the right `k_shoulder_joint` centre of
-///   `bodyPartPoses(state, aim.frame)`) likewise; where the grip is out of reach the right arm
-///   stretches toward it as the clamped two-bone solve gives. Measured, not promised
+///   of a grounded state, whose torso bends and leans with the look, physics/look_rig.hpp), so the
+///   right hand holds the grip, at every view pitch in [-89, +89] degrees, and on the upright body
+///   (the zero motion, the `body_motion = off` graphics setting: the right `k_shoulder_joint`
+///   centre of `bodyPartPoses(state, aim.frame)`) likewise; where the grip is out of reach the
+///   right arm stretches toward it as the clamped two-bone solve gives. Measured, not promised
 ///   (PLAN-mannequin-skeleton D2): on the mannequin body, at whole-degree pitches and four view
-///   yaws, the wrist target lies up to 164.3 mm (light), 188.9 mm (medium) and 188.4 mm (heavy)
-///   beyond reach under the standing motion and up to 255.5, 287.9 and 297.1 mm on the upright
-///   body, in both cases at -89 degrees (the light's side-arm thumper, the medium's and heavy's
-///   chaingun M), where `lookSteepStandoff` stands the gun clear of the bent head
-///   (PLAN-look-pitch).
+///   yaws, the wrist target lies up to 109.2 mm (light), 105.6 mm (medium) and 125.5 mm (heavy)
+///   beyond reach under the standing motion (the side-arm thumper at +82 and +84, the heavy's
+///   chaingun M at +84: the torso leans back looking up, physics/look_rig.hpp) and up to 105.2,
+///   119.9 and 147.5 mm on the upright body (at -89 degrees: the light's side-arm thumper, the
+///   medium's and heavy's chaingun M, which `lookSteepStandoff` stands clear of the bent body).
+///   To be re-solved by PLAN-held-arm-reach (run log O17).
 [[nodiscard]] inline WeaponBoxPose firingWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                     InventorySlot slot) {
     weapon::WeaponType const weapon = state.loadout.weapons[static_cast<std::size_t>(slot)];
@@ -626,7 +627,7 @@ namespace detail {
 ///   measured, not promised (throwaway probe of PLAN-look-pitch, yaw in 15-degree steps, the
 ///   thrower's look along the aim so the eye is that look's): the round is still inside at its
 ///   last graced position for pitches -89..-81 on the light, -88..-82 on the medium and -89..-80
-///   on the heavy, at worst 114.5, 89.7 and 168.7 mm deep (pitch -83), and then hits its own
+///   on the heavy, at worst 115.0, 92.3 and 170.3 mm deep (pitch -83), and then hits its own
 ///   thrower on the first un-graced step.
 /// \pre `aim_dir` unit.
 [[nodiscard]] inline Vec3<Length> throwOrigin(PlayerState const& state,

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
+#include <limits>
 #include <numbers>
 #include <utility>
 
@@ -31,22 +32,36 @@ namespace unbound {
 /// \brief One degree in radians.
 inline constexpr double k_look_degree = std::numbers::pi / 180.0;
 
-/// \brief The neck's pitch limit either way, whole degrees (O4, developer 2026-10-05).
-inline constexpr double k_look_neck_limit_deg = 63.0;
+/// \brief The head's largest pitch up on the chest, whole degrees (O4, developer 2026-10-05).
+inline constexpr double k_look_neck_up_limit_deg = 63.0;
 
-/// \brief The look pitch, whole degrees, beyond which the upper body bends further down (looking
-///   down) or leans back (looking up): developer, "below the 60deg (or similar)".
+/// \brief The head's largest pitch down on the chest, whole degrees (developer, run log O17: about
+///   a human chin-to-chest flexion). The largest whole degree at which the jaw clears the yoke on
+///   every suit, at every heading and lattice offset (`bodySelfOverlaps`, core layer, 4 mm
+///   lattice, headings in 3-degree steps: the light's jaw meets its yoke from 50 degrees on, up to
+///   0.05 mm deep).
+inline constexpr double k_look_neck_down_limit_deg = 49.0;
+
+/// \brief The look pitch, whole degrees, beyond which the upper body leans back looking up: the
+///   developer's knee, "below the 60deg (or similar)", used both ways; looking down the bend takes
+///   over from the neck at the same pitch (`lookPose`).
 inline constexpr double k_look_bend_knee_deg = 60.0;
 
-/// \brief The torso's forward bend at the steepest downward look, whole degrees: `89 -
-///   k_look_neck_limit_deg`, so the head follows the look to the cap (developer P1).
-inline constexpr double k_look_bend_down_max_deg = 26.0;
+/// \brief The torso's largest forward bend, whole degrees: the largest whole degree at which the
+///   abdomen clears the hip joints on every suit, at every heading and lattice offset
+///   (`bodySelfOverlaps`, core layer, 4 mm lattice, headings in 3-degree steps: the heavy's
+///   abdomen meets its hip joints from 26 degrees on, up to 0.15 mm deep, 0.8 mm at 27; the
+///   light's from 29, the medium's from 30).
+inline constexpr double k_look_bend_down_max_deg = 25.0;
 
 /// \brief The torso's backward lean at the steepest upward look, whole degrees (developer P3).
 inline constexpr double k_look_lean_back_max_deg = 13.0;
 
-/// \brief `k_look_neck_limit_deg` in radians: the largest `|head_pitch|` of `lookPose`.
-inline constexpr double k_look_neck_limit = k_look_neck_limit_deg * k_look_degree;
+/// \brief `k_look_neck_up_limit_deg` in radians: the largest `head_pitch` of `lookPose`.
+inline constexpr double k_look_neck_up_limit = k_look_neck_up_limit_deg * k_look_degree;
+
+/// \brief `k_look_neck_down_limit_deg` in radians: the largest `-head_pitch` of `lookPose`.
+inline constexpr double k_look_neck_down_limit = k_look_neck_down_limit_deg * k_look_degree;
 
 /// \brief `k_look_bend_knee_deg` in radians.
 inline constexpr double k_look_bend_knee = k_look_bend_knee_deg * k_look_degree;
@@ -57,9 +72,9 @@ inline constexpr double k_look_bend_down_max = k_look_bend_down_max_deg * k_look
 /// \brief `k_look_lean_back_max_deg` in radians.
 inline constexpr double k_look_lean_back_max = k_look_lean_back_max_deg * k_look_degree;
 
-/// \brief The torso's forward bend per radian of downward look down to the knee: 15 degrees per
-///   90 (orchestrator decision D18, PLAN-body-motion fix round 1: 15 degrees at a -45 degree look
-///   read as aiming). A first value, to be judged in play.
+/// \brief The torso's forward bend per radian of downward look while the neck follows the look:
+///   15 degrees per 90 (orchestrator decision D18, PLAN-body-motion fix round 1: 15 degrees at a
+///   -45 degree look read as aiming). A first value, to be judged in play.
 inline constexpr double k_torso_look_down_share = 15.0 / 90.0;
 
 /// \brief The share of `BodyMotion::torso_pitch` the abdomen takes when the upper body bends at the
@@ -94,34 +109,34 @@ struct LookOffset {
 ///   elevation `view_pitch` (radians, positive up).
 /// \pre `view_pitch` finite.
 /// \detail With `θ = clamp(view_pitch, -C, C)` (`C = k_aim_frame_max_elevation`), `K =
-///   k_look_bend_knee`, `N = k_look_neck_limit`:
-///   - `torso_pitch`: `0` for `0 <= θ <= K`; `-θ * k_torso_look_down_share` for `-K <= θ < 0`;
-///     for `θ < -K`, `K * k_torso_look_down_share + (-θ - K) * (k_look_bend_down_max - K *
-///     k_torso_look_down_share) / (C - K)`; for `θ > K`, `-(θ - K) * k_look_lean_back_max / (C -
-///     K)`.
-///   - `head_pitch = clamp(θ + torso_pitch, -N, N)`.
-///   Consequences: both fields are continuous in `view_pitch`; `torso_pitch` is non-increasing
-///   in `view_pitch`, `0` exactly on `[0, K]`, `k_look_bend_down_max` at `-C` and
-///   `-k_look_lean_back_max` at `+C`, and constant beyond `±C`; `lookPose(0)` is `LookPose{}`
-///   exactly. `head_pitch - torso_pitch` (the head's world pitch) equals `θ` (1e-12) for every
-///   `θ` with `|θ + torso_pitch| <= N`, which holds on all of `[-C, 65°]`; above that `head_pitch`
-///   is `N` and the world pitch is `N - torso_pitch`, which is increasing and below `θ`. Pure;
-///   independent of the suit.
+///   k_look_bend_knee`, `D = k_look_neck_down_limit`, `U = k_look_neck_up_limit`, `B =
+///   k_look_bend_down_max`:
+///   - `torso_pitch`: `0` for `0 <= θ <= K`; for `θ < 0`, `max(-θ * k_torso_look_down_share,
+///     min(B, -θ - D))` (the bend takes 15 per 90 of the look while the neck follows, and from the
+///     pitch where the neck reaches `D`, `-D / (1 - k_torso_look_down_share)` = -58.8 degrees,
+///     the whole rest of the look until it reaches `B`, at `-(D + B)` = -74 degrees); for `θ > K`,
+///     `-(θ - K) * k_look_lean_back_max / (C - K)`.
+///   - `head_pitch = clamp(θ + torso_pitch, -D, U)`.
+///   Consequences: both fields are continuous in `view_pitch`; `torso_pitch` is non-increasing in
+///   `view_pitch`, `0` exactly on `[0, K]`, `B` on `[-C, -(D + B)]`, `-k_look_lean_back_max` at
+///   `+C`, and constant beyond `±C`; `head_pitch` lies in `[-D, U]`; `lookPose(0)` is `LookPose{}`
+///   exactly. `head_pitch - torso_pitch` (the head's world pitch) equals `θ` (1e-12) for every `θ`
+///   with `-D <= θ + torso_pitch <= U`, which holds on all of `[-(D + B), 65°]` = [-74, 65]
+///   degrees; below that it is `-(D + B)` (the eyes look the rest of the way down), above it `U -
+///   torso_pitch`, which is increasing and below `θ`. Pure; independent of the suit.
 [[nodiscard]] inline LookPose lookPose(double view_pitch) {
     double const cap = k_aim_frame_max_elevation;
     double const theta = std::clamp(view_pitch, -cap, cap);
-    double const knee_bend = k_look_bend_knee * k_torso_look_down_share;
     double torso = 0.0;
-    if (theta < -k_look_bend_knee) {
-        torso = knee_bend + ((-theta - k_look_bend_knee) * (k_look_bend_down_max - knee_bend) /
-                             (cap - k_look_bend_knee));
-    } else if (theta < 0.0) {
-        torso = -theta * k_torso_look_down_share;
+    if (theta < 0.0) {
+        torso = std::max(-theta * k_torso_look_down_share,
+                         std::min(k_look_bend_down_max, -theta - k_look_neck_down_limit));
     } else if (theta > k_look_bend_knee) {
         torso = -(theta - k_look_bend_knee) * k_look_lean_back_max / (cap - k_look_bend_knee);
     }
-    return LookPose{.torso_pitch = torso,
-                    .head_pitch = std::clamp(theta + torso, -k_look_neck_limit, k_look_neck_limit)};
+    return LookPose{
+        .torso_pitch = torso,
+        .head_pitch = std::clamp(theta + torso, -k_look_neck_down_limit, k_look_neck_up_limit)};
 }
 
 namespace detail {
@@ -226,6 +241,78 @@ struct LookVector {
         FrameOffsetMm{.right = 0 * mm, .forward = 0 * mm, .up = suitGeometry(suit).eye_height});
 }
 
+/// \brief How many points `lookHeadFrontMm` samples on each head part's sagittal outline.
+inline constexpr int k_look_head_outline_samples = 1440;
+
+/// \brief How far forward of the feet, along the body's heading, the head of `suit` bent by `pose`
+///   reaches at heights up to `top_up` above the feet (mm), or `-infinity` when no part of it lies
+///   that low.
+/// \pre `suit` valid; both fields of `pose` finite; `top_up` finite.
+/// \detail The head's envelope in the sagittal plane (the plane through the capsule axis along the
+///   heading, where both parts reach furthest forward), each part grown by the suit's full
+///   `inflation` `i` (the clearance envelope, as `bodyLandmarks`), with `p` the body proportions
+///   and `L = bodyLandmarks(p)`:
+///   - helmet: the ellipse of semi-axes `(p.helmet_half.forward, p.helmet_half.up)` about
+///     `L.head_center` (body.hpp's helmet ellipsoid), offset outward by `i`;
+///   - jaw guard: the rectangle of half extents `(p.jaw_half.forward, p.jaw_half.up)` about
+///     `(p.jaw_forward, p.chin_up + p.jaw_half.up)`, offset outward by `i` (rounding ignored).
+///   Each outline is sampled at `k_look_head_outline_samples` points (the ellipse evenly in its
+///   parameter; the rectangle's corner arcs evenly in the angle of the outward normal, and each of
+///   its four offset sides at as many evenly spaced points, ends included), each carried by
+///   `lookPointOffset(suit, pose, k_head, ·)`; the result is the largest `forward` of the samples
+///   whose `up <= top_up`. Monotone non-decreasing in `top_up`. Never more than `L.head_center`'s
+///   carried `forward` plus `L.head_reach` (the bounding sphere) for the helmet part.
+///   Deterministic. Pure.
+[[nodiscard]] inline double lookHeadFrontMm(suit::SuitType suit, LookPose const& pose,
+                                            double top_up) {
+    BodyProportions const& p = suitGeometry(suit).body_proportions;
+    BodyLandmarks const land = bodyLandmarks(p);
+    auto const mm_of = [](MilliMeterI32 v) {
+        return static_cast<double>(v.numerical_value_in(mm));
+    };
+    double const inflation = mm_of(p.inflation);
+    double best = -std::numeric_limits<double>::infinity();
+    auto const consider = [&](double forward, double up) {
+        LookOffset const carried =
+            lookPointOffset(suit, pose, LookCarrier::k_head,
+                            FrameOffsetMm{.right = 0 * mm,
+                                          .forward = static_cast<I32>(std::lround(forward)) * mm,
+                                          .up = static_cast<I32>(std::lround(up)) * mm});
+        double const lift_f = forward - std::round(forward);
+        double const lift_u = up - std::round(up);
+        double const down = pose.torso_pitch - pose.head_pitch;
+        double const f = carried.forward.numerical_value_in(mm) + (lift_f * std::cos(down)) +
+                         (lift_u * std::sin(down));
+        double const u = carried.up.numerical_value_in(mm) + (lift_u * std::cos(down)) -
+                         (lift_f * std::sin(down));
+        if (u <= top_up) best = std::max(best, f);
+    };
+    double const helmet_f = mm_of(p.helmet_half.forward);
+    double const helmet_u = mm_of(p.helmet_half.up);
+    double const jaw_f = mm_of(p.jaw_half.forward);
+    double const jaw_u = mm_of(p.jaw_half.up);
+    double const jaw_centre_f = mm_of(p.jaw_forward);
+    double const jaw_centre_u = mm_of(p.chin_up) + jaw_u;
+    for (int k = 0; k < k_look_head_outline_samples; ++k) {
+        double const t = 2.0 * std::numbers::pi * k / k_look_head_outline_samples;
+        double const ct = std::cos(t);
+        double const st = std::sin(t);
+        double const normal = std::hypot(helmet_u * ct, helmet_f * st);
+        consider(
+            mm_of(land.head_center.forward) + (helmet_f * ct) +
+                (inflation * helmet_u * ct / normal),
+            mm_of(land.head_center.up) + (helmet_u * st) + (inflation * helmet_f * st / normal));
+        consider(jaw_centre_f + std::copysign(jaw_f, ct) + (inflation * ct),
+                 jaw_centre_u + std::copysign(jaw_u, st) + (inflation * st));
+        double const along = (2.0 * k / k_look_head_outline_samples) - 1.0;
+        for (double const side : {-1.0, 1.0}) {
+            consider(jaw_centre_f + (side * (jaw_f + inflation)), jaw_centre_u + (along * jaw_u));
+            consider(jaw_centre_f + (along * jaw_f), jaw_centre_u + (side * (jaw_u + inflation)));
+        }
+    }
+    return best;
+}
+
 /// \brief The steep-aim standoff the simulation uses for `mount` of `suit`: modelling's rest-body
 ///   `firingSteepStandoff(suit, mount)` with `down` raised, where needed, to clear the body bent
 ///   for a vertical downward look.
@@ -237,17 +324,26 @@ struct LookVector {
 ///   `weaponClassTarget(k_side_arm).up` for `k_sidearm`; for `k_hand` `weaponClassTarget(c).up`
 ///   with `c = k_medium` when `describe(suit).capacity.medium > 0`, else `k_small`), `lift = o.up +
 ///   eye_height - p.shoulder_up` (`o = firingOffset(suit, mount)`, `eye_height =
-///   suitGeometry(suit).eye_height`), `F_head = lookPointOffset(suit, P, k_head,
-///   L.head_center).forward + L.head_reach`, `F_chest = lookPointOffset(suit, P, k_chest, (0,
-///   L.chest_front, p.shoulder_up)).forward` (mm): `up = T.up`, `down = max(T.down,
-///   ceil(max(F_head, F_chest) + clear - lift))` (rounded up to whole mm). So at a vertical
-///   downward aim the barrel line stands at least `clear` in front of both the bent head's reach
-///   and the bent chest's front at shoulder height, and never closer than before. Computed once per
-///   (suit, mount) on first use (thread-safe); deterministic. Pure.
+///   suitGeometry(suit).eye_height`), `F_head = lookHeadFrontMm(suit, P, top)` with `top =
+///   p.shoulder_up - o.forward + 2 * g.forward + k_steep_aim_margin` (`g = weaponClassTarget(c)` of
+///   the mount's held class: at a vertical downward aim the firing point is `o.forward` below the
+///   shoulder and no held gun of that class reaches more than its class length `2 g.forward` above
+///   it, as its muzzle anchor lies within the box; plus the margin), so only the part of the bent
+///   helmet and jaw that the gun can meet counts (round 2 of PLAN-look-pitch, developer run log
+///   O17: the head's own shape replaces the bounding sphere `L.head_center + L.head_reach`, to win
+///   back reach; `-infinity` when the head lies wholly above the gun), `F_chest =
+///   lookPointOffset(suit, P, k_chest, (0, L.chest_front, p.shoulder_up)).forward` (mm): `up =
+///   T.up`, `down = max(T.down, ceil(max(F_head, F_chest) + clear - lift))` (rounded up to whole
+///   mm). So at a vertical downward aim the barrel line stands at least `clear` in front of both
+///   the bent head's front and the bent chest's front at shoulder height, and never closer than
+///   before. Computed once per (suit, mount) on first use (thread-safe); deterministic. Pure.
 [[nodiscard]] inline SteepStandoff lookSteepStandoff(suit::SuitType suit, FiringMount mount) {
     using Table = std::array<std::array<SteepStandoff, toUnderlying(FiringMount::k_count)>,
                              toUnderlying(suit::SuitType::k_count)>;
     static Table const k_table = [] {
+        auto const mm_of = [](MilliMeterI32 v) {
+            return static_cast<double>(v.numerical_value_in(mm));
+        };
         Table built{};
         LookPose const bent = lookPose(-k_aim_frame_max_elevation);
         for (std::size_t suit_index = 0; suit_index < built.size(); ++suit_index) {
@@ -255,10 +351,6 @@ struct LookVector {
             SuitGeometry const& geometry = suitGeometry(type);
             BodyProportions const& proportions = geometry.body_proportions;
             BodyLandmarks const land = bodyLandmarks(proportions);
-            double const head_front =
-                lookPointOffset(type, bent, LookCarrier::k_head, land.head_center)
-                    .forward.numerical_value_in(mm) +
-                static_cast<double>(land.head_reach.numerical_value_in(mm));
             double const chest_front = lookPointOffset(type, bent, LookCarrier::k_chest,
                                                        FrameOffsetMm{.right = 0 * mm,
                                                                      .forward = land.chest_front,
@@ -274,6 +366,11 @@ struct LookVector {
                 MilliMeterI32 const clear = steepAimClear(weaponClassTarget(held_class).up);
                 MilliMeterI32 const lift = firingOffset(type, mount_kind).up + geometry.eye_height -
                                            proportions.shoulder_up;
+                FrameOffsetMm const held = weaponClassTarget(held_class);
+                double const top = mm_of(proportions.shoulder_up) -
+                                   mm_of(firingOffset(type, mount_kind).forward) +
+                                   (2.0 * mm_of(held.forward)) + mm_of(k_steep_aim_margin);
+                double const head_front = lookHeadFrontMm(type, bent, top);
                 double const needed = std::max(head_front, chest_front) +
                                       static_cast<double>(clear.numerical_value_in(mm)) -
                                       static_cast<double>(lift.numerical_value_in(mm));
