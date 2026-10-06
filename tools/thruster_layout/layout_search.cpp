@@ -107,8 +107,9 @@ constexpr I32 k_shoulder_scan_back_mm = 300;
 
 /// \brief Start s3 of Design §The search (orchestrator decision D34): `layout` with its shoulder
 ///   twin moved to the point of least `thrusterOrbGapMm` that keeps the relations (pack following),
-///   scanned on a 2 mm grid over R4's box (`right + r` within `r` of the shoulder edge, `up` within
-///   `2 r` of `chin_up`, `forward` from just behind the back to 300 mm further back); ties to the
+///   scanned on a 2 mm grid over R4's box (`right + r` within `r` of the shoulder edge, `forward`
+///   from just behind the back to 300 mm further back) at the shoulder's rest heights (`up` from
+///   `ceil(thrusterShoulderRestUpMm)` up to `k_shoulder_rest_margin_mm` above it); ties to the
 ///   first point in scan order (right, forward, up ascending, forward from the back outward).
 ThrusterLayout shoulderSeeded(suit::SuitType type, ThrusterLayout layout) {
     BodyProportions const& p = rowBody(type);
@@ -119,12 +120,13 @@ ThrusterLayout shoulderSeeded(suit::SuitType type, ThrusterLayout layout) {
     I32 const edge =
         (p.shoulder_half_width + p.shoulder_joint_radius + p.inflation).numerical_value_in(mm) - r;
     I32 const back = -(p.chest.half_forward + p.inflation).numerical_value_in(mm) - r - 1;
-    I32 const chin = p.chin_up.numerical_value_in(mm);
+    auto const rest = static_cast<I32>(std::ceil(thrusterShoulderRestUpMm(p, layout.pod_radius)));
+    auto const margin = static_cast<I32>(k_shoulder_rest_margin_mm);
     double best_gap = std::numeric_limits<double>::infinity();
     ThrusterLayout best = layout;
     for (I32 x = edge - r; x <= edge + r; x += k_shoulder_scan_step_mm) {
         for (I32 y = back; y >= back - k_shoulder_scan_back_mm; y -= k_shoulder_scan_step_mm) {
-            for (I32 z = chin - (2 * r); z <= chin + (2 * r); z += k_shoulder_scan_step_mm) {
+            for (I32 z = rest; z <= rest + margin; z += k_shoulder_scan_step_mm) {
                 ThrusterLayout moved = layout;
                 moved.right[q].center = {.right = x * mm, .forward = y * mm, .up = z * mm};
                 std::optional<ThrusterCandidate> const c =

@@ -495,8 +495,15 @@ double thrusterOrbGapMinMm(ThrusterRole role) {
     return k_mount_orb_gap_mm + (2.5 * k_mount_fork_tube_mm);
 }
 
-double thrusterOrbGapMaxMm(ThrusterRole role, MilliMeterI32 radius) {
-    return role == ThrusterRole::k_shoulder ? k_shoulder_orb_gap_max_mm : mmOf(radius);
+double thrusterShoulderRestUpMm(BodyProportions const& body, MilliMeterI32 radius) {
+    return mmOf(body.shoulder_up + body.shoulder_joint_radius +
+                drawnInflation(BodyPartKind::k_shoulder_joint, body.inflation) + radius);
+}
+
+double thrusterOrbGapMaxMm(ThrusterRole role, MilliMeterI32 radius, BodyProportions const& body) {
+    if (role != ThrusterRole::k_shoulder) return mmOf(radius);
+    return mmOf(body.shoulder_joint_radius +
+                drawnInflation(BodyPartKind::k_shoulder_joint, body.inflation) + radius);
 }
 
 bool stowFitDeferred(suit::SuitType suit) { return suit == suit::SuitType::k_heavy; }
@@ -721,7 +728,9 @@ I64 stowFitDepthMm(suit::SuitType suit, ThrusterCandidate const& c) {
 }
 
 bool coverageExempt(suit::SuitType suit, ThrusterCheckPose const& pose, std::size_t exhaust) {
-    return suit == suit::SuitType::k_light && std::string_view(pose.name) == "root_pitch-" &&
+    (void)suit;
+    std::string_view const name(pose.name);
+    return (name == "root_pitch-" || name == "stand_view+89") &&
            k_jet_directions[exhaust] == JetDirection{.out = 0, .forward = 1, .up = 0};
 }
 
@@ -766,12 +775,17 @@ I64 thrusterLayoutExcess(suit::SuitType suit, ThrusterCandidate const& c, MilliM
         double const gap = thrusterOrbGapMm(body, pod);
         bool const yoked = mount.kind == ThrusterMountKind::k_yoked;
         double const rho = yoked ? yokeBoundMm(mount) : r;
-        excess += ceilPositive(gap - thrusterOrbGapMaxMm(pod.role, pod.radius)) +
+        excess += ceilPositive(gap - thrusterOrbGapMaxMm(pod.role, pod.radius, c.body)) +
                   ceilPositive(thrusterOrbGapMinMm(pod.role) - gap) +
                   thrusterCapsulePokeMm(suit, pod) +
                   ceilPositive(rho - stowDistance(stows, pointOf(pod.center))) +
                   ceilPositive(mountStowDepth(mount, stows));
         if (yoked) excess += ceilPositive(strutBodyDepth(mount, body));
+        if (pod.role == ThrusterRole::k_shoulder) {
+            double const rest = thrusterShoulderRestUpMm(c.body, pod.radius);
+            double const up = mmOf(pod.center.up);
+            excess += ceilPositive(rest - up) + ceilPositive(up - rest - k_shoulder_rest_margin_mm);
+        }
     }
     return excess;
 }

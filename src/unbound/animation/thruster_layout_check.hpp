@@ -50,14 +50,25 @@ namespace unbound {
 ///   radius, so the turning fork never enters the body). Pure.
 [[nodiscard]] double thrusterOrbGapMinMm(ThrusterRole role);
 
-/// \brief The largest gap (mm) C1 allows a shoulder orb (developer 2026-10-06: the shoulder's bound
-///   loosened, R4 kept): the smallest shoulder gap R4 allows is 50.3 mm on the medium and 65.8 mm
-///   on the heavy (a 2 mm scan of the R4 box), so 70 mm, with a little margin.
-inline constexpr double k_shoulder_orb_gap_max_mm = 70.0;
+/// \brief How far (mm) above its rest height a shoulder orb may sit (`thrusterShoulderRestUpMm`):
+///   one search step's worth of play above the joint (engineering, developer 2026-10-06: the
+///   shoulder orb rests on the joint).
+inline constexpr double k_shoulder_rest_margin_mm = 10.0;
 
-/// \brief The upper gap bound of C1 (mm): `k_shoulder_orb_gap_max_mm` for `k_shoulder`, `radius`
-///   (the orb radius) for every other role. Pure.
-[[nodiscard]] double thrusterOrbGapMaxMm(ThrusterRole role, MilliMeterI32 radius);
+/// \brief The rest height (mm, body frame `up`) of a shoulder orb of radius `radius` on proportions
+///   `body` (developer 2026-10-06, replacing C1's gap bound for the shoulder): just clear of the
+///   drawn shoulder-joint sphere, `shoulder_up + shoulder_joint_radius +
+///   drawnInflation(k_shoulder_joint, inflation) + radius`. C1 then holds the shoulder at `up` in
+///   `[rest, rest + k_shoulder_rest_margin_mm]`; its gap follows from that height and R4 (about 76,
+///   101 and 125 mm on the light, medium and heavy rows). Pure.
+[[nodiscard]] double thrusterShoulderRestUpMm(BodyProportions const& body, MilliMeterI32 radius);
+
+/// \brief The upper gap bound of C1 (mm): `radius` (the orb radius) for every role but
+///   `k_shoulder`, whose orb rests on the joint (`thrusterShoulderRestUpMm`) and may stand off the
+///   body by at most the drawn joint radius plus its own: `shoulder_joint_radius +
+///   drawnInflation(k_shoulder_joint, body.inflation) + radius`. Pure.
+[[nodiscard]] double thrusterOrbGapMaxMm(ThrusterRole role, MilliMeterI32 radius,
+                                         BodyProportions const& body);
 
 /// \brief Whether `suit`'s stow fit is deferred: true for the heavy only (developer 2026-10-06: the
 ///   heavy's stows wait for PLAN-high-base-short-arm; its stow fit is measured, not in the
@@ -232,9 +243,11 @@ struct ThrusterLayoutKeys {
     auto operator<=>(ThrusterLayoutKeys const&) const = default;
 };
 
-/// \brief Whether `(suit, pose, exhaust)` is the one coverage case logged instead of asserted
-///   (PLAN-thruster-layout stop condition 2, kept by the developer 2026-10-05): the light pitched
-///   back (`root_pitch-`) with the exhaust straight forward `(0, 1, 0)`. Pure.
+/// \brief Whether `(suit, pose, exhaust)` is exempt from A4 by design (developer 2026-10-06): the
+///   world-forward exhaust `(0, 1, 0)` in the leaning-back poses `root_pitch-` and `stand_view+89`,
+///   on every suit. Rationale: "shoulder thrusters tilt the body back, then the mains fire
+///   down-forward"; the leaned-back body hides the shoulders' forward flame behind the shoulder
+///   joints, and the down-forward exhaust `(0, 1, -1)` keeps its coverage there. Pure.
 [[nodiscard]] bool coverageExempt(suit::SuitType suit, ThrusterCheckPose const& pose,
                                   std::size_t exhaust);
 
@@ -251,8 +264,10 @@ struct ThrusterLayoutKeys {
 ///   rounded up): over the right twins, with `gap = thrusterOrbGapMm(buildBody(c.body), orb)`, `r`
 ///   the radius and `M = thrusterMounts(suit, c, length)`, the stows `S = armLayoutStowsAt(suit,
 ///   derivedStowFloor(c.body, c.layout))`:
-///   - `max(0, gap - thrusterOrbGapMaxMm(role, r))` and `max(0, thrusterOrbGapMinMm(role) - gap)`
-///     (C1);
+///   - `max(0, gap - thrusterOrbGapMaxMm(role, r, c.body))` and `max(0, thrusterOrbGapMinMm(role) -
+///   gap)`
+///     (C1); for a `k_shoulder` twin also `max(0, rest - up)` and `max(0, up - rest -
+///     k_shoulder_rest_margin_mm)` with `rest = thrusterShoulderRestUpMm(c.body, r)`;
 ///   - `thrusterCapsulePokeMm`;
 ///   - `max(0, ρ - min over solids of S of weaponBoxOutsideMm(solid, centre))` with `ρ = r`
 ///     (`k_pan_only`) or `yokeBoundMm` (`k_yoked`) (C5);
