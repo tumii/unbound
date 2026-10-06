@@ -95,7 +95,8 @@ Quaternion rotationBetween(std::array<P, 3> const& from, std::array<P, 3> const&
 std::array<P, 3> readyAxes(BoneFrame const& chest, WeaponBoxPose const& hang_box,
                            WeaponBoxPose const& held, double s) {
     P const pitch_axis = chest.right * -1.0;
-    double const theta = std::atan2(dot(held.forward, chest.forward), dot(held.forward, chest.up));
+    double const raw = std::atan2(dot(held.forward, chest.forward), dot(held.forward, chest.up));
+    double const theta = raw <= -std::numbers::pi / 2.0 ? raw + (2.0 * std::numbers::pi) : raw;
     std::array<P, 3> const hang{hang_box.right, hang_box.forward, hang_box.up};
     std::array<P, 3> pitched{};
     std::array<P, 3> eased{};

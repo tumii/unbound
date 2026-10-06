@@ -48,9 +48,8 @@ struct ArmReadyPose {
 ///   an exact two-segment chain from `root` (`hang_joints[0] == root`, both segments `l`, relative
 ///   1e-9) whose elbow is off its chord; `hang_box`'s claw anchor at `hang_slide` on `rail` is
 ///   `hang_joints[2]` (as `hangingWeaponBox` places it); `via_hint` and `fire_hint` unit;
-///   `hang_box`'s and
-///   `held`'s axes unit, orthogonal and right-handed (`up == cross(right, forward)`); `rail` a
-///   `weaponRail` result.
+///   `hang_box`'s and `held`'s axes unit, orthogonal and right-handed (`up == cross(right,
+///   forward)`); `rail` a `weaponRail` result.
 /// \detail With `E0 = hang_joints[2]`, `T1 = railClawAnchor(held, rail, drawn_slide)` and `c = (1 -
 ///   k_rail_arm_soft_reach_band) * 2 l`:
 ///   - `tau <= 0`: exactly the hang: `joint = hang_joints`, `gun = hang_box`, `slide = hang_slide`,
@@ -62,16 +61,22 @@ struct ArmReadyPose {
 ///   - Otherwise, with `s = armReadyEase(tau)`:
 ///     - effector target `P = (1 - s)^2 E0 + 2 s (1 - s) via + s^2 T1` (quadratic Bezier);
 ///     - `slide = hang_slide + (drawn_slide - hang_slide) * s`;
-///     - gun axes: `theta = atan2(dot(held.forward, chest.forward), dot(held.forward, chest.up))`,
-///       `Rp(phi)` the right-hand rotation about `-chest.right` by `phi` (it turns `chest.up`
-///       toward `chest.forward`), `M = Rp(theta)` applied to `hang_box`'s axes, `D` the rotation
-///       taking `M`'s axes onto `held`'s as a unit quaternion with `w >= 0` (angle at most 180
-///       degrees), `D^s` the rotation about `D`'s axis by `s` times its angle (identity when `D`'s
-///       angle is below 1e-12); the axes are `D^s` applied after `Rp(theta s)` to `hang_box`'s
-///       axes, re-orthonormalised as `forward = unit(f)`, `right = unit(r - forward dot(r,
-///       forward))`, `up = cross(right, forward)`. So when `held`'s axes are `hang_box`'s turned
-///       about
-///       `-chest.right` by some angle in (-180, 180] degrees, `D` is the identity and the gun
+///     - gun axes: `theta` the angle of `held.forward` from `chest.up` toward `chest.forward`,
+///       `atan2(dot(held.forward, chest.forward), dot(held.forward, chest.up))` taken in (-90,
+///       270] degrees (orchestrator amendment D20: 360 degrees added to a value at or below -90,
+///       so the gun always turns forward over the top; the plain `atan2` range gave about -178
+///       instead of +182 for a held gun leaning a degree or two backward at a steep downward aim,
+///       which pitched the gun backward behind the head and pack and jumped by about 356 degrees
+///       where the aim crossed about -87 degrees; the cut at -90, a held gun pointing straight
+///       back, is never reached by a drawn gun, so `theta` is continuous in the aim), `Rp(phi)` the
+///       right-hand rotation about `-chest.right` by `phi` (it turns `chest.up` toward
+///       `chest.forward`), `M = Rp(theta)` applied to `hang_box`'s axes, `D` the rotation taking
+///       `M`'s axes onto `held`'s as a unit quaternion with `w >= 0` (angle at most 180 degrees),
+///       `D^s` the rotation about `D`'s axis by `s` times its angle (identity when `D`'s angle is
+///       below 1e-12); the axes are `D^s` applied after `Rp(theta s)` to `hang_box`'s axes,
+///       re-orthonormalised as `forward = unit(f)`, `right = unit(r - forward dot(r, forward))`,
+///       `up = cross(right, forward)`. So when `held`'s axes are `hang_box`'s turned about
+///       `-chest.right` by some angle in (-90, 270] degrees, `D` is the identity and the gun
 ///       pitches by exactly that angle eased (no roll);
 ///     - `gun.half_extents = held.half_extents`, and the centre such that `railClawAnchor(gun,
 ///       rail, slide) == P` within 1e-9 mm;
@@ -82,8 +87,8 @@ struct ArmReadyPose {
 ///       fire_hint, 2 s - 1, chest.right)` from `s = 1/2` on (exactly `via_hint` at `s = 1/2`),
 ///       with `h0` the unit part of `hang_joints[1] - root` orthogonal to `E0 - root`;
 ///     - `hint = h`, `joint = solveTwoBone(root, P, l, l, h)`, so the effector is on `P` whenever
-///     `|P - root|
-///       <= 2 l` (otherwise the arm points straight at `P` and the claws are off the rail).
+///       `|P - root| <= 2 l` (otherwise the arm points straight at `P` and the claws are off the
+///       rail).
 ///   Continuous in `tau` on [0, 1]: at `tau -> 0` the two-bone solve toward `E0` bending toward
 ///   `h0` is `hang_joints` and the gun tends to `hang_box`'s centre and axes (only `half_extents`
 ///   switch to `held`'s, which differ for the impalers alone); at `tau -> 1` the interior tends to
@@ -143,10 +148,9 @@ namespace detail {
 ///   arm slot on side +1, the large carrier's slot on side -1), or `k_grapple` on side +1 with
 ///   `state.arm.item == k_grapple`; every field of `motion` finite.
 /// \detail Body motion: `J`, `B0`, `V`, `hv`, `R` and `Q` follow the chest of `T`; `B1` and `T1`
-/// are
-///   world-referenced. So the hang end rides on the chest and the drawn end is the same for every
-///   `motion`. The promises over the path (no clip, on the rail, no snap, no detour, at every pitch
-///   of `k_arm_ready_pitches`) are `armReadyViolations` of animation/arm_layout.hpp. Pure.
+///   are world-referenced. So the hang end rides on the chest and the drawn end is the same for
+///   every `motion`. Clearance, rail contact, evenness and detour over the path are measured, not
+///   met; see `armReadyViolations` of animation/arm_layout.hpp. Pure.
 [[nodiscard]] ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double side,
                                         weapon::WeaponType type, double tau,
                                         BodyMotion const& motion = {});
