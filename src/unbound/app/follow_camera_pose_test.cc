@@ -22,15 +22,17 @@ PlayerState agentMoving(std::int64_t from_x, std::int64_t to_x, std::int64_t y) 
     return agent;
 }
 
-TEST(FollowCameraPoseTest, FirstPersonSitsAtTheBlendedFeetRaisedByTheEyeHeight) {
+TEST(FollowCameraPoseTest, FirstPersonSitsAtTheBlendedFeetPlusTheEyeOffsetOfTheLook) {
     GameMap const map = flatFloor();
     PlayerState const agent = agentMoving(-2000, 2000, 1000);
     ui::FollowLook const look{0.7, -0.2};
     CameraPose const pose =
         followCameraPose(agent, ui::FollowView::k_first, look, ThirdPersonRig{}, 1.0, map, 0.25);
-    EXPECT_DOUBLE_EQ(pose.position_mm.x, -1000.0);
-    EXPECT_DOUBLE_EQ(pose.position_mm.y, 1000.0);
-    EXPECT_DOUBLE_EQ(pose.position_mm.z, render::firstPersonEyeHeightMm(agent.suit_type));
+    render3d::Vec3 const eye =
+        render::firstPersonEyeOffsetMm(agent.suit_type, look.yaw_rad, look.pitch_rad);
+    EXPECT_NEAR(pose.position_mm.x, -1000.0 + eye.x, 1e-9);
+    EXPECT_NEAR(pose.position_mm.y, 1000.0 + eye.y, 1e-9);
+    EXPECT_NEAR(pose.position_mm.z, eye.z, 1e-9);
     EXPECT_DOUBLE_EQ(pose.yaw_rad, look.yaw_rad);
     EXPECT_DOUBLE_EQ(pose.pitch_rad, look.pitch_rad);
 }
@@ -44,8 +46,10 @@ TEST(FollowCameraPoseTest, FracSelectsBetweenPreviousAndCurrentFeet) {
                                 frac)
             .position_mm.x;
     };
-    EXPECT_DOUBLE_EQ(x_at(0.0), -2000.0);
-    EXPECT_DOUBLE_EQ(x_at(1.0), 2000.0);
+    double const eye_x =
+        render::firstPersonEyeOffsetMm(agent.suit_type, look.yaw_rad, look.pitch_rad).x;
+    EXPECT_NEAR(x_at(0.0), -2000.0 + eye_x, 1e-9);
+    EXPECT_NEAR(x_at(1.0), 2000.0 + eye_x, 1e-9);
 }
 
 // On flatFloor nothing solid lies within a short horizontal arm above the agent's head, so the
@@ -65,8 +69,9 @@ TEST(FollowCameraPoseTest, ThirdPersonSitsBehindTheHeadingAtTheScaledDistance) {
             EXPECT_NEAR(std::hypot(pose.position_mm.x, pose.position_mm.y), rig.distance_mm * scale,
                         1e-6);
             EXPECT_LT(along, 0.0);  // behind
-            EXPECT_GT(pose.position_mm.z,
-                      render::firstPersonEyeHeightMm(agent.suit_type));  // above the head
+            EXPECT_GT(
+                pose.position_mm.z,
+                render::firstPersonEyeOffsetMm(agent.suit_type, 0.0, 0.0).z);  // above the head
             EXPECT_DOUBLE_EQ(pose.yaw_rad, look.yaw_rad);
             EXPECT_DOUBLE_EQ(pose.pitch_rad, look.pitch_rad);
         }

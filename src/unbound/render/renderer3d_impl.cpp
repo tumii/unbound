@@ -264,8 +264,7 @@ class Renderer3d final : public Renderer {
         render::updateChaseCamera(&m_chase, seed_pos, Slice{}, m_chase_distance, map);
         render::updateThirdPersonCamera(&m_third, seed_pos, 0.0, 0.0, 0.0, m_third_distance,
                                         render::k_third_height_mm, 0.0, map);
-        render::updateFirstPersonCamera(
-            &m_first, seed_pos, render::firstPersonEyeHeightMm(suit::SuitType::k_light), 0.0, 0.0);
+        render::updateFirstPersonCamera(&m_first, seed_pos, suit::SuitType::k_light, 0.0, 0.0);
         m_last_aim = Vec3d{seed_pos.x, seed_pos.y, seed_pos.z};
         m_active = m_chase;
     }
@@ -407,9 +406,8 @@ class Renderer3d final : public Renderer {
         render::updateThirdPersonCamera(&m_third, anchor_pos, third_person_yaw, s.look_view_pitch,
                                         third_person_position_pitch, third_person_distance,
                                         third_person_height, third_person_side, *m_map);
-        render::updateFirstPersonCamera(&m_first, anchor_pos,
-                                        render::firstPersonEyeHeightMm(anchor_suit),
-                                        s.look_heading_yaw, s.look_view_pitch);
+        render::updateFirstPersonCamera(&m_first, anchor_pos, anchor_suit, s.look_heading_yaw,
+                                        s.look_view_pitch);
         m_ego_look_aim =
             s.view_mode == ViewMode::k_side || s.ego_aim_point.has_value() || !s.ego_has_body
                 ? m_last_aim
@@ -546,7 +544,7 @@ class Renderer3d final : public Renderer {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame,
-                                        tickFromNanos(s.pose_ns), motionOf(holder->agent_id));
+                                        tickFromNanos(s.pose_ns), agentMotion(s, *holder));
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -668,6 +666,17 @@ class Renderer3d final : public Renderer {
         return motion;
     }
 
+    /// \brief The motion the ego is drawn with this frame: `motionOf(s.ego.agent_id)`, and in first
+    ///   person with `s.body_motion` on, that with its look fields replaced by `applyLookPose(·,
+    ///   s.look_view_pitch)` (PLAN-look-pitch A11: the frame's own pitch, unsmoothed, so the
+    ///   first-person arms and guns never lag the camera; third person and every remote agent keep
+    ///   the smoothed motion).
+    [[nodiscard]] BodyMotion egoMotion(FrameScene const& s) const {
+        BodyMotion const motion = motionOf(s.ego.agent_id);
+        if (!s.body_motion || s.view_mode != ViewMode::k_first) return motion;
+        return applyLookPose(motion, s.look_view_pitch);
+    }
+
     /// \brief `agent_id`'s ski disc of this frame (`m_ski_dish_draws`), or nullopt.
     [[nodiscard]] std::optional<render::SkiDishDraw> skiDishDrawOf(std::uint64_t agent_id) const {
         auto const it = m_ski_dish_draws.find(agent_id);
@@ -741,6 +750,15 @@ class Renderer3d final : public Renderer {
         Vec3 const aim =
             hit.hit ? hit.point : ray.origin + ray.direction * render::k_third_aim_max_distance_mm;
         return Vec3d{aim.x, aim.y, aim.z};
+    }
+
+    /// \brief The motion `agent` is drawn with: `egoMotion(s)` when it is the ego with a body (so
+    /// in
+    ///   first person the ego's look fields are the frame's own, as for every ego draw),
+    ///   `motionOf(agent.agent_id)` for every other agent. Pairs with `agentAim`.
+    [[nodiscard]] BodyMotion agentMotion(FrameScene const& s, PlayerState const& agent) const {
+        if (s.ego_has_body && agent.agent_id == s.ego.agent_id) return egoMotion(s);
+        return motionOf(agent.agent_id);
     }
 
     /// \brief The aim `agent` is drawn with: `egoAim(s)` when it is the ego with a body,
@@ -1279,7 +1297,7 @@ class Renderer3d final : public Renderer {
                     PlayerState const* holder = findHolder(s, flag.holder);
                     if (holder == nullptr) continue;
                     pose = heldFlagPose(*holder, flag, agentAim(s, *holder).frame, frame_tick,
-                                        motionOf(holder->agent_id));
+                                        agentMotion(s, *holder));
                 } else {
                     pose = flagPoseAt(
                         unbound::Vec3<double>{static_cast<double>(toMillimeters(flag.position.x)),
@@ -1398,7 +1416,7 @@ class Renderer3d final : public Renderer {
             // live body (PLAN-spawn-funnel: the body exists in the world from the moment of
             // confirm) -- it draws exactly like any other, plus the materialising overlay below.
             WeaponAim const ego_aim = egoAim(s);
-            BodyMotion const ego_motion = motionOf(s.ego.agent_id);
+            BodyMotion const ego_motion = egoMotion(s);
             if (s.view_mode != ViewMode::k_first && s.ego_has_body) {
                 beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,

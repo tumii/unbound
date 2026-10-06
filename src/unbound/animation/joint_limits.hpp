@@ -9,6 +9,7 @@
 
 #include "src/unbound/animation/joint_angles.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/physics/look_rig.hpp"
 #include "unbound/common/fundamental_types.hpp"
 #include "unbound/common/suit/suit_type.hpp"
 
@@ -27,15 +28,19 @@ struct AngleRange {
 };
 
 /// \brief The torso pitch range (degrees, `BodyMotion::torso_pitch`) the tables are built for:
-///   the driven extremes (`k_torso_look_up_share` and `k_torso_look_down_share` of 89 degrees)
-///   rounded outward to whole degrees, plus 1 (PLAN-joint-limits J5).
-inline constexpr AngleRange k_torso_pitch_range{-13.0, 16.0};
+///   exactly the driven extremes of physics/look_rig.hpp's `lookPose`,
+///   `{-k_look_lean_back_max_deg, k_look_bend_down_max_deg}` (developer, run log O17: PLAN-joint-
+///   limits J5's +1 margin is dropped for the torso, so the table range equals the driven range;
+///   past `k_look_bend_down_max_deg` the heavy suit's abdomen meets its hip joints).
+inline constexpr AngleRange k_torso_pitch_range{-k_look_lean_back_max_deg,
+                                                k_look_bend_down_max_deg};
 
-/// \brief The head pitch range (degrees, `BodyMotion::head_pitch`): the driven head pitch is
-///   `clamp(theta * k_head_look_share, ±k_head_look_limit) + torso_pitch + root_pitch`, about 62
-///   degrees at a +89 degree look; developer decision 2026-10-05 (PLAN-joint-limits J5 constant
-///   edit), widened from `k_head_look_limit` plus 1.
-inline constexpr AngleRange k_head_pitch_range{-63.0, 63.0};
+/// \brief The head pitch range (degrees, `BodyMotion::head_pitch`): `{-k_look_neck_down_limit_deg,
+///   k_look_neck_up_limit_deg}`, the neck limits `applyLookPose` clamps the driven head pitch to
+///   (animation/body_motion_drive.hpp; up: developer decision 2026-10-05, O4; down: run log O17,
+///   the jaw clears the yoke).
+inline constexpr AngleRange k_head_pitch_range{-k_look_neck_down_limit_deg,
+                                               k_look_neck_up_limit_deg};
 
 /// \brief The anatomy domain of a limb kind (PLAN-joint-limits Design §Anatomy domains, AAOS
 ///   normal range of motion), degrees: `theta_u`, `alpha_u` the upper segment's coordinates

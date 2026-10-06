@@ -23,6 +23,7 @@ cc_library(
         "grapple_state.hpp",
         "impact_damage.hpp",
         "jet_ground_effect.hpp",
+        "look_rig.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",
@@ -826,6 +827,21 @@ cc_test(
         "//unbound/common:weapon",
         "//unbound/game:arm",
         "//unbound/game:loadout",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "look_rig_test",
+    srcs = ["look_rig_test.cc"],
+    deps = [
+        ":types",
+        "//src/unbound/testing:quantity_matchers",
+        "//unbound/common:suit",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "//unbound/modelling:weapon",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
