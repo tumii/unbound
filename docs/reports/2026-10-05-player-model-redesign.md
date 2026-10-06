@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D29, O14
+Next: D30, O15
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -42,6 +42,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - D26 (step 5 order): PLAN-held-arm-reach's status assumes PLAN-pack-mounts and PLAN-armor-refit merged, but neither is referenced in any step 5 plan's content (grep), and held-arm reach works on the drawn/core body, not on armour meshes. The orchestrator runs step 5 on the current main; the coder stops if it finds a real dependency.
 - D27 (2026-10-06, developer back): the orchestrator stopped PLAN-held-arm-reach (two steps committed on branch worktree-agent-aafe7bf045ed5da98, kept), because the developer is revisiting the pod layout and arm length it builds on.
 - D28 (2026-10-06, developer decisions; re-plan order): (1) a body-proportions pass (trunks, V-taper, pear-shaped heavy, waist ring); (2) a look-pitch animation: head, then body (bend down below ~-60 deg) follow the view pitch as far as human motion allows, and beyond that the viewpoint moves with pitch. The first-person view must not see through the body (ISSUES defect); firing positions follow; (3) re-plan step 2b + pack-mounts: a compact pod layout (hard compactness limit), flames clear only along the 26 jet directions, struts allowed in non-jet directions (O13 answered); (4) re-plan step 3: the arm base higher (directly behind the neck, visible at or above the shoulders; the first segment tilts back to reach over the stows), then the shortest arm under clip-free firing within a pitch band (O10 answered). Each segment goes to the planner in this order; PLAN-armor-refit and step 5 wait.
+- D29 (PLAN-body-proportions, stop 4): the heavy utility arm passes 0.30 mm into the widened right upper arm (part 20). This is downstream arm-layout clearance, re-planned in segment 4, so it is added to that test's demoted set. The plan-family demotions (pelvis armour reach, the step_world pelvis, the heavy hip jet into the abdomen, the carrier hand-back reach) proceed as the plan allows.
 
 ## Open points (O)
 
@@ -67,6 +68,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - (d) accept flames near the pans, or drop the pans and keep struts for the yoked orbs;
   - (e) move the shoulder/hip/ankle orbs (reopens step 2).
   Also: the chest base and sockets are hit in corner directions, and the plan asks for a render:mount_mesh <-> render:suit_mesh cycle. Pictures: /tmp/unbound_sv/pack-mounts/r1/free_cones/. Still open from earlier plans: the mesh-mode pack inside out and the heavy's floating hip orbs (D14). PLAN-armor-refit waits on this.
+- O14 [ANSWERED 2026-10-06] (PLAN-body-proportions, stop 4): the narrower V-pelvis let the glute poke 15-16 mm out of the drawn pelvis on every suit. Developer: seat the pelvis muscles on the pelvis width at the muscle's own height (an anatomy rule change, no muscle numbers moved).
 
 ## Plans
 
