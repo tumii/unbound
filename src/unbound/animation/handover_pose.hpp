@@ -105,8 +105,8 @@ namespace detail {
                 forward = r * -1.0;
                 up = f;
                 right = u * -1.0;
-                anchor.up =
-                    land.backpack_bottom + geometry.carriers.small_pair.segment_radius + k_stow_gap;
+                anchor.up = geometry.stow_floor_up + geometry.carriers.small_pair.segment_radius +
+                            k_stow_gap;
                 offset = f * -y + u * x;
             }
             break;
@@ -202,12 +202,15 @@ namespace detail {
 ///   detail::headingBasis(aim.frame)`). With `L = bodyLandmarks(suit)`, `G = suitGeometry(suit)`,
 ///   `A = G.handover`, `g = weaponGripHalfExtents(weapon)` (`g.forward` its half length, `g.up`
 ///   its half height) and a box written `{forward, up, right; center}`, the keys are:
-///   - `k_stow`, small carrier: `{-R, F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_bottom
+///   - `k_stow`, small carrier: `{-R, F, -U; P(0, L.backpack_rear - k_stow_gap, G.stow_floor_up
 ///     + s) - F*y + U*x}` with `s = G.carriers.small_pair.segment_radius + k_stow_gap`: lying
 ///     across the lower pack pointing left, rolled so its top face lies on the plane `k_stow_gap`
 ///     behind the pack's rear face and its grip and trigger box face back, away from the pack; its
-///     lower side (the `right` extent is vertical) `s` above the pack's bottom, so the small
-///     pair's first segment, rooted on the pack's bottom side edge, runs under it.
+///     lower side (the `right` extent is vertical) `s` above the stow floor (`G.stow_floor_up`,
+///     the top of the highest main orb or the pack's bottom, capped 1 mm below the pack's top,
+///     PLAN-compact-pods C6), so the small pair's first segment, rooted on the stow floor at the
+///     pack's side edge, runs under it and every main orb whose top lies below the cap lies below
+///     it. Raising the floor by `d` translates the box by `U*d`.
 ///   - `k_stow`, medium carrier: `{R, -F, -U; P(0, L.backpack_rear - k_stow_gap, L.backpack_top -
 ///     k_medium_stow_drop) - F*y - U*x}`: lying across the upper pack pointing right, its bottom
 ///     face (grip and trigger box toward the pack, the trigger inside the pack's wider upper part)
@@ -241,11 +244,13 @@ namespace detail {
 ///   Every key but `k_stow` is the same construction for both carriers (PLAN-utility-arm-layout
 ///   D8: medium guns follow the small-carrier switch rules). Both stows lie on the mirror plane
 ///   (centre `right == 0`). When the two stowed guns are together taller than the pack less
-///   `k_medium_stow_drop` and `s` (`2 x_small + 2 x_medium > (L.backpack_top - L.backpack_bottom)
-///   - k_medium_stow_drop - s`) they overlap by the excess: accepted (on the PLAN-thruster-orbs
-///   slim pack up to 199 mm for a disc launcher S under a disc launcher M on the medium, 183 mm on
-///   the heavy; the ball launcher, a 310 mm cube, overlaps any medium stow). Axes unit, orthogonal,
-///   `up == cross(right, forward)`. Depends on `aim.frame` through its heading only. Pure.
+///   `k_medium_stow_drop` and `s` (`2 x_small + 2 x_medium > (L.backpack_top - G.stow_floor_up)
+///   - k_medium_stow_drop - s`) they overlap by the excess: accepted here (on the
+///   PLAN-thruster-orbs slim pack up to 199 mm for a disc launcher S under a disc launcher M on the
+///   medium, 183 mm on the heavy; the ball launcher, a 310 mm cube, overlaps any medium stow); the
+///   thruster layout keeps the stows of `armLayoutStows` apart (PLAN-compact-pods C6). Axes unit,
+///   orthogonal, `up == cross(right, forward)`. Depends on `aim.frame` through its heading only.
+///   Pure.
 /// \pre `aim.frame` unit; `slot` is `k_weapon_1..4`, occupied, and carried by `k_small` or
 ///   `k_medium`; every field of `motion` finite.
 /// \detail `motion`: the body's motion; body-attached points and directions follow

@@ -871,6 +871,16 @@ std::vector<ArmLayoutStow> armLayoutStows(suit::SuitType suit) {
     return stows;
 }
 
+std::vector<ArmLayoutStow> armLayoutStowsAt(suit::SuitType suit, MilliMeterI32 stow_floor_up) {
+    std::vector<ArmLayoutStow> stows = armLayoutStows(suit);
+    Length const lift = MilliMeterF64{stow_floor_up - suitGeometry(suit).stow_floor_up};
+    for (ArmLayoutStow& stow : stows) {
+        if (stow.carrier != Category::k_small) continue;
+        for (WeaponBoxPose& solid : stow.solids) solid.center.z += lift;
+    }
+    return stows;
+}
+
 ArmLayoutDrawn armLayoutDrawn(ArmLayout const& layout, suit::SuitType suit, weapon::WeaponType w,
                               double side, double pitch_deg) {
     WeaponAim const aim = armLayoutAim(suit, pitch_deg);

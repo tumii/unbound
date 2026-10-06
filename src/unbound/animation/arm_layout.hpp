@@ -166,10 +166,21 @@ struct ArmLayoutStow {
 ///   weapon, each in `weapon::WeaponType` order, except `k_ball_launcher`; each the
 ///   `detail::swingKeyframeFor(armLayoutState(suit, 0), its torso, weapon, carrier, k_stow)` box
 ///   (folded envelope) plus, as a second solid, its trigger box posed in that box's frame. Each is
-///   taken alone (as if the only stowed gun). Reads only the pack's rear, top and bottom and the
-///   small pair's radius of the table, which the layout search never moves. Pure.
+///   taken alone (as if the only stowed gun). Reads only the pack's rear and top, the stow floor
+///   (`SuitGeometry::stow_floor_up`) and the small pair's radius of the table, which the arm-layout
+///   search never moves. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<ArmLayoutStow> armLayoutStows(suit::SuitType suit);
+
+/// \brief `armLayoutStows(suit)` with every small-carrier stow's solids (`carrier == k_small`)
+///   translated by `(0, 0, stow_floor_up - suitGeometry(suit).stow_floor_up)` (mm, body frame);
+///   every other stow unchanged; same order and count. Exact, because the stow floor enters the
+///   small stow only as that offset (`swingKeyframe` `k_stow`). So `armLayoutStowsAt(suit,
+///   suitGeometry(suit).stow_floor_up)` equals `armLayoutStows(suit)` (PLAN-compact-pods: the
+///   stows of a candidate thruster layout). Pure.
+/// \pre `suit` valid.
+[[nodiscard]] std::vector<ArmLayoutStow> armLayoutStowsAt(suit::SuitType suit,
+                                                          MilliMeterI32 stow_floor_up);
 
 /// \brief The drawn weapon arm and held gun of a layout at one aim: `held` the gun's box at its
 ///   firing point, `arm` the two-segment arm on its rail, `hint` the elbow hint used.

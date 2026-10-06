@@ -45,6 +45,7 @@ cc_library(
         "suit/suit_geometry.hpp",
         "suit/thruster.hpp",
         "suit/thruster_field.hpp",
+        "suit/thruster_mount.hpp",
     ],
     deps = [
         ":frame_offset",
@@ -197,6 +198,18 @@ cc_test(
     deps = [
         ":suit",
         "//unbound/common:fundamental_types",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# PLAN-compact-pods: thrusterMountKind and the pan and strut row rule.
+cc_test(
+    name = "thruster_mount_test",
+    srcs = ["suit/thruster_mount_test.cc"],
+    deps = [
+        ":suit",
+        "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
     ],
