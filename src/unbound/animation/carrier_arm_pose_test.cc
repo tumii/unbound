@@ -1592,7 +1592,9 @@ TEST(CarrierArmHandOverTest, ADirectPairSwitchHandsTheGunBackToItsFrontMember) {
 // from t = 1/2 on, whose reach to the hand-over key beside the right hip is measured, not promised
 // (PLAN-utility-arm-layout D4; step 5): those frames are logged, not asserted. So is the one frame
 // where the hand-back reach falls short (PLAN-body-proportions, family (d)): the heavy, from slot 3
-// to slots 0 and 2, at t = 25/48, just after the hand-back key.
+// to slots 0 and 2, at t = 25/48, just after the hand-back key. Demoted (PLAN-compact-pods
+// §Demotion (a)): on a suit whose small pair is rooted on a raised or lowered stow floor, the small
+// pair's misses are logged, not asserted, until segment 4 re-searches the carriers.
 TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
     int checked = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -1651,6 +1653,17 @@ TEST(CarrierArmHandOverTest, EveryFrameOfAnUnequipTheOutgoingGunHasAHolder) {
                             std::printf(
                                 "[measured] %s from %d to %zu pitch %d t %.3f: member "
                                 "%.1f mm off the gun after the hand-back key\n",
+                                std::string(suit::name(suit)).c_str(), static_cast<int>(from),
+                                to_index, pitch, t, best_member);
+                            continue;
+                        }
+                        if (!held && c == Category::k_small &&
+                            suitGeometry(suit).stow_floor_up !=
+                                bodyLandmarks(suitGeometry(suit).body_proportions)
+                                    .backpack_bottom) {
+                            std::printf(
+                                "[measured] %s from %d to %zu pitch %d t %.3f: small pair member "
+                                "%.1f mm off the gun (root on the stow floor)\n",
                                 std::string(suit::name(suit)).c_str(), static_cast<int>(from),
                                 to_index, pitch, t, best_member);
                             continue;

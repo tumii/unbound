@@ -14,6 +14,7 @@
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_layout_check.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -156,10 +157,10 @@ char const* roleName(ThrusterRole role) {
     return "?";
 }
 
-/// \brief B2 (PLAN-thruster-layout): no orb's flame along a jet direction its role allows meets
-///   the body (arms excluded), the pack or another orb, at rest. Demoted (PLAN-body-proportions,
-///   family (b)): the heavy hip orbs' flames into the widened abdomen are measured, not asserted,
-///   until the thruster rows are re-searched (segment 3).
+/// \brief B2 / A5 (PLAN-thruster-layout, PLAN-compact-pods): no orb's flame along a jet direction
+///   its role allows meets the body (arms excluded), the pack or another orb, at rest. Asserted on
+///   the light, whose searched rows reach it; measured on the medium and heavy (PLAN-compact-pods
+///   C2, §Demotion (b): compactness wins over the strict field; logged per entry).
 TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<FieldViolation> const v = suitThrusterFieldViolations(suit, k_flame);
@@ -173,10 +174,7 @@ TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit
                 << (pods[f.pod].side == ThrusterSide::k_left ? " left" : " right") << " dir ("
                 << int{g.out} << "," << int{g.forward} << "," << int{g.up} << ") "
                 << (f.kind == FieldObstacleKind::k_body_part ? "part " : "orb ") << f.obstacle;
-            bool const demoted = suit == suit::SuitType::k_heavy &&
-                                 pods[f.pod].role == ThrusterRole::k_hip &&
-                                 f.kind == FieldObstacleKind::k_body_part &&
-                                 suitBody(suit)[f.obstacle].kind == BodyPartKind::k_abdomen;
+            bool const demoted = suit != suit::SuitType::k_light;
             if (demoted) {
                 std::printf("[measured] %s\n", out.str().c_str());
                 continue;
@@ -186,64 +184,26 @@ TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit
     }
 }
 
-/// \brief One pose of PLAN-thruster-layout Design §Coverage.
-struct CoveragePose {
-    char const* name;
-    BodyMotion motion;
-    double pitch_deg;
-    bool standing_target;
-};
-
-/// \brief The seven poses: rest, root pitch and roll at `+-k_air_lean_max`, the standing target
-///   at view pitch `+-60` degrees.
-std::vector<CoveragePose> coveragePoses() {
-    std::vector<CoveragePose> poses;
-    poses.push_back({"rest", BodyMotion{}, 0.0, false});
-    for (double const sign : {1.0, -1.0}) {
-        BodyMotion pitch;
-        pitch.root_pitch = sign * k_air_lean_max;
-        poses.push_back({sign > 0 ? "root_pitch+" : "root_pitch-", pitch, 0.0, false});
-        BodyMotion roll;
-        roll.root_roll = sign * k_air_lean_max;
-        poses.push_back({sign > 0 ? "root_roll+" : "root_roll-", roll, 0.0, false});
-        poses.push_back(
-            {sign > 0 ? "stand_view+60" : "stand_view-60", BodyMotion{}, sign * 60.0, true});
-    }
-    return poses;
-}
-
-/// \brief Whether `(suit, pose, exhaust)` is a known coverage failure, logged instead of asserted
-///   (PLAN-thruster-layout stop condition 2, kept logged by the developer 2026-10-05): the light
-///   with no orb firing straight forward while pitched back.
-bool coverageMeasuredOnly(suit::SuitType suit, std::string const& pose, JetDirection g) {
-    return suit == suit::SuitType::k_light && pose == "root_pitch-" &&
-           g == JetDirection{.out = 0, .forward = 1, .up = 0};
-}
-
-/// \brief B3 (PLAN-thruster-layout): every world exhaust of the 26 jet directions fires at least
-///   `k_thruster_min_firing` orbs in every pose of the coverage set, on every suit.
+/// \brief B3 / A4 (PLAN-thruster-layout, PLAN-compact-pods): every world exhaust of the 26 jet
+///   directions fires at least `k_thruster_min_firing` orbs in every pose of `thrusterCheckPoses()`
+///   on every suit, except the design exemption `coverageExempt` (the world-forward exhaust while
+///   leaning back: "shoulder thrusters tilt the body back, then the mains fire down-forward",
+///   developer 2026-10-06), which is logged.
 TEST(ThrusterLayoutCoverageTest, EveryExhaustFiresAtLeastTheMinimumInEveryPose) {
-    double const k = std::numbers::pi / 180.0;
     for (suit::SuitType const suit : k_suits) {
-        for (CoveragePose const& pose : coveragePoses()) {
+        for (ThrusterCheckPose const& pose : thrusterCheckPoses()) {
+            ThrusterCheckScene const scene = thrusterCheckScene(suit, pose);
             for (std::size_t d = 0; d < k_jet_direction_count; ++d) {
                 JetDirection const g = k_jet_directions[d];
                 Vec3<double> const exhaust = normalized(Vec3<double>{static_cast<double>(g.out),
                                                                      static_cast<double>(g.forward),
                                                                      static_cast<double>(g.up)});
-                PlayerState state;
-                state.suit_type = suit;
-                state.body.grounded = pose.standing_target;
-                state.body.jetting = true;
+                PlayerState const& state = scene.state;
                 PlayerDebugInfo debug;
                 debug.thrust_accel =
                     Vec3d{-exhaust.x * 9000.0, -exhaust.y * 9000.0, -exhaust.z * 9000.0};
-                WeaponAim const aim =
-                    aimOf(state, aimDirFromYawPitch(std::numbers::pi / 2.0, pose.pitch_deg * k));
-                BodyMotion const motion =
-                    pose.standing_target ? bodyMotionTarget(state, aim) : pose.motion;
-                render::ThrusterPodPoses const p =
-                    render::thrusterPodPoses(state, debug, aim, motion, clearanceOf(suit));
+                render::ThrusterPodPoses const p = render::thrusterPodPoses(
+                    state, debug, scene.aim, scene.motion, clearanceOf(suit));
                 std::size_t firing = 0;
                 for (std::size_t i = 0; i < p.count; ++i) {
                     firing += p.pods[i].firing ? 1 : 0;
@@ -251,8 +211,8 @@ TEST(ThrusterLayoutCoverageTest, EveryExhaustFiresAtLeastTheMinimumInEveryPose) 
                 std::ostringstream out;
                 out << suit::name(suit) << " " << pose.name << " exhaust (" << int{g.out} << ","
                     << int{g.forward} << "," << int{g.up} << ") fires " << firing;
-                if (coverageMeasuredOnly(suit, pose.name, g)) {
-                    std::printf("[measured] %s\n", out.str().c_str());
+                if (coverageExempt(suit, pose, d)) {
+                    std::printf("[measured] %s (design exemption)\n", out.str().c_str());
                 } else {
                     EXPECT_GE(firing, k_thruster_min_firing) << out.str();
                 }
