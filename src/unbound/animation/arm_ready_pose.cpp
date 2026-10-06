@@ -134,16 +134,23 @@ ArmReadyPose armReadySolve(BoneFrame const& chest, Vec3<Length> const& root, Len
                            WeaponBoxPose const& hang_box, Length hang_slide,
                            WeaponBoxPose const& held, Length drawn_slide, WeaponPart const& rail,
                            Vec3<Length> const& via, Vec3<double> const& fire_hint, double tau) {
-    if (tau <= 0.0) return ArmReadyPose{.gun = hang_box, .joint = hang_joints, .slide = hang_slide};
+    Vec3<Length> const start = hang_joints[2];
+    P const chord = mmOf(start - root);
+    P const bend = mmOf(hang_joints[1] - root);
+    P const hang_hint = normalized(bend - chord * (dot(bend, chord) / dot(chord, chord)));
+    if (tau <= 0.0) {
+        return ArmReadyPose{
+            .gun = hang_box, .joint = hang_joints, .slide = hang_slide, .hint = hang_hint};
+    }
     if (tau >= 1.0) {
         ChainPosture const chain =
             railArmSolve(root, l, l, fire_hint, held, rail, drawn_slide).chain;
         return ArmReadyPose{.gun = held,
                             .joint = {chain.joint[0], chain.joint[1], chain.joint[2]},
-                            .slide = drawn_slide};
+                            .slide = drawn_slide,
+                            .hint = fire_hint};
     }
     double const s = armReadyEase(tau);
-    Vec3<Length> const start = hang_joints[2];
     Vec3<Length> const end = railClawAnchor(held, rail, drawn_slide);
     Vec3<Length> const effector =
         start * ((1.0 - s) * (1.0 - s)) + via * (2.0 * s * (1.0 - s)) + end * (s * s);
@@ -153,31 +160,37 @@ ArmReadyPose armReadySolve(BoneFrame const& chest, Vec3<Length> const& root, Len
     WeaponBoxPose gun{effector, axes[1], axes[0], axes[2], held.half_extents};
     gun.center = effector - (railClawAnchor(gun, rail, slide) - effector);
 
-    P const chord = mmOf(start - root);
-    P const bend = mmOf(hang_joints[1] - root);
-    P const across = bend - chord * (dot(bend, chord) / dot(chord, chord));
-    P const hint = slerpUnit(normalized(across), fire_hint, s, chest.right);
+    P const hint = slerpUnit(hang_hint, fire_hint, s, chest.right);
     TwoBonePosture const arm = solveTwoBone(root, effector, l, l, hint);
-    return ArmReadyPose{.gun = gun, .joint = {arm.root, arm.joint, arm.effector}, .slide = slide};
+    return ArmReadyPose{
+        .gun = gun, .joint = {arm.root, arm.joint, arm.effector}, .slide = slide, .hint = hint};
 }
 
-Vec3<Length> armReadyVia(PlayerState const& state, WeaponAim const& aim, double side,
-                         BodyMotion const& motion) {
-    double const elevation_deg = std::clamp(
-        std::asin(std::clamp(aim.frame.z, -1.0, 1.0)) * 180.0 / std::numbers::pi, -89.0, 89.0);
-    ArmReadyPath const& ready = suitGeometry(state.suit_type).arm.ready;
+namespace detail {
+
+FrameOffsetMm armReadyViaOffset(ArmReadyPath const& ready, double elevation_deg, double side) {
+    double const share = std::clamp(elevation_deg, -89.0, 89.0) / 89.0;
     auto const component = [&](MilliMeterI32 level, MilliMeterI32 pitch) {
-        double const value_mm =
-            static_cast<double>(level.numerical_value_in(mm)) +
-            (static_cast<double>(pitch.numerical_value_in(mm)) * (elevation_deg / 89.0));
+        double const value_mm = static_cast<double>(level.numerical_value_in(mm)) +
+                                (static_cast<double>(pitch.numerical_value_in(mm)) * share);
         return static_cast<I32>(std::round(value_mm)) * mm;
     };
     FrameOffsetMm const offset{
         .right = component(ready.via_level.right, ready.via_pitch.right),
         .forward = component(ready.via_level.forward, ready.via_pitch.forward),
         .up = component(ready.via_level.up, ready.via_pitch.up)};
-    return restPointOn(state.suit_type, torsoSkeletonPose(state, aim.frame, motion), Bone::k_chest,
-                       side > 0.0 ? offset : mirroredAcrossRight(offset));
+    return side > 0.0 ? offset : mirroredAcrossRight(offset);
+}
+
+}  // namespace detail
+
+Vec3<Length> armReadyVia(PlayerState const& state, WeaponAim const& aim, double side,
+                         BodyMotion const& motion) {
+    double const elevation_deg =
+        std::asin(std::clamp(aim.frame.z, -1.0, 1.0)) * 180.0 / std::numbers::pi;
+    return restPointOn(
+        state.suit_type, torsoSkeletonPose(state, aim.frame, motion), Bone::k_chest,
+        detail::armReadyViaOffset(suitGeometry(state.suit_type).arm.ready, elevation_deg, side));
 }
 
 ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double side,
@@ -199,7 +212,11 @@ ArmReadyPose armReadyPose(PlayerState const& state, WeaponAim const& aim, double
     Length const hang_slide = railHangSlide(rail, hang_half, geometry.arm.hang.rear_drop);
     WeaponBoxPose const hang_box =
         hangingWeaponBox(hang_joints[2], chest, hang_half, rail, hang_slide);
-    if (tau <= 0.0) return ArmReadyPose{.gun = hang_box, .joint = hang_joints, .slide = hang_slide};
+    if (tau <= 0.0) {
+        return armReadySolve(chest, root, lengths[0], hang_joints, hang_box, hang_slide, hang_box,
+                             hang_slide, rail, hang_joints[2],
+                             railArmFireHint(chest, geometry.arm.fire_hint, side), tau);
+    }
 
     WeaponBoxPose const held =
         grapple ? detail::grappleBoxAt(grappleMuzzlePoint(state, aim.frame), aim)

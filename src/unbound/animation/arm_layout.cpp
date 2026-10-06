@@ -4,11 +4,13 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <numbers>
 #include <optional>
 #include <span>
 #include <vector>
 
+#include "src/unbound/animation/arm_ready_pose.hpp"
 #include "src/unbound/animation/arm_rig.hpp"
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/handover_pose.hpp"
@@ -498,6 +500,303 @@ void sortUnique(std::vector<ArmViolation>& violations) {
 /// \brief `side` as +1 or -1.
 I32 sideOf(double side) { return side > 0.0 ? 1 : -1; }
 
+/// \brief The distance (mm) from `p` to the segment `a`-`b`.
+double segmentDistanceMm(P const& p, P const& a, P const& b) {
+    P const ab = b - a;
+    double const length_sq = dot(ab, ab);
+    double const t = length_sq > 0.0 ? std::clamp(dot(p - a, ab) / length_sq, 0.0, 1.0) : 0.0;
+    return lengthOf(p - (a + ab * t));
+}
+
+/// \brief Whether any of `points` lies within `margin` of a segment of the chain `joints`.
+bool nearChain(std::span<P const> points, std::span<Vec3<Length> const> joints, double margin) {
+    for (std::size_t j = 0; j + 1 < joints.size(); ++j) {
+        P const a = mmOf(joints[j]);
+        P const b = mmOf(joints[j + 1]);
+        for (P const& p : points) {
+            if (segmentDistanceMm(p, a, b) < margin) return true;
+        }
+    }
+    return false;
+}
+
+/// \brief Whether any surface sample of `gun` lies within `margin` of a segment of `joints`.
+bool gunNearChain(Gun const& gun, std::span<Vec3<Length> const> joints, double margin) {
+    for (std::vector<P> const& samples : gun.samples) {
+        if (nearChain(samples, joints, margin)) return true;
+    }
+    return false;
+}
+
+/// \brief The angle in degrees between the unit vectors `a` and `b`.
+double angleDeg(P const& a, P const& b) {
+    return std::acos(std::clamp(dot(a, b), -1.0, 1.0)) * 180.0 / std::numbers::pi;
+}
+
+/// \brief The fixed inputs of one ready path of the model (`armLayoutReady`).
+struct ReadyInputs {
+    ArmLayoutHang hang;
+    ArmLayoutDrawn drawn;
+    WeaponPart rail;
+    Vec3<Length> root;
+    Length l;
+    Length hang_slide;
+    Length drawn_slide;
+    Vec3<Length> via;
+};
+
+/// \brief The inputs of `armLayoutReady` for gun `w` on `side` at `pitch_deg`.
+ReadyInputs readyInputs(ArmLayout const& layout, suit::SuitType suit, weapon::WeaponType w,
+                        double side, double pitch_deg) {
+    ArmLayoutDrawn const drawn = armLayoutDrawn(layout, suit, w, side, pitch_deg);
+    WeaponPart const rail = *weaponRail(w, carrierFor(side));
+    Vec3<Length> const root = pointOf(sided(layout.root, side));
+    Length const l = MilliMeterF64{layout.segment_length};
+    Length const comfort = (l + l) * (1.0 - k_rail_arm_soft_reach_band);
+    Vec3<Length> const half = hangHalfExtents(w);
+    WeaponAim const aim = armLayoutAim(suit, pitch_deg);
+    double const elevation_deg =
+        std::asin(std::clamp(aim.frame.z, -1.0, 1.0)) * 180.0 / std::numbers::pi;
+    FrameOffsetMm const via = detail::armReadyViaOffset(layout.ready, elevation_deg, side);
+    return ReadyInputs{.hang = armLayoutHang(layout, suit, w, side),
+                       .drawn = drawn,
+                       .rail = rail,
+                       .root = root,
+                       .l = l,
+                       .hang_slide = railHangSlide(rail, half, layout.hang.rear_drop),
+                       .drawn_slide = railReachSlide(root, comfort, drawn.held, rail),
+                       .via = pointOf(via)};
+}
+
+/// \brief The ready pose of `in` at `tau`.
+ArmReadyPose readyAt(ReadyInputs const& in, double tau) {
+    return armReadySolve(identityChest(), in.root, in.l, in.hang.joint, in.hang.gun, in.hang_slide,
+                         in.drawn.held, in.drawn_slide, in.rail, in.via, in.drawn.hint, tau);
+}
+
+/// \brief The clip samples of a ready path: `tau = k / k_ready_clip_steps`, `k = 1 ..
+///   k_ready_clip_steps - 1`.
+constexpr int k_ready_clip_steps = 40;
+
+/// \brief The evenness samples of a ready path: `tau = k / k_ready_even_steps`, `k = 0 ..
+///   k_ready_even_steps`.
+constexpr int k_ready_even_steps = 100;
+
+/// \brief The pitches of the lockstep switch check (`k_gun_gun_moving`).
+constexpr std::array<I32, 3> k_lockstep_pitches{-89, 0, 89};
+
+/// \brief One posed ready sample of the model: the gun's parts and the arm's segment samples and
+///   joints.
+struct ReadySample {
+    Gun gun;
+    std::vector<P> arm;
+    std::array<Vec3<Length>, 3> joint;
+};
+
+/// \brief The posed sample of `pose` for gun `w` on `side` at progress `tau` (parts open by `tau`).
+ReadySample sampleOf(ArmReadyPose const& pose, weapon::WeaponType w, double side, double tau) {
+    return ReadySample{
+        .gun = gunOf(weaponPartPoses(pose.gun, w, 0.0, 1.0 - tau, 0.0, carrierFor(side))),
+        .arm = segmentSamples(pose.joint),
+        .joint = pose.joint};
+}
+
+/// \brief Whether two posed samples clash (Design §3 `k_gun_gun_moving`): a gun sample of one
+///   strictly inside the other gun, or an arm sample of one within `r` of the other gun or of the
+///   other arm's segments.
+bool samplesClash(ReadySample const& a, ReadySample const& b, double r) {
+    if (gunInsideGun(a.gun, b.gun) || gunInsideGun(b.gun, a.gun)) return true;
+    if (nearGun(a.arm, b.gun, r, P{}, -1.0) || nearGun(b.arm, a.gun, r, P{}, -1.0)) return true;
+    return nearChain(a.arm, b.joint, r);
+}
+
+/// \brief The ready violations of `layout` (`armReadyViolations`), stopping once more than `limit`
+///   are recorded.
+std::vector<ArmViolation> collectReady(ArmLayout const& layout, suit::SuitType suit,
+                                       std::size_t limit) {
+    std::vector<BodySolid> const body = bodySolids(buildBody(layout.body));
+    std::vector<Orb> const orbs = orbsOf(suit);
+    std::vector<Gun> const stows = stowGuns(armLayoutStows(suit));
+    double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
+    Length const l = MilliMeterF64{layout.segment_length};
+    double const comfort_mm = 2.0 * l.numerical_value_in(mm) * (1.0 - k_rail_arm_soft_reach_band);
+    bool const both = !armGunSet(suit, 1.0).empty() && !armGunSet(suit, -1.0).empty();
+    std::array<std::vector<Gun>, 2> resting_guns;
+    std::array<std::array<Vec3<Length>, 3>, 2> resting_arms{};
+    for (std::size_t s = 0; s < 2; ++s) {
+        double const side = s == 0 ? 1.0 : -1.0;
+        for (weapon::WeaponType const w : armGunSet(suit, side)) {
+            ArmLayoutHang const hang = armLayoutHang(layout, suit, w, side);
+            resting_guns[s].push_back(
+                gunOf(weaponPartPoses(hang.gun, w, 0.0, 1.0, 0.0, carrierFor(side))));
+            resting_arms[s] = hang.joint;
+        }
+    }
+    std::vector<ArmViolation> violations;
+    for (std::size_t s = 0; s < 2; ++s) {
+        double const side = s == 0 ? 1.0 : -1.0;
+        std::size_t const other = 1 - s;
+        for (weapon::WeaponType const w : armGunSet(suit, side)) {
+            for (I32 const pitch : k_arm_ready_pitches) {
+                ReadyInputs const in = readyInputs(layout, suit, w, side, pitch);
+                MountRegion const mount = mountRegionOf(body, mmOf(in.root), r);
+                std::array<bool, 16> seen{};
+                auto const add = [&](ArmViolationKind kind, std::size_t obstacle) {
+                    std::size_t const k = toUnderlying(kind);
+                    if (seen[k]) return;
+                    seen[k] = true;
+                    violations.push_back({sideOf(side), w, pitch, kind, obstacle});
+                };
+                auto const pending = [&](ArmViolationKind kind) {
+                    return !seen[toUnderlying(kind)];
+                };
+                for (int k = 1; k < k_ready_clip_steps; ++k) {
+                    double const tau = static_cast<double>(k) / k_ready_clip_steps;
+                    ArmReadyPose const pose = readyAt(in, tau);
+                    P const reach = mmOf(railClawAnchor(pose.gun, in.rail, pose.slide) - in.root);
+                    double const reach_mm = lengthOf(reach);
+                    if (reach_mm > comfort_mm) add(ArmViolationKind::k_unreached, 0);
+                    if (reach_mm > 0.0 &&
+                        angleDeg(pose.hint, reach * (1.0 / reach_mm)) < k_arm_hint_chord_min_deg) {
+                        add(ArmViolationKind::k_hint_chord, 0);
+                    }
+                    ReadySample const sample = sampleOf(pose, w, side, tau);
+                    if (pending(ArmViolationKind::k_arm_body)) {
+                        if (std::optional<std::size_t> const hit =
+                                firstBodyNear(body, sample.arm, r, mount)) {
+                            add(ArmViolationKind::k_arm_body, *hit);
+                        }
+                    }
+                    if (pending(ArmViolationKind::k_arm_orb)) {
+                        std::vector<std::size_t> const hits = orbsNear(orbs, sample.arm, r, true);
+                        if (!hits.empty()) add(ArmViolationKind::k_arm_orb, hits.front());
+                    }
+                    if (pending(ArmViolationKind::k_arm_stow)) {
+                        for (std::size_t k_stow = 0; k_stow < stows.size(); ++k_stow) {
+                            if (nearGun(sample.arm, stows[k_stow], r, P{}, -1.0)) {
+                                add(ArmViolationKind::k_arm_stow, k_stow);
+                                break;
+                            }
+                        }
+                    }
+                    if (pending(ArmViolationKind::k_arm_gun) &&
+                        nearGun(sample.arm, sample.gun, r, mmOf(pose.joint[2]), 2.0 * r)) {
+                        add(ArmViolationKind::k_arm_gun, 0);
+                    }
+                    if (pending(ArmViolationKind::k_gun_body)) {
+                        std::vector<std::size_t> const hits =
+                            bodiesHitByGun(body, sample.gun, true);
+                        if (!hits.empty()) add(ArmViolationKind::k_gun_body, hits.front());
+                    }
+                    if (pending(ArmViolationKind::k_gun_orb)) {
+                        std::vector<std::size_t> const hits = orbsHitByGun(orbs, sample.gun, true);
+                        if (!hits.empty()) add(ArmViolationKind::k_gun_orb, hits.front());
+                    }
+                    if (pending(ArmViolationKind::k_gun_stow)) {
+                        for (std::size_t k_stow = 0; k_stow < stows.size(); ++k_stow) {
+                            if (gunInsideGun(sample.gun, stows[k_stow])) {
+                                add(ArmViolationKind::k_gun_stow, k_stow);
+                                break;
+                            }
+                        }
+                    }
+                    if (!both) continue;
+                    if (pending(ArmViolationKind::k_gun_gun)) {
+                        bool const near_arm = gunNearChain(sample.gun, resting_arms[other], r);
+                        for (std::size_t g = 0; g < resting_guns[other].size(); ++g) {
+                            if (near_arm || gunInsideGun(sample.gun, resting_guns[other][g])) {
+                                add(ArmViolationKind::k_gun_gun, g);
+                                break;
+                            }
+                        }
+                    }
+                    if (pending(ArmViolationKind::k_arm_other)) {
+                        bool const near_arm = nearChain(sample.arm, resting_arms[other], 2.0 * r);
+                        for (std::size_t g = 0; g < resting_guns[other].size(); ++g) {
+                            if (near_arm ||
+                                nearGun(sample.arm, resting_guns[other][g], r, P{}, -1.0)) {
+                                add(ArmViolationKind::k_arm_other, g);
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                std::array<ArmReadyPose, k_ready_even_steps + 1> path{};
+                for (int k = 0; k <= k_ready_even_steps; ++k) {
+                    path[static_cast<std::size_t>(k)] =
+                        readyAt(in, static_cast<double>(k) / k_ready_even_steps);
+                }
+                std::array<std::array<double, k_ready_even_steps>, 6> steps{};
+                for (std::size_t k = 0; k < k_ready_even_steps; ++k) {
+                    ArmReadyPose const& a = path[k];
+                    ArmReadyPose const& b = path[k + 1];
+                    steps[0][k] = angleDeg(normalized(a.joint[1] - a.joint[0]),
+                                           normalized(b.joint[1] - b.joint[0]));
+                    steps[1][k] = angleDeg(normalized(a.joint[2] - a.joint[1]),
+                                           normalized(b.joint[2] - b.joint[1]));
+                    steps[2][k] = angleDeg(a.gun.forward, b.gun.forward);
+                    steps[3][k] = angleDeg(a.gun.up, b.gun.up);
+                    steps[4][k] = lengthOf(mmOf(b.gun.center - a.gun.center));
+                    steps[5][k] = lengthOf(mmOf(b.joint[2] - a.joint[2]));
+                }
+                std::array<double, 6> totals{};
+                for (std::size_t q = 0; q < steps.size(); ++q) {
+                    for (double const step : steps[q]) totals[q] += step;
+                    double const floor = q < 4 ? 0.5 : 1.0;
+                    double const bound = (2.0 * totals[q] / k_ready_even_steps) + floor;
+                    if (std::any_of(steps[q].begin(), steps[q].end(),
+                                    [&](double step) { return step > bound; })) {
+                        add(ArmViolationKind::k_uneven, q);
+                    }
+                }
+                double const gun_straight =
+                    lengthOf(mmOf(in.drawn.held.center - in.hang.gun.center));
+                double const effector_straight = lengthOf(mmOf(
+                    railClawAnchor(in.drawn.held, in.rail, in.drawn_slide) - in.hang.joint[2]));
+                if (totals[4] > (2.0 * gun_straight) + 200.0) {
+                    add(ArmViolationKind::k_long, 0);
+                } else if (totals[5] > (2.0 * effector_straight) + 200.0) {
+                    add(ArmViolationKind::k_long, 1);
+                }
+                if (violations.size() > limit) return violations;
+            }
+        }
+    }
+    if (!both) return violations;
+    std::span<weapon::WeaponType const> const right = armGunSet(suit, 1.0);
+    std::span<weapon::WeaponType const> const left = armGunSet(suit, -1.0);
+    for (I32 const pitch : k_lockstep_pitches) {
+        std::array<std::vector<std::vector<ReadySample>>, 2> samples;
+        for (std::size_t s = 0; s < 2; ++s) {
+            double const side = s == 0 ? 1.0 : -1.0;
+            for (weapon::WeaponType const w : s == 0 ? right : left) {
+                ReadyInputs const in = readyInputs(layout, suit, w, side, pitch);
+                std::vector<ReadySample> along;
+                for (int k = 1; k < k_ready_clip_steps; ++k) {
+                    double const tau = static_cast<double>(k) / k_ready_clip_steps;
+                    along.push_back(sampleOf(readyAt(in, tau), w, side, tau));
+                }
+                samples[s].push_back(std::move(along));
+            }
+        }
+        for (std::size_t a = 0; a < right.size(); ++a) {
+            for (std::size_t b = 0; b < left.size(); ++b) {
+                bool clash = false;
+                for (int k = 1; k < k_ready_clip_steps && !clash; ++k) {
+                    std::size_t const drawn = static_cast<std::size_t>(k - 1);
+                    std::size_t const stowed = static_cast<std::size_t>(k_ready_clip_steps - k - 1);
+                    clash = samplesClash(samples[0][a][drawn], samples[1][b][stowed], r);
+                }
+                if (!clash) continue;
+                violations.push_back({1, right[a], pitch, ArmViolationKind::k_gun_gun_moving, b});
+                violations.push_back({-1, left[b], pitch, ArmViolationKind::k_gun_gun_moving, a});
+            }
+        }
+    }
+    return violations;
+}
+
 }  // namespace
 
 ArmLayout suitArmLayout(suit::SuitType suit) {
@@ -508,7 +807,8 @@ ArmLayout suitArmLayout(suit::SuitType suit) {
                      .fire_hint = g.arm.fire_hint,
                      .hang = g.arm.hang,
                      .idle_tilt_back = g.arm.idle_tilt_back,
-                     .right_shoulder = firingOffset(suit, FiringMount::k_right_shoulder)};
+                     .right_shoulder = firingOffset(suit, FiringMount::k_right_shoulder),
+                     .ready = g.arm.ready};
 }
 
 PlayerState armLayoutState(suit::SuitType suit, double pitch_deg) {
@@ -601,6 +901,27 @@ ArmLayoutHang armLayoutHang(ArmLayout const& layout, [[maybe_unused]] suit::Suit
     return ArmLayoutHang{.joint = {root, elbow, effector},
                          .gun = hangingWeaponBox(effector, identityChest(), half, rail,
                                                  railHangSlide(rail, half, layout.hang.rear_drop))};
+}
+
+ArmReadyPose armLayoutReady(ArmLayout const& layout, suit::SuitType suit, weapon::WeaponType w,
+                            double side, double pitch_deg, double tau) {
+    return readyAt(readyInputs(layout, suit, w, side, pitch_deg), tau);
+}
+
+std::vector<ArmViolation> armReadyViolations(ArmLayout const& layout, suit::SuitType suit) {
+    std::vector<ArmViolation> violations =
+        collectReady(layout, suit, std::numeric_limits<std::size_t>::max());
+    sortUnique(violations);
+    return violations;
+}
+
+std::size_t armReadyViolationCount(ArmLayout const& layout, suit::SuitType suit,
+                                   std::size_t limit) {
+    std::size_t const limit_count =
+        limit == std::numeric_limits<std::size_t>::max() ? limit : limit + 1;
+    std::vector<ArmViolation> violations = collectReady(layout, suit, limit);
+    sortUnique(violations);
+    return std::min(violations.size(), limit_count);
 }
 
 std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout, suit::SuitType suit) {
