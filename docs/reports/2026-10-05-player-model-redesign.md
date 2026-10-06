@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D30, O17
+Next: D30, O18
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -71,6 +71,14 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O14 [ANSWERED 2026-10-06] (PLAN-body-proportions, stop 4): the narrower V-pelvis let the glute poke 15-16 mm out of the drawn pelvis on every suit. Developer: seat the pelvis muscles on the pelvis width at the muscle's own height (an anatomy rule change, no muscle numbers moved).
 - O15 [ANSWERED 2026-10-06] (PLAN-body-proportions, stop 2): with the telescoping torso, the heavy's chest clips its pelvis by 4.4 mm at -89 (the pelvis rounding of 55 reaches into the shortened abdomen span). Developer: treat chest and pelvis as adjacent parts (partsAdjacent), not a rounding change.
 - O16 [ANSWERED 2026-10-06] (PLAN-body-proportions, art): the medium V-taper and the heavy's pear shape are fixed. Still open: the pelvis reads as a high-cut leotard/thong; the abdomen shows as a band (a measured 4-6 mm groove remains above the abdomen seam); the heavy's legs read thin. The rectus abdominis and gluteus re-seated 18-42 mm higher on the telescoped boxes. Developer: merge, with these as one follow-up proportions pass judged after PLAN-look-pitch (which also lets the critic see the torso bend).
+- O17 [ANSWERED 2026-10-06] (PLAN-look-pitch, stop 1). With the head following the look:
+  - the light jaw sank into the yoke beyond ~50 deg head-on-chest pitch (7.2 mm at -89; medium 0.2);
+  - the heavy abdomen touched the hip balls at the table's torso 27 (0.6-0.8 mm; the joint-limit rest/rigor tests broke);
+  - the sphere-based steep standoff left hand-held guns 164-189 mm short at -89.
+  Developer:
+  - limit head-on-chest pitch to ~-50 and bend the torso more;
+  - drop the +1 torso margin (range 26);
+  - size the standoff from the actual helmet shape and demote the remaining reach for PLAN-held-arm-reach.
 
 ## Plans
 
