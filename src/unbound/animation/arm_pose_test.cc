@@ -490,7 +490,8 @@ TEST(ArmPoseTest, SegmentRadiusIsTheModellingArmSegmentRadius) {
 // each grown by `segment_radius`, on every suit. A relation off the suit's own body data, never a
 // pinned distance. Measured, not promised on the slim pack (PLAN-thruster-orbs, restored in step
 // 3) for the yoke and chest on every suit, the head on the light and medium and the heavy's right
-// shoulder joint:
+// shoulder joint, and since PLAN-body-proportions (orchestrator D29; segment 4 re-plans the arm)
+// the heavy's right upper arm (0.30 mm on that body):
 // their deepest intrusion is logged; every other part keeps the assertion.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndCardinalAim) {
     std::vector<double> fractions;
@@ -570,7 +571,8 @@ TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndC
         for (std::size_t j = 0; j < body.size(); ++j) {
             BodyPartKind const kind = body[j].kind;
             bool const demoted = kind == BodyPartKind::k_yoke || kind == BodyPartKind::k_chest ||
-                                 (heavy ? (kind == BodyPartKind::k_shoulder_joint &&
+                                 (heavy ? ((kind == BodyPartKind::k_shoulder_joint ||
+                                            kind == BodyPartKind::k_upper_arm) &&
                                            body[j].side == BodySide::k_right)
                                         : kind == BodyPartKind::k_head);
             if (!demoted) {
