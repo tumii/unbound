@@ -1246,6 +1246,40 @@ inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     return k_suit_geometries[toUnderlying(t)];
 }
 
+/// \brief A suit class's silhouette targets in percent (PLAN-body-proportions, developer
+///   2026-10-06: graded by class): the V-taper `100 * shoulder / hip` at least
+///   `v_taper_min_percent`, the chest over the hips `100 * chest / hip` at least
+///   `chest_over_hip_min_percent`, the waist share `100 * waist / chest` at most
+///   `waist_share_max_percent` (`BodySilhouette` fields).
+struct SilhouetteTarget {
+    I32 v_taper_min_percent;
+    I32 chest_over_hip_min_percent;
+    I32 waist_share_max_percent;
+    constexpr bool operator==(SilhouetteTarget const&) const = default;
+};
+
+/// \brief The silhouette targets of `t`: light {133, 105, 70} (lean), medium {150, 105, 70}
+///   (the strongest V), heavy {140, 105, 80} (robust, thick waist). So the V-taper minimum orders
+///   light < heavy < medium and the heavy allows the largest waist share. Pure.
+/// \pre `t` is `k_light`, `k_medium` or `k_heavy`.
+[[nodiscard]] constexpr SilhouetteTarget silhouetteTarget(suit::SuitType t) {
+    switch (t) {
+        case suit::SuitType::k_light:
+            return {.v_taper_min_percent = 133,
+                    .chest_over_hip_min_percent = 105,
+                    .waist_share_max_percent = 70};
+        case suit::SuitType::k_medium:
+            return {.v_taper_min_percent = 150,
+                    .chest_over_hip_min_percent = 105,
+                    .waist_share_max_percent = 70};
+        default:
+            break;
+    }
+    return {.v_taper_min_percent = 140,
+            .chest_over_hip_min_percent = 105,
+            .waist_share_max_percent = 80};
+}
+
 /// \brief The first `suitGeometry(t).thruster_entries` orbs in `derivedThrusters` order: light
 ///   4 (`k_main_lower`, `k_shoulder`), medium 8 (`k_main_lower`, `k_main_upper`, `k_shoulder`,
 ///   `k_ankle_outer`), heavy 16 (every role), each role a mirror pair, left first; always `2 *

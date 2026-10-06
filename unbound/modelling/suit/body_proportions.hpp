@@ -170,6 +170,35 @@ struct BodyLandmarks {
     };
 }
 
+/// \brief The drawn half widths a viewer sees from the front (body frame, mm, from the mirror
+///   plane): the outer edge at the shoulders, the chest's top face, the waist (the abdomen's bottom
+///   face) and the outer edge of the legs at the hip joints.
+struct BodySilhouette {
+    MilliMeterI32 shoulder;
+    MilliMeterI32 chest;
+    MilliMeterI32 waist;
+    MilliMeterI32 hip;
+    constexpr bool operator==(BodySilhouette const&) const = default;
+};
+
+/// \brief The silhouette of `p`'s drawn mannequin, each exactly this expression with
+///   `h = p.inflation / 2` (the `drawnInflation` of every part involved):
+///   `shoulder = shoulder_half_width + max(shoulder_joint_radius, upper_arm_radius.start) + h`;
+///   `chest = chest.top_half_right + h`; `waist = abdomen.bottom_half_right + h`;
+///   `hip = hip_half_width + max(hip_joint_radius, thigh_radius.start) + h`.
+///   Pure integer arithmetic (`/` truncates toward zero). Reads no other field.
+/// \pre `p.inflation >= 0`.
+[[nodiscard]] constexpr BodySilhouette bodySilhouette(BodyProportions const& p) {
+    MilliMeterI32 const h = p.inflation / 2;
+    return BodySilhouette{
+        .shoulder =
+            p.shoulder_half_width + std::max(p.shoulder_joint_radius, p.upper_arm_radius.start) + h,
+        .chest = p.chest.top_half_right + h,
+        .waist = p.abdomen.bottom_half_right + h,
+        .hip = p.hip_half_width + std::max(p.hip_joint_radius, p.thigh_radius.start) + h,
+    };
+}
+
 /// \brief The drawn backpack's half width at height `up` (body frame, above the feet):
 ///   `backpack_bottom_half_right` at `L.backpack_bottom`, `backpack_top_half_right` at
 ///   `L.backpack_top` (`L = bodyLandmarks(p)`), linear between: `bottom + (top - bottom) *
