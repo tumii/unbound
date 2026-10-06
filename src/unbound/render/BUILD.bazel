@@ -596,6 +596,7 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:hand",
         "//src/unbound/animation:human_arm",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
@@ -1098,7 +1099,9 @@ cc_library(
         "//unbound/common:suit",
         "//unbound/common:units",
         "//unbound/modelling:frame_offset",
+        "//unbound/modelling:anatomy",
         "//unbound/modelling:suit",
+        ":anatomy_mesh",
         ":mannequin_mesh",
     ],
 )
@@ -1108,6 +1111,7 @@ cc_test(
     name = "suit_mesh_test",
     srcs = ["suit_mesh_test.cc"],
     deps = [
+        ":anatomy_mesh",
         ":entity_vertex",
         ":suit_mesh",
         "//src/unbound/animation:thruster_firing",
@@ -1119,6 +1123,7 @@ cc_test(
         "@googletest//:gtest",
         "@googletest//:gtest_main",
         "//unbound/modelling:body_solid",
+        "//unbound/modelling:anatomy",
     ],
 )
 
@@ -1352,6 +1357,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:deployable",
+        ":anatomy_mesh",
+        "//src/unbound/animation:hand",
         ":ski_dish",
         ":debris",
         ":api",
@@ -1615,6 +1622,47 @@ cc_library(
         "//unbound/modelling:body_solid",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-anatomy-mesh: the high-detail suit's anatomy undersuit meshes.
+cc_library(
+    name = "anatomy_mesh",
+    srcs = ["anatomy_mesh.cpp"],
+    hdrs = ["anatomy_mesh.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "//src/unbound/animation:hand",
+        ":entity_vertex",
+        ":mannequin_mesh",
+        ":surface_nets",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
+# PLAN-anatomy-mesh: the undersuit, helmet shell and hand meshes.
+cc_test(
+    name = "anatomy_mesh_test",
+    size = "medium",
+    srcs = ["anatomy_mesh_test.cc"],
+    deps = [
+        ":anatomy_mesh",
+        ":entity_vertex",
+        ":mannequin_mesh",
+        "//src/unbound/animation:hand",
+        "//unbound/common:enum",
+        "//unbound/common:suit",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
     ],
 )
 

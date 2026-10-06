@@ -222,23 +222,36 @@ struct EyeOrbPose {
     Length radius{};
 };
 
-/// \brief `suitEyeOrbs(state.suit_type)` placed through the head bone of `pose`, in the same order:
-///   each centre `bonePoint(pose.bones[k_head], orb.center - j[k_head])` (`j =
-///   suitSkeleton(state.suit_type).joint`, the offset componentwise), each radius the orb's as a
+/// \brief Which helmet the optics sit on (PLAN-anatomy-mesh P4): the mid model's drawn helmet
+///   (`suitEyeOrbs`) or the mesh model's helmet shell (`suitHelmetOptics`).
+enum class EyeSeat : U8 { k_drawn, k_mesh };
+
+/// \brief Posed optics, the first `count` valid; the rest value-initialised.
+struct EyeOrbPoses {
+    std::array<EyeOrbPose, k_eye_orb_max> orbs{};
+    std::size_t count = 0;
+};
+
+/// \brief `suitEyeOrbs(state.suit_type)` (`seat == k_drawn`, the default) or
+///   `suitHelmetOptics(state.suit_type)` (`k_mesh`) placed through the head bone of `pose`, in the
+///   same order and count: each centre `bonePoint(pose.bones[k_head], orb.center - j[k_head])` (`j
+///   = suitSkeleton(state.suit_type).joint`, the offset componentwise), each radius the orb's as a
 ///   length. So the orbs move rigidly with the head bone: a `head_pitch` turns them about the head
 ///   joint, and with `restSkeletonPose(state, aim_dir)` each centre is `detail::bodyPoint` of the
 ///   orb's body-frame centre at the heading of `aim_dir`.
 /// \pre `state.suit_type` valid.
-[[nodiscard]] inline std::array<EyeOrbPose, k_eye_orb_count> eyeOrbPosesOn(
-    PlayerState const& state, SkeletonPose const& pose) {
-    std::span<EyeOrb const> const orbs = suitEyeOrbs(state.suit_type);
+[[nodiscard]] inline EyeOrbPoses eyeOrbPosesOn(PlayerState const& state, SkeletonPose const& pose,
+                                               EyeSeat seat = EyeSeat::k_drawn) {
+    std::span<EyeOrb const> const orbs =
+        seat == EyeSeat::k_mesh ? suitHelmetOptics(state.suit_type) : suitEyeOrbs(state.suit_type);
     std::size_t const head = toUnderlying(Bone::k_head);
     FrameOffsetMm const joint = suitSkeleton(state.suit_type).joint[head];
-    std::array<EyeOrbPose, k_eye_orb_count> placed{};
-    for (std::size_t i = 0; i < placed.size() && i < orbs.size(); ++i) {
-        placed[i] = EyeOrbPose{
+    EyeOrbPoses placed;
+    for (std::size_t i = 0; i < placed.orbs.size() && i < orbs.size(); ++i) {
+        placed.orbs[i] = EyeOrbPose{
             .center = bonePoint(pose.bones[head], detail::offsetFrom(orbs[i].center, joint)),
             .radius = MilliMeterF64{orbs[i].radius}};
+        ++placed.count;
     }
     return placed;
 }

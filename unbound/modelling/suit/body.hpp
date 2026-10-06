@@ -267,16 +267,47 @@ struct EyeOrb {
     constexpr bool operator==(EyeOrb const&) const = default;
 };
 
-/// \brief Number of eye orbs of every suit.
-inline constexpr std::size_t k_eye_orb_count = 4;
+/// \brief The most helmet optics (eye orbs) a suit has (PLAN-anatomy-mesh S5: 6 or 8 per suit,
+///   `ArmorLayout::helmet_optics`).
+inline constexpr std::size_t k_eye_orb_max = 8;
 
-/// \brief Every eye orb's radius (a best-guess placeholder for the high-detail eyes,
-///   PLAN-mannequin-skeleton).
+/// \brief Every eye orb's radius (PLAN-mannequin-skeleton).
 inline constexpr MilliMeterI32 k_eye_orb_radius = 10 * mm;
+
+/// \brief How far the optics row spreads across the helmet's front: the outermost optic's `right`
+///   is this percent of the seat ellipsoid's right semi-axis (PLAN-anatomy-mesh, planner 70: the
+///   outer optics wrap about 45 degrees around the visor).
+inline constexpr I32 k_eye_spread_percent = 70;
+
+/// \brief Up to `k_eye_orb_max` optics, the first `count` valid, left to right; the rest
+///   value-initialised.
+struct EyeOrbs {
+    std::array<EyeOrb, k_eye_orb_max> orbs{};
+    std::size_t count = 0;
+    constexpr bool operator==(EyeOrbs const&) const = default;
+};
 
 }  // namespace modelling
 
 namespace detail {
+
+/// \brief The floor of the square root of `v` (the largest `r` with `r * r <= v`). Pure,
+///   constexpr.
+/// \pre `v >= 0`.
+[[nodiscard]] constexpr I64 isqrtFloor(I64 v) {
+    if (v <= 0) return 0;
+    I64 low = 0;
+    I64 high = v < 3037000499 ? v : 3037000499;
+    while (low < high) {
+        I64 const middle = low + ((high - low + 1) / 2);
+        if (middle <= v / middle) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+    return low;
+}
 
 /// \brief A sphere part.
 [[nodiscard]] constexpr BodyPart bodySphere(BodyPartKind kind, BodySide side, FrameOffsetMm center,
@@ -483,26 +514,37 @@ inline namespace modelling {
     return body;
 }
 
-/// \brief The eye orbs of `p`, left to right, each at `up == eye_up` with radius
-///   `k_eye_orb_radius`; with `A = helmet_half.right + inflation` and `B = helmet_half.forward +
-///   inflation` (the drawn helmet's right and forward semi-axes): `right` = `-(A * 11 / 20)`,
-///   `-(A / 5)`, `A / 5`, `A * 11 / 20` and `forward = helmet_forward + B * k / 100 -
-///   k_eye_orb_radius / 2` with `k` = 83, 98, 98, 83 (each orb about half sunk in the drawn
-///   helmet's front at eye height; a best guess). Mirror-symmetric. Pure, constexpr, integer
-///   arithmetic (`/` truncates toward zero).
-[[nodiscard]] constexpr std::array<EyeOrb, k_eye_orb_count> buildEyeOrbs(BodyProportions const& p) {
-    MilliMeterI32 const half_right = p.helmet_half.right + p.inflation;
-    MilliMeterI32 const half_forward = p.helmet_half.forward + p.inflation;
-    auto const orb = [&](MilliMeterI32 right, I32 share) {
-        return EyeOrb{.center = {.right = right,
-                                 .forward = p.helmet_forward + half_forward * share / 100 -
-                                            k_eye_orb_radius / 2,
-                                 .up = p.eye_up},
-                      .radius = k_eye_orb_radius};
-    };
-    MilliMeterI32 const outer = half_right * 11 / 20;
-    MilliMeterI32 const inner = half_right / 5;
-    return {{orb(-outer, 83), orb(-inner, 98), orb(inner, 98), orb(outer, 83)}};
+/// \brief The helmet optics row of `p` (PLAN-anatomy-mesh S5): `count` optics of radius
+///   `k_eye_orb_radius` at `up == eye_up`, seated on the helmet ellipsoid of semi-axes `helmet_half
+///   + seat_inflation` about `(0, helmet_forward, ·)`. With `A = helmet_half.right +
+///   seat_inflation`, `B = helmet_half.forward + seat_inflation`, `w = A * k_eye_spread_percent /
+///   100`: for `i < count / 2`, `right_i = -(w - i * 2w / (count - 1))`; for the rest `right_i =
+///   -right_{count - 1 - i}` (an exact mirror); `forward_i = helmet_forward + B * isqrt(A^2 -
+///   right_i^2) / A - k_eye_orb_radius / 2` (each optic on the helmet's horizontal section through
+///   its centre, half a radius in). `right` is strictly increasing exactly when `2w >= count - 1`.
+///   Entries at and past `count` are value-initialised. Pure, constexpr, integer arithmetic (`/`
+///   truncates toward zero, `isqrt` the floor square root, `detail::isqrtFloor`).
+/// \pre `count` even, `2 <= count <= k_eye_orb_max`; `0 <= seat_inflation`.
+[[nodiscard]] constexpr EyeOrbs buildEyeOrbs(BodyProportions const& p, std::size_t count,
+                                             MilliMeterI32 seat_inflation) {
+    I64 const a = (p.helmet_half.right + seat_inflation).numerical_value_in(mm);
+    I64 const b = (p.helmet_half.forward + seat_inflation).numerical_value_in(mm);
+    I64 const w = a * k_eye_spread_percent / 100;
+    auto const n = static_cast<I64>(count);
+    EyeOrbs row{};
+    row.count = count;
+    for (std::size_t i = 0; i < count / 2; ++i) {
+        I64 const right = -(w - (static_cast<I64>(i) * 2 * w / (n - 1)));
+        I64 const forward = b * detail::isqrtFloor((a * a) - (right * right)) / a;
+        FrameOffsetMm const left_center{
+            .right = static_cast<I32>(right) * mm,
+            .forward = p.helmet_forward + (static_cast<I32>(forward) * mm) - (k_eye_orb_radius / 2),
+            .up = p.eye_up};
+        row.orbs[i] = EyeOrb{.center = left_center, .radius = k_eye_orb_radius};
+        row.orbs[count - 1 - i] =
+            EyeOrb{.center = mirroredAcrossRight(left_center), .radius = k_eye_orb_radius};
+    }
+    return row;
 }
 
 }  // namespace modelling

@@ -18,6 +18,7 @@
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
 #include "src/unbound/animation/flag_pose.hpp"
+#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
@@ -25,6 +26,7 @@
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/sim_constants.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/render/anatomy_mesh.hpp"
 #include "src/unbound/render/bolt_pose.hpp"
 #include "src/unbound/render/bounds_grid_renderer.hpp"
 #include "src/unbound/render/camera3d.hpp"
@@ -150,21 +152,33 @@ struct SuitMeshUpload {
     render::SuitMeshTable table;
 };
 
-/// \brief Per suit (light, medium, heavy, in that order) `buildSuitMeshes` appended part by part,
-///   then its `buildMannequinMeshes` part by part, then its `buildThrusterOrb` (the radius of its
-///   first pod): `table.part_mesh[s][i]`, `table.mannequin_mesh[s][i]` and `table.pod_mesh[s]`
-///   are their indices in `meshes`; `table.clearance[s]` is
-///   `buildThrusterClearance(suit, k_thruster_flame_length_mm)`.
+/// \brief Per suit (light, medium, heavy, in that order) the base layers of `buildSuitMeshes` in
+///   part order, then its non-empty armour layers in part order, then its seven
+///   `buildHandPartMesh` boxes in `HandPart` order (`table.hand_mesh[s][p]`), then its
+///   `buildMannequinMeshes`
+///   part by part, then its `buildThrusterOrb` (the radius of its first pod):
+///   `table.base_mesh[s][i]`, `table.armor_mesh[s][i]` (empty for a part without armour),
+///   `table.mannequin_mesh[s][i]` and `table.pod_mesh[s]` are their indices in `meshes`;
+///   `table.clearance[s]` is `buildThrusterClearance(suit, k_thruster_flame_length_mm)`.
 [[nodiscard]] SuitMeshUpload buildSuitMeshUpload() {
     SuitMeshUpload upload;
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        std::array<render3d::EntityMeshData, k_body_part_max> parts =
+        std::array<render3d::SuitPartMeshes, k_body_part_max> parts =
             render3d::buildSuitMeshes(suit);
         auto const s = static_cast<std::size_t>(suit);
         for (std::size_t i = 0; i < parts.size(); ++i) {
-            upload.table.part_mesh[s][i] = upload.meshes.size();
-            upload.meshes.push_back(std::move(parts[i]));
+            upload.table.base_mesh[s][i] = upload.meshes.size();
+            upload.meshes.push_back(std::move(parts[i].base));
+        }
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            if (parts[i].armor.vertices.empty()) continue;
+            upload.table.armor_mesh[s][i] = upload.meshes.size();
+            upload.meshes.push_back(std::move(parts[i].armor));
+        }
+        for (std::size_t p = 0; p < k_hand_part_count; ++p) {
+            upload.table.hand_mesh[s][p] = upload.meshes.size();
+            upload.meshes.push_back(render3d::buildHandPartMesh(suit, static_cast<HandPart>(p)));
         }
         std::array<render3d::EntityMeshData, k_body_part_max> mannequin =
             render3d::buildMannequinMeshes(suit);
@@ -1315,7 +1329,7 @@ class Renderer3d final : public Renderer {
                 BodyMotion const motion = motionOf(agent.state.agent_id);
                 beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, agent.state, remote_aim, frame_tick, s.suit_model,
-                                    m_suit_meshes, color, armor, effect, motion);
+                                    m_suit_meshes, color, armor, effect, motion, s.mesh_armor);
                 endSuitLighting();
                 addContactShadow(agent.state, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
@@ -1374,7 +1388,7 @@ class Renderer3d final : public Renderer {
                 beginSuitLighting(s.suit_model);
                 render::addSuitBody(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
                                     m_suit_meshes, player_color, player_armor_color,
-                                    player_effect_color, ego_motion);
+                                    player_effect_color, ego_motion, s.mesh_armor);
                 endSuitLighting();
                 addContactShadow(s.ego, s.suit_model);
                 if (std::optional<SDL_FColor> const shell_color =
@@ -1416,7 +1430,7 @@ class Renderer3d final : public Renderer {
                     s.suit_model != render::SuitModel::k_capsule) {
                     render::addFirstPersonArms(*m_entity, s.ego, ego_aim, frame_tick, s.suit_model,
                                                m_suit_meshes, player_color, player_armor_color,
-                                               player_effect_color, ego_motion);
+                                               player_effect_color, ego_motion, s.mesh_armor);
                 }
                 render::addArmWeaponBox(*m_entity, s.ego, ego_aim, frame_tick, weaponColor,
                                         ego_motion);
