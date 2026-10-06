@@ -245,31 +245,44 @@ ArmLayout withVia(ArmLayout layout, FrameOffsetMm via) {
     return layout;
 }
 
-TEST(ArmReadyViolationsTest, AViaFarInFrontIsUnreachedOrLong) {
+// Whether `broken` has `kind` on some (side, gun, pitch) where `row` has no such kind.
+bool addsKind(std::vector<ArmViolation> const& row, std::vector<ArmViolation> const& broken,
+              ArmViolationKind kind) {
+    return std::any_of(broken.begin(), broken.end(), [&](ArmViolation const& x) {
+        return x.kind == kind && std::none_of(row.begin(), row.end(), [&](ArmViolation const& y) {
+                   return y.side == x.side && y.weapon == x.weapon && y.pitch_deg == x.pitch_deg &&
+                          y.kind == kind;
+               });
+    });
+}
+
+TEST(ArmReadyViolationsTest, AViaFarInFrontLeavesTheReachWhereTheRowDoesNot) {
     suit::SuitType const suit = suit::SuitType::k_light;
     ArmLayout const row = suitArmLayout(suit);
     ArmLayout const layout =
         withVia(row, {.right = row.root.right, .forward = 1500 * mm, .up = row.root.up});
-    std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
-    EXPECT_TRUE(hasKindOn(v, 1, ArmViolationKind::k_unreached) ||
-                hasKindOn(v, 1, ArmViolationKind::k_long));
+    EXPECT_TRUE(addsKind(armReadyViolations(row, suit), armReadyViolations(layout, suit),
+                         ArmViolationKind::k_unreached));
 }
 
-TEST(ArmReadyViolationsTest, AViaInsideTheHeadDrivesTheArmOrGunIntoTheBody) {
+// The medium's row already has k_arm_body at every gun and pitch, so either body kind counts.
+TEST(ArmReadyViolationsTest, AViaInsideTheHeadDrivesTheArmOrGunIntoTheBodyWhereTheRowDoesNot) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout const row = suitArmLayout(suit);
         ArmLayout const layout = withVia(row, bodyLandmarks(row.body).head_center);
-        std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
-        EXPECT_TRUE(hasKindOn(v, 1, ArmViolationKind::k_arm_body) ||
-                    hasKindOn(v, 1, ArmViolationKind::k_gun_body))
+        std::vector<ArmViolation> const before = armReadyViolations(row, suit);
+        std::vector<ArmViolation> const after = armReadyViolations(layout, suit);
+        EXPECT_TRUE(addsKind(before, after, ArmViolationKind::k_arm_body) ||
+                    addsKind(before, after, ArmViolationKind::k_gun_body))
             << suit::name(suit);
     }
 }
 
-TEST(ArmReadyViolationsTest, AViaOnAStowDrivesTheGunThroughIt) {
+TEST(ArmReadyViolationsTest, AViaOnAStowDrivesTheGunThroughItWhereTheRowDoesNot) {
     suit::SuitType const suit = suit::SuitType::k_medium;
     std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
     ASSERT_FALSE(stows.empty());
+    std::vector<ArmViolation> const row = armReadyViolations(suitArmLayout(suit), suit);
     bool found = false;
     for (ArmLayoutStow const& stow : stows) {
         Vec3<Length> const c = stow.solids[0].center;
@@ -278,8 +291,7 @@ TEST(ArmReadyViolationsTest, AViaOnAStowDrivesTheGunThroughIt) {
         };
         ArmLayout const layout = withVia(
             suitArmLayout(suit), {.right = whole(c.x), .forward = whole(c.y), .up = whole(c.z)});
-        found =
-            found || hasKindOn(armReadyViolations(layout, suit), 1, ArmViolationKind::k_gun_stow);
+        found = addsKind(row, armReadyViolations(layout, suit), ArmViolationKind::k_gun_stow);
         if (found) break;
     }
     EXPECT_TRUE(found);
@@ -388,14 +400,14 @@ TEST(ArmReadyViolationsTest, SwitchingGunsAreCheckedOnlyAtTheThreeDocumentedPitc
     }
 }
 
+// Sorted and unique: one entry per (side, gun, pitch, kind), except the lockstep kind, which the
+// header records per clashing pair (obstacle the other gun's index).
 TEST(ArmReadyViolationsTest, EveryListIsSortedUniqueOnTheReadyPitchesAndDeterministic) {
     for (suit::SuitType const suit : k_suits) {
         for (ArmLayout const& layout : {suitArmLayout(suit), handMadeReady(suit)}) {
             std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
             EXPECT_TRUE(std::is_sorted(v.begin(), v.end())) << suit::name(suit);
             EXPECT_TRUE(std::adjacent_find(v.begin(), v.end()) == v.end()) << suit::name(suit);
-            // One per (side, gun, pitch, kind), except the lockstep kind, which the header
-            // records per pair (obstacle the other gun's index).
             EXPECT_TRUE(std::adjacent_find(v.begin(), v.end(),
                                            [](auto const& a, auto const& b) {
                                                return a.side == b.side && a.weapon == b.weapon &&
@@ -414,6 +426,73 @@ TEST(ArmReadyViolationsTest, EveryListIsSortedUniqueOnTheReadyPitchesAndDetermin
             EXPECT_EQ(armReadyViolations(layout, suit), v) << suit::name(suit);
         }
     }
+}
+
+// k_uneven's obstacle is the first uneven quantity (0..5 in the documented order) and k_long's is
+// 0 when the gun centre's path is the detour, else 1 (clear cases only).
+TEST(ArmReadyViolationsTest, UnevenAndLongObstaclesNameTheirQuantity) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    ArmLayout const row = suitArmLayout(suit);
+    ArmLayout const layout = withVia(row, {.right = row.root.right,
+                                           .forward = row.root.forward - 1500 * mm,
+                                           .up = std::max(row.root.up - 1500 * mm, 0 * mm)});
+    int checked = 0;
+    for (ArmViolation const& x : armReadyViolations(layout, suit)) {
+        if (x.kind != ArmViolationKind::k_uneven && x.kind != ArmViolationKind::k_long) continue;
+        std::array<std::array<double, 100>, 6> const steps =
+            readySteps(layout, suit, x.weapon, x.side, x.pitch_deg);
+        std::array<double, 6> margin{};
+        std::array<double, 6> total{};
+        for (std::size_t q = 0; q < 6; ++q) {
+            for (double const st : steps[q]) total[q] += st;
+            margin[q] = -1e18;
+            for (double const st : steps[q]) {
+                margin[q] =
+                    std::max(margin[q], st - ((2.0 * total[q] / 100.0) + (q < 4 ? 0.5 : 1.0)));
+            }
+        }
+        std::string const at = where(suit, x.weapon, x.side, x.pitch_deg, 0.0);
+        if (x.kind == ArmViolationKind::k_uneven) {
+            ASSERT_LT(x.obstacle, 6u) << at;
+            EXPECT_GT(margin[x.obstacle], -1e-6) << at;
+            for (std::size_t q = 0; q < x.obstacle; ++q) EXPECT_LT(margin[q], 1e-6) << at << q;
+        } else {
+            ASSERT_LT(x.obstacle, 2u) << at;
+            ArmLayoutHang const h = armLayoutHang(layout, suit, x.weapon, x.side);
+            ArmLayoutDrawn const d = armLayoutDrawn(layout, suit, x.weapon, x.side, x.pitch_deg);
+            double const gun_over =
+                total[4] - ((2.0 * distanceMm(d.held.center, h.gun.center)) + 200.0);
+            if (gun_over > 1e-6) EXPECT_EQ(x.obstacle, 0u) << at;
+            if (gun_over < -1e-6) EXPECT_EQ(x.obstacle, 1u) << at;
+        }
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
+}
+
+// k_gun_gun_moving names the partner by its index in the other side's gun set, and a clash is
+// recorded on both sides or on neither.
+TEST(ArmReadyViolationsTest, LockstepClashesNameThePartnerAndAreRecordedOnBothSides) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    ArmLayout layout = suitArmLayout(suit);
+    layout.ready.via_level = mirroredAcrossRight(layout.ready.via_level);
+    layout.ready.via_pitch = mirroredAcrossRight(layout.ready.via_pitch);
+    std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
+    int checked = 0;
+    for (ArmViolation const& x : v) {
+        if (x.kind != ArmViolationKind::k_gun_gun_moving) continue;
+        std::span<WeaponType const> const mine = armGunSet(suit, x.side);
+        std::span<WeaponType const> const other = armGunSet(suit, -x.side);
+        ASSERT_LT(x.obstacle, other.size());
+        auto const own =
+            static_cast<std::size_t>(std::find(mine.begin(), mine.end(), x.weapon) - mine.begin());
+        ArmViolation const mirror{-x.side, other[x.obstacle], x.pitch_deg,
+                                  ArmViolationKind::k_gun_gun_moving, own};
+        EXPECT_TRUE(std::find(v.begin(), v.end(), mirror) != v.end())
+            << where(suit, x.weapon, x.side, x.pitch_deg, 0.0);
+        ++checked;
+    }
+    EXPECT_GT(checked, 0);
 }
 
 TEST(ArmReadyViolationCountTest, IsTheListsSizeCappedAtOneAboveTheLimit) {
