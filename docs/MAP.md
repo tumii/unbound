@@ -431,7 +431,7 @@ forbids): `beam_segment_step_world_test`.
   pinned complete by `config/default_config_files_test`); other names are
   personal and gitignored.
 - `csvs/`: the game-design source of truth (human-owned).
-- `tools/arm_layout/` (PLAN-utility-arm-layout `26420d7`): `layout_search.hpp` (`searchArmLayout`, reproducible from the frozen anchors `k_right_shoulder_anchors`, `k_reference_backpack_top_half_right`, `k_firing_window_mm`; `firingScore`, `hangScore`) and the `search` binary that produces the utility-arm rows.
+- `tools/arm_layout/` (PLAN-utility-arm-layout `26420d7`): `layout_search.hpp` (`searchArmLayout`, deterministic from the frozen anchors (the rows were its output on the pre-PLAN-body-proportions body) `k_right_shoulder_anchors`, `k_reference_backpack_top_half_right`, `k_firing_window_mm`; `firingScore`, `hangScore`) and the `search` binary that produces the utility-arm rows.
 - `tools/thruster_layout/` (PLAN-thruster-layout `7d3eb97`): `layout_search.hpp` (`searchThrusterLayout`, `layoutScore`, `layoutViolationCount`, `firstPassThrusterLayout`, `packFollowingInnerMains`) and the `search` binary that finds orb rows with a strictly clear field; deps animation, common, modelling, render:entity_visual_tuning (tools sit above every module).
 - `tools/scene_viewer/`: the agents' eye — `scene_viewer` (`testonly`
   cc_binary) boots the 3D renderer on a scripted scene and writes screenshots;
