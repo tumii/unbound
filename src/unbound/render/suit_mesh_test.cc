@@ -2841,48 +2841,64 @@ TEST(BuildScaleMailTest, EachScaleIsItsDocumentedSurfaceChevronLaidAlongTheSurfa
     EXPECT_NEAR(last_tip, s_len, 1e-9);
 }
 
-// The chest's documented strap runs, breast band or cascade: vertex and emissive counts.
-TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts) {
-    ArmorLayout const a = armorLayout(GetParam());
+/// \brief The chest armour's documented runs before the light's harness: the strap runs and the
+///   breast band (`surface` chevrons) or the cascade (`cascade` vertices), and their lips.
+struct ChestRuns {
+    std::size_t surface = 0;
+    std::size_t lips = 0;
+    std::size_t cascade = 0;
+};
+
+ChestRuns chestRunsOf(suit::SuitType suit, std::span<BodyPart const> body, BodyPart const& chest) {
+    ArmorLayout const a = armorLayout(suit);
     double const t = mmOf(a.plate_thickness);
     double const length = mmOf(a.scale_length);
     double const p_s = length * (1.0 - (a.scale_overlap_percent / 100.0));
-    double const s_off = plateSurface(GetParam());
+    double const s_off = plateSurface(suit);
     double neck_radius = 0.0;
-    for (BodyPart const& part : body()) {
+    for (BodyPart const& part : body) {
         if (part.kind == BodyPartKind::k_neck) neck_radius = mmOf(part.radius);
     }
-    ASSERT_GT(neck_radius, 0.0);
-    double const shoulder_x =
-        std::abs(rfu(rightPart(GetParam(), BodyPartKind::k_shoulder_joint).a)[0]);
+    EXPECT_GT(neck_radius, 0.0);
+    double const shoulder_x = std::abs(rfu(rightPart(suit, BodyPartKind::k_shoulder_joint).a)[0]);
+    V3 const h = rfu(chest.half_extents);
+    double const hx = h[0] + s_off;
+    double const hz = h[1] + s_off;
+    double const hy = h[2];
+    double const x_s = (neck_radius + shoulder_x) / 2.0;
+    double const e = std::sqrt(1.0 - ((x_s / hx) * (x_s / hx)));
+    auto const n_top =
+        static_cast<std::size_t>(std::max(1.0, std::floor(((2.0 * e * hz) - length) / p_s) + 1.0));
+    double const y_end = a.strap_band_rows > 0 ? hy / 2.0 : hy - t;
+    std::size_t const n_front =
+        (hy - y_end) >= length
+            ? static_cast<std::size_t>(std::floor((hy - y_end - length) / p_s) + 1.0)
+            : 0;
+    ChestRuns runs;
+    runs.surface = 2 * (n_top + n_front);
+    runs.lips = 2 * ((8 * (n_top - 1)) + (n_front > 0 ? 8 * (n_front - 1) : 0));
+    if (a.strap_band_rows > 0) {
+        auto const n_c =
+            static_cast<std::size_t>(std::max(1.0, std::round(1.6 * hx / mmOf(a.scale_width))));
+        runs.surface += a.strap_band_rows * n_c;
+        runs.lips += 8 * n_c * (a.strap_band_rows - 1);
+    } else if (a.chest_chevrons > 0) {
+        runs.cascade = k_chevron_vertices * a.chest_chevrons;
+        runs.lips += k_chevron_lips * (a.chest_chevrons - 1);
+    }
+    return runs;
+}
+
+// The chest's documented strap runs, breast band or cascade: vertex and emissive counts.
+TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts) {
+    ArmorLayout const a = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
         BodyPart const& part = body()[i];
         if (part.kind != BodyPartKind::k_chest) continue;
-        V3 const h = rfu(part.half_extents);
-        double const hx = h[0] + s_off;
-        double const hz = h[1] + s_off;
-        double const hy = h[2];
-        double const x_s = (neck_radius + shoulder_x) / 2.0;
-        double const e = std::sqrt(1.0 - ((x_s / hx) * (x_s / hx)));
-        auto const n_top = static_cast<std::size_t>(
-            std::max(1.0, std::floor(((2.0 * e * hz) - length) / p_s) + 1.0));
-        double const y_end = a.strap_band_rows > 0 ? hy / 2.0 : hy - t;
-        std::size_t const n_front =
-            (hy - y_end) >= length
-                ? static_cast<std::size_t>(std::floor((hy - y_end - length) / p_s) + 1.0)
-                : 0;
-        std::size_t surface = 2 * (n_top + n_front);
-        std::size_t lips = 2 * ((8 * (n_top - 1)) + (n_front > 0 ? 8 * (n_front - 1) : 0));
-        std::size_t cascade = 0;
-        if (a.strap_band_rows > 0) {
-            auto const n_c =
-                static_cast<std::size_t>(std::max(1.0, std::round(1.6 * hx / mmOf(a.scale_width))));
-            surface += a.strap_band_rows * n_c;
-            lips += 8 * n_c * (a.strap_band_rows - 1);
-        } else if (a.chest_chevrons > 0) {
-            cascade = k_chevron_vertices * a.chest_chevrons;
-            lips += k_chevron_lips * (a.chest_chevrons - 1);
-        }
+        ChestRuns const runs = chestRunsOf(GetParam(), body(), part);
+        std::size_t const surface = runs.surface;
+        std::size_t const lips = runs.lips;
+        std::size_t const cascade = runs.cascade;
         EntityMeshData const& m = m_layers[i].armor;
         if (a.strap_band_rows > 0) {
             // The light's H harness (PLAN-compact-pods K1) adds the back runs and the belt wrap.
@@ -2892,6 +2908,122 @@ TEST_P(BuildSuitMeshesTest, TheChestCarriesItsDocumentedStrapBandOrCascadeCounts
         }
         EXPECT_EQ(m.vertices.size(), scaleVertices(GetParam(), i) + (48 * surface) + cascade);
         EXPECT_EQ(toneCount(m, MeshTone::k_emissive), lips);
+        return;
+    }
+    ADD_FAILURE() << "no chest";
+}
+
+// A7 (PLAN-compact-pods S6): the chest base is in team colour where the integrated pack's value is
+// below the chest undersuit's, in undersuit tone elsewhere (vertices within 0.01 mm of the tie are
+// not judged).
+TEST_P(BuildSuitMeshesTest, TheChestBasesPackRegionIsPrimaryAndTheRestUndersuit) {
+    BodyPart const pack = integratedPackPart(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_chest) continue;
+        FrameOffsetMm const joint = jointOf(part);
+        std::size_t primary = 0;
+        std::size_t undersuit = 0;
+        for (EntityVertex const& v : m_layers[i].base.vertices) {
+            V3 const p = bodyFramePoint(v, joint);
+            double const f = undersuitOutsideMm(GetParam(), i, p[0], p[1], p[2]);
+            double const g = bodyPartOutsideMm(pack, p[0], p[1], p[2]);
+            if (std::fabs(f - g) < 0.01) continue;
+            MeshTone const want = g < f ? MeshTone::k_primary : MeshTone::k_undersuit;
+            EXPECT_EQ(v.tone, static_cast<std::uint32_t>(want))
+                << "pack " << g << " chest " << f << " at " << p[0] << ", " << p[1] << ", " << p[2];
+            (want == MeshTone::k_primary ? primary : undersuit) += 1;
+        }
+        EXPECT_GT(primary, 0u) << "the pack region";
+        EXPECT_GT(undersuit, 0u) << "the chest";
+        return;
+    }
+    ADD_FAILURE() << "no chest";
+}
+
+/// \brief The tip of the downward surface chevron in `m`'s vertices `[first, first + 48)` (mesh
+///   local): its lowest vertices (the tip on the inner and the outer face), the one nearest the
+///   vertical axis through `axis` (the inner face, which lies on the body).
+V3 downwardTip(EntityMeshData const& m, std::size_t first, V3 const& axis) {
+    double low = std::numeric_limits<double>::infinity();
+    for (std::size_t v = first; v < first + 48; ++v) low = std::min(low, pos(m, v)[1]);
+    V3 tip{};
+    double nearest = std::numeric_limits<double>::infinity();
+    for (std::size_t v = first; v < first + 48; ++v) {
+        V3 const p = pos(m, v);
+        if (p[1] > low + 0.05) continue;
+        double const d = std::hypot(p[0] - axis[0], p[2] - axis[2]);
+        if (d < nearest) {
+            nearest = d;
+            tip = p;
+        }
+    }
+    return tip;
+}
+
+// A8 (PLAN-compact-pods K1): the light's H harness. After the strap runs and the breast band
+// come, per side, a back run, then each band row continued around both flanks, every piece a
+// 48-vertex surface chevron pointing down; each run ends with its first chevron whose tip lies on
+// the integrated pack (at or behind the chest joint, its back-view projection onto the pack's
+// depth centre inside `integratedPackPart`). So every run's last tip is buried and no earlier one
+// is, and a run cut off by its piece cap before it reaches the pack fails. Tips within 0.01 mm of
+// the rule's boundary are given the benefit of the doubt.
+TEST_P(BuildSuitMeshesTest, EveryHarnessRunEndsWithItsFirstChevronBuriedInThePack) {
+    ArmorLayout const a = armorLayout(GetParam());
+    if (a.strap_band_rows == 0) GTEST_SKIP() << "no harness on this suit";
+    BodyPart const pack = integratedPackPart(GetParam());
+    for (std::size_t i = 0; i < k_body_part_max; ++i) {
+        BodyPart const& part = body()[i];
+        if (part.kind != BodyPartKind::k_chest) continue;
+        FrameOffsetMm const joint = jointOf(part);
+        V3 const axis = meshLocal(rfu(part.a), joint);
+        double const pack_depth = mmOf(pack.a.forward);
+        auto const buried = [&](V3 const& tip, double tol) {
+            V3 const p = bodyFramePoint(
+                EntityVertex{.position = {static_cast<float>(tip[0]), static_cast<float>(tip[1]),
+                                          static_cast<float>(tip[2])}},
+                joint);
+            return tip[2] <= tol && bodyPartOutsideMm(pack, p[0], pack_depth, p[2]) <= tol;
+        };
+        ChestRuns const runs = chestRunsOf(GetParam(), body(), part);
+        std::size_t const start = scaleVertices(GetParam(), i) + (48 * runs.surface) + runs.cascade;
+        EntityMeshData const& m = m_layers[i].armor;
+        ASSERT_GT(m.vertices.size(), start);
+        ASSERT_EQ((m.vertices.size() - start) % 48, 0u);
+        // Consecutive pieces of one back run share their tip's (x, z) and step down; consecutive
+        // columns of one wrap share their tip's height and side.
+        std::vector<std::vector<V3>> groups;
+        for (std::size_t first = start; first < m.vertices.size(); first += 48) {
+            V3 const tip = downwardTip(m, first, axis);
+            if (!groups.empty()) {
+                V3 const& last = groups.back().back();
+                bool const same_run =
+                    std::hypot(tip[0] - last[0], tip[2] - last[2]) < 0.5 && tip[1] < last[1];
+                bool const same_wrap =
+                    std::fabs(tip[1] - last[1]) < 0.5 && (tip[0] > 0.0) == (last[0] > 0.0);
+                if (same_run || same_wrap) {
+                    groups.back().push_back(tip);
+                    continue;
+                }
+            }
+            groups.push_back({tip});
+        }
+        EXPECT_EQ(groups.size(), 2u + (2u * a.strap_band_rows))
+            << "two back runs and each band row's two flank wraps";
+        std::string sizes;
+        for (std::vector<V3> const& run : groups) sizes += " " + std::to_string(run.size());
+        std::printf("[measured] %s harness run lengths:%s\n",
+                    std::string(suit::name(GetParam())).c_str(), sizes.c_str());
+        for (std::size_t g = 0; g < groups.size(); ++g) {
+            SCOPED_TRACE(::testing::Message() << "run " << g << " of " << groups[g].size());
+            std::vector<V3> const& run = groups[g];
+            V3 const& end = run.back();
+            EXPECT_TRUE(buried(end, 0.01))
+                << "ends unburied at " << end[0] << ", " << end[1] << ", " << end[2];
+            for (std::size_t k = 0; k + 1 < run.size(); ++k) {
+                EXPECT_FALSE(buried(run[k], -0.01)) << "piece " << k << " already buried";
+            }
+        }
         return;
     }
     ADD_FAILURE() << "no chest";
