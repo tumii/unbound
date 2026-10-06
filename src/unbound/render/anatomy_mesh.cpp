@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <span>
 
 #include "src/unbound/render/mannequin_mesh.hpp"
@@ -13,6 +14,7 @@
 #include "unbound/modelling/suit/anatomy.hpp"
 #include "unbound/modelling/suit/armor.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/hand.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
@@ -134,6 +136,44 @@ EntityMeshData buildHelmetShellMesh(suit::SuitType suit) {
     };
     return buildSurfaceNets(outside, gridAround(both, joint, mannequinCellMm(head)),
                             MeshTone::k_primary);
+}
+
+EntityMeshData buildHandPartMesh(suit::SuitType suit, HandPart part) {
+    HandGeometry const& hand = suitHand(suit);
+    auto const digit_of = [&]() -> DigitGeometry const& {
+        switch (part) {
+            case HandPart::k_thumb_proximal:
+            case HandPart::k_thumb_distal:
+                return hand.digits[toUnderlying(Digit::k_thumb)];
+            case HandPart::k_index_proximal:
+            case HandPart::k_index_distal:
+                return hand.digits[toUnderlying(Digit::k_index)];
+            case HandPart::k_palm:
+            case HandPart::k_mitt_proximal:
+            case HandPart::k_mitt_distal:
+            case HandPart::k_count:
+                break;
+        }
+        return hand.digits[toUnderlying(Digit::k_mitt)];
+    };
+    bool const proximal = part == HandPart::k_thumb_proximal ||
+                          part == HandPart::k_index_proximal || part == HandPart::k_mitt_proximal;
+    DigitGeometry const& digit = digit_of();
+    FrameOffsetMm const half =
+        part == HandPart::k_palm
+            ? hand.palm_half
+            : FrameOffsetMm{.right = digit.half_width,
+                            .forward = (proximal ? digit.proximal_length : digit.distal_length) / 2,
+                            .up = digit.half_thickness};
+    MilliMeterI32 const rounding = hand.digits[toUnderlying(Digit::k_index)].half_thickness *
+                                   k_hand_rounding_numerator / k_hand_rounding_denominator;
+    BodyPart const box = detail::bodyBox(BodyPartKind::k_hand, BodySide::k_right, FrameOffsetMm{},
+                                         half, 0 * mm, rounding);
+    EntityMeshData mesh = buildMannequinPartMesh(box, FrameOffsetMm{});
+    for (EntityVertex& vertex : mesh.vertices) {
+        vertex.tone = static_cast<std::uint32_t>(MeshTone::k_undersuit);
+    }
+    return mesh;
 }
 
 }  // namespace unbound::render3d

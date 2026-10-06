@@ -12,6 +12,7 @@
 
 #include "src/unbound/animation/body_motion.hpp"
 #include "src/unbound/animation/body_motion_drive.hpp"
+#include "src/unbound/animation/hand_pose.hpp"
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -75,7 +76,8 @@ inline constexpr double k_protector_barrel_half_length_mm =
 /// \brief Which `EntityRenderer` extra mesh draws each body part with `SuitModel::k_mesh`
 ///   (PLAN-suit-mesh-pipeline, PLAN-anatomy-mesh): `base_mesh[s][i]` the base layer of part `i`
 ///   of `suitBody(suit)` (`buildSuitMeshes`, render/suit_mesh.hpp), `s` the suit's `SuitType`
-///   value; `armor_mesh[s][i]` its armour layer, empty when the part has none;
+///   value; `armor_mesh[s][i]` its armour layer, empty when the part has none; `hand_mesh[s][p]`
+///   the mesh-mode hand box `p` (`buildHandPartMesh`, render/anatomy_mesh.hpp), both hands;
 ///   `mannequin_mesh[s][i]` the mid-detail mannequin mesh of that part
 ///   (`buildMannequinMeshes`, render/mannequin_mesh.hpp; PLAN-mannequin-skeleton), drawn with
 ///   `SuitModel::k_body`; `pod_mesh[s]` the `buildThrusterOrb` of suit `s`'s orb radius;
@@ -90,6 +92,7 @@ struct SuitMeshTable {
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> base_mesh{};
     std::array<std::array<std::optional<std::size_t>, unbound::k_body_part_max>, k_suits>
         armor_mesh{};
+    std::array<std::array<std::size_t, unbound::k_hand_part_count>, k_suits> hand_mesh{};
     std::array<std::array<std::size_t, unbound::k_body_part_max>, k_suits> mannequin_mesh{};
     std::array<std::size_t, k_suits> pod_mesh{};
     std::array<unbound::ThrusterClearance, k_suits> clearance{};
@@ -109,11 +112,14 @@ struct SuitMeshDraw {
 enum class SuitMeshScope : std::uint8_t { k_whole, k_first_person_arms };
 
 /// \brief The mesh-mode draws of `state`'s suit, in draw order. `k_whole`: for every part `i` of
-///   `posedBodyPartPoses(state, aim, now, motion)` in part order, `base_mesh[s][i]` on the part's
-///   posed bone frame (`frame_origin`, `frame_right`, `frame_up`, `frame_forward`), then, when
-///   `armor` and `armor_mesh[s][i]` has a value, that mesh on the same frame.
-///   `k_first_person_arms`: the same rule restricted to the `k_elbow_joint`, `k_forearm` and
-///   `k_hand` parts (both sides). `s` is `state.suit_type`. Pure.
+///   `posedBodyPartPoses(state, aim, now, motion)` in part order except the two `k_hand` parts,
+///   `base_mesh[s][i]` on the part's posed bone frame (`frame_origin`, `frame_right`, `frame_up`,
+///   `frame_forward`), then, when `armor` and `armor_mesh[s][i]` has a value, that mesh on the same
+///   frame; then the left hand's seven boxes in `HandPart` order, then the right hand's, each
+///   `hand_mesh[s][p]` on its box of `humanHandPoses(state, aim, now, motion)` (origin the box
+///   centre, axes the box's `right`, `up`, `forward`). `k_first_person_arms`: the same rule
+///   restricted to the `k_elbow_joint` and `k_forearm` parts (both sides), then the two hands. `s`
+///   is `state.suit_type`. No draw uses a `k_hand` base mesh. Pure.
 /// \pre as `posedBodyPartPoses`; `meshes` filled for `state.suit_type`.
 [[nodiscard]] std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
                                                       unbound::WeaponAim const& aim,

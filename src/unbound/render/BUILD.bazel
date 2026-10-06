@@ -1356,6 +1356,8 @@ cc_library(
     visibility = ["//visibility:public"],
     deps = [
         "//unbound/game:deployable",
+        ":anatomy_mesh",
+        "//src/unbound/animation:hand",
         ":ski_dish",
         ":debris",
         ":api",
@@ -1629,6 +1631,7 @@ cc_library(
     hdrs = ["anatomy_mesh.hpp"],
     visibility = ["//visibility:public"],
     deps = [
+        "//src/unbound/animation:hand",
         ":entity_vertex",
         ":mannequin_mesh",
         ":surface_nets",

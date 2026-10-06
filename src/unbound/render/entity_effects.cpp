@@ -185,11 +185,10 @@ void addSuitMeshDraws(unbound::render3d::EntityRenderer& entity_renderer,
     }
 }
 
-/// \brief Whether `kind` is drawn in first person in mesh mode (`suitMeshDraws`'
-///   `k_first_person_arms`).
+/// \brief Whether `kind` is a part drawn in first person in mesh mode (`suitMeshDraws`'
+///   `k_first_person_arms`; the hands are drawn as their boxes).
 bool firstPersonMeshPart(unbound::BodyPartKind kind) {
-    return kind == unbound::BodyPartKind::k_elbow_joint ||
-           kind == unbound::BodyPartKind::k_forearm || kind == unbound::BodyPartKind::k_hand;
+    return kind == unbound::BodyPartKind::k_elbow_joint || kind == unbound::BodyPartKind::k_forearm;
 }
 
 /// \brief The mannequin mesh indices of `suit_type`'s parts in `meshes`.
@@ -837,6 +836,7 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
     std::vector<SuitMeshDraw> draws;
     for (std::size_t i = 0; i < poses.count; ++i) {
         unbound::BodyPartPose const& part = poses.parts[i];
+        if (part.kind == unbound::BodyPartKind::k_hand) continue;
         if (scope == SuitMeshScope::k_first_person_arms && !firstPersonMeshPart(part.kind)) {
             continue;
         }
@@ -850,6 +850,17 @@ std::vector<SuitMeshDraw> suitMeshDraws(unbound::PlayerState const& state,
         draws.push_back(on_part(meshes.base_mesh[s][i]));
         if (armor && meshes.armor_mesh[s][i].has_value()) {
             draws.push_back(on_part(*meshes.armor_mesh[s][i]));
+        }
+    }
+    unbound::HumanHandPoses const hands = unbound::humanHandPoses(state, aim, now, motion);
+    for (unbound::HandPose const* hand : {&hands.left, &hands.right}) {
+        for (std::size_t p = 0; p < unbound::k_hand_part_count; ++p) {
+            unbound::WeaponBoxPose const& box = hand->parts[p];
+            draws.push_back(SuitMeshDraw{.mesh = meshes.hand_mesh[s][p],
+                                         .origin = box.center,
+                                         .right = box.right,
+                                         .up = box.up,
+                                         .forward = box.forward});
         }
     }
     return draws;
