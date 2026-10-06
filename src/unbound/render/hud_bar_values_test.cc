@@ -642,19 +642,20 @@ TEST(ArmRowReadinessTest, ArmSlotMidDrawReadsTheDrawFraction) {
     ASSERT_TRUE(start.has_value());
     EXPECT_FLOAT_EQ(*start, 0.0f);
     std::optional<float> const half =
-        armRowReadiness(state, k_readiness_t0 + k_arm_slot_draw_duration / 2);
+        armRowReadiness(state, k_readiness_t0 + k_robot_arm_draw_duration / 2);
     ASSERT_TRUE(half.has_value());
     EXPECT_NEAR(*half, 0.5f, 1e-6f);
 }
 
 TEST(ArmRowReadinessTest, ArmSlotAfterTheDrawHasNoOverlay) {
     PlayerState const state = armSlotRailgun(true);
-    EXPECT_FALSE(armRowReadiness(state, k_readiness_t0 + k_arm_slot_draw_duration).has_value());
+    EXPECT_FALSE(armRowReadiness(state, k_readiness_t0 + k_robot_arm_draw_duration).has_value());
 }
 
 TEST(ArmRowReadinessTest, ArmSlotNotCurrentHasNoOverlay) {
     PlayerState const state = armSlotRailgun(false);
-    EXPECT_FALSE(armRowReadiness(state, k_readiness_t0 + k_arm_slot_draw_duration / 2).has_value());
+    EXPECT_FALSE(
+        armRowReadiness(state, k_readiness_t0 + k_robot_arm_draw_duration / 2).has_value());
 }
 
 TEST(ArmRowReadinessTest, GrenadeHalfChargedReadsOneHalf) {

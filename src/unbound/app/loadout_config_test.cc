@@ -547,7 +547,7 @@ TEST(ArmAlternativesNetSmokeTest, RailgunnerFiresAndTheGrapplersCastBothReachThe
     bool host_saw_rail_slug = false;
     bool client_saw_rail_slug = false;
 
-    int const fire_tick = 5 + static_cast<int>(toNanos(k_arm_slot_draw_duration) / k_test_tick_ns);
+    int const fire_tick = 5 + static_cast<int>(toNanos(k_robot_arm_draw_duration) / k_test_tick_ns);
     int const release_tick =
         5 + static_cast<int>(toNanos(armSpinupNs(ArmItem::k_grapple)) / k_test_tick_ns);
     for (int t = 1; t <= std::max(fire_tick, release_tick) + 20; ++t) {
