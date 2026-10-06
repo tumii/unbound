@@ -815,9 +815,9 @@ inline constexpr std::array
                                  .rear_drop = 290 * mm},
                     .arm_fire_hint = {.polar = 15 * deg, .azimuth = 150 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 170 * mm, .forward = -660 * mm, .up = 2000 * mm},
-                         .via_pitch = {.right = -50 * mm, .forward = -80 * mm, .up = -340 * mm},
-                         .via_hint = {.polar = 0 * deg, .azimuth = 150 * deg},
+                        {.via_level = {.right = 240 * mm, .forward = -710 * mm, .up = 1860 * mm},
+                         .via_pitch = {.right = 0 * mm, .forward = -220 * mm, .up = -220 * mm},
+                         .via_hint = {.polar = 15 * deg, .azimuth = 150 * deg},
                          .large_via_hint = {.polar = 15 * deg, .azimuth = 150 * deg}},
                 },
                 SuitGeometryInputs{
@@ -913,9 +913,9 @@ inline constexpr std::array
                                  .rear_drop = 320 * mm},
                     .arm_fire_hint = {.polar = 80 * deg, .azimuth = 110 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 360 * mm, .forward = -610 * mm, .up = 2600 * mm},
-                         .via_pitch = {.right = 0 * mm, .forward = 0 * mm, .up = -160 * mm},
-                         .via_hint = {.polar = 80 * deg, .azimuth = 65 * deg},
+                        {.via_level = {.right = -10 * mm, .forward = -500 * mm, .up = 2170 * mm},
+                         .via_pitch = {.right = 160 * mm, .forward = 0 * mm, .up = 0 * mm},
+                         .via_hint = {.polar = 80 * deg, .azimuth = 80 * deg},
                          .large_via_hint = {.polar = 80 * deg, .azimuth = 110 * deg}},
                 },
                 SuitGeometryInputs{
@@ -1019,10 +1019,10 @@ inline constexpr std::array
                                  .rear_drop = 420 * mm},
                     .arm_fire_hint = {.polar = 75 * deg, .azimuth = 95 * deg},
                     .arm_ready =
-                        {.via_level = {.right = 320 * mm, .forward = -860 * mm, .up = 2410 * mm},
-                         .via_pitch = {.right = -150 * mm, .forward = 0 * mm, .up = -260 * mm},
-                         .via_hint = {.polar = 90 * deg, .azimuth = 100 * deg},
-                         .large_via_hint = {.polar = 90 * deg, .azimuth = 105 * deg}},
+                        {.via_level = {.right = 240 * mm, .forward = -780 * mm, .up = 2390 * mm},
+                         .via_pitch = {.right = 40 * mm, .forward = -120 * mm, .up = -160 * mm},
+                         .via_hint = {.polar = 90 * deg, .azimuth = 90 * deg},
+                         .large_via_hint = {.polar = 100 * deg, .azimuth = 90 * deg}},
                 },
             });
 
@@ -1195,13 +1195,14 @@ inline constexpr std::array
 ///   `//tools/arm_layout:search`'s output (PLAN-utility-arm-layout L1), `idle_tilt_back` by the
 ///   rule on `ArmGeometry`; `arm_ready` is `search --suit <suit> --ready`'s output
 ///   (PLAN-arm-weapon-ready, run 2026-10-06 on these rows with the via hints of orchestrator
-///   decision D19; it leaves 169, 187 and 232 `armReadyViolations` on the light, medium and heavy);
-///   the sidearm position is a planner computation (2026-09-28, PLAN-held-weapon-poses) for the
-///   proportions of that day: the pistol's grip at 80 % of the then `upper_arm_length +
-///   forearm_length` from the right shoulder joint, half the then `shoulder_half_width` right of
-///   the axis, 30 mm above the shoulder, rounded to 5 mm; PLAN-human-proportions kept the hand,
-///   right-shoulder and sidearm positions (points in front of the eye, within the right arm's reach
-///   of the new bodies). The carrier roots and the hand-over and swing anchors are derived
+///   decision D19 and the forward pitch branch of D20; it leaves 132, 204 and 223
+///   `armReadyViolations` on the light, medium and heavy); the sidearm position is a planner
+///   computation (2026-09-28, PLAN-held-weapon-poses) for the proportions of that day: the pistol's
+///   grip at 80 % of the then `upper_arm_length + forearm_length` from the right shoulder joint,
+///   half the then `shoulder_half_width` right of the axis, 30 mm above the shoulder, rounded to 5
+///   mm; PLAN-human-proportions kept the hand, right-shoulder and sidearm positions (points in
+///   front of the eye, within the right arm's reach of the new bodies). The carrier roots and the
+///   hand-over and swing anchors are derived
 ///   (`derivedCarrierArms`, `derivedHandover`, `derivedSwing`); the pair segment lengths (light
 ///   100; medium 110, 180; heavy 130, 210 mm; re-solved by the rule for the PLAN-human-proportions
 ///   bodies, 2026-09-30, with the pair roots on the pack's bottom and top side edges) are each the
