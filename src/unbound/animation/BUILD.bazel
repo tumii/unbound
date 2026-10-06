@@ -568,6 +568,33 @@ cc_library(
     ],
 )
 
+# PLAN-compact-pods: the checks of a thruster layout (compactness, stow keep-out and fit, the fired
+# flames over the 9-pose set) and the keys tools/thruster_layout minimises.
+cc_library(
+    name = "thruster_layout_check",
+    srcs = ["thruster_layout_check.cpp"],
+    hdrs = ["thruster_layout_check.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":arm_layout",
+        ":body_motion",
+        ":body_motion_drive",
+        ":skeleton_frame",
+        ":thruster_clearance",
+        ":thruster_firing",
+        ":thruster_mount",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
 # carrierGripperPoses, PLAN-robot-grippers; railClawPose, PLAN-large-weapon-rail). Nothing in this
 # package depends on it.
