@@ -252,3 +252,23 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Plan file: deleted (design in `git show afcd8e3^2:docs/plans/PLAN-look-pitch.md`).
   - Worktree and branch: removed.
   - Journals: `.handover/look-pitch*.md` folded via the coder's reports, deleted with the worktree.
+
+### PLAN-compact-pods (re-plan segment 3)
+
+- Result: the thruster layout is compact under real mounts. The shoulder orbs rest on the shoulder joint, on down-inward struts (26-29°) with Y-yokes. Mains sit in pans or on bosses low on the pack, ankle orbs in pans, hips on struts. The pack is integrated into the chest base, and a buried harness is added. The sim is unchanged. Three design stops were answered by the developer (O19-O21) and D34/D35 were set. Two fix rounds. Residuals and art should-fix items (struts crossing in an X, illegible forks, mains behind the pack in profile) are demoted to PLAN-high-base-short-arm.
+- MERGED `0890a65`, main green: `bazel test //...` 359/359, `//:smoke` 1/1, unused deps clean (642 targets).
+- Write-back:
+  - STATUS: touched (a new "Compact pods" entry).
+  - ISSUES: touched (new "Compact-pods leftovers"; "Thruster-orbs leftovers" (e)(d) closed).
+  - PLAYTEST: touched (§HH 1154).
+  - KEYS: unchanged (no bindings).
+  - MAP: touched (animation `:thruster_mount`, `:thruster_layout_check`; render `:loft_mesh`, `:mount_mesh`).
+  - Plan files: PLAN-compact-pods deleted (design in `git show 0890a65^2:docs/plans/PLAN-compact-pods.md`); PLAN-pack-mounts deleted (superseded).
+  - Worktree and branch: removed. The parked pack-mounts worktree `agent-a5221ce7ec4ba9cdf` is kept: its branch has unmerged WIP, so deleting it is the developer's call.
+  - Journals: `.handover/compact-pods.md` folded via the coder's reports, deleted with the worktree.
+
+## Points of attention (session 2026-10-06)
+
+- Search-driven plans stop on design conflicts the planner could not foresee (three stops here). The answers came fastest when the coder measured the developer's proposed alternative before I asked.
+- A coder tried `git commit --amend`, which was refused. The agent files could restate "no amend" for coders.
+- The art critic needs close 1080p mesh shots for mounts; the plan's 720p scripts at 3 m were too small to judge from.
