@@ -99,18 +99,16 @@ std::array<P, 3> readyAxes(BoneFrame const& chest, WeaponBoxPose const& hang_box
     double const theta = raw <= -std::numbers::pi / 2.0 ? raw + (2.0 * std::numbers::pi) : raw;
     std::array<P, 3> const hang{hang_box.right, hang_box.forward, hang_box.up};
     std::array<P, 3> pitched{};
-    std::array<P, 3> eased{};
-    for (std::size_t i = 0; i < 3; ++i) {
-        pitched[i] = turnedAbout(hang[i], pitch_axis, theta);
-        eased[i] = turnedAbout(hang[i], pitch_axis, theta * s);
-    }
+    for (std::size_t i = 0; i < 3; ++i) pitched[i] = turnedAbout(hang[i], pitch_axis, theta);
     Quaternion const remainder = rotationBetween(pitched, {held.right, held.forward, held.up});
     double const sine = std::sqrt(dot(remainder.v, remainder.v));
     double const angle = 2.0 * std::atan2(sine, remainder.w);
+    std::array<P, 3> eased = hang;
     if (angle >= 1e-12) {
-        P const axis = remainder.v * (1.0 / sine);
-        for (P& a : eased) a = turnedAbout(a, axis, angle * s);
+        P const local_axis = turnedAbout(remainder.v * (1.0 / sine), pitch_axis, -theta);
+        for (P& a : eased) a = turnedAbout(a, local_axis, angle * s);
     }
+    for (P& a : eased) a = turnedAbout(a, pitch_axis, theta * s);
     P const forward = normalized(eased[1]);
     P const right = normalized(eased[0] - forward * dot(eased[0], forward));
     return {right, forward, cross(right, forward)};

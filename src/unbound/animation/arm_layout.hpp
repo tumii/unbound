@@ -366,30 +366,30 @@ struct ArmLayoutHang {
 ///   Ordering and duplicates as `armFiringViolations`.
 ///   On the table's layout (`suitArmLayout`) emptiness is measured, not met on any suit
 ///   (PLAN-arm-weapon-ready stop condition 1, orchestrator decisions D19 and D20; the rows' vias
-///   and via hints are `search --ready`'s output of 2026-10-06): 132, 204 and 223 violations on the
+///   and via hints are `search --ready`'s output of 2026-10-06): 122, 176 and 215 violations on the
 ///   light, medium and heavy, grouped as `(side, kind, obstacle): guns, pitches` (body solids by
 ///   `buildBody` index):
-///   - light: (+1, `k_arm_body`, head 32, yoke 26): every gun but the grapple at 7 or 8 pitches
-///     from -89 (chaingun S and grenade launcher S up to 89); (+1, `k_gun_stow`, stow 2 or 3, 26):
-///     chaingun S at every pitch, disc and shuriken launcher S at -89..-30, three guns at -89 (the
-///     hang touches stow 2 with zero margin); (+1, `k_arm_gun`, 15): every gun at -89, chaingun S
-///     and grenade launcher S up to 45; (+1, `k_gun_body`, head, 14): every gun at -89, the
-///     impalers S to -45; (+1, `k_unreached`, `k_uneven`): every gun at -89; (+1, `k_long`,
-///     effector): chaingun S, railgun and grapple at 89.
+///   - light: (+1, `k_arm_body`, head 45, yoke 13): every gun but the grapple at 7 or 8 pitches
+///     from -89 (chaingun S and grenade launcher S up to 89); (+1, `k_gun_stow`, stow 2, 27):
+///     chaingun S at every pitch, disc, shuriken and grenade launcher S from -89 up to -45..-30
+///     (the hang touches stow 2 with zero margin); (+1, `k_arm_gun`, 13): every gun at -89,
+///     chaingun S and grenade launcher S up to 45; (+1, `k_gun_body`, head, 7): the impalers S at
+///     -89..-60, grenade launcher S at -89; (+1, `k_unreached`, `k_uneven`): every gun at -89; (+1,
+///     `k_long`, effector): railgun at 89.
 ///   - medium: (+1, `k_arm_body`, yoke, 104): every gun at every pitch; (+1, `k_gun_body`, head,
-///     32): every gun from -89 up to -60..-30; (+1, `k_gun_stow`, stow 2 or 3, 28): chaingun S at
-///     every pitch, three guns at 30..89; (+1, `k_arm_stow`, stow 12 or 13, 19): every gun at
-///     75..89 (railgun 30..60, grapple 60..89, chaingun S also -75); (+1, `k_unreached`,
-///     `k_arm_gun`): most guns at -89; (+1, `k_arm_orb`, orb 5): four guns at 75..89; (+1,
-///     `k_hint_chord`): railgun 60..89; one `k_uneven` (chaingun S, -89).
-///   - heavy: (both sides, `k_arm_body`, yoke or chest, 39 and 56): most guns from -89 up to
-///     -60..-15 (the railgun, chaingun L, grenade launcher L and mortar also 89); (-1, `k_arm_gun`,
-///     62): the four impalers M/L at every pitch (their limbs open into the arm), every other gun
-///     at -89; (+1, `k_arm_gun`): every gun at -89; (both sides, `k_gun_body`, head or solid 19, 8
-///     and 13): every gun at -89; (both sides, `k_unreached`, `k_uneven`): guns at -89; (-1,
-///     `k_gun_orb`, orb 8, 7): the chainguns and the mortar at 45..89; (+1, `k_gun_orb`, orb 9):
-///     chaingun S at 89; (-1, `k_arm_orb`, orb 8): three guns at 89; (both sides, `k_long`,
-///     effector): four guns at 89; no `k_gun_gun_moving`, no `k_gun_stow`.
+///     22): every gun from -89 up to -75..-45; (+1, `k_arm_stow`, stow 12 or 13, 18): every gun at
+///     75..89 (railgun 30..60, grapple 60..89); (+1, `k_gun_stow`, stow 2, 13): chaingun S at every
+///     pitch; (+1, `k_unreached`, `k_arm_gun`): most guns at -89; (+1, `k_hint_chord`): railgun
+///     60..89; (+1, `k_arm_orb`, orb 5): two guns at 89; one `k_uneven` (chaingun S, -89).
+///   - heavy: (both sides, `k_arm_body`, yoke or chest, 40 and 61): most guns from -89 up to
+///     -60..-15 (the railgun, chaingun L, grenade launcher L and mortar also up to 89); (-1,
+///     `k_arm_gun`, 62): the four impalers M/L at every pitch (their limbs open into the arm),
+///     every other gun at -89; (+1, `k_arm_gun`): every gun at -89; (-1, `k_gun_body`, head or
+///     solid 8, 5): the impalers and the mortar at -89; (+1, `k_gun_body`, solid 19): the impalers
+///     S at -89; (both sides, `k_unreached`, `k_uneven`): guns at -89; (-1, `k_gun_orb`, orb 8, 7):
+///     the chainguns and the mortar at 45..89; (+1, `k_gun_orb`, orb 9): chaingun S at 89; (-1,
+///     `k_arm_orb`, orb 8): three guns at 89; (both sides, `k_long`, effector): four guns at 89;
+///     no `k_gun_gun_moving`, no `k_gun_stow`.
 [[nodiscard]] std::vector<ArmViolation> armReadyViolations(ArmLayout const& layout,
                                                            suit::SuitType suit);
 

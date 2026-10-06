@@ -72,10 +72,15 @@ struct ArmReadyPose {
 ///       right-hand rotation about `-chest.right` by `phi` (it turns `chest.up` toward
 ///       `chest.forward`), `M = Rp(theta)` applied to `hang_box`'s axes, `D` the rotation taking
 ///       `M`'s axes onto `held`'s as a unit quaternion with `w >= 0` (angle at most 180 degrees),
-///       `D^s` the rotation about `D`'s axis by `s` times its angle (identity when `D`'s angle is
-///       below 1e-12); the axes are `D^s` applied after `Rp(theta s)` to `hang_box`'s axes,
-///       re-orthonormalised as `forward = unit(f)`, `right = unit(r - forward dot(r, forward))`,
-///       `up = cross(right, forward)`. So when `held`'s axes are `hang_box`'s turned about
+///       `L = Rp(-theta) D Rp(theta)` the same remainder in the hang's own frame (its axis
+///       `Rp(-theta)` of `D`'s, so it travels with the pitch: a roll about the held barrel stays a
+///       roll about the barrel all the way; orchestrator amendment D20, applying `D^s` after the
+///       pitch instead yawed a half-pitched barrel sideways about the final barrel direction),
+///       `L^s` the rotation about `L`'s axis by `s` times its angle (identity when the angle is
+///       below 1e-12); the axes are `Rp(theta s)` applied after `L^s` to `hang_box`'s axes (at `s
+///       = 1` exactly `D Rp(theta)`, `held`'s axes up to rounding), re-orthonormalised as `forward
+///       = unit(f)`, `right = unit(r - forward dot(r, forward))`, `up = cross(right, forward)`. So
+///       when `held`'s axes are `hang_box`'s turned about
 ///       `-chest.right` by some angle in (-90, 270] degrees, `D` is the identity and the gun
 ///       pitches by exactly that angle eased (no roll);
 ///     - `gun.half_extents = held.half_extents`, and the centre such that `railClawAnchor(gun,
