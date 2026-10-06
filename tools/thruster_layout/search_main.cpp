@@ -1,12 +1,17 @@
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
 
+#include "src/unbound/animation/arm_layout.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
+#include "src/unbound/animation/thruster_layout_check.hpp"
+#include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/render/entity_visual_tuning.hpp"
 #include "tools/thruster_layout/layout_search.hpp"
 #include "unbound/common/suit/suit_type.hpp"
@@ -14,6 +19,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
+#include "unbound/modelling/suit/thruster_mount.hpp"
 
 namespace {
 
@@ -42,52 +48,102 @@ char const* roleName(ThrusterRole role) {
     return "?";
 }
 
+/// \brief The name of `kind`.
+char const* obstacleName(FiredObstacle kind) {
+    switch (kind) {
+        case FiredObstacle::k_body_part:
+            return "body_part";
+        case FiredObstacle::k_stow:
+            return "stow";
+        case FiredObstacle::k_pan:
+            return "pan";
+        case FiredObstacle::k_connector:
+            return "connector";
+        case FiredObstacle::k_yoke:
+            return "yoke";
+        case FiredObstacle::k_chest_base:
+            return "chest_base";
+        case FiredObstacle::k_socket:
+            return "socket";
+        case FiredObstacle::k_harness:
+            return "harness";
+    }
+    return "?";
+}
+
 /// \brief `v` in whole millimetres.
 long long mmOf(MilliMeterI32 v) { return v.numerical_value_in(mm); }
 
 /// \brief Prints the usage line and returns the error exit code.
 int usage() {
     std::fprintf(stderr,
-                 "usage: search --suit light|medium|heavy [--verbose]\n"
-                 "Prints the searched .thrusters initializer and the two pack fields.\n");
+                 "usage: search --suit light|medium|heavy [--verbose] [--current]\n"
+                 "Prints the searched .thrusters initializer, the two pack fields, the pan row and "
+                 "the keys; --current evaluates the table's own candidate without searching.\n");
     return 2;
 }
 
-/// \brief Prints every remaining violation of `result` as `role side direction(o,f,u) obstacle`.
-void printViolations(tools::SearchResult const& result) {
-    std::array<BodyPart, k_body_part_max> const parts = buildBody(result.body);
-    std::array<ThrusterGeometry, k_max_thrusters> const pods = derivedThrusters(result.layout);
-    std::span<ThrusterGeometry const> const used(pods.data(), thrusterEntries(result.layout));
-    std::vector<FieldViolation> const violations =
-        thrusterFieldViolations(parts, used, render::k_thruster_flame_length_mm * mm);
-    for (FieldViolation const& v : violations) {
-        JetDirection const g = k_jet_directions[v.direction];
-        ThrusterGeometry const& pod = used[v.pod];
-        if (v.kind == FieldObstacleKind::k_body_part) {
-            std::printf("%s %s (%d,%d,%d) part %zu kind %d\n", roleName(pod.role),
-                        pod.side == ThrusterSide::k_left ? "left" : "right", int{g.out},
-                        int{g.forward}, int{g.up}, v.obstacle,
-                        static_cast<int>(parts[v.obstacle].kind));
-        } else {
-            ThrusterGeometry const& other = used[v.obstacle];
-            std::printf("%s %s (%d,%d,%d) orb %s %s\n", roleName(pod.role),
-                        pod.side == ThrusterSide::k_left ? "left" : "right", int{g.out},
-                        int{g.forward}, int{g.up}, roleName(other.role),
-                        other.side == ThrusterSide::k_left ? "left" : "right");
+/// \brief Prints every per-twin excess input, every fired-flame hit and every strict-field
+///   violation of `c` on `type`.
+void printDetails(suit::SuitType type, ThrusterCandidate const& c) {
+    MilliMeterF64 const length = render::k_thruster_flame_length_mm * mm;
+    std::array<BodyPart, k_body_part_max> const parts = buildBody(c.body);
+    std::array<ThrusterGeometry, k_max_thrusters> const all = derivedThrusters(c.layout);
+    std::span<ThrusterGeometry const> const pods(all.data(), thrusterEntries(c.layout));
+    std::vector<ThrusterMount> const mounts = thrusterMounts(type, c, length);
+    std::vector<ArmLayoutStow> const stows =
+        armLayoutStowsAt(type, derivedStowFloor(c.body, c.layout));
+    std::printf("excess %lld: stow floor %lld, pack bottom %lld (cap %lld), stow fit %lld\n",
+                static_cast<long long>(thrusterLayoutExcess(type, c, length)),
+                mmOf(derivedStowFloor(c.body, c.layout)), mmOf(c.body.backpack_bottom_up),
+                mmOf(k_pack_bottom_up_cap[static_cast<std::size_t>(type)]),
+                static_cast<long long>(stowFitDepthMm(type, c)));
+    for (std::size_t i = 1; i < pods.size(); i += 2) {
+        ThrusterGeometry const& pod = pods[i];
+        Vec3<double> const centre{static_cast<double>(mmOf(pod.center.right)),
+                                  static_cast<double>(mmOf(pod.center.forward)),
+                                  static_cast<double>(mmOf(pod.center.up))};
+        double stow = std::numeric_limits<double>::infinity();
+        for (ArmLayoutStow const& s : stows) {
+            for (std::size_t k = 0; k < s.solid_count; ++k) {
+                stow = std::min(stow, weaponBoxOutsideMm(s.solids[k], centre));
+            }
         }
+        std::printf("  %s gap %.1f (bounds %.1f..%lld) poke %lld stow %.1f\n", roleName(pod.role),
+                    thrusterOrbGapMm(parts, pod), thrusterOrbGapMinMm(pod.role), mmOf(pod.radius),
+                    static_cast<long long>(thrusterCapsulePokeMm(type, pod)), stow);
+    }
+    std::vector<ThrusterCheckPose> const poses = thrusterCheckPoses();
+    for (FiredFlameHit const& hit : thrusterFiredFlameHits(type, c, length)) {
+        JetDirection const g = k_jet_directions[hit.exhaust];
+        ThrusterGeometry const& pod = pods[hit.pod];
+        std::printf("hit %s (%d,%d,%d) %s %s %s %zu\n", poses[hit.pose].name, int{g.out},
+                    int{g.forward}, int{g.up}, roleName(pod.role),
+                    pod.side == ThrusterSide::k_left ? "left" : "right", obstacleName(hit.kind),
+                    hit.obstacle);
+    }
+    for (FieldViolation const& v : thrusterFieldViolations(parts, pods, length)) {
+        JetDirection const g = k_jet_directions[v.direction];
+        ThrusterGeometry const& pod = pods[v.pod];
+        std::printf("field rest (%d,%d,%d) %s %s %s %zu\n", int{g.out}, int{g.forward}, int{g.up},
+                    roleName(pod.role), pod.side == ThrusterSide::k_left ? "left" : "right",
+                    v.kind == FieldObstacleKind::k_body_part ? "body_part" : "orb", v.obstacle);
     }
 }
 
 }  // namespace
 
-/// \brief `search --suit light|medium|heavy [--verbose]` (PLAN-thruster-layout).
+/// \brief `search --suit light|medium|heavy [--verbose] [--current]` (PLAN-compact-pods).
 int main(int argc, char** argv) {
     std::vector<std::string_view> const args(argv + 1, argv + argc);
     std::optional<suit::SuitType> type;
     bool verbose = false;
+    bool current = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         if (args[i] == "--verbose") {
             verbose = true;
+        } else if (args[i] == "--current") {
+            current = true;
         } else if (args[i] == "--suit" && i + 1 < args.size()) {
             if (type.has_value()) return usage();
             std::string_view const name = args[++i];
@@ -100,17 +156,21 @@ int main(int argc, char** argv) {
         }
     }
     if (!type.has_value()) return usage();
-    tools::SearchResult const result = tools::searchThrusterLayout(*type);
+    tools::SearchResult const result =
+        current
+            ? tools::SearchResult{.candidate = suitThrusterCandidate(*type),
+                                  .keys = tools::searchKeys(*type, suitThrusterCandidate(*type))}
+            : tools::searchThrusterLayout(*type);
+    ThrusterCandidate const& c = result.candidate;
     std::printf("                            .backpack_bottom_up = %lld * mm,\n",
-                mmOf(result.body.backpack_bottom_up));
+                mmOf(c.body.backpack_bottom_up));
     std::printf("                            .backpack_bottom_half_right = %lld * mm,\n",
-                mmOf(result.body.backpack_bottom_half_right));
+                mmOf(c.body.backpack_bottom_half_right));
     std::printf("                    .thrusters =\n");
-    std::printf("                        {.pod_radius = %lld * mm,\n",
-                mmOf(result.layout.pod_radius));
+    std::printf("                        {.pod_radius = %lld * mm,\n", mmOf(c.layout.pod_radius));
     std::printf("                         .right = {{\n");
-    for (std::size_t q = 0; q < result.layout.pair_count; ++q) {
-        ThrusterPlacement const& twin = result.layout.right[q];
+    for (std::size_t q = 0; q < c.layout.pair_count; ++q) {
+        ThrusterPlacement const& twin = c.layout.right[q];
         std::printf("                             {.role = ThrusterRole::%s,\n",
                     roleName(twin.role));
         std::printf(
@@ -119,9 +179,15 @@ int main(int argc, char** argv) {
             mmOf(twin.center.right), mmOf(twin.center.forward), mmOf(twin.center.up));
     }
     std::printf("                         }},\n");
-    std::printf("                         .pair_count = %d},\n", int{result.layout.pair_count});
-    std::printf("violations %zu score %lld\n", result.violations,
-                static_cast<long long>(result.score));
-    if (verbose) printViolations(result);
+    std::printf("                         .pair_count = %d},\n", int{c.layout.pair_count});
+    std::printf("        {.pan_deg = {");
+    for (std::size_t q = 0; q < c.mounts.pan_deg.size(); ++q) {
+        std::printf("%s%d", q == 0 ? "" : ", ", int{c.mounts.pan_deg[q]});
+    }
+    std::printf("}},\n");
+    std::printf("keys excess %lld mount_hits %zu field_hits %zu score %lld\n",
+                static_cast<long long>(result.keys.excess), result.keys.mount_hits,
+                result.keys.field_hits, static_cast<long long>(result.keys.score));
+    if (verbose) printDetails(*type, c);
     return 0;
 }
