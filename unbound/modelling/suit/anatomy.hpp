@@ -66,7 +66,10 @@ struct MuscleSolid {
 ///   So the apex lies outside `H` by `h` within 1e-3 mm (`bodyPartOutsideMm(H, apex)`); the
 ///   solid's centre lies strictly inside `H`; its semi-axis along `n` exceeds `h`. A left solid is
 ///   its right twin with `side = k_left` and its centre `mirroredAcrossRight` (semi-axes equal); a
-///   `k_center` solid has centre `right == 0`. Deterministic.
+///   `k_center` solid has centre `right == 0`. Deterministic. Table check: every anchor must lie
+///   strictly inside its host and the search interval must reach `h`; a `k_muscle_specs` row that
+///   breaks either aborts the program at the first call (the shipped table keeps both on every
+///   suit).
 /// \pre `suit` valid.
 [[nodiscard]] std::vector<MuscleSolid> muscleSolids(suit::SuitType suit);
 

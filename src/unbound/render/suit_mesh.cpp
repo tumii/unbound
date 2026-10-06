@@ -608,16 +608,13 @@ EntityMeshData pauldronMesh(P3 const& center, double radius, ArmorLayout const& 
     return mesh;
 }
 
-/// \brief The brow chevron's virtual box (half width and half depth as shares of the shell
-///   ellipsoid's right and forward semi-axes; its half height is the up semi-axis), its span, its
-///   point's drop below its ends and its height (shares of the up semi-axis), and the gap (share of
-///   the up semi-axis) between the visor band's top and the point's lower edge.
-constexpr double k_brow_half_x_share = 1.0;
-constexpr double k_brow_half_z_share = 1.0;
 /// \brief How far (in plate thicknesses) the brow's virtual box sits inside the shell's horizontal
 ///   section at the brow: the chevron's lifted upper edge, where the section narrows, then stays in
 ///   the helmet envelope.
 constexpr double k_brow_sink_share = 0.6;
+/// \brief The brow chevron's span, its point's drop below its ends and its height (shares of the
+///   shell's up semi-axis, which is also its virtual box's half height), and the gap (share of the
+///   up semi-axis) between the visor band's top and the point's lower edge.
 constexpr double k_brow_span = 0.8;
 constexpr double k_brow_drop_share = 0.15;
 constexpr double k_brow_height_share = 0.12;
@@ -639,9 +636,14 @@ constexpr double k_crest_width_share = 0.24;
 ///   inner face sits `1 - k_plate_stand_share` thicknesses inside, so each plate shows a readable
 ///   edge while staying in the helmet envelope (one plate thickness outside the shell).
 constexpr double k_plate_stand_share = 0.8;
+/// \brief The tone of every helmet plate (orchestrator decision D24): the effect colour, so the
+///   brow, cheeks and crest read against the team-colour shell from every side.
+constexpr MeshTone k_helmet_plate_tone = MeshTone::k_secondary;
 
-/// \brief The helmet shell ellipsoid in the head bone's frame: its centre and its semi-axes
-///   `(right, up, forward)`.
+/// \brief The helmet shell in the head bone's frame: `center` and `semi` the shell ellipsoid's
+///   centre and semi-axes `(right, up, forward)`; `suit` the suit whose `helmetShellOutsideMm`
+///   is the shell solid; `joint` the head joint in the body frame as `(right, up, forward)` mm,
+///   which maps a head-frame point into the body frame.
 struct HelmetShell {
     P3 center;
     P3 semi;
@@ -685,8 +687,8 @@ P3 frontShare(std::array<double, 2> share) {
 /// \brief One cheek plate (right, `x >= 0`) of `shell` whose visor band's bottom is `visor_bottom`
 ///   (relative height): a hexahedron of hard-edged triangles from the centre line under the visor
 ///   out to below the outermost optic (`outer_optic`, relative to the centre), down to the jaw
-///   corner and in to the chin point, its outer face `thickness / 2` inside the shell, its inner
-///   face `thickness` further in.
+///   corner and in to the chin point, its outer face `k_plate_stand_share * thickness` outside the
+///   shell, its inner face `thickness` further in; every vertex `k_helmet_plate_tone`.
 EntityMeshData cheekPlate(HelmetShell const& shell, double visor_bottom, P3 const& outer_optic,
                           double thickness) {
     double const gap = k_cheek_centre_gap_mm / shell.semi.x;
@@ -706,14 +708,15 @@ EntityMeshData cheekPlate(HelmetShell const& shell, double visor_bottom, P3 cons
                                                   : (k_plate_stand_share - 1.0) * thickness;
         corner[bits] = shellPoint(shell, frontShare(outline[bits & 3U]), offset);
     }
-    return hexahedronTriangleMesh(corner, MeshTone::k_primary);
+    return hexahedronTriangleMesh(corner, k_helmet_plate_tone);
 }
 
 /// \brief `count` crest plates along the sagittal centre line of `shell`, from
 ///   `k_crest_front_angle_rad` over the crown to `k_crest_back_angle_rad`: each an elongated planar
 ///   hexagon (points at its two ends, shoulders a quarter in) of width `k_crest_width_share *
-///   semi.x`, its front end `2 thickness` and its back end `thickness` inside the shell, extruded
-///   `thickness` inward, each lapping over the next toward the back by `overlap` of its pitch.
+///   semi.x`, its front end `(1 - k_plate_stand_share) * thickness` inside and its back end
+///   `k_plate_stand_share * thickness` outside the shell, extruded `thickness` inward, each lapping
+///   over the next toward the back by `overlap` of its pitch; every vertex `k_helmet_plate_tone`.
 EntityMeshData crestPlates(HelmetShell const& shell, int count, double overlap, double thickness) {
     EntityMeshData mesh;
     if (count <= 0) return mesh;
@@ -736,7 +739,7 @@ EntityMeshData crestPlates(HelmetShell const& shell, int count, double overlap, 
         P3 const middle = front + (along * 0.5);
         P3 const outward = unitOrZero(crossP(along, lateral));
         P3 const facing = dotP(outward, middle - shell.center) >= 0.0 ? outward : outward * -1.0;
-        appendMesh(mesh, prismMesh(outline, facing * -thickness, facing, MeshTone::k_primary));
+        appendMesh(mesh, prismMesh(outline, facing * -thickness, facing, k_helmet_plate_tone));
     }
     return mesh;
 }
@@ -755,16 +758,15 @@ EntityMeshData helmetPlates(HelmetShell const& shell, double visor_top, double v
     double const section = std::sqrt(std::max(0.0, 1.0 - (brow_y * brow_y)));
     double const sink = k_brow_sink_share * thickness;
     ChevronShape const brow{
-        .half = toFloat3(P3{(shell.semi.x * section * k_brow_half_x_share) - sink, up,
-                            (shell.semi.z * section * k_brow_half_z_share) - sink}),
+        .half = toFloat3(P3{(shell.semi.x * section) - sink, up, (shell.semi.z * section) - sink}),
         .top_y = static_cast<float>(top_y),
         .drop = static_cast<float>(drop),
         .height = static_cast<float>(height),
         .thickness = static_cast<float>(thickness),
         .lift = 0.0f,
         .span = static_cast<float>(k_brow_span),
-        .tone = MeshTone::k_primary,
-        .lip_tone = MeshTone::k_primary,
+        .tone = k_helmet_plate_tone,
+        .lip_tone = k_helmet_plate_tone,
         .facets = k_chevron_facets,
     };
     EntityMeshData mesh = translated(buildChevron(brow), shell.center);
@@ -1137,7 +1139,7 @@ EntityMeshData undersuitMannequinMesh(BodyPart const& part, FrameOffsetMm joint)
 
 /// \brief The two layers of `part` (a centre or right-side part) in the frame of its bone, whose
 ///   rest joint is `joint`, over its undersuit `rings` (`buildSuitMeshes`); the base of a
-///   `hasAnatomy` kind is left empty here, `buildSuitMeshes` fills it.
+///   `hasAnatomy` kind and of `k_head` is left empty here, `buildSuitMeshes` fills it.
 SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
                         std::vector<LoftRing> const& rings, PartContext const& context) {
     P3 const a = localPoint(part.a, joint);
@@ -1159,9 +1161,10 @@ SuitPartMeshes partMesh(BodyPart const& part, FrameOffsetMm joint,
                                                       .joint = context.head_joint},
                                           context.visor_top, context.visor_bottom,
                                           context.outer_optic, layout)};
-        case BodyPartKind::k_jaw:
         case BodyPartKind::k_yoke:
         case BodyPartKind::k_pelvis:
+            return {.base = {}, .armor = {}};
+        case BodyPartKind::k_jaw:
         case BodyPartKind::k_hand:
         case BodyPartKind::k_ankle_joint:
             return {.base = undersuitMannequinMesh(part, joint), .armor = {}};

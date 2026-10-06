@@ -216,7 +216,7 @@ TEST(HelmetShellMeshTest, IsAClosedPrimaryMeshOnTheShellWithinOneCellAndDetermin
         EntityMeshData const m = buildHelmetShellMesh(suit);
         ASSERT_FALSE(m.vertices.empty());
         expectClosed(m);
-        expectTone(m, MeshTone::k_undersuit);
+        expectTone(m, MeshTone::k_primary);
         std::span<BodyPart const> const core = suitCoreBody(suit);
         BodyPart const& head = core[toUnderlying(BodyPartKind::k_head)];
         ASSERT_EQ(head.kind, BodyPartKind::k_head);

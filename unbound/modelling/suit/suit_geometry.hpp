@@ -1345,6 +1345,15 @@ static_assert(detail::opticsSpaced(suitGeometry(suit::SuitType::k_medium).optics
                                    armorLayout(suit::SuitType::k_medium).helmet_optics));
 static_assert(detail::opticsSpaced(suitGeometry(suit::SuitType::k_heavy).optics,
                                    armorLayout(suit::SuitType::k_heavy).helmet_optics));
+// PLAN-anatomy-mesh Design §Helmet: the helmet shell (core head grown by `inflation -
+// plate_thickness`) lies strictly outside the core head, so the inflation exceeds the plate
+// thickness on every suit.
+static_assert(suitGeometry(suit::SuitType::k_light).body_proportions.inflation >
+              armorLayout(suit::SuitType::k_light).plate_thickness);
+static_assert(suitGeometry(suit::SuitType::k_medium).body_proportions.inflation >
+              armorLayout(suit::SuitType::k_medium).plate_thickness);
+static_assert(suitGeometry(suit::SuitType::k_heavy).body_proportions.inflation >
+              armorLayout(suit::SuitType::k_heavy).plate_thickness);
 
 /// \brief `suitGeometry(t).skeleton`: `buildSkeleton(body_proportions)` of `t`.
 /// \pre as `suitGeometry`.

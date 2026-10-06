@@ -42,8 +42,8 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 ///   minus `suitSkeleton(suit).joint[k_head]`): surface nets of `helmetShellOutsideMm` over the
 ///   axis-aligned bounds of the core head ellipsoid and core jaw box, each grown by `inflation -
 ///   plate_thickness`, grown by two cells, cell `mannequinCellMm` of the grown head ellipsoid.
-///   Every vertex `k_undersuit` (the dark shell the `k_primary` plates stand on; fix round
-///   1, B1). Closed, non-empty, deterministic; every vertex within one cell of the shell's surface
+///   Every vertex `k_primary` (the team-colour shell; its plates stand apart in `k_secondary`,
+///   D24). Closed, non-empty, deterministic; every vertex within one cell of the shell's surface
 ///   (`|helmetShellOutsideMm| <= cell` at it).
 /// \pre `suit` valid.
 [[nodiscard]] EntityMeshData buildHelmetShellMesh(suit::SuitType suit);
