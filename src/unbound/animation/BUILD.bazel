@@ -546,6 +546,28 @@ cc_library(
     ],
 )
 
+# PLAN-compact-pods: the mesh-mode thruster mounts (struts and Y-yokes, pans and bosses, arm
+# sockets, the chest-and-pack solid) as exact solids at rest, for the table or a candidate layout.
+cc_library(
+    name = "thruster_mount",
+    srcs = ["thruster_mount.cpp"],
+    hdrs = ["thruster_mount.hpp"],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":thruster_firing",
+        ":weapon_parts",
+        "//src/unbound/core",
+        "//unbound/common:enum",
+        "//unbound/common:fundamental_types",
+        "//unbound/common:suit",
+        "//unbound/common:units",
+        "//unbound/modelling:anatomy",
+        "//unbound/modelling:body_solid",
+        "//unbound/modelling:frame_offset",
+        "//unbound/modelling:suit",
+    ],
+)
+
 # The grippers every robotic arm ends in, posed in world space (gripperPose, utilityGripperPose,
 # carrierGripperPoses, PLAN-robot-grippers; railClawPose, PLAN-large-weapon-rail). Nothing in this
 # package depends on it.

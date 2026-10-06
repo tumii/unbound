@@ -152,6 +152,18 @@ struct FieldViolation {
 ///   deterministic.
 [[nodiscard]] ThrusterClearance buildThrusterClearance(suit::SuitType suit, MilliMeterF64 length);
 
+/// \brief As `buildThrusterClearance(suit, length)` for arbitrary orbs (PLAN-compact-pods: a
+///   candidate layout on a candidate body): `pods = pods.size()`; bit `c` of `clear[i]` set iff
+///   `!flameObstaclePart(parts, pods[i].center, pods[i].radius,
+///   thrusterClearanceCellRepresentative(c), length)` (centres in mm, the frame of `parts`);
+///   entries at or past `pods.size()` have no bit set. The suit overload equals this with
+///   `suitBody(suit)` and `suitThrusters(suit)`, bit for bit. Each pod's bits depend only on its
+///   own centre and radius, so moving one pod changes only that pod's bits. Pure, deterministic.
+/// \pre every radius > 0; `length >= 0`; `pods.size() <= k_max_thrusters`.
+[[nodiscard]] ThrusterClearance buildThrusterClearance(std::span<BodyPart const> parts,
+                                                       std::span<ThrusterGeometry const> pods,
+                                                       MilliMeterF64 length);
+
 /// \brief The fewest orbs that must fire along the exact wanted exhaust before the fallback
 ///   split is skipped (developer: "none or single thrusters firing" is no solution).
 inline constexpr std::size_t k_thruster_min_firing = 2;
