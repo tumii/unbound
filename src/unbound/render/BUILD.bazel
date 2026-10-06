@@ -596,6 +596,7 @@ cc_test(
         "//src/unbound/physics:types",
         "//src/unbound/animation:body",
         "//src/unbound/animation:body_motion",
+        "//src/unbound/animation:hand",
         "//src/unbound/animation:human_arm",
         "//src/unbound/animation:skeleton_frame",
         "//src/unbound/animation:thruster_clearance",
