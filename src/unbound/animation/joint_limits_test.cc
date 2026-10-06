@@ -805,5 +805,165 @@ TEST(WithinAnatomyTest, RestIsAllOkAndTheTrunkVerdictIsWithinJointLimitsOwn) {
     }
 }
 
+TEST(LimbWithinAnatomyTest, TheRollWindowHoldsOnBothSidesOfTheRest) {
+    for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+        LimbDomain const& dom = limbDomain(kind);
+        LimbDirections const in = sagittal(kind, 30.0, 45.0);
+        double const psi = *limbBend(kind, in).psi;
+        // psi - roll_rest is -lo when roll_rest = psi + lo, and +hi when roll_rest = psi - hi.
+        double const lo = dom.roll_half_window.min;
+        double const hi = dom.roll_half_window.max;
+        auto const wrap = [](double a) { return a - (360.0 * std::ceil((a - 180.0) / 360.0)); };
+        EXPECT_TRUE(limbWithinAnatomy(kind, in, wrap(psi + (lo - 0.01))));
+        EXPECT_FALSE(limbWithinAnatomy(kind, in, wrap(psi + (lo + 0.01))));
+        EXPECT_TRUE(limbWithinAnatomy(kind, in, wrap(psi - (hi - 0.01))));
+        EXPECT_FALSE(limbWithinAnatomy(kind, in, wrap(psi - (hi + 0.01))));
+    }
+}
+
+// The directions, in the same limb coordinates, of `u` bent by `bend` degrees toward the side
+// whose `limbBend` roll is nearest `target_psi`; scans the circle of such `v` in 0.25 degree steps.
+LimbDirections bentToward(LimbKind kind, LimbDirections const& rest, double bend,
+                          double target_psi) {
+    Vec3<double> const x{1.0, 0.0, 0.0};
+    Vec3<double> const y{0.0, 1.0, 0.0};
+    Vec3<double> const z{0.0, 0.0, 1.0};
+    Vec3<double> const u = lateralDirection(rest.theta_u, rest.alpha_u, x, y, z);
+    Vec3<double> const e1 = normalized(cross(u, std::fabs(u.x) < 0.9 ? x : y));
+    Vec3<double> const e2 = cross(u, e1);
+    LimbDirections best = rest;
+    double best_gap = 1e9;
+    for (int i = 0; i < 1440; ++i) {
+        double const t = i * 0.25 * k_deg;
+        Vec3<double> const v = u * std::cos(bend * k_deg) +
+                               (e1 * std::cos(t) + e2 * std::sin(t)) * std::sin(bend * k_deg);
+        std::array<double, 2> const c = lateralCoordinates(normalized(v));
+        LimbDirections const d{rest.theta_u, rest.alpha_u, c[0], c[1]};
+        LimbBend const b = limbBend(kind, d);
+        if (!b.psi) continue;
+        double const gap = cyclicGap(*b.psi, target_psi);
+        if (gap < best_gap) {
+            best_gap = gap;
+            best = d;
+        }
+    }
+    EXPECT_LT(best_gap, 1.0);
+    return best;
+}
+
+TEST(WithinAnatomyTest, AnElbowBentBackwardFailsOnlyAtThatArm) {
+    for (suit::SuitType const suit : k_suits) {
+        std::optional<JointLimitTable> const t = parse(readBaked(suit));
+        ASSERT_TRUE(t.has_value());
+        SkeletonPose const rest = trunkPose(suit, 0.0, 0.0);
+        for (Limb const arm : {Limb::k_left_arm, Limb::k_right_arm}) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " limb " << toUnderlying(arm));
+            LimbDirections const r = directionsOf(suit, rest, arm);
+            // Same upper arm, a 60 degree elbow with the roll opposite the rest roll; and, as the
+            // control, the same elbow with the rest roll.
+            LimbDirections const back =
+                bentToward(LimbKind::k_arm, r, 60.0, t->arm.roll_rest + 180.0);
+            LimbDirections const front = bentToward(LimbKind::k_arm, r, 60.0, t->arm.roll_rest);
+            JointLimitCheck const bad = withinAnatomy(*t, withLimb(suit, rest, arm, back));
+            EXPECT_TRUE(bad.trunk_ok);
+            EXPECT_FALSE(bad.all_ok);
+            for (Limb const limb : k_limbs) {
+                EXPECT_EQ(bad.limb_ok[toUnderlying(limb)], limb != arm)
+                    << "limb " << toUnderlying(limb);
+            }
+            EXPECT_TRUE(withinAnatomy(*t, withLimb(suit, rest, arm, front)).all_ok);
+        }
+    }
+}
+
+// The pose's limb verdicts: withinJointLimits' limb_ok implies withinAnatomy's, for random
+// poses whose limbs lie in random allowed leaves of the baked trees (trunk inside its ranges).
+TEST(WithinAnatomyTest, AnAllowedLimbIsAnatomicalOverRandomPosesInAllowedLeaves) {
+    std::mt19937 rng(20261006);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    auto const uniform = [&](double lo, double hi) { return lo + (hi - lo) * unit(rng); };
+    int allowed = 0;
+    int poses = 0;
+    for (suit::SuitType const suit : k_suits) {
+        std::optional<JointLimitTable> const t = parse(readBaked(suit));
+        ASSERT_TRUE(t.has_value());
+        std::array<std::vector<LimitNodeBox>, 2> boxes;
+        for (LimbKind const kind : {LimbKind::k_arm, LimbKind::k_leg}) {
+            for (LimitLeaf const& leaf : limitLeaves(limbTree(*t, kind))) {
+                if (leaf.state == k_a) boxes[toUnderlying(kind)].push_back(leaf.box);
+            }
+            ASSERT_FALSE(boxes[toUnderlying(kind)].empty()) << suit::name(suit);
+        }
+        for (int n = 0; n < 667; ++n, ++poses) {
+            SCOPED_TRACE(::testing::Message() << suit::name(suit) << " pose " << n);
+            SkeletonPose pose = trunkPose(suit, uniform(t->torso_pitch.min, t->torso_pitch.max),
+                                          uniform(t->head_pitch.min, t->head_pitch.max));
+            for (Limb const limb : k_limbs) {
+                std::vector<LimitNodeBox> const& bs = boxes[toUnderlying(limbKind(limb))];
+                LimitNodeBox const& b = bs[rng() % bs.size()];
+                auto const in = [&](std::size_t k) {
+                    return uniform(b.range[k].min, b.range[k].max);
+                };
+                pose = withLimb(suit, pose, limb, dirs(in(0), in(1), in(2), in(3)));
+            }
+            JointLimitCheck const limits = withinJointLimits(*t, pose);
+            JointLimitCheck const anatomy = withinAnatomy(*t, pose);
+            for (Limb const limb : k_limbs) {
+                std::size_t const i = toUnderlying(limb);
+                if (!limits.limb_ok[i]) continue;
+                ++allowed;
+                EXPECT_TRUE(anatomy.limb_ok[i]) << "limb " << i;
+            }
+        }
+    }
+    EXPECT_GE(poses, 2000);
+    // Most sampled limbs survive the joint round trip into their leaf.
+    EXPECT_GT(allowed, poses * 2);
+}
+
+// A right limb and its mirror image as a left limb (segment vectors reflected through the
+// parent's sagittal plane) have the same roll through jointAngles and limbBend.
+TEST(WithinAnatomyTest, MirrorImageLimbsHaveTheSameRollThroughJointAngles) {
+    std::mt19937 rng(7);
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+    auto const uniform = [&](double lo, double hi) { return lo + (hi - lo) * unit(rng); };
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    int compared = 0;
+    for (int n = 0; n < 50; ++n) {
+        SkeletonPose pose = trunkPose(suit, uniform(-10.0, 10.0), uniform(-30.0, 30.0));
+        for (auto const& [right, left] : {std::array{Limb::k_right_arm, Limb::k_left_arm},
+                                          std::array{Limb::k_right_leg, Limb::k_left_leg}}) {
+            pose = withLimb(suit, pose, right,
+                            dirs(uniform(10.0, 170.0), uniform(-180.0, 180.0), uniform(10.0, 170.0),
+                                 uniform(-180.0, 180.0)));
+            LimbBones const rb = limbBones(right);
+            LimbBones const lb = limbBones(left);
+            Vec3<double> const side = pose.bones[toUnderlying(rb.parent)].right;
+            auto const mirror = [&](Vec3<Length> const& v) {
+                Vec3<double> const m{v.x.numerical_value_in(mm), v.y.numerical_value_in(mm),
+                                     v.z.numerical_value_in(mm)};
+                Vec3<double> const r = m - side * (2.0 * dot(m, side));
+                return Vec3<Length>{r.x * mm, r.y * mm, r.z * mm};
+            };
+            auto const o = [&](Bone b) { return pose.bones[toUnderlying(b)].origin; };
+            Vec3<Length> const upper = mirror(o(rb.second) - o(rb.first));
+            Vec3<Length> const lower = mirror(o(rb.end) - o(rb.second));
+            pose.bones[toUnderlying(lb.second)].origin = o(lb.first) + upper;
+            pose.bones[toUnderlying(lb.end)].origin = o(lb.second) + lower;
+            JointAngles const a = jointAngles(suit, pose);
+            LimbKind const kind = limbKind(right);
+            LimbBend const br = limbBend(kind, a.limbs[toUnderlying(right)]);
+            LimbBend const bl = limbBend(kind, a.limbs[toUnderlying(left)]);
+            EXPECT_NEAR(br.phi, bl.phi, 1e-6);
+            ASSERT_EQ(br.psi.has_value(), bl.psi.has_value());
+            if (br.psi) {
+                ++compared;
+                EXPECT_NEAR(cyclicGap(*br.psi, *bl.psi), 0.0, 1e-6) << "pose " << n;
+            }
+        }
+    }
+    EXPECT_GT(compared, 50);
+}
+
 }  // namespace
 }  // namespace unbound
