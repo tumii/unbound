@@ -32,8 +32,10 @@
 // attachments are derived from, plus which firing position each carrier class uses. Three frames
 // are used;
 // every field says which: the body frame (origin at the feet, `right`/`forward` along the
-// horizontal heading, `up` world up, independent of pitch), the aim frame (origin at the eye,
-// `forward` the aim direction) and the weapon frame (weapon_geometry.hpp). Constexpr data and
+// horizontal heading, `up` world up, independent of pitch), the aim frame (`forward` the aim
+// direction; origin at the eye's rest point `eyeRestPoint` for the throw position, and at the
+// capsule-axis point at eye height for every other firing position, developer decision O18) and
+// the weapon frame (weapon_geometry.hpp). Constexpr data and
 // lookups only.
 namespace unbound {
 inline namespace modelling {
@@ -396,12 +398,15 @@ derivedSteepStandoffs(
 /// \brief Capacity of `SuitGeometry::thrusters`; `thruster_entries` says how many are used.
 inline constexpr std::size_t k_max_thrusters = 16;
 
-/// \brief Every geometric fact of one suit. `eye_height` is the eye's height above the feet on
-///   the capsule axis (`body_proportions.eye_up`). `thrusters` holds `thruster_entries` thruster
-///   orbs in mirror pairs in role order (see `derivedThrusters`), centres in the body frame; the
-///   entries past `thruster_entries` are zero. `arm` is the utility
-///   arm. `firing[m]` is the point the round leaves from for mount `m`, in the aim frame (origin at
-///   the eye, `forward` the aim direction). `steep[m]` is mount `m`'s steep-aim standoff
+/// \brief Every geometric fact of one suit. `eye_height` is the eye's height above the feet
+///   (`body_proportions.eye_up`); the eye itself rests `eyeRestPoint(body_proportions).forward`
+///   ahead of the capsule axis (developer decision O18). `thrusters` holds `thruster_entries`
+///   thruster orbs in mirror pairs in role order (see `derivedThrusters`), centres in the body
+///   frame; the entries past `thruster_entries` are zero. `arm` is the utility arm. `firing[m]` is
+///   the point the round leaves from for mount `m`, in the aim frame (`forward` the aim direction):
+///   for `k_throw` with its origin at the eye's rest point (`eyeRestPoint`, `derivedThrowOffset`),
+///   for every other mount at the capsule-axis point at eye height (as physics' `firingPoint` lays
+///   them out at a level aim). `steep[m]` is mount `m`'s steep-aim standoff
 ///   (`derivedSteepStandoffs`; see `firingSteepStandoff`). `body_proportions` are the body's
 ///   integer proportions and `body` its parts
 ///   (`buildBody(body_proportions)`, the drawn mannequin, grown by `drawnInflation`), in the body

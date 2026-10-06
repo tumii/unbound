@@ -194,11 +194,11 @@ inline AimBasis aimBasis(Vec3<double> const& aim_dir, Vec3<double> const& headin
 ///   lookEyeOffset(state.suit_type, pitch)` (physics/look_rig.hpp: the eye rigid in the head of
 ///   the body bent by `lookPose(pitch)`).
 /// \pre `state.suit_type` valid; `yaw`, `pitch` finite.
-/// \detail At `pitch == 0` the eye's rest point: `feet + h * e.forward + (0, 0,
-///   eyeHeightMm(state.suit_type))` with `e = eyeRestPoint(body proportions)` (in the helmet just
-///   behind the optics, developer decision O18). Only `state.suit_type` and `state.body.position`
-///   are read (not `state.look`). Translating `state.body.position` translates the result; changing
-///   `yaw` turns it about the vertical through the feet. Pure.
+/// \detail At `pitch == 0` the eye's rest point within rounding (`Length` is metres): `feet + h *
+///   e.forward + (0, 0, eyeHeightMm(state.suit_type))` with `e = eyeRestPoint(body proportions)`
+///   (in the helmet just behind the optics, developer decision O18). Only `state.suit_type` and
+///   `state.body.position` are read (not `state.look`). Translating `state.body.position`
+///   translates the result; changing `yaw` turns it about the vertical through the feet. Pure.
 [[nodiscard]] inline Vec3<Length> eyePointForLook(PlayerState const& state, double yaw,
                                                   double pitch) {
     Vec3<Length> const feet{state.body.position.x, state.body.position.y, state.body.position.z};
