@@ -1807,9 +1807,8 @@ CarrierArmPose largeArmOf(PlayerState const& state, WeaponAim const& aim) {
 // disc launcher M and chaingun M on the large carrier, except the shuriken launcher L, each
 // large-arm segment turns by at most 10 degrees at `tau` 1 between consecutive whole-degree
 // pitches (-45..+45); for the disc launcher L and the mortar that is logged. Mid-draw (consecutive
-// `tau = k/100` samples at pitches -45..+45 in 15-degree steps) no snap is measured, not promised
-// (PLAN-utility-arm-layout; restored in PLAN-arm-weapon-ready: the arm leaves the hang's forward
-// kinematics for the rail solve at the first step): the largest turn is logged.
+// `tau = k/100` samples at pitches -45..+45 in 15-degree steps) the largest turn is logged; the
+// ready path's evenness is measured, not met, by `armReadyViolations` (`k_uneven`).
 TEST(CarrierLargeArmTest, TheDrawnLargeArmDoesNotSnapAcrossPitchAndItsDrawIsMeasured) {
     suit::SuitType const suit = suit::SuitType::k_heavy;
     ASSERT_GT(capacityOf(suit, Category::k_large), 0);

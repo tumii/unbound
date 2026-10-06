@@ -624,7 +624,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `armReadyPose(state, aim, -1, w, tau, motion).gun` (arm_ready_pose.hpp, `w` the slot's weapon)
 ///   with `tau = t` as the current slot (exactly `heldWeaponPose(state, aim)` from `t = 1`), `tau
 ///   = 1 - t_out` as the just-left previous slot (`t_out < 1`) and `tau = 0` (its idle pose, the
-///   hang) otherwise; the promises over that path are `armReadyViolations` of
+///   hang) otherwise; the path's clearance is measured, not met; see `armReadyViolations` of
 ///   animation/arm_layout.hpp.
 ///   A pair-carried slot (`carrierClass` `k_small` or `k_medium`; the same rule for both,
 ///   PLAN-utility-arm-layout D8) swings past the right hip instead, with `K(key) =

@@ -174,8 +174,9 @@ struct CarrierArmPoses {
 ///   toward the suit's fire hint mirrored, `railArmFireHint` with side -1), and in between the
 ///   effector follows the eased Bezier through the mirrored via with the claws on the gun's rail
 ///   (`armReadySolve`). `holding` is true exactly when the slot is occupied (and its box exists).
-///   The settled ends are the layout's poses (animation/arm_layout.hpp); the promises over the
-///   path, including the lockstep switch with the arm slot, are `armReadyViolations`. It never
+///   The settled ends are the layout's poses (animation/arm_layout.hpp); the path's clearance,
+///   including the lockstep switch with the arm slot, is measured, not met; see
+///   `armReadyViolations`. It never
 ///   hands over. With the large carrier's slot empty: the same
 ///   forward kinematics, `armForward(weaponArmRoot(state, aim.frame, -1, motion), Q,
 ///   armKeyframeDirections(k_weapon_idle, suit, -1), detail::weaponArmSegmentLengths(suit), 2)`.
