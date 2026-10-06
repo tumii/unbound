@@ -1,0 +1,452 @@
+// arm_layout.hpp, the ready model (PLAN-arm-weapon-ready Design §3): the pitch set, armLayoutReady
+// against its documented formula and against the runtime's armReadyPose (A5), the ready violation
+// kinds on hand-made breaks, the evenness rule against its documented formula, the early-stop
+// count, ordering and determinism, and the rows' ready violations (A3) measured and logged, not
+// asserted (orchestrator decision D19). Never pins a via value.
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <numbers>
+#include <span>
+#include <string>
+#include <vector>
+
+#include "src/unbound/animation/arm_layout.hpp"
+#include "src/unbound/animation/arm_ready_pose.hpp"
+#include "src/unbound/animation/arm_rig.hpp"
+#include "src/unbound/animation/rail_arm.hpp"
+#include "src/unbound/animation/skeleton_frame.hpp"
+#include "src/unbound/core/units.hpp"
+#include "src/unbound/core/vec3.hpp"
+#include "src/unbound/physics/state.hpp"
+#include "src/unbound/physics/weapon_pose.hpp"
+#include "unbound/common/suit/suits.hpp"
+#include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/arm.hpp"
+#include "unbound/modelling/frame_offset.hpp"
+#include "unbound/modelling/suit/body_proportions.hpp"
+#include "unbound/modelling/suit/suit_geometry.hpp"
+#include "unbound/modelling/weapon/weapon_geometry.hpp"
+
+namespace unbound {
+namespace {
+
+using namespace mp_units::si::unit_symbols;
+using Category = weapon::WeaponCategoryType;
+using weapon::WeaponType;
+
+constexpr std::array<suit::SuitType, 3> k_suits = {
+    suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
+
+double lengthMm(Length v) { return v.numerical_value_in(mm); }
+
+double distanceMm(Vec3<Length> const& a, Vec3<Length> const& b) {
+    return lengthMm(magnitude(a - b));
+}
+
+double angleDeg(Vec3<double> const& a, Vec3<double> const& b) {
+    double const c = std::clamp(dot(a, b) / (magnitude(a) * magnitude(b)), -1.0, 1.0);
+    return std::acos(c) * 180.0 / std::numbers::pi;
+}
+
+Vec3<double> directionOf(Vec3<Length> const& from, Vec3<Length> const& to) {
+    Vec3<Length> const d = to - from;
+    return normalized(Vec3<double>{lengthMm(d.x), lengthMm(d.y), lengthMm(d.z)});
+}
+
+Vec3<Length> pointOf(FrameOffsetMm o) {
+    return Vec3<Length>{MilliMeterF64{o.right}, MilliMeterF64{o.forward}, MilliMeterF64{o.up}};
+}
+
+std::vector<double> sides(suit::SuitType suit) {
+    if (suit::describe(suit).capacity.large > 0) return {1.0, -1.0};
+    return {1.0};
+}
+
+std::string where(suit::SuitType suit, WeaponType w, double side, double pitch, double tau) {
+    return std::string(suit::name(suit)) + " " + std::string(weapon::name(w)) + " side " +
+           std::to_string(static_cast<int>(side)) + " pitch " + std::to_string(pitch) + " tau " +
+           std::to_string(tau);
+}
+
+void expectReadyNear(ArmReadyPose const& a, ArmReadyPose const& b, double tol_mm,
+                     std::string const& what) {
+    EXPECT_LT(distanceMm(a.gun.center, b.gun.center), tol_mm) << what;
+    EXPECT_LT(magnitude(a.gun.forward - b.gun.forward), 1e-9) << what;
+    EXPECT_LT(magnitude(a.gun.right - b.gun.right), 1e-9) << what;
+    EXPECT_LT(magnitude(a.gun.up - b.gun.up), 1e-9) << what;
+    for (std::size_t j = 0; j < 3; ++j) {
+        EXPECT_LT(distanceMm(a.joint[j], b.joint[j]), tol_mm) << what << " joint " << j;
+    }
+    EXPECT_NEAR(lengthMm(a.slide), lengthMm(b.slide), tol_mm) << what;
+}
+
+bool hasKindOn(std::vector<ArmViolation> const& v, I32 side, ArmViolationKind kind) {
+    return std::any_of(v.begin(), v.end(),
+                       [&](ArmViolation const& x) { return x.side == side && x.kind == kind; });
+}
+
+bool hasKind(std::vector<ArmViolation> const& v, ArmViolationKind kind) {
+    return std::any_of(v.begin(), v.end(), [&](ArmViolation const& x) { return x.kind == kind; });
+}
+
+char const* kindName(ArmViolationKind k) {
+    static constexpr std::array<char const*, 15> k_names{
+        "unreached", "hint_chord", "arm_body",    "arm_orb", "arm_gun",
+        "arm_stow",  "arm_other",  "gun_body",    "gun_orb", "gun_stow",
+        "gun_gun",   "idle",       "gun_gun_mov", "uneven",  "long"};
+    return k_names[static_cast<std::size_t>(k)];
+}
+
+// --- the pitch set ---
+
+TEST(ArmReadyPitchesTest, AreTheThirteenDocumentedPitchesAscending) {
+    std::array<I32, 13> const want{-89, -75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75, 89};
+    EXPECT_EQ(k_arm_ready_pitches, want);
+}
+
+// --- armLayoutReady ---
+
+// A layout of `suit` whose via and via hints differ from the row's, so the formula is checked on
+// inputs the row does not supply.
+ArmLayout handMadeReady(suit::SuitType suit) {
+    ArmLayout layout = suitArmLayout(suit);
+    layout.ready =
+        ArmReadyPath{.via_level = {.right = 230 * mm, .forward = -500 * mm, .up = 1900 * mm},
+                     .via_pitch = {.right = 40 * mm, .forward = -70 * mm, .up = -300 * mm},
+                     .via_hint = {.polar = 40 * deg, .azimuth = 120 * deg},
+                     .large_via_hint = {.polar = 70 * deg, .azimuth = 80 * deg}};
+    return layout;
+}
+
+ArmReadyPose documentedLayoutReady(ArmLayout const& layout, suit::SuitType suit, WeaponType w,
+                                   double side, double pitch, double tau) {
+    BoneFrame const chest{
+        .origin = {}, .right = {1.0, 0.0, 0.0}, .forward = {0.0, 1.0, 0.0}, .up = {0.0, 0.0, 1.0}};
+    ArmLayoutHang const h = armLayoutHang(layout, suit, w, side);
+    ArmLayoutDrawn const d = armLayoutDrawn(layout, suit, w, side, pitch);
+    WeaponPart const rail = *weaponRail(w, side > 0.0 ? Category::k_arm : Category::k_large);
+    Vec3<Length> const root = pointOf(side > 0.0 ? layout.root : mirroredAcrossRight(layout.root));
+    Length const l = MilliMeterF64{layout.segment_length};
+    Vec3<Length> const hh = weaponFrameVec(
+        w == WeaponType::k_grapple ? k_grapple_launcher_half_extents : weaponFoldedHalfExtents(w));
+    Length const g0 = railHangSlide(rail, hh, layout.hang.rear_drop);
+    Length const g1 =
+        railReachSlide(root, l * 2.0 * (1.0 - k_rail_arm_soft_reach_band), d.held, rail);
+    double const e = std::asin(armLayoutAim(suit, pitch).frame.z) * 180.0 / std::numbers::pi;
+    Vec3<Length> const via = pointOf(detail::armReadyViaOffset(layout.ready, e, side));
+    Vec3<double> const hv = railArmFireHint(
+        chest, side > 0.0 ? layout.ready.via_hint : layout.ready.large_via_hint, side);
+    return armReadySolve(chest, root, l, h.joint, h.gun, g0, d.held, g1, rail, via, hv, d.hint,
+                         tau);
+}
+
+TEST(ArmLayoutReadyTest, IsArmReadySolveOfItsDocumentedInputs) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmLayout const& layout : {suitArmLayout(suit), handMadeReady(suit)}) {
+            for (double const side : sides(suit)) {
+                for (WeaponType const w : armGunSet(suit, side)) {
+                    for (double const pitch : {-89.0, -30.0, 0.0, 45.0, 89.0}) {
+                        for (double const tau : {0.0, 0.3, 0.5, 0.9, 1.0}) {
+                            expectReadyNear(
+                                armLayoutReady(layout, suit, w, side, pitch, tau),
+                                documentedLayoutReady(layout, suit, w, side, pitch, tau), 1e-9,
+                                where(suit, w, side, pitch, tau));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The model state with `w` on `side` (the arm slot or the grapple on +1, the first slot the
+// large carrier takes on -1), resting.
+PlayerState readyState(suit::SuitType suit, WeaponType w, double side, double pitch) {
+    PlayerState s = armLayoutState(suit, pitch);
+    s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_melee)] = WeaponType::k_melee;
+    if (side > 0.0) {
+        if (w == WeaponType::k_grapple) {
+            s.arm.item = ArmItem::k_grapple;
+        } else {
+            s.arm.item = ArmItem::k_weapon;
+            s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = w;
+        }
+    } else {
+        InventorySlot slot = InventorySlot::k_weapon_1;
+        if (weapon::category(w) == Category::k_medium) {
+            s.loadout.weapons[static_cast<std::size_t>(InventorySlot::k_weapon_1)] = w;
+            slot = InventorySlot::k_weapon_2;
+        }
+        s.loadout.weapons[static_cast<std::size_t>(slot)] = w;
+    }
+    s.slots.current = static_cast<std::uint8_t>(InventorySlot::k_melee);
+    s.slots.previous = s.slots.current;
+    return s;
+}
+
+// A5: on the table's layout the model's ready pose is the runtime's within 1e-6 mm, every
+// covered gun on both sides, every pitch of the ready set, through the whole path.
+TEST(ArmLayoutReadyTest, OnTheTablesLayoutItIsTheRuntimesReadyPose) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout const layout = suitArmLayout(suit);
+        for (double const side : sides(suit)) {
+            for (WeaponType const w : armGunSet(suit, side)) {
+                for (I32 const p : k_arm_ready_pitches) {
+                    PlayerState const s = readyState(suit, w, side, p);
+                    WeaponAim const aim = armLayoutAim(suit, p);
+                    for (double const tau : {0.0, 0.25, 0.5, 0.75, 1.0}) {
+                        expectReadyNear(armLayoutReady(layout, suit, w, side, p, tau),
+                                        armReadyPose(s, aim, side, w, tau), 1e-6,
+                                        where(suit, w, side, p, tau));
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The ends of the ready path are the layout's hang and drawn pose.
+TEST(ArmLayoutReadyTest, ItsEndsAreTheLayoutsHangAndDrawnPose) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout const layout = suitArmLayout(suit);
+        for (double const side : sides(suit)) {
+            for (WeaponType const w : armGunSet(suit, side)) {
+                ArmLayoutHang const h = armLayoutHang(layout, suit, w, side);
+                ArmReadyPose const start = armLayoutReady(layout, suit, w, side, 30.0, 0.0);
+                EXPECT_LT(distanceMm(start.gun.center, h.gun.center), 1e-9);
+                for (std::size_t j = 0; j < 3; ++j) {
+                    EXPECT_LT(distanceMm(start.joint[j], h.joint[j]), 1e-9);
+                }
+                ArmLayoutDrawn const d = armLayoutDrawn(layout, suit, w, side, 30.0);
+                ArmReadyPose const end = armLayoutReady(layout, suit, w, side, 30.0, 1.0);
+                EXPECT_LT(distanceMm(end.gun.center, d.held.center), 1e-9);
+                for (std::size_t j = 0; j < 3; ++j) {
+                    EXPECT_LT(distanceMm(end.joint[j], d.arm.chain.joint[j]), 1e-9)
+                        << where(suit, w, side, 30.0, 1.0);
+                }
+            }
+        }
+    }
+}
+
+// --- armReadyViolations: hand-made breaks give the named kind ---
+
+ArmLayout withVia(ArmLayout layout, FrameOffsetMm via) {
+    layout.ready.via_level = via;
+    layout.ready.via_pitch = FrameOffsetMm{};
+    return layout;
+}
+
+TEST(ArmReadyViolationsTest, AViaFarInFrontIsUnreachedOrLong) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    ArmLayout const row = suitArmLayout(suit);
+    ArmLayout const layout =
+        withVia(row, {.right = row.root.right, .forward = 1500 * mm, .up = row.root.up});
+    std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
+    EXPECT_TRUE(hasKindOn(v, 1, ArmViolationKind::k_unreached) ||
+                hasKindOn(v, 1, ArmViolationKind::k_long));
+}
+
+TEST(ArmReadyViolationsTest, AViaInsideTheHeadDrivesTheArmOrGunIntoTheBody) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout const row = suitArmLayout(suit);
+        ArmLayout const layout = withVia(row, bodyLandmarks(row.body).head_center);
+        std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
+        EXPECT_TRUE(hasKindOn(v, 1, ArmViolationKind::k_arm_body) ||
+                    hasKindOn(v, 1, ArmViolationKind::k_gun_body))
+            << suit::name(suit);
+    }
+}
+
+TEST(ArmReadyViolationsTest, AViaOnAStowDrivesTheGunThroughIt) {
+    suit::SuitType const suit = suit::SuitType::k_medium;
+    std::vector<ArmLayoutStow> const stows = armLayoutStows(suit);
+    ASSERT_FALSE(stows.empty());
+    bool found = false;
+    for (ArmLayoutStow const& stow : stows) {
+        Vec3<Length> const c = stow.solids[0].center;
+        auto const whole = [](Length v) {
+            return static_cast<I32>(std::lround(v.numerical_value_in(mm))) * mm;
+        };
+        ArmLayout const layout = withVia(
+            suitArmLayout(suit), {.right = whole(c.x), .forward = whole(c.y), .up = whole(c.z)});
+        found =
+            found || hasKindOn(armReadyViolations(layout, suit), 1, ArmViolationKind::k_gun_stow);
+        if (found) break;
+    }
+    EXPECT_TRUE(found);
+}
+
+// A via 1500 mm behind and below the root loops the path out and back: a detour.
+TEST(ArmReadyViolationsTest, AViaFarBehindAndBelowTheRootIsADetour) {
+    suit::SuitType const suit = suit::SuitType::k_light;
+    ArmLayout const row = suitArmLayout(suit);
+    ArmLayout const layout = withVia(row, {.right = row.root.right,
+                                           .forward = row.root.forward - 1500 * mm,
+                                           .up = std::max(row.root.up - 1500 * mm, 0 * mm)});
+    EXPECT_TRUE(hasKindOn(armReadyViolations(layout, suit), 1, ArmViolationKind::k_long));
+}
+
+// The R5 quantities of a path: for each, its 100 steps (degrees for the four directions, mm for
+// the two points).
+std::array<std::array<double, 100>, 6> readySteps(ArmLayout const& layout, suit::SuitType suit,
+                                                  WeaponType w, double side, double pitch) {
+    std::array<std::array<double, 100>, 6> steps{};
+    ArmReadyPose previous = armLayoutReady(layout, suit, w, side, pitch, 0.0);
+    for (int k = 1; k <= 100; ++k) {
+        ArmReadyPose const next = armLayoutReady(layout, suit, w, side, pitch, k / 100.0);
+        auto const i = static_cast<std::size_t>(k - 1);
+        steps[0][i] = angleDeg(directionOf(previous.joint[0], previous.joint[1]),
+                               directionOf(next.joint[0], next.joint[1]));
+        steps[1][i] = angleDeg(directionOf(previous.joint[1], previous.joint[2]),
+                               directionOf(next.joint[1], next.joint[2]));
+        steps[2][i] = angleDeg(previous.gun.forward, next.gun.forward);
+        steps[3][i] = angleDeg(previous.gun.up, next.gun.up);
+        steps[4][i] = distanceMm(previous.gun.center, next.gun.center);
+        steps[5][i] = distanceMm(previous.joint[2], next.joint[2]);
+        previous = next;
+    }
+    return steps;
+}
+
+// How far the worst step of the path lies above the k_uneven threshold `2 total / 100 + f`
+// (positive: uneven).
+double unevenMargin(ArmLayout const& layout, suit::SuitType suit, WeaponType w, double side,
+                    double pitch) {
+    double worst = -1e18;
+    std::array<std::array<double, 100>, 6> const steps = readySteps(layout, suit, w, side, pitch);
+    for (std::size_t q = 0; q < steps.size(); ++q) {
+        double total = 0.0;
+        for (double const s : steps[q]) total += s;
+        double const f = q < 4 ? 0.5 : 1.0;
+        for (double const s : steps[q]) worst = std::max(worst, s - ((2.0 * total / 100.0) + f));
+    }
+    return worst;
+}
+
+// On the looping layout above, k_uneven is reported exactly where a quantity's largest 1/100 step
+// exceeds twice its average plus the documented allowance (clear cases only, 1e-6 either side),
+// and at least one path is that uneven.
+TEST(ArmReadyViolationsTest, UnevenIsReportedWhereAStepExceedsTwiceItsPathsAverage) {
+    for (suit::SuitType const suit : {suit::SuitType::k_light, suit::SuitType::k_heavy}) {
+        ArmLayout const row = suitArmLayout(suit);
+        ArmLayout const layout = withVia(row, {.right = row.root.right,
+                                               .forward = row.root.forward - 1500 * mm,
+                                               .up = std::max(row.root.up - 1500 * mm, 0 * mm)});
+        std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
+        int uneven_paths = 0;
+        for (double const side : sides(suit)) {
+            for (WeaponType const w : armGunSet(suit, side)) {
+                for (I32 const p : k_arm_ready_pitches) {
+                    double const margin = unevenMargin(layout, suit, w, side, p);
+                    bool const reported = std::any_of(v.begin(), v.end(), [&](auto const& x) {
+                        return x.side == static_cast<I32>(side) && x.weapon == w &&
+                               x.pitch_deg == p && x.kind == ArmViolationKind::k_uneven;
+                    });
+                    std::string const at = where(suit, w, side, p, 0.0);
+                    if (margin > 1e-6) {
+                        ++uneven_paths;
+                        EXPECT_TRUE(reported) << at << " margin " << margin;
+                    }
+                    if (margin < -1e-6) EXPECT_FALSE(reported) << at << " margin " << margin;
+                }
+            }
+        }
+        EXPECT_GT(uneven_paths, 0) << suit::name(suit);
+    }
+}
+
+// On the heavy, a via mirrored to the wrong side drives the two guns into each other during the
+// lockstep switch.
+TEST(ArmReadyViolationsTest, OnTheHeavyAViaMirroredToTheWrongSideMakesTheSwitchingGunsMeet) {
+    suit::SuitType const suit = suit::SuitType::k_heavy;
+    ArmLayout layout = suitArmLayout(suit);
+    layout.ready.via_level = mirroredAcrossRight(layout.ready.via_level);
+    layout.ready.via_pitch = mirroredAcrossRight(layout.ready.via_pitch);
+    ASSERT_NE(layout.ready.via_level.right, 0 * mm);
+    EXPECT_TRUE(hasKind(armReadyViolations(layout, suit), ArmViolationKind::k_gun_gun_moving));
+}
+
+// The lockstep check covers only pitches -89, 0 and 89, on a suit with both sides.
+TEST(ArmReadyViolationsTest, SwitchingGunsAreCheckedOnlyAtTheThreeDocumentedPitches) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout layout = suitArmLayout(suit);
+        layout.ready.via_level = mirroredAcrossRight(layout.ready.via_level);
+        for (ArmViolation const& x : armReadyViolations(layout, suit)) {
+            if (x.kind != ArmViolationKind::k_gun_gun_moving) continue;
+            EXPECT_GT(suit::describe(suit).capacity.large, 0) << suit::name(suit);
+            EXPECT_TRUE(x.pitch_deg == -89 || x.pitch_deg == 0 || x.pitch_deg == 89) << x.pitch_deg;
+        }
+    }
+}
+
+TEST(ArmReadyViolationsTest, EveryListIsSortedUniqueOnTheReadyPitchesAndDeterministic) {
+    for (suit::SuitType const suit : k_suits) {
+        for (ArmLayout const& layout : {suitArmLayout(suit), handMadeReady(suit)}) {
+            std::vector<ArmViolation> const v = armReadyViolations(layout, suit);
+            EXPECT_TRUE(std::is_sorted(v.begin(), v.end())) << suit::name(suit);
+            EXPECT_TRUE(std::adjacent_find(v.begin(), v.end()) == v.end()) << suit::name(suit);
+            // One per (side, gun, pitch, kind), except the lockstep kind, which the header
+            // records per pair (obstacle the other gun's index).
+            EXPECT_TRUE(std::adjacent_find(v.begin(), v.end(),
+                                           [](auto const& a, auto const& b) {
+                                               return a.side == b.side && a.weapon == b.weapon &&
+                                                      a.pitch_deg == b.pitch_deg &&
+                                                      a.kind == b.kind &&
+                                                      a.kind != ArmViolationKind::k_gun_gun_moving;
+                                           }) == v.end())
+                << suit::name(suit);
+            for (ArmViolation const& x : v) {
+                EXPECT_TRUE(std::find(k_arm_ready_pitches.begin(), k_arm_ready_pitches.end(),
+                                      x.pitch_deg) != k_arm_ready_pitches.end())
+                    << x.pitch_deg;
+                std::span<WeaponType const> const set = armGunSet(suit, x.side);
+                EXPECT_TRUE(std::find(set.begin(), set.end(), x.weapon) != set.end());
+            }
+            EXPECT_EQ(armReadyViolations(layout, suit), v) << suit::name(suit);
+        }
+    }
+}
+
+TEST(ArmReadyViolationCountTest, IsTheListsSizeCappedAtOneAboveTheLimit) {
+    for (suit::SuitType const suit : k_suits) {
+        ArmLayout const row = suitArmLayout(suit);
+        ArmLayout const layout = withVia(row, bodyLandmarks(row.body).head_center);
+        std::size_t const n = armReadyViolations(layout, suit).size();
+        ASSERT_GT(n, 3u) << suit::name(suit);
+        for (std::size_t const limit : {std::size_t{0}, std::size_t{3}, n - 1, n, n + 10}) {
+            EXPECT_EQ(armReadyViolationCount(layout, suit, limit), std::min(n, limit + 1))
+                << suit::name(suit) << " limit " << limit;
+        }
+    }
+}
+
+// --- measured, not promised: logged ---
+
+// A3 on the rows is measured (stop condition 1, D19): the counts are logged, not asserted.
+TEST(ArmReadyMeasuredTest, LogsTheRowsReadyViolationCounts) {
+    for (suit::SuitType const suit : k_suits) {
+        std::vector<ArmViolation> const v = armReadyViolations(suitArmLayout(suit), suit);
+        std::map<std::string, int> by_kind;
+        for (ArmViolation const& x : v) {
+            ++by_kind[std::to_string(x.side) + " " + kindName(x.kind)];
+        }
+        std::string groups;
+        for (auto const& [k, n] : by_kind) groups += " [" + k + ": " + std::to_string(n) + "]";
+        std::printf("[measured] A3 ready %s: %zu violations;%s\n",
+                    std::string(suit::name(suit)).c_str(), v.size(), groups.c_str());
+        RecordProperty(std::string("a3_ready_") + std::string(suit::name(suit)),
+                       static_cast<int>(v.size()));
+    }
+}
+
+}  // namespace
+}  // namespace unbound
