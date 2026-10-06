@@ -360,6 +360,71 @@ TEST(ThrusterMountsTest, APanOnlyMountSitsInItsPanAndHasABossExactlyPerItsRule) 
     }
 }
 
+// --- A7: every connector ends inside its host ---
+
+/// \brief Whether `kind` is one of the hosts the shoulder ray may meet (the pack, the chest, the
+///   neck yoke).
+bool shoulderHost(BodyPartKind kind) {
+    return kind == BodyPartKind::k_backpack || kind == BodyPartKind::k_chest ||
+           kind == BodyPartKind::k_yoke;
+}
+
+// `host_kind` names the part the anchor sits in (a hip strut and every main boss in the pack, a
+// shoulder strut in the pack, the chest or the neck yoke, an ankle boss in its own shin), and the
+// anchor, which is where the connector ends, lies inside that part of `buildBody(c.body)`; a pack
+// anchor so lies inside the integrated pack too (PLAN-compact-pods A7).
+TEST(ThrusterMountsTest, EveryAnchorAndConnectorEndLiesInsideItsHost) {
+    int connectors = 0;
+    for (suit::SuitType const suit : k_suits) {
+        for (ThrusterCandidate const& c : candidatesOf(suit)) {
+            SCOPED_TRACE(suit::name(suit));
+            std::vector<ThrusterMount> const m = thrusterMounts(suit, c, k_len);
+            auto const all = derivedThrusters(c.layout);
+            std::array<BodyPart, k_body_part_max> const body = buildBody(c.body);
+            BodyPart const pack = integratedPackPart(c.body);
+            for (std::size_t i = 0; i < m.size(); ++i) {
+                ThrusterMount const& x = m[i];
+                ThrusterRole const role = all[i].role;
+                bool const ankle = thrusterBone(all[i]) != Bone::k_chest;
+                if (role == ThrusterRole::k_shoulder) {
+                    EXPECT_TRUE(shoulderHost(x.host_kind)) << i;
+                } else if (ankle) {
+                    EXPECT_EQ(x.host_kind, BodyPartKind::k_shin) << i;
+                } else {
+                    EXPECT_EQ(x.host_kind, BodyPartKind::k_backpack) << i;
+                }
+                BodySide const side = x.host_kind != BodyPartKind::k_shin   ? BodySide::k_center
+                                      : all[i].side == ThrusterSide::k_left ? BodySide::k_left
+                                                                            : BodySide::k_right;
+                BodyPart const& host = partOf(body, x.host_kind, side);
+                EXPECT_LT(outside(host, x.anchor), 0.0) << "pod " << i << " anchor in its host";
+                if (x.host_kind == BodyPartKind::k_backpack) {
+                    EXPECT_LT(outside(pack, x.anchor), 0.0) << "pod " << i << " in the pack";
+                }
+                if (!x.connector) continue;
+                ++connectors;
+                EXPECT_LT(outside(host, (*x.connector)[1]), 0.0)
+                    << "pod " << i << " connector end in its host";
+            }
+        }
+    }
+    EXPECT_GT(connectors, 0);
+}
+
+// The deepest point of every arm socket's cup (its deepest axis point below the root) lies in the
+// closed integrated pack, its surface included (PLAN-compact-pods A7; on the rows it lies on it).
+TEST(ArmSocketsTest, EverySocketsBottomLiesInsideTheIntegratedPack) {
+    double const deepest =
+        std::max({k_socket_depth_share[0], k_socket_depth_share[1], k_socket_depth_share[2]});
+    for (suit::SuitType const suit : k_suits) {
+        BodyPart const pack = integratedPackPart(suit);
+        for (ArmSocket const& s : armSockets(suit)) {
+            V3 const bottom = add(s.root, V3{0.0, 0.0, -deepest * s.joint_radius_mm});
+            EXPECT_LE(outside(pack, bottom), 0.0) << suit::name(suit);
+        }
+    }
+}
+
 // --- thrusterFiringJetDirections ---
 
 TEST(ThrusterFiringJetDirectionsTest, WithNoPartsIsEveryAllowedDirectionAscending) {
