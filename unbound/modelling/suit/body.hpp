@@ -521,8 +521,8 @@ inline namespace modelling {
 ///   100`: for `i < count / 2`, `right_i = -(w - i * 2w / (count - 1))`; for the rest `right_i =
 ///   -right_{count - 1 - i}` (an exact mirror); `forward_i = helmet_forward + B * isqrt(A^2 -
 ///   right_i^2) / A - k_eye_orb_radius / 2` (each optic on the helmet's horizontal section through
-///   its centre, half a radius in). `right` strictly increasing for the suits' layouts. Entries
-///   at and past `count` are value-initialised. Pure, constexpr, integer arithmetic (`/`
+///   its centre, half a radius in). `right` is strictly increasing exactly when `2w >= count - 1`.
+///   Entries at and past `count` are value-initialised. Pure, constexpr, integer arithmetic (`/`
 ///   truncates toward zero, `isqrt` the floor square root, `detail::isqrtFloor`).
 /// \pre `count` even, `2 <= count <= k_eye_orb_max`; `0 <= seat_inflation`.
 [[nodiscard]] constexpr EyeOrbs buildEyeOrbs(BodyProportions const& p, std::size_t count,

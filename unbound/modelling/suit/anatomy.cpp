@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <span>
 
 #include "unbound/common/enum.hpp"
@@ -130,10 +131,16 @@ MusclePlacement placementOn(MuscleSpec const& spec, BodyPart const& host) {
 
 /// \brief The smallest `t >= 0` with `outsideAt(host, anchor + n t) >= target`, by bisection to
 ///   `k_seat_tolerance_mm` on `[0, 2 reference + target]`.
+/// \detail The table check of `k_muscle_specs`: aborts when the anchor is not strictly inside
+///   `host` or the interval's far end does not reach `target` (a muscle table row that would seat
+///   nothing), instead of returning a wrong seat.
 double seatDistance(BodyPart const& host, Point const& anchor, Point const& n, double reference,
                     double target) {
     double low = 0.0;
     double high = (2.0 * reference) + target;
+    if (outsideAt(host, anchor) >= 0.0 || outsideAt(host, along(anchor, n, high)) < target) {
+        std::abort();
+    }
     while (high - low > k_seat_tolerance_mm) {
         double const middle = (low + high) / 2.0;
         if (outsideAt(host, along(anchor, n, middle)) >= target) {
@@ -188,11 +195,13 @@ MuscleSolid mirroredSolid(MuscleSolid solid, std::size_t host_index) {
 }
 
 /// \brief The index in `body` of the part of `kind` on `side`.
+/// \pre `body` has such a part (every suit body has each centre kind once on `k_center` and each
+///   side kind once per side); otherwise the program aborts rather than return a wrong part.
 std::size_t partIndex(std::span<BodyPart const> body, BodyPartKind kind, BodySide side) {
     for (std::size_t i = 0; i < body.size(); ++i) {
         if (body[i].kind == kind && body[i].side == side) return i;
     }
-    return 0;
+    std::abort();
 }
 
 /// \brief The smooth minimum `min(x, y) - max(k - |x - y|, 0)^2 / (4k)`, `min(x, y)` for `k <= 0`.

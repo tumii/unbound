@@ -1645,7 +1645,6 @@ cc_library(
     ],
 )
 
-# PLAN-mannequin-skeleton: mannequinTone, buildMannequinPartMesh and buildMannequinMeshes.
 # PLAN-anatomy-mesh: the undersuit, helmet shell and hand meshes.
 cc_test(
     name = "anatomy_mesh_test",
@@ -1667,6 +1666,7 @@ cc_test(
     ],
 )
 
+# PLAN-mannequin-skeleton: mannequinTone, buildMannequinPartMesh and buildMannequinMeshes.
 cc_test(
     name = "mannequin_mesh_test",
     size = "medium",
