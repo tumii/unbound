@@ -195,7 +195,7 @@ EntityMeshData buildArmSocketMesh(ArmSocket const& socket, FrameOffsetMm chest_j
     std::vector<LoftRing> rings;
     for (std::size_t k = 0; k < k_socket_depth_share.size(); ++k) {
         double const radius = (k_socket_radius_share[k] * j) + k_socket_radius_extra_mm[k];
-        V const center{socket.root[0], socket.root[1],
+        V const center{socket.root[0], socket.root[1] + k_socket_sink_mm,
                        socket.root[2] - (k_socket_depth_share[k] * j)};
         rings.push_back(LoftRing{.center = meshPoint(center, chest_joint),
                                  .axis_a = meshDirection(V{radius, 0.0, 0.0}),

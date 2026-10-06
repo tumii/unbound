@@ -500,8 +500,8 @@ constexpr int k_harness_max_pieces = 40;
 ///   front column
 ///   around both flanks at the outermost columns' angular spacing on the ellipse (its half width
 ///   the box's tapered half width at the row's height, `bottom_half_x` at the bottom face), ending
-///   with the
-///   first buried column (or before the back's mid line). Every lip but the first chevron's of a
+///   with the first buried column. The cut-offs at `k_harness_max_pieces` and at the back's mid
+///   line are guards no run of the shipped rows reaches. Every lip but the first chevron's of a
 ///   run (or of row 0) is `k_emissive`; the belt wrap's as its row's.
 EntityMeshData strapMesh(P3 const& center, P3 const& half, double bottom_half_x, double surface,
                          double strap_x, ArmorLayout const& layout,
