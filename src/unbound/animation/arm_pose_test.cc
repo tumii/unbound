@@ -1285,8 +1285,8 @@ TEST(HeldPlaceablePoseTest, HangsByItsTopRearEdgeFromTheHandAlongTheSightLine) {
 // Criterion 11: at full windup and level aim the hand is inside the 90-degree-horizontal 16:9
 // first-person frame, for every suit and placing item it may carry (the heavy restored by
 // PLAN-utility-arm-layout).
-// The medium's hand is measured, not promised, since the eye moved into the helmet's front
-// (PLAN-look-pitch, developer decision O18); segment 4 (PLAN-high-base-short-arm) re-lays the arm.
+// The medium's hand is measured, not promised (arm_pose.hpp, the hold-in-view paragraph: the eye
+// in the helmet's front, developer decision O18).
 TEST(HeldPlaceablePoseTest, AtFullWindupTheHandIsInsideTheFirstPersonFrame) {
     double const tan_half_h = std::tan(radians(45.0));
     double const tan_half_v = tan_half_h * 9.0 / 16.0;
