@@ -488,19 +488,60 @@ TEST(HandOverRestClearanceTest, NoStowSetGunAtTheHandOverKeyEntersTheDrawnBody) 
 
 // --- the promises on the rows ---
 
-// A4: every covered gun hangs clear on every suit.
+// Whether `v` is a clearance against an orb or a stow, demoted to measured by PLAN-compact-pods
+// §Demotion (a) (the orbs and the small stow moved; segment 4 re-searches the arm): `k_arm_orb`,
+// `k_gun_orb`, `k_arm_stow`, `k_gun_stow`, and the idle rule's clause (a) against a small-carrier
+// stow.
+bool demotedByCompactPods(ArmViolation const& v, suit::SuitType suit) {
+    switch (v.kind) {
+        case ArmViolationKind::k_arm_orb:
+        case ArmViolationKind::k_gun_orb:
+        case ArmViolationKind::k_arm_stow:
+        case ArmViolationKind::k_gun_stow:
+            return true;
+        case ArmViolationKind::k_idle:
+            return v.weapon != weapon::WeaponType::k_none && v.side > 0 &&
+                   armLayoutStows(suit)[v.obstacle].carrier == weapon::WeaponCategoryType::k_small;
+        default:
+            break;
+    }
+    return false;
+}
+
+// The violations of `v` not demoted by PLAN-compact-pods; the demoted ones are printed.
+std::vector<ArmViolation> assertedOf(std::vector<ArmViolation> const& v, suit::SuitType suit,
+                                     char const* what) {
+    std::vector<ArmViolation> kept;
+    for (ArmViolation const& x : v) {
+        if (!demotedByCompactPods(x, suit)) {
+            kept.push_back(x);
+            continue;
+        }
+        std::printf("[measured] %s %s: side %d %s pitch %d kind %d obstacle %zu\n",
+                    std::string(suit::name(suit)).c_str(), what, x.side,
+                    std::string(weapon::name(x.weapon)).c_str(), x.pitch_deg,
+                    static_cast<int>(x.kind), x.obstacle);
+    }
+    return kept;
+}
+
+// A4: every covered gun hangs clear on every suit. Orb and stow clearances are measured
+// (PLAN-compact-pods §Demotion (a)).
 TEST(ArmLayoutPromiseTest, EveryRowsHangHasNoViolation) {
     for (suit::SuitType const suit : k_suits) {
-        std::vector<ArmViolation> const v = armHangViolations(suitArmLayout(suit), suit);
+        std::vector<ArmViolation> const v =
+            assertedOf(armHangViolations(suitArmLayout(suit), suit), suit, "hang");
         EXPECT_TRUE(v.empty()) << suit::name(suit) << ": " << v.size() << " violations";
     }
 }
 
-// A5: the row's idle tilt is clear and is the smallest clear multiple of 5 in [0, 45].
+// A5: the row's idle tilt is clear and is the smallest clear multiple of 5 in [0, 45]. Clause (a)
+// against the small stows is measured (PLAN-compact-pods §Demotion (a)).
 TEST(ArmLayoutPromiseTest, EveryRowsIdleTiltIsClearAndTheSmallestClearMultipleOfFive) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout layout = suitArmLayout(suit);
-        EXPECT_TRUE(idleTiltViolations(layout, suit).empty()) << suit::name(suit);
+        EXPECT_TRUE(assertedOf(idleTiltViolations(layout, suit), suit, "idle tilt").empty())
+            << suit::name(suit);
         I32 const row = layout.idle_tilt_back.numerical_value_in(deg);
         EXPECT_GE(row, 0);
         EXPECT_LE(row, 45);

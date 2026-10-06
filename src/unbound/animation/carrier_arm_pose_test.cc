@@ -646,7 +646,8 @@ TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFou
                             MilliMeterF64{carrierGeometry(suit, carrier).segment_length} * 4.0;
                         bool const measured = (phase.equip && !at_rest) ||
                                               (!phase.equip && phase.t == 0.5 && distance > four) ||
-                                              (carrier == Category::k_medium && phase.t == 0.75);
+                                              (carrier == Category::k_medium && phase.t == 0.75) ||
+                                              (carrier == Category::k_small && distance > four);
                         if (measured) {
                             std::printf(
                                 "[measured] %s %s arm %zu %s: %.1f mm from the waypoint (4L %.1f), "
@@ -1366,9 +1367,20 @@ std::vector<RestBoxIntrusion> defaultLoadoutRestBoxIntrusions(suit::SuitType sui
     return found;
 }
 
+// Demoted (PLAN-compact-pods §Demotion (a)): with the small pair and the small stow raised onto the
+// stow floor, each pair entering the other pair's stow is measured, not asserted, until segment 4
+// re-searches the carriers.
 TEST(CarrierArmClearanceTest, OnEveryDefaultLoadoutNoPairEntersTheOtherPairsRestBox) {
     for (suit::SuitType const suit : k_suits) {
         for (RestBoxIntrusion const& hit : defaultLoadoutRestBoxIntrusions(suit)) {
+            if (hit.carrier == Category::k_small || hit.carrier == Category::k_medium) {
+                std::printf(
+                    "[measured] %s: the pair of carrier %d side %d enters the stow of slot "
+                    "%d by %.1f mm\n",
+                    std::string(suit::name(suit)).c_str(), static_cast<int>(hit.carrier),
+                    static_cast<int>(hit.side), static_cast<int>(hit.rest_slot), hit.depth_mm);
+                continue;
+            }
             ADD_FAILURE() << suit::name(suit) << ": carrier " << static_cast<int>(hit.carrier)
                           << " side " << static_cast<int>(hit.side)
                           << " enters the rest box of slot " << static_cast<int>(hit.rest_slot)
@@ -1778,7 +1790,9 @@ TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairT
 }
 
 // An empty pair folds flat along its mounting edge: at every pitch and heading no point of any
-// member's segment axes lies above the pack's top or below its bottom.
+// member's segment axes lies above the pack's top or below its bottom. Demoted (PLAN-compact-pods
+// §Demotion (a)): the small pair, rooted on the stow floor since PLAN-compact-pods, may fold past
+// the pack's top; that is measured, not asserted, until segment 4 re-searches the carriers.
 TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
     for (suit::SuitType const suit : k_suits) {
         SlotWeapons weapons{};
@@ -1798,7 +1812,15 @@ TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
                     if (arm.carrier == Category::k_large) continue;
                     for (std::size_t j = 0; j <= arm.segment_count; ++j) {
                         double const up = lengthMm(arm.joint[j].z - origin.z);
-                        EXPECT_LE(up, lengthMm(MilliMeterF64{land.backpack_top}) + 1e-6)
+                        double const top = lengthMm(MilliMeterF64{land.backpack_top});
+                        if (arm.carrier == Category::k_small && up > top + 1e-6) {
+                            std::printf(
+                                "[measured] %s small pair arm %zu joint %zu %.1f mm above "
+                                "the pack's top\n",
+                                std::string(suit::name(suit)).c_str(), i, j, up - top);
+                            continue;
+                        }
+                        EXPECT_LE(up, top + 1e-6)
                             << suit::name(suit) << " arm " << i << " joint " << j;
                         EXPECT_GE(up, lengthMm(MilliMeterF64{land.backpack_bottom}) - 1e-6)
                             << suit::name(suit) << " arm " << i << " joint " << j;

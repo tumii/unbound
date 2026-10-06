@@ -1440,7 +1440,7 @@ TEST(IdleWeaponPoseTest, StowsLieOnTheGapPlaneBehindThePackBottomAndTopAligned) 
                     } else {
                         EXPECT_QUANTITY_NEAR(
                             pose.center.z - feet.z - pose.half_extents.x,
-                            MilliMeterF64{land.backpack_bottom +
+                            MilliMeterF64{suitGeometry(suit).stow_floor_up +
                                           suitGeometry(suit).carriers.small_pair.segment_radius +
                                           k_stow_gap},
                             k_tol);
