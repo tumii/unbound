@@ -200,3 +200,17 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
   - Plan file: deleted (design in `git show 31ec031^2:docs/plans/PLAN-joint-limits-roll.md`).
   - Worktree and branch: removed.
   - Journals: none.
+
+### PLAN-body-proportions (re-plan segment 1)
+
+- Result: a graded V-taper per class and a telescoping torso. Pelvis muscles sit on the local width (O14) and chest-pelvis is adjacent (O15). The leotard pelvis, the waist band and the thin heavy legs are deferred to a follow-up after look-pitch (O16). Downstream cases are demoted narrowly. One fix round; the sim is unchanged.
+- MERGED `3c97737`, main green: `bazel test //...` 351/351, `//:smoke` 1/1, unused deps clean (630 targets).
+- Write-back:
+  - STATUS: touched (a new "Body proportions" entry; the arm-layout and ready provenance qualified).
+  - ISSUES: touched (new "Body-proportions leftovers"; the arm-weapon-ready provenance note).
+  - PLAYTEST: touched (§HH 1152).
+  - KEYS: unchanged.
+  - MAP: touched (`tools/arm_layout` provenance wording).
+  - Plan file: deleted (design in `git show 3c97737^2:docs/plans/PLAN-body-proportions.md`).
+  - Worktree and branch: removed.
+  - Journals: none.
