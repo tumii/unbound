@@ -100,13 +100,6 @@ inline constexpr double k_head_look_share = 2.0 / 3.0;
 ///   neck's range). Engineering.
 inline constexpr double k_head_look_limit = 50.0 * k_body_motion_degree;
 
-/// \brief The torso's forward bend per radian of downward look: 15 degrees of bend at a
-///   straight-down look. Set by intent, not by search (developer decision D15 1: the torso leans
-///   toward the look both ways; orchestrator decision D18, fix round 1: the 30 degrees of D16
-///   read as a hunch, 15 degrees at a -45 degree look reads as aiming). Promises A to D (file
-///   comment) hold with it. A first value, to be judged in play.
-inline constexpr double k_torso_look_down_share = 15.0 / 90.0;
-
 /// \brief The torso's forward bend per radian of upward look (developer decision D15 1): 12
 ///   degrees of bend at a straight-up look, the smallest whole degree that keeps promises A to D
 ///   (file comment), found by search with the waist bend of `torsoSkeletonPose` (orchestrator

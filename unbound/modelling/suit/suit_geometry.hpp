@@ -335,11 +335,20 @@ struct SteepStandoff {
     constexpr bool operator==(SteepStandoff const&) const = default;
 };
 
+/// \brief The clearance a steep-aim standoff keeps between a held gun of half height
+///   `held_half_up` and the body: `held_half_up + 2 * k_weapon_trigger_half_extents.up +
+///   k_steep_aim_margin`. `derivedSteepStandoff` and physics' `lookSteepStandoff` both use it.
+///   Pure, integer arithmetic.
+/// \pre `held_half_up >= 0`.
+[[nodiscard]] constexpr MilliMeterI32 steepAimClear(MilliMeterI32 held_half_up) {
+    return held_half_up + 2 * k_weapon_trigger_half_extents.up + k_steep_aim_margin;
+}
+
 /// \brief The standoff of a mount with firing offset `offset` on a body `p` whose eye is
 ///   `eye_height` above the feet, for a held gun whose envelope is `held_half_up` high (half
 ///   extent). Pure, integer arithmetic.
-/// \detail With `L = bodyLandmarks(p)`: `clear = held_half_up + 2 *
-///   k_weapon_trigger_half_extents.up + k_steep_aim_margin`; `lift = offset.up + eye_height -
+/// \detail With `L = bodyLandmarks(p)`: `clear = steepAimClear(held_half_up)`; `lift = offset.up +
+/// eye_height -
 ///   p.shoulder_up`; `down = max(0, L.chest_front + clear - lift)`; `up = max(0, max(L.chest_front,
 ///   L.head_front) + clear + lift)`. So at straight down the barrel line is `max(lift,
 ///   L.chest_front + clear)` in front of the shoulder line, and at straight up `max(-lift,
@@ -351,8 +360,7 @@ struct SteepStandoff {
                                                            MilliMeterI32 eye_height,
                                                            FrameOffsetMm offset,
                                                            MilliMeterI32 held_half_up) {
-    MilliMeterI32 const clear =
-        held_half_up + 2 * k_weapon_trigger_half_extents.up + k_steep_aim_margin;
+    MilliMeterI32 const clear = steepAimClear(held_half_up);
     MilliMeterI32 const lift = offset.up + eye_height - p.shoulder_up;
     BodyLandmarks const land = bodyLandmarks(p);
     MilliMeterI32 const front_up = std::max(land.chest_front, land.head_front);
@@ -1456,8 +1464,9 @@ static_assert(suitGeometry(suit::SuitType::k_heavy).body_proportions.inflation >
 }
 
 /// \brief `suitGeometry(t).steep[m]`: how far mount `m` of suit `t` stands out in front of the
-///   shoulder line at a vertical aim, in addition to its own lever (read by physics'
-///   `firingPoint`; PLAN-steep-aim-standoff, developer 2026-09-30, "Move the firing point out").
+///   shoulder line at a vertical aim, in addition to its own lever (PLAN-steep-aim-standoff,
+///   developer 2026-09-30, "Move the firing point out"): the rest-body bound; the simulation reads
+///   physics' `lookSteepStandoff`.
 /// \pre as `suitGeometry`; `m != FiringMount::k_count`.
 /// \detail `k_sidearm`: `derivedSteepStandoff(body_proportions, eye_height, firing[k_sidearm],
 ///   weaponClassTarget(k_side_arm).up)`. `k_hand`: the same with `firing[k_hand]` and
