@@ -280,7 +280,6 @@ TEST(HandPartMeshTest, EveryBoxIsAClosedUndersuitMeshOnItsRoundedBox) {
             expectClosed(m);
             expectTone(m, MeshTone::k_undersuit);
             BodyPart const box = handBox(suit, part);
-            // Half a millimetre for a digit's half length truncated to whole mm in `handBox`.
             double const cell = mannequinCellMm(box) + 0.5;
             double worst = 0.0;
             V3 extent{0.0, 0.0, 0.0};

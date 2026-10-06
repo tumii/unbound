@@ -172,7 +172,6 @@ TEST(AnatomyHostTest, TheNeckEndNarrowsToSevenTenthsOfTheHelmetHalfWidth) {
             expected.end_radius = std::min(p.neck_radius, p.helmet_half.right * 7 / 10);
             BodyPart const host = anatomyHost(suit, i);
             EXPECT_EQ(host, expected) << suit::name(suit);
-            // A5: the neck end stays below the helmet's core half width.
             EXPECT_LT(host.end_radius, p.helmet_half.right) << suit::name(suit);
         }
         EXPECT_EQ(necks, 1);
