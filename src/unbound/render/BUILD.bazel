@@ -1146,7 +1146,6 @@ cc_test(
         "//src/unbound/animation:thruster_mount",
         "//src/unbound/core",
         "//unbound/common:suit",
-        "//unbound/common:units",
         "//unbound/modelling:frame_offset",
         "//unbound/modelling:suit",
         "@googletest//:gtest",

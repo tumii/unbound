@@ -209,7 +209,6 @@ cc_test(
     srcs = ["suit/thruster_mount_test.cc"],
     deps = [
         ":suit",
-        "//unbound/common:fundamental_types",
         "//unbound/common:suit",
         "@googletest//:gtest",
         "@googletest//:gtest_main",
