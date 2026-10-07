@@ -792,6 +792,10 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
     }
     event.detail = static_cast<std::uint8_t>(datagram[pos++]);
     event.value = static_cast<std::int32_t>(static_cast<std::uint32_t>(getU64le(datagram, &pos)));
+    if (event.kind == MatchEventKind::k_kill && event.value != 0 &&
+        event.value != k_kill_value_midair) {
+        throw std::runtime_error("net message: bad kill value");
+    }
     return event;
 }
 

@@ -864,14 +864,15 @@ TEST(MessagesTest, MatchEventRoundTripsTheThreeFlagKindsAndRejectsAKindPastTheLa
 // carries them, not just leaves them at their zero default), and decode still rejects anything
 // past the new top of the range.
 TEST(MessagesTest, MatchEventRoundTripsKillJoinLeaveAndTeamJoinedWithNonZeroDetailAndValue) {
-    MatchEventData const kill{MatchEventKind::k_kill, 3, 9, 4, 1, /*detail=*/2, /*value=*/77};
+    MatchEventData const kill{MatchEventKind::k_kill,       3, 9, 4, 1, /*detail=*/2,
+                              /*value=*/k_kill_value_midair};
     MatchEventData const kill_got = decodeMatchEvent(encodeMatchEvent(kill));
     EXPECT_EQ(kill_got.kind, MatchEventKind::k_kill);
     EXPECT_EQ(kill_got.subject_agent, 9u);
     EXPECT_EQ(kill_got.other_agent, 4u);
     EXPECT_EQ(kill_got.winner_team, 1);
     EXPECT_EQ(kill_got.detail, 2);
-    EXPECT_EQ(kill_got.value, 77);
+    EXPECT_EQ(kill_got.value, k_kill_value_midair);
 
     MatchEventData const joined{MatchEventKind::k_player_joined,
                                 0,

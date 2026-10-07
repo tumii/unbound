@@ -174,6 +174,7 @@ void foldStats(PlayerStats& into, PlayerStats const& from) {
     into.damage_taken += from.damage_taken;
     into.captures += from.captures;
     into.returns += from.returns;
+    into.midairs += from.midairs;
     into.top_speed_mm_s = std::max(into.top_speed_mm_s, from.top_speed_mm_s);
 }
 
@@ -825,6 +826,19 @@ WorldState const& GameServer::tick(WorldStepTiming* timing_out,
         m_stats[d.target_agent].damage_taken += d.amount;
         if (d.source_owner != d.target_agent) m_stats[d.source_owner].damage_dealt += d.amount;
     }
+    for (DamageEvent const& d : events.damage) {
+        if (!d.midair) continue;
+        if (d.source == DamageSource::k_projectile) {
+            m_stats[d.source_owner].midairs += 1;
+        } else if (d.source == DamageSource::k_explosion &&
+                   std::ranges::none_of(events.damage, [&d](DamageEvent const& other) {
+                       return other.midair && other.source == DamageSource::k_projectile &&
+                              other.source_owner == d.source_owner &&
+                              other.target_agent == d.target_agent;
+                   })) {
+            m_stats[d.source_owner].midairs += 1;
+        }
+    }
     for (DeathEvent const& e : events.deaths) {
         m_stats[e.victim].deaths += 1;
         if (e.killer != e.victim) m_stats[e.killer].kills += 1;
@@ -1005,6 +1019,7 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
         MatchEventData kill{MatchEventKind::k_kill, m_round_index, e.victim, e.killer,
                             teamOf(e.killer)};
         kill.detail = detail;
+        kill.value = e.midair ? k_kill_value_midair : 0;
         m_match_events.push_back(kill);
     }
     // Flag announcements ride the match-event feed in EVERY mode (a flag stand present in tdm
