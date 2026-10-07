@@ -39,7 +39,8 @@ TEST(AdmitOneShotTest, EmptyPoolAdmits) {
 }
 
 TEST(AdmitOneShotTest, HitCueStealsItsPlayingTwinInASparsePool) {
-    for (SoundKind const kind : {SoundKind::k_hit_local, SoundKind::k_hit_confirmed}) {
+    for (SoundKind const kind :
+         {SoundKind::k_hit_local, SoundKind::k_hit_confirmed, SoundKind::k_hit_midair}) {
         std::vector<OneShotCandidate> const active{
             shot(VoiceClass::k_fire, 0.5, 3, SoundKind::k_fire),
             shot(VoiceClass::k_feedback, 1.0, std::nullopt, kind),
@@ -52,7 +53,8 @@ TEST(AdmitOneShotTest, HitCueStealsItsPlayingTwinInASparsePool) {
 }
 
 TEST(AdmitOneShotTest, HitCueStealsItsPlayingTwinInAFullPool) {
-    for (SoundKind const kind : {SoundKind::k_hit_local, SoundKind::k_hit_confirmed}) {
+    for (SoundKind const kind :
+         {SoundKind::k_hit_local, SoundKind::k_hit_confirmed, SoundKind::k_hit_midair}) {
         std::vector<OneShotCandidate> active = fullPool(VoiceClass::k_announcer, 1.0);
         active[17] = shot(VoiceClass::k_feedback, 1.0, std::nullopt, kind, 17);
         Admission const a =
@@ -67,6 +69,24 @@ TEST(AdmitOneShotTest, HitLocalDoesNotStealAConfirmation) {
         shot(VoiceClass::k_feedback, 1.0, std::nullopt, SoundKind::k_hit_confirmed)};
     EXPECT_EQ(admitOneShot(active,
                            shot(VoiceClass::k_feedback, 1.0, std::nullopt, SoundKind::k_hit_local))
+                  .kind,
+              AdmissionKind::k_admit);
+}
+
+// PLAN-add-midair: the ka-tching is monophonic on its own kind and never cuts a confirmation.
+TEST(AdmitOneShotTest, HitMidairStealsOnlyAnotherMidair) {
+    std::vector<OneShotCandidate> const active{
+        shot(VoiceClass::k_feedback, 1.0, std::nullopt, SoundKind::k_hit_confirmed),
+        shot(VoiceClass::k_feedback, 1.0, std::nullopt, SoundKind::k_hit_midair)};
+    Admission const a = admitOneShot(
+        active, shot(VoiceClass::k_feedback, 1.0, std::nullopt, SoundKind::k_hit_midair));
+    EXPECT_EQ(a.kind, AdmissionKind::k_steal);
+    EXPECT_EQ(a.victim, 1u);
+
+    std::vector<OneShotCandidate> const only_confirm{
+        shot(VoiceClass::k_feedback, 1.0, std::nullopt, SoundKind::k_hit_confirmed)};
+    EXPECT_EQ(admitOneShot(only_confirm,
+                           shot(VoiceClass::k_feedback, 1.0, std::nullopt, SoundKind::k_hit_midair))
                   .kind,
               AdmissionKind::k_admit);
 }
