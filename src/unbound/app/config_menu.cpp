@@ -49,10 +49,12 @@ ConfigWidgetKind widgetKindForField(FieldSpec const& spec) {
 bool fieldAppliesLive(FieldDescriptor const& field) {
     return field.section == ConfigSection::k_input || field.section == ConfigSection::k_player ||
            field.section == ConfigSection::k_hud || field.key == "master_volume_percent" ||
-           field.key == "window_mode" || field.key == "suit_model" || field.key == "body_motion" ||
-           field.key == "death_debris" || field.key == "glow_percent" ||
-           field.key == "first_person_tilt_percent" || field.key == "respawn_delay_s" ||
-           field.key == "spawn_reservation_distance_m" || field.key.starts_with("fov_");
+           field.key == "hit_sound_percent" || field.key == "hit_confirm_sound_percent" ||
+           field.key == "getting_hit_sound_percent" || field.key == "window_mode" ||
+           field.key == "suit_model" || field.key == "body_motion" || field.key == "death_debris" ||
+           field.key == "glow_percent" || field.key == "first_person_tilt_percent" ||
+           field.key == "respawn_delay_s" || field.key == "spawn_reservation_distance_m" ||
+           field.key.starts_with("fov_");
 }
 
 bool fieldShownInMenu(FieldDescriptor const& field, bool show_advanced) {

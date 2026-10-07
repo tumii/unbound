@@ -223,6 +223,9 @@ TEST(ConfigMenuFieldAppliesLiveTest, OtherGraphicsFieldsAreNotLive) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
         if (field.section != ConfigSection::k_graphics) continue;
         if (field.key == "master_volume_percent") continue;
+        if (field.key == "hit_sound_percent") continue;
+        if (field.key == "hit_confirm_sound_percent") continue;
+        if (field.key == "getting_hit_sound_percent") continue;
         if (field.key == "window_mode") continue;
         if (field.key == "suit_model") continue;
         if (field.key == "body_motion") continue;

@@ -158,6 +158,26 @@ std::shared_ptr<std::vector<float> const> SoundMixer::cuePcm(SoundEvent const& e
     return pcm;
 }
 
+void SoundMixer::setKindVolumes(SoundKindVolumes volumes) { m_kind_volumes = volumes; }
+
+namespace {
+
+float kindVolume(SoundKindVolumes const& volumes, SoundKind kind) {
+    switch (kind) {
+        case SoundKind::k_hit_local:
+            return volumes.hit_local;
+        case SoundKind::k_hit_confirmed:
+        case SoundKind::k_hit_midair:
+            return volumes.hit_confirmed;
+        case SoundKind::k_hurt:
+            return volumes.hurt;
+        default:
+            return 1.0F;
+    }
+}
+
+}  // namespace
+
 void SoundMixer::push(SoundEvent const& event) {
     if (event.tape_epoch_ns < m_epoch_ns) return;
     if (event.tape_epoch_ns > m_epoch_ns) adoptEpoch(event.tape_epoch_ns);
@@ -226,7 +246,9 @@ std::vector<float> SoundMixer::renderChunk(std::int64_t now_ns, int samples) {
         int const count = samples - start;
         scratch.assign(static_cast<std::size_t>(count) * 2, 0.0F);
         one_shot.voice->render(&scratch, count, speed);
+        float const kind_volume = kindVolume(m_kind_volumes, one_shot.event.kind);
         for (std::size_t i = 0; i < scratch.size(); ++i) {
+            scratch[i] *= kind_volume;
             out[static_cast<std::size_t>(start) * 2 + i] += scratch[i];
         }
     }
