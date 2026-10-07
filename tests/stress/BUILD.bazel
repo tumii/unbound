@@ -39,6 +39,7 @@ cc_test(
 cc_binary(
     name = "stress_harness",
     srcs = ["stress_harness.cpp"],
+    data = ["//maps:all"],
     # POSIX-only (fork/waitpid); skipped on Windows until it is ported to
     # a process API that exists there.
     target_compatible_with = ["@platforms//os:linux"],
