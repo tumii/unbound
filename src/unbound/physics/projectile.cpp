@@ -12,6 +12,7 @@
 #include "src/unbound/physics/constants.hpp"
 #include "src/unbound/physics/flag.hpp"
 #include "src/unbound/physics/flag_hit_volume.hpp"
+#include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/suit.hpp"
@@ -705,6 +706,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
     std::vector<weapon::ProjectileDescription> properties(count);
     std::vector<bool> should_despawn(count);
     for (std::size_t i = 0; i < count; ++i) {
+        (*projectiles)[i].struck_agent.reset();
         ProjectileState const& p = (*projectiles)[i];
         positions[i] = toLengthVec(p.position);
         velocities[i] = p.velocity;
@@ -915,10 +917,12 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
             // which floors at 1 and so never actually happens today, but kept as the general rule)
             // stays unreported, exactly as before this addition.
             if (damage_out != nullptr && (removed > 0 || flag_drop != FlagDropKind::k_none)) {
-                damage_out->push_back(
-                    DamageEvent{owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
-                                toExactSpeedVec(flight_velocity), DamageSource::k_projectile,
-                                (*projectiles)[i].weapon, flag_drop});
+                damage_out->push_back(DamageEvent{
+                    owner, agent.agent_id, removed, toExactLengthPoint(positions[i]),
+                    toExactSpeedVec(flight_velocity), DamageSource::k_projectile,
+                    (*projectiles)[i].weapon, flag_drop,
+                    removed > 0 && isMidairHit(HitDelivery::k_direct, (*projectiles)[i].weapon,
+                                               owner, teamOfAgent(*agents, owner), agent)});
             }
         }
         if (bounces) continue;
@@ -926,6 +930,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
         NanosecondI64 const attach_fuse =
             fuse != nullptr ? fuse->fuse_after_impact : NanosecondI64{0 * ns};
         if (!rule.sticks || attach_fuse <= 0 * ns) {
+            (*projectiles)[i].struck_agent = agent.agent_id;
             should_despawn[i] = true;
             continue;
         }

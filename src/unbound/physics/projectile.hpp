@@ -150,6 +150,13 @@ struct ProjectileState {
     /// not count); false after every other call and by default. Rebounds off agents and other
     /// rounds (resolveProjectileCollisions) never set it.
     bool bounced_this_tick = false;
+    /// Transient, never serialized: the agent whose capsule this round's own contact ended it on
+    /// this tick -- set by resolveProjectileCollisions only where a direct agent hit despawns a
+    /// round that neither bounces nor sticks; empty after every other call, which resets it on
+    /// every round first. Empty for a proximity detonation, a surface/structure/deployable contact,
+    /// a fuse, lifetime or round-round end, an attach and a bounce. Read by stepWorld's blast pass
+    /// (HitDelivery::k_own_contact_blast). Optional because the local ego's agent id is 0.
+    std::optional<std::uint64_t> struck_agent;
     /// The tick this round's centre left the map rectangle (`|x| <= width/2`, `|y| <= depth/2`),
     /// empty while it never has. Set once by stepProjectile and never cleared by it; cleared only
     /// by resolveProjectileCollisions when the round hits an agent on the tick it was stamped (see
@@ -768,6 +775,11 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   as any free round hitting that agent (damage, bounce, attach or despawn at the hit point)
 ///   and its `left_map_at` is cleared, after which it also takes part in the pair and
 ///   planted-flag passes. Without a hit it keeps its stamp and skips every other pass.
+/// \detail Midair marking. Every round's `struck_agent` is reset first; a direct agent hit that
+///   despawns a round which neither bounces nor sticks sets it to that agent's id. The DamageEvent
+///   of a direct hit carries `midair = removed > 0 && isMidairHit(HitDelivery::k_direct, round's
+///   weapon, owner, teamOfAgent(*agents, owner), the hit agent)` (physics/midair.hpp), read on the
+///   agent as stepped this tick.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,

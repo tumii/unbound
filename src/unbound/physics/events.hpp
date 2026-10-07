@@ -82,6 +82,14 @@ struct DamageEvent {
     ///   payload is `k_impulse`/`k_shock` (`resolveProjectileCollisions`) -- a fired kinetic round
     ///   never sets this (PLAN-night1-launcher-kinetic).
     FlagDropKind flag_drop = FlagDropKind::k_none;
+    /// \brief Whether this hit is (part of) a midair. Set by resolveProjectileCollisions on a
+    ///   direct hit to `amount > 0 && isMidairHit(k_direct, weapon, source_owner, the owner's team
+    ///   as teamOfAgent, the target as stepped this tick)`, and by stepWorld's blast pass on a
+    ///   round's k_explosion event whose target is the round's `struck_agent` to `amount > 0 &&
+    ///   isMidairHit(k_own_contact_blast, ...)` (physics/midair.hpp); false on every other event:
+    ///   any other blast's (a surface, fuse, proximity, round-round or mine blast, a bystander of a
+    ///   contact blast), melee, environment, collision, a self-hit, a zero-amount event.
+    bool midair = false;
 };
 
 /// \brief An agent's armor reached 0 this tick and it was pruned.
@@ -96,6 +104,12 @@ struct DeathEvent {
     std::uint64_t victim = 0;
     DamageSource cause = DamageSource::k_environment;
     weapon::WeaponType weapon = weapon::WeaponType::k_none;  ///< copied like `cause`
+    /// \brief Whether the victim was killed with a midair: the `midair` of the DamageEvent the
+    ///   death is attributed from (the last one this tick on the victim with amount > 0, the same
+    ///   event `killer`/`cause`/`weapon` come from); false when there is none. So a midair direct
+    ///   hit finished by its own contact blast is a midair kill, and a midair direct hit followed
+    ///   by another blast (or a crash) that kills is not.
+    bool midair = false;
 };
 
 /// \brief A projectile was spawned this tick.
