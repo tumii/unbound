@@ -123,8 +123,10 @@ namespace detail {
 ///   - k_kill, subject_agent != other_agent and detail == k_kill_detail_collision: segments
 ///     [other][" rammed "][subject] (name segments carry their ids, no weapon segment); tone as
 ///     the ordinary kill line.
-///   - k_kill, otherwise: segments [other][" killed "][subject][" with "][weapon], concatenating to
-///     "[other] killed [subject] with {killWeaponName(detail)}"; the weapon segment is tinted
+///   - k_kill, otherwise: segments [other][verb][subject][" with "][weapon] with verb
+///     " midaired " when event.value == k_kill_value_midair and " killed " for any other value,
+///     concatenating to "[other] midaired|killed [subject] with {killWeaponName(detail)}"; the
+///     "k-ed out" and "rammed" lines above ignore `value`; the weapon segment is tinted
 ///     `k_weapon` with `tint_value = event.detail` when `event.detail` is a
 ///     `weapon::WeaponType`, untinted (melee or "the world") otherwise; tone k_good if
 ///     other_agent == viewer_agent or other_team == viewer_team (numbered), k_bad if subject_team
@@ -186,13 +188,14 @@ namespace detail {
             SegmentTint const weapon_tint = event.detail < toUnderlying(weapon::WeaponType::k_count)
                                                 ? SegmentTint::k_weapon
                                                 : SegmentTint::k_none;
-            return EventLogLine{{TextSegment{std::string(actors.other_name), event.other_agent},
-                                 TextSegment{" killed "},
-                                 TextSegment{std::string(actors.subject_name), event.subject_agent},
-                                 TextSegment{" with "},
-                                 TextSegment{std::string(killWeaponName(event.detail)), 0,
-                                             weapon_tint, event.detail}},
-                                tone};
+            return EventLogLine{
+                {TextSegment{std::string(actors.other_name), event.other_agent},
+                 TextSegment{event.value == k_kill_value_midair ? " midaired " : " killed "},
+                 TextSegment{std::string(actors.subject_name), event.subject_agent},
+                 TextSegment{" with "},
+                 TextSegment{std::string(killWeaponName(event.detail)), 0, weapon_tint,
+                             event.detail}},
+                tone};
         }
         case MatchEventKind::k_flag_taken: {
             TextSegment const flag_word = flagWordSegment(event.winner_team);
