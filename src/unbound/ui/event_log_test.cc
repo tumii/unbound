@@ -179,6 +179,58 @@ TEST(EventLogLineForTest, SelfKillWithCollisionDetailStillReadsKedOut) {
     EXPECT_EQ(concatText(*line), "vic k-ed out");
 }
 
+// PLAN-add-midair: a k_kill carrying k_kill_value_midair reads "midaired", segment for segment like
+// the killed line; any other value reads "killed".
+TEST(EventLogLineForTest, MidairKillReadsMidairedSegmentBySegment) {
+    auto const disc = static_cast<std::uint8_t>(weapon::WeaponType::k_disc_launcher_m);
+    MatchEventData const midair = makeEvent(MatchEventKind::k_kill, 9, 4, 1, disc,
+                                            /*value=*/k_kill_value_midair);
+    MatchEventData const plain = makeEvent(MatchEventKind::k_kill, 9, 4, 1, disc, /*value=*/0);
+    EventActors const actors{"victim", "killer", 2, 1, ""};
+    std::optional<EventLogLine> const m =
+        eventLogLineFor(midair, 4, 1, actors, render::SpeedUnit::k_kmh);
+    std::optional<EventLogLine> const k =
+        eventLogLineFor(plain, 4, 1, actors, render::SpeedUnit::k_kmh);
+    ASSERT_TRUE(m.has_value());
+    ASSERT_TRUE(k.has_value());
+    EXPECT_EQ(concatText(*m), "killer midaired victim with " + std::string(killWeaponName(disc)));
+    ASSERT_EQ(m->segments.size(), 5u);
+    ASSERT_EQ(k->segments.size(), 5u);
+    EXPECT_EQ(m->segments[1].text, " midaired ");
+    EXPECT_EQ(k->segments[1].text, " killed ");
+    for (std::size_t i : {std::size_t{0}, std::size_t{2}, std::size_t{3}, std::size_t{4}}) {
+        EXPECT_EQ(m->segments[i].text, k->segments[i].text) << i;
+        EXPECT_EQ(m->segments[i].agent, k->segments[i].agent) << i;
+        EXPECT_EQ(m->segments[i].tint, k->segments[i].tint) << i;
+        EXPECT_EQ(m->segments[i].tint_value, k->segments[i].tint_value) << i;
+    }
+    EXPECT_EQ(m->tone, k->tone);
+}
+
+TEST(EventLogLineForTest, MidairValueLeavesRammedAndKedOutLinesUnchanged) {
+    EventActors const actors{"victim", "killer", 2, 1, ""};
+    struct Case {
+        MatchEventData event;
+        char const* text;
+    };
+    for (Case const& c :
+         {Case{makeEvent(MatchEventKind::k_kill, 9, 4, 1, k_kill_detail_collision,
+                         k_kill_value_midair),
+               "killer rammed victim"},
+          Case{makeEvent(MatchEventKind::k_kill, 9, 4, 1, k_kill_detail_environment,
+                         k_kill_value_midair),
+               "victim k-ed out"},
+          Case{makeEvent(MatchEventKind::k_kill, 9, 9, 2,
+                         static_cast<std::uint8_t>(weapon::WeaponType::k_disc_launcher_m),
+                         k_kill_value_midair),
+               "victim k-ed out"}}) {
+        std::optional<EventLogLine> const line =
+            eventLogLineFor(c.event, 4, 1, actors, render::SpeedUnit::k_kmh);
+        ASSERT_TRUE(line.has_value()) << c.text;
+        EXPECT_EQ(concatText(*line), c.text);
+    }
+}
+
 // -- k_flag_taken -----------------------------------------------------------------------------
 
 TEST(EventLogLineForTest, FlagTakenShowsTheGrabbersSpeedInTheConfiguredUnitAndTintsFlagByTeam) {
