@@ -325,6 +325,27 @@ cc_test(
     ],
 )
 
+# PLAN-add-midair smoke: GameServer's events, k_kill value and stats, the feed line and hit cues.
+cc_test(
+    name = "midair_smoke_test",
+    srcs = ["midair_smoke_test.cc"],
+    deps = [
+        ":game_server",
+        "//src/unbound/app:sound_feed",
+        "//src/unbound/audio:sound_types",
+        "//src/unbound/core",
+        "//src/unbound/physics:types",
+        "//src/unbound/render:speed_unit",
+        "//src/unbound/testing:map_fixtures",
+        "//src/unbound/ui:event_log",
+        "//src/unbound/world:match_event",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "replay_recording_smoke_test",
     srcs = ["replay_recording_smoke_test.cc"],
