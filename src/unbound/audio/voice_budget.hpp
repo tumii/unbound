@@ -46,10 +46,11 @@ struct Admission {
 };
 
 /// \brief Whether `incoming` gets a voice next to `active` (the playing one-shots).
-/// \detail In order: audible_gain <= 0 -> k_drop. If incoming.kind is k_hit_local or
-///   k_hit_confirmed and `active` holds a voice of that kind -> k_steal it (the lowest index; the
-///   two feedback cues are monophonic, so every detection and every confirmation is heard as a new
-///   onset and none is dropped). If source_id is set and `active` holds
+/// \detail In order: audible_gain <= 0 -> k_drop. If incoming.kind is k_hit_local,
+///   k_hit_confirmed or k_hit_midair and `active` holds a voice of that kind -> k_steal it (the
+///   lowest index; the three feedback cues are monophonic, so every detection and every
+///   confirmation is heard as a new onset and none is dropped). If source_id is set and `active`
+///   holds
 ///   >= k_max_voices_per_source voices with the same source_id and kind -> k_steal the oldest of
 ///   them (smallest started_ns, then lowest index). Else if active.size() <
 ///   k_max_one_shot_voices -> k_admit. Else the candidate victim is the active voice lowest by

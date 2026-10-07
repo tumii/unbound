@@ -26,6 +26,7 @@ constexpr double k_explosion_reference_load = 500.0;
 constexpr double k_explosion_gain_cap = 0.6;
 constexpr double k_mine_alert_scale = 1.5;
 constexpr double k_duo_ratio = 32.0;
+constexpr double k_midair_ratio = 48.0;
 
 /// \brief One sine/other layer with the most used fields set.
 SynthLayer tone(Waveform wave, double start_hz, double end_hz, double sweep_ms, double decay_ms,
@@ -294,6 +295,27 @@ SynthRecipe hitConfirmedRecipe() {
         fundamental};
 }
 
+/// \brief The midair confirmation: a click (the "ka") and, 60 ms later, a bright ring (the
+///   "tching") a fifth above the pling.
+SynthRecipe hitMidairRecipe() {
+    double const fundamental = hitLocalRecipe().nominal_hz * k_midair_ratio;
+    SynthLayer ring = tone(Waveform::k_sine, fundamental, fundamental, 0.0, 420.0, 1.0, 1.0);
+    ring.fm_ratio = 1.41;
+    ring.fm_index = 0.5;
+    ring.tremolo_hz = 11.0;
+    ring.tremolo_depth = 0.2;
+    SynthLayer partial =
+        tone(Waveform::k_sine, 2.76 * fundamental, 2.76 * fundamental, 0.0, 260.0, 0.35);
+    SynthLayer sheen = noise(FilterKind::k_highpass, 6000.0, 6000.0, 0.0, 90.0, 0.25);
+    for (SynthLayer* layer : {&ring, &partial, &sheen}) layer->delay_ms = 60.0;
+    return SynthRecipe{{noise(FilterKind::k_bandpass, 4000.0, 2500.0, 20.0, 30.0, 0.9, 1.5, 0.5),
+                        filtered(tone(Waveform::k_square, 330.0, 220.0, 15.0, 25.0, 0.35),
+                                 FilterKind::k_lowpass, 1500.0),
+                        ring, partial, sheen},
+                       0.26,
+                       fundamental};
+}
+
 /// \brief The hurt cue, louder, longer and brighter with `severity` in [0, 1].
 SynthRecipe hurtRecipe(double severity) {
     double const length = 120.0 + 180.0 * severity;
@@ -398,6 +420,9 @@ SynthRecipe cueRecipe(SoundEvent const& event) {
         case SoundKind::k_hit_confirmed:
             recipe = hitConfirmedRecipe();
             break;
+        case SoundKind::k_hit_midair:
+            recipe = hitMidairRecipe();
+            break;
         case SoundKind::k_hurt:
             recipe = hurtRecipe(intensity);
             break;
@@ -427,6 +452,7 @@ bool isPositional(SoundEvent const& event, std::optional<std::uint64_t> listener
     switch (event.kind) {
         case SoundKind::k_hit_local:
         case SoundKind::k_hit_confirmed:
+        case SoundKind::k_hit_midair:
         case SoundKind::k_hurt:
         case SoundKind::k_crash:
         case SoundKind::k_flag_grab:
@@ -455,6 +481,7 @@ VoiceClass voiceClass(SoundKind kind) {
             return VoiceClass::k_alert;
         case SoundKind::k_hit_local:
         case SoundKind::k_hit_confirmed:
+        case SoundKind::k_hit_midair:
         case SoundKind::k_hurt:
         case SoundKind::k_crash:
             return VoiceClass::k_feedback;
