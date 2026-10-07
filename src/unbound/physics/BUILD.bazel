@@ -24,6 +24,7 @@ cc_library(
         "impact_damage.hpp",
         "jet_ground_effect.hpp",
         "look_rig.hpp",
+        "midair.hpp",
         "movement.hpp",
         "movement_constraint.hpp",
         "physics_world.hpp",

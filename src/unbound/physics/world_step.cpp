@@ -15,6 +15,7 @@
 #include "src/unbound/physics/flag_step.hpp"
 #include "src/unbound/physics/grapple.hpp"
 #include "src/unbound/physics/grapple_step.hpp"
+#include "src/unbound/physics/midair.hpp"
 #include "src/unbound/physics/physics_world.hpp"
 #include "src/unbound/physics/projectile.hpp"
 #include "src/unbound/physics/weapon_pose.hpp"
@@ -558,11 +559,27 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             ExplosionEvent{next.tick, p.owner, p.id, explosion.source_weapon, explosion.position});
         std::vector<DeployableDamageEvent>* deployable_damage_out =
             events_out != nullptr ? &events_out->deployable_damage : nullptr;
+        std::size_t const first = damage_out->size();
+        std::optional<std::uint64_t> const struck = p.struck_agent;
+        std::uint64_t const owner = p.owner;
+        weapon::WeaponType const fired_by = p.weapon;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
                             yield_props.explosion_explosive_damage, p.owner, p.owner_team,
                             &next.agents, &next.projectiles, damage_out, next.friendly_fire,
                             &next.deployables, deployable_damage_out);
         next.explosions.push_back(explosion);
+        if (!struck.has_value()) continue;
+        auto const target = std::ranges::find(next.agents, *struck, &PlayerState::agent_id);
+        if (target == next.agents.end()) continue;
+        std::uint8_t const owner_team = teamOfAgent(next.agents, owner);
+        for (std::size_t e = first; e < damage_out->size(); ++e) {
+            DamageEvent& event = (*damage_out)[e];
+            if (event.source != DamageSource::k_explosion || event.target_agent != *struck) {
+                continue;
+            }
+            event.midair = event.amount > 0 && isMidairHit(HitDelivery::k_own_contact_blast,
+                                                           fired_by, owner, owner_team, *target);
+        }
     }
 
     // Mine chain reactions: repeat over next.deployables until a full sweep finds nothing new --
@@ -677,15 +694,18 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
             std::uint64_t killer = agent.agent_id;
             DamageSource cause = DamageSource::k_environment;
             weapon::WeaponType fired_by = weapon::WeaponType::k_none;
+            bool midair = false;
             for (auto it = local_damage.rbegin(); it != local_damage.rend(); ++it) {
                 if (it->target_agent == agent.agent_id && it->amount > 0) {
                     killer = it->source_owner;
                     cause = it->source;
                     fired_by = it->weapon;
+                    midair = it->midair;
                     break;
                 }
             }
-            events_out->deaths.push_back(DeathEvent{killer, agent.agent_id, cause, fired_by});
+            events_out->deaths.push_back(
+                DeathEvent{killer, agent.agent_id, cause, fired_by, midair});
         }
         events_out->damage = std::move(local_damage);
         events_out->explosions = std::move(local_explosions);
