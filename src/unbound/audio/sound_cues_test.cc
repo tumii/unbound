@@ -21,7 +21,7 @@ constexpr std::array k_all_kinds{
     SoundKind::k_mine_armed,   SoundKind::k_mine_alert,    SoundKind::k_bounce,
     SoundKind::k_hit_local,    SoundKind::k_hit_confirmed, SoundKind::k_hurt,
     SoundKind::k_crash,        SoundKind::k_flag_grab,     SoundKind::k_flag_drop,
-    SoundKind::k_flag_capture,
+    SoundKind::k_flag_capture, SoundKind::k_hit_midair,
 };
 
 std::vector<WeaponType> allWeapons() {
@@ -246,6 +246,25 @@ TEST(CueRecipeTest, HitDuoLayersStayInTheirRegisters) {
     }
 }
 
+// PLAN-add-midair: the ka-tching's relations to the hit duo.
+TEST(CueRecipeTest, HitMidairIsAFifthAboveTheConfirmationWithAKaAndALaterTching) {
+    SynthRecipe const local = cueRecipe(cue(SoundKind::k_hit_local));
+    SynthRecipe const confirmed = cueRecipe(cue(SoundKind::k_hit_confirmed));
+    SynthRecipe const midair = cueRecipe(cue(SoundKind::k_hit_midair));
+    EXPECT_NE(midair, local);
+    EXPECT_NE(midair, confirmed);
+    EXPECT_DOUBLE_EQ(midair.nominal_hz, 1.5 * confirmed.nominal_hz);
+    bool ka = false;
+    bool tching = false;
+    for (SynthLayer const& layer : midair.layers) {
+        ka = ka || layer.delay_ms == 0;
+        tching = tching || layer.delay_ms > 0;
+    }
+    EXPECT_TRUE(ka);
+    EXPECT_TRUE(tching);
+    EXPECT_GT(recipeDurationNs(midair), recipeDurationNs(confirmed));
+}
+
 TEST(CueRecipeTest, HurtAndCrashDifferAndGrowWithSeverity) {
     for (double const i : {0.0, 0.25, 0.5, 0.75, 1.0}) {
         EXPECT_NE(cueRecipe(cue(SoundKind::k_hurt, WeaponType::k_none, SoundOrigin::k_local, i)),
@@ -303,7 +322,7 @@ TEST(CueRecipeTest, OriginIsIgnoredForTheOtherKinds) {
     for (SoundKind const kind :
          {SoundKind::k_mine_armed, SoundKind::k_mine_alert, SoundKind::k_hit_local,
           SoundKind::k_hit_confirmed, SoundKind::k_hurt, SoundKind::k_crash, SoundKind::k_flag_grab,
-          SoundKind::k_flag_drop, SoundKind::k_flag_capture}) {
+          SoundKind::k_flag_drop, SoundKind::k_flag_capture, SoundKind::k_hit_midair}) {
         EXPECT_EQ(cueRecipe(cue(kind, WeaponType::k_none, SoundOrigin::k_local, 0.5)),
                   cueRecipe(cue(kind, WeaponType::k_none, SoundOrigin::k_remote, 0.5)))
             << static_cast<int>(kind);
@@ -315,7 +334,8 @@ TEST(CueRecipeTest, OriginIsIgnoredForTheOtherKinds) {
 TEST(IsPositionalTest, FeedbackAndAnnouncerAreNeverPlaced) {
     for (SoundKind const kind :
          {SoundKind::k_hit_local, SoundKind::k_hit_confirmed, SoundKind::k_hurt, SoundKind::k_crash,
-          SoundKind::k_flag_grab, SoundKind::k_flag_drop, SoundKind::k_flag_capture}) {
+          SoundKind::k_flag_grab, SoundKind::k_flag_drop, SoundKind::k_flag_capture,
+          SoundKind::k_hit_midair}) {
         SoundEvent e = cue(kind);
         e.source_id = 9;
         EXPECT_FALSE(isPositional(e, 7)) << static_cast<int>(kind);
@@ -365,6 +385,7 @@ TEST(VoiceClassTest, EachKindHasItsClass) {
     EXPECT_EQ(voiceClass(SoundKind::k_mine_alert), VoiceClass::k_alert);
     EXPECT_EQ(voiceClass(SoundKind::k_hit_local), VoiceClass::k_feedback);
     EXPECT_EQ(voiceClass(SoundKind::k_hit_confirmed), VoiceClass::k_feedback);
+    EXPECT_EQ(voiceClass(SoundKind::k_hit_midair), VoiceClass::k_feedback);
     EXPECT_EQ(voiceClass(SoundKind::k_hurt), VoiceClass::k_feedback);
     EXPECT_EQ(voiceClass(SoundKind::k_crash), VoiceClass::k_feedback);
     EXPECT_EQ(voiceClass(SoundKind::k_flag_grab), VoiceClass::k_announcer);

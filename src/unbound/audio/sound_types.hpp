@@ -19,6 +19,7 @@ enum class SoundKind : std::uint8_t {
     k_bounce,
     k_hit_local,
     k_hit_confirmed,
+    k_hit_midair,  ///< the midair confirmation (the ka-tching): plays instead of k_hit_confirmed
     k_hurt,
     k_crash,
     k_flag_grab,

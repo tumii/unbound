@@ -11,7 +11,8 @@ namespace {
 
 /// \brief Whether `kind` plays monophonically (a new one replaces the playing one).
 bool isMonophonic(SoundKind kind) {
-    return kind == SoundKind::k_hit_local || kind == SoundKind::k_hit_confirmed;
+    return kind == SoundKind::k_hit_local || kind == SoundKind::k_hit_confirmed ||
+           kind == SoundKind::k_hit_midair;
 }
 
 }  // namespace

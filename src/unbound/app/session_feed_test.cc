@@ -167,7 +167,7 @@ void expectUntouched(Fixture const& f) {
 TEST(ApplyViewMessageTest, OtherTypesChangeNothing) {
     Fixture f;
     EXPECT_NO_THROW(f.apply(encodePing(42)));
-    EXPECT_NO_THROW(f.apply(encodeHitConfirm(3)));
+    EXPECT_NO_THROW(f.apply(encodeHitConfirm(HitConfirmData{3, false})));
     expectUntouched(f);
 }
 

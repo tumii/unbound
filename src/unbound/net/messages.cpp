@@ -523,12 +523,25 @@ SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram) {
     return info;
 }
 
-std::vector<std::byte> encodeHitConfirm(std::uint64_t target_agent) {
-    return encodeStamped(MessageType::k_hit_confirm, static_cast<std::int64_t>(target_agent));
+std::vector<std::byte> encodeHitConfirm(HitConfirmData const& data) {
+    std::vector<std::byte> payload;
+    payload.reserve(9);
+    putU64le(payload, data.target_agent);
+    payload.push_back(static_cast<std::byte>(data.midair ? 1 : 0));
+    return withType(MessageType::k_hit_confirm, std::move(payload));
 }
 
-std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram) {
-    return static_cast<std::uint64_t>(decodeStamped(datagram, MessageType::k_hit_confirm));
+HitConfirmData decodeHitConfirm(std::vector<std::byte> const& datagram) {
+    requireType(datagram, MessageType::k_hit_confirm);
+    if (datagram.size() < 1 + 8 + 1)
+        throw std::runtime_error("net message: hit confirm: truncated");
+    std::size_t pos = 1;
+    HitConfirmData data;
+    data.target_agent = getU64le(datagram, &pos);
+    auto const midair_raw = static_cast<std::uint8_t>(datagram[pos]);
+    if (midair_raw > 1) throw std::runtime_error("net message: hit confirm: bad midair flag");
+    data.midair = midair_raw == 1;
+    return data;
 }
 
 std::vector<std::byte> encodeDamageTaken(DamageTakenData const& data) {
@@ -792,6 +805,10 @@ MatchEventData decodeMatchEvent(std::vector<std::byte> const& datagram) {
     }
     event.detail = static_cast<std::uint8_t>(datagram[pos++]);
     event.value = static_cast<std::int32_t>(static_cast<std::uint32_t>(getU64le(datagram, &pos)));
+    if (event.kind == MatchEventKind::k_kill && event.value != 0 &&
+        event.value != k_kill_value_midair) {
+        throw std::runtime_error("net message: bad kill value");
+    }
     return event;
 }
 

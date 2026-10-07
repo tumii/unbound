@@ -1134,7 +1134,8 @@ int main(int argc, char** argv) {
             break;
         case NetMode::k_client:
             // The host confirms the client's own hits via k_hit_confirm (a client
-            // has no per-hit damage events of its own), published on SessionView::hit.
+            // has no per-hit damage events of its own), published on SessionView::hit
+            // and played as the pling, or the ka-tching for a midair.
             physics_thread = std::jthread(
                 unbound::runClientThread, &input_buffer, &session_view_buffer, &respawn_buffer,
                 &identity_buffer, &team_buffer, &suicide_buffer, &chat_buffer, &sound_queue,

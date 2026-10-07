@@ -1,6 +1,7 @@
 #include "src/unbound/server/game_host.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -14,6 +15,7 @@
 #include "src/unbound/net/loopback_link.hpp"
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/reliable_stream.hpp"
+#include "src/unbound/physics/movement_constraint.hpp"
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/physics/weapon.hpp"
 #include "src/unbound/physics/world_state.hpp"
@@ -1195,11 +1197,110 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
         }
         for (std::vector<std::byte> const& dg : datagrams) {
             if (messageType(dg) != MessageType::k_hit_confirm) continue;
-            EXPECT_EQ(decodeHitConfirm(dg), k_ego_agent_id);  // the target the joiner hit
+            EXPECT_EQ(decodeHitConfirm(dg).target_agent,
+                      k_ego_agent_id);  // the target the joiner hit
             hit_confirm_seen = true;
         }
     }
     EXPECT_TRUE(hit_confirm_seen) << "the host never confirmed the joiner's hit to the peer";
+}
+
+// PLAN-add-midair: the joiner's k_hit_confirm carries the midair the host decided. The ego is the
+// target (airborne or standing) and a round owned by the joiner (id 1, spawned far away by poll
+// alone) is already in flight toward it; every k_hit_confirm the peer receives is collected.
+std::vector<HitConfirmData> joinerConfirms(PlayerState target, ProjectileState round) {
+    WorldState initial;
+    initial.constraint = freeHeading();
+    target.agent_id = k_ego_agent_id;
+    target.vitals.shield = 0;
+    target.vitals.armor = 100'000;
+    initial.agents = {target};
+    round.owner = 1;
+    initial.projectiles = {round};
+
+    LoopbackLink link;
+    GameHost host(
+        flatFloor(), initial, &link.server(),
+        [](Loadout const&, double x, double y) { return makeAgent(x, y, 0); }, 256, 5);
+    link.client().send(encodeHello());
+    link.advance();
+    host.poll();
+    link.client().send(
+        encodeSpawnRequest(SpawnRequestData{defaultLoadout(suit::SuitType::k_light), -7000, 7000}));
+    link.advance();
+    host.poll();
+    EXPECT_EQ(host.clientIds().size(), 1U);
+    (void)link.client().receive();
+
+    ReliableStream peer_stream;
+    std::vector<HitConfirmData> confirms;
+    for (int t = 0; t < 15; ++t) {
+        host.tick();
+        link.advance();
+        std::vector<std::vector<std::byte>> datagrams;
+        for (auto& [from, dg] : link.client().receive()) {
+            peer_stream.unwrap(std::move(dg), &datagrams);
+        }
+        for (std::vector<std::byte> const& dg : datagrams) {
+            if (messageType(dg) == MessageType::k_hit_confirm) {
+                confirms.push_back(decodeHitConfirm(dg));
+            }
+        }
+    }
+    return confirms;
+}
+
+PlayerState egoAt(double z_mm, bool grounded) {
+    PlayerState p = makeAgent(0.0, 0.0, k_ego_agent_id);
+    p.body.position = Vec3Point<ExactLength>{0 * mm, 0 * mm, exactLengthFromMm(std::llround(z_mm))};
+    p.body.prev_position = p.body.position;
+    p.body.grounded = grounded;
+    return p;
+}
+
+ProjectileState roundToward(PlayerState const& target, weapon::WeaponType w) {
+    double const chest = toMillimetersF64(target.body.position.z) +
+                         toMillimetersF64(suit::describe(target.suit_type).height) / 2.0;
+    ProjectileState p;
+    p.id = 77;
+    p.weapon = w;
+    p.spawn_timestamp = tickFromNanos(0);
+    p.position = Vec3Point<ExactLength>{-800 * mm, 0 * mm, exactLengthFromMm(std::llround(chest))};
+    p.prev_position = p.position;
+    auto const speed = static_cast<std::int64_t>(
+        std::llround(weapon::describe(w).launch_speed.numerical_value_in(mm / s)));
+    p.velocity = Vec3<ExactSpeed>{speed * mm / s, 0 * mm / s, 0 * mm / s};
+    return p;
+}
+
+TEST(GameHostTest, JoinersMidairHitIsConfirmedAsMidair) {
+    PlayerState const target = egoAt(5000.0, false);
+    std::vector<HitConfirmData> const confirms =
+        joinerConfirms(target, roundToward(target, weapon::WeaponType::k_disc_launcher_m));
+    ASSERT_EQ(confirms.size(), 1U);
+    EXPECT_EQ(confirms[0], (HitConfirmData{k_ego_agent_id, true}));
+}
+
+TEST(GameHostTest, JoinersPlainHitOnAnAirborneTargetIsConfirmedPlain) {
+    PlayerState const target = egoAt(5000.0, false);
+    std::vector<HitConfirmData> const confirms =
+        joinerConfirms(target, roundToward(target, weapon::WeaponType::k_chaingun_m));
+    ASSERT_EQ(confirms.size(), 1U);
+    EXPECT_EQ(confirms[0], (HitConfirmData{k_ego_agent_id, false}));
+}
+
+TEST(GameHostTest, JoinersGroundSplashOnAnAirborneTargetIsConfirmedPlain) {
+    PlayerState const target = egoAt(800.0, false);
+    weapon::WeaponType const w = weapon::WeaponType::k_disc_launcher_m;
+    ProjectileState round = roundToward(target, w);
+    double const beside = toMillimetersF64(suit::describe(target.suit_type).radius) + 600.0;
+    round.position =
+        Vec3Point<ExactLength>{exactLengthFromMm(std::llround(beside)), 0 * mm, 300 * mm};
+    round.prev_position = round.position;
+    round.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -round.velocity.x};
+    std::vector<HitConfirmData> const confirms = joinerConfirms(target, round);
+    ASSERT_EQ(confirms.size(), 1U);
+    EXPECT_EQ(confirms[0], (HitConfirmData{k_ego_agent_id, false}));
 }
 
 // tick()'s per-joiner damage routing: two joiners spawned by poll alone (A at x = 0, B at
@@ -1302,20 +1403,15 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
                 j.channel->send(std::move(out));
             }
 
-            std::optional<std::uint64_t> expected_confirm;
-            for (DamageEvent const& d : host.events().damage) {
-                if (d.source_owner == j.id && d.target_agent != j.id && d.amount > 0) {
-                    expected_confirm = d.target_agent;
-                    break;
-                }
-            }
+            std::optional<HitConfirmData> const expected_confirm =
+                hitConfirmFor(host.events(), j.id);
             PlayerState const* body = body_of(j.id);
             std::int32_t const pool =
                 body == nullptr ? 0 : body->vitals.shield + body->vitals.armor;
             std::optional<DamageTakenData> const expected_taken =
                 damageTakenBy(host.events(), j.id, pool);
 
-            std::vector<std::uint64_t> confirms;
+            std::vector<HitConfirmData> confirms;
             std::vector<DamageTakenData> taken;
             std::ptrdiff_t last_match = -1;
             std::ptrdiff_t first_confirm = -1;
@@ -1352,7 +1448,7 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
                 }
             }
             if (j.id == 2 && expected_confirm) {
-                EXPECT_EQ(*expected_confirm, 1u) << "B's round rests on A";
+                EXPECT_EQ(expected_confirm->target_agent, 1u) << "B's round rests on A";
                 seen.b_hit_confirm = true;
             }
             if (j.id == 2 && expected_taken) seen.b_damage_taken = true;

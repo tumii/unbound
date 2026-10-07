@@ -32,6 +32,9 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 ///   - k_hit_local, k_hit_confirmed: differ; confirmed nominal_hz = 32 x local nominal_hz (five
 ///     octaves, consonant when superimposed at zero offset); every k_hit_local layer's start_hz and
 ///     end_hz <= 8 x its nominal_hz, every k_hit_confirmed layer's >= its nominal_hz.
+///   - k_hit_midair: differs from k_hit_local and k_hit_confirmed; nominal_hz = 1.5 x the
+///     k_hit_confirmed nominal_hz; at least one layer with delay_ms == 0 (the "ka") and at least
+///     one with delay_ms > 0 (the "tching"); recipeDurationNs greater than k_hit_confirmed's.
 ///   - k_hurt, k_crash: differ at every intensity; gain and recipeDurationNs non-decreasing in
 ///     intensity.
 ///   - k_flag_grab, k_flag_drop, k_flag_capture: drop equals grab with every layer's start_hz and
@@ -47,14 +50,15 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 [[nodiscard]] std::int64_t cueDurationNs(SoundEvent const& event);
 
 /// \brief Whether `event` is placed in the world.
-/// \detail false for k_hit_local, k_hit_confirmed, k_hurt, k_crash, k_flag_grab, k_flag_drop,
-///   k_flag_capture; false for k_fire and k_melee_swing whose source_id is set and equals
-///   `listener_agent`; true otherwise (origin plays no part). Pure.
+/// \detail false for k_hit_local, k_hit_confirmed, k_hit_midair, k_hurt, k_crash, k_flag_grab,
+///   k_flag_drop, k_flag_capture; false for k_fire and k_melee_swing whose source_id is set and
+///   equals `listener_agent`; true otherwise (origin plays no part). Pure.
 [[nodiscard]] bool isPositional(SoundEvent const& event,
                                 std::optional<std::uint64_t> listener_agent);
 
 /// \brief k_bounce, k_melee_swing -> k_impact; k_fire -> k_fire; k_explosion -> k_explosion;
-///   mine cues -> k_alert; hit duo, k_hurt, k_crash -> k_feedback; flag cues -> k_announcer.
+///   mine cues -> k_alert; hit duo, k_hit_midair, k_hurt, k_crash -> k_feedback; flag cues ->
+///   k_announcer.
 [[nodiscard]] VoiceClass voiceClass(SoundKind kind);
 
 /// \brief Whether rounds of `weapon` have a fly-by loop: true when weapon::projectile(weapon) is

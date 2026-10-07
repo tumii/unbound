@@ -156,7 +156,7 @@ TEST(StreamMemoryTest, NonConvergentAndGarbageDatagramsAreIgnored) {
     std::vector<std::byte> const roster = encodeRoster({});
     memory.observeMessage(roster);
     memory.observeMessage(chatLine("hi"));
-    memory.observeMessage(encodeHitConfirm(4));
+    memory.observeMessage(encodeHitConfirm(HitConfirmData{4, false}));
     memory.observeMessage(k_garbage);
     memory.observeMessage({});
     std::vector<std::vector<std::byte>> const held = memory.convergentMessages();
@@ -335,7 +335,7 @@ TEST(RecorderTest, ServerRecordsAllowedMessagesInOrderAndSkipsTheRest) {
     std::vector<std::byte> const chat = chatLine("gg");
     std::vector<std::byte> const roster = encodeRoster({});
     std::vector<std::vector<std::byte>> const fed = {
-        chat, encodePing(1), k_garbage, encodeHitConfirm(2), roster, {}};
+        chat, encodePing(1), k_garbage, encodeHitConfirm(HitConfirmData{2, false}), roster, {}};
     recorder.recordServerTick(worldAt(0), nullptr, fed, memory);
     std::vector<std::vector<std::byte>> messages;
     for (Record const& r : recorder.takeRecords()) {
@@ -347,7 +347,7 @@ TEST(RecorderTest, ServerRecordsAllowedMessagesInOrderAndSkipsTheRest) {
 TEST(RecorderTest, ClientReceivedMessagesFollowTheClientWhitelist) {
     Recorder recorder(Role::k_client, Fidelity::k_low);
     recorder.beginClientTick();
-    std::vector<std::byte> const hit = encodeHitConfirm(2);
+    std::vector<std::byte> const hit = encodeHitConfirm(HitConfirmData{2, false});
     std::vector<std::byte> const chat = chatLine("hi");
     for (std::vector<std::byte> const& dg :
          {hit, encodePing(3), chat, k_garbage, std::vector<std::byte>{}}) {

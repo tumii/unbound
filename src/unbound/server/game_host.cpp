@@ -1018,12 +1018,9 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             // (a flag-forcing shock hit on an empty-energy target, PLAN-shock-
             // payload-flag-drop fix round 2) from flashing a hit marker for a hit
             // that dealt no damage.
-            for (DamageEvent const& d : m_server.events().damage) {
-                if (d.source_owner == *joiner.agent_id && d.target_agent != d.source_owner &&
-                    d.amount > 0) {
-                    joiner.reliable.send(encodeHitConfirm(d.target_agent));
-                    break;
-                }
+            if (std::optional<HitConfirmData> const confirm =
+                    hitConfirmFor(m_server.events(), *joiner.agent_id)) {
+                joiner.reliable.send(encodeHitConfirm(*confirm));
             }
             std::int32_t pool_after = 0;
             for (PlayerState const& agent : m_server.state().agents) {
