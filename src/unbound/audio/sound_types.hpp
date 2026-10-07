@@ -27,6 +27,15 @@ enum class SoundKind : std::uint8_t {
     k_flag_capture,
 };
 
+/// \brief Per-cue one-shot volumes, linear [0,1], multiplied into the mix before the master gain.
+/// \detail `hit_local` scales k_hit_local, `hit_confirmed` k_hit_confirmed and k_hit_midair,
+///   `hurt` k_hurt. Every other kind plays at 1.
+struct SoundKindVolumes {
+    float hit_local = 1.0F;
+    float hit_confirmed = 1.0F;
+    float hurt = 1.0F;
+};
+
 /// \brief An event's local-vs-remote origin: the same action plays a crisp local variant and a
 ///   duller remote confirmation. Selects the timbre only.
 enum class SoundOrigin : std::uint8_t {

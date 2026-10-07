@@ -39,6 +39,9 @@ class SoundMixer {
     /// \brief The listener every following placement, Doppler and fly-by filter uses.
     void setListener(ListenerPose const& listener);
 
+    /// \brief The per-kind one-shot volumes every following renderChunk applies (default all 1).
+    void setKindVolumes(SoundKindVolumes volumes);
+
     /// \brief Adopts `scene`.
     /// \detail Epoch: if scene.tape.epoch_ns > epochNs() it becomes the epoch and every playing
     ///   one-shot stops with a 10 ms fade and every loop releases. The tape (rate) becomes
@@ -129,6 +132,7 @@ class SoundMixer {
     int m_sample_rate;
     ListenerPose m_listener;
     TapeState m_tape;
+    SoundKindVolumes m_kind_volumes;
     std::int64_t m_epoch_ns = 0;
     std::int64_t m_scene_stamp_ns = 0;
     std::int64_t m_cursor_ns = 0;
