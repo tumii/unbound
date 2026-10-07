@@ -6,9 +6,11 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
@@ -23,8 +25,10 @@
 #include "unbound/common/extension.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/explosion.hpp"
+#include "unbound/common/weapon/fuse.hpp"
 #include "unbound/common/weapon/projectiles.hpp"
 #include "unbound/common/weapon/weapons.hpp"
+#include "unbound/game/deployable.hpp"
 
 namespace unbound {
 namespace {
@@ -277,8 +281,9 @@ TEST(StruckAgentTest, TeamMateWithFriendlyFireIsNotMidair) {
     std::vector<ProjectileState> rounds = {roundSweepingInto(t, k_disc)};
     rounds[0].owner_team = 1;
     std::vector<DamageEvent> damage;
+    bool const friendly_fire = true;
     resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &rounds, &damage,
-                                /*friendly_fire=*/true);
+                                friendly_fire);
     ASSERT_EQ(damage.size(), 1U);
     EXPECT_GT(damage[0].amount, 0);
     EXPECT_FALSE(damage[0].midair);
@@ -389,6 +394,8 @@ TEST(MidairEventTest, DirectDiscAndItsContactBlastOnAnAirborneTargetAreMidairFor
             std::vector<DamageEvent> const blast = eventsOn(r, k_target, DamageSource::k_explosion);
             ASSERT_EQ(direct.size(), 1U) << "suit " << int(s) << " weapon " << int(w);
             EXPECT_TRUE(direct[0].midair) << "suit " << int(s) << " weapon " << int(w);
+            ASSERT_FALSE(blast.empty())
+                << "setup: the contact blast must hurt, suit " << int(s) << " weapon " << int(w);
             for (DamageEvent const& d : blast) {
                 EXPECT_TRUE(d.midair)
                     << "own contact blast, suit " << int(s) << " weapon " << int(w);
@@ -441,7 +448,7 @@ TEST(MidairEventTest, ChaingunAndRailgunOnAnAirborneTargetAreNotMidair) {
     for (WeaponType w : {WeaponType::k_chaingun_m, WeaponType::k_railgun}) {
         PlayerState const t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 4000.0, false);
         WorldState scene = sceneWith(t, discToward(t, w));
-        scene.projectiles[0].spawn_timestamp = scene.tick;  // fresh: a short-lived round lives
+        scene.projectiles[0].spawn_timestamp = scene.tick;
         Outcome const r = runUntilBlast(scene, map);
         bool hit = false;
         for (DamageEvent const& d : r.events.damage) {
@@ -487,6 +494,405 @@ TEST(MidairEventTest, EventsOutDoesNotChangeTheStep) {
         EXPECT_EQ(with.agents[i].body.grounded, without.agents[i].body.grounded);
     }
     EXPECT_EQ(with.projectiles.size(), without.projectiles.size());
+}
+
+// --- Round 2: owner_team, struck_agent's empty classes, juggling, supports, deaths ---
+
+TEST(StruckAgentTest, AbsentOwnersStoredTeamMateIsNotMidair) {
+    PlayerState t = flyingTarget();
+    t.team_id = 1;
+    std::vector<PlayerState> agents = {t};
+    ProjectileState round = roundSweepingInto(t, k_disc);
+    round.owner = 5;
+    round.owner_team = 1;
+    std::vector<ProjectileState> rounds = {round};
+    std::vector<DamageEvent> damage;
+    bool const friendly_fire = true;
+    resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &rounds, &damage,
+                                friendly_fire);
+    ASSERT_EQ(damage.size(), 1U);
+    EXPECT_GT(damage[0].amount, 0);
+    EXPECT_FALSE(damage[0].midair);
+}
+
+constexpr WeaponType k_bouncy = WeaponType::k_grenade_launcher_m;
+
+weapon::Fuse const& fuseOf(WeaponType w) { return *extension<weapon::Fuse>(w); }
+
+// A bouncy grenade past its bounce window, at rest beside `target`'s chest inside its proximity
+// radius.
+ProjectileState armedGrenadeBeside(PlayerState const& target, TickPoint now) {
+    double const r = toMillimetersF64(suit::describe(target.suit_type).radius);
+    double const prox = fuseOf(k_bouncy).proximity_radius.numerical_value_in(mm);
+    ProjectileState p;
+    p.id = 51;
+    p.owner = k_shooter;
+    p.weapon = k_bouncy;
+    p.spawn_timestamp = now - fuseOf(k_bouncy).bounce_window - 2 * k_physics_tick_ns * ns;
+    p.position = pointAt(toMillimetersF64(target.body.position.x),
+                         toMillimetersF64(target.body.position.y) + r + prox / 2.0,
+                         toMillimetersF64(target.body.position.z) + chestMm(target.suit_type));
+    p.prev_position = p.position;
+    return p;
+}
+
+TEST(StruckAgentTest, ProximityDetonationLeavesItEmptyEvenWhenStale) {
+    TickPoint const now = tickFromNanos(10'000'000'000);
+    PlayerState const t = flyingTarget();
+    ProjectileState g = armedGrenadeBeside(t, now);
+    g.struck_agent = k_target;
+    ContactResult const r = resolveAgainst(t, g, now);
+    ASSERT_EQ(r.rounds.size(), 1U);
+    ASSERT_TRUE(r.rounds[0].should_despawn) << "setup: the grenade must detonate by proximity";
+    EXPECT_FALSE(r.rounds[0].struck_agent.has_value());
+}
+
+TEST(StruckAgentTest, RoundAlreadyEndedOnTerrainAwayFromAgentsLeavesItEmptyEvenWhenStale) {
+    PlayerState const t = flyingTarget();
+    ProjectileState p = roundSweepingInto(t, k_disc);
+    p.prev_position = pointAt(-6000.0, 4000.0, 300.0);
+    p.position = pointAt(-6000.0, 4000.0, 0.0);
+    p.should_despawn = true;
+    p.struck_agent = 42;
+    ContactResult const r = resolveAgainst(t, p);
+    ASSERT_EQ(r.rounds.size(), 1U);
+    EXPECT_TRUE(r.damage.empty());
+    EXPECT_FALSE(r.rounds[0].struck_agent.has_value());
+}
+
+// Two discs of different owners flying into each other at `y_mm`, `z_mm`.
+std::vector<ProjectileState> discPair(double y_mm, double z_mm, TickPoint spawn) {
+    ProjectileState a;
+    a.id = 61;
+    a.owner = k_shooter;
+    a.weapon = k_disc;
+    a.spawn_timestamp = spawn;
+    a.prev_position = pointAt(-300.0, y_mm, z_mm);
+    a.position = pointAt(-50.0, y_mm, z_mm);
+    a.velocity = Vec3<ExactSpeed>{launchSpeed(k_disc), 0 * mm / s, 0 * mm / s};
+    ProjectileState b = a;
+    b.id = 62;
+    b.owner = 9;
+    b.prev_position = pointAt(300.0, y_mm, z_mm);
+    b.position = pointAt(50.0, y_mm, z_mm);
+    b.velocity = Vec3<ExactSpeed>{-launchSpeed(k_disc), 0 * mm / s, 0 * mm / s};
+    return {a, b};
+}
+
+TEST(StruckAgentTest, RoundRoundContactLeavesItEmptyEvenWhenStale) {
+    std::vector<PlayerState> agents = {flyingTarget()};
+    std::vector<ProjectileState> rounds = discPair(6000.0, 1000.0, tickFromNanos(0));
+    rounds[0].struck_agent = 42;
+    rounds[1].struck_agent = 43;
+    std::vector<DamageEvent> damage;
+    resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &rounds, &damage);
+    ASSERT_EQ(rounds.size(), 2U);
+    ASSERT_TRUE(rounds[0].should_despawn || rounds[1].should_despawn)
+        << "setup: the discs must meet";
+    EXPECT_FALSE(rounds[0].struck_agent.has_value());
+    EXPECT_FALSE(rounds[1].struck_agent.has_value());
+}
+
+// Every tick the target (agents[1]) holds these controls; everyone else holds nothing.
+struct TargetControls {
+    bool ski_held = false;
+    bool attach_held = false;
+};
+
+Outcome runScene(WorldState w, GameMap const& map, TargetControls held = {}, int ticks = 20) {
+    Outcome r;
+    for (int t = 0; t < ticks; ++t) {
+        WorldInput input;
+        for (std::size_t i = 0; i < w.agents.size(); ++i) {
+            PlayerInputState in;
+            in.controls.tick = w.tick + k_physics_tick_ns * ns;
+            if (i == 1) {
+                in.controls.ski_held = held.ski_held;
+                in.controls.attach_held = held.attach_held;
+            }
+            input.agent_inputs.push_back(AgentInput(in));
+        }
+        WorldStepEvents e;
+        w = stepWorld(w, input, map, nullptr, &e);
+        r.events.damage.insert(r.events.damage.end(), e.damage.begin(), e.damage.end());
+        r.events.deaths.insert(r.events.deaths.end(), e.deaths.begin(), e.deaths.end());
+        if (!e.explosions.empty()) break;
+    }
+    r.after = w;
+    return r;
+}
+
+PlayerState const* findAgent(WorldState const& w, std::uint64_t id) {
+    for (PlayerState const& a : w.agents) {
+        if (a.agent_id == id) return &a;
+    }
+    return nullptr;
+}
+
+std::string label(suit::SuitType su, WeaponType w) {
+    return "suit " + std::to_string(int(su)) + " weapon " + std::to_string(int(w));
+}
+
+// The juggling rule (AC6): only a blast reached the airborne target, and none of it is midair.
+void expectAirborneBlastWithoutMidair(Outcome const& r, std::string const& what) {
+    EXPECT_TRUE(eventsOn(r, k_target, DamageSource::k_projectile).empty())
+        << "setup: no direct hit, " << what;
+    ASSERT_FALSE(eventsOn(r, k_target, DamageSource::k_explosion).empty())
+        << "setup: the blast must reach the target, " << what;
+    PlayerState const* t = findAgent(r.after, k_target);
+    ASSERT_NE(t, nullptr) << what;
+    ASSERT_TRUE(isAirborne(t->body)) << "setup: the target must be airborne, " << what;
+    for (DamageEvent const& d : r.events.damage) {
+        if (d.target_agent == k_target) EXPECT_FALSE(d.midair) << what;
+    }
+}
+
+constexpr std::array k_suits{suit::SuitType::k_light, suit::SuitType::k_medium,
+                             suit::SuitType::k_heavy};
+constexpr std::array k_discs{WeaponType::k_disc_launcher_s, WeaponType::k_disc_launcher_m,
+                             WeaponType::k_disc_launcher_l};
+
+TEST(JugglingTest, SurfaceSplashUnderAnAirborneTargetForEverySuitAndSize) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType su : k_suits) {
+        for (WeaponType w : k_discs) {
+            PlayerState const t = agentAt(k_target, su, 0.0, 0.0, 800.0, false);
+            ProjectileState p = roundSweepingInto(t, w);
+            p.position = pointAt(toMillimetersF64(suit::describe(su).radius) + 600.0, 0.0, 300.0);
+            p.prev_position = p.position;
+            p.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -launchSpeed(w)};
+            expectAirborneBlastWithoutMidair(runScene(sceneWith(t, p), map), label(su, w));
+        }
+    }
+}
+
+TEST(JugglingTest, DeployableContactBesideAnAirborneTargetForEverySuitAndSize) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType su : k_suits) {
+        for (WeaponType w : k_discs) {
+            PlayerState const t = agentAt(k_target, su, 0.0, 0.0, 2000.0, false);
+            double const box_y = toMillimetersF64(suit::describe(su).radius) + 400.0;
+            double const chest = 2000.0 + chestMm(su);
+            DeployableState box;
+            box.id = 1;
+            box.kind = DeployableKind::k_box;
+            box.center = pointAt(0.0, box_y, chest);
+            box.half_extents = Vec3<ExactLength>{300 * mm, 300 * mm, 300 * mm};
+            box.hitpoints = box.hitpoints_max = 1'000'000;
+            ProjectileState p = roundSweepingInto(t, w);
+            p.position = pointAt(-900.0, box_y, chest);
+            p.prev_position = p.position;
+            WorldState scene = sceneWith(t, p);
+            scene.deployables = {box};
+            expectAirborneBlastWithoutMidair(runScene(scene, map), label(su, w));
+        }
+    }
+}
+
+TEST(JugglingTest, HardFuseBlastBesideAnAirborneTargetForEverySuit) {
+    GameMap const map = flatFloor();
+    WeaponType const w = WeaponType::k_thumper;
+    ASSERT_GT(fuseOf(w).hard_fuse, 0 * ns);
+    ASSERT_TRUE(weapon::countsMidair(w));
+    for (suit::SuitType su : k_suits) {
+        PlayerState const t = agentAt(k_target, su, 0.0, 0.0, 3000.0, false);
+        ProjectileState p = roundSweepingInto(t, w);
+        p.position =
+            pointAt(0.0, toMillimetersF64(suit::describe(su).radius) + 500.0, 3000.0 + chestMm(su));
+        p.prev_position = p.position;
+        p.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, 0 * mm / s};
+        WorldState scene = sceneWith(t, p);
+        scene.projectiles[0].spawn_timestamp = scene.tick - fuseOf(w).hard_fuse;
+        expectAirborneBlastWithoutMidair(runScene(scene, map), label(su, w));
+    }
+}
+
+TEST(JugglingTest, BouncyGrenadeProximityBlastOnAnAirborneTargetForEverySuit) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType su : k_suits) {
+        PlayerState const t = agentAt(k_target, su, 0.0, 0.0, 3000.0, false);
+        WorldState scene = sceneWith(t, ProjectileState{});
+        scene.projectiles = {armedGrenadeBeside(t, scene.tick)};
+        expectAirborneBlastWithoutMidair(runScene(scene, map), label(su, k_bouncy));
+    }
+}
+
+TEST(JugglingTest, RoundRoundBlastBesideAnAirborneTargetForEverySuit) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType su : k_suits) {
+        PlayerState const t = agentAt(k_target, su, 0.0, 0.0, 3000.0, false);
+        WorldState scene = sceneWith(t, ProjectileState{});
+        scene.projectiles =
+            discPair(toMillimetersF64(suit::describe(su).radius) + 600.0, 3000.0 + chestMm(su),
+                     scene.tick - 20 * k_physics_tick_ns * ns);
+        expectAirborneBlastWithoutMidair(runScene(scene, map), label(su, k_disc));
+    }
+}
+
+TEST(JugglingTest, MineBlastOnAnAirborneTargetForEverySuit) {
+    GameMap const map = flatFloor();
+    for (suit::SuitType su : k_suits) {
+        PlayerState const t = agentAt(k_target, su, 0.0, 0.0, 3000.0, false);
+        DeployableState mine;
+        mine.id = 1;
+        mine.owner = k_shooter;
+        mine.kind = DeployableKind::k_mine;
+        mine.center =
+            pointAt(0.0, toMillimetersF64(suit::describe(su).radius) + 100.0, 3000.0 + chestMm(su));
+        mine.half_extents = Vec3<ExactLength>{100 * mm, 100 * mm, 100 * mm};
+        mine.mine_armed = true;
+        WorldState scene = sceneWith(t, ProjectileState{});
+        scene.projectiles.clear();
+        scene.deployables = {mine};
+        expectAirborneBlastWithoutMidair(runScene(scene, map), "suit " + std::to_string(int(su)));
+    }
+}
+
+TEST(MidairEventTest, SkiingTargetGetsNoMidair) {
+    GameMap const map = flatFloor();
+    PlayerState const t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 300.0, false);
+    Outcome const r = runScene(sceneWith(t, discToward(t, k_disc)), map, {.ski_held = true});
+    PlayerState const* after = findAgent(r.after, k_target);
+    ASSERT_NE(after, nullptr);
+    ASSERT_TRUE(after->body.skiing) << "setup: the target must ski";
+    ASSERT_FALSE(eventsOn(r, k_target, DamageSource::k_projectile).empty());
+    for (DamageEvent const& d : r.events.damage) EXPECT_FALSE(d.midair);
+}
+
+TEST(MidairEventTest, WallLockedTargetGetsNoMidair) {
+    GameMap const map = verticalSideCavern();
+    double const r = toMillimetersF64(suit::describe(suit::SuitType::k_light).radius);
+    PlayerState const t =
+        agentAt(k_target, suit::SuitType::k_light, 7800.0 - r - 20.0, 0.0, 1500.0, false);
+    WorldState scene = sceneWith(t, discToward(t, k_disc));
+    std::vector<ProjectileState> const disc = scene.projectiles;
+    scene.projectiles.clear();
+    Outcome const settle = runScene(scene, map, {.ski_held = true, .attach_held = true}, 5);
+    PlayerState const* locked = findAgent(settle.after, k_target);
+    ASSERT_NE(locked, nullptr);
+    ASSERT_TRUE(locked->body.ski_locked) << "setup: the target must lock to the wall";
+    WorldState next = settle.after;
+    next.projectiles = {discToward(*locked, k_disc)};
+    next.projectiles[0].spawn_timestamp = next.tick - 20 * k_physics_tick_ns * ns;
+    Outcome const hit = runScene(next, map, {.ski_held = true, .attach_held = true});
+    PlayerState const* after = findAgent(hit.after, k_target);
+    ASSERT_NE(after, nullptr);
+    ASSERT_TRUE(after->body.ski_locked) << "setup: still locked at the hit";
+    ASSERT_FALSE(eventsOn(hit, k_target, DamageSource::k_projectile).empty());
+    for (DamageEvent const& d : hit.events.damage) EXPECT_FALSE(d.midair);
+}
+
+TEST(MidairEventTest, TargetLaunchedByASplashThenHitDirectlyIsMidair) {
+    GameMap const map = flatFloor();
+    PlayerState const t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 0.0, true);
+    ProjectileState p = roundSweepingInto(t, k_disc);
+    p.position = pointAt(toMillimetersF64(suit::describe(t.suit_type).radius) + 400.0, 0.0, 300.0);
+    p.prev_position = p.position;
+    p.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -launchSpeed(k_disc)};
+    WorldState w = runScene(sceneWith(t, p), map).after;
+    PlayerState const* lifted = findAgent(w, k_target);
+    for (int i = 0; i < 20 && lifted != nullptr && !isAirborne(lifted->body); ++i) {
+        w = stepOnce(w, map, nullptr);
+        lifted = findAgent(w, k_target);
+    }
+    ASSERT_NE(lifted, nullptr);
+    ASSERT_TRUE(isAirborne(lifted->body)) << "setup: the splash must lift the target";
+    ProjectileState d = discToward(*lifted, k_disc);
+    d.position = pointAt(toMillimetersF64(lifted->body.position.x) - 400.0,
+                         toMillimetersF64(lifted->body.position.y),
+                         toMillimetersF64(lifted->body.position.z) + chestMm(lifted->suit_type));
+    d.prev_position = d.position;
+    d.spawn_timestamp = w.tick - 20 * k_physics_tick_ns * ns;
+    w.projectiles = {d};
+    Outcome const r = runScene(w, map, {}, 3);
+    std::vector<DamageEvent> const direct = eventsOn(r, k_target, DamageSource::k_projectile);
+    ASSERT_EQ(direct.size(), 1U) << "setup: the disc must hit the lifted target";
+    EXPECT_TRUE(direct[0].midair);
+}
+
+TEST(MidairEventTest, SelfHitAfterTheOwnerGraceIsNotMidair) {
+    GameMap const map = flatFloor();
+    PlayerState const t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 4000.0, false);
+    WorldState scene = sceneWith(t, discToward(t, k_disc));
+    scene.projectiles[0].owner = k_target;
+    scene.projectiles[0].spawn_timestamp =
+        scene.tick - k_owner_collision_grace - 2 * k_physics_tick_ns * ns;
+    Outcome const r = runScene(scene, map);
+    bool hurt = false;
+    for (DamageEvent const& d : r.events.damage) {
+        if (d.target_agent != k_target) continue;
+        hurt = hurt || d.amount > 0;
+        EXPECT_FALSE(d.midair);
+    }
+    EXPECT_TRUE(hurt) << "setup: the own disc must hit after the grace";
+}
+
+// Sum of `source` damage on the target, and the number of such events, in one run.
+std::int32_t total(Outcome const& r, DamageSource source) {
+    std::int32_t sum = 0;
+    for (DamageEvent const& d : eventsOn(r, k_target, source)) sum += d.amount;
+    return sum;
+}
+
+TEST(MidairDeathTest, MidairDirectHitFinishedByItsOwnContactBlastIsAMidairDeath) {
+    GameMap const map = flatFloor();
+    PlayerState t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 4000.0, false);
+    Outcome const probe = runScene(sceneWith(t, discToward(t, k_disc)), map);
+    std::int32_t const direct = total(probe, DamageSource::k_projectile);
+    ASSERT_GT(direct, 0);
+    ASSERT_GT(total(probe, DamageSource::k_explosion), 0) << "setup: the contact blast must hurt";
+    t.vitals.armor = direct + 1;
+    Outcome const r = runScene(sceneWith(t, discToward(t, k_disc)), map);
+    ASSERT_EQ(r.events.deaths.size(), 1U);
+    EXPECT_EQ(r.events.deaths[0].cause, DamageSource::k_explosion);
+    EXPECT_TRUE(r.events.deaths[0].midair);
+}
+
+TEST(MidairDeathTest, MidairDirectHitThenAnotherRoundsLethalBlastIsNotAMidairDeath) {
+    GameMap const map = flatFloor();
+    WeaponType const bolt = WeaponType::k_impaler_m;
+    PlayerState t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 800.0, false);
+    ProjectileState direct = discToward(t, bolt);
+    ProjectileState splash = roundSweepingInto(t, k_disc);
+    splash.id = 100;
+    splash.position =
+        pointAt(toMillimetersF64(suit::describe(t.suit_type).radius) + 600.0, 0.0, 300.0);
+    splash.prev_position = splash.position;
+    splash.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -launchSpeed(k_disc)};
+
+    Outcome const bolt_probe = runScene(sceneWith(t, direct), map, {}, 1);
+    std::vector<DamageEvent> const bolt_hits =
+        eventsOn(bolt_probe, k_target, DamageSource::k_projectile);
+    ASSERT_EQ(bolt_hits.size(), 1U) << "setup: the bolt must land on the first tick";
+    ASSERT_TRUE(bolt_hits[0].midair);
+    ASSERT_TRUE(eventsOn(bolt_probe, k_target, DamageSource::k_explosion).empty())
+        << "setup: the bolt must not blast";
+    Outcome const splash_probe = runScene(sceneWith(t, splash), map, {}, 1);
+    std::int32_t const blast = total(splash_probe, DamageSource::k_explosion);
+    ASSERT_GT(blast, 0) << "setup: the splash must reach the target on the first tick";
+
+    t.vitals.armor = bolt_hits[0].amount + blast;
+    WorldState scene = sceneWith(t, direct);
+    scene.projectiles.push_back(splash);
+    scene.projectiles[1].spawn_timestamp = scene.projectiles[0].spawn_timestamp;
+    Outcome const r = runScene(scene, map, {}, 1);
+    ASSERT_EQ(r.events.deaths.size(), 1U) << "setup: both land on one tick and kill together";
+    EXPECT_EQ(r.events.deaths[0].cause, DamageSource::k_explosion);
+    EXPECT_FALSE(r.events.deaths[0].midair);
+}
+
+TEST(MidairDeathTest, LethalGroundSplashOnAnAirborneTargetIsNotAMidairDeath) {
+    GameMap const map = flatFloor();
+    PlayerState t = agentAt(k_target, suit::SuitType::k_light, 0.0, 0.0, 800.0, false);
+    t.vitals.armor = 1;
+    ProjectileState p = roundSweepingInto(t, k_disc);
+    p.position = pointAt(toMillimetersF64(suit::describe(t.suit_type).radius) + 600.0, 0.0, 300.0);
+    p.prev_position = p.position;
+    p.velocity = Vec3<ExactSpeed>{0 * mm / s, 0 * mm / s, -launchSpeed(k_disc)};
+    Outcome const r = runScene(sceneWith(t, p), map);
+    ASSERT_EQ(r.events.deaths.size(), 1U);
+    EXPECT_EQ(r.events.deaths[0].cause, DamageSource::k_explosion);
+    EXPECT_FALSE(r.events.deaths[0].midair);
 }
 
 }  // namespace

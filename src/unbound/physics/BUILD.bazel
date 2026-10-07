@@ -839,6 +839,7 @@ cc_test(
     srcs = ["midair_test.cc"],
     deps = [
         ":sim",
+        "//unbound/game:deployable",
         "//src/unbound/testing:map_fixtures",
         "//unbound/common:extension",
         "//unbound/common:suit",
