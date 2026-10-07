@@ -562,6 +562,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         std::size_t const first = damage_out->size();
         std::optional<std::uint64_t> const struck = p.struck_agent;
         std::uint64_t const owner = p.owner;
+        std::uint8_t const owner_team = p.owner_team;
         weapon::WeaponType const fired_by = p.weapon;
         applyExplosionForce(explosion, yield_props.explosion_peak_impulse,
                             yield_props.explosion_explosive_damage, p.owner, p.owner_team,
@@ -571,7 +572,6 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         if (!struck.has_value()) continue;
         auto const target = std::ranges::find(next.agents, *struck, &PlayerState::agent_id);
         if (target == next.agents.end()) continue;
-        std::uint8_t const owner_team = teamOfAgent(next.agents, owner);
         for (std::size_t e = first; e < damage_out->size(); ++e) {
             DamageEvent& event = (*damage_out)[e];
             if (event.source != DamageSource::k_explosion || event.target_agent != *struck) {

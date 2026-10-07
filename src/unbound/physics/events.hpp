@@ -83,10 +83,12 @@ struct DamageEvent {
     ///   never sets this (PLAN-night1-launcher-kinetic).
     FlagDropKind flag_drop = FlagDropKind::k_none;
     /// \brief Whether this hit is (part of) a midair. Set by resolveProjectileCollisions on a
-    ///   direct hit to `amount > 0 && isMidairHit(k_direct, weapon, source_owner, the owner's team
-    ///   as teamOfAgent, the target as stepped this tick)`, and by stepWorld's blast pass on a
-    ///   round's k_explosion event whose target is the round's `struck_agent` to `amount > 0 &&
-    ///   isMidairHit(k_own_contact_blast, ...)` (physics/midair.hpp); false on every other event:
+    ///   direct hit to `amount > 0 && isMidairHit(k_direct, weapon, source_owner, the round's
+    ///   stored ProjectileState::owner_team, the target as stepped this tick)`, and by stepWorld's
+    ///   blast pass on a round's k_explosion event whose target is the round's `struck_agent` to
+    ///   `amount > 0 && isMidairHit(k_own_contact_blast, weapon, source_owner, the round's
+    ///   owner_team, that target)` (physics/midair.hpp); that contact blast lands in the same
+    ///   stepWorld tick as the direct hit. False on every other event:
     ///   any other blast's (a surface, fuse, proximity, round-round or mine blast, a bystander of a
     ///   contact blast), melee, environment, collision, a self-hit, a zero-amount event.
     bool midair = false;

@@ -922,7 +922,7 @@ void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now
                     toExactSpeedVec(flight_velocity), DamageSource::k_projectile,
                     (*projectiles)[i].weapon, flag_drop,
                     removed > 0 && isMidairHit(HitDelivery::k_direct, (*projectiles)[i].weapon,
-                                               owner, teamOfAgent(*agents, owner), agent)});
+                                               owner, (*projectiles)[i].owner_team, agent)});
             }
         }
         if (bounces) continue;

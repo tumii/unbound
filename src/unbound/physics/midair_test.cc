@@ -275,6 +275,7 @@ TEST(StruckAgentTest, TeamMateWithFriendlyFireIsNotMidair) {
         agentAt(k_shooter, suit::SuitType::k_medium, -20'000.0, 0.0, 0.0, true), t};
     agents[0].team_id = 1;
     std::vector<ProjectileState> rounds = {roundSweepingInto(t, k_disc)};
+    rounds[0].owner_team = 1;
     std::vector<DamageEvent> damage;
     resolveProjectileCollisions(&agents, tickFromNanos(10'000'000), &rounds, &damage,
                                 /*friendly_fire=*/true);
