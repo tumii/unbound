@@ -1195,7 +1195,8 @@ TEST(GameHostTest, ConfirmsAJoinerHitToThePeer) {
         }
         for (std::vector<std::byte> const& dg : datagrams) {
             if (messageType(dg) != MessageType::k_hit_confirm) continue;
-            EXPECT_EQ(decodeHitConfirm(dg), k_ego_agent_id);  // the target the joiner hit
+            EXPECT_EQ(decodeHitConfirm(dg).target_agent,
+                      k_ego_agent_id);  // the target the joiner hit
             hit_confirm_seen = true;
         }
     }
@@ -1302,20 +1303,15 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
                 j.channel->send(std::move(out));
             }
 
-            std::optional<std::uint64_t> expected_confirm;
-            for (DamageEvent const& d : host.events().damage) {
-                if (d.source_owner == j.id && d.target_agent != j.id && d.amount > 0) {
-                    expected_confirm = d.target_agent;
-                    break;
-                }
-            }
+            std::optional<HitConfirmData> const expected_confirm =
+                hitConfirmFor(host.events(), j.id);
             PlayerState const* body = body_of(j.id);
             std::int32_t const pool =
                 body == nullptr ? 0 : body->vitals.shield + body->vitals.armor;
             std::optional<DamageTakenData> const expected_taken =
                 damageTakenBy(host.events(), j.id, pool);
 
-            std::vector<std::uint64_t> confirms;
+            std::vector<HitConfirmData> confirms;
             std::vector<DamageTakenData> taken;
             std::ptrdiff_t last_match = -1;
             std::ptrdiff_t first_confirm = -1;
@@ -1352,7 +1348,7 @@ DamageRoutingSeen runDamageRouting(std::int32_t a_armor) {
                 }
             }
             if (j.id == 2 && expected_confirm) {
-                EXPECT_EQ(*expected_confirm, 1u) << "B's round rests on A";
+                EXPECT_EQ(expected_confirm->target_agent, 1u) << "B's round rests on A";
                 seen.b_hit_confirm = true;
             }
             if (j.id == 2 && expected_taken) seen.b_damage_taken = true;

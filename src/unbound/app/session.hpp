@@ -643,7 +643,9 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   (server-authoritative), then predict locally + reconcile against snapshots.
 /// \detail The hit-marker seam: a client has no per-hit damage events of its own, so the host
 ///   sends a k_hit_confirm one-shot when the client's shot lands, published as a
-///   `SessionViewBuilder::setHit` HitConfirmation on receipt. `identity_buffer` is the live
+///   `SessionViewBuilder::setHit` HitConfirmation on receipt, and played as
+///   hitConfirmSoundEvent(decodeHitConfirm(...)): the ka-tching for a midair the host decided,
+///   the pling otherwise. `identity_buffer` is the live
 ///   name/color update channel (IdentityRequest above): a change re-sends k_player_info to the
 ///   host, which re-broadcasts the roster. `SessionView::team_count` is the mode's team_count as
 ///   the server announces it (k_match_state) -- a pure client has no ModeRules of its own, so

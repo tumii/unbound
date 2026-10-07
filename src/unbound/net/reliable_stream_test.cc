@@ -13,9 +13,13 @@ namespace {
 
 // Payloads are opaque to the stream, so the tests carry a real inner message
 // (a hit confirm) whose target doubles as the payload's ordinal.
-std::vector<std::byte> payload(std::uint64_t ordinal) { return encodeHitConfirm(ordinal); }
+std::vector<std::byte> payload(std::uint64_t ordinal) {
+    return encodeHitConfirm(HitConfirmData{ordinal, false});
+}
 
-std::uint64_t ordinalOf(std::vector<std::byte> const& inner) { return decodeHitConfirm(inner); }
+std::uint64_t ordinalOf(std::vector<std::byte> const& inner) {
+    return decodeHitConfirm(inner).target_agent;
+}
 
 // One endpoint under test: its stream, its Channel, and everything it has been
 // handed by the stream in delivery order.
