@@ -51,9 +51,8 @@ inline constexpr std::int64_t k_max_cue_duration_ns = 2'000'000'000;
 
 /// \brief Whether `event` is placed in the world.
 /// \detail false for k_hit_local, k_hit_confirmed, k_hit_midair, k_hurt, k_crash, k_flag_grab,
-/// k_flag_drop,
-///   k_flag_capture; false for k_fire and k_melee_swing whose source_id is set and equals
-///   `listener_agent`; true otherwise (origin plays no part). Pure.
+///   k_flag_drop, k_flag_capture; false for k_fire and k_melee_swing whose source_id is set and
+///   equals `listener_agent`; true otherwise (origin plays no part). Pure.
 [[nodiscard]] bool isPositional(SoundEvent const& event,
                                 std::optional<std::uint64_t> listener_agent);
 

@@ -154,7 +154,10 @@ struct ProjectileState {
     /// this tick -- set by resolveProjectileCollisions only where a direct agent hit despawns a
     /// round that neither bounces nor sticks; empty after every other call, which resets it on
     /// every round first. Empty for a proximity detonation, a surface/structure/deployable contact,
-    /// a fuse, lifetime or round-round end, an attach and a bounce. Read by stepWorld's blast pass
+    /// a fuse, lifetime or round-round end, an attach and a bounce -- with one exception: a round
+    /// stepProjectile already marked for despawn this tick (a surface contact, fuse or lifetime)
+    /// that the direct sweep in the same call then hits on an agent gets that agent's id, like any
+    /// other non-bouncing, non-sticking direct hit. Read by stepWorld's blast pass
     /// (HitDelivery::k_own_contact_blast). Optional because the local ego's agent id is 0.
     std::optional<std::uint64_t> struck_agent;
     /// The tick this round's centre left the map rectangle (`|x| <= width/2`, `|y| <= depth/2`),
@@ -778,8 +781,9 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 /// \detail Midair marking. Every round's `struck_agent` is reset first; a direct agent hit that
 ///   despawns a round which neither bounces nor sticks sets it to that agent's id. The DamageEvent
 ///   of a direct hit carries `midair = removed > 0 && isMidairHit(HitDelivery::k_direct, round's
-///   weapon, owner, teamOfAgent(*agents, owner), the hit agent)` (physics/midair.hpp), read on the
-///   agent as stepped this tick.
+///   weapon, owner, the round's owner_team, the hit agent)` (physics/midair.hpp), read on the
+///   agent as stepped this tick. The round's stored owner_team is used, so a pruned owner's round
+///   still sees its team.
 void resolveProjectileCollisions(std::vector<PlayerState>* agents, TickPoint now,
                                  std::vector<ProjectileState>* projectiles,
                                  std::vector<DamageEvent>* damage_out = nullptr,
