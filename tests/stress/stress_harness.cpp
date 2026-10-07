@@ -16,6 +16,7 @@
 #include "src/unbound/net/messages.hpp"
 #include "src/unbound/net/udp_channel.hpp"
 #include "src/unbound/physics/state.hpp"
+#include "src/unbound/platform/paths.hpp"
 #include "src/unbound/server/game_host.hpp"
 #include "src/unbound/world/map_data.hpp"
 #include "tests/stress/stress_client.hpp"
@@ -85,13 +86,16 @@ pid_t launchSpectator(std::uint16_t port) {
 
 int main(int argc, char** argv) {
     Args const args = parseArgs(argc, argv);
+    // The announced name stays the short run-tree-relative one (the wire caps it at 64 bytes and
+    // clients resolve it themselves); only the harness's own load uses the resolved path.
+    std::string const map_file = unbound::platform::resolveRuntimePath(args.map_path);
 
-    std::printf("[harness] loading map: %s\n", args.map_path.c_str());
+    std::printf("[harness] loading map: %s\n", map_file.c_str());
     unbound::GameMap map;
     try {
-        map = unbound::loadMap(args.map_path);
+        map = unbound::loadMap(map_file);
     } catch (std::exception const& e) {
-        std::fprintf(stderr, "failed to load map '%s': %s\n", args.map_path.c_str(), e.what());
+        std::fprintf(stderr, "failed to load map '%s': %s\n", map_file.c_str(), e.what());
         return 1;
     }
 
