@@ -2864,14 +2864,13 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         publishChatLine(decodeChatLine(datagram), nowNs(), &chat_ring,
                                         &session_view);
                         break;
-                    case MessageType::k_hit_confirm:
-                        // Our shot landed on someone (the host confirms it -- a
-                        // client has no damage events of its own): flash the marker.
+                    case MessageType::k_hit_confirm: {
+                        HitConfirmData const confirm = decodeHitConfirm(datagram);
                         session_view.setHit(HitConfirmation{true, nowNs()});
                         spool.liveSounds(sound_queue)
-                            ->push(hitSoundEvent(SoundKind::k_hit_confirmed, nowNs(),
-                                                 spool.live_epoch_ns));
+                            ->push(hitConfirmSoundEvent(confirm, nowNs(), spool.live_epoch_ns));
                         break;
+                    }
                     case MessageType::k_damage_taken:
                         spool.liveSounds(sound_queue)
                             ->push(hurtSoundEvent(decodeDamageTaken(datagram), nowNs(),

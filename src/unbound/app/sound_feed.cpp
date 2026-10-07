@@ -337,17 +337,19 @@ SoundEvent hitSoundEvent(SoundKind kind, std::int64_t play_at_ns, std::int64_t e
     return SoundEvent{.kind = kind, .play_at_ns = play_at_ns, .tape_epoch_ns = epoch_ns};
 }
 
+SoundEvent hitConfirmSoundEvent(HitConfirmData const& confirm, std::int64_t play_at_ns,
+                                std::int64_t epoch_ns) {
+    return hitSoundEvent(confirm.midair ? SoundKind::k_hit_midair : SoundKind::k_hit_confirmed,
+                         play_at_ns, epoch_ns);
+}
+
 std::vector<SoundEvent> authoritativeHitSounds(WorldStepEvents const& events,
                                                std::uint64_t local_agent, std::int64_t now_ns,
                                                std::int64_t epoch_ns) {
-    for (DamageEvent const& damage : events.damage) {
-        if (damage.source_owner == local_agent && damage.target_agent != local_agent &&
-            damage.amount > 0) {
-            return {hitSoundEvent(SoundKind::k_hit_local, now_ns, epoch_ns),
-                    hitSoundEvent(SoundKind::k_hit_confirmed, now_ns, epoch_ns)};
-        }
-    }
-    return {};
+    std::optional<HitConfirmData> const confirm = hitConfirmFor(events, local_agent);
+    if (!confirm) return {};
+    return {hitSoundEvent(SoundKind::k_hit_local, now_ns, epoch_ns),
+            hitConfirmSoundEvent(*confirm, now_ns, epoch_ns)};
 }
 
 }  // namespace unbound

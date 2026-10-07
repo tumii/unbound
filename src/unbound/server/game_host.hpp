@@ -272,12 +272,11 @@ class GameHost {
     /// \detail Runs whether or not any joiner is connected (broadcasts to no peer are no-ops on the
     ///   link, but still reach the record feed, see setRecordFeed). `debug_out` is forwarded to
     ///   `GameServer::tick`. Per joiner with an agent id, after its k_match_event messages: one
-    ///   k_hit_confirm (target = the first such target) when `events()` holds a DamageEvent with
-    ///   source_owner == its id, another target and amount > 0; then, when `damageTakenBy(events(),
-    ///   its id, pool_after)` is set, that DamageTakenData as one k_damage_taken, both over its
-    ///   reliable stream, with pool_after = its agent's post-tick shield + armor (0 when its agent
-    ///   is not in state(), i.e. severity 1); no other joiner gets them and neither ever reaches
-    ///   the record feed.
+    ///   k_hit_confirm carrying hitConfirmFor(events(), its id) when that is set; then, when
+    ///   `damageTakenBy(events(), its id, pool_after)` is set, that DamageTakenData as one
+    ///   k_damage_taken, both over its reliable stream, with pool_after = its agent's post-tick
+    ///   shield + armor (0 when its agent is not in state(), i.e. severity 1); no other joiner gets
+    ///   them and neither ever reaches the record feed.
     void tick(WorldStepTiming* timing_out = nullptr,
               std::vector<AgentDebugSample>* debug_out = nullptr);
 
