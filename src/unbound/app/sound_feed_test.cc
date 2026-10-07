@@ -531,7 +531,8 @@ TEST(HurtSoundEventTest, KindBySourceAndSeverityIntensity) {
 }
 
 TEST(HitSoundEventTest, CarriesItsFields) {
-    for (SoundKind const kind : {SoundKind::k_hit_local, SoundKind::k_hit_confirmed}) {
+    for (SoundKind const kind :
+         {SoundKind::k_hit_local, SoundKind::k_hit_confirmed, SoundKind::k_hit_midair}) {
         SoundEvent const e = hitSoundEvent(kind, k_now + 5, k_epoch);
         EXPECT_EQ(e.kind, kind);
         expectCommon(e, SoundOrigin::k_local, k_now + 5);
@@ -562,6 +563,31 @@ TEST(AuthoritativeHitSoundsTest, SelfZeroAndOthersHitsAreIgnored) {
     events.damage.push_back(damage(1, 2, 0));
     events.damage.push_back(damage(2, 1, 40));
     EXPECT_TRUE(authoritativeHitSounds(events, 1, k_now, k_epoch).empty());
+}
+
+// PLAN-add-midair: the confirmation cue follows HitConfirmData::midair.
+TEST(HitConfirmSoundEventTest, MidairPlaysTheKaTchingElseTheConfirmation) {
+    SoundEvent const plain = hitConfirmSoundEvent(HitConfirmData{2, false}, k_now + 7, k_epoch);
+    SoundEvent const midair = hitConfirmSoundEvent(HitConfirmData{2, true}, k_now + 7, k_epoch);
+    EXPECT_EQ(plain.kind, SoundKind::k_hit_confirmed);
+    EXPECT_EQ(midair.kind, SoundKind::k_hit_midair);
+    for (SoundEvent const& e : {plain, midair}) {
+        expectCommon(e, SoundOrigin::k_local, k_now + 7);
+        EXPECT_EQ(e.source_id, std::nullopt);
+    }
+}
+
+TEST(AuthoritativeHitSoundsTest, AMidairHitAmongPlainOnesPlaysTheKaTching) {
+    WorldStepEvents events;
+    events.damage.push_back(damage(1, 2, 10));
+    DamageEvent mid = damage(1, 3, 15);
+    mid.midair = true;
+    events.damage.push_back(mid);
+    std::vector<SoundEvent> const out = authoritativeHitSounds(events, 1, k_now, k_epoch);
+    ASSERT_EQ(out.size(), 2U);
+    EXPECT_EQ(out[0].kind, SoundKind::k_hit_local);
+    EXPECT_EQ(out[1].kind, SoundKind::k_hit_midair);
+    for (SoundEvent const& e : out) expectCommon(e, SoundOrigin::k_local, k_now);
 }
 
 // ---- chaingunSpinLevels ------------------------------------------------------------------
