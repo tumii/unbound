@@ -24,6 +24,12 @@ struct ProjectileDescription {
     PerMilliMeterF64 air_drag = 0.0 / mm;
     bool affected_by_gravity = true;
     bool beam = false;  ///< drawn as one muzzle-to-end segment instead of a sampled trail
+    /// Whether a hit by this body on an airborne opponent can be a midair (read through
+    /// weapon::countsMidair): true for bodies a shooter must lead (ball, disc, bolt, grenade, mine,
+    /// mortar shell), false for bodies too fast to need a lead (the bullet, the rail slug: the
+    /// draft's "bullet-type weapons ... or the railgun") and for bodies that never hit an agent
+    /// directly (none, grapple hook, flag). A new body is false until its row says otherwise.
+    bool midair = false;
 };
 
 }  // namespace weapon

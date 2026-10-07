@@ -84,6 +84,16 @@ std::optional<DamageTakenData> damageTakenBy(WorldStepEvents const& events, std:
     return taken;
 }
 
+std::optional<HitConfirmData> hitConfirmFor(WorldStepEvents const& events, std::uint64_t agent_id) {
+    std::optional<HitConfirmData> confirm;
+    for (DamageEvent const& d : events.damage) {
+        if (d.source_owner != agent_id || d.target_agent == agent_id || d.amount <= 0) continue;
+        if (!confirm) confirm = HitConfirmData{d.target_agent, false};
+        if (d.midair) return HitConfirmData{d.target_agent, true};
+    }
+    return confirm;
+}
+
 std::vector<NetGameEvent> bounceNetEvents(std::vector<BounceEvent> const& bounces) {
     std::vector<NetGameEvent> out;
     out.reserve(bounces.size());

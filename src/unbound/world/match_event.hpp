@@ -37,6 +37,9 @@ inline constexpr std::uint8_t k_kill_detail_environment = 251;
 /// \brief `MatchEventData::detail` for a k_kill whose fatal damage was a crash with another agent
 ///   (`DamageSource::k_collision`); a self-kill still reads k_kill_detail_environment.
 inline constexpr std::uint8_t k_kill_detail_collision = 252;
+/// \brief `MatchEventData::value` of a k_kill whose fatal hit was a midair (DeathEvent::midair);
+///   every other k_kill carries 0.
+inline constexpr std::int32_t k_kill_value_midair = 1;
 
 /// \brief One announcement. Which fields carry meaning depends on `kind`.
 /// \detail Server-assigned ids start at 1, so 0 reads as "none" -- with the
@@ -59,7 +62,8 @@ inline constexpr std::uint8_t k_kill_detail_collision = 252;
 ///   k_kill         subject = the victim, other = the killer (equal to subject on a suicide),
 ///                  winner_team = the killer's team, detail = k_kill_detail_melee /
 ///                  k_kill_detail_environment / k_kill_detail_collision / the raw
-///                  weapon::WeaponType byte (the killing weapon)
+///                  weapon::WeaponType byte (the killing weapon), value =
+///                  k_kill_value_midair for a midair kill, else 0
 ///   k_player_joined subject = the joining agent
 ///   k_player_left  subject = the departing agent
 ///   k_team_joined  subject = the agent, winner_team = the team it joined (k_spectator_team for

@@ -375,12 +375,18 @@ struct SessionInfoData {
 ///   `slice_view_allowed` (1 = true, 0 = false), `respawn_delay_s` and
 ///   `spawn_reservation_distance_m` (8-byte doubles), then the constraint bytes.
 std::vector<std::byte> encodeSessionInfo(SessionInfoData const& info);
-/// \brief A cosmetic one-shot: the host tells a joiner one of ITS shots landed
-///   on another agent this tick, so the joiner can flash its hit marker (a pure
-///   client has no per-hit damage events of its own).
-/// \detail Carries the target agent's id; loss-tolerant (no ack/resend -- a
-///   dropped one just misses one flash).
-std::vector<std::byte> encodeHitConfirm(std::uint64_t target_agent);
+/// \brief What the host tells a shooting joiner about its hits of one tick (see hitConfirmFor).
+struct HitConfirmData {
+    std::uint64_t target_agent = 0;
+    bool midair = false;
+    bool operator==(HitConfirmData const&) const = default;
+};
+/// \brief k_hit_confirm (= 16, server -> the shooting joiner, reliable): type byte, u64
+///   target_agent, u8 midair (1 = true, 0 = false); little-endian.
+/// \detail The host tells a joiner one of ITS shots landed on another agent this tick, so the
+///   joiner can flash its hit marker and play its confirmation cue (a pure client has no per-hit
+///   damage events of its own).
+std::vector<std::byte> encodeHitConfirm(HitConfirmData const& data);
 
 /// \brief What one tick's damage did to one agent, for its hurt sound: the summed `amount`, the
 ///   agent's shield + armor after the tick (`pool_after`, never negative) and the `source` of the
@@ -425,7 +431,8 @@ std::vector<std::byte> encodeChatLine(ChatLine const& line);
 ///   elimination.
 /// \detail One-shot by nature -- nothing later restates it, so it must not be
 ///   dropped. Decode rejects an unknown kind byte or a truncated payload
-///   outright.
+///   outright. Decode also rejects a k_kill whose value is neither 0 nor
+///   k_kill_value_midair.
 std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
 /// \brief A client asking the server to kill its own body ("die and re-pick"):
 ///   payload-free, since who is asking is the transport's PeerId.
@@ -524,7 +531,10 @@ std::vector<ScoreEntryData> decodeStats(std::vector<std::byte> const& datagram);
 /// \detail Throws std::runtime_error on a wrong type tag, truncation anywhere (including a
 ///   missing `slice_view_allowed` byte), or a `slice_view_allowed` byte other than 0 or 1.
 SessionInfoData decodeSessionInfo(std::vector<std::byte> const& datagram);
-std::uint64_t decodeHitConfirm(std::vector<std::byte> const& datagram);
+/// \brief Inverse of encodeHitConfirm. Throws std::runtime_error on a wrong type tag, on a
+///   datagram shorter than 1 + 8 + 1 bytes, or on a midair byte other than 0 or 1. Bytes after the
+///   midair byte are ignored.
+HitConfirmData decodeHitConfirm(std::vector<std::byte> const& datagram);
 MatchStateData decodeMatchState(std::vector<std::byte> const& datagram);
 SimRulesData decodeSimRules(std::vector<std::byte> const& datagram);
 TeamRequestData decodeTeamRequest(std::vector<std::byte> const& datagram);

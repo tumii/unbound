@@ -56,6 +56,15 @@ struct NetGameEvent {
                                                            std::uint64_t agent_id,
                                                            std::int32_t pool_after);
 
+/// \brief The hit confirmation `agent_id` earns in `events`. A confirmed hit is a DamageEvent
+///   with source_owner == agent_id, target_agent != agent_id and amount > 0.
+/// \detail nullopt when there is none. Otherwise `midair` = any confirmed hit has `midair` set,
+///   and `target_agent` = the target of the first confirmed hit with `midair` set when `midair`,
+///   else the target of the first confirmed hit (event order). One per tick however many hits.
+///   Pure.
+[[nodiscard]] std::optional<HitConfirmData> hitConfirmFor(WorldStepEvents const& events,
+                                                          std::uint64_t agent_id);
+
 /// \brief One k_bounce NetGameEvent per element of `bounces`, in order (tick, owner,
 ///   projectile_id, weapon, position, velocity copied; attach fields zero). For recordings only.
 [[nodiscard]] std::vector<NetGameEvent> bounceNetEvents(std::vector<BounceEvent> const& bounces);
