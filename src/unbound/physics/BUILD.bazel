@@ -833,6 +833,21 @@ cc_test(
     ],
 )
 
+# PLAN-add-midair: countsMidair, isAirborne, isMidairHit, struck_agent and the midair event flags.
+cc_test(
+    name = "midair_test",
+    srcs = ["midair_test.cc"],
+    deps = [
+        ":sim",
+        "//src/unbound/testing:map_fixtures",
+        "//unbound/common:extension",
+        "//unbound/common:suit",
+        "//unbound/common:weapon",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
 cc_test(
     name = "look_rig_test",
     srcs = ["look_rig_test.cc"],
