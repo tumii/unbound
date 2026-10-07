@@ -1489,5 +1489,52 @@ TEST(MessagesTest, DamageTakenDecodeRejectsAWrongTagTruncationAndAnUnknownSource
     EXPECT_EQ(decodeDamageTaken(trailing).source, DamageSource::k_melee);
 }
 
+// PLAN-add-midair: the k_kill value is 0 or k_kill_value_midair, and k_hit_confirm carries midair.
+TEST(MessagesTest, KillRoundTripsBothLegalValues) {
+    for (std::int32_t v : {std::int32_t{0}, k_kill_value_midair}) {
+        MatchEventData const kill{MatchEventKind::k_kill, 3, 9, 4, 1, /*detail=*/2, v};
+        EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(kill)).value, v);
+    }
+}
+
+TEST(MessagesTest, KillDecodeRejectsAnyOtherValue) {
+    for (std::int32_t v : {std::int32_t{2}, std::int32_t{-1}}) {
+        MatchEventData const kill{MatchEventKind::k_kill, 3, 9, 4, 1, /*detail=*/2, v};
+        EXPECT_THROW((void)decodeMatchEvent(encodeMatchEvent(kill)), std::runtime_error)
+            << "value " << v;
+    }
+}
+
+TEST(MessagesTest, NonKillMatchEventKeepsAnyValue) {
+    MatchEventData const joined{MatchEventKind::k_player_joined, 0, 9, 0, 0, 0, /*value=*/2};
+    EXPECT_EQ(decodeMatchEvent(encodeMatchEvent(joined)).value, 2);
+}
+
+TEST(MessagesTest, HitConfirmRoundTripsBothMidairValuesAndHighBits) {
+    for (bool midair : {false, true}) {
+        HitConfirmData const sent{0xF0000000000000A5ULL, midair};
+        EXPECT_EQ(decodeHitConfirm(encodeHitConfirm(sent)), sent);
+    }
+}
+
+TEST(MessagesTest, HitConfirmDecodeRejectsWrongTagShortAndBadMidairByte) {
+    std::vector<std::byte> const dg = encodeHitConfirm(HitConfirmData{7, true});
+    ASSERT_EQ(dg.size(), 1U + 8U + 1U);
+    EXPECT_THROW((void)decodeHitConfirm(encodePing(1)), std::runtime_error);
+    std::vector<std::byte> const nine(dg.begin(), dg.begin() + 9);
+    EXPECT_THROW((void)decodeHitConfirm(nine), std::runtime_error);
+    std::vector<std::byte> bad = dg;
+    bad[9] = std::byte{2};
+    EXPECT_THROW((void)decodeHitConfirm(bad), std::runtime_error);
+}
+
+TEST(MessagesTest, HitConfirmIgnoresTrailingBytes) {
+    HitConfirmData const sent{11, true};
+    std::vector<std::byte> dg = encodeHitConfirm(sent);
+    dg.push_back(std::byte{0xEE});
+    dg.push_back(std::byte{0x01});
+    EXPECT_EQ(decodeHitConfirm(dg), sent);
+}
+
 }  // namespace
 }  // namespace unbound

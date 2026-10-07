@@ -7,6 +7,7 @@
 #include <iterator>
 #include <optional>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include "src/unbound/core/units.hpp"
@@ -246,6 +247,45 @@ TEST(DamageTakenByTest, NegativePoolCountsAsZero) {
     std::optional<DamageTakenData> const taken = damageTakenBy(events, 5, -12);
     ASSERT_TRUE(taken.has_value());
     EXPECT_EQ(taken->pool_after, 0);
+}
+
+// PLAN-add-midair: hitConfirmFor.
+DamageEvent hit(std::uint64_t source, std::uint64_t target, std::int32_t amount, bool midair) {
+    DamageEvent d;
+    d.source_owner = source;
+    d.target_agent = target;
+    d.amount = amount;
+    d.midair = midair;
+    return d;
+}
+
+WorldStepEvents withDamage(std::vector<DamageEvent> damage) {
+    WorldStepEvents e;
+    e.damage = std::move(damage);
+    return e;
+}
+
+TEST(HitConfirmForTest, NoConfirmedHitGivesNothing) {
+    EXPECT_FALSE(hitConfirmFor(WorldStepEvents{}, 1).has_value());
+    EXPECT_FALSE(hitConfirmFor(withDamage({hit(1, 1, 10, false)}), 1).has_value()) << "self-hit";
+    EXPECT_FALSE(hitConfirmFor(withDamage({hit(1, 2, 0, true)}), 1).has_value()) << "zero amount";
+    EXPECT_FALSE(hitConfirmFor(withDamage({hit(3, 2, 10, true)}), 1).has_value()) << "other owner";
+}
+
+TEST(HitConfirmForTest, OnePlainHitNamesItsTarget) {
+    EXPECT_EQ(hitConfirmFor(withDamage({hit(1, 2, 10, false)}), 1),
+              (std::optional<HitConfirmData>{HitConfirmData{2, false}}));
+}
+
+TEST(HitConfirmForTest, AMidairHitWinsInEitherOrder) {
+    std::optional<HitConfirmData> const want = HitConfirmData{3, true};
+    EXPECT_EQ(hitConfirmFor(withDamage({hit(1, 2, 10, false), hit(1, 3, 10, true)}), 1), want);
+    EXPECT_EQ(hitConfirmFor(withDamage({hit(1, 3, 10, true), hit(1, 2, 10, false)}), 1), want);
+}
+
+TEST(HitConfirmForTest, TwoPlainHitsNameTheFirstTarget) {
+    EXPECT_EQ(hitConfirmFor(withDamage({hit(1, 4, 10, false), hit(1, 2, 10, false)}), 1),
+              (std::optional<HitConfirmData>{HitConfirmData{4, false}}));
 }
 
 }  // namespace
