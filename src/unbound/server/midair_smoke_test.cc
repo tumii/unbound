@@ -217,7 +217,21 @@ TEST(GameServerMidairTest, TwoShootersEachLandingAMidairOnOneTargetInOneTickEach
                 agentAt(k_c, suit::SuitType::k_medium, -6000.0, 3000.0, 0.0, true, 1'000)};
     w.projectiles = {discAt(b, k_a, 11, -150.0), discAt(b, k_c, 12, 150.0)};
     GameServer server(flatFloor(), w, 64);
-    for (int t = 0; t < 10; ++t) server.tick();
+    std::optional<int> a_tick;
+    std::optional<int> c_tick;
+    for (int t = 0; t < 10; ++t) {
+        server.tick();
+        for (DamageEvent const& d : server.events().damage) {
+            if (d.target_agent != k_b || !d.midair || d.source != DamageSource::k_projectile) {
+                continue;
+            }
+            if (d.source_owner == k_a && !a_tick) a_tick = t;
+            if (d.source_owner == k_c && !c_tick) c_tick = t;
+        }
+    }
+    ASSERT_TRUE(a_tick.has_value());
+    ASSERT_TRUE(c_tick.has_value());
+    EXPECT_EQ(*a_tick, *c_tick) << "setup: both midairs must land on the same tick";
     ASSERT_EQ(server.stats().count(k_a), 1u);
     ASSERT_EQ(server.stats().count(k_c), 1u);
     EXPECT_EQ(server.stats().at(k_a).midairs, 1);
