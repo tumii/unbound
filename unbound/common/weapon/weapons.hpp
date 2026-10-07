@@ -657,6 +657,16 @@ static_assert(detail::everyHitImpulseRowLaunchesRounds(),
 [[nodiscard]] constexpr ImpactBehavior behavior(WeaponType w) { return describe(w).behavior; }
 [[nodiscard]] constexpr PayloadType payload(WeaponType w) { return describe(w).payload; }
 
+/// @brief Whether a hit by \p w can count as a midair: `describe(projectile(w)).midair`
+/// @details the only place the rule is read; no weapon list. False for every weapon firing
+///          \ref ProjectileType::k_bullet_light (pistol, shotgun, chaingun s/m/l) or
+///          \ref ProjectileType::k_rail_slug (railgun), and for every weapon whose body is k_none,
+///          k_grapple_hook or k_flag (melee, shock lance, protector, marker, grapple, flag throw);
+///          true for every weapon whose body is k_ball, k_disc, k_bolt, k_grenade, k_mine or
+///          k_mortar_shell (disc and shuriken launchers, impalers incl. ex-tip, grenade launchers,
+///          thumper, mortar, ball launcher, every thrown grenade and hover mine)
+[[nodiscard]] constexpr bool countsMidair(WeaponType w) { return describe(projectile(w)).midair; }
+
 /// @brief Whether \p t is thrown or placed by the arm: an arm-category weapon whose projectile is
 ///        \ref ProjectileType::k_grenade or \ref ProjectileType::k_mine (every behavior x payload)
 [[nodiscard]] constexpr bool isArmThrowable(WeaponType t) {
