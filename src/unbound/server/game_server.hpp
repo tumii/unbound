@@ -38,7 +38,11 @@ namespace unbound {
 ///   the id). NOT part of WorldState / snapshots -- broadcast separately for the client
 ///   scoreboard. `captures`/`returns` come from the flag event stream: a `FlagEvent::k_captured`
 ///   credits its `agent` with a capture; a `FlagEvent::k_returned` with `agent != 0` credits its
-///   `agent` with a return; a timed return (`agent == 0`) credits nobody.
+///   `agent` with a return; a timed return (`agent == 0`) credits nobody. `midairs` counts midair
+///   contacts, credited to source_owner: +1 per DamageEvent of the tick with `midair` and source
+///   k_projectile, and +1 per one with `midair` and source k_explosion for which the tick holds no
+///   `midair` k_projectile DamageEvent with the same source_owner and target_agent (a contact
+///   blast carries the hit alone only when the direct contact dealt nothing).
 struct PlayerStats {
     std::int64_t kills = 0;
     std::int64_t deaths = 0;
@@ -47,10 +51,11 @@ struct PlayerStats {
     std::int32_t top_speed_mm_s = 0;
     std::int64_t captures = 0;
     std::int64_t returns = 0;
+    std::int64_t midairs = 0;
 };
 
-/// \brief Adds `from` into `into`: kills, deaths, damage_dealt, damage_taken, captures and
-///   returns add; top_speed_mm_s becomes the larger of the two. Pure.
+/// \brief Adds `from` into `into`: kills, deaths, damage_dealt, damage_taken, captures, returns
+///   and midairs add; top_speed_mm_s becomes the larger of the two. Pure.
 void foldStats(PlayerStats& into, PlayerStats const& from);
 
 /// \brief The authoritative, headless game server: owns the canonical WorldState and advances it
@@ -474,7 +479,10 @@ class GameServer {
     ///   though neither ever scores there. k_flag_dropped's subject is the agent the flag left (a
     ///   death, a forced drop, or a throw -- world/match_event.hpp's own doc), detail 0/1 dropped/
     ///   thrown. k_overtime appears only in a continuous (non-round-based) mode whose live clock
-    ///   ran out into overtime (see overtime()).
+    ///   ran out into overtime (see overtime()). Every tick, in every mode: one k_kill per
+    ///   DeathEvent of the tick (subject = victim, other = killer, winner_team = teamOf(killer),
+    ///   detail as world/match_event.hpp); value = k_kill_value_midair when the DeathEvent's
+    ///   `midair` is set, otherwise 0.
     [[nodiscard]] std::vector<MatchEventData> const& matchEvents() const { return m_match_events; }
 
     /// Per-team accumulated score (index = team_id; index 0 is the FFA/no-team bucket every

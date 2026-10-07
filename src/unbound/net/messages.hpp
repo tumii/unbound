@@ -425,7 +425,8 @@ std::vector<std::byte> encodeChatLine(ChatLine const& line);
 ///   elimination.
 /// \detail One-shot by nature -- nothing later restates it, so it must not be
 ///   dropped. Decode rejects an unknown kind byte or a truncated payload
-///   outright.
+///   outright. Decode also rejects a k_kill whose value is neither 0 nor
+///   k_kill_value_midair.
 std::vector<std::byte> encodeMatchEvent(MatchEventData const& event);
 /// \brief A client asking the server to kill its own body ("die and re-pick"):
 ///   payload-free, since who is asking is the transport's PeerId.
