@@ -3918,3 +3918,8 @@ smoke test for team switching, friendly fire, and the team scoreboard.
   fix: deserialized snapshots default to `k_live`/`false`, so a predicted
   client re-applies the server-announced pair after every `applySnapshot` via
   `GameClient::setMatchOverride` (fed from `k_sim_rules`).
+
+## Midair (PLAN-add-midair, 2026-10-07 `06f50d1`)
+
+A direct hit (and that round's own contact blast on the same target) by a lead-worthy body (`ProjectileDescription::midair`: ball, disc, bolt, grenade, mine, mortar shell; never bullets or the rail slug) on an airborne opponent (`physics/midair.hpp` `isAirborne`: none of `grounded`, `skiing`, `ski_locked`; a grapple cord counts as airborne) sets `DamageEvent::midair`; every other blast (ground, structure, fuse, proximity, round-round, mine) never does, so juggling does not count. The trigger is the transient, unserialized `ProjectileState::struck_agent`; the team check uses the round's stored `owner_team`. `DeathEvent::midair` follows the attributed event; the server sends `k_kill` with `value = k_kill_value_midair` and the feed reads "midaired"; `PlayerStats::midairs` counts contacts (server-side only). `k_hit_confirm` is now type + u64 target + u8 midair (`HitConfirmData`, `hitConfirmFor`, no version bump); the ka-tching `SoundKind::k_hit_midair` replaces the pling on local, host and joined client (one round trip late there). Snapshot 61, kernel hash and replay format unchanged. Design: the deleted plan in git (`3e5e398`); leftovers ISSUES "Add-midair leftovers"; playtest PLAYTEST HI.
+
