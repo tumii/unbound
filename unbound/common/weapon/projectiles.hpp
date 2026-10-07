@@ -31,7 +31,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .radius = 150.0 * mm,
          .mass = 5.0 * kg,
          .restitution = 0.9,
-         .air_drag = 2e-7 / mm},
+         .air_drag = 2e-7 / mm,
+         .midair = true},
         {//
          .type = ProjectileType::k_bullet_light,
          .name = "bullet_light",
@@ -48,7 +49,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .radius = 160.0 * mm,
          .mass = 6.0 * kg,
          .air_drag = 1e-8 / mm,
-         .affected_by_gravity = false},
+         .affected_by_gravity = false,
+         .midair = true},
         {//
          .type = ProjectileType::k_bolt,
          .name = "bolt",
@@ -56,7 +58,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .color = Color{230, 26, 26, 255},
          .radius = 40.0 * mm,
          .mass = 0.3 * kg,
-         .air_drag = 2e-8 / mm},
+         .air_drag = 2e-8 / mm,
+         .midair = true},
         {//
          .type = ProjectileType::k_grenade,
          .name = "grenade",
@@ -65,7 +68,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .radius = 70.0 * mm,
          .mass = 1.2 * kg,
          .restitution = 0.5,
-         .air_drag = 1e-6 / mm},
+         .air_drag = 1e-6 / mm,
+         .midair = true},
         {//
          // a grenade body flying without gravity and with the mine's heavy drag (src:
          // PLAN-mine-behaviour) until it settles
@@ -77,7 +81,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .mass = 1.2 * kg,
          .restitution = 0.5,
          .air_drag = 1e-3 / mm,
-         .affected_by_gravity = false},
+         .affected_by_gravity = false,
+         .midair = true},
         {//
          .type = ProjectileType::k_mortar_shell,
          .name = "mortar",
@@ -86,7 +91,8 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .radius = 150.0 * mm,
          .mass = 10.0 * kg,
          .restitution = 0.15,
-         .air_drag = 4.5e-6 / mm},
+         .air_drag = 4.5e-6 / mm,
+         .midair = true},
         {//
          .type = ProjectileType::k_rail_slug,
          .name = "rail_slug",
