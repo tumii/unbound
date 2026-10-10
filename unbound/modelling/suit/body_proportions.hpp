@@ -22,13 +22,17 @@ struct TaperedRadius {
 /// \brief A torso block's horizontal sizes and edge radius. Its vertical span comes from two joint
 ///   heights and, for the abdomen and the pelvis, its `rounding`: those blocks reach `rounding`
 ///   above their upper joint into the block above (the telescoping torso, `buildCoreBody`).
-///   `top_half_right`/`bottom_half_right`: half widths at the top/bottom face; `half_forward`:
-///   half depth; `rounding`: edge radius and, for the abdomen and the pelvis, that extension.
+///   `top_half_right`/`bottom_half_right`: half widths at the top/bottom face; `half_forward` /
+///   `bottom_half_forward`: half depths at the top / bottom face (`bottom_half_forward` 0: equal to
+///   `half_forward`); `rounding`: edge radius and, for the abdomen and the pelvis, that extension.
+///   As for every rounded box (`bodyPartOutsideMm`), the sizes are reached where the straight wall
+///   ends, `rounding` inside the top and bottom faces.
 struct TorsoBlock {
     MilliMeterI32 top_half_right;
     MilliMeterI32 bottom_half_right;
     MilliMeterI32 half_forward;
     MilliMeterI32 rounding;
+    MilliMeterI32 bottom_half_forward{};
     constexpr bool operator==(TorsoBlock const&) const = default;
 };
 
@@ -107,6 +111,25 @@ struct BodyProportions {
     MilliMeterI32 backpack_top_half_right;
     MilliMeterI32 backpack_rounding;
 };
+
+/// \brief The torso's side-profile line at height `up` (body frame, mm): the half depth the front
+///   and back of the torso blocks follow. With `u0 = crotch_up + pelvis.rounding`, `u1 =
+///   shoulder_up - chest.rounding`, `f0 = pelvis.bottom_half_forward`, `f1 = chest.half_forward`:
+///   `f0 + (f1 - f0) * (clamp(up, u0, u1) - u0) / (u1 - u0)`. So `f0` at and below `u0`, `f1` at
+///   and above `u1`, and between them never outside `[min(f0, f1), max(f0, f1)]`, non-decreasing
+///   in `up` when `f1 >= f0`. Pure integer arithmetic (`/` truncates toward zero). Reads no other
+///   field.
+/// \pre `u0 < u1`.
+[[nodiscard]] constexpr MilliMeterI32 torsoHalfForwardAt(BodyProportions const& p,
+                                                         MilliMeterI32 up) {
+    MilliMeterI32 const bottom_up = p.crotch_up + p.pelvis.rounding;
+    MilliMeterI32 const top_up = p.shoulder_up - p.chest.rounding;
+    I32 const height_above_bottom =
+        (std::clamp(up, bottom_up, top_up) - bottom_up).numerical_value_in(mm);
+    I32 const full_height = (top_up - bottom_up).numerical_value_in(mm);
+    return p.pelvis.bottom_half_forward + (p.chest.half_forward - p.pelvis.bottom_half_forward) *
+                                              height_above_bottom / full_height;
+}
 
 /// \brief Heights and offsets derived from `BodyProportions` that the body and its attachments
 ///   use (body frame, mm).
