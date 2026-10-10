@@ -356,7 +356,7 @@ struct CrosshairSet {
 ///   `eventlog` top-right, fixed-pixel `offset=-16,88 size=520,360` -- at 1920x1080 that sits
 ///   directly under the `score` bar's own bottom edge (a small, resolution-independent clearance)
 ///   and ends above the vertical `speed` bar's own top edge; at 1280x720 the same fixed offsets
-///   place this reserved rect over the (shorter, vertically- centred) speed bar, though
+///   place this reserved rect over the (shorter, vertically-centred) speed bar, though
 ///   `render/hud.cpp`'s `drawEventLogElement` only ever plates the lines actually shown, so in
 ///   practice the visible plate reaches only as far down as however many lines are on screen,
 ///   rarely the full reserved height -- every one carrying a `name=`; lines 19..64 empty. Parses

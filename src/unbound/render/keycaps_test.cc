@@ -32,8 +32,9 @@ Keycap const* findAt(std::vector<Keycap> const& caps, int col, int row) {
     return nullptr;
 }
 
-// -- k_free: the 5x2, three-group layout --------------------------------------------- Up Forward
-//   Jet Down Left Back Right Attach
+// -- k_free: the 5x2, three-group layout ---------------------------------------------
+//   Up            Forward              Jet
+//   Down   Left   Back      Right      Attach
 
 TEST(KeymapCapsTest, FreeSetHasEightCapsAtTheDocumentedGridCells) {
     HudKeyLevels levels;
