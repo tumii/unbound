@@ -114,7 +114,7 @@ struct ArmReadyPath {
 ///   and `hangingWeaponPose`); `fire_hint` the drawn weapon arm's elbow hint (`ArmFireHint`,
 ///   `railArmPose`); `ready` the via of the ready path between the hang and the drawn pose
 ///   (`ArmReadyPath`, animation's `armReadyPose`; the heavy's large arm uses its mirror).
-/// \detail `idle_tilt_back` is the smallest multiple of 5 degrees in [0, 45] for which, at level
+/// \detail `idle_tilt_back` is the smallest multiple of 5 degrees in [0, 90] for which, at level
 ///   aim and yaw 0, with the stows of every weapon `carrierClass` can put on the suit's small
 ///   carrier (side arm, small) and medium carrier (side arm, small, medium) except the ball
 ///   launcher (`swingKeyframe(..., k_stow)` of animation/handover_pose.hpp, folded envelope, each
@@ -466,16 +466,6 @@ struct SuitGeometry {
     return std::min(floor, bodyLandmarks(body).backpack_top - (1 * mm));
 }
 
-/// \brief The utility-arm root of `p`: `(root_right, bodyLandmarks(p).backpack_rear,
-///   bodyLandmarks(p).backpack_top)`, the pack's top rear edge (the top centre of the
-///   backpack directly behind the player's neck), `root_right` right of centre (0 on the light and
-///   medium; searched on the heavy). Pure.
-[[nodiscard]] constexpr FrameOffsetMm derivedArmRoot(BodyProportions const& p,
-                                                     MilliMeterI32 root_right) {
-    BodyLandmarks const land = bodyLandmarks(p);
-    return {.right = root_right, .forward = land.backpack_rear, .up = land.backpack_top};
-}
-
 /// \brief The throw release point in the aim frame (origin at the eye) of an arm rooted at `root`
 ///   with release offset `release`, for an eye resting at `eye` (all body frame): `root + release
 ///   - eye` componentwise, so at a level aim the throw leaves from the arm's fling-end tip wherever
@@ -487,6 +477,29 @@ struct SuitGeometry {
             .up = root.up + release.up - eye.up};
 }
 
+/// \brief Whether `root` keeps the constexpr root rules of a suit with body `p` and capacity
+///   `capacity`: every component a multiple of 5 mm; `root.right == 0` when `capacity.large == 0`
+///   and `root.right > 0` otherwise; `p.shoulder_up <= root.up <= Y_top + r`; `root.forward <=
+///   -(p.neck_radius + p.inflation / 2) - r`; with `Y_top = p.yoke_bottom_up + 2 * p.yoke_half.up +
+///   p.inflation / 2` (the drawn yoke's top) and `r = k_utility_arm_segment_radius`. So the root
+///   sits at or above shoulder height, at most one segment radius above the drawn yoke, and at
+///   least one segment radius behind the drawn neck's back. Pure integer arithmetic (`/`
+///   truncates toward zero).
+[[nodiscard]] constexpr bool armRootRelationsHold(BodyProportions const& p,
+                                                  suit::WeaponCapacity const& capacity,
+                                                  FrameOffsetMm root) {
+    auto const step_of_five = [](MilliMeterI32 v) { return v.numerical_value_in(mm) % 5 == 0; };
+    if (!step_of_five(root.right) || !step_of_five(root.forward) || !step_of_five(root.up)) {
+        return false;
+    }
+    bool const side_ok = capacity.large == 0 ? root.right == 0 * mm : root.right > 0 * mm;
+    MilliMeterI32 const yoke_top = p.yoke_bottom_up + (2 * p.yoke_half.up) + (p.inflation / 2);
+    MilliMeterI32 const behind_neck =
+        -(p.neck_radius + (p.inflation / 2)) - k_utility_arm_segment_radius;
+    return side_ok && p.shoulder_up <= root.up &&
+           root.up <= yoke_top + k_utility_arm_segment_radius && root.forward <= behind_neck;
+}
+
 /// \brief The literal inputs of one `SuitGeometry` row; everything else is derived.
 struct SuitGeometryInputs {
     suit::SuitType type;
@@ -494,7 +507,7 @@ struct SuitGeometryInputs {
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing;
     std::array<MilliMeterI32, 3> carrier_segment_lengths;
     DegreeI32 idle_tilt_back;
-    MilliMeterI32 arm_root_right;
+    FrameOffsetMm arm_root;
     MilliMeterI32 weapon_arm_segment_length;
     ArmHang arm_hang;
     ArmFireHint arm_fire_hint;
@@ -509,7 +522,7 @@ struct SuitGeometryInputs {
 ///   the input `firing`; the throw entry plays no part); with `T = derivedThrusterLayout(type,
 ///   body_proportions)`, `thrusters = derivedThrusters(T)` and `thruster_entries =
 ///   thrusterEntries(T)`; `arm
-///   = {derivedArmRoot(body_proportions, arm_root_right), {l, l,
+///   = {arm_root, {l, l,
 ///   k_utility_arm_hand_segment_length}, k_utility_arm_segment_radius, idle_tilt_back, arm_hang,
 ///   arm_fire_hint, arm_ready}`; `body = buildBody(body_proportions)`; `core_body =
 ///   buildCoreBody(body_proportions)`; `eyes` and `optics` as `SuitGeometry` states; `skeleton =
@@ -522,7 +535,7 @@ struct SuitGeometryInputs {
     suit::SuitDescription const& description = suit::describe(in.type);
     MilliMeterI32 const eye_height = in.body_proportions.eye_up;
     MilliMeterI32 const l = in.weapon_arm_segment_length;
-    FrameOffsetMm const arm_root = derivedArmRoot(in.body_proportions, in.arm_root_right);
+    FrameOffsetMm const arm_root = in.arm_root;
     ThrusterLayout const thrusters = derivedThrusterLayout(in.type, in.body_proportions);
     MilliMeterI32 const stow_floor_up = derivedStowFloor(in.body_proportions, thrusters);
     std::array<FrameOffsetMm, static_cast<std::size_t>(FiringMount::k_count)> firing = in.firing;
@@ -663,7 +676,7 @@ inline constexpr std::array
                     }},
                     .carrier_segment_lengths = {{100 * mm, 0 * mm, 0 * mm}},
                     .idle_tilt_back = 10 * deg,
-                    .arm_root_right = 0 * mm,
+                    .arm_root = {.right = 0 * mm, .forward = -139 * mm, .up = 1420 * mm},
                     .weapon_arm_segment_length = 310 * mm,
                     .arm_hang = {.segment1_back = 10 * deg,
                                  .segment2_back = 165 * deg,
@@ -751,7 +764,7 @@ inline constexpr std::array
                     }},
                     .carrier_segment_lengths = {{110 * mm, 180 * mm, 0 * mm}},
                     .idle_tilt_back = 10 * deg,
-                    .arm_root_right = 0 * mm,
+                    .arm_root = {.right = 0 * mm, .forward = -169 * mm, .up = 1570 * mm},
                     .weapon_arm_segment_length = 450 * mm,
                     .arm_hang = {.segment1_back = 15 * deg,
                                  .segment2_back = 170 * deg,
@@ -839,7 +852,7 @@ inline constexpr std::array
                     }},
                     .carrier_segment_lengths = {{130 * mm, 210 * mm, 0 * mm}},
                     .idle_tilt_back = 0 * deg,
-                    .arm_root_right = 200 * mm,
+                    .arm_root = {.right = 200 * mm, .forward = -213 * mm, .up = 1720 * mm},
                     .weapon_arm_segment_length = 450 * mm,
                     .arm_hang = {.segment1_back = 15 * deg,
                                  .segment2_back = 170 * deg,
@@ -867,7 +880,7 @@ inline constexpr std::array
 ///   - Arm, with `l = arm.segment_lengths[0]`:
 ///     `arm.segment_lengths == {l, l, k_utility_arm_hand_segment_length}`, `l` a multiple of 10 mm
 ///     in [150, 450]; `arm.segment_radius == k_utility_arm_segment_radius`; `arm.idle_tilt_back` a
-///     multiple of 5 degrees in [0, 45]; `arm.hang.segment1_back` and `.segment2_back` multiples
+///     multiple of 5 degrees in [0, 90]; `arm.hang.segment1_back` and `.segment2_back` multiples
 ///     of 5 degrees in [0, 180]; `arm.hang.rear_drop` a multiple of 10 mm in [-200, 1000];
 ///     `arm.fire_hint.polar` in [0, 180] and `.azimuth` in [-180, 180], both multiples of 5
 ///     degrees; `arm.ready` keeps the steps and ranges documented on `ArmReadyPath`. A suit without
@@ -899,8 +912,7 @@ inline constexpr std::array
 ///     drawn back at the abdomen's top depth, which the side-profile line puts up to 21 mm in front
 ///     of the chest's top depth on the shipped rows).
 ///   - Skeleton: the clauses documented on `suitSkeleton`.
-///   - Attachments: `arm.root == (arm.root.right, backpack_rear, backpack_top)`
-///     (`derivedArmRoot`); the large arm's root is `mirroredAcrossRight(arm.root)` (the twin);
+///   - Attachments: the large arm's root is `mirroredAcrossRight(arm.root)` (the twin);
 ///     both pair roots have `right == backpackHalfRightAt(body_proportions, root.up)`; the small
 ///     pair's root and the small stow rest on `stow_floor_up == derivedStowFloor(body_proportions,
 ///     layout)`; `body_proportions.backpack_bottom_up <=
@@ -1015,11 +1027,11 @@ inline constexpr std::array
 ///   its rounding `backpack_half_forward - 3`, its bottom never above `k_pack_bottom_up_cap`
 ///   (static_asserted); the orbs are `derivedThrusters(derivedThrusterLayout(type,
 ///   body_proportions))` (thruster_placement.hpp); the stow floor (`derivedStowFloor`,
-///   `stow_floor_up`) is the top of the highest main orb, capped below the pack's top; utility-arm
-///   root is derived from the pack (`derivedArmRoot`, its `right` the input `arm_root_right`); the
+///   `stow_floor_up`) is the top of the highest main orb, capped below the pack's top; the
 ///   utility arm's radius and hand segment are the same on every suit
-///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the weapon-arm segment
-///   length `l`, `arm_root_right`, `arm_hang`, `arm_fire_hint` and `idle_tilt_back` are
+///   (`k_utility_arm_segment_radius`, `k_utility_arm_hand_segment_length`); the utility-arm root
+///   `arm_root`, the weapon-arm segment length `l`, `arm_hang`, `arm_fire_hint` and
+///   `idle_tilt_back` are
 ///   `//tools/arm_layout:search`'s output, `idle_tilt_back` by the rule on `ArmGeometry`;
 ///   `arm_ready` is `search --suit <suit> --ready`'s output (with the via hints and the forward
 ///   pitch branch of the ready solve); the sidearm position is a point in front of the eye, within
@@ -1815,7 +1827,7 @@ namespace detail {
         return false;
     }
     if (l_mm % 10 != 0 || l_mm < 150 || l_mm > 450) return false;
-    if (!fiveDegreeStepIn(arm.idle_tilt_back, 0, 45) ||
+    if (!fiveDegreeStepIn(arm.idle_tilt_back, 0, 90) ||
         !fiveDegreeStepIn(arm.hang.segment1_back, 0, 180) ||
         !fiveDegreeStepIn(arm.hang.segment2_back, 0, 180) ||
         !fiveDegreeStepIn(arm.fire_hint.polar, 0, 180) ||
@@ -1870,7 +1882,6 @@ namespace detail {
         return false;
     }
 
-    if (row.arm.root != derivedArmRoot(p, row.arm.root.right)) return false;
     if (thrown != derivedThrowOffset(row.arm.root,
                                      derivedArmReleaseOffset(row.arm.segment_lengths[0]),
                                      eyeRestPoint(p))) {

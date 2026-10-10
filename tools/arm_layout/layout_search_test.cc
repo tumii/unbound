@@ -36,7 +36,8 @@ I64 l1(FrameOffsetMm a, FrameOffsetMm b) {
 }
 
 I64 expectedFiringScore(suit::SuitType type, ArmLayout const& layout) {
-    I64 const arm = mmOf(layout.body.upper_arm_length) + mmOf(layout.body.forearm_length);
+    BodyProportions const& body = suitGeometry(type).body_proportions;
+    I64 const arm = mmOf(body.upper_arm_length) + mmOf(body.forearm_length);
     return (4 * std::llabs((2 * mmOf(layout.segment_length)) - arm)) +
            (2 * l1(layout.right_shoulder, tools::rightShoulderAnchor(type)));
 }
@@ -60,7 +61,8 @@ TEST(FiringScoreTest, IsTheDocumentedFormulaOnHandMadeLayouts) {
 ///   every move.
 TEST(FiringScoreTest, AnOffsetMoveCostsTwiceItsSizeAndALengthMoveEightTimes) {
     ArmLayout base = suitArmLayout(k_light);
-    I64 const arm = mmOf(base.body.upper_arm_length) + mmOf(base.body.forearm_length);
+    BodyProportions const& body = suitGeometry(k_light).body_proportions;
+    I64 const arm = mmOf(body.upper_arm_length) + mmOf(body.forearm_length);
     base.segment_length = MilliMeterI32{(arm / 2 - 60) * mm};
     I64 const s0 = firingScore(k_light, base);
     for (I32 const delta : {-40, -5, 10, 40}) {
@@ -75,7 +77,7 @@ TEST(FiringScoreTest, AnOffsetMoveCostsTwiceItsSizeAndALengthMoveEightTimes) {
 }
 
 double expectedHangScore(suit::SuitType type, ArmLayout const& layout) {
-    BodyLandmarks const land = bodyLandmarks(layout.body);
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(type).body_proportions);
     double const height = static_cast<double>(suit::describe(type).height.numerical_value_in(mm));
     double sum = 0.0;
     for (double const side : {1.0, -1.0}) {
@@ -140,7 +142,6 @@ TEST_F(LightSearchTest, IsDeterministic) {
     EXPECT_EQ(again.layout.hang, a.layout.hang);
     EXPECT_EQ(again.layout.idle_tilt_back, a.layout.idle_tilt_back);
     EXPECT_EQ(again.layout.right_shoulder, a.layout.right_shoulder);
-    EXPECT_EQ(again.layout.body.backpack_top_half_right, a.layout.body.backpack_top_half_right);
     EXPECT_EQ(again.firing, a.firing);
     EXPECT_EQ(again.firing_violations, a.firing_violations);
     EXPECT_EQ(again.hang_violations, a.hang_violations);
@@ -157,8 +158,8 @@ TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
     EXPECT_EQ(r.hang_violations, armHangViolations(r.layout, k_light).size());
     EXPECT_EQ(r.idle_violations, idleTiltViolations(r.layout, k_light).size());
     EXPECT_EQ(r.hand_violations,
-              handMountViolations(k_light, r.layout.body, at(FiringMount::k_hand),
-                                  at(FiringMount::k_sidearm))
+              handMountViolations(k_light, suitGeometry(k_light).body_proportions,
+                                  at(FiringMount::k_hand), at(FiringMount::k_sidearm))
                   .size());
     EXPECT_EQ(r.score_f, firingScore(k_light, r.layout));
     EXPECT_EQ(r.score_h, hangScore(k_light, r.layout));
@@ -168,11 +169,9 @@ TEST_F(LightSearchTest, CountsAndScoresAreTheRecountsOnTheResult) {
 
 TEST_F(LightSearchTest, ResultIsAdmissible) {
     ArmSearchResult const& r = result();
-    SuitGeometry const& row = suitGeometry(k_light);
     I64 const radius = suit::describe(k_light).radius.numerical_value_in(mm);
-    // The light has no large carrier: the row's root (right 0) and the row's body.
+    // The light has no large carrier: the root is on the centre plane.
     EXPECT_EQ(r.layout.root.right, 0 * mm);
-    EXPECT_EQ(r.layout.body.backpack_top_half_right, row.body_proportions.backpack_top_half_right);
     EXPECT_EQ(r.firing[static_cast<std::size_t>(FiringMount::k_left_shoulder)],
               firingOffset(k_light, FiringMount::k_left_shoulder));
     I64 const l = mmOf(r.layout.segment_length);

@@ -137,7 +137,7 @@ ArmLayout withState(ArmLayout layout, FiringState const& s) {
 /// \brief The firing descent from the four starts on `base` (its body and root).
 FiringState firingDescent(suit::SuitType type, ArmLayout const& base,
                           std::optional<FrameOffsetMm> floor) {
-    BodyProportions const& p = base.body;
+    BodyProportions const& p = suitGeometry(type).body_proportions;
     FrameOffsetMm const row = rightShoulderAnchor(type);
     MilliMeterI32 const radius = suit::describe(type).radius;
     auto const admissible = [&](FiringState const& s) {
@@ -270,7 +270,7 @@ ArmHang hangGrid(suit::SuitType type, ArmLayout const& base) {
 /// \brief The smallest idle tilt for `base`.
 DegreeI32 idleTilt(suit::SuitType type, ArmLayout base) {
     std::optional<std::pair<std::size_t, DegreeI32>> fewest;
-    for (I32 tilt = 0; tilt <= 45; tilt += 5) {
+    for (I32 tilt = 0; tilt <= 90; tilt += 5) {
         base.idle_tilt_back = tilt * deg;
         std::size_t const count = idleTiltViolations(base, type).size();
         if (count == 0) return tilt * deg;
@@ -349,13 +349,14 @@ std::pair<FrameOffsetMm, FrameOffsetMm> handMounts(suit::SuitType type, BodyProp
 }  // namespace
 
 I64 firingScore(suit::SuitType type, ArmLayout const& layout) {
-    I64 const reach = mmOf(layout.body.upper_arm_length + layout.body.forearm_length);
+    BodyProportions const& body = suitGeometry(type).body_proportions;
+    I64 const reach = mmOf(body.upper_arm_length + body.forearm_length);
     return (4 * std::abs((2 * mmOf(layout.segment_length)) - reach)) +
            (2 * l1(layout.right_shoulder, rightShoulderAnchor(type)));
 }
 
 I64 hangScore(suit::SuitType type, ArmLayout const& layout) {
-    BodyLandmarks const land = bodyLandmarks(layout.body);
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(type).body_proportions);
     double const pack_top = static_cast<double>(mmOf(land.backpack_top));
     double const pack_bottom = static_cast<double>(mmOf(land.backpack_bottom));
     double const pack_rear = static_cast<double>(mmOf(land.backpack_rear));
@@ -582,8 +583,8 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
             ? std::optional{(*previous)[toUnderlying(FiringMount::k_right_shoulder)]}
             : std::nullopt;
     ArmLayout row = suitArmLayout(type);
-    row.body.backpack_top_half_right = k_reference_backpack_top_half_right[toUnderlying(type)];
-    row.root = derivedArmRoot(row.body, 0 * mm);
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(type).body_proportions);
+    row.root = {.right = 0 * mm, .forward = land.backpack_rear, .up = land.backpack_top};
     std::optional<ArmCandidate> best;
     if (suit::describe(type).capacity.large > 0) {
         std::span<ThrusterGeometry const> const orbs = suitThrusters(type);
@@ -598,16 +599,13 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
             I64 const g = g0 + offset;
             ArmLayout base = row;
             MilliMeterI32 const root_right = static_cast<I32>(g) * mm;
-            base.body.backpack_top_half_right = std::max(row.body.backpack_top_half_right,
-                                                         root_right + k_utility_arm_segment_radius);
             std::size_t const fields =
-                thrusterFieldViolations(type, buildBody(base.body), orbs, k_pack_check_flame_mm)
+                thrusterFieldViolations(type, suitGeometry(type).body, orbs, k_pack_check_flame_mm)
                     .size();
-            std::fprintf(stderr, "[arm_layout] %s root %lld mm, pack top %lld mm: %zu fields\n",
-                         suitName(type), static_cast<long long>(g),
-                         static_cast<long long>(mmOf(base.body.backpack_top_half_right)), fields);
+            std::fprintf(stderr, "[arm_layout] %s root %lld mm: %zu fields\n", suitName(type),
+                         static_cast<long long>(g), fields);
             if (fields != 0) continue;
-            base.root = derivedArmRoot(base.body, root_right);
+            base.root.right = root_right;
             ArmCandidate const candidate = searchArm(type, base, floor, 2 * std::abs(g - g0));
             std::fprintf(stderr, "[arm_layout] %s root %lld mm: %zu violations, cost %lld\n",
                          suitName(type), static_cast<long long>(g), candidate.violations,
@@ -625,7 +623,7 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
         best = searchArm(type, row, floor, 0);
     }
     ArmLayout const& layout = best->layout;
-    auto const [hand, sidearm] = handMounts(type, layout.body, previous);
+    auto const [hand, sidearm] = handMounts(type, suitGeometry(type).body_proportions, previous);
     ArmSearchResult result{};
     result.layout = layout;
     result.firing = suitGeometry(type).firing;
@@ -640,7 +638,8 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
     result.firing_violations = armFiringViolations(layout, type).size();
     result.hang_violations = armHangViolations(layout, type).size();
     result.idle_violations = idleTiltViolations(layout, type).size();
-    result.hand_violations = handMountViolations(type, layout.body, hand, sidearm).size();
+    result.hand_violations =
+        handMountViolations(type, suitGeometry(type).body_proportions, hand, sidearm).size();
     result.score_f = firingScore(type, layout);
     result.score_h = hangScore(type, layout);
     return result;
