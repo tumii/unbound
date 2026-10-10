@@ -81,7 +81,7 @@ void advanceFlags(WorldState* next, GameMap const& map, NanosecondI64 dt,
 
 /// \brief Resolves this tick's flag touches, agents then flags in vector order, at most one action
 ///   per agent per tick, first match wins; only agents with `armor > 0`,
-///   `spawn_hold_remaining_ns == 0` AND `!isOvercharged(agent)` (PLAN-overcharge-state: an
+///   `spawn_hold_remaining_ns == 0` AND `!isOvercharged(agent)` (an
 ///   overcharged agent's arm is inert, so it can neither grab nor return -- and it never has a
 ///   flag to capture with, since `dropFlagsOfOverchargedCarriers` already took it away the tick
 ///   it became overcharged) act -- `agent` here is `*next`'s own POST-`step()` state (this
@@ -184,8 +184,7 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
                           WorldStepEvents* events_out);
 
 /// \brief Every living (`armor > 0`), NOT currently spawn-held (`spawn_hold_remaining_ns == 0`)
-///   agent of `*next` with `arm_item == k_flag` and `isOvercharged(agent)` (PLAN-overcharge-state:
-///   overcharge, whether from a dash or a shock blast, drops a carried flag the very tick it
+///   agent of `*next` with `arm_item == k_flag` and `isOvercharged(agent)` (overcharge, whether from a dash or a shock blast, drops a carried flag the very tick it
 ///   starts) lets its flag go: the arm is released (as a throw does), and, when it is the CURRENT
 ///   holder of a `k_carried` flag, that flag is launched through `launchFlagProjectile` at pole
 ///   base `agent.body.position` with velocity `agent.body.velocity` (let go, not pushed -- unlike

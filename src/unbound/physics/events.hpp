@@ -36,14 +36,14 @@ enum class DamageSource : std::uint8_t {
     k_collision
 };
 
-/// \brief Whether a direct hit forces a carried flag out of its holder's arm (PLAN-shock-payload-
-///   flag-drop, restricted to a THROWN grenade by PLAN-night1-launcher-kinetic): `k_conc` (a
+/// \brief Whether a direct hit forces a carried flag out of its holder's arm (restricted to a
+///   THROWN grenade): `k_conc` (a
 ///   THROWN `weapon::PayloadType::k_impulse` direct hit -- the flag flies off along the hit,
 ///   "conced" away), `k_in_place` (a THROWN `weapon::PayloadType::k_shock` direct hit -- dropped at
 ///   the carrier's feet, no extra impulse), `k_none` otherwise (every non-grenade kind, an
 ///   explosive-payload grenade, a splash hit, a self-hit, or a FIRED kinetic round -- the thumper,
 ///   any grenade launcher -- even though it carries the same `k_impulse` payload). "Thrown" means
-///   `weapon::isArmThrowable(ProjectileState::weapon)`; today every `k_shock` grenade is
+///   `weapon::isArmThrowable(ProjectileState::weapon)`; every `k_shock` grenade is
 ///   thrown (no fired weapon spawns one), so only the kinetic branch is actually gated by this. Set
 ///   only by `resolveProjectileCollisions` on `DamageEvent`; consumed by `physics/flag_step.hpp`'s
 ///   `applyForcedFlagDrops`.

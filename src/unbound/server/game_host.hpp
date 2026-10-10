@@ -39,7 +39,7 @@ inline constexpr int k_client_timeout_ticks = 500;
 /// \brief The stale-uid takeover threshold: a joiner is released immediately (as if timed out),
 ///   rather than making a rejoining twin wait, once it has sent nothing for this many ticks (1 s
 ///   at the 100 Hz sim) -- see `GameHost::scores()`'s own doc and `GameServer::setAgentUid`.
-/// \detail Engineering choice (developer 2026-09-21): far above any jitter or packet gap a live
+/// \detail Engineering choice: far above any jitter or packet gap a live
 ///   client shows, far below `k_client_timeout_ticks` (500), and shorter than any process
 ///   restart. "As if timed out" includes the match-event feed: the released agent gets exactly
 ///   one `k_player_left` (`MatchEventKind::k_player_left`), like the ordinary timeout path's own
@@ -98,8 +98,8 @@ class GameHost {
     ///   result as the ego's reservation (with `direction`), and -- unless `reserve_only` -- resets
     ///   the ego's body to the (possibly relocated) spawn state.
     /// \detail `spawn` must come from the host's own spawn factory (the hold is already set); a
-    ///   relocated point is rebuilt through that factory, keeping `spawn.vitals.hold_until_release`
-    ///   (PLAN-kill-cam); the recorded last spawn request never asks for the hold, so a promotion
+    ///   relocated point is rebuilt through that factory, keeping `spawn.vitals.hold_until_release`;
+    ///   the recorded last spawn request never asks for the hold, so a promotion
     ///   replay (spawnPromoted) spawns unheld. Reservation and last-spawn-request are
     ///   remembered even while the ego is a spectator (a later promotion replays them). Keeps the
     ///   rest of the world (bots, joiners) intact -- so the host dying doesn't disturb anyone.
@@ -262,7 +262,7 @@ class GameHost {
     void setCommandSessionFacts(std::size_t bot_count, bool map_hosts_slice_wars);
 
     /// \brief Handle everything queued on the client link (join / spawn / inputs).
-    /// \detail PLAN-kill-cam: a k_spawn_request re-spawning a joiner that already has an agent id
+    /// \detail A k_spawn_request re-spawning a joiner that already has an agent id
     ///   stamps the new body's `vitals.hold_until_release` from the request; a first spawn (a new
     ///   id) never does. A k_spawn_release calls `GameServer::releaseSpawnHold` on the sender's own
     ///   agent only; a sender without an agent id is ignored.
@@ -412,7 +412,7 @@ class GameHost {
         // two arrives last.
         bool joined_announced = false;
         // This joiner's spawn reservation -- filled from its own k_spawn_request (which IS the
-        // reservation announcement, PLAN-spawn-funnel) rather than a separate marker message.
+        // reservation announcement) rather than a separate marker message.
         // Persists across death; dropped only when the joiner disconnects.
         std::optional<SpawnMarkerData> spawn_marker;
         // The team this joiner picked BEFORE it had an id: the join funnel

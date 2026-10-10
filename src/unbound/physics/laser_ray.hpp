@@ -16,7 +16,7 @@ namespace unbound {
 ///   (physics/deployable_step.hpp stepMarker).
 inline constexpr double k_marker_laser_solid_step_mm = 250.0;
 
-/// \brief How far an agent's wrist laser reaches (1 km; developer 2026-10-03, so the chaingun L's
+/// \brief How far an agent's wrist laser reaches (1 km, so the chaingun L's
 ///   mark exists out to about its rounds' reach): the V laser's drawn beam
 ///   (preview/marker_laser.hpp) and the ballistic aim's mark (physics/ballistic_aim.hpp).
 inline constexpr double k_marker_laser_range_mm = 1'000'000.0;

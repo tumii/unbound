@@ -8,8 +8,7 @@
 #include "unbound/common/playback_speed.hpp"
 #include "unbound/common/units.hpp"
 
-// playback_clock.hpp: PlaybackClock's speed steps, pause, advance and jumps (PLAN-replay-playback
-// "Clock").
+// playback_clock.hpp: PlaybackClock's speed steps, pause, advance and jumps.
 namespace unbound::replay {
 namespace {
 

@@ -412,7 +412,7 @@ TEST(GameHostTest, BroadcastsRosterWithHostAndJoinerIdentity) {
 
 // Spawn markers mirror the roster: the host persists its own reservation
 // (respawnLocal) and the joiner's (its own k_spawn_request IS the
-// reservation announcement, PLAN-spawn-funnel), then broadcasts the set as
+// reservation announcement), then broadcasts the set as
 // k_spawn_markers keyed by agent id -- what draws everyone's spawn marker.
 TEST(GameHostTest, BroadcastsSpawnMarkersWithHostAndJoiner) {
     GameMap const map = makeFlatMap();
@@ -570,7 +570,7 @@ TEST(GameHostTest, ScoresTruncatesAnOverLongLocalIdentityNameToTheWireLimit) {
     EXPECT_TRUE(found_host);
 }
 
-// PLAN-prenet-identity-and-blast fix round 1: scores()'s own doc now states the pre-tick gap
+// scores()'s own doc states the pre-tick gap
 // explicitly -- a pre-composed agent (the host's own ego here) has NO row until the first
 // tick() runs, even though GameServer::nameOf/isPresent are already meaningful for it from
 // construction (see GameServer's own pre-composed-world constructor doc).
@@ -785,7 +785,7 @@ TEST(GameHostTest, AnnouncesSliceViewAllowedByDefault) {
     for (SessionInfoData const& info : infos) EXPECT_TRUE(info.slice_view_allowed);
 }
 
-// The plan's smoke: a no-slice host joined over the wire announces an unclamped session that
+// Smoke test: a no-slice host joined over the wire announces an unclamped session that
 // forbids the slice view, at join and on every cadence re-broadcast.
 TEST(GameHostTest, AnnouncesSliceViewForbiddenAtJoinAndOnCadence) {
     GameMap const map = makeFlatMap();
@@ -1586,7 +1586,7 @@ TEST(GameHostTest, HoldsATeamPickMadeBeforeTheJoinersFirstSpawn) {
     EXPECT_EQ(joiner.team_id, 2) << "the held pick reached the first body";
 }
 
-// --- Loadout validation (PLAN-inventory-system, PLAN-loadout-screen) -------
+// --- Loadout validation -------
 // GameHost::SpawnFactory's own doc contract: "The loadout handed here has
 // already passed validateLoadout (or is sanitizeLoadout's repair of one that
 // didn't)."
@@ -1693,9 +1693,9 @@ TEST(GameHostTest, ValidCustomLoadoutSpawnsExactlyWhatWasRequested) {
     EXPECT_TRUE(checked) << "the joiner never got a body to check";
 }
 
-// --- Auto-join (F5) -------------------------------------------------------
+// --- Auto-join -------------------------------------------------------
 
-// F5's core promise, and this plan's designated smoke test (host on tdm with
+// Auto-join's core promise, and its smoke test (host on tdm with
 // one human on team 1; a second client connects, auto-joins, spawns, and the
 // host's own state shows it on team 2): an id-less joiner's k_auto_team is
 // resolved immediately -- reserved into `pending_team` before it even has an
@@ -1862,8 +1862,7 @@ TEST(GameHostTest, RequestLocalAutoTeamPicksTheEmptierTeamAndUpdatesLocalTeam) {
 
 // End-to-end team mode: the whole path from server config's rules through
 // team assignment, friendly-fire suppression, per-team kill scoring, and the
-// k_match_state broadcast -- exercised together for the first time (a real
-// team-having mode had never actually been run; see ISSUES.md/STATUS.md).
+// k_match_state broadcast -- exercised together.
 // Two "clients" pick opposing teams: the host's own local ego (the direct
 // GameServer path a listen host uses) and a real joiner over the wire (the
 // k_team_request path a remote client uses). Damage is injected the same
@@ -2897,7 +2896,7 @@ TEST(GameHostTest, BothDuelJoinersGetBodiesAndTheRoundGoesLive) {
 }
 
 // THE regression for "a killed duelist can enter a spawn/despawn loop that
-// draws round after round" (docs/ISSUES.md, playtest 2026-08-10): once B is
+// draws round after round" (docs/ISSUES.md): once B is
 // eliminated, the round must end EXACTLY once (a clean win for the survivor,
 // not a draw), and B's respawn -- fed back well away from the survivor, so
 // this isolates the ROUND MACHINERY from selectSpawn's separation search --
@@ -3006,11 +3005,10 @@ TEST(GameHostTest, DuelLoserRespawnsOnceAndTheRoundDoesNotLoop) {
     ASSERT_NE(loser_after, nullptr) << "the loser never got its body back";
 }
 
-// PLAN-spawn-funnel superseded selectSpawn's enemy-clearance search (ISSUES.md "Spawn separation
-// is mitigation, not a cure") with the spawn orb (PlayerState::vitals.spawn_hold_remaining_ns): an
-// enemy reservation no longer moves a pick at all, so the "requesting the survivor's exact spot
-// still lands clear" regression this file used to pin here no longer applies -- the orb is what
-// protects the fresh spawn instead. The round-machinery regression above
+// selectSpawn has no enemy-clearance search (ISSUES.md "Spawn separation
+// is mitigation, not a cure"); the spawn orb (PlayerState::vitals.spawn_hold_remaining_ns) protects
+// a fresh spawn instead: an enemy reservation does not move a pick at all, so there is no
+// "requesting the survivor's exact spot still lands clear" test here. The round-machinery regression above
 // (DuelLoserRespawnsOnceAndTheRound DoesNotLoop) still covers the spawn/despawn loop itself.
 
 // "Die and re-pick" over the wire: a joiner's k_suicide_request kills ITS body
@@ -3199,7 +3197,7 @@ TEST(GameHostTest, PlayBoundsConfinesTheJoinerThroughTheWholeHostPath) {
         << "the joiner never got close to the play_bounds wall -- this test proves nothing";
 }
 
-// PLAN-out-of-bounds-grid smoke test, other half: a round already in flight ignores an authored
+// Smoke test, other half: a round already in flight ignores an authored
 // play_bounds entirely -- through the same whole host/tick/stepProjectile path -- crossing straight
 // through the inset rectangle that stops a suit dead.
 TEST(GameHostTest, PlayBoundsNeverStopsAnInFlightProjectile) {
@@ -3403,7 +3401,7 @@ TEST(GameHostTest,
     EXPECT_EQ(client_a.match_state->zone_owners, (std::vector<std::uint8_t>{255, 255, 0}));
 }
 
-// PLAN-client-actions M4: every k_game_events batch carries the host's map generation, and a
+// Every k_game_events batch carries the host's map generation, and a
 // map change raises it, so a client can drop a batch produced before the change.
 TEST(GameHostTest, GameEventBatchesAfterAMapChangeCarryAHigherGeneration) {
     GameMap const map = makeFlatMap();

@@ -66,8 +66,8 @@ struct FlagState {
 ///   moves as one body of `suit_mass + m`, the flag contributing inertia against the suit's own
 ///   non-gravity velocity change and its own quadratic air drag:
 ///   `-(m / (suit_mass + m)) * (dv_non_gravity + c * |velocity| * velocity * dt)`, with `m` and `c`
-///   the `k_flag` body's mass and air drag (`weapon::describe(ProjectileType::k_flag)`,
-///   PLAN-flag-carrier-load, one mass everywhere since PLAN-flag-as-projectile).
+///   the `k_flag` body's mass and air drag (`weapon::describe(ProjectileType::k_flag)`;
+///   one mass everywhere).
 /// \pre `suit_mass > 0`; `dt > 0`.
 /// \detail `velocity` is the carrier's velocity at the start of the tick; `dv_non_gravity` is the
 ///   suit's own velocity change this tick with gravity's own `g * dt` removed whenever the

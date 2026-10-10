@@ -8,8 +8,7 @@
 # Output: <out>/<model>_<size>/<camera>/.
 # Correct (mesh): the ego has the dark, small disc under its feet; the light has a fainter, wider
 # disc on the floor straight below it; the heavy has none; the flying suits are shaded like the
-# standing one (lit side, darker underside). Correct (body): the picture of before
-# PLAN-suit-shading (render the same script on main to compare), no disc anywhere.
+# standing one (lit side, darker underside). Correct (body): the unshaded picture, no disc anywhere.
 # Wrong: a disc under the heavy, a disc in the air, the light's disc as dark as the ego's.
 # Extra arguments after the output directory go to the scene viewer. Run
 # `bazel build //tools/scene_viewer` first; this only runs the already-built binary.

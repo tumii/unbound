@@ -317,8 +317,7 @@ class Renderer2d final : public Renderer {
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
-    ///   the true muzzle rather than only from the tick a viewer first draws it (2026-09-07
-    ///   developer finding "render projectile trails FROM THE MUZZLE").
+    ///   the true muzzle rather than only from the tick a viewer first draws it.
     /// \detail `p.prev_position` is the round's own pre-step position for whichever tick this is
     ///   the first one rendered on -- exactly the muzzle for a freshly-fired LOCAL round
     ///   (spawnFiredProjectile/spawnThrownProjectile place a round AT the muzzle, then step()

@@ -1015,8 +1015,7 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             // events of its own (the host reads its own straight from events()).
             // One marker per tick is enough; carried reliably, so a dropped
             // datagram costs no flash. `amount > 0` excludes a zero-amount event
-            // (a flag-forcing shock hit on an empty-energy target, PLAN-shock-
-            // payload-flag-drop fix round 2) from flashing a hit marker for a hit
+            // (a flag-forcing shock hit on an empty-energy target) from flashing a hit marker for a hit
             // that dealt no damage.
             if (std::optional<HitConfirmData> const confirm =
                     hitConfirmFor(m_server.events(), *joiner.agent_id)) {
@@ -1037,8 +1036,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
         // including a bodiless spectator (no agent_id yet, e.g. one that chose
         // to watch before ever spawning): it has no shots of its own, but this
         // is the only channel it has for reconstructing OTHER agents'
-        // projectiles/explosions client-side. Gating this on agent_id left such
-        // a spectator's stream empty forever (playtest 2026-08-10).
+        // projectiles/explosions client-side. Gating this on agent_id would leave such
+        // a spectator's stream empty forever.
         joiner.pending_events.insert(joiner.pending_events.end(), tick_events.begin(),
                                      tick_events.end());
     }

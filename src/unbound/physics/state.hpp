@@ -174,7 +174,7 @@ struct AgentVitals {
     NanosecondI64 spawn_hold_remaining_ns = 0 * ns;
     /// While true, the spawn hold never counts below one tick: a body whose hold is > 0 stays held
     /// until `GameServer::releaseSpawnHold` clears this (see physics_world.hpp step's held-body
-    /// rule; PLAN-kill-cam). Carried unchanged by step(); inert on a body whose hold is already 0.
+    /// rule). Carried unchanged by step(); inert on a body whose hold is already 0.
     /// Stamped by the server's player-requested respawn paths, never by first spawns or bots.
     bool hold_until_release = false;
 };
@@ -288,7 +288,7 @@ struct AgentGrapple {
     /// it in either case (`grappleCordVisible`).
     Vec3Point<ExactLength> anchor;
     /// Time the post-miss cord stays drawn: set by stepWorld's cast to
-    /// `weapon::describe(k_grapple).lifetime` (1s, PLAN-grapple-rope: also the k_flying_off
+    /// `weapon::describe(k_grapple).lifetime` (1s, also the k_flying_off
     /// duration) on a `k_miss` cast, to `Grapple::retract` (400ms) on a `k_ground` cast, 0 on a
     /// `k_attached` cast, decayed by dt to 0 every tick in step() otherwise -- reaching 0 clears
     /// `miss` to `k_none`.

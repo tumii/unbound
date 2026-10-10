@@ -110,13 +110,13 @@ TEST(HudKeyLevelsFromActionLevelsTest, UnrelatedFireActionYieldsAllFalse) {
     EXPECT_TRUE(sameKeyLevels(hudKeyLevelsFromActionLevels(levels), HudKeyLevels{}));
 }
 
-// Root-cause regression for "up and down keys are not properly highlighted in HUD":
+// The up and down keys are highlighted in the HUD:
 // configs/default.input.cfg leaves bind_jump/bind_ski EMPTY
 // and binds Up/Left Ctrl to the composite bind_up_jump and Down/Space to bind_ski_down instead --
 // exactly the sources hudKeyLabels already reads for those two caps' bound-key labels (see
-// hud_weapon_keys.cpp). Reading only the elemental InputAction::k_jump/k_ski left the keymap
-// element's UP/DOWN caps unlit under the out-of-the-box bindings even while held, while LEFT/
-// RIGHT/JET (no composite alternative) lit correctly -- matching the developer's report precisely.
+// hud_weapon_keys.cpp). The keymap element's UP/DOWN caps must light under the out-of-the-box
+// bindings while held, not only when the elemental InputAction::k_jump/k_ski are read; LEFT/
+// RIGHT/JET (no composite alternative) light from their own actions.
 TEST(HudKeyLevelsFromActionLevelsTest, DefaultBindingsCompositeUpJumpAndSkiDownLightTheirCaps) {
     ActionLevels up_jump_levels{};
     up_jump_levels[static_cast<std::size_t>(InputAction::k_up_jump)] = true;

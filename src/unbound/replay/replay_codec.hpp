@@ -58,7 +58,7 @@ struct ReplayScan {
     bool truncated = false;
 };
 
-/// \brief Reads the header and walks the record headers only (PLAN-replay-browser "Listing").
+/// \brief Reads the header and walks the record headers only.
 /// \detail The same errors and truncation rule as `decodeReplay`: it throws std::runtime_error on
 ///   exactly the bytes `decodeReplay` throws on, and otherwise yields `decodeReplay`'s header,
 ///   its `truncated`, the times of its first and last record as `first_time` and `last_time`

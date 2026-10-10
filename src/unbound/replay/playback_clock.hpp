@@ -14,8 +14,7 @@ inline constexpr int k_speed_step_percent = k_playback_speed_step_percent;
 ///   (`k_playback_speed_max_percent`).
 inline constexpr int k_speed_max_percent = k_playback_speed_max_percent;
 
-/// \brief Playback position and speed over the recording times [start, end] (PLAN-replay-playback
-///   "Clock"). Pure: reads no clock; the caller passes the elapsed wall time in.
+/// \brief Playback position and speed over the recording times [start, end]. Pure: reads no clock; the caller passes the elapsed wall time in.
 /// \detail Speed is a percent in {-k_speed_max_percent .. -k_speed_step_percent,
 ///   k_speed_step_percent .. k_speed_max_percent} in steps of k_speed_step_percent; 0 never
 ///   occurs. A new clock is at `start`, 100 %, not paused, with `jumps() == 0`.
@@ -53,7 +52,7 @@ class PlaybackClock {
     void jumpBy(NanosecondI64 delta);
     /// \brief Position = t, clamped to [start, end]; speed and pause unchanged; `jumps()` + 1.
     void jumpTo(NanosecondI64 t);
-    /// \brief Moves the end to `end` (a growing live buffer, PLAN-live-spooling); the position is
+    /// \brief Moves the end to `end` (a growing live buffer); the position is
     ///   clamped to [start, new end]; speed, pause and `jumps()` are unchanged (a clamp is not a
     ///   jump). Later calls (`advance`, the jumps, `togglePause`) use the new end.
     /// \pre start <= end.

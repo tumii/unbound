@@ -78,7 +78,7 @@
 // The 3D (SDL_GPU) backend behind the render:api Renderer seam: the star/
 // terrain/structure/entity passes, the gameplay/mouselook/fly/map cameras, the
 // 3D HUD overlays, and the sub-tick projectile streaks -- everything the shell
-// used to drive inline. Owns the GpuContext (which also cycles the ImGui
+// delegates to it. Owns the GpuContext (which also cycles the ImGui
 // SDLGPU3 + platform backends in its ctor/dtor).
 
 namespace unbound {
@@ -465,8 +465,8 @@ class Renderer3d final : public Renderer {
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
-        // gameplay_hud/aim_hud are the same conditions status bars/weapons/the speed bar and the
-        // crosshair used to draw under individually, before they became layout elements. aim_hud is
+        // gameplay_hud/aim_hud are the conditions the status bars/weapons/the speed bar and the
+        // crosshair draw under. aim_hud is
         // the crosshair's own gate (the drawAttachIndicator3d condition below), which unlike
         // gameplay_hud needs the ego's own body; crosshair_hud widens it to a first-person follow,
         // where the crosshair shows the followed player's aim. world_hud is the minimap's own gate,
@@ -869,23 +869,21 @@ class Renderer3d final : public Renderer {
     ///   `render/visuals.hpp`'s `beamSegment(muzzle, p.position, p.velocity)`.
     /// \detail `render/visuals.hpp`'s `beamMuzzleFromFlight(p.prev_position, p.velocity, age_ns)`
     ///   recovers the muzzle purely from the round's own recorded flight -- exact for a
-    ///   freshly-fired LOCAL round (age 0: `prev_position` IS the muzzle) and, unlike the
-    ///   firer-pose reconstruction this replaced ('s `beamMuzzlePoint`), independent of whether the
+    ///   freshly-fired LOCAL round (age 0: `prev_position` IS the muzzle) and, unlike a
+    ///   firer-pose reconstruction (`beamMuzzlePoint`), independent of whether the
     ///   firer is still on the field or has moved since firing. `p` here may equally be a LOCAL
     ///   round (from `WorldState::projectiles`) or a RECONSTRUCTED REMOTE one
     ///   (`client/remote_projectile_reconstructor.hpp`'s own output, folded into the same
     ///   `FrameScene::projectiles` upstream): both obey the one spawn-tick convention
     ///   `beamMuzzleFromFlight`'s own `\pre` names, the remote case by construction of
     ///   `RemoteProjectileReconstructor::ingest` (see that class's own doc for how), so this call
-    ///   needs no kind of remote-vs-local branch here. 2026-09-08 art-critic fix round 3:
-    ///   `beamSegment` itself, not this cache, is what now guarantees the DRAWN direction is always
-    ///   exactly `normalize(p.velocity)` -- rebuilding `end` from `muzzle + direction * distance`
-    ///   every tick instead of drawing straight to `p.position` means a round whose own collision
-    ///   resolution left its recorded position off the true fired line (round 2's own finding:
-    ///   `projectile.cpp`'s map-edge wall clamp used to clip one axis while leaving the other two
-    ///   at their full, unclamped travel, which a "nigh-hitscan" round could overshoot far enough
-    ///   to bend the segment noticeably -- fixed at the source, but this stays defensive) never
-    ///   shows up as a drawn pitch/drift error, only ever as a (correct) length one. Every later
+    ///   needs no kind of remote-vs-local branch here. `beamSegment` itself, not this cache,
+    ///   guarantees the DRAWN direction is always exactly `normalize(p.velocity)` -- rebuilding
+    ///   `end` from `muzzle + direction * distance` every tick instead of drawing straight to
+    ///   `p.position` means a round whose own collision resolution left its recorded position off
+    ///   the true fired line (e.g. a map-edge wall clamp that clips one axis and leaves the other
+    ///   two at their full travel, which a "nigh-hitscan" round could overshoot far enough to bend
+    ///   the segment noticeably) never shows up as a drawn pitch/drift error, only ever as a (correct) length one. Every later
     ///   tick this same round is still live (a miss flying its own full lifetime) only grows `end`
     ///   further along that same fixed direction; the muzzle, once set, never moves again.
     void updateBeamTrail(FrameScene const& s, ProjectileState const& p) {
@@ -925,8 +923,7 @@ class Renderer3d final : public Renderer {
     }
 
     /// \brief Seeds a just-first-seen projectile's (empty) trail so its streak always starts at
-    ///   the true muzzle rather than only from the tick a viewer first draws it (2026-09-07
-    ///   developer finding "render projectile trails FROM THE MUZZLE").
+    ///   the true muzzle rather than only from the tick a viewer first draws it.
     /// \detail `p.prev_position` is the round's own pre-step position for whichever tick this is
     ///   the first one rendered on -- exactly the muzzle for a freshly-fired LOCAL round
     ///   (spawnFiredProjectile/spawnThrownProjectile place a round AT the muzzle, then step()
@@ -1010,8 +1007,7 @@ class Renderer3d final : public Renderer {
     // so an upper terrain slab on a multi-layer map can never bury it -- the
     // same depth-test-exempt reasoning that already covers the zone overlay
     // (spawn_zone_renderer.cpp's "no depth test/write" pipeline), applied here
-    // to the marker instead of the paint. Was previously a depth-tested
-    // `m_entity` sphere (ISSUES.md, ship-gating playtest 2026-08-09).
+    // to the marker instead of the paint (ISSUES.md, ship-gating playtest 2026-08-09).
     void drawMapSelectPreviewOverlay(FrameScene const& s, Camera3D const& cam) {
         if (!s.have_live_pick) return;
         Vec3 const origin = groundLift(s.live_pick_point);
@@ -1067,9 +1063,7 @@ class Renderer3d final : public Renderer {
     // a whole map is viewed from, a real blast radius is well under that floor almost always
     // anyway. Agent discs read at `render::overviewAgentRadiusPx`'s readable floor only (this
     // camera's perspective gives no single mm -> px ratio either, so the true-occupancy term
-    // there -- `view.pixels_per_mm` left at its default 0 -- never contributes): they no longer
-    // read at the flat views' fixed 3.5/4.5/5.5 px-at-scale-1 table, which PLAN-minimap-symbols
-    // deleted.
+    // there -- `view.pixels_per_mm` left at its default 0 -- never contributes).
     void drawOverviewSymbols3d(HudState const& hud_state, Camera3D const& cam) {
         if (hud_state.overview == nullptr) return;
         OverviewFrame const& frame = *hud_state.overview;
@@ -1256,10 +1250,9 @@ class Renderer3d final : public Renderer {
                     SDL_FColor shell_color = k_shield_border_color;
                     shell_color.a = k_deployable_shield_shell_alpha;
                     if (deployable.kind == DeployableKind::k_protector_turret) {
-                        // 2026-09-07 developer playtest ("reuse the suit's drawer, we do not see
-                        // the shield in the ground anyway"): the previous cylinder + full-sphere
-                        // pair double-drew the dome's lower hemisphere, showing as a visible orb
-                        // bulge at the tower/dome seam. The medium suit's capsule mesh (see the
+                        // Reuses the suit's drawer: a cylinder + full-sphere pair would double-draw
+                        // the dome's lower hemisphere, showing as a visible orb bulge at the
+                        // tower/dome seam. The medium suit's capsule mesh (see the
                         // static_assert above) is ONE seamless shell reproducing the tower+dome
                         // silhouette exactly, anchored so its top pole lands on the dome's own
                         // top; its excess length below that sinks well underground, never seen.
@@ -1545,8 +1538,8 @@ class Renderer3d final : public Renderer {
     ///   world mm, in every camera through this same call -- no eye-frame transform), full bright
     ///   at the fire tick and fading to nothing over its own `trailWindowNsForProjectile` --
     ///   instead of the general dotted streak `drawProjectiles` otherwise builds, which reads as an
-    ///   invisible smudge along the railgun slug's long, perfectly straight near-hitscan path
-    ///   (2026-09-07 developer finding, "draw the shot as one cylinder"). A no-op once its own
+    ///   invisible smudge along the railgun slug's long, perfectly straight near-hitscan path.
+    ///   A no-op once its own
     ///   alpha has reached 0 or its two endpoints coincide.
     void drawBeamTrail(BeamCache const& cache, std::int64_t sim_now_ns) {
         std::int64_t const age_ns = sim_now_ns - cache.spawn_ns;
@@ -1573,7 +1566,7 @@ class Renderer3d final : public Renderer {
     ///   shared kind with shotgun pellets and the protector turret's own rounds) submits contiguous
     ///   truncated cones (`ui::buildTracerCones`, `addTranslucentOrientedCone`'s 6-argument
     ///   overload) instead of the general translucent sphere streak (`ui::buildTracerStreak`,
-    ///   `addTranslucentSphere`) every other kind still draws -- PLAN-chaingun-tracer. Every alpha
+    ///   `addTranslucentSphere`) every other kind still draws. Every alpha
     ///   is multiplied by `fade` (the round's `outOfMapFade`, 1 inside the map). Every cone end and
     ///   streak sample is widened to at least `k_projectile_trail_min_px` on screen at its own
     ///   distance from `camera_pos_mm` (`viewport_px_per_radian` converts pixels to angle). A

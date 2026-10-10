@@ -27,8 +27,8 @@ cc_library(
     ],
 )
 
-# CTF overtime rules: pure verdicts over a score table and the carried flags
-# (PLAN-ctf-overtime); GameServer carries the resulting OvertimeKind across ticks.
+# CTF overtime rules: pure verdicts over a score table and the carried flags;
+# GameServer carries the resulting OvertimeKind across ticks.
 cc_library(
     name = "overtime",
     srcs = ["overtime.cpp"],
@@ -213,7 +213,7 @@ cc_library(
 )
 
 # GameHost's command queue and kick/force/addBot entry points, plus the
-# plan's end-to-end smoke, over the loopback link.
+# end-to-end smoke, over the loopback link.
 cc_test(
     name = "game_host_commands_test",
     srcs = ["game_host_commands_test.cc"],

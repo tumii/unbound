@@ -9,11 +9,9 @@
 # 1 1 projectile` lands (the direct-hit kinetic- energy formula, floored at 1) and `event flag
 # dropped 1 1 0` fires (agent 1, flag team 1, no acting team) -- the kinetic payload's direct hit
 # forces the carried flag out "conced" along the hit direction (`k_flag_conc_speed_mm_s`,
-# physics/flag.hpp), plus the carrier's own velocity after the SAME tick's `event explosion`
-# (PLAN-flag-as-projectile: the forced drop launches the flag projectile after every blast of the
-# tick, so the blast pushes the carrier, not the flag). The measured positions of the
-# PLAN-shock-payload-flag-drop trace predate PLAN-flag-as-projectile and are not re-measured here.
-# Run `bazel build
+# physics/flag.hpp), plus the carrier's own velocity after the SAME tick's `event explosion` (the
+# forced drop launches the flag projectile after every blast of the tick, so the blast pushes the
+# carrier, not the flag). Run `bazel build
 # //tools/scene_viewer` first; this only runs the already-built binary.
 #
 # `--trace -` and `--verify-determinism` cannot share one invocation (parseSceneArgs rejects it --

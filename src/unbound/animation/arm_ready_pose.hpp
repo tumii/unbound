@@ -63,19 +63,19 @@ struct ArmReadyPose {
 ///     - `slide = hang_slide + (drawn_slide - hang_slide) * s`;
 ///     - gun axes: `theta` the angle of `held.forward` from `chest.up` toward `chest.forward`,
 ///       `atan2(dot(held.forward, chest.forward), dot(held.forward, chest.up))` taken in (-90,
-///       270] degrees (orchestrator amendment D20: 360 degrees added to a value at or below -90,
-///       so the gun always turns forward over the top; the plain `atan2` range gave about -178
+///       270] degrees (360 degrees added to a value at or below -90,
+///       so the gun always turns forward over the top; the plain `atan2` range would give about -178
 ///       instead of +182 for a held gun leaning a degree or two backward at a steep downward aim,
-///       which pitched the gun backward behind the head and pack and jumped by about 356 degrees
-///       where the aim crossed about -87 degrees; the cut at -90, a held gun pointing straight
+///       which pitches the gun backward behind the head and pack and jumps by about 356 degrees
+///       where the aim crosses about -87 degrees; the cut at -90, a held gun pointing straight
 ///       back, is never reached by a drawn gun, so `theta` is continuous in the aim), `Rp(phi)` the
 ///       right-hand rotation about `-chest.right` by `phi` (it turns `chest.up` toward
 ///       `chest.forward`), `M = Rp(theta)` applied to `hang_box`'s axes, `D` the rotation taking
 ///       `M`'s axes onto `held`'s as a unit quaternion with `w >= 0` (angle at most 180 degrees),
 ///       `L = Rp(-theta) D Rp(theta)` the same remainder in the hang's own frame (its axis
 ///       `Rp(-theta)` of `D`'s, so it travels with the pitch: a roll about the held barrel stays a
-///       roll about the barrel all the way; orchestrator amendment D20, applying `D^s` after the
-///       pitch instead yawed a half-pitched barrel sideways about the final barrel direction),
+///       roll about the barrel all the way; applying `D^s` after the
+///       pitch instead would yaw a half-pitched barrel sideways about the final barrel direction),
 ///       `L^s` the rotation about `L`'s axis by `s` times its angle (identity when the angle is
 ///       below 1e-12); the axes are `Rp(theta s)` applied after `L^s` to `hang_box`'s axes (at `s
 ///       = 1` exactly `D Rp(theta)`, `held`'s axes up to rounding), re-orthonormalised as `forward
@@ -85,9 +85,9 @@ struct ArmReadyPose {
 ///       pitches by exactly that angle eased (no roll);
 ///     - `gun.half_extents = held.half_extents`, and the centre such that `railClawAnchor(gun,
 ///       rail, slide) == P` within 1e-9 mm;
-///     - elbow hint (orchestrator amendment D19, replacing the plan's `slerpUnit(h0, fire_hint, s,
-///       chest.right)`: that hint, near up on the light, turned the elbow forward into the back of
-///       the head while the effector rose behind the root) over two legs through `via_hint`: `h =
+///     - elbow hint (not `slerpUnit(h0, fire_hint, s, chest.right)`: that hint, near up on the
+///       light, turns the elbow forward into the back of the head while the effector rises behind
+///       the root) over two legs through `via_hint`: `h =
 ///       slerpUnit(h0, via_hint, 2 s, chest.right)` for `s < 1/2`, `h = slerpUnit(via_hint,
 ///       fire_hint, 2 s - 1, chest.right)` from `s = 1/2` on (exactly `via_hint` at `s = 1/2`),
 ///       with `h0` the unit part of `hang_joints[1] - root` orthogonal to `E0 - root`;

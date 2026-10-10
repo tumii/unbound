@@ -21,8 +21,8 @@
 #include "src/unbound/world/chat.hpp"
 #include "unbound/common/units.hpp"
 
-// reader.hpp: ReplayReader's world access across segments, its message indexes and the viewer rule
-// (PLAN-replay-playback "Reading"), over files built record by record.
+// reader.hpp: ReplayReader's world access across segments, its message indexes and the viewer rule,
+// over files built record by record.
 namespace unbound::replay {
 namespace {
 

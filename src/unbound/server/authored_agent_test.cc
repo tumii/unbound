@@ -21,9 +21,8 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/game/loadout.hpp"
 
-// PLAN-client-actions Phase 2: GameServer's authored agents -- queueActions' in-time and late
-// paths, its verdicts and counters, the weapon grant under authored controls -- and Phase 1's
-// loadoutChanges.
+// GameServer's authored agents -- queueActions' in-time and late paths, its verdicts and
+// counters, the weapon grant under authored controls -- and loadoutChanges.
 namespace unbound {
 namespace {
 

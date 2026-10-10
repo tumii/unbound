@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The orb and its dish up close: every suit from behind, 1.2 m away, mid detail (--suit-model body),
-# at 1280x720 (developer rule: 720p only): idle (shot at 100) and up (jet held 800 ms from 0, shot
-# at 300). Output: <out>/<suit>_<size>_<case>/back/.
+# at 1280x720 (720p only): idle (shot at 100) and up (jet held 800 ms from 0, shot at 300). Output:
+# <out>/<suit>_<size>_<case>/back/.
 # Correct: each orb a ball with a spherical dish glowing faintly in the effect colour while dark and
 # brightly, whitened, while firing; the flame leaves the dish floor no wider than the dish.
 # Wrong: a cup, collar, nozzle disc or outlet sphere; a flat-floored cut-out.

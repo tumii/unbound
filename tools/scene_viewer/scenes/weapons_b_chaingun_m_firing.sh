@@ -2,11 +2,10 @@
 # Chaingun M is a short block with five barrels on a ring; two ticks 80ms apart (well past the 150ms
 # slot-switch animation and the fire_hold's own start, so both land mid-sustained-fire) show the
 # barrel ring rotated by more than a full step (80/50 fire_cooldowns * 72 degrees =~ 115 degrees).
-# Round-2 art-critic finding: the previous ticks (150,200) sampled inside the slot switch, before
-# the first shot, so the two frames were byte-identical. First person (round-1 fix) puts the held
-# weapon front and center, close to camera. Wrong: barrels static (or not visible) across the two
-# shots. Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary
-# (never builds it itself).
+# The ticks lie after the slot switch and the first shot (earlier ticks would show byte-identical
+# frames). First person puts the held weapon front and center, close to camera. Wrong: barrels
+# static (or not visible) across the two shots. Run `bazel build //tools/scene_viewer` first; this
+# only runs the already-built binary (never builds it itself).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

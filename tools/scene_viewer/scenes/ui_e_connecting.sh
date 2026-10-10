@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# PLAN-scene-viewer-hud-menus playtest step 3 shot E: the "Connecting to ..." box. Run `bazel build
-# //tools/scene_viewer` first; this only runs the already-built binary (never builds it itself; run
-# it outside the sandbox).
+# Shot E: the "Connecting to ..." box. Run `bazel build //tools/scene_viewer` first; this only runs
+# the already-built binary (never builds it itself; run it outside the sandbox).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

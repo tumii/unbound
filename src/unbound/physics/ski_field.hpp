@@ -74,8 +74,7 @@ struct SkiSurface {
 /// \pre `normal` and `up` are unit vectors. Pure.
 [[nodiscard]] bool isSkiLockFace(Vec3<double> const& normal, Vec3<double> const& up);
 
-/// \brief The minimum height of a ski lock (PLAN-ski-board-visuals round 3, developer
-///   2026-10-03): how far the low (outer) edge of the 45-degree board lies below the feet,
+/// \brief The minimum height of a ski lock: how far the low (outer) edge of the 45-degree board lies below the feet,
 ///   `radius * sin(k_ski_lock_board_lean)` -- the board's narrow-side half width (the capsule
 ///   `radius`, the drawn board's short radius) projected onto world up.
 /// \pre `radius > 0`. Pure.
@@ -93,7 +92,7 @@ struct SkiSurface {
 ///   measured under the edge, not under the feet, so a half pipe whose wall curves into the floor
 ///   only asks for the clearance the leaned board itself needs. step() applies it only to a
 ///   structure or region lock face: a terrain lock face is exempt, because the face is the ground
-///   the board rides and a half pipe is not affected (D14). Structures are not consulted. A
+///   the board rides and a half pipe is not affected. Structures are not consulted. A
 ///   map without terrain layers gives `+infinity`. Pure.
 [[nodiscard]] Length skiLockBoardClearance(GameMap const& map, Vec3<Length> const& feet,
                                            Vec3<double> const& normal, Length radius);

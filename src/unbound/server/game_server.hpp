@@ -195,7 +195,7 @@ class GameServer {
     ///   `agent_id`'s own live `DeployableKind::k_mine` deployables is zeroed (`hitpoints = 0`)
     ///   here -- the next tick's ordinary mine-chain explosion pass (world_step.cpp) detonates it
     ///   exactly like any other zeroed mine, so switching away from a mine loadout on respawn
-    ///   always clears the field of it (2026-09-07 developer finding, "to stop abuse"). The spawned
+    ///   always clears the field of it (so a mine cannot be kept across a loadout switch). The spawned
     ///   pouch then starts at `armCapacity(state.suit_type, state.arm.item)` minus
     ///   `livePlacedCountForArm(deployables, agent_id, state.arm.item, state.arm.weapon)` (floored
     ///   at 0), whatever `state.arm.items_ready` held: the owner's still-live mines (mine arm) or
@@ -212,7 +212,7 @@ class GameServer {
 
     /// \brief Replaces a living agent's inventory in place -- `weapons`, `current_slot`, every
     ///   `slot_cooldown_remaining` zeroed, and every `magazine_rounds`/`magazine_reload_remaining`
-    ///   re-stamped from the new weapons (PLAN-impaler, same rule as a fresh spawn), the spin
+    ///   re-stamped from the new weapons (same rule as a fresh spawn), the spin
     ///   (`slots.spin_ns`/`spin_rising`) reset to 0/false -- leaving
     ///   position, velocity, energy, armor and shield untouched. The tutorial's weapon grants.
     /// \pre Between ticks. `validateLoadout(Loadout{that agent's suit_type, weapons})` holds and
@@ -235,7 +235,7 @@ class GameServer {
     /// \pre Call between ticks, same discipline as setConstraint.
     [[nodiscard]] bool killAgent(std::uint64_t agent_id);
 
-    /// \brief Clears `agent_id`'s `vitals.hold_until_release` (PLAN-kill-cam's SPAWN NOW), so its
+    /// \brief Clears `agent_id`'s `vitals.hold_until_release` (SPAWN NOW), so its
     ///   spawn hold runs out on the following ticks: a body held at one tick becomes live on the
     ///   second following step (physics_world.hpp step's held-body rule).
     /// \detail Returns true when a flag was cleared; false (and nothing changes) for an unknown
@@ -474,7 +474,7 @@ class GameServer {
     ///   Round-taxonomy kinds (k_round_start/k_round_end/k_match_end/k_up_next/k_elimination)
     ///   appear only in a round-based mode; k_flag_taken/k_flag_returned/k_flag_captured/
     ///   k_flag_dropped appear in ANY mode whose map has a flag stand, including roam, independent
-    ///   of roundBased() or the scoring kind (PLAN-ctf-hud, PLAN-event-feed-polish) -- a flag
+    ///   of roundBased() or the scoring kind -- a flag
     ///   stand present in tdm still announces (and so does a drop/throw in roam free play), even
     ///   though neither ever scores there. k_flag_dropped's subject is the agent the flag left (a
     ///   death, a forced drop, or a throw -- world/match_event.hpp's own doc), detail 0/1 dropped/

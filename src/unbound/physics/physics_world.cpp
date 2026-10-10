@@ -1622,7 +1622,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. The
     // pouch of a mine loadout (`armCarriesMines`) or a marker loadout instead refills toward
     // `armCapacity` minus `live_owned_placed_count` -- a placed item still live on
-    // the field counts against the carry capacity exactly like an unspent pouch slot , so the pouch stops regenerating once carried + placed reaches the
+    // the field counts against the carry capacity exactly like an unspent pouch slot, so the pouch stops regenerating once carried + placed reaches
+    // the
     // loadout's own cap.
     std::uint8_t new_items_ready = prev.arm.items_ready;
     NanosecondI64 new_refill_remaining = prev.arm.refill_remaining_ns;
@@ -1656,7 +1657,7 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // release once fully charged, per stepArm, so a hand weapon fired via the block above never
     // pauses while the arm charges/throws. `release_locked` is melee_locks_other_weapons: while a
     // melee swing is out, the charge keeps counting but cannot release, so a release mid-swing
-    // launches on the first tick after instead (this is the melee-throws-grenade fix: E never
+    // launches on the first tick after instead (E never
     // sets `held`, only `release_locked`, so a melee-only swing with no throw_held press never
     // commits a charge at all). `arm.items_ready` gates the COMMIT (an empty pouch never even
     // starts charging); the launch itself decrements it just below.

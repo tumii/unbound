@@ -1084,7 +1084,7 @@ void GameServer::advanceMatchPhase(WorldStepEvents const& events) {
     }
     // Capture-scoring modes (ctf, roughball) bank each k_captured flag event into the CAPTURER's
     // own team (physics/flag_step.hpp's resolveFlagTouches already stamped it); a capture under
-    // any other scoring kind (e.g. a flag stand present in tdm, PLAYTEST step 369, or roam) never
+    // any other scoring kind (e.g. a flag stand present in tdm, or roam) never
     // scores.
     if (m_rules.scoring == ScoringKind::k_captures) {
         for (FlagEvent const& e : events.flags) {

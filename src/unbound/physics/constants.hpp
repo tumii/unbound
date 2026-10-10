@@ -60,21 +60,17 @@ inline constexpr double k_attach_normal_scale = 10000.0;
 // The ski field: one mechanic for floors, slopes and
 // walls. Seeds, hand-tuned by playtest.
 
-/// \brief How far from the capsule a surface can be and still bear the ski field (backlog "let's
-///   start with 0.5 m").
+/// \brief How far from the capsule a surface can be and still bear the ski field.
 inline constexpr Length k_ski_range = 500.0 * mm;
 
 /// \brief The distance (capsule surface to surface, as `skiSurfaceWithin`) within which a falling
-///   skier takes its ski pose ahead of landing (`AgentBody::ski_preparing`); developer 2026-10-01:
-///   "prepare to ski 1m before it actually lands".
+///   skier takes its ski pose ahead of landing (`AgentBody::ski_preparing`).
 inline constexpr Length k_ski_prepare_range = 1000.0 * mm;
 
-/// \brief The gap the ski field holds the capsule at above the surface it rides (backlog "10cm
-///   above the surface").
+/// \brief The gap the ski field holds the capsule at above the surface it rides.
 inline constexpr Length k_ski_layer = 100.0 * mm;
 
-/// \brief The largest normal acceleration the ski layer's spring-damper exerts, either way (backlog
-///   "attraction of g/2").
+/// \brief The largest normal acceleration the ski layer's spring-damper exerts, either way.
 inline constexpr Acceleration k_ski_layer_max_accel = k_gravity / 2.0;
 
 /// \brief The linear zone of the layer spring: its stiffness is `k_ski_layer_max_accel /
@@ -86,12 +82,11 @@ inline constexpr Length k_ski_layer_ramp = 50.0 * mm;
 inline constexpr PerSecondF64 k_ski_layer_damping = 20.0 / s;
 
 /// \brief A face can take a lock (the wall-run) only while `dot(normal, up)` is below this: steeper
-///   than 60 deg (backlog "the wall is >60 deg steep").
+///   than 60 deg.
 inline constexpr double k_ski_lock_max_up_cos = 0.5;
 
 /// \brief How far the drawn board of a ski lock is rolled from world up, radians, its sole facing
-///   the face and its up tipped away from it (45 degrees; developer 2026-10-01,
-///   PLAN-ski-board-visuals P1; mirrored 2026-10-03, PLAN-ski-lock-lean-and-laser-range). The sim
+///   the face and its up tipped away from it (45 degrees). The sim
 ///   uses it for the lock's minimum height (ski_field.hpp `skiLockMinHeight`);
 ///   animation/body_motion_drive.hpp's `k_ski_lock_foot_lean` is this value.
 inline constexpr double k_ski_lock_board_lean = std::numbers::pi / 4.0;
@@ -115,10 +110,9 @@ inline constexpr Speed k_ski_edge_speed_ref = 20000.0 * mm / s;
 ///   gets the same time-based spin-up rather than a shared absolute energy number. An
 ///   already-firing burn (see `PlayerState::body.jetting`) is exempt: it keeps running down to
 ///   exactly 0 once started, never cut off mid-burn by this rule.
-/// \detail Developer decision 2026-09-05: replaces an earlier
-///   "wait for a full recharge to restart" latch, which fixed the same bug (a held jet at
-///   "empty" energy re-firing the instant one regen tick nudged the pool back above 0) but was
-///   not proportional to the suit's own numbers. Loose seed, hand-tuned by playtest.
+/// \detail Prevents a held jet at "empty" energy from re-firing the instant one regen tick
+///   nudges the pool back above 0, proportionally to the suit's own numbers. Loose seed,
+///   hand-tuned by playtest.
 inline constexpr double k_jet_initiate_ms = 200.0;
 
 /// \brief Stiction speed threshold: below this speed, with no run/ski input, an *extra*

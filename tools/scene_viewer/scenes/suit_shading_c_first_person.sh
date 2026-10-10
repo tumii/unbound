@@ -8,10 +8,9 @@
 # Correct (mesh): the forearms, hands, wrist laser box and gun lit like the third-person suit
 # (a lit and a shaded side, a soft highlight on the gun and the hand plates, none on the
 # undersuit); no dark disc on the ground under the own body in the look_down shot.
-# Correct (body): the picture of before PLAN-suit-shading (render the same script on main to
-# compare). Wrong: a hand or the gun flat beside the forearm, a white glare, a disc under the own
-# body. Extra arguments after the output directory go to the scene viewer. Run
-# `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
+# Correct (body): the unshaded picture. Wrong: a hand or the gun flat beside the forearm, a white
+# glare, a disc under the own body. Extra arguments after the output directory go to the scene
+# viewer. Run `bazel build //tools/scene_viewer` first; this only runs the already-built binary.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

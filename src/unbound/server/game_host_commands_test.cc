@@ -411,7 +411,7 @@ TEST(GameHostCommandsTest, SessionFactsReachTheParser) {
     EXPECT_EQ(rig.host.takePendingCommands().size(), 2u);
 }
 
-// --- Smoke: the plan's end-to-end scenario --------------------------------------------------
+// --- Smoke: the end-to-end scenario --------------------------------------------------
 
 // The test plays the session thread: it drains the queue and executes each command through the
 // same GameHost entry points the three thread mains use.

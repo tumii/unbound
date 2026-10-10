@@ -11,7 +11,7 @@
 #include "src/unbound/physics/state.hpp"
 #include "src/unbound/world/structure_primitive.hpp"
 
-// The grappling hook's own cast (PLAN-arm-alternatives, extended by PLAN-grapple-physics with a
+// The grappling hook's own cast (with a
 // hit kind and flag targets): a pure function of state + map solids, with no physics effect of
 // its own -- the pull itself lives in grapple_step.hpp. Lives in `:sim` (like deployable_step.hpp)
 // since it calls the swept collision kernel (surface_contact.hpp/collision.hpp).

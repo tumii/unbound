@@ -55,7 +55,7 @@ struct Status {
 ///   ring recorder's records to the ring and the file recorder's records to the file, and flushes
 ///   the file once k_flush_period_ticks tick calls (`serverTick` / `clientTick`) have passed since
 ///   the file was opened or last flushed. With `settings.live_buffer` a third, k_low Recorder
-///   (the live recorder, PLAN-live-spooling) is fed the same calls; its records are appended to
+///   (the live recorder) is fed the same calls; its records are appended to
 ///   an owned ReplayReader (the live reader), which is created the first time the live recorder
 ///   writes a k_world_key, with every record the live recorder wrote before it; the live reader's
 ///   header has this role, k_low, the current map stem ("" before any beginMap) and the

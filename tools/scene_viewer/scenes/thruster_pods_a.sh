@@ -6,15 +6,15 @@
 # at 300. Output:
 # <out>/<suit>_<size>_<case>/<camera>/.
 # The same shots against the orbs and the swivel rule.
-# Correct: every pod a round orb sitting in a cup, its glowing cut-out turned away from the
-# thrust and the flame leaving the cut-out; the single shoulder pods (light, medium) and the
-# heavy's flank pods outboard of the pack's top corners, firing straight down past the pack and
-# legs in the up case; the heavy's top pods over the pack's top corners; mains under the pack (the
-# heavy's raised set further back); boot pods on the shins' rear (medium, heavy) and the outer
-# ankles (heavy). In back_up the mains fire down (down-forward where clear) and the shoulder pods
-# forward-down, both firing. A pod whose nearest clear direction is beyond the 60-degree cone stays
-# dark at its rest axis. No flame through the suit's pack, torso or head; a flame brushing an edge,
-# a limb or armour is accepted (D7). Flames past posed arms or weapons are out of scope.
+# Correct: every pod a round orb sitting in a cup, its glowing cut-out turned away from the thrust
+# and the flame leaving the cut-out; the single shoulder pods (light, medium) and the heavy's flank
+# pods outboard of the pack's top corners, firing straight down past the pack and legs in the up
+# case; the heavy's top pods over the pack's top corners; mains under the pack (the heavy's raised
+# set further back); boot pods on the shins' rear (medium, heavy) and the outer ankles (heavy). In
+# back_up the mains fire down (down-forward where clear) and the shoulder pods forward-down, both
+# firing. A pod whose nearest clear direction is beyond the 60-degree cone stays dark at its rest
+# axis. No flame through the suit's pack, torso or head; a flame brushing an edge, a limb or armour
+# is accepted. Flames past posed arms or weapons are out of scope.
 # Wrong: a pod inside the pack or floating off it, a cup with no pod, a flame not from a cut-out, a
 # shoulder pod firing into the pack on a sideways (left) jet, both shoulder (or flank) pods firing
 # in the left case.

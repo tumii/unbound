@@ -33,22 +33,19 @@
 //   A. Standing (grounded, not skiing), view pitches -89 to +89 degrees: every gun is clear.
 //   B. Skiing, view pitches -45 to +45 degrees: every gun is clear.
 //   A and B hold as well with `body.structure_supported` set and any horizontal
-//   `body.ski_normal` (orchestrator decision D22), and so does D for them. A ski lock leans the
+//   `body.ski_normal`, and so does D for them. A ski lock leans the
 //   body `k_ski_lock_body_lean` away from its face and rolls the feet `k_ski_lock_foot_lean` so
-//   their soles face it (P1, developer 2026-10-01; mirrored 2026-10-03,
-//   PLAN-ski-lock-lean-and-laser-range). The held gun stays on the shot line, so while
+//   their soles face it. The held gun stays on the shot line, so while
 //   `body.ski_locked` promises B and D are not made: a hand may leave its grip and a gun may enter
 //   the body. A suit riding a face is skiing (the ski field), so it neither leans (it is grounded
-//   within the layer) nor strides, and B covers it (orchestrator decision D25). A suit standing on
-//   a walkable structure top strides as on terrain (`walksOnFoot`, D31); A, D and E cover such a
+//   within the layer) nor strides, and B covers it. A suit standing on
+//   a walkable structure top strides as on terrain (`walksOnFoot`); A, D and E cover such a
 //   walker exactly as on terrain (its motion is the terrain walker's). C. Airborne at any
 //   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and C the
 //   right hand reaches the grip of every gun but the ball launcher (a
-//      development tool that never blocks, developer decision D9, outside `firingWeaponPose`'s
-//      reach contract too). D (and the reach half of E) is measured, not promised, on every suit
-//      (PLAN-mannequin-skeleton D2; on every suit since PLAN-look-pitch, run log O17: the torso no
-//      longer bends forward looking up and the hand-held guns stand further out at steep downward
-//      looks, `lookSteepStandoff`; to be re-solved by PLAN-held-arm-reach). Measured at the
+//      development tool that never blocks, outside `firingWeaponPose`'s reach contract too). D (and the reach half of E) is measured, not promised, on every suit
+//      (the torso does not bend forward looking up and the hand-held guns stand further out at
+//      steep downward looks, `lookSteepStandoff`). Measured at the
 //      promises' pitches (5-degree grid and the ends, view yaws 0 and 125): standing (A, also
 //      attached and for walkers at every pitch) the right hand falls short by up to 113.7 mm
 //      (light), 110.4 mm (medium), both the side-arm thumper at +85, and 129.0 mm (heavy, the
@@ -59,7 +56,7 @@
 //      every `stride_phase` of the motion, view pitches -45 to +45 degrees: every gun is clear and
 //      the right hand reaches the grip of every gun but the ball launcher.
 //      A walker is also standing, so A and D cover it at every
-//      view pitch from -89 to +89 degrees (orchestrator decision D25); `walkLookScale` takes the
+//      view pitch from -89 to +89 degrees; `walkLookScale` takes the
 //      stride and `walkDrop` away at steep looks for that.
 //   F. The drawn body stays at the hit capsule: under the lock target
 //      (`bodyMotionTarget` of a `body.ski_locked` state), for every suit, view yaw, view pitch
@@ -77,31 +74,30 @@
 //      view yaws 0, 37 and 200 degrees, every whole view pitch and both quarter turns, the target
 //      10 m and 1 km out, the ray from `eyePoint(state)` along the view sampled every 5 mm to 3 m
 //      lies outside every part of `posedBodyPartPoses` but `k_head` (the helmet the eye sits in):
-//      since the eye rests in the helmet's front (developer decision O18) it is outside the neck
+//      since the eye rests in the helmet's front it is outside the neck
 //      and the jaw on every suit, and the backpack and feet stay out of the view. Measured, not
-//      promised (O18, to be solved by PLAN-held-arm-reach and segment 4, PLAN-high-base-short-arm):
+//      promised:
 //      the holding right arm crosses the ray at steep downward looks, the forearm at -90..-52
 //      (light, up to 4.7 mm deep), -90..-48 (medium, 4.8 mm) and -90..-48 degrees (heavy, 4.8
 //      mm), the elbow at -90..-81 (medium, 2.9 mm) and between -90 and -66 (heavy, 3.3 mm), the
 //      upper arm at -90 (light, 3.2 mm), -90..-86 (medium, 2.5 mm) and -90..-70 (heavy, 3.6 mm).
 //      The shoulder joints count as arm parts here too (measured, not promised, with the rest of
 //      the arm); the ray did not enter them in the measurement.
-//      The left (steadying) arm likewise (developer O18, "arm in view: demote, fix later"): the
+//      The left (steadying) arm likewise: the
 //      left forearm and the left-hand item cover the crosshair at looks of -60 degrees and below
-//      on the light and the medium (already so on main, worse with the eye forward), and on the
+//      on the light and the medium, and on the
 //      heavy too. Measured standing with the first small and medium class gun, view yaws 0, 37 and
 //      200: light chaingun S at -90 only, 14.4 mm deep (elbow); medium chaingun S -89..-65, 29.2 mm
 //      (forearm); medium chaingun M -88..-79, 5.4 mm; heavy chaingun S -89..-59, 62.7 mm (forearm),
 //      73.7 mm (elbow) at -89; heavy chaingun M -88..-64, 36.9 mm (forearm), 47.7 mm (elbow) at
-//      -89. To be solved by PLAN-held-arm-reach and segment 4.
-// E and A/D for walkers were verified by a throwaway probe in PLAN-stride-and-surface-lean fix
-// round 2: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
+//      -89.
+// E and A/D for walkers, measured: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
 // leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
 // 1-degree steps from -89 to +89. Worst right-hand margin 2.1 mm (the light suit's side-arm
 // thumper at +71, where the walker's stride and drop are 0, as standing); within -45 to +45 it is
 // 30.0 mm. No gun enters the body except at -88 degrees, where the medium suit's chaingun M enters
 // it by 2.7 mm: the walker there has scale 0 and is the standing body, which has that clash
-// already (promise A is not met at -88 by standing either; an open defect, not of this plan).
+// already (promise A is not met at -88 by standing either).
 // The attached extension of A, B and D is why the body does not lean onto a face it stands
 // against with `body.structure_supported` (a ski lock is exempt from B and D and leans, above): a
 // whole-degree lean of the body toward the face (root pitch and roll along the face's outward
@@ -110,10 +106,9 @@
 // light suit's right hand misses the grip of its side-arm thumper by 1.1 mm skiing at +45 with
 // the face behind; 17 to 20 degrees miss the light pistol by up to 3.4 mm, 14 to 16 put the light
 // pistol up to 27.6 mm into the body standing at -89 with the face ahead), so the largest value
-// that keeps them is 0 and the lean was removed (PLAN-stride-and-surface-lean, D22).
-// A to D were verified at 1-degree steps (24 barrel spins, the posed body of this header's
-// constants and animation/body_motion.hpp's `k_waist_abdomen_share`) by a throwaway probe during
-// PLAN-body-motion fix round 1.
+// that keeps them is 0.
+// A to D hold at 1-degree steps (24 barrel spins, the posed body of this header's
+// constants and animation/body_motion.hpp's `k_waist_abdomen_share`).
 namespace unbound {
 
 /// \brief One degree in radians.
@@ -137,8 +132,8 @@ inline constexpr std::int64_t k_body_motion_time_constant_ns = 120'000'000;
 ///   snaps to the target. Engineering.
 inline constexpr std::int64_t k_body_motion_snap_ns = 1'000'000'000;
 
-/// \brief The largest ski crouch drop as a percentage of the suit height (developer, 2026-09-30:
-///   "at most about 8 % of the suit height").
+/// \brief The largest ski crouch drop as a percentage of the suit height (at most about 8 %
+///   of the suit height).
 inline constexpr int k_crouch_drop_cap_percent = 8;
 
 /// \brief The knee-bend drop of a skiing `suit`.

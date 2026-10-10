@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# PLAN-jetpack-blast Phase B, playtest step 4 shot E: dash forward while
-# jetting -- flames brighter and fatter for k_dash_flash_ticks (150 ms) after
-# the dash tick. Run `bazel build //tools/scene_viewer` first.
+# Shot E: dash forward while jetting -- flames brighter and fatter for k_dash_flash_ticks (150 ms)
+# after the dash tick. Run `bazel build //tools/scene_viewer` first.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

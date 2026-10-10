@@ -1,6 +1,6 @@
 load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library", "cc_test")
 
-# Replay recording (PLAN-replay-recording, R1 of the replay series): the `.ubreplay` file format,
+# Replay recording: the `.ubreplay` file format,
 # its codec and delta-chain decoder, the per-tick recorder, the "last minute" ring, the file
 # summary and the per-thread recording session. Reads no clock; the session threads pass
 # wall-clock seconds in.
@@ -190,7 +190,7 @@ cc_test(
     ],
 )
 
-# PLAN-replay-playback (R2): random access over a decoded file (ReplayReader), the world between
+# Replay playback: random access over a decoded file (ReplayReader), the world between
 # two recorded worlds (interpolateWorld) and the playback position and speed (PlaybackClock).
 # Never reaches app, render or audio.
 cc_library(

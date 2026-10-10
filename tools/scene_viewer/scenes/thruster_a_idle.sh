@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# PLAN-jetpack-blast Phase B, playtest step 4 shot A: idle -- dim outlets, no flames. Run `bazel
-# build //tools/scene_viewer` first; this only runs the already-built binary (never builds it
-# itself; run it outside the sandbox).
+# Shot A: idle -- dim outlets, no flames. Run `bazel build //tools/scene_viewer` first; this only
+# runs the already-built binary (never builds it itself; run it outside the sandbox).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

@@ -6,11 +6,9 @@
 # physics/shock.hpp's shockHitpoints) and `event flag dropped 1 1 0` fires, same as trace_d's. The
 # `k_shock` payload's own drop contributes ZERO velocity to the flag (`k_in_place`,
 # physics/flag_step.hpp's applyForcedFlagDrops), and the SAME grenade's own co-located detonation
-# never pushes it (PLAN-flag-as-projectile: the forced drop launches the flag projectile after every
-# blast of the tick), so "drop without extra impulse" holds for the whole tick. The measured
-# positions of the PLAN-shock-payload-flag-drop trace predate PLAN-flag-as-projectile and are not
-# re-measured here. Run `bazel build //tools/scene_viewer` first; this only runs the already-built
-# binary.
+# never pushes it (the forced drop launches the flag projectile after every blast of the tick), so
+# "drop without extra impulse" holds for the whole tick.  Run `bazel build //tools/scene_viewer`
+# first; this only runs the already-built binary.
 #
 # `--trace -` and `--verify-determinism` cannot share one invocation (parseSceneArgs rejects it --
 # the two runs would otherwise interleave their trace text on stdout), so this script demonstrates

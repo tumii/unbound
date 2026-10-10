@@ -7,8 +7,8 @@
 
 namespace unbound {
 
-/// \brief How a hit reached its target, as the midair rule tells hits apart (developer D1: "only
-///   the hit's own cause").
+/// \brief How a hit reached its target, as the midair rule tells hits apart (only
+///   the hit's own cause).
 enum class HitDelivery : std::uint8_t {
     k_direct,             ///< the round's own contact with the target (resolveProjectileCollisions)
     k_own_contact_blast,  ///< the blast of a round whose contact with this same target ended it

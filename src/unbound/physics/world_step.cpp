@@ -333,8 +333,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
         }
     }
 
-    // The grapple's own cast (PLAN-arm-alternatives, extended by PLAN-grapple-physics with a hit
-    // kind/target and the rest length the tether pass below reads, and by PLAN-grapple-rope with
+    // The grapple's own cast (a hit kind/target, the rest length the tether pass below reads, and
     // the k_ground/k_miss outcome split), beside the throw loop above: independent of it
     // (AgentStepOutput::grapple_launched, set by step() on an ArmItem::k_grapple launch, never
     // AgentStepOutput::throw_released), no projectile, no event, no force of its own here -- just
@@ -342,10 +341,9 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // grapple.cast_origin) both renderers draw from. `origin` is `grappleMuzzlePoint`
     // -- the arm-slot launcher's own muzzle, a
     // pure function of `state`/`aim_dir` alone, not the drawn hand (physics/arm_pose.hpp's
-    // armPose is presentation only: PLAN-arm-kinematics found stepWorld reading the hand here,
-    // which made a purely cosmetic arm retune also move where a grapple cast originates -- fixed
-    // by routing through a stable, sim-side muzzle point instead, same idea `throwOrigin` already
-    // gave the throw loop above) -- at a first approximation of the aim (the agent's own view
+    // armPose is presentation only: a stable, sim-side muzzle point keeps a cosmetic arm retune
+    // from moving where a grapple cast originates, same idea `throwOrigin` gives the throw loop
+    // above) -- at a first approximation of the aim (the agent's own view
     // angles), refined to the
     // direction that actually passes through `aim_target` from that origin -- the same "correct
     // the muzzle offset" idea projectile.cpp's spawn path uses, falling back to the view-angle
@@ -353,7 +351,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // never happens while already attached (step()'s cut rule consumes the throw_held press
     // first), so this never overwrites a live tether mid-flight. `k_attached` sets the rest
     // length and clears any stale miss presentation; `k_ground`/`k_miss` each set their own
-    // retract/flyoff timer, miss kind and cast origin (PLAN-grapple-rope's grappleRopeGeometry
+    // retract/flyoff timer, miss kind and cast origin (grappleRopeGeometry
     // reads the latter for the k_flying_off polyline).
     for (std::size_t i = 0; i < next.agents.size(); ++i) {
         PlayerState& agent = next.agents[i];
@@ -632,7 +630,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // A deployable drained to 0 hitpoints is pruned; the killer is the source of the LAST
     // DeployableDamageEvent this tick naming it, or 0 if none landed this tick (e.g. it was
     // already at 0 from an earlier tick's rounding, though applyDeployableDamage floors at 0 so
-    // that cannot actually happen today -- kept for symmetry with the agent death attribution
+    // that cannot actually happen -- kept for symmetry with the agent death attribution
     // above). Skips any id already named in events_out->deployable_destroyed this tick -- the
     // protector cap-replacement pass and the bounds pass each push their own event immediately,
     // ahead of every later pass this tick, so this loop must not double-report them.
@@ -686,7 +684,7 @@ WorldState stepWorld(WorldState const& prev, WorldInput const& input, GameMap co
     // self/environment kill). All damage flows through applyDamage's events,
     // so every armor<=0 death this tick has at least one -- with real (> 0)
     // amount: a zero-amount event (a flag-forcing shock hit on an empty-energy
-    // target, PLAN-shock-payload-flag-drop fix round 2) never removed any armor, so it
+    // target) never removed any armor, so it
     // must never win attribution over a real hit that actually did.
     if (events_out != nullptr) {
         for (PlayerState const& agent : next.agents) {

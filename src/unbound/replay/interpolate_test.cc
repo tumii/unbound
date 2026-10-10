@@ -11,8 +11,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/units.hpp"
 
-// interpolate.hpp: interpolateWorld between two recorded worlds (PLAN-replay-playback
-// "Interpolation").
+// interpolate.hpp: interpolateWorld between two recorded worlds.
 namespace unbound::replay {
 namespace {
 
