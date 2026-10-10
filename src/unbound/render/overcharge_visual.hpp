@@ -27,11 +27,10 @@ inline constexpr Color k_overcharge_color = k_shock_hue;
 ///   bar's regen pulse (`shieldRegenerating` plus the same formula's EVEN half-periods, see
 ///   hud.cpp's `drawShieldRegenPulse`) lights the complementary EVEN half-periods, so the two are
 ///   never lit on the same tick. A deployable's own world-space shell (suit_render.cpp's
-///   `shieldDrawBorder`) is the same complementary story; a suit's world-space
-///   shield border does not blink at all (it fades from a block instead,
-///   `render::shieldFlashAlpha`), so it can draw on the same tick as this indicator regardless of
-///   parity. Deterministic from the sim clock (`now`, the published world tick), never wall time.
-///   Pure.
+///   `shieldDrawBorder`) is the same complementary story; a suit's world-space shield border does
+///   not blink at all (it fades from a block instead, `render::shieldFlashAlpha`), so it can draw
+///   on the same tick as this indicator regardless of parity. Deterministic from the sim clock
+///   (`now`, the published world tick), never wall time. Pure.
 [[nodiscard]] bool overchargeBlinkOn(bool overcharged, unbound::TickPoint now);
 
 }  // namespace unbound::render

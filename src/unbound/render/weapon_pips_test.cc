@@ -181,9 +181,9 @@ TEST(WeaponRowPipFillsTest, ShotgunJustFiredIsNearlyEmpty) {
 }
 
 // weaponRowReloadOverlay's own doc contract: the reload progress a magazine row draws OVER its pip
-// row (see weaponRowPipFills' own \detail above -- the pips themselves do not sweep). The pistol
-// is again the pip-sized magazine exemplar; the shotgun and a plain-cooldown weapon (chaingun S)
-// are the two "carries its own reload elsewhere" classes; an empty slot is the "nothing to overlay"
+// row (see weaponRowPipFills' own \detail above -- the pips themselves do not sweep). The pistol is
+// again the pip-sized magazine exemplar; the shotgun and a plain-cooldown weapon (chaingun S) are
+// the two "carries its own reload elsewhere" classes; an empty slot is the "nothing to overlay"
 // class. No catalogue row's magazine exceeds k_weapon_row_max_pips today (the impaler L's 6 is the
 // largest), so the "magazine too large for pips" nullopt class is not exercised here.
 

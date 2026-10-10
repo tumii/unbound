@@ -105,8 +105,8 @@ TEST(JetGroundEffectStepTest, GroundedThrustVectoringDoublesThrustAndReportsZero
 }
 
 // Regression guard (docs/ISSUES.md "Scene viewer: jet input never moves the agent"): free heading
-// (as tools/scene_viewer always runs), forward-only used to hit the hover branch's old guard
-// (blind to dir_f) -- energy drained but no horizontal thrust ever applied. step()'s dispatch now
+// (as tools/scene_viewer always runs), forward-only must not hit the hover branch's guard
+// (blind to dir_f), which drains energy but applies no horizontal thrust. step()'s dispatch
 // hovers only when the EFFECTIVE walk_direction is zero, so forward-only here reaches
 // thrust-vectoring instead.
 TEST(JetGroundEffectStepTest, ForwardOnlyJetReachesThrustVectoringNotHover) {

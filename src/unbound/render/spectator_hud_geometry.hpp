@@ -108,10 +108,10 @@ struct TimelineLayout {
 ///   the rest, below it.
 inline constexpr float k_speed_dial_row_share = 0.6f;
 
-/// \brief A `speed_dial` element's parts: the minus button, label and plus button row on top, and a draggable speed bar
-///   below it. The bar spans the full speed range, fraction 0 at its left edge (full reverse) to 1
-///   at its right edge (full forward); the caller maps a fraction to a speed and back
-///   (unbound/common/playback_speed.hpp's `playbackPercentAtFraction` /
+/// \brief A `speed_dial` element's parts: the minus button, label and plus button row on top, and a
+///   draggable speed bar below it. The bar spans the full speed range, fraction 0 at its left edge
+///   (full reverse) to 1 at its right edge (full forward); the caller maps a fraction to a speed
+///   and back (unbound/common/playback_speed.hpp's `playbackPercentAtFraction` /
 ///   `playbackFractionOfPercent`, `PlaybackView::speed_fraction`), so render holds no speed range.
 struct SpeedDialLayout {
     /// \brief `speedDialParts` of the top `k_speed_dial_row_share` of the rect's height.

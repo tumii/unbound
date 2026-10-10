@@ -490,7 +490,8 @@ TEST(HandOverRestClearanceTest, NoStowSetGunAtTheHandOverKeyEntersTheDrawnBody) 
 // --- the promises on the rows ---
 
 // Whether `v` is a clearance against a small-carrier stow, demoted to measured by
-// measurement (the small stow sits on the stow floor): `k_arm_stow`, `k_gun_stow` and the idle rule's clause (a), each against a small-carrier
+// measurement (the small stow sits on the stow floor): `k_arm_stow`, `k_gun_stow` and the idle
+// rule's clause (a), each against a small-carrier
 // stow.
 bool demotedByCompactPods(ArmViolation const& v, suit::SuitType suit) {
     switch (v.kind) {

@@ -228,7 +228,7 @@ TEST(VolumeContactColumn, AnEmbeddedBodyResolvesOutAlongTheNearerBound) {
 
     // A hair inside the UNDERSIDE: the way out is back down, so the support is
     // the floor below and the slab's own underside is the ceiling that presses
-    // the body out. The old rule lifted this body the slab's whole thickness.
+    // the body out.
     VolumeContact const low = classifyVolumeContact(map, discAt(k_solid_x_mm, k_solid_y_mm),
                                                     (k_slab_ceiling_mm + 1.0) * mm);
     ASSERT_TRUE(low.ground.has_value());
@@ -636,8 +636,8 @@ TEST(VolumeContactProperty, ARoundIsPinchedByItsOwnExtentNotTheCapsules) {
 
 // --- property: two-sided symmetry --------------------------------------------
 
-// A solid region blocks from BOTH sides -- the old one-sided wall plane's
-// central defect. Approaching halfHeightDivider from +y and from -y must
+// A solid region blocks from BOTH sides (not a one-sided wall plane).
+// Approaching halfHeightDivider from +y and from -y must
 // resolve mirror-identically, at every speed.
 TEST(VolumeContactProperty, DividerResolvesMirrorIdenticallyFromEitherSide) {
     GameMap const map = halfHeightDivider();

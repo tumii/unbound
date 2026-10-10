@@ -39,7 +39,7 @@ PlayerState freshAgent() {
 
 // makeFlatMap (a flat, in-memory 2x2 heightfield -- ground at z=0, up-normal
 // everywhere, so the test needs no map asset on disk) comes from
-// testing/net_test_util.hpp, byte-identical to what used to be defined here.
+// testing/net_test_util.hpp.
 
 PlayerState makeAgent(std::uint64_t agent_id, double x_mm, double y_mm, double z_mm,
                       suit::SuitType suit) {
@@ -390,7 +390,7 @@ TEST(ReplayTest, StepWorldEmitsFireAndExplosionEvents) {
 // as the clamped default: cos/sin of the quantized view_yaw are pure functions
 // of the input, rounded into fixed-point at the tick boundary like everything
 // else, so the same input stream yields a bit-identical trajectory twice. This
-// is the acceptance for the mode that OPENS the sim.
+// is the baseline for the mode that OPENS the sim.
 std::vector<WorldInput> makeUnclampedInputScript(int ticks, std::size_t agent_count) {
     std::vector<WorldInput> out;
     out.reserve(ticks);
@@ -708,7 +708,7 @@ TEST(ReplayTest, GrappleThreePillarsCutsTheCordReSimulatesIdentically) {
 
 // A deployable sitting where the falling grenade's own splash (and the
 // forward bot's own path) reaches it: replaying deployable damage/destruction
-// (this plan's own new state, folded into signature() above via
+// (folded into signature() above via
 // id/center/hitpoints/shield) must be exactly as deterministic as everything
 // else stepWorld touches.
 TEST(ReplayTest, DeployablesWorldReSimulatesIdentically) {

@@ -156,16 +156,15 @@ class Renderer2d final : public Renderer {
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
-        // gameplay_hud is the condition the status bars/weapons/the speed bar draw under;
-        // aim_hud needs the ego's own body (a spectator
-        // following a player gets no crosshair) and nothing more, because the 2D side view has no
-        // mouselook view mode, free-fly or spawn-preview camera to narrow it by
-        // (renderer3d_impl.cpp does); world_hud is the minimap's own gate, wider than gameplay_hud
-        // (a free-flying spectator has no body yet still watches the world). `hud` is `const&`, so
-        // a local copy carries them in.
-        // All three are additionally ANDed with `!hud.modal_open`: with a modal window up
-        // (settings/loadout/connecting), the gameplay HUD hides under it rather than draw through
-        // it (see HudState::modal_open's own doc).
+        // gameplay_hud is the condition the status bars/weapons/the speed bar draw under; aim_hud
+        // needs the ego's own body (a spectator following a player gets no crosshair) and nothing
+        // more, because the 2D side view has no mouselook view mode, free-fly or spawn-preview
+        // camera to narrow it by (renderer3d_impl.cpp does); world_hud is the minimap's own gate,
+        // wider than gameplay_hud (a free-flying spectator has no body yet still watches the
+        // world). `hud` is `const&`, so a local copy carries them in. All three are additionally
+        // ANDed with `!hud.modal_open`: with a modal window up (settings/loadout/connecting), the
+        // gameplay HUD hides under it rather than draw through it (see HudState::modal_open's own
+        // doc).
         HudState hud_for_layout = hud;
         hud_for_layout.gameplay_hud =
             !hud.modal_open && playing && (s.ego_has_body || s.follow_active);

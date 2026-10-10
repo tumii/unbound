@@ -97,9 +97,8 @@ struct NetworkPing {
 /// \brief The bindable action levels the `keymap` HUD element (render/hud_layout.hpp) lights up
 ///   as keycaps: elemental movement, jump, ski, jet, attach.
 /// \detail A render:api-owned mirror of input/keymap.hpp's ActionLevels/InputAction --
-///   render:api may not depend on `input` (HudState lives here, not in an upstream
-///   package) -- filled by the app each frame from the same
-///   ActionLevels sampleActions() already produces.
+///   render:api may not depend on `input` (HudState lives here, not in an upstream package) --
+///   filled by the app each frame from the same ActionLevels sampleActions() already produces.
 struct HudKeyLevels {
     bool move_left = false;
     bool move_right = false;
@@ -247,16 +246,16 @@ struct HudState {
     /// \brief The bound-name labels the `keymap` element's caps show (see `HudKeyLabels`).
     ///   Default-constructed (every field empty) draws no key names, same as `keys=0`.
     HudKeyLabels key_labels;
-    /// \brief True while the 2D tutorial course has not yet reached its 3D
-    ///   view phases -- melee is not part of the 2D course (introduced only once the course hands
-    ///   off to 3D), so the `weapons` element's melee row is skipped while this is set. False
-    ///   (the default) outside the tutorial, where melee always shows.
+    /// \brief True while the 2D tutorial course has not yet reached its 3D view phases -- melee is
+    ///   not part of the 2D course (introduced only once the course hands off to 3D), so the
+    ///   `weapons` element's melee row is skipped while this is set. False (the default) outside
+    ///   the tutorial, where melee always shows.
     bool hide_melee_slot = false;
-    /// \brief True while the 2D tutorial course has not granted a throwable --
-    ///   no phase does today (physics/tutorial_course.hpp's `armVisibleForPhase`), so the
-    ///   `weapons` element's arm/grenade row is skipped although `PlayerState::arm.item` defaults
-    ///   to a live grenade regardless of phase. False (the default) outside the tutorial, where
-    ///   the arm row always shows.
+    /// \brief True while the 2D tutorial course has not granted a throwable -- no phase does today
+    ///   (physics/tutorial_course.hpp's `armVisibleForPhase`), so the `weapons` element's
+    ///   arm/grenade row is skipped although `PlayerState::arm.item` defaults to a live grenade
+    ///   regardless of phase. False (the default) outside the tutorial, where the arm row always
+    ///   shows.
     bool hide_arm_slot = false;
     /// \brief Whether there is a body's worth of gameplay state to show right now -- the old
     ///   per-panel condition status bars/weapons/the speed bar drew under (`playing &&
@@ -272,10 +271,9 @@ struct HudState {
     bool aim_hud = false;
     /// \brief The `crosshair` element's own gate: `aim_hud`, or a first-person follow of another
     ///   player (a spectator's or a replay's `k_follow` camera in its first-person view), where the
-    ///   crosshair shows the followed player's aim. Filled by each
-    ///   backend's drawFrame like `aim_hud`: the 3D backend sets it to `aim_hud || (!modal_open &&
-    ///   playing && follow_active && follow_first_person)`; the 2D backend, which has no
-    ///   first-person follow, to `aim_hud`.
+    ///   crosshair shows the followed player's aim. Filled by each backend's drawFrame like
+    ///   `aim_hud`: the 3D backend sets it to `aim_hud || (!modal_open && playing && follow_active
+    ///   && follow_first_person)`; the 2D backend, which has no first-person follow, to `aim_hud`.
     bool crosshair_hud = false;
     /// \brief How far below the viewport centre (negative = above) the `crosshair` element's
     ///   lines draw this frame, in pixels: the ballistic launch reading of a tilted large weapon
@@ -330,7 +328,8 @@ struct HudState {
     ///   world-space overlays the layout does not cover (the 3D backend's nameplates and its
     ///   `debug_vectors` force widget/ground-normal line) on it directly, since those draw to the
     ///   ImGui foreground draw list and would otherwise paint straight through an opaque modal
-    ///   window drawn earlier the same frame. False (the default) draws the HUD with no modal handling.
+    ///   window drawn earlier the same frame. False (the default) draws the HUD with no modal
+    ///   handling.
     bool modal_open = false;
     /// \brief The unit speed readings display in (`GameConfig::speed_unit`); default km/h. Read
     ///   by `drawBarElement`'s `k_speed` case for both the inside number and the caption drawn
@@ -346,11 +345,11 @@ struct HudState {
     ///   member is skipped with it. From `HudStateInput::bar_stat_visible`.
     std::array<bool, 5> bar_stat_visible{true, true, true, true, true};
     /// \brief Count of the ego's own live placed items its arm pouch is tied to (mines for a mine
-    ///   arm, marker turrets for a marker arm; `livePlacedCountForArm`) currently live in the
-    ///   world (so the player knows a placed item is not being regenerated). The arm row's own pip bar (hud.cpp's
-    ///   `draw_arm_row`) crosses out this many pips counting back from the loadout's full carry
-    ///   capacity, past whatever `arm.items_ready` already fills -- 0 (the default) draws every pip
-    ///   past `arm.items_ready` as an ordinary empty (still-refilling) pip. From
+    ///   arm, marker turrets for a marker arm; `livePlacedCountForArm`) currently live in the world
+    ///   (so the player knows a placed item is not being regenerated). The arm row's own pip bar
+    ///   (hud.cpp's `draw_arm_row`) crosses out this many pips counting back from the loadout's
+    ///   full carry capacity, past whatever `arm.items_ready` already fills -- 0 (the default)
+    ///   draws every pip past `arm.items_ready` as an ordinary empty (still-refilling) pip. From
     ///   `HudStateInput::live_owned_placed`.
     std::uint8_t live_owned_placed = 0;
     /// \brief This frame's match view for the `score` element (drawScoreElement); nullptr or

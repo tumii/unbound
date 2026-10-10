@@ -681,7 +681,7 @@ TEST(ImpalerExSmokeTest, RoundRidesTheWalkingTargetAndExplodesOnceAFuseLaterAtIt
     (void)max_step_mm;
 }
 
-// The plan's kill path: the target, on 1 armor, is killed by a second shot while the first round
+// The kill path: the target, on 1 armor, is killed by a second shot while the first round
 // rides on it. stepWorld: killed in T by a projectile -> carried in T, pruned at the end of T;
 // in T+1 held and then detached at T's position; flies from T+2.
 TEST(ImpalerExSmokeTest, RoundFallsFreeWhenItsTargetDiesAndStillExplodesOneFuseAfterAttaching) {

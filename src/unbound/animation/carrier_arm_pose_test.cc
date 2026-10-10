@@ -531,7 +531,7 @@ TEST(CarrierArmPosesTest, TwoCallsGiveIdenticalBits) {
     }
 }
 
-// --- reach (acceptance criterion 2) ---
+// --- reach ---
 
 int capacityOf(suit::SuitType suit, Category c) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;
@@ -590,7 +590,8 @@ bool inReachSet(Category own, Category carrier) {
 // promised: their distances are logged. The 9/10 margin is measured, not promised on the
 // slim pack: the excess is logged. A hand-back key (t = 1/2 of the unequip)
 // beyond 4L is measured, not promised: its anchor moves
-// out with the wider shoulders (three keys, at most 22 mm over). Every other hand-back key keeps the assertions.
+// out with the wider shoulders (three keys, at most 22 mm over). Every other hand-back key keeps
+// the assertions.
 TEST(CarrierArmReachTest, EveryRestAndSwingKeyTargetOfTheReachSetIsHeldWithinFourL) {
     struct Phase {
         bool equip;
@@ -1799,7 +1800,8 @@ TEST(CarrierArmHandOverTest, ASideArmDrawLetsGoOfTheOutgoingGunAtOnceAndItsPairT
 }
 
 // An empty pair folds flat along its mounting edge: at every pitch and heading no point of any
-// member's segment axes lies above the pack's top or below its bottom. The small pair, rooted on the stow floor, may fold past
+// member's segment axes lies above the pack's top or below its bottom. The small pair, rooted on
+// the stow floor, may fold past
 // the pack's top; that is measured, not asserted.
 TEST(CarrierArmPosesTest, EmptyPairsFoldFlatWithinThePacksHeight) {
     for (suit::SuitType const suit : k_suits) {

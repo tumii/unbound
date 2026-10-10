@@ -6,8 +6,7 @@
 // diverging (a stale 128-byte layout pushed into entity.vert's 144-byte `VertParams` block would
 // read `radius_range` as zero and collapse every zone vertex onto x=y=0). Header-only, no deps: a
 // leaf both render3d draw passes can depend on without pulling in either one's own translation
-// unit.
-// The fragment block carries a four-tone palette plus per-tone emissive weights, the per-draw
+// unit. The fragment block carries a four-tone palette plus per-tone emissive weights, the per-draw
 // lighting and the view direction. Both passes push it through this one struct.
 
 namespace unbound::render3d {
@@ -35,9 +34,8 @@ struct EntityLighting {
     float tone_specular[4];
 };
 
-/// \brief The flat lighting: equal ground and sky
-///   ambient, no highlight. With it the shader's output equals `colour * (0.65 + 0.35 *
-///   lambert) + emissive` for every colour within [0, 1].
+/// \brief The flat lighting: equal ground and sky ambient, no highlight. With it the shader's
+///   output equals `colour * (0.65 + 0.35 * lambert) + emissive` for every colour within [0, 1].
 inline constexpr EntityLighting k_flat_entity_lighting{0.65f, 0.65f, 0.35f, 1.0f, {0, 0, 0, 0}};
 
 /// \brief The lighting of suit-owned draws in the mesh suit model.

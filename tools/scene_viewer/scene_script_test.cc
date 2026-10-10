@@ -37,8 +37,8 @@ using unbound::weapon::WeaponType;
 
 // -- parseSceneArgs -----------------------------------------------------
 
-// The acceptance criteria's own example: 2 shots, 1 action at 100 ms, with
-// every named flag reflected in the parsed script.
+// The documented example: 2 shots, 1 action at 100 ms, with every named flag reflected in the
+// parsed script.
 TEST(ParseSceneArgsTest, ParsesTheDocumentedExample) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--suit", "light", "--camera", "front", "--at", "0,500",
@@ -476,8 +476,7 @@ TEST(ParseSceneArgsTest, ZeroSizeIsAnError) {
     EXPECT_TRUE(std::holds_alternative<std::string>(result));
 }
 
-// PLAN-jetpack-blast Phase B: k_dash is instantaneous, like k_fire -- no
-// duration parameter, just `dash@<at_ms>`.
+// k_dash is instantaneous, like k_fire -- no duration parameter, just `dash@<at_ms>`.
 TEST(ParseSceneArgsTest, DashParsesAsAnInstantaneousAction) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--do", "dash@300"});
@@ -692,8 +691,8 @@ TEST(ParseSceneArgsTest, MoreThanTheInventorySlotCountWeaponsIsAnError) {
         std::string::npos);
 }
 
-// The plan's own worked example: a large-slot weapon (mortar) in a slot too small for it fails
-// validateLoadout regardless of suit.
+// Worked example: a large-slot weapon (mortar) in a slot too small for it fails validateLoadout
+// regardless of suit.
 TEST(ParseSceneArgsTest, WeaponsThatDoNotFitTheSuitIsAnError) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--suit", "light", "--weapons", "melee,pistol,mortar"});
@@ -915,8 +914,7 @@ TEST(InputForTickTest, LaserParsesAndHoldsLaserHeldForItsDuration) {
     EXPECT_FALSE(inputForTick(script, 25).controls.laser_held);
 }
 
-// PLAN-jetpack-blast Phase B: k_dash is instantaneous (dash_pressed), same
-// shape as k_fire's fire_pressed.
+// k_dash is instantaneous (dash_pressed), same shape as k_fire's fire_pressed.
 TEST(InputForTickTest, DashIsAnEdgeOnItsTickOnly) {
     SceneScript script;
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_dash, .at_ms = 100});
@@ -996,8 +994,8 @@ TEST(InputForTickTest, LatestActionWinsIndependentOfScriptOrder) {
 
 // -- --agent / --do prefix / aim_at ----------------------------------
 
-// The acceptance criterion: every pre-plan scene still parses with exactly one agent, mirroring
-// the top-level flags the ego always understood.
+// Without `--agent`, a scene parses with exactly one agent, mirroring the top-level flags the ego
+// always understood.
 TEST(ParseSceneArgsTest, NoAgentFlagLeavesOneAgentMirroringTopLevelFlags) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs(
         {"--out", "/tmp/s", "--suit", "medium", "--weapons", "melee,pistol,chaingun_s,chaingun_m",
@@ -1259,7 +1257,7 @@ TEST(AimAtTargetForTickTest, EachAgentTracksItsOwnTarget) {
     EXPECT_EQ(aimAtTargetForTick(script, 2, 10), std::nullopt);
 }
 
-// -- PLAN-trajectory-preview: --predict / --laser ----------------------------------------
+// -- --predict / --laser ----------------------------------------
 
 TEST(ParseSceneArgsTest, PredictAndLaserDefaultOff) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
@@ -1314,7 +1312,7 @@ TEST(ParseSceneArgsTest, LaserSetsLaserAndLeavesPredictUnset) {
     EXPECT_FALSE(std::get<SceneScript>(result).predict_agent.has_value());
 }
 
-// -- PLAN-spectator-hud: --spectator-hud / --spectator-rows / --playback* ------------------
+// -- --spectator-hud / --spectator-rows / --playback* ------------------
 
 TEST(ParseSceneArgsTest, SpectatorAndPlaybackFlagsDefaultOff) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});

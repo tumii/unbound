@@ -238,7 +238,8 @@ struct JointLimitCheck {
 [[nodiscard]] JointLimitCheck withinJointLimits(JointLimitTable const& table,
                                                 SkeletonPose const& pose);
 
-/// \brief Whether directions `d` of a `kind` limb lie inside its anatomy. Says nothing about clearance. Pure.
+/// \brief Whether directions `d` of a `kind` limb lie inside its anatomy. Says nothing about
+/// clearance. Pure.
 /// \pre every field of `d` finite; `roll_rest` finite (any value; the offset `psi - roll_rest` is
 ///   wrapped into `(-180, 180]`, so `roll_rest` and `roll_rest + 360` give the same answer).
 /// \detail With `D = limbDomain(kind)` and `b = limbBend(kind, d)`, true iff all hold:

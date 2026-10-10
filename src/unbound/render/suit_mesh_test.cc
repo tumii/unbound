@@ -395,8 +395,8 @@ bool isLimbSegment(BodyPartKind k) {
 
 bool isFaceted(BodyPartKind k) { return k == BodyPartKind::k_backpack; }
 
-// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the mannequin
-// core layer; the others are measured, not promised.
+// The kinds whose mesh still keeps buildSuitMeshes' envelope clause on the mannequin core layer;
+// the others are measured, not promised.
 bool envelopeHolds(BodyPartKind k) {
     return k != BodyPartKind::k_head && k != BodyPartKind::k_abdomen &&
            k != BodyPartKind::k_backpack && k != BodyPartKind::k_upper_arm &&
@@ -500,10 +500,10 @@ TEST_P(BuildSuitMeshesTest, EveryPartIsANonEmptyOutwardMeshWithinTheVertexMaximu
     }
 }
 
-// The envelope clause of buildSuitMeshes; on the mannequin core layer it is measured,
-// not promised for the kinds `envelopeHolds` leaves out: the worst excess per part is logged. The
-// anatomy base of a `hasAnatomy` kind is held to the drawn part instead (the undersuit fits in the
-// drawn part; each vertex within one cell of the undersuit's surface).
+// The envelope clause of buildSuitMeshes; on the mannequin core layer it is measured, not promised
+// for the kinds `envelopeHolds` leaves out: the worst excess per part is logged. The anatomy base
+// of a `hasAnatomy` kind is held to the drawn part instead (the undersuit fits in the drawn part;
+// each vertex within one cell of the undersuit's surface).
 TEST_P(BuildSuitMeshesTest, EveryVertexLiesWithinTheArmourReachOfItsPartsPrimitive) {
     ArmorLayout const layout = armorLayout(GetParam());
     for (std::size_t i = 0; i < k_body_part_max; ++i) {
@@ -2643,8 +2643,8 @@ TEST_P(BuildSuitMeshesTest, TheHipIsAsThickAsTheThighOrItsOwnRadius) {
     }
 }
 
-// --- faceted chevrons, the surface chevron's point,
-// scales along the surface, the chest's and pack's counts, smooth and hard clauses ---
+// --- faceted chevrons, the surface chevron's point, scales along the surface, the chest's and
+// pack's counts, smooth and hard clauses ---
 
 // Whether some vertex of `m` in [v0, v0 + n) lies within 1e-3 mm of `p`.
 bool hasAmong(EntityMeshData const& m, std::size_t v0, std::size_t n, V3 const& p) {
@@ -3122,8 +3122,8 @@ TEST(BuildThrusterOrbTest, TheRimIsDuplicatedPerTone) {
     }
 }
 
-// --- the even run, the flush first row, the lower row
-// outside, the point share, the pack's cushion and front face ---
+// --- the even run, the flush first row, the lower row outside, the point share, the pack's cushion
+// and front face ---
 
 // The documented even run of scale-mail rows over a run of length `run`.
 struct EvenRun {

@@ -54,7 +54,8 @@ namespace unbound {
     return WeaponBoxPose{center, forward, right, up, to.half_extents};
 }
 
-/// \brief The named boxes of a pair-carried gun's switch path: `k_stow` lying flat across the back, `k_hand_over` muzzle down
+/// \brief The named boxes of a pair-carried gun's switch path: `k_stow` lying flat across the back,
+/// `k_hand_over` muzzle down
 ///   beside the right hip where the right hand takes it, `k_front_turned` turned to point across
 ///   to the left, `k_hand_back` pointing back beside the left flank where the carrier takes it
 ///   back, `k_hip_up` pointing up beside the left hip (the left-flank return). The medium

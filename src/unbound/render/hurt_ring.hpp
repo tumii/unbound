@@ -35,8 +35,8 @@ inline constexpr NanosecondI64 k_hurt_ring_duration_ns = 400'000'000 * ns;
 /// direction-dependent scaling.
 inline constexpr float k_hurt_ring_peak_alpha = 0.6f;
 
-/// The hurt ring's inner radius as a fraction of the viewport height; `ringLayout`
-/// derives the border and the ring width from it.
+/// The hurt ring's inner radius as a fraction of the viewport height; `ringLayout` derives the
+/// border and the ring width from it.
 inline constexpr float k_hurt_ring_inner_fraction = 1.0f / 6.0f;
 
 /// The hurt ring's outer radius as a fraction of the viewport height (see `ringLayout`).
@@ -105,8 +105,8 @@ namespace detail {
 /// `k_hurt_ring_peak_alpha`.
 inline constexpr float k_overcharge_ring_alpha = 0.54f;
 
-/// The shared border between the two rings as a multiple of the hurt ring's middle
-/// radius (`(k_hurt_ring_inner_fraction + k_hurt_ring_outer_fraction) / 2` of the height).
+/// The shared border between the two rings as a multiple of the hurt ring's middle radius
+/// (`(k_hurt_ring_inner_fraction + k_hurt_ring_outer_fraction) / 2` of the height).
 inline constexpr float k_ring_border_scale = 1.1f;
 
 /// How much further out the hurt ring reaches on its direction arc, as a multiple of the ring

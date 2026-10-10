@@ -39,7 +39,8 @@ struct TutorialGates {
     bool weapon_select = false;
     /// \brief Third <-> first person toggle: open from k_view_3d on.
     bool view_toggle = false;
-    /// \brief Lets k_throw through: true from k_grenades on (the player can actually throw them once
+    /// \brief Lets k_throw through: true from k_grenades on (the player can actually throw them
+    /// once
     ///   taught, not just see the arm row). False everywhere else.
     bool throw_grenade = false;
     /// \brief Lets the side-view key (bind_toggle_slice_view) through:
@@ -49,7 +50,8 @@ struct TutorialGates {
     ///   track. `view_toggle` (third <-> first person) stays open throughout.
     bool side_view = false;
     /// \brief Lets k_attach through: true from k_p_grind on. The grind
-    ///   station is where the course teaches the structure-face ride (on a wall: forward + ski, wallrun/-slide). False everywhere else.
+    ///   station is where the course teaches the structure-face ride (on a wall: forward + ski,
+    ///   wallrun/-slide). False everywhere else.
     bool attach = false;
 };
 

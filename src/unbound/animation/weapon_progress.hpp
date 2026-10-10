@@ -42,7 +42,8 @@ namespace unbound {
 ///   k_robot_arm_draw_duration` when `carrierClass(state.suit_type, state.loadout.weapons,
 ///   slots.previous)` is `k_arm` or `k_large` (a robot-carried gun's stow is its 400 ms ready
 ///   played backwards), else `d =
-///   suit::describe(state.suit_type).slot_switch_duration` (stowing the actual weapon is played with normal speed). Presentation only.
+///   suit::describe(state.suit_type).slot_switch_duration` (stowing the actual weapon is played
+///   with normal speed). Presentation only.
 /// \detail Equals `slotSwitchProgress` whenever both slots' durations agree (in particular a
 ///   direct switch between the heavy's large slot and the arm slot, which run in lockstep); ahead
 ///   of it for a hand-held put-away during a draw to a robot-carried slot, behind it for a switch

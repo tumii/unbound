@@ -64,7 +64,8 @@ struct ArmReadyPose {
 ///     - gun axes: `theta` the angle of `held.forward` from `chest.up` toward `chest.forward`,
 ///       `atan2(dot(held.forward, chest.forward), dot(held.forward, chest.up))` taken in (-90,
 ///       270] degrees (360 degrees added to a value at or below -90,
-///       so the gun always turns forward over the top; the plain `atan2` range would give about -178
+///       so the gun always turns forward over the top; the plain `atan2` range would give about
+///       -178
 ///       instead of +182 for a held gun leaning a degree or two backward at a steep downward aim,
 ///       which pitches the gun backward behind the head and pack and jumps by about 356 degrees
 ///       where the aim crosses about -87 degrees; the cut at -90, a held gun pointing straight

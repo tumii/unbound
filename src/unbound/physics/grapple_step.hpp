@@ -84,10 +84,10 @@ struct TetherImpulse {
                                       Vec3<Length> const& far_end,
                                       std::span<StructurePrimitive const> solids);
 
-/// \brief The per-tick tether pass of `stepWorld`: for every agent of `next->agents` with `grapple.target != k_none`, in
-///   vector order, resolves the far end, wraps/unwraps against `solids`
-///   (`updateGrappleBends`), applies `tetherImpulse` to both ends' velocities and rewrites the
-///   owner's `grapple.anchor` to the far end's live centre.
+/// \brief The per-tick tether pass of `stepWorld`: for every agent of `next->agents` with
+///   `grapple.target != k_none`, in vector order, resolves the far end, wraps/unwraps against
+///   `solids` (`updateGrappleBends`), applies `tetherImpulse` to both ends' velocities and rewrites
+///   the owner's `grapple.anchor` to the far end's live centre.
 /// \pre `next` non-null; `dt > 0`.
 /// \detail Far end by `grapple.target`: `k_world` -- `grapple.anchor`, immovable. `k_agent` --
 ///   the agent whose `agent_id == grapple.target_id`; absent, `spawn_hold_remaining_ns > 0` or

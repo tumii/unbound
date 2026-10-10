@@ -921,8 +921,7 @@ void drawStructureSlices(SDL_Renderer* renderer, Camera const& camera,
 // World-space height (mm) the deployable's own hitpoint bar floats above its box top.
 constexpr double k_deployable_bar_height_above_top_mm = 300.0;
 
-/// \brief The half-length (mm) of the 2D side view's own "spin cue"
-///   for the vertical disc.
+/// \brief The half-length (mm) of the 2D side view's own "spin cue" for the vertical disc.
 /// \detail Rather than draw a second ellipse, a single line through the mine/grenade's own centre
 ///   pulses as the disc's own face normal (world +x rotated `vertical_yaw_rad` about world +z, the
 ///   SAME direction the 3D renderer's own vertical disc axis uses, renderer3d_impl.cpp's
@@ -1283,10 +1282,10 @@ void drawWeaponBoxes(SDL_Renderer* renderer, Camera const& camera, Slice const& 
 // addMeleeSwing, from state alone (so a joined client draws a remote swing identically) via the
 // same drawWeaponBoxRect projection drawWeaponBoxes uses. The blade slab itself is not drawn here
 // -- drawWeaponBoxes' weaponBoxPoses already puts it at meleeBladePose for the melee slot while
-// the swing is below progress 1, so drawing it again here would submit it twice. While the
-// melee slot holds the shock lance, the trail draws in `weaponColor`
-// (cyan) instead of the wielder's own `effect_color` -- the blade's trail keeps personalizing to
-// the wielder, the lance's announces the payload instead.
+// the swing is below progress 1, so drawing it again here would submit it twice. While the melee
+// slot holds the shock lance, the trail draws in `weaponColor` (cyan) instead of the wielder's own
+// `effect_color` -- the blade's trail keeps personalizing to the wielder, the lance's announces the
+// payload instead.
 void drawMeleeSwing(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                     PlayerState const& state, SDL_FColor effect_color) {
     std::optional<double> const progress = meleeSwingProgress(state);
@@ -1407,12 +1406,11 @@ void drawArmWeaponBox(SDL_Renderer* renderer, Camera const& camera, Slice const&
 
 // The grapple cord (2D, polyline/fade): draws physics/grapple_pose.hpp's grappleRopeGeometry(state,
 // grappleMuzzlePoint(state, aim.frame)) -- the rope's player end is the launcher's own muzzle, the
-// same point the sim casts from -- as a chain
-// of line segments, each pair of consecutive points projected the same way drawArm's segments are
-// (sliceCoordinate for the horizontal axis, z as-is), in k_grapple_line_color with the rope's own
-// alpha applied -- the same geometry the 3D backend's addGrappleLine draws (as cylinders instead of
-// lines); a rope's anchor leg follows a hooked agent/flag every tick, so it stays attached to it,
-// not a fixed cast point.
+// same point the sim casts from -- as a chain of line segments, each pair of consecutive points
+// projected the same way drawArm's segments are (sliceCoordinate for the horizontal axis, z as-is),
+// in k_grapple_line_color with the rope's own alpha applied -- the same geometry the 3D backend's
+// addGrappleLine draws (as cylinders instead of lines); a rope's anchor leg follows a hooked
+// agent/flag every tick, so it stays attached to it, not a fixed cast point.
 void drawGrappleLine(SDL_Renderer* renderer, Camera const& camera, Slice const& slice,
                      PlayerState const& state, WeaponAim const& aim) {
     Vec3<Length> const muzzle = grappleMuzzlePoint(state, aim.frame);

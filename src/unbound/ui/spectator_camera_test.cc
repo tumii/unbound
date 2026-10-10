@@ -551,7 +551,7 @@ TEST(SpectatorCameraTest, FreelookSeedsFromTheThirdPersonLookThenTurnsByTheDelta
     EXPECT_NEAR(turned.look_yaw_rad, seeded.look_yaw_rad + 0.2, k_eps);
     EXPECT_NEAR(turned.look_pitch_rad, seeded.look_pitch_rad + 0.1, k_eps);
 
-    agent.look.view_yaw = 0;  // the agent's own look no longer drives the orbit
+    agent.look.view_yaw = 0;  // the agent's own look does not drive the orbit
     input.look_yaw_rad = 0.0;
     input.look_pitch_rad = 10.0;
     SpectatorFrame const clamped = stepCam(cam, {agent}, input);

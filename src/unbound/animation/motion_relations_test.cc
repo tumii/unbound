@@ -64,7 +64,7 @@ using Category = weapon::WeaponCategoryType;
 
 constexpr TickPoint k_now = tickFromNanos(1'000'000'000);
 constexpr double k_deg = std::numbers::pi / 180.0;
-// A test input, not a tuning value (criterion 3's magnitude).
+// A test input, not a tuning value.
 constexpr double k_angle = 0.3;
 constexpr Length k_point_tol = 1e-6 * mm;
 constexpr double k_axis_tol = 1e-9;

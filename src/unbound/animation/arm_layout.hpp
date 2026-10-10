@@ -89,7 +89,8 @@ inline constexpr MilliMeterF64 k_arm_layout_target_mm = 10'000.0 * mm;
 
 /// \brief The model aim at view pitch `pitch_deg`: `{view, eye + view * k_arm_layout_target_mm}`
 ///   with `view = (0, cos p, sin p)` (`p` in radians) and `eye = (0, 0,
-///   suitGeometry(suit).eye_height)`; its `frame` is `view` exactly. That eye lies on the capsule axis,
+///   suitGeometry(suit).eye_height)`; its `frame` is `view` exactly. That eye lies on the capsule
+///   axis,
 ///   not at `eyeRestPoint`. Pure.
 /// \pre `suit` valid.
 [[nodiscard]] WeaponAim armLayoutAim(suit::SuitType suit, double pitch_deg);

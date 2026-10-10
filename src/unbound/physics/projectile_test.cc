@@ -2501,8 +2501,8 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
     EXPECT_NEAR(launch_dir.y, expected_dir.y, 1e-6);
     EXPECT_NEAR(launch_dir.z, expected_dir.z, 1e-6);
 
-    // Not vacuous: the muzzle-relative direction genuinely differs from the (buggy,
-    // pre-fix) capsule-center-relative one for this off-axis aim.
+    // Not vacuous: the muzzle-relative direction genuinely differs from the
+    // capsule-center-relative one for this off-axis aim.
     EXPECT_GT(std::abs(expected_dir.x - capsule_center_dir.x) +
                   std::abs(expected_dir.y - capsule_center_dir.y) +
                   std::abs(expected_dir.z - capsule_center_dir.z),
@@ -2788,7 +2788,7 @@ TEST(SpawnFiredProjectileTest, ShotgunCentrePelletHitsAimTargetOffCentrePelletsR
             << " strayed more than 10 degrees from the corrected centre";
         EXPECT_LT(angle_from_corrected_degrees, angle_from_naive_degrees)
             << "pellet " << pellet_index
-            << " sits closer to the naive (pre-fix) direction than to the corrected one -- "
+            << " sits closer to the naive (capsule-center) direction than to the corrected one -- "
                "rotating about the wrong axis";
     }
 }

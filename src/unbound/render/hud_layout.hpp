@@ -189,22 +189,20 @@ struct HudParseError {
 ///   is the same "unknown key" error as any other unrecognised key. `keymap` additionally accepts
 ///   `set=free|slice|auto` (HudKeySet, default `free`), the same "unknown key" error on a
 ///   non-`keymap` line, and "set must be free, slice or auto" for any other value.
-///   `type=status_bars` is an "unknown type" error (use a `panel` plus three
-///   `bar`s). A colour token is `#RRGGBB` or `#RRGGBBAA` (alpha defaults to 255 when
-///   omitted); anything else -- wrong digit count, no `#`, an `offset`/`size` that isn't exactly
-///   two comma-separated numbers, an unknown `anchor`/`pivot` reference, an unknown `type`, an
-///   unknown key, a missing required key
-///   -- is an error naming the offending token. Never throws: every failure returns a
-///   HudParseError instead. Pure.
+///   `type=status_bars` is an "unknown type" error (use a `panel` plus three `bar`s). A colour
+///   token is `#RRGGBB` or `#RRGGBBAA` (alpha defaults to 255 when omitted); anything else -- wrong
+///   digit count, no `#`, an `offset`/`size` that isn't exactly two comma-separated numbers, an
+///   unknown `anchor`/`pivot` reference, an unknown `type`, an unknown key, a missing required key
+///   -- is an error naming the offending token. Never throws: every failure returns a HudParseError
+///   instead. Pure.
 /// \detail `score`, `compass` and `eventlog` require `size=`, like `panel`; `announce` never
 ///   takes `size=` ("unknown key: size"), like `crosshair`. `team_border=0|1` (the `enabled` 0/1
 ///   rule) is accepted on `panel`, `minimap`, `score`, `compass` and `player_list`, and is
 ///   "unknown key: team_border" on every other type.
-/// \detail `player_list`, `timeline`, `transport` and `speed_dial` require
-///   `size=` ("missing required key: size"). `player_list` requires `team=<n>` ("missing required
-///   key: team"), `n` a decimal integer in 0..k_hud_max_team (anything else, including a
-///   non-integer, a sign or an out-of-range value, is "team must be 0..4"); `team=` on any other
-///   type is "unknown key: team".
+/// \detail `player_list`, `timeline`, `transport` and `speed_dial` require `size=` ("missing
+///   required key: size"). `player_list` requires `team=<n>` ("missing required key: team"), `n` a
+///   decimal integer in 0..k_hud_max_team (anything else, including a non-integer, a sign or an
+///   out-of-range value, is "team must be 0..4"); `team=` on any other type is "unknown key: team".
 [[nodiscard]] std::variant<HudElement, HudParseError> parseHudElement(std::string_view line,
                                                                       std::size_t line_index);
 

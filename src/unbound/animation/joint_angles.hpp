@@ -170,7 +170,8 @@ inline constexpr SphericalDirection k_leg_roll_reference{.theta = 90.0, .alpha =
     return kind == LimbKind::k_arm ? k_arm_roll_reference : k_leg_roll_reference;
 }
 
-/// \brief The bend and roll of a `kind` limb with directions `d`, computed in the limb's own (mirrored) parent
+/// \brief The bend and roll of a `kind` limb with directions `d`, computed in the limb's own
+/// (mirrored) parent
 ///   coordinates `(right, forward, up) = (x, y, z)`.
 /// \pre every field of `d` finite; `u` is not the antipode of `rollReference(kind)` (within 1e-9
 ///   rad). Outside the precondition the result is still finite, but `psi` is arbitrary.

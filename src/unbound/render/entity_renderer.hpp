@@ -18,7 +18,7 @@
 // test + write, no blend: players/bots, projectiles), TRANSLUCENT (depth
 // test ON, write OFF, standard alpha blend: explosions, trails), GHOST_SHELL
 // (translucent blend, cull NONE: the spawn countdown shell) and OUTLINE
-// (translucent blend, cull FRONT: ' addOutlineCapsule) -- plus one vertex/index buffer pair holding
+// (translucent blend, cull FRONT: addOutlineCapsule) -- plus one vertex/index buffer pair holding
 // the shared meshes, uploaded once at construction: one canonical capsule per suit type (sized from
 // the suit table by the caller; per-suit meshes rather than one unit capsule scaled per draw,
 // because capsules with different radius/height ratios do NOT uniform-scale into each other and a

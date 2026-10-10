@@ -256,7 +256,7 @@ cc_test(
     ],
 )
 
-# step()'s ski field and lock (acceptance 2-12), every suit.
+# step()'s ski field and lock, every suit.
 cc_test(
     name = "ski_step_test",
     srcs = ["ski_step_test.cc"],

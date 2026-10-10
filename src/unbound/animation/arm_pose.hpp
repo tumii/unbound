@@ -101,7 +101,8 @@ struct ArmPose {
     Length segment_radius{};
 };
 
-/// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag (presentation only,
+/// \brief How far past the grab radius (horizontal) the arm starts reaching for a flag
+/// (presentation only,
 ///   the grab radius is unchanged).
 inline constexpr MilliMeterF64 k_flag_reach_lead_mm = 2000.0 * mm;
 
@@ -475,7 +476,8 @@ struct FlagReach {
 ///     + 284)^2) = 796 mm on the light, sqrt(516^2 + (578 + 320)^2) = 1036 mm on the medium and
 ///     sqrt(516^2 + (530 + 367)^2) = 1035 mm on the heavy, under `l1
 ///     + l2 + l3` (1020, 1300 and 1300 mm) for every aim; measured with the eye on the capsule
-///     axis, the eye in the helmet's front adds 83 to 87 mm to `r`); at a level aim whose heading is the view yaw (the eye then lies on the
+///     axis, the eye in the helmet's front adds 83 to 87 mm to `r`); at a level aim whose heading
+///     is the view yaw (the eye then lies on the
 ///     aim's vertical plane, `eyePointForLook`) it equals `FK(k_release_level)` within 0.5 mm per
 ///     joint (the release offset is rounded to whole mm).
 ///     `follow`: release's first two segments, the third with the same horizontal direction as

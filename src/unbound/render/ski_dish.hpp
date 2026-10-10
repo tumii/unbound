@@ -10,10 +10,10 @@
 #include "src/unbound/render/ski_dish_tuning.hpp"
 #include "src/unbound/world/map_data.hpp"
 
-// The ski dish, a lens: the translucent disc of two mirrored spherical
-// caps drawn under a skiing agent, spanning the ski cushion, round while skiing omnidirectionally
-// and a long ellipse along the steer axis while skiing directionally. Pure pose math shared by the
-// 3D and 2D backends; no SDL, no GPU.
+// The ski dish, a lens: the translucent disc of two mirrored spherical caps drawn under a skiing
+// agent, spanning the ski cushion, round while skiing omnidirectionally and a long ellipse along
+// the steer axis while skiing directionally. Pure pose math shared by the 3D and 2D backends; no
+// SDL, no GPU.
 namespace unbound::render {
 
 /// \brief A ski disc in world mm: a lens of two mirrored caps sharing one rim (the old dish name
@@ -167,9 +167,9 @@ struct SkiDiscLean {
 ///   consulted. Pure.
 [[nodiscard]] double skiDiscRequiredLiftMm(SkiDishPose const& pose, GameMap const& map);
 
-/// \brief The lens the ground calls for: `pose` lifted over a dip by up to
-///   `max_lift_mm`, then thinned (skiDiscOverGround) and, only where the lift alone cannot clear,
-///   both radii shrunk together.
+/// \brief The lens the ground calls for: `pose` lifted over a dip by up to `max_lift_mm`, then
+///   thinned (skiDiscOverGround) and, only where the lift alone cannot clear, both radii shrunk
+///   together.
 /// \pre `pose` a skiDishPose result; `max_lift_mm >= 0`.
 /// \detail With `top0` the top of `pose`: when `|top0.z - sampleGround(top0).height| >
 ///   k_ski_dish_ground_tolerance_mm`, returns `skiDiscOverGround(pose, map)` (which is then

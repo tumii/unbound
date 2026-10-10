@@ -79,7 +79,7 @@ struct ThrusterMount {
     MilliMeterF64 length);
 
 /// \brief The mounts of candidate `c` on `suit`, one per pod in `derivedThrusters(c.layout)` order,
-/// with hosts from `buildBody(c.body)`, pan sizes
+///   with hosts from `buildBody(c.body)`, pan sizes
 ///   `c.mounts` and flame length `length` (the drawn flame, render's `k_thruster_flame_length_mm`,
 ///   which animation cannot name).
 /// \pre `c.layout` has the role set and radius of `suit`'s row; every twin `right > 0`;

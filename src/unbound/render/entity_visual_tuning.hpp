@@ -198,8 +198,8 @@ constexpr int k_tracer_max_fill_per_segment =
     24;  // cap so a very fast round can't explode the count
 
 // Per-kind overrides: chaingun rounds render as a tapered cone tracer (usesConeTracer below)
-// instead of the general sphere streak (the streak reads as a chain of dim beads with gaps at
-// 833 m/s / 10ms ticks; a solid cone per path segment reads as continuous lines of fire instead).
+// instead of the general sphere streak (the streak reads as a chain of dim beads with gaps at 833
+// m/s / 10ms ticks; a solid cone per path segment reads as continuous lines of fire instead).
 
 /// \brief The tracer streak's alpha just behind the head, for a projectile of `kind`.
 constexpr float tracerHeadAlphaForProjectile(weapon::ProjectileType kind) {

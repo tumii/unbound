@@ -782,7 +782,7 @@ TEST(HumanArmPosesTest, ASteadyingPalmLiesInTheHeldBoxsBottomFacePlane) {
     EXPECT_GT(checked, 0);
 }
 
-// --- reach (criterion 8) ---
+// --- reach ---
 
 int carriersOf(suit::SuitType suit, Category c) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;

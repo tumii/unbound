@@ -47,10 +47,10 @@ inline constexpr int k_bounds_circle_segments = 256;
 /// \brief Half-length of a 2D side-view tick mark, in world millimetres (engineering choice).
 inline constexpr double k_bounds_2d_tick_mm = 400.0;
 
-/// \brief Width of the map-select overview's flat boundary ring, in world millimetres (the
-///   in-game vertical faces are exactly edge-on -- zero projected area -- under
-///   the map-select camera's true top-down orthographic view (`k_map_cam_pitch`,
-///   render/view_tuning.hpp), so they never rasterize there; a flat quad facing that camera does).
+/// \brief Width of the map-select overview's flat boundary ring, in world millimetres (the in-game
+///   vertical faces are exactly edge-on -- zero projected area -- under the map-select camera's
+///   true top-down orthographic view (`k_map_cam_pitch`, render/view_tuning.hpp), so they never
+///   rasterize there; a flat quad facing that camera does).
 inline constexpr double k_bounds_overview_ring_width_mm = 1000.0;
 
 /// \brief How far above the map's highest sample the overview ring sits, in world millimetres, so

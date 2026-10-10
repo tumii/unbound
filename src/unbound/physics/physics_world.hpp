@@ -640,8 +640,8 @@ void resolveAgentCollisions(std::vector<PlayerState>* agents,
 ///      blade is a plane sweep, `t`'s capsule a tall cylinder, so this is the only test the tilt
 ///      changes relative to an always-horizontal fan's vertical band.
 ///   ... and `damageLands(a.agent_id, a.team_id, t, friendly_fire)` holds. At `pitch == 0`, `f`
-///   and `n` reduce to the horizontal-fan heading and world up, so every pitch-0 case is a horizontal
-///   fan. Every `t` that passes all four AND still has `armor > 0` at the moment
+///   and `n` reduce to the horizontal-fan heading and world up, so every pitch-0 case is a
+///   horizontal fan. Every `t` that passes all four AND still has `armor > 0` at the moment
 ///   it's tested (an earlier attacker's swing this same call may have already zeroed it) takes
 ///   `applyArmorDamage(t, damage, now)`, where `damage` is
 ///   `llround(penetratingHitpoints(spec.hit_impulse))` (unbound/game/damage.hpp) for an ordinary

@@ -9,9 +9,9 @@
 
 #include "src/unbound/render/glow_tuning.hpp"
 
-// Test contract for render/glow.hpp: the glow levels' peaks, the per-draw glow
-// for a nominal alpha, the glow_percent strength and the bloom chain's level sizes. The k_
-// constants are named, never their values asserted.
+// Test contract for render/glow.hpp: the glow levels' peaks, the per-draw glow for a nominal alpha,
+// the glow_percent strength and the bloom chain's level sizes. The k_ constants are named, never
+// their values asserted.
 namespace unbound::render {
 namespace {
 

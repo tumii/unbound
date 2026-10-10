@@ -27,8 +27,8 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
 // ArmMeshDraws' draw order, matching and frames against a SuitMeshTable built from armMeshSet with
-// made-up indices (no GPU), the fallback path, and A3: over the static pose set no element
-// falls back.
+// made-up indices (no GPU), the fallback path, and A3: over the static pose set no element falls
+// back.
 namespace unbound::render {
 namespace {
 

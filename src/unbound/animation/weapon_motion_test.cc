@@ -547,8 +547,8 @@ TEST(WeaponPartPosesTest, ShotgunWithIdentityEnvelopeAtOriginPlacesTwoMirroredBo
 }
 
 // The ring radius (how far "up" this barrel sits) is a tunable silhouette value
-// (//unbound/modelling:weapon's chaingun s parts, grown by PLAN-protector-arm-mines-findings'
-// chaingun barrel-size fix) -- pin the relation the design needs (a barrel directly above center,
+// (//unbound/modelling:weapon's chaingun s parts) -- pin the relation the design needs (a barrel
+// directly above center,
 // at the cluster's own forward offset, standing proud of the envelope's own center) rather than
 // that exact figure.
 TEST(WeaponPartPosesTest, ChaingunSAtSpinZeroHasABarrelCentreDirectlyAboveAtForward80) {
@@ -673,7 +673,7 @@ TEST(WeaponPartPosesTest, EveryImpalerLimbStaysInsideItsEnvelopeAtEverySpinAngle
 
 // weaponPartPoses' own \detail: a roll additionally rotates the part's own right/up basis -- a
 // half-limb rolled by pi/2 (no additional spin) has its `right` equal the envelope's own `up`
-// times the half's side sign (PLAN-folding-weapons: the minus half points its `right` outward) (and
+// times the half's side sign (the minus half points its `right` outward) (and
 // `up` equal the envelope's own `-right`), the quarter-turn rotation formula applied directly.
 TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
     WeaponBoxPose const envelope = identityEnvelope(weapon::WeaponType::k_impaler_m);
@@ -702,7 +702,7 @@ TEST(WeaponPartPosesTest, RollRotatesTheLimbsOwnRightAndUpBasis) {
 }
 
 // A cylinder's shape is unaffected by the basis roll (its half_extents.x == .y) -- a chaingun
-// barrel's own pose is unchanged from before PLAN-impaler for the same reason weaponPartPoses'
+// barrel's own pose is unchanged by the roll for the same reason weaponPartPoses'
 // own \detail gives: every barrel's roll is 0.
 TEST(WeaponPartPosesTest, EveryChaingunBarrelHasZeroRoll) {
     for (weapon::WeaponType const type :
@@ -1547,7 +1547,7 @@ TEST(IdleWeaponPoseTest, TheStrappedSidearmMovesWithTheForearmWhenATwoHandedWeap
     expectOnItsForearm(state, aim, InventorySlot::k_weapon_1);
 }
 
-// D5: the strapped sword points back along the left forearm, its hilt (rear face) level with the
+// The strapped sword points back along the left forearm, its hilt (rear face) level with the
 // wrist, so the blade never reaches forward past the hand.
 TEST(IdleWeaponPoseTest, TheStrappedSwordPointsBackAlongTheForearmWithItsHiltAtTheWrist) {
     for (suit::SuitType const suit : k_suits) {
@@ -1605,7 +1605,7 @@ TEST(IdleWeaponPoseTest, ForearmRestNormalNeverLeansTowardTheUpperArm) {
     }
 }
 
-// --- PLAN-folding-weapons ---
+// --- folding weapons ---
 
 constexpr std::array<weapon::WeaponType, 6> k_impalers = {
     weapon::WeaponType::k_impaler_s,    weapon::WeaponType::k_impaler_m,
@@ -2070,7 +2070,7 @@ TEST(MeleeBladePoseTest, LengthNeverShrinksAndTheRearStaysOnTheHand) {
     }
 }
 
-// --- PLAN-utility-arm-rig: the hand-over pose and the two-stage path of pair-carried guns ---
+// --- the hand-over pose and the two-stage path of pair-carried guns ---
 
 using CarrierCategory = weapon::WeaponCategoryType;
 
@@ -2101,8 +2101,7 @@ std::array<Vec3<double>, 3> const k_handover_aims = {Vec3<double>{1.0, 0.0, 0.0}
 
 // At the hand-over key the gun hangs muzzle down beside the right hip, its top face forward and its
 // right face outward, folded, its inner face on the anchor's plane and its trigger box centre at
-// the anchor's depth and height, for the small and the medium carrier alike
-// (PLAN-utility-arm-layout D4, D8).
+// the anchor's depth and height, for the small and the medium carrier alike.
 TEST(SwingKeyframeTest, HandOverHangsMuzzleDownWithItsInnerFaceOnTheAnchorsPlane) {
     for (suit::SuitType const suit :
          {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
@@ -2285,7 +2284,7 @@ TEST(WeaponBoxPosesTest, ALargeGunDrawsAlongTheLargeArmsReadyPath) {
     EXPECT_GT(checked, 0) << "the heavy's default loadout carries a large gun";
 }
 
-// --- PLAN-weapon-models: the trigger box in weaponPartPoses, triggerGripPoint ---
+// --- the trigger box in weaponPartPoses, triggerGripPoint ---
 
 std::vector<weapon::WeaponType> everyWeaponType() {
     std::vector<weapon::WeaponType> types;
@@ -2365,7 +2364,7 @@ TEST(WeaponPartPosesTriggerTest, TheTriggerDoesNotReadTheEnvelopesHalfExtents) {
     expectPoseNear(a.parts[a.count - 1].pose, b.parts[b.count - 1].pose);
 }
 
-// --- PLAN-large-weapon-rail: the rail in weaponPartPoses ---
+// --- the rail in weaponPartPoses ---
 
 TEST(WeaponPartPosesRailTest, EveryLargeWeaponEndsInItsRailPosedThroughTheEnvelopesAxes) {
     int checked = 0;
@@ -2648,7 +2647,7 @@ TEST(UnequipSwingPoseTest, FollowsTheDocumentedScheduleAndIsTheDrawnUnequipBox) 
     EXPECT_GT(side_arm, 0);
 }
 
-// --- PLAN-sidearm-models ---
+// --- side arm models ---
 
 TEST(WeaponPartPosesTest, BallLauncherIsOneFrustumWithItsHalfExtentsThenTheTriggerBoxLast) {
     weapon::WeaponType const w = weapon::WeaponType::k_ball_launcher;

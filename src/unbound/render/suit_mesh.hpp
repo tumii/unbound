@@ -387,12 +387,12 @@ struct SuitPartMeshes {
 ///     narrowed at each height to the linear taper from `half_extents.right` at the top face to
 ///     `taper_bottom_half_right` at the bottom face, continuous, without integer truncation; for
 ///     `k_shin` and `k_forearm` the capsule from `a - armorOvershoot(suit, kind) u` to `b`, `u` the
-///     unit direction `a -> b`). On the mannequin core layer this envelope is
-///     measured, not promised for `k_abdomen` (10.0 mm, light), `k_upper_arm` (up to 2.6 mm),
-///     `k_forearm` (up to 18.3 mm), `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and `k_foot`
-///     (up to 10.4 mm): the limb lofts taper by `k_limb_taper` rather than to the conic capsule's
-///     end radius, the boot ignores the box's rounding. `k_backpack` has no envelope: its slot
-///     holds the mounts, which stand off the pack;
+///     unit direction `a -> b`). On the mannequin core layer this envelope is measured, not
+///     promised for `k_abdomen` (10.0 mm, light), `k_upper_arm` (up to 2.6 mm), `k_forearm` (up to
+///     18.3 mm), `k_thigh` (up to 16.3 mm), `k_shin` (up to 6.4 mm) and `k_foot` (up to 10.4 mm):
+///     the limb lofts taper by `k_limb_taper` rather than to the conic capsule's end radius, the
+///     boot ignores the box's rounding. `k_backpack` has no envelope: its slot holds the mounts,
+///     which stand off the pack;
 ///   - every plate (chevron, surface chevron, scale, hull, tube facet, boot, brow, cheek, crest) is
 ///     hard-edged; the joint spheres, the helmet dome, the chest base and the mounts are smooth
 ///     (vertices shared between neighbouring triangles);
@@ -442,12 +442,12 @@ struct SuitPartMeshes {
 ///     centre through `centre + u * semi`, at that ray's first point on the shell solid's surface
 ///     (`helmetShellOutsideMm == 0`; over the jaw the chin guard) moved along the ray by the stated
 ///     offset, so the plates stand on the shell, the cheek plates on the chin guard;
-///   - `k_backpack` (`M = thrusterMounts(suit, k_thruster_flame_length_mm)`,
-///     in the chest bone's frame): base, for every pair `q` in table order whose orbs ride
-///     `k_chest`, the right orb's then the left orb's `buildPanMesh` (when its `pan_deg > 0`) and
-///     `buildTubeMesh` of its connector (when it has one), then `buildArmSocketMesh` of every
-///     `armSockets(suit)` entry (render/mount_mesh.hpp); armour empty (the cushion, front face and
-///     dorsal ridge are gone: the pack is one surface with the chest base);
+///   - `k_backpack` (`M = thrusterMounts(suit, k_thruster_flame_length_mm)`, in the chest bone's
+///     frame): base, for every pair `q` in table order whose orbs ride `k_chest`, the right orb's
+///     then the left orb's `buildPanMesh` (when its `pan_deg > 0`) and `buildTubeMesh` of its
+///     connector (when it has one), then `buildArmSocketMesh` of every `armSockets(suit)` entry
+///     (render/mount_mesh.hpp); armour empty (the cushion, front face and dorsal ridge are gone:
+///     the pack is one surface with the chest base);
 ///   - `k_chest` (centre `c`, half sizes `half`; `hx' = half.x + S`, `hz' = half.z + S`, `hy =
 ///     half.y`; `x_s = (r_neck + |a.right|) / 2` with `r_neck` the `k_neck` part's radius and `a`
 ///     the right `k_shoulder_joint` part's centre, in the body frame, `e = sqrt(1 - (x_s

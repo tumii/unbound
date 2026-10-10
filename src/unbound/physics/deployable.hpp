@@ -102,9 +102,9 @@ struct DeployableState {
     /// physics/projectile.hpp) rather than being placed directly as a ground mine -- k_mine only,
     /// false for every other kind. A pure render hint: `stepMine` and every other sim rule ignore
     /// it. `mineFromProjectile` sets it from the settling projectile's own
-    /// `contactRule(...).hovers`; `placedDeployable` always leaves it at its default `false`. Selects, in both renderers, the two-spinning-disc figure
-    /// (`render/hover_mine_pose.hpp`'s `hoverMinePose`) instead of the single flat disc a ground
-    /// mine keeps.
+    /// `contactRule(...).hovers`; `placedDeployable` always leaves it at its default `false`.
+    /// Selects, in both renderers, the two-spinning-disc figure (`render/hover_mine_pose.hpp`'s
+    /// `hoverMinePose`) instead of the single flat disc a ground mine keeps.
     bool mine_hovers = false;
     /// The turret's barrel yaw, quantized (core/angle.hpp) -- k_protector_turret and
     /// k_marker_turret.

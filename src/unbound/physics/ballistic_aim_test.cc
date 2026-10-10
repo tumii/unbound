@@ -611,7 +611,7 @@ TEST(BallisticMarkTest, AFloorMarkSevenHundredMetresOutIsWithinTheLaserRangeAndI
     std::vector<PlayerState> const agents{p};
     LaserRayHit const hit = laserOf(agents, map, p);
     ASSERT_TRUE(hit.solid);
-    // Beyond the old few-hundred-metre range, within k_marker_laser_range_mm.
+    // Beyond a few-hundred-metre range, within k_marker_laser_range_mm.
     double const ahead_mm = horizontalMm(hit.end - asLength(p.body.position));
     EXPECT_GT(ahead_mm, 600'000.0);
     EXPECT_LT(ahead_mm, k_marker_laser_range_mm);

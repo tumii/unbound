@@ -651,12 +651,11 @@ double chunkAreaXY(TerrainChunk const& chunk) {
 }  // namespace
 
 // Area is the property a missing triangle cannot hide behind: a cell the
-// region boundary loop crosses more than once must not fall back to a coarse
-// whole-cell test that DROPS such cells outright (a ragged notch
-// around a shaft's rim). Total drawn XY area over each clipped layer must
-// equal the whole grid's area minus the shaft's own footprint, regardless of
-// how many times any one cell's crossing pattern is ambiguous -- emitClippedCell
-// subdivides instead of dropping, so no cell can vanish.
+// region boundary loop crosses more than once must not fall back to a coarse whole-cell test that
+// DROPS such cells outright (a ragged notch around a shaft's rim). Total drawn XY area over each
+// clipped layer must equal the whole grid's area minus the shaft's own footprint, regardless of how
+// many times any one cell's crossing pattern is ambiguous -- emitClippedCell subdivides instead of
+// dropping, so no cell can vanish.
 TEST(TerrainMeshTest, ShaftClipDropsNoAreaFromEitherClippedLayer) {
     GameMap const map = hillyGroundWithRoundShaft();
     std::vector<TerrainChunk> const chunks = buildTerrainChunks(map, 64);
@@ -936,10 +935,10 @@ TEST(TerrainMeshTest, ClippedLayersEmitNoDegenerateTriangles) {
 
 // --- Smoke: a baked classic map's chunks index only real layers -------------
 
-// Smoke test: the entry point TerrainRenderer itself uses
-// (buildTerrainChunks on a loaded GameMap) never yields a chunk whose layer index falls outside
-// map.layers -- TerrainRenderer indexes its per-layer style table (m_layer_styles) by exactly this
-// field, so an out-of-range value there would read past it.
+// Smoke test: the entry point TerrainRenderer itself uses (buildTerrainChunks on a loaded GameMap)
+// never yields a chunk whose layer index falls outside map.layers -- TerrainRenderer indexes its
+// per-layer style table (m_layer_styles) by exactly this field, so an out-of-range value there
+// would read past it.
 TEST(TerrainMeshTest, BakedClassicMapChunksIndexOnlyRealLayers) {
     GameMap const map = loadMap("maps/katabatic_t2.fpsmap");
     ASSERT_FALSE(map.layers.empty());

@@ -43,7 +43,8 @@
 //   walker exactly as on terrain (its motion is the terrain walker's). C. Airborne at any
 //   horizontal velocity, view pitches -45 to +45 degrees: every gun is clear. D. In A, B and C the
 //   right hand reaches the grip of every gun but the ball launcher (a
-//      development tool that never blocks, outside `firingWeaponPose`'s reach contract too). D (and the reach half of E) is measured, not promised, on every suit
+//      development tool that never blocks, outside `firingWeaponPose`'s reach contract too). D (and
+//      the reach half of E) is measured, not promised, on every suit
 //      (the torso does not bend forward looking up and the hand-held guns stand further out at
 //      steep downward looks, `lookSteepStandoff`). Measured at the
 //      promises' pitches (5-degree grid and the ends, view yaws 0 and 125): standing (A, also
@@ -91,7 +92,8 @@
 //      (forearm); medium chaingun M -88..-79, 5.4 mm; heavy chaingun S -89..-59, 62.7 mm (forearm),
 //      73.7 mm (elbow) at -89; heavy chaingun M -88..-64, 36.9 mm (forearm), 47.7 mm (elbow) at
 //      -89.
-// E and A/D for walkers, measured: every suit and hand-held gun, speeds 2 mm/s above `k_walk_min_speed` and 3 times the
+// E and A/D for walkers, measured: every suit and hand-held gun, speeds 2 mm/s above
+// `k_walk_min_speed` and 3 times the
 // leg-limited speed, 8 travel directions 45 degrees apart, phases in 1/16 steps, view pitches at
 // 1-degree steps from -89 to +89. Worst right-hand margin 2.1 mm (the light suit's side-arm
 // thumper at +71, where the walker's stride and drop are 0, as standing); within -45 to +45 it is
@@ -380,7 +382,8 @@ inline constexpr double k_walk_zero_look_down = 87.0 * k_body_motion_degree;
 ///     head pitches as physics/look_rig.hpp's `lookPose` schedules, the head's world pitch being
 ///     `theta` on the follow range (`applyLookPose`).
 ///   - Walking (`walksOnFoot(state)` and `k = walkLookScale(theta) > 0`: on foot on terrain or on
-///     a walkable structure top, never riding a steep structure face or a shaft wall): with `leg = restLegLength(state.suit_type)`, `s = |(v.x, v.y)|`, `d`
+///     a walkable structure top, never riding a steep structure face or a shaft wall): with `leg =
+///     restLegLength(state.suit_type)`, `s = |(v.x, v.y)|`, `d`
 ///     the unit horizontal velocity, `c = dot(d, h.right)` and `A = untaperedHalfStep(state, aim) *
 ///     k` (that is `min(leg * k_step_half_leg_share, s * k_step_half_time_ns * 1e-9 s/ns) * k /
 ///     sqrt(1 + 3 c^2)`): `stride_forward = A * dot(d, h.horizontal)`, `stride_right = A * c`,

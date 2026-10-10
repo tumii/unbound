@@ -14,9 +14,9 @@
 #include "unbound/game/arm_item.hpp"
 
 // The `bar` element's reading: the filled fraction and label text for a stat, extracted out of
-// hud.cpp's inline arithmetic so it is testable without ImGui/a GPU. Pure, no
-// ImGui, no SDL -- depends on hud_layout.hpp (HudBarStat) and physics:types (PlayerState) only,
-// both edges render:hud already has.
+// hud.cpp's inline arithmetic so it is testable without ImGui/a GPU. Pure, no ImGui, no SDL --
+// depends on hud_layout.hpp (HudBarStat) and physics:types (PlayerState) only, both edges
+// render:hud already has.
 namespace unbound::render {
 
 /// \brief The speed at which a `speed` bar is full.

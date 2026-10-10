@@ -65,9 +65,9 @@ TEST(MakeStructureFragUniformsTest, OverviewZeroesGridAlphaButLeavesOutlineAlpha
     EXPECT_FLOAT_EQ(u.outline_color[3], 12.0f);
 }
 
-// A style with no authored outline (alpha 0, every stock map's default)
-// must still show a crease edge on the map-select camera -- the fill darkened by the documented
-// rim-darken factor, alpha 1, not the authored (invisible) outline.
+// A style with no authored outline (alpha 0, every stock map's default) must still show a crease
+// edge on the map-select camera -- the fill darkened by the documented rim-darken factor, alpha 1,
+// not the authored (invisible) outline.
 TEST(MakeStructureFragUniformsTest, OverviewSubstitutesAFillDerivedRimWhenNoOutlineIsAuthored) {
     StructureStyle style;
     style.fill_color = LayerRgba{0.80f, 0.60f, 0.40f, 1.0f};

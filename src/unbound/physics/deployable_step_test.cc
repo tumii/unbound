@@ -2060,8 +2060,9 @@ TEST(PlacementBlockedTest, EveryKindAtTheSameSpotIsBlockedByEveryLiveKindAnyOwne
     }
 }
 
-// The same kind on both sides, offset by twice the plan-view half extents (x, y): the centre distance
-// is exactly the sum of the two bounding radii (not blocked); 1 mm closer in x it is blocked.
+// The same kind on both sides, offset by twice the plan-view half extents (x, y):
+// the centre distance is exactly the sum of the two bounding radii (not blocked); 1 mm closer in x
+// it is blocked.
 TEST(PlacementBlockedTest, TouchingBoundingCirclesDoNotBlockOneMillimetreInsideDoes) {
     for (DeployableKind const kind : k_placed_kinds) {
         Vec3<ExactLength> const h = deployableHalfExtents(kind);

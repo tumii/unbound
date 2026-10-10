@@ -455,7 +455,8 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `n` is replaced by `normalize(cross(a, u))`, negated when its dot with `s*h.right`
 ///   is negative (the elbow's bend-plane normal on the arm's outer side). So `dot(n, u) <= 0`
 ///   always. `forward = a` for the sidearm (muzzle toward the hand) and `forward = -a` for the
-///   melee weapon (the blade points back along the forearm, its tip past the elbow, so the strapped sword stays out of the chest, the face and the
+///   melee weapon (the blade points back along the forearm, its tip past the elbow, so the strapped
+///   sword stays out of the chest, the face and the
 ///   first-person view), `right = s*n`, `up = cross(right, forward)`, `center = C +
 ///   n*(r_f + x + k_forearm_rest_gap_mm)` (`r_f = forearm_radius.start + inflation` of the
 ///   suit's body proportions) with `C = (E + W)/2` for the sidearm and `C = W +

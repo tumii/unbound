@@ -488,8 +488,10 @@ TEST(ArmPoseTest, SegmentRadiusIsTheModellingArmSegmentRadius) {
 // phase, every point along all three segment axes stays outside every body part except the
 // backpack (the arm's own mount) -- spheres, capsules, cylinders taken as capsules, and boxes --
 // each grown by `segment_radius`, on every suit. A relation off the suit's own body data, never a
-// pinned distance. Measured, not promised on the slim pack for the yoke and chest on every suit, the head on the light and medium and the heavy's right
-// shoulder joint, and the heavy's right upper arm, held to at most 0.5 mm (0.30 mm measured on that body):
+// pinned distance. Measured, not promised on the slim pack for the yoke and chest on every suit,
+// the head on the light and medium and the heavy's right
+// shoulder joint, and the heavy's right upper arm, held to at most 0.5 mm (0.30 mm measured on that
+// body):
 // their deepest intrusion is logged; every other part keeps the assertion.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndCardinalAim) {
     std::vector<double> fractions;
@@ -1039,7 +1041,7 @@ TEST(ArmWeaponBoxPoseRigTest, MidSwitchTheBoxIsTheReadyPoseAtTheArmSlotsProgress
     }
 }
 
-// --- flag reach (criterion 8) ---
+// --- flag reach ---
 
 Vec3Point<ExactLength> pointMm(double x, double y, double z) {
     return Vec3Point<ExactLength>{exactLengthFromMm(static_cast<std::int64_t>(x)),
@@ -1167,7 +1169,7 @@ TEST(ArmPoseFlagReachTest, IneligibleFlagsItemsAndPhasesGiveThePlainPhasePose) {
     }
 }
 
-// --- pull-in (criterion 9) ---
+// --- pull-in ---
 
 // The pull-in: the arm reaches for the flag's grip travelling in a straight line from where the
 // flag stood (grabbed_from) to the carry grip; at its start that is the reach toward grabbed_from,
@@ -1551,7 +1553,7 @@ TEST(ArmPoseFlagPullInTest, TheHandIsOnTheTravellingFlagWhenItIsWithinReach) {
     }
 }
 
-// --- heldPlaceablePose: eye and body clearance (criterion 11) ---
+// --- heldPlaceablePose: eye and body clearance ---
 
 // How deep `p` lies inside `box` (<= 0 outside or on it).
 double depthInBox(WeaponBoxPose const& box, Vec3<Length> const& p) {
@@ -2506,7 +2508,8 @@ double weaponArmTurnDeg(ArmPose const& a, ArmPose const& b) {
     return worst;
 }
 
-// Mid-draw no snap is measured, not promised: the largest segment turn between consecutive `tau = k/100` samples at
+// Mid-draw no snap is measured, not promised: the largest segment turn between consecutive `tau =
+// k/100` samples at
 // pitches -45..+45 (15-degree steps) is logged per suit; at tau 1 between consecutive whole-degree
 // pitches the drawn arm is A6's continuity (asserted on the layout model, arm_layout_test.cc), and
 // is logged here too.

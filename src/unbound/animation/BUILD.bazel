@@ -1153,7 +1153,8 @@ cc_test(
     ],
 )
 
-# exhaustClearsBody, buildThrusterClearance, the cell grid and the flame radius: the rest-pose flame clearance and the clear-direction table.
+# exhaustClearsBody, buildThrusterClearance, the cell grid and the flame radius: the rest-pose flame
+# clearance and the clear-direction table.
 cc_test(
     name = "thruster_firing_test",
     size = "medium",
@@ -1171,7 +1172,7 @@ cc_test(
 )
 
 # carrierArmPoses (structure, targets, fold, determinism), the reach
-# criterion, and the medium default-loadout stepWorld smoke.
+# rule, and the medium default-loadout stepWorld smoke.
 cc_test(
     name = "carrier_arm_pose_test",
     size = "medium",

@@ -22,7 +22,7 @@ constexpr double k_pi = 3.14159265358979323846;
 // The collision kernel is fully dimensioned now: positions/radii are
 // length quantities, normals dimensionless, the body solver's velocities
 // are speeds. These builders/unwrappers keep the assertions written in the
-// same mm / mm·s⁻¹ numbers as before.
+// same mm / mm·s⁻¹ numbers.
 Vec3<Length> pos(double x, double y, double z) { return {x * mm, y * mm, z * mm}; }
 Vec3<Speed> vel(double x, double y, double z) { return {x * mm / s, y * mm / s, z * mm / s}; }
 Vec3<double> dir(double x, double y, double z) { return {x, y, z}; }

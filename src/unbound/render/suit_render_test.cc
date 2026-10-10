@@ -51,9 +51,8 @@ TEST(SuitRenderTest, GhostShellRadiusIsCenterUpTimesMargin) {
     }
 }
 
-// With margin > 1, the shell must clear every
-// point on the capsule (whose farthest point from the capsule's own center is
-// exactly capsuleCenterUpMm -- the pole tip), not just touch it.
+// With margin > 1, the shell must clear every point on the capsule (whose farthest point from the
+// capsule's own center is exactly capsuleCenterUpMm -- the pole tip), not just touch it.
 TEST(SuitRenderTest, GhostShellRadiusStrictlyExceedsTheTightBoundWithMarginAboveOne) {
     for (unbound::suit::SuitType const suit :
          {unbound::suit::SuitType::k_light, unbound::suit::SuitType::k_medium,

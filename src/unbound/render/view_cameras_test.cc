@@ -285,9 +285,9 @@ INSTANTIATE_TEST_SUITE_P(VariousWindowsAndMaps, OrthoHalfHeightFitsTest,
                              std::make_tuple(20.0, 20.0, 3840.0 - 352.0, 2160.0)));
 
 TEST(OrthoHalfHeightMmToFitTest, MatchesTheDiagonalOnlyFormulaWhenWidthIsNotTheBinder) {
-    // A wide window with nothing reserved: the width axis is already covered
-    // by the diagonal-only formula, so the result must be EXACTLY that
-    // formula -- no incidental resize for the common case.
+    // A wide window with nothing reserved: the width axis is already covered by the diagonal-only
+    // formula, so the result must be EXACTLY that formula -- no incidental resize for the common
+    // case.
     double const map_width_m = 800.0;
     double const map_depth_m = 800.0;
     double const window_width_px = 1600.0;

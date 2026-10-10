@@ -15,10 +15,10 @@
 //
 // A reloading magazine row's pips show the magazine's currently loaded rounds, unchanged by the
 // reload in progress (weaponRowPipFills' reloading case returns the SAME fills as not reloading);
-// weaponRowReloadOverlay below carries the reload's own progress instead, as a translucent bar the caller draws OVER the whole
-// pip row (the same look the arm row's own charge/cooldown overlay already uses) -- keeping "how
-// many rounds are loaded" and "how far along the reload is" as two separately legible quantities
-// instead of conflating them into one pip sweep.
+// weaponRowReloadOverlay below carries the reload's own progress instead, as a translucent bar the
+// caller draws OVER the whole pip row (the same look the arm row's own charge/cooldown overlay
+// already uses) -- keeping "how many rounds are loaded" and "how far along the reload is" as two
+// separately legible quantities instead of conflating them into one pip sweep.
 namespace unbound::render {
 
 /// \brief The most pips a weapon row draws before falling back to the plain reload bar; the

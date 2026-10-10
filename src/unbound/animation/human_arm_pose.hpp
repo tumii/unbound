@@ -149,7 +149,8 @@ struct HumanArmPoses {
 };
 
 /// \brief The switch progress at which the right hand passes an outgoing pair-carried gun to the
-///   left hand (`humanArmPoses`). Engineering (measured): the right hand reaches the outgoing gun's grip for every progress up to 0.08 and the
+///   left hand (`humanArmPoses`). Engineering (measured): the right hand reaches the outgoing gun's
+///   grip for every progress up to 0.08 and the
 ///   left hand from 0.08 on, on every suit at pitches -45..+45 (on the heavy the left hand cannot
 ///   reach a gun still in the firing pose).
 inline constexpr double k_outgoing_hand_pass = 1.0 / 12.0;
@@ -551,7 +552,8 @@ namespace detail {
 ///   within reach.
 ///   `motion`: the body's motion; body-attached points and directions follow
 ///   `torsoSkeletonPose(state, s, motion)` (chest, or pelvis for the hip keys), world-referenced
-///   ones do not (the target is world-referenced). With the zero motion the result is the unmoved pose;
+///   ones do not (the target is world-referenced). With the zero motion the result is the unmoved
+///   pose;
 ///   every reach and clearance statement above
 ///   is for the zero motion.
 [[nodiscard]] inline Vec3<Length> meleeHandPoint(PlayerState const& state, double progress,
@@ -652,7 +654,8 @@ namespace detail {
 ///     motion)`; `f =
 ///     detail::meleeHandDirection(state, q)` (the swing direction of that progress); `u =
 ///     levelUp(f, heading.right)`, `k_fist`.
-///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, aim, current)`: the planned
+///   - `k_reload` at reload progress `p` on `G = firingWeaponPose(state, aim, current)`: the
+///   planned
 ///     point `X(p)`, `f = G.forward`, `u = -G.up`, `k_fist`; the wrist `X(p) - f * o` is clamped
 ///     to reach (`detail::clampedToReach(left shoulder, ., R)`) and `P` is that clamped wrist plus
 ///     `f * o`.
@@ -775,7 +778,8 @@ namespace detail {
 ///   `T`'s arm bones (shoulder, elbow and wrist on the upper-arm, forearm and hand origins); every
 ///   `grip` palm target on `B` or on a blend toward it is unchanged by `motion`; the steady check
 ///   and the point `leftSteadyPoint` picks on the steadying edge, the reload clamp and the laser
-///   wrist target `W` are measured from `T`'s left shoulder and so follow it); the hand-over key and the unequip poses the hands grip are `swingKeyframe`
+///   wrist target `W` are measured from `T`'s left shoulder and so follow it); the hand-over key
+///   and the unequip poses the hands grip are `swingKeyframe`
 ///   and `unequipSwingPose` with `motion`.
 ///
 ///   Steadying ranges (measured, not derived). With
@@ -794,7 +798,8 @@ namespace detail {
 ///     chaingun S [-87, 67], chaingun M [-87, 60], grenade launcher S [-87, 72]; every other gun
 ///     [-87, 89].
 ///   (Measured with the waist bend and the 15-degree downward torso share.) On the mannequin body
-///   these ranges are measured, not promised: over the ranges above, at whole-degree pitches and two view yaws, the left hand is off
+///   these ranges are measured, not promised: over the ranges above, at whole-degree pitches and
+///   two view yaws, the left hand is off
 ///   `k_steady` at 254 pitches on the light, 1464 on the medium and 1364 on the heavy, first the
 ///   pistol at +74, +57 and -87 (the torso leans back looking up and the
 ///   hand-held guns stand out further at steep downward looks, `lookSteepStandoff`, and the left

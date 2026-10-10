@@ -2034,10 +2034,10 @@ TEST(StepTest, DownhillJumpSpamStaysWithinOneBoostOfPlainSkiing) {
     EXPECT_LE(with_jump_spam, baseline + boost);
 }
 
-// --- Jump triggers are rate-limited by PlayerState::body.jump_cooldown_remaining, gated and decayed by step() the
-// same shape as melee.cooldown_remaining/slot_cooldown_remaining -- see physics_world.hpp's own
-// jump paragraph and suit.hpp's k_jump_min_interval. Every assertion below reads the interval from
-// k_jump_min_interval, never a millisecond literal. ---
+// --- Jump triggers are rate-limited by PlayerState::body.jump_cooldown_remaining, gated and
+// decayed by step() the same shape as melee.cooldown_remaining/slot_cooldown_remaining -- see
+// physics_world.hpp's own jump paragraph and suit.hpp's k_jump_min_interval. Every assertion below
+// reads the interval from k_jump_min_interval, never a millisecond literal. ---
 
 TEST(StepTest, FreshPlayerStateCarriesNoJumpCooldown) {
     PlayerState const fresh = freshAgent();
@@ -9185,7 +9185,7 @@ DeployableState const* firstMarker(WorldState const& world) {
     return nullptr;
 }
 
-// The plan's smoke: a light-suit marker is placed, marks an enemy 50 m away in the open, holds
+// Smoke: a light-suit marker is placed, marks an enemy 50 m away in the open, holds
 // its pouch slot while it lives, and the slot refills one pouch reload after it is destroyed.
 TEST(StepWorldMarkerSmokeTest, PlaceMarkHoldTheSlotAndRefillAfterDestruction) {
     GameMap const map = makeFlatTestMap();

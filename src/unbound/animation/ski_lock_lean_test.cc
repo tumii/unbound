@@ -512,7 +512,7 @@ TEST(PromiseGTest, OneDegreeMoreBodyLeanBreaksItForSomeSuit) {
     EXPECT_TRUE(broken);
 }
 
-// --- round 3: the board lean is the sim's, and the foot lift ---
+// --- the board lean is the sim's, and the foot lift ---
 
 TEST(SkiLockFootLeanTest, IsTheSimsBoardLean) {
     EXPECT_EQ(k_ski_lock_foot_lean, k_ski_lock_board_lean);

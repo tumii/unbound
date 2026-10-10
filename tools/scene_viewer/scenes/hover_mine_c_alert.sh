@@ -2,7 +2,7 @@
 # The red arm flash and 4Hz alert blink are visible on the horizontal disc of a settled, ARMED hover
 # mine -- the two-disc model must keep showing mineDisplayColor's own existing arm/alert cues on the
 # horizontal disc, not just a static figure. Payload kinetic, not explosive (`mine:explosive`'s own
-# vertical- disc core colour is payloadHue's explosive red, the SAME red as k_mine_alert_color --
+# vertical-disc core colour is payloadHue's explosive red, the SAME red as k_mine_alert_color --
 # the horizontal disc's own flash/blink read was invisible against an already-red core; kinetic's
 # own core is orange, distinct from the alert red on the disc next to it). Same throw as
 # hover_mine_a_flight.sh/hover_mine_b_settled.sh otherwise (`throw_hold:600@0`), landing mid-air

@@ -927,11 +927,10 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // speed on every landing, and while skiing at speed that gain isn't taken back by ski friction
     // (deliberately near-zero) or leg drive (zero once already past k_run_top_speed) -- only air
     // drag does, over however long the body is exposed to it. A body that re-jumps the instant it
-    // regrounds is airborne again before drag (or the 30 s acceptance window) can catch up, it
-    // compounds across repeated hops -- so
-    // jump_rising_edge above additionally requires the cooldown at/below 0, and a trigger
-    // restarts it at k_jump_min_interval, so consecutive hops take longer and spend more of
-    // that longer cycle under drag (see suit.hpp's own doc).
+    // regrounds is airborne again before drag can catch up, so the gain
+    // compounds across repeated hops -- so jump_rising_edge above additionally requires the
+    // cooldown at/below 0, and a trigger restarts it at k_jump_min_interval, so consecutive hops
+    // take longer and spend more of that longer cycle under drag (see suit.hpp's own doc).
     std::vector<AgentAction> jumps;
     NanosecondI64 new_jump_cooldown =
         jump_rising_edge ? k_jump_min_interval : decayed_jump_cooldown;

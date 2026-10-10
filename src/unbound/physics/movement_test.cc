@@ -286,7 +286,7 @@ TEST(JumpImpulseTest, SmallPositiveDotProductStillSaturatesAtFullBoost) {
 }
 
 // cap - boost < v_d < cap: the partial top-up region, strictly between 0 and
-// boost -- this is the case the old additive rule got wrong (it always added
+// boost -- an additive rule would get this case wrong (it would always add
 // the full boost here).
 TEST(JumpImpulseTest, LargeDotProductGivesPartialTopUp) {
     suit::SuitType const suit = suit::SuitType::k_light;
@@ -322,8 +322,8 @@ TEST(JumpImpulseTest, DotProductAtCapAddsNothing) {
     EXPECT_QUANTITY_NEAR(k_jump_impulse, impulse.z, 1e-6 * mm / s);
 }
 
-// v_d < 0 (moving backward along `direction`): the full boost still applies,
-// same as before this plan -- only a body moving WITH the jump's direction
+// v_d < 0 (moving backward along `direction`): the full boost still applies --
+// only a body moving WITH the jump's direction
 // can ever have its top-up reduced.
 TEST(JumpImpulseTest, NegativeDotProductAddsFullBoost) {
     suit::SuitType const suit = suit::SuitType::k_light;

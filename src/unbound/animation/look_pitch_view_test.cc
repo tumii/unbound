@@ -144,7 +144,7 @@ bool armPart(BodyPartPose const& part) {
 }
 
 // Which drawn parts one ray check covers: the body but the arms, or the left arm alone. The helmet
-// (the eye sits in it) and the holding right arm (measured, not promised: promise H, O18) are in
+// (the eye sits in it) and the holding right arm (measured, not promised: promise H) are in
 // neither.
 enum class RayParts : std::uint8_t { k_body_but_arms, k_left_arm };
 
@@ -154,7 +154,7 @@ bool checkedOnTheRay(BodyPartPose const& part, RayParts which) {
     return !armPart(part);
 }
 
-// The guns whose box the view ray crosses, measured, not promised (firingWeaponPose, O18).
+// The guns whose box the view ray crosses, measured, not promised (firingWeaponPose).
 bool demotedGun(weapon::WeaponType w) {
     switch (w) {
         case weapon::WeaponType::k_impaler_s:

@@ -172,7 +172,8 @@ struct FiredFlameHit {
 }
 
 /// \brief Every hit of every flame `thrusterFiring` fires for candidate `c` on `suit` over the 9
-///   poses of `thrusterCheckPoses()` and the 26 world exhausts. Sorted, no duplicates. Pure, deterministic.
+///   poses of `thrusterCheckPoses()` and the 26 world exhausts. Sorted, no duplicates.
+///   Pure, deterministic.
 /// \pre as `thrusterMounts`; `length > 0`.
 /// \detail With `T = buildThrusterClearance(buildBody(c.body), derivedThrusters(c.layout),
 ///   length)`, for each pose `p` (scene `thrusterCheckScene(suit, p)`, torso `X`) and exhaust `e`,

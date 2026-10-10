@@ -52,8 +52,8 @@ enum class SceneSpawn { k_ground, k_air };
 /// `k_thrust_z` (`'u'`/`'d'`); `yaw_deg`/`pitch_deg` only for `k_look`; `target_agent` only for
 /// `k_aim_at`. `at_ms == 0` is a perfectly ordinary start time, not a special case: tick 0 is
 /// stepped like every other tick (see `inputForTick`), so a `fire@0`/`jump@0` action fires. `agent`
-/// is which scripted agent this action drives -- 0 is the ego, matching every action parsed before
-/// `--agent`/the `<i>:` `--do` prefix existed.
+/// is which scripted agent this action drives -- 0 is the ego, the default when no `<i>:` `--do`
+/// prefix is given.
 struct SceneAction {
     enum class Kind {
         k_fire,
@@ -70,8 +70,8 @@ struct SceneAction {
         /// derives this from a jet double-tap (`input/keymap.hpp`); the script sets it directly
         /// since it drives `PlayerInputState` without the key mapper. Instantaneous.
         k_dash,
-        /// A manual-reload request this tick (`PlayerInputState::reload_pressed`, PLAN-impaler).
-        /// Instantaneous, like `k_fire`/`k_jump`.
+        /// A manual-reload request this tick (`PlayerInputState::reload_pressed`). Instantaneous,
+        /// like `k_fire`/`k_jump`.
         k_reload,
         /// Vertical thrust component (`PlayerInputState::thrust_z`), independent of `k_jet`'s own
         /// `jet_held` -- the real game's separate up/down keys (`input/keymap.hpp`'s `up`/`down`),
@@ -84,15 +84,15 @@ struct SceneAction {
         /// tools/scene_viewer/scene_runner.hpp). Not resolved by `inputForTick` itself (it has no
         /// world state); see `aimAtTargetForTick`.
         k_aim_at,
-        /// The wrist laser (`PlayerControls::laser_held`, PLAN-wrist-laser), token
-        /// `laser:<ms>`, the same form as `jet:<ms>`: held for `duration_ms`. The real game sets
-        /// it from V; the sim copies it into `AgentLook::laser_on`, so the acting agent's left
-        /// arm points and its beam is drawn. With the large carrier current the laser is always
-        /// on and the press instead flips the dumb-fire latch (`AgentLook::large_laser_off`,
-        /// `nextLargeLaserOff`): a `laser:<ms>` tap switches it off, a second tap back on.
+        /// The wrist laser (`PlayerControls::laser_held`), token `laser:<ms>`, the same form as
+        /// `jet:<ms>`: held for `duration_ms`. The real game sets it from V; the sim copies it into
+        /// `AgentLook::laser_on`, so the acting agent's left arm points and its beam is drawn. With
+        /// the large carrier current the laser is always on and the press instead flips the
+        /// dumb-fire latch (`AgentLook::large_laser_off`, `nextLargeLaserOff`): a `laser:<ms>` tap
+        /// switches it off, a second tap back on.
         k_laser,
-        /// The ski lock's attach key (`PlayerControls::attach_held`, PLAN-ski-board-visuals),
-        /// token `attach:<ms>`, the same form as `ski:<ms>`: held for `duration_ms`.
+        /// The ski lock's attach key (`PlayerControls::attach_held`), token `attach:<ms>`, the same
+        /// form as `ski:<ms>`: held for `duration_ms`.
         k_attach,
     };
     Kind kind = Kind::k_fire;
@@ -102,8 +102,7 @@ struct SceneAction {
     char move_dir = 'f';
     double yaw_deg = 0.0;
     double pitch_deg = 0.0;
-    /// Which `SceneScript::agents` index this action drives. 0 = the ego, the only value every
-    /// action parsed before `--agent` existed can carry.
+    /// Which `SceneScript::agents` index this action drives. 0 = the ego, the default.
     int agent = 0;
     /// `k_aim_at` only: the `SceneScript::agents` index `agent` aims at.
     int target_agent = 0;
@@ -123,13 +122,12 @@ struct BoxStyleOverride {
 /// \brief One scripted agent's initial state: suit/loadout/weapons/arm/grenade like the ego's own
 ///   top-level flags, plus placement, team, initial facing and an optional carried flag.
 /// \detail `x_mm`/`y_mm` place the agent's spawn column; `z_mm` is `nullopt` for "on the surface"
-///   (`scene_runner.hpp`'s `spawnOnSurface`, the same rule `SceneSpawn::k_ground` used before this
-///   plan) or an exact world z when given. `team` is `0..4` (0 = no team/FFA). `yaw_deg` is the
-///   agent's initial `view_yaw`. `flag_team` is `0` for "carries nothing", else the team of a
-///   freshly seeded flag this agent starts carrying (`arm_item` becomes `ArmItem::k_flag`; a
-///   release restores `armItemForWeapon` of the agent's own `arm_weapon`) --
-///   `scene_runner.hpp`'s `buildSceneSetup` is what actually applies all of this to a
-///   `PlayerState`/`WorldState`.
+///   (`scene_runner.hpp`'s `spawnOnSurface`, the same rule as `SceneSpawn::k_ground`) or an exact
+///   world z when given. `team` is `0..4` (0 = no team/FFA). `yaw_deg` is the agent's initial
+///   `view_yaw`. `flag_team` is `0` for "carries nothing", else the team of a freshly seeded flag
+///   this agent starts carrying (`arm_item` becomes `ArmItem::k_flag`; a release restores
+///   `armItemForWeapon` of the agent's own `arm_weapon`) -- `scene_runner.hpp`'s `buildSceneSetup`
+///   is what actually applies all of this to a `PlayerState`/`WorldState`.
 struct SceneAgentSpec {
     suit::SuitType suit = suit::SuitType::k_light;
     /// 0 => `defaultLoadout(suit)`; 1..9 => the matching saved config loadout.
@@ -228,12 +226,12 @@ struct SceneScript {
     /// highlighted). No effect without `--menu loadout`.
     std::optional<InventorySlot> menu_focus;
     /// `--weapons a,b,...` (up to `k_inventory_slot_count` tokens): `weapon::name`s in
-    /// `InventorySlot` order -- melee, then the four numbered weapon POSITIONS (PLAN-loadout-
-    /// free-slots: `k_weapon_1..4` carry no size of their own; what a suit may carry is a per-suit
-    /// capacity count), then the arm slot -- the rest `k_none`, replacing the loadout's weapons
-    /// after `--loadout`; `parseSceneArgs` requires `validateLoadout` of that loadout with its arm
-    /// set by `setArmChoices(arm_item, k_bouncy, k_explosive, weapons[k_arm])`. `nullopt` = the
-    /// loadout's own weapons.
+    /// `InventorySlot` order -- melee, then the four numbered weapon POSITIONS (`k_weapon_1..4`
+    /// carry no size of their own; what a suit may carry is a per-suit capacity count), then the
+    /// arm slot -- the rest `k_none`, replacing the loadout's weapons after `--loadout`;
+    /// `parseSceneArgs` requires `validateLoadout` of that loadout with its arm set by
+    /// `setArmChoices(arm_item, k_bouncy, k_explosive, weapons[k_arm])`. `nullopt` = the loadout's
+    /// own weapons.
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
     /// `--arm-item grenade|protector|marker|weapon|grapple`: replaces the loadout's `arm_item`
     /// after `--loadout`/`--weapons`; `scene_viewer.cpp`'s `resolveLoadout` then runs
@@ -297,10 +295,10 @@ struct SceneScript {
     /// many mm out, resting on the ground -- an aim target for e.g. the grapple's own scenes.
     /// `nullopt` (the default) seeds nothing.
     std::optional<double> box_ahead_mm;
-    /// `--box-yaw <deg>` (PLAN-structure-style, "Structure grid lines look bad" fix round): yaws
-    /// the `--box` structure this many degrees about its own centre (no effect without `--box`) --
-    /// lets a scene put a non-axis-aligned box in front of the camera to check the structure-local
-    /// grid follows the yawed box's own edges rather than world x/y. Defaults to 0 (axis-aligned).
+    /// `--box-yaw <deg>`: yaws the `--box` structure this many degrees about its own centre (no
+    /// effect without `--box`) -- lets a scene put a non-axis-aligned box in front of the camera to
+    /// check the structure-local grid follows the yawed box's own edges rather than world x/y.
+    /// Defaults to 0 (axis-aligned).
     double box_yaw_deg = 0.0;
     /// `--box-style <fill>,<grid>,<outline>`: three comma-separated colour tokens applied to the
     /// `--box` structure (no effect without `--box`), each independently either empty (the box
@@ -338,12 +336,11 @@ struct SceneScript {
     ///   player-list rows from `ui::buildSpectatorRows` -- over the scene's own agents (each its
     ///   own stats row, the ego followed), or over the `--spectator-rows` fixture. Off by default.
     bool spectator_hud = false;
-    /// `--spectator-rows <n>` (1..16, PLAN-spectator-hud): with `--spectator-hud`, replaces the
-    ///   scene's agents in the player lists by a fixture of `n` players on each of teams 1 and 2,
-    ///   long names ("<Team>Player_With_A_Long_Name_<i>"), suits cycling light/medium/heavy,
-    ///   varied vitals, speeds and weapons; the last player of team 1 is dead (a present stats row
-    ///   without a body) and the first of team 2 carries team 1's flag. `nullopt` = the scene's
-    ///   agents.
+    /// `--spectator-rows <n>` (1..16): with `--spectator-hud`, replaces the scene's agents in the
+    ///   player lists by a fixture of `n` players on each of teams 1 and 2, long names
+    ///   ("<Team>Player_With_A_Long_Name_<i>"), suits cycling light/medium/heavy, varied vitals,
+    ///   speeds and weapons; the last player of team 1 is dead (a present stats row without a body)
+    ///   and the first of team 2 carries team 1's flag. `nullopt` = the scene's agents.
     std::optional<int> spectator_rows;
     /// `--playback <pos_s>/<end_s>`: an active `PlaybackView` for the timeline/transport/speed
     ///   dial, recording time `pos_s` of `end_s` seconds (integers, 0 <= pos_s <= end_s, end_s >
@@ -356,41 +353,36 @@ struct SceneScript {
 };
 
 /// \brief Parses `args` into a `SceneScript`, or an error naming the offending flag or token.
-/// \detail `args` is the argv tail with the program name already stripped, per the CLI grammar in
-///   PLAN-weapon-models.md's Phase A design section, extended by PLAN-scene-trajectories'
-///   `--agent <k=v>[,<k=v>...]` (repeatable; the i-th occurrence becomes `agents[i]`, i >= 1 --
-///   keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v` pairs)/
-///   `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all optional,
-///   see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace <path>|-`,
-///   `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule|mesh`
-///   (repeatable: a later occurrence replaces an earlier one, so the last one wins and a script
-///   can override a wrapper's default), `--mesh-armor on|off` (see `SceneScript::mesh_armor`),
-///   `--body-motion on|off` (see `SceneScript::body_motion`),
-///   `--death-debris on|off` (see `SceneScript::death_debris`), `--glow-percent N` (see
-///   `SceneScript::glow_percent`), `--tilt-percent N` (see `SceneScript::tilt_percent`),
-///   `--third-port <1|2|3>` (see `SceneScript::third_port`),
-///   `--flag-ahead <mm>` (a positive number, else `"invalid
-///   --flag-ahead '<v>'"`),
-///   `--verify-determinism`, `--predict <i>`, `--laser` (no value), a `<i>:` prefix on a
-///   `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>` action. On
-///   success, `shots_ms` comes back sorted ascending and deduplicated, `agents[0]` is always
-///   present (built from
-///   `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade <chassis>:<payload>`/`--ego-team`/
-///   `--spawn-xy`/`--spawn`), and every field `args` did not set keeps `SceneScript`'s own
-///   default. `--suit <v>` and `--agent suit=<v>` accept exactly a `suit::name` value
-///   (case-sensitive, via `suit::suitFromName`: `light`/`medium`/`heavy`); any other value, e.g.
-///   `Heavy`, fails with `"unknown --suit '<v>'"` or `"--agent: unknown suit '<v>'"` respectively.
-///   On failure, the returned string
-///   names what was wrong (e.g. `"--out is required"`, `"unknown --camera 'sideways'"`, `"switch:
-///   slot 9 is out of range (0..4)"`, an unknown `--agent` key, an out-of-range `--agent`
-///   `team`/`loadout`/`flag`, a `<i>:`/`aim_at` target naming an agent that doesn't exist by the
-///   END of parsing, a malformed `--spawn-xy`, a negative `--until`, `--verify-determinism`
-///   together with `--trace -` (the two runs would interleave on stdout), a `--predict` value
-///   that is not an integer (`"invalid --predict '<v>'"`), a repeated `--predict`
-///   (`"--predict given twice"`), or a `--predict` index naming no agent by the END of parsing,
-///   i.e. outside `0..agents.size()-1` (`"--predict: agent <i> does not exist"`)). Pure: no
-///   filesystem access (`--out`/`--trace`'s values are stored as-is, never created or checked
-///   here).
+/// \detail `args` is the argv tail with the program name already stripped, per the CLI grammar,
+///   including `--agent <k=v>[,<k=v>...]` (repeatable; the i-th occurrence becomes `agents[i]`, i
+///   >= 1 -- keys `suit`/`loadout`/`weapons` (`;`-separated tokens, NOT `,` -- that separates `k=v`
+///   pairs)/ `arm`/`grenade` (`<chassis>:<payload>` tokens)/`x`/`y`/`z`/`team`/`yaw`/`flag`, all
+///   optional, see `SceneAgentSpec`), `--spawn-xy <x_mm>,<y_mm>` (`agents[0]`'s x/y), `--trace
+///   <path>|-`, `--until <ms>`, `--fov <deg>` (0 < deg < 180), `--suit-model body|capsule|mesh`
+///   (repeatable: a later occurrence replaces an earlier one, so the last one wins and a script can
+///   override a wrapper's default), `--mesh-armor on|off` (see `SceneScript::mesh_armor`),
+///   `--body-motion on|off` (see `SceneScript::body_motion`), `--death-debris on|off` (see
+///   `SceneScript::death_debris`), `--glow-percent N` (see `SceneScript::glow_percent`),
+///   `--tilt-percent N` (see `SceneScript::tilt_percent`), `--third-port <1|2|3>` (see
+///   `SceneScript::third_port`), `--flag-ahead <mm>` (a positive number, else `"invalid
+///   --flag-ahead '<v>'"`), `--verify-determinism`, `--predict <i>`, `--laser` (no value), a `<i>:`
+///   prefix on a `--do` element (targets `agents[i]`; absent = `agents[0]`) and the `aim_at:<i>`
+///   action. On success, `shots_ms` comes back sorted ascending and deduplicated, `agents[0]` is
+///   always present (built from `--suit`/`--loadout`/`--weapons`/`--arm-item`/`--grenade
+///   <chassis>:<payload>`/`--ego-team`/ `--spawn-xy`/`--spawn`), and every field `args` did not set
+///   keeps `SceneScript`'s own default. `--suit <v>` and `--agent suit=<v>` accept exactly a
+///   `suit::name` value (case-sensitive, via `suit::suitFromName`: `light`/`medium`/`heavy`); any
+///   other value, e.g. `Heavy`, fails with `"unknown --suit '<v>'"` or `"--agent: unknown suit
+///   '<v>'"` respectively. On failure, the returned string names what was wrong (e.g. `"--out is
+///   required"`, `"unknown --camera 'sideways'"`, `"switch: slot 9 is out of range (0..4)"`, an
+///   unknown `--agent` key, an out-of-range `--agent` `team`/`loadout`/`flag`, a `<i>:`/`aim_at`
+///   target naming an agent that doesn't exist by the END of parsing, a malformed `--spawn-xy`, a
+///   negative `--until`, `--verify-determinism` together with `--trace -` (the two runs would
+///   interleave on stdout), a `--predict` value that is not an integer (`"invalid --predict
+///   '<v>'"`), a repeated `--predict` (`"--predict given twice"`), or a `--predict` index naming no
+///   agent by the END of parsing, i.e. outside `0..agents.size()-1` (`"--predict: agent <i> does
+///   not exist"`)). Pure: no filesystem access (`--out`/`--trace`'s values are stored as-is, never
+///   created or checked here).
 /// \pre None -- every input, including an empty `args`, either parses (using every default) or
 ///   returns a specific error; there is no undefined input.
 [[nodiscard]] std::variant<SceneScript, std::string> parseSceneArgs(
@@ -417,8 +409,7 @@ struct SceneScript {
 [[nodiscard]] PlayerInputState inputForTick(SceneScript const& script, int agent_index,
                                             std::int64_t tick);
 
-/// \brief `inputForTick(script, 0, tick)` -- the ego's input, kept as its own overload so every
-///   caller and test written before PLAN-scene-trajectories is unchanged.
+/// \brief `inputForTick(script, 0, tick)` -- the ego's input, kept as its own overload.
 /// \pre None. Pure.
 [[nodiscard]] PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick);
 

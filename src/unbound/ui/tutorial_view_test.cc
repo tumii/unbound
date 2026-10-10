@@ -57,7 +57,7 @@ TEST(SubstituteKeyNamesTest, AnUnknownPlaceholderIsLeftVerbatim) {
     EXPECT_EQ(substituteKeyNames("{nope}", names), "{nope}");
 }
 
-// slot3 is no longer a placeholder (no phase names it) -- it is now just an unknown token, left
+// slot3 is not a placeholder (no phase names it) -- it is just an unknown token, left
 // verbatim like any other unrecognised placeholder.
 TEST(SubstituteKeyNamesTest, RemovedSlot3PlaceholderIsLeftVerbatim) {
     TutorialKeyNames const names = sampleNames();

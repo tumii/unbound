@@ -852,7 +852,6 @@ TEST(ThrusterFiringTest, TheFallbackPicksLeastCoverageThenLargestShareThenRightF
     EXPECT_GT(ties, 0);
 }
 
-/// \brief Acceptance criterion A4.
 TEST(ThrusterFiringTest, TheLightUpAndBackFiresAllFourOrbsShouldersForwardMainsDown) {
     suit::SuitType const suit = suit::SuitType::k_light;
     std::vector<ThrusterPodInput> const pods = restInputs(suit);

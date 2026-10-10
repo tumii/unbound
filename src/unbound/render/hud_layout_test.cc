@@ -494,8 +494,8 @@ TEST(SerializeHudElementTest, RoundTripIdentityForEveryTypeWithNameAndGroupSet) 
 }
 
 // A crosshair element with every generic token set (enabled=0, a pivot equal to its anchor, a
-// name, a group and its own file=) round-trips identically -- asserted
-// specifically for `crosshair`, beyond the generic loop above.
+// name, a group and its own file=) round-trips identically -- asserted specifically for
+// `crosshair`, beyond the generic loop above.
 TEST(SerializeHudElementTest, CrosshairRoundTripsWithEveryGenericTokenSet) {
     HudElement const original = parseOk(
         "type=crosshair name=xh group=default enabled=0 anchor=center pivot=center offset=3,-5 "
@@ -509,9 +509,9 @@ TEST(SerializeHudElementTest, CrosshairRoundTripsWithEveryGenericTokenSet) {
 // \detail promises is round-trip IDENTITY (parseHudElement(serializeHudElement(e)) == e), and
 // separately that a non-default colour/bg token is never omitted
 // (OmitsColourTokensAtDefaultIncludes WhenSet above already pins the omission side for a plain
-// default-white colour, which is why this uses a non-white colour rather than the literal
-// `#FFFFFF` -- that value equals HudColor's own default and so is the one case
-// serializeHudElement's documented omission rule would drop).
+// default-white colour, which is why this uses a non-white colour rather than the literal `#FFFFFF`
+// -- that value equals HudColor's own default and so is the one case serializeHudElement's
+// documented omission rule would drop).
 TEST(SerializeHudElementTest, PanelWithBgBorderColourRoundTripsIdenticallyAndKeepsTheTokens) {
     HudElement const original = parseOk(
         "type=panel anchor=top-left offset=0,0 size=100,50 bg=#00000070 border=2 color=#3399FF");
@@ -800,9 +800,9 @@ TEST(DefaultHudLinesTest, ElementSevenIsTheSpeedBarAnchoredRight) {
 
 // Element 13 (index 12) is the minimap, top-left; element 12 (index 11) is debug_vectors, below
 // the top-right ping/fps cluster at offset=-16,60 (both spelled out in defaultHudLines' own
-// \brief). Element 14 (index 13) is the `keys` keymap,
-// bottom-right with `set=auto`. Element 11 (index 10) is the one `crosshair` element, the only
-// crosshair line. Score/compass/announce follow `keys`, after all of these indices.
+// \brief). Element 14 (index 13) is the `keys` keymap, bottom-right with `set=auto`. Element 11
+// (index 10) is the one `crosshair` element, the only crosshair line. Score/compass/announce follow
+// `keys`, after all of these indices.
 TEST(DefaultHudLinesTest, Element13IsMinimapTopLeftAndElement12IsDebugVectorsAtOffset60) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     ASSERT_EQ(layout.elements.size(), 18u);
@@ -857,9 +857,9 @@ TEST(DefaultHudLinesTest, PanelAndTheThreeStatusBarsShareTheStatusGroupSpeedBarD
     EXPECT_EQ(status_group_members, 4);  // panel + shield + health + energy
 }
 
-// The center crosshair lines live in configs/default.crosshair.cfg
-// (defaultCrosshairLines()), not in the HUD layout itself; defaultHudLines() carries exactly one
-// `crosshair` element pointing at that file.
+// The center crosshair lines live in configs/default.crosshair.cfg (defaultCrosshairLines()), not
+// in the HUD layout itself; defaultHudLines() carries exactly one `crosshair` element pointing at
+// that file.
 TEST(DefaultHudLinesTest, ExactlyOneCrosshairElementReferencingTheDefaultFile) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     int crosshair_elements = 0;
@@ -974,9 +974,8 @@ TEST(DefaultHudLinesTest, EveryElementResolvesToAFiniteRectAtTwoViewports) {
 }
 
 // At 1920x1080 the eventlog rect sits directly under the score bar's own bottom edge and ends above
-// the speed bar's own top -- disjoint from both. The exact
-// pixel offsets are a retunable placement choice, not part of the contract, so only the relations
-// are pinned here.
+// the speed bar's own top -- disjoint from both. The exact pixel offsets are a retunable placement
+// choice, not part of the contract, so only the relations are pinned here.
 TEST(DefaultHudLinesTest, EventlogSitsUnderTheScoreBarAndAboveTheSpeedBarAt1920x1080) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     HudElement const* score = nullptr;
@@ -1003,8 +1002,8 @@ TEST(DefaultHudLinesTest, EventlogSitsUnderTheScoreBarAndAboveTheSpeedBarAt1920x
 
 // The score-bar clearance holds at 1280x720 too: both the score bar and the eventlog are anchored
 // from the top with fixed pixel offsets, so their relative order cannot change with viewport size
-// (unlike the speed-bar clearance above, which is accepted as lost at smaller resolutions --
-// at 720p the speed bar top is 288, so they overlap by default).
+// (unlike the speed-bar clearance above, which is accepted as lost at smaller resolutions -- at
+// 720p the speed bar top is 288, so they overlap by default).
 TEST(DefaultHudLinesTest, EventlogClearsTheScoreBarAt1280x720TooWhileTheSpeedBarMayOverlap) {
     HudLayout const layout = parseHudLayout(defaultHudLines());
     HudElement const* score = nullptr;

@@ -4,7 +4,8 @@
 //   A5 (asserted): the rest pose of every suit is all_ok.
 //   A6 (asserted): clampToJointLimits of random poses is all_ok and idempotent and keeps allowed
 //   parts bit for bit.
-//   A7 (measured, not asserted): the all_ok share of the driven set (arms at rest, and its held set: the largest gun of each carrier class the suit has, and the
+//   A7 (measured, not asserted): the all_ok share of the driven set (arms at rest, and its held
+//   set: the largest gun of each carrier class the suit has, and the
 //   pistol, as body_no_clip_test.cc builds it) per suit, limb and state family.
 //   Smoke: stepWorld walking, skiing, looking at +-89 degrees with a gun drawn; every frame's pose
 //   checks and clamps finitely to all_ok.

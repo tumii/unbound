@@ -245,8 +245,8 @@ TEST(MineDisplayColorTest, AlertBlinksRedForTheFirstHalfOfEveryPeriodPastTheArmF
 }
 
 // --- Beam trails (isBeamTrailProjectile/trailHeadAlphaForProjectile/beamTrailAlpha):
-// the railgun's near-hitscan slug drawn as one fading
-// beam segment instead of the general per-kind streak of intermediate samples. ---
+// the railgun's near-hitscan slug drawn as one fading beam segment instead of the general per-kind
+// streak of intermediate samples. ---
 
 TEST(IsBeamTrailProjectileTest, TrueOnlyForTheRailSlug) {
     EXPECT_TRUE(isBeamTrailProjectile(weapon::ProjectileType::k_rail_slug));
@@ -266,8 +266,8 @@ TEST(TrailWindowNsForProjectileTest, RailSlugWindowIsTheBeamHoldPlusFadeConstant
               k_beam_hold_ns + k_beam_fade_ns);
 }
 
-// The shuriken flies flat and fast like the disc, so shares its trail window -- a
-// relation off the disc's own window, never a re-pinned duration.
+// The shuriken flies flat and fast like the disc, so shares its trail window -- a relation off the
+// disc's own window, never a re-pinned duration.
 TEST(TrailWindowNsForProjectileTest, ShurikenWindowMatchesTheDiscsOwnWindow) {
     EXPECT_EQ(trailWindowNsForProjectile(weapon::ProjectileType::k_disc),
               trailWindowNsForProjectile(weapon::ProjectileType::k_disc));
@@ -332,9 +332,9 @@ TEST(BeamTrailAlphaTest, HoldsHeadBrightnessThenFadesLinearlyOverTheFadeWindow) 
 // --- beamSegment: builds a beam trail's own drawn segment purely in world mm, both endpoints in
 // the SAME frame -- start is the round's own muzzle (prev_position), end is start moved along
 // normalize(velocity) by the round's own actual path length, never trusting position_at_despawn's
-// own DIRECTION (a beam kind's collision resolution -- physics/projectile.cpp's
-// map-edge wall clamp -- could leave the recorded position off the round's own straight line for a
-// "nigh-hitscan" round; this builder is defensive regardless).
+// own DIRECTION (a beam kind's collision resolution -- physics/projectile.cpp's map-edge wall clamp
+// -- could leave the recorded position off the round's own straight line for a "nigh-hitscan"
+// round; this builder is defensive regardless).
 
 TEST(BeamSegmentTest, EndEqualsStartPlusNormalizedVelocityTimesTheActualDistanceTravelled) {
     Vec3<Length> const start{1000.0 * mm, -500.0 * mm, 2000.0 * mm};
@@ -467,10 +467,10 @@ TEST(BeamMuzzleFromFlightTest, AgeBetweenTwoTicksMatchesTheLowerWholeTickExactly
     EXPECT_QUANTITY_EQ(floor_muzzle.z, partial_muzzle.z);
 }
 
-// A synthetic round tagged with its own
-// true muzzle M and velocity V, sampled n ticks after firing (so its prev_position is n ticks of
-// straight flight downrange of M, exactly what a fresh WorldState snapshot would carry), recovers
-// M when fed back through beamMuzzleFromFlight at age n ticks -- for n = 0, 1, 2 and 5.
+// A synthetic round tagged with its own true muzzle M and velocity V, sampled n ticks after firing
+// (so its prev_position is n ticks of straight flight downrange of M, exactly what a fresh
+// WorldState snapshot would carry), recovers M when fed back through beamMuzzleFromFlight at age n
+// ticks -- for n = 0, 1, 2 and 5.
 TEST(BeamMuzzleFromFlightTest, RecoversTheSyntheticMuzzleFromItsOwnDownrangePositionAtSeveralAges) {
     Vec3<Length> const muzzle{9'000.0 * mm, -4'500.0 * mm, 1'200.0 * mm};
     Vec3<ExactSpeed> const velocity{4'906'584 * (mm / s), 184'957 * (mm / s), -944'046 * (mm / s)};

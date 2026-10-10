@@ -46,7 +46,7 @@ struct GameMap;
 namespace unbound::render {
 
 /// \brief The protector turret's drawn dome radius: `weapon::Protector::radius`, the number the
-///   physics solid uses (' Render 3D section).
+///   physics solid uses.
 inline constexpr double k_protector_dome_radius_mm =
     toMillimetersF64(extension<weapon::Protector>(weapon::WeaponType::k_protector)->radius);
 
@@ -194,7 +194,7 @@ struct ArmMeshDraws {
                                         unbound::BodyMotion const& motion,
                                         SuitMeshTable const& meshes, RobotArm arm);
 
-/// \brief The hover mine's two drawn disc axes (Design).
+/// \brief The hover mine's two drawn disc axes.
 struct HoverMineDiscAxes {
     unbound::Vec3<double> horizontal;
     unbound::Vec3<double> vertical;
@@ -539,14 +539,14 @@ void addCarrierArms(unbound::render3d::EntityRenderer& entity_renderer,
 
 /// \brief The grapple cord (a polyline with a screen-space width bound and fade): draws
 ///   `physics/grapple_pose.hpp`'s `grappleRopeGeometry(state, grappleMuzzlePoint(state,
-///   aim.frame))` (the player end is the launcher's own muzzle -- the same point the sim
-///   casts from) as a chain of cylinders (one per consecutive
-///   point pair) in `k_grapple_line_color` with its own alpha applied. Draws nothing when
-///   `grappleRopeGeometry` returns fewer than two points (the `k_none`/not-attached case) or when a
-///   given segment's own two points coincide (a degenerate, zero-length leg -- skipped, not a
-///   reason to skip the rest of the polyline). From state alone, so a joined client draws a remote
-///   cast/tether/miss identically -- an attached rope's anchor follows a hooked agent/flag every
-///   tick (`applyGrappleTethers`), so the last leg stays attached to it, not a fixed cast point.
+///   aim.frame))` (the player end is the launcher's own muzzle -- the same point the sim casts
+///   from) as a chain of cylinders (one per consecutive point pair) in `k_grapple_line_color` with
+///   its own alpha applied. Draws nothing when `grappleRopeGeometry` returns fewer than two points
+///   (the `k_none`/not-attached case) or when a given segment's own two points coincide (a
+///   degenerate, zero-length leg -- skipped, not a reason to skip the rest of the polyline). From
+///   state alone, so a joined client draws a remote cast/tether/miss identically -- an attached
+///   rope's anchor follows a hooked agent/flag every tick (`applyGrappleTethers`), so the last leg
+///   stays attached to it, not a fixed cast point.
 /// \detail A fixed physical cylinder radius reads as a wide opaque wedge in first person, where
 ///   `camera_pos_mm` can sit right at a segment's own near end and view the cylinder end-on. Two
 ///   corrections per segment, both keyed off `camera_pos_mm`: (1) the near end is pushed out along

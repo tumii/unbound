@@ -414,8 +414,8 @@ TEST(MannequinCellMmTest, IsClampedToTheNamedBounds) {
 }
 
 /// \brief A `k_backpack` part's cell is at least the larger of the plain rule's cell and
-///   `k_mannequin_pack_cell_min_mm` (shown below on alone would mesh it finer (the same box as another kind stays below the floor); every suit's pack
-///   keeps the floor.
+///   `k_mannequin_pack_cell_min_mm` (shown below on alone would mesh it finer (the same box as
+///   another kind stays below the floor); every suit's pack keeps the floor.
 TEST(MannequinCellMmTest, APacksCellIsAtLeastThePackFloorEvenWithASmallRounding) {
     for (int const rounding : {2, 5, 10, 20, 60}) {
         BodyPart chest = madePart(BodyPartShape::k_box);

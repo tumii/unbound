@@ -148,7 +148,7 @@ TEST(CavePlaytest, TheMountainTopBearsABodyLandedOnIt) {
 }
 
 // The showcase divider: its top is a floor, over its whole 1.2 m width and its
-// whole length. Landing off its centreline used to eject the body sideways off
+// whole length. Landing off its centreline must not eject the body sideways off
 // the edge and drop it to the cavern floor.
 TEST(CavePlaytest, TheHalfHeightDividerTopIsWalkableAcrossItsWidth) {
     GameMap const& map = cave();

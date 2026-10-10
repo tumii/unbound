@@ -44,9 +44,9 @@ inline constexpr float k_overview_glyph_min_px = 8.5f;
 inline constexpr float k_overview_glyph_min_bar_thickness_px = 2.0f;
 inline constexpr float k_overview_glyph_min_bar_gap_px = 2.0f;
 inline constexpr float k_overview_glyph_min_ring_px = 1.0f;
-// A dot drawn below ~2 px radius renders as a faint, broken patch rather than
-// a solid mark (ImGui's circle fill has too few pixels to anti-alias cleanly), and at the shipped
-// floor (`overviewAgentRadiusPx`'s readable-em floor, ~3.25 px at a 13 px HUD font) the naive
+// A dot drawn below ~2 px radius renders as a faint, broken patch rather than a solid mark (ImGui's
+// circle fill has too few pixels to anti-alias cleanly), and at the shipped floor
+// (`overviewAgentRadiusPx`'s readable-em floor, ~3.25 px at a 13 px HUD font) the naive
 // `k_overview_glyph_extent * radius_px / 2` dot lands under 1 px -- this is the light suit's own
 // screen-space minimum (a dot IS legible at small sizes in the abstract, but not below this: it
 // reads as a hollow ring instead of a mark). The disc grows (see overviewSuitGlyph's light branch)

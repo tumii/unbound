@@ -29,8 +29,8 @@
 // directions in the chest frame (the heading frame while the body is upright), forward kinematics,
 // the per-segment slerp blend, and the root, lengths, rail anchor and hanging gun of the
 // two-segment weapon arm shared by the utility arm (side +1: the arm-slot gun, the grapple
-// launcher) and the heavy's large carrier arm (side -1, the utility arm's mirror twin,
-// ); the arm's drawn rail rule is rail_arm.hpp. Presentation only; no
+// launcher) and the heavy's large carrier arm (side -1, the utility arm's mirror twin);
+// the arm's drawn rail rule is rail_arm.hpp. Presentation only; no
 // simulation code reads it. Pure, header-only.
 namespace unbound {
 
@@ -91,7 +91,8 @@ inline constexpr std::array<double, 3> k_arm_hold_in_view_azimuth_deg{70.0, 10.0
 
 /// \brief `k_hold_in_view`'s azimuths (degrees, root to hand) for an arm rooted right of the
 ///   centre plane (`suitGeometry(suit).arm.root.right > 0`, the heavy since its utility root
-///   mirrors the large arm's). Derived by a grid search: with the root already far right the first segment climbs less to the right and
+///   mirrors the large arm's). Derived by a grid search: with the root already far right the first
+///   segment climbs less to the right and
 ///   segment 3 comes in further, so at level aim and full windup the hand stays inside the
 ///   90 x 16:9 first-person frame (horizontal/depth about 0.62, vertical/depth about 0.46 on the
 ///   heavy) while the held deployable stays out of the posed body at every windup progress and
