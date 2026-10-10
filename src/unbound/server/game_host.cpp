@@ -1018,7 +1018,8 @@ void GameHost::tick(WorldStepTiming* timing_out, std::vector<AgentDebugSample>* 
             // events of its own (the host reads its own straight from events()).
             // One marker per tick is enough; carried reliably, so a dropped
             // datagram costs no flash. `amount > 0` excludes a zero-amount event
-            // (a flag-forcing shock hit on an empty-energy target) from flashing a hit marker for a hit
+            // (a flag-forcing shock hit on an empty-energy target) from flashing a hit marker for a
+            // hit
             // that dealt no damage.
             if (std::optional<HitConfirmData> const confirm =
                     hitConfirmFor(m_server.events(), *joiner.agent_id)) {

@@ -16,7 +16,8 @@ struct LayerRgba {
 ///   palette by its alpha, and the x/y grid and height-line colours whose alpha is the line
 ///   strength.
 /// \detail The defaults ARE today's terrain.frag constants (grid (0.5, 0.5, 0.6) at 0.20, height
-///   lines (0.3, 0.3, 0.3) at 0.30, no fill), so an unstyled layer renders exactly as the shader's built-in
+///   lines (0.3, 0.3, 0.3) at 0.30, no fill), so an unstyled layer renders exactly as the shader's
+///   built-in
 ///   constants do. `fill_color.a == 0` leaves the height palette untouched; `a == 1` replaces it.
 ///   Read by render only; the sim never sees it.
 struct LayerStyle {

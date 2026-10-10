@@ -98,7 +98,8 @@ class GameHost {
     ///   result as the ego's reservation (with `direction`), and -- unless `reserve_only` -- resets
     ///   the ego's body to the (possibly relocated) spawn state.
     /// \detail `spawn` must come from the host's own spawn factory (the hold is already set); a
-    ///   relocated point is rebuilt through that factory, keeping `spawn.vitals.hold_until_release`;
+    ///   relocated point is rebuilt through that factory, keeping
+    ///   `spawn.vitals.hold_until_release`;
     ///   the recorded last spawn request never asks for the hold, so a promotion
     ///   replay (spawnPromoted) spawns unheld. Reservation and last-spawn-request are
     ///   remembered even while the ego is a spectator (a later promotion replays them). Keeps the

@@ -169,7 +169,8 @@ struct BodyPartBones {
 ///   Symmetric; true for every part with itself. Siblings (two bones with the same parent) are not
 ///   adjacent: the two thighs, a thigh and the abdomen, the head and the chest are not.
 /// \detail The chest-pelvis exception: the telescoped pelvis reaches `pelvis.rounding` into the
-///   abdomen's span (`buildCoreBody`), so at full forward torso pitch the chest's lower edge meets the
+///   abdomen's span (`buildCoreBody`), so at full forward torso pitch the chest's lower edge meets
+///   the
 ///   pelvis's rounded top; that contact is a structural relation of the torso, on every suit, not
 ///   a self-clip, and no bound on its depth is promised.
 /// \pre each `(kind, side)` valid as for `bodyPartBones`.
@@ -225,7 +226,8 @@ struct BodyPartBones {
 ///   and `k_foot`, so the drawn vertex and sole stay on the sim capsule's top and bottom; 0 for
 ///   `k_backpack` (never inflated); `inflation / 2` (truncated toward zero) for every other kind.
 ///   Pure.
-/// \detail The halved parts are a look only; the clearance rules keep the full `inflation` (see `buildBody`).
+/// \detail The halved parts are a look only; the clearance rules keep the full `inflation` (see
+/// `buildBody`).
 /// \pre `inflation >= 0`.
 [[nodiscard]] constexpr MilliMeterI32 drawnInflation(BodyPartKind kind, MilliMeterI32 inflation) {
     switch (kind) {

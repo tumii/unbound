@@ -196,7 +196,8 @@ class GameServer {
     ///   `agent_id`'s own live `DeployableKind::k_mine` deployables is zeroed (`hitpoints = 0`)
     ///   here -- the next tick's ordinary mine-chain explosion pass (world_step.cpp) detonates it
     ///   exactly like any other zeroed mine, so switching away from a mine loadout on respawn
-    ///   always clears the field of it (so a mine cannot be kept across a loadout switch). The spawned
+    ///   always clears the field of it (so a mine cannot be kept across a loadout switch). The
+    ///   spawned
     ///   pouch then starts at `armCapacity(state.suit_type, state.arm.item)` minus
     ///   `livePlacedCountForArm(deployables, agent_id, state.arm.item, state.arm.weapon)` (floored
     ///   at 0), whatever `state.arm.items_ready` held: the owner's still-live mines (mine arm) or

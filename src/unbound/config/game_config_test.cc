@@ -1187,7 +1187,8 @@ TEST(GameConfigTest, LoadoutsDomainRejectsCrossDomainKeyAsHardError) {
     EXPECT_TRUE(result.warnings.empty());
 }
 
-// -- canonicalLoadoutKey / the read-only loadout weapon-slot key aliases --------------------------------------------------------
+// -- canonicalLoadoutKey / the read-only loadout weapon-slot key aliases
+// --------------------------------------------------------
 
 TEST(CanonicalLoadoutKeyTest, ResolvesAllFourOldSuffixesToTheNewNumberedKeysOnTwoDifferentNs) {
     EXPECT_EQ(canonicalLoadoutKey("loadout_1_sidearm"), "loadout_1_weapon_1");

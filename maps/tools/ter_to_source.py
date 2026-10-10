@@ -56,13 +56,15 @@ Z_ZERO_MM = 0.0
 
 PEDESTAL_HALF_MM = [4000.0, 4000.0, 500.0]
 PEDESTAL_Z_OFFSET_MM = 500.0
-# Base-block half-extents ("just blocks for orientation"): a generic building, a tall thin tower and a
+# Base-block half-extents ("just blocks for orientation"): a generic building, a tall thin tower and
+# a
 # flat landing pad, keyed by classify_interior's own three non-None kinds.
 INTERIOR_HALF_MM = [12000.0, 12000.0, 5000.0]
 TOWER_HALF_MM = [5000.0, 5000.0, 12000.0]
 PAD_HALF_MM = [10000.0, 10000.0, 1500.0]
 FLAG_Z_OFFSET_MM = 1000.0
-# Spawn box geometry ("always at least 50 m behind the own flag"): a rectangle behind each flag rather
+# Spawn box geometry ("always at least 50 m behind the own flag"): a rectangle behind each flag
+# rather
 # than an edge-to-edge strip, since a classic map often has a lot of room past the play field.
 SPAWN_BOX_ACROSS_FRACTION = 0.25  # half-width across the base axis, as a fraction of L
 SPAWN_BOX_REAR_FRACTION = 0.25  # rear edge behind the flag, as a fraction of L
@@ -80,10 +82,12 @@ SKYBOX_FACE_SIZE = 512
 # elevation range -- a seed, not a measurement.
 HEIGHTMAP_PNG_METRES_PER_UNIT = (20.0 * 256.0 / 255.0 + 1.0) / TER_HEIGHT_UNITS_PER_METER
 
-# --heightmap-png route (a .mis-less heightmap-only pack): a stand-in for the real mission's own SW-corner
+# --heightmap-png route (a .mis-less heightmap-only pack): a stand-in for the real mission's own
+# SW-corner
 # origin and MissionArea, since neither exists for this input. The origin
 # matches the T2 convention this same map's true TerrainBlock.position would
-# most likely have used (Katabatic's own, is "typically -1024 -1024 0"); the mission area is the full grid's own
+# most likely have used (Katabatic's own, is "typically -1024 -1024 0"); the mission area is the
+# full grid's own
 # (256 - 1) * CELL_M vertex-to-vertex extent shrunk by CROP_MARGIN_M on every
 # side, so crop_grid's own margin restores that same extent -- crop_grid's
 # own sample-count convention then reads back 255 samples per axis, not the

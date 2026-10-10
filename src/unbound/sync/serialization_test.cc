@@ -2676,7 +2676,8 @@ TEST(SerializationTest, AControlsBatchRejectsAViewPitchPastAQuarterTurn) {
 }
 
 // ---------------------------------------------------------------------------
-// The aim point on the wire: a presence byte (0 none, 1 present, anything else rejected) then the point.
+// The aim point on the wire: a presence byte (0 none, 1 present, anything else rejected) then the
+// point.
 // ---------------------------------------------------------------------------
 
 TEST(SerializationTest, FormatVersionIsAtLeast49AtTheVersionOffset) {

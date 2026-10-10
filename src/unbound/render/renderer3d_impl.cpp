@@ -1180,7 +1180,8 @@ class Renderer3d final : public Renderer {
     }
 
     // The materialising shell: a translucent capsule at `feet` plus an enclosing ghost sphere
-    // (render/suit_render.hpp), sized/centered from `suit` -- never a fixed guess. `capsule_color`/`shell_color`
+    // (render/suit_render.hpp), sized/centered from `suit` -- never a fixed guess.
+    // `capsule_color`/`shell_color`
     // are the agent's own body/effect colors, alpha already the caller's to set.
     void addSpawnHoldShell(suit::SuitType suit, Vec3 const& feet, SDL_FColor capsule_color,
                            SDL_FColor shell_color, bool draw_capsule) {

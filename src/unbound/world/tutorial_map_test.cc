@@ -9,7 +9,8 @@
 // specified by the baked map's own knots, there is nothing to independently reconstruct.
 //
 // Most of the fifteen 2D-half structures are checked by BEHAVIOUR, never by exact centre/half
-// extent (pinning raw geometry makes every retune a broken test): that a step, a house, the shore bank and the arena bank exist, in that order along x,
+// extent (pinning raw geometry makes every retune a broken test): that a step, a house, the shore
+// bank and the arena bank exist, in that order along x,
 // each seating its own base below the terrain under it with its top poking above it (no light
 // under any of them); that a ledge and the wider shore plate exist between the house and the
 // bank/beyond it, the ledge floating clear of the terrain by a wide margin (the deliberate

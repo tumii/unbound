@@ -115,7 +115,8 @@ TEST(MapDataTest, RoundTripPreservesKinds) {
     EXPECT_EQ(back.kinds, layer.kinds);
 }
 
-// LayerStyle's defaults ARE the contract (an unstyled layer renders exactly as the shader's built-in
+// LayerStyle's defaults ARE the contract (an unstyled layer renders exactly as the shader's
+// built-in
 // constants do) -- unlike most values, these numbers are the test's business.
 TEST(LayerStyleTest, DefaultsMatchTheDocumentedUnstyledLook) {
     LayerStyle const style;

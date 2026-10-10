@@ -39,7 +39,8 @@
 // Every suit's generated meshes, placed by the posed parts' frames
 // of an agent stepped through stepWorld (running, jetting, skiing, looking up and down), stay
 // within the armour's reach (armorReach) of the posed primitives, the shin's and the forearm's
-// capsule extended past their near joint by armorOvershoot ); the anatomy base of a `hasAnatomy` kind is held to the posed
+// capsule extended past their near joint by armorOvershoot ); the anatomy base of a `hasAnatomy`
+// kind is held to the posed
 // drawn part instead, within one surface-nets cell. Lives outside //src so
 // no render target depends on the simulation kernel.
 namespace unbound {
@@ -113,7 +114,8 @@ bool insideIntegratedPack(suit::SuitType suit, std::size_t i, render3d::EntityVe
                v.position[1] + static_cast<double>(joint.up.numerical_value_in(mm))) <= 0.5;
 }
 
-// How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid: the chest base off `chestBaseOutsideMm`'s surface; a shin base vertex off the drawn shin
+// How far a base vertex `v` of part `i` (kind `kind`) lies off its documented solid: the chest base
+// off `chestBaseOutsideMm`'s surface; a shin base vertex off the drawn shin
 // or its side's ankle mounts, whichever is nearer; every other anatomy base off the drawn part
 // (`drawn`, its posed value).
 double baseValue(suit::SuitType suit, std::size_t i, BodyPartKind kind,

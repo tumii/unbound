@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Tests for maps/tools/ter_to_source.py, exercised on synthetic inputs (no real Tribes 2 files needed)."""
+"""Tests for maps/tools/ter_to_source.py, exercised on synthetic inputs.
+
+No real Tribes 2 files are needed.
+"""
 import json
 import struct
 import sys

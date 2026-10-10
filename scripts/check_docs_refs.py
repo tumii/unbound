@@ -24,7 +24,8 @@ ISSUE_DIR = ROOT / 'docs' / 'issues'
 ISSUE_NAME = re.compile(r'^(crit|high|low|nit)-(\d\d-\d\d-\d\d-\d\d)-[a-z0-9]+(?:-[a-z0-9]+)*\.md$')
 ISSUE_LINK = re.compile(r'\bISSUE (\d\d-\d\d-\d\d-\d\d)\b')
 FORBIDDEN = re.compile(
-    r'PLAN-[a-z]|docs/plans|csvs/|guidance/|ISSUES\.md|STATUS\.md|PLAYTEST\.md|\b20\d\d-\d\d-\d\d\b')
+    r'PLAN-[a-z]|docs/plans|csvs/|guidance/|ISSUES\.md|STATUS\.md|PLAYTEST\.md'
+    r'|\b20\d\d-\d\d-\d\d\b')
 SOURCE_SUFFIXES = ('.cpp', '.hpp', '.cc', '.h', '.py', '.bzl', '.bazel', '.sh', '.ps1', '.cfg',
                    '.vert', '.frag', '.glsl', '.js', '.html')
 SKIP = {'scripts/check_docs_refs.py'}
@@ -35,8 +36,8 @@ def tracked_sources():
     names = subprocess.run(['git', 'ls-files'], cwd=ROOT, capture_output=True, text=True,
                            check=True).stdout.split('\n')
     for name in names:
-        if name and name not in SKIP and not name.startswith(SKIP_DIRS) and (name.endswith(SOURCE_SUFFIXES) or
-                                          name.split('/')[-1] in ('BUILD', '.bazelrc')):
+        if (name and name not in SKIP and not name.startswith(SKIP_DIRS) and
+                (name.endswith(SOURCE_SUFFIXES) or name.split('/')[-1] in ('BUILD', '.bazelrc'))):
             path = ROOT / name
             if path.is_file():
                 yield name, path
@@ -52,7 +53,8 @@ def issue_ids(errors):
             errors.append(f'docs/issues/{path.name}: name is not <sev>-<YY-MM-DD>-<NN>-<slug>.md')
             continue
         if match.group(2) in ids:
-            errors.append(f'docs/issues/{path.name}: id {match.group(2)} also used by {ids[match.group(2)]}')
+            errors.append(
+                f'docs/issues/{path.name}: id {match.group(2)} also used by {ids[match.group(2)]}')
         ids[match.group(2)] = path.name
     return ids
 

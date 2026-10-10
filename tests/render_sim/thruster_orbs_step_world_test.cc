@@ -168,7 +168,8 @@ char const* roleName(ThrusterRole role) {
 
 /// \brief No orb's flame along a jet direction
 ///   its role allows meets the body (arms excluded), the pack or another orb, at rest. Asserted on
-///   the light, whose searched rows reach it; measured on the medium and heavy (compactness wins over the strict field; logged
+///   the light, whose searched rows reach it; measured on the medium and heavy (compactness wins
+///   over the strict field; logged
 ///   per entry).
 TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit) {
     for (suit::SuitType const suit : k_suits) {

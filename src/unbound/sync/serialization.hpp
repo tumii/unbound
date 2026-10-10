@@ -19,9 +19,11 @@ namespace unbound {
 ///   e.g. a test forging a stale/future buffer -- can name the current value without duplicating
 ///   it or reaching into the .cpp.
 /// \detail Bumped whenever a wire field is added, removed, reordered or reinterpreted, or a wire
-///   range check (a `weapon::*` / `MatchEventKind` / `DeployableKind` count, a motion byte) changes,
+///   range check (a `weapon::*` / `MatchEventKind` / `DeployableKind` count, a motion byte)
+///   changes,
 ///   so a decoder on the other semantics rejects the buffer instead of misreading it. The field
-///   order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs), serialization.cpp.
+///   order is the one in `putPlayer`/`getPlayer` (and the sibling put/get pairs),
+///   serialization.cpp.
 inline constexpr std::uint8_t k_snapshot_format_version = 61;
 
 /// \brief Section bits: which optional bodies a snapshot carries. Agents are ALWAYS present;

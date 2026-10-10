@@ -189,7 +189,8 @@ struct LayerImage {
 /// readNumber's message (`structure.<key>: expected a number`, e.g. `structure.bottom_radius_mm:
 /// expected a number`), as does a non-number play-area radius (`manifest.play_bounds.radius_mm:
 /// expected a number`). An unknown kind fails with
-/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Sphere and frustum
+/// `structure.kind: unknown value "<v>" (expected box|wedge|arc|frustum|sphere)`. Sphere and
+/// frustum
 /// accept ground_relative, mirror, the three colour keys and yaw_deg (stored, ignored by the
 /// shape) like every kind.
 ManifestSpec parseManifest(std::string const& json_text);

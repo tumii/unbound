@@ -247,7 +247,8 @@ TEST_P(ClassicMapsTest, LayerZeroIsStyled) {
 TEST_P(ClassicMapsTest, HasTheExpectedCellPitchAndAReasonableExtent) {
     GameMap const map = loadMap(mapPath(GetParam()));
     // The T2/T1 routes' 8 m native grid and the T:A route's 4 m native grid
-    // both ship at --upsample 2 (Catmull-Rom-smoothed terrain) -- so a "_ta" map's final cell pitch is
+    // both ship at --upsample 2 (Catmull-Rom-smoothed terrain) -- so a "_ta" map's final cell pitch
+    // is
     // 2.0 m and every other classic map's is 4.0 m.
     std::string const& name = GetParam();
     bool const is_ta = name.size() >= 3 && name.compare(name.size() - 3, 3, "_ta") == 0;
@@ -272,7 +273,8 @@ TEST_P(ClassicMapsTest, HasMoreStructuresThanJustThePedestals) {
 
 TEST_P(ClassicMapsTest, ArxNovenaHasAtLeastOneAqueductArcAsAPointSymmetricPair) {
     // arx_novena_ta's PLACEMENT.md gives two 180-degree partner aqueducts (a1/a2): at least one
-    // arc, each with a point-symmetric partner (opposite centre, yaw rotated by pi, matching radius/length).
+    // arc, each with a point-symmetric partner (opposite centre, yaw rotated by pi, matching
+    // radius/length).
     GameMap const map = loadMap(mapPath(GetParam()));
     std::vector<StructurePrimitive const*> arcs;
     for (StructurePrimitive const& structure : map.structures) {

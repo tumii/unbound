@@ -30,7 +30,8 @@ VALLEY_RIM_HEIGHT_MM = 20000.0
 HALF_WIDTH_MM = (W - 1) * CELL_MM / 2.0  # 60000
 
 # The hill's plateau is an ABSOLUTE clamp, never floor(x) + a height (that summed form
-# lets the rising valley floor tilt the "flat" top into a 21 degree ramp near the rim). Flat over FLAT_RADIUS_MM
+# lets the rising valley floor tilt the "flat" top into a 21 degree ramp near the rim). Flat over
+# FLAT_RADIUS_MM
 # around the stand (comfortably past the stand's own 1.5m disc and the
 # protector's 3m offset), blending via the same smoothstep down to the
 # underlying floor by OUTER_RADIUS_MM -- surfaceMm's `max(floor, hill)` is

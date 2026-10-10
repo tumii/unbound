@@ -14,7 +14,8 @@ inline constexpr int k_speed_step_percent = k_playback_speed_step_percent;
 ///   (`k_playback_speed_max_percent`).
 inline constexpr int k_speed_max_percent = k_playback_speed_max_percent;
 
-/// \brief Playback position and speed over the recording times [start, end]. Pure: reads no clock; the caller passes the elapsed wall time in.
+/// \brief Playback position and speed over the recording times [start, end]. Pure: reads no clock;
+/// the caller passes the elapsed wall time in.
 /// \detail Speed is a percent in {-k_speed_max_percent .. -k_speed_step_percent,
 ///   k_speed_step_percent .. k_speed_max_percent} in steps of k_speed_step_percent; 0 never
 ///   occurs. A new clock is at `start`, 100 %, not paused, with `jumps() == 0`.

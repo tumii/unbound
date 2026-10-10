@@ -3487,7 +3487,8 @@ TEST(StepProjectileTest, VerticalGroundCrossingLeavesXYUnchangedAndLandsAtGround
 
 // Regression test for the coder's own fix: an ALREADY-grounded ball (resting at ground height +
 // radius) must keep advancing horizontally tick over tick under its own sliding velocity -- the
-// new bisection must not freeze it in place, since stepProjectile's own doc comment says an already-grounded body
+// new bisection must not freeze it in place, since stepProjectile's own doc comment says an
+// already-grounded body
 // keeps the OLD single-point clamp, not the new segment bisection.
 TEST(StepProjectileTest, AlreadyGroundedBallKeepsSlidingHorizontally) {
     GameMap const map = makeFlatGroundMap();

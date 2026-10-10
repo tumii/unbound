@@ -21,7 +21,8 @@ namespace unbound::render {
 ///   needs no respawn snap. `dolly_distance_mm` is the wheel-controlled perpendicular offset.
 ///   `map` resolves a spring arm (render/camera_arm.hpp) that shortens the offset toward the ego
 ///   when solid volume (terrain, a slab, a cave wall) blocks the line of sight -- see
-///   view_tuning.hpp's `k_camera_arm_*` constants. Leaves `camera->vertical_fov` untouched -- projection (including FOV) is
+///   view_tuning.hpp's `k_camera_arm_*` constants. Leaves `camera->vertical_fov` untouched --
+///   projection (including FOV) is
 ///   the renderer's own responsibility (render/renderer3d_impl.cpp), placement is this function's.
 void updateChaseCamera(unbound::render3d::Camera3D* camera, unbound::render3d::Vec3 const& ego_pos,
                        unbound::Slice const& slice, double dolly_distance_mm,

@@ -660,7 +660,8 @@ struct GameConfig {
     // or inside that screen). Stored here as plain WEAPON/SUIT NAMES rather than physics types --
     // this module stays free of a `physics` dependency (world only) -- and mapped
     // onto physics/loadout.hpp's Loadout at the app edge (app/loadout_config.hpp). Suit choices
-    // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries no size of its own; what a suit may carry is a per-suit
+    // are "light"/"medium"/"heavy"; weapon_1..4 are the four numbered POSITIONS (a position carries
+    // no size of its own; what a suit may carry is a per-suit
     // capacity count, physics/loadout.hpp's `capacityHolds`), each offering the SAME choice list:
     // "none" plus every weapon's lowercase snake_case config token (physics/weapon_table.hpp's
     // weapon::name, e.g. "disc_launcher_s" -- NOT the capitalized display name a screen or a
