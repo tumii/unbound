@@ -98,8 +98,8 @@ constexpr double k_scripted_ping_ms = 25.0;
     return unbound::loadMap(path);
 }
 
-// The map's own flag-stand objectives (PLAN-flag), mirroring app/main.cpp's own
-// flagStandObjectives -- static map data, resolved once at load.
+// The map's own flag-stand objectives, mirroring app/main.cpp's own flagStandObjectives -- static
+// map data, resolved once at load.
 [[nodiscard]] std::vector<unbound::MapObjective> flagStandObjectives(unbound::GameMap const& map) {
     std::vector<unbound::MapObjective> stands;
     for (unbound::MapObjective const& objective : map.objectives) {
@@ -120,10 +120,10 @@ constexpr double k_scripted_ping_ms = 25.0;
     return unbound::platform::resolveRuntimePath("configs");
 }
 
-// PLAN-spectator-hud: the `--spectator-rows <n>` fixture -- `n` players on each of teams 1 and 2
-// with long roster names, cycling suits/weapons/vitals/speeds; team 1's last player is dead (a
-// present stats row without a body) and team 2's first carries team 1's flag -- run through
-// ui::buildSpectatorRows like the game's own rows. Agent ids start at 1000.
+// The `--spectator-rows <n>` fixture -- `n` players on each of teams 1 and 2 with long roster
+// names, cycling suits/weapons/vitals/speeds; team 1's last player is dead (a present stats row
+// without a body) and team 2's first carries team 1's flag -- run through ui::buildSpectatorRows
+// like the game's own rows. Agent ids start at 1000.
 [[nodiscard]] std::vector<unbound::render::SpectatorRow> spectatorRowsFixture(int per_team) {
     using unbound::mm;
     using unbound::s;
@@ -389,7 +389,7 @@ int main(int argc, char** argv) {
     }
     unbound::render::CrosshairSet const crosshair_set = resolveCrosshairSet(hud.layout);
 
-    // PLAN-scene-trajectories: the runner builds N agents (script.agents), applies the legacy
+    // The runner builds N agents (script.agents), applies the legacy
     // --flags/--flag-dropped/--box*/--ego-team seeding and any per-agent `flag=` carries, and
     // returns the map (possibly --box-extended) alongside the tick-0 world -- scene_viewer keeps
     // only what's left: rendering, camera, screenshots, and the cosmetic-only --deployables/
@@ -465,9 +465,9 @@ int main(int argc, char** argv) {
         scene_flag_stands.push_back(home_stand);
     }
 
-    // --match (PLAN-ctf-hud): a scripted MatchHudView for the `score` HUD element -- two team
-    // scores, phase "live" with 4:20 remaining, and (with --flags) the carried team-2 flag shown
-    // held by "guy". Built once, outside render_tick, since nothing about it changes per tick.
+    // --match: a scripted MatchHudView for the `score` HUD element -- two team scores, phase "live"
+    // with 4:20 remaining, and (with --flags) the carried team-2 flag shown held by "guy". Built
+    // once, outside render_tick, since nothing about it changes per tick.
     unbound::MatchHudView scripted_match;
     if (script.match) {
         scripted_match.show = true;
@@ -507,10 +507,9 @@ int main(int argc, char** argv) {
                                      static_cast<std::uint8_t>(c.b * 255.0f)};
     };
 
-    // --match's own scripted `announce` feed (PLAN-ctf-hud fix round 2, PLAN-scoreboard-event-log
-    // fix round 1): three lines at decreasing alpha, a team-1 viewer watching team 2's flag
-    // taken, returned and captured by "guy" (team 1) -- "guy"'s name and the tinted "flag" word
-    // are their own segments, exactly how app/main.cpp resolves a real line.
+    // --match's own scripted `announce` feed: three lines at decreasing alpha, a team-1 viewer
+    // watching team 2's flag taken, returned and captured by "guy" (team 1) -- "guy"'s name and the
+    // tinted "flag" word are their own segments, exactly how app/main.cpp resolves a real line.
     std::vector<unbound::HudAnnouncement> scripted_announcements;
     if (script.match) {
         unbound::HudTextSegment const guy{"guy", scripted_name_color(1)};
@@ -527,17 +526,17 @@ int main(int argc, char** argv) {
                                      0.2f});
     }
 
-    // --match's own scripted `eventlog` feed (PLAN-event-feed-polish): seven lines at decreasing
-    // alpha, one per ui/event_log.hpp text shape -- a kill naming the weapon (killer "guy" team 1,
-    // victim "bot_medium" team 2, each its own coloured segment; the weapon segment tinted by
+    // --match's own scripted `eventlog` feed: seven lines at decreasing alpha, one per
+    // ui/event_log.hpp text shape -- a kill naming the weapon (killer "guy" team 1, victim
+    // "bot_medium" team 2, each its own coloured segment; the weapon segment tinted by
     // projectileHue (unbound/common/weapon/projectile_palette.hpp), the same colour projectile
     // trails/explosions use), a self/environment death ("k-ed out"), a flag grab with speed (the
     // "flag" word its own segment tinted by world::teamColor(2), never "your"/"enemy"), a throw
-    // (the new k_flag_dropped kind, PLAN-event-feed-polish), a team join, a capture naming team
-    // 1's own flag inside a bad-tone line, and a return naming team 4's flag inside a good-tone
-    // line (PLAN-event-feed-polish fix round 2: the art critic's worst cases -- a numbered team's
-    // own colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so
-    // a `--hud default --match` shot shows player-coloured names, a projectile-tinted weapon and
+    // (the new k_flag_dropped kind, PLAN-event-feed-polish), a team join, a capture naming team 1's
+    // own flag inside a bad-tone line, and a return naming team 4's flag inside a good-tone line
+    // (PLAN-event-feed-polish fix round 2: the art critic's worst cases -- a numbered team's own
+    // colour, not just team 2's, sitting inside a line whose tone colour differs from it) -- so a
+    // `--hud default --match` shot shows player-coloured names, a projectile-tinted weapon and
     // every one of the four team-tinted "flag" colours this scene can reach, each against both a
     // good and a bad tone.
     std::vector<unbound::HudAnnouncement> scripted_event_log;
@@ -743,8 +742,8 @@ int main(int argc, char** argv) {
         scene.death_debris = script.death_debris;
         scene.glow_percent = script.glow_percent;
         scene.first_person_tilt_percent = script.tilt_percent;
-        // PLAN-trajectory-preview: --predict draws agents[i]'s path from its scripted controls at
-        // this tick ("if these keys stay held from now"); --laser keeps the ego's laser on.
+        // --predict draws agents[i]'s path from its scripted controls at this tick ("if these keys
+        // stay held from now"); --laser keeps the ego's laser on.
         bool const ego_charges_grapple = scene_input.ego_has_body &&
                                          scene_input.ego.arm.item == unbound::ArmItem::k_grapple &&
                                          scene_input.ego.arm.charge_ns > 0 * unbound::ns;
@@ -806,8 +805,8 @@ int main(int argc, char** argv) {
         }
 
         unbound::OverviewFrame overview_frame;
-        // Builds the same SessionView the real game's session threads publish (PLAN-session-view),
-        // so this tool exercises the one seam main.cpp's HUD input goes through too.
+        // Builds the same SessionView the real game's session threads publish, so this tool
+        // exercises the one seam main.cpp's HUD input goes through too.
         unbound::SessionViewBuilder session_view_builder;
         std::uint64_t const scripted_local_agent_id =
             world.agents.empty() ? 0 : world.agents.front().agent_id;

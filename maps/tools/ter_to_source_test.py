@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for maps/tools/ter_to_source.py -- PLAN-classic-maps.md's Test
-contract, exercised on synthetic inputs (no real Tribes 2 files needed)."""
+"""Tests for maps/tools/ter_to_source.py, exercised on synthetic inputs (no real Tribes 2 files needed)."""
 import json
 import struct
 import sys
@@ -73,7 +72,7 @@ class ReadHeightmapPngTest(unittest.TestCase):
         pixels = [[(0, 0, 0)] * size for _ in range(size)]
         # row != col, and a nonzero R/B (mirroring each other, as the pack
         # format requires): a row/col transposition would move this value,
-        # and R leaking into the decode (the old, wrong formula) would too.
+        # and R leaking into the decode would too.
         pixels[3][200] = (7, 200, 7)
         with tempfile.TemporaryDirectory() as tmp:
             path = str(Path(tmp) / "heightmap.png")
@@ -421,8 +420,8 @@ class ParseMisTest(unittest.TestCase):
         self.assertEqual(mission.square_size_m, 8.0)
         self.assertEqual(mission.area_m, (-512.0, -512.0, 1024.0, 1024.0))
         self.assertEqual(sorted(mission.flags), [(1, -800.0, 0.0, 12.5), (2, 800.0, 0.0, 12.5)])
-        # rotation "0 0 1 90" -> yaw -90.0: parse_mis negates the raw mission angle (2026-09-06
-        # yaw-sign finding, see its own docstring).
+        # rotation "0 0 1 90" -> yaw -90.0: parse_mis negates the raw mission angle (see its own
+        # docstring).
         self.assertEqual(mission.interiors,
                          [(-750.0, 0.0, 12.5, -90.0, "~/data/interiors/bunker.dif")])
 

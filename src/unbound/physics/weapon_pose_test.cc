@@ -1137,7 +1137,7 @@ TEST(MuzzlePointTest, SingleMuzzleSideArmLeavesFromTheSlotsFiringPointOnEverySui
     EXPECT_GE(checked, 9);
 }
 
-// --- PLAN-utility-arm-layout step 2: the factored mount point and boxes ---
+// --- The factored mount point and boxes ---
 
 void expectSameBits(Vec3<Length> const& a, Vec3<Length> const& b) {
     EXPECT_EQ(a.x.numerical_value_in(mm), b.x.numerical_value_in(mm));

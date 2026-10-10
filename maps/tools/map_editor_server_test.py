@@ -1,8 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for maps/tools/map_editor_server.py -- PLAN-map-editor-launcher.md's Test contract.
-
-Skeleton: the coder wires the py_test target and one route() case so the target
-exists and passes; the tester fills in the rest of the Test contract."""
+"""Tests for maps/tools/map_editor_server.py."""
 import io
 import json
 import os
@@ -460,7 +457,7 @@ class HandleRequestTest(unittest.TestCase):
 # --- Smoke: the whole loop without a socket or a browser --------------------
 
 class SmokeTest(unittest.TestCase):
-    """PLAN-map-editor-launcher.md's Test contract smoke scenario."""
+    """Smoke scenario."""
 
     def test_full_loop_without_browser(self):
         with tempfile.TemporaryDirectory() as tmp:

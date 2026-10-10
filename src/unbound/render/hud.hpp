@@ -87,7 +87,7 @@ void drawPlayerDebugPanel(HudState const& hud_state);
 ///   `announce` requires `hud_state.gameplay_hud` and draws `hud_state.announcements` (newest
 ///   first) stacked downward from the element's own anchor, each line's colour by
 ///   `AnnouncementTone` (its own `HudElement::color` is ignored) with a 1px black halo.
-///   PLAN-spectator-hud: `player_list` requires `hud_state.world_hud && hud_state.spectator_rows
+///   `player_list` requires `hud_state.world_hud && hud_state.spectator_rows
 ///   != nullptr` and draws its `bg`, its `border` (in the list's own team hue when `team_border`,
 ///   `k_no_team_hue` for team 0), a title band "TEAM <n>" (team 0: "PLAYERS"), then the rows of
 ///   `render::shownListRows(*spectator_rows, team, render::playerListCapacity(rect, font))`

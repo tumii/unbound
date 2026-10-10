@@ -37,7 +37,7 @@ struct SpawnScreenExitInputs {
 
 /// \brief What `key` does on the spawn screen.
 /// \detail In order: `watching` -> `k_return`; not `funnel_complete` or not `has_spot` ->
-///   `k_refuse`; `alive` -> `k_confirm` for `k_map` (M commits the re-pick, as today) and
+///   `k_refuse`; `alive` -> `k_confirm` for `k_map` (M commits the re-pick) and
 ///   `k_return` for `k_escape`; dead with `body_waiting` -> `k_return`; dead without ->
 ///   `k_confirm`. Pure.
 [[nodiscard]] constexpr SpawnScreenExit spawnScreenExit(SpawnScreenExitInputs const& in,

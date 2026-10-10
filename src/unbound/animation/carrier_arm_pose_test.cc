@@ -75,7 +75,7 @@ constexpr std::array<InventorySlot, 4> k_positions = {
 double lengthMm(Length v) { return v.numerical_value_in(mm); }
 
 // The chest bone of `state`'s upright body facing `aim_dir`'s heading: what armForward and
-// blendArmJoints read in place of the aim since PLAN-movable-rig.
+// blendArmJoints read in place of the aim.
 BoneFrame restChest(PlayerState const& state, Vec3<double> const& aim_dir) {
     return restSkeletonPose(state, aim_dir).bones[toUnderlying(Bone::k_chest)];
 }

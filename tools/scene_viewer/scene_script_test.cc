@@ -91,8 +91,7 @@ TEST(ParseSceneArgsTest, SwitchOutOfRangeNamesTheOffendingAction) {
     EXPECT_NE(std::get<std::string>(result).find("switch"), std::string::npos);
 }
 
-// PLAN-suit-body-model, PLAN-deep-plates: --suit-model picks how suits are drawn; the default is
-// the game's, the generated meshes.
+// --suit-model picks how suits are drawn; the default is the game's, the generated meshes.
 TEST(ParseSceneArgsTest, SuitModelDefaultsToTheMesh) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
@@ -131,7 +130,7 @@ TEST(ParseSceneArgsTest, UnknownSuitModelIsAnError) {
     EXPECT_EQ(std::get<std::string>(result), "unknown --suit-model 'x'");
 }
 
-// PLAN-body-motion: --body-motion on|off; the game's default is on.
+// --body-motion on|off; the game's default is on.
 TEST(ParseSceneArgsTest, BodyMotionDefaultsToOn) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
@@ -156,7 +155,7 @@ TEST(ParseSceneArgsTest, UnknownBodyMotionIsTheDocumentedError) {
     EXPECT_EQ(std::get<std::string>(result), "unknown --body-motion 'x'");
 }
 
-// PLAN-anatomy-mesh: --mesh-armor on|off; the default is on.
+// --mesh-armor on|off; the default is on.
 TEST(ParseSceneArgsTest, MeshArmorDefaultsToOn) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
@@ -195,7 +194,7 @@ TEST(ParseSceneArgsTest, UnknownMeshArmorIsTheDocumentedError) {
     }
 }
 
-// PLAN-death-debris: --death-debris on|off; the game's default is on.
+// --death-debris on|off; the game's default is on.
 TEST(ParseSceneArgsTest, DeathDebrisDefaultsToOn) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
@@ -220,7 +219,7 @@ TEST(ParseSceneArgsTest, UnknownDeathDebrisIsTheDocumentedError) {
     EXPECT_EQ(std::get<std::string>(result), "unknown --death-debris 'x'");
 }
 
-// PLAN-ego-view-polish: --third-port picks the port that frames --camera third.
+// --third-port picks the port that frames --camera third.
 TEST(ParseSceneArgsTest, ThirdPortParsesWithCameraThird) {
     for (int port = 1; port <= 3; ++port) {
         std::string const value = std::to_string(port);
@@ -259,7 +258,7 @@ TEST(ParseSceneArgsTest, ThirdPortOutsideOneToThreeIsAnError) {
     }
 }
 
-// PLAN-utility-arm-rig: --flag-ahead <mm> takes a positive number; absent it is nullopt.
+// --flag-ahead <mm> takes a positive number; absent it is nullopt.
 TEST(ParseSceneArgsTest, FlagAheadParsesAPositiveDistance) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--flag-ahead", "2200"});
@@ -281,7 +280,7 @@ TEST(ParseSceneArgsTest, FlagAheadThatIsNotAPositiveNumberIsAnError) {
     }
 }
 
-// PLAN-add-glow: --glow-percent is an integer in [0, 200], default 100.
+// --glow-percent is an integer in [0, 200], default 100.
 TEST(ParseSceneArgsTest, GlowPercentDefaultsTo100) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
@@ -307,7 +306,7 @@ TEST(ParseSceneArgsTest, GlowPercentOutOfRangeOrNonIntegerIsAnError) {
     }
 }
 
-// PLAN-ski-board-visuals: attach:<ms> holds the ski lock's attach key, the ski:<ms> form.
+// Attach:<ms> holds the ski lock's attach key, the ski:<ms> form.
 TEST(ParseSceneArgsTest, AttachParsesWithDurationAndStart) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--do", "attach:500@100"});
@@ -415,8 +414,8 @@ TEST(ParseSceneArgsTest, DebugOverlayFlagEnablesIt) {
     EXPECT_TRUE(std::get<SceneScript>(result).debug_overlay);
 }
 
-// PLAN-deployables: --deployables seeds a protector + a mine near the agent; off by default (per
-// SceneScript's own default member initializer) since most scenes have no use for either.
+// --deployables seeds a protector + a mine near the agent; off by default (per SceneScript's own
+// default member initializer) since most scenes have no use for either.
 TEST(ParseSceneArgsTest, DeployablesDefaultsToFalse) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
@@ -430,8 +429,8 @@ TEST(ParseSceneArgsTest, DeployablesFlagEnablesIt) {
     EXPECT_TRUE(std::get<SceneScript>(result).deployables);
 }
 
-// PLAN-flag: --flags seeds a home flag on a stand plus the agent carrying a second one; off by
-// default (per SceneScript's own default member initializer).
+// --flags seeds a home flag on a stand plus the agent carrying a second one; off by default (per
+// SceneScript's own default member initializer).
 TEST(ParseSceneArgsTest, FlagsDefaultsToFalse) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
     ASSERT_TRUE(std::holds_alternative<SceneScript>(result));
@@ -489,8 +488,7 @@ TEST(ParseSceneArgsTest, DashParsesAsAnInstantaneousAction) {
     EXPECT_EQ(script.actions[0].at_ms, 300);
 }
 
-// PLAN-impaler: k_reload is instantaneous, like k_dash/k_fire -- no duration parameter, just
-// `reload@<at_ms>`.
+// K_reload is instantaneous, like k_dash/k_fire -- no duration parameter, just `reload@<at_ms>`.
 TEST(ParseSceneArgsTest, ReloadParsesAsAnInstantaneousAction) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--do", "reload@300"});
@@ -618,7 +616,7 @@ TEST(ParseSceneArgsTest, MenuAsTheLastTokenIsAMissingValueError) {
     EXPECT_NE(std::get<std::string>(result).find("--menu"), std::string::npos);
 }
 
-// -- --menu-focus (PLAN-loadout-screen-v2) -----------------------------------------------------
+// -- --menu-focus -----------------------------------------------------
 
 // Absent --menu-focus leaves SceneScript::menu_focus at its own default (nullopt), matching
 // LoadoutScreen's own default of no weapon focused.
@@ -710,7 +708,7 @@ TEST(ParseSceneArgsTest, UnknownWeaponTokenNamesTheToken) {
     EXPECT_NE(std::get<std::string>(result).find("ray_gun"), std::string::npos);
 }
 
-// -- --arm-item (PLAN-arm-alternatives) --------------------------------------------------------
+// -- --arm-item --------------------------------------------------------
 
 TEST(ParseSceneArgsTest, ArmItemDefaultsToGrenade) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
@@ -752,7 +750,7 @@ TEST(ParseSceneArgsTest, ArmItemWeaponWithRailgunInTheArmSlotParses) {
               WeaponType::k_railgun);
 }
 
-// -- --box (PLAN-arm-alternatives) -------------------------------------------------------------
+// -- --box -------------------------------------------------------------
 
 TEST(ParseSceneArgsTest, BoxDefaultsToNullopt) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
@@ -775,7 +773,7 @@ TEST(ParseSceneArgsTest, NonPositiveBoxIsAnError) {
     EXPECT_NE(std::get<std::string>(result).find("--box"), std::string::npos);
 }
 
-// -- --box-style (PLAN-structure-style) --------------------------------------------------------
+// -- --box-style --------------------------------------------------------
 
 TEST(ParseSceneArgsTest, BoxStyleDefaultsToAllThreeAbsent) {
     std::variant<SceneScript, std::string> const result = parseSceneArgs({"--out", "/tmp/s"});
@@ -882,7 +880,7 @@ TEST(InputForTickTest, JetHeldCoversItsDuration) {
     EXPECT_FALSE(inputForTick(script, 25).controls.jet_held);
 }
 
-// PLAN-ski-board-visuals: attach:<ms> holds attach_held for its duration and not outside it.
+// Attach:<ms> holds attach_held for its duration and not outside it.
 TEST(InputForTickTest, AttachHeldCoversItsDuration) {
     SceneScript script;
     script.actions.push_back(
@@ -897,7 +895,7 @@ TEST(InputForTickTest, AttachHeldCoversItsDuration) {
     EXPECT_FALSE(inputForTick(script, 25).controls.attach_held);
 }
 
-// PLAN-wrist-laser: `laser:<ms>` parses like `jet:<ms>` and holds laser_held for its duration.
+// `laser:<ms>` parses like `jet:<ms>` and holds laser_held for its duration.
 TEST(InputForTickTest, LaserParsesAndHoldsLaserHeldForItsDuration) {
     std::variant<SceneScript, std::string> const result =
         parseSceneArgs({"--out", "/tmp/s", "--do", "laser:200@50"});
@@ -928,8 +926,7 @@ TEST(InputForTickTest, DashIsAnEdgeOnItsTickOnly) {
     EXPECT_FALSE(inputForTick(script, 11).intents.dash_pressed);
 }
 
-// PLAN-impaler: k_reload is instantaneous (reload_pressed), same shape as k_dash's own
-// dash_pressed.
+// K_reload is instantaneous (reload_pressed), same shape as k_dash's own dash_pressed.
 TEST(InputForTickTest, ReloadIsAnEdgeOnItsTickOnly) {
     SceneScript script;
     script.actions.push_back(SceneAction{.kind = SceneAction::Kind::k_reload, .at_ms = 100});
@@ -997,7 +994,7 @@ TEST(InputForTickTest, LatestActionWinsIndependentOfScriptOrder) {
     EXPECT_EQ(inputForTick(script, 50).intents.select_slot, 3);
 }
 
-// -- --agent / --do prefix / aim_at (PLAN-scene-trajectories) ----------------------------------
+// -- --agent / --do prefix / aim_at ----------------------------------
 
 // The acceptance criterion: every pre-plan scene still parses with exactly one agent, mirroring
 // the top-level flags the ego always understood.

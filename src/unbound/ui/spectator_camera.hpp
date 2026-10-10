@@ -164,7 +164,7 @@ struct SpectatorFrame {
     double look_pitch_rad = 0.0;
 };
 
-/// \brief The spectator's camera mode machine .
+/// \brief The spectator's camera mode machine.
 /// \detail Modes: k_free_fly (FreeFly from the current pose), k_top (the fixed top-view pose),
 ///   k_follow (the follow camera on `target()` in `followView()`), k_flying_to (a FlyTo glide
 ///   toward the top-view pose or toward `target()`'s destination pose). `target()` names the agent

@@ -644,7 +644,7 @@ namespace detail {
 ///     centre is `m` ahead of `B`'s centre: the fingertips at or behind `B`'s front face when
 ///     `min(2/3 z, z - e) >= k_t + e_t + b`, and in every case the steadying hand's rearmost plane
 ///     (`m - b`) at or ahead of the settled right hand's foremost plane (`k_t + e_t`), so the two
-///     hands do not overlap; when the two limits conflict (the heavy's 200 mm guns on today's
+///     hands do not overlap; when the two limits conflict (the heavy's 200 mm guns on the current
 ///     tables) the second wins and the fingertips pass the front face by `k_t + e_t + b + e - z`.
 ///   - `k_laser`: `P = W + f * o` with `W = left shoulder + aim.frame * R *
 ///     k_laser_reach_fraction`; `f = aim.frame`, `u = levelUp(f, heading.right)`, `k_fist`.

@@ -23,9 +23,8 @@ namespace unbound::render {
 /// \detail Forwards to the primitive overload above with `state.vitals.shield`,
 /// `k_shield_max_hitpoints`
 ///   (`physics/sim_constants.hpp`), `state.vitals.last_damage` and `now`. The single caller
-///   is the HUD shield-bar pulse (`hud.cpp`'s `drawShieldRegenPulse`) -- since PLAN-night9-shield-
-///   flash a suit's own world-space shield border/shell no longer keys off this at all (it fades
-///   from a block instead, `render::shieldFlashAlpha`); a deployable's own world-space shield
+///   is the HUD shield-bar pulse (`hud.cpp`'s `drawShieldRegenPulse`) -- a suit's own
+///   world-space shield border/shell does not key off this at all (it fades from a block instead, `render::shieldFlashAlpha`); a deployable's own world-space shield
 ///   indicator still keys off the PRIMITIVE overload above directly (renderer.cpp's
 ///   `drawDeployableSlices`, suit_render.cpp's `shieldDrawBorder`), not this one.
 [[nodiscard]] bool shieldRegenerating(unbound::PlayerState const& state, unbound::TickPoint now);

@@ -90,7 +90,7 @@ TEST(BuildFrameSceneTest, TimingAndCameraFieldsAreCopiedThrough) {
     EXPECT_FALSE(scene.third_person_camera_pitch.has_value());
 }
 
-// Fov_target_deg/fov_transition_ms are copied straight through
+// fov_target_deg/fov_transition_ms are copied straight through
 // like the other camera fields; a caller that never sets them (their own
 // defaults) gets the FrameScene defaults 90 / 0.
 TEST(BuildFrameSceneTest, FovTargetAndTransitionAreCopiedThrough) {

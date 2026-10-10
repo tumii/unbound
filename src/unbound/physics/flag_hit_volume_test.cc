@@ -1,6 +1,6 @@
 // Tests for the flag hit volume (physics/flag_hit_volume.hpp) and how flying and planted flags
-// meet other rounds (projectile.hpp resolveProjectileCollisions, explosion.hpp applyExplosionForce,
-// PLAN-flag-hit-volume-and-mass). Geometry is asserted against flag.hpp's constants by name.
+// meet other rounds (projectile.hpp resolveProjectileCollisions, explosion.hpp applyExplosionForce).
+// Geometry is asserted against flag.hpp's constants by name.
 
 #include "src/unbound/physics/flag_hit_volume.hpp"
 

@@ -32,8 +32,8 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# The three classic Tribes 2 terrain imports (PLAN-classic-maps.md), converted
-# by maps/tools/ter_to_source.py from the developer's heightmap pack -- see
+# The three classic Tribes 2 terrain imports, converted
+# by maps/tools/ter_to_source.py from a heightmap pack -- see
 # maps/tools/README.md for provenance and the exact convert commands.
 genrule(
     name = "katabatic_t2_fpsmap_gen",
@@ -140,7 +140,7 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# maps/tools/map_pack_test.py's smoke scenario (PLAN-map-editor-web.md): pack_dir/check_bundle
+# maps/tools/map_pack_test.py's smoke scenario: pack_dir/check_bundle
 # exercised against a real map source directory, not a synthetic fixture.
 filegroup(
     name = "testbed_source_files",
@@ -148,7 +148,7 @@ filegroup(
     visibility = ["//maps/tools:__pkg__"],
 )
 
-# The 2D tutorial course (PLAN-tutorial-map): a single-layer terrain profile
+# The 2D tutorial course: a single-layer terrain profile
 # plus the step/building/kicker/corridor/arena structures and the course zones
 # the tutorial director reads (physics/tutorial_course.hpp names them).
 # maps/tutorial_source/tutorial.json is the source, edited in the map editor.
@@ -160,7 +160,7 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# "drop" (PLAN-drop-map.md): a frozen drop-impact ripple field in a round 200 m play area, with
+# "drop": a frozen drop-impact ripple field in a round 200 m play area, with
 # frustum towers and sphere structures. See maps/drop_source/gen_drop.py.
 genrule(
     name = "drop_fpsmap_gen",
@@ -170,7 +170,7 @@ genrule(
     tools = ["//src/unbound/world:map_compile"],
 )
 
-# The slice-wars valley (PLAN-slice-wars.md): five slice zones north to south, each with a linked
+# The slice-wars valley: five slice zones north to south, each with a linked
 # spawn zone per team, a hill (flag stand on its plateau) at either end. See
 # maps/slice_valley_source/gen_slice_valley.py.
 genrule(

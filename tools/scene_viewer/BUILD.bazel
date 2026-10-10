@@ -101,8 +101,8 @@ cc_test(
     ],
 )
 
-# PLAN-death-debris: scene_viewer's shot-only frame sequence for death_debris_a_blast_kill.sh fed
-# into a DebrisField, without a GPU.
+# Scene_viewer's shot-only frame sequence for death_debris_a_blast_kill.sh fed into a DebrisField,
+# without a GPU.
 cc_test(
     name = "death_debris_scene_test",
     srcs = ["death_debris_scene_test.cc"],

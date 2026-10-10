@@ -19,8 +19,7 @@
 #include "src/unbound/testing/quantity_matchers.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// PLAN-physical-damage's step()/stepWorld surface-impact contract (acceptance 1, 2, 4, 5, 11),
-// re-expressed for PLAN-landing-and-dash-balance's landing rule and driven through stepWorld on the
+// The step()/stepWorld surface-impact contract (landing rule), driven through stepWorld on the
 // testing/map_fixtures.hpp builders. Relations only: no hitpoint amount is pinned, and
 // k_landing_lethal_speed and k_jump_impulse appear only as multiples.
 namespace unbound {

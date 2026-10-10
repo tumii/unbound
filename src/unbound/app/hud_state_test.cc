@@ -511,7 +511,7 @@ TEST(HudStateInputFromTest, LiveOwnedMinesCountsOnlyTheLocalAgentsOwnLiveMines) 
     EXPECT_EQ(hudStateInputFrom(view, ShellHudInputs{}).live_owned_placed, 1);
 }
 
-// Live_owned_placed is livePlacedCountForArm for the shown agent's arm -- a
+// live_owned_placed is livePlacedCountForArm for the shown agent's arm -- a
 // marker arm counts its own live marker turrets (not its mines), a grapple arm counts nothing.
 TEST(HudStateInputFromTest, LiveOwnedPlacedCountsTheLocalAgentsLiveMarkersForAMarkerArm) {
     SessionView view = bodiedView();

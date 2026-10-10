@@ -120,7 +120,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, AllFiveFovFieldsAreLive) {
     EXPECT_EQ(found, 5);
 }
 
-// Window_mode is live despite living in the otherwise restart-only
+// window_mode is live despite living in the otherwise restart-only
 // `graphics` domain -- re-applied to the live SDL_Window* the moment it changes and written
 // back to the active graphics config (app/window_mode_apply.hpp, fieldAppliesLive's own \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, WindowModeIsLiveDespiteGraphicsSection) {
@@ -133,7 +133,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, WindowModeIsLiveDespiteGraphicsSection) {
     FAIL() << "window_mode missing from the descriptor table";
 }
 
-// Suit_model is live despite the graphics section (read off `config`
+// suit_model is live despite the graphics section (read off `config`
 // into every frame's scene, fieldAppliesLive's own \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, SuitModelIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -145,7 +145,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, SuitModelIsLiveDespiteGraphicsSection) {
     FAIL() << "suit_model missing from the descriptor table";
 }
 
-// Body_motion is read off `config` into every frame's scene, so it is live
+// body_motion is read off `config` into every frame's scene, so it is live
 // despite the graphics section (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, BodyMotionIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -157,7 +157,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, BodyMotionIsLiveDespiteGraphicsSection) {
     FAIL() << "body_motion missing from the descriptor table";
 }
 
-// Death_debris is read off `config` into every frame's scene, so it is live
+// death_debris is read off `config` into every frame's scene, so it is live
 // despite the graphics section (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, DeathDebrisIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -169,7 +169,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, DeathDebrisIsLiveDespiteGraphicsSection) {
     FAIL() << "death_debris missing from the descriptor table";
 }
 
-// Glow_percent is read off `config` into every frame's scene, so it is live
+// glow_percent is read off `config` into every frame's scene, so it is live
 // despite the graphics section (fieldAppliesLive's \detail).
 TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -181,7 +181,7 @@ TEST(ConfigMenuFieldAppliesLiveTest, GlowPercentIsLiveDespiteGraphicsSection) {
     FAIL() << "glow_percent missing from the descriptor table";
 }
 
-// First_person_tilt_percent is read off `config` into every frame's
+// first_person_tilt_percent is read off `config` into every frame's
 // scene: a live graphics field, shown without the advanced tick.
 TEST(ConfigMenuFieldAppliesLiveTest, FirstPersonTiltPercentIsALivePlainGraphicsField) {
     for (FieldDescriptor const& field : fieldDescriptors()) {
@@ -214,7 +214,7 @@ TEST(SuitModelTokensTest, ConfigChoicesAreTheRenderTokensInOrder) {
 
 // The five fov_* fields are another live exception in the otherwise restart-only
 // `graphics` domain (read off `config` each frame at the view site, app/fov_input.hpp).
-// Window_mode is the domain's other live exception (re-applied to the
+// window_mode is the domain's other live exception (re-applied to the
 // live SDL_Window* the moment it changes, app/window_mode_apply.hpp).
 // suit_model is read off `config` into every frame's scene; body_motion,
 // death_debris and first_person_tilt_percent likewise.

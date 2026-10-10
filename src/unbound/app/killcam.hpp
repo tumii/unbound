@@ -176,8 +176,8 @@ struct KillCamBindings {
                                                 bool body_held, bool skip_allowed);
 
 /// \brief Whether one input event in play (the 3D or side view, no kill-cam, no spawn screen, no
-///   menu) requests the release of the local player's held body (any key releases the hold; only the
-///   kill-cam's own controls do not).
+///   menu) requests the release of the local player's held body (any key releases the hold; only
+///   the kill-cam's own controls do not).
 /// \detail True for: a key down that is not a repeat and is in `respawn` (K = respawn while
 ///   held), unless it is also in `window_mode` (nor `window_mode_with_alt` with `alt`),
 ///   `screenshot`, `playback` or `camera`; a key down that is not a repeat and is in none of

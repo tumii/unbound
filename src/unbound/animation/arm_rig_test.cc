@@ -72,7 +72,7 @@ PlayerState stateOf(suit::SuitType suit) {
 }
 
 // The chest frame of the upright body facing `aim`'s heading (the rest chest's axes): what
-// armForward and blendArmJoints read in place of the aim since PLAN-movable-rig.
+// armForward and blendArmJoints read in place of the aim.
 BoneFrame headingChest(Vec3<double> const& aim) {
     detail::HeadingBasis const h = detail::headingBasis(aim);
     return BoneFrame{

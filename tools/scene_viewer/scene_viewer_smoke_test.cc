@@ -259,8 +259,8 @@ TEST(SceneViewerSmokeTest, UnknownCameraExitsWithArgumentError) {
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--camera", "sideways"}), 2);
 }
 
-// PLAN-scene-viewer-hud-menus: an unknown --menu value is a parse error, caught before SDL init
-// (like --camera above) -- no GPU/window needed, must not be skipped.
+// An unknown --menu value is a parse error, caught before SDL init (like --camera above) -- no
+// GPU/window needed, must not be skipped.
 TEST(SceneViewerSmokeTest, UnknownMenuExitsWithArgumentError) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_menu_bogus";
     EXPECT_EQ(runSceneViewer({"--out", out_dir, "--menu", "bogus", "--at", "0"}), 2);
@@ -302,8 +302,8 @@ TEST(SceneViewerSmokeTest, HudDefaultAndMapSelectOnTestbedWritesAScreenshot) {
         << shot << " does not start with the PNG signature";
 }
 
-// PLAN-ego-view-polish: the scene viewer renders the right-shoulder third-person port on the
-// testbed map without error (the art critic judges the picture).
+// The scene viewer renders the right-shoulder third-person port on the testbed map without error
+// (the art critic judges the picture).
 TEST(SceneViewerSmokeTest, ThirdPersonPortThreeOnTestbedWritesAScreenshot) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_third_port";
     std::filesystem::remove_all(out_dir);
@@ -322,8 +322,8 @@ TEST(SceneViewerSmokeTest, ThirdPersonPortThreeOnTestbedWritesAScreenshot) {
     EXPECT_GT(std::filesystem::file_size(shot), 0u);
 }
 
-// PLAN-add-glow: a jetting ego renders headless at glow 0 and at the maximum 200, each writing a
-// non-empty PNG of the requested size (pixel values are not compared).
+// A jetting ego renders headless at glow 0 and at the maximum 200, each writing a non-empty PNG of
+// the requested size (pixel values are not compared).
 TEST(SceneViewerSmokeTest, JettingEgoAtGlowZeroAndMaximumWritesScreenshotsOfTheRequestedSize) {
     std::string const map_path = testbedMapPath();
     ASSERT_FALSE(map_path.empty());
@@ -423,7 +423,7 @@ TEST(SceneViewerSmokeTest, HudDefaultOnRollingHillsWritesAScreenshot) {
         << shot << " does not start with the PNG signature";
 }
 
-// PLAN-deployables: --deployables (the protector + mine scene_viewer.cpp seeds near the agent, per
+// --deployables (the protector + mine scene_viewer.cpp seeds near the agent, per
 // tools/scene_viewer/scenes/deployables.sh) writes a screenshot like any other scripted scene.
 TEST(SceneViewerSmokeTest, DeployablesFlagWritesANonEmptyScreenshot) {
     std::string const out_dir = testing::TempDir() + "/scene_viewer_smoke_deployables";
@@ -447,7 +447,7 @@ TEST(SceneViewerSmokeTest, DeployablesFlagWritesANonEmptyScreenshot) {
         << shot << " does not start with the PNG signature";
 }
 
-// PLAN-flag: --flags (the stand + carried-flag scene scene_viewer.cpp seeds, per
+// --flags (the stand + carried-flag scene scene_viewer.cpp seeds, per
 // tools/scene_viewer/scenes/flag_a_stand_third_person.sh) writes a screenshot like any other
 // scripted scene.
 TEST(SceneViewerSmokeTest, FlagsFlagWritesANonEmptyScreenshot) {

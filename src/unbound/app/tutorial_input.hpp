@@ -15,8 +15,8 @@ namespace unbound::app {
 ///   `gates.weapon_select || gates.weapon_slot_1`; weapon_select alone gates k_weapon_slot_2..4,
 ///   k_weapon_slot_melee, k_weapon_slot_arm, k_weapon_next/prev/last, and
 ///   k_melee_attack itself (melee becomes visible from k_view_3d on, the same phase
-///   weapon_select opens); throw_grenade gates k_throw (true from k_grenades on, so the arm is only throwable once
-///   that phase has taught it);
+///   weapon_select opens); throw_grenade gates k_throw (true from k_grenades on, so the arm is only
+///   throwable once that phase has taught it);
 ///   `gates.attach` gates k_attach (true from k_p_grind on);
 ///   k_reload is masked unconditionally -- the tutorial never grants a magazine
 ///   weapon, so it is never taught and never needed. The k_fov_* levels and the shell

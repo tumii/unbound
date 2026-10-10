@@ -1137,7 +1137,7 @@ TEST(ResolveProjectileCollisionsBehaviorTest, BulletCrossingAFreeFlagRoundPushes
 }
 
 // AC4: a blast pushes a free flag round by applyExplosionForce's documented linear falloff (at the
-// nearest point of its hit volume, PLAN-flag-blast-push) over
+// nearest point of its hit volume) over
 // the k_flag body mass, scaled by k_flag_impulse_scale and not capped -- even a push of tens of
 // m/s.
 TEST(ExplosionNonFreeRoundsTest, BlastPushesAFlyingFlagRoundScaledUncapped) {

@@ -41,7 +41,7 @@ TEST(PackFollowingInnerMainsTest, SeatsThePackOnTheInnerMainsAndKeepsEveryOtherF
     EXPECT_TRUE(sameBody(rest, body));
 }
 
-// --- searchThrusterLayout, light (PLAN-compact-pods test contract) ---
+// --- searchThrusterLayout, light ---
 
 class LightSearchTest : public ::testing::Test {
    protected:
@@ -51,10 +51,9 @@ class LightSearchTest : public ::testing::Test {
 
 SearchResult LightSearchTest::result{};
 
-// PLAN-compact-pods promises `excess == 0` and `mount_hits == 0` on the light. The excess is
-// asserted; the mount hits are measured (orchestrator D34: what remains are the inner mains' flames
-// at their own pans and the shoulders' at the harness bound, none a shoulder's own strut or yoke;
-// demoted to PLAN-high-base-short-arm).
+// The light search is expected to reach `excess == 0` and `mount_hits == 0`. The excess is
+// asserted; the mount hits are measured (what remains are the inner mains' flames at their own pans
+// and the shoulders' at the harness bound, none a shoulder's own strut or yoke).
 TEST_F(LightSearchTest, ReachesNoExcessAndNoMountHit) {
     std::printf(
         "[measured] light search keys: excess %lld mount_hits %zu field_hits %zu score %lld\n",

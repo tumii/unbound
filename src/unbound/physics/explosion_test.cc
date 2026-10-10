@@ -674,7 +674,7 @@ TEST(FriendlyFireTest, SelfDamageStillLandsWithFriendlyFireOff) {
               k_shield_max_hitpoints - 200);
 }
 
-// PLAN-flag-blast-push regression: a blast at patch height 0.3 m beside the patch's +x face of a
+// Regression: a blast at patch height 0.3 m beside the patch's +x face of a
 // free flag pushes it away (-x), not down toward its pole base.
 TEST(ApplyExplosionForceTest, BlastBesideAFlyingFlagsPatchPushesItAwayNotDown) {
     constexpr MomentumF64 k_peak_impulse = 1'000'000.0 * kg * mm / s;

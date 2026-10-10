@@ -508,8 +508,8 @@ PlayerState stepEgo(PlayerState const& s, PlayerInputState const& input) {
 
 // Free-heading variant of stepEgo, for the parcours' own invariants (e)/(f) below: the beacon sits
 // off the y = 0 course line, and step()'s default MovementConstraint clamps to that slice (would
-// otherwise silently pin y back to 0 every tick, exactly the 2D-course mode PLAN-tutorial-3d-
-// parcours's own stations move away from).
+// otherwise silently pin y back to 0 every tick, exactly the 2D-course mode the 3D
+// parcours's stations move away from).
 PlayerState stepEgoFreeHeading(PlayerState const& s, PlayerInputState const& input) {
     return step(s, input, k_step_now, tutorialMap(), freeHeading()).state;
 }

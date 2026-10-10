@@ -9,12 +9,10 @@
 
 namespace unbound::render {
 
-/// \brief Distance at which the boundary grid starts fading in, in world millimetres (the
-///   developer's draft: "fading in at like 20m").
+/// \brief Distance at which the boundary grid starts fading in, in world millimetres.
 inline constexpr double k_bounds_fade_start_mm = 20000.0;
 
-/// \brief Distance at which the boundary grid is fully solid/glowing, in world millimetres (the
-///   developer's draft: "fully solid ... at like 10m").
+/// \brief Distance at which the boundary grid is fully solid/glowing, in world millimetres.
 inline constexpr double k_bounds_fade_full_mm = 10000.0;
 
 /// \brief Grid line half-width in screen pixels, matching structure.frag's k_grid_line_width_px.
@@ -49,8 +47,8 @@ inline constexpr int k_bounds_circle_segments = 256;
 /// \brief Half-length of a 2D side-view tick mark, in world millimetres (engineering choice).
 inline constexpr double k_bounds_2d_tick_mm = 400.0;
 
-/// \brief Width of the map-select overview's flat boundary ring, in world millimetres (art-critic
-///   fix round 1: the in-game vertical faces are exactly edge-on -- zero projected area -- under
+/// \brief Width of the map-select overview's flat boundary ring, in world millimetres (the
+///   in-game vertical faces are exactly edge-on -- zero projected area -- under
 ///   the map-select camera's true top-down orthographic view (`k_map_cam_pitch`,
 ///   render/view_tuning.hpp), so they never rasterize there; a flat quad facing that camera does).
 inline constexpr double k_bounds_overview_ring_width_mm = 1000.0;

@@ -15,9 +15,9 @@ so it stays the only dependency those routes add. See maps/tools/README.md
 for where to obtain each input and the full fetch-to-bake pipeline.
 
 --skybox is a manifest reference only (written verbatim as skybox.equirect),
-not fetched here: katabatic_t2/raindance_t2 now point it at a small
+not fetched here: katabatic_t2/raindance_t2 point it at a small
 procedural sky maps/tools/gen_sky.py generates (a fetched Poly Haven photo
-never read as a convincing sky dome for those two, 2026-09-04 playtest),
+does not read as a convincing sky dome for those two),
 run separately after this script; dangerous_crossing_t2/rolling_hills still
 point it at a real fetched equirect JPG (see README.md's Skybox section).
 
@@ -41,7 +41,7 @@ import sys
 import zlib
 from dataclasses import dataclass, field
 
-# --- Constants (docs/plans/PLAN-classic-maps.md "Numbers") -----------------
+# --- Constants -----------------
 
 TER_HEADER_BYTES = 1
 TER_GRID_SIZE = 256
@@ -56,40 +56,36 @@ Z_ZERO_MM = 0.0
 
 PEDESTAL_HALF_MM = [4000.0, 4000.0, 500.0]
 PEDESTAL_Z_OFFSET_MM = 500.0
-# Base-block half-extents (docs/plans/PLAN-classic-maps-t1-ta.md's Design,
-# "just blocks for orientation"): a generic building, a tall thin tower and a
+# Base-block half-extents ("just blocks for orientation"): a generic building, a tall thin tower and a
 # flat landing pad, keyed by classify_interior's own three non-None kinds.
 INTERIOR_HALF_MM = [12000.0, 12000.0, 5000.0]
 TOWER_HALF_MM = [5000.0, 5000.0, 12000.0]
 PAD_HALF_MM = [10000.0, 10000.0, 1500.0]
 FLAG_Z_OFFSET_MM = 1000.0
-# Spawn box geometry (docs/plans/PLAN-improve-maps-again.md "Numbers"; developer decision
-# 2026-09-05, "always at least 50 m behind the own flag"): a rectangle behind each flag rather
+# Spawn box geometry ("always at least 50 m behind the own flag"): a rectangle behind each flag rather
 # than an edge-to-edge strip, since a classic map often has a lot of room past the play field.
 SPAWN_BOX_ACROSS_FRACTION = 0.25  # half-width across the base axis, as a fraction of L
 SPAWN_BOX_REAR_FRACTION = 0.25  # rear edge behind the flag, as a fraction of L
 SPAWN_BOX_MIN_BEHIND_M = 50.0  # front edge, at least this far behind the flag
-# A Tribes 2 bridge span's stand-in deck (docs/plans/PLAN-improve-maps-again.md "Numbers"): the
-# .mis gives only position + yaw, so a fixed 60 x 12 x 1.5 m deck stands in; PLAYTEST judges it.
+# A Tribes 2 bridge span's stand-in deck (a fixed 60 x 12 x 1.5 m deck): the
+# .mis gives only position + yaw, so a fixed deck stands in.
 BRIDGE_HALF_MM = [30000.0, 6000.0, 750.0]
 FLAG_SELF_CHECK_TOLERANCE_M = 2.0
 SKYBOX_FACE_SIZE = 512
 
 # Height decode for the --heightmap-png route (ISSUES "Tribes 2 terrain is
-# faceted", 2026-09-04): the pack's green channel alone, at an UNMEASURED
+# faceted"): the pack's green channel alone, at an UNMEASURED
 # metres-per-unit scale -- the pack normalises height per map, and there is
 # no .mis/.ter for this route to read a true scale from (see
-# read_heightmap_png's docstring for how the earlier, wrong decode was
-# found). Chosen so the overall height range matches what that earlier
-# (R * 256 + G) / 32 decode produced -- a seed, not a measurement.
+# read_heightmap_png's docstring). Chosen to give a plausible Tribes 2
+# elevation range -- a seed, not a measurement.
 HEIGHTMAP_PNG_METRES_PER_UNIT = (20.0 * 256.0 / 255.0 + 1.0) / TER_HEIGHT_UNITS_PER_METER
 
 # --heightmap-png route (a .mis-less heightmap-only pack; ISSUES "Classic-maps
 # engine-half leftovers" (d)): a stand-in for the real mission's own SW-corner
 # origin and MissionArea, since neither exists for this input. The origin
 # matches the T2 convention this same map's true TerrainBlock.position would
-# most likely have used (Katabatic's own, per PLAN-classic-maps.md's Design,
-# is "typically -1024 -1024 0"); the mission area is the full grid's own
+# most likely have used (Katabatic's own, is "typically -1024 -1024 0"); the mission area is the full grid's own
 # (256 - 1) * CELL_M vertex-to-vertex extent shrunk by CROP_MARGIN_M on every
 # side, so crop_grid's own margin restores that same extent -- crop_grid's
 # own sample-count convention then reads back 255 samples per axis, not the
@@ -146,29 +142,23 @@ def read_heightmap_png(path):
     whose green channel alone is the height. Height in metres = G *
     HEIGHTMAP_PNG_METRES_PER_UNIT, row-major, `heights[row][col]` -- same
     row/column convention as read_ter (row 0 is whichever edge the .ter's own
-    row 0 is; PLAN-classic-maps.md's Design fixes that to south, and this
-    route does not reorder rows, so a transposed/mirrored read shows up at
-    the playtest's "check the flag on YOUR side" step, per
-    maps/tools/README.md).
+    row 0 is; the convention is south, and this
+    route does not reorder rows, so a transposed/mirrored read shows up as a flag on the wrong
+    side; see maps/tools/README.md).
 
-    \\detail 2026-09-04: an earlier decode read height = (R * 256 + G) / 32,
-    treating R as the height's high byte the way read_ter's little-endian u16
-    does. That was wrong -- inspecting a real pack row showed G rising
-    smoothly with height while R never wraps the way a genuine high byte
-    would; R is instead a coarse copy of G, roughly `round(G * 20 / 255)`,
-    so every R step the (R * 256 + G) formula injected a spurious 256-unit
-    (8 m) riser into an otherwise smooth slope -- exactly the terraced-
-    staircase symptom this decode fixes. The true encoding is the 8-bit G
+    \\detail R is not a height high byte (unlike read_ter's little-endian u16): G rises
+    smoothly with height while R is a coarse copy of G, roughly `round(G * 20 / 255)`, so
+    treating R as a high byte would inject spurious 256-unit (8 m) risers into an otherwise
+    smooth slope. The encoding is the 8-bit G
     channel alone; this pack normalises height per map (a Tribes 2 modding
     convention, so different maps' packs are not on a shared absolute
     scale), and there is no `.mis`/`.ter` for this route to read a true
     scale from, so HEIGHTMAP_PNG_METRES_PER_UNIT is a SEED with no ground
-    truth -- chosen only so the overall height range matches what the
-    earlier (wrong) decode happened to produce (a plausible Tribes 2
-    elevation range), not a measured pack scale. Getting the real scale
+    truth -- chosen only to give a plausible Tribes 2
+    elevation range, not a measured pack scale. Getting the real scale
     would need the `.mis`/`.ter` route instead (see maps/tools/README.md).
     Blue mirrors red on every pixel of the three classic maps' own PNGs
-    (verified 2026-09-04); this is checked here as a pack-format sanity
+    (verified on a real pack); this is checked here as a pack-format sanity
     check only -- red and blue play no part in the height decode.
 
     \\pre Pillow is installed (`pip install pillow`) -- only this input route
@@ -304,8 +294,7 @@ def choose_base_axis(heights):
     y) has the larger elevation contrast between its two outer
     HEIGHTMAP_PNG_FLAG_BAND_FRACTION bands.
 
-    \\pre `heights` is rectangular (rows x cols, rows, cols >= 2); no longer
-    requires a square grid.
+    \\pre `heights` is rectangular (rows x cols, rows, cols >= 2); a square grid is not required.
     \\detail Band size per axis is `round(len_along_axis *
     HEIGHTMAP_PNG_FLAG_BAND_FRACTION)`, min 1. Row means (one per row,
     averaged across columns) and column means (one per column, averaged
@@ -488,7 +477,7 @@ def parse_mis(text):
     missing, squareSize != 8, or the flags are not exactly one per team 1 and
     2.
 
-    \\detail Yaw sign (2026-09-06 finding, PLAN-improve-maps-again fix round 1): a `.mis`
+    \\detail Yaw sign: a `.mis`
     InteriorInstance's `rotation "0 0 1 <deg>"` angle is NOT the same sign as this converter's own
     world CCW yaw. Evidence: on `DangerousCrossing_nef.mis` the bridge deck pieces run along a
     measured direction of atan2(dy, dx) = -32.3 deg between their own positions, while their
@@ -566,8 +555,8 @@ def parse_mis(text):
 
 
 # --- Upsample (bake-time smooth heightfield refinement, docs/ISSUES.md
-# "Tribes 2 terrain is faceted", developer decision 2026-09-04: "real
-# smoothness through upscaling" over smooth vertex normals) -----------------
+# "Tribes 2 terrain is faceted": real smoothness through upscaling rather
+# than smooth vertex normals) -----------------
 
 
 def _catmull_rom_1d(values, factor):

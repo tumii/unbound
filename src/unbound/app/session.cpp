@@ -1072,9 +1072,10 @@ std::vector<PredictedExplosion> lookAheadExplosions(
     return out;
 }
 
-// A mine's own alert cue is a double beep 120ms apart (two events with play_at_ns offset by 120 ms);
-// an armed cue is a single beep. Shared by every sound-producing path (host/local, once per tick; a joined client, once per
-// applied snapshot) so the two-event shape lives in exactly one place.
+// A mine's own alert cue is a double beep 120ms apart (two events with play_at_ns offset by 120
+// ms); an armed cue is a single beep. Shared by every sound-producing path (host/local, once per
+// tick; a joined client, once per applied snapshot) so the two-event shape lives in exactly one
+// place.
 constexpr std::int64_t k_mine_alert_double_beep_gap_ns = 120'000'000;
 void pushMineSoundCues(std::vector<MineSoundCueOut> const& cues, SoundOrigin origin,
                        std::int64_t play_at_ns, std::int64_t epoch_ns, SoundQueue* queue) {
@@ -2551,8 +2552,9 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
     std::map<std::uint64_t, Vec3d> loop_prev_velocity;
     SoundDiffer local_sound_differ;
     // One edge-detector pass per applied snapshot, fed the snapshot's OWN deployables/tick rather
-    // than client->state()'s (which also carries local prediction) -- mines are never locally predicted, so the just-
-    // arrived authoritative values are exactly what a host/local pass would have seen.
+    // than client->state()'s (which also carries local prediction) -- mines are never locally
+    // predicted, so the just-arrived authoritative values are exactly what a host/local pass would
+    // have seen.
     MineSoundEdges mine_sound_edges;
     // Applies an authoritative world -- decoded from a full snapshot OR
     // reconstructed from a delta -- through the one shared path: newest-only,
@@ -2713,17 +2715,14 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                         // joiner is keyed by a seq counter that starts the
                         // moment it connects (its game events feed a bodiless
                         // spectator too, not just a spawned body) and only
-                        // resets on Hello or a map change -- never on
-                        // respawn/SpawnRequest. Resetting our delivered seq on
-                        // every such Welcome would desync it from the host's still-advancing
-                        // counter and silently kill the event stream for the rest of the session;
-                        // the reset above covers exactly the reconnect and map-change cases. The
-                        // reconstructor and the explosion feed hold no seq state -- just cached
-                        // remote entities -- so it's safe
-                        // (and, for the reconstructor, necessary to start
-                        // filtering OUR shots under the new id) to also
-                        // rebuild them the one time we learn our first real
-                        // agent id.
+                        // resets on Hello or a map change -- never on respawn/SpawnRequest.
+                        // Resetting our delivered seq on every such Welcome would desync it from
+                        // the host's still-advancing counter and silently kill the event stream for
+                        // the rest of the session; the reset above covers exactly the reconnect and
+                        // map-change cases. The reconstructor and the explosion feed hold no seq
+                        // state -- just cached remote entities -- so it's safe (and, for the
+                        // reconstructor, necessary to start filtering OUR shots under the new id)
+                        // to also rebuild them the one time we learn our first real agent id.
                         if (was_reconnect || first_real_id || was_map_change) {
                             remote_reconstructor = RemoteProjectileReconstructor{local_id};
                             remote_explosions.reset();

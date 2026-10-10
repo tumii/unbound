@@ -38,9 +38,7 @@
 #include "unbound/game/shock.hpp"
 
 // physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
-// resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. See
-// the plan's Test contract, advanceFlags (a)-(h), resolveFlagTouches (a)-(l),
-// launchFlag (a)-(c). PLAN-flag-as-projectile: a free flag flies as a flag projectile.
+// resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. A free flag flies as a flag projectile.
 namespace unbound {
 namespace {
 
@@ -614,7 +612,7 @@ TEST(ResolveFlagTouchesTest, DeadOrSpawnHeldAgentsDoNothing) {
     }
 }
 
-// --- resolveFlagTouches: PLAN-overcharge-state's own gate -- "only agents with armor > 0,
+// --- resolveFlagTouches: the overcharge gate -- "only agents with armor > 0,
 // spawn_hold_remaining_ns == 0 AND !isOvercharged(agent) act". ---
 
 // An otherwise-eligible enemy that is overcharged neither grabs an enemy home flag...
@@ -1019,7 +1017,7 @@ TEST(ApplyForcedFlagDropsTest, TargetNotCurrentlyHoldingAFlagDoesNothing) {
     EXPECT_TRUE(events.flags.empty());
 }
 
-// (e) PLAN-flag-as-projectile: a dead (armor <= 0) named carrier still drops the flag this way --
+// (e) A dead (armor <= 0) named carrier still drops the flag this way --
 // the forced drop runs after the tick's blasts, which may have killed it.
 TEST(ApplyForcedFlagDropsTest, DeadTargetStillDropsTheFlag) {
     WorldState next;
@@ -1323,7 +1321,7 @@ TEST(StepWorldFlagIntegrationTest, ThrowingACarriedFlagFiresNoFireEvent) {
     EXPECT_TRUE(left) << "the flag never left the carrier within 200 ticks of releasing the throw";
 }
 
-// PLAN-overcharge-state fix round 1: the one-tick race world_state.hpp's stepWorld doc and
+// The one-tick race world_state.hpp's stepWorld doc and
 // physics_world.hpp's step() doc both call out -- a throw already committed (charge reached
 // spin-up, the pouch already spent, the cooldown already started) on an earlier, not-yet-
 // overcharged tick is still mid-swing when overcharge lands before the swing's own end: the
@@ -1470,8 +1468,8 @@ TEST(StepWorldFlagIntegrationTest, EmptyFlagsStayEmptyAndStepWorldStaysDetermini
     EXPECT_EQ(serializeWorldState(next_a), serializeWorldState(next_b));
 }
 
-// developer finding 2026-09-13, PLAN-flag-physics-2: a planted (k_dropped) flag ignores a direct
-// hit entirely (no bounce, no skating away under chaingun fire). PLAN-flag-as-projectile: a planted
+// A planted (k_dropped) flag ignores a direct
+// hit entirely (no bounce, no skating away under chaingun fire). A planted
 // flag has no projectile, so a round passes its spot without touching it.
 TEST(StepWorldFlagIntegrationTest, ShootingADroppedFlagDoesNotMoveItThroughStepWorld) {
     GameMap const map = flatFloor();
@@ -1586,17 +1584,15 @@ TEST(StepWorldFlagIntegrationTest,
     ASSERT_EQ(next.flags.size(), 1u);
 }
 
-// PLAN-overcharge-state fix, inverting a PLAN-flag-physics-2 finding: a shock-payload forced
-// in-place drop used to be re-grabbed by its own (standing-still) carrier before the tick ended --
-// applyForcedFlagDrops' FlagEvent fired, PLAN-flag-physics-2's "landing sticks immediately" rule
-// planted the flag as k_dropped that same tick, and resolveFlagTouches' GRAB rule (no exemption
-// for "the flag a forced drop released THIS tick") grabbed it right back, since the carrier's arm
-// was already restored to a grab-capable item and it never moved (ISSUES "Shock-payload
-// leftovers" (d)). This plan closes that gap as a side effect of its own required rule, not a
-// dedicated re-grab lockout: the same shock hit that forces the drop also raises the carrier's own
-// `overcharge_remaining_ns` (physics/projectile.hpp's direct-hit rule, unchanged by this plan), and
-// resolveFlagTouches now skips every overcharged agent entirely -- so the carrier can no longer
-// grab (or return) anything until the 1s window ends, this dropped flag included.
+// A shock-payload forced in-place drop is not re-grabbed by its own (standing-still) carrier
+// before the tick ends -- applyForcedFlagDrops' FlagEvent fires, the "landing sticks immediately"
+// rule plants the flag as k_dropped that same tick, and resolveFlagTouches' GRAB rule has no
+// exemption for "the flag a forced drop released THIS tick" (ISSUES "Shock-payload leftovers"
+// (d)). The gap is closed by the overcharge rule, not a dedicated re-grab lockout: the same shock
+// hit that forces the drop also raises the carrier's own `overcharge_remaining_ns`
+// (physics/projectile.hpp's direct-hit rule), and resolveFlagTouches skips every overcharged
+// agent entirely -- so the carrier cannot grab (or return) anything until the 1s window ends,
+// this dropped flag included.
 TEST(StepWorldFlagIntegrationTest,
      ForcedInPlaceDropOnAStandingStillCarrierIsNotReGrabbedWhileOvercharged) {
     GameMap const map = flatFloor();
@@ -1660,7 +1656,7 @@ TEST(StepWorldFlagIntegrationTest,
     }
     ASSERT_EQ(world.flags.size(), 1u);
     EXPECT_EQ(world.flags[0].phase, FlagPhase::k_dropped)
-        << "PLAN-overcharge-state: the drop survives -- the carrier is overcharged by the same "
+        << "The drop survives -- the carrier is overcharged by the same "
            "hit, so resolveFlagTouches' grab never runs for it";
     EXPECT_EQ(world.flags[0].holder, 0u);
 }
@@ -1775,7 +1771,7 @@ TEST(StepWorldFlagIntegrationTest,
     EXPECT_EQ(next.flags[0].holder, 5u);
 }
 
-// PLAN-flag-physics / PLAN-flag-as-projectile smoke test through the same entry point (stepWorld)
+// Smoke test through the same entry point (stepWorld)
 // the app uses -- grab, throw, fly as a flag projectile, land (sticking immediately, no slide), get
 // chaingunned while resting (no movement), and finally return home on its own timer. Asserts the
 // FlagPhase sequence is exactly carried -> flying -> dropped -> home.
@@ -1879,7 +1875,7 @@ TEST(StepWorldFlagIntegrationTest, FullLifecycleGoesCarriedFlyingDroppedHomeInOr
                                                 FlagPhase::k_dropped, FlagPhase::k_home}));
 }
 
-// PLAN-flag-carrier-load smoke test: a full ctf scene (grab an enemy flag, cross the map, capture
+// Smoke test: a full ctf scene (grab an enemy flag, cross the map, capture
 // at the carrier's own stand) through stepWorld, run alongside an uncarried twin taking the same
 // route with the same input -- asserts only that the capture completes and that the carrier's own
 // top speed never exceeds the twin's (physics/flag.hpp's flagCarryVelocityCorrection's own
@@ -2738,7 +2734,7 @@ TEST(UnearthPlantedFlagsTest, FlyingAndCarriedFlagsAreUntouched) {
 }
 
 // Through stepWorld: a disc rising into the underside of a planted flag's patch explodes there and
-// pops the flag out (PLAN-numpad-loadouts-and-flag-unearth: the blast is below the centre of mass,
+// pops the flag out (the blast is below the centre of mass,
 // so the push aimed at it lifts).
 TEST(StepWorldFlagIntegrationTest, ADiscExplodingUnderAPlantedFlagsPatchUnearthsIt) {
     GameMap const map = flatFloor();
@@ -2761,8 +2757,6 @@ TEST(StepWorldFlagIntegrationTest, ADiscExplodingUnderAPlantedFlagsPatchUnearths
     ASSERT_TRUE(flying) << "the blast under the planted flag's patch never unearthed it";
     EXPECT_EQ(flagProjectileCount(world), 1u);
 }
-
-// --- PLAN-flag-as-projectile review round 1 ---
 
 // world_state.hpp stepWorld: a k_landing round (the flag) hitting a deployable deals it no
 // direct-hit damage. A flag dropped onto a mine or a protector lands without hurting it.
@@ -2846,7 +2840,7 @@ TEST(StepWorldFlagIntegrationTest, ThrownKineticHitOnACarrierConcsTheFlagAtTheDo
     EXPECT_QUANTITY_NEAR(expected.z, got.z, 2.0 * (mm / s));
 }
 
-// grapple_step.hpp applyGrappleTethers (D11): a flag dragged along the ground by a taut rope
+// grapple_step.hpp applyGrappleTethers: a flag dragged along the ground by a taut rope
 // moves every other tick and is k_dropped every other tick, when a defender standing on it can
 // return it; released, it plants and stays planted.
 WorldState taughtRopeOnAPlantedFlag() {
@@ -2929,7 +2923,7 @@ TEST(StepWorldFlagIntegrationTest, ADefenderStandingOnADraggedFlagReturnsItOnAPl
     EXPECT_EQ(flagProjectileCount(world), 0u);
 }
 
-// --- PLAN-flag-as-projectile smoke: throw at a wall on a ctf map ---
+// --- Smoke: throw at a wall on a ctf map ---
 
 // verticalSideCavern (solid wall at x = +8000 mm, 200 mm half-width, floor z = 0, ceiling
 // z = 4000) with two flag stands.

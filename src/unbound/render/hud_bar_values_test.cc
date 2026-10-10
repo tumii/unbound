@@ -22,8 +22,8 @@
 #include "unbound/game/shield.hpp"
 
 // hudBarFraction/hudBarLabel/armFillFraction: the `bar` element's reading, pure over PlayerState,
-// exercised without ImGui/a GPU per the plan's test contract. Suit maxima are always read from
-// suit.hpp's own accessors (never a literal number), per "do not test which suit has which max".
+// exercised without ImGui/a GPU. Suit maxima are always read from suit.hpp's own accessors (never a
+// literal number): which suit has which max is not tested here.
 namespace unbound::render {
 namespace {
 
@@ -264,8 +264,8 @@ TEST(HudBarValueTextTest, EnergyReadsEnergyOverSuitsEnergyMax) {
               "500/" + std::to_string(suit::describe(suit::SuitType::k_heavy).energy));
 }
 
-// Overcharge no longer adds an " OC" text suffix (the yellow drawOverchargePulse overlay on the bar
-// itself is the cue now) -- the reading is identical overcharged or not.
+// Overcharge adds no " OC" text suffix (the yellow drawOverchargePulse overlay on the bar itself is
+// the cue) -- the reading is identical overcharged or not.
 TEST(HudBarValueTextTest, EnergyTextIsUnaffectedByOvercharge) {
     PlayerState state;
     state.suit_type = suit::SuitType::k_heavy;

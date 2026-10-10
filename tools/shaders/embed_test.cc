@@ -2,8 +2,7 @@
 // entirely through the process boundary the tool documents at the top of
 // embed.cc: `embed <input> <output_header> <symbol_stem>`, exit 1 on the
 // wrong argument count or an unreadable input (see also shader.bzl's
-// glsl_shader() docstring and PLAN-hermetic-toolchain.md's Public API
-// sketch for the exact header format asserted below).
+// glsl_shader() docstring for the exact header format asserted below).
 //
 // The binary is invoked directly (no shell), matching the rule's own
 // no-shell invocation.
@@ -87,11 +86,9 @@ void writeFile(std::string const& path, std::vector<unsigned char> const& bytes)
 
 }  // namespace
 
-// The fixture named in the plan's Test contract: 20 bytes, values 0x00..0x13,
-// stem "fixture" -- splits into a 16-byte line and a 4-byte line, exactly the
-// header format the Public API sketch spells out (pragma once, cstddef,
-// 0x%02x comma-separated bytes with a trailing comma, blank line, sizeof
-// line, trailing newline).
+// The fixture: 20 bytes, values 0x00..0x13, stem "fixture" -- splits into a 16-byte line and a
+// 4-byte line, exactly the header format (pragma once, cstddef, 0x%02x comma-separated bytes with a
+// trailing comma, blank line, sizeof line, trailing newline).
 TEST(EmbedTest, TwentyByteFixtureProducesGoldenHeader) {
     std::vector<unsigned char> bytes;
     for (unsigned i = 0; i < 20; ++i) {

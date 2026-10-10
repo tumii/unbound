@@ -160,9 +160,8 @@ def main():
     # RIM_INNER (38 * CELL_MM = 152000 mm) with a 25+ m margin; the whole
     # triangle then follows (a disk is convex, and distance-from-centre is
     # convex, so its max over a triangle is attained at a vertex). South
-    # (team 1) and north (team 2), per PLAN-improve-maps-again's north-vs-
-    # south rule, apex pointing at the centre: the south triangle's apex sits
-    # at y = -75000 mm, clearing the solid wall at y = -70000 +- 1500 mm (the
+    # (team 1) and north (team 2), with the apex pointing at the centre: the south triangle's
+    # apex sits at y = -75000 mm, clearing the solid wall at y = -70000 +- 1500 mm (the
     # wall's y-range never reaches past -68500 mm) by 6.5 m; the north
     # triangle mirrors it across y = 0. Neither triangle's x range (+-50000
     # mm) reaches the divider at x = 70000 mm.

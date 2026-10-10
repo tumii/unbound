@@ -42,7 +42,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
 
-// armMotion/armPose/armWeaponBoxPose's own \detail (PLAN-utility-arm-rig: the keyframe rig). The
+// armMotion/armPose/armWeaponBoxPose's own \detail (the keyframe rig). The
 // arm's real reload (weapon::describe(an arm throwable).cooldown) and the swing/return durations
 // are read symbolically throughout -- never assumed to be any particular millisecond figure -- so
 // these tests hold regardless of how those tuning numbers are retuned.
@@ -59,7 +59,7 @@ WeaponAim along(PlayerState const& state, Vec3<double> const& dir) {
 }
 
 // The draw into an occupied arm slot in ticks for `suit`: slotSwitchDuration of the arm slot over
-// one tick (the arm slot's draw, k_robot_arm_draw_duration, PLAN-weapon-readiness).
+// one tick (the arm slot's draw, k_robot_arm_draw_duration).
 int switchTicks(suit::SuitType suit) {
     SlotWeapons weapons{};
     weapons[static_cast<std::size_t>(InventorySlot::k_arm)] = weapon::WeaponType::k_railgun;
@@ -337,7 +337,7 @@ TEST(ArmWeaponBoxPoseTest, AtSwitchProgressZeroTheBoxHangsAndTheArmGripsItsRearE
 // --- armPose ---
 
 // The chest bone of `state`'s upright body facing `aim_dir`'s heading: what armForward and
-// blendArmJoints read in place of the aim since PLAN-movable-rig.
+// blendArmJoints read in place of the aim.
 BoneFrame restChest(PlayerState const& state, Vec3<double> const& aim_dir) {
     return restSkeletonPose(state, aim_dir).bones[toUnderlying(Bone::k_chest)];
 }
@@ -483,15 +483,13 @@ TEST(ArmPoseTest, SegmentRadiusIsTheModellingArmSegmentRadius) {
     }
 }
 
-// PLAN-utility-arm-rig criterion 5 as armPose's body-clearance \detail states it: for grenade,
+// armPose's body-clearance \detail states it: for grenade,
 // protector and flag arms (flags empty), at pitch 0 and yaws 0/90/180/270, at every 1 % of every
 // phase, every point along all three segment axes stays outside every body part except the
 // backpack (the arm's own mount) -- spheres, capsules, cylinders taken as capsules, and boxes --
 // each grown by `segment_radius`, on every suit. A relation off the suit's own body data, never a
-// pinned distance. Measured, not promised on the slim pack (PLAN-thruster-orbs, restored in step
-// 3) for the yoke and chest on every suit, the head on the light and medium and the heavy's right
-// shoulder joint, and since PLAN-body-proportions (orchestrator D29; segment 4 re-plans the arm)
-// the heavy's right upper arm, held to at most 0.5 mm (0.30 mm measured on that body):
+// pinned distance. Measured, not promised on the slim pack for the yoke and chest on every suit, the head on the light and medium and the heavy's right
+// shoulder joint, and the heavy's right upper arm, held to at most 0.5 mm (0.30 mm measured on that body):
 // their deepest intrusion is logged; every other part keeps the assertion.
 TEST(ArmPoseTest, EverySegmentPointStaysOutsideTheBodyForEveryThrowItemPhaseAndCardinalAim) {
     std::vector<double> fractions;
@@ -636,7 +634,7 @@ TEST(ArmPoseTest, FullWindupThenThrowLeavesTheIdlePoseAndSwingsDownFromThrowOrig
     EXPECT_LT(follow_pose.joint[3].z, release_pose.joint[3].z);
 }
 
-// --- PLAN-modelling-firing-positions: the arm reaches launchers placed by the firing point ---
+// --- the arm reaches launchers placed by the firing point ---
 
 std::array<Vec3<double>, 3> const k_launcher_aims = {
     Vec3<double>{1.0, 0.0, 0.0},
@@ -751,7 +749,7 @@ TEST(ArmPoseTest, LauncherHoldingArmIsTwoSegmentsOfTheModellingLengthsAndRadius)
     }
 }
 
-// --- PLAN-utility-arm-rig: keyframes, throw, weapon arm, flag reach and pull-in, held placeable
+// --- keyframes, throw, weapon arm, flag reach and pull-in, held placeable
 // ---
 
 double radians(double degrees) { return degrees * std::numbers::pi / 180.0; }
@@ -1283,10 +1281,9 @@ TEST(HeldPlaceablePoseTest, HangsByItsTopRearEdgeFromTheHandAlongTheSightLine) {
 }
 
 // Criterion 11: at full windup and level aim the hand is inside the 90-degree-horizontal 16:9
-// first-person frame, for every suit and placing item it may carry (the heavy restored by
-// PLAN-utility-arm-layout).
+// first-person frame, for every suit and placing item it may carry (the heavy included).
 // The medium's hand is measured, not promised (arm_pose.hpp, the hold-in-view paragraph: the eye
-// in the helmet's front, developer decision O18).
+// in the helmet's front).
 TEST(HeldPlaceablePoseTest, AtFullWindupTheHandIsInsideTheFirstPersonFrame) {
     double const tan_half_h = std::tan(radians(45.0));
     double const tan_half_v = tan_half_h * 9.0 / 16.0;
@@ -1598,7 +1595,7 @@ TEST(HeldPlaceablePoseTest, TheEyeIsOutsideTheBoxAtEveryWindupProgress) {
 
 // No point of the held box lies inside the suit's posed body: a 9x9x9 grid through the box stays
 // outside every posed part, and no posed part's centre or axis sample lies inside the box, on every
-// suit (the heavy restored by PLAN-utility-arm-layout).
+// suit (the heavy included).
 TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupProgress) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
     for (suit::SuitType const suit : k_suits) {
@@ -1643,7 +1640,7 @@ TEST(HeldPlaceablePoseTest, NoPointOfTheBoxLiesInsideThePosedBodyAtEveryWindupPr
     }
 }
 
-// --- PLAN-weapon-models: heldThrowableCenter, heldDeployableState ---
+// --- heldThrowableCenter, heldDeployableState ---
 
 TEST(HeldThrowableCenterTest, IsTheHandThroughWindupAndThrowOfAThrownRoundOnly) {
     Vec3<double> const aim{1.0, 0.0, 0.0};
@@ -1935,7 +1932,7 @@ TEST(FlagPullInGripPathTest, MovesAtConstantSpeedAlongEachLeg) {
 
 // Criterion 8: from W1 (or W2) on, the grip keeps at least radius + pole radius horizontally from
 // the capsule axis, for every suit and every 45 degrees of bearing at the grab radius. On the heavy
-// measured, not promised (PLAN-thruster-orbs; still after PLAN-utility-arm-layout): its smallest
+// measured, not promised: its smallest
 // clearance is logged.
 TEST(FlagPullInGripPathTest, FromTheFirstWaypointOnThePoleClearsTheCapsule) {
     constexpr int k_steps = 400;
@@ -2288,7 +2285,7 @@ TEST(ArmWeaponBoxPoseGrappleTest, MidChargeTheLauncherIsBetweenHangAndFiringPose
     }
 }
 
-// --- the weapon arm on the rail (PLAN-weapon-arm-rails; armPose's k_weapon / k_grapple) ---
+// --- the weapon arm on the rail (armPose's k_weapon / k_grapple) ---
 
 // "Every arm-slot gun" of armPose's conditions: the railgun and every side-arm or small weapon but
 // the ball launcher.
@@ -2509,8 +2506,7 @@ double weaponArmTurnDeg(ArmPose const& a, ArmPose const& b) {
     return worst;
 }
 
-// Mid-draw no snap is measured, not promised (PLAN-utility-arm-layout; restored in
-// PLAN-arm-weapon-ready): the largest segment turn between consecutive `tau = k/100` samples at
+// Mid-draw no snap is measured, not promised: the largest segment turn between consecutive `tau = k/100` samples at
 // pitches -45..+45 (15-degree steps) is logged per suit; at tau 1 between consecutive whole-degree
 // pitches the drawn arm is A6's continuity (asserted on the layout model, arm_layout_test.cc), and
 // is logged here too.

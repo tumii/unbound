@@ -156,8 +156,8 @@ class Renderer2d final : public Renderer {
         // --- ImGui HUD overlays (composited over the world below) ---
         if (hud.show_debug_panel) drawPlayerDebugPanel(hud);
         // The three scene gates drawHudLayout reads (HudState::gameplay_hud/::aim_hud/::world_hud):
-        // gameplay_hud is the condition status bars/weapons/the speed bar used to draw under here
-        // before they became layout elements; aim_hud needs the ego's own body (a spectator
+        // gameplay_hud is the condition the status bars/weapons/the speed bar draw under;
+        // aim_hud needs the ego's own body (a spectator
         // following a player gets no crosshair) and nothing more, because the 2D side view has no
         // mouselook view mode, free-fly or spawn-preview camera to narrow it by
         // (renderer3d_impl.cpp does); world_hud is the minimap's own gate, wider than gameplay_hud

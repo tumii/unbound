@@ -41,10 +41,8 @@
 //     shield shell's inflate scale/alpha, the 3D nameplate's distance-scaled
 //     bar width) -- those are 3D-only tuning constants in main.cpp.
 //
-// PLAN-weapon-models-2 retired hud.cpp's own weaponHudColor (a deliberate HUD-legibility retune
-// with RGB values close to but not byte-identical to colorForProjectileKind's): the weapon box's
-// colour and the HUD bar's colour are now the SAME data, weaponColor below, converted to ImU32 at
-// hud.cpp's call sites.
+// The weapon box's colour and the HUD bar's colour are the SAME data, weaponColor below, converted
+// to ImU32 at hud.cpp's call sites.
 
 namespace unbound {
 
@@ -101,8 +99,8 @@ inline constexpr std::int64_t k_explosion_visual_lifetime_ns = 350'000'000;  // 
 
 // A beam trail (isBeamTrailProjectile) holds full bright long enough to always be sighted on a
 // joined client (its readability IS the whole "who shot from where" signal), then fades out quickly
-// rather than the general streak's immediate linear fade. Numbers are draft (backlog "1.3s full,
-// fade over the next 200ms").
+// rather than the general streak's immediate linear fade. Numbers are draft (1.3s full,
+// fade over the next 200ms).
 inline constexpr std::int64_t k_beam_hold_ns = 1'300'000'000;  // 1.3s full bright
 inline constexpr std::int64_t k_beam_fade_ns = 200'000'000;    // 200ms fade to 0
 
@@ -144,8 +142,7 @@ inline constexpr float k_trail_start_alpha = 0.5f;
 /// \brief The drawn radius of a round's own head sphere AND its own trail/streak (both render
 ///   backends' live-head draw, persistent trail tube and, in the 3D backend, the tracer streak
 ///   samples): `k_bullet_draw_radius` (//unbound/modelling:weapon, 12 mm) for `k_bullet_light`,
-///   else `weapon::describe(kind).radius` (every other kind, unchanged -- head and trail already
-///   agreed before this plan).
+///   else `weapon::describe(kind).radius` (every other kind -- head and trail agree).
 [[nodiscard]] inline MilliMeterF64 projectileHeadRenderRadiusMm(weapon::ProjectileType kind) {
     if (kind == weapon::ProjectileType::k_bullet_light) return MilliMeterF64{k_bullet_draw_radius};
     return weapon::describe(kind).radius;
@@ -181,7 +178,7 @@ inline constexpr double k_projectile_trail_min_px = 3.0;
 
 /// \brief Whether `kind`'s own trail renders as ONE fading beam segment (muzzle straight to its
 ///   impact/despawn point) instead of the general per-kind streak of intermediate samples.
-/// \detail True only for the railgun's near-hitscan slug (2026-09-07 developer finding): its
+/// \detail True only for the railgun's near-hitscan slug: its
 ///   entire flight resolves within its own spawn tick, so a streak of small samples spaced along
 ///   its ~500m straight-line path reads as an invisible dim smudge rather than a visible shot.
 ///   `kind` has no gravity/drag (`weapon::describe`), so its path is exactly
@@ -227,12 +224,12 @@ struct BeamSegment {
 ///   muzzle for a freshly-fired LOCAL round -- see `renderer3d_impl.cpp`'s own `updateBeamTrail`),
 ///   `end` is `start` moved along `normalize(velocity)` by the round's own actual path length
 ///   (`magnitude(position_at_despawn - prev_position)`), NOT `position_at_despawn` itself.
-/// \detail 2026-09-08 art-critic fix round 3: a beam kind's own collision resolution can leave
-///   `position_at_despawn` off the round's true straight line -- `physics/projectile.cpp`'s
-///   map-edge wall clamp used to clip only the one out-of-bounds axis while leaving the other two
-///   at their full-tick (unclamped) values, which a "nigh-hitscan" round (tens of metres per tick)
-///   could overshoot far enough to bend the recorded impact point noticeably off `velocity`'s own
-///   direction (fixed at the source, but this builder stays defensive: it never trusts
+/// \detail A beam kind's own collision resolution can leave
+///   `position_at_despawn` off the round's true straight line -- e.g. a map-edge wall clamp that
+///   clips only the one out-of-bounds axis and leaves the other two at their full-tick (unclamped)
+///   values, which a "nigh-hitscan" round (tens of metres per tick) could overshoot far enough to
+///   bend the recorded impact point noticeably off `velocity`'s own direction (this builder
+///   is defensive: it never trusts
 ///   `position_at_despawn`'s own DIRECTION, only its scalar distance from `start`) -- so the drawn
 ///   beam's direction is always exactly `normalize(velocity)`, never whatever direction the two raw
 ///   endpoints happen to imply. `distance_travelled_mm` on a genuine miss (the round survived its
@@ -468,7 +465,7 @@ inline constexpr double k_deployable_shield_shell_inflate_mm = 150.0;
 inline constexpr SDL_FColor k_mine_alert_color{1.0f, 0.12f, 0.12f, 1.0f};  // red
 
 // The payload core -- the body above stays dark brown/red regardless of payload (the arm flash and
-// alert blink read on any mine, "landed decision"), but a small inset/cap in the payload's own
+// alert blink read on any mine), but a small inset/cap in the payload's own
 // colour lets a player tell an explosive, kinetic or shock mine apart before it goes off.
 // `k_mine_core_radius_scale` is shared by both backends' own geometry (2D's inset rectangle, 3D's
 // cap quad); `k_mine_core_cap_half_thickness_mm` is 3D-only (the flat quad's own half-height,
@@ -578,14 +575,13 @@ inline constexpr SDL_FColor k_chat_spectator_color{0.95f, 0.85f, 0.2f, 1.0f};
 ///   seen by a viewer on `own_team`.
 /// \detail Neutral white for all-chat (yellow if the sender was a spectator, tagged "(spec)"),
 ///   that team's own colour (teamColor) for a team line the viewer may read, yellow for a
-///   spectator-to-spectator team line. DELIBERATE ASYMMETRY (reverses the routing chat launched
-///   with): a SPECTATOR (`own_team == k_spectator_team`) is a permitted recipient of EVERY team's
+///   spectator-to-spectator team line. DELIBERATE ASYMMETRY: a SPECTATOR (`own_team == k_spectator_team`) is a permitted recipient of EVERY team's
 ///   chat -- `GameServer::chatVisibleTo` lets a spectator viewer through regardless of the line's
 ///   team -- while a PLAYER still only ever receives its own team's line, so a team line whose
 ///   `sender_team != own_team` and `own_team != k_spectator_team` falls back to `k_chat_all_color`
 ///   (never delivered live in that case; the fallback is defensive only). Do not simplify this
-///   back into a plain `sender_team == own_team` equality check -- that was the pre-reversal
-///   behaviour and would silently re-hide spectator visibility.
+///   back into a plain `sender_team == own_team` equality check -- that would silently re-hide
+///   spectator visibility.
 inline constexpr SDL_FColor chatLineColor(ChatScope scope, std::uint8_t sender_team,
                                           std::uint8_t own_team) {
     if (scope == ChatScope::k_all) {

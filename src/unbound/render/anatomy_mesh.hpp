@@ -18,11 +18,10 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 
 /// \brief The surface-nets cell (mm) of part `part_index`'s undersuit: `mannequinCellMm`
 ///   (render/mannequin_mesh.hpp) of `anatomyHost(suit, part_index)`. Pure.
-/// \detail The host's curvature alone sets the cell (orchestrator decision D22, PLAN-anatomy-mesh
-///   stop condition (3)): the planned rule, the minimum over the host and its muscle solids,
-///   clamps nearly every part to `k_mannequin_cell_min_mm` (the muscles are elongated ellipsoids)
-///   and measured 297608 / 388428 / 504744 triangles per suit (light, medium, heavy) against
-///   `k_undersuit_suit_triangle_max`; the host-only rule measured 43896 / 45456 / 44408. The
+/// \detail The host's curvature alone sets the cell: the alternative rule, the minimum over the
+///   host and its muscle solids, would clamp nearly every part to `k_mannequin_cell_min_mm` (the muscles are elongated ellipsoids)
+///   and measure 297608 / 388428 / 504744 triangles per suit (light, medium, heavy) against
+///   `k_undersuit_suit_triangle_max`; the host-only rule measures 43896 / 45456 / 44408. The
 ///   muscles are therefore resolved at the host's cell.
 /// \pre `suit` valid; `hasAnatomy(suitCoreBody(suit)[part_index].kind)`.
 [[nodiscard]] double undersuitCellMm(suit::SuitType suit, std::size_t part_index);
@@ -49,8 +48,7 @@ inline constexpr std::size_t k_undersuit_suit_triangle_max = 60000;
 [[nodiscard]] EntityMeshData buildHelmetShellMesh(suit::SuitType suit);
 
 /// \brief The rounding share of a hand box mesh: `rounding = t_d * k_hand_rounding_numerator /
-///   k_hand_rounding_denominator` (integer mm, `/` truncating), `t_d` the digits' half thickness
-///   (planner 4/5).
+///   k_hand_rounding_denominator` (integer mm, `/` truncating), `t_d` the digits' half thickness.
 inline constexpr int k_hand_rounding_numerator = 4;
 inline constexpr int k_hand_rounding_denominator = 5;
 

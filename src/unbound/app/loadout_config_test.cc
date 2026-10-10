@@ -131,7 +131,7 @@ TEST(InstallLoadoutChoicesTest,
     EXPECT_FALSE(contains(arm_weapon, "mortar"));
 }
 
-// InstallLoadoutChoices' own \detail -- "melee choices are every
+// installLoadoutChoices' own \detail -- "melee choices are every
 // weapon::k_weapons row whose own catalogue category IS melee, in table order (today: melee,
 // shock_lance) -- no none entry, the melee slot may never sit empty".
 TEST(InstallLoadoutChoicesTest, MeleeChoicesAreMeleeThenShockLanceWithNoNoneEntry) {
@@ -175,7 +175,7 @@ TEST(LoadoutFromConfigTest, UnrecognizedGrenadeTokensReadAsTheDefaults) {
     EXPECT_EQ(weapon::payload(armWeapon(loadout)), weapon::PayloadType::k_explosive);
 }
 
-// Loadout_N_arm_item, mapped through armItemFromToken then sanitizeLoadout --
+// loadout_N_arm_item, mapped through armItemFromToken then sanitizeLoadout --
 // a heavy has enough grenade slots for "protector" to survive sanitation.
 TEST(LoadoutFromConfigTest, ReadsTheProtectorArmItemTokenOnAnEligibleSuit) {
     GameConfig config;
@@ -228,7 +228,7 @@ TEST(LoadoutFromConfigTest, MapsEveryConfiguredSlotWithMeleeAlwaysMelee) {
     EXPECT_TRUE(validateLoadout(loadout));
 }
 
-// LoadoutFromConfig's own \detail -- the melee field's token maps through
+// loadoutFromConfig's own \detail -- the melee field's token maps through
 // weapon::name the same way the four hand-slot fields do.
 TEST(LoadoutFromConfigTest, ReadsTheMeleeTokenShockLance) {
     GameConfig config;
@@ -394,7 +394,7 @@ TEST(LoadoutFromConfigTest, ReadsTheMarkerArmItemToken) {
     EXPECT_EQ(armItem(loadoutFromConfig(config, 2)), ArmItem::k_marker_turret);
 }
 
-// Loadout_N_arm_weapon round-trips through loadoutFromConfig/
+// loadout_N_arm_weapon round-trips through loadoutFromConfig/
 // loadoutToConfig the same way the four hand-slot weapon fields do.
 TEST(LoadoutFromConfigTest, ArmItemWeaponWithArmWeaponRailgunRoundTrips) {
     GameConfig config;

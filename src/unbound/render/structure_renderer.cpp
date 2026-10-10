@@ -21,7 +21,7 @@ struct VertUniforms {
 // The overview camera's substitute rim when `style.outline_color` has no alpha of its own: the
 // same fill-darkened rule overview/overview_structures.hpp's buildOverviewStructures uses for the
 // flat HUD minimap/2D bird's-eye, so a map-select structure with no authored outline still shows
-// a crease edge instead of reading as a flat, edgeless slab (art round 1, BLOCKER B2).
+// a crease edge instead of reading as a flat, edgeless slab.
 LayerRgba overviewFallbackRim(LayerRgba const& fill) {
     return {fill.r * unbound::k_overview_structure_rim_darken,
             fill.g * unbound::k_overview_structure_rim_darken,

@@ -568,7 +568,7 @@ TEST(ReplayTest, GrappleWorldAnchorReSimulatesIdentically) {
 }
 
 // Appends grapple.target/grapple.bend_count/grapple.bends to signature() -- shared by the two
-// PLAN-grapple-rope replay pins below (wrap/unwrap and the three-pillar cut).
+// replay pins below (wrap/unwrap and the three-pillar cut).
 std::vector<std::int64_t> bendSignature(WorldState const& w) {
     std::vector<std::int64_t> sig = signature(w);
     for (PlayerState const& a : w.agents) {

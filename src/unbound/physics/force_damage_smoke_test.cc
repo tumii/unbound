@@ -1,4 +1,4 @@
-// PLAN-unify-force-damage smoke scenario, through stepWorld as the server and client run it: one
+// Smoke scenario, through stepWorld as the server and client run it: one
 // light and one heavy bot at rest on a flat floor, and a firer standing well clear.
 //   1. One chaingun round reaches each bot: equal hitpoints, velocity changes in the inverse mass
 //      ratio.

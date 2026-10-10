@@ -651,8 +651,8 @@ double chunkAreaXY(TerrainChunk const& chunk) {
 }  // namespace
 
 // Area is the property a missing triangle cannot hide behind: a cell the
-// region boundary loop crosses more than once used to fall back to a coarse
-// whole-cell test that DROPPED such cells outright (the ragged-notch bug
+// region boundary loop crosses more than once must not fall back to a coarse
+// whole-cell test that DROPS such cells outright (a ragged notch
 // around a shaft's rim). Total drawn XY area over each clipped layer must
 // equal the whole grid's area minus the shaft's own footprint, regardless of
 // how many times any one cell's crossing pattern is ambiguous -- emitClippedCell
@@ -689,7 +689,7 @@ namespace {
 // does. That "eats a whole corner" shape never leaves a straight from-corner-
 // to-split-point stub for a T-junction to hide in (the notch is always closed
 // by a diagonal instead) -- this shallow graze is the shape that does, so
-// it's the fixture that can actually exercise the entry/exit height fix.
+// it's the fixture that can actually exercise the entry/exit height.
 GameMap shallowGrazeOnOneLatticeEdge() {
     constexpr std::uint32_t k_n = 5;
     constexpr double k_cell_mm = 2000.0;

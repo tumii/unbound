@@ -45,17 +45,15 @@ enum class SceneSpawn { k_ground, k_air };
 
 /// \brief One scripted command and when it starts.
 /// \detail `duration_ms` is the held interval for the
-/// `_hold`/`jet`/`ski`/`attach`/`laser`/`move`/`thrust_z`
-///   kinds
-///   (an instantaneous kind -- `k_fire`/`k_throw`/`k_jump`/`k_dash`/`k_reload` -- ignores it: see
-///   `inputForTick`). `slot` is only meaningful for `k_switch` (an `InventorySlot` value, 0..4);
-///   `move_dir` is the travel direction for `k_move` (`'f'`/`'b'`/`'l'`/`'r'`) or the vertical
-///   thrust direction for `k_thrust_z` (`'u'`/`'d'`); `yaw_deg`/`pitch_deg` only for `k_look`;
-///   `target_agent` only for `k_aim_at` (PLAN-scene-trajectories). `at_ms == 0` is a perfectly
-///   ordinary start time, not a special case: tick 0 is stepped like every other tick (see
-///   `inputForTick`), so a `fire@0`/`jump@0` action fires. `agent` (PLAN-scene-trajectories) is
-///   which scripted agent this action drives -- 0 is the ego, matching every action parsed before
-///   `--agent`/the `<i>:` `--do` prefix existed.
+/// `_hold`/`jet`/`ski`/`attach`/`laser`/`move`/`thrust_z` kinds (an instantaneous kind --
+/// `k_fire`/`k_throw`/`k_jump`/`k_dash`/`k_reload` -- ignores it: see `inputForTick`). `slot` is
+/// only meaningful for `k_switch` (an `InventorySlot` value, 0..4); `move_dir` is the travel
+/// direction for `k_move` (`'f'`/`'b'`/`'l'`/`'r'`) or the vertical thrust direction for
+/// `k_thrust_z` (`'u'`/`'d'`); `yaw_deg`/`pitch_deg` only for `k_look`; `target_agent` only for
+/// `k_aim_at`. `at_ms == 0` is a perfectly ordinary start time, not a special case: tick 0 is
+/// stepped like every other tick (see `inputForTick`), so a `fire@0`/`jump@0` action fires. `agent`
+/// is which scripted agent this action drives -- 0 is the ego, matching every action parsed before
+/// `--agent`/the `<i>:` `--do` prefix existed.
 struct SceneAction {
     enum class Kind {
         k_fire,
@@ -81,10 +79,10 @@ struct SceneAction {
         /// `thrust_z:u|d:<ms>` at the same `@ms`. Held.
         k_thrust_z,
         /// The acting agent's aim (`view_yaw`/`view_pitch`/`aim_target`) tracks `target_agent`'s
-        /// capsule centre every tick this action is active (PLAN-scene-trajectories) -- level,
-        /// latest-wins like `k_look`, and suppresses a `k_look` for the same agent/tick while
-        /// active (see `sceneInputsForTick`, tools/scene_viewer/scene_runner.hpp). Not resolved
-        /// by `inputForTick` itself (it has no world state); see `aimAtTargetForTick`.
+        /// capsule centre every tick this action is active -- level, latest-wins like `k_look`, and
+        /// suppresses a `k_look` for the same agent/tick while active (see `sceneInputsForTick`,
+        /// tools/scene_viewer/scene_runner.hpp). Not resolved by `inputForTick` itself (it has no
+        /// world state); see `aimAtTargetForTick`.
         k_aim_at,
         /// The wrist laser (`PlayerControls::laser_held`, PLAN-wrist-laser), token
         /// `laser:<ms>`, the same form as `jet:<ms>`: held for `duration_ms`. The real game sets
@@ -104,8 +102,8 @@ struct SceneAction {
     char move_dir = 'f';
     double yaw_deg = 0.0;
     double pitch_deg = 0.0;
-    /// Which `SceneScript::agents` index this action drives (PLAN-scene-trajectories). 0 = the
-    /// ego, the only value every action parsed before `--agent` existed can carry.
+    /// Which `SceneScript::agents` index this action drives. 0 = the ego, the only value every
+    /// action parsed before `--agent` existed can carry.
     int agent = 0;
     /// `k_aim_at` only: the `SceneScript::agents` index `agent` aims at.
     int target_agent = 0;
@@ -122,9 +120,8 @@ struct BoxStyleOverride {
     std::optional<std::array<float, 4>> outline_color;
 };
 
-/// \brief One scripted agent's initial state (PLAN-scene-trajectories): suit/loadout/weapons/arm/
-///   grenade like the ego's own top-level flags, plus placement, team, initial facing and an
-///   optional carried flag.
+/// \brief One scripted agent's initial state: suit/loadout/weapons/arm/ grenade like the ego's own
+///   top-level flags, plus placement, team, initial facing and an optional carried flag.
 /// \detail `x_mm`/`y_mm` place the agent's spawn column; `z_mm` is `nullopt` for "on the surface"
 ///   (`scene_runner.hpp`'s `spawnOnSurface`, the same rule `SceneSpawn::k_ground` used before this
 ///   plan) or an exact world z when given. `team` is `0..4` (0 = no team/FFA). `yaw_deg` is the
@@ -170,11 +167,11 @@ struct SceneScript {
     /// (`app::loadoutFromConfig`).
     int loadout_index = 0;
     SceneCamera camera = SceneCamera::k_front;
-    /// `--third-port <1|2|3>` (PLAN-ego-view-polish): which third-person view port frames
-    ///   `--camera third`, placed from `GameConfig{}`'s defaults for that port. Defaults to 1 (the
-    ///   game's default camera) when `--camera third` is given without it. Only valid together
-    ///   with `--camera third` (`"--third-port needs --camera third"`); any value other than 1, 2
-    ///   or 3 fails with `"--third-port must be 1, 2 or 3"`. Ignored by every other camera.
+    /// `--third-port <1|2|3>`: which third-person view port frames `--camera third`, placed from
+    ///   `GameConfig{}`'s defaults for that port. Defaults to 1 (the game's default camera) when
+    ///   `--camera third` is given without it. Only valid together with `--camera third`
+    ///   (`"--third-port needs --camera third"`); any value other than 1, 2 or 3 fails with
+    ///   `"--third-port must be 1, 2 or 3"`. Ignored by every other camera.
     int third_port = 1;
     /// The wheel dolly of the front/side/back/top cameras; `--camera third` frames by its port
     ///   rig instead and ignores it.
@@ -183,26 +180,24 @@ struct SceneScript {
     ///   transition (`FrameSceneInput::fov_target_deg`, `fov_transition_ms` 0), so a shot at 45
     ///   shows the zoomed view and the HUD minimap's narrower FOV wedge. Must be in (0, 180).
     double fov_deg = 90.0;
-    /// `--suit-model body|capsule|mesh` (PLAN-suit-body-model, PLAN-suit-mesh-pipeline): how every
-    ///   suit draws (`FrameScene::suit_model`), the `render::suitModelFromToken` words; any other
-    ///   value is a parse error (`"unknown --suit-model '<v>'"`). Defaults to `k_mesh`, the game's
-    ///   default (PLAN-deep-plates).
+    /// `--suit-model body|capsule|mesh`: how every suit draws (`FrameScene::suit_model`), the
+    ///   `render::suitModelFromToken` words; any other value is a parse error (`"unknown
+    ///   --suit-model '<v>'"`). Defaults to `k_mesh`, the game's default.
     render::SuitModel suit_model = render::SuitModel::k_mesh;
-    /// `--mesh-armor on|off` (PLAN-anatomy-mesh): `FrameScene::mesh_armor`; any other value is
-    ///   the parse error `"unknown --mesh-armor '<v>'"`; repeated: the last wins. Default on.
+    /// `--mesh-armor on|off`: `FrameScene::mesh_armor`; any other value is the parse error
+    ///   `"unknown --mesh-armor '<v>'"`; repeated: the last wins. Default on.
     bool mesh_armor = true;
-    /// `--body-motion on|off` (PLAN-body-motion): `FrameScene::body_motion`; any other value is
-    ///   the parse error `"unknown --body-motion '<v>'"`. Defaults to on, the game's default.
+    /// `--body-motion on|off`: `FrameScene::body_motion`; any other value is the parse error
+    ///   `"unknown --body-motion '<v>'"`. Defaults to on, the game's default.
     bool body_motion = true;
-    /// `--death-debris on|off` (PLAN-death-debris): `FrameScene::death_debris`; any other value is
-    ///   the parse error `"unknown --death-debris '<v>'"`. Defaults to on, the game's default.
+    /// `--death-debris on|off`: `FrameScene::death_debris`; any other value is the parse error
+    ///   `"unknown --death-debris '<v>'"`. Defaults to on, the game's default.
     bool death_debris = true;
-    /// `--glow-percent N` (PLAN-add-glow): the 3D bloom strength copied into
-    ///   `FrameScene::glow_percent`, an integer in [0, 200]; anything else (out of range,
-    ///   non-integer, empty) is a parse error `"invalid --glow-percent '<v>'"`. Defaults to 100,
-    ///   the game's default.
+    /// `--glow-percent N`: the 3D bloom strength copied into `FrameScene::glow_percent`, an integer
+    ///   in [0, 200]; anything else (out of range, non-integer, empty) is a parse error `"invalid
+    ///   --glow-percent '<v>'"`. Defaults to 100, the game's default.
     int glow_percent = 100;
-    /// `--tilt-percent N` (PLAN-ski-board-visuals): the first-person tilt copied into
+    /// `--tilt-percent N`: the first-person tilt copied into
     ///   `FrameScene::first_person_tilt_percent`, an integer in [0, 100]; anything else (out of
     ///   range, non-integer, empty) is a parse error `"invalid --tilt-percent '<v>'"`. Defaults to
     ///   33, the game's default.
@@ -226,123 +221,119 @@ struct SceneScript {
     /// `--menu config|loadout|map-select|connecting`: which screen (if any) draws on top of the
     /// scene this run. See `SceneMenu`.
     SceneMenu menu = SceneMenu::k_none;
-    /// `--menu-focus melee|weapon_1|weapon_2|weapon_3|weapon_4|arm` (PLAN-loadout-screen-v2): with
-    /// `--menu loadout`, the loadout screen's own `LoadoutScreen::focused_slot` -- which weapon
-    /// card the right column highlights in a scripted screenshot (every card is drawn either way).
-    /// `nullopt` (the default, absent flag) leaves it unset, matching `LoadoutScreen`'s own default
-    /// (no card highlighted). No effect without `--menu loadout`.
+    /// `--menu-focus melee|weapon_1|weapon_2|weapon_3|weapon_4|arm`: with `--menu loadout`, the
+    /// loadout screen's own `LoadoutScreen::focused_slot` -- which weapon card the right column
+    /// highlights in a scripted screenshot (every card is drawn either way). `nullopt` (the
+    /// default, absent flag) leaves it unset, matching `LoadoutScreen`'s own default (no card
+    /// highlighted). No effect without `--menu loadout`.
     std::optional<InventorySlot> menu_focus;
     /// `--weapons a,b,...` (up to `k_inventory_slot_count` tokens): `weapon::name`s in
     /// `InventorySlot` order -- melee, then the four numbered weapon POSITIONS (PLAN-loadout-
-    /// free-slots: `k_weapon_1..4` carry no size of their own; what a suit may carry is a
-    /// per-suit capacity count), then the arm slot (PLAN-arm-alternatives) -- the rest `k_none`,
-    /// replacing the loadout's weapons after `--loadout`; `parseSceneArgs` requires
-    /// `validateLoadout` of that loadout with its arm set by `setArmChoices(arm_item, k_bouncy,
-    /// k_explosive, weapons[k_arm])`. `nullopt` = the loadout's own weapons.
+    /// free-slots: `k_weapon_1..4` carry no size of their own; what a suit may carry is a per-suit
+    /// capacity count), then the arm slot -- the rest `k_none`, replacing the loadout's weapons
+    /// after `--loadout`; `parseSceneArgs` requires `validateLoadout` of that loadout with its arm
+    /// set by `setArmChoices(arm_item, k_bouncy, k_explosive, weapons[k_arm])`. `nullopt` = the
+    /// loadout's own weapons.
     std::optional<std::array<weapon::WeaponType, k_inventory_slot_count>> weapons;
-    /// `--arm-item grenade|protector|marker|weapon|grapple` (PLAN-arm-alternatives): replaces the
-    /// loadout's `arm_item` after `--loadout`/`--weapons`; `scene_viewer.cpp`'s `resolveLoadout`
-    /// then runs `sanitizeLoadout` so the result always satisfies `validateLoadout` regardless of
-    /// what `--weapons` did or didn't set in the arm slot (e.g. `--arm-item weapon` with no
+    /// `--arm-item grenade|protector|marker|weapon|grapple`: replaces the loadout's `arm_item`
+    /// after `--loadout`/`--weapons`; `scene_viewer.cpp`'s `resolveLoadout` then runs
+    /// `sanitizeLoadout` so the result always satisfies `validateLoadout` regardless of what
+    /// `--weapons` did or didn't set in the arm slot (e.g. `--arm-item weapon` with no
     /// railgun/pistol/... token in the sixth `--weapons` slot repairs to the railgun). Defaults to
     /// `ArmItem::k_grenade`, the loadout's own default arm.
     ArmItem arm_item = ArmItem::k_grenade;
-    /// `--grenade <chassis>:<payload>` (PLAN-shock-payload-flag-drop), read through
-    /// `armThrowFromNames`: replaces the EGO's loadout's own arm throwable (its `--loadout`'s
-    /// default or saved value) after `--loadout`/`--weapons`/`--arm-item` -- the top-level
-    /// counterpart to `SceneAgentSpec::grenade` (a scripted non-ego `--agent`'s own `grenade=`
-    /// key), added since a kinetic/shock-payload smoke scene needs the EGO itself to throw a
-    /// specific chassis/payload rather than accept `defaultLoadout`'s always-{bouncy, explosive}.
-    /// `nullopt` (the default) leaves the loadout's own throwable untouched.
+    /// `--grenade <chassis>:<payload>`, read through `armThrowFromNames`: replaces the EGO's
+    /// loadout's own arm throwable (its `--loadout`'s default or saved value) after
+    /// `--loadout`/`--weapons`/`--arm-item` -- the top-level counterpart to
+    /// `SceneAgentSpec::grenade` (a scripted non-ego `--agent`'s own `grenade=` key), added since a
+    /// kinetic/shock-payload smoke scene needs the EGO itself to throw a specific chassis/payload
+    /// rather than accept `defaultLoadout`'s always-{bouncy, explosive}. `nullopt` (the default)
+    /// leaves the loadout's own throwable untouched.
     std::optional<weapon::WeaponType> grenade;
     /// `--deployables`: scene_viewer.cpp seeds a protector and a mine near the agent (off by
     /// default -- most scenes have no use for either).
     bool deployables = false;
-    /// `--flags` (PLAN-flag): scene_viewer.cpp seeds a team-2 home flag on a stand 4m ahead of the
-    /// spawn and makes the agent (forced to `ego_team`) carry a second team-2 flag (`arm_item =
-    /// k_flag`; a release restores the arm item of its own `arm_weapon`) -- off by default. With
-    /// `--map dangerous_crossing_t2` the map's own flag stands draw in addition.
+    /// `--flags`: scene_viewer.cpp seeds a team-2 home flag on a stand 4m ahead of the spawn and
+    /// makes the agent (forced to `ego_team`) carry a second team-2 flag (`arm_item = k_flag`; a
+    /// release restores the arm item of its own `arm_weapon`) -- off by default. With `--map
+    /// dangerous_crossing_t2` the map's own flag stands draw in addition.
     bool flags = false;
-    /// `--ego-team <1|2>` (PLAN-ctf-hud fix round 2): the team `--flags` forces the agent onto
-    /// (default 1, unconditionally -- set regardless of `--flags`, so a bodiless-team-border shot
-    /// needs no flags of its own). With `--flags`, ego team 2 owns the scene's own team-2 flags,
-    /// so `flagHighlights` marks its carried flag RETURN (rule (b): the viewer's own off-stand
-    /// flag) and its home stand CAPTURE (rule (c): the viewer holds a flag, so its own team's
-    /// home flag is marked too) -- the reverse of the ego-team-1 default, where those same two
-    /// team-2 flags are "another team"'s and would-be CAPTURE markers are suppressed only because
-    /// the ego itself is the holder (flagHighlights' own "not held by the viewer" clause).
+    /// `--ego-team <1|2>`: the team `--flags` forces the agent onto (default 1, unconditionally --
+    /// set regardless of `--flags`, so a bodiless-team-border shot needs no flags of its own). With
+    /// `--flags`, ego team 2 owns the scene's own team-2 flags, so `flagHighlights` marks its
+    /// carried flag RETURN (rule (b): the viewer's own off-stand flag) and its home stand CAPTURE
+    /// (rule (c): the viewer holds a flag, so its own team's home flag is marked too) -- the
+    /// reverse of the ego-team-1 default, where those same two team-2 flags are "another team"'s
+    /// and would-be CAPTURE markers are suppressed only because the ego itself is the holder
+    /// (flagHighlights' own "not held by the viewer" clause).
     int ego_team = 1;
-    /// `--match` (PLAN-ctf-hud): scene_viewer.cpp fills a scripted `MatchHudView` for the `score`
-    /// HUD element -- two team scores (1, 0), phase "live" with 4:20 remaining, and (with
-    /// `--flags`) the team-2 flag shown carried by "guy" -- off by default (`HudState::match`
-    /// stays null, so `score` draws nothing). Also fills `HudStateInput::announcements` with three
-    /// scripted feed lines at alphas 1.0/0.6/0.2 (PLAN-ctf-hud fix round 2),
-    /// seen by a team-1 viewer, "flag" always team-2-tinted and "guy" its own team-1-coloured
-    /// segment: "the flag was taken by guy" (k_good), "the flag was returned" (k_bad, no name),
-    /// "the flag was captured by guy" (k_good) -- a team-1 player capturing team 2's flag.
-    /// And `HudStateInput::event_log` with four scripted lines at alphas 1.0/0.75/0.5/0.25
-    /// (PLAN-scoreboard-event-log fix round 1), one per ui/event_log.hpp text shape: "guy killed
-    /// bot_medium with disc" (k_neutral, "guy" team 1 / "bot_medium" team 2, each its own coloured
-    /// segment), "bot_medium k-ed out" (k_bad), "guy grabbed the flag with 143 km/h" ("flag"
-    /// tinted) (k_good), "bot_light joined blue" (k_neutral, "bot_light" team 2) -- so `--hud
-    /// default
-    /// --match` shows player-coloured names in both feeds at once.
+    /// `--match`: scene_viewer.cpp fills a scripted `MatchHudView` for the `score` HUD element --
+    /// two team scores (1, 0), phase "live" with 4:20 remaining, and (with `--flags`) the team-2
+    /// flag shown carried by "guy" -- off by default (`HudState::match` stays null, so `score`
+    /// draws nothing). Also fills `HudStateInput::announcements` with three scripted feed lines at
+    /// alphas 1.0/0.6/0.2, seen by a team-1 viewer, "flag" always team-2-tinted and "guy" its own
+    /// team-1-coloured segment: "the flag was taken by guy" (k_good), "the flag was returned"
+    /// (k_bad, no name), "the flag was captured by guy" (k_good) -- a team-1 player capturing team
+    /// 2's flag. And `HudStateInput::event_log` with four scripted lines at alphas
+    /// 1.0/0.75/0.5/0.25, one per ui/event_log.hpp text shape: "guy killed bot_medium with disc"
+    /// (k_neutral, "guy" team 1 / "bot_medium" team 2, each its own coloured segment), "bot_medium
+    /// k-ed out" (k_bad), "guy grabbed the flag with 143 km/h" ("flag" tinted) (k_good), "bot_light
+    /// joined blue" (k_neutral, "bot_light" team 2) -- so `--hud default --match` shows
+    /// player-coloured names in both feeds at once.
     bool match = false;
-    /// `--flag-dropped` (PLAN-ctf-hud fix round 2): with `--flags`, seeds a THIRD flag -- team 1,
-    /// `k_dropped`, 6m ahead and 2.5m to the left of the spawn (mirroring the team-2 home flag's
-    /// own ahead-right offset), `return_remaining_ns` = 42s -- so the `score` element's own team-1
-    /// column reads "dropped" / "back in 42 s" (with `--match`) and the 3D marker shows RETURN for
-    /// a team-1 ego (`flagHighlights` rule (b): the viewer's own off-stand flag). No effect
-    /// without `--flags`.
+    /// `--flag-dropped`: with `--flags`, seeds a THIRD flag -- team 1, `k_dropped`, 6m ahead and
+    /// 2.5m to the left of the spawn (mirroring the team-2 home flag's own ahead-right offset),
+    /// `return_remaining_ns` = 42s -- so the `score` element's own team-1 column reads "dropped" /
+    /// "back in 42 s" (with `--match`) and the 3D marker shows RETURN for a team-1 ego
+    /// (`flagHighlights` rule (b): the viewer's own off-stand flag). No effect without `--flags`.
     bool flag_dropped = false;
-    /// `--flag-ahead <mm>` (PLAN-utility-arm-rig): seeds one team-2 `k_home` flag on a stand this
-    /// many mm straight ahead of the ego's spawn (its default +x facing, view_yaw 0), the ego not
-    /// carrying it -- an ego of another team reaches for it within grab radius + 1 m and grabs it
-    /// within the grab radius. Independent of `--flags`. `nullopt` (the default) seeds nothing.
+    /// `--flag-ahead <mm>`: seeds one team-2 `k_home` flag on a stand this many mm straight ahead
+    /// of the ego's spawn (its default +x facing, view_yaw 0), the ego not carrying it -- an ego of
+    /// another team reaches for it within grab radius + 1 m and grabs it within the grab radius.
+    /// Independent of `--flags`. `nullopt` (the default) seeds nothing.
     std::optional<double> flag_ahead_mm;
-    /// `--box <mm>` (PLAN-arm-alternatives): scene_viewer.cpp seeds one 2m-cube map structure
-    /// directly ahead of the spawn (the agent's default +x facing, view_yaw 0, unless a scripted
-    /// `look` action turns it), this many mm out, resting on the ground -- an aim target for
-    /// e.g. the grapple's own scenes. `nullopt` (the default) seeds nothing.
+    /// `--box <mm>`: scene_viewer.cpp seeds one 2m-cube map structure directly ahead of the spawn
+    /// (the agent's default +x facing, view_yaw 0, unless a scripted `look` action turns it), this
+    /// many mm out, resting on the ground -- an aim target for e.g. the grapple's own scenes.
+    /// `nullopt` (the default) seeds nothing.
     std::optional<double> box_ahead_mm;
     /// `--box-yaw <deg>` (PLAN-structure-style, "Structure grid lines look bad" fix round): yaws
     /// the `--box` structure this many degrees about its own centre (no effect without `--box`) --
     /// lets a scene put a non-axis-aligned box in front of the camera to check the structure-local
     /// grid follows the yawed box's own edges rather than world x/y. Defaults to 0 (axis-aligned).
     double box_yaw_deg = 0.0;
-    /// `--box-style <fill>,<grid>,<outline>` (PLAN-structure-style): three comma-separated colour
-    /// tokens applied to the `--box` structure (no effect without `--box`), each independently
-    /// either empty (the box keeps the loaded map's own `structure_style` for that component) or
-    /// `#RRGGBB`/`#RRGGBBAA` (straight RGBA in 0..1; alpha defaults to 1.0 when the 6-digit form
-    /// is given). Default-constructed (flag absent) has all three `nullopt`, i.e. the box is
-    /// styled exactly like every other unstyled structure on the map.
+    /// `--box-style <fill>,<grid>,<outline>`: three comma-separated colour tokens applied to the
+    /// `--box` structure (no effect without `--box`), each independently either empty (the box
+    /// keeps the loaded map's own `structure_style` for that component) or `#RRGGBB`/`#RRGGBBAA`
+    /// (straight RGBA in 0..1; alpha defaults to 1.0 when the 6-digit form is given).
+    /// Default-constructed (flag absent) has all three `nullopt`, i.e. the box is styled exactly
+    /// like every other unstyled structure on the map.
     BoxStyleOverride box_style;
     /// `agents[0]` is the ego, always filled by `parseSceneArgs` from `suit`/`loadout_index`/
-    /// `weapons`/`arm_item`/`ego_team` above plus `--spawn-xy` (PLAN-scene-trajectories); each
-    /// `--agent` occurrence appends one more, in argv order, at indices `1..N`. Every
-    /// `SceneAction::agent` names an index into this vector.
+    /// `weapons`/`arm_item`/`ego_team` above plus `--spawn-xy`; each `--agent` occurrence appends
+    /// one more, in argv order, at indices `1..N`. Every `SceneAction::agent` names an index into
+    /// this vector.
     std::vector<SceneAgentSpec> agents;
-    /// `--trace <path>|-` (PLAN-scene-trajectories): `""` (the default) writes no trace; `"-"`
-    /// writes it to stdout; anything else is a filesystem path (parent directories created by the
-    /// writer, never here). See `scene_runner.hpp`'s `appendTrace` for the format.
+    /// `--trace <path>|-`: `""` (the default) writes no trace; `"-"` writes it to stdout; anything
+    /// else is a filesystem path (parent directories created by the writer, never here). See
+    /// `scene_runner.hpp`'s `appendTrace` for the format.
     std::string trace_path;
-    /// `--until <ms>` (PLAN-scene-trajectories): the last simulated tick's time when no `--at` is
-    /// given. See `scene_runner.hpp`'s `lastSceneTick` for how it combines with `shots_ms`/
-    /// `actions`.
+    /// `--until <ms>`: the last simulated tick's time when no `--at` is given. See
+    /// `scene_runner.hpp`'s `lastSceneTick` for how it combines with `shots_ms`/ `actions`.
     std::int64_t until_ms = 0;
-    /// `--verify-determinism` (PLAN-scene-trajectories): run the scene twice from scratch and
-    /// report the first tick, if any, whose `worldSignature` differs between the two runs. See
-    /// `scene_runner.hpp`'s `firstDivergingTick`.
+    /// `--verify-determinism`: run the scene twice from scratch and report the first tick, if any,
+    /// whose `worldSignature` differs between the two runs. See `scene_runner.hpp`'s
+    /// `firstDivergingTick`.
     bool verify_determinism = false;
-    /// `--predict <i>` (PLAN-trajectory-preview): every frame draws `agents[i]`'s trajectory tube
-    ///   predicted from its scripted controls at the current tick (`sceneInputsForTick`), i.e.
-    ///   "if these keys stay held from now". `nullopt` (the default) draws no path tube.
+    /// `--predict <i>`: every frame draws `agents[i]`'s trajectory tube predicted from its scripted
+    ///   controls at the current tick (`sceneInputsForTick`), i.e. "if these keys stay held from
+    ///   now". `nullopt` (the default) draws no path tube.
     std::optional<int> predict_agent;
-    /// `--laser` (PLAN-trajectory-preview): the ego holds its wrist laser for the whole run
-    ///   (`sceneInputsForTick`), so after the 100 ms warm-up the beam is drawn, the left arm
-    ///   points, and the lasered agent's tube shows when the beam ends on one. Off by default.
+    /// `--laser`: the ego holds its wrist laser for the whole run (`sceneInputsForTick`), so after
+    ///   the 100 ms warm-up the beam is drawn, the left arm points, and the lasered agent's tube
+    ///   shows when the beam ends on one. Off by default.
     bool laser = false;
-    /// `--spectator-hud` (PLAN-spectator-hud): draws the default spectator layout
+    /// `--spectator-hud`: draws the default spectator layout
     ///   (`app::spectatorHudLinesFromConfig(GameConfig{})`) instead of any `--hud` layout, with
     ///   player-list rows from `ui::buildSpectatorRows` -- over the scene's own agents (each its
     ///   own stats row, the ego followed), or over the `--spectator-rows` fixture. Off by default.
@@ -354,9 +345,9 @@ struct SceneScript {
     ///   without a body) and the first of team 2 carries team 1's flag. `nullopt` = the scene's
     ///   agents.
     std::optional<int> spectator_rows;
-    /// `--playback <pos_s>/<end_s>` (PLAN-spectator-hud): an active `PlaybackView` for the
-    ///   timeline/transport/speed dial, recording time `pos_s` of `end_s` seconds (integers,
-    ///   0 <= pos_s <= end_s, end_s > 0). `nullopt` = no playback (those elements hide).
+    /// `--playback <pos_s>/<end_s>`: an active `PlaybackView` for the timeline/transport/speed
+    ///   dial, recording time `pos_s` of `end_s` seconds (integers, 0 <= pos_s <= end_s, end_s >
+    ///   0). `nullopt` = no playback (those elements hide).
     std::optional<std::pair<std::int64_t, std::int64_t>> playback_s;
     /// `--playback-speed <percent>` (non-zero integer, default 100): the `PlaybackView::percent`.
     int playback_percent = 100;
@@ -431,10 +422,10 @@ struct SceneScript {
 /// \pre None. Pure.
 [[nodiscard]] PlayerInputState inputForTick(SceneScript const& script, std::int64_t tick);
 
-/// \brief The active `k_aim_at` target for `agent_index` at `tick` (PLAN-scene-trajectories): the
-///   `target_agent` of the `k_aim_at` action of that agent with the greatest `at_ms <= tick * 10`,
-///   or `std::nullopt` when no such action covers the tick (latest-wins, level, like `k_look`/
-///   `k_switch` in `inputForTick`).
+/// \brief The active `k_aim_at` target for `agent_index` at `tick`: the `target_agent` of the
+///   `k_aim_at` action of that agent with the greatest `at_ms <= tick * 10`, or `std::nullopt` when
+///   no such action covers the tick (latest-wins, level, like `k_look`/ `k_switch` in
+///   `inputForTick`).
 /// \pre None. Pure.
 [[nodiscard]] std::optional<int> aimAtTargetForTick(SceneScript const& script, int agent_index,
                                                     std::int64_t tick);

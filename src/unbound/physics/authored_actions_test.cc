@@ -37,7 +37,7 @@
 #include "unbound/game/loadout.hpp"
 #include "unbound/modelling/suit/suit_geometry.hpp"
 
-// PLAN-client-actions Phase 2: the decide path and the apply path of stepWorld agree (the
+// The decide path and the apply path of stepWorld agree (the
 // equivalence property world_state.hpp's stepWorld promises), the apply path gates in-time
 // actions and back-dates late ones, and checkAuthoredActions/spawnFromBasis judge and spawn
 // the way the headers document.
@@ -1462,7 +1462,7 @@ TEST(StepWorldDebugOutTest, ADeadAgentHasNoSample) {
     }
 }
 
-// --- The weapon switch gate (PLAN-modelling-firing-positions; step()'s and
+// --- The weapon switch gate (step()'s and
 // AgentSlots::cooldown_remaining's Doxygen). N is derived from the suit's slot_switch_duration. ---
 
 std::int64_t switchTicks(suit::SuitType suit) {
@@ -1499,7 +1499,7 @@ PlayerInputState switchTo(std::uint8_t slot, PlayerInputState in = aimUp()) {
 
 // loneAuthor with an automatic weapon without spin-up (the small impaler) in k_weapon_2 instead of
 // the chaingun, so the first fire after a switch is the switch gate's alone (a chaingun's spin
-// restarts from 0 on a switch, PLAN-weapon-warmup).
+// restarts from 0 on a switch).
 WorldState switchAuthor(suit::SuitType suit) {
     WorldState w = loneAuthor(suit);
     putInSlot(w.agents[0], InventorySlot::k_weapon_2, WeaponType::k_impaler_s);

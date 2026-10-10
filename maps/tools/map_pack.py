@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Packs/unpacks/checks the portable map bundle format (PLAN-map-editor-web.md):
+"""Packs/unpacks/checks the portable map bundle format:
 a `<name>.unbmap` file is a zip of exactly one `maps/<name>_source/` directory,
 entries stored at the archive root (no directory prefix). Pure stdlib
 (zipfile, json, struct, argparse), like maps/tools/ter_to_source.py.

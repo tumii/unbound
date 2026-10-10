@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the "drop" map (PLAN-drop-map.md phase C): a water surface frozen just after a drop
+"""Generates the "drop" map: a water surface frozen just after a drop
 hit it -- a 30 m peak in the middle and concentric ripples around it -- with bone-white towers
 standing in the ripples inside a round 200 m play area.
 

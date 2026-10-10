@@ -102,7 +102,7 @@ TEST(WorldSolidsTest, NoStructuresYieldsExactlyTheDeployables) {
 }
 
 // liveMineCountForOwner's own tests moved to deployable_test.cc (physics/deployable.hpp, :types)
-// alongside the function itself -- 2026-09-07 art-critic fix round 1 reviewer nit.
+// alongside the function itself.
 
 // --- applyDeployableDamage ---
 // \detail: shield absorbs first, overflow reaches hitpoints (floored at 0);
@@ -422,9 +422,9 @@ TEST(MineFromProjectileTest, CopiesPositionAndOwnerButTeamIsAlwaysZero) {
     EXPECT_EQ(d.mine_hovers, contactRule(p, p.spawn_timestamp).hovers);
 }
 
-// PLAN-night5-mines-neutral test contract: "kind mine -> team 0 for a team-1 and a team-0
+// "Kind mine -> team 0 for a team-1 and a team-0
 // placer". MineFieldsMatchTheDocumentedContract above already covers a team-2 placer; this closes
-// the other boundary the test contract names -- a placer with no team of their own (FFA).
+// the other boundary -- a placer with no team of their own (FFA).
 TEST(PlacedDeployableTest, MineIsTeamlessEvenForATeamZeroPlacer) {
     PlayerState placer = makePlacer(0.0, 0.0, 0.0);
     placer.team_id = 0;
@@ -435,7 +435,7 @@ TEST(PlacedDeployableTest, MineIsTeamlessEvenForATeamZeroPlacer) {
     EXPECT_EQ(d.team_id, 0);
 }
 
-// PLAN-night5-mines-neutral test contract: "kind turret/box -> placer's team" -- the OTHER half
+// "Kind turret/box -> placer's team" -- the OTHER half
 // of placedDeployable's own ternary (\detail: "team_id is the placer's team for every kind EXCEPT
 // k_mine"), not yet pinned at this level. `placedDeployable`'s own \pre forbids k_box (it is never
 // player-placed through this function), so only k_protector_turret is exercised here.
@@ -556,13 +556,12 @@ TEST(MineSurfaceDistanceMmTest, DiagonalOffsetRoundsToTheNearestWholeMillimetre)
 
 // --- stepMine ---
 //
-// PLAN-mine-behaviour rewrote stepMine's whole contract (timed arming instead of distance-based
-// arming, no friend-or-foe, an alert flag plus retreat-after-alert detonation) and its signature
-// (added `now`/`dt`); PLAN-mine-nearest-surface then moved the nearest pick, alert test and
-// retreat test from capsule-axis distance to `mineSurfaceDistanceMm` (surface distance) -- every
+// stepMine's contract: timed arming, no friend-or-foe, an alert flag plus retreat-after-alert
+// detonation; the nearest pick, alert test and retreat test use `mineSurfaceDistanceMm` (surface
+// distance, not capsule-axis distance) -- every
 // test below either derives its expectation from
 // `mineSurfaceDistanceMm`/`suit::describe(suit).radius` directly or from a scenario the
-// surface-distance switch does not change (the arming timer, contact, friend-or-foe absence).
+// surface-distance rule does not affect (the arming timer, contact, friend-or-foe absence).
 
 constexpr NanosecondI64 k_mine_test_dt = k_physics_tick_ns * ns;
 
@@ -663,7 +662,7 @@ TEST(StepMineTest, ArmedIgnoresAZeroArmorAgentEvenInContact) {
     EXPECT_FALSE(tick.detonate);
 }
 
-// No friend-or-foe (2026-09-19 developer decision): the mine's own placer standing on it detonates
+// No friend-or-foe: the mine's own placer standing on it detonates
 // it exactly like any other agent would.
 TEST(StepMineTest, ArmedDetonatesOnContactByItsOwnPlacer) {
     DeployableState mine = makeArmedMine(0.0);
@@ -742,7 +741,7 @@ TEST(StepMineTest, AlertTurnsOnExactlyAtCaptureRadiusAndNotOneMillimetreBeyond) 
     EXPECT_EQ(tick_beyond.next.mine_nearest_mm, 0);
 }
 
-// PLAN-mine-nearest-surface acceptance: a heavy and a light whose capsule SURFACES sit at the
+// A heavy and a light whose capsule SURFACES sit at the
 // same distance from the mine are equally near, even though the light's own capsule AXIS is
 // nearer (a smaller suit radius means less is subtracted). The reported nearest distance is the
 // tied surface value, never the light's raw (smaller) axis distance.
@@ -766,7 +765,7 @@ TEST(StepMineTest, HeavyAndLightWithEqualSurfaceDistanceAreATie) {
     EXPECT_EQ(tick.next.mine_nearest_mm, ds_mm);
 }
 
-// PLAN-mine-nearest-surface acceptance: a heavy whose surface is nearer than a light's surface is
+// A heavy whose surface is nearer than a light's surface is
 // the tracked agent even though its axis is farther (light's axis distance 2900mm < heavy's
 // 3000mm, but the heavy's larger radius makes its surface the closer one: 2300mm < 2600mm).
 TEST(StepMineTest, HeavyNearerBySurfaceIsTrackedEvenWhenFartherByAxis) {
@@ -786,7 +785,7 @@ TEST(StepMineTest, HeavyNearerBySurfaceIsTrackedEvenWhenFartherByAxis) {
     EXPECT_EQ(tick.next.mine_nearest_mm, heavy_ds);
 }
 
-// PLAN-mine-nearest-surface acceptance (developer decision 2026-09-19): a stationary agent that
+// A stationary agent that
 // stays the overall nearest masks a second agent's whole fly-by, provided the second agent's own
 // surface distance never actually undercuts the first's -- no detonation, no alert change, over
 // the whole pass in or out.
@@ -881,8 +880,7 @@ TEST(StepMineTest, ArmedContactDetonatesRegardlessOfPriorAlertState) {
     EXPECT_TRUE(tick.detonate);
 }
 
-// A mine with nothing nearby simply never detonates -- it has no lifetime of its own (2026-09-07
-// developer finding "should stay alive until destroyed").
+// A mine with nothing nearby simply never detonates -- it has no lifetime of its own.
 TEST(StepMineTest, NeverDetonatesOnItsOwnWithNothingEverNearby) {
     DeployableState const mine = makeArmedMine(0.0);
     MineTick tick{mine, false};
@@ -908,8 +906,7 @@ TEST(StepMineTest, ArmedNeverDetonatesWhileAnAgentKeepsClosingAndSetsAlertOnceIn
     EXPECT_TRUE(mine.mine_alert) << "well inside the capture radius by the end of the approach";
 }
 
-// DeployableState::mine_hovers's own \detail (physics/deployable.hpp, PLAN-night6-hover-mine-
-// model): "A pure render hint: stepMine and every other sim rule ignore it." Two otherwise-
+// DeployableState::mine_hovers's own \detail (physics/deployable.hpp): "A pure render hint: stepMine and every other sim rule ignore it." Two otherwise-
 // identical armed mines, one a settled hover mine and one a placed ground mine, in contact with
 // the same agent must arm/alert/detonate identically.
 TEST(StepMineTest, MineHoversNeverChangesArmingAlertOrDetonationBehaviour) {

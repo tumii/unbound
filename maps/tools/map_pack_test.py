@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for maps/tools/map_pack.py -- PLAN-map-editor-web.md's Test contract."""
+"""Tests for maps/tools/map_pack.py."""
 import io
 import json
 import os
@@ -308,7 +308,7 @@ class MainTest(unittest.TestCase):
 
 
 class TestbedSmokeTest(unittest.TestCase):
-    """PLAN-map-editor-web.md's Test contract smoke scenario: pack_dir over a real map source."""
+    """Smoke scenario: pack_dir over a real map source."""
 
     def test_testbed_round_trips_clean(self):
         source_dir = os.path.join("maps", "testbed_source")

@@ -196,7 +196,7 @@ TEST(SuitArmLayoutTest, IsTheTablesOwnLayout) {
     }
 }
 
-// PLAN-utility-arm-layout step 2: grappleBoxAt on the cast origin is the launcher's held pose,
+// grappleBoxAt on the cast origin is the launcher's held pose,
 // bit for bit (every suit, pitch of the set, three yaws).
 TEST(GrappleBoxAtTest, IsGrappleLauncherHeldPoseBitForBit) {
     for (suit::SuitType const suit : k_suits) {
@@ -490,8 +490,7 @@ TEST(HandOverRestClearanceTest, NoStowSetGunAtTheHandOverKeyEntersTheDrawnBody) 
 // --- the promises on the rows ---
 
 // Whether `v` is a clearance against a small-carrier stow, demoted to measured by
-// PLAN-compact-pods §Demotion (a) (the small stow moved onto the stow floor; segment 4 re-searches
-// the arm): `k_arm_stow`, `k_gun_stow` and the idle rule's clause (a), each against a small-carrier
+// measurement (the small stow sits on the stow floor): `k_arm_stow`, `k_gun_stow` and the idle rule's clause (a), each against a small-carrier
 // stow.
 bool demotedByCompactPods(ArmViolation const& v, suit::SuitType suit) {
     switch (v.kind) {
@@ -507,7 +506,7 @@ bool demotedByCompactPods(ArmViolation const& v, suit::SuitType suit) {
     return false;
 }
 
-// The violations of `v` not demoted by PLAN-compact-pods; the demoted ones are printed.
+// The violations of `v` not demoted; the demoted ones are printed.
 std::vector<ArmViolation> assertedOf(std::vector<ArmViolation> const& v, suit::SuitType suit,
                                      char const* what) {
     std::vector<ArmViolation> kept;
@@ -524,8 +523,7 @@ std::vector<ArmViolation> assertedOf(std::vector<ArmViolation> const& v, suit::S
     return kept;
 }
 
-// A4: every covered gun hangs clear on every suit. Orb and stow clearances are measured
-// (PLAN-compact-pods §Demotion (a)).
+// A4: every covered gun hangs clear on every suit. Orb and stow clearances are measured.
 TEST(ArmLayoutPromiseTest, EveryRowsHangHasNoViolation) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ArmViolation> const v =
@@ -535,7 +533,7 @@ TEST(ArmLayoutPromiseTest, EveryRowsHangHasNoViolation) {
 }
 
 // A5: the row's idle tilt is clear and is the smallest clear multiple of 5 in [0, 45]. Clause (a)
-// against the small stows is measured (PLAN-compact-pods §Demotion (a)).
+// against the small stows is measured.
 TEST(ArmLayoutPromiseTest, EveryRowsIdleTiltIsClearAndTheSmallestClearMultipleOfFive) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout layout = suitArmLayout(suit);
@@ -726,7 +724,7 @@ TEST(ArmLayoutViolationsTest, EveryListIsSortedAndDeterministic) {
 
 // --- measured, not promised: logged ---
 
-// A3 on the rows is measured (stop condition 1, D16): the counts are logged, not asserted.
+// A3 on the rows is measured: the counts are logged, not asserted.
 TEST(ArmLayoutMeasuredTest, LogsTheRowsFiringViolationCounts) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<ArmViolation> const v = armFiringViolations(suitArmLayout(suit), suit);
@@ -739,8 +737,7 @@ TEST(ArmLayoutMeasuredTest, LogsTheRowsFiringViolationCounts) {
 }
 
 // A6: the drawn arm's segments turn at most 10 degrees per whole pitch degree: measured (logged) on
-// every suit since the anchored search run (orchestrator decision D18; the heavy reaches 12.84
-// deg).
+// every suit (the heavy reaches 12.84 deg).
 TEST(ArmLayoutContinuityTest, TheDrawnArmsWorstTurnPerPitchDegreeIsMeasuredOnEverySuit) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout const layout = suitArmLayout(suit);
@@ -778,7 +775,7 @@ TEST(ArmLayoutContinuityTest, TheDrawnArmsWorstTurnPerPitchDegreeIsMeasuredOnEve
     }
 }
 
-// --- armLayoutStowsAt (PLAN-compact-pods: the stows of a candidate thruster layout) ---
+// --- armLayoutStowsAt (the stows of a candidate thruster layout) ---
 
 void expectSameBox(WeaponBoxPose const& a, WeaponBoxPose const& b, Length dz, char const* what) {
     Length const tol = 1e-9 * mm;

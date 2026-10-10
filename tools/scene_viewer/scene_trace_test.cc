@@ -25,11 +25,10 @@
 #include "unbound/game/deployable.hpp"
 #include "unbound/game/loadout.hpp"
 
-// PLAN-scene-trajectories: the plan's own smoke scenario, built directly through the runner
-// library the sandbox-runnable `scene_trace` binary wraps -- exercises the whole feature (N-agent
-// setup, per-agent aim_at/switch/fire_hold scripting, real stepWorld, the trace format,
-// --verify-determinism) with no GPU/display, matching tools/scene_viewer/scenes/
-// trace_a_two_agents.sh's own args.
+// The plan's own smoke scenario, built directly through the runner library the sandbox-runnable
+// `scene_trace` binary wraps -- exercises the whole feature (N-agent setup, per-agent
+// aim_at/switch/fire_hold scripting, real stepWorld, the trace format, --verify-determinism) with
+// no GPU/display, matching tools/scene_viewer/scenes/ trace_a_two_agents.sh's own args.
 namespace {
 
 using unbound::DeployableKind;

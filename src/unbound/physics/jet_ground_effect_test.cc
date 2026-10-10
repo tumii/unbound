@@ -12,7 +12,7 @@
 #include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// PLAN-jetpack-blast Phase A's step()-level contract: the thrust-vectoring branch's thrust is
+// The step()-level contract: the thrust-vectoring branch's thrust is
 // scaled by jetGroundEffectGain(debug.jet_clearance_mm); hover, the energy drain and every other
 // branch are unaffected; a dash stamps PlayerState::body.last_dash_at.
 namespace unbound {

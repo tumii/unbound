@@ -91,7 +91,8 @@ void applyViewMessage(std::vector<std::byte> const& datagram, std::int64_t stamp
 ///   from (longer than either one's on-screen life).
 inline constexpr std::int64_t k_one_shot_window_ns = 30'000'000'000;
 
-/// \brief The per-iteration publish-from-a-reader, shared by runReplayThread and the live threads' spooled state.
+/// \brief The per-iteration publish-from-a-reader, shared by runReplayThread and the live threads'
+///   spooled state.
 /// \detail Remembers, between calls, the previously published world and position, the last
 ///   world tick fed to the trails, the loops' per-agent velocities and whether decoding is failing.
 ///   Not thread-safe; one per publishing thread.
@@ -189,7 +190,8 @@ struct SpoolState {
 };
 
 /// \brief A kill-cam over the live buffer [start, head] for a death at recording time
-///   `death_time` that replays `lead` before it (`lead` is `app::killCamLead` of the respawn delay).
+///   `death_time` that replays `lead` before it (`lead` is `app::killCamLead` of the respawn
+///   delay).
 /// \detail A spooled state that replays `[max(start, death_time - lead), death_time +
 ///   k_killcam_tail_ns]`: its clock spans [start, head] at max(start, death_time - lead)
 ///   (clamped to head), 100 %, playing, with `killcam = {death_time + k_killcam_tail_ns, not

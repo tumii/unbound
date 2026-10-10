@@ -120,7 +120,7 @@ struct ScoreboardBlockFrame {
     ImU32 color;
 };
 
-// The header label for one scoreboard column, in the exact word the plan pins.
+// The header label for one scoreboard column, in the exact word the column uses.
 char const* scoreboardColumnLabel(ui::ScoreboardColumnId id) {
     switch (id) {
         case ui::ScoreboardColumnId::k_kills:
@@ -196,7 +196,7 @@ void drawScoreboard(std::vector<unbound::ScoreRow> const& rows, unbound::ModeKin
     // ONE shared table for every block: SizingFixedFit (spelled out here so
     // this does not silently depend on the host window's own AlwaysAutoResize
     // default) sizes each column once across ALL rows, so no block's columns
-    // can drift from another's -- the "single large table" the plan asks for.
+    // can drift from another's -- the "single large table".
     // No ImGuiTableFlags_Borders: the only frame drawn is the per-block
     // AddRect below, around that block's own row span.
     int const column_count = 1 + static_cast<int>(columns.size());
@@ -306,7 +306,7 @@ void drawMatchStrip(unbound::MatchHudView const& match, int window_width) {
     // Slice wars' own readout, empty (drawn nothing) in every other mode.
     if (!match.front_label.empty()) ImGui::TextUnformatted(match.front_label.c_str());
     // Spectator strip: where you stand on the ladder and who is promoted next.
-    // (The CSV's full spectator bar -- hotkeys for players/places/flags plus
+    // (A full spectator bar -- hotkeys for players/places/flags plus
     // mini stats -- is tracked in ISSUES.md, not built here.)
     if (match.spectating) {
         if (match.queue_position > 0) {

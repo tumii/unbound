@@ -282,7 +282,7 @@ TEST(MakeSpawnStateTest, CopiesTheLoadoutSetsTheLargestWeaponsSlotAndZerosEveryC
     }
 }
 
-// MakeSpawnState's own doc comment also says it "copies loadout.grenade
+// makeSpawnState's own doc comment also says it "copies loadout.grenade
 // (the arm's modular grenade), sets arm.items_ready to suit::describe(loadout.suit).grenades (a
 // full pouch), and zeros arm.refill_remaining_ns" -- a NON-default grenade spec here, so a spawn
 // that merely defaulted the field (instead of actually copying it) would be caught.
@@ -323,7 +323,7 @@ TEST(MakeSpawnStateTest, EnergyAndArmorAreTheSuitsOwnMaximaForEverySuit) {
     }
 }
 
-// MakeSpawnState's own doc contract -- `spawn_hold_remaining_ns = spawn_hold`
+// makeSpawnState's own doc contract -- `spawn_hold_remaining_ns = spawn_hold`
 // verbatim, whatever the caller passes.
 TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     GameMap const map = makeFlatMap();
@@ -336,7 +336,7 @@ TEST(MakeSpawnStateTest, SpawnHoldArgumentLandsInTheField) {
     EXPECT_EQ(live.vitals.spawn_hold_remaining_ns, 0 * ns);
 }
 
-// MakeSpawnState's own doc contract -- magazine_rounds[i] stamped to
+// makeSpawnState's own doc contract -- magazine_rounds[i] stamped to
 // magazineRounds(loadout.weapons[i]) (0 for a non-magazine weapon) and
 // magazine_reload_remaining all-zero.
 TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimersZero) {
@@ -356,7 +356,7 @@ TEST(MakeSpawnStateTest, StampsMagazineRoundsFromTheLoadoutAndLeavesReloadTimers
         << "test setup: the impaler row must actually carry a magazine";
 }
 
-// MakeSpawnState "Builds a fresh spawn PlayerState" (its own doc) --
+// makeSpawnState "Builds a fresh spawn PlayerState" (its own doc) --
 // a construction, not a patch over the dying body's old state, so a field the doc lists no
 // override for keeps PlayerState's own struct default. last_shield_block's default is the empty
 // optional, and the shield flash relies on a respawn starting
@@ -430,7 +430,7 @@ TEST(MakeSpawnStateOnSurfaceTest, MakeSpawnStateDelegatesToItWithSpawnSurfaceHei
     EXPECT_EQ(via_map.slots.current, via_surface.slots.current);
 }
 
-// SpawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
+// spawnHoldFromDelay's own doc contract -- llround(s * 1e9) ns, 0 for a
 // non-positive delay. 0.0049 is deliberately not a tick multiple: the rounding to nanoseconds
 // happens here, never a floor to the nearest 10ms tick (that floor is step()'s job, not this
 // function's).
@@ -791,7 +791,7 @@ TEST(SessionViewBuilderSetWorldTest, BodilessWorldTickTracksTheWorldNotAFrozenBo
     EXPECT_NE(toNanos(second.world_tick), toNanos(first.world_tick));
 }
 
-// SetWorld's spawn_hold_left mirrors the body's hold and spawn_release_ready is
+// setWorld's spawn_hold_left mirrors the body's hold and spawn_release_ready is
 // true exactly for a flagged body whose hold is in (0, one tick].
 LocalPlayerView localWithHold(std::int64_t hold_ns, bool flag, bool with_body = true) {
     GameMap const map = makeFlatMap();
@@ -828,7 +828,7 @@ TEST(SessionViewBuilderSetWorldTest, SpawnHoldLeftIsTheBodysHoldAndZeroWithoutAB
                        NanosecondI64{0 * ns});
 }
 
-// SetLocalPlayer replaces the local player but keeps the published world's tick;
+// setLocalPlayer replaces the local player but keeps the published world's tick;
 // setKillCam replaces the kill-cam view.
 TEST(SessionViewBuilderSetLocalPlayerTest, ReplacesTheLocalPlayerButKeepsTheWorldTick) {
     WorldState world;

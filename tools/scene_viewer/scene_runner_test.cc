@@ -128,8 +128,8 @@ TEST(BuildSceneSetupTest, ExplicitZOverridesTheSurface) {
     EXPECT_EQ(toMillimeters(setup.world.agents[1].body.position.z), 4000);
 }
 
-// PLAN-utility-arm-rig: --flag-ahead seeds exactly one team-2 home flag that many mm along +x
-// from the ego's spawn, at its height, and the ego does not carry it.
+// --flag-ahead seeds exactly one team-2 home flag that many mm along +x from the ego's spawn, at
+// its height, and the ego does not carry it.
 TEST(BuildSceneSetupTest, FlagAheadSeedsOneTeamTwoHomeFlagStraightAheadOfTheEgo) {
     SceneScript script;
     script.agents.resize(1);
