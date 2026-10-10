@@ -453,6 +453,18 @@ TEST(ThrusterForbiddenTest, IsScaleInvariant) {
     }
 }
 
+// Straight out for the inner bottom main: allowed on the light (it is outermost there), forbidden
+// on the heavy (the outer main is), on both sides.
+TEST(ThrusterForbiddenTest, StraightOutForTheLowerMainDiffersBetweenLightAndHeavyAsTheMaskDoes) {
+    for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
+        Vec3<double> const out{side == ThrusterSide::k_right ? 1.0 : -1.0, 0.0, 0.0};
+        EXPECT_FALSE(
+            thrusterForbidden(suit::SuitType::k_light, ThrusterRole::k_main_lower, side, out));
+        EXPECT_TRUE(
+            thrusterForbidden(suit::SuitType::k_heavy, ThrusterRole::k_main_lower, side, out));
+    }
+}
+
 // --- isThrusterObstacle ---
 
 TEST(IsThrusterObstacleTest, TheFourArmKindsAreNotObstaclesEveryOtherKindIs) {
@@ -518,6 +530,26 @@ TEST(FlameObstaclePartTest, ASphereBesideTheOutletClearsJustOutsideTheFlameAndMa
     EXPECT_FALSE(flameObstaclePart(clear, k_origin, k_orb_r * mm, k_down, k_flame).has_value());
     EXPECT_EQ(flameObstaclePart(hit, k_origin, k_orb_r * mm, k_down, k_flame),
               std::optional<std::size_t>{0});
+}
+
+/// \brief The exhaust is a column of the outlet's width over the whole length: a sphere beside the
+///   sample at 0.9 of the length is hit one millimetre inside `f + margin` (where a cone narrowing
+///   to its apex would clear it) and clears at exactly `f + margin`.
+TEST(FlameObstaclePartTest, NearTheApexTheColumnKeepsTheOutletWidthAndEqualityClears) {
+    double const length = k_flame.numerical_value_in(mm);
+    double const along = (k_pod_outlet_depth_share * k_orb_r) + (0.9 * length);
+    double const f = k_pod_outlet_radius_share * k_orb_r;
+    ASSERT_DOUBLE_EQ(along, std::round(along));
+    ASSERT_DOUBLE_EQ(f, std::round(f));
+    int const sphere_r = 10;
+    int const up = -static_cast<int>(along);
+    int const reach = static_cast<int>(f + k_thruster_clearance_margin_mm) + sphere_r;
+    std::array<BodyPart, 1> const inside{
+        sphereAt(BodyPartKind::k_chest, reach - 1, 0, up, sphere_r)};
+    std::array<BodyPart, 1> const equal{sphereAt(BodyPartKind::k_chest, reach, 0, up, sphere_r)};
+    EXPECT_EQ(flameObstaclePart(inside, k_origin, k_orb_r * mm, k_down, k_flame),
+              std::optional<std::size_t>{0});
+    EXPECT_FALSE(flameObstaclePart(equal, k_origin, k_orb_r * mm, k_down, k_flame).has_value());
 }
 
 TEST(FlameObstaclePartTest, AZeroLengthSamplesOnlyTheOutlet) {
