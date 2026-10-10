@@ -1,7 +1,10 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <limits>
 
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/frame_offset.hpp"
@@ -39,6 +42,108 @@ namespace detail {
                                      (edge_x * edge_x) + (edge_y * edge_y)));
 }
 
+/// \brief A point or vector `(right, forward, up)` in mm.
+using SolidPoint = std::array<double, 3>;
+
+/// \brief `a - b`, componentwise.
+[[nodiscard]] inline SolidPoint solidMinus(SolidPoint const& a, SolidPoint const& b) {
+    return {a[0] - b[0], a[1] - b[1], a[2] - b[2]};
+}
+
+/// \brief The dot product of `a` and `b`.
+[[nodiscard]] inline double solidDot(SolidPoint const& a, SolidPoint const& b) {
+    return (a[0] * b[0]) + (a[1] * b[1]) + (a[2] * b[2]);
+}
+
+/// \brief The cross product `a x b`.
+[[nodiscard]] inline SolidPoint solidCross(SolidPoint const& a, SolidPoint const& b) {
+    return {(a[1] * b[2]) - (a[2] * b[1]), (a[2] * b[0]) - (a[0] * b[2]),
+            (a[0] * b[1]) - (a[1] * b[0])};
+}
+
+/// \brief The Euclidean distance from `p` to the segment `a`-`b` (to `a` when `a == b`).
+[[nodiscard]] inline double segmentDistanceMm(SolidPoint const& p, SolidPoint const& a,
+                                              SolidPoint const& b) {
+    SolidPoint const edge = solidMinus(b, a);
+    double const length_squared = solidDot(edge, edge);
+    double const along =
+        length_squared > 0.0
+            ? std::clamp(solidDot(solidMinus(p, a), edge) / length_squared, 0.0, 1.0)
+            : 0.0;
+    SolidPoint const rest = solidMinus(
+        p, {a[0] + (edge[0] * along), a[1] + (edge[1] * along), a[2] + (edge[2] * along)});
+    return std::sqrt(solidDot(rest, rest));
+}
+
+/// \brief The Euclidean distance from `p` to the planar convex quadrilateral with corners
+///   `corners` in boundary order.
+/// \detail The plane's normal is the cross product of the two diagonals. When the projection of
+///   `p` onto the plane lies inside the quadrilateral (on the inner side of, or on, each of its
+///   four edges) the value is `p`'s distance to the plane, else the smallest distance from `p` to
+///   one of its four edges.
+/// \pre The corners are coplanar, in boundary order and span a convex quadrilateral of non-zero
+///   area.
+[[nodiscard]] inline double quadDistanceMm(SolidPoint const& p,
+                                           std::array<SolidPoint, 4> const& corners) {
+    SolidPoint const normal =
+        solidCross(solidMinus(corners[2], corners[0]), solidMinus(corners[3], corners[1]));
+    double const length = std::sqrt(solidDot(normal, normal));
+    double const height = solidDot(solidMinus(p, corners[0]), normal) / length;
+    SolidPoint const foot{p[0] - (normal[0] * height / length),
+                          p[1] - (normal[1] * height / length),
+                          p[2] - (normal[2] * height / length)};
+    bool inside = true;
+    double edge_distance = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        SolidPoint const& from = corners[i];
+        SolidPoint const& to = corners[(i + 1) % corners.size()];
+        if (solidDot(solidCross(solidMinus(to, from), solidMinus(foot, from)), normal) < 0.0) {
+            inside = false;
+        }
+        edge_distance = std::min(edge_distance, segmentDistanceMm(p, from, to));
+    }
+    return inside ? std::fabs(height) : edge_distance;
+}
+
+/// \brief The exact signed distance from `p` to the convex polytope `P = {|u| <= half_up, |r| <=
+///   R(u), |f| <= F(u)}` with `R` linear from `bottom_r` at `u = -half_up` to `top_r` at `u =
+///   half_up` and `F` likewise from `bottom_f` to `top_f` (`p = (r, f, u)`); negative inside.
+/// \detail With `p` folded into `r, f >= 0`: inside `P` (on the inner side of the top, bottom,
+///   side `r = R(u)` and front `f = F(u)` planes) the largest of the four signed plane distances;
+///   outside, the smallest distance to the four faces of `P` in the folded octant, each a planar
+///   convex quadrilateral (`quadDistanceMm`).
+/// \pre `half_up > 0`; `bottom_r`, `top_r`, `bottom_f`, `top_f` > 0.
+[[nodiscard]] inline double taperedBoxDistanceMm(SolidPoint const& p, double bottom_r, double top_r,
+                                                 double bottom_f, double top_f, double half_up) {
+    double const r = std::fabs(p[0]);
+    double const f = std::fabs(p[1]);
+    double const u = p[2];
+    double const slope_r = (top_r - bottom_r) / (2.0 * half_up);
+    double const slope_f = (top_f - bottom_f) / (2.0 * half_up);
+    double const side =
+        (r - ((top_r + bottom_r) / 2.0) - (slope_r * u)) / std::sqrt(1.0 + (slope_r * slope_r));
+    double const front =
+        (f - ((top_f + bottom_f) / 2.0) - (slope_f * u)) / std::sqrt(1.0 + (slope_f * slope_f));
+    double const top = u - half_up;
+    double const bottom = -u - half_up;
+    if (side <= 0.0 && front <= 0.0 && top <= 0.0 && bottom <= 0.0) {
+        return std::max({side, front, top, bottom});
+    }
+    double const h = half_up;
+    std::array<std::array<SolidPoint, 4>, 4> const faces{{
+        {{{0.0, 0.0, h}, {top_r, 0.0, h}, {top_r, top_f, h}, {0.0, top_f, h}}},
+        {{{0.0, 0.0, -h}, {bottom_r, 0.0, -h}, {bottom_r, bottom_f, -h}, {0.0, bottom_f, -h}}},
+        {{{bottom_r, 0.0, -h}, {top_r, 0.0, h}, {top_r, top_f, h}, {bottom_r, bottom_f, -h}}},
+        {{{0.0, bottom_f, -h}, {0.0, top_f, h}, {top_r, top_f, h}, {bottom_r, bottom_f, -h}}},
+    }};
+    SolidPoint const folded{r, f, u};
+    double distance = std::numeric_limits<double>::infinity();
+    for (std::array<SolidPoint, 4> const& face : faces) {
+        distance = std::min(distance, quadDistanceMm(folded, face));
+    }
+    return distance;
+}
+
 /// \brief The exact signed distance from `p` to the convex hull of sphere(`a`, `ra`) and
 ///   sphere(`b`, `rb`) (a round cone); the larger sphere when one contains the other (`|b - a| <=
 ///   |ra - rb|`, including `a == b`).
@@ -73,24 +178,27 @@ inline namespace modelling {
 ///   round-cone distance: the convex hull of sphere(`a`, `radius`) and sphere(`b`, `end_radius`))
 ///   and `k_box`; for `k_ellipsoid` it is `(|((p - a) / h)| - 1) * min(h)` (`h` the semi-axes
 ///   `half_extents`, componentwise division), sign exact.
-///   `k_box`, with `(r, f, u) = p - a`, `top = half_extents.right`, `bottom =
-///   taper_bottom_half_right` (or `top` when 0), `ρ = rounding`: the solid is `P ⊕ B(ρ)`, `P`
-///   the product of the trapezoid in `(r, u)` symmetric about `r = 0` with half widths `top - ρ`
-///   at `u = half_extents.up - ρ` and `bottom - ρ` at `u = -(half_extents.up - ρ)`, and the
-///   interval `|f| <= half_extents.forward - ρ`. With `d_trap` the exact 2D signed distance to
-///   that trapezoid and `d_slab = |f| - (half_extents.forward - ρ)`, the value is
-///   `sqrt(max(d_trap, 0)² + max(d_slab, 0)²) - ρ` when either is positive, else `max(d_trap,
-///   d_slab) - ρ`. So `half_extents` and `taper_bottom_half_right` are outer sizes: the top face
-///   is at `u = half_extents.up`, the side faces at the top and bottom edges at `|r| = top` and
-///   `|r| = bottom`, the front and back at `|f| = half_extents.forward`; `bottom` may exceed
-///   `top`.
+///   `k_box`, with `(r, f, u) = p - a`, `ρ = rounding`, `U = half_extents.up - ρ`, `top_r =
+///   half_extents.right`, `bottom_r = taper_bottom_half_right` (or `top_r` when 0), `top_f =
+///   half_extents.forward`, `bottom_f = taper_bottom_half_forward` (or `top_f` when 0): the solid
+///   is `P ⊕ B(ρ)`, with `P = {|u| <= U, |r| <= R(u), |f| <= F(u)}`, `R` linear from `bottom_r -
+///   ρ` at `u = -U` to `top_r - ρ` at `u = U`, `F` likewise from `bottom_f - ρ` to `top_f - ρ` (a
+///   convex polytope symmetric in `r` and `f`). The value is the exact Euclidean signed distance
+///   to that solid: outside `P`, the Euclidean distance to `P` minus `ρ`; inside `P`, the largest
+///   signed distance to `P`'s six face planes minus `ρ`. When `bottom_f == top_f` it equals the
+///   product formula `sqrt(max(d_trap, 0)² + max(d_slab, 0)²) - ρ` (either positive) or
+///   `max(d_trap, d_slab) - ρ`, with `d_trap` the exact 2D signed distance to the `(r, u)`
+///   trapezoid of `P` and `d_slab = |f| - (top_f - ρ)`, computed by that formula. So the top and
+///   bottom faces lie at `u = ±half_extents.up`, and `half_extents`, `taper_bottom_half_right` and
+///   `taper_bottom_half_forward` are outer sizes, reached where the straight walls end (`ρ` inside
+///   the top and bottom faces). `bottom_r` and `bottom_f` may each exceed or undercut the top's.
 ///   Lower-bound property, every shape: a positive value never exceeds the
 ///   Euclidean distance from the point to the solid (for the ellipsoid because the solid scaled
 ///   by `k = |(p - a) / h|` contains the solid grown by `(k - 1) min(h)`). A capsule with `a == b`
 ///   is the sphere of the larger of its two radii (as is any capsule with `|b - a| <= |radius -
 ///   end_radius|`). Pure, deterministic, finite for finite input.
 /// \pre `part` well formed: positive radii and half extents; for a box `0 <= rounding <
-///   min(half_extents.forward, half_extents.up, top, bottom)`. A malformed part gives an
+///   min(top_f, bottom_f, half_extents.up, top_r, bottom_r)`. A malformed part gives an
 ///   unspecified finite value.
 [[nodiscard]] inline double bodyPartOutsideMm(BodyPart const& part, double right, double forward,
                                               double up) {
@@ -123,6 +231,15 @@ inline namespace modelling {
             double const tapered = detail::solidMm(part.taper_bottom_half_right);
             double const bottom = tapered > 0.0 ? tapered : top;
             double const inner_up = detail::solidMm(part.half_extents.up) - rho;
+            double const top_f = detail::solidMm(part.half_extents.forward);
+            double const tapered_f = detail::solidMm(part.taper_bottom_half_forward);
+            double const bottom_f = tapered_f > 0.0 ? tapered_f : top_f;
+            if (bottom_f != top_f) {
+                return detail::taperedBoxDistanceMm({rel[0], rel[1], rel[2]}, bottom - rho,
+                                                    top - rho, bottom_f - rho, top_f - rho,
+                                                    inner_up) -
+                       rho;
+            }
             double const d_trap =
                 detail::trapezoidDistanceMm(rel[0], rel[2], bottom - rho, top - rho, inner_up);
             double const d_slab =

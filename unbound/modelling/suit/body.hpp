@@ -24,8 +24,9 @@ inline namespace modelling {
 ///   `k_sphere`: centre `a`, `radius`. `k_ellipsoid`: centre `a`, semi-axes `half_extents` along
 ///   the frame axes. `k_capsule`: convex hull of sphere(`a`, `radius`) and sphere(`b`,
 ///   `end_radius`). `k_box`: rounded box centred on `a`, `half_extents.right` its top face's half
-///   width, `taper_bottom_half_right` its bottom face's (0: equal to the top; may be wider), edges
-///   rounded by `rounding`.
+///   width, `taper_bottom_half_right` its bottom face's (0: equal to the top; may be wider),
+///   `half_extents.forward` its top face's half depth, `taper_bottom_half_forward` its bottom
+///   face's half depth (0: equal to the top's), edges rounded by `rounding`.
 enum class BodyPartShape : U8 { k_sphere, k_ellipsoid, k_capsule, k_box };
 
 /// \brief What a body part is: the eight centre parts (`k_head` .. `k_backpack`), then the eleven
@@ -61,7 +62,8 @@ enum class BodySide : U8 { k_center, k_left, k_right };
 ///   sphere, ellipsoid or box centre, or capsule axis start. `b`: capsule axis end. `radius`:
 ///   sphere; capsule at `a`. `end_radius`: capsule at `b` (equal to `radius` for a plain capsule).
 ///   `half_extents`: ellipsoid semi-axes; box half extents (outer sizes, axis-aligned in the body
-///   frame). `taper_bottom_half_right`, `rounding`: box only (see `BodyPartShape::k_box`).
+///   frame). `taper_bottom_half_right`, `rounding`, `taper_bottom_half_forward`: box only (see
+///   `BodyPartShape::k_box`).
 struct BodyPart {
     BodyPartKind kind;
     BodySide side;
@@ -73,6 +75,9 @@ struct BodyPart {
     FrameOffsetMm half_extents;
     MilliMeterI32 taper_bottom_half_right{};
     MilliMeterI32 rounding{};
+    /// The bottom face's half depth of a box (0: equal to `half_extents.forward`; may differ from
+    /// it either way). Box only; 0 for every other shape.
+    MilliMeterI32 taper_bottom_half_forward{};
     constexpr bool operator==(BodyPart const&) const = default;
 };
 
@@ -192,9 +197,9 @@ struct BodyPartBones {
 
 /// \brief `part` grown by `delta`: sphere `radius + delta`; ellipsoid every semi-axis `+ delta`;
 ///   capsule `radius` and `end_radius` `+ delta`; box every half extent, `rounding` and a positive
-///   `taper_bottom_half_right` `+ delta` (0 stays 0). `a`, `b`, kind, side, shape unchanged. With
-///   `bodyPartOutsideMm` (body_solid.hpp) the grown solid is the original's Minkowski sum with a
-///   ball of radius `delta` for the sphere, capsule and box.
+///   `taper_bottom_half_right` and `taper_bottom_half_forward` `+ delta` (0 stays 0). `a`, `b`,
+///   kind, side, shape unchanged. With `bodyPartOutsideMm` (body_solid.hpp) the grown solid is the
+///   original's Minkowski sum with a ball of radius `delta` for the sphere, capsule and box.
 /// \pre `delta >= 0`.
 [[nodiscard]] constexpr BodyPart inflatedPart(BodyPart part, MilliMeterI32 delta) {
     switch (part.shape) {
@@ -216,6 +221,7 @@ struct BodyPartBones {
                                  .up = part.half_extents.up + delta};
             part.rounding += delta;
             if (part.taper_bottom_half_right > 0 * mm) part.taper_bottom_half_right += delta;
+            if (part.taper_bottom_half_forward > 0 * mm) part.taper_bottom_half_forward += delta;
             break;
     }
     return part;
@@ -347,7 +353,8 @@ namespace detail {
                     .end_radius = 0 * mm,
                     .half_extents = {},
                     .taper_bottom_half_right = 0 * mm,
-                    .rounding = 0 * mm};
+                    .rounding = 0 * mm,
+                    .taper_bottom_half_forward = 0 * mm};
 }
 
 /// \brief An ellipsoid part.
@@ -362,7 +369,8 @@ namespace detail {
                     .end_radius = 0 * mm,
                     .half_extents = semi_axes,
                     .taper_bottom_half_right = 0 * mm,
-                    .rounding = 0 * mm};
+                    .rounding = 0 * mm,
+                    .taper_bottom_half_forward = 0 * mm};
 }
 
 /// \brief A (conic) capsule part along `a`-`b`, `radii.start` at `a`, `radii.end` at `b`.
@@ -377,7 +385,8 @@ namespace detail {
                     .end_radius = radii.end,
                     .half_extents = {},
                     .taper_bottom_half_right = 0 * mm,
-                    .rounding = 0 * mm};
+                    .rounding = 0 * mm,
+                    .taper_bottom_half_forward = 0 * mm};
 }
 
 /// \brief A rounded (tapered) box part.
@@ -393,7 +402,8 @@ namespace detail {
                     .end_radius = 0 * mm,
                     .half_extents = half_extents,
                     .taper_bottom_half_right = bottom_half_right,
-                    .rounding = rounding};
+                    .rounding = rounding,
+                    .taper_bottom_half_forward = 0 * mm};
 }
 
 /// \brief The torso block `block` spanning the heights `bottom_up` .. `top_up` on the centre
