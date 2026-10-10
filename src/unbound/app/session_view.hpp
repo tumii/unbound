@@ -55,6 +55,7 @@ struct KillCamView {
 ///   pointer member is non-null after the first publish (empty vectors, not null) -- and, thanks
 ///   to SessionView's own default member initializers, even before the first `setWorld`/
 ///   `setRoster`/etc. call.
+/// \todo ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
 struct SessionView {
     TickPoint world_tick = tickFromNanos(0);
     /// The movement constraint the published world steps under (`effectiveConstraint` of the

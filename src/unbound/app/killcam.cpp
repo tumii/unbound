@@ -33,6 +33,7 @@ bool isUngatedKeyDown(KillCamInputEvent const& event, KillCamBindings const& bin
 }
 
 /// \brief The kill-cam verdict for a fresh key press (see classifyKillCamInput).
+/// \todo ISSUE 26-09-30-05 Kill-cam and follow announcement UI gaps
 KillCamInput classifyKeyDown(KillCamInputEvent const& event, KillCamBindings const& bindings,
                              bool body_held) {
     int const key = event.scancode;

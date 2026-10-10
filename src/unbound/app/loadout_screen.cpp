@@ -134,6 +134,7 @@ std::string weaponOptionLabel(weapon::WeaponType t) {
 }
 
 bool drawSuitRadio(suit::SuitType* suit) {
+    // ISSUE 26-09-26-05 Hand-written suit lists should read suit::k_suits
     static constexpr std::array<suit::SuitType, 3> k_suits = {
         suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
     bool changed = false;
@@ -686,6 +687,7 @@ void drawLoadoutScreen(LoadoutScreen* screen, GameConfig* config, std::string co
     float const window_h = display_size.y - 2.0f * k_loadout_window_margin_px;
     ImGui::SetNextWindowPos(ImVec2(display_size.x * 0.5f, display_size.y * 0.5f), ImGuiCond_Always,
                             ImVec2(0.5f, 0.5f));
+    // ISSUE 26-09-05-01 Scale HUD, ImGui fonts and menus with resolution
     ImGui::SetNextWindowSize(ImVec2(window_w, window_h), ImGuiCond_Always);
     ImGui::Begin("Loadouts (N or Esc to close)", &screen->open, ImGuiWindowFlags_NoResize);
     if (ImGui::Button("Save")) saveLoadoutScreen(screen, config, config_dir);

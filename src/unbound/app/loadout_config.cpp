@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "src/unbound/config/game_config_fields.hpp"
+// ISSUE 26-09-03-08 Render include and BUILD dep hygiene after the header extraction
 #include "src/unbound/physics/weapon.hpp"
 #include "unbound/common/suit/suits.hpp"
 #include "unbound/common/weapon/weapon_table.hpp"
@@ -165,6 +166,7 @@ std::string weaponConfigName(weapon::WeaponType weapon) {
 // A position carries no size of its own, so every position offers the
 // SAME choice list (every non-melee table row) -- filtering by what actually fits happens in the
 // loadout screen (weaponFitsLoadout) and nowhere in this schema.
+// ISSUE 26-09-02-03 App dead code and publishWorld/main.cpp nits
 constexpr std::array<InventorySlot, 4> k_weapon_slots = {
     InventorySlot::k_weapon_1, InventorySlot::k_weapon_2, InventorySlot::k_weapon_3,
     InventorySlot::k_weapon_4};

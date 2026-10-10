@@ -203,6 +203,8 @@ SlotWeapons noWeapons() {
     return weapons;
 }
 
+// ISSUE 26-09-29-13 Heavy large-arm root joint dips into chest box; no body test
+// ISSUE 26-10-05-06 Joint limits constants, helpers and smoke nits
 TEST(BodyNoClipTest, TheCoreMannequinNeverClipsItselfOverTheDrivenSetWithTheArmsAtRest) {
     for (suit::SuitType const suit : k_suits) {
         std::vector<Driven> const set = drivenSet(suit, noWeapons(), InventorySlot::k_weapon_1);

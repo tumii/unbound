@@ -155,6 +155,8 @@ SkeletonPose withLimb(suit::SuitType suit, SkeletonPose pose, Limb limb, LimbDir
 
 // --- A1 ---
 
+// ISSUE 26-10-05-06 Joint limits constants, helpers and smoke nits
+// ISSUE 26-10-06-02 Held arm in view ray and reach
 TEST(JointLimitsBakeTest, RebuildingTheLightTableGivesTheBakedBytes) {
     std::vector<std::byte> const rebuilt =
         serializeJointLimitTable(buildJointLimitTable(suit::SuitType::k_light));

@@ -105,6 +105,7 @@ inline constexpr MilliMeterF64 k_two_bone_full_reach_tolerance_mm = 1e-6 * mm;
 ///   orthogonal to `target - root`, `dot(joint - root, n) >= 0`. If `bend_hint` is parallel to
 ///   `target - root`, any unit vector orthogonal to it is used (deterministic: the cross product
 ///   with world +z, or with world +x if that is shorter than 1e-9). Pure, deterministic.
+/// \todo ISSUE 26-09-30-14 Skeleton/solveTwoBone robustness, untested branches, nits
 [[nodiscard]] TwoBonePosture solveTwoBone(Vec3<Length> const& root, Vec3<Length> const& target,
                                           Length first, Length second,
                                           Vec3<double> const& bend_hint);

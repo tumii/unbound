@@ -79,6 +79,7 @@ WeaponBoxPose makeAxisAlignedPose(Vec3<Length> center, Vec3<double> forward, Vec
     return WeaponBoxPose{center, forward, right, cross(right, forward), half_extents};
 }
 
+// ISSUE 26-09-03-21 Weapon geometry, pose and sidearm test/doc nits
 TEST(BlendWeaponPoseTest, TAtOrBelowZeroReturnsFromsCenterAndAboveOneReturnsTos) {
     WeaponBoxPose const from = makeAxisAlignedPose(
         Vec3<Length>{0.0 * mm, 0.0 * mm, 0.0 * mm}, Vec3<double>{1.0, 0.0, 0.0},

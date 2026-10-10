@@ -169,6 +169,8 @@ struct SpectatorFrame {
 ///   k_follow (the follow camera on `target()` in `followView()`), k_flying_to (a FlyTo glide
 ///   toward the top-view pose or toward `target()`'s destination pose). `target()` names the agent
 ///   followed, flown to, or awaited.
+/// \todo ISSUE 26-08-04-02 2D backend gaps: spectator camera and marker beams
+/// \todo ISSUE 26-09-30-25 Spectator camera/HUD split, dead field and contract docs
 class SpectatorCamera {
    public:
     /// \brief Starts in k_free_fly at `start`, no target, view k_first, not awaiting.

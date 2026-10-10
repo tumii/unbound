@@ -52,6 +52,7 @@ void pushMatchEvent(MatchEventData const& event, std::int64_t now_ns,
 /// \brief The render-side match view of the broadcast `state`: its fields copied, `round_based`
 ///   from the mode's rules, `events` = `events`, the local agent and team as given, and the phase
 ///   deadline re-expressed as `phase_remaining_ns` = phase_ends_ns - world_ns (0 once passed).
+/// \todo ISSUE 26-09-28-23 CTF overtime test gaps and stale client overtime state
 [[nodiscard]] MatchViewState makeMatchView(MatchStateData const& state, std::int64_t world_ns,
                                            std::uint64_t local_agent_id, std::uint8_t local_team,
                                            std::deque<MatchEventTag> const& events);
@@ -168,6 +169,7 @@ class SpoolPublisher {
 
 /// \brief The kill-cam part of a spooled state: where it ends on its own and
 ///   whether the player has interacted with it.
+/// \todo ISSUE 26-09-30-37 Spooling untested paths and unmeasured tick cost
 struct KillCamSpool {
     /// The recording time the kill-cam ends at without interaction (death + k_killcam_tail_ns).
     NanosecondI64 end{};
@@ -179,6 +181,7 @@ struct KillCamSpool {
 /// \brief A live thread's spooling state: live when
 ///   `clock` is empty, spooled (showing the rewind buffer at the clock's position) otherwise;
 ///   a spooled state with `killcam` set is a kill-cam.
+/// \todo ISSUE 26-09-30-24 Replay playback and recording API/doc nits
 struct SpoolState {
     std::optional<replay::PlaybackClock> clock;
     /// Set only together with `clock`.
@@ -246,6 +249,7 @@ struct SpoolState {
 ///   (`jumps()` >= 1); the caller treats entering the spooled state as a jump anyway. Returning
 ///   to live drops the clock.
 /// \pre start <= head; wall >= 0.
+/// \todo ISSUE 26-09-30-36 Kill-cam thread paths untested
 [[nodiscard]] SpoolState nextSpoolState(SpoolState state,
                                         std::optional<PlaybackCommand> const& command,
                                         bool watching, NanosecondI64 start, NanosecondI64 head,

@@ -125,6 +125,7 @@ TEST(BuildPreviewOverlaysTest, ShowPathWithoutASubjectGivesNoTube) {
     EXPECT_TRUE(buildPreviewOverlays(in).tubes.empty());
 }
 
+// ISSUE 26-09-30-33 Laser and ballistic test gaps
 TEST(BuildPreviewOverlaysTest, TheLaserWithoutABodyGivesNoBeamAndNoTube) {
     Scene const scene;
     PreviewOverlayInputs in = scene.inputs();

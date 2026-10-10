@@ -195,6 +195,10 @@ struct CarrierArmPoses {
 ///   world-referenced; a holding pair member's effector is on
 ///   its target within `k_arm_chain_target_tolerance_mm` whenever it was at zero motion and the
 ///   target is still within `4L` of `joint[1]`.
+/// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
+/// \todo ISSUE 26-09-28-16 Heavy impaler holds
+/// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
+/// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
 [[nodiscard]] CarrierArmPoses carrierArmPoses(PlayerState const& state, WeaponAim const& aim,
                                               TickPoint now, BodyMotion const& motion = {});
 

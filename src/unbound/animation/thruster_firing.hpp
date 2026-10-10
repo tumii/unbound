@@ -97,6 +97,7 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 ///   evaluates the samples inside each part's bounding box grown by the widest flame and the
 ///   margin, which cannot change the result: the result is as if every sample were tested. Pure,
 ///   deterministic.
+/// \todo ISSUE 26-10-01-15 Thruster pods/flames pass through arms and guns
 [[nodiscard]] std::optional<std::size_t> flameObstaclePart(std::span<BodyPart const> parts,
                                                            Vec3<double> const& center,
                                                            MilliMeterI32 radius,
@@ -108,6 +109,7 @@ inline constexpr double k_exhaust_sample_step_mm = 10.0;
 ///   drawn body (arm parts excluded, `isThrusterObstacle`) and the pack. Other orbs are not
 ///   obstacles here. \pre `suit` valid; `index < suitThrusters(suit).size()`; `exhaust` unit;
 ///   `length >= 0`.
+/// \todo ISSUE 26-10-01-16 Thruster aim slew, raised mains, test gaps
 [[nodiscard]] bool exhaustClearsBody(suit::SuitType suit, std::size_t index,
                                      Vec3<double> const& exhaust, MilliMeterF64 length);
 

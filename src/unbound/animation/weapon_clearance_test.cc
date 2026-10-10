@@ -832,6 +832,11 @@ void measurePromises(Tally& tally, Stance stance, int pitch_limit_deg, double ah
 
 // Promises A and D standing: grounded, not skiing, view pitches -89 to +89. Measured, not
 // promised where `report` does not assert.
+// ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
+// ISSUE 26-10-01-11 Body motion promises fail in specific cases
+// ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
+// ISSUE 26-10-03-05 Ski knees vs guns and deep dip
+// ISSUE 26-09-15-06 Idle arm and hang pose interpenetrate stowed guns
 TEST(BodyMotionPromisesTest, StandingNoGunEntersTheBodyAndTheRightHandReachesTheGrip) {
     Tally tally{};
     measurePromises(tally, Stance::k_standing, 89, 0.0, 0.0);

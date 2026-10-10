@@ -118,6 +118,7 @@ namespace detail {
 ///   transforms every box's centre and axes alike. The left hand on a frame is the mirror image of
 ///   the right hand on that frame through the plane of `hand.forward` and `hand.up` through `P`
 ///   (each box's centre mirrored, its half extents equal). Pure.
+/// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
 [[nodiscard]] inline HandPose handPose(suit::SuitType suit, BodySide side, BoneFrame const& hand,
                                        HandGrip grip) {
     HandGeometry const& g = suitHand(suit);

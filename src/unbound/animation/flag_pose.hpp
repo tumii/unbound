@@ -49,6 +49,7 @@ namespace unbound {
 ///   motion. The pole (vertical) and the bar (`h.right`) are world-referenced, so the result
 ///   differs from its zero-motion result only through the hand of `armPose` it reads and the end
 ///   of the pull-in path (`flagPullInGrip` with `motion`).
+/// \todo ISSUE 26-09-15-00 Fix flag banner, patch and wall clipping
 [[nodiscard]] inline FlagPose heldFlagPose(PlayerState const& holder, FlagState const& flag,
                                            Vec3<double> const& aim_dir, TickPoint now,
                                            BodyMotion const& motion = {}) {

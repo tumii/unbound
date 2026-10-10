@@ -110,6 +110,7 @@ inline constexpr char const* k_spawn_bounds_refusal_text =
                               "",
                               "",
                               JoinPromptTone::k_step};
+        // ISSUE 26-09-02-00 Watching prompt promises only F1-F4 although F5 auto-joins
         case JoinStage::k_watching:
             return JoinPrompt{true,
                               0,

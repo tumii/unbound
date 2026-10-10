@@ -95,6 +95,7 @@ class TutorialShell {
 
     /// \brief The last update's view popup, unless one of that kind was already dismissed this
     ///   run (nullopt outside the tutorial).
+    /// \todo ISSUE 26-09-22-00 Tutorial popup hidden after one tick when blocker group dies early
     [[nodiscard]] std::optional<ui::TutorialPopup> currentPopup() const;
 
     /// \brief Whether a popup_dismissed now would be taken: the current popup has been shown

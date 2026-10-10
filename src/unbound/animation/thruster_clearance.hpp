@@ -24,6 +24,7 @@ static_assert(k_thruster_clearance_cells_per_edge % 2 == 1);
 ///   `c`'s representative direction (`thrusterClearanceCellRepresentative`,
 ///   animation/thruster_firing.hpp). `pods` is the suit's pod count; entries at or past `pods` have
 ///   no bit set.
+/// \todo ISSUE 26-09-28-05 Jet flames pass through the suit own limbs and weapons
 struct ThrusterClearance {
     std::array<std::bitset<k_thruster_clearance_cells>, k_max_thrusters> clear{};
     std::size_t pods = 0;

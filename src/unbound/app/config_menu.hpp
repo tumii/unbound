@@ -17,9 +17,8 @@
 // The in-game settings menu: a modal ImGui overlay that walks the same
 // descriptor table (game_config_fields.hpp) the browser config UI's /schema
 // consumes, rendering one widget per field kind directly in-process -- no
-// localhost round-trip. See ISSUES.md for the deferred items (HUD/loadout
-// domains have no fields yet; most graphics/server settings apply next launch
-// -- input, player identity and master_volume_percent re-apply live).
+// localhost round-trip. Most graphics/server settings apply next launch
+// -- input, player identity and master_volume_percent re-apply live.
 namespace unbound::app {
 
 /// \brief The ImGui widget a FieldSpec alternative renders as.
@@ -188,6 +187,7 @@ void openConfigMenu(ConfigMenuState* menu, std::string const& config_dir);
 ///   written, the in-memory edits kept); a rejection's error shows under it.
 /// \pre out_open_hud_browser != nullptr; out_open_loadout_screen != nullptr;
 ///   time_scale != nullptr.
+/// \todo ISSUE 26-09-30-06 Spectator HUD lists, config menu errors and hit-test size
 bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
                     std::vector<render::HudParseError> const& hud_errors,
                     bool* out_open_hud_browser, bool* out_open_loadout_screen,

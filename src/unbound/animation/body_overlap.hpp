@@ -30,6 +30,7 @@ struct PartOverlap {
 ///   region of lattice points is skipped only when `bodyPartOutsideMm`'s lower-bound property
 ///   proves that no point of it lies inside one of the two parts, so the result is the same as
 ///   testing every lattice point.
+/// \todo ISSUE 26-10-05-05 Mannequin and compact-pod body test/doc nits
 [[nodiscard]] std::vector<PartOverlap> bodySelfOverlaps(PlayerState const& state,
                                                         SkeletonPose const& pose, BodyLayer layer,
                                                         double lattice_mm);

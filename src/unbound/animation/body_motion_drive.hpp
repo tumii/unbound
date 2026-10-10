@@ -120,6 +120,7 @@ inline constexpr double k_body_motion_degree = std::numbers::pi / 180.0;
 ///   Engineering; bounded by promise C (file comment), which holds with it (so does D, the
 ///   right hand's reach, for every gun but the ball launcher; the light suit's ball launcher
 ///   misses at +45 with full sideways velocity). No lower value was needed.
+/// \todo ISSUE 26-10-01-12 Body motion and stride taste
 inline constexpr double k_air_lean_max = 15.0 * k_body_motion_degree;
 
 /// \brief The horizontal speed at which the flight lean reaches `k_air_lean_max` (20 m/s, 72
@@ -136,6 +137,7 @@ inline constexpr std::int64_t k_body_motion_snap_ns = 1'000'000'000;
 
 /// \brief The largest ski crouch drop as a percentage of the suit height (at most about 8 %
 ///   of the suit height).
+/// \todo ISSUE 26-10-03-05 Ski knees vs guns and deep dip
 inline constexpr int k_crouch_drop_cap_percent = 8;
 
 /// \brief The knee-bend drop of a skiing `suit`.
@@ -148,6 +150,7 @@ inline constexpr int k_crouch_drop_cap_percent = 8;
 ///   view pitches -45 to +45 degrees every gun is clear of the posed body and the right hand
 ///   reaches the grip of every gun but the ball launcher; under the drop the ball launcher's grip
 ///   may be out of reach at upward looks on every suit) hold at these drops.
+/// \todo ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
 [[nodiscard]] constexpr Length crouchDrop(suit::SuitType suit) {
     switch (suit) {
         case suit::SuitType::k_light:

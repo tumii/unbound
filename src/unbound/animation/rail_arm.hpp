@@ -103,6 +103,7 @@ struct RailReach {
 ///   root` (the slide, the soft target and the hint are all continuous; the soft target meets
 ///   `a(slide)` where `d == c`). Pure, deterministic: two calls with the same arguments give
 ///   identical bits.
+/// \todo ISSUE 26-10-04-00 Rail arm: gun path, no-snap, test nits
 [[nodiscard]] inline RailArmPose railArmSolve(Vec3<Length> const& root, Length l1, Length l2,
                                               Vec3<double> const& hint, WeaponBoxPose const& box,
                                               WeaponPart const& rail, Length preferred) {
@@ -180,6 +181,7 @@ struct RailReach {
 ///   root-to-target chord. `motion`: the root and `Q` follow `torsoSkeletonPose(state, aim_frame,
 ///   motion)`; `box` and `preferred` are the caller's and are not moved by it. Pure,
 ///   deterministic.
+/// \todo ISSUE 26-09-28-16 Heavy impaler holds
 [[nodiscard]] inline RailArmPose railArmPose(PlayerState const& state,
                                              Vec3<double> const& aim_frame, double side,
                                              WeaponBoxPose const& box, WeaponPart const& rail,

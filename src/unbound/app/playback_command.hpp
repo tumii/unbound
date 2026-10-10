@@ -22,6 +22,7 @@ enum class PlaybackCommandKind : std::uint8_t {
 ///   recording time for k_jump_to; unused otherwise. `percent` is the requested speed for
 ///   k_set_speed (the spectator HUD's speed bar), snapped by
 ///   `PlaybackClock::setSpeed`; unused otherwise.
+/// \todo ISSUE 26-09-30-39 Playback command queue and /restart spool buffer
 struct PlaybackCommand {
     std::uint64_t request_id = 0;
     PlaybackCommandKind kind = PlaybackCommandKind::k_toggle_pause;

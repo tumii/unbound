@@ -122,6 +122,9 @@ struct ThrusterMount {
 ///   `connector_radius_mm` (1e-6) of the chosen `E` point; a shoulder anchor `w_s` past the ray's
 ///   first point in its host; a pan-only anchor 2 mm inside its host
 ///   along its nearest-point direction (1e-3). Pure, deterministic.
+/// \todo ISSUE 26-09-29-04 Fix thruster pod, strut and back layout
+/// \todo ISSUE 26-10-01-15 Thruster pods/flames pass through arms and guns
+/// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
 [[nodiscard]] std::vector<ThrusterMount> thrusterMounts(suit::SuitType suit,
                                                         ThrusterCandidate const& c,
                                                         MilliMeterF64 length);

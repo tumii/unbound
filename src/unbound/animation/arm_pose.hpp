@@ -67,6 +67,8 @@ struct ArmMotion {
 ///   return`, else `k_idle`; else `k_idle`. For `state.arm.item == ArmItem::k_weapon` the arm is
 ///   never charging/cooling (the arm weapon fires through the ordinary hand-weapon path, never
 ///   `stepArm`), so this always reads `k_idle`. Pure.
+/// \todo ISSUE 26-09-20-01 Throw-swing animation plays while overcharge suppresses the throw
+/// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] inline ArmMotion armMotion(PlayerState const& state) {
     if (state.arm.charge_ns > 0 * ns) {
         double const progress = std::clamp(static_cast<double>(toNanos(state.arm.charge_ns)) /
@@ -208,6 +210,7 @@ struct FlagReach {
 
 /// \brief The first flag of `flags` that `state` carries (`phase == k_carried`, `holder ==
 ///   state.agent_id`); `nullptr` when none.
+/// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
 [[nodiscard]] inline FlagState const* carriedFlag(PlayerState const& state,
                                                   std::span<FlagState const> flags) {
     for (FlagState const& flag : flags) {
@@ -290,6 +293,7 @@ struct FlagReach {
 ///   capsule) and do not depend on it; only the end `G1` is body-attached, so the pull-in ends on
 ///   the moved carry hand and hands over to `armPose` without a step. With the zero motion `G1` is
 ///   the upright carry hand and every statement above holds as written.
+/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 [[nodiscard]] inline std::optional<Vec3<Length>> flagPullInGrip(PlayerState const& state,
                                                                 WeaponAim const& aim, TickPoint now,
                                                                 FlagState const& flag,
@@ -520,6 +524,9 @@ struct FlagReach {
 ///   l1 + l2 + l3`). `throwOrigin` and the follow-through direction are world-referenced; the flag
 ///   pull-in grip is `flagPullInGrip(state, aim, now, flag, motion)` (its path world-referenced,
 ///   its end on the moved carry hand).
+/// \todo ISSUE 26-09-07-11 armPose/updateTrails comment blocks and missing \brief on angle helpers
+/// \todo ISSUE 26-09-15-06 Idle arm and hang pose interpenetrate stowed guns
+/// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
 [[nodiscard]] inline ArmPose armPose(PlayerState const& state, WeaponAim const& aim, TickPoint now,
                                      std::span<FlagState const> flags,
                                      BodyMotion const& motion = {}) {

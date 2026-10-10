@@ -149,6 +149,7 @@ MarkerPart buildMarkerPart(PreviewOverlayInputs const& inputs,
         if (turret.tracked_agent.has_value()) {
             Vec3<Length> const emitter = markerEmitterPoint(turret);
             LaserRayHit const hit =
+                // ISSUE 26-09-28-00 Fix trajectory preview beam visibility, seams and test gaps
                 castLaserRay(world.agents, *inputs.map, std::nullopt, emitter,
                              markerAimDirection(turret), range_mm, k_marker_laser_solid_step_mm);
             part.beams.push_back(MarkerBeam{toRenderMm(emitter), toRenderMm(hit.end), color});

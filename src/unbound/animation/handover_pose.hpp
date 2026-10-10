@@ -262,6 +262,7 @@ namespace detail {
 ///   applied inversely to x - R.chest.origin)`, `R = restSkeletonPose(state, aim.frame)`) and `V`
 ///   likewise for the pelvis, `k_stow`, `k_front_turned` and `k_hand_back` are `C` of their
 ///   zero-motion boxes (centre and axes) and `k_hand_over` and `k_hip_up` are `V` of theirs.
+/// \todo ISSUE 26-09-20-12 Throw swing animation plays or pops incorrectly
 [[nodiscard]] inline WeaponBoxPose swingKeyframe(PlayerState const& state, WeaponAim const& aim,
                                                  InventorySlot slot, SwingKey key,
                                                  BodyMotion const& motion = {}) {

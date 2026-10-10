@@ -115,8 +115,7 @@ constexpr float k_label_column_px = 220.0f;
 // live; `graphics` and `server` are mixed (master_volume_percent and
 // respawn_delay_s respectively, see fieldAppliesLive above), so their headers
 // still read "(restart to apply)" and the one live field in each is annotated
-// individually. See ISSUES.md for wiring up the rest (window/render backend,
-// net/server).
+// individually.
 bool sectionAppliesLive(ConfigSection section) {
     return section == ConfigSection::k_input || section == ConfigSection::k_player ||
            section == ConfigSection::k_hud;
@@ -543,6 +542,7 @@ bool drawConfigMenu(ConfigMenuState* menu, GameConfig* config,
             ImGui::Separator();
         }
         if (section == ConfigSection::k_loadouts) {
+            // ISSUE 26-09-19-10 Decide: loadout hint sits in last of six settings sections
             ImGui::TextWrapped("%s", loadoutHintText(*config).c_str());
             if (ImGui::Button("Open loadout screen")) *out_open_loadout_screen = true;
             ImGui::Separator();

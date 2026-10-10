@@ -38,6 +38,7 @@ namespace unbound {
 ///   body above the legs is lowered along its own up axis, the feet staying planted and the knees
 ///   bending forward; zero at rest. The four stride fields step the feet;
 ///   all zero at rest.
+/// \todo ISSUE 26-10-01-12 Body motion and stride taste
 struct BodyMotion {
     double root_pitch = 0.0;
     double root_roll = 0.0;

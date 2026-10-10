@@ -1092,7 +1092,7 @@ TEST(RunPhysicsThreadTimeScaleTest, PauseFreezesTheWorldTickAndResumeAdvancesIt)
     EXPECT_EQ(resumed_scene.tape.epoch_ns, live_scene.tape.epoch_ns);
 }
 
-// The concrete trigger behind symptom (b) in ISSUES.md: "picking a TEAM
+// The concrete trigger behind the join-funnel bypass: "picking a TEAM
 // spawns you immediately -- the loadout and spawn-point steps are skipped
 // entirely." A team pick alone (no RespawnRequest -- loadout/spawn-point
 // never confirmed) must leave the session bodiless.
@@ -1132,7 +1132,7 @@ TEST(JoinFunnelBypassRegressionTest, LocalPlayIsBodilessAfterATeamPickAloneInDue
 
     LocalPlayerView const view = session_view_buffer.read().local;
     EXPECT_FALSE(view.has_body)
-        << "a team pick alone must not skip loadout and spawn-point -- ISSUES.md symptom (b)";
+        << "a team pick alone must not skip loadout and spawn-point";
 }
 
 TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
@@ -1172,7 +1172,7 @@ TEST(JoinFunnelBypassRegressionTest, ListenHostIsBodilessUntilAConfirmedSpawn) {
 
     LocalPlayerView const view = session_view_buffer.read().local;
     EXPECT_FALSE(view.has_body)
-        << "--host must land on the map/spawn picker, not straight into play (ISSUES.md)";
+        << "--host must land on the map/spawn picker, not straight into play";
 }
 
 // Regression for "we still spawn with melee equipped, always": nothing is ever published to

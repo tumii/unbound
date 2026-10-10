@@ -107,6 +107,7 @@ char const* kindName(ArmViolationKind k) {
 
 // --- the pitch set ---
 
+// ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
 TEST(ArmReadyPitchesTest, AreTheThirteenDocumentedPitchesAscending) {
     std::array<I32, 13> const want{-89, -75, -60, -45, -30, -15, 0, 15, 30, 45, 60, 75, 89};
     EXPECT_EQ(k_arm_ready_pitches, want);

@@ -66,6 +66,7 @@ inline constexpr double k_shoulder_rest_margin_mm = 10.0;
 ///   `k_shoulder`, whose orb rests on the joint (`thrusterShoulderRestUpMm`) and may stand off the
 ///   body by at most the drawn joint radius plus its own: `shoulder_joint_radius +
 ///   drawnInflation(k_shoulder_joint, body.inflation) + radius`. Pure.
+/// \todo ISSUE 26-10-05-01 Thruster/pack/carrier measured residuals
 [[nodiscard]] double thrusterOrbGapMaxMm(ThrusterRole role, MilliMeterI32 radius,
                                          BodyProportions const& body);
 
@@ -132,6 +133,7 @@ struct ThrusterCheckFiring {
 ///   buildThrusterClearance(suit, length)` these are `render::thrusterPodPoses`' centres, axes and
 ///   firing flags for the scene's state, aim and motion with the thrust opposite the exhaust. Pure.
 /// \pre as `thrusterMounts`; `clearance` built for `c` with `length`; `exhaust < 26`.
+/// \todo ISSUE 26-10-05-03 Thruster strict field and orb coverage
 [[nodiscard]] ThrusterCheckFiring thrusterCheckFiring(suit::SuitType suit,
                                                       ThrusterCandidate const& c,
                                                       ThrusterClearance const& clearance,

@@ -431,6 +431,7 @@ void drawSpawnButton(unbound::app::ScreenRect const& rect, std::string const& te
 
 }  // namespace
 
+// ISSUE 26-09-16-05 main.cpp is about 2820 lines against the < 2000 target
 int main(int argc, char** argv) {
     // Fills the loadouts domain's enum choices from the game's own weapon/suit tables, before
     // anything touches the schema (config dir seeding just below, /schema, any parse).
@@ -794,6 +795,7 @@ int main(int argc, char** argv) {
                                                    : config.map_path;
     unbound::GameMap map;
     try {
+        // ISSUE 26-09-30-42 main.cpp reports any loadMap failure as map not found
         map = unbound::loadMap(map_path);
     } catch (std::exception const& e) {
         if (replay_mode) {
@@ -1320,6 +1322,7 @@ int main(int argc, char** argv) {
     // published rather than a spawn the player confirmed: the server may refuse it (an eliminated
     // round-based player, a queued ladder loser), so it never shows the "Spawning..." in-flight
     // text. Cleared by any later publish and by the next body.
+    // ISSUE 26-10-03-07 Spawn loop and kill-cam: refused respawn, zoom, grace
     bool automatic_respawn_in_flight = false;
     // Whether the published local body existed last frame: the death edge's memory.
     bool ego_had_body_last_frame = false;
@@ -1369,6 +1372,7 @@ int main(int argc, char** argv) {
     bool death_respawn_published = false;
     // The running followed-player name announcement and last frame's follow
     // target (nullopt = not following an agent), stepped by ui::nextFollowAnnouncement.
+    // ISSUE 26-09-30-05 Kill-cam and follow announcement UI gaps
     std::optional<unbound::ui::FollowAnnouncement> follow_announcement;
     std::optional<std::uint64_t> last_follow_target;
     // SessionView::killcam.ends as last seen: a rise is a kill-cam that ended on its own.
@@ -1581,6 +1585,7 @@ int main(int argc, char** argv) {
         last_mouselook_view = target;
         look_view_pitch = unbound::app::clampMouselookPitch(look_view_pitch, view_mode);
     };
+    // ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
     auto const leave_mouselook = [&] {
         view_mode = unbound::ViewMode::k_side;
         if (app_mode == unbound::AppMode::k_playing && !awaiting_respawn) {
@@ -1650,6 +1655,7 @@ int main(int argc, char** argv) {
     // Whether the published local body waits for SPAWN NOW -- it holds until
     // release and its hold has not run out to 0 (a hold of 0, respawn_delay_s = 0, is a live
     // body whatever the flag says, exactly as the sim treats it).
+    // ISSUE 26-09-30-03 Spawn-hold latch in menus and kill-cam test gaps
     auto const held_for_release = [&] {
         return view->local.has_body && view->local.state.vitals.hold_until_release &&
                view->local.state.vitals.spawn_hold_remaining_ns > 0 * unbound::ns;
@@ -2128,6 +2134,7 @@ int main(int argc, char** argv) {
             if (unbound::isProtectedConfigName(graphics_name)) {
                 std::printf("[window] mode not saved: the default config is read-only\n");
             } else {
+                // ISSUE 26-09-20-17 Config save writes more than intended
                 unbound::app::saveConfigDomain(config_dir, unbound::ConfigSection::k_graphics,
                                                graphics_name, config);
             }
@@ -2348,6 +2355,7 @@ int main(int argc, char** argv) {
                 add_keys(&play_release_bindings.camera, *keys);
             }
             add_keys(&play_release_bindings.screenshot, screenshot_keys);
+            // ISSUE 26-10-01-17 Respawn flow: tautological smoke half, untested main.cpp wiring,
             killcam_bindings.screens.push_back(static_cast<int>(SDL_SCANCODE_ESCAPE));
             for (auto const* keys :
                  {&open_menu_keys, &loadout_screen_keys, &chat_keys, &chat_team_keys}) {
@@ -2355,6 +2363,7 @@ int main(int argc, char** argv) {
             }
             add_keys(&killcam_bindings.respawn, respawn_keys);
             add_keys(&killcam_bindings.map, map_keys);
+            // ISSUE 26-08-03-03 Make every key configurable via the descriptor table
             killcam_bindings.window_mode.push_back(static_cast<int>(SDL_SCANCODE_F11));
             killcam_bindings.window_mode_with_alt.push_back(static_cast<int>(SDL_SCANCODE_RETURN));
             play_release_bindings.window_mode = killcam_bindings.window_mode;
@@ -2451,6 +2460,7 @@ int main(int argc, char** argv) {
             }
             // A tutorial dialog (the name dialog or a teaching popup) owns the keyboard and mouse
             // the same way: ImGui above has had the event, nothing further may see it.
+            // ISSUE 26-09-22-01 WELCOME dialog swallows every key including Escape
             if (tutorial_shell.dialogOpen() &&
                 (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
                  event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)) {
@@ -2716,6 +2726,7 @@ int main(int argc, char** argv) {
             }
             if (net.mode == NetMode::k_local && !unbound::app::keyPickerOpen(key_picker) &&
                 event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+                // ISSUE 26-09-29-18 Time-scale keys in text fields and time-scale nits
                 unbound::app::TimeScale next = time_scale;
                 if (matchesBinding(event.key.scancode, time_faster_keys)) {
                     next = applyTimeScaleCommand(next, unbound::app::TimeScaleCommand::k_faster);
@@ -2763,6 +2774,7 @@ int main(int argc, char** argv) {
                 if (matchesBinding(key, time_pause_keys)) {
                     send_playback(unbound::PlaybackCommandKind::k_toggle_pause, 0);
                 }
+                // ISSUE 26-09-30-30 Left/Right are both move keys and 5 s seek in live/replay
                 if (matchesBinding(key, replay_back_keys)) {
                     send_playback(unbound::PlaybackCommandKind::k_jump_by, -jump_ns);
                 }
@@ -3038,6 +3050,7 @@ int main(int argc, char** argv) {
             // gate. Inert while spectating, in a replay (or watching one live) and in the
             // kill-cam: there the spectator camera keys and the playback keys own the keypad, so
             // no press fires both. Keypad scancodes never equal the top-row digits above.
+            // ISSUE 26-09-30-29 Keypad loadout picks: inert rule test and refusal notice
             if (!replay_mode && !spectating && !killcam_on && !view->replay_playback.active &&
                 !unbound::app::keyPickerOpen(key_picker) && !tutorial_active && !config_menu.open &&
                 !loadout_screen.open && !chat_input_open &&
@@ -3309,6 +3322,7 @@ int main(int argc, char** argv) {
         // In a mouselook view (third/first), view_yaw/view_pitch come from the
         // shared mouselook heading and camera pitch. In side/2D, no override:
         // the slice-direction placeholder fill stays byte-identical.
+        // ISSUE 26-09-07-19 Real view_yaw for bots and side-view players
         unbound::MouseLookAngles const view_angles =
             view_mode != unbound::ViewMode::k_side
                 ? unbound::MouseLookAngles{look_heading_yaw, look_view_pitch}
@@ -3572,7 +3586,7 @@ int main(int argc, char** argv) {
             spectating = server_watching;
             watching_cameras = watching;
             // No body to frame: the spectator cameras start in free fly from wherever they
-            // were (3D backend only -- see ISSUES.md); the player's own F5 fly ends.
+            // were (3D backend only -- ISSUE 26-08-04-02); the player's own F5 fly ends.
             spectate = unbound::ui::SpectateState{};
             spectator_camera.freeFly();
             fly_active = false;
@@ -3718,6 +3732,7 @@ int main(int argc, char** argv) {
             bool const held_respawn =
                 had_real_spawn && remembered_spawn.has_value() &&
                 publish_respawn(remembered_spawn->origin, remembered_spawn->direction);
+            // ISSUE 26-09-30-35 Held re-spawn published without a death or stale
             automatic_respawn_in_flight = held_respawn;
             death_respawn_published = held_respawn;
             bool const killcam_can_follow =
@@ -3838,6 +3853,7 @@ int main(int argc, char** argv) {
                                 ? look_heading_yaw
                                 : std::atan2(active_slice.direction.y, active_slice.direction.x);
         }
+        // ISSUE 26-09-30-38 Sound mute off-by-one, reversed-event race, spin voice, zoom listener
         // Publish the listener pose for the sound thread's 3D placement. Not
         // spectating: the ego's own world position + the heading it faces (the
         // mouselook yaw, or the slice direction in side view) -- unchanged.
@@ -4090,6 +4106,7 @@ int main(int argc, char** argv) {
                     ImGui::SameLine();
                     ImGui::SetNextItemWidth(-1.0f);
                     if (!ImGui::IsAnyItemActive()) ImGui::SetKeyboardFocusHere();
+                    // ISSUE 26-09-20-06 Fix Alt+Enter chat, Escape repeat and mouse capture timing
                     if (ImGui::InputText("##chat_input", chat_draft.data(), chat_draft.size(),
                                          ImGuiInputTextFlags_EnterReturnsTrue)) {
                         send_chat_line();
@@ -4137,6 +4154,7 @@ int main(int argc, char** argv) {
         // held) has its own countdown text instead, so the spawn step's
         // prompt stands down once the spawn is confirmed.
         if (!config_menu.open && !connecting && !playing) {
+            // ISSUE 26-09-13-03 Place join and team prompts clear of map zones and the map
             float const join_prompt_anchor_y = unbound::ui::joinPromptAnchorY(
                 loadout_panel_shown, loadout_panel_height_px, k_loadout_panel_margin_px,
                 k_loadout_panel_margin_px);
@@ -4843,6 +4861,7 @@ int main(int argc, char** argv) {
         scene.match = match_view;
 
         if (replay_mode || (view->replay_playback.active && view->replay_playback.live)) {
+            // ISSUE 26-09-29-05 Fix time-scale label z-order and numpad notice position
             drawTimeScaleLabel(unbound::app::playbackLabel(view->replay_playback));
         } else if (std::string const time_label = unbound::app::timeScaleLabel(time_scale);
                    !time_label.empty()) {

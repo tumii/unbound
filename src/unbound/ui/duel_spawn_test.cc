@@ -50,7 +50,7 @@ TEST(DuelSpawnTest, AnEliminatedDuelistIsNotSpawnedMidRound) {
         << "elimination is bodiless by design; the server refuses a body until the round ends";
 }
 
-// THE join-funnel-bypass regression (ISSUES.md): a team can land on the
+// THE join-funnel-bypass regression: a team can land on the
 // server (the ladder's own queue bookkeeping, independent of any click --
 // see GameHost's construction-time joinQueue) before the player has ever
 // walked the funnel. Without has_confirmed_spawn, this reads as an ordinary

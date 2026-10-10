@@ -173,6 +173,7 @@ std::optional<double> rollBoundDeg(LimbKind kind, LimitNodeBox const& b, LimbBen
     return (std::asin(e / sin_min) + (s_u / std::cos(0.5 * beta_max))) / k_deg;
 }
 
+// ISSUE 26-10-01-14 Limb roll snap and roll-bound tests
 TEST(RollBoundTest, NoSampleOfARandomNodeRollsFartherFromTheCentreThanTheBound) {
     std::mt19937 rng(11);
     std::uniform_real_distribution<double> unit(0.0, 1.0);

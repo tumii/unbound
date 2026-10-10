@@ -58,6 +58,7 @@ struct ArmDirections {
 ///   (`derivedArmReleaseOffset(l)` of modelling's
 ///   suit_geometry.hpp, which hard-codes these two angles) lies outside the thrower's capsule for
 ///   level and steep upward aims.
+/// \todo ISSUE 26-09-15-09 Carrier, gripper and utility arm rig nits
 inline constexpr double k_arm_throw_tilt_deg = 35.0;
 
 /// \brief How far segments 1 and 2 of `k_release_level` lean forward (toward the aim) out of
@@ -360,6 +361,7 @@ namespace detail {
 ///   orthogonal, `up == cross(right, forward)`. Rigid in `chest`: turning `chest` and `effector`
 ///   together turns the box with them. Pure.
 /// \pre `chest` axes unit and orthogonal; `half_extents` all > 0; `rail` a `weaponRail` result.
+/// \todo ISSUE 26-09-28-18 State human arm pose promises and re-measure rig numbers
 [[nodiscard]] inline WeaponBoxPose hangingWeaponBox(Vec3<Length> const& effector,
                                                     BoneFrame const& chest,
                                                     Vec3<Length> const& half_extents,

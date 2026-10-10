@@ -387,6 +387,7 @@ void TutorialDirector::afterTick(GameServer const& server, WorldStepEvents const
     if (!ego.has_value() && m_prev_ego.has_value()) ego_died_this_tick = true;
     if (ego_died_this_tick && !m_ego_dead) {
         m_ego_dead = true;
+        // ISSUE 26-09-02-06 App tidy-ups: unused spawn helper, placement of helpers, named
         double const ticks = m_respawn_delay_s * 100.0;
         m_respawn_ticks_remaining = ticks > 0.0 ? static_cast<std::int64_t>(ticks + 0.5) : 0;
     }

@@ -16,6 +16,7 @@
 namespace unbound::ui {
 
 /// One resolved marker ring's on-screen dimensions.
+/// \todo ISSUE 26-08-04-04 Complete spawn-screen overview, markers and re-pick flow
 struct SpawnMarkerRing {
     float radius_px = 0.0f;     // filled-disc / ring radius
     float thickness_px = 0.0f;  // ring stroke width

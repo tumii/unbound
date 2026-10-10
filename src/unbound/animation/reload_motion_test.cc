@@ -113,6 +113,7 @@ WeaponAim levelAim(PlayerState const& state, double yaw_deg) {
 
 // --- reloadMotion ---
 
+// ISSUE 26-10-01-13 Body-motion and gun-roll test gaps
 TEST(ReloadMotionTest, APistolReloadingInTheCurrentSlotRunsWithTheElapsedShareOfItsReload) {
     for (double const p : {0.0, 0.25, 0.5, 0.99}) {
         std::optional<ReloadMotion> const motion =

@@ -76,6 +76,7 @@ WeaponBoxPose boxWithAnchorAt(PlayerState const& state, WeaponPart const& rail,
 // An offset from the root orthogonal to the box's forward (world x), so `|a(g) - R|^2 = d^2 + g^2`.
 Vec3<Length> sideways(double d_mm) { return Vec3<Length>{0.0 * mm, 0.0 * mm, -d_mm * mm}; }
 
+// ISSUE 26-10-04-00 Rail arm: gun path, no-snap, test nits
 TEST(RailSlideLimitTest, IsTheRailHalfLengthLessTheSaddleAndPositive) {
     RailClawGeometry const c = detail::railArmClaw();
     for (Category const carrier : {Category::k_arm, Category::k_large}) {

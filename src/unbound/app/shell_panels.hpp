@@ -32,6 +32,7 @@ void drawModalDim();
 ///   `AppMode::k_connecting`, followed by `connectHintLines(progress, port)` (one line per
 ///   entry, empty once `progress.connected`).
 /// \pre window_width > 0 && window_height > 0.
+/// \todo ISSUE 26-09-21-03 Connecting box: checklist reads as a claim, width jump, no dim
 void drawConnectingBox(std::string const& host, std::uint16_t port, int window_width,
                        int window_height, ConnectProgress const& progress);
 

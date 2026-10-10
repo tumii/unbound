@@ -93,6 +93,8 @@ inline constexpr MilliMeterF64 k_arm_layout_target_mm = 10'000.0 * mm;
 ///   axis,
 ///   not at `eyeRestPoint`. Pure.
 /// \pre `suit` valid.
+/// \todo ISSUE 26-10-05-04 Look rig limits, eye margins, tests
+/// \todo ISSUE 26-10-06-04 Utility arm and body proportion measured residuals
 [[nodiscard]] WeaponAim armLayoutAim(suit::SuitType suit, double pitch_deg);
 
 /// \brief The arm guns the promises cover on `side`: +1 `k_railgun`, `k_grapple` and every
@@ -298,6 +300,7 @@ struct ArmLayoutHang {
 ///   from -89 to +89, A6) is likewise measured, not promised on every suit: worst 12.41 degrees on
 ///   the light and 12.38 on the medium (chaingun S, -88..-87), 12.84 on the heavy (mortar, side -1,
 ///   -87..-86).
+/// \todo ISSUE 26-10-06-05 Arm firing/ready pose clip violations and clearance promise
 [[nodiscard]] std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout,
                                                             suit::SuitType suit);
 

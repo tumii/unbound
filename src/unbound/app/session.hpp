@@ -51,7 +51,7 @@ struct SessionView;
 // here is SDL-free, so a session can eventually be driven headlessly. Session
 // tuning constants (k_simulated_ping_ms, k_snapshot_hz, client lead, ...) live
 // at the top of session.cpp; folding them into GameConfig is tracked in
-// ISSUES.md.
+// ISSUE 26-07-03-00.
 
 /// \brief Sent from the main thread to the physics thread to reset its state and reorient
 ///   the playable slice, or (reserve_only) to update the spawn reservation alone.
@@ -299,6 +299,7 @@ struct PredictedExplosion {
 ///   discarded -- authoritative state is never mutated. Empty when no projectiles are
 ///   aloft. Pure (no clock/IO); the session wiring turns each ticks_ahead into a play_at_ns
 ///   and queues the sound.
+/// \todo ISSUE 26-07-19-05 Client-side sound lead and hum input across machines
 std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
     std::unordered_set<std::uint64_t>* already_scheduled);
@@ -349,6 +350,7 @@ inline constexpr double k_spawn_height_above_ground_mm = 10000.0;
 ///   never inherited from a previous life.
 /// \pre `spawn_hold >= 0 ns`; a negative value is a programming error (assert). `loadout.suit` is
 ///   a valid suit (`< suit::SuitType::k_count`, see suit::describe).
+/// \todo ISSUE 26-08-04-12 Local-play respawn path: spawn rules, bot pouches, rebuild timing
 PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
                            Loadout const& loadout, NanosecondI64 spawn_hold);
 
@@ -365,6 +367,7 @@ PlayerState makeSpawnState(GameMap const& map, double spawn_x, double spawn_y,
 ///   shield-flash timestamp over from whatever its previous life last held.
 /// \pre `spawn_hold >= 0 ns` (assert); `loadout.suit` is a valid suit (`<
 /// suit::SuitType::k_count`).
+/// \todo ISSUE 26-09-02-06 App tidy-ups: unused spawn helper, placement of helpers, named constants
 [[nodiscard]] PlayerState makeSpawnStateOnSurface(double spawn_x, double spawn_y, double surface_z,
                                                   Loadout const& loadout, NanosecondI64 spawn_hold);
 
@@ -646,8 +649,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 ///   name/color update channel (IdentityRequest above): a change re-sends k_player_info to the
 ///   host, which re-broadcasts the roster. `SessionView::team_count` is the mode's team_count as
 ///   the server announces it (k_match_state) -- a pure client has no ModeRules of its own, so
-///   this is what the team picker must offer from instead of guessing off local config
-///   (see ISSUES.md). Each new `RespawnRequest` (a request_id not seen before) is sent to the
+///   this is what the team picker must offer from instead of guessing off local config.
+///   Each new `RespawnRequest` (a request_id not seen before) is sent to the
 ///   host as the k_spawn_request `spawnRequestFor(respawn, clamped)` with `clamped` = no
 ///   session constraint announced yet, or the announced one is clamped: the loadout, arm slot
 ///   included, comes from `respawn.loadout`, never from `respawn.initial_state`, so the

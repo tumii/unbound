@@ -268,6 +268,7 @@ WeaponBoxPose const k_steady_box{Vec3<Length>{0.0 * mm, 0.0 * mm, 1000.0 * mm},
 Vec3<Length> const k_edge_a{-100.0 * mm, 30.0 * mm, 960.0 * mm};
 Vec3<Length> const k_edge_f{100.0 * mm, 30.0 * mm, 960.0 * mm};
 
+// ISSUE 26-09-28-19 Human arm and hand pose test/doc nits
 TEST(LeftSteadyPointTest, TheFrontEndWithinReachIsTheFrontEnd) {
     Vec3<Length> const shoulder{-50.0 * mm, 250.0 * mm, 1200.0 * mm};
     std::optional<Vec3<Length>> const p = leftSteadyPoint(k_steady_box, shoulder, 1000.0 * mm);

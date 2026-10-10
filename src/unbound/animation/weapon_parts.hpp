@@ -28,6 +28,7 @@ inline constexpr MilliMeterF64 k_melee_pivot_below_eye_mm = 400.0 * mm;
 ///   sphere covers the segment's start) without reading as much thicker than the arm itself.
 ///   The joints are not much thicker than the segments (the spheres are stand-ins): the scale is
 ///   in the 1.0-1.2 range.
+/// \todo ISSUE 26-09-07-07 Fix arm joint, cap and hand sphere art
 inline constexpr double k_arm_root_joint_radius_scale = 1.1;
 
 /// \brief The elbow joint's drawn sphere radius, as a multiple of the segment radius

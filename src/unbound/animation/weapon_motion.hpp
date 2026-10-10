@@ -116,6 +116,7 @@ struct WeaponPartPoses {
 ///   same gun on two carriers differs at most in that last part. `count` is `max(1,
 ///   weaponParts(type).size()) + (either engaged ? 1 : 0)`, at most `k_weapon_part_max + 1`.
 /// \pre `envelope`'s axes are unit and mutually orthogonal (as `weaponBoxPoses` yields).
+/// \todo ISSUE 26-09-19-01 Fix held weapon and pose art defects
 [[nodiscard]] inline WeaponPartPoses weaponPartPoses(WeaponBoxPose const& envelope,
                                                      weapon::WeaponType type, double spin_rad,
                                                      double fold, double break_rad,
@@ -337,6 +338,7 @@ struct WeaponPartPoses {
 ///   along `forward` (right-hand rotation about `forward`), matching `weaponPartPoses`' own `roll`
 ///   convention. Pure.
 /// \pre `slot < k_inventory_slot_count`.
+/// \todo ISSUE 26-09-16-03 Impaler model reads poorly (limb spin, silhouette)
 [[nodiscard]] inline double crossbowSpinAngle(PlayerState const& state, InventorySlot slot) {
     std::size_t const i = static_cast<std::size_t>(slot);
     weapon::WeaponType const weapon = state.loadout.weapons[i];
@@ -482,6 +484,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   except every part that the own posed forearm capsule itself enters at that pose; the own upper
 ///   arm is not excluded. The small, medium and large rests depend on `aim.frame` only through its
 ///   heading; the forearm rests follow the posed forearm (a switch that moves the arm moves them).
+/// \todo ISSUE 26-09-16-02 Fix stowed/drawn weapon placement and trigger boxes
 [[nodiscard]] inline WeaponBoxPose idleWeaponPose(PlayerState const& state, WeaponAim const& aim,
                                                   TickPoint now, InventorySlot slot,
                                                   BodyMotion const& motion = {}) {
@@ -592,6 +595,7 @@ inline constexpr MilliMeterF64 k_forearm_rest_gap_mm = 5.0 * mm;
 ///   `k_melee_folded_length` long from the hand, its length is non-decreasing in progress while
 ///   `full` is, and at `progress >= k_melee_extend_fraction` the result is exactly `P` (tip on the
 ///   sim's `resolveMeleeHits` range).
+/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
 [[nodiscard]] inline WeaponBoxPose meleeBladePose(PlayerState const& state, double progress) {
     WeaponBoxPose pose = meleeBladeReachPose(state, progress);
     double const extension = std::min(1.0, progress / k_melee_extend_fraction);

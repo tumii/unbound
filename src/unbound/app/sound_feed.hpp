@@ -31,6 +31,7 @@ namespace unbound {
 /// \brief The normalized [0,1] "carve work" rate from two consecutive velocities (mm/s): the
 ///   speed lost plus the direction change scaled by the current speed, over a reference rate,
 ///   capped at 1. Lifts the attach hum's pitch.
+/// \todo ISSUE 26-07-19-05 Client-side sound lead and hum input across machines
 [[nodiscard]] double carveWork(Vec3d const& prev_vel, Vec3d const& curr_vel);
 
 /// \brief The sim's spin level of the chaingun in `slot`, per barrel cluster, in [0, 1]: 0 still,

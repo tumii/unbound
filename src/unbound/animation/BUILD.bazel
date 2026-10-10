@@ -16,6 +16,7 @@ cc_library(
     ],
 )
 
+# ISSUE 26-09-30-21 Comments still say pose for the animation package
 # The utility arm's keyframes, forward kinematics and slerp blends, and the
 # two-segment weapon arm shared by the utility arm and the heavy's large carrier arm. Depends on no
 # other pose target except :arm_chain, :skeleton_frame and :body_motion.

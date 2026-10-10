@@ -34,6 +34,7 @@ struct GrappleRope {
 ///   Grapple::flyoff_speed * t * (that lifetime in seconds)`, `[cast_origin + shift,
 ///   anchor + shift]`, alpha `1 - t`. Otherwise (`k_none` and not attached): empty `points_mm`.
 ///   Pure.
+/// \todo ISSUE 26-09-26-03 State grapple/turret invariants and tidy constants
 [[nodiscard]] inline GrappleRope grappleRopeGeometry(PlayerState const& s,
                                                      Vec3<double> const& hand_mm) {
     Vec3<double> const anchor_mm{static_cast<double>(s.grapple.anchor.x.numerical_value_in(mm)),

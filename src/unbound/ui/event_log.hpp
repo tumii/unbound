@@ -40,6 +40,7 @@ struct TextSegment {
 
 /// \brief The word "flag" tinted in `team`'s colour: `TextSegment{"flag", 0, SegmentTint::k_team,
 ///   team}` (no agent). The one way every feed and HUD line names a flag. Pure.
+/// \todo ISSUE 26-09-15-02 Fix event-feed and flag-word colour collisions
 [[nodiscard]] inline TextSegment flagWordSegment(std::uint8_t team) {
     return TextSegment{"flag", 0, SegmentTint::k_team, team};
 }
@@ -70,6 +71,7 @@ inline constexpr std::size_t k_event_log_max_visible = 8;
 /// \brief Mirrors render/view_tuning.hpp's k_chat_line_hold_s/k_chat_line_fade_s by value (ui may
 ///   not depend on render:view_tuning) -- the event log fades on the same
 ///   schedule as the chat log it sits under.
+/// \todo ISSUE 26-09-15-01 Event log layout, timing constants and plate polish
 inline constexpr double k_event_log_hold_s = 12.0;
 inline constexpr double k_event_log_fade_s = 3.0;
 
@@ -83,6 +85,7 @@ inline constexpr double k_event_log_fade_s = 3.0;
 /// rief "melee" for `k_kill_detail_melee`, "the world" for `k_kill_detail_environment` or any
 ///   other byte past the last `weapon::WeaponType`, else the weapon's display name of the raw
 ///   weapon byte.
+/// \todo ISSUE 26-09-26-04 HUD, spectate and ego-view doc nits
 [[nodiscard]] constexpr std::string_view killWeaponName(std::uint8_t detail) {
     if (detail == k_kill_detail_melee) return "melee";
     if (detail < toUnderlying(weapon::WeaponType::k_count)) {

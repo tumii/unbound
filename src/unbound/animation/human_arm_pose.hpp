@@ -163,6 +163,7 @@ inline constexpr double k_laser_reach_fraction = 49.0 / 50.0;
 
 /// \brief How far (mm, along the segment) beyond either end of the steadying edge a reachable
 ///   point still counts as that end (`leftSteadyPoint`), absorbing floating-point rounding.
+/// \todo ISSUE 26-09-28-19 Human arm and hand pose test/doc nits
 inline constexpr double k_steady_end_tolerance_mm = 1e-6;
 
 /// \brief `arm.wrist + arm.hand_forward * suitHand(suit).wrist_to_palm`: the palm centre of `arm`.
@@ -805,6 +806,14 @@ namespace detail {
 ///   hand-held guns stand out further at steep downward looks, `lookSteepStandoff`, and the left
 ///   hand lets go there).
 ///   Pure.
+/// \todo ISSUE 26-09-30-10 Movable body rig: measure from posed body, tests
+/// \todo ISSUE 26-09-20-11 Melee blade art and hand/latch issues
+/// \todo ISSUE 26-09-28-11 Heavy left steadying hand never holds or lets go
+/// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
+/// \todo ISSUE 26-09-30-11 Steep-aim and heavy first-person art oddities
+/// \todo ISSUE 26-09-30-12 Heavy's right elbow sweeps ~70 degrees while unequipping disc launcher M
+/// \todo ISSUE 26-09-30-13 Promises with thin margins (reach, proportions, body motion)
+/// \todo ISSUE 26-10-06-02 Held arm in view ray and reach
 [[nodiscard]] inline HumanArmPoses humanArmPoses(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {
     using Category = weapon::WeaponCategoryType;
@@ -1047,6 +1056,8 @@ namespace detail {
 ///   world-referenced ones do not. With the zero motion the result is the unmoved pose;
 ///   every reach and clearance statement above is for the zero
 ///   motion. The box follows the left hand of `humanArmPoses` with `motion`. Pure.
+/// \todo ISSUE 26-09-30-00 Fix wrist laser and turret beam glow, lag and nits
+/// \todo ISSUE 26-09-30-09 Wrist laser box mount, clearance and nits
 [[nodiscard]] inline WeaponBoxPose wristLaserBox(PlayerState const& state, WeaponAim const& aim,
                                                  TickPoint now, BodyMotion const& motion = {}) {
     HumanArmPose const left = humanArmPoses(state, aim, now, motion).left;

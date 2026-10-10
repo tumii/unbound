@@ -65,7 +65,7 @@ namespace unbound {
 namespace {
 
 // ---- Session tuning (hand-edited between sessions; folding these into
-// GameConfig is tracked in ISSUES.md) ----
+// GameConfig is tracked in ISSUE 26-07-03-00) ----
 
 constexpr std::int64_t k_tick_ns = 10'000'000;  // 100 Hz
 
@@ -354,6 +354,7 @@ void recordDeducedBounces(std::vector<BounceEvent> const& own,
 ///   its own counts one more `KillCamView::ends`. While a kill-cam is spooled, the live local
 ///   player is carried onto the spooled view (`setLocalPlayer`). Both views carry the
 ///   KillCamView: active while a kill-cam is spooled.
+/// \todo ISSUE 26-09-30-37 Spooling untested paths and unmeasured tick cost
 void publishLiveOrSpooled(LiveSpool* spool, replay::RecordingSession& replay,
                           SnapshotBuffer<PlaybackCommand> const* commands,
                           SnapshotBuffer<KillCamRequest> const* killcam_requests,
@@ -1055,6 +1056,7 @@ WorldInput heldInputForEgo(std::span<PlayerState const> agents, std::uint64_t eg
     return input;
 }
 
+// ISSUE 26-07-19-05 Client-side sound lead and hum input across machines
 std::vector<PredictedExplosion> lookAheadExplosions(
     WorldState world, WorldInput const& held_input, GameMap const& map, int lookahead_ticks,
     std::unordered_set<std::uint64_t>* already_scheduled) {
@@ -1118,6 +1120,7 @@ bool isLocalConfirmedHit(DamageEvent const& event, std::uint64_t local_agent_id)
 ///   the hit duo (authoritativeHitSounds), the ego's hurt/crash cue (damageTakenBy with the ego's
 ///   shield + armor after the tick, 0 when it was pruned) and one flag cue per match event with a
 ///   flagCueFor cue, all at `now_ns` under `epoch_ns`.
+/// \todo ISSUE 26-07-09-02 Kill, death and melee sounds from the sim event stream
 void pushAuthoritativeFeedback(WorldStepEvents const& events, WorldState const& world,
                                std::vector<MatchEventData> const& match_events, std::int64_t now_ns,
                                std::int64_t epoch_ns, SoundQueue* queue) {
@@ -1221,6 +1224,8 @@ static std::vector<PlayerScore> scoresFromServer(GameServer const& server) {
     return out;
 }
 
+// ISSUE 26-08-04-07 Simulated-ping local mode lacks the reliable event channel
+// ISSUE 26-09-30-43 Local-play recording, /record reply tests and file start order
 void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                       SnapshotBuffer<SessionView>* session_view_buffer,
                       SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -1299,6 +1304,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
     // tagged for tick T is on the server's side before the server produces T
     // (one-way latency + one tick of margin). Ramped up over the first loops
     // (bounded predict steps below), not jumped in one burst.
+    // ISSUE 26-07-06-00 Sub-tick fire offsets and late-input client lead
     constexpr int k_client_lead_ticks = k_latency_ticks + 1;
     // The simulated path's round-trip is a known constant, not something to
     // measure -- publish it once for the HUD; unavailable when not networked
@@ -1709,6 +1715,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
             // the lead ramps up, then one), and ship each STAMPED input -- the
             // tick-tag names the exact tick the server must apply it at.
             target_client_ns += k_tick_ns;
+            // ISSUE 26-09-26-12 One input reused for two predict steps doubles an edge
             for (int steps = 0; steps < 2 && toNanos(client->tick()) < target_client_ns; ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
                 PredictedTick const predicted = client->predict(ego_input, &predicted_debug);
@@ -1810,6 +1817,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
         // lines "(spec)" -- the scoreboard itself drops spectators on draw.
         if (tutorial.director != nullptr) {
             scores.push_back(
+                // ISSUE 26-09-06-04 Tutor PlayerScore init and BOSS_2D PlayerTag test
                 PlayerScore{tutorial::k_tutor_agent_id, 0, 0, 0, 0, 0, k_spectator_team});
         }
         session_view.setStats(scores);
@@ -1884,6 +1892,7 @@ void runPhysicsThread(std::stop_token stop_token, LatchedInputBuffer* input_buff
 // height); the joiner picks a spot via the bird's-eye picker and SpawnRequests
 // it. The host's own respawn resets its ego in place, keeping the world (bots,
 // joiner) intact so the joiner isn't disturbed.
+// ISSUE 26-09-26-14 no_slice listen host swap failure and SessionInfo
 void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                    SnapshotBuffer<SessionView>* session_view_buffer,
                    SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -2059,6 +2068,7 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
             // reserve_only, resets the body.
             PlayerState spawn = respawn.initial_state;
             spawn.vitals.hold_until_release = respawn.hold_until_release;
+            // ISSUE 26-09-30-36 Kill-cam thread paths untested
             host.respawnLocal(std::move(spawn), respawn.direction, respawn.reserve_only);
         }
 
@@ -2250,6 +2260,8 @@ void runHostThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
 // unspawned (before the first spawn, or after death) the local id is the
 // unspawned sentinel, so publishWorld reports "no body" and the app shows the
 // bird's-eye picker.
+// ISSUE 26-09-26-11 Client generation-drop and duplicate-Welcome logic untestable
+// ISSUE 26-10-03-08 Audio test gaps and tuning-pinned expectations
 void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffer,
                      SnapshotBuffer<SessionView>* session_view_buffer,
                      SnapshotBuffer<RespawnRequest>* respawn_buffer,
@@ -2807,7 +2819,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                     case MessageType::k_match_state:
                         // The authoritative match state: scores, phase clock and
                         // the ladder for the HUD, plus the mode's own team_count
-                        // -- not a local config guess (see ISSUES.md), which is
+                        // -- not a local config guess, which is
                         // what the team picker must offer from.
                         announced_match_state = decodeMatchState(datagram);
                         if (!mode_changes_baseline) {
@@ -3130,6 +3142,7 @@ void runClientThread(std::stop_token stop_token, LatchedInputBuffer* input_buffe
                  steps < k_max_predict_steps_per_loop && toNanos(client->tick()) < target_ns;
                  ++steps) {
                 std::vector<AgentDebugSample> predicted_debug;
+                // ISSUE 26-07-03-02 Predict own shots client-side and roll back rejected placements
                 PredictedTick const predicted = client->predict(input, &predicted_debug);
                 if (predicted.local_hit) {
                     spool.liveSounds(sound_queue)

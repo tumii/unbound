@@ -302,6 +302,7 @@ inline constexpr double k_clamp_inset_deg = 1e-3;
 ///   Result: `withinJointLimits(table, result).all_ok` whenever both trees have an allowed leaf;
 ///   limb-limb pairs are not considered. `clampToJointLimits(table, clampToJointLimits(table, p))`
 ///   equals `clampToJointLimits(table, p)`.
+/// \todo ISSUE 26-10-05-02 Joint-limit clamp cost and testability
 [[nodiscard]] SkeletonPose clampToJointLimits(JointLimitTable const& table,
                                               SkeletonPose const& pose);
 
