@@ -28,6 +28,7 @@ inline constexpr std::size_t k_gripper_digit_max = 3;
 ///   one with `knuckle.up < 0` toward `+up`. Every digit has `segment_count` segments of
 ///   `segment_length`, `half_width` along `right`, `half_thickness` across. `grasp_offset` is the
 ///   distance from the hub centre forward to the point the gripper holds.
+/// \todo ISSUE 26-09-30-01 Fix gripper, hand and held-item art
 struct GripperGeometry {
     GripperKind kind;
     MilliMeterI32 hub_radius;

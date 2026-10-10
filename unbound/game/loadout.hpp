@@ -85,8 +85,7 @@ static_assert(
 /// \detail Example: heavy with two mediums and no large: mediums+larges = 2 <= 1 + 1 -- one
 ///   medium rides the large slot's own share of the capacity; three mediums: 3 <= 2 is false,
 ///   rejected. A medium suit may carry three sidearm-category weapons (a pistol in every
-///   position it has): count(>= sidearm) = 3 <= 1+1+1 = 3, accepted (ISSUES "a medium may carry
-///   three pistols", kept by developer decision).
+///   position it has): count(>= sidearm) = 3 <= 1+1+1 = 3, accepted (ISSUE 26-09-07-18).
 [[nodiscard]] constexpr bool capacityHolds(
     suit::SuitType suit, std::array<weapon::WeaponType, k_inventory_slot_count> const& weapons) {
     suit::WeaponCapacity const& cap = suit::describe(suit).capacity;

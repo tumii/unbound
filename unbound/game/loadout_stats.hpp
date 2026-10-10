@@ -161,6 +161,7 @@ struct LoadoutStats {
 ///   `armCapacity(loadout.suit, armItem(loadout))`; `arm_line` is per `arm_item` as documented on
 ///   the struct field itself; `arm_can_handle_flag` is `armCanHandleFlag(armItem(loadout))`. Pure.
 /// \pre `loadout.suit` is a valid suit (`< suit::SuitType::k_count`, see suit::describe).
+/// \todo ISSUE 26-09-27-03 Comments and Doxygen name old physics paths of moved headers
 [[nodiscard]] LoadoutStats loadoutStats(Loadout const& loadout);
 
 /// \brief `t`'s readout (the `WeaponStats` row documented above), read straight off
@@ -185,6 +186,7 @@ inline constexpr std::string_view k_arm_flag_warning =
 ///   `k_overcharge_ns` in seconds (both `physics/shock.hpp`). So the blade gives 3 lines and the
 ///   shock lance 5; every number is read off those functions and constants, never a literal. Pure.
 /// \pre `t`'s own catalogue slot category is `weapon::WeaponCategoryType::k_melee`.
+/// \todo ISSUE 26-09-20-08 Loadout stat text, labels, rounding and blade card lines
 [[nodiscard]] std::vector<std::string> meleeStatLines(weapon::WeaponType t);
 
 }  // namespace game

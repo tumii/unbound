@@ -81,6 +81,7 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .air_drag = 1e-3 / mm,
          .affected_by_gravity = false,
          .midair = true},
+        // ISSUE 26-09-20-20 Mortar shell self-splash question and unarmed per-tick hits
         {//
          .type = ProjectileType::k_mortar_shell,
          .name = "mortar",
@@ -91,6 +92,7 @@ inline constexpr std::array k_projectiles = std::to_array<ProjectileDescription>
          .restitution = 0.15,
          .air_drag = 4.5e-6 / mm,
          .midair = true},
+        // ISSUE 26-09-07-02 Fix railgun colour and model readability
         {//
          .type = ProjectileType::k_rail_slug,
          .name = "rail_slug",

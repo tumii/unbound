@@ -44,6 +44,7 @@ inline namespace modelling {
 ///   shoulder (large carrier); `k_right_shoulder`: over the right shoulder (arm slot, grapple
 ///   cast); `k_throw`: the utility arm's release point (thrown arm items, flag throw);
 ///   `k_sidearm`: the right hand stretched forward (sidearm carrier).
+/// \todo ISSUE 26-09-28-11 Heavy left steadying hand never holds or lets go
 enum class FiringMount : U8 {
     k_hand,
     k_left_shoulder,
@@ -232,6 +233,7 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 ///   keeps its root and has `segment_count`, `segment_length` and `segment_radius` 0. Pure
 ///   integer arithmetic (`/` truncates toward zero).
 /// \pre `l > 0`.
+/// \todo ISSUE 26-09-29-13 Heavy large-arm root joint dips into chest box; no body test
 [[nodiscard]] constexpr CarrierArms derivedCarrierArms(BodyProportions const& p,
                                                        suit::WeaponCapacity const& capacity,
                                                        std::array<MilliMeterI32, 3> const& lengths,
@@ -416,6 +418,7 @@ inline constexpr std::size_t k_max_thrusters = 16;
 ///   (`derivedHandover(body_proportions)`) and `swing` the swing anchor beside the right hip
 ///   (`derivedSwing(body_proportions)`), both in the body frame. `hand` is the human right hand
 ///   (`buildHand(body_proportions)`), in the hand frame (hand.hpp).
+/// \todo ISSUE 26-10-05-06 Joint limits constants, helpers and smoke nits
 struct SuitGeometry {
     suit::SuitType type;
     MilliMeterI32 eye_height;
@@ -1297,6 +1300,8 @@ inline constexpr std::array
 ///   stays within four segments, but the small pair's hand-over and hand-back targets of the disc
 ///   and shuriken launchers S lie up to 372.6 mm (light, of 360) and 407.0 mm (medium, of 396)
 ///   from the waypoint. The large arm is the utility arm's mirror twin (its weapon arm, `l`).
+/// \todo ISSUE 26-09-30-18 Weapon pose and suit geometry doc bounds
+/// \todo ISSUE 26-10-05-08 Search tool result differs from the baked layout rows
 inline constexpr std::array k_suit_geometries = std::to_array<SuitGeometry>({
     makeSuitGeometry(k_suit_geometry_inputs[0]),
     makeSuitGeometry(k_suit_geometry_inputs[1]),

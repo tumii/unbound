@@ -1,5 +1,6 @@
 #pragma once
 
+// ISSUE 26-09-04-02 Fix clang-tidy fix-it naming and mp-units include path
 #include <mp-units/framework.h>   // for quantity
 #include <mp-units/systems/si.h>  // for si units, si::unit_symbols
 

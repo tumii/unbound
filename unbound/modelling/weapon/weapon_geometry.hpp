@@ -28,6 +28,7 @@ inline namespace modelling {
 
 /// \brief A chaingun barrel's drawn radius, the same for s/m/l (a visibility tune).
 ///   Every chaingun part table and bore floor is built from it.
+/// \todo ISSUE 26-09-07-09 Chaingun barrels one flat colour; spin check unfalsifiable
 inline constexpr MilliMeterI32 k_chaingun_barrel_draw_radius = 30 * mm;
 
 /// \brief The gap between neighbouring chaingun barrels of one cluster (`chaingunRingRadius`).
@@ -329,6 +330,7 @@ inline namespace modelling {
 ///   to L (L's two clusters sit side by side, lower than M's single ring). Every weapon's
 ///   cross-section holds its round (`right >= weaponBoreHalfExtents(type).right`, `up >=
 ///   weaponBoreHalfExtents(type).up`).
+/// \todo ISSUE 26-09-03-21 Weapon geometry, pose and sidearm test/doc nits
 [[nodiscard]] constexpr FrameOffsetMm weaponBoxHalfExtents(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_melee:
@@ -617,6 +619,7 @@ inline namespace modelling {
 ///   with `f = offset.forward`, `s = half_extents.right`) it stays within the spine's length:
 ///   `f - 2s >= -spine.forward` and `f <= spine.forward` (both static_asserted). Every
 ///   size is at most `k_weapon_part_max`.
+/// \todo ISSUE 26-09-29-03 Fix weapon model shapes and code nits
 [[nodiscard]] constexpr std::span<WeaponPart const> weaponParts(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_shotgun:
@@ -870,6 +873,8 @@ namespace detail {
 /// \detail Per weapon: chaingun s 60, m 180; disc launcher s 80, m 180; shuriken
 ///   launcher s 80, m 180; impaler and ex-tip impaler s 40, m 110; grenade launcher s 90, m 170 mm;
 ///   every other weapon 0 (the large weapons at the left shoulder, the side arms, the railgun).
+/// \todo ISSUE 26-09-28-12 Held weapon box vs chest and forearm; insets
+/// \todo ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
 [[nodiscard]] constexpr MilliMeterI32 weaponMuzzleInset(weapon::WeaponType type) {
     switch (type) {
         case weapon::WeaponType::k_chaingun_s:

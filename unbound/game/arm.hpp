@@ -215,6 +215,7 @@ static_assert(extension<weapon::Marker>(weapon::WeaponType::k_marker)->pouch_rel
 }
 
 /// \brief An arm pouch: how many items are ready and the running refill's remaining time.
+/// \todo ISSUE 26-09-29-14 Pouch Doxygen, test gaps and ArmPouch placement
 struct ArmPouch {
     std::uint8_t items_ready = 0;
     NanosecondI64 refill_remaining = 0 * ns;
@@ -235,6 +236,7 @@ struct ArmPouch {
 ///   with a longer reload) still has to finish first. `r <= 0` (an item without reload) gives
 ///   `{cap, 0}`. Pure, integer arithmetic on ns.
 /// \pre `dead_for >= 0`; `suit` valid.
+/// \todo ISSUE 26-09-29-06 carriedArmPouch Doxygen overstates the refill rule of step()
 [[nodiscard]] constexpr ArmPouch carriedArmPouch(ArmPouch last, NanosecondI64 dead_for,
                                                  suit::SuitType suit, ArmItem new_item) {
     std::uint8_t const cap = armCapacity(suit, new_item);

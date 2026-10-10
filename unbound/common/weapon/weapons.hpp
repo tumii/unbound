@@ -610,6 +610,7 @@ inline constexpr std::array k_weapons = std::to_array<WeaponDescription>(  //
          .cooldown = 300'000'000 * ns,
          .lifetime = k_infinite_lifetime,
          .firing = {.pellets = 0}},
+        // ISSUE 26-09-26-09 Flag throw cooldown literal and rail slug vs flag slab
         {//
          // the free flag: launched by the flag pass, never equipped; its throw speed is derived
          // from the arm's throw energy

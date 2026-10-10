@@ -545,6 +545,7 @@ inline namespace modelling {
 ///   `chest_front`, `head_front`, `head_reach`, the stow plane, the wrist laser box,
 ///   the forearm rest offset, the swing anchor, the steep standoff) keep reading core sizes plus
 ///   the full `inflation`, an envelope at least as large as every drawn part (`envelopePart`).
+/// \todo ISSUE 26-09-28-07 Close mesh-mode test gaps and code nits
 [[nodiscard]] constexpr std::array<BodyPart, k_body_part_max> buildBody(BodyProportions const& p) {
     std::array<BodyPart, k_body_part_max> body = buildCoreBody(p);
     for (BodyPart& part : body) part = inflatedPart(part, drawnInflation(part.kind, p.inflation));

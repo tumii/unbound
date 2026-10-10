@@ -18,6 +18,7 @@ struct ProjectileDescription {
     std::string_view name;          ///< lowercase snake_case, as spelled in config files
     std::string_view display_name;  ///< what a player reads
     std::optional<Color> color;     ///< base color with an explosive payload; none: payload decides
+    /// \todo ISSUE 26-09-28-15 Remaining floats in //unbound/common
     MilliMeterF64 radius = 0.0 * mm;
     KilogramF64 mass = 0.0 * kg;
     double restitution = 0.0;  ///< bounce energy kept, [0, 1]

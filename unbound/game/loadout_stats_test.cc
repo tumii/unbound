@@ -78,6 +78,7 @@ TEST(LoadoutStatsTest, EmptySlotHasNoWeaponStats) {
 
 // arm_capacity/arm_line -- the arm's own line, read straight from
 // suit.hpp/loadout.hpp's token functions, per loadoutStats' own doc comment.
+// ISSUE 26-09-19-05 Loadout and weapon test literals and coverage
 TEST(LoadoutStatsTest, ArmCapacityMatchesGrenadeCountForSuit) {
     Loadout const heavy = defaultLoadout(suit::SuitType::k_heavy);
     LoadoutStats const stats = loadoutStats(heavy);

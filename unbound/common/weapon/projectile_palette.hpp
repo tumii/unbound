@@ -36,6 +36,7 @@ inline constexpr Color k_shock_hue = payloadHue(weapon::PayloadType::k_shock);
 
 /// \brief `w`'s colour: exactly `weapon::color(w)` (its projectile's colour mixed with a tinting
 ///   payload's, or the payload's own for a body without one).
+/// \todo ISSUE 26-09-30-19 Palette/Hue cleanup and colour doc nits
 [[nodiscard]] constexpr Color weaponHue(weapon::WeaponType w) { return weapon::color(w); }
 
 /// \brief The colour a projectile of `kind` carrying `payload` is drawn with: `payloadHue(payload)`

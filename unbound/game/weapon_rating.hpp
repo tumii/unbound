@@ -84,6 +84,7 @@ inline constexpr double k_rating_tolerance = 0.15;
 ///   muzzle-speed relative velocity. 0 for a row with `pellets == 0` (`k_melee`, `k_none`).
 /// \pre `t` is a valid weapon::WeaponType (`static_cast<std::size_t>(t) <
 /// toUnderlying(weapon::WeaponType::k_count)`).
+/// \todo ISSUE 26-09-16-10 Rating Doxygen, arm_only check and lance-vs-blade test
 [[nodiscard]] constexpr double nominalShotDamage(weapon::WeaponType t) {
     weapon::WeaponDescription const& spec = weapon::describe(t);
     if (spec.firing.pellets == 0) return 0.0;

@@ -1239,6 +1239,7 @@ TEST(MuzzleIndexForShotTest, SingleMuzzleWeaponsStayAtZeroForTheLargestSpawnCoun
 
 // \brief: the index depends on `spawned_before / p` only, so every pellet of one shot (spawn
 // counts `[k * p, (k + 1) * p)`) leaves from the same muzzle. Trivially true where `p == 1`.
+// ISSUE 26-09-28-17 Muzzle, pellet and folding-weapon test gaps
 TEST(MuzzleIndexForShotTest, EveryPelletOfOneShotLeavesFromTheSameMuzzle) {
     for (weapon::WeaponType const w : allTypes()) {
         std::uint64_t const p = pelletsPerShot(w);

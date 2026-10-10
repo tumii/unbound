@@ -19,6 +19,7 @@ inline namespace modelling {
 inline constexpr MilliMeterI32 k_bullet_draw_radius = 12 * mm;
 
 /// \brief A drawn disc's half thickness as a fraction of its drawn radius (12/100).
+/// \todo ISSUE 26-09-30-22 modelling round_size.hpp holds floating point
 inline constexpr double k_disc_half_thickness_fraction = 0.12;
 
 /// \brief The drawn radius of the disc or shuriken `weapon` launches: disc S/M/L 100/130/160,

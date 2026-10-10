@@ -12,6 +12,7 @@ inline namespace common {
 namespace weapon {
 
 /// @brief A swing instead of a shot; the swing cooldown is \ref WeaponDescription::cooldown
+/// \todo ISSUE 26-09-20-18 Melee hit volume tests and swing-event pitch
 struct Melee {
     MilliMeterF64 range = 0.0 * mm;
     double half_angle_cos = 1.0;  ///< cosine of the half arc a target must be inside

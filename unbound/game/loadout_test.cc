@@ -81,7 +81,7 @@ TEST(CapacityHoldsTest, MediumAcceptsOneOfEachClassItHas) {
     EXPECT_TRUE(capacityHolds(suit::SuitType::k_medium, weapons));
 }
 
-// ISSUES "a medium may carry three pistols": sidearm-category weapons stack across every
+// ISSUE 26-09-07-18: sidearm-category weapons stack across every
 // position the suit has -- count(>= sidearm) = 3 <= 1+1+1 = 3, accepted,
 // exercised here directly against capacityHolds rather than only through validateLoadout.
 TEST(CapacityHoldsTest, MediumAcceptsThreePistolsAcrossAllThreePositions) {
