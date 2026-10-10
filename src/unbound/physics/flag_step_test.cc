@@ -38,7 +38,8 @@
 #include "unbound/game/shock.hpp"
 
 // physics/flag_step.hpp's per-tick algorithm -- advanceFlags,
-// resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. A free flag flies as a flag projectile.
+// resolveFlagTouches, launchFlag -- plus the stepWorld integration cases. A free flag flies as a
+// flag projectile.
 namespace unbound {
 namespace {
 

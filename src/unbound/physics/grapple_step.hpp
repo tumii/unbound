@@ -32,7 +32,8 @@ struct TetherImpulse {
 };
 
 /// \brief The hard stop of a band whose rest length is `rest`: `rest + max(rest *
-///   Grapple::stretch_ratio, Grapple::min_stretch)` ("+20 %, at least +1 m"). Strictly greater than `rest` for every `rest >= 0`. Pure.
+///   Grapple::stretch_ratio, Grapple::min_stretch)` ("+20 %, at least +1 m"). Strictly greater than
+///   `rest` for every `rest >= 0`. Pure.
 [[nodiscard]] Length grappleMaxLength(Length rest);
 
 /// \brief One tick of the rubber-band-with-hard-stop between `a` and `b`: the velocity change

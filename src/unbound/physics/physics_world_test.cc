@@ -705,18 +705,19 @@ TEST(StepWorldDeployablesTest, ProtectorFiresAChaingunRoundAtAHostileDisc) {
     EXPECT_GT(next.deployables[0].rounds_fired, 0u);
 }
 
-// Render root cause of invisible bullets: the 3D tracer (ui/projectile_tracer.hpp's buildTracerStreak) draws nothing for a path shorter
-// than 2 points, and the renderer only ever seeds a NEW projectile's trail history with its own
-// POST-step position (updateTrails, renderer3d_impl.cpp) -- never its PRE-step spawn point. A
-// player's round usually survives several ticks before the trail has 2 points and a streak
-// appears; the protector's round, fired only within its own 10 m track radius at ~833 m/s (well
-// under one tick's own travel distance), typically despawns on the very same tick it spawns, so
-// it never accumulates a second trail point and draws as a bare, easy-to-miss dot with no tracer
-// at all. The renderer (renderer3d_impl.cpp's updateTrails) seeds the first trail entry from the
-// round's own `prev_position` -- exactly what this test pins is present and correct: a same-tick
-// spawn-to-impact round's `prev_position` (after its own first stepProjectile) equals the exact
-// muzzle point stepProtector fired it from (the same point FireEvent::position reports), giving
-// the render code a real two-point sweep to draw a tracer from even on the round's only frame.
+// Render root cause of invisible bullets: the 3D tracer (ui/projectile_tracer.hpp's
+// buildTracerStreak) draws nothing for a path shorter than 2 points, and the renderer only ever
+// seeds a NEW projectile's trail history with its own POST-step position (updateTrails,
+// renderer3d_impl.cpp) -- never its PRE-step spawn point. A player's round usually survives several
+// ticks before the trail has 2 points and a streak appears; the protector's round, fired only
+// within its own 10 m track radius at ~833 m/s (well under one tick's own travel distance),
+// typically despawns on the very same tick it spawns, so it never accumulates a second trail point
+// and draws as a bare, easy-to-miss dot with no tracer at all. The renderer (renderer3d_impl.cpp's
+// updateTrails) seeds the first trail entry from the round's own `prev_position` -- exactly what
+// this test pins is present and correct: a same-tick spawn-to-impact round's `prev_position` (after
+// its own first stepProjectile) equals the exact muzzle point stepProtector fired it from (the same
+// point FireEvent::position reports), giving the render code a real two-point sweep to draw a
+// tracer from even on the round's only frame.
 TEST(StepWorldDeployablesTest, ProtectorRoundKeepsItsMuzzleSpawnPointAsPrevPositionAfterOneStep) {
     GameMap const map = makeFlatTestMap();
 
@@ -4689,10 +4690,10 @@ TEST(ResolveAgentCollisionsTest, ConservesMomentumAlongTheContactNormal) {
 // gravity's own k_gravity * k_physics_tick out of dv_non_gravity depends on whether `accel`
 // actually carried gravity at full, uncancelled strength that tick -- NOT on the `grounded` flag
 // alone. Each case below is one of the states that doc paragraph names by name, checked against
-// the documented formula itself (not just a carrier-vs-twin ordering, which the StepWorldTest scenarios
-// already establish and which a gating defect could slip past: such a bug still gives
-// carrier < twin, just by the wrong amount). An identical non-carrier twin supplies
-// the tick's own real (suit-only) velocity change the correction is computed from.
+// the documented formula itself (not just a carrier-vs-twin ordering, which the StepWorldTest
+// scenarios already establish and which a gating defect could slip past: such a bug still gives
+// carrier < twin, just by the wrong amount). An identical non-carrier twin supplies the tick's own
+// real (suit-only) velocity change the correction is computed from.
 // ---------------------------------------------------------------------------
 
 namespace {

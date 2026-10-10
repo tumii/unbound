@@ -171,67 +171,63 @@ struct AgentStep {
 ///   velocity and resets the cooldown to `k_jump_min_interval` (physics/suit.hpp); every other tick
 ///   it only decays toward 0 (including airborne or held). The cooldown closes the
 ///   ski+direction+jump-spam speed exploit the directional top-up alone leaves open -- see
-///   physics_world.cpp's own jump-impulse comment and suit.hpp's `k_jump_min_interval`. Melee commits on `input.melee_pressed`
-///   OR
-///   (`input.fire_pressed` AND the melee slot is equipped, i.e. this tick's resolved
-///   `current_slot == InventorySlot::k_melee`) while the previous swing's own cooldown
-///   (`prev.melee.cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0 AND
-///   `prev.vitals.energy >= meleeOf(...).energy_cost` (0 for the blade, always true there;
-///   the shock lance carries a real cost) -- a press while still on cooldown,
-///   or without enough energy banked, is silently ignored, not queued. The gate itself reads
-///   `prev.vitals.energy`, the START-of-tick pool, never this same tick's own regenerated/drained
-///   value; a commit that clears it instead pays `energy_cost` out of `new_energy` AFTER this
-///   tick's own regen/drain and its own `std::clamp(..., 0, suit::describe(prev.suit_type).energy)`
-///   have already run (re-clamped the same way), whether or not the swing goes on to hit anything
-///   (0 for the blade, a no-op either way). Unlike the arm (`isOvercharged(prev)` below), an overcharged agent can still commit a melee swing and pay its
-///   cost -- overcharge suspends energy regen and freezes the arm only, never the melee gate. A
-///   commit resets `melee.swing_remaining_ns`/`melee.cooldown_remaining` to
-///   `meleeOf(...).swing`/`.cooldown` and LATCHES `melee.swing_yaw`/`melee.swing_pitch` from
-///   this same tick's `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry
-///   `prev`'s own values forward unchanged, so the swing (and the tilted plane `resolveMeleeHits`
-///   tests it against) holds at whatever facing/pitch was looked at the
-///   instant it was committed until the next commit, however far the ego's live view moves in
-///   between. Shield regen (shieldRegenRateHpPerSecond) gates on
-///   `prev.vitals.last_damage`: a never-damaged agent below max shield has its regen gate open
-///   since tick 0 and regenerates from tick 0, exactly like a never-damaged DeployableState
-///   (stepDeployableShield, deployable_step.hpp) -- it is not treated as "damaged exactly
-///   k_shield_regen_delay ago, forever", which would freeze the ramp's elapsed-time input at 0
-///   and stall the shield at whatever value it started at. A body with `prev.
-///   spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged, velocity
-///   zeroed before integration (so an explosion impulse written between ticks never moves it),
-///   jetting/skiing/ski_locked/ski_preparing/ski_lock_assisting false, `ski_axis` zero,
-///   `grounded`/`structure_supported`/`ski_normal`/`ski_heading` held
-///   at `prev`'s values, while timers (cooldowns, arm, grenade refill, melee) advance and shield
-///   regen runs as usual, the slot switch runs as usual, and the hold is decremented by one tick,
-///   floored at 0 -- or, while `prev.vitals.hold_until_release` is set, floored at one tick
-///   (`k_physics_tick_ns`), so such a body stays held for as long as the flag is set; the flag
-///   itself is carried to the output unchanged (a body with hold 0 is unaffected by the flag and
-///   stays live). The tick that brings it to 0 is still a held tick; the next one is live, so a
-///   flag cleared between ticks (hold at one tick) makes the body live on the second following
-///   step. With
-///   `prev.arm.item == k_grapple` and `prev.grapple.target != k_none`, a tick with
-///   `input.throw_held` CUTS the cord instead of charging the arm: the three tether fields reset,
-///   `grapple.remaining_ns = 0`, the arm's charge is 0 and its cooldown at least
-///   `weapon::describe(k_grapple).cooldown`; `arm.items_ready` is untouched. Every
-///   inventory slot's magazine (`PlayerState::slots.magazine_rounds`/`magazine_reload_remaining`)
-///   advances via `stepMagazine` from `prev`'s own values BEFORE the fire decision, which
-///   additionally requires the equipped slot's `can_fire`; a fire that spends the last round starts
-///   that slot's reload only on the FOLLOWING tick, never the one that just fired. The magazine
-///   tick receives `swapped_in = (slot == new_current_slot && slot != prev.slots.current)`.
-///   While `prev.arm.item == ArmItem::k_flag`,
+///   physics_world.cpp's own jump-impulse comment and suit.hpp's `k_jump_min_interval`. Melee
+///   commits on `input.melee_pressed` OR (`input.fire_pressed` AND the melee slot is equipped, i.e.
+///   this tick's resolved `current_slot == InventorySlot::k_melee`) while the previous swing's own
+///   cooldown (`prev.melee.cooldown_remaining`, decayed by this tick's `dt` first) is at or below 0
+///   AND `prev.vitals.energy >= meleeOf(...).energy_cost` (0 for the blade, always true there; the
+///   shock lance carries a real cost) -- a press while still on cooldown, or without enough energy
+///   banked, is silently ignored, not queued. The gate itself reads `prev.vitals.energy`, the
+///   START-of-tick pool, never this same tick's own regenerated/drained value; a commit that clears
+///   it instead pays `energy_cost` out of `new_energy` AFTER this tick's own regen/drain and its
+///   own `std::clamp(..., 0, suit::describe(prev.suit_type).energy)` have already run (re-clamped
+///   the same way), whether or not the swing goes on to hit anything (0 for the blade, a no-op
+///   either way). Unlike the arm (`isOvercharged(prev)` below), an overcharged agent can still
+///   commit a melee swing and pay its cost -- overcharge suspends energy regen and freezes the arm
+///   only, never the melee gate. A commit resets
+///   `melee.swing_remaining_ns`/`melee.cooldown_remaining` to `meleeOf(...).swing`/`.cooldown` and
+///   LATCHES `melee.swing_yaw`/`melee.swing_pitch` from this same tick's
+///   `input.view_yaw`/`input.view_pitch`; on every other tick both fields carry `prev`'s own values
+///   forward unchanged, so the swing (and the tilted plane `resolveMeleeHits` tests it against)
+///   holds at whatever facing/pitch was looked at the instant it was committed until the next
+///   commit, however far the ego's live view moves in between. Shield regen
+///   (shieldRegenRateHpPerSecond) gates on `prev.vitals.last_damage`: a never-damaged agent below
+///   max shield has its regen gate open since tick 0 and regenerates from tick 0, exactly like a
+///   never-damaged DeployableState (stepDeployableShield, deployable_step.hpp) -- it is not treated
+///   as "damaged exactly k_shield_regen_delay ago, forever", which would freeze the ramp's
+///   elapsed-time input at 0 and stall the shield at whatever value it started at. A body with
+///   `prev. spawn_hold_remaining_ns > 0` is stepped with `heldInput(input)`: position unchanged,
+///   velocity zeroed before integration (so an explosion impulse written between ticks never moves
+///   it), jetting/skiing/ski_locked/ski_preparing/ski_lock_assisting false, `ski_axis` zero,
+///   `grounded`/`structure_supported`/`ski_normal`/`ski_heading` held at `prev`'s values, while
+///   timers (cooldowns, arm, grenade refill, melee) advance and shield regen runs as usual, the
+///   slot switch runs as usual, and the hold is decremented by one tick, floored at 0 -- or, while
+///   `prev.vitals.hold_until_release` is set, floored at one tick (`k_physics_tick_ns`), so such a
+///   body stays held for as long as the flag is set; the flag itself is carried to the output
+///   unchanged (a body with hold 0 is unaffected by the flag and stays live). The tick that brings
+///   it to 0 is still a held tick; the next one is live, so a flag cleared between ticks (hold at
+///   one tick) makes the body live on the second following step. With `prev.arm.item == k_grapple`
+///   and `prev.grapple.target != k_none`, a tick with `input.throw_held` CUTS the cord instead of
+///   charging the arm: the three tether fields reset, `grapple.remaining_ns = 0`, the arm's charge
+///   is 0 and its cooldown at least `weapon::describe(k_grapple).cooldown`; `arm.items_ready` is
+///   untouched. Every inventory slot's magazine
+///   (`PlayerState::slots.magazine_rounds`/`magazine_reload_remaining`) advances via `stepMagazine`
+///   from `prev`'s own values BEFORE the fire decision, which additionally requires the equipped
+///   slot's `can_fire`; a fire that spends the last round starts that slot's reload only on the
+///   FOLLOWING tick, never the one that just fired. The magazine tick receives `swapped_in = (slot
+///   == new_current_slot && slot != prev.slots.current)`. While `prev.arm.item == ArmItem::k_flag`,
 ///   `flagCarryVelocityCorrection` (physics/flag.hpp) is added to the new velocity right after the
 ///   dash impulse, before position integration -- passed `prev`'s own velocity and this tick's own
 ///   `dv_non_gravity`, which is the full `new_v - prev_v` minus `(1 - b) * k_gravity *
-///   k_physics_tick` of gravity's own contribution, where `b` is the bearing share of step 6
-///   below (1 on a walking surface, the layer fade while skiing, 0 airborne or jetting) and `b`
-///   counts as 1 under a hover (gravity cancelled outright). So jetting with a direction held (the
-///   first ticks of a jet-off the ground) still gets the full `g * k_physics_tick` subtracted
-///   although `grounded` reads true.
-///   Every overcharge gate below reads `isOvercharged(prev)`, so a tick is
+///   k_physics_tick` of gravity's own contribution, where `b` is the bearing share of step 6 below
+///   (1 on a walking surface, the layer fade while skiing, 0 airborne or jetting) and `b` counts as
+///   1 under a hover (gravity cancelled outright). So jetting with a direction held (the first
+///   ticks of a jet-off the ground) still gets the full `g * k_physics_tick` subtracted although
+///   `grounded` reads true. Every overcharge gate below reads `isOvercharged(prev)`, so a tick is
 ///   wholly overcharged or not -- an agent overcharged at the START of this tick regenerates no
-///   energy this tick (the regen line is skipped, jet/ski-lock drain unaffected) and
-///   its arm is inert for the whole tick: `arm_held` is forced false (no fresh charge commits), any
-///   charge already in progress is fed a charge of 0 into stepArm instead of `prev.arm.charge_ns`
+///   energy this tick (the regen line is skipped, jet/ski-lock drain unaffected) and its arm is
+///   inert for the whole tick: `arm_held` is forced false (no fresh charge commits), any charge
+///   already in progress is fed a charge of 0 into stepArm instead of `prev.arm.charge_ns`
 ///   (cancelled outright, not paused -- it never resumes once overcharge ends, a genuinely fresh
 ///   charge must be committed), an attached grapple is cut unconditionally (as `grapple_cut`
 ///   already does for an explicit `throw_held` press), an arm-slot (`InventorySlot::k_arm`) weapon
@@ -243,12 +239,11 @@ struct AgentStep {
 ///   projectile/deployable/flag-throw ever spawns for that missed release). A triggered dash
 ///   (`dash_triggered`, from `input.dash_pressed`, a held direction and `prev.vitals.energy >=
 ///   suit::describe(prev.suit_type).dash_energy_cost`) deducts exactly that `dash_energy_cost` from
-///   this tick's energy. The
-///   dash tick itself still regenerates exactly as any tick whose `prev` is not overcharged would,
-///   because the regen gate reads `prev`; the regen pause starts on the next tick. It sets this
-///   tick's own `out.vitals.overcharge_remaining_ns` to the larger of the decayed remaining time
-///   and `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a longer overcharge already
-///   running. Landings: every agent surface contact this tick (the
+///   this tick's energy. The dash tick itself still regenerates exactly as any tick whose `prev` is
+///   not overcharged would, because the regen gate reads `prev`; the regen pause starts on the next
+///   tick. It sets this tick's own `out.vitals.overcharge_remaining_ns` to the larger of the
+///   decayed remaining time and `dashOverchargeNs(prev.suit_type)` -- a dash never shortens a
+///   longer overcharge already running. Landings: every agent surface contact this tick (the
 ///   map-edge walls, a structure, deployable or region-boundary face, the pinch clip, the ceiling
 ///   and the ground) resolves with `resolveLandingWallVelocity` (a wall: `|normal.z| <
 ///   k_structure_wall_max_normal_z`, and the map edge and the pinch clip) or
@@ -258,35 +253,33 @@ struct AgentStep {
 ///   result is 0 on a tick with no contact and on every held (spawn-hold) tick. Nothing else (the
 ///   ski field's layer spring, edge or lock assist, friction, drag) contributes. Surface landings
 ///   thereby do not use the blunt constant; crashes between agents keep `crashImpulse`/
-///   `impactHitpoints`. step() never touches armor itself: stepWorld applies the demand.
-///   Weapon switch gate: any slot switch performed on this tick
-///   (local `select_slot`, in-time or late authored `k_slot_switch`, also a switch away and back
-///   within the tick that leaves the slot unchanged) raises the resulting slot's cooldown as
-///   documented on `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per
-///   tick, a switch stamped at tick T admits no local or in-time authored fire of that slot before
-///   the first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
+///   `impactHitpoints`. step() never touches armor itself: stepWorld applies the demand. Weapon
+///   switch gate: any slot switch performed on this tick (local `select_slot`, in-time or late
+///   authored `k_slot_switch`, also a switch away and back within the tick that leaves the slot
+///   unchanged) raises the resulting slot's cooldown as documented on
+///   `AgentSlots::cooldown_remaining`. With the equipped slot recovering one tick per tick, a
+///   switch stamped at tick T admits no local or in-time authored fire of that slot before the
+///   first tick at or after `T + slotSwitchDuration(suit, weapons, new slot)` (20 ms for the
 ///   side-arm carrier's slot, `k_robot_arm_draw_duration` (400 ms) for the occupied arm slot and
 ///   the large carrier's slot, the suit's 150 ms otherwise), and does not block from that tick on.
 ///   A melee swing (E, or fire with the melee slot equipped) and arm throws are not delayed by a
 ///   switch. No switch (e.g. right after spawn) means no delay. Late authored `k_fire` actions are
-///   admitted without the cooldown check, so they are not switch-gated either.
-///   Spin-up: with `S = weaponSpinup(w)` of the weapon `w` in the slot
-///   current after this tick's switch, `out.slots.spin_ns`/`spin_rising` follow the rule on
-///   `AgentSlots::spin_ns` (0/false when `S == 0`; from 0 on a tick whose `current` changed,
-///   else from `prev.slots.spin_ns`; `+tick` capped at `S` while `input.controls.fire_held` and
-///   the body is not spawn-held, `-tick` floored at 0 otherwise). The fire gate's `spun_up` is
-///   `out.slots.spin_ns >= S`, so a local fire and an in-time authored `k_fire` of a spin-up
-///   weapon are refused until the tick its spin reaches `S`; from rest with fire held the first
-///   round leaves on the `S / k_physics_tick_ns`-th held tick. Late authored `k_fire` actions are
-///   not spin-gated (as they are not cooldown-gated).
-///   Wrist laser: after `look.laser_on` and `look.large_laser_off` are set,
-///   `out.look.laser_warmup_ns = nextLaserWarmup(out, now, k_physics_tick_ns)` with `out`'s
-///   warm-up still `prev.look.laser_warmup_ns` (physics/wrist_laser.hpp): it grows by the tick,
-///   capped at `k_laser_warmup_ns`, on every tick `laserWanted(out, now)` holds and is 0 on any
-///   other, so `laserShown` is first true on the 10th consecutive wanted tick.
-///   Ski field and movement, with `up =
-///   skiUp(prev)`, `n = s0.normal`, `D` = "a direction key held" (this tick's walk direction from
-///   move_x/move_f through the heading/slice rule is nonzero) and `tick` = k_physics_tick:
+///   admitted without the cooldown check, so they are not switch-gated either. Spin-up: with `S =
+///   weaponSpinup(w)` of the weapon `w` in the slot current after this tick's switch,
+///   `out.slots.spin_ns`/`spin_rising` follow the rule on `AgentSlots::spin_ns` (0/false when `S ==
+///   0`; from 0 on a tick whose `current` changed, else from `prev.slots.spin_ns`; `+tick` capped
+///   at `S` while `input.controls.fire_held` and the body is not spawn-held, `-tick` floored at 0
+///   otherwise). The fire gate's `spun_up` is `out.slots.spin_ns >= S`, so a local fire and an
+///   in-time authored `k_fire` of a spin-up weapon are refused until the tick its spin reaches `S`;
+///   from rest with fire held the first round leaves on the `S / k_physics_tick_ns`-th held tick.
+///   Late authored `k_fire` actions are not spin-gated (as they are not cooldown-gated). Wrist
+///   laser: after `look.laser_on` and `look.large_laser_off` are set, `out.look.laser_warmup_ns =
+///   nextLaserWarmup(out, now, k_physics_tick_ns)` with `out`'s warm-up still
+///   `prev.look.laser_warmup_ns` (physics/wrist_laser.hpp): it grows by the tick, capped at
+///   `k_laser_warmup_ns`, on every tick `laserWanted(out, now)` holds and is 0 on any other, so
+///   `laserShown` is first true on the 10th consecutive wanted tick. Ski field and movement, with
+///   `up = skiUp(prev)`, `n = s0.normal`, `D` = "a direction key held" (this tick's walk direction
+///   from move_x/move_f through the heading/slice rule is nonzero) and `tick` = k_physics_tick:
 ///   1. Surface: while `controls.ski_held`, `s0 = skiSurface(map, solids, prev feet,
 ///      suitCapsule(prev.suit_type), up)`; without ski held there is no surface.
 ///   2. Engaged: `effective_skiing = s0.found && !(D && |v_t| < k_ski_min_speed && !lock_wanted)`

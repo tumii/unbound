@@ -276,7 +276,7 @@ TEST(SwingKeyframeTest, MediumStowPointsRightGripInTopSideBelowThePacksTop) {
 }
 
 // Every key but the stow of a gun on the medium carrier is the same gun's small-carrier key
-// (PLAN-utility-arm-layout D8: medium guns follow the small-carrier switch rules).
+// (medium guns follow the small-carrier switch rules).
 TEST(SwingKeyframeTest, MediumSwingKeysEqualTheSmallKeys) {
     int compared = 0;
     for (suit::SuitType const suit : k_suits) {
@@ -368,7 +368,7 @@ std::optional<InventorySlot> slotOn(PlayerState const& state, Category carrier) 
 }
 
 // A direct switch between the small and the medium pair returns neither gun beside its own flank
-// (both incoming classes need the right hand, PLAN-utility-arm-layout D8); no switch, or a switch
+// (both incoming classes need the right hand); no switch, or a switch
 // to the melee slot, neither.
 TEST(ReturnsBesideOwnFlankTest, NeverForADirectPairToPairSwitch) {
     int checked = 0;
@@ -400,7 +400,7 @@ TEST(ReturnsBesideOwnFlankTest, NeverForADirectPairToPairSwitch) {
     EXPECT_GT(checked, 0);
 }
 
-// --- currentSlotNeedsHand and returnsBesideOwnFlank per switch combination (fix round 3) ---
+// --- currentSlotNeedsHand and returnsBesideOwnFlank per switch combination ---
 
 // `suit`'s default loadout with the railgun in the arm slot when the suit has one.
 PlayerState fullLoadout(suit::SuitType suit) {

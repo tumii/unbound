@@ -55,7 +55,7 @@ namespace unbound {
 namespace {
 
 // The suits (light, medium, heavy) on which each demoted reach or turn promise still holds on the
-// PLAN-mannequin-skeleton body; on the others it is measured, not promised (D2).
+// mannequin body; on the others it is measured, not promised.
 constexpr std::array<bool, 3> k_standing_reach_holds = {false, false, false};
 constexpr std::array<bool, 3> k_upright_reach_holds = {false, false, false};
 constexpr std::array<bool, 3> k_steadying_holds = {false, false, false};
@@ -455,7 +455,7 @@ Length steadyInward(suit::SuitType suit) {
                          g.digits[static_cast<std::size_t>(Digit::k_thumb)].half_thickness};
 }
 
-// The steady target of humanArmPoses' \detail for the left shoulder `shoulder` (fix round 1): the
+// The steady target of humanArmPoses' \detail for the left shoulder `shoulder`: the
 // wrist `leftSteadyPoint` gives on `B` moved down by the palm's half thickness, back by
 // `wrist_to_palm + 2/3 z - m` and inward by `a - t`, the palm `wrist_to_palm` ahead of it,
 // cradling, back of the hand down; nullopt when the edge is out of reach. (`behind` is `2/3 z -
@@ -691,7 +691,7 @@ TEST(HumanArmPosesTest, HalfwayThroughASwitchEveryTargetIsTheMidpointFromTheRead
 }
 
 // humanArmPoses' \detail for a pair-carried current slot: a small or a medium gun is caught by the
-// right hand at the hand-over key beside the right hip (PLAN-utility-arm-layout D8, no left-hand
+// right hand at the hand-over key beside the right hip (no left-hand
 // catch); the steadying left hand waits at the ready wrist until half the switch. Sampled in every
 // phase of the schedule.
 TEST(HumanArmPosesTest, APairCarriedGunIsCaughtByTheRightHandPerTheCatchSchedule) {
@@ -822,7 +822,7 @@ HoldCase heldBy(suit::SuitType suit, weapon::WeaponType w, Category carrier) {
     return HoldCase{suit, weapons, static_cast<InventorySlot>(position)};
 }
 
-// `firingWeaponPose`'s reach contract (PLAN-body-motion criterion 12, developer decision D15 5):
+// `firingWeaponPose`'s reach contract:
 // with the view yaw set to the view's yaw and the body posed by the standing body motion, the
 // right hand reaches the grip of every hand-held gun but the ball launcher at every whole-degree
 // view pitch from -89 to +89. Measured, not promised on the suits
@@ -949,7 +949,7 @@ TEST(HumanArmReachTest, OnTheUprightBodyTheRightShoulderReachesEveryGrip) {
     EXPECT_GT(checked, 0);
 }
 
-// --- steadying ranges (PLAN-body-motion, developer decision D15 3) ---
+// --- steadying ranges ---
 
 // The upper end, in whole degrees, of the view pitch range over which humanArmPoses' Doxygen
 // ("Steadying ranges") promises the left hand steadies `w` on `suit`; the lower end is
@@ -1276,7 +1276,7 @@ TEST(HeldWeaponPosesSmokeTest, ALightsSmallGunFiresFromTheMuzzleWithTheRightHand
     EXPECT_TRUE(fired);
 }
 
-// --- PLAN-folding-weapons ---
+// --- folding weapons ---
 
 constexpr std::array<weapon::WeaponType, 3> k_impaler_sizes = {weapon::WeaponType::k_impaler_s,
                                                                weapon::WeaponType::k_impaler_m,
@@ -1409,7 +1409,7 @@ TEST(FoldingWeaponsSmokeTest, AnImpalerOpensOnTheSwitchAndFoldsThroughTheReload)
     EXPECT_TRUE(reload_done);
 }
 
-// --- the hand-over key's reach (derivedHandover's \detail, reviewer F8) ---
+// --- the hand-over key's reach (derivedHandover's \detail) ---
 
 // `w` placed so that `carrierClass` gives it `carrier`: the carriers of `w`'s own class up to
 // below `carrier` are taken by fillers in lower positions. nullopt when that does not work out.
@@ -1481,7 +1481,7 @@ TEST(HumanArmReachTest, TheRightHandReachesEverySmallCarrierGunAtTheHandOverKey)
     EXPECT_GT(checked, 0);
 }
 
-// --- PLAN-wrist-laser: laserShown, the laser arm and the wrist laser box ---
+// --- laserShown, the laser arm and the wrist laser box ---
 
 // The hold cases plus an empty current slot (the `k_none` carrier).
 std::vector<HoldCase> laserCases() {
@@ -1814,7 +1814,7 @@ TEST(HumanArmPosesTest, AtSwitchProgressZeroEveryArmIsTheReadyArm) {
     EXPECT_GT(checked, 0);
 }
 
-// --- humanArmPoses: the inner reach (orchestrator decision D10) ---
+// --- humanArmPoses: the inner reach ---
 
 double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
     return std::acos(std::clamp(dot(a, b), -1.0, 1.0));

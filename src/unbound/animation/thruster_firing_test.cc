@@ -25,7 +25,7 @@
 namespace unbound {
 namespace {
 
-// --- PLAN-thruster-pods test contract ---
+// --- thruster pods test contract ---
 
 constexpr std::array<suit::SuitType, 3> k_suits = {
     suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy};
@@ -170,7 +170,7 @@ TEST(ThrusterClearanceCellTest, EveryCentreIsUnitAndRoundTripsToItsCell) {
     }
 }
 
-// --- PLAN-plate-redesign-second-pass round 1: the odd grid ---
+// --- the odd grid ---
 
 // The cell of `c`'s centre with x negated.
 std::size_t mirrorCell(std::size_t c) {
@@ -297,7 +297,7 @@ TEST(BuildThrusterClearanceOverloadTest, CoversOnlyThePassedPods) {
     for (std::size_t i = 2; i < k_max_thrusters; ++i) EXPECT_TRUE(t.clear[i].none()) << i;
 }
 
-// --- PLAN-thruster-orbs test contract ---
+// --- thruster orbs test contract ---
 
 constexpr std::array<ThrusterRole, 8> k_roles = {
     ThrusterRole::k_main_lower,       ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,

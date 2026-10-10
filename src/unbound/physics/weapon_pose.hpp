@@ -475,28 +475,26 @@ namespace detail {
 ///   The standoff term (a hand-held gun swings out
 ///   in front of the body as the aim steepens) is zero with zero slope at level, `S / 4` at 30
 ///   degrees, `S / 2` at 45 degrees and `S` at a vertical aim; the blend factor is the plain square
-///   of `aim_dir.z` and `k_steep_aim_margin` is 20 mm. The point is continuous in `aim_dir`, including through level (where `S` switches
-///   between `T.up` and `T.down` while its factor is zero), wherever `b` and `h` are (every aim
-///   with a horizontal part longer than 1e-6).
-///   With `F` the result and `Q = F - h.horizontal * S * aim_dir.z^2`: for every non-throw mount
-///   `Q` turns about the horizontal line through both shoulder joint centres
-///   (`(+-shoulder_half_width, 0, shoulder_up)` in the body frame): for two aims of the same yaw
-///   whose `|aim_dir.z| <= k_weapon_pose_near_vertical_dot` (pitches within about +-87 degrees,
-///   where `b.right` is horizontal), the distance from either shoulder joint centre to `Q` is the
-///   same (the mount without its standoff turns about the shoulder line). For the mounts with a
-///   zero standoff (`k_left_shoulder`, `k_right_shoulder`) `F == Q` exactly, the point they gave
-///   before the standoff existed. `k_throw` has no standoff and is rigid about the eye (`|result -
-///   eye| == |o|`).
-///   At the vertical aim `(0, 0, -1)` the point lies `lift + T.down` in front of the capsule axis
-///   along `h.horizontal`, and at `(0, 0, 1)` `T.up - lift`, with `lift = o.up + e - s` (the
+///   of `aim_dir.z` and `k_steep_aim_margin` is 20 mm. The point is continuous in `aim_dir`,
+///   including through level (where `S` switches between `T.up` and `T.down` while its factor is
+///   zero), wherever `b` and `h` are (every aim with a horizontal part longer than 1e-6). With `F`
+///   the result and `Q = F - h.horizontal * S * aim_dir.z^2`: for every non-throw mount `Q` turns
+///   about the horizontal line through both shoulder joint centres (`(+-shoulder_half_width, 0,
+///   shoulder_up)` in the body frame): for two aims of the same yaw whose `|aim_dir.z| <=
+///   k_weapon_pose_near_vertical_dot` (pitches within about +-87 degrees, where `b.right` is
+///   horizontal), the distance from either shoulder joint centre to `Q` is the same (the mount
+///   without its standoff turns about the shoulder line). For the mounts with a zero standoff
+///   (`k_left_shoulder`, `k_right_shoulder`) `F == Q` exactly, the point they gave before the
+///   standoff existed. `k_throw` has no standoff and is rigid about the eye (`|result - eye| ==
+///   |o|`). At the vertical aim `(0, 0, -1)` the point lies `lift + T.down` in front of the capsule
+///   axis along `h.horizontal`, and at `(0, 0, 1)` `T.up - lift`, with `lift = o.up + e - s` (the
 ///   heading being `headingBasis`'s fallback, world +x, there); for the hand and sidearm mounts
 ///   that is at least `L.chest_front + clear` and `max(L.chest_front, L.head_front) + clear`
 ///   (`clear = steepAimClear(h)` of `lookSteepStandoff`, `L = bodyLandmarks(body_proportions)`),
 ///   and at `(0, 0, -1)` also at least `max(F_head, F_chest) + clear` (`lookSteepStandoff`'s
 ///   forward reach of the bent head and chest). `k_throw` moves with `eyePoint(state)`, which
-///   follows the committed look (`eyePointForLook`); the other mounts read only the rest eye
-///   height `e`.
-///   Translating `state.body.position` translates the result by the same vector. `b.right` is
+///   follows the committed look (`eyePointForLook`); the other mounts read only the rest eye height
+///   `e`. Translating `state.body.position` translates the result by the same vector. `b.right` is
 ///   horizontal and the heading's right for every aim with a horizontal part (including aims
 ///   steeper than about 87 degrees, e.g. the 89 degree aim-frame cap), so the point turns with the
 ///   aim's yaw alike at every yaw (rotating the aim about the vertical rotates the point about the

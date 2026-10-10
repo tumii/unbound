@@ -31,10 +31,10 @@
 // swept-sphere-vs-capsule primitive picks its substep count from the swept displacement and the
 // combined radius (collision.hpp's chooseSweepSubstepCount), capped for cost -- over a full 40 m
 // sweep against a suit-sized capsule that cap makes the reported hit position only accurate to
-// within a multi-metre band (verified directly against sweptSphereCapsuleOverlap), which is left unpinned. A
-// shorter range keeps this test meaningful (a tight, real assertion on WHERE the hit landed)
-// without pinning that unpinned resolution; the "miss" cases (self excluded, nothing in the way,
-// terrain ignored) are exact regardless of range and use the real production constant.
+// within a multi-metre band (verified directly against sweptSphereCapsuleOverlap), which is left
+// unpinned. A shorter range keeps this test meaningful (a tight, real assertion on WHERE the hit
+// landed) without pinning that unpinned resolution; the "miss" cases (self excluded, nothing in the
+// way, terrain ignored) are exact regardless of range and use the real production constant.
 namespace unbound {
 namespace {
 

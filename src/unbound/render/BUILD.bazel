@@ -579,7 +579,7 @@ cc_test(
     ],
 )
 
-# ArmMeshDraws' order, matching, frames, fallbacks and A3's pose set.
+# armMeshDraws' order, matching, frames, fallbacks and A3's pose set.
 cc_test(
     name = "arm_mesh_draws_test",
     srcs = ["arm_mesh_draws_test.cc"],
@@ -1004,7 +1004,7 @@ cc_library(
     ],
 )
 
-# ContactShadow over the map fixtures, relations only.
+# contactShadow over the map fixtures, relations only.
 cc_test(
     name = "contact_shadow_test",
     srcs = ["contact_shadow_test.cc"],
@@ -1644,7 +1644,7 @@ cc_test(
     ],
 )
 
-# EntityLitColor, the C++ statement of entity.frag's lighting formula. Pure.
+# entityLitColor, the C++ statement of entity.frag's lighting formula. Pure.
 cc_library(
     name = "entity_lighting",
     srcs = ["entity_lighting.cpp"],
@@ -1653,7 +1653,7 @@ cc_library(
     deps = [":entity_shader_uniforms"],
 )
 
-# EntityLitColor and the two lighting sets, relations only.
+# entityLitColor and the two lighting sets, relations only.
 cc_test(
     name = "entity_lighting_test",
     srcs = ["entity_lighting_test.cc"],
@@ -1769,7 +1769,7 @@ cc_test(
     ],
 )
 
-# MannequinTone, buildMannequinPartMesh and buildMannequinMeshes.
+# mannequinTone, buildMannequinPartMesh and buildMannequinMeshes.
 cc_test(
     name = "mannequin_mesh_test",
     size = "medium",
@@ -1797,7 +1797,7 @@ cc_library(
     deps = [":entity_vertex"],
 )
 
-# BuildSurfaceNets on analytic solids (sphere, box, two spheres).
+# buildSurfaceNets on analytic solids (sphere, box, two spheres).
 cc_test(
     name = "surface_nets_test",
     srcs = ["surface_nets_test.cc"],

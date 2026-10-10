@@ -74,9 +74,9 @@ struct SkiSurface {
 /// \pre `normal` and `up` are unit vectors. Pure.
 [[nodiscard]] bool isSkiLockFace(Vec3<double> const& normal, Vec3<double> const& up);
 
-/// \brief The minimum height of a ski lock: how far the low (outer) edge of the 45-degree board lies below
-///   the feet, `radius * sin(k_ski_lock_board_lean)` -- the board's narrow-side half width (the capsule
-///   `radius`, the drawn board's short radius) projected onto world up.
+/// \brief The minimum height of a ski lock: how far the low (outer) edge of the 45-degree board
+///   lies below the feet, `radius * sin(k_ski_lock_board_lean)` -- the board's narrow-side half
+///   width (the capsule `radius`, the drawn board's short radius) projected onto world up.
 /// \pre `radius > 0`. Pure.
 [[nodiscard]] Length skiLockMinHeight(Length radius);
 

@@ -28,9 +28,9 @@
 
 // physics/grapple_step.hpp's kernel (grappleMaxLength, tetherImpulse), the
 // per-tick pass applyGrappleTethers, and the end-to-end stepWorld scenarios. Never pins the
-// k_grapple_* tuning constants' own magnitudes -- every assertion below is a relation (direction, momentum conservation,
-// monotonicity, a documented boundary) rather than a retunable number; where a constant is named
-// symbolically (e.g.
+// k_grapple_* tuning constants' own magnitudes -- every assertion below is a relation (direction,
+// momentum conservation, monotonicity, a documented boundary) rather than a retunable number; where
+// a constant is named symbolically (e.g.
 // `extension<weapon::Grapple>(weapon::WeaponType::k_grapple)->full_stretch_force`) it is because
 // the property under test is the FORMULA that uses it, not the number itself.
 namespace unbound {
@@ -1000,7 +1000,8 @@ TEST(StepWorldGrappleSmokeTest, ReleaseOnABoxAttachesAKWorldTargetAtRoughlyTwent
 }
 
 // A light suit given a tangential push around a k_world anchor stays inside the hard stop's
-// radius (horizontal distance -- sidesteps gravity's vertical sag) and never reverses its sense of rotation around the anchor.
+// radius (horizontal distance -- sidesteps gravity's vertical sag) and never reverses its sense of
+// rotation around the anchor.
 TEST(StepWorldGrappleSmokeTest,
      TangentialSpeedPastAWorldAnchorStaysWithinMaxLengthAndNeverReversesRotation) {
     GameMap const map = bigFlatMapWithBox(6000.0, 1000.0, 900.0);  // near face at 5 m

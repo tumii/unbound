@@ -472,7 +472,7 @@ TEST(PosedSkeletonTest, EachArmSegmentsAxesCarryItsRestDirectionOntoItsPosedDire
 
 // for a bent arm, the rest hinge carried by each arm bone's posed axes
 // (from the chest's rest axes) is one world hinge, perpendicular to both posed segments and equal
-// to the geometric bend normal `unit(cross(d_a, d_b))` (D42: no per-pose sign flip). Returns
+// to the geometric bend normal `unit(cross(d_a, d_b))` (no per-pose sign flip). Returns
 // whether the arm was bent clearly enough to check (a near-straight arm only has to be
 // orthonormal).
 bool expectSharedArmHinge(SkeletonPose const& rest, SkeletonPose const& posed,
@@ -534,7 +534,7 @@ std::vector<PosedCase> meleeSweepCases() {
     return cases;
 }
 
-// Acceptance criterion 4 (D42 wording): a direction on an arm bone with `dot(., n0) > 0` at rest
+// A direction on an arm bone with `dot(., n0) > 0` at rest
 // (the outside of the upper arm: the right arm's `right`, the left arm's `-right`, whichever way
 // `n0` points) keeps `dot(., cross(d_a, d_b)) > 0` with `d_a`, `d_b` measured on the posed
 // joints, while the arm is bent. Covers every posed case and the melee sweep, including poses
@@ -987,7 +987,7 @@ TEST(SkeletonPoseSmokeTest, TheSkeletonFollowsASwitchAndAShotSteppedByStepWorld)
     }
 }
 
-// PLAN-limb-hinge-roll smoke for the legs: a suit walking on a flat floor, stepped by stepWorld,
+// Smoke for the legs: a suit walking on a flat floor, stepped by stepWorld,
 // its motion resolved as a renderer resolves it (resolveBodyMotion); at every tick every frame of
 // torsoSkeletonPose is orthonormal and, for a bent leg, thigh and shin carry the rest knee hinge
 // (read along the rest pelvis' axes) onto the posed joints' own bend normal.

@@ -527,7 +527,8 @@ cc_test(
 )
 
 # physics/flag.hpp's data plus its pure predicates (initialFlags, armCanHandleFlag,
-# flagTouches, flagIndexHeldBy, flagThrowSpeed) -- :types only, no simulation kernel; hence the quantity_matchers dep.
+# flagTouches, flagIndexHeldBy, flagThrowSpeed) -- :types only, no simulation kernel; hence the
+# quantity_matchers dep.
 cc_test(
     name = "flag_test",
     srcs = ["flag_test.cc"],

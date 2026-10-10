@@ -312,7 +312,7 @@ TEST(BeamTrailAlphaTest, IsPositiveStrictlyBeforeTheWindowEndsAndZeroAtOrBeyondI
     EXPECT_EQ(beamTrailAlpha(weapon::ProjectileType::k_rail_slug, window_ns + 1), 0.0f);
 }
 
-// BeamTrailAlpha holds full head brightness for k_beam_hold_ns (including its own end), then fades
+// beamTrailAlpha holds full head brightness for k_beam_hold_ns (including its own end), then fades
 // linearly to 0 over the next k_beam_fade_ns -- not a single linear ramp over the whole window
 // (trailWindowNsForProjectile's own combined value).
 TEST(BeamTrailAlphaTest, HoldsHeadBrightnessThenFadesLinearlyOverTheFadeWindow) {

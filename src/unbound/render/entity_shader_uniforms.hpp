@@ -2,10 +2,11 @@
 
 // The one std140 uniform layout every draw pass built on the ENTITY shaders (shaders/entity.vert /
 // entity.frag) pushes -- today entity_renderer.cpp (EntityRenderer::render) and
-// spawn_zone_renderer.cpp (SpawnZoneRenderer::render). Having one copy keeps the passes from diverging
-// (a stale 128-byte layout pushed into entity.vert's 144-byte `VertParams` block would read
-// `radius_range` as zero and collapse every zone vertex onto x=y=0). Header-only, no deps: a leaf
-// both render3d draw passes can depend on without pulling in either one's own translation unit.
+// spawn_zone_renderer.cpp (SpawnZoneRenderer::render). Having one copy keeps the passes from
+// diverging (a stale 128-byte layout pushed into entity.vert's 144-byte `VertParams` block would
+// read `radius_range` as zero and collapse every zone vertex onto x=y=0). Header-only, no deps: a
+// leaf both render3d draw passes can depend on without pulling in either one's own translation
+// unit.
 // The fragment block carries a four-tone palette plus per-tone emissive weights, the per-draw
 // lighting and the view direction. Both passes push it through this one struct.
 

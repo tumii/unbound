@@ -19,7 +19,8 @@
 #include "src/unbound/world/map_data.hpp"
 #include "unbound/common/suit/suits.hpp"
 
-// physics/ski_field.hpp's pure functions, from their Doxygen. Seeds are read from constants.hpp, never restated.
+// physics/ski_field.hpp's pure functions, from their Doxygen. Seeds are read from constants.hpp,
+// never restated.
 namespace unbound {
 namespace {
 

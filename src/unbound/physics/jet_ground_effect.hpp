@@ -10,7 +10,8 @@ namespace unbound {
 
 // Loose seeds, hand-tuned by playtest.
 
-// How far (mm) the ground-effect gain reaches from the exhaust's clearance distance. Beyond this, gain is exactly 1.
+// How far (mm) the ground-effect gain reaches from the exhaust's clearance distance. Beyond this,
+// gain is exactly 1.
 inline constexpr double k_jet_ground_effect_range_mm = 3000.0;
 
 // clearanceAlong's marching step (mm) for the ground-effect cast. An engineering choice: 12

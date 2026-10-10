@@ -1204,8 +1204,8 @@ TEST(ResolveProjectileCollisionsTest, SelfHitNeverSetsFlagDropEvenForKineticOrSh
 
 // A friendly hit with friendly fire off deals no damage (damageLands is false) -- and, exactly
 // like the zero-energy shock case above, a hit that removes nothing gets no attribution DamageEvent
-// at all, so no flag_drop is ever surfaced for applyForcedFlagDrops to act on: a friendly hit forces
-// nothing.
+// at all, so no flag_drop is ever surfaced for applyForcedFlagDrops to act on: a friendly hit
+// forces nothing.
 TEST(ResolveProjectileCollisionsTest, FriendlyHitWithFriendlyFireOffNeverSetsFlagDrop) {
     std::vector<ProjectileState> rounds = {
         grenadeOverlappingSuit(weapon::PayloadType::k_impulse, 7)};
@@ -2516,10 +2516,10 @@ TEST(SpawnFiredProjectileTest, LaunchDirectionEqualsNormalizedAimTargetMinusTheA
 // from that exact point. The render's own beam-trail muzzle
 // reconstruction (`weapon_pose.hpp`'s `beamMuzzlePoint`) must use the POST-correction fired
 // direction, or the drawn beam drifts off the round's own straight line over the rail slug's
-// typically-short (near-hitscan, resolved within its own spawn tick) travel -- pinning both contracts here (the
-// same building blocks scene_viewer's own `aimTargetFor` uses: a ray from the agent's OWN feet,
-// yaw 0, `pitch_deg` in {-40, 0, 40}, 10 m out) guards the actual physics ground truth the render
-// is supposed to reproduce exactly.
+// typically-short (near-hitscan, resolved within its own spawn tick) travel -- pinning both
+// contracts here (the same building blocks scene_viewer's own `aimTargetFor` uses: a ray from the
+// agent's OWN feet, yaw 0, `pitch_deg` in {-40, 0, 40}, 10 m out) guards the actual physics ground
+// truth the render is supposed to reproduce exactly.
 void expectRailgunMuzzleAndDirectionForPitch(suit::SuitType suit_type, double pitch_deg) {
     PlayerState state = freshAgent();
     state.suit_type = suit_type;

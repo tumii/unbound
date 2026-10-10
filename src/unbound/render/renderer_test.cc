@@ -249,7 +249,7 @@ TEST(MatchBannerTest, ASuicideOnlyShowsTheVictimsSide) {
         << "a suicide must never also read as your own opponent going down";
 }
 
-// K_flag_dropped is a feed line (ui/event_log.hpp), never a centre banner -- it joins
+// k_flag_dropped is a feed line (ui/event_log.hpp), never a centre banner -- it joins
 // k_flag_taken/k_flag_returned/k_flag_captured/k_kill/k_player_joined/k_player_left/ k_team_joined
 // in matchBannerFor's own "Feed lines, not centre banners" group.
 TEST(MatchBannerTest, FlagDroppedNeverShowsACentreBanner) {

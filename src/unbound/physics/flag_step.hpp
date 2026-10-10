@@ -184,20 +184,21 @@ void applyForcedFlagDrops(WorldState* next, std::vector<DamageEvent> const& dama
                           WorldStepEvents* events_out);
 
 /// \brief Every living (`armor > 0`), NOT currently spawn-held (`spawn_hold_remaining_ns == 0`)
-///   agent of `*next` with `arm_item == k_flag` and `isOvercharged(agent)` (overcharge, whether from a dash or a shock blast,
-///   drops a carried flag the very tick it starts) lets its flag go: the arm is released (as a throw does), and, when it is the CURRENT
-///   holder of a `k_carried` flag, that flag is launched through `launchFlagProjectile` at pole
-///   base `agent.body.position` with velocity `agent.body.velocity` (let go, not pushed -- unlike
-///   `applyForcedFlagDrops`'s `k_conc`, no extra speed is added), owner the agent, the return
-///   timer reset, and a `FlagEvent{k_dropped, agent.agent_id, flag_team, 0}` is appended to
-///   `events_out`. A spawn-held agent is skipped entirely, arm included -- the same
-///   invulnerability every other flag rule (`resolveFlagTouches`) already grants a materialising
-///   body, needed here because a direct shock hit still raises `overcharge_remaining_ns` on a
-///   spawn-held target (`resolveProjectileCollisions`'s own `damageLands`-only gate) even though
-///   its OWN flag_drop is suppressed. An overcharged agent with `arm_item == k_flag` but holding no
-///   flag (inconsistent state) only has its arm released -- no event. An overcharged agent NOT
-///   holding `arm_item == k_flag` is untouched. A dead (`armor <= 0`) agent is left to
-///   `advanceFlags`' own drop-on-death path.
+///   agent of `*next` with `arm_item == k_flag` and `isOvercharged(agent)` (overcharge, whether
+///   from a dash or a shock blast, drops a carried flag the very tick it starts) lets its flag go:
+///   the arm is released (as a throw does), and, when it is the CURRENT holder of a `k_carried`
+///   flag, that flag is launched through `launchFlagProjectile` at pole base `agent.body.position`
+///   with velocity `agent.body.velocity` (let go, not pushed -- unlike `applyForcedFlagDrops`'s
+///   `k_conc`, no extra speed is added), owner the agent, the return timer reset, and a
+///   `FlagEvent{k_dropped, agent.agent_id, flag_team, 0}` is appended to `events_out`. A spawn-held
+///   agent is skipped entirely, arm included -- the same invulnerability every other flag rule
+///   (`resolveFlagTouches`) already grants a materialising body, needed here because a direct shock
+///   hit still raises `overcharge_remaining_ns` on a spawn-held target
+///   (`resolveProjectileCollisions`'s own `damageLands`-only gate) even though its OWN flag_drop is
+///   suppressed. An overcharged agent with `arm_item == k_flag` but holding no flag (inconsistent
+///   state) only has its arm released -- no event. An overcharged agent NOT holding `arm_item ==
+///   k_flag` is untouched. A dead (`armor <= 0`) agent is left to `advanceFlags`' own drop-on-death
+///   path.
 /// \pre `next->flags.size() < 2^30`.
 /// \detail `events_out` may be null. Pure over its inputs. Called by stepWorld immediately before
 ///   `advanceFlags`, after `applyForcedFlagDrops` -- so a shock hit's

@@ -1,4 +1,4 @@
-// Render/debris.hpp against its Doxygen. Relations only: no tuning constant is asserted as a
+// render/debris.hpp against its Doxygen. Relations only: no tuning constant is asserted as a
 // literal; every expectation is derived from the named constants or from the posing functions the
 // header says the pieces come from.
 #include "src/unbound/render/debris.hpp"

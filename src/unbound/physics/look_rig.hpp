@@ -337,12 +337,13 @@ inline constexpr int k_look_head_outline_samples = 1440;
 ///   shoulder and no held gun of that class reaches more than its class length `2 g.forward` above
 ///   it, as its muzzle anchor lies within the box; plus the margin), so only the part of the bent
 ///   helmet and jaw that the gun can meet counts (the head's own shape, not the bounding sphere
-///   `L.head_center + L.head_reach`, to win back reach; `-infinity` when the head lies wholly above the gun), `F_chest =
-///   lookPointOffset(suit, P, k_chest, (0, L.chest_front, p.shoulder_up)).forward` (mm): `up =
-///   T.up`, `down = max(T.down, ceil(max(F_head, F_chest) + clear - lift))` (rounded up to whole
-///   mm). So at a vertical downward aim the barrel line stands at least `clear` in front of both
-///   the bent head's front and the bent chest's front at shoulder height, and never closer than
-///   before. Computed once per (suit, mount) on first use (thread-safe); deterministic. Pure.
+///   `L.head_center + L.head_reach`, to win back reach; `-infinity` when the head lies wholly above
+///   the gun), `F_chest = lookPointOffset(suit, P, k_chest, (0, L.chest_front,
+///   p.shoulder_up)).forward` (mm): `up = T.up`, `down = max(T.down, ceil(max(F_head, F_chest) +
+///   clear - lift))` (rounded up to whole mm). So at a vertical downward aim the barrel line stands
+///   at least `clear` in front of both the bent head's front and the bent chest's front at shoulder
+///   height, and never closer than before. Computed once per (suit, mount) on first use
+///   (thread-safe); deterministic. Pure.
 [[nodiscard]] inline SteepStandoff lookSteepStandoff(suit::SuitType suit, FiringMount mount) {
     using Table = std::array<std::array<SteepStandoff, toUnderlying(FiringMount::k_count)>,
                              toUnderlying(suit::SuitType::k_count)>;

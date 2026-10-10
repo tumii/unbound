@@ -132,8 +132,9 @@ struct AgentVitals {
     /// Energy pool units, see constants.hpp. Value-initialised to 0: the spawn factories
     /// (app/session.hpp's makeSpawnState/makeSpawnStateOnSurface) set the suit's own maximum.
     std::int32_t energy{};
-    /// Armor hitpoints -- never regenerates (armor-regen is 0 for every suit). Damage hits `shield` first; only the overflow reaches this.
-    /// Value-initialised to 0 like `energy`; the spawn factories set the suit's own maximum.
+    /// Armor hitpoints -- never regenerates (armor-regen is 0 for every suit). Damage hits `shield`
+    /// first; only the overflow reaches this. Value-initialised to 0 like `energy`; the spawn
+    /// factories set the suit's own maximum.
     std::int32_t armor{};
     /// Shield hitpoints -- genuinely suit-independent (500 for all three suits, unlike
     /// energy/armor). Regen is gated by `last_damage`: see

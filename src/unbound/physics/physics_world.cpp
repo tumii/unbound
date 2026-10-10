@@ -1622,9 +1622,8 @@ AgentStep step(PlayerState const& prev, AgentInput const& agent_input, TickPoint
     // pouch (capacity 1, 50s reload) refills exactly like a grenade pouch of size 1 would. The
     // pouch of a mine loadout (`armCarriesMines`) or a marker loadout instead refills toward
     // `armCapacity` minus `live_owned_placed_count` -- a placed item still live on
-    // the field counts against the carry capacity exactly like an unspent pouch slot, so the pouch stops regenerating once carried + placed reaches
-    // the
-    // loadout's own cap.
+    // the field counts against the carry capacity exactly like an unspent pouch slot, so the pouch
+    // stops regenerating once carried + placed reaches the loadout's own cap.
     std::uint8_t new_items_ready = prev.arm.items_ready;
     NanosecondI64 new_refill_remaining = prev.arm.refill_remaining_ns;
     std::uint8_t const full_capacity = armCapacity(prev.suit_type, prev.arm.item);

@@ -90,7 +90,7 @@ TEST(GrenadePipFillsTest, HeavysFivePipsAreAllMeaningfulWhenReady) {
     for (float f : fills) EXPECT_FLOAT_EQ(f, 1.0f);
 }
 
-// GrenadePipFills reads armCapacity/armReloadNs by arm_item, not a fixed grenade-only formula --
+// grenadePipFills reads armCapacity/armReloadNs by arm_item, not a fixed grenade-only formula --
 // the protector's own 1-pip, 50s pouch.
 TEST(GrenadePipFillsTest, ProtectorHalfwayThroughItsFiftySecondReloadShowsFiftyPercentOnPipZero) {
     PlayerState state;

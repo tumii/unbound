@@ -346,10 +346,10 @@ class GrenadeProjectile : public ProjectileEntity<GrenadeProjectile> {
     static constexpr double k_explosion_explosive_damage = 225.0;
 };
 
-/// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (explodes on impact after a
-///   minimum time), just heavier, duller,
-///   and with a far huger blast: invented, clearly-flagged assumptions, tune later. The shell
-///   arms at 0.5 s and bounces for 1 s (weapon::Fuse).
+/// \brief Heavy-armor-only artillery shell -- modeled directly on GrenadeProjectile (explodes on
+///   impact after a minimum time), just heavier, duller, and with a far huger blast: invented,
+///   clearly-flagged assumptions, tune later. The shell arms at 0.5 s and bounces for 1 s
+///   (weapon::Fuse).
 class MortarShell : public ProjectileEntity<MortarShell> {
    public:
     static constexpr weapon::ProjectileType projectileKind() {
@@ -702,11 +702,11 @@ bool isProjectileExpired(ProjectileState const& projectile_state, TickPoint now)
 ///   below, against its ACTUAL `prev_position` -> `position` segment (`stepProjectile`'s own
 ///   crossing point for a ground/ceiling hit, see its own doc comment) -- only the proximity
 ///   detonation soft-check above is skipped for it (moot once already despawning; it would only
-///   ever set the same flag again). An already-despawning projectile still sweeps, so an agent standing
-///   between the tick's start and wherever the terrain/fuse contact stopped it takes damage and
-///   knockback, and the later explosion's own position (world_step.cpp reads this function's own
-///   `position` output) is the true crossing (ISSUES.md "Fast projectiles can tunnel past an agent
-///   above a ground hit").
+///   ever set the same flag again). An already-despawning projectile still sweeps, so an agent
+///   standing between the tick's start and wherever the terrain/fuse contact stopped it takes
+///   damage and knockback, and the later explosion's own position (world_step.cpp reads this
+///   function's own `position` output) is the true crossing (ISSUES.md "Fast projectiles can tunnel
+///   past an agent above a ground hit").
 /// \detail Ball-vs-ball pass. Pairs come from the swept broad phase in ascending (i, j) order;
 ///   two `isSmall` rounds never interact, and a round already `should_despawn` is skipped. Each
 ///   round's segment runs from its `prev_position` to the position it holds when this pair is

@@ -53,10 +53,10 @@ namespace unbound {
 ///   means "no shield at all" -- `shield` stays 0 and never regenerates. `team_id` follows
 ///   world/game_mode.hpp (0 = no team) for `k_protector_turret`, `k_marker_turret` and `k_box`,
 ///   taking the placer's
-///   team; a `k_mine` is always team 0 regardless of the placer's own team (a mine is team-less, so `physics_world.hpp`'s `damageLands` lets any team's shot
-///   damage it and any agent's contact arm/detonate it, see `stepMine`). `owner` is the agent that
-///   placed it, 0 for a world-owned one. `id` is server-minted (GameServer::addDeployable) or
-///   minted from
+///   team; a `k_mine` is always team 0 regardless of the placer's own team (a mine is team-less, so
+///   `physics_world.hpp`'s `damageLands` lets any team's shot damage it and any agent's contact
+///   arm/detonate it, see `stepMine`). `owner` is the agent that placed it, 0 for a world-owned
+///   one. `id` is server-minted (GameServer::addDeployable) or minted from
 ///   `WorldState::next_deployable_id` by `stepWorld`, stable, never 0 inside a world. The fields
 ///   below `last_damage` are meaningful only for the kind named in their own comment; every other
 ///   kind leaves them at their default.
@@ -83,7 +83,8 @@ struct DeployableState {
     /// Whether the mine is currently armed (its `mine_arm_remaining_ns` timer has reached 0) --
     /// k_mine only; see `stepMine`.
     bool mine_armed = false;
-    /// The nearest agent distance (mm) while `mine_alert`, 0 otherwise -- k_mine only, valid only while `mine_armed`; see `stepMine`.
+    /// The nearest agent distance (mm) while `mine_alert`, 0 otherwise -- k_mine only, valid only
+    /// while `mine_armed`; see `stepMine`.
     std::int32_t mine_nearest_mm = 0;
     /// Countdown to arming -- k_mine only; decremented by `dt` each `stepMine` tick, reaching 0
     /// arms the mine (`mine_armed = true`, `mine_armed_at = now`) and is thereafter held at 0.

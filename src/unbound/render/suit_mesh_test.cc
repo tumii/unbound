@@ -33,7 +33,7 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 
-// BuildLoft, buildFacetedSolid and buildSuitMeshes against suit_mesh.hpp's documented relations
+// buildLoft, buildFacetedSolid and buildSuitMeshes against suit_mesh.hpp's documented relations
 // (closed, outward, unit normals, the envelope of each part's primitive, the mirror of the left
 // side). No literal geometry beyond the header's closed forms.
 namespace unbound::render3d {

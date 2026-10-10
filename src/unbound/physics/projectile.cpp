@@ -318,14 +318,14 @@ ProjectileState stepProjectile(ProjectileState const& prev, GameMap const& map, 
     bool hit_something = false;
     // Scales the WHOLE segment back to the fraction where it first crosses a map edge, rather
     // than clamping only the one out-of-bounds axis while leaving the other two at their full-tick
-    // (unclamped) values: a "nigh-hitscan" round covering tens of metres in one tick can land far outside even a
-    // generously-sized map on a single step; clamping X alone (say) would leave Y/Z at their full,
-    // unclamped travel, bending the post-clamp segment off the round's own straight fired line --
-    // and the ground-crossing bisection just below searches along THAT bent segment instead of the
-    // real trajectory, badly distorting the round's own recorded impact point (hence its drawn
-    // pitch/drift once rendered). A slow projectile's own per-tick displacement is negligible next
-    // to the map extent. `axis_t` mirrors
-    // `sweepBoundaries`'s own "first crossing of the segment" contract (world/volume_sample.cpp).
+    // (unclamped) values: a "nigh-hitscan" round covering tens of metres in one tick can land far
+    // outside even a generously-sized map on a single step; clamping X alone (say) would leave Y/Z
+    // at their full, unclamped travel, bending the post-clamp segment off the round's own straight
+    // fired line -- and the ground-crossing bisection just below searches along THAT bent segment
+    // instead of the real trajectory, badly distorting the round's own recorded impact point (hence
+    // its drawn pitch/drift once rendered). A slow projectile's own per-tick displacement is
+    // negligible next to the map extent. `axis_t` mirrors `sweepBoundaries`'s own "first crossing
+    // of the segment" contract (world/volume_sample.cpp).
     if (walled_by_edge) {
         double t = 1.0;
         Vec3<double> wall_normal{};

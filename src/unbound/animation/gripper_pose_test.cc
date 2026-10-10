@@ -516,7 +516,7 @@ TEST(CarrierGripperPosesTest, OneGripperPerArmWithTheTablesGripAndAxis) {
     }
 }
 
-// --- PLAN-large-weapon-rail: railClawAnchor, railClawPose, the large arm's claws ---
+// --- railClawAnchor, railClawPose, the large arm's claws ---
 
 std::vector<weapon::WeaponType> largeWeapons() {
     std::vector<weapon::WeaponType> out;
@@ -881,7 +881,7 @@ TEST(GripperSmokeTest, EverySuitThrowsAGrenadeThenSwitchesWeaponsWithDocumentedG
     }
 }
 
-// PLAN-weapon-arm-rails smoke, through stepWorld: a heavy with the mortar on the large carrier and
+// Smoke, through stepWorld: a heavy with the mortar on the large carrier and
 // the chaingun S in the arm slot draws the arm slot. Every tick of the draw the weapon arm is two
 // segments of exact lengths ending in the closed claws on its effector, the arm-held gun's parts
 // end in its rail, and the large arm keeps its claws on the hanging mortar's rail at the rest

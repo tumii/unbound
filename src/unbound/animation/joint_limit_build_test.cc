@@ -1,4 +1,4 @@
-// PLAN-joint-limits test contract, the generator library: nodeMovementBoundMm (formula classes and
+// Test contract, the generator library: nodeMovementBoundMm (formula classes and
 // falsification), the envelope field (falsification against the posed moving trunk parts),
 // limbEndRadiusMm, limbLengthSlackMm, the trunk part lists, and buildLimbLimitTree at reduced depth
 // (A1 determinism, well-formedness, the documented root grid, deeper never admits less).

@@ -1,4 +1,4 @@
-// PLAN-ski-board-visuals, the animation side: skiLockLeanUp, the lock and preparing rules of
+// The animation side of the ski board: skiLockLeanUp, the lock and preparing rules of
 // bodyMotionTarget, the foot fields of approachBodyMotion, torsoSkeletonPose's foot rule,
 // bodySoleFrame and promise F (animation/body_motion.hpp, body_motion_drive.hpp). Lean angles
 // are used by name, never restated.

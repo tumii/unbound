@@ -110,8 +110,8 @@ TEST(DiscPoseTest, RadiusMatchesDiscRenderRadiusByLaunchingWeapon) {
                      discDrawRadius(weapon::WeaponType::k_disc_launcher_l).numerical_value_in(mm));
 }
 
-// DiscPose's own kind is never checked (the caller only ever asks for isDiscLikeProjectile kinds)
-// -- a the shuriken projectile's drawn radius comes off discDrawRadius(p.weapon) exactly like a
+// discPose's own kind is never checked (the caller only ever asks for isDiscLikeProjectile kinds)
+// -- the shuriken projectile's drawn radius comes off discDrawRadius(p.weapon) exactly like a
 // disc's, never a re-pinned literal.
 TEST(DiscPoseTest, RadiusForAShurikenMatchesDiscRenderRadiusByLaunchingWeapon) {
     ProjectileState p;

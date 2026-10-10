@@ -60,17 +60,16 @@ namespace unbound {
 /// \brief The DeployableState a placement of `kind` by `placer` becomes, at `center` with `id`.
 /// \pre `kind != k_box`; `id != 0`.
 /// \detail `owner` is always the placer; `team_id` is the placer's team for every kind EXCEPT
-///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, so a teammate can clear a mine in
-///   your own base). `yaw`/`aim_yaw` = `yaw` (the placer's view yaw); mine: hitpoints 1, no
-///   shield, payload = `weapon::payload(placer.arm.weapon)`,
-///   `mine_arm_remaining_ns = k_mine_arm_delay_ns`, `mine_armed = false` (a
-///   placed mine is inert for `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a
-///   placed mine is always a ground mine); protector:
-///   Protector::hitpoints / Protector::shield; marker: hitpoints and hitpoints_max =
-///   Marker::hitpoints, shield and shield_max = Marker::shield, `aim_pitch` 0, `aim_yaw_rate` 0,
-///   `marked_agent` empty. No kind carries a lifetime -- a mine stays alive until destroyed; it is pruned
-///   only by damage, a chain-reaction blast, leaving the map's play bounds, or
-///   `GameServer::resetAgent`'s own detonate-on-switch. The play-bounds cull is stepWorld's: on
+///   `k_mine`, which is always 0 (team-less: damageable and triggerable by anyone, so a teammate
+///   can clear a mine in your own base). `yaw`/`aim_yaw` = `yaw` (the placer's view yaw); mine:
+///   hitpoints 1, no shield, payload = `weapon::payload(placer.arm.weapon)`, `mine_arm_remaining_ns
+///   = k_mine_arm_delay_ns`, `mine_armed = false` (a placed mine is inert for
+///   `k_mine_arm_delay_ns`, see `stepMine`), `mine_hovers = false` (a placed mine is always a
+///   ground mine); protector: Protector::hitpoints / Protector::shield; marker: hitpoints and
+///   hitpoints_max = Marker::hitpoints, shield and shield_max = Marker::shield, `aim_pitch` 0,
+///   `aim_yaw_rate` 0, `marked_agent` empty. No kind carries a lifetime -- a mine stays alive until
+///   destroyed; it is pruned only by damage, a chain-reaction blast, leaving the map's play bounds,
+///   or `GameServer::resetAgent`'s own detonate-on-switch. The play-bounds cull is stepWorld's: on
 ///   the same tick a live deployable's centre x/y fails `boundsContain(effectivePlayBounds(map),
 ///   ...)` (so a circle play area culls by the circle, not its bounding square), its hitpoints go
 ///   to 0 without a blast and a `DeployableDestroyedEvent` with killer 0 is emitted. Pure.
