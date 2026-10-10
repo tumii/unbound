@@ -278,10 +278,12 @@ inline constexpr MilliMeterI32 k_medium_stow_drop = k_utility_arm_segment_radius
 ///   grip just ahead of the hip joints' plane).
 inline constexpr MilliMeterI32 k_handover_lead = 50 * mm;
 
-/// \brief The hand-over anchor of `p`: `(hip_half_width + hip_joint_radius + inflation +
-///   k_stow_gap, k_handover_lead, bodyLandmarks(p).hip_up)`, body frame: the plane the hand-over
-///   gun's inner face lies on (`derivedSwing`'s, outside the hip ball grown by the full
-///   `inflation`, so outside the drawn hip ball) and, on it, where its trigger box centre sits:
+/// \brief The hand-over anchor of `p`: `(hip_half_width + max(hip_joint_radius,
+///   thigh_radius.start) + inflation + k_stow_gap, k_handover_lead, bodyLandmarks(p).hip_up)`,
+///   body frame: the plane the hand-over gun's inner face lies on (`derivedSwing`'s, outside the
+///   leg's widest part at the hip, the hip ball or the thigh, whichever is larger, grown by the
+///   full `inflation`, so outside the drawn hip ball and thigh start) and, on it, where its
+///   trigger box centre sits:
 ///   `k_handover_lead` ahead of the hip joints at their height, beside the right hip, where the
 ///   right hand takes a small- or medium-carrier gun (muzzle down, grip back, right of the right
 ///   hip, slightly before the body). Pure integer arithmetic.
@@ -289,7 +291,8 @@ inline constexpr MilliMeterI32 k_handover_lead = 50 * mm;
 ///   `derivedHandBack`. The right hand's reach to the gun at this key and the carrier pairs' reach
 ///   to it are measured, not promised.
 [[nodiscard]] constexpr FrameOffsetMm derivedHandover(BodyProportions const& p) {
-    return {.right = p.hip_half_width + p.hip_joint_radius + p.inflation + k_stow_gap,
+    return {.right = p.hip_half_width + std::max(p.hip_joint_radius, p.thigh_radius.start) +
+                     p.inflation + k_stow_gap,
             .forward = k_handover_lead,
             .up = bodyLandmarks(p).hip_up};
 }
@@ -310,12 +313,14 @@ inline constexpr MilliMeterI32 k_handover_lead = 50 * mm;
             .up = land.chest_center_up};
 }
 
-/// \brief The swing anchor beside the right hip: `(hip_half_width + hip_joint_radius +
-///   inflation + k_stow_gap, 0, bodyLandmarks(p).hip_up)` -- the plane a gun swung down past the
-///   right hip keeps its top face on (the hip ball's side grown by the full `inflation`, at or
-///   outside the drawn hip ball, plus the gap), at the hip joints' height. Pure integer arithmetic.
+/// \brief The swing anchor beside the right hip: `(hip_half_width + max(hip_joint_radius,
+///   thigh_radius.start) + inflation + k_stow_gap, 0, bodyLandmarks(p).hip_up)` -- the plane a
+///   gun swung down past the right hip keeps its top face on (the side of the leg's widest part at
+///   the hip, the hip ball or the thigh, grown by the full `inflation`, at or outside the drawn
+///   hip ball and thigh start, plus the gap), at the hip joints' height. Pure integer arithmetic.
 [[nodiscard]] constexpr FrameOffsetMm derivedSwing(BodyProportions const& p) {
-    return {.right = p.hip_half_width + p.hip_joint_radius + p.inflation + k_stow_gap,
+    return {.right = p.hip_half_width + std::max(p.hip_joint_radius, p.thigh_radius.start) +
+                     p.inflation + k_stow_gap,
             .forward = 0 * mm,
             .up = bodyLandmarks(p).hip_up};
 }
