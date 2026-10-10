@@ -19,6 +19,7 @@
 #include "unbound/common/weapon/weapons.hpp"
 #include "unbound/modelling/frame_offset.hpp"
 #include "unbound/modelling/suit/body.hpp"
+#include "unbound/modelling/suit/body_solid.hpp"
 #include "unbound/modelling/suit/skeleton.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/weapon/weapon_geometry.hpp"
@@ -1508,6 +1509,145 @@ TEST(DerivedThrusterLayoutTest, TheShouldersForwardIsTheBackPlaneUnlessTheCapsul
         while (((q + 5) * (q + 5)) + (right * right) <= cap * cap) q += 5;
         long long const back = mmOf(p.chest.half_forward) + mmOf(p.inflation / 2);
         EXPECT_EQ(mmOf(shoulder->center.forward), -std::min(back, q)) << suit::name(t);
+    }
+}
+
+// --- the body-flow proportion clauses ---
+
+TEST(SuitProportionsTest, P1TheTorsoThinsDownwardInDepthWithTheTwoSeamEqualities) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_GE(p.chest.half_forward, p.chest.bottom_half_forward) << suit::name(t);
+        EXPECT_EQ(p.chest.bottom_half_forward, p.abdomen.half_forward) << suit::name(t);
+        EXPECT_GE(p.abdomen.half_forward, p.abdomen.bottom_half_forward) << suit::name(t);
+        EXPECT_EQ(p.abdomen.bottom_half_forward, p.pelvis.half_forward) << suit::name(t);
+        EXPECT_GE(p.pelvis.half_forward, p.pelvis.bottom_half_forward) << suit::name(t);
+        EXPECT_GT(p.pelvis.bottom_half_forward, 0 * mm) << suit::name(t);
+    }
+}
+
+// Whether `size` is at most a block's half size at height `up` on its span `lo .. hi`, `top` at
+// `hi` and `bottom` at `lo` (0: `top`), linear between (a cross product).
+bool fitsInside(MilliMeterI32 size, MilliMeterI32 top, MilliMeterI32 bottom, MilliMeterI32 lo,
+                MilliMeterI32 hi, MilliMeterI32 up) {
+    MilliMeterI32 const b = bottom > 0 * mm ? bottom : top;
+    double const span = mmOf(hi - lo);
+    return mmOf(size) * span <= (mmOf(b) * span) + (mmOf(top - b) * mmOf(up - lo));
+}
+
+TEST(SuitProportionsTest, P3EachLowerTopFaceFitsInsideTheUpperBlockAtThatHeight) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        MilliMeterI32 const abdomen_top = p.chest_joint_up + p.chest.rounding + p.abdomen.rounding;
+        MilliMeterI32 const pelvis_top =
+            p.abdomen_joint_up + p.abdomen.rounding + p.pelvis.rounding;
+        EXPECT_TRUE(fitsInside(p.abdomen.top_half_right, p.chest.top_half_right,
+                               p.chest.bottom_half_right, p.chest_joint_up, p.shoulder_up,
+                               abdomen_top))
+            << suit::name(t);
+        EXPECT_TRUE(fitsInside(p.abdomen.half_forward, p.chest.half_forward,
+                               p.chest.bottom_half_forward, p.chest_joint_up, p.shoulder_up,
+                               abdomen_top))
+            << suit::name(t);
+        EXPECT_TRUE(fitsInside(p.pelvis.top_half_right, p.abdomen.top_half_right,
+                               p.abdomen.bottom_half_right, p.abdomen_joint_up, abdomen_top,
+                               pelvis_top))
+            << suit::name(t);
+        EXPECT_TRUE(fitsInside(p.pelvis.half_forward, p.abdomen.half_forward,
+                               p.abdomen.bottom_half_forward, p.abdomen_joint_up, abdomen_top,
+                               pelvis_top))
+            << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, P5TheBlockDepthsLieOnTheSideProfileLineAndThePelvisMeetsTheThighs) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_EQ(p.chest.bottom_half_forward,
+                  torsoHalfForwardAt(p, p.chest_joint_up + p.chest.rounding))
+            << suit::name(t);
+        EXPECT_EQ(p.abdomen.bottom_half_forward,
+                  torsoHalfForwardAt(p, p.abdomen_joint_up + p.abdomen.rounding))
+            << suit::name(t);
+        EXPECT_EQ(p.pelvis.bottom_half_forward, p.thigh_radius.start) << suit::name(t);
+        EXPECT_EQ(torsoHalfForwardAt(p, p.shoulder_up), p.chest.half_forward) << suit::name(t);
+        EXPECT_EQ(torsoHalfForwardAt(p, p.crotch_up), p.pelvis.bottom_half_forward)
+            << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, P6TheHipBallIsSixMmInsideTheThighStart) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_EQ(p.hip_joint_radius, p.thigh_radius.start - 6 * mm) << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, P7TheKneeBallIsTheWidestCapsuleEndPlus6Mm) {
+    for (suit::SuitType const t : k_suits) {
+        BodyProportions const& p = suitGeometry(t).body_proportions;
+        EXPECT_EQ(p.knee_joint_radius, std::max(p.thigh_radius.end, p.shin_radius.start) + 6 * mm)
+            << suit::name(t);
+    }
+}
+
+TEST(SuitProportionsTest, P8TheHeavyHasTheStoutestLegsForItsChest) {
+    BodyProportions const& l = suitGeometry(suit::SuitType::k_light).body_proportions;
+    BodyProportions const& m = suitGeometry(suit::SuitType::k_medium).body_proportions;
+    BodyProportions const& h = suitGeometry(suit::SuitType::k_heavy).body_proportions;
+    EXPECT_TRUE(ratioLess(l.thigh_radius.end, l.chest.top_half_right, h.thigh_radius.end,
+                          h.chest.top_half_right));
+    EXPECT_TRUE(ratioLess(m.thigh_radius.end, m.chest.top_half_right, h.thigh_radius.end,
+                          h.chest.top_half_right));
+}
+
+TEST(SuitProportionsTest, EveryTorsoRoundingIsBelowItsBottomHalfDepth) {
+    for (suit::SuitType const t : k_suits) {
+        for (BodyPart const& part : suitCoreBody(t)) {
+            if (part.kind != BodyPartKind::k_chest && part.kind != BodyPartKind::k_abdomen &&
+                part.kind != BodyPartKind::k_pelvis) {
+                continue;
+            }
+            EXPECT_LT(part.rounding, part.taper_bottom_half_forward) << suit::name(t);
+        }
+    }
+}
+
+// --- the hand-over and swing anchors ---
+
+TEST(DerivedHandoverTest, TakesTheLargerOfTheHipBallAndTheThighStart) {
+    for (int const ball_over_thigh : {12, -12}) {
+        BodyProportions p = suitGeometry(suit::SuitType::k_medium).body_proportions;
+        p.hip_joint_radius = p.thigh_radius.start + ball_over_thigh * mm;
+        MilliMeterI32 const widest = std::max(p.hip_joint_radius, p.thigh_radius.start);
+        MilliMeterI32 const right = p.hip_half_width + widest + p.inflation + k_stow_gap;
+        EXPECT_EQ(derivedHandover(p),
+                  (FrameOffsetMm{.right = right, .forward = k_handover_lead, .up = p.hip_up}))
+            << ball_over_thigh;
+        EXPECT_EQ(derivedSwing(p),
+                  (FrameOffsetMm{.right = right, .forward = 0 * mm, .up = p.hip_up}))
+            << ball_over_thigh;
+    }
+}
+
+TEST(DerivedHandoverTest, BothAnchorsLieOutsideTheDrawnRightThighAndHipBall) {
+    std::size_t const right_side = k_body_center_part_count + k_body_side_part_count;
+    std::size_t const ball = right_side + (toUnderlying(BodyPartKind::k_hip_joint) -
+                                           toUnderlying(BodyPartKind::k_shoulder_joint));
+    std::size_t const thigh = right_side + (toUnderlying(BodyPartKind::k_thigh) -
+                                            toUnderlying(BodyPartKind::k_shoulder_joint));
+    for (suit::SuitType const t : k_suits) {
+        std::span<BodyPart const> const body = suitBody(t);
+        ASSERT_EQ(body[ball].kind, BodyPartKind::k_hip_joint);
+        ASSERT_EQ(body[thigh].kind, BodyPartKind::k_thigh);
+        for (FrameOffsetMm const& anchor : {suitGeometry(t).handover, suitGeometry(t).swing}) {
+            for (std::size_t const i : {ball, thigh}) {
+                EXPECT_GT(bodyPartOutsideMm(body[i], mmOf(anchor.right), mmOf(anchor.forward),
+                                            mmOf(anchor.up)),
+                          0.0)
+                    << suit::name(t) << " part " << i;
+            }
+        }
     }
 }
 
