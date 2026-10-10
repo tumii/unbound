@@ -1,6 +1,6 @@
 # Run log 2026-10-05: player-model redesign
 
-Next: D38, O25
+Next: D38, O26
 
 Source: `docs/backlog/remodelling-prompt.md` (five steps). The developer refines each step with the planner, one step at a time, and the planner is reset between steps. The orchestrator holds the big picture, hands each step to the planner, and runs the resulting plans one subagent at a time.
 Steps handed to the planner:
@@ -101,6 +101,7 @@ Developer rule (2026-10-05): 3D scenes without HUD are shot and judged at 720p o
 - O22 [ANSWERED 2026-10-10] (queue): the developer planned PLAN-thruster-relocation (one Ø80 pod, rule-placed orbs, stalks instead of mounts) and ordered it first in the queue; PLAN-body-flow, PLAN-high-base-short-arm and PLAN-armor-refit carry amendment blocks for it. Order: thruster-relocation, body-flow, high-base-short-arm, armor-refit.
 - O23 [ANSWERED 2026-10-10] (PLAN-thruster-relocation, stop 1, A2): the heavy waist's straight-down exhaust passed 20 mm from the `k_foot_outer` centre (needs 65). Options: V1 waist rule clears the foot twin (waist to forward -70), V2 foot_outer to forward -70. Developer: V2 (foot_outer at (270, -70, 180)).
 - O24 [ANSWERED 2026-10-10] (PLAN-thruster-relocation, stop 2, A4): with belt-height mains the unchanged `derivedStowFloor` seats the small stow 6 mm into the medium's `k_main_upper` ball; moving the orb cannot fix it (down breaks D5, up adds stow-field hits). Same cause: `carrier_arm_pose_test` medium carrier 3 enters slot 3's rest box by 6 mm. Developer: both measured on the medium (and ball-vs-stow on the heavy), asserted on the light; the step 5 stow re-lay owns them.
+- O25 [ANSWERED 2026-10-10] (session): unattended mode from here. The orchestrator takes stops on its own (logged as D), continues the queue (body-flow, high-base-short-arm, armor-refit), then other ready plans. Then low-hanging issue fixes, oldest first, that need no plan and no human decision: one subagent at a time, no High pair, preferably sonnet. No debt critic today.
 
 ## Plans
 
