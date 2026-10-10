@@ -270,7 +270,8 @@ TEST(ArmReadyViolationsTest, AViaFarInFrontLeavesTheReachWhereTheRowDoesNot) {
 TEST(ArmReadyViolationsTest, AViaInsideTheHeadDrivesTheArmOrGunIntoTheBodyWhereTheRowDoesNot) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout const row = suitArmLayout(suit);
-        ArmLayout const layout = withVia(row, bodyLandmarks(row.body).head_center);
+        ArmLayout const layout =
+            withVia(row, bodyLandmarks(suitGeometry(suit).body_proportions).head_center);
         std::vector<ArmViolation> const before = armReadyViolations(row, suit);
         std::vector<ArmViolation> const after = armReadyViolations(layout, suit);
         EXPECT_TRUE(addsKind(before, after, ArmViolationKind::k_arm_body) ||
@@ -499,7 +500,8 @@ TEST(ArmReadyViolationsTest, LockstepClashesNameThePartnerAndAreRecordedOnBothSi
 TEST(ArmReadyViolationCountTest, IsTheListsSizeCappedAtOneAboveTheLimit) {
     for (suit::SuitType const suit : k_suits) {
         ArmLayout const row = suitArmLayout(suit);
-        ArmLayout const layout = withVia(row, bodyLandmarks(row.body).head_center);
+        ArmLayout const layout =
+            withVia(row, bodyLandmarks(suitGeometry(suit).body_proportions).head_center);
         std::size_t const n = armReadyViolations(layout, suit).size();
         ASSERT_GT(n, 3u) << suit::name(suit);
         for (std::size_t const limit : {std::size_t{0}, std::size_t{3}, n - 1, n, n + 10}) {

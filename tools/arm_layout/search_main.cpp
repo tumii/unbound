@@ -142,10 +142,6 @@ int main(int argc, char** argv) {
     if (ready) return printReady(*type, verbose);
     tools::ArmSearchResult const result = tools::searchArmLayout(*type);
     ArmLayout const& layout = result.layout;
-    if (suit::describe(*type).capacity.large > 0) {
-        std::printf("                            .backpack_top_half_right = %lld * mm,\n",
-                    mmOf(layout.body.backpack_top_half_right));
-    }
     std::printf("                    .firing = {{\n");
     for (std::size_t m = 0; m < result.firing.size(); ++m) {
         if (static_cast<FiringMount>(m) == FiringMount::k_throw) {
@@ -177,9 +173,10 @@ int main(int argc, char** argv) {
         printViolations(armFiringViolations(layout, *type));
         printViolations(armHangViolations(layout, *type));
         printViolations(idleTiltViolations(layout, *type));
-        for (HandMountViolation const& v : handMountViolations(
-                 *type, layout.body, result.firing[toUnderlying(FiringMount::k_hand)],
-                 result.firing[toUnderlying(FiringMount::k_sidearm)])) {
+        for (HandMountViolation const& v :
+             handMountViolations(*type, suitGeometry(*type).body_proportions,
+                                 result.firing[toUnderlying(FiringMount::k_hand)],
+                                 result.firing[toUnderlying(FiringMount::k_sidearm)])) {
             std::printf("hand %d %s %d\n", static_cast<int>(v.carrier),
                         std::string(weapon::name(v.weapon)).c_str(), v.pitch_deg);
         }

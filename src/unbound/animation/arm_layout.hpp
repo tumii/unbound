@@ -33,15 +33,14 @@
 // tooling only; no simulation code reads it. Pure, deterministic.
 namespace unbound {
 
-/// \brief One candidate arm layout of a suit: `body` the
-///   suit's proportions (only `backpack_top_half_right` may differ from the row), `root` the
-///   utility arm's base (side +1; side -1 is `mirroredAcrossRight(root)`), `segment_length` the
+/// \brief One candidate arm layout of a suit: `root` the utility arm's base (side +1; side -1 is
+/// `mirroredAcrossRight(root)`), `segment_length` the
 ///   weapon arm's `l` (both segments), `fire_hint`, `hang`, `idle_tilt_back`, and `right_shoulder`
 ///   the `firing[k_right_shoulder]` offset (aim frame; side -1 uses its mirror), and `ready` the
-///   ready path's via (side -1 uses its mirror). Every other input is read
-///   from the suit table.
+///   ready path's via (side -1 uses its mirror). Every other input, the body
+///   (`suitBody(suit)`, its proportions `suitGeometry(suit).body_proportions`) included, is read
+///   from the suit table; no body field is a candidate.
 struct ArmLayout {
-    BodyProportions body;
     FrameOffsetMm root;
     MilliMeterI32 segment_length;
     ArmFireHint fire_hint;
@@ -51,7 +50,7 @@ struct ArmLayout {
     ArmReadyPath ready;
 };
 
-/// \brief The table's own layout of `suit`: `{body_proportions, arm.root, arm.segment_lengths[0],
+/// \brief The table's own layout of `suit`: `{arm.root, arm.segment_lengths[0],
 ///   arm.fire_hint, arm.hang, arm.idle_tilt_back, firingOffset(suit, k_right_shoulder),
 ///   arm.ready}` of `suitGeometry(suit)`. Pure.
 /// \pre `suit` valid.
@@ -196,15 +195,16 @@ struct ArmLayoutDrawn {
 ///   `pitch_deg`, model frame: with the aim `A =
 ///   armLayoutAim(suit, pitch_deg)`, `F = detail::mountPoint(0, A.frame, o, eye_height,
 ///   shoulder_up, {0, 0})` (`o = layout.right_shoulder`, mirrored for side -1; `eye_height` and
-///   `shoulder_up` of `layout.body`), `held = detail::weaponPoseAt(F, A, w)` (for `k_grapple`
-///   `detail::grappleBoxAt(F, A)`), `rail = *weaponRail(w, side > 0 ? k_arm : k_large)`, the root
-///   `R = layout.root` as a point (mirrored for side -1), `l = layout.segment_length`, `c = (1 -
-///   k_rail_arm_soft_reach_band) * 2 l`, `slide = railReachSlide(R, c, held, rail)`, `hint =
-///   railArmFireHint(identity chest, layout.fire_hint, side)` and `arm = railArmSolve(R, l, l,
-///   hint, held, rail, slide)`. For the table's layout this is `armPose` (side +1) or the large arm
-///   of `carrierArmPoses` (side -1) and `firingWeaponPose` / `armWeaponBoxPose` of a settled draw
-///   on `armLayoutState(suit, pitch_deg)` with `armLayoutAim`, within 1e-6 mm (the heavy's
-///   `firing[k_left_shoulder]` is the mirror of its right one, static_asserted). Pure.
+///   `shoulder_up` of the row's `body_proportions`), `held = detail::weaponPoseAt(F, A, w)` (for
+///   `k_grapple` `detail::grappleBoxAt(F, A)`), `rail = *weaponRail(w, side > 0 ? k_arm :
+///   k_large)`, the root `R = layout.root` as a point (mirrored for side -1), `l =
+///   layout.segment_length`, `c = (1 - k_rail_arm_soft_reach_band) * 2 l`, `slide =
+///   railReachSlide(R, c, held, rail)`, `hint = railArmFireHint(identity chest, layout.fire_hint,
+///   side)` and `arm = railArmSolve(R, l, l, hint, held, rail, slide)`. For the table's layout this
+///   is `armPose` (side +1) or the large arm of `carrierArmPoses` (side -1) and `firingWeaponPose`
+///   / `armWeaponBoxPose` of a settled draw on `armLayoutState(suit, pitch_deg)` with
+///   `armLayoutAim`, within 1e-6 mm (the heavy's `firing[k_left_shoulder]` is the mirror of its
+///   right one, static_asserted). Pure.
 /// \pre `suit` valid; `weaponRail(w, side > 0 ? k_arm : k_large)` engaged; `layout.segment_length >
 ///   0`; `side` +1 or -1.
 [[nodiscard]] ArmLayoutDrawn armLayoutDrawn(ArmLayout const& layout, suit::SuitType suit,
@@ -259,7 +259,7 @@ struct ArmLayoutHang {
 ///   k_arm` or `k_large`; fold 0, a settled draw's `1 - weaponOpenFraction`; the rail last) sampled
 ///   on their surfaces (a `k_box` part on a 5 x 5 grid on each face, edges included; a `k_cylinder`
 ///   or `k_frustum` part on 16 around x 9 along its mantle plus each cap's centre), the body `B =
-///   buildBody(layout.body)` without the human arm kinds (`k_upper_arm`, `k_elbow_joint`,
+///   suitBody(suit)` without the human arm kinds (`k_upper_arm`, `k_elbow_joint`,
 ///   `k_forearm`, `k_hand`), the orbs `suitThrusters(suit)` and the segment radius `r =
 ///   k_utility_arm_segment_radius`:
 ///   - `k_unreached`: `railReachInterval(R, c, D.held, rail)` is empty (`R`, `c`, `rail` as
@@ -428,7 +428,8 @@ struct ArmLayoutHang {
 ///   20 mm` of a part of a gun of `armGunSet(suit, -1)` hanging as `armLayoutHang` places it (fold
 ///   1), one per gun (side -1, `weapon` that gun, `obstacle` its index); (c) a sample of segments 1
 ///   or 2 nearer than `L.head_reach + r + 20 mm` to `L.head_center` (`L =
-///   bodyLandmarks(layout.body)`), one violation (side +1, `weapon` k_none, `obstacle` 0).
+///   bodyLandmarks(suitGeometry(suit).body_proportions)`), one violation (side +1, `weapon` k_none,
+///   `obstacle` 0).
 [[nodiscard]] std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout,
                                                            suit::SuitType suit);
 

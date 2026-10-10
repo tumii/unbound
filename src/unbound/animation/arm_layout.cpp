@@ -621,7 +621,7 @@ bool samplesClash(ReadySample const& a, ReadySample const& b, double r) {
 ///   are recorded.
 std::vector<ArmViolation> collectReady(ArmLayout const& layout, suit::SuitType suit,
                                        std::size_t limit) {
-    std::vector<BodySolid> const body = bodySolids(buildBody(layout.body));
+    std::vector<BodySolid> const body = bodySolids(suitGeometry(suit).body);
     std::vector<Orb> const orbs = orbsOf(suit);
     std::vector<Gun> const stows = stowGuns(armLayoutStows(suit));
     double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
@@ -808,8 +808,7 @@ std::vector<ArmViolation> collectReady(ArmLayout const& layout, suit::SuitType s
 
 ArmLayout suitArmLayout(suit::SuitType suit) {
     SuitGeometry const& g = suitGeometry(suit);
-    return ArmLayout{.body = g.body_proportions,
-                     .root = g.arm.root,
+    return ArmLayout{.root = g.arm.root,
                      .segment_length = g.arm.segment_lengths[0],
                      .fire_hint = g.arm.fire_hint,
                      .hang = g.arm.hang,
@@ -888,7 +887,8 @@ ArmLayoutDrawn armLayoutDrawn(ArmLayout const& layout, suit::SuitType suit, weap
     WeaponAim const aim = armLayoutAim(suit, pitch_deg);
     Vec3<Length> const firing = detail::mountPoint(
         Vec3<Length>{}, aim.frame, sided(layout.right_shoulder, side),
-        MilliMeterF64{layout.body.eye_up}, MilliMeterF64{layout.body.shoulder_up}, SteepStandoff{});
+        MilliMeterF64{suitGeometry(suit).body_proportions.eye_up},
+        MilliMeterF64{suitGeometry(suit).body_proportions.shoulder_up}, SteepStandoff{});
     WeaponBoxPose const held = w == weapon::WeaponType::k_grapple
                                    ? detail::grappleBoxAt(firing, aim)
                                    : detail::weaponPoseAt(firing, aim, w);
@@ -942,7 +942,7 @@ std::size_t armReadyViolationCount(ArmLayout const& layout, suit::SuitType suit,
 }
 
 std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout, suit::SuitType suit) {
-    std::vector<BodySolid> const body = bodySolids(buildBody(layout.body));
+    std::vector<BodySolid> const body = bodySolids(suitGeometry(suit).body);
     std::vector<Orb> const orbs = orbsOf(suit);
     double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
     Length const l = MilliMeterF64{layout.segment_length};
@@ -996,7 +996,7 @@ std::vector<ArmViolation> armFiringViolations(ArmLayout const& layout, suit::Sui
 }
 
 std::vector<ArmViolation> armHangViolations(ArmLayout const& layout, suit::SuitType suit) {
-    std::vector<BodySolid> const body = bodySolids(buildBody(layout.body));
+    std::vector<BodySolid> const body = bodySolids(suitGeometry(suit).body);
     std::vector<Orb> const orbs = orbsOf(suit);
     std::vector<Gun> const stows = stowGuns(armLayoutStows(suit));
     double const r = static_cast<double>(k_utility_arm_segment_radius.numerical_value_in(mm));
@@ -1098,7 +1098,7 @@ std::vector<ArmViolation> idleTiltViolations(ArmLayout const& layout, suit::Suit
             violations.push_back({-1, left[k], 0, ArmViolationKind::k_idle, k});
         }
     }
-    BodyLandmarks const land = bodyLandmarks(layout.body);
+    BodyLandmarks const land = bodyLandmarks(suitGeometry(suit).body_proportions);
     P const head = pointMm(land.head_center);
     double const keep =
         static_cast<double>(land.head_reach.numerical_value_in(mm)) + r + k_head_margin_mm;

@@ -103,7 +103,7 @@ struct ArmSearchResult {
 ///     every `rear_drop` in {-200, -190, ..., 1000}, ordered by `hangScore` then `(a1, a2,
 ///     rear_drop)`; the first with no `armHangViolations` wins (every candidate is scanned up to a
 ///     cap of 200000); with none, the one with the fewest violations among them (earliest on ties).
-///   - Idle tilt: the smallest multiple of 5 in [0, 45] with no `idleTiltViolations`; with none,
+///   - Idle tilt: the smallest multiple of 5 in [0, 90] with no `idleTiltViolations`; with none,
 ///     the one with the fewest (smallest on ties).
 ///   - The best root by (firing + hang + idle violations, `score_f + score_h + 2 |g - g0|`,
 ///     candidate order).
