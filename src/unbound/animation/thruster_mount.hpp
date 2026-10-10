@@ -21,18 +21,6 @@
 // (animation/thruster_firing.hpp) or of any layout check. Pure; presentation only.
 namespace unbound {
 
-/// \brief A layout under test: body proportions and orb layout (the row's `body_proportions` and
-///   input `.thrusters` layout for `suitThrusterCandidate`).
-struct ThrusterCandidate {
-    BodyProportions body;
-    ThrusterLayout layout;
-};
-
-/// \brief The table's own candidate: the row's `body_proportions` and its input `.thrusters`
-///   layout (`k_suit_geometry_inputs`). Pure.
-/// \pre `suit` valid.
-[[nodiscard]] ThrusterCandidate suitThrusterCandidate(suit::SuitType suit);
-
 /// \brief One orb's stalk at rest in the body frame (mm, `(right, forward, up)`): a tube of radius
 ///   `radius_mm` from `from` (the orb centre) to `to` (its anchor inside the host). `pod` is the
 ///   orb's index in `suitThrusters` order. Drawn in mesh mode only; never an obstacle.

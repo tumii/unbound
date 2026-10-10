@@ -4,12 +4,14 @@
 #include <cstddef>
 
 #include "unbound/common/fundamental_types.hpp"
+#include "unbound/common/suit/suit_type.hpp"
 #include "unbound/common/units.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
+#include "unbound/modelling/suit/thruster_placement.hpp"
 
 // Data leaf: the 26 jet directions of the movement CSV ("'direction' is the linear combination of
-// x,y and z-axis, meaning you can jet/dash in 26 different directions") and, per thruster role,
-// which of them the draft forbids. The
+// x,y and z-axis, meaning you can jet/dash in 26 different directions") and, per suit and thruster
+// role, which of them lie outside the role's field of fire. The
 // firing rule over them is animation/thruster_firing.hpp.
 namespace unbound {
 inline namespace modelling {
@@ -42,33 +44,47 @@ inline constexpr std::array<JetDirection, k_jet_direction_count> k_jet_direction
     return directions;
 }();
 
-/// \brief Bit `k` set iff `k_jet_directions[k] = (o, f, u)` is forbidden for `role`: all mains
-///   `u == 1 || f == 1 || (o,f,u) == (-1,0,0)`; `k_shoulder` `(o,f,u) == (-1,0,0) || (f == 1 &&
-///   (u == -1 || o == -1))` or the inward family `(o,f,u)` in {(-1,0,-1), (-1,-1,-1), (-1,-1,0),
-///   (-1,0,1)} (the shoulder strut runs down and inward,
-///   so the shoulder never fires along it); `k_waist` `(o,f,u) == (-1,0,0) || (f == 1 && (u != 0 ||
-///   o
-///   == -1))`; `k_foot_rear` `u == 1 || (o,f,u) == (-1,0,0) || (f == 1 && o == -1)`;
-///   `k_foot_outer` `u == 1 || f == 1 || (f == 0 && u == 0)`. Bits 26..31 are zero. Pure.
-[[nodiscard]] constexpr U32 thrusterForbiddenMask(ThrusterRole role) {
-    auto const forbidden = [role](JetDirection d) {
-        bool const opposite_side = d.out == -1 && d.forward == 0 && d.up == 0;
+/// \brief Bit `k` set iff `k_jet_directions[k] = (o, f, u)` is outside the field of fire of `role`
+///   on `suit`. `outermost` is true for `k_main_lower_outer`, and for `k_main_lower` when
+///   `thrusterRoles(suit)` has no `k_main_lower_outer`. `k_main_lower`, `k_main_lower_outer`:
+///   `u == 1 || f == 1 || (f == 0 && u == 0 && (o == -1 || !outermost))` (10 allowed when
+///   outermost: back and down, 45° to either side and straight out; 9 otherwise);
+///   `k_main_rear`: `u == 1 || f == 1 || (f == 0 && u == 0)` (9 allowed); `k_main_upper`:
+///   `u == 1 || f == 1 || o == -1` (7 allowed: down, back, outward, never inward);
+///   `k_shoulder`: `o == -1 || (f == 1 && u == -1)` (15 allowed); `k_waist`: `o == -1 || u == 1 ||
+///   (f == 1 && u == -1)` (9 allowed); `k_foot_rear`: `f == 1 || (f == 0 && o == -1) ||
+///   (o, f, u) == (0, 0, 1)` (13 allowed: every backward direction, down, and the three outward
+///   ones); `k_foot_outer`: `o == -1 || u == 1` (11 allowed). Only the bottom-row roles depend
+///   on `suit`. Bits 26..31 are zero. Pure.
+/// \pre `suit` valid; `role` is one of `thrusterRoles(suit)`. Another role gives its rule as if
+///   `outermost` were false, which is unspecified for use.
+[[nodiscard]] constexpr U32 thrusterForbiddenMask(suit::SuitType suit, ThrusterRole role) {
+    auto const [roles, count] = thrusterRoles(suit);
+    bool has_outer = false;
+    for (std::size_t q = 0; q < count; ++q) {
+        has_outer = has_outer || roles[q] == ThrusterRole::k_main_lower_outer;
+    }
+    bool const outermost = role == ThrusterRole::k_main_lower_outer ||
+                           (role == ThrusterRole::k_main_lower && !has_outer);
+    auto const forbidden = [role, outermost](JetDirection d) {
+        bool const level = d.forward == 0 && d.up == 0;
         switch (role) {
             case ThrusterRole::k_main_lower:
-            case ThrusterRole::k_main_upper:
             case ThrusterRole::k_main_lower_outer:
+                return d.up == 1 || d.forward == 1 || (level && (d.out == -1 || !outermost));
             case ThrusterRole::k_main_rear:
-                return d.up == 1 || d.forward == 1 || opposite_side;
+                return d.up == 1 || d.forward == 1 || level;
+            case ThrusterRole::k_main_upper:
+                return d.up == 1 || d.forward == 1 || d.out == -1;
             case ThrusterRole::k_shoulder:
-                return opposite_side || (d.forward == 1 && (d.up == -1 || d.out == -1)) ||
-                       (d.out == -1 &&
-                        ((d.forward == 0 && d.up != 0) || (d.forward == -1 && d.up != 1)));
+                return d.out == -1 || (d.forward == 1 && d.up == -1);
             case ThrusterRole::k_waist:
-                return opposite_side || (d.forward == 1 && (d.up != 0 || d.out == -1));
+                return d.out == -1 || d.up == 1 || (d.forward == 1 && d.up == -1);
             case ThrusterRole::k_foot_rear:
-                return d.up == 1 || opposite_side || (d.forward == 1 && d.out == -1);
+                return d.forward == 1 || (d.forward == 0 && d.out == -1) ||
+                       (d.out == 0 && d.forward == 0 && d.up == 1);
             case ThrusterRole::k_foot_outer:
-                return d.up == 1 || d.forward == 1 || (d.forward == 0 && d.up == 0);
+                return d.out == -1 || d.up == 1;
         }
         return false;
     };

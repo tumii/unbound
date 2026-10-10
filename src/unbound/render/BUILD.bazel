@@ -454,6 +454,8 @@ cc_library(
         ":visuals",
         "//third_party/sdl3",
         "//unbound/common:color",
+        "//unbound/common:units",
+        "//unbound/modelling:suit",
         "@imgui",
     ],
 )

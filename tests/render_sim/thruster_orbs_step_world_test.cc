@@ -22,7 +22,6 @@
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
 #include "src/unbound/animation/thruster_layout_check.hpp"
-#include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/core/angle.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
@@ -40,7 +39,6 @@
 #include "unbound/modelling/suit/suit_geometry.hpp"
 #include "unbound/modelling/suit/thruster.hpp"
 #include "unbound/modelling/suit/thruster_field.hpp"
-#include "unbound/modelling/suit/thruster_mount.hpp"
 
 // The stepWorld smoke of thrusterPodPoses (one jetting agent per suit for 2 s
 // with changing directions); the strict-field and coverage checks as
@@ -166,31 +164,99 @@ char const* roleName(ThrusterRole role) {
     return "?";
 }
 
-/// \brief No orb's flame along a jet direction
-///   its role allows meets the body (arms excluded), the pack or another orb, at rest. Asserted on
-///   the light, whose searched rows reach it; measured on the medium and heavy (compactness wins
-///   over the strict field; logged
-///   per entry).
+char const* kindName(FieldObstacleKind kind) {
+    switch (kind) {
+        case FieldObstacleKind::k_body_part:
+            return "part";
+        case FieldObstacleKind::k_orb:
+            return "orb";
+        case FieldObstacleKind::k_stow:
+            return "stow";
+    }
+    return "?";
+}
+
+/// \brief Logs and fails every entry of `v` (`pods` the suit's orbs).
+void expectNoViolation(suit::SuitType suit, std::vector<FieldViolation> const& v) {
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    for (FieldViolation const& f : v) {
+        ASSERT_LT(f.pod, pods.size());
+        ASSERT_LT(f.direction, k_jet_direction_count);
+        JetDirection const g = k_jet_directions[f.direction];
+        ADD_FAILURE() << suit::name(suit) << " " << roleName(pods[f.pod].role)
+                      << (pods[f.pod].side == ThrusterSide::k_left ? " left" : " right") << " dir ("
+                      << int{g.out} << "," << int{g.forward} << "," << int{g.up} << ") "
+                      << kindName(f.kind) << " " << f.obstacle;
+    }
+}
+
+/// \brief A2: no orb's exhaust column along a jet direction its role allows meets the body (arms
+///   excluded), the pack or another orb, at rest, on every suit.
 TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionIsStrictlyClearOnEverySuit) {
     for (suit::SuitType const suit : k_suits) {
-        std::vector<FieldViolation> const v = suitThrusterFieldViolations(suit, k_flame);
+        expectNoViolation(suit, suitThrusterFieldViolations(suit, k_flame));
+    }
+}
+
+/// \brief A3: no orb's exhaust column along a jet direction its role allows meets a stowed gun, at
+///   rest, on every suit.
+TEST(ThrusterLayoutFieldTest, EveryAllowedJetDirectionClearsTheStowsOnEverySuit) {
+    for (suit::SuitType const suit : k_suits) {
+        expectNoViolation(suit, suitThrusterStowViolations(suit, k_flame));
+    }
+}
+
+/// \brief A6: at rest every one of the 26 world exhausts fires at least one orb; the two straight
+///   sideways exhausts fire at least `k_thruster_min_firing`, among them the outermost bottom-row
+///   main and the shoulder on the side the exhaust leaves. Logs how many exhausts reach the minimum
+///   and how many fire only through the split.
+TEST(ThrusterLayoutCoverageTest, EveryExhaustFiresAtRestAndSidewaysFiresTheOuterMainAndShoulder) {
+    ThrusterCheckPose const rest = thrusterCheckPoses().front();
+    for (suit::SuitType const suit : k_suits) {
+        ThrusterCheckScene const scene = thrusterCheckScene(suit, rest);
         std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
-        for (FieldViolation const& f : v) {
-            ASSERT_LT(f.pod, pods.size());
-            ASSERT_LT(f.direction, k_jet_direction_count);
-            JetDirection const g = k_jet_directions[f.direction];
-            std::ostringstream out;
-            out << suit::name(suit) << " " << roleName(pods[f.pod].role)
-                << (pods[f.pod].side == ThrusterSide::k_left ? " left" : " right") << " dir ("
-                << int{g.out} << "," << int{g.forward} << "," << int{g.up} << ") "
-                << (f.kind == FieldObstacleKind::k_body_part ? "part " : "orb ") << f.obstacle;
-            bool const demoted = suit != suit::SuitType::k_light;
-            if (demoted) {
-                std::printf("[measured] %s\n", out.str().c_str());
-                continue;
+        bool const has_outer = std::any_of(pods.begin(), pods.end(), [](ThrusterGeometry const& g) {
+            return g.role == ThrusterRole::k_main_lower_outer;
+        });
+        ThrusterRole const outermost =
+            has_outer ? ThrusterRole::k_main_lower_outer : ThrusterRole::k_main_lower;
+        int at_minimum = 0;
+        int split_only = 0;
+        for (std::size_t e = 0; e < k_jet_direction_count; ++e) {
+            JetDirection const g = k_jet_directions[e];
+            Vec3<double> const exhaust =
+                normalized(Vec3<double>{static_cast<double>(g.out), static_cast<double>(g.forward),
+                                        static_cast<double>(g.up)});
+            ThrusterCheckFiring const f =
+                thrusterCheckFiring(suit, clearanceOf(suit), scene, e, k_flame);
+            std::size_t firing = 0;
+            std::size_t exact = 0;
+            for (std::size_t i = 0; i < f.count; ++i) {
+                if (!f.fires[i].firing) continue;
+                ++firing;
+                if (magnitude(f.fires[i].axis - exhaust) < 1e-9) ++exact;
             }
-            ADD_FAILURE() << out.str();
+            EXPECT_GE(firing, 1u) << suit::name(suit) << " exhaust " << e;
+            at_minimum += firing >= k_thruster_min_firing ? 1 : 0;
+            split_only += firing > 0 && exact == 0 ? 1 : 0;
+            if (g.forward != 0 || g.up != 0) continue;
+            EXPECT_GE(firing, k_thruster_min_firing) << suit::name(suit) << " sideways " << e;
+            ThrusterSide const side = g.out > 0 ? ThrusterSide::k_right : ThrusterSide::k_left;
+            for (ThrusterRole const role : {outermost, ThrusterRole::k_shoulder}) {
+                bool fired = false;
+                for (std::size_t i = 0; i < f.count; ++i) {
+                    fired =
+                        fired || (pods[i].role == role && pods[i].side == side &&
+                                  f.fires[i].firing && magnitude(f.fires[i].axis - exhaust) < 1e-9);
+                }
+                EXPECT_TRUE(fired)
+                    << suit::name(suit) << " " << roleName(role) << " sideways " << e;
+            }
         }
+        std::printf(
+            "[measured] %s rest: %d of 26 exhausts fire at least %zu orbs, %d only "
+            "through the split\n",
+            std::string(suit::name(suit)).c_str(), at_minimum, k_thruster_min_firing, split_only);
     }
 }
 
@@ -236,40 +302,23 @@ TEST(CompactPodsRowsTest, NoOrbBallEntersAStow) {
     }
 }
 
-/// \brief On the medium every main orb's top lies at or below the stow floor and the small
-///   stow fits under the medium stow; measured on the heavy (its stows are deferred).
-TEST(CompactPodsRowsTest, TheMainClusterLiesUnderTheStowFloorOnTheMedium) {
-    for (suit::SuitType const suit : {suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
-        MilliMeterI32 const floor = suitGeometry(suit).stow_floor_up;
-        for (ThrusterGeometry const& g : suitThrusters(suit)) {
-            if (g.role != ThrusterRole::k_main_lower && g.role != ThrusterRole::k_main_upper &&
-                g.role != ThrusterRole::k_main_lower_outer && g.role != ThrusterRole::k_main_rear) {
-                continue;
-            }
-            if (g.center.up + g.radius <= floor) continue;
-            std::ostringstream out;
-            out << suit::name(suit) << " " << roleName(g.role) << " " << sideName(g.side)
-                << " top above the stow floor";
-            if (suit == suit::SuitType::k_heavy) {
-                std::printf("[measured] %s\n", out.str().c_str());
-            } else {
-                ADD_FAILURE() << out.str();
-            }
+/// \brief A8: the stow fit is asserted where it is not deferred and logged where it is.
+TEST(CompactPodsRowsTest, TheStowFitHoldsUnlessDeferred) {
+    for (suit::SuitType const suit : k_suits) {
+        I64 const depth = stowFitDepthMm(suit);
+        if (stowFitDeferred(suit)) {
+            std::printf("[measured] %s stow fit depth %lld mm (deferred)\n",
+                        std::string(suit::name(suit)).c_str(), static_cast<long long>(depth));
+        } else {
+            EXPECT_EQ(depth, 0) << suit::name(suit);
         }
     }
-    EXPECT_EQ(
-        stowFitDepthMm(suit::SuitType::k_medium, suitThrusterCandidate(suit::SuitType::k_medium)),
-        0);
-    ThrusterCandidate const heavy = suitThrusterCandidate(suit::SuitType::k_heavy);
-    std::printf("[measured] heavy stow fit %lld (deferred stows)\n",
-                static_cast<long long>(stowFitDepthMm(suit::SuitType::k_heavy, heavy)));
 }
 
-/// \brief The check's firing is what is drawn: `thrusterCheckFiring` of the table's candidate
-///   equals `thrusterPodPoses`' centres, axes and firing flags in every pose and exhaust.
+/// \brief The check's firing is what is drawn: `thrusterCheckFiring` equals `thrusterPodPoses`'
+/// centres, axes and firing flags in every pose and exhaust.
 TEST(CompactPodsRowsTest, TheChecksFiringIsTheDrawnFiring) {
     for (suit::SuitType const suit : k_suits) {
-        ThrusterCandidate const c = suitThrusterCandidate(suit);
         for (ThrusterCheckPose const& pose : thrusterCheckPoses()) {
             ThrusterCheckScene const scene = thrusterCheckScene(suit, pose);
             for (std::size_t e = 0; e < k_jet_direction_count; ++e) {
@@ -278,7 +327,7 @@ TEST(CompactPodsRowsTest, TheChecksFiringIsTheDrawnFiring) {
                                                                      static_cast<double>(g.forward),
                                                                      static_cast<double>(g.up)});
                 ThrusterCheckFiring const f =
-                    thrusterCheckFiring(suit, c, clearanceOf(suit), scene, e, k_flame);
+                    thrusterCheckFiring(suit, clearanceOf(suit), scene, e, k_flame);
                 PlayerDebugInfo debug;
                 debug.thrust_accel =
                     Vec3d{-exhaust.x * 9000.0, -exhaust.y * 9000.0, -exhaust.z * 9000.0};

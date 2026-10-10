@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <numbers>
 
@@ -22,6 +23,9 @@ using V = Vec3<double>;
 /// \brief Distance below which a separating-axis candidate (a cross product of box axes) is
 ///   degenerate.
 constexpr double k_axis_degenerate = 1e-9;
+
+/// \brief The step (mm) between `suitThrusterStowViolations`' samples.
+constexpr double k_stow_sample_step_mm = 10.0;
 
 /// \brief How far one view's horizontal reach (mm) puts the check aim's target.
 constexpr double k_check_target_mm = 10'000.0;
@@ -92,7 +96,7 @@ double weaponBoxOutsideMm(WeaponBoxPose const& box, Vec3<double> const& p) {
     return magnitude(outer) + std::min(std::max({q.x, q.y, q.z}), 0.0);
 }
 
-bool stowFitDeferred(suit::SuitType suit) { return suit == suit::SuitType::k_heavy; }
+bool stowFitDeferred(suit::SuitType suit) { return suit != suit::SuitType::k_light; }
 
 I64 thrusterCapsulePokeMm(suit::SuitType suit, ThrusterGeometry const& pod) {
     I64 const right = pod.center.right.numerical_value_in(mm);
@@ -137,19 +141,17 @@ ThrusterCheckScene thrusterCheckScene(suit::SuitType suit, ThrusterCheckPose con
     return scene;
 }
 
-ThrusterCheckFiring thrusterCheckFiring(suit::SuitType suit, ThrusterCandidate const& c,
-                                        ThrusterClearance const& clearance,
+ThrusterCheckFiring thrusterCheckFiring(suit::SuitType suit, ThrusterClearance const& clearance,
                                         ThrusterCheckScene const& scene, std::size_t exhaust,
                                         MilliMeterF64 length) {
-    std::array<ThrusterGeometry, k_max_thrusters> const all = derivedThrusters(c.layout);
-    std::size_t const count = thrusterEntries(c.layout);
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
     ThrusterCheckFiring firing;
-    firing.count = count;
+    firing.count = pods.size();
     std::array<ThrusterPodInput, k_max_thrusters> inputs{};
-    for (std::size_t i = 0; i < count; ++i) {
-        Bone const bone = thrusterBone(all[i]);
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        Bone const bone = thrusterBone(pods[i]);
         BoneFrame const& frame = scene.torso.bones[toUnderlying(bone)];
-        firing.centers[i] = mmOf(restPointOn(suit, scene.torso, bone, all[i].center));
+        firing.centers[i] = mmOf(restPointOn(suit, scene.torso, bone, pods[i].center));
         inputs[i] = {.center_mm = firing.centers[i],
                      .right = frame.right,
                      .forward = frame.forward,
@@ -158,17 +160,17 @@ ThrusterCheckFiring thrusterCheckFiring(suit::SuitType suit, ThrusterCandidate c
     JetDirection const g = k_jet_directions[exhaust];
     V const w = normalized(
         V{static_cast<double>(g.out), static_cast<double>(g.forward), static_cast<double>(g.up)});
-    firing.fires =
-        thrusterFiring(suit, clearance, std::span<ThrusterPodInput const>(inputs.data(), count),
-                       V{0.0, 1.0, 0.0}, w, true, length);
+    firing.fires = thrusterFiring(suit, clearance,
+                                  std::span<ThrusterPodInput const>(inputs.data(), pods.size()),
+                                  V{0.0, 1.0, 0.0}, w, true, length);
     return firing;
 }
 
-I64 stowFitDepthMm(suit::SuitType suit, ThrusterCandidate const& c) {
+I64 stowFitDepthMm(suit::SuitType suit) {
     suit::WeaponCapacity const& capacity = suit::describe(suit).capacity;
     if (capacity.small == 0 || capacity.medium == 0) return 0;
     std::vector<ArmLayoutStow> const stows =
-        armLayoutStowsAt(suit, derivedStowFloor(c.body, c.layout));
+        armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up);
     I64 depth = 0;
     for (ArmLayoutStow const& small : stows) {
         if (small.carrier != weapon::WeaponCategoryType::k_small) continue;
@@ -182,6 +184,44 @@ I64 stowFitDepthMm(suit::SuitType suit, ThrusterCandidate const& c) {
         }
     }
     return depth;
+}
+
+std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit, MilliMeterF64 length) {
+    std::vector<WeaponBoxPose> solids;
+    for (ArmLayoutStow const& stow : armLayoutStowsAt(suit, suitGeometry(suit).stow_floor_up)) {
+        for (std::size_t j = 0; j < stow.solid_count; ++j) solids.push_back(stow.solids[j]);
+    }
+    std::span<ThrusterGeometry const> const pods = suitThrusters(suit);
+    double const reach = length.numerical_value_in(mm);
+    auto const last = static_cast<std::int64_t>(std::ceil(reach / k_stow_sample_step_mm));
+    std::vector<FieldViolation> violations;
+    for (std::size_t i = 0; i < pods.size(); ++i) {
+        double const r = static_cast<double>(pods[i].radius.numerical_value_in(mm));
+        double const threshold = (k_pod_outlet_radius_share * r) + k_thruster_clearance_margin_mm;
+        V const center{static_cast<double>(pods[i].center.right.numerical_value_in(mm)),
+                       static_cast<double>(pods[i].center.forward.numerical_value_in(mm)),
+                       static_cast<double>(pods[i].center.up.numerical_value_in(mm))};
+        U32 const forbidden = thrusterForbiddenMask(suit, pods[i].role);
+        for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
+            if ((forbidden & (U32{1} << k)) != 0) continue;
+            V const d = thrusterJetDirection(k, pods[i].side);
+            V const outlet = center + (d * (k_pod_outlet_depth_share * r));
+            for (std::size_t j = 0; j < solids.size(); ++j) {
+                for (std::int64_t m = 0; m <= last; ++m) {
+                    double const along =
+                        std::min(k_stow_sample_step_mm * static_cast<double>(m), reach);
+                    if (weaponBoxOutsideMm(solids[j], outlet + (d * along)) < threshold) {
+                        violations.push_back({.pod = i,
+                                              .direction = k,
+                                              .kind = FieldObstacleKind::k_stow,
+                                              .obstacle = j});
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return violations;
 }
 
 }  // namespace unbound

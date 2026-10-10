@@ -10,7 +10,6 @@
 #include "src/unbound/animation/skeleton_frame.hpp"
 #include "src/unbound/animation/thruster_clearance.hpp"
 #include "src/unbound/animation/thruster_firing.hpp"
-#include "src/unbound/animation/thruster_mount.hpp"
 #include "src/unbound/core/units.hpp"
 #include "src/unbound/core/vec3.hpp"
 #include "src/unbound/physics/state.hpp"
@@ -21,13 +20,12 @@
 #include "unbound/modelling/suit/thruster.hpp"
 
 // The checks of a thruster layout:
-// whether each orb stays in the hit capsule, whether the stows fit, and which orbs the firing rule
-// (animation/thruster_firing.hpp) fires over a pose set. Every function reads a candidate layout
-// (`ThrusterCandidate`, animation/thruster_mount.hpp) and its body (`buildBody(c.body)`), the
-// suit's skeleton and stows; nothing reads the table's thrusters except through
-// `suitThrusterCandidate`. The frame is the body frame read as world coordinates (`x` right, `y`
-// forward, `z` up, mm, feet at the origin, heading `(0, 1, 0)`), as animation/arm_layout.hpp's.
-// Presentation and tooling only; no simulation code reads it. Pure, deterministic.
+// whether each orb stays in the hit capsule, whether the stows fit, which exhausts meet a stowed
+// gun, and which orbs the firing rule (animation/thruster_firing.hpp) fires over a pose set. Every
+// function reads the suit's table (`suitThrusters`), skeleton and stows. The frame is the body
+// frame read as world coordinates (`x` right, `y` forward, `z` up, mm, feet at the origin, heading
+// `(0, 1, 0)`), as animation/arm_layout.hpp's. Presentation and tooling only; no simulation code
+// reads it. Pure, deterministic.
 namespace unbound {
 
 /// \brief Signed exact Euclidean distance (mm, negative inside) from body-frame point `p` (mm) to
@@ -38,9 +36,10 @@ namespace unbound {
 /// \pre `box` axes orthonormal; half extents >= 0.
 [[nodiscard]] double weaponBoxOutsideMm(WeaponBoxPose const& box, Vec3<double> const& p);
 
-/// \brief Whether `suit`'s stow fit is deferred: true for the heavy only (the
-///   heavy's stow fit is measured, not in the
-///   excess). Pure.
+/// \brief Whether `suit`'s stow fit is measured rather than asserted: true for the medium and the
+///   heavy, false for the light. On the medium and heavy the belt-height mains raise the stow floor
+///   (`derivedStowFloor`) into the stow space. Pure.
+/// \pre `suit` valid.
 [[nodiscard]] bool stowFitDeferred(suit::SuitType suit);
 
 /// \brief How far (whole mm, >= 0) `pod` pokes horizontally outside `suit`'s hit capsule:
@@ -84,7 +83,7 @@ struct ThrusterCheckScene {
 [[nodiscard]] ThrusterCheckScene thrusterCheckScene(suit::SuitType suit,
                                                     ThrusterCheckPose const& pose);
 
-/// \brief The orbs of a candidate as posed in a check scene (`centers`, mm) and the firing rule's
+/// \brief The orbs of a suit as posed in a check scene (`centers`, mm) and the firing rule's
 ///   decision for each (`fires`); `count` valid entries.
 struct ThrusterCheckFiring {
     std::array<Vec3<double>, k_max_thrusters> centers{};
@@ -92,34 +91,46 @@ struct ThrusterCheckFiring {
     std::size_t count = 0;
 };
 
-/// \brief The orbs of candidate `c` posed on `scene.torso` and the firing rule's decision for the
-///   world exhaust `normalized(k_jet_directions[exhaust])` (read as `(x, y, z)`): `count =
-///   thrusterEntries(c.layout)`; orb `i` (bone `B_i = thrusterBone`) has `centers[i] =
+/// \brief The suit's orbs posed on `scene.torso` and the firing rule's decision for the world
+///   exhaust `normalized(k_jet_directions[exhaust])` (read as `(x, y, z)`): `count =
+///   suitThrusters(suit).size()`; orb `i` (bone `B_i = thrusterBone`) has `centers[i] =
 ///   restPointOn(suit, scene.torso, B_i, its centre)` (mm) and input axes those of
 ///   `scene.torso.bones[B_i]`; `fires = thrusterFiring(suit, clearance, inputs, (0, 1, 0), that
-///   exhaust, true, length)`. For `suitThrusterCandidate(suit)` with `clearance =
-///   buildThrusterClearance(suit, length)` these are `render::thrusterPodPoses`' centres, axes and
-///   firing flags for the scene's state, aim and motion with the thrust opposite the exhaust. Pure.
-/// \pre `suit` valid; `clearance` built for `c` with `length`; `exhaust < 26`; `length >= 0`.
-/// \todo ISSUE 26-10-05-03 Thruster strict field and orb coverage
+///   exhaust, true, length)`. These are `render::thrusterPodPoses`' centres, axes and firing flags
+///   for the scene's state, aim and motion with the thrust opposite the exhaust. Pure.
+/// \pre `suit` valid; `clearance == buildThrusterClearance(suit, length)`; `exhaust < 26`;
+///   `length >= 0`.
 [[nodiscard]] ThrusterCheckFiring thrusterCheckFiring(suit::SuitType suit,
-                                                      ThrusterCandidate const& c,
                                                       ThrusterClearance const& clearance,
                                                       ThrusterCheckScene const& scene,
                                                       std::size_t exhaust, MilliMeterF64 length);
 
-/// \brief The stow fit depth of `c` (mm, >= 0): 0 on a suit without both small and medium carriers
+/// \brief The stow fit depth of `suit` (mm, >= 0) over the stows `armLayoutStowsAt(suit,
+///   suitGeometry(suit).stow_floor_up)`: 0 on a suit without both small and medium carriers
 ///   (`describe(suit).capacity`); otherwise the sum over every pair of a small-carrier stow solid
-///   and a medium-carrier stow solid of `armLayoutStowsAt(suit, derivedStowFloor(c.body,
-///   c.layout))` of `ceil` of how far the small solid must move down along body `up` to lie below
-///   the medium solid: the translations along `up` at which the two oriented boxes overlap form an
-///   interval `(low, high)` (separating-axis test over the 15 axes; touching is disjoint), and the
-///   pair's depth is `max(0, -low)`, 0 when the interval is empty (the boxes never meet moving
-///   along `up`, e.g. they lie side by side). So it is 0 exactly when every small stow solid lies
-///   below or beside every medium stow solid (the small stow under the medium stow, the main
-///   cluster under both), and positive when a small solid enters a medium one
-///   or lies above it. Pure.
+///   and a medium-carrier stow solid of `ceil` of how far the small solid must move down along body
+///   `up` to lie below the medium solid: the translations along `up` at which the two oriented
+///   boxes overlap form an interval `(low, high)` (separating-axis test over the 15 axes; touching
+///   is disjoint), and the pair's depth is `max(0, -low)`, 0 when the interval is empty (the boxes
+///   never meet moving along `up`, e.g. they lie side by side). So it is 0 exactly when every small
+///   stow solid lies below or beside every medium stow solid, and positive when a small solid
+///   enters a medium one or lies above it. Pure.
 /// \pre `suit` valid.
-[[nodiscard]] I64 stowFitDepthMm(suit::SuitType suit, ThrusterCandidate const& c);
+[[nodiscard]] I64 stowFitDepthMm(suit::SuitType suit);
+
+/// \brief Every exhaust of `suit` at rest that meets a stowed gun: for every orb `i` of
+///   `suitThrusters(suit)` (centre `c_i` in mm, radius `r`, side `s_i`) and every jet direction `k`
+///   allowed for its role (bit clear in `thrusterForbiddenMask(suit, role_i)`), with `d =
+///   thrusterJetDirection(k, s_i)`, samples `a_m = min(10 m, length)` for `m = 0, 1, ...` up to and
+///   including `length`, points `p_m = c_i + d (k_pod_outlet_depth_share r + a_m)`: `{i, k,
+///   k_stow, j}` once per solid `j` (index into the concatenation, in order, of the first
+///   `solid_count` `solids` of every entry of `armLayoutStowsAt(suit,
+///   suitGeometry(suit).stow_floor_up)`) for which some sample has `weaponBoxOutsideMm(solid_j,
+///   p_m) < k_pod_outlet_radius_share * r + k_thruster_clearance_margin_mm` (equality clears).
+///   Sorted by `(pod, direction, obstacle)`. Empty on a suit without stows and on every suit's rows
+///   at `k_thruster_flame_length`. Pure, deterministic.
+/// \pre `suit` valid; `length >= 0`.
+[[nodiscard]] std::vector<FieldViolation> suitThrusterStowViolations(suit::SuitType suit,
+                                                                     MilliMeterF64 length);
 
 }  // namespace unbound

@@ -10,6 +10,8 @@
 #include "src/unbound/render/overcharge_visual.hpp"
 #include "src/unbound/render/visuals.hpp"
 #include "unbound/common/color.hpp"
+#include "unbound/common/units.hpp"
+#include "unbound/modelling/suit/thruster.hpp"
 
 // Tuning for the 3D entity pass's per-agent visuals: the neutral bot tint, the
 // translucent shield shell, the modelled thrusters, and
@@ -69,10 +71,12 @@ constexpr float k_thruster_dish_idle_scale = 0.35f;
 // Lerp-toward-white fraction for a firing orb's dish colour.
 constexpr float k_thruster_outlet_firing_whiten = 0.4f;
 
-// Flame cones: the apex distance from the outlet in mm (draft: "3m" cones); the base radius is
-// the pod's outlet radius (animation/thruster_firing.hpp `thrusterFlameRadiusMm`).
+// Flame cones: the apex distance from the outlet in mm (draft: "3m" cones), the modelling
+// `k_thruster_flame_length` every exhaust check sweeps; the base radius is the pod's outlet radius
+// (animation/thruster_firing.hpp `thrusterFlameRadiusMm`).
 /// \todo ISSUE 26-07-19-02 Smoke trail of glowing particles along jet path
-constexpr double k_thruster_flame_length_mm = 3000.0;
+constexpr double k_thruster_flame_length_mm =
+    static_cast<double>(unbound::k_thruster_flame_length.numerical_value_in(unbound::mm));
 constexpr float k_thruster_flame_alpha = 0.55f;
 
 // Dash flash (dashFlashActive, physics/jet_ground_effect.hpp): a firing flame turns fully opaque,

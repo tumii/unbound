@@ -601,7 +601,8 @@ ArmSearchResult searchArmLayout(suit::SuitType type) {
             base.body.backpack_top_half_right = std::max(row.body.backpack_top_half_right,
                                                          root_right + k_utility_arm_segment_radius);
             std::size_t const fields =
-                thrusterFieldViolations(buildBody(base.body), orbs, k_pack_check_flame_mm).size();
+                thrusterFieldViolations(type, buildBody(base.body), orbs, k_pack_check_flame_mm)
+                    .size();
             std::fprintf(stderr, "[arm_layout] %s root %lld mm, pack top %lld mm: %zu fields\n",
                          suitName(type), static_cast<long long>(g),
                          static_cast<long long>(mmOf(base.body.backpack_top_half_right)), fields);

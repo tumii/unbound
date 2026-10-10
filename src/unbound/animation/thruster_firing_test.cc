@@ -300,10 +300,16 @@ TEST(BuildThrusterClearanceOverloadTest, CoversOnlyThePassedPods) {
 
 // --- thruster orbs test contract ---
 
-constexpr std::array<ThrusterRole, 8> k_roles = {
-    ThrusterRole::k_main_lower, ThrusterRole::k_main_upper, ThrusterRole::k_main_lower_outer,
-    ThrusterRole::k_main_rear,  ThrusterRole::k_shoulder,   ThrusterRole::k_waist,
-    ThrusterRole::k_foot_rear,  ThrusterRole::k_foot_outer};
+/// \brief Every `(suit, role)` with `role` one of `thrusterRoles(suit)`.
+std::vector<std::pair<suit::SuitType, ThrusterRole>> suitRoles() {
+    std::vector<std::pair<suit::SuitType, ThrusterRole>> out;
+    for (suit::SuitType const suit :
+         {suit::SuitType::k_light, suit::SuitType::k_medium, suit::SuitType::k_heavy}) {
+        auto const [roles, count] = thrusterRoles(suit);
+        for (std::size_t q = 0; q < count; ++q) out.emplace_back(suit, roles[q]);
+    }
+    return out;
+}
 
 Vec3<double> jetUnit(std::size_t k) {
     JetDirection const g = k_jet_directions[k];
@@ -320,8 +326,8 @@ std::size_t jetIndex(int o, int f, int u) {
     return 0;
 }
 
-bool forbiddenBit(ThrusterRole role, std::size_t k) {
-    return ((thrusterForbiddenMask(role) >> k) & 1U) != 0;
+bool forbiddenBit(suit::SuitType suit, ThrusterRole role, std::size_t k) {
+    return ((thrusterForbiddenMask(suit, role) >> k) & 1U) != 0;
 }
 
 double angleBetween(Vec3<double> const& a, Vec3<double> const& b) {
@@ -361,11 +367,11 @@ TEST(ThrusterJetDirectionTest, IsUnitTheNormalisedTripleOnTheRightAndXNegatedOnT
 // --- thrusterForbidden ---
 
 TEST(ThrusterForbiddenTest, ExactlyAForbiddenJetDirectionIsForbiddenAndEveryAllowedOneIsNot) {
-    for (ThrusterRole const role : k_roles) {
+    for (auto const& [suit, role] : suitRoles()) {
         for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
             for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-                EXPECT_EQ(thrusterForbidden(role, side, thrusterJetDirection(k, side)),
-                          forbiddenBit(role, k))
+                EXPECT_EQ(thrusterForbidden(suit, role, side, thrusterJetDirection(k, side)),
+                          forbiddenBit(suit, role, k))
                     << static_cast<int>(role) << " side " << static_cast<int>(side) << " k " << k;
             }
         }
@@ -373,18 +379,18 @@ TEST(ThrusterForbiddenTest, ExactlyAForbiddenJetDirectionIsForbiddenAndEveryAllo
 }
 
 TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowedOneIsForbidden) {
-    for (ThrusterRole const role : k_roles) {
+    for (auto const& [suit, role] : suitRoles()) {
         for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-            if (!forbiddenBit(role, k)) continue;
+            if (!forbiddenBit(suit, role, k)) continue;
             Vec3<double> const u = thrusterJetDirection(k, ThrusterSide::k_right);
             for (std::size_t a = 0; a < k_jet_direction_count; ++a) {
-                if (forbiddenBit(role, a)) continue;
+                if (forbiddenBit(suit, role, a)) continue;
                 Vec3<double> const toward = thrusterJetDirection(a, ThrusterSide::k_right);
                 if (dot(u, toward) < -0.99) continue;
                 Vec3<double> const w = normalized(toward - (u * dot(u, toward)));
                 Vec3<double> const d =
                     (u * std::cos(19.0 * k_degree)) + (w * std::sin(19.0 * k_degree));
-                EXPECT_TRUE(thrusterForbidden(role, ThrusterSide::k_right, d))
+                EXPECT_TRUE(thrusterForbidden(suit, role, ThrusterSide::k_right, d))
                     << static_cast<int>(role) << " k " << k << " toward " << a;
             }
         }
@@ -396,7 +402,7 @@ TEST(ThrusterForbiddenTest, NineteenDegreesOffAForbiddenDirectionTowardAnAllowed
 TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsForbidden) {
     int far = 0;
     int near = 0;
-    for (ThrusterRole const role : k_roles) {
+    for (auto const& [suit, role] : suitRoles()) {
         for (int x = -4; x <= 4; ++x) {
             for (int y = -4; y <= 4; ++y) {
                 for (int z = -4; z <= 4; ++z) {
@@ -405,11 +411,11 @@ TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsF
                                          static_cast<double>(z)};
                     double closest = 10.0;
                     for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
-                        if (!forbiddenBit(role, k)) continue;
+                        if (!forbiddenBit(suit, role, k)) continue;
                         closest = std::min(closest, angleBetween(d, thrusterJetDirection(
                                                                         k, ThrusterSide::k_right)));
                     }
-                    bool const got = thrusterForbidden(role, ThrusterSide::k_right, d);
+                    bool const got = thrusterForbidden(suit, role, ThrusterSide::k_right, d);
                     if (closest >= 21.0 * k_degree) {
                         ++far;
                         EXPECT_FALSE(got) << static_cast<int>(role) << " " << x << y << z;
@@ -426,22 +432,22 @@ TEST(ThrusterForbiddenTest, FarFromEveryForbiddenDirectionIsAllowedAndNearOneIsF
 }
 
 TEST(ThrusterForbiddenTest, TheLeftSideIsTheRightSideWithXNegated) {
-    for (ThrusterRole const role : k_roles) {
+    for (auto const& [suit, role] : suitRoles()) {
         for (Vec3<double> const& d : latticeDirections()) {
-            EXPECT_EQ(thrusterForbidden(role, ThrusterSide::k_left, d),
-                      thrusterForbidden(role, ThrusterSide::k_right, mirrored(d)))
+            EXPECT_EQ(thrusterForbidden(suit, role, ThrusterSide::k_left, d),
+                      thrusterForbidden(suit, role, ThrusterSide::k_right, mirrored(d)))
                 << static_cast<int>(role) << " " << d.x << " " << d.y << " " << d.z;
         }
     }
 }
 
 TEST(ThrusterForbiddenTest, IsScaleInvariant) {
-    for (ThrusterRole const role : k_roles) {
+    for (auto const& [suit, role] : suitRoles()) {
         for (ThrusterSide const side : {ThrusterSide::k_left, ThrusterSide::k_right}) {
             for (Vec3<double> const& d : latticeDirections()) {
-                bool const unit = thrusterForbidden(role, side, d);
-                EXPECT_EQ(thrusterForbidden(role, side, d * 0.5), unit);
-                EXPECT_EQ(thrusterForbidden(role, side, d * 3.0), unit);
+                bool const unit = thrusterForbidden(suit, role, side, d);
+                EXPECT_EQ(thrusterForbidden(suit, role, side, d * 0.5), unit);
+                EXPECT_EQ(thrusterForbidden(suit, role, side, d * 3.0), unit);
             }
         }
     }
@@ -627,12 +633,13 @@ ThrusterGeometry mainAt(int right, int up) {
 
 TEST(ThrusterFieldViolationsTest, OnePodAloneInEmptySpaceHasNone) {
     std::array<ThrusterGeometry, 1> const pods{mainAt(100, 1000)};
-    EXPECT_TRUE(thrusterFieldViolations({}, pods, k_long).empty());
+    EXPECT_TRUE(thrusterFieldViolations(suit::SuitType::k_light, {}, pods, k_long).empty());
 }
 
 TEST(ThrusterFieldViolationsTest, AnUpperMainFiringDownMeetsTheLowerOneButNotTheReverse) {
     std::array<ThrusterGeometry, 2> const pods{mainAt(100, 1000), mainAt(100, 0)};
-    std::vector<FieldViolation> const v = thrusterFieldViolations({}, pods, k_long);
+    std::vector<FieldViolation> const v =
+        thrusterFieldViolations(suit::SuitType::k_light, {}, pods, k_long);
     FieldViolation const down{
         .pod = 0, .direction = jetIndex(0, 0, -1), .kind = FieldObstacleKind::k_orb, .obstacle = 1};
     FieldViolation const up{
@@ -652,11 +659,11 @@ TEST(ThrusterFieldViolationsTest, TheSuitFormIsTheSpanFormSortedAndDeterministic
     for (suit::SuitType const suit : k_suits) {
         SCOPED_TRACE(suit::name(suit));
         std::vector<FieldViolation> const v = suitThrusterFieldViolations(suit, k_long);
-        EXPECT_EQ(v, thrusterFieldViolations(suitBody(suit), suitThrusters(suit), k_long));
+        EXPECT_EQ(v, thrusterFieldViolations(suit, suitBody(suit), suitThrusters(suit), k_long));
         EXPECT_EQ(v, suitThrusterFieldViolations(suit, k_long));
         EXPECT_TRUE(std::is_sorted(v.begin(), v.end(), fieldLess));
         for (FieldViolation const& f : v) {
-            EXPECT_FALSE(forbiddenBit(suitThrusters(suit)[f.pod].role, f.direction));
+            EXPECT_FALSE(forbiddenBit(suit, suitThrusters(suit)[f.pod].role, f.direction));
         }
     }
 }
@@ -709,7 +716,7 @@ TEST(ThrusterPodAllowsTest, IsNotForbiddenClearOfTheBodyAndClearOfEveryOtherOrb)
         for (std::size_t i = 0; i < pods.size(); ++i) {
             for (std::size_t k = 0; k < k_jet_direction_count; ++k) {
                 Vec3<double> const v = jetUnit(k);
-                bool expected = !thrusterForbidden(specs[i].role, specs[i].side, v) &&
+                bool expected = !thrusterForbidden(suit, specs[i].role, specs[i].side, v) &&
                                 tableOf(suit).clear[i].test(thrusterClearanceCell(v));
                 for (std::size_t j = 0; j < pods.size(); ++j) {
                     if (j == i) continue;
